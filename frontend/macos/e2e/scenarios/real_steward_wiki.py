@@ -56,7 +56,7 @@ def page_names(wiki):
     return names
 
 
-@scenario("real-steward-wiki", own=True, real=True, budget=None)
+@scenario("real-steward-wiki", own=True, real=True, budget=None, takes=("steward",))
 def real_steward_wiki(ctx, c):
     """管家用真实模型归纳一周的系统通知（backend/testdata/steward_wiki_people.json）：一天的私聊、别人发给用户的短信和邮件建了页；只在群里被提到的人、天天在群里说话的人、验证码短信、服务号、群发邮件和 CI 通知没建，跳过的整类在 log.md 里合成几行；应用的 Wiki 列表和服务端一致"""
     with open(CASE) as f:

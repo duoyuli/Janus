@@ -9,12 +9,13 @@ the board MCP endpoint the agents use. The app runs against the same server; aft
 its derived state is compared with what the server recorded, and its pages are pictured for review.
 
 The scenarios run in a virtual machine (backend/e2e/vm.py), where this script runs again on what was
-built here: no window opens on this Mac. Two kinds stay on it: the ones with real agents, whose
-accounts do not go into the machine, and `--no-app`, which opens nothing. `--this-mac` keeps all of them here.
+built here: no window opens on this Mac. What opens no app stays on it: `--no-app`, and the real
+agents' smoke tests. `--this-mac` keeps all of them here.
 
 Usage: frontend/macos/e2e/product.py [--packaged] [--real [--real-from HOME]] [--only NAME ...] [--no-app] [--this-mac] [--keep] [--list] [--jobs N]
-`--real` adds the smoke test with the real Codex and Claude Code (network, tokens; see real.py),
-using a copy of the agents of the Janus home given by `--real-from` (~/.janus).
+`--real` adds the scenarios with real agents, models and npm packages (network, tokens; see
+scenarios/real*.py), using a copy of what each needs of the Janus home given by `--real-from`
+(~/.janus); credentials.py is what of it goes into the machine.
 """
 
 import argparse
@@ -40,6 +41,7 @@ from app import APP_BUILT, App, app_files, build_app, over_budget, read_report, 
 from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Checks, Failure, Registry, Server, build_server, foreign, jobs, lower_priority,  # noqa: E402
                  machine_lock, real_node, run, say, scratch, server_files, stand_in_runtimes)
 import scenarios  # noqa: E402
+import credentials  # noqa: E402
 import vm  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
@@ -226,8 +228,8 @@ class Apps:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--packaged", action="store_true", help="test dist/Janus.app (built by just app) instead of the source build")
-    p.add_argument("--real", action="store_true", help="also run the smoke test with the real Codex and Claude Code")
-    p.add_argument("--real-from", default="~/.janus", help="Janus home whose agents the real smoke test copies")
+    p.add_argument("--real", action="store_true", help="also run the scenarios with real agents and models (network, tokens)")
+    p.add_argument("--real-from", default="~/.janus", help="Janus home whose agents and steward model the --real scenarios copy; into the virtual machine goes only what the chosen ones need, and no signed-in account")
     p.add_argument("--only", action="append", help="run only these scenarios (repeatable)")
     p.add_argument("--no-app", action="store_true", help="skip the app: API and agents only")
     p.add_argument("--this-mac", action="store_true", help="run on this Mac instead of in the virtual machine: the app's windows open on your desktop, which must not be locked")
@@ -252,9 +254,11 @@ def main():
     machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
     lower_priority()
     in_guest = vm.GUEST in os.environ
-    # What opens the app runs in the virtual machine; the real agents' accounts stay on this Mac.
-    there = [] if in_guest or a.this_mac or a.no_app else [s for s in chosen if not s.real]
+    # What opens the app runs in the virtual machine.
+    there = [] if in_guest or a.this_mac or a.no_app else [s for s in chosen if s.app]
     here = [s for s in chosen if s not in there]
+    given, refused = credentials.pack(there, os.path.expanduser(a.real_from))
+    there = [s for s in there if s.name not in refused]
     t0 = time.time()
     # The machine starts while the build runs.
     with vm.machine() if there else contextlib.nullcontext() as machine:
@@ -264,9 +268,9 @@ def main():
             say(f"临时目录：{tmp}")
         with concurrent.futures.ThreadPoolExecutor(1) as pool:
             try:
-                apart = pool.submit(run_there, machine, there, a, n_jobs, built, tmp) if there else None
+                apart = pool.submit(run_there, machine, there, a, n_jobs, built, tmp, given) if there else None
                 results = run_here(here, a, n_jobs, built, tmp) if here else []
-                results = (apart.result() if apart else []) + results
+                results = (apart.result() if apart else []) + results + [_failed(name, why) for name, why in refused.items()]
             except BaseException:
                 # Ends what still runs in it, which the pool would wait for.
                 if machine:
@@ -279,9 +283,10 @@ def main():
     summary(results, a, n_jobs, tmp, time.time() - t0, bool(there))
 
 
-def run_there(machine, chosen, a, n_jobs, built, tmp):
+def run_there(machine, chosen, a, n_jobs, built, tmp, given):
     """Run the scenarios in the virtual machine, which runs this script on what was built here; what
-    it wrote ends up in `tmp`, as if it had run here. Their results."""
+    it wrote ends up in `tmp`, as if it had run here. `given`: the credentials they take along.
+    Their results."""
     server_bin, app_bin, _ = built
     if a.packaged:
         entries, env = {"app/Janus.app": os.path.dirname(os.path.dirname(os.path.dirname(app_bin)))}, {PACKAGED_BUILT: vm.guest_dir("product", "app", "Janus.app")}
@@ -291,12 +296,16 @@ def run_there(machine, chosen, a, n_jobs, built, tmp):
     report = os.path.join(tmp, "report", "report.md")
     try:
         machine.push("product", entries)
-        flags = [f for f, on in (("--packaged", a.packaged), ("--keep", a.keep)) if on]
+        flags = [f for f, on in (("--packaged", a.packaged), ("--keep", a.keep), ("--real", a.real)) if on]
+        if given:
+            flags += ["--real-from", vm.guest_dir("product", vm.GIVEN)]
         machine.run_test("product", [f"{vm.CLT}/usr/bin/python3", "-I", "frontend/macos/e2e/product.py", "--jobs", str(n_jobs), *flags]
-                         + [x for s in chosen for x in ("--only", s.name)], env, tmp)
+                         + [x for s in chosen for x in ("--only", s.name)], env, tmp, given)
         results = read_report(report)
     except (Failure, OSError) as e:
         return [_setup_failure(f"虚拟机里的测试没有跑完：{e}")]
+    if given and given.leaked:
+        results.append(_failed("凭据不外露", f"虚拟机传回来的这些地方有凭据的值，已经抹掉：{'、'.join(given.leaked)}"))
     missing = {s.name for s in chosen} - {r.name for r in results}
     return results + ([_setup_failure(f"虚拟机里没有跑到这些场景：{'、'.join(sorted(missing))}")] if missing else [])
 
@@ -408,7 +417,11 @@ def _home_layout(home):
 
 
 def _setup_failure(error):
-    c = Checks("启动")
+    return _failed("启动", error)
+
+
+def _failed(name, error):
+    c = Checks(name)
     c.error = error
     return c
 

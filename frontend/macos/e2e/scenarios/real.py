@@ -41,7 +41,7 @@ CONVENTIONS = {
 }
 
 
-@scenario("real", own=True, real=True, budget=None)
+@scenario("real", own=True, real=True, budget=None, app=False)
 def real(ctx, c):
     """真实 Agent 冒烟：负责人用你本机负责人的 Agent（Codex 或 Claude Code），带 Claude Code 协作者，在 examples/calc 的副本上完成一个小目标并通过测试；默认的最高权限在 /goal 里真的生效（不进沙箱、不弹审批）"""
     with real_team(ctx, c, "real") as (api, repo, lead, label, ids):
@@ -138,7 +138,7 @@ def real_team(ctx, c, name):
     api = lambda method, path, body=None: http(addr, method, path, body, timeout=60)  # noqa: E731
     try:
         lead = _lead_kind(ctx.real_from)
-        label = {"codex": "Codex", "claude": "Claude Code"}[lead]
+        label = LABELS[lead]
         c(True, f"负责人用你本机负责人的 Agent：{label}")
         # Only the agents this run uses are copied and checked: Codex only when it leads.
         ids = _copy_agents(ctx.real_from, home, api, c, kinds=sorted({lead, "claude"}))
@@ -163,6 +163,8 @@ def real_team(ctx, c, name):
         for d in (("data", "agents"), ("data", "secrets")):
             shutil.rmtree(os.path.join(home, *d), ignore_errors=True)
 
+
+LABELS = {"codex": "Codex", "claude": "Claude Code"}
 
 # What a check derives or records; everything else is the agent's own settings.
 DERIVED = {"agentInfo", "base", "check", "checkStartedAt", "checkedAt", "createdAt", "elapsedMs", "env", "error", "errorLog",
@@ -189,31 +191,40 @@ def _lead_kind(src_home):
     return kind
 
 
-def _copy_agents(src_home, home, api, c, kinds):
-    """Copy the person's agents of `kinds` (codex, claude: a checked one of each) into the
-    test home and start their checks. Returns {kind: agent id}. A home from before data version
-    90 keeps them as kind `connection`."""
-    db_path = home_db(src_home)
+def person_agents(home, kind):
+    """The person's agents of `kind` in the Janus home `home`, the checked ones first. A home from
+    before data version 90 keeps them as kind `connection`."""
+    db_path = home_db(home)
     if not os.path.exists(db_path):
-        raise Failure(f"{src_home} 中没有 Janus 数据，用 --real-from 指定一个配置好 Codex 和 Claude Code 的 Janus home")
+        raise Failure(f"{home} 中没有 Janus 数据，用 --real-from 指定一个配置好 Codex 和 Claude Code 的 Janus home")
     db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
         agents = [json.loads(d) for (d,) in db.execute("SELECT data FROM configs WHERE kind IN ('agent', 'connection') ORDER BY id")]
     finally:
         db.close()
+    mine = sorted((x for x in agents if x.get("kind", x.get("base")) == kind), key=lambda x: x.get("status") != "ok")
+    if not mine:
+        raise Failure(f"{home} 中没有 {LABELS[kind]} 的 Agent，先在 Janus 中添加并通过配置检查")
+    return mine
+
+
+def agent_secrets(home, id_):
+    """Where the Janus home `home` keeps the credentials of agent `id_`, or None: beside the agent's
+    folders in one an older release laid out."""
+    return next((p for p in (os.path.join(home, "data", "secrets", "agents", id_ + ".json"), os.path.join(home, "agents", id_, "secrets.json"))
+                 if os.path.exists(p)), None)
+
+
+def _copy_agents(src_home, home, api, c, kinds):
+    """Copy the person's agents of `kinds` (codex, claude: a checked one of each) into the
+    test home and start their checks. Returns {kind: agent id}."""
     ids = {}
-    for kind, label in (("codex", "Codex"), ("claude", "Claude Code")):
+    for kind, label in LABELS.items():
         if kind not in kinds:
             continue
-        mine = sorted((x for x in agents if x.get("kind", x.get("base")) == kind), key=lambda x: x.get("status") != "ok")
-        if not mine:
-            raise Failure(f"{src_home} 中没有 {label} 的 Agent，先在 Janus 中添加并通过配置检查")
-        cfg = mine[0]
-        # The source home may be one an older release laid out (secrets beside the agent's folders).
-        secrets = os.path.join(src_home, "data", "secrets", "agents", cfg["id"] + ".json")
-        if not os.path.exists(secrets):
-            secrets = os.path.join(src_home, "agents", cfg["id"], "secrets.json")
-        if os.path.exists(secrets):
+        cfg = person_agents(src_home, kind)[0]
+        secrets = agent_secrets(src_home, cfg["id"])
+        if secrets:
             dest = os.path.join(home, "data", "secrets", "agents")
             os.makedirs(dest, mode=0o700, exist_ok=True)
             shutil.copyfile(secrets, os.path.join(dest, cfg["id"] + ".json"))
@@ -224,7 +235,7 @@ def _copy_agents(src_home, home, api, c, kinds):
         if "bin" in body:
             body["commandPath"] = body.pop("bin")
         env = dict(cfg.get("env") or {})
-        if kind == "claude" and cfg.get("auth") == "apikey" and os.path.exists(secrets):
+        if kind == "claude" and cfg.get("auth") == "apikey" and secrets:
             # A source home not yet at data version 13 keeps Claude's key apart from the environment;
             # naming it makes the copied secrets.json provide it, as version 13 does.
             with open(secrets) as f:

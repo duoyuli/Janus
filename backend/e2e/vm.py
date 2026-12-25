@@ -5,7 +5,8 @@ One machine at a time for the whole Mac, made for one run and gone after it: a g
 (`guard`) clones it from the base `just e2e-vm setup` made (vm_setup.py), starts it with no window
 and stops and deletes it once the process that asked for it closes the pipe between them or ends in
 any other way, killed included. What the tests need is copied in over SSH and their reports are
-copied out: the machine sees no folder of this Mac.
+copied out: the machine sees no folder of this Mac. Credentials go in only as `Given`, for the one
+step that needs them.
 
     with vm.machine() as m:                       # the run's machine, or the one `just e2e` started
         m.push("product", {"bin/janus": path})    # the checkout and these, in the step's own folder
@@ -14,6 +15,7 @@ copied out: the machine sees no folder of this Mac.
 
 import contextlib
 import fcntl
+import io
 import json
 import os
 import pathlib
@@ -23,6 +25,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 
@@ -45,6 +48,8 @@ GUEST = "JANUS_E2E_GUEST"
 CPUS, MEMORY = "JANUS_E2E_VM_CPUS", "JANUS_E2E_VM_MEMORY_GB"
 # A step's folder in the machine; `out` in it is where its test writes what is copied back.
 HOME = f"/Users/{ADMIN}"
+# The folder in a step's folder that the credentials of `Given` are put in.
+GIVEN = "given"
 
 
 def guest_dir(step, *parts):
@@ -59,6 +64,53 @@ def size():
             raise Failure(f"{name} 要是正整数，现在是 {value!r}")
         return int(value)
     return given(CPUS, max(4, min(8, (os.cpu_count() or 8) // 2))), given(MEMORY, 6)
+
+
+class Given:
+    """Credentials a step takes along. `files`, {path: bytes}, are put into the step's folder
+    `GIVEN` over the connection alone, never on this Mac's disk or a command line; `secrets` are the
+    values in them; `left`, paths in the step's `out`, is where its test keeps copies: they stay in
+    the machine. Everything that comes back passes through `line` or `copy` before it is
+    printed or written; `leaked` names where a value was found."""
+
+    # What a value found in the output is overwritten with, as long as it was: the archive the
+    # files come in, and a database in it, stay readable. Shorter values are not looked for.
+    MASK, SHORTEST = b"[secret]", 8
+
+    def __init__(self, files, secrets, left=()):
+        self.files, self.left, self.leaked = files, list(left), []
+        # Also as they stand in JSON, a value itself in a text of JSON included.
+        forms = {form for s in secrets for once in (s, json.dumps(s)[1:-1], json.dumps(s, ensure_ascii=False)[1:-1])
+                 for form in (once, json.dumps(once)[1:-1])}
+        self.values = sorted((f.encode() for f in forms if len(f.encode()) >= self.SHORTEST), key=len, reverse=True)
+
+    def mask(self, data):
+        for v in self.values:
+            data = data.replace(v, self.over(v))
+        return data
+
+    def over(self, value):
+        return self.MASK.ljust(len(value), b"*")
+
+    def found(self, data):
+        return any(self.over(v) in data for v in self.values)
+
+    def line(self, text):
+        masked = self.mask(text.encode()).decode()
+        if masked != text and "输出" not in self.leaked:
+            self.leaked.append("输出")
+        return masked
+
+    def copy(self, source, to):
+        """Copy the stream `source` into `to`, masked, also where a value lies across two reads."""
+        keep, held = max(map(len, self.values), default=1) - 1, b""
+        while block := source.read(1 << 20):
+            held = self.mask(held + block)
+            # The end may be the beginning of a value: it waits for the next block.
+            done = max(0, len(held) - keep)
+            to.write(held[:done])
+            held = held[done:]
+        to.write(held)
 
 
 class Machine:
@@ -118,15 +170,35 @@ class Machine:
         if there.returncode or pack.wait():
             raise Failure(f"没能把测试要用的文件放进虚拟机：{there.stderr.strip()[-500:]}")
 
-    def pull(self, step, name, into):
-        """Copy `name` of the step's folder out, into the folder `into`."""
+    def give(self, step, given):
+        """Put the files of `given` into the step's folder `GIVEN`, for its user alone."""
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w") as tar:
+            for path, data in given.files.items():
+                info = tarfile.TarInfo(path)
+                info.size, info.mode = len(data), 0o600
+                tar.addfile(info, io.BytesIO(data))
+        there = shlex.quote(guest_dir(step, GIVEN))
+        # What it says on failing is not passed on: this archive is no text to print.
+        if self.ssh(f"umask 077 && rm -rf {there} && mkdir -p {there} && tar -xf - -C {there}", stdin=None, input=packed.getvalue(), capture_output=True).returncode:
+            raise Failure("没能把测试要用的凭据放进虚拟机")
+
+    def pull(self, step, name, into, given=None):
+        """Copy `name` of the step's folder out, into the folder `into`; with `given`, without what
+        it leaves in the machine and masked on the way."""
         os.makedirs(into, exist_ok=True)
-        pack = subprocess.Popen(self._ssh(f"tar -cf - --no-xattrs --no-mac-metadata -C {shlex.quote(guest_dir(step, name))} ."), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
-        # Without -P, tar writes nothing outside `into`, whatever the archive says.
-        unpack = subprocess.run(["/usr/bin/tar", "-xf", "-", "-C", into], stdin=pack.stdout, capture_output=True, text=True)
-        pack.stdout.close()
-        if pack.wait() or unpack.returncode:
-            raise Failure(f"没能从虚拟机取回 {name}：{unpack.stderr.strip()[-500:]}")
+        leave = "".join(f" --exclude {shlex.quote('./' + path)}" for path in (given.left if given else ()))
+        pack = subprocess.Popen(self._ssh(f"tar -cf - --no-xattrs --no-mac-metadata{leave} -C {shlex.quote(guest_dir(step, name))} ."), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+        with tempfile.TemporaryFile("w+") as said:
+            # Without -P, tar writes nothing outside `into`, whatever the archive says.
+            unpack = subprocess.Popen(["/usr/bin/tar", "-xf", "-", "-C", into], stdin=subprocess.PIPE if given else pack.stdout, stdout=said, stderr=said)
+            if given:
+                with contextlib.suppress(BrokenPipeError), unpack.stdin:
+                    given.copy(pack.stdout, unpack.stdin)
+            pack.stdout.close()
+            if pack.wait() or unpack.wait():
+                said.seek(0)
+                raise Failure(f"没能从虚拟机取回 {name}：{said.read().strip()[-500:]}")
 
     def run(self, step, argv, env=None, cwd="repo", line=say):
         """Run `argv` in the step's folder, in the login session at the machine's screen
@@ -143,25 +215,38 @@ class Machine:
             raise Failure("和虚拟机的连接断了：它中途退出，或者没有响应")
         return p.returncode
 
-    def run_test(self, step, argv, env, into):
+    def run_test(self, step, argv, env, into, given=None):
         """Run a test script (`argv`, in the checkout) that writes under `lib.scratch`: its lines are
         printed and what it wrote is copied into `into`, whether it passed or not, with the paths
-        named in both the lines and the texts of `report/` changed to `into`. Its exit code."""
+        named in both the lines and the texts of `report/` changed to `into`. Its exit code.
+        `given` is in the machine only meanwhile."""
         there = guest_dir(step, "out")
         try:
-            code = self.run(step, argv, {SCRATCH: there, **env}, line=lambda text: say(text.replace(there, into)))
+            if given:
+                self.give(step, given)
+            code = self.run(step, argv, {SCRATCH: there, **env},
+                            line=lambda text: say((given.line(text) if given else text).replace(there, into)))
         except BaseException:
             with contextlib.suppress(Failure, OSError):
-                self._take_out(step, into)
+                self._take_out(step, into, given)
             raise
-        self._take_out(step, into)
+        finally:
+            if given:
+                # The other steps of `just e2e` go on in this machine. One that no longer answers is
+                # deleted with it.
+                with contextlib.suppress(Failure, OSError):
+                    self.ssh(f"rm -rf {shlex.quote(guest_dir(step, GIVEN))}", capture_output=True)
+        self._take_out(step, into, given)
         return code
 
-    def _take_out(self, step, into):
+    def _take_out(self, step, into, given=None):
         """`run_test`'s copy: made ready in a folder of its own first, for scenarios of this Mac's
         may still be writing into `into`."""
         with tempfile.TemporaryDirectory(prefix="janus-e2e-pull-") as tmp:
-            self.pull(step, "out", tmp)
+            self.pull(step, "out", tmp, given)
+            if given:
+                given.leaked += [str(p.relative_to(tmp)) for p in sorted(pathlib.Path(tmp).rglob("*"))
+                                 if p.is_file() and not p.is_symlink() and given.found(p.read_bytes())]
             for path in pathlib.Path(tmp, "report").rglob("*"):
                 if path.suffix in (".md", ".json", ".log") and path.is_file():
                     path.write_bytes(path.read_bytes().replace(guest_dir(step, "out").encode(), into.encode()))

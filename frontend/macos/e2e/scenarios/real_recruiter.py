@@ -24,7 +24,7 @@ KEPT = {"kind": "preference", "title": "测试别用 7878 端口", "hook": "用�
                 "跑测试、起本地服务都用系统分配的空闲端口。"}
 
 
-@scenario("real-recruiter", own=True, real=True, budget=None)
+@scenario("real-recruiter", own=True, real=True, budget=None, takes=("claude",))
 def real_recruiter(ctx, c):
     """招聘顾问用真实的 Claude Code 接手项目记忆整理的跟进：用户在任务里两次对韩梅梅说「别用 7878 端口」，整理记成偏好，Janus 记下交给招聘顾问的跟进；交出后招聘顾问提议改韩梅梅的指令（写进这条纠正），没提议改没被纠正的王芳和负责人，建议把人人要守的约定写进共享资料，提议等用户确认，数字员工没有被直接改掉"""
     # A server of its own that installs Claude Code from npm, run in the person's own home folder

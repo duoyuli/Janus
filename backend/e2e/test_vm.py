@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 """Tests of the end-to-end tests' virtual machine without one: the image's download (vm_setup.Image)
 against a registry made here, and the guard (vm.guard) with a stand-in for Tart: what is left when
-whoever asked for a machine ends, however it ends, and that a second one waits. Run:
+whoever asked for a machine ends, however it ends, and that a second one waits; and that a
+credential the real scenarios take along (vm.Given, credentials.py) does not come back. Run:
 `python3 -I backend/e2e/test_vm.py` (run as a script, it writes no bytecode into the checkout).
 """
 
+import contextlib
 import errno
 import hashlib
 import http.server
+import io
 import json
 import os
 import pathlib
 import re
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 
@@ -26,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from lib import Failure  # noqa: E402
+import credentials  # noqa: E402
 import vm  # noqa: E402
 import vm_setup  # noqa: E402
 import window_tests  # noqa: E402
@@ -313,7 +319,7 @@ class Report(unittest.TestCase):
             log.write_text(there)
             pathlib.Path(into, "home").mkdir()
 
-            def pull(step, name, to):
+            def pull(step, name, to, given):
                 os.makedirs(os.path.join(to, "report", "app"))
                 os.makedirs(os.path.join(to, "home"))
                 pathlib.Path(to, "report", "report.json").write_text(f'{{"error": "{there}/report/app/a.png"}}')
@@ -342,6 +348,140 @@ class Push(unittest.TestCase):
             there = pathlib.Path(tmp, "guest", "run", "step")
             got = {str(p.relative_to(there)) for p in there.rglob("*") if p.is_file() and ".git/" not in str(p)}
             self.assertEqual(got, {"bin/janus", "repo/.gitignore", "repo/code"})
+
+
+class Credentials(unittest.TestCase):
+    """What `Given` puts in the machine stays there, whatever the test there does with it. The
+    machine is a folder here, its commands run by this Mac's shell."""
+    SECRET = 'sk-test-"quoted"-0123456789abcdef'
+    IN_JSON = json.dumps(SECRET)[1:-1]
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
+        self.addCleanup(tmp.cleanup)
+        self.into, self.said, self.commands = pathlib.Path(tmp.name, "into"), [], []
+        self.into.mkdir()
+        self.given = vm.Given({"data/secrets/agents/a.json": json.dumps({"apiKey": self.SECRET}).encode()}, [self.SECRET], ["real-a/home/data/secrets"])
+        self.m = vm.Machine("192.0.2.1")
+
+        def ssh(command):
+            self.commands.append(command)
+            return ["/bin/sh", "-c", command]
+
+        for patch in (mock.patch.object(vm, "HOME", tmp.name + "/guest"), mock.patch.object(self.m, "_ssh", ssh), mock.patch.object(vm, "say", self.said.append)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.there = pathlib.Path(vm.guest_dir("product"))
+
+    def run_test(self, wrote, printed=(), ends=0):
+        """`run_test` of a test that finds its credentials, writes `wrote` ({path in `out`: bytes}),
+        prints `printed` and ends with a code or a failure."""
+        def run(step, argv, env, line):
+            held = self.there / "given/data/secrets/agents/a.json"
+            self.assertIn(self.IN_JSON, held.read_text())
+            self.assertEqual((held.stat().st_mode & 0o777, held.parent.stat().st_mode & 0o777), (0o600, 0o700))
+            for path, data in wrote.items():
+                (self.there / "out" / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.there / "out" / path).write_bytes(data)
+            for text in printed:
+                line(text)
+            if isinstance(ends, BaseException):
+                raise ends
+            return ends
+        with mock.patch.object(self.m, "run", run):
+            return self.m.run_test("product", [], {}, str(self.into), self.given)
+
+    def back(self):
+        return {str(p.relative_to(self.into)): p.read_bytes() for p in self.into.rglob("*") if p.is_file()}
+
+    def assertKept(self):
+        """Nothing here has the value, no command had it, and it is no longer where it was put."""
+        for form in (self.SECRET, self.IN_JSON):
+            for name, data in self.back().items():
+                self.assertNotIn(form.encode(), data, name)
+            self.assertNotIn(form, "\n".join(self.said + self.commands))
+        self.assertFalse((self.there / "given").exists())
+
+    # What a careless test would leave behind.
+    SPILT = {"report/janus-real-a.log": f"key={SECRET}\n".encode(), "report/report.json": json.dumps({"error": SECRET}).encode(),
+             "real-a/home/data/secrets/agents/a.json": SECRET.encode(), "real-a/home/data/janus.db": b"\0\1" + SECRET.encode() + b"\2", "report/clean.log": b"[secret] is a word"}
+
+    def test_a_careless_test_brings_none_of_it_back(self):
+        self.assertEqual(self.run_test(self.SPILT, [f"error: {self.SECRET}", "fine"]), 0)
+        self.assertKept()
+        back = self.back()
+        # The copy its test made stays in the machine; the rest comes back as long as it was.
+        self.assertEqual(set(back), set(self.SPILT) - {"real-a/home/data/secrets/agents/a.json"})
+        self.assertEqual(len(back["real-a/home/data/janus.db"]), len(self.SPILT["real-a/home/data/janus.db"]))
+        self.assertEqual(self.said[1], "fine")
+        self.assertEqual(self.given.leaked, ["输出", "real-a/home/data/janus.db", "report/janus-real-a.log", "report/report.json"])
+
+    def test_nor_does_one_that_is_cut_off(self):
+        for ends in (Failure("和虚拟机的连接断了"), KeyboardInterrupt()):
+            with self.subTest(ends=ends), self.assertRaises(type(ends)):
+                self.run_test(self.SPILT, ends=ends)
+            self.assertKept()
+            self.assertIn("report/janus-real-a.log", self.back())
+
+    def test_a_test_that_keeps_it_to_itself_is_not_blamed(self):
+        self.run_test({"report/report.json": b"{}", "report/clean.log": b"[secret]"}, ["fine"])
+        self.assertEqual(self.given.leaked, [])
+
+    def test_a_value_across_two_reads_is_found(self):
+        secret = self.SECRET.encode()
+        for at in range(len(secret) + 1):
+            reads = [b"x" * 50 + secret[:at], secret[at:] + b"y" * 50, b""]
+            out = io.BytesIO()
+            self.given.copy(mock.Mock(**{"read.side_effect": reads}), out)
+            self.assertEqual((out.getvalue()[:50], out.getvalue()[-50:], len(out.getvalue())), (b"x" * 50, b"y" * 50, 100 + len(secret)))
+            self.assertNotIn(secret, out.getvalue())
+
+
+class Pack(unittest.TestCase):
+    """Which of a person's Janus home goes along (credentials.py)."""
+
+    def pack(self, *takes, auth="apikey"):
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as home:
+            for path, value in {"secrets/agents/mine.json": {"env": {"ANTHROPIC_AUTH_TOKEN": "claude-token"}}, "secrets/agents/other.json": {"apiKey": "codex-token"},
+                                "secrets/steward/key.json": {"key": "steward-key"}, "secrets/steward/wechat.json": {"token": "wechat-token"}}.items():
+                file = pathlib.Path(home, "data", path)
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(json.dumps(value))
+            with contextlib.closing(sqlite3.connect(os.path.join(home, "data", "janus.db"))) as db:
+                db.execute("CREATE TABLE configs (kind TEXT, id TEXT, data TEXT)")
+                db.executemany("INSERT INTO configs VALUES (?, ?, ?)", [(k, i, json.dumps(d)) for k, i, d in (
+                    ("agent", "mine", {"id": "mine", "kind": "claude", "auth": auth, "status": "ok", "env": {"ANTHROPIC_AUTH_TOKEN": None}, "reply": "private"}),
+                    ("agent", "other", {"id": "other", "kind": "codex", "auth": "apikey"}),
+                    ("steward", "app", {"api": "openai", "model": "m", "aboutYou": "private"}))])
+                db.commit()
+            return credentials.pack([types.SimpleNamespace(name=f"real-{i}", takes=t) for i, t in enumerate(takes)], home)
+
+    def test_only_what_the_chosen_ones_need(self):
+        given, refused = self.pack((), ("claude",))
+        self.assertEqual((set(given.files), refused), ({"data/janus.db", "data/secrets/agents/mine.json"}, {}))
+        self.assertEqual((given.values, given.left), ([b"claude-token"], ["real-1/home/data/agents", "real-1/home/data/secrets"]))
+        given, _ = self.pack(("steward",))
+        self.assertEqual(set(given.files), {"data/janus.db", "data/secrets/steward/key.json"})
+        packed = b"".join(given.files.values())
+        for other in (b"claude-token", b"codex-token", b"wechat-token", b"private", b"mine"):
+            self.assertNotIn(other, packed)
+
+    def test_nothing_for_one_that_needs_none(self):
+        self.assertEqual(self.pack(()), (None, {}))
+
+    def test_a_signed_in_account_stays_here(self):
+        for auth in ("import", "account"):
+            given, refused = self.pack(("claude",), auth=auth)
+            self.assertIsNone(given)
+            self.assertIn("登录的账号", refused["real-0"])
+
+    def test_every_scenario_says_what_it_takes(self):
+        """One in the machine that reads the person's home without saying so would find none."""
+        import inspect
+        from scenarios import SCENARIOS
+        for s in SCENARIOS:
+            if s.real and s.app:
+                self.assertEqual(bool(s.takes), "ctx.real_from" in inspect.getsource(s.fn), s.name)
 
 
 class Options(unittest.TestCase):

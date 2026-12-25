@@ -38,7 +38,7 @@ WRONG = ["", "90", "1h1h", "30m1h", "1h 30m", "x45m", "45mx", "h"]
 RIGHT = {"1h30m": 5400, "45m": 2700, "90s": 90, "1h1m1s": 3661}
 
 
-@scenario("real-critique", own=True, real=True, budget=None)
+@scenario("real-critique", own=True, real=True, budget=None, app=False)
 def real_critique(ctx, c):
     """真实 Agent 挑错：做好的实现换成只管正常输入的，没做这件事的人在新会话里找出漏掉的，发回去在原会话里改，再换一个新会话核对，最多两轮就交付；都确认改好了才合并"""
     with real_team(ctx, c, "real-critique") as (api, repo, _, _, _):
