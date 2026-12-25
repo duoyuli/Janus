@@ -495,17 +495,10 @@ impl Steward {
         };
         // The items it read in runs before stay citable.
         talk.wake.read.extend(std::mem::take(&mut session.read));
-        let (mut system, tools) = self.steward_system(talk.wake.job(), settings, l).await?;
-        // The wiki pages the person's words name, for this run only: the system prompt is
-        // replaced with each run, so they do not pile up in the context.
+        let (system, tools) = self.steward_system(talk.wake.job(), settings, l).await?;
         let words: Vec<&str> = talk.given.iter().filter(|a| !a.is_brief()).map(|a| a.said.text.as_str()).collect();
-        match self.named_pages(&words.join("\n"), l) {
-            Ok((named, pages)) => {
-                system.push_str(&named);
-                talk.wake.pages = pages;
-            }
-            Err(e) => janus_base::config::log(format!("管家没能按名字找 Wiki 的页：{e:#}")),
-        }
+        let (now, pages) = self.conversation_now(&words.join("\n"), l)?;
+        talk.wake.pages = pages;
         let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();
         let newest = talk.given.iter().map(|a| (a.said.at, a.said.id.clone())).max().unwrap_or_default();
         let conversation = self.k.db.conversation()?;
@@ -528,8 +521,7 @@ impl Steward {
         }
         let messages: Vec<Value> = talk.given.iter().map(|a| self.said_line(&a.said, l)).collect();
         session.known.extend(given);
-        let prompt =
-            json!({ "type": "prompt", "system": system, "tools": tools, "before": before, "messages": messages });
+        let prompt = json!({ "type": "prompt", "system": system, "tools": tools, "before": before, "now": now, "messages": messages });
         let stop = &self.state.talking.stop;
         let ended = if session.era != self.state.talking.era.load(Ordering::SeqCst) {
             Err(anyhow!("已停止"))

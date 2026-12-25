@@ -733,12 +733,12 @@ async fn what_the_person_settles_stays_settled() {
 
     // The steward sees what the person settled, and cannot note it again.
     say(&app, "你好").await;
-    let system = started(&app)["system"].as_str().unwrap().to_string();
+    let now = started(&app)["now"].as_str().unwrap().to_string();
     assert!(
-        system.contains("最近处理过的跟进")
-            && system.contains("- 参加周会（用户撤销了，不算跟进）")
-            && system.contains("- 回复广告邮件（用户删掉了）"),
-        "{system}"
+        now.contains("最近处理过的跟进")
+            && now.contains("- 参加周会（用户撤销了，不算跟进）")
+            && now.contains("- 回复广告邮件（用户删掉了）"),
+        "{now}"
     );
     for text in ["参加周会", "回复广告邮件", "给王总发报价"] {
         let again = say(&app, &format!("call add_follow_up {{\"text\":\"{text}\"}}")).await;
@@ -764,13 +764,12 @@ async fn the_steward_closes_and_changes_follow_ups_and_both_undo() {
         rows(app).iter().find(|f| f["text"] == text).unwrap()["id"].as_str().unwrap().to_string()
     };
     let (quote, docs) = (id(&app, "周五前回复王总的报价"), id(&app, "周三前把接口文档发给小李"));
-    // Every wake that may keep them sees them all, with their ids.
+    // Every wake that may keep them sees them all, with their ids, and what to do with them.
     say(&app, "你好").await;
-    let system = started(&app)["system"].as_str().unwrap().to_string();
-    assert!(
-        system.contains(&format!("- {quote}：周五前回复王总的报价")) && system.contains("close_follow_up"),
-        "{system}"
-    );
+    let s = started(&app);
+    let (now, system) = (s["now"].as_str().unwrap(), s["system"].as_str().unwrap());
+    assert!(now.contains(&format!("- {quote}：周五前回复王总的报价")), "{now}");
+    assert!(system.contains("close_follow_up 关掉"), "{system}");
 
     let refused = say(&app, &format!("call close_follow_up {{\"id\":\"{quote}\"}}")).await;
     assert!(refused.contains("why 要写"), "grounds are required: {refused}");

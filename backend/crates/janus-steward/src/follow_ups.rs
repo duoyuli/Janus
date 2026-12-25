@@ -303,7 +303,7 @@ impl Steward {
         })
     }
 
-    /// The follow-ups for a wake's system prompt: the open ones, each with its id, so the steward
+    /// The follow-ups a wake is told of (what to do with them: `prompts::follow_ups`): the open ones, each with its id, so the steward
     /// can change or close it as what it reads says, and does not note it again; then those settled
     /// lately, so it neither notes them again nor brings them up.
     pub(super) fn follow_ups_text(&self, l: Lang) -> Result<String> {
@@ -319,15 +319,15 @@ impl Steward {
         if !settled.is_empty() {
             text.push_str(&tr!(
                 l,
-                "\n\n最近处理过的跟进（用户完成、撤销或删掉的，和你关掉的）：已经了结，不要再记成跟进，不要再提醒，回答和简报里也不要再当成待办提起；撤销和删掉的说明那不是要跟进的事，同一件事换个说法也不要再记：\n{}",
-                "\n\nFollow-ups settled lately (done, taken back or deleted by the person, or closed by you): they are over; do not note them again, remind of them, or bring them up as to-dos in answers and briefs. One taken back or deleted was not one to follow up: do not note the same thing in other words either:\n{}",
+                "\n\n最近处理过的跟进：\n{}",
+                "\n\nFollow-ups settled lately:\n{}",
                 settled.join("\n")
             ));
         }
         Ok(text)
     }
 
-    /// The follow-ups still open, for a wake's system prompt.
+    /// The follow-ups still open, as a wake is told of them.
     fn open_follow_ups_text(&self, l: Lang) -> Result<String> {
         let c = self.k.clock();
         let projects = self.library.projects()?;
@@ -367,12 +367,7 @@ impl Steward {
         if open.is_empty() {
             return Ok(tr!(l, "\n\n还开着的跟进：没有。", "\n\nOpen follow-ups: none."));
         }
-        Ok(tr!(
-            l,
-            "\n\n还开着的跟进（不要重复记；新信息表明哪条做完了、不再需要或被取代，用 close_follow_up 关掉；内容或时间变了用 update_follow_up 改；已交出去的不用管）：\n{}",
-            "\n\nOpen follow-ups (do not note them again; when new information shows one is done, no longer needed or overtaken, close it with close_follow_up; when what it is or when it is due changed, change it with update_follow_up; leave the ones passed on):\n{}",
-            open.join("\n")
-        ))
+        Ok(tr!(l, "\n\n还开着的跟进：\n{}", "\n\nOpen follow-ups:\n{}", open.join("\n")))
     }
 
     /// Tell the person of each open follow-up whose due time came (no longer ago than

@@ -47,7 +47,7 @@ Asked which thinking levels pi's catalog gives a model (`levels` in place of `st
 answers as `thinkingOf` would for a few names and exits.
 
 The start line is written to `start.json` in the working directory, for tests to read; in the
-conversation, for each message: the start line with the run's system prompt, tools, the message
+conversation, for each message: the start line with the run's system prompt, tools, what Janus says of now (`now`), the message
 (`prompt`, `images`), the context before it (`history`), the summary and its process id.
 """
 import json
@@ -145,7 +145,7 @@ def converse(start, lines_file):
             for m in queue:
                 prompt = m["text"]
                 with open("start.json", "w") as f:
-                    json.dump({**start, "system": p.get("system"), "tools": p.get("tools"), "prompt": prompt,
+                    json.dump({**start, "system": p.get("system"), "now": p.get("now"), "tools": p.get("tools"), "prompt": prompt,
                                "images": m.get("images") or [], "history": list(context), "summary": summary,
                                "pid": os.getpid()}, f, ensure_ascii=False)
                 said_lines = prompt.splitlines()

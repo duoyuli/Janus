@@ -20,10 +20,11 @@
 // Janus kept ("summary":"…"|null), and each run begins with
 //
 //   {"type":"prompt","system":"…","tools":[…],"before":[{"id":"…","role":"user"|"assistant"|"notice","text":"…"}],
-//    "messages":[{"id":"…","text":"…","images":[…]}]}
+//    "now":"…","messages":[{"id":"…","text":"…","images":[…]}]}
 //
 // (`before`: what came into the conversation since, the agent's own words aside; a `notice` is what
-// Janus wrote in, such as a team's message: neither the person's words nor the agent's). A message the
+// Janus wrote in, such as a team's message: neither the person's words nor the agent's; `now`: how
+// things stand, in Janus's words, for this run alone, put before its messages). A message the
 // person writes while a run goes is put into it ({"type":"steer","message":{…}}), answered with
 // {"type":"steered","id":"…","ok":true|false} (false once the run is over: Janus prompts it next).
 // Each answer the model finishes goes to Janus as {"type":"reply","id":"…","to":"<message id>",
@@ -63,7 +64,7 @@ import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messag
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
-import { KEEP_RECENT, compact, contextTokens, idleLimitOf, limitOf, noticeMessage, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf, worthFolding } from "./context.mjs";
+import { KEEP_RECENT, compact, contextTokens, idleLimitOf, limitOf, isNow, noticeMessage, nowMessage, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf, worthFolding } from "./context.mjs";
 
 // Half a surrogate pair, which a model can write, is no text to Janus's JSON reader: the whole line
 // would be lost.
@@ -385,15 +386,17 @@ async function run(start) {
     open = true;
     giveUp();
     runs = runs.then(async () => {
-      // What Janus says of now (the time, the follow-ups, where the teams stand) and the tools
-      // replace the leading system message; the conversation after it stays as it is.
+      // The system message is the run's own; the conversation after it stays as it is, but for
+      // what Janus said of now (`now`): the last run's goes, this run's stands before the newest
+      // messages. So a run differs from the one before only at its end, and the model server
+      // reads the rest from its cache.
       const tools = toolsOf(msg.tools);
       const head = createInitialSystemMessage(msg.system ?? "", tools.map(toToolDeclaration));
-      const rest = agent.state.messages.filter((m) => m.role !== "system");
+      const rest = agent.state.messages.filter((m) => m.role !== "system" && !isNow(m));
       agent.state.tools = tools;
       agent.state.messages = [...(head ? [head] : []), ...rest, ...(msg.before ?? []).map(earlier)];
       try {
-        await settle(() => agent.prompt((msg.messages ?? []).map(said)));
+        await settle(() => agent.prompt([...(msg.now ? [nowMessage(msg.now)] : []), ...(msg.messages ?? []).map(said)]));
       } catch (err) {
         agent.state.errorMessage = String(err?.message ?? err);
       }

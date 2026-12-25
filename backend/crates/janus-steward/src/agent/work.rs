@@ -357,9 +357,11 @@ impl Steward {
     }
 
     /// The system prompt of a run doing `job` and the tools it is given: who the steward is, the
-    /// sources, now, who the person is in their accounts, the projects when it may hand work off and
-    /// the open follow-ups when it may keep them. Read anew for each run: the conversation's
-    /// agent stays, and what it is told of now goes with each of its runs.
+    /// sources, who the person is in their accounts, the projects when it may hand work off, and what
+    /// to do with the follow-ups when it may keep them. A wake of its own is told the time and the
+    /// follow-ups here too. The conversation's agent stays, so its prompt holds the same from run to
+    /// run, for the model server to read from its cache; what changes goes with each run
+    /// (`conversation_now`).
     pub(crate) async fn steward_system(
         self: &Arc<Self>,
         job: Job,
@@ -368,7 +370,9 @@ impl Steward {
     ) -> Result<(String, Value)> {
         let c = self.k.clock();
         let sources = self.k.db.list::<Source>()?;
-        let mut system = prompts::system(l, settings.name(), &sources, &c.now_line());
+        let conversation = job.may_use(tools::Purpose::Conversation);
+        let now = (!conversation).then(|| c.now_line());
+        let mut system = prompts::system(l, settings.name(), &sources, now.as_deref());
         // Who the person is in their accounts, to tell them from others mentioning them.
         let me: Vec<String> = self.steward_me(settings)?.into_iter().map(|(m, _)| m).collect();
         if !me.is_empty() {
@@ -379,19 +383,21 @@ impl Steward {
                 me.join(", ")
             ));
         }
-        if job.may_use(tools::Purpose::Conversation) {
+        if conversation {
             system.push_str(&prompts::earlier(l));
+            system.push_str(&prompts::now_told(l));
         }
         let hands_off = job.may_use(tools::Purpose::Project);
         if hands_off {
             system.push_str("\n\n");
             system.push_str(&self.projects_prompt(settings, l)?);
-            // Where what it dispatched and the chats it started stand, so it knows without a tool.
-            system.push_str(&self.projects_prompt_tail(l)?);
         }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
         if job.may_use(tools::Purpose::Keep) {
-            system.push_str(&self.follow_ups_text(l)?);
+            system.push_str(&prompts::follow_ups(l));
+            if !conversation {
+                system.push_str(&self.follow_ups_text(l)?);
+            }
         }
         // The projects a new follow-up may name, where the projects' prompt does not list them.
         if job.may_use(tools::Purpose::FollowUp) && !hands_off {
@@ -407,6 +413,20 @@ impl Steward {
             }
         }
         Ok((system, tools))
+    }
+
+    /// How things stand as a run of the conversation begins, for its agent (`prompts::now`): the
+    /// time, where what it dispatched and the chats it started stand, so it knows without a tool, the
+    /// follow-ups and the wiki pages the person's `words` name; and those pages' paths.
+    pub(super) fn conversation_now(&self, words: &str, l: janus_base::lang::Lang) -> Result<(String, Vec<String>)> {
+        let mut stands = self.projects_now(l)?;
+        stands.push_str(&self.follow_ups_text(l)?);
+        let (named, pages) = self.named_pages(words, l).unwrap_or_else(|e| {
+            janus_base::config::log(format!("管家没能按名字找 Wiki 的页：{e:#}"));
+            Default::default()
+        });
+        stands.push_str(&named);
+        Ok((prompts::now(l, &self.k.clock().now_line(), &stands), pages))
     }
 
     /// What the conversation's agent folded its context into (`summary`, reaching the message

@@ -211,6 +211,18 @@ export function noticeMessage(text, id) {
   return { role: "user", content: [{ type: "text", text }], timestamp: 0, janus: "notice", janusId: id };
 }
 
+/**
+ * How things stand now, as Janus wrote it for this run (`text`, already saying whose it is): the
+ * agent holds the newest alone, before the person's newest words. It is no part of the
+ * conversation: no summary holds it, and a fold keeps it.
+ */
+export function nowMessage(text) {
+  return { role: "user", content: [{ type: "text", text }], timestamp: 0, janus: "now" };
+}
+
+/** Whether `m` is what Janus wrote of now. */
+export const isNow = (m) => m?.role === "user" && m.janus === "now";
+
 /** The tokens of the transcript alone: no system message, no summary. */
 export function transcriptTokens(messages) {
   return messages.filter((m) => m.role !== "system" && !isSummary(m)).reduce((n, m) => n + messageTokens(m), 0);
@@ -334,7 +346,7 @@ export function chunks(parts, budget) {
  * at most `budget` tokens. What comes back: the new `messages` (system messages, the summary,
  * the kept part), the `summary`, and `through`, the `janusId` of the newest message of the
  * conversation (as Janus keeps it) that went into the summary, null when none did. Null when nothing could be
- * folded.
+ * folded. What Janus wrote of now stays, however old the part it stands in.
  */
 export async function compact({ messages, keep, budget, intro, summarize }) {
   let head = 0;
@@ -348,11 +360,13 @@ export async function compact({ messages, keep, budget, intro, summarize }) {
   }
   const cut = cutPoint(rest, keep);
   if (cut === 0) return null;
-  const older = rest.slice(0, cut);
+  const older = rest.slice(0, cut).filter((m) => !isNow(m));
+  const now = rest.slice(0, cut).filter(isNow);
+  if (!older.length) return null;
   for (const piece of chunks(serialize(older), budget)) {
     summary = await summarize(summary, piece);
   }
   if (!summary) return null;
   const through = older.filter((m) => m.janusId).at(-1)?.janusId ?? null;
-  return { messages: [...system, summaryMessage(summary, intro), ...rest.slice(cut)], summary, through };
+  return { messages: [...system, summaryMessage(summary, intro), ...now, ...rest.slice(cut)], summary, through };
 }

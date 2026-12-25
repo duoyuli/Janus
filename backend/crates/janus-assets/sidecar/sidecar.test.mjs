@@ -87,6 +87,14 @@ test("a line ends at \\n alone: any text reaches the model as it was, wherever i
   assert.deepEqual(next.at(-1), ["user", "next"], "and the conversation goes on");
 });
 
+test("what Janus says of now stands before the newest message, the last run's gone", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send({ ...START, conversation: true });
+  await run(s, { now: "now 1", messages: [{ id: "u1", text: "one" }] });
+  const sent = await run(s, { now: "now 2", before: [{ id: "n1", role: "notice", text: "a team's" }], messages: [{ id: "u2", text: "two" }] });
+  assert.deepEqual([...sent.slice(0, 2), ...sent.slice(3)], [["system", "s"], ["user", "one"], ["user", "a team's"], ["user", "now 2"], ["user", "two"]]);
+});
+
 test("a wake of its own takes any text too", LIMIT, async (t) => {
   const s = sidecar(t);
   s.send({ ...START, system: `system ${ODD}`, prompt: `prompt ${ODD}`, tools: [] });

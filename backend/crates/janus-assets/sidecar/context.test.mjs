@@ -13,6 +13,7 @@ import {
   isSummary,
   limitOf,
   noticeMessage,
+  nowMessage,
   serialize,
   summaryMessage,
   textOf,
@@ -218,6 +219,18 @@ test("a fold too large for one request goes oldest first, each piece into the su
   assert.ok(seen[0].includes("一") && seen[1].includes("二"), "oldest first");
   assert.equal(r.summary, "|1|2");
   assert.equal(r.through, "a1");
+});
+
+test("what Janus says of now is in no summary, and a fold keeps it", async () => {
+  const now = nowMessage("现在是周五");
+  const messages = [system, user("一".repeat(50), { janusId: "u1" }), now, user("这一句", { janusId: "u2" }), call("read_item", {}), result("二".repeat(50))];
+  const asked = [];
+  const summarize = async (_previous, text) => (asked.push(text), "s");
+  const r = await compact({ messages, keep: 10, budget: 1000, intro: "", summarize });
+  assert.deepEqual([r.messages[2], r.through], [now, "u2"]);
+  assert.equal(r.messages.filter((m) => m === now).length, 1);
+  assert.ok(asked.join().includes("这一句") && !asked.join().includes("现在是周五"));
+  assert.equal(await compact({ messages: [system, now, user("三".repeat(50))], keep: 10, budget: 1000, intro: "", summarize }), null);
 });
 
 test("nothing to fold, or a summary that failed, changes nothing", async () => {

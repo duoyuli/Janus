@@ -149,9 +149,9 @@ fn concerns(f: &FollowUp, p: &Page, resolved: Option<&str>) -> bool {
 
 impl Steward {
     /// What the conversation's agent is given with the person's `words`: the pages they name
-    /// (`named`), each with its summary, its newest dated items and the open follow-ups that
-    /// concern it, and what to do where one word names several; and those pages' paths, which
-    /// the answer lists. Empty when they name none.
+    /// (`named`), each with its summary, its newest dated items, the open follow-ups that
+    /// concern it and the other pages its name fits; and those pages' paths, which the answer
+    /// lists. Empty when they name none.
     pub(crate) fn named_pages(&self, words: &str, l: Lang) -> Result<(String, Vec<String>)> {
         if words.trim().is_empty() {
             return Ok((String::new(), vec![]));
@@ -168,8 +168,8 @@ impl Steward {
             follow_ups.iter().map(|f| f.page.as_deref().and_then(|n| store.resolve(n))).collect();
         let mut parts = vec![tr!(
             l,
-            "\n\n用户这次说到的，Wiki 里有这几页（Janus 按名字找出来的，只供参考，要全文用 read_page）：",
-            "\n\nWhat the person mentions this time has these pages in the wiki (Janus found them by name; for reference only; read_page has them whole):"
+            "\n\n用户这次说到的，Wiki 里有这几页：",
+            "\n\nWhat the person mentions this time has these pages in the wiki:"
         )];
         for n in &found {
             let p = n.page;
@@ -197,8 +197,8 @@ impl Steward {
             if !n.shared.is_empty() {
                 lines.push(tr!(
                     l,
-                    "「{}」不只对上这一页，还有：{}。拿不准用户说的是哪一个就问他。他说清楚了，用 edit_page 记进那一页：他平时就这么叫的，用 aliases 加成别名；不是的，在小节里加一句怎么区分。",
-                    "\"{}\" names more than this page; also: {}. When you cannot tell which the person means, ask them. Once they make it clear, note it on that page with edit_page: a name they go by, as another name in `aliases`; otherwise a line in a section telling the pages apart.",
+                    "「{}」不只对上这一页，还有：{}。",
+                    "\"{}\" names more than this page; also: {}.",
                     n.by,
                     n.shared.join("、")
                 ));

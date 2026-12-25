@@ -114,15 +114,15 @@ async fn an_answer_is_given_the_pages_named_and_lists_them() {
     assert!(!note("回复老张 auth 的方案", None).await.1);
     assert!(!note("给李四打电话", None).await.1);
     say(&app, "老张的事到哪了？Alex 明天来吗").await;
-    let system = started(&app)["system"].as_str().unwrap().to_string();
-    assert!(system.contains("「张三」（人，按「老张」找到）"), "{system}");
-    assert!(system.contains("摘要：ACME 的对接人。\n"), "{system}");
-    assert!(system.contains("- 2026-12-11 问 auth 用哪种"), "the dated items, newest first: {system}");
-    let about = system.lines().find(|l| l.starts_with("和它有关的开着的跟进")).unwrap();
+    let now = started(&app)["now"].as_str().unwrap().to_string();
+    assert!(now.contains("「张三」（人，按「老张」找到）"), "{now}");
+    assert!(now.contains("摘要：ACME 的对接人。\n"), "{now}");
+    assert!(now.contains("- 2026-12-11 问 auth 用哪种"), "the dated items, newest first: {now}");
+    let about = now.lines().find(|l| l.starts_with("和它有关的开着的跟进")).unwrap();
     assert!(about.contains("周五前把 API 文档发给他") && about.contains("回复老张 auth 的方案"), "{about}");
     assert!(!about.contains("给李四打电话"), "{about}");
-    assert!(system.contains("「alex」不只对上这一页，还有：Alex 陈"), "{system}");
-    assert!(system.contains("「alex」不只对上这一页，还有：Alex Wang"), "{system}");
+    assert!(now.contains("「alex」不只对上这一页，还有：Alex 陈"), "{now}");
+    assert!(now.contains("「alex」不只对上这一页，还有：Alex Wang"), "{now}");
     let answer = app.k.db.messages(0).unwrap().into_iter().rev().find(|m| !m.pages.is_empty()).unwrap();
     assert_eq!(answer.pages, ["人/张三", "人/Alex Wang", "人/Alex 陈"]);
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -135,7 +135,7 @@ async fn an_answer_is_given_the_pages_named_and_lists_them() {
     let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == answer.id.as_str()).unwrap().clone();
     assert_eq!(row["pages"]["pages"].as_array().unwrap().len(), 2);
     say(&app, "今天天气怎样").await;
-    assert!(!started(&app)["system"].as_str().unwrap().contains("Wiki 里有这几页"));
+    assert!(!started(&app)["now"].as_str().unwrap().contains("Wiki 里有这几页"));
     assert!(app.k.db.messages(0).unwrap().last().unwrap().pages.is_empty());
 }
 

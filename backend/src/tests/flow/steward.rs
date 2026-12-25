@@ -308,9 +308,9 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A draft sent from the app is said in the conversation, as 「派N」 would be, and the agent's
-/// prompt lists the run with the draft it came from: it does not take the draft for one still
-/// waiting. With nothing waiting, its prompt says so.
+/// A draft sent from the app is said in the conversation, as 「派N」 would be, and the agent
+/// is told of the run with the draft it came from: it does not take the draft for one still
+/// waiting. With nothing waiting, it is told so.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     let h = harness("steward-draft-app", &[("lead", false)], json!({}));
@@ -320,7 +320,7 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
             .unwrap()
     };
     say(&h.app, &dispatch("整理发布说明")).await;
-    assert!(start()["system"].as_str().unwrap().contains("没有等用户确认的草稿"), "{}", start()["system"]);
+    assert!(start()["now"].as_str().unwrap().contains("没有等用户确认的草稿"), "{}", start()["now"]);
     let d = h.app.k.db.drafts().unwrap().pop().unwrap();
     let run = h.app.steward.send_steward_draft(&d.id, typed(json!({}))).unwrap()["run"].as_str().unwrap().to_string();
     let note = h.app.k.db.messages(0).unwrap().pop().unwrap();
@@ -334,7 +334,7 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     say(&h.app, "那个任务怎样了").await;
     let s = start();
     assert!(s["history"].to_string().contains("已在应用里派出"), "the agent reads the line: {}", s["history"]);
-    assert!(s["system"].as_str().unwrap().contains("（草稿 1 派出的）"), "{}", s["system"]);
+    assert!(s["now"].as_str().unwrap().contains("（草稿 1 派出的）"), "{}", s["now"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -358,7 +358,7 @@ async fn it_sees_every_project_and_moves_its_runs_on() {
     assert!(seen.contains(&theirs) && seen.contains("人自己提的") && !seen.contains("只能看"), "{seen}");
     let tools = start()["tools"].to_string();
     assert!(tools.contains("\"dispatch\"") && tools.contains("\"overview\""), "{tools}");
-    assert!(!start()["system"].to_string().contains("只能看）"), "{}", start()["system"]);
+    assert!(!start()["now"].to_string().contains("只能看）"), "{}", start()["now"]);
     let one = say(&h.app, &format!("call run_status {}", json!({ "run": theirs }))).await;
     assert!(one.contains("「ws」项目 · 人自己提的") && !one.contains("只能看"), "{one}");
     assert!(one.contains("目标：人自己提的") && one.contains("看板："), "{one}");
