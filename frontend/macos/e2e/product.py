@@ -302,12 +302,15 @@ def run_there(machine, chosen, a, n_jobs, built, tmp, given):
         machine.run_test("product", [f"{vm.CLT}/usr/bin/python3", "-I", "frontend/macos/e2e/product.py", "--jobs", str(n_jobs), *flags]
                          + [x for s in chosen for x in ("--only", s.name)], env, tmp, given)
         results = read_report(report)
+        missing = {s.name for s in chosen} - {r.name for r in results}
+        if missing:
+            results.append(_setup_failure(f"虚拟机里没有跑到这些场景：{'、'.join(sorted(missing))}"))
     except (Failure, OSError) as e:
-        return [_setup_failure(f"虚拟机里的测试没有跑完：{e}")]
+        results = [_setup_failure(f"虚拟机里的测试没有跑完：{e}")]
+    # Also of a run that was cut off: what it had printed by then is out.
     if given and given.leaked:
         results.append(_failed("凭据不外露", f"虚拟机传回来的这些地方有凭据的值，已经抹掉：{'、'.join(given.leaked)}"))
-    missing = {s.name for s in chosen} - {r.name for r in results}
-    return results + ([_setup_failure(f"虚拟机里没有跑到这些场景：{'、'.join(sorted(missing))}")] if missing else [])
+    return results
 
 
 def run_here(chosen, a, n_jobs, built, tmp):

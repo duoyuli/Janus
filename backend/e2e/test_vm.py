@@ -32,6 +32,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")
 
 from lib import Failure  # noqa: E402
 import credentials  # noqa: E402
+import product  # noqa: E402
 import vm  # noqa: E402
 import vm_setup  # noqa: E402
 import window_tests  # noqa: E402
@@ -501,6 +502,35 @@ class Embedded(unittest.TestCase):
             given, out = vm.Given({}, [value.decode()]), io.BytesIO()
             given.copy(mock.Mock(**{"read.side_effect": [b"x" * 200 + value[:at], value[at:] + b"y" * 200, b""]}), out)
             self.assertEqual(out.getvalue(), b"x" * 200 + given.over(value) + b"y" * 200)
+
+
+class RunThere(unittest.TestCase):
+    """What the product scenarios' run in the machine ends with (product.run_there)."""
+
+    def results(self, ends, leaked):
+        given = vm.Given({}, [])
+        machine, chosen = mock.Mock(), [types.SimpleNamespace(name="real-a")]
+
+        def run_test(step, argv, env, into, given):
+            given.leaked += leaked
+            if ends:
+                raise ends
+        machine.run_test.side_effect = run_test
+        ran = product.Checks("real-a")
+        with mock.patch.object(product, "read_report", return_value=[ran]), mock.patch.multiple(product, server_files=lambda _: {}, app_files=lambda _: {}):
+            args = types.SimpleNamespace(packaged=False, keep=False, real=True)
+            return {r.name: r.error for r in product.run_there(machine, chosen, args, 1, ("janus", "Janus", "node"), "/nowhere", given)}
+
+    def test_a_leak_is_a_failure_however_the_run_ends(self):
+        for ends in (None, Failure("和虚拟机的连接断了")):
+            with self.subTest(ends=ends):
+                got = self.results(ends, ["输出", "report/a.log"])
+                self.assertIn("输出、report/a.log", got.get("凭据不外露") or "")
+                self.assertEqual("启动" in got, bool(ends))
+
+    def test_without_one_there_is_none(self):
+        self.assertEqual(set(self.results(None, [])), {"real-a"})
+        self.assertEqual(set(self.results(Failure("和虚拟机的连接断了"), [])), {"启动"})
 
 
 class Pack(unittest.TestCase):
