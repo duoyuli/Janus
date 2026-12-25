@@ -317,15 +317,20 @@ def employees_delete(ctx, c):
     c("临时工" in st["asked"]["title"] and temp not in served("employees") and shows(st), f"应用：先确认再删，选中的还是原来那位（{st['asked']}）")
 
     # One the presets still have: where, at once, and the way there; nobody is asked to confirm.
+    # That card alone, by the server's title, which names the employee: the app is shared, and another
+    # scenario's card can still be there or come in after it.
     member = shown
-    st = ctx.app.until(lambda s: s["problems"], "应用：删还在预设里的人，直接说明还在哪里用", "answer yes", f"row-menu employee:{member} 删除…", "shot employee-in-use")
-    said, why = st["problems"][-1], served("employees")[member]["inUse"]
+    why = served("employees")[member]["inUse"]
+    card = lambda s: next((p for p in s["problems"] if p["title"] == why["title"]), None)  # noqa: E731
+    st = ctx.app.until(card, "应用：删还在预设里的人，直接说明还在哪里用", "answer yes", f"row-menu employee:{member} 删除…", "shot employee-in-use")
+    said = card(st)
     c((said["title"], said["fix"]) == (why["title"], why["fix"]) and t.preset["name"] in said["fix"] and not st["asked"] and shows(st),
       f"应用：原因和服务端写的一样，没有弹出确认框（{said['title']} {said['fix']}）")
     c(drawn(ctx.app.picture("employee-in-use")), "应用：还在哪里用画出来了（employee-in-use.png）")
     way = why["actions"][0]
+    c(way["label"] in [a["label"] for a in said["actions"]], f"应用：这张卡片上有「{way['label']}」")
     st = ctx.app.until(lambda s: s["sheet"] == f"preset:{way['to']['item']}", f"应用：点「{way['label']}」打开那个预设的表单", f"click {way['label']}")
-    c(not st["problems"] and member in served("employees"), "应用：去了那里，说明就收起，人还在")
+    c(card(st) is None and member in served("employees"), "应用：去了那里，说明就收起，人还在")
     ctx.app.do("close-sheet")
 
     st = ctx.app.do("open settings:presets", f"row-menu preset:{squad['id']}")
