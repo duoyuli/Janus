@@ -579,6 +579,16 @@ class Pack(unittest.TestCase):
             if s.real and s.app:
                 self.assertEqual(bool(s.takes), "ctx.real_from" in inspect.getsource(s.fn), s.name)
 
+    def test_one_that_stays_on_this_mac_opens_no_app(self):
+        """Its own server comes with an app unless it is registered without one."""
+        import scenarios
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.multiple(scenarios, App=mock.DEFAULT, Server=mock.DEFAULT, stand_in_runtimes=mock.DEFAULT) as made:
+            ctx = scenarios.Ctx(tmp=tmp, report=tmp, python="", server_bin="", app_bin="", host_home=tmp, server_env={}, no_app=False)
+            for opens in (True, False):
+                made["App"].reset_mock()
+                with ctx.beside(types.SimpleNamespace(app=opens)).private("own") as own:
+                    self.assertEqual((made["App"].called, own.app is not None), (opens, opens))
+
 
 class Options(unittest.TestCase):
     def test_a_folder_with_a_space_stays_one_name(self):

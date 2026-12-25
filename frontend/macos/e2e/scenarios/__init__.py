@@ -91,6 +91,13 @@ class Ctx(lib.Ctx):
         c.app = app
         return c
 
+    def beside(self, scenario):
+        """This context for a scenario with a server and app of its own (`own`): one registered
+        without an app opens none in `private` either, for it runs on the person's Mac."""
+        c = self.with_app(None)
+        c.no_app = self.no_app or not scenario.app
+        return c
+
     def replied(self, run_id, text):
         """The stand-in agent's replies to `text` in run `run_id` (it answers 「回复：<text>」). An
         event's own text is a summary of a long message; the whole of it is in `data.text`."""

@@ -358,7 +358,7 @@ def run_here(chosen, a, n_jobs, built, tmp):
     began = slots.add(Slots.BEGIN, begin) if shared else None
     # The scenarios with a server and app of their own wait for a slot beside the others, the real
     # agents' smoke test (the longest of them) first.
-    beside = [slots.add(Slots.rank(s), functools.partial(run_scenario, s.fn, ctx.with_app(None), s.name, s.budget)) for s in own]
+    beside = [slots.add(Slots.rank(s), functools.partial(run_scenario, s.fn, ctx.beside(s), s.name, s.budget)) for s in own]
     for s in own:
         say(f"\n== {s.name}（自带服务）：{s.doc}")
     try:
