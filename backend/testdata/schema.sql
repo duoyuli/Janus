@@ -76,8 +76,6 @@ CREATE TABLE memory_revisions (
 CREATE TABLE "steward_items" (
                  id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL,
                  body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, link TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', place_kind TEXT NOT NULL DEFAULT 'whole', place TEXT NOT NULL DEFAULT '', UNIQUE (source, key));
-CREATE TABLE "steward_messages" (
-                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app', images TEXT NOT NULL DEFAULT '[]', looked TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE "steward_activity" (
                  id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER);
 CREATE TABLE "steward_notification_cursors" (
@@ -178,12 +176,22 @@ CREATE TABLE employee_tidy (
        chat TEXT NOT NULL,
        created_at INTEGER NOT NULL
      );
+CREATE TABLE "steward_messages" (
+           n INTEGER PRIMARY KEY AUTOINCREMENT,
+           id TEXT NOT NULL UNIQUE,
+           kind TEXT NOT NULL,
+           text TEXT NOT NULL,
+           at INTEGER NOT NULL,
+           via TEXT NOT NULL DEFAULT 'app',
+           images TEXT NOT NULL DEFAULT '[]',
+           looked TEXT NOT NULL DEFAULT '[]',
+           pages TEXT NOT NULL DEFAULT '[]'
+         );
 CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL;
 CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq);
 CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in);
 CREATE INDEX runs_queue ON runs (status, created_at, id);
 CREATE INDEX steward_items_at ON steward_items (at);
-CREATE INDEX steward_messages_at ON steward_messages (at);
 CREATE INDEX steward_suggestions_open ON steward_suggestions (state, created_at);
 CREATE INDEX steward_tidy_plans_open ON steward_tidy_plans (state, created_at);
 CREATE INDEX steward_skips_at ON steward_skips (at);
@@ -208,8 +216,11 @@ CREATE UNIQUE INDEX runs_dispatch_key
                ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 CREATE UNIQUE INDEX solos_dispatch_key
                ON solos (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
+CREATE INDEX steward_messages_at ON steward_messages (at);
 INSERT INTO "configs" VALUES('other_devices','app','{"enabled":true}',0);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 152;
+DELETE FROM sqlite_sequence;
+INSERT INTO sqlite_sequence VALUES('steward_messages',0);
+PRAGMA user_version = 153;
 COMMIT;

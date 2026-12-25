@@ -952,6 +952,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Codex、Grok 和 Antigravity 环境变量里的密钥单独存放：不是常用参数的值移进这个 Agent 的凭据文件（data/secrets/agents/<id>.json），数据库里只留变量名，和 Claude Code、Pi、OpenCode 一样",
         steps: &[Step::Home(steps::agents::every_agents_env_keeps_its_keys_out)],
     },
+    Migration {
+        version: 153,
+        name: "管家对话里的每条消息有自己的编号：管家查原话时用它，删掉别的消息、重启之后都不变，也不再给别的消息；以前的消息按时间先后编上",
+        steps: &[Step::Custom(steps::steward::messages_have_a_number)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

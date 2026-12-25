@@ -15,18 +15,19 @@ fn keep(app: &Steward, said: &[(MessageKind, &str)]) {
     let first = now_ms() - 3_600_000 - said.len() as i64 * 60_000;
     app.k.db.begin_conversation_at(first);
     for (i, (kind, text)) in said.iter().enumerate() {
-        let m = Message {
-            id: format!("m{i:04}"),
-            kind: *kind,
-            text: (*text).into(),
-            at: first + i as i64 * 60_000,
-            via: Via::App,
-            images: vec![],
-            looked: vec![],
-            pages: vec![],
-        };
-        app.k.db.add_message(&m).unwrap();
+        keep_at(app, &format!("m{i:04}"), *kind, text, first + i as i64 * 60_000);
     }
+}
+
+/// Keep a message as said now.
+fn keep_one(app: &Steward, id: &str, kind: MessageKind, text: &str) {
+    keep_at(app, id, kind, text, now_ms());
+}
+
+fn keep_at(app: &Steward, id: &str, kind: MessageKind, text: &str, at: i64) {
+    let (id, text) = (id.into(), text.into());
+    let m = Message { id, kind, text, at, via: Via::App, images: vec![], looked: vec![], pages: vec![] };
+    app.k.db.add_message(&m).unwrap();
 }
 
 async fn call(app: &Arc<Steward>, job: Job, args: Value) -> (String, bool) {
@@ -103,6 +104,37 @@ async fn what_waits_for_its_answer_is_not_found() {
     }
     // Answered, it is found like any other.
     assert!(found_in_a_run(&app, json!({ "words": "青禾印务" })).await.contains("为什么没用"));
+}
+
+/// A number the agent holds from one call names the same message in every later one: once the
+/// question asked then is answered, once a brief is deleted (the newest too, whose number is
+/// never another's), and after Janus starts again. What was left out or deleted leaves a gap.
+#[tokio::test]
+async fn a_number_stays_with_its_message() {
+    use MessageKind::Brief;
+    let (app, _d) = ready("earlier-numbers");
+    keep(
+        &app,
+        &[(User, "周报放哪"), (Brief, "昨天的简报"), (User, "口令是 4096"), (Reply, "记下了"), (Brief, "今天的简报")],
+    );
+    // The question asked now is #6, and is not there yet.
+    assert_eq!(numbers(&found_in_a_run(&app, json!({})).await), [1, 2, 3, 4, 5]);
+    assert_eq!(numbers(&found(&app, json!({})).await), [1, 2, 3, 4, 5, 6, 7], "answered, it has its own");
+    for (brief, left) in [("m0001", vec![1, 3, 4, 5, 6, 7]), ("m0004", vec![1, 3, 4, 6, 7])] {
+        app.drop_steward_brief(brief).unwrap();
+        assert_eq!(numbers(&found(&app, json!({ "after": 0 })).await), left);
+        assert!(found(&app, json!({ "entry": 3 })).await.contains("口令是 4096"));
+        assert_eq!(numbers(&found(&app, json!({ "words": "口令" })).await)[1], 3);
+    }
+    let (text, wrong) = call(&app, Job::Reply, json!({ "entry": 2 })).await;
+    assert!(wrong && text.contains("没有 #2"), "{text}");
+    assert_eq!(numbers(&found(&app, json!({ "after": 4 })).await), [6, 7]);
+    assert!(found(&app, json!({ "after": 7 })).await.contains("最近一条是 #7"));
+    // The newest deleted: the next message does not take its number.
+    keep_one(&app, "b-new", Brief, "刚写的简报");
+    app.drop_steward_brief("b-new").unwrap();
+    keep_one(&app, "u-new", User, "后来说的");
+    assert_eq!(numbers(&found(&app, json!({ "after": 7 })).await), [9]);
 }
 
 /// What Janus wrote in says so, and a line in it that looks like an entry's head does not read as

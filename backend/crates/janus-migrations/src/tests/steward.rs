@@ -345,3 +345,43 @@ fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
         assert_eq!(summary, None, "{name}");
     }
 }
+
+/// Version 153: every message has a number. Those there are numbered as they came, whatever order
+/// they were stored in; a number is never given twice, and writing the database anew keeps them.
+#[test]
+fn messages_there_are_numbered_as_they_came() {
+    let path = temp_path("message-numbers");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 152);
+    conn.execute_batch(
+        r#"INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages) VALUES
+             ('a1', 'reply', '好', 300, 'app', '[]', '[{"name":"x","times":1}]', '["人/老张.md"]'),
+             ('u1', 'user', '你好', 200, 'wechat', '[{"file":"1.png","mimeType":"image/png","size":3}]', '[]', '[]'),
+             ('b0', 'brief', '旧简报', 100, 'app', '[]', '[]', '[]');"#,
+    )
+    .unwrap();
+    let rows = |conn: &Connection, columns: &str| -> Vec<Vec<String>> {
+        let mut stmt = conn.prepare(&format!("SELECT {columns} FROM steward_messages ORDER BY at")).unwrap();
+        let n = stmt.column_count();
+        let read = |r: &rusqlite::Row| (0..n).map(|i| r.get(i)).collect();
+        stmt.query_map([], read).unwrap().map(Result::unwrap).collect()
+    };
+    let whole = "id, kind, text, CAST(at AS TEXT), via, images, looked, pages";
+    let before = rows(&conn, whole);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(rows(&conn, whole), before, "nothing of a message changed");
+    let numbers = |conn: &Connection| rows(conn, "id || ' ' || n").concat();
+    assert_eq!(numbers(&conn), ["b0 1", "u1 2", "a1 3"]);
+    conn.execute_batch(
+        "DELETE FROM steward_messages WHERE id IN ('u1', 'a1');
+         VACUUM;
+         INSERT INTO steward_messages (id, kind, text, at) VALUES ('u2', 'user', '在吗', 400);",
+    )
+    .unwrap();
+    assert_eq!(numbers(&conn), ["b0 1", "u2 4"]);
+    let twice = "INSERT INTO steward_messages (id, kind, text, at) VALUES ('u2', 'user', '在吗', 500)";
+    assert!(conn.execute(twice, []).is_err(), "an id is one message's");
+}

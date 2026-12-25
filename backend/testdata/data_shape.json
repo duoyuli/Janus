@@ -1,5 +1,5 @@
 {
-  "dataVersion": 152,
+  "dataVersion": 153,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -51,7 +51,7 @@
     "CREATE TABLE 'steward_items_terms_data'(id INTEGER PRIMARY KEY, block BLOB)",
     "CREATE TABLE 'steward_items_terms_docsize'(id INTEGER PRIMARY KEY, sz BLOB)",
     "CREATE TABLE 'steward_items_terms_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID",
-    "CREATE TABLE \"steward_messages\" ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app', images TEXT NOT NULL DEFAULT '[]', looked TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]')",
+    "CREATE TABLE \"steward_messages\" ( n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app', images TEXT NOT NULL DEFAULT '[]', looked TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]' )",
     "CREATE TABLE \"steward_notification_cursors\" ( source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE steward_skips ( source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (source, key))",
     "CREATE TABLE \"steward_suggestions\" ( id TEXT PRIMARY KEY, page TEXT NOT NULL, item TEXT, action TEXT NOT NULL, was TEXT NOT NULL, text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",

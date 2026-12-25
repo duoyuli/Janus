@@ -1296,6 +1296,40 @@ pub fn replies_keep_the_pages_given(tx: &Transaction) -> Result<usize> {
     super::add_columns(tx, "steward_messages", &[("pages", "TEXT NOT NULL DEFAULT '[]'")])
 }
 
+/// Data version 153: every message of the conversation has a number of its own (`n`), which the agent
+/// looks earlier ones up by (`search_conversation`): going up as they are kept, never given to
+/// another once its message is gone, and the same when the database is written anew. Those there
+/// are numbered in the order they came.
+pub fn messages_have_a_number(tx: &Transaction) -> Result<usize> {
+    if tx.prepare("SELECT n FROM steward_messages").is_ok() {
+        return Ok(0);
+    }
+    tx.execute_batch(
+        "CREATE TABLE steward_messages_numbered (
+           n INTEGER PRIMARY KEY AUTOINCREMENT,
+           id TEXT NOT NULL UNIQUE,
+           kind TEXT NOT NULL,
+           text TEXT NOT NULL,
+           at INTEGER NOT NULL,
+           via TEXT NOT NULL DEFAULT 'app',
+           images TEXT NOT NULL DEFAULT '[]',
+           looked TEXT NOT NULL DEFAULT '[]',
+           pages TEXT NOT NULL DEFAULT '[]'
+         );",
+    )?;
+    let changed = tx.execute(
+        "INSERT INTO steward_messages_numbered (id, kind, text, at, via, images, looked, pages)
+         SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages ORDER BY at, id",
+        [],
+    )?;
+    tx.execute_batch(
+        "DROP TABLE steward_messages;
+         ALTER TABLE steward_messages_numbered RENAME TO steward_messages;
+         CREATE INDEX steward_messages_at ON steward_messages (at);",
+    )?;
+    Ok(changed)
+}
+
 /// Data version 112: each item says which of its source's places it came from
 /// (`place_kind`, `place`): a sessions source's, a kind of Janus's own conversations (`janus`,
 /// `chats` or `runs`, as its key `janus:<kind>:<run>` said) or a record directory (`records`, the

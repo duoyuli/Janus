@@ -140,6 +140,21 @@ pub fn before_projects(conn: &Connection) {
     }
 }
 
+/// The steward's messages as they were before each had a number.
+fn before_message_numbers(conn: &Connection) {
+    conn.execute_batch(
+        "CREATE TABLE messages_before (
+           id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL,
+           via TEXT NOT NULL DEFAULT 'app', images TEXT NOT NULL DEFAULT '[]',
+           looked TEXT NOT NULL DEFAULT '[]', pages TEXT NOT NULL DEFAULT '[]');
+         INSERT INTO messages_before SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages;
+         DROP TABLE steward_messages;
+         ALTER TABLE messages_before RENAME TO steward_messages;
+         CREATE INDEX steward_messages_at ON steward_messages (at);",
+    )
+    .unwrap();
+}
+
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub fn rewind(conn: &Connection, version: u32) {
@@ -159,6 +174,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 153 && has("steward_messages", "n") {
+        before_message_numbers(conn);
+    }
     if version < 140 {
         before_critiques(conn);
     }

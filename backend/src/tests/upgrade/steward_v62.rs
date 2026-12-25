@@ -248,7 +248,7 @@ fn answers_keep_the_pages_given() {
     .unwrap();
     drop(conn);
     let (db, report) = janus_migrations::testkit::open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(106, 1), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1)]);
+    assert_eq!(changed(&report), [(106, 1), (112, 2), (123, 4), (124, 2), (132, 2), (137, 1), (153, 1)]);
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
     drop(db);
     let conn = Connection::open(&path).unwrap();

@@ -412,6 +412,10 @@ pub trait StewardDb {
     /// The messages of conversation `c` not in its summary, briefs among them, oldest first.
     fn conversation_messages(&self, c: &Conversation) -> Result<Vec<Message>>;
 
+    /// The messages since the conversation began, its summary's among them, each with its number:
+    /// its own for good, going up as they were kept, never another's once it is deleted.
+    fn numbered_messages(&self) -> Result<Vec<(i64, Message)>>;
+
     /// Keep `text` as the conversation's summary, written at `at`, reaching message `through`:
     /// never back from where the one before reached. None when `through` is gone (the
     /// conversation was cleared meanwhile). Without `through` (no message of the conversation went
@@ -879,6 +883,15 @@ impl StewardDb for Db {
         )?;
         let rows = stmt.query_map(params![c.since, upto_at, upto_id], message_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn numbered_messages(&self) -> Result<Vec<(i64, Message)>> {
+        let since = self.conversation()?.since;
+        self.rows(
+            "SELECT id, kind, text, at, via, images, looked, pages, n FROM steward_messages WHERE at >= ?1 ORDER BY n",
+            params![since],
+            |r| Ok((r.get(8)?, message_of(r)?)),
+        )
     }
 
     fn keep_summary(&self, text: &str, through: Option<&str>, at: i64) -> Result<bool> {

@@ -8,7 +8,7 @@
 use crate::Steward;
 use crate::agent::prompts;
 use crate::agent::tools::{Tool, tool};
-use crate::store::{Conversation, Message, MessageKind, StewardDb};
+use crate::store::{Message, MessageKind, StewardDb};
 use anyhow::{Result, anyhow, bail};
 use janus_base::lang::Lang;
 use janus_base::numbered::{self, Asked, LISTED, Record};
@@ -38,8 +38,8 @@ pub(crate) fn definition(l: Lang) -> Value {
         Tool::SearchConversation,
         tr!(
             l,
-            "查这次对话里较早的原话（上次清空之后的；工具当时返回的内容不在里面）。传 words 按词找：给出最相关的几条和它们前后几轮，也列出别处还有哪些条提到。每条带编号、谁说的和时间；同一件事前后说法不同，以用户后来说的为准。编号只用来接着查，不写给用户（对话里提问和审批的 #N 是另一套）。不传 words 就列最近的。",
-            "Look up what was said earlier in this conversation, word for word (since it was last cleared; what tools returned is not in it). With `words`, the messages that match best, each with the turns before and after it, and where else it came up. Each entry has a number, who said it and when; where the same matter was put differently, what the person said later holds. The numbers are only for looking further, never for the person (the #N of questions and approvals are others). Without `words`, the latest."
+            "查这次对话里较早的原话（上次清空之后的；工具当时返回的内容不在里面）。传 words 按词找：给出最相关的几条和它们前后几轮，也列出别处还有哪些条提到。每条带编号（不会变，中间可能有空号）、谁说的和时间；同一件事前后说法不同，以用户后来说的为准。编号只用来接着查，不写给用户（对话里提问和审批的 #N 是另一套）。不传 words 就列最近的。",
+            "Look up what was said earlier in this conversation, word for word (since it was last cleared; what tools returned is not in it). With `words`, the messages that match best, each with the turns before and after it, and where else it came up. Each entry has a number (it never changes; some may be missing), who said it and when; where the same matter was put differently, what the person said later holds. The numbers are only for looking further, never for the person (the #N of questions and approvals are others). Without `words`, the latest."
         ),
         json!({
             "words": { "type": "string", "description": tr!(l, "要找的词或一句话", "Words or a phrase to look for") },
@@ -58,9 +58,8 @@ impl Steward {
     /// question itself would be the best match for its own words).
     // @project-doc docs/domains/20261202-steward.md#context
     pub(crate) fn search_conversation(&self, unanswered: &HashSet<String>, args: &Value, l: Lang) -> Result<String> {
-        let whole = Conversation { summary: None, ..self.k.db.conversation()? };
-        let mut said = self.k.db.conversation_messages(&whole)?;
-        said.retain(|m| !unanswered.contains(&m.id));
+        let mut said = self.k.db.numbered_messages()?;
+        said.retain(|(_, m)| !unanswered.contains(&m.id));
         let page = Page { said: &said, clock: self.k.clock(), l };
         let words = args["words"].as_str().map(str::trim).filter(|w| !w.is_empty());
         // Words beside `after: 0` are looked for: a model that fills in every argument sends both.
@@ -73,9 +72,11 @@ impl Steward {
     }
 }
 
-/// The conversation as one call answers it; an entry's number is its place in it, from 1.
+/// The conversation as one call answers it, each message with its number: its own for good, so one
+/// the agent holds from an earlier call still names the same message, whatever was left out of
+/// that call or deleted since.
 struct Page<'a> {
-    said: &'a [Message],
+    said: &'a [(i64, Message)],
     clock: Clock,
     l: Lang,
 }
@@ -102,14 +103,14 @@ impl Page<'_> {
     }
 
     fn head(&self, i: usize) -> String {
-        let m = &self.said[i];
-        let (n, who, at) = (i + 1, self.who(m), self.at(m));
+        let (n, m) = &self.said[i];
+        let (who, at) = (self.who(m), self.at(m));
         tr!(self.l, "#{n} {who}（{at}）：", "#{n} {who} ({at}): ")
     }
 
     /// The words of entry `i`, how many pictures came with it included.
     fn words(&self, i: usize) -> String {
-        let m = &self.said[i];
+        let m = &self.said[i].1;
         prompts::with_pictures(self.l, m.text.trim(), m.images.len())
     }
 
@@ -118,20 +119,20 @@ impl Page<'_> {
     }
 
     fn cut(&self, i: usize, whole: usize) -> String {
-        numbered::cut(whole, i as i64 + 1, self.l)
+        numbered::cut(whole, self.said[i].0, self.l)
     }
 
     /// The latest entries, or those after `after` from the earliest on: what does not fit is
     /// counted, and says how to read it.
     fn list(&self, after: Option<i64>) -> String {
         let l = self.l;
-        let numbers: Vec<i64> = (1..=self.said.len() as i64).collect();
-        let Some(last) = self.said.last() else {
+        let numbers: Vec<i64> = self.said.iter().map(|(n, _)| *n).collect();
+        let Some((newest, last)) = self.said.last() else {
             return tr!(l, "对话里还没有更早的消息。", "Nothing was said earlier in this conversation.");
         };
         let block = |i: usize, left| numbered::long(&self.head(i), &self.words(i), set_in, left, numbers[i], l);
         let Some(part) = SAID.part(&numbers, after, block, l) else {
-            return SAID.nothing_newer(self.said.len() as i64, &self.at(last), l);
+            return SAID.nothing_newer(*newest, &self.at(last), l);
         };
         let mut out = vec![part.head];
         out.extend(part.blocks);
@@ -142,7 +143,7 @@ impl Page<'_> {
     /// Entry `n` in full; one longer than a listing holds from the start, or around `words`.
     fn entry(&self, n: i64, words: Option<&str>) -> Result<String> {
         let l = self.l;
-        let Some(i) = usize::try_from(n - 1).ok().filter(|i| *i < self.said.len()) else {
+        let Ok(i) = self.said.binary_search_by_key(&n, |(n, _)| *n) else {
             bail!(tr!(
                 l,
                 "对话里没有 #{n}。先传 words 找，或什么都不传列出最近的，看有哪些编号。",
