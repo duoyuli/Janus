@@ -164,6 +164,9 @@ pub(crate) struct Wake {
     /// The person's newest message it answers: what it hands off carries their words
     /// (`projects`).
     pub said: Option<Message>,
+    /// The person's messages (ids) that still wait for an answer as it calls a tool, given to it or
+    /// not yet: `search_conversation` leaves them out.
+    pub unanswered: std::collections::HashSet<String>,
     /// The items it read: the only ones it may cite in the wiki. The conversation's agent keeps
     /// them from one run to the next, until the conversation is cleared.
     pub read: std::collections::HashSet<String>,
@@ -231,6 +234,7 @@ impl Wake {
             task,
             by,
             said,
+            unanswered: Default::default(),
             read: Default::default(),
             repeats: Default::default(),
             looked: vec![],

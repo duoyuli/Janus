@@ -37,7 +37,8 @@ The conversation (`"conversation": true` in start) stays: each `prompt` line is 
 messages, one after another, with the lines above (`call`, `fail`, `compact`, `wait`, the lines
 file); a message put in meanwhile (`steer`) is taken in while the run goes, even while it waits (its
 id appended to `steered` in the working directory), and answered with the run's one reply, to
-the newest message taken in. `compact` folds what came
+the newest message taken in; `answer <words>` answers the message it stands in at once, before those
+put in meanwhile are taken in. `compact` folds what came
 before the message into the summary <words>, as the sidecar would; `idle <words>` does so once the
 run has ended, nobody asking (a file `folded` in the working directory says it is written). Janus's ask for the daily brief
 (「写今天的简报」) searches the newest items and briefs the first; when an item holds a promise
@@ -148,7 +149,7 @@ def converse(start, lines_file):
                     json.dump({**start, "system": p.get("system"), "now": p.get("now"), "tools": p.get("tools"), "prompt": prompt,
                                "images": m.get("images") or [], "history": list(context), "summary": summary,
                                "pid": os.getpid()}, f, ensure_ascii=False)
-                said_lines = prompt.splitlines()
+                said_lines, said_early = prompt.splitlines(), None
                 entry = next((e for e in lines_file if e["when"] in prompt), None)
                 if entry:
                     for name, args in entry.get("calls", []):
@@ -175,6 +176,10 @@ def converse(start, lines_file):
                     if line.startswith("idle "):
                         idle = {"type": "compacted", "summary": line[5:], "through": context[-1]["id"] if context else None}
                         folded = len(context)
+                    if line.startswith("answer "):
+                        # What was put in meanwhile stays to be taken in, and answered on its own.
+                        r = ask({"type": "reply", "to": m["id"], "text": line[7:]})
+                        said_early = {"id": r["text"], "role": "assistant", "text": line[7:]}
                     if line.startswith("fail "):
                         failed = line[5:]
                         break
@@ -183,6 +188,8 @@ def converse(start, lines_file):
                         r = ask({"type": "tool", "name": name, "args": json.loads(rest[0]) if rest else {}})
                         answers.append(("错误：" if r.get("error") else "") + r["text"])
                 context.append({"id": m["id"], "role": "user", "text": prompt})
+                if said_early:
+                    context.append(said_early)
                 heard = m["id"]
                 if failed is not None:
                     break

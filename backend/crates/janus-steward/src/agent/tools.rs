@@ -543,7 +543,7 @@ impl Steward {
                     janus_base::text::clip(&it.body, READ_MAX)
                 ))
             }
-            Tool::SearchConversation => self.search_conversation(args, l),
+            Tool::SearchConversation => self.search_conversation(&wake.unanswered, args, l),
             Tool::WikiPages => Ok(self.wiki_pages_text(l)),
             Tool::ReadPage => self.read_page_text(&s("page"), l),
             Tool::WikiSearch => Ok(self.wiki_search_text(&s("words"), l)),

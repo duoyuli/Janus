@@ -137,6 +137,7 @@ struct RunTalk<'a> {
 
 impl Talk for RunTalk<'_> {
     async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
+        self.wake.unanswered = self.unanswered();
         self.app.steward_tool(&mut self.wake, name, args, self.l).await
     }
 
@@ -193,6 +194,14 @@ impl Talk for RunTalk<'_> {
 }
 
 impl RunTalk<'_> {
+    /// The messages still without an answer: those given and not answered yet (a message put in as
+    /// an earlier one was answered stands before that answer), and those on their way or in line.
+    fn unanswered(&self) -> HashSet<String> {
+        let line = self.app.state.talking.line.lock().unwrap();
+        let waiting = self.given.iter().filter(|a| a.tx.is_some()).chain(&self.sent).chain(&self.late).chain(&*line);
+        waiting.map(|a| a.said.id.clone()).collect()
+    }
+
     /// Keep `text` as the answer to message `to` (the newest given when it names none of them),
     /// answering every message given before it still without one: as the brief when the ask for
     /// it is among them, and as the reply to the person's when theirs are. The id the reply (or

@@ -33,6 +33,11 @@ async fn call(app: &Arc<Steward>, job: Job, args: Value) -> (String, bool) {
     app.steward_tool(&mut Wake::new(Task::of(job), None, None), "search_conversation", &args, Lang::Zh).await
 }
 
+/// What the agent finds, asked for in a message of the person's: the answer the stand-in gives.
+async fn found_in_a_run(app: &Arc<Steward>, args: Value) -> String {
+    say(app, &format!("call search_conversation {args}")).await
+}
+
 async fn found(app: &Arc<Steward>, args: Value) -> String {
     let (text, wrong) = call(app, Job::Reply, args).await;
     assert!(!wrong, "{text}");
@@ -52,21 +57,52 @@ fn numbers(text: &str) -> Vec<usize> {
 use MessageKind::{Due, Reply, Team, User};
 
 /// A proposal is found by Chinese words together with the refusal that came after it, also when
-/// both are folded into the summary; the question asked now is not its own best match.
+/// both are folded into the summary.
 #[tokio::test]
 async fn a_hit_comes_with_what_was_said_around_it() {
     let (app, _d) = ready("earlier-around");
     let mut said = [(User, "先聊点别的"), (Reply, "好")].repeat(20);
     said.extend([(User, "宣传册找谁印"), (Reply, "我建议交给青禾印务"), (User, "不行，去年偏色")]);
     said.extend([(User, "随便聊聊"), (Reply, "嗯")].repeat(20));
-    said.push((User, "青禾印务为什么没用？"));
     keep(&app, &said);
     app.k.db.keep_summary("聊过宣传册", Some("m0060"), now_ms()).unwrap();
     let text = found(&app, json!({ "words": "青禾印务" })).await;
     let hit = text.find("★ #42 管家（你）（").unwrap_or_else(|| panic!("{text}"));
     let refused = text.find("不行，去年偏色").expect("the refusal comes with it");
     assert!(hit < refused && text.contains("#41 用户（") && text.contains("#43 用户（"), "{text}");
-    assert!(!text.contains("为什么没用"), "the question asked now is left out: {text}");
+}
+
+/// The message being answered is not its own best match, also when it was written before the
+/// answer to an earlier one was; one whose run failed got no answer either, and is found.
+#[tokio::test]
+async fn what_waits_for_its_answer_is_not_found() {
+    let (app, d) = ready("earlier-unanswered");
+    let failed = app.steward_message(typed(json!({ "text": "青禾印务的电话\nfail 断网" }))).await;
+    assert!(failed.is_err());
+    let go = d.join("go");
+    let ask = |text: String| {
+        let app = app.clone();
+        tokio::spawn(async move { app.steward_message(typed(json!({ "text": text }))).await.unwrap() })
+    };
+    let first = ask(format!("青禾印务报价多少\nwait {}\nanswer 三千", go.display()));
+    crate::tests::until_doing(&app, Job::Reply).await;
+    let second = ask("青禾印务为什么没用\ncall search_conversation {\"words\":\"青禾印务\"}".into());
+    let steered = app.k.cfg.layout.steward_tmp().join("steered");
+    janus_base::testkit::until("the second message is put in", || steered.exists()).await;
+    std::fs::write(&go, "").unwrap();
+    first.await.unwrap();
+    second.await.unwrap();
+    crate::testkit::idle(&app).await;
+    let said = app.k.db.messages(0).unwrap();
+    let kinds: Vec<MessageKind> = said.iter().map(|m| m.kind).collect();
+    assert_eq!(kinds, [User, User, User, Reply, Reply], "asked before the answer to the first: {said:?}");
+    let text = &said[4].text;
+    assert!(!text.contains("为什么没用"), "the question asked now is found: {text}");
+    for there in ["青禾印务的电话", "青禾印务报价多少", "三千"] {
+        assert!(text.contains(there), "{there} is not found: {text}");
+    }
+    // Answered, it is found like any other.
+    assert!(found_in_a_run(&app, json!({ "words": "青禾印务" })).await.contains("为什么没用"));
 }
 
 /// What Janus wrote in says so, and a line in it that looks like an entry's head does not read as

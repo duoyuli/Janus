@@ -16,7 +16,7 @@ use janus_base::search;
 use janus_base::text::{Clock, one_line};
 use janus_base::tr;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// The conversation, as its parts name it.
 const SAID: Record = Record { what: ("消息", "conversation"), latest: ("什么都不传", "give nothing") };
@@ -54,19 +54,13 @@ pub(crate) fn definition(l: Lang) -> Value {
 
 impl Steward {
     /// What `search_conversation` answers: the conversation since it was last cleared, the part
-    /// folded into the summary included, without the messages waiting for an answer (the
+    /// folded into the summary included, without the messages still `unanswered` (the
     /// question itself would be the best match for its own words).
     // @project-doc docs/domains/20261202-steward.md#context
-    pub(crate) fn search_conversation(&self, args: &Value, l: Lang) -> Result<String> {
+    pub(crate) fn search_conversation(&self, unanswered: &HashSet<String>, args: &Value, l: Lang) -> Result<String> {
         let whole = Conversation { summary: None, ..self.k.db.conversation()? };
         let mut said = self.k.db.conversation_messages(&whole)?;
-        let answered = said.iter().rposition(|m| matches!(m.kind, MessageKind::Reply | MessageKind::Brief));
-        let answered = answered.map_or(0, |i| i + 1);
-        let mut n = 0;
-        said.retain(|m| {
-            n += 1;
-            n <= answered || m.kind != MessageKind::User
-        });
+        said.retain(|m| !unanswered.contains(&m.id));
         let page = Page { said: &said, clock: self.k.clock(), l };
         let words = args["words"].as_str().map(str::trim).filter(|w| !w.is_empty());
         // Words beside `after: 0` are looked for: a model that fills in every argument sends both.
