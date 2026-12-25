@@ -217,11 +217,57 @@ export function noticeMessage(text, id) {
  * conversation: no summary holds it, and a fold keeps it.
  */
 export function nowMessage(text) {
-  return { role: "user", content: [{ type: "text", text }], timestamp: 0, janus: "now" };
+  const marked = `<janus_now>\n${quoted(text)}\n</janus_now>`;
+  return { role: "user", content: [{ type: "text", text: marked }], timestamp: 0, janus: "now" };
 }
 
 /** Whether `m` is what Janus wrote of now. */
 export const isNow = (m) => m?.role === "user" && m.janus === "now";
+
+/**
+ * The mark of `nowMessage`, opening or closing, as a model would still read it: in either case or
+ * width, with spaces or characters nobody sees in it, its bracket escaped.
+ */
+const letters = (word) =>
+  [...word].map((c) => `[${c}${String.fromCodePoint(c.codePointAt(0) + 0xfee0)}]`).join("\\p{Cf}*");
+const NOW_MARK = new RegExp(
+  `((?:[<＜﹤]|&lt;|&#0*60;|&#x0*3c;|\\\\u003c)[^\\p{L}\\p{N}<＜﹤]*)(?=${letters("janus")}[^\\p{L}\\p{N}<>＜＞﹤\\r\\n]*${letters("now")}(?![\\p{L}\\p{N}]))`,
+  "giu",
+);
+
+/** `text` with every such mark in it named as a quotation: what it says can still be read. */
+export const quoted = (text) => String(text ?? "").replace(NOW_MARK, "$1quoted_");
+
+const quotedAll = (v) =>
+  typeof v === "string"
+    ? quoted(v)
+    : Array.isArray(v)
+      ? v.map(quotedAll)
+      : v && typeof v === "object"
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [quoted(k), quotedAll(x)]))
+        : v;
+
+function quotedPart(c) {
+  if (c.type === "text") return { ...c, text: quoted(c.text) };
+  if (c.type === "toolCall") return { ...c, arguments: quotedAll(c.arguments ?? {}) };
+  return c;
+}
+
+/**
+ * The agent's messages as the model is sent them, each request: only what Janus wrote of now
+ * carries its mark. Everyone else's words (the person's, a tool's result, a run's message, the
+ * summary, the model's own) may hold a copy of it, which would pass for the newest; it is quoted
+ * here, the one way out, while the agent and Janus keep the words as they were. The system message
+ * is Janus's and names the mark; thinking goes back as the provider signed it.
+ */
+export function forModel(messages) {
+  return messages
+    .filter((m) => ["system", "user", "assistant", "toolResult"].includes(m.role))
+    .map((m) => {
+      if (m.role === "system" || isNow(m)) return m;
+      return { ...m, content: typeof m.content === "string" ? quoted(m.content) : (m.content ?? []).map(quotedPart) };
+    });
+}
 
 /** The tokens of the transcript alone: no system message, no summary. */
 export function transcriptTokens(messages) {

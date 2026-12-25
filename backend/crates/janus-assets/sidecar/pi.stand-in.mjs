@@ -8,7 +8,8 @@
 const text = (m) => (typeof m.content === "string" ? m.content : m.content.map((c) => c.text ?? "").join(""));
 
 export class Agent {
-  constructor({ initialState }) {
+  constructor({ initialState, convertToLlm }) {
+    this.sent = convertToLlm;
     this.state = { ...initialState };
     if (initialState.systemPrompt) this.state.messages = [createInitialSystemMessage(initialState.systemPrompt), ...initialState.messages];
   }
@@ -29,7 +30,7 @@ export class Agent {
     }
     // Asked for it, half an emoji: what a model that is cut off can write.
     const half = text(messages.at(-1)) === "half" ? "\ud83d" : "";
-    const sent = JSON.stringify(this.state.messages.map((m) => [m.role, text(m)])) + half;
+    const sent = JSON.stringify(this.sent(this.state.messages).map((m) => [m.role, text(m)])) + half;
     await this.add({ role: "assistant", stopReason: "stop", content: [{ type: "text", text: sent }] });
   }
   hasQueuedMessages() {

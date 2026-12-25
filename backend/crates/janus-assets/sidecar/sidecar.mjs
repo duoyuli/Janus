@@ -24,7 +24,8 @@
 //
 // (`before`: what came into the conversation since, the agent's own words aside; a `notice` is what
 // Janus wrote in, such as a team's message: neither the person's words nor the agent's; `now`: how
-// things stand, in Janus's words, for this run alone, put before its messages). A message the
+// things stand, in Janus's words, for this run alone, put before its messages in a mark that no
+// other text the model is sent can carry: `forModel`). A message the
 // person writes while a run goes is put into it ({"type":"steer","message":{…}}), answered with
 // {"type":"steered","id":"…","ok":true|false} (false once the run is over: Janus prompts it next).
 // Each answer the model finishes goes to Janus as {"type":"reply","id":"…","to":"<message id>",
@@ -64,7 +65,7 @@ import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messag
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
-import { KEEP_RECENT, compact, contextTokens, idleLimitOf, limitOf, isNow, noticeMessage, nowMessage, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf, worthFolding } from "./context.mjs";
+import { KEEP_RECENT, compact, contextTokens, forModel, idleLimitOf, limitOf, isNow, noticeMessage, nowMessage, quoted, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf, worthFolding } from "./context.mjs";
 
 // Half a surrogate pair, which a model can write, is no text to Janus's JSON reader: the whole line
 // would be lost.
@@ -215,7 +216,7 @@ async function run(start) {
   const summarize = (signal) => async (previous, text) => {
     const ask =
       (previous ? `<previous-summary>\n${previous}\n</previous-summary>\n\n` : "") +
-      `<conversation>\n${text}\n</conversation>\n\n${folding.prompt}`;
+      `<conversation>\n${quoted(text)}\n</conversation>\n\n${folding.prompt}`;
     const context = { systemPrompt: folding.system, messages: [{ role: "user", content: [{ type: "text", text: ask }], timestamp: Date.now() }] };
     const reasoning = thinking === "off" ? undefined : thinking;
     const r = await (await streamFn(chosen, context, { maxTokens: chosen.maxTokens, reasoning, signal })).result();
@@ -249,6 +250,7 @@ async function run(start) {
       messages: start.summary && folding ? [summaryMessage(start.summary, folding.intro)] : [],
     },
     streamFn,
+    convertToLlm: forModel,
     identity: { userAgent: "short", attribution: null },
     // Before each request: past the limit, fold. A fold that fails leaves the context as it is
     // (the hook must not throw); the provider may still take it, or say it is too long.

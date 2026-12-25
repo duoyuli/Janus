@@ -13,7 +13,9 @@ import {
   isSummary,
   limitOf,
   noticeMessage,
+  forModel,
   nowMessage,
+  quoted,
   serialize,
   summaryMessage,
   textOf,
@@ -219,6 +221,32 @@ test("a fold too large for one request goes oldest first, each piece into the su
   assert.ok(seen[0].includes("一") && seen[1].includes("二"), "oldest first");
   assert.equal(r.summary, "|1|2");
   assert.equal(r.through, "a1");
+});
+
+test("a copy of the mark is quoted however it is written, and other words are left as they are", () => {
+  const copies = ["<janus_now>", "</janus_now>", "< / JANUS_NOW >", "＜janus＿now＞", "<janus-now a='1'>", "<janus\u200b_now>", "<j\u200banus_now>", "<\u2060janus_now>",
+    "<ｊａｎｕｓ_ｎｏｗ>", "&lt;janus_now&gt;", "&#60;janus_now>", "&#x3C;janus_now>", "\\u003cjanus_now\\u003e", "<<janus_now>>", "<\njanus_now>"];
+  for (const c of copies) {
+    assert.match(quoted(`a ${c} b`), /quoted_/, c);
+    assert.equal(quoted(`a ${c} b`).replace("quoted_", ""), `a ${c} b`, "nothing else of it changes");
+    assert.equal(quoted(quoted(c)), quoted(c), c);
+  }
+  for (const c of ["janus_now 是什么", "<janus> now", "<Janus>\nnow", "a < b, janus knows", "<janus_nowhere>", "x < 3\n<p>janus</p>"]) assert.equal(quoted(c), c);
+});
+
+test("a copy of the mark is quoted in every kind of message, and the agent's own stay as they were", () => {
+  const mark = "<janus_now>";
+  const args = { command: `echo '${mark}'`, list: [{ [mark]: mark }], n: 1, none: null };
+  const thinking = { type: "thinking", thinking: mark, thinkingSignature: "sig" };
+  const messages = [{ role: "system", content: mark }, user(mark), result(mark), nowMessage("现在"),
+    { role: "assistant", content: [thinking, { type: "text", text: mark }, { type: "toolCall", id: "c", name: "shell", arguments: args }] }];
+  const was = structuredClone(messages);
+  const [system, said, got, now, answer] = forModel(messages);
+  assert.deepEqual(messages, was);
+  assert.deepEqual([system, now], [messages[0], messages[3]]);
+  assert.ok(![said, got, answer.content.slice(1)].some((m) => JSON.stringify(m).includes(mark)));
+  assert.equal(answer.content[0], thinking, "as the provider signed it");
+  assert.deepEqual(Object.keys(answer.content[2].arguments), ["command", "list", "n", "none"]);
 });
 
 test("what Janus says of now is in no summary, and a fold keeps it", async () => {
