@@ -28,8 +28,11 @@ extension Color {
     package static let ink = Color(light: "#35332e", dark: "#eeeef0")
     /// Text beside the main text.
     package static let dim = Color(light: "#625f57", dark: "#a9aab1")
-    /// Text that is there when looked for: times, hints, placeholders.
-    package static let faint = Color(light: "#6b675e", dark: "#8b8c94")
+    /// Text that is there when looked for: times, hints, placeholders. On the window, a pane and what
+    /// stands on it; the darker grounds (`up2`, `picked`, `said`, a changed line) take `faint(on:)`.
+    package static let faint = Color(light: "#706c63", dark: "#8b8c94")
+    /// The same in a row that may be lit: on the ground of the picked one, `faint` is too weak to read.
+    package static func faint(on lit: Bool) -> Color { lit ? dim : faint }
     /// The ground of the main action, a switch that is on, the present on a timeline.
     package static let accent = Color(light: "#356eb6", dark: "#eeeef0")
     /// Text on `accent`.

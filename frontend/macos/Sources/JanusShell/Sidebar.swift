@@ -233,12 +233,13 @@ struct Sidebar: View {
             }
             .padding(.leading, inside ? 9 + sidebarInset : 9)
         } else {
-            SidebarRow(title: r.title, selected: store.shownRun == r.id, bright: r.waiting > 0 || r.atWork,
+            let selected = store.shownRun == r.id
+            SidebarRow(title: r.title, selected: selected, bright: r.waiting > 0 || r.atWork,
                        help: [r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
                        inside: inside, action: { store.open(.record(r.id, r.owner)) }) {
                 PeopleDots(r.people, pace: r.pace)
             } trail: {
-                Text(r.time).fontWeight(r.waiting > 0 ? .semibold : .regular).foregroundStyle(r.waiting > 0 ? Color.you : .faint)
+                Text(r.time).fontWeight(r.waiting > 0 ? .semibold : .regular).foregroundStyle(r.waiting > 0 ? Color.you : .faint(on: selected))
             }
             .contextMenu { RecordMenu(store: store, record: r, list: .sidebar) }
         }
@@ -304,9 +305,9 @@ struct SidebarRow<Lead: View, Trail: View>: View {
             HStack(spacing: 9) {
                 lead.frame(width: 16).foregroundStyle(selected ? Color.accent : .dim)
                 Text(title).lineLimit(1).truncationMode(.tail)
-                    .foregroundStyle(faint ? Color.faint : selected || bright ? Color.ink : .dim)
+                    .foregroundStyle(faint ? Color.faint(on: selected) : selected || bright ? Color.ink : .dim)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                trail.font(.fine).foregroundStyle(Color.faint).lineLimit(1).fixedSize()
+                trail.font(.fine).foregroundStyle(Color.faint(on: selected)).lineLimit(1).fixedSize()
                 if waiting > 0 {
                     Text(verbatim: "\(waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you)
                         .accessibilityLabel(L.text("\(waiting) 件待处理"))
@@ -387,7 +388,7 @@ private struct ProjectHead: View {
         let on = store.screen == .project(group.id) || store.screen == .start(.project(group.id)) || store.screen == .memory(group.id)
         HStack(spacing: 0) {
             Button { stores.sidebar.fold(group.id) } label: {
-                Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
+                Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint(on: on))
                     .rotationEffect(.degrees(folded ? -90 : 0))
                     .frame(width: 26, height: 26).contentShape(Rectangle())
             }
@@ -400,7 +401,7 @@ private struct ProjectHead: View {
             if folded, group.waiting > 0 {
                 Text(verbatim: "\(group.waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
             }
-            IconButton(symbol: "plus", label: L.text("在 \(group.name) 里新建"), color: .faint) { adding.toggle() }
+            IconButton(symbol: "plus", label: L.text("在 \(group.name) 里新建"), color: .faint(on: on)) { adding.toggle() }
                 .picker(isPresented: $adding, width: 270) {
                     PickSection(L.text("在 \(group.name) 里新建"))
                     PickRow(title: L.text("对话或团队任务"), detail: L.text("选一个人是对话，选几个人是团队")) {

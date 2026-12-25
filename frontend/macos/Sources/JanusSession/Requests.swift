@@ -103,7 +103,7 @@ package struct ChoiceLabel: View {
                     Text(title).multilineTextAlignment(.leading)
                     if !badge.isEmpty { Tag(badge) }
                 }
-                if !sub.isEmpty { Text(sub).font(.note).foregroundStyle(Color.faint).multilineTextAlignment(.leading) }
+                if !sub.isEmpty { Text(sub).font(.note).foregroundStyle(Color.faint(on: on)).multilineTextAlignment(.leading) }
             }
         }
         .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)

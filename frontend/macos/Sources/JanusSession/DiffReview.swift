@@ -104,7 +104,7 @@ struct DiffReviewView<Top: View>: View {
         let tint: Color = l.kind == .added ? .add : l.kind == .removed ? .del : .clear
         Button { if takesComments { review.edit(l.id) } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: (l.new ?? l.old).map(String.init) ?? "").foregroundStyle(Color.faint).frame(width: 34, alignment: .trailing)
+                Text(verbatim: (l.new ?? l.old).map(String.init) ?? "").foregroundStyle(Color.faint(on: l.kind != .context)).frame(width: 34, alignment: .trailing)
                 Text(verbatim: (l.kind == .added ? "+ " : l.kind == .removed ? "− " : "  ") + l.text)
                     .foregroundStyle(l.kind == .context ? Color.dim : .ink)
                     .multilineTextAlignment(.leading)

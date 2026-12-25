@@ -148,12 +148,12 @@ private struct EmployeeList: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(employee.name).lineLimit(1)
                     if dirty { Text(L.text("没保存")).font(.note).foregroundStyle(Color.you) }
-                    else if !employee.archived { Text(employee.json["usage"]["last"].str).font(.note).foregroundStyle(Color.faint).lineLimit(1) }
+                    else if !employee.archived { Text(employee.json["usage"]["last"].str).font(.note).foregroundStyle(Color.faint(on: on)).lineLimit(1) }
                 }
                 Spacer(minLength: 4)
                 if employee.lead && !employee.archived { Tag(L.text("负责人")) }
             }
-            .foregroundStyle(employee.archived ? Color.faint : .ink)
+            .foregroundStyle(employee.archived ? Color.faint(on: on) : .ink)
             .padding(.leading, 9).padding(.trailing, RowMenu.width).padding(.vertical, 6)
             .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
@@ -162,7 +162,7 @@ private struct EmployeeList: View {
         .hoverable(Radius.control)
         .help(employee.duty)
         .accessibilityAddTraits(on ? .isSelected : [])
-        .rowMenu(L.text("\(employee.name) 的更多操作")) { EmployeeMenu(store: store, agents: agents, employee: employee) }
+        .rowMenu(L.text("\(employee.name) 的更多操作"), lit: on) { EmployeeMenu(store: store, agents: agents, employee: employee) }
         // The ground goes a little past the face and the words, which stay on the page's line.
         .padding(.leading, -9).padding(.trailing, -6)
     }

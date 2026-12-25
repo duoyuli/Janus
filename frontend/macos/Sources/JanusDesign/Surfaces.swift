@@ -225,17 +225,20 @@ package struct TwoLines: View {
     let title: String
     let detail: String
     var strong = false
-    package init(_ title: String, _ detail: String, strong: Bool = false) {
+    /// It stands in a row that is lit.
+    var lit = false
+    package init(_ title: String, _ detail: String, strong: Bool = false, lit: Bool = false) {
         self.title = title
         self.detail = detail
         self.strong = strong
+        self.lit = lit
     }
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(strong ? .text.weight(.medium) : .text).fixedSize(horizontal: false, vertical: true)
             if !detail.isEmpty {
-                Text(detail).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.note).foregroundStyle(Color.faint(on: lit)).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

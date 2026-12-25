@@ -114,7 +114,7 @@ struct StewardWiki: View {
             HStack(spacing: 5) {
                 Text(p["title"].str).lineLimit(1)
                 if p["private"].truthy {
-                    Image(systemName: "lock.fill").font(.icon(.mini)).foregroundStyle(Color.faint).accessibilityLabel(L.text("私有页"))
+                    Image(systemName: "lock.fill").font(.icon(.mini)).foregroundStyle(Color.faint(on: picked)).accessibilityLabel(L.text("私有页"))
                 }
                 Spacer(minLength: 0)
                 if p["unseen"].truthy {

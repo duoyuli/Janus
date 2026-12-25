@@ -107,11 +107,11 @@ private struct AuditRow: View {
     let e: Event
 
     var body: some View {
-        let open = run.highlight == e.seq
+        let open = run.highlight == e.seq, replayed = run.replay == e.seq
         VStack(alignment: .leading, spacing: 8) {
             Button { run.highlight = open ? nil : e.seq } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: "\(e.seq)").font(.monoFine).foregroundStyle(Color.faint).frame(width: 34, alignment: .trailing)
+                    Text(verbatim: "\(e.seq)").font(.monoFine).foregroundStyle(Color.faint(on: replayed)).frame(width: 34, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(e.text.isEmpty ? e.raw["type"].str : e.text).lineLimit(open ? 6 : 1).multilineTextAlignment(.leading)
                         HStack(spacing: 8) {
@@ -120,7 +120,7 @@ private struct AuditRow: View {
                             if let t = e.subtask { Text(verbatim: t + (e.attempt.map { " #\($0)" } ?? "")).font(.monoFine) }
                             Text(e.raw["type"].str).font(.monoFine).truncationMode(.tail)
                         }
-                        .font(.fine).foregroundStyle(Color.faint).lineLimit(1)
+                        .font(.fine).foregroundStyle(Color.faint(on: replayed)).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -139,6 +139,6 @@ private struct AuditRow: View {
         }
         .padding(.vertical, 7)
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
-        .background(run.replay == e.seq ? Color.up2 : .clear)
+        .background(replayed ? Color.up2 : .clear)
     }
 }

@@ -221,9 +221,10 @@ private struct SessionFolders: View {
                     .help(L.tilde(j["path"].str))
             }
             ForEach(records, id: \.self) { r in
-                row(r["agent"].str, L.tilde(r["path"].str)) { await save(records.filter { $0 != r }) }
+                let fresh = steward.stewardPanels.freshFolders[r["path"].str] != nil
+                row(r["agent"].str, L.tilde(r["path"].str), lit: fresh) { await save(records.filter { $0 != r }) }
                     // A folder just added shows where it went.
-                    .background(steward.stewardPanels.freshFolders[r["path"].str] != nil ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                    .background(fresh ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             }
             FlowLayout(spacing: 6) {
                 Button(L.text("加一个目录…")) {
@@ -238,11 +239,11 @@ private struct SessionFolders: View {
         }
     }
 
-    private func row(_ name: String, _ detail: String, leave: @escaping () async -> Void) -> some View {
+    private func row(_ name: String, _ detail: String, lit: Bool = false, leave: @escaping () async -> Void) -> some View {
         HStack(spacing: 10) {
-            TwoLines(name, detail)
+            TwoLines(name, detail, lit: lit)
             Spacer(minLength: 6)
-            AsyncButton(L.text("不再读")) { await leave() }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.faint)
+            AsyncButton(L.text("不再读")) { await leave() }.buttonStyle(.textLink).font(.note).foregroundStyle(Color.faint(on: lit))
                 .help(L.text("从它收进来的内容一起删掉"))
         }
     }

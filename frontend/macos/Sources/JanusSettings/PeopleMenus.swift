@@ -52,9 +52,9 @@ extension View {
     /// A row of a list with what can be done to it: a quiet 「…」 at its end, there for the keyboard and
     /// VoiceOver as well, and the same menu on a right click anywhere on it. The row leaves the 「…」
     /// its width (`RowMenu.width`); beside the row's own button, not in it, each takes its own clicks.
-    func rowMenu(_ label: String, @ViewBuilder items: () -> some View) -> some View {
+    func rowMenu(_ label: String, lit: Bool = false, @ViewBuilder items: () -> some View) -> some View {
         let items = items()
-        return overlay(alignment: .trailing) { MoreMenu(label: label, color: .faint) { items } }.contextMenu { items }
+        return overlay(alignment: .trailing) { MoreMenu(label: label, color: .faint(on: lit)) { items } }.contextMenu { items }
     }
 }
 

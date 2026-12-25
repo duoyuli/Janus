@@ -126,7 +126,7 @@ struct Suggestions: View {
                                 Button { picker.take(r, draft: $draft) } label: {
                                     HStack(spacing: 10) {
                                         Text(r.label).font(.mono).lineLimit(1)
-                                        if let from = r.from { Text(from).font(.fine).foregroundStyle(Color.faint).lineLimit(1) }
+                                        if let from = r.from { Text(from).font(.fine).foregroundStyle(Color.faint(on: i == picker.index)).lineLimit(1) }
                                         Text(r.detail).font(.note).foregroundStyle(Color.dim).lineLimit(1)
                                         Spacer(minLength: 0)
                                     }

@@ -6,7 +6,7 @@ import SwiftUI
 /// than one that can, and still at least 3:1 against what is under them, in both looks. Fading a
 /// whole button takes its words and its ground towards each other instead, until neither is seen.
 /// The system's `.plain` fades what it disables by more than half; a button here is `.bare`.
-private let offStrength = 0.75
+private let offStrength = 0.78
 
 /// A button that is only what its label draws.
 package struct BareStyle: ButtonStyle {
