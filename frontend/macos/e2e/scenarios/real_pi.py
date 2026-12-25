@@ -11,6 +11,7 @@ import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from app import drawn
 from lib import FIXED_RUNTIMES, Fake, Team, git_repo, subtask, wait
 from scenarios import scenario
 
@@ -88,7 +89,7 @@ class Model:
 
 @scenario("real-pi", own=True, real=True, budget=None)
 def real_pi(ctx, c):
-    """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；自定义 API 从地址拉到模型列表（去掉 embedding，默认模型排第一）并用默认模型回复；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果"""
+    """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；自定义 API 从地址拉到模型列表（去掉 embedding，默认模型排第一）并用默认模型回复；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果；应用的设置、协作者的会话和对话里看到的和这些一致"""
     model = Model()
     # A server of its own that installs from npm, as the person's would.
     real = copy.copy(ctx)
@@ -182,7 +183,15 @@ def real_pi(ctx, c):
             said = wait(lambda: chat.has("member.message"), "Pi 对话的回复", 120)
             c(said[0]["text"].strip() == "收到：你好", f"Pi 对话的第一句就是模型的回答（{said[0]['text'][:80]!r}）")
             if ctx.app:
-                ctx.ui(c, chat.id, lambda r, s: "收到：你好" in json.dumps(r, ensure_ascii=False), "真实 Pi 的对话", pages=("member:lead",))
+                words = lambda r: [x["text"].strip() for x in r["conversations"]["member:lead"]["rows"] if x["kind"] in ("reply", "text")]
+                ctx.ui(c, chat.id, lambda r, s: words(r) == ["收到：你好"], "真实 Pi 的对话里只有模型的那句回答，没有启动信息", pages=("talk",))
+                ctx.ui(c, run.id, lambda r, s: any(x.get("type") == "result.submitted" for x in r["conversations"]["subtask:T1"]["rows"]),
+                       "Pi 协作者的会话里有交回的结果", pages=("subtask:T1",), on=("page subtask:T1",))
+                st = ctx.app.until(lambda s: any(a["id"] == "pi" and a["current"] == version for a in s["runtimes"]), "设置里 Pi 的运行组件是装好的版本",
+                                   "reload", "open settings:agents", show=lambda s: s["runtimes"])
+                c({"pi-real", "pi-gw"} <= {a if isinstance(a, str) else a["id"] for a in st["agents"]}, f"应用：设置里列着这两个 Pi，运行组件是 {version}")
+                ctx.app.do("shot real-pi-settings", "close-sheet")
+                c(drawn(ctx.app.picture("real-pi-settings")), "应用：设置的 Agent 页画出来了（real-pi-settings.png）")
         finally:
             model.httpd.shutdown()
             # Copied credentials do not outlive the test, even with --keep.

@@ -12,10 +12,11 @@ import json
 import os
 import re
 import sqlite3
+from urllib.parse import quote
 
 from lib import ROOT, Failure, wait
 from scenarios import scenario
-from scenarios.steward import notification_db, same_view
+from scenarios.steward import notification_db, same_view, shot
 
 CASE = os.path.join(ROOT, "backend", "testdata", "steward_wiki_people.json")
 
@@ -58,7 +59,7 @@ def page_names(wiki):
 
 @scenario("real-steward-wiki", own=True, real=True, budget=None, takes=("steward",))
 def real_steward_wiki(ctx, c):
-    """管家用真实模型归纳一周的系统通知（backend/testdata/steward_wiki_people.json）：一天的私聊、别人发给用户的短信和邮件建了页；只在群里被提到的人、天天在群里说话的人、验证码短信、服务号、群发邮件和 CI 通知没建，跳过的整类在 log.md 里合成几行；应用的 Wiki 列表和服务端一致"""
+    """管家用真实模型归纳一周的系统通知（backend/testdata/steward_wiki_people.json）：一天的私聊、别人发给用户的短信和邮件建了页；只在群里被提到的人、天天在群里说话的人、验证码短信、服务号、群发邮件和 CI 通知没建，跳过的整类在 log.md 里合成几行；应用的 Wiki 列表和打开的一页与服务端一致"""
     with open(CASE) as f:
         case = json.load(f)
     model = person_model(ctx.real_from)
@@ -105,7 +106,16 @@ def real_steward_wiki(ctx, c):
             c(len(skipped) < len(case["noPages"]),
               f"跳过的整类合成了几行，不是一个名字一行（{len(skipped)} 行）：" + " / ".join(skipped))
             if ctx.app:
-                c(same_view(ctx, "应用的 Wiki 列表和服务端一致", lambda s: s["wiki"]["groups"]), "应用的 Wiki 列表和服务端一致")
+                st = same_view(ctx, "应用的 Wiki 列表和服务端一致", lambda s: s["wiki"]["groups"], "open steward", "steward-tab wiki")
+                rows = [p["name"] for g in st["steward"]["wiki"]["groups"] for p in g["top"]]
+                made = {row for who in case["pages"] for n in named(who) for row in rows if row.rpartition("/")[2] == n}
+                c(len(made) == len({n for who in case["pages"] for n in named(who)}), f"应用的 Wiki 列表和服务端一致，列着给这些人建的每一页（{sorted(made)}）")
+                for name in sorted(made)[:1]:
+                    served = ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
+                    ctx.app.until(lambda s: s["stewardWikiName"] == name and s["stewardWikiPage"] == served, f"应用打开的「{name}」和服务端一致",
+                                  "open steward", "steward-tab wiki", f"steward-wiki-open {name}", show=lambda s: s["stewardWikiPage"])
+                    c(any(sec["items"] for sec in served["sections"]), f"应用：打开「{name}」，内容和服务端一致，记着几条")
+                    shot(ctx, c, "real-steward-wiki", "应用：这一页画出来了（real-steward-wiki.png）")
         finally:
             # The key copied from the person's home goes, --keep or not.
             key = os.path.join(ctx.home, "data", "secrets", "steward", "key.json")

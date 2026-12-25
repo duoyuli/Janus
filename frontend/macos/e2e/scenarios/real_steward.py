@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import PNG
+from scenarios.steward import PNG, same_view, shot
 
 # The conversation's tools with no project turned on, account tool or folder opened to it (`tools::definitions`),
 # and the shell, on by default (`agent::shell`).
@@ -127,7 +127,7 @@ class Model:
 
 @scenario("real-steward", own=True, real=True, budget=None)
 def real_steward(ctx, c):
-    """管家的真实 sidecar：从 npm 安装锁定版本的 pi SDK，回答用户的第一句话：一次回答只发一次请求，带的是对话固定的那组工具（没打开项目、账号工具和文件夹时不带它们），密钥只在请求头里；发图片时图片作为这句话的一部分发给模型，换成 OpenAI Responses 也一样；模型说太长了时 sidecar 先请它写摘要，Janus 存下并显示"""
+    """管家的真实 sidecar：从 npm 安装锁定版本的 pi SDK，回答用户的第一句话：一次回答只发一次请求，带的是对话固定的那组工具（没打开项目、账号工具和文件夹时不带它们），密钥只在请求头里；发图片时图片作为这句话的一部分发给模型，换成 OpenAI Responses 也一样；模型说太长了时 sidecar 先请它写摘要，Janus 存下并显示；应用的对话（图片、摘要、每句回答）和设置里可选的思考级别与服务端一致"""
     model = Model()
     # A server of its own that installs from npm, as the person's would.
     real = copy.copy(ctx)
@@ -221,10 +221,24 @@ def real_steward(ctx, c):
             ctx.api("PUT", "/api/steward/settings", {"model": "listed-1"})
             setup = setup_once(lambda s: "模型列表" in s["thinkingNote"])
             c(labels(setup) == ["关", "低", "高", "很高"], f"模型服务的模型列表写了级别，可选的就是这些，不认识的级别不列（{labels(setup)}）")
+            st = same_view(ctx, "应用设置里可选的思考级别和服务端一致", lambda a: (a["setup"]["model"], a["setup"]["thinkings"], a["setup"]["thinkingNote"]),
+                           "open settings:steward", want=lambda x: x[0] == "listed-1")
+            c(labels(st["steward"]["setup"]) == ["关", "低", "高", "很高"], "应用：「设置 › 管家」列的是模型服务写的那几级")
+            shot(ctx, c, "real-steward-settings", "应用：「设置 › 管家」画出来了（real-steward-settings.png）", "open settings:steward")
+            if ctx.app:
+                ctx.app.do("close-sheet")
             ctx.api("PUT", "/api/steward/settings", {"thinking": "xhigh"})
             ctx.api("POST", "/api/steward/messages", {"text": "再想深一点"}, timeout=120)
             asked = model.anthropic[-1] if model.anthropic else {}
             c(len(model.anthropic) == 3 and (asked.get("thinking") or {}).get("type") == "enabled" and asked.get("max_tokens") == 8192 + 32768,
               f"按模型列表里的「很高」请模型思考（{asked.get('thinking')}，max_tokens {asked.get('max_tokens')}）")
+            # The whole conversation as the app has it: what was asked with its pictures, each answer
+            # without the model's thinking, and the summary's line.
+            st = same_view(ctx, "应用的对话和服务端一致", lambda a: a["messages"], want=lambda ms: ms[-2]["text"] == "再想深一点")
+            said = st["steward"]["messages"]
+            c([len(m["images"]) for m in said if m["text"] in ("这是什么", "这又是什么")] == [1, 1]
+              and [m["text"] for m in said if m["kind"] == "summary"] == ["用户发过一张图片"] and "let me think" not in json.dumps(said),
+              "应用：两句话都带着图片，摘要占一行，模型的思考不在对话里")
+            shot(ctx, c, "real-steward-chat", "应用：管家的对话画出来了（real-steward-chat.png）", "open steward", "steward-tab")
         finally:
             model.httpd.shutdown()
