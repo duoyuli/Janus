@@ -14,15 +14,6 @@ from scenarios.real import DERIVED, agent_secrets, person_agents
 from scenarios.real_steward_wiki import person_model
 
 
-def _strings(value):
-    """Every text in a JSON value, the names of its fields aside."""
-    if isinstance(value, dict):
-        value = list(value.values())
-    if isinstance(value, list):
-        return [s for v in value for s in _strings(v)]
-    return [value] if isinstance(value, str) else []
-
-
 def _claude(home):
     """The person's Claude Code agent with an API key or a long-lived token. Never a sign-in: its
     refresh token is replaced when it is used, so the copy in the machine could sign out the
@@ -38,7 +29,7 @@ def _claude(home):
         return ("agent", cfg["id"], record), {}, []
     with open(path) as f:
         secrets = json.load(f)
-    return ("agent", cfg["id"], record), {f"data/secrets/agents/{cfg['id']}.json": secrets}, _strings(secrets)
+    return ("agent", cfg["id"], record), {f"data/secrets/agents/{cfg['id']}.json": secrets}, [text for _, text in vm.fields(secrets)]
 
 
 def _steward(home):

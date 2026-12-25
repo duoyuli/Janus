@@ -437,6 +437,72 @@ class Credentials(unittest.TestCase):
             self.assertNotIn(secret, out.getvalue())
 
 
+class Embedded(unittest.TestCase):
+    """A credential inside a longer value is found on its own, and nothing else of that value is."""
+    KEY = "sk-test-0123456789abcdef"
+
+    def said(self, value, text):
+        """`text` as it is printed, and whether `value`'s credential counts as found in it."""
+        given = vm.Given({}, [value])
+        line, out = given.line(text), io.BytesIO()
+        given.copy(io.BytesIO(text.encode()), out)
+        self.assertEqual(out.getvalue().decode(), line)
+        self.assertEqual(given.found(line.encode()), bool(given.leaked))
+        return line, bool(given.leaked)
+
+    def test_the_credential_alone_is_found(self):
+        for value, secret in (
+            (f"Authorization: Bearer {self.KEY}", self.KEY),
+            (f"authorization:bearer {self.KEY}", self.KEY),
+            (f"Bearer {self.KEY}", self.KEY),
+            ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+            ("X-Api-Key: only-letters-here", "only-letters-here"),
+            (f"X-Gateway: {self.KEY}", self.KEY),
+            (f"X-Team: research\r\nAuthorization: Bearer {self.KEY}\r\nX-Other: yes", self.KEY),
+            ("X-Team: research\nX-Api-Key: only-letters-here", "only-letters-here"),
+            ("Cookie: theme=dark-colors; session=letters-of-it", "letters-of-it"),
+            ("https://someone:pass-word-here@proxy.example.com:8080/v1", "pass-word-here"),
+            ("https://someone:p%40ss-word-here@proxy.example.com", "p%40ss-word-here"),
+            ("https://someone:p%40ss-word-here@proxy.example.com", "p@ss-word-here"),
+            (f"https://{self.KEY}@proxy.example.com", self.KEY),
+            ("https://gateway.example.com/v1?region=europe-west&key=only-letters-here", "only-letters-here"),
+            ("https://gateway.example.com/v1?api_key=only%2Fletters-here#top", "only/letters-here"),
+            ("https://gateway.example.com/hooks/T0123/abcdefgh0123456789", "abcdefgh0123456789"),
+            ("api-key=only-letters-here,region=europe-west", "only-letters-here"),
+            (f"Authorization=Bearer%20{self.KEY}", self.KEY),
+            (json.dumps({"headers": {"Authorization": f"Bearer {self.KEY}"}}), self.KEY),
+            (json.dumps({"apiKey": "only-letters-here"}), "only-letters-here"),
+        ):
+            for text in (f"error: <{secret}> refused", json.dumps({"error": secret})):
+                with self.subTest(value=value, text=text):
+                    line, leaked = self.said(value, text)
+                    self.assertTrue(leaked)
+                    self.assertNotIn(secret, line)
+
+    def test_the_rest_of_the_value_is_not(self):
+        for value, texts in (
+            (f"Authorization: Bearer {self.KEY}", ("Authorization: Bearer", "Authorization", "the bearer of it")),
+            (f"anthropic-beta: interleaved-thinking-2025-05-14\nX-Api-Key: {self.KEY}\nX-Team: research-and-development\nHost: a0123456789bcdefgh.example.com",
+             ("anthropic-beta", "interleaved-thinking-2025-05-14", "X-Api-Key", "research-and-development", "a0123456789bcdefgh.example.com", "example.com")),
+            ("https://someone-else:pass-word-here@a0123456789bcdefgh.example.com:8080/v1/messages?region=europe-west&key=only-letters-here",
+             ("https://a0123456789bcdefgh.example.com:8080/v1/messages", "someone-else", "europe-west", "messages")),
+            ("X-Team: research\nX-Upstream: a0123456789bcdefgh.example.com:8080", ("a0123456789bcdefgh.example.com:8080", "a0123456789bcdefgh.example.com")),
+            ("X-Api-Key: short", ("short",)),
+            ("Cookie: theme=dark-colors; session=letters-of-it", ("dark-colors",)),
+        ):
+            for text in texts:
+                with self.subTest(value=value, text=text):
+                    self.assertEqual(self.said(value, text), (text, False))
+
+    def test_a_long_value_across_two_reads_is_overwritten_whole(self):
+        """Its part, complete in the first read, does not keep the rest of it from being found."""
+        value = b"https://someone:pass-word-here@proxy.example.com/v1/only/in/the/whole"
+        for at in range(len(value) + 1):
+            given, out = vm.Given({}, [value.decode()]), io.BytesIO()
+            given.copy(mock.Mock(**{"read.side_effect": [b"x" * 200 + value[:at], value[at:] + b"y" * 200, b""]}), out)
+            self.assertEqual(out.getvalue(), b"x" * 200 + given.over(value) + b"y" * 200)
+
+
 class Pack(unittest.TestCase):
     """Which of a person's Janus home goes along (credentials.py)."""
 

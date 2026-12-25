@@ -28,6 +28,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import urllib.parse
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -66,12 +67,67 @@ def size():
     return given(CPUS, max(4, min(8, (os.cpu_count() or 8) // 2))), given(MEMORY, 6)
 
 
+# A name whose value is a credential: of a header, a URL's parameter, a cookie, a field in JSON.
+NAMED = re.compile(r"(key|token|secret|password|passwd|pwd|pass|auth|authorization|cookie|credentials?|signature|sig|session|sessionid|sid)$", re.I)
+# What looks like one whatever its name: letters and digits mixed at length. A version, a date or
+# words joined by hyphens do not.
+LOOKS = re.compile(r"(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{16}")
+HOST = re.compile(r"[\w-]+(\.[\w-]+)*\.[a-z]{2,24}")
+
+
+def embedded(value):
+    """The credentials inside a longer `value`, each as it would be printed on its own: in lines of
+    headers, a URL (its password, its parameters), `name=value` pairs, or JSON. What stands around
+    them (names, hosts, ordinary words) is not among them."""
+    with contextlib.suppress(ValueError):
+        held = json.loads(value)
+        if isinstance(held, (dict, list)):
+            return {part for name, text in fields(held) for part in _of(name, text) | embedded(text)}
+    found = set()
+    for line in value.splitlines():
+        header = re.match(r"\s*([A-Za-z][\w-]*)\s*:(?!//)\s*(.+)", line)
+        if header:
+            found |= _of(*header.groups())
+        # The value may hold pairs of its own: each `name=` is looked at.
+        for name, text in re.findall(r"([\w.-]+)=(?=([^\s&#\"']+))", line):
+            found |= _of(name, text) | _of(name, re.split("[,;]", text)[0])
+        for scheme in re.finditer(r"\bbearer(?:\s|%20|\+)+([^\s,;&\"']+)", line, re.I):
+            found |= _of("token", scheme[1])
+        for user in re.findall(r"://([^/?#\s]*)@", line):
+            name, _, password = user.partition(":")
+            found |= _of("user", name) | _of("password", password)
+        for word in re.split(r"[\s,;&=?#\"'<>(){}\[\]/:@|]+", re.sub(r"://[^/?#\s]*", " ", line)):
+            found |= _of("", word)
+    return found
+
+
+def fields(value, name=""):
+    """Each text in a JSON value, with the name of its field (of its list's, in a list)."""
+    if isinstance(value, dict):
+        return [pair for key, v in value.items() for pair in fields(v, key)]
+    if isinstance(value, list):
+        return [pair for v in value for pair in fields(v, name)]
+    return [(name, value)] if isinstance(value, str) else []
+
+
+def _of(name, text):
+    """`text` when it is a credential, by its `name` or its looks: as it stands, without the scheme
+    before it (`Bearer …`), and as a URL encodes it."""
+    text = text.strip(" \t\"'")
+    if NAMED.search(name):
+        plain = urllib.parse.unquote(text)
+        scheme = re.match(r"[\w-]+\s+(\S.*)", plain) if re.search(r"auth(orization)?$", name, re.I) else None
+        return {text, plain} | ({scheme[1]} if scheme else set())
+    return {text, urllib.parse.unquote(text)} if LOOKS.search(text) and not re.search(r"[\s/=:,;]", text) and not HOST.fullmatch(text) else set()
+
+
 class Given:
     """Credentials a step takes along. `files`, {path: bytes}, are put into the step's folder
     `GIVEN` over the connection alone, never on this Mac's disk or a command line; `secrets` are the
-    values in them; `left`, paths in the step's `out`, is where its test keeps copies: they stay in
-    the machine. Everything that comes back passes through `line` or `copy` before it is
-    printed or written; `leaked` names where a value was found."""
+    values in them, looked for whole and by the credentials inside them (`embedded`); `left`, paths
+    in the step's `out`, is where its test keeps copies: they stay in the machine. Everything that
+    comes back passes through `line` or `copy` before it is printed or written; `leaked` names where
+    a value was found."""
 
     # What a value found in the output is overwritten with, as long as it was: the archive the
     # files come in, and a database in it, stay readable. Shorter values are not looked for.
@@ -80,14 +136,35 @@ class Given:
     def __init__(self, files, secrets, left=()):
         self.files, self.left, self.leaked = files, list(left), []
         # Also as they stand in JSON, a value itself in a text of JSON included.
-        forms = {form for s in secrets for once in (s, json.dumps(s)[1:-1], json.dumps(s, ensure_ascii=False)[1:-1])
+        forms = {form for value in secrets for s in {value} | embedded(value) for once in (s, json.dumps(s)[1:-1], json.dumps(s, ensure_ascii=False)[1:-1])
                  for form in (once, json.dumps(once)[1:-1])}
         self.values = sorted((f.encode() for f in forms if len(f.encode()) >= self.SHORTEST), key=len, reverse=True)
 
-    def mask(self, data):
+    def spans(self, data):
+        """Where values stand in `data`, [start, end] in order; those that overlap are one."""
+        each = []
         for v in self.values:
-            data = data.replace(v, self.over(v))
-        return data
+            at = data.find(v)
+            while at >= 0:
+                each.append([at, at + len(v)])
+                at = data.find(v, at + 1)
+        merged = []
+        for start, end in sorted(each):
+            if merged and start < merged[-1][1]:
+                merged[-1][1] = max(end, merged[-1][1])
+            else:
+                merged.append([start, end])
+        return merged
+
+    def mask(self, data):
+        return self._mask(data, self.spans(data))
+
+    def _mask(self, data, spans):
+        out, at = [], 0
+        for start, end in spans:
+            out += [data[at:start], self.over(data[start:end])]
+            at = end
+        return b"".join([*out, data[at:]])
 
     def over(self, value):
         return self.MASK.ljust(len(value), b"*")
@@ -105,12 +182,17 @@ class Given:
         """Copy the stream `source` into `to`, masked, also where a value lies across two reads."""
         keep, held = max(map(len, self.values), default=1) - 1, b""
         while block := source.read(1 << 20):
-            held = self.mask(held + block)
-            # The end may be the beginning of a value: it waits for the next block.
-            done = max(0, len(held) - keep)
-            to.write(held[:done])
+            held += block
+            # The end may be the beginning of a value: it waits for the next block, unmasked, for a
+            # value may hold a shorter one that is already whole.
+            done, spans = max(0, len(held) - keep), []
+            for start, end in self.spans(held):
+                if start < done:
+                    spans.append([start, end])
+                    done = max(done, end)
+            to.write(self._mask(held[:done], spans))
             held = held[done:]
-        to.write(held)
+        to.write(self.mask(held))
 
 
 class Machine:
