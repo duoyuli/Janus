@@ -87,6 +87,15 @@ def chats(ctx, c):
                            f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-markdown")
         c(drawn(ctx.app.picture(f"{chat}-markdown")), f"应用：回复里的表格和代码块按块显示（{st['run']['lastReply']}），画出来了（{chat}-markdown.png）")
 
+    # Words with the separators text pasted from WeChat has: JSON leaves them as they are, and the
+    # event that holds them is read whole.
+    pasted = "第一段\u2028第二段\u2029第三段"
+    h.act("message", member="lead", text=pasted)
+    wait(lambda: replied(pasted), "数字员工回复带行分隔符的消息", 60)
+    if ctx.app:
+        ctx.ui(c, chat, lambda r, s: any(pasted in x.get("text", "") for x in r["conversations"]["member:lead"]["rows"] if x["kind"] == "reply"),
+               "带行分隔符（U+2028、U+2029）的回复显示在会话里，文字没变")
+
     # A notice from the agent and a turn it stopped short are lines Janus words, the same in the app.
     short = "[notice] [stop:max_tokens] 写长一点"
     h.act("message", member="lead", text=short)

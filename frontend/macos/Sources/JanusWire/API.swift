@@ -167,22 +167,35 @@ package final class API: Sendable {
                     let (bytes, resp) = try await streams.bytes(for: req)
                     let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
                     guard status == 200 else { throw APIError(status: status, message: L.text("事件流打开失败（HTTP \(status)）")) }
-                    var name = ""
-                    for try await line in bytes.lines {
-                        if line.hasPrefix("event:") {
-                            name = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
-                        } else if line.hasPrefix("data:") {
-                            let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-                            if name == "lagged" { cont.yield(.lagged) } else if let v = try? JSON.parse(Data(payload.utf8)) {
-                                cont.yield(name.isEmpty ? .event(v) : .named(name, v))
-                            }
-                            name = ""
-                        }
-                    }
+                    try await Self.items(in: bytes) { cont.yield($0) }
                     cont.finish()
                 } catch { cont.finish(throwing: error) }
             }
             cont.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Each message of the event stream `bytes`, as it comes. A line ends at "\n" alone: `lines` also
+    /// ends one at U+2028, U+2029 and U+0085, which JSON leaves as they are in what people and agents
+    /// write, and the message would be lost.
+    static func items<Bytes: AsyncSequence>(in bytes: Bytes, to take: (StreamItem) -> Void) async throws where Bytes.Element == UInt8 {
+        var name = ""
+        var raw: [UInt8] = []
+        for try await byte in bytes {
+            guard byte == UInt8(ascii: "\n") else {
+                raw.append(byte)
+                continue
+            }
+            let line = String(decoding: raw, as: UTF8.self)
+            raw.removeAll(keepingCapacity: true)
+            if line.hasPrefix("event:") {
+                name = line.dropFirst(6).trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if line.hasPrefix("data:") {
+                if name == "lagged" { take(.lagged) } else if let v = try? JSON.parse(Data(line.dropFirst(5).utf8)) {
+                    take(name.isEmpty ? .event(v) : .named(name, v))
+                }
+                name = ""
+            }
         }
     }
 }

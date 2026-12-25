@@ -43,3 +43,23 @@ import Testing
     let none = try #require(Problem(try JSON.parse(Data(#"{"title":"目标不能为空"}"#.utf8))))
     #expect(none.logs.isNull)
 }
+
+/// A message of the event stream is read whole whatever its words hold: a line ends at "\n" alone, not
+/// at the separators JSON leaves unescaped.
+@Test func anEventIsReadWholeWhateverItsWordsHold() async throws {
+    let words = "一\u{2028}二\u{2029}三\u{85}é🙂"
+    let stream = "data: {\"text\":\"\(words)\"}\n\n: keep-alive\n\nevent: run\ndata: {\"id\":\"\(words)\"}\n\nevent: lagged\ndata: 3\n\ndata: {\"seq\":2}\n\n"
+    let bytes = AsyncStream<UInt8> { cont in
+        for byte in stream.utf8 { cont.yield(byte) }
+        cont.finish()
+    }
+    var got: [String] = []
+    try await API.items(in: bytes) { item in
+        switch item {
+        case .event(let v): got.append("event \(v["text"].str)\(v["seq"].int ?? 0)")
+        case .named(let name, let v): got.append("\(name) \(v["id"].str)")
+        case .lagged: got.append("lagged")
+        }
+    }
+    #expect(got == ["event \(words)0", "run \(words)", "lagged", "event 2"])
+}
