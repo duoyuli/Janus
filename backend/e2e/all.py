@@ -81,7 +81,7 @@ def verify(args, n_jobs, machine):
         ("Artifact 页面测试", "just e2e-browser"),
         ("数据升级测试", "just e2e-upgrade"),
         ("应用测试", "just test-mac"),
-        ("测试脚本自己的测试", "python3 -I backend/e2e/test_vm.py && python3 -I backend/e2e/test_cargo_test.py"),
+        ("测试脚本自己的测试", " && ".join(f"python3 -I backend/e2e/{name}.py" for name in ("test_vm", "test_lib", "test_cargo_test"))),
     ]
     print(f"运行 {len(steps)} 步，同时最多 {min(n_jobs, len(steps))} 步（--jobs {n_jobs}），日志在 {logs}", flush=True)
     results, lock, t2 = {}, threading.Lock(), time.time()

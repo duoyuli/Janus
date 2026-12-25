@@ -126,8 +126,8 @@ _held_lock = []
 def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"):
     """Wait until no other run of this `kind` is going on this machine (the lock at `path`), then
     hold the lock until this process ends (the system releases it however the process ends).
-    `what` names this run to the ones that queue behind it; `held` is set for the processes this
-    one starts, which then run under it instead of waiting."""
+    `what` names this run to the ones that queue behind it, except in CI, whose log is public;
+    `held` is set for the processes this one starts, which then run under it instead of waiting."""
     if os.environ.get(held):
         return
     import fcntl
@@ -136,7 +136,8 @@ def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         f.seek(0)
-        say(f"另一套{kind}正在运行（{f.read().strip() or '没有写明是谁'}），排队等它结束……")
+        who = "" if os.environ.get("CI") else f"（{f.read().strip() or '没有写明是谁'}）"
+        say(f"另一套{kind}正在运行{who}，排队等它结束……")
         start = time.time()
         fcntl.flock(f, fcntl.LOCK_EX)
         say(f"轮到这一套了，排队 {time.time() - start:.0f} 秒")
