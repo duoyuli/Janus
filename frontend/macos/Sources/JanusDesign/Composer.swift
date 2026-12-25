@@ -23,7 +23,7 @@ package struct Composer<Footer: View>: View {
     var onNavigate: ((ComposerNav) -> Bool)?
     /// Grey text after what is typed, such as a command's arguments still to write.
     var ghost: String?
-    /// The start page's size: larger type, rounder and roomier than in a conversation.
+    /// The start page's size: rounder and roomier than in a conversation.
     var large: Bool
     var footer: Footer
     @Local private var height: CGFloat = 0
@@ -51,7 +51,6 @@ package struct Composer<Footer: View>: View {
         self.footer = footer()
     }
 
-    private var fontSize: CGFloat { large ? 15 : 14 }
     private var radius: CGFloat { large ? Radius.box : Radius.pane }
 
     package var body: some View {
@@ -80,14 +79,14 @@ package struct Composer<Footer: View>: View {
             if composing {
                 EmptyView()
             } else if text.isEmpty {
-                Text(placeholder).font(.ui(fontSize)).foregroundStyle(Color.faint).lineLimit(1).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+                Text(placeholder).font(.text).foregroundStyle(Color.faint).lineLimit(1).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             } else if let ghost, !text.contains("\n") {
                 // Laid out like the field's own line: what is typed, invisible, then the grey rest.
                 (Text(verbatim: text).foregroundStyle(.clear) + Text(verbatim: ghost).foregroundStyle(Color.faint))
-                    .font(.ui(fontSize)).lineLimit(1)
+                    .font(.text).lineLimit(1)
                     .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             }
-            ComposerField(text: $text, height: $height, composing: $composing, editing: $editing, disabled: disabled, sendKey: sendKey, fontSize: fontSize, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
+            ComposerField(text: $text, height: $height, composing: $composing, editing: $editing, disabled: disabled, sendKey: sendKey, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
                 .frame(height: max(minHeight, min(max(height, 18), 240)))
                 .accessibilityLabel(placeholder)
         }
@@ -172,20 +171,18 @@ package struct ComposerField: NSViewRepresentable {
     @Binding var editing: Bool
     var disabled: Bool
     var sendKey: SendKey
-    var fontSize: CGFloat = 14
     var focus = 0
     var focusOnAppear = false
     var onImages: (([PastedImage]) -> Void)?
     var onNavigate: ((ComposerNav) -> Bool)?
     var onSubmit: () -> Void
-    package init(text: Binding<String>, height: Binding<CGFloat>, composing: Binding<Bool> = .constant(false), editing: Binding<Bool> = .constant(false), disabled: Bool, sendKey: SendKey, fontSize: CGFloat = 14, focus: Int = 0, focusOnAppear: Bool = false, onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
+    package init(text: Binding<String>, height: Binding<CGFloat>, composing: Binding<Bool> = .constant(false), editing: Binding<Bool> = .constant(false), disabled: Bool, sendKey: SendKey, focus: Int = 0, focusOnAppear: Bool = false, onImages: (([PastedImage]) -> Void)? = nil, onNavigate: ((ComposerNav) -> Bool)? = nil, onSubmit: @escaping () -> Void) {
         _text = text
         _height = height
         _composing = composing
         _editing = editing
         self.disabled = disabled
         self.sendKey = sendKey
-        self.fontSize = fontSize
         self.focus = focus
         self.focusOnAppear = focusOnAppear
         self.onImages = onImages
@@ -358,7 +355,7 @@ package struct ComposerField: NSViewRepresentable {
         tv.importsGraphics = false
         tv.allowsUndo = true
         tv.drawsBackground = false
-        tv.font = Typeface.ui(fontSize)
+        tv.font = Typeface.text
         tv.textColor = .labelColor
         tv.textContainerInset = .zero
         tv.isAutomaticQuoteSubstitutionEnabled = false

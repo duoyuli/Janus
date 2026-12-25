@@ -68,7 +68,7 @@ struct ChoiceField: View {
         if let kind = c.agentKind {
             AgentLogo(kind: kind, size: size)
         } else if let symbol = c.symbol {
-            Image(systemName: symbol).font(.system(size: size - 3)).foregroundStyle(c.widens ? Color.del : .dim).frame(width: size + 2)
+            Image(systemName: symbol).font(.icon(.regular)).foregroundStyle(c.widens ? Color.del : .dim).frame(width: size + 2)
         }
     }
 }

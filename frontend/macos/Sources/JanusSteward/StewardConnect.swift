@@ -73,7 +73,7 @@ private struct ConnectSteps: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                if i > 0 { Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(Color.faint).accessibilityHidden(true) }
+                if i > 0 { Image(systemName: "chevron.right").font(.icon(.mini)).foregroundStyle(Color.faint).accessibilityHidden(true) }
                 Text(verbatim: "\(i + 1) \(s)").foregroundStyle(i == at ? Color.ink : .faint)
             }
         }

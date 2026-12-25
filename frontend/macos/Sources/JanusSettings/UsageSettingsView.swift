@@ -58,7 +58,7 @@ struct UsageSummaryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(summary.headline).font(.ui(34, .semibold)).monospacedDigit().help(summary.headlineHelp)
+                Text(summary.headline).font(.figure).monospacedDigit().help(summary.headlineHelp)
                 Text(summary.headlineCaption).foregroundStyle(Color.faint)
                 Text(summary.headlineDetail).font(.note).foregroundStyle(Color.faint)
             }
@@ -113,7 +113,7 @@ private struct UsageBar: View {
             HStack(spacing: 8) {
                 if let logo { AgentLogo(kind: logo, size: 16) }
                 Text(line.name).lineLimit(1).truncationMode(.middle)
-                    .font(logo == nil ? .note : .ui(14, .medium)).foregroundStyle(logo == nil ? Color.dim : .ink)
+                    .font(logo == nil ? .note : .text.weight(.medium)).foregroundStyle(logo == nil ? Color.dim : .ink)
                     .padding(.leading, logo == nil ? 24 : 0)
             }
             .frame(minWidth: 90, idealWidth: 200, maxWidth: 200, alignment: .leading)

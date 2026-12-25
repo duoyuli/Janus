@@ -109,10 +109,10 @@ package struct PickRow<Lead: View>: View {
                 lead
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).lineLimit(1)
-                    if !detail.isEmpty { Text(detail).font(.ui(12.5)).foregroundStyle(Color.faint).lineLimit(1) }
+                    if !detail.isEmpty { Text(detail).font(.note).foregroundStyle(Color.faint).lineLimit(1) }
                 }
                 Spacer(minLength: 6)
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).opacity(on ? 1 : 0)
+                Image(systemName: "checkmark").font(.icon(.small, .semibold)).opacity(on ? 1 : 0)
             }
             .pickRow()
         }

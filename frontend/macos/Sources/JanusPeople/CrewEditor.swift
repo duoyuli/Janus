@@ -37,7 +37,7 @@ package struct CrewRows: View {
         let person = store.person(seat.who), leads = seat.who == crew.lead, team = crew.sessions > 1
         return HStack(spacing: 10) {
             Face(person, size: 26)
-            Text(person.name).font(.ui(14, .medium)).lineLimit(1).frame(width: 104, alignment: .leading)
+            Text(person.name).font(.text.weight(.medium)).lineLimit(1).frame(width: 104, alignment: .leading)
             Group {
                 if person.agentKind != nil, team, !leads {
                     TextField(L.text("这次负责什么？不写就由负责人安排"), text: job(seat.who)).textFieldStyle(.plain)
@@ -55,7 +55,7 @@ package struct CrewRows: View {
                 }
                 CloneStepper(count: clones(seat.who), most: store.maxClones, name: person.name)
             }
-            IconButton(symbol: "xmark", label: L.text("移除\(person.name)"), size: 10) { change { $0.seats.removeAll { $0.who == seat.who } } }
+            IconButton(symbol: "xmark", label: L.text("移除\(person.name)"), size: .small) { change { $0.seats.removeAll { $0.who == seat.who } } }
                 .disabled((!emptiable && crew.seats.count < 2) || (leads && leadStays))
         }
         .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 7)

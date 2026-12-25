@@ -83,7 +83,7 @@ struct HostEnvView: View {
         let code = r["code"].int
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(title).font(.ui(13, .medium))
+                Text(title).font(.note.weight(.medium))
                 Spacer()
                 Text(code.map { $0 == 0 ? L.text("成功") : L.text("退出码 \($0)") } ?? L.text("没有跑完"))
                     .font(.note).foregroundStyle(code == 0 ? Color.dim : .del)
@@ -157,7 +157,7 @@ private struct PathRow: View {
     var body: some View {
         let label = L.text("从清单移除 \(path)")
         SettingsRow("~/" + path, here ? "" : L.text("这台 Mac 上没有"), mono: true) {
-            IconButton(symbol: "xmark", label: label, size: 11, help: L.text("移除后，这个路径会带给 Agent")) { remove(path) }
+            IconButton(symbol: "xmark", label: label, size: .small, help: L.text("移除后，这个路径会带给 Agent")) { remove(path) }
                 .probedButton(label, id: id) { remove(path) }
                 .atRowEnd()
         }

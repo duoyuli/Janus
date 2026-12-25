@@ -52,7 +52,7 @@ package struct PanelFullButton: View {
 
     package var body: some View {
         IconButton(symbol: full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                   label: full ? L.text("还原，和对话并排（⌃⌘P）") : L.text("铺满页面，收起对话（⌃⌘P）"), size: 11, color: .dim) { full.toggle() }
+                   label: full ? L.text("还原，和对话并排（⌃⌘P）") : L.text("铺满页面，收起对话（⌃⌘P）"), size: .small, color: .dim) { full.toggle() }
     }
 }
 

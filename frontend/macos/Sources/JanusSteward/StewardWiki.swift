@@ -114,7 +114,7 @@ struct StewardWiki: View {
             HStack(spacing: 5) {
                 Text(p["title"].str).lineLimit(1)
                 if p["private"].truthy {
-                    Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(Color.faint).accessibilityLabel(L.text("私有页"))
+                    Image(systemName: "lock.fill").font(.icon(.mini)).foregroundStyle(Color.faint).accessibilityLabel(L.text("私有页"))
                 }
                 Spacer(minLength: 0)
                 if p["unseen"].truthy {
@@ -252,7 +252,7 @@ private struct StewardWikiPage: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(page["title"].str).font(.paneTitle).selectable().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if page["private"].truthy {
-                    Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(Color.faint).accessibilityLabel(L.text("私有页"))
+                    Image(systemName: "lock.fill").font(.icon(.small)).foregroundStyle(Color.faint).accessibilityLabel(L.text("私有页"))
                 }
             }
             Text(verbatim: ([page["meta"].str] + page["aliases"].strings).joined(separator: " · ")).font(.note).foregroundStyle(Color.faint)

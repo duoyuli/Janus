@@ -35,7 +35,7 @@ struct DraftCard: View {
             } else {
                 goal(choice.goal)
             }
-            sentence(choice).font(.ui(16)).padding(.vertical, 2)
+            sentence(choice).font(.heading.weight(.regular)).padding(.vertical, 2)
             Labelled(rows: [(L.text("你的原话"), draft["words"].str), (L.text("管家补充"), draft["context"].str)].filter { !$0.1.isEmpty })
             HStack(spacing: 8) {
                 Button(L.text("派出")) { $busy.run { await steward.dispatchStewardDraft(id) } }.buttonStyle(.primary).disabled(empty)

@@ -40,7 +40,7 @@ package struct PlanSteps: View {
                 let mark = PlanSteps.mark(s.status)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: mark.symbol)
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(now ? Color.ink : .faint).frame(width: 14)
+                        .font(.icon(.small, .medium)).foregroundStyle(now ? Color.ink : .faint).frame(width: 14)
                         .accessibilityLabel(mark.label)
                     Text(s.content).foregroundStyle(now ? Color.ink : s.over ? .faint : .dim).fixedSize(horizontal: false, vertical: true)
                 }
@@ -214,7 +214,7 @@ struct InlineDiff: View {
             if let path { Text(path).font(.mono).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.head).padding(.horizontal, 10).padding(.vertical, 5) }
             ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
                 Text(verbatim: "\(l.mark)\(l.text)")
-                    .font(.mono(12))
+                    .font(.mono)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10).padding(.vertical, 1)
                     .background((l.mark == "+" ? Color.add : l.mark == "-" ? Color.del : .clear).opacity(0.12))
@@ -246,7 +246,7 @@ struct ContextMeter: View {
             }
             if !ring || u.percent == nil { Text(verbatim: u.meter) }
         }
-        .font(.mono(11.5)).foregroundStyle(Color.faint).lineLimit(1).fixedSize()
+        .font(.monoFine).foregroundStyle(Color.faint).lineLimit(1).fixedSize()
         .help(u.help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(u.labels)

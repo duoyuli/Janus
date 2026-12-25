@@ -22,7 +22,7 @@ package struct AgentLogo: View {
             if let mark = Self.mark(kind) {
                 Image(nsImage: mark).resizable().scaledToFit()
             } else {
-                Text(kind.prefix(1).uppercased()).font(.system(size: size * 0.7, weight: .semibold))
+                Text(kind.prefix(1).uppercased()).font(.letter(filling: size))
             }
         }
         .frame(width: size, height: size)

@@ -154,7 +154,7 @@ struct ToolRow: View {
                 let (tail, cut) = Self.tail(output)
                 VStack(alignment: .leading, spacing: 2) {
                     if cut { Text(L.text("更早的输出没有显示")).font(.fine).foregroundStyle(Color.faint) }
-                    Text(verbatim: tail).font(.mono(12)).foregroundStyle(Color.dim).lineLimit(16)
+                    Text(verbatim: tail).font(.mono).foregroundStyle(Color.dim).lineLimit(16)
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -198,7 +198,7 @@ struct ToolDetail: View {
             FlowLayout(spacing: 8) {
                 ForEach(Array(files.enumerated()), id: \.offset) { _, f in
                     Button(f.line.map { "\(f.name):\($0)" } ?? f.name) { openURL(URL(fileURLWithPath: f.path)) }
-                        .buttonStyle(.textLink).font(.mono(12)).help(L.tilde(f.path))
+                        .buttonStyle(.textLink).font(.mono).help(L.tilde(f.path))
                 }
             }
         }
@@ -269,7 +269,7 @@ struct ProposalCard: View {
                 if !proposed.duty.isEmpty { Text(verbatim: proposed.duty).font(.note).foregroundStyle(Color.faint).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            if open { Image(systemName: "pencil").font(.system(size: 11)).foregroundStyle(Color.faint).accessibilityHidden(true) }
+            if open { Image(systemName: "pencil").font(.icon(.small)).foregroundStyle(Color.faint).accessibilityHidden(true) }
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())

@@ -68,7 +68,7 @@ struct AuditPane: View {
             if open {
                 ForEach(run.state.audit, id: \.0) { rule in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: rule.1 ? "checkmark" : "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(rule.1 ? Color.faint : .you).frame(width: 14)
+                        Image(systemName: rule.1 ? "checkmark" : "xmark").font(.icon(.small, .semibold)).foregroundStyle(rule.1 ? Color.faint : .you).frame(width: 14)
                             .accessibilityLabel(rule.1 ? L.text("满足") : L.text("不满足"))
                         Text(rule.0).foregroundStyle(Color.dim)
                         Text(rule.2).foregroundStyle(Color.faint)
@@ -111,14 +111,14 @@ private struct AuditRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { run.highlight = open ? nil : e.seq } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(verbatim: "\(e.seq)").font(.mono(11.5)).foregroundStyle(Color.faint).frame(width: 34, alignment: .trailing)
+                    Text(verbatim: "\(e.seq)").font(.monoFine).foregroundStyle(Color.faint).frame(width: 34, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(e.text.isEmpty ? e.raw["type"].str : e.text).lineLimit(open ? 6 : 1).multilineTextAlignment(.leading)
                         HStack(spacing: 8) {
-                            Text(L.clock(e.ts)).font(.mono(11.5))
+                            Text(L.clock(e.ts)).font(.monoFine)
                             Text(verbatim: run.who(e.actor).name + (e.to.map { " → \(run.who($0).name)" } ?? ""))
-                            if let t = e.subtask { Text(verbatim: t + (e.attempt.map { " #\($0)" } ?? "")).font(.mono(11.5)) }
-                            Text(e.raw["type"].str).font(.mono(11.5)).truncationMode(.tail)
+                            if let t = e.subtask { Text(verbatim: t + (e.attempt.map { " #\($0)" } ?? "")).font(.monoFine) }
+                            Text(e.raw["type"].str).font(.monoFine).truncationMode(.tail)
                         }
                         .font(.fine).foregroundStyle(Color.faint).lineLimit(1)
                     }

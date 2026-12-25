@@ -15,7 +15,7 @@ struct SourceMark: View {
             if kind == .connector, let mark = preset.flatMap({ Self.marks[$0] }) {
                 Image(nsImage: mark).resizable().scaledToFit().padding(size * 0.06)
             } else {
-                Image(systemName: symbol).font(.system(size: size * 0.88))
+                Image(systemName: symbol).font(.icon(filling: size))
             }
         }
         .frame(width: size, height: size)

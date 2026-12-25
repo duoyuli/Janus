@@ -184,7 +184,7 @@ final class ShimmerView: NSView {
     private func paint() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let font = Typeface.ui(13)
+        let font = Typeface.note
         let scale = window?.backingScaleFactor ?? 2
         for (t, color) in [(base, NSColor(Color.faint)), (lit, NSColor(Color.ink))] {
             var resolved = color.cgColor
@@ -471,6 +471,6 @@ struct Counts: View {
             Text(verbatim: "+\(added)").foregroundStyle(Color.add)
             Text(verbatim: "−\(removed)").foregroundStyle(Color.del)
         }
-        .font(.mono(12)).fixedSize()
+        .font(.mono).fixedSize()
     }
 }

@@ -55,11 +55,11 @@ struct EmployeeHistoryView: View {
     /// 「第 3 版」 with 「当前版本」 on the newest, who saved it, and when.
     private func heading(_ v: JSON) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(v["title"].str).font(.ui(14, .medium))
+            Text(v["title"].str).font(.text.weight(.medium))
             if v["current"].bool == true { Tag(L.text("当前版本")) }
             Text(v["by"].str).font(.note).foregroundStyle(Color.dim).lineLimit(1)
             Spacer(minLength: 8)
-            Text(v["when"].str).font(.mono(12)).foregroundStyle(Color.faint)
+            Text(v["when"].str).font(.mono).foregroundStyle(Color.faint)
         }
     }
 
@@ -74,7 +74,7 @@ struct EmployeeHistoryView: View {
                         GridRow {
                             Text(f["label"].str).foregroundStyle(Color.faint)
                             Text(f["before"].str).foregroundStyle(Color.dim).strikethrough()
-                            Image(systemName: "arrow.right").font(.system(size: 10)).foregroundStyle(Color.faint)
+                            Image(systemName: "arrow.right").font(.icon(.small)).foregroundStyle(Color.faint)
                             Text(f["after"].str)
                         }
                     }
@@ -83,7 +83,7 @@ struct EmployeeHistoryView: View {
             }
             let prompt = v["prompt"].array
             if !prompt.isEmpty {
-                Text(L.text("指令")).font(.ui(13, .semibold))
+                Text(L.text("指令")).font(.note.weight(.semibold))
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(prompt.enumerated()), id: \.offset) { _, line in promptLine(line) }
                 }

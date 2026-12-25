@@ -82,7 +82,7 @@ struct Picked: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.8)
+            Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).opacity(0.8)
         }
     }
 }
@@ -100,7 +100,7 @@ struct NameToken<Lead: View>: View {
             HStack(spacing: 6) {
                 lead
                 Text(name).fontWeight(.semibold).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).opacity(0.6)
+                Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).opacity(0.6)
             }
             .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 2)
             .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.control))
@@ -123,7 +123,7 @@ struct CheckBox: View {
         Button(action: action) {
             shape.fill(on ? Color.faint : .clear)
                 .overlay { shape.strokeBorder(Color.faint, lineWidth: on ? 0 : 1.5) }
-                .overlay { if on { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Color.pane) } }
+                .overlay { if on { Image(systemName: "checkmark").font(.icon(.mini, .bold)).foregroundStyle(Color.pane) } }
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle().inset(by: -4))
         }

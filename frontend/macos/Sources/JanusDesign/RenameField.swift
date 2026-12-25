@@ -44,7 +44,7 @@ package struct RenameField: View {
                 let shape = RoundedRectangle(cornerRadius: Radius.control)
                 field.textFieldStyle(.plain).padding(.horizontal, 8).frame(height: 32)
                     .background(Color.up, in: shape).overlay(shape.strokeBorder(Color.line2))
-            case .bar: field.textFieldStyle(.plain).font(.ui(14, .semibold))
+            case .bar: field.textFieldStyle(.plain).font(.strong)
             }
         }
         .labelsHidden()

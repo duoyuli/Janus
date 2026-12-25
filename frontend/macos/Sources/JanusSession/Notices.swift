@@ -99,7 +99,7 @@ struct QuotaCard: View {
                 if swapping, choice != nil {
                     Button { always.toggle() } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: always ? "checkmark.square.fill" : "square").font(.system(size: 12)).foregroundStyle(always ? Color.ink : .faint)
+                            Image(systemName: always ? "checkmark.square.fill" : "square").font(.icon(.regular)).foregroundStyle(always ? Color.ink : .faint)
                             Text(L.text("以后 \(wait.agentName) 额度用完都这样换，不再问我")).font(.note).foregroundStyle(Color.dim)
                         }
                         .contentShape(Rectangle())
@@ -118,7 +118,7 @@ struct QuotaCard: View {
     /// One way to go on: a mark, what it is, and what it means under it.
     private func way<Label: View>(on: Bool, detail: String, pick: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 13)).foregroundStyle(on ? Color.ink : .faint).frame(height: 26)
+            Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.icon(.regular)).foregroundStyle(on ? Color.ink : .faint).frame(height: 26)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 2) { label() }.frame(minHeight: 26)

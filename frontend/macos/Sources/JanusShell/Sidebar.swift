@@ -115,7 +115,7 @@ struct Sidebar: View {
             .scrollIndicators(.never)
             SidebarNotices(stores: stores)
             SidebarRow(title: L.text("设置"), help: L.text("设置（⌘,）"), action: { store.openSettings(store.settingsTab) }) {
-                Image(systemName: "gearshape").font(.system(size: 14))
+                Image(systemName: "gearshape").font(.icon(.large))
             } trail: {
                 Text(store.serviceLostAt == nil ? L.text("服务已连接") : L.text("服务没有应答"))
                     .help(L.text("Janus 服务地址：\(store.serviceURL.host ?? ""):\(String(store.serviceURL.port ?? 80))"))
@@ -131,10 +131,10 @@ struct Sidebar: View {
     @ViewBuilder private var entries: some View {
         let steward = stores.steward
         SidebarRow(title: L.text("新建"), selected: store.screen == .start(.anywhere), help: L.text("说一件要做的事（⌘N）"), action: { store.open(.start(.anywhere)) }) {
-            Image(systemName: "plus").font(.system(size: 14))
+            Image(systemName: "plus").font(.icon(.large))
         }
         SidebarRow(title: L.text("收件箱"), selected: store.screen == .inbox, waiting: store.inbox.pending.count, action: { store.open(.inbox) }) {
-            Image(systemName: "tray").font(.system(size: 14))
+            Image(systemName: "tray").font(.icon(.large))
         }
         SidebarRow(title: steward.stewardName, selected: store.screen == .steward, waiting: steward.view?["waiting"].int ?? 0, action: { store.open(.steward) }) {
             StewardMark(working: steward.view?["working"].string != nil)
@@ -183,7 +183,7 @@ struct Sidebar: View {
     @ViewBuilder private func inside(_ p: SidebarView.Group) -> some View {
         if let l = p.loops {
             SidebarRow(title: L.text("值班"), selected: store.screen == .loops(p.id), waiting: l.waiting, inside: true, action: { store.open(.loops(p.id)) }) {
-                Image(systemName: "clock").font(.system(size: 13))
+                Image(systemName: "clock").font(.icon(.regular))
             } trail: {
                 Text(l.line)
             }
@@ -308,7 +308,7 @@ struct SidebarRow<Lead: View, Trail: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 trail.font(.fine).foregroundStyle(Color.faint).lineLimit(1).fixedSize()
                 if waiting > 0 {
-                    Text(verbatim: "\(waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you)
+                    Text(verbatim: "\(waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you)
                         .accessibilityLabel(L.text("\(waiting) 件待处理"))
                 }
             }
@@ -356,7 +356,7 @@ private struct LeftoversHead: View {
         HStack(spacing: 0) {
             Button { model.leftoversOpen.toggle() } label: {
                 HStack(spacing: 0) {
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 0 : -90)).frame(width: 26, height: 26)
+                    Image(systemName: "chevron.down").font(.icon(.small, .semibold)).rotationEffect(.degrees(open ? 0 : -90)).frame(width: 26, height: 26)
                     Text(L.text("以前移除的项目留下的")).font(.note).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(Color.faint).contentShape(Rectangle())
@@ -365,10 +365,10 @@ private struct LeftoversHead: View {
             .accessibilityLabel(L.text("以前移除的项目留下的"))
             .accessibilityValue(open ? L.text("已展开") : L.text("已折叠"))
             if !open, waiting > 0 {
-                Text(verbatim: "\(waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
+                Text(verbatim: "\(waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
                     .accessibilityLabel(L.text("\(waiting) 件待处理"))
             }
-            IconButton(symbol: "trash", label: L.text("全部删除…"), size: 11, color: .faint, action: delete)
+            IconButton(symbol: "trash", label: L.text("全部删除…"), size: .small, color: .faint, action: delete)
         }
         .padding(.trailing, 2).hoverable(Radius.control).padding(.top, 6)
         .contextMenu { Button(L.text("全部删除…"), role: .destructive, action: delete) }
@@ -387,7 +387,7 @@ private struct ProjectHead: View {
         let on = store.screen == .project(group.id) || store.screen == .start(.project(group.id)) || store.screen == .memory(group.id)
         HStack(spacing: 0) {
             Button { stores.sidebar.fold(group.id) } label: {
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.faint)
+                Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
                     .rotationEffect(.degrees(folded ? -90 : 0))
                     .frame(width: 26, height: 26).contentShape(Rectangle())
             }
@@ -398,7 +398,7 @@ private struct ProjectHead: View {
             }
             .buttonStyle(.plain)
             if folded, group.waiting > 0 {
-                Text(verbatim: "\(group.waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
+                Text(verbatim: "\(group.waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
             }
             IconButton(symbol: "plus", label: L.text("在 \(group.name) 里新建"), color: .faint) { adding.toggle() }
                 .picker(isPresented: $adding, width: 270) {
@@ -436,7 +436,7 @@ private struct CloningRow: View {
                 Text(clone.name).font(.strong).lineLimit(1)
                 Spacer(minLength: 6)
                 Text(clone.line).font(.fine).foregroundStyle(Color.faint)
-                IconButton(symbol: "xmark", label: clone.failed ? L.text("去掉") : L.text("取消克隆"), size: 10, color: .faint) {
+                IconButton(symbol: "xmark", label: clone.failed ? L.text("去掉") : L.text("取消克隆"), size: .small, color: .faint) {
                     Task { await store.mutate(.delete, "/api/setup/clones/\(API.q(clone.id))", .null) { await store.loadRuns() } }
                 }
             }
@@ -463,7 +463,7 @@ private struct KeptNotice: View {
             }
             .help(kept.files.joined(separator: "\n"))
             Spacer(minLength: 0)
-            IconButton(symbol: "xmark", label: L.text("关闭"), size: 10, color: .faint, action: close)
+            IconButton(symbol: "xmark", label: L.text("关闭"), size: .small, color: .faint, action: close)
                 .probedButton(L.text("关闭"), id: closeId, action: close)
         }
     }

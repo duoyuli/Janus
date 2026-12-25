@@ -102,10 +102,10 @@ private struct NavRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).frame(width: 16).foregroundStyle(on ? Color.accent : .dim)
+                Image(systemName: symbol).font(.icon(.regular, .medium)).frame(width: 16).foregroundStyle(on ? Color.accent : .dim)
                 Text(title).lineLimit(1)
                 Spacer(minLength: 0)
-                if waiting > 0 { Text(verbatim: "\(waiting)").font(.ui(12, .semibold)).foregroundStyle(Color.you) }
+                if waiting > 0 { Text(verbatim: "\(waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you) }
             }
             .foregroundStyle(on ? Color.ink : .dim)
             .padding(.horizontal, 8).frame(minHeight: 33)

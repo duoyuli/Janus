@@ -308,7 +308,7 @@ package struct MoreMenu<Items: View>: View {
     package var body: some View {
         Menu { items } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .medium))
+                .font(.icon(.regular, .medium))
                 .foregroundStyle(color)
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())

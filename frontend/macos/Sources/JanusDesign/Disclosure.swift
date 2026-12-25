@@ -12,7 +12,7 @@ package struct DisclosureChevron: View {
 
     package var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 9, weight: .bold))
+            .font(.icon(.mini, .bold))
             .foregroundStyle(.secondary)
             .rotationEffect(.degrees(open ? 90 : 0))
             .animation(Motion.quick(reduceMotion), value: open)

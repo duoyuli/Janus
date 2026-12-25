@@ -61,8 +61,8 @@ package struct SessionBar: View {
     private var title: some View {
         Button { renaming = true } label: {
             HStack(spacing: 6) {
-                Text(verbatim: st.title).font(.ui(14, .semibold)).truncationMode(.tail)
-                Image(systemName: "pencil").font(.system(size: 11)).foregroundStyle(Color.faint).opacity(overTitle ? 1 : 0).accessibilityHidden(true)
+                Text(verbatim: st.title).font(.strong).truncationMode(.tail)
+                Image(systemName: "pencil").font(.icon(.small)).foregroundStyle(Color.faint).opacity(overTitle ? 1 : 0).accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
@@ -81,7 +81,7 @@ package struct SessionBar: View {
         if run.isReplaying {
             Text(L.text("回放")).font(.note).foregroundStyle(Color.dim)
         } else if tone.needsPerson, !run.isChat || !st.cards.isEmpty || !st.quota.isEmpty || st.run.status == .failed {
-            let words = Text(verbatim: text).font(.ui(13, .medium)).foregroundStyle(Color.you)
+            let words = Text(verbatim: text).font(.note.weight(.medium)).foregroundStyle(Color.you)
             if st.feed.mentions.isEmpty { words } else {
                 Button { run.nextMention() } label: { words.contentShape(Rectangle()) }.buttonStyle(.plain)
                     .help(L.text("到对话里等你处理的地方，再点看下一件"))
@@ -133,7 +133,7 @@ package struct SessionBar: View {
                 HStack(spacing: 6) {
                     faces
                     if run.isChat { Text(L.text("拉人")) }
-                    Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                    Image(systemName: "plus").font(.icon(.small, .medium))
                 }
             }
             .buttonStyle(.option)

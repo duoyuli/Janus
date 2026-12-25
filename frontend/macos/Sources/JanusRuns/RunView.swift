@@ -165,15 +165,15 @@ struct ReplayBar: View {
         let e = pos >= 1 && pos <= log.count ? log[pos - 1] : nil
         HStack(spacing: 10) {
             Text(L.text("回放")).font(.strong).help(L.text("只读，当时的状态"))
-            IconButton(symbol: "chevron.left", label: L.text("上一条事件"), size: 11, help: L.text("上一条事件（←）")) { run.replay = max(1, pos - 1) }
+            IconButton(symbol: "chevron.left", label: L.text("上一条事件"), size: .small, help: L.text("上一条事件（←）")) { run.replay = max(1, pos - 1) }
                 .keyboardShortcut(.leftArrow, modifiers: [])
             Slider(value: Binding(get: { Double(pos) }, set: { run.replay = max(1, min(n, Int($0.rounded()))) }), in: 1...Double(max(n, 2)))
                 .controlSize(.small).frame(minWidth: 80, maxWidth: 260)
                 .accessibilityLabel(L.text("回放位置"))
                 .accessibilityValue(L.text("第 \(pos) 条，共 \(n) 条"))
-            IconButton(symbol: "chevron.right", label: L.text("下一条事件"), size: 11, help: L.text("下一条事件（→）")) { run.replay = min(n, pos + 1) }
+            IconButton(symbol: "chevron.right", label: L.text("下一条事件"), size: .small, help: L.text("下一条事件（→）")) { run.replay = min(n, pos + 1) }
                 .keyboardShortcut(.rightArrow, modifiers: [])
-            Text(verbatim: "\(pos) / \(n)").font(.mono(12)).foregroundStyle(Color.dim).fixedSize()
+            Text(verbatim: "\(pos) / \(n)").font(.mono).foregroundStyle(Color.dim).fixedSize()
             Text(verbatim: e.map { "\(L.clock($0.ts)) · \(run.who($0.actor).name)：\(L.short($0.text.isEmpty ? $0.raw["type"].str : $0.text, 60))" } ?? "").font(.note).foregroundStyle(Color.dim).lineLimit(1)
             Spacer(minLength: 0)
             Button(L.text("回到实时")) { run.replay = nil }.buttonStyle(.primary).controlSize(.small).help(L.text("退出回放（Esc）"))

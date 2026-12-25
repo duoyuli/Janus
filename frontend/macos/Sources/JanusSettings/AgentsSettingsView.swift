@@ -92,7 +92,7 @@ struct AgentRow: View {
     private var status: some View {
         let (text, tone) = servedPill(agent["pill"])
         let waits = tone == .amber || tone == .red
-        return Text(text).font(waits ? .ui(12, .semibold) : .note).foregroundStyle(waits ? Color.you : .dim).fixedSize()
+        return Text(text).font(waits ? .fine.weight(.semibold) : .note).foregroundStyle(waits ? Color.you : .dim).fixedSize()
     }
 
     /// What its phase needs, in the server's words (`phaseNote`): the sign-in under way, signing
@@ -188,7 +188,7 @@ struct CheckList: View {
                 ForEach(Array(steps.enumerated()), id: \.offset) { _, st in
                     GridRow {
                         mark(CheckStepState(rawValue: st["state"].str)).frame(width: 14)
-                        Text(st["step"].str).font(.ui(13, .medium))
+                        Text(st["step"].str).font(.note.weight(.medium))
                         Text(st["detail"].str).font(.note).foregroundStyle(Color.dim).lineLimit(3).truncationMode(.middle)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -199,10 +199,10 @@ struct CheckList: View {
 
     @ViewBuilder private func mark(_ state: CheckStepState?) -> some View {
         switch state {
-        case .ok: Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.add)
-        case .failed: Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.del)
+        case .ok: Image(systemName: "checkmark").font(.icon(.small, .semibold)).foregroundStyle(Color.add)
+        case .failed: Image(systemName: "xmark").font(.icon(.small, .semibold)).foregroundStyle(Color.del)
         case .running: ProgressView().controlSize(.mini)
-        case .pending, nil: Image(systemName: "circle").font(.system(size: 9)).foregroundStyle(Color.faint)
+        case .pending, nil: Image(systemName: "circle").font(.icon(.mini)).foregroundStyle(Color.faint)
         }
     }
 }

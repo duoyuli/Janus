@@ -111,7 +111,7 @@ private struct StewardPanel: View {
                     HStack(spacing: 2) { ForEach(StewardTab.allCases) { label($0) } }
                 }
                 PanelFullButton(full: Bindable(store).stewardPanelFull)
-                IconButton(symbol: "xmark", label: L.text("关上右边一栏"), size: 12, color: .dim) { store.stewardTab = nil }
+                IconButton(symbol: "xmark", label: L.text("关上右边一栏"), size: .regular, color: .dim) { store.stewardTab = nil }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             Color.line.frame(height: 1)

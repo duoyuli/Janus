@@ -134,7 +134,7 @@ package struct SettingsRow<Control: View>: View {
     package var body: some View {
         HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(mono ? .mono(13) : .text).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(mono ? .mono : .text).fixedSize(horizontal: false, vertical: true)
                 if !detail.isEmpty {
                     Text(detail).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
                 }

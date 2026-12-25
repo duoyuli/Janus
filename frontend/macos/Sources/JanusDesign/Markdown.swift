@@ -159,7 +159,7 @@ package struct MDBlocks: View {
             }
         }
         // Left to itself, the comma after a piece of code came from the traditional face, in the middle
-        // of its square (`Typeface.ui`).
+        // of its square (`Typeface`).
         .typesettingLanguage(.init(languageCode: .chinese, script: .hanSimplified))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -209,7 +209,7 @@ private struct MDBlock: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
                     if !lang.isEmpty { Text(lang).font(.fine).foregroundStyle(.secondary) }
-                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: 11) { copy(text) }
+                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: .small) { copy(text) }
                 }
                 .padding(6)
             }

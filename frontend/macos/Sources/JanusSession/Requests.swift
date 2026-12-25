@@ -93,10 +93,10 @@ package struct ChoiceLabel: View {
     package var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
-                .font(.system(size: 12)).foregroundStyle(on ? Color.ink : .faint)
+                .font(.icon(.regular)).foregroundStyle(on ? Color.ink : .faint)
                 .accessibilityHidden(true)
             if !symbol.isEmpty {
-                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(risky ? Color.you : .dim).frame(width: 18).accessibilityHidden(true)
+                Image(systemName: symbol).font(.icon(.regular)).foregroundStyle(risky ? Color.you : .dim).frame(width: 18).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
@@ -277,7 +277,7 @@ struct SchemaForm: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(fields, id: \.key) { f in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(f.title).font(.ui(13, .medium)) + Text(f.required ? " *" : "").foregroundStyle(Color.faint)
+                    Text(f.title).font(.note.weight(.medium)) + Text(f.required ? " *" : "").foregroundStyle(Color.faint)
                     if !f.description.isEmpty { Text(f.description).font(.note).foregroundStyle(Color.faint) }
                     field(f)
                     if let c = f.custom {

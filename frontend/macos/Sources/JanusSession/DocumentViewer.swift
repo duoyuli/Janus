@@ -81,7 +81,7 @@ struct DocumentFileView: View {
                     MarkdownDocumentView(store: store, text: text, file: URL(fileURLWithPath: path), source: from)
                 } else {
                     ScrollView([.vertical, .horizontal]) {
-                        Text(text).font(.mono(12.5)).selectable().padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(text).font(.mono).selectable().padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

@@ -25,7 +25,7 @@ package struct ArtifactCard: View {
             HStack(spacing: 8) {
                 Text(verbatim: card.title).font(.strong).lineLimit(2)
                 Spacer(minLength: 8)
-                IconButton(symbol: "iphone", label: L.text("在别的设备上打开"), size: 12) {
+                IconButton(symbol: "iphone", label: L.text("在别的设备上打开"), size: .regular) {
                     Task { await run.store.showLinks(run: run.id, owner: run.owner, artifact: card.artifact, card: Self.name(card, place)) }
                 }
                 .popover(isPresented: linksShown, width: Popover.wide) {

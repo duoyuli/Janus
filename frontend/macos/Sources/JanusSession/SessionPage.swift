@@ -81,7 +81,7 @@ struct SidePanel<Content: View>: View {
                 if open == .audit { tab(.audit, L.text("审计")) }
                 Spacer(minLength: 4)
                 PanelFullButton(full: Bindable(run).panelFull)
-                IconButton(symbol: "xmark", label: L.text("关闭面板（esc）"), size: 11) { run.panel = nil }
+                IconButton(symbol: "xmark", label: L.text("关闭面板（esc）"), size: .small) { run.panel = nil }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
@@ -93,7 +93,7 @@ struct SidePanel<Content: View>: View {
     private func tab(_ panel: RunPanel, _ title: String) -> some View {
         let on = panel == open
         return Button { run.panel = panel } label: {
-            Text(verbatim: title).font(.ui(13, on ? .medium : .regular)).foregroundStyle(on ? Color.ink : .dim).lineLimit(1)
+            Text(verbatim: title).font(.note.weight(on ? .medium : .regular)).foregroundStyle(on ? Color.ink : .dim).lineLimit(1)
                 .padding(.horizontal, 10).frame(minHeight: 26)
                 .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                 .contentShape(Rectangle())

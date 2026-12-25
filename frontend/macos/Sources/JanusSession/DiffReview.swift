@@ -77,7 +77,7 @@ struct DiffReviewView<Top: View>: View {
                     Text(L.text("新文件，没有可显示的文本改动；内容在工作目录里查看。")).font(.note).foregroundStyle(Color.dim).padding(.bottom, 10)
                 }
                 ForEach(hunks) { h in
-                    Text(h.header).font(.mono(11)).foregroundStyle(Color.faint).lineLimit(1)
+                    Text(h.header).font(.monoFine).foregroundStyle(Color.faint).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.base)
@@ -110,7 +110,7 @@ struct DiffReviewView<Top: View>: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.mono(12))
+            .font(.mono)
             .padding(.trailing, 8).padding(.vertical, 1.5)
             .background(tint.opacity(0.12))
             .background(Color.base)
@@ -263,8 +263,8 @@ struct GitPlaceRow: View {
                 if let look = git.look {
                     Text(verbatim: look.text).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        Text(verbatim: look.command).font(.mono(12)).foregroundStyle(Color.ink).selectable().lineLimit(2)
-                        IconButton(symbol: "doc.on.doc", label: L.text("复制命令"), size: 11) {
+                        Text(verbatim: look.command).font(.mono).foregroundStyle(Color.ink).selectable().lineLimit(2)
+                        IconButton(symbol: "doc.on.doc", label: L.text("复制命令"), size: .small) {
                             run.store.services.effects.copy(look.command)
                             run.store.show(L.text("已复制"))
                         }
@@ -281,7 +281,7 @@ struct GitPlaceRow: View {
 
     private func line(_ text: String, _ symbol: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 11)).frame(width: 14).accessibilityHidden(true)
+            Image(systemName: symbol).font(.icon(.small)).frame(width: 14).accessibilityHidden(true)
             Text(verbatim: text).selectable().fixedSize(horizontal: false, vertical: true)
         }
     }

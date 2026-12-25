@@ -179,7 +179,7 @@ package struct Timeline: View {
     private func full(_ scale: Scale, _ present: Double?) -> some View {
         ZStack(alignment: .topLeading) {
             ForEach(Self.labels(ticks: ticks, gaps: gaps, scale: scale), id: \.self) { label in
-                Text(label.text).font(.mono(11)).foregroundStyle(Color.faint).fixedSize()
+                Text(label.text).font(.monoFine).foregroundStyle(Color.faint).fixedSize()
                     .frame(width: label.width).offset(x: label.x, y: 3)
             }
             ZStack(alignment: .topLeading) {

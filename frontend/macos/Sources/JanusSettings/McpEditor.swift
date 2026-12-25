@@ -131,7 +131,7 @@ package struct McpEditor: View {
                 HStack(spacing: 6) {
                     TextField(key, text: varName(i)).field().font(.mono).frame(width: 200).accessibilityLabel(L.text("名称"))
                     TextField(L.text("值"), text: varValue(i)).field().font(.mono).accessibilityLabel(L.text("值"))
-                    IconButton(symbol: "xmark", label: L.text("移除这个变量和它的值"), size: 11) { d.vars.remove(at: i) }
+                    IconButton(symbol: "xmark", label: L.text("移除这个变量和它的值"), size: .small) { d.vars.remove(at: i) }
                 }
             }
             Button(L.text("加一个")) { d.vars.append(McpDraft.Var(name: "")) }.buttonStyle(.textLink)

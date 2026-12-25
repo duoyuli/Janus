@@ -148,7 +148,7 @@ package struct AgentEditor: View {
     private func check(_ prev: JSON) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L.text("配置检查")).font(.ui(13, .semibold))
+                Text(L.text("配置检查")).font(.note.weight(.semibold))
                 Spacer()
                 if let hint = CheckHint(prev["checkHint"]) {
                     if hint.check { Button(hint.text) { Task { await agents.checkAgent(prev["id"].str) } }.buttonStyle(.textLink) }
@@ -253,7 +253,7 @@ package struct AgentEditor: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 10) {
-                        Text(verbatim: L.text("从 \(L.tilde(p["source"].str)) 复制")).font(.ui(13, .semibold))
+                        Text(verbatim: L.text("从 \(L.tilde(p["source"].str)) 复制")).font(.note.weight(.semibold))
                         if !showSource { Button(L.text("更改")) { showSource = true }.buttonStyle(.textLink) }
                     }
                     ForEach(p["files"].array, id: \.self) { f in copied(f["file"].str, L.catalogText(f["note"].str)) }

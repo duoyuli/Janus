@@ -202,7 +202,7 @@ package struct CodeBlock: View {
 
     private var content: some View {
         Text(verbatim: text)
-            .font(.mono(12))
+            .font(.mono)
             .selectable()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
@@ -249,12 +249,12 @@ private struct Selectable: ViewModifier {
 package struct IconButton: View {
     let symbol: String
     let label: String
-    var size: CGFloat = 13
+    var size: IconSize = .regular
     var color: Color = .secondary
     var help: String?
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
-    package init(symbol: String, label: String, size: CGFloat = 13, color: Color = .secondary, help: String? = nil, action: @escaping () -> Void) {
+    package init(symbol: String, label: String, size: IconSize = .regular, color: Color = .secondary, help: String? = nil, action: @escaping () -> Void) {
         self.symbol = symbol
         self.label = label
         self.size = size
@@ -266,8 +266,8 @@ package struct IconButton: View {
     package var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: size, weight: .medium))
-                .frame(width: size + 11, height: size + 11)
+                .font(.icon(size, .medium))
+                .frame(width: size.rawValue + 11, height: size.rawValue + 11)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.bare)
@@ -290,7 +290,7 @@ package struct HowItWorks: View {
     @Local private var shown = false
 
     package var body: some View {
-        IconButton(symbol: "questionmark.circle", label: L.text("\(title)怎么工作"), size: 12) { shown.toggle() }
+        IconButton(symbol: "questionmark.circle", label: L.text("\(title)怎么工作"), size: .regular) { shown.toggle() }
             .popover(isPresented: $shown, width: Popover.width) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L.text("\(title)怎么工作")).font(.strong)

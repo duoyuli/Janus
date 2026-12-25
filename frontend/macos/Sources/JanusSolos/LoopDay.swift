@@ -69,7 +69,7 @@ struct LoopDays: View {
             ForEach(loops.first?["day"]["marks"].array ?? [], id: \.self) { m in
                 let at = ((m["at"].double ?? 0) - now) / (Self.half * 2) + 0.5
                 if at > 0.02, at < 0.98 {
-                    Text(m["text"].str).font(.mono(12)).foregroundStyle(Color.faint).fixedSize()
+                    Text(m["text"].str).font(.mono).foregroundStyle(Color.faint).fixedSize()
                         .frame(width: 60).offset(x: g.size.width * at - 30)
                 }
             }

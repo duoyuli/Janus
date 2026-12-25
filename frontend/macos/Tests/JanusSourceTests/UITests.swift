@@ -31,13 +31,24 @@ private func pageLines(containing text: String) throws -> [String] {
     #expect(found.isEmpty, "use Tag: \(found)")
 }
 
-/// Text is one of `Font`'s own sizes (docs/architecture/20261206-macos_ui_conventions.md#design_tokens), in the
-/// app's typeface: a system style is another face at another size. A symbol takes the size of what
-/// it stands beside, so `.system(size:)` stays for those.
-@Test func textUsesTheAppsFonts() throws {
-    let styles = ["largeTitle", "title", "title2", "title3", "headline", "subheadline", "body", "callout", "caption", "caption2", "footnote"]
-    let found = try styles.flatMap { s in try [")", ".", ","].flatMap { try lines(containing: ".font(.\(s)\($0)") } }
-    #expect(found.isEmpty, "use Font.text, .note, .fine and the like: \(found)")
+/// Text is one of `Font`'s own steps and a symbol one of `IconSize`'s (docs/architecture/20261206-macos_ui_conventions.md#design_tokens):
+/// a system style is another face at another size, and sizes written on the pages had come to a
+/// dozen, half a point apart. Only `Theme.swift` writes one.
+@Test(arguments: [
+    #"\.font\((.*[ (])?\.(largeTitle|title[23]?|headline|subheadline|body|callout|caption2?|footnote)\b"#,
+    #"\.system\((size:|\.)"#,
+    #"\.custom\("#,
+    #"\.ui\("#,
+    #"\bmono\("#,
+    #"[sS]ystemFont\(ofSize: *[0-9]"#,
+    #"\bNSFont\((name|descriptor):"#,
+])
+func fontsComeFromTheTheme(_ written: String) throws {
+    let pattern = try Regex(written)
+    let found = try sources().filter { $0.name != "Theme.swift" }.flatMap { file in
+        file.code.enumerated().filter { $0.element.contains(pattern) }.map { "\(file.name):\($0.offset + 1)" }
+    }
+    #expect(found.isEmpty, "use Font.text, .note, .fine and the like, or .icon(_:) for a symbol: \(found)")
 }
 
 /// A corner is one of `Radius`'s few sizes, or follows from one (`inside`, `Avatar.radius`): the

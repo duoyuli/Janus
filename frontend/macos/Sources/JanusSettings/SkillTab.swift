@@ -117,7 +117,7 @@ struct SkillTab: View {
             if open {
                 ForEach(g.items.filter { $0.found(query) }, id: \.self) { i in
                     LibraryRow(store: store, library: library, item: i) {
-                        IconButton(symbol: "xmark", label: L.text("移除 \(i["name"].str)"), size: 11) { library.remove(i) }.atRowEnd()
+                        IconButton(symbol: "xmark", label: L.text("移除 \(i["name"].str)"), size: .small) { library.remove(i) }.atRowEnd()
                     }
                 }
                 if case .source(let id) = g.origin { pending(id) }

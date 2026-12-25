@@ -22,7 +22,7 @@ package struct FoldLine<Label: View>: View {
     package var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold))
+                Image(systemName: "chevron.right").font(.icon(.mini, .semibold))
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .animation(Motion.quick(reduceMotion), value: open)
                     .frame(width: 10)
@@ -87,7 +87,7 @@ struct EventTime: View {
     let seq: Int?
 
     var body: some View {
-        let time = Text(verbatim: L.clock(ts)).font(.mono(11.5)).foregroundStyle(Color.faint)
+        let time = Text(verbatim: L.clock(ts)).font(.monoFine).foregroundStyle(Color.faint)
         if let seq, run.owner == .run {
             Button { run.showAudit(at: seq) } label: { time.contentShape(Rectangle()) }
                 .buttonStyle(.plain)

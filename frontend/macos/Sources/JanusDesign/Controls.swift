@@ -33,7 +33,7 @@ package struct FilledButtonStyle: ButtonStyle {
         let small = size == .small || size == .mini
         let shape = RoundedRectangle(cornerRadius: Radius.control)
         configuration.label
-            .font(small ? .ui(13, .medium) : .ui(14, .medium))
+            .font(small ? .note.weight(.medium) : .text.weight(.medium))
             .lineLimit(1)
             .foregroundStyle(words(configuration.role))
             .padding(.horizontal, small ? 9 : 12)
@@ -99,7 +99,7 @@ package struct OptionStyle: ButtonStyle {
 private struct OptionLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 5) {
-            configuration.icon.font(.system(size: 11.5)).frame(width: 14)
+            configuration.icon.font(.icon(.small)).frame(width: 14)
             configuration.title
         }
     }
@@ -115,7 +115,7 @@ package struct FieldChoiceStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: Radius.field)
         HStack(spacing: 8) {
             configuration.label.lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.faint)
+            Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).foregroundStyle(Color.faint)
         }
         .padding(.horizontal, 11).frame(minHeight: 34)
         .background(configuration.isPressed ? Color.up2 : .up, in: shape)
@@ -164,9 +164,9 @@ package struct OptionMenu<Items: View>: View {
     package var body: some View {
         Menu { items } label: {
             HStack(spacing: 5) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 11.5)).frame(width: 14) }
+                if let symbol { Image(systemName: symbol).font(.icon(.small)).frame(width: 14) }
                 Text(title).truncationMode(.middle).frame(maxWidth: widest)
-                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.8)
+                Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).opacity(0.8)
             }
             .optionShape()
         }
@@ -238,7 +238,7 @@ private struct Segment: View {
     var body: some View {
         Button(action: pick) {
             Text(title)
-                .font(on ? .ui(14, .medium) : .text)
+                .font(on ? .text.weight(.medium) : .text)
                 .foregroundStyle(on ? Color.ink : .dim)
                 .padding(.horizontal, 12).frame(minHeight: 28)
                 .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.inside(Radius.field, gap: 2)))
@@ -310,10 +310,10 @@ package struct SendButton: View {
             Group {
                 // The system's spinner is half clear, and is lost on the accent.
                 if busy {
-                    Image(systemName: "progress.indicator").font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "progress.indicator").font(.icon(.large, .semibold))
                         .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeat(.continuous))
                 } else {
-                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .semibold))
+                    Image(systemName: "arrow.up").font(.icon(.large, .semibold))
                 }
             }
             .foregroundStyle(live ? Color.onAccent : .faint)

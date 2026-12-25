@@ -53,7 +53,7 @@ struct SubtaskPane: View {
         return HStack(spacing: 10) {
             Face(w.person, size: 30).memberHover(w)
             VStack(alignment: .leading, spacing: 0) {
-                Text(w.name).font(.ui(14, .semibold)).lineLimit(1)
+                Text(w.name).font(.strong).lineLimit(1)
                 Text(verbatim: w.setup.isEmpty ? w.agentName : w.setup).font(.note).foregroundStyle(Color.faint).lineLimit(1)
             }
             Spacer(minLength: 8)
@@ -129,7 +129,7 @@ struct SubtaskResult: View {
                         Text(verbatim: L.text("第 \(a.n) 次"))
                         Text(verbatim: a.pill.0).foregroundStyle(a.pill.1.needsPerson ? Color.you : .faint)
                         Spacer(minLength: 0)
-                        Text(L.clock(a.start)).font(.mono(12)).foregroundStyle(Color.faint)
+                        Text(L.clock(a.start)).font(.mono).foregroundStyle(Color.faint)
                     }
                     .font(.note).help(a.session)
                     if let p = a.problem { ProblemNote(problem: p, store: run.store) }
@@ -203,7 +203,7 @@ struct TraceLine: View {
             .help([a.session, a.place].joined(separator: "\n"))
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: Self.symbol(row.mark.icon)).font(.system(size: 10, weight: .medium))
+                Image(systemName: Self.symbol(row.mark.icon)).font(.icon(.small, .medium))
                     .foregroundStyle(row.mark.tone?.needsPerson == true ? Color.you : .faint).frame(width: 14).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     (Text(row.who).foregroundStyle(Color.ink) + Text(verbatim: "  " + row.text).foregroundStyle(Color.dim)).font(.note).selectable()
@@ -216,13 +216,13 @@ struct TraceLine: View {
     }
 
     private var time: some View {
-        Button { run.showAudit(at: row.seq) } label: { Text(L.clock(row.ts)).font(.mono(11.5)).foregroundStyle(Color.faint) }
+        Button { run.showAudit(at: row.seq) } label: { Text(L.clock(row.ts)).font(.monoFine).foregroundStyle(Color.faint) }
             .buttonStyle(.plain).help(L.text("在审计日志中查看这条事件"))
     }
 
     @ViewBuilder private func detail(_ d: TraceRow.Detail) -> some View {
         switch d.kind {
-        case .call: Text(verbatim: d.text).font(.mono(12)).foregroundStyle(Color.faint)
+        case .call: Text(verbatim: d.text).font(.mono).foregroundStyle(Color.faint)
         case .code: CodeBlock(text: d.text)
         case .note, nil: Note(text: d.text, tone: d.tone)
         }
@@ -283,7 +283,7 @@ struct MemberPane: View {
                     Face(w.person, size: 30)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 8) {
-                            Text(w.name).font(.ui(14, .semibold)).lineLimit(1)
+                            Text(w.name).font(.strong).lineLimit(1)
                             if w.lead { Tag(L.text("负责人")) }
                             if line?.left == true { Tag(L.text("已离开")) }
                         }

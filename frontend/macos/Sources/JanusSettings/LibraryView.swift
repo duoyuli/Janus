@@ -116,7 +116,7 @@ struct LibraryRow<Trail: View>: View {
                 Button { open.toggle() } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(item["name"].str).font(.mono(13.5)).lineLimit(1)
+                            Text(item["name"].str).font(.mono).lineLimit(1)
                             Text(item["description"].truthy ? item["description"].str : item["endpoint"].str)
                                 .font(.note).foregroundStyle(Color.faint).lineLimit(open ? nil : 1)
                             if item["warning"].truthy { Text(item["warning"].str).font(.note).foregroundStyle(Color.you).lineLimit(2) }

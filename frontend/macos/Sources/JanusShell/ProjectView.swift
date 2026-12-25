@@ -24,7 +24,7 @@ struct ProjectView: View {
                 HStack(spacing: 14) {
                     Text(L.tilde(project.path)).font(.mono).lineLimit(1).truncationMode(.middle).selectable()
                     if let b = folder?["branch"].string {
-                        HStack(spacing: 4) { Image(systemName: "arrow.triangle.branch").font(.system(size: 11.5)); Text(b).font(.mono) }
+                        HStack(spacing: 4) { Image(systemName: "arrow.triangle.branch").font(.icon(.small)); Text(b).font(.mono) }
                     } else if folder?["git"].bool == false {
                         Text(L.text("不是 Git 仓库"))
                     }

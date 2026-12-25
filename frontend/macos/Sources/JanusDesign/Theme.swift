@@ -122,15 +122,39 @@ extension Font {
     package static let note = ui(13)
     /// The smallest: a tag, a time at the end of a row.
     package static let fine = ui(12)
+    /// The one large number of a page.
+    package static let figure = ui(34, .semibold)
     /// Paths, branches, times, commands, code.
     package static let mono = mono(12.5)
+    /// The same beside `fine`: a time at the end of a row, a line's number.
+    package static let monoFine = mono(11.5)
 
-    /// Funnel Sans, with the system's Chinese (PingFang) where it has no glyph.
-    package static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    /// Funnel Sans, with the system's Chinese (PingFang) where it has no glyph. Kept to this file,
+    /// as is `mono(_:)`: a page picks a step above and does not write a size.
+    fileprivate static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         .custom(Typeface.sans, fixedSize: size).weight(weight)
     }
 
-    package static func mono(_ size: CGFloat) -> Font { .custom(Typeface.mono, fixedSize: size) }
+    fileprivate static func mono(_ size: CGFloat) -> Font { .custom(Typeface.mono, fixedSize: size) }
+
+    /// A symbol, at one of its own sizes.
+    package static func icon(_ size: IconSize, _ weight: Font.Weight = .regular) -> Font { .system(size: size.rawValue, weight: weight) }
+    /// A symbol that fills a box as a logo beside it does.
+    package static func icon(filling box: CGFloat) -> Font { .system(size: box * 0.88) }
+    /// The letter in the place of a logo.
+    package static func letter(filling box: CGFloat) -> Font { .system(size: box * 0.7, weight: .semibold) }
+}
+
+/// The sizes of symbols. Apart from the steps of text: a symbol of a text's size looks larger than it.
+package enum IconSize: CGFloat {
+    /// A chevron or a check inside a control.
+    case mini = 9
+    /// Beside a line of text, and the small buttons of a row.
+    case small = 11
+    /// A button of its own, the mark of a row.
+    case regular = 13
+    /// The places of the sidebar, the send button.
+    case large = 14
 }
 
 /// The fonts of Markdown, a step each: the text, and the code inside it, a little smaller, as the
@@ -192,10 +216,14 @@ package enum Typeface {
         }
     }()
 
-    /// The text font for AppKit's own views and layers. Chinese comes from the system's simplified
+    /// `Font.text` and `Font.note` for AppKit's own views and layers.
+    package static let text = ui(14)
+    package static let note = ui(13)
+
+    /// Chinese comes from the system's simplified
     /// face, named here: left to itself, a text view on a Mac set to English drew the comma of the
     /// traditional one, in the middle of its square.
-    package static func ui(_ size: CGFloat) -> NSFont {
+    private static func ui(_ size: CGFloat) -> NSFont {
         let chinese = NSFontDescriptor(fontAttributes: [.name: "PingFangSC-Regular"])
         let own = NSFontDescriptor(fontAttributes: [.name: sans, .cascadeList: [chinese]])
         return NSFont(descriptor: own, size: size) ?? .systemFont(ofSize: size)

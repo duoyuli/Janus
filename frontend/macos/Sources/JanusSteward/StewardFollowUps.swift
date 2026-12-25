@@ -14,7 +14,7 @@ struct StewardFollowUps: View {
     var body: some View {
         let open = followUps["open"].array, settled = followUps["settled"].array
         BlockTitle(L.text("要跟进的")) {
-            IconButton(symbol: "questionmark.circle", label: L.text("跟进怎么用"), size: 12, help: followUps["note"].str) {}
+            IconButton(symbol: "questionmark.circle", label: L.text("跟进怎么用"), size: .regular, help: followUps["note"].str) {}
         }
         .padding(.bottom, 6)
         if open.isEmpty { EmptyNote(followUps["line"].str) }

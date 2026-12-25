@@ -151,7 +151,7 @@ package struct StartView: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Text(name).fontWeight(.semibold).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).opacity(0.6)
+                Image(systemName: "chevron.down").font(.icon(.small, .semibold)).opacity(0.6)
             }
             .padding(.leading, 11).padding(.trailing, 9)
             .background(Color.up2, in: RoundedRectangle(cornerRadius: Radius.field))
@@ -221,7 +221,7 @@ package struct StartView: View {
 
     private func fact(_ symbol: String?, _ text: String, mono: Bool = false) -> some View {
         HStack(spacing: 5) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 11.5)).frame(width: 14) }
+            if let symbol { Image(systemName: symbol).font(.icon(.small)).frame(width: 14) }
             Text(text).font(mono ? .mono : .note).lineLimit(1).truncationMode(.middle)
         }
         .foregroundStyle(Color.dim).padding(.horizontal, 8).frame(minHeight: 26)

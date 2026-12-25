@@ -233,7 +233,7 @@ package struct TwoLines: View {
 
     package var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(strong ? .ui(14, .medium) : .text).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(strong ? .text.weight(.medium) : .text).fixedSize(horizontal: false, vertical: true)
             if !detail.isEmpty {
                 Text(detail).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true)
             }

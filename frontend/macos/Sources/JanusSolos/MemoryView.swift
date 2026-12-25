@@ -101,7 +101,7 @@ private struct MemoryTidying: View {
             HStack(spacing: 6) {
                 if let one = project.keeper { Face(store.person(one), size: 18) }
                 Text(who.map(store.name) ?? usual.title)
-                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.8)
+                Image(systemName: "chevron.down").font(.icon(.mini, .semibold)).opacity(0.8)
             }
         }
         .buttonStyle(.option)
@@ -208,7 +208,7 @@ private struct MemoryRow: View {
             } else {
                 Text(L.text("\(entry["basisLabel"].str)，\(entry["source"].str)"))
             }
-            if let files { (Text(L.text("，")) + Text(verbatim: files).font(.mono(12))).truncationMode(.middle) }
+            if let files { (Text(L.text("，")) + Text(verbatim: files).font(.mono)).truncationMode(.middle) }
         }
     }
 

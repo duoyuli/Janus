@@ -178,7 +178,7 @@ struct DocRow: View {
 
     var body: some View {
         Line(action: open) {
-            Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Color.dim).frame(width: 18).accessibilityHidden(true)
+            Image(systemName: symbol).font(.icon(.regular)).foregroundStyle(Color.dim).frame(width: 18).accessibilityHidden(true)
         } content: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: name).lineLimit(1).truncationMode(.middle)
