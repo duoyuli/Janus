@@ -28,7 +28,8 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")
 from lib import Failure  # noqa: E402
 import vm  # noqa: E402
 import vm_setup  # noqa: E402
-from window_tests import run_bundle, verdict  # noqa: E402
+import window_tests  # noqa: E402
+from window_tests import verdict  # noqa: E402
 
 LAYERS = [os.urandom(250_000), os.urandom(90_000), b"config"]
 
@@ -364,20 +365,6 @@ class Ready(unittest.TestCase):
 class Verdict(unittest.TestCase):
     PASSED = "◇ Test run started.\n✔ Test scrolls() passed after 1.2 seconds.\n✔ Test run with 2 tests in 1 suite passed after 8.1 seconds."
 
-    def test_a_filter_can_match_only_one_bundle(self):
-        machine = mock.Mock()
-        machine.run.return_value = 69
-        self.assertFalse(run_bundle(machine, "JanusSourceTests", ["--filter", "RealWindow"]))
-        with self.assertRaises(Failure):
-            run_bundle(machine, "JanusSourceTests", [])
-
-        def passed(step, command, line):
-            line(self.PASSED)
-            return 0
-
-        machine.run.side_effect = passed
-        self.assertTrue(run_bundle(machine, "JanusTests", ["--filter", "RealWindow"]))
-
     def test_all_ran(self):
         self.assertIsNone(verdict(0, self.PASSED))
 
@@ -389,7 +376,68 @@ class Verdict(unittest.TestCase):
         self.assertIsNotNone(verdict(0, ""))
 
     def test_a_test_failed(self):
-        self.assertIsNotNone(verdict(1, "✘ Test run with 2 tests in 1 suite failed after 8.1 seconds with 1 issue."))
+        said = "✘ Test scrolls() failed after 1.2 seconds with 1 issue.\n✘ Test run with 2 tests in 1 suite failed after 8.1 seconds with 1 issue."
+        self.assertEqual(verdict(1, said), "有测试没通过（1）：scrolls()")
+        # It crashed: nothing says which one.
+        self.assertEqual(verdict(133, "◇ Test run started."), "有测试没通过（133）")
+
+
+class Bundles(unittest.TestCase):
+    """`just test-mac` with a stand-in for the machine: what each bundle ends with, by name."""
+    PASSED, FAILED, NONE = (0, Verdict.PASSED), (1, "✘ Test reads() failed after 0.1 seconds with 1 issue."), (69, "")
+
+    def main(self, ends, *args):
+        """Run it; the bundles that ran, and what it failed with (None when it passed)."""
+        ran, machine = [], mock.MagicMock()
+        machine.__enter__.return_value = machine
+
+        def run(step, command, line):
+            name = command[-3].rpartition("/")[2]
+            ran.append(name)
+            if isinstance(ends[name], Exception):
+                raise ends[name]
+            code, said = ends[name]
+            for text in said.splitlines():
+                line(text)
+            return code
+
+        machine.run.side_effect = run
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as tmp:
+            for name in ends:
+                os.makedirs(os.path.join(tmp, "Tests", name))
+            with mock.patch.multiple(window_tests, TESTS=os.path.join(tmp, "Tests"), build_app=lambda **_: os.path.join(tmp, "Janus"),
+                                     machine_lock=mock.DEFAULT, lower_priority=mock.DEFAULT, say=mock.DEFAULT), \
+                    mock.patch.object(vm, "machine", lambda: machine), mock.patch.object(sys, "argv", ["window_tests.py", *args]):
+                try:
+                    window_tests.main()
+                except Failure as e:
+                    return ran, str(e)
+        return ran, None
+
+    def test_both_pass(self):
+        self.assertEqual(self.main({"A": self.PASSED, "B": self.PASSED}), (["A", "B"], None))
+
+    def test_one_that_fails_does_not_keep_the_next_from_running(self):
+        self.assertEqual(self.main({"A": self.FAILED, "B": self.PASSED}), (["A", "B"], "A：有测试没通过（1）：reads()"))
+
+    def test_every_one_that_failed_is_named(self):
+        ran, wrong = self.main({"A": self.FAILED, "B": (0, "")})
+        self.assertEqual(ran, ["A", "B"])
+        self.assertIn("A：有测试没通过", wrong)
+        self.assertIn("B：一个测试也没有跑到", wrong)
+
+    def test_a_broken_connection_ends_it_at_once(self):
+        self.assertEqual(self.main({"A": Failure("连接断了"), "B": self.PASSED}), (["A"], "连接断了"))
+
+    def test_a_filter_can_match_only_one_bundle(self):
+        self.assertEqual(self.main({"A": self.NONE, "B": self.PASSED}, "--filter", "x"), (["A", "B"], None))
+        self.assertEqual(self.main({"A": self.FAILED, "B": self.NONE}, "--filter", "x"), (["A", "B"], "A：有测试没通过（1）：reads()"))
+
+    def test_a_filter_that_matches_nothing_fails(self):
+        self.assertEqual(self.main({"A": self.NONE, "B": self.NONE}, "--filter", "x"), (["A", "B"], "一个测试也没有跑到"))
+
+    def test_an_empty_bundle_without_a_filter_fails(self):
+        self.assertIn("A：", self.main({"A": self.NONE, "B": self.PASSED})[1] or "")
 
 
 if __name__ == "__main__":

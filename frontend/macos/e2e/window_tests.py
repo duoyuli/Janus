@@ -28,14 +28,15 @@ def verdict(code, output):
     if skipped:
         return f"有测试被跳过，等于没测：{'、'.join(skipped)}"
     if code != 0:
-        return f"有测试没通过（{code}）"
+        failed = re.findall(r"Test (?!run with )(.+?) failed after", output)
+        return f"有测试没通过（{code}）" + (f"：{'、'.join(failed)}" if failed else "")
     if not ran or int(ran[1]) == 0:
         return "一个测试也没有跑到"
     return None
 
 
 def run_bundle(machine, name, filters):
-    """Return False only when this bundle has no tests matching the requested filter."""
+    """The exit code of this bundle's tests and what they printed."""
     tests = vm.guest_dir("window", f"{name}.xctest", "Contents", "MacOS", name)
     swift = vm.guest_dir("window", "swift")
     lines = []
@@ -50,13 +51,26 @@ def run_bundle(machine, name, filters):
         f"PACKAGE_RESOURCE_BUNDLE_PATH={vm.guest_dir('window')}", "NO_COLOR=1",
         f"{swift}/{HELPER}", "--test-bundle-path", tests, *filters, tests, "--testing-library", "swift-testing",
     ], line=line)
-    # Swift Testing exits with EX_UNAVAILABLE and no output for an empty selection.
-    if filters and code == 69 and not lines:
-        return False
-    wrong = verdict(code, "\n".join(lines))
+    return code, "\n".join(lines)
+
+
+def run_bundles(machine, names, filters):
+    """Run every bundle, also after one that failed, and fail at the end with what was wrong in each.
+    A broken connection to the machine ends it at once."""
+    wrong, matched = [], False
+    for name in names:
+        code, output = run_bundle(machine, name, filters)
+        # Swift Testing exits with EX_UNAVAILABLE and no output for an empty selection.
+        if filters and code == 69 and not output:
+            continue
+        matched = True
+        problem = verdict(code, output)
+        if problem:
+            wrong.append(f"{name}：{problem}")
     if wrong:
-        raise Failure(f"{name}：{wrong}")
-    return True
+        raise Failure("；".join(wrong))
+    if not matched:
+        raise Failure("一个测试也没有跑到")
 
 
 def main():
@@ -76,9 +90,7 @@ def main():
         files.update({f"swift/{name}": os.path.join(vm.CLT, name) for name in (HELPER, FRAMEWORKS, LIBRARIES)})
         machine.push("window", files)
         filters = [arg for pattern in args.filter for arg in ("--filter", pattern)]
-        results = [run_bundle(machine, name, filters) for name in bundles]
-        if not any(results):
-            raise Failure("一个测试也没有跑到")
+        run_bundles(machine, bundles, filters)
 
 
 if __name__ == "__main__":
