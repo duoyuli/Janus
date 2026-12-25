@@ -1,5 +1,6 @@
 // The steward's agent: the pi SDK, driven by Janus over standard input and output, one
-// JSON object a line. Janus starts a process and sends `start`:
+// JSON object a line, ended by "\n" and by nothing else (`eachLine`). Janus starts a process and
+// sends `start`:
 //
 //   {"type":"start","api":"openai"|"openai_responses"|"anthropic","baseUrl":"…","model":"…","key":"…",
 //    "thinking":"off"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max","levels":[…]|absent,
@@ -33,6 +34,9 @@
 // waits for {"type":"result","id":"…","text":"…","error":false}. The sidecar has no tools of its
 // own, reads no files and no environment for keys, and talks to nothing but the model endpoint.
 //
+// A line it cannot make out is never passed over, which would leave Janus waiting for an answer
+// to it: it says {"type":"unreadable"} and exits. What the line held is said nowhere.
+//
 // The context stays within the model's window (context.mjs): before each request past the limit,
 // and once more when the provider says the context is too long, the older part is folded into a
 // summary, and Janus is told {"type":"compacted","summary":"…","through":"<message id>"|null};
@@ -54,45 +58,68 @@ import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messag
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
-import { createInterface } from "node:readline";
 import { KEEP_RECENT, compact, contextTokens, limitOf, noticeMessage, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf } from "./context.mjs";
 
-const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
+// Half a surrogate pair, which a model can write, is no text to Janus's JSON reader: the whole line
+// would be lost.
+const wellFormed = (_key, value) => (typeof value === "string" ? value.toWellFormed() : value);
+const send = (obj) => process.stdout.write(JSON.stringify(obj, wellFormed) + "\n");
 // How often, at most, a sign of work goes out while the model writes.
 const WORKING_EVERY_MS = 30_000;
 
-const lines = createInterface({ input: process.stdin });
+// Each line of `input`, whole, to `take`; `ended` once it is closed. Split at the byte "\n" alone:
+// `node:readline` also splits at U+2028, U+2029 and "\r", and JSON leaves the first two as they are
+// in the person's words.
+function eachLine(input, take, ended) {
+  let parts = [];
+  input.on("data", (chunk) => {
+    let from = 0;
+    for (let at = chunk.indexOf(10); at >= 0; at = chunk.indexOf(10, from)) {
+      const line = Buffer.concat([...parts, chunk.subarray(from, at)]);
+      parts = [];
+      from = at + 1;
+      take(line);
+    }
+    if (from < chunk.length) parts.push(chunk.subarray(from));
+  });
+  input.on("end", ended);
+}
+
 const waiting = new Map();
 let started = null;
 // The conversation, once started: what takes Janus's `prompt` and `steer` lines.
 let conversation = null;
 const early = [];
-lines.on("line", (line) => {
-  let msg;
+function take(line) {
+  let msg = null;
   try {
-    msg = JSON.parse(line);
+    msg = JSON.parse(line.toString("utf8"));
   } catch {
-    return;
+    // Said below, without the error's words: they quote the line.
   }
-  if (msg.type === "levels" && !started) {
+  if (msg?.type === "levels" && !started) {
     started = Promise.resolve();
     const t = thinkingOf(undefined, (APIS[msg.api] ?? APIS.openai)[0], msg.model, msg.baseUrl, catalog(), PI);
     send({ type: "levels", levels: t.levels, known: t.known });
     process.stdout.write("", () => process.exit(0));
-  } else if (msg.type === "start" && !started) {
+  } else if (msg?.type === "start" && !started) {
     started = run(msg).catch((err) => send({ type: "error", message: String(err?.message ?? err) }));
     // A wake of its own exits once its last line is out (writes to a pipe are asynchronous on macOS).
     if (!msg.conversation) started.then(() => process.stdout.write("", () => process.exit(0)));
-  } else if (msg.type === "result" && waiting.has(msg.id)) {
+  } else if (msg?.type === "result" && waiting.has(msg.id)) {
     waiting.get(msg.id)(msg);
     waiting.delete(msg.id);
-  } else if (msg.type === "prompt" || msg.type === "steer") {
+  } else if (msg?.type === "prompt" || msg?.type === "steer") {
     if (conversation) conversation(msg);
     else early.push(msg);
+  } else {
+    process.stderr.write(`steward: could not make out a line of ${line.length} bytes from Janus\n`);
+    send({ type: "unreadable" });
+    process.stdout.write("", () => process.exit(1));
   }
-});
+}
 // Janus closing the input ends a conversation, or a process that was never started.
-lines.on("close", () => {
+eachLine(process.stdin, take, () => {
   if (!started || conversation) process.exit(0);
 });
 

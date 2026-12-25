@@ -368,3 +368,20 @@ async fn words_to_a_draft_wait_for_the_run_to_end() {
     assert_eq!(texts[2], "收到", "the run's answer first: {texts:?}");
     assert!(texts[3].contains("没有编号 1 的草稿"), "then Janus's: {texts:?}");
 }
+
+/// A process that could not make out what Janus wrote ends the run at once, said as that and not as
+/// the model's failure, and the next message starts another process.
+#[tokio::test]
+async fn a_line_the_process_cannot_read_ends_the_run_at_once() {
+    let (app, _d) = ready("context-unreadable");
+    let dir = app.k.cfg.layout.steward_sidecar().join(crate::sidecar::version(&app.k.assets.sidecar));
+    let refuses = "import sys\nsys.stdin.readline()\nprint('{\"type\":\"unreadable\"}', flush=True)\n";
+    std::fs::write(dir.join("sidecar.mjs"), refuses).unwrap();
+    let asked = app.steward_message(typed(json!({ "text": "第一段\u{2028}第二段" })));
+    let err = tokio::time::timeout(std::time::Duration::from_secs(60), asked).await.expect("at once").unwrap_err();
+    let err = format!("{err:#}");
+    assert!(err.contains("没读懂 Janus 发给它的内容") && !err.contains("第一段"), "{err}");
+    crate::testkit::stand_in_sidecar(&app);
+    say(&app, "再来一句").await;
+    assert_eq!(texts(&started(&app)["history"]), ["第一段\u{2028}第二段"], "as the person wrote it");
+}

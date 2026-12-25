@@ -5,13 +5,16 @@ it records every request, which shows one request per answer and the conversatio
 A message the model says is too long for it is answered once the sidecar folded the older
 conversation into a summary the model wrote, which Janus keeps and shows.
 A picture sent to the steward then reaches the model as an image part of the person's message,
-in Chat Completions and, with the format switched, in OpenAI Responses."""
+in Chat Completions and, with the format switched, in OpenAI Responses.
+Words with the separators U+2028 and U+2029 in them, as text pasted from WeChat has, reach the model
+as they were from each place they can stand, before and after a restart (`real-steward-lines`)."""
 
 import base64
 import copy
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote
 
 from lib import wait
 from scenarios import scenario
@@ -26,9 +29,16 @@ FRONT = sorted(["search_items", "read_item", "wiki_pages", "read_page", "wiki_se
                 "retry_run", "wake_loop"])
 
 
+def _text(message):
+    """A chat completions message's words."""
+    said = message.get("content") or ""
+    return said if isinstance(said, str) else "".join(p.get("text", "") for p in said)
+
+
 class Model:
     """An OpenAI-compatible model that answers every request in words (`others`), writes a summary
-    when asked to fold the conversation (`folds`), and says a message is too long until it has."""
+    when asked to fold the conversation (`folds`), and says a message is too long until it has.
+    Told 「读张三的页」, it reads that page of the wiki first."""
 
     def __init__(self):
         self.others = []
@@ -115,8 +125,12 @@ class Model:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
+                delta, finish = {"role": "assistant", "content": "看到了"}, "stop"
+                if body["messages"][-1]["role"] == "user" and "读张三的页" in _text(body["messages"][-1]):
+                    call = {"name": "read_page", "arguments": json.dumps({"page": "张三"}, ensure_ascii=False)}
+                    delta, finish = {"role": "assistant", "tool_calls": [{"index": 0, "id": "call_1", "type": "function", "function": call}]}, "tool_calls"
                 chunk = {"id": "c1", "object": "chat.completion.chunk", "model": "stand-in",
-                         "choices": [{"index": 0, "delta": {"role": "assistant", "content": "看到了"}, "finish_reason": "stop"}]}
+                         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
                 self.wfile.write(f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
@@ -240,5 +254,51 @@ def real_steward(ctx, c):
               and [m["text"] for m in said if m["kind"] == "summary"] == ["用户发过一张图片"] and "let me think" not in json.dumps(said),
               "应用：两句话都带着图片，摘要占一行，模型的思考不在对话里")
             shot(ctx, c, "real-steward-chat", "应用：管家的对话画出来了（real-steward-chat.png）", "open steward", "steward-tab")
+        finally:
+            model.httpd.shutdown()
+
+
+@scenario("real-steward-lines", own=True, real=True, budget=None)
+def real_steward_lines(ctx, c):
+    """消息里有行分隔符（U+2028、U+2029，从微信粘贴来的文字常有）时，真实的 sidecar 照常回答：用户的话、系统提示里的 Wiki 摘要、工具读回的页、对话里的旧消息都原样到模型；接着再说一句普通的、重启服务后再说一句，也都有回答；应用的对话和服务端一致"""
+    model = Model()
+    real = copy.copy(ctx)
+    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    with real.private("real-steward-lines") as ctx:
+        try:
+            ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key"})
+            ctx.api("POST", "/api/steward/consent", {"agree": True})
+            about = "产品\u2028负责\u2029人"
+            ctx.api("PUT", "/api/steward/wiki/page", {"name": "张三", "kind": "person"})
+            page = ctx.api("GET", f"/api/steward/wiki/page?name={quote('人/张三')}&lang=zh")
+            ctx.api("PUT", "/api/steward/wiki/page", {"name": "人/张三", "base": page["text"], "text": f"# 张三\n\n{about}\n"})
+
+            pasted = "读张三的页\u2028第二段\u2029第三段 🙂"
+
+            def answered(text, timeout):
+                """`text` said to the steward: what the model was sent last, once it answered."""
+                ctx.api("POST", "/api/steward/messages", {"text": text}, timeout=timeout)
+                last = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]
+                c(last["text"] == "看到了", f"{text!r} 有回答（{last['text']}）")
+                return model.others[-1]["messages"]
+
+            def has(messages, role, words):
+                return any(words in _text(m) for m in messages if m["role"] == role)
+
+            # The first also installs the sidecar from npm.
+            sent = answered(pasted, 600)
+            c(has(sent, "user", pasted), "带行分隔符的话原样到了模型")
+            c(has(sent, "system", about), "系统提示里带行分隔符的 Wiki 摘要原样到了模型")
+            c(has(sent, "tool", about), "工具读回的带行分隔符的页原样到了模型")
+            sent = answered("再说一句普通的", 60)
+            c(has(sent, "user", pasted), "下一句的上下文里有那条旧消息，文字没变")
+            ctx.server.stop()
+            ctx.server.start()
+            sent = answered("重启之后再说一句", 60)
+            c(has(sent, "user", pasted), "重启服务后，新的管家进程从对话里读到那条旧消息，文字没变")
+            st = same_view(ctx, "重启后应用的对话和服务端一致", lambda a: a["messages"], want=lambda ms: ms[-2]["text"] == "重启之后再说一句")
+            c([m["text"] for m in st["steward"]["messages"]] == [pasted, "看到了", "再说一句普通的", "看到了", "重启之后再说一句", "看到了"],
+              "应用：三句话都有回答，第一句的文字没变")
+            shot(ctx, c, "real-steward-lines", "应用：管家的对话画出来了（real-steward-lines.png）", "open steward", "steward-tab")
         finally:
             model.httpd.shutdown()

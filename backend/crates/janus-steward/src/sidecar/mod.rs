@@ -7,8 +7,8 @@
 //! A wake of its own (a look over what came in, a collection, a merge) runs in a process of its
 //! own: Janus writes `start` (model, key, system prompt, prompt and the tool definitions),
 //! answers each tool call with what `tools` does, takes each summary the sidecar folded the
-//! context into (`compacted`), and reads `done` or `error`. The conversation's agent is one
-//! process that stays
+//! context into (`compacted`), and reads `done` or `error` (or `unreadable`, when the process
+//! could not make out what Janus wrote). The conversation's agent is one process that stays
 //! (`conversation`), a run for each message, the messages written meanwhile put into it. A
 //! process gets a built environment (no variables of Janus's own beyond the path and the
 //! proxy), its own empty working directory, and is killed if a run goes quiet or round in circles.
@@ -267,8 +267,8 @@ impl Steward {
 
     /// Answer `p`'s lines through `talk` until its run ends (`done` or `error`), writing what
     /// `talk` has for it meanwhile (a message put into the run). An error when the process is
-    /// gone, goes quiet (`QUIET_LIMIT`), goes round in circles (`Talk::stuck`), or `stop` is
-    /// notified.
+    /// gone, could not make out a line, goes quiet (`QUIET_LIMIT`), goes round in circles
+    /// (`Talk::stuck`), or `stop` is notified.
     pub(crate) async fn drive_sidecar(
         &self,
         p: &mut Process,
@@ -328,6 +328,12 @@ impl Steward {
                 }
                 Some("done") => return Ok(Ended::Done(msg["text"].as_str().unwrap_or_default().to_string())),
                 Some("error") => return Ok(Ended::Failed(msg["message"].as_str().unwrap_or("模型出错了").to_string())),
+                Some("unreadable") => {
+                    bail!(
+                        "管家的进程没读懂 Janus 发给它的内容，这一轮已停止，详见 {}",
+                        self.k.cfg.layout.steward_log().display()
+                    )
+                }
                 _ => {}
             }
             // A sign of work: quiet is counted from here, after a tool however long it took.

@@ -1,5 +1,5 @@
 // Tests of the steward's context (context.mjs), run by `node --test` from the Rust tests
-// (`sidecar::tests::the_context_module_passes_its_tests`); no package is needed.
+// (`the_sidecar_passes_its_tests` in janus-assets); no package is needed.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
