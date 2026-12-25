@@ -250,15 +250,18 @@ def _copy_agents(src_home, home, api, c, kinds):
     return ids
 
 
-def drive(api, run, c, timeout):
+def drive(api, run, c, timeout, until=None):
     """Wait for the run to settle, answering what reaches the person the way a cautious person
-    would: the recommended or first option, approvals allowed once."""
+    would: the recommended or first option, approvals allowed once. Its status then, or None once
+    `until`, asked every second with the run's events, says to stop waiting."""
     end, answered = time.time() + timeout, set()
     while time.time() < end:
         d = api("GET", f"/api/runs/{run}")
         status = d["run"]["status"]
         if status in ("delivered", "failed", "cancelled", "interrupted"):
             return status
+        if until and until(d["events"]):
+            return None
         closed = {(e.get("data") or {}).get("key") for e in d["events"] if e["type"] in (
             "approval.granted", "approval.denied", "input.answered", "question.answered", "decision.withdrawn")}
         for e in d["events"]:
@@ -278,5 +281,5 @@ def drive(api, run, c, timeout):
                 api("POST", f"/api/runs/{run}/actions", body)
                 answered.add(key)
                 c(True, f"替用户处理：{e['type']} → {body.get('answer') or body.get('label') or body.get('action')}")
-        time.sleep(5)
+        time.sleep(1 if until else 5)
     raise Failure(f"{timeout // 60} 分钟内 Run 没有结束")

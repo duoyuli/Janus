@@ -4,13 +4,18 @@ The same service and team as `real`. A real agent mostly gets a goal this small 
 the scenario puts a version that only covers the ordinary cases in place of the finished work: a
 real critic has to find what is missing, the one who did the work to fix it, and a critic in a new
 session to look again.
+
+The lead may read the finished work before it ends its turn, and would send back what does not match
+the report. So the run is paused while its subtasks are at work: they and the lead go on to the end,
+and the critique is put on the board and does not start. There the work is replaced, and the run goes
+on (`_hold`).
 """
 
 import os
 import shutil
 import subprocess
 
-from lib import read_file, wait
+from lib import Failure, read_file
 from scenarios import scenario
 from scenarios.real import drive, real_team, wrong
 
@@ -45,14 +50,36 @@ def real_critique(ctx, c):
         run = api("POST", "/api/start", {"project": "calc", "who": {"preset": "calc"}, "text": GOAL})["id"]
         c(True, f"提交目标（Run {run}）")
         events = lambda: api("GET", f"/api/runs/{run}")["events"]  # noqa: E731
-        done = wait(lambda: next((e for e in events() if e["type"] == "subtask.succeeded"), None), "子任务做完", 20 * 60, every=1)
+        status = drive(api, run, c, timeout=20 * 60, until=lambda log: _hold(api, run, log))
+        c.must(status is None, f"负责人说完结论，挑错排上了（状态 {status or 'running'}）")
         workdir = api("GET", f"/api/runs/{run}")["run"]["workdir"]
+        diff = next(e["data"]["path"] for e in reversed(events()) if e["type"] == "output.created" and e["data"]["kind"] == "run_changes")
+        with open(diff, "rb") as f:
+            before = f.read()
         _put(workdir, repo)
-        c.must(not any(e["type"] == "critique.opened" for e in events()), f"{done['subtask']} 做完，挑错开始之前把实现换成只管正常输入的")
+        # The critic is given the run's diff as well: it is of the work as it is.
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+        with open(diff, "wb") as f:
+            subprocess.run(["git", "diff-index", "-p", base], cwd=workdir, stdout=f, check=True)
+        log = events()
+        put = log[-1]["seq"]
+        opened = next(e for e in log if e["type"] == "critique.opened")
+        first = opened["data"]["subtasks"][0]["id"]
+        c.must(not any(e["type"] == "attempt.launch_requested" and e["subtask"] == first for e in log), f"{first} 还没开始，把实现换成只管正常输入的")
+        api("POST", f"/api/runs/{run}/actions", {"type": "resume"})
+        ended = lambda log: any(e["type"] in ("subtask.succeeded", "subtask.failed") and e.get("subtask") == first for e in log)  # noqa: E731
+        c.must(drive(api, run, c, timeout=20 * 60, until=ended) is None, f"{first} 检查完")
+        # Kept under the name of what it was: the same work again is not saved again.
+        with open(diff, "wb") as f:
+            f.write(before)
         status = drive(api, run, c, timeout=40 * 60)
         c.must(status == "delivered", f"Run 交付（状态 {status}）")
         log = events()
         of = lambda kind: [e for e in log if e["type"] == kind]  # noqa: E731
+        over = next(e["seq"] for e in log if e["type"] in ("subtask.succeeded", "subtask.failed") and e.get("subtask") == first)
+        lead = [e for e in log if opened["seq"] < e["seq"] < over and not e.get("subtask") and e["type"] in ("session.prompt", "tool.call")]
+        started = next(e["seq"] for e in of("attempt.started") if e["subtask"] == first)
+        c(not lead and put < started, f"换实现在负责人说完之后、{first} 开始之前（挑错排上 {opened['seq']}，换 {put}，开始 {started}），{first} 检查时负责人没再动（{[e['text'][:80] for e in lead]}）")
         rounds = [e["data"]["subtasks"][0] for e in of("critique.opened")]
         made = {e["subtask"] for e in of("attempt.started")} - {x["id"] for x in rounds}
         makers = {e["to"] for e in of("subtask.assigned") if e["subtask"] in made}
@@ -85,6 +112,30 @@ def real_critique(ctx, c):
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         out = subprocess.run([shutil.which("python3") or "python3", "-c", check], cwd=result, capture_output=True, text=True, env=env)
         c(out.returncode == 0 and not out.stdout, f"交付的实现符合目标，不该认的写法都抛 ValueError（{(out.stdout + out.stderr).strip()[-300:] or '都对'}）")
+
+
+def _hold(api, run, log):
+    """Keep the run paused while no subtask waits to start, so the critique cannot start by itself.
+    Whether the critique is on the board, held so."""
+    waiting, launched, paused = set(), False, False
+    for e in log:
+        kind, subtask = e["type"], e.get("subtask")
+        if kind == "critique.opened":
+            if not paused:
+                raise Failure("挑错排上时任务没有暂停，来不及在它开始之前换实现")
+            return True
+        if kind == "orchestration.accepted":
+            waiting |= {t["id"] for t in e["data"]["subtasks"]}
+        elif kind in ("subtask.reopened", "attempt.failed"):
+            waiting.add(subtask)
+        elif kind in ("attempt.launch_requested", "subtask.failed", "subtask.skipped_by_decision"):
+            waiting.discard(subtask)
+            launched = True
+        elif kind in ("run.paused", "run.resumed"):
+            paused = kind == "run.paused"
+    if paused == bool(waiting) and launched:
+        api("POST", f"/api/runs/{run}/actions", {"type": "resume" if paused else "pause"})
+    return False
 
 
 def _put(workdir, repo):
