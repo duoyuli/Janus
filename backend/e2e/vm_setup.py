@@ -100,8 +100,8 @@ def ready():
     missing = lacking()
     if missing:
         older = os.path.isdir(os.path.join(TART_HOME, "vms")) and any(n.startswith(BASE) for n in os.listdir(os.path.join(TART_HOME, "vms")))
-        raise Failure(f"有页面操作的测试在虚拟机里跑，这台 Mac 上{'的版本旧了，' if older else ''}还缺：{'、'.join(missing)}。运行 just e2e-vm setup 装好（"
-                      f"{'只下载变了的部分' if older else '下载约 31 GB，装好后占约 40 GB'}，不用管理员权限）。没有虚拟机时，产品测试可以加 --this-mac 在本机跑，窗口开在你的桌面上")
+        raise Failure(f"应用测试和有页面操作的测试在虚拟机里跑，这台 Mac 上{'的版本旧了，' if older else ''}还缺：{'、'.join(missing)}。运行 just e2e-vm setup 装好（"
+                      f"{'只下载变了的部分' if older else '下载约 31 GB，装好后占约 40 GB'}，不用管理员权限）。没有虚拟机时，产品测试和 Artifact 页面测试可以加 --this-mac 在本机跑，窗口开在你的桌面上；应用测试不能在本机跑")
 
 
 def ssh_options():
@@ -507,7 +507,7 @@ def setup():
                 p.wait()
             sweep(NEW)
         _drop_older()
-    say(f"准备好了：{DATA}。有页面操作的测试从现在起在虚拟机里跑")
+    say(f"准备好了：{DATA}。应用测试和有页面操作的测试从现在起在虚拟机里跑")
 
 
 def _drop_older():
@@ -544,7 +544,7 @@ def remove():
 
 
 def main():
-    p = argparse.ArgumentParser(prog="just e2e-vm", description="有页面操作的端到端测试用的虚拟机")
+    p = argparse.ArgumentParser(prog="just e2e-vm", description="应用测试和有页面操作的端到端测试用的虚拟机")
     p.add_argument("do", choices=["setup", "remove"], help="setup：下载并准备好（已经准备好时什么也不做，中断后接着来）；remove：全部删掉")
     a = p.parse_args()
     try:

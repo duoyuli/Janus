@@ -11,7 +11,7 @@ orchestrator's tests (one cargo step: they share a build directory), the test of
 Artifact pages in Chrome, the data upgrade test, the app's tests, each through its own `just` recipe,
 and the tests of these scripts themselves.
 The product test runs that many scenarios at once too.
-The ones with a user interface run in one virtual machine (vm.py), started here beside the builds. Everything runs at a lower priority
+The app's tests and the ones with a user interface run in one virtual machine (vm.py), started here beside the builds. Everything runs at a lower priority
 (lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
 as it ends, with its time, the end of the log of any that failed, and the product test's summary,
 and leaves the times in `summary.json` there. Arguments other than `--jobs` go to the product test.
@@ -43,7 +43,7 @@ def main():
     a, args = p.parse_known_args()
     n_jobs = jobs(a.jobs)
     if "--this-mac" in args:
-        raise Failure("just e2e 里有页面操作的都在虚拟机里跑，不接受 --this-mac；要在本机打开窗口，单独运行 just e2e-product --this-mac 或 just e2e-browser --this-mac")
+        raise Failure("just e2e 里的应用测试和有页面操作的测试都在虚拟机里跑，不接受 --this-mac；要在本机打开窗口，单独运行 just e2e-product --this-mac 或 just e2e-browser --this-mac")
     # Its steps run under this lock: they find it held and do not queue.
     machine_lock(" ".join(["just e2e"] + sys.argv[1:]))
     lower_priority()

@@ -1,5 +1,5 @@
 # @project-doc docs/operations/20261223-e2e_vm.md#vm_run
-"""The macOS virtual machine the tests with a user interface run in.
+"""The macOS virtual machine all Swift tests and the tests with a user interface run in.
 
 One machine at a time for the whole Mac, made for one run and gone after it: a guard process
 (`guard`) clones it from the base `just e2e-vm setup` made (vm_setup.py), starts it with no window

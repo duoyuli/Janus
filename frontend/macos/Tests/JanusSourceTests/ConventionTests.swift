@@ -84,8 +84,8 @@ import Testing
     #expect(found.isEmpty, "make windows, sheets and popovers where they get their own smallest size: \(found)")
 }
 
-/// A test that puts a window on the screen belongs to `RealWindow`, which runs in the virtual machine
-/// and not on the desktop of whoever runs `just test-mac`.
+/// A test that puts a window on the screen belongs to `RealWindow`: `just test-mac-window` runs only
+/// that suite, so one elsewhere would be missed there.
 @Test func testsThatShowAWindowAreInRealWindow() throws {
     let tests = repo.appendingPathComponent("frontend/macos/Tests/JanusTests")
     var found: [String] = [], inside = 0
