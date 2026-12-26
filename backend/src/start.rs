@@ -195,6 +195,7 @@ pub async fn main() -> Result<()> {
     app.library.give_faces()?;
     app.library.settle_clones()?;
     app.sessions.reset_stale_checks()?;
+    janus_base::config::logged(app.agents.clear_leftovers(), "what agents kept of past sessions not cleared");
     app.sessions.check_outdated_agents()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.
     periodic(

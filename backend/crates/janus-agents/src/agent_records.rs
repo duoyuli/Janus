@@ -69,6 +69,62 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
     }
 }
 
+/// Where Claude Code keeps its sessions, below its configuration directory: a folder for each
+/// directory they worked in, named after it (`project_of`).
+const PROJECTS: &str = "projects";
+
+/// What Claude Code names the folder of the sessions that worked in `dir`.
+fn project_of(dir: &Path) -> String {
+    dir.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+}
+
+/// The folders in `config` of the sessions that worked in `dir`, a directory in Janus home, or below
+/// it. An agent names one after the path it was started with or the one the system resolves it to.
+fn projects_of(config: &Path, home: &Path, dir: &Path) -> Vec<PathBuf> {
+    let Ok(below) = dir.strip_prefix(home) else { return vec![] };
+    let resolved = home.canonicalize().unwrap_or_else(|_| home.to_path_buf()).join(below);
+    let names = [project_of(dir), project_of(&resolved)];
+    std::fs::read_dir(config.join(PROJECTS))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            names.iter().any(|n| name.strip_prefix(n.as_str()).is_some_and(|r| r.is_empty() || r.starts_with('-')))
+        })
+        .map(|e| e.path())
+        .collect()
+}
+
+/// Remove the folders in `config` of sessions that worked in `dir`, a directory in Janus home, or
+/// below it, once no file is left in them. One that still holds something stays whole: a session
+/// that is not Janus's to forget, or what Claude Code remembers of the directory.
+pub fn forget_dir(config: &Path, home: &Path, dir: &Path) {
+    fn holds_nothing(dir: &Path) -> bool {
+        std::fs::read_dir(dir).is_ok_and(|entries| {
+            entries.into_iter().all(|e| {
+                e.is_ok_and(|e| {
+                    e.file_name() == ".DS_Store" || e.file_type().is_ok_and(|t| t.is_dir()) && holds_nothing(&e.path())
+                })
+            })
+        })
+    }
+    for project in projects_of(config, home, dir) {
+        if holds_nothing(&project) {
+            janus_base::layout::remove(&project);
+        }
+    }
+}
+
+/// Remove every session in `config` that worked in `dir`, a directory in Janus home only
+/// configuration checks work in.
+pub fn forget_checks(config: &Path, home: &Path, dir: &Path) {
+    for project in projects_of(config, home, dir) {
+        janus_base::layout::remove(&project);
+    }
+}
+
 /// Copy the record of session `sid` from one agent's configuration directory to another's of the
 /// same `kind`, over one left there before, so the session goes on under the other account. Only
 /// the session's own files (with its subagents' beside it) go, never a link and nothing of the
@@ -282,6 +338,54 @@ mod tests {
         assert!(of_session("2026-12-02T13-51-00-000Z_abc.jsonl", "abc"));
         assert!(!of_session("xabc.jsonl", "abc"));
         assert!(!of_session("abc.jsonl", ""));
+    }
+
+    /// Once a directory Janus made is deleted, the empty folders Claude Code named after it and what
+    /// is below it go. Those that hold a file stay, and so do empty ones of any other directory: the
+    /// person's projects, another record, a name that only starts the same.
+    #[test]
+    fn only_the_empty_folders_of_a_deleted_directory_go() {
+        let home = dir("forget-dir").canonicalize().unwrap();
+        let config = home.join("data/agents/a/config");
+        let work = home.join("work/chats/c1");
+        let project = |path: &Path| config.join("projects").join(project_of(path));
+        let gone = [project(&work), project(&work.join("repo.x"))];
+        let theirs = Path::new("/Users/me/code/app");
+        let kept = [
+            project(theirs),
+            project(&home.join("work/chats/c2")),
+            project(&home.join("work/chats/c1b")),
+            project(&work.join("kept")),
+        ];
+        for d in gone.iter().chain(&kept) {
+            std::fs::create_dir_all(d.join("memory")).unwrap();
+        }
+        std::fs::write(gone[0].join(".DS_Store"), "").unwrap();
+        std::fs::write(kept[3].join("memory/MEMORY.md"), "note").unwrap();
+        forget_dir(&config, &home, &work);
+        assert!(gone.iter().all(|d| !d.exists()));
+        assert!(kept.iter().all(|d| d.exists()));
+
+        // The person's own project is no directory of Janus home, whoever asks.
+        forget_dir(&config, &home, theirs);
+        forget_checks(&config, &home, theirs);
+        assert!(kept[0].exists());
+    }
+
+    /// A home reached through a link: Claude Code may name the folder after either path.
+    #[test]
+    fn a_folder_named_after_the_resolved_path_goes_too() {
+        let root = dir("forget-link").canonicalize().unwrap();
+        let (real, link) = (root.join("real"), root.join("link"));
+        std::fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let config = link.join("config");
+        let named = |home: &Path| config.join("projects").join(project_of(&home.join("work/chats/c1")));
+        for home in [&real, &link] {
+            std::fs::create_dir_all(named(home)).unwrap();
+        }
+        forget_dir(&config, &link, &link.join("work/chats/c1"));
+        assert!(!named(&real).exists() && !named(&link).exists());
     }
 
     /// A session's own files go to the other account's directory, over older ones, and nothing

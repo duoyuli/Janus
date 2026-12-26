@@ -630,6 +630,28 @@ impl Agents {
         Ok(())
     }
 
+    /// Remove the empty folders any agent kept for sessions that worked in `dir`, a directory in Janus
+    /// home that is going (`agent_records::forget_dir`).
+    pub fn forget_dir(&self, dir: &std::path::Path) -> Result<()> {
+        for agent in self.k.db.list::<Agent>()? {
+            crate::agent_records::forget_dir(&self.agent_config(&agent.id), self.k.cfg.layout.home(), dir);
+        }
+        Ok(())
+    }
+
+    /// Before anything runs: remove what agents still keep of sessions that are over, because Janus
+    /// stopped before it could or was too old to: those of configuration checks, and the empty folders
+    /// of directories in `work/`.
+    pub fn clear_leftovers(&self) -> Result<()> {
+        let layout = &self.k.cfg.layout;
+        for agent in self.k.db.list::<Agent>()? {
+            let config = self.agent_config(&agent.id);
+            crate::agent_records::forget_checks(&config, layout.home(), &layout.agent_check(&agent.id));
+            crate::agent_records::forget_dir(&config, layout.home(), &layout.work());
+        }
+        Ok(())
+    }
+
     /// Every variable of the agent's environment with its value, private ones read from its secrets
     /// file, for the editor to show and edit (`GET /api/agents/{id}/env`, local app only).
     /// Everywhere else a private value is only its name.

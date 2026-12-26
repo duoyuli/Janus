@@ -86,6 +86,11 @@ impl Layout {
         self.data().join("rewrite-owed")
     }
 
+    /// The directories agents work in, one per record (`record_dirs`).
+    pub fn work(&self) -> PathBuf {
+        self.home.join("work")
+    }
+
     /// Emptied when Janus starts: nothing runs yet that could be using it.
     pub fn tmp(&self) -> PathBuf {
         self.home.join("tmp")
@@ -154,6 +159,11 @@ impl Layout {
 
     pub fn agent_tmp(&self, id: &str) -> PathBuf {
         self.tmp().join("agents").join(id)
+    }
+
+    /// The empty folder the session of a configuration check works in.
+    pub fn agent_check(&self, id: &str) -> PathBuf {
+        self.agent_tmp(id).join("probe")
     }
 
     /// The configuration check's output.
@@ -254,7 +264,7 @@ impl Layout {
     pub fn record_dirs(&self, group: &str, id: &str) -> RecordDirs {
         RecordDirs {
             data: self.data().join(group).join(id),
-            work: self.home.join("work").join(group).join(id),
+            work: self.work().join(group).join(id),
             logs: self.logs().join(group).join(id),
         }
     }

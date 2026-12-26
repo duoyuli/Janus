@@ -67,6 +67,39 @@ async fn deleting_a_finished_run_removes_its_rows_and_directories() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The folder an agent named after where a deleted run worked goes with the run; one of another run,
+/// of a session still on file, and of the person's own project stay. A start clears away the ones
+/// left from before, and the sessions of configuration checks, by the same rule.
+#[tokio::test]
+async fn deleting_a_run_takes_the_empty_folders_agents_named_after_it() {
+    let (app, dir) = finished_app("projects");
+    let agent = janus_agents::testkit::test_agent("a", "claude", json!({}));
+    app.k.db.put_config(janus_store::ConfigKind::Agent, "a", &agent, 1).unwrap();
+    let projects = app.k.cfg.layout.agent_config("a").join("projects");
+    let named = |path: &std::path::Path| {
+        let name = path.to_string_lossy().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        projects.join(name)
+    };
+    let work = |id: &str| RecordKind::Goal.dirs(&app.k.cfg.layout, id).work;
+    let (own, busy, older) = (named(&work("r1")), named(&work("r1").join("sub")), named(&work("r2")));
+    let theirs = named(std::path::Path::new("/Users/me/app"));
+    let check = named(&app.k.cfg.layout.agent_check("a"));
+    for d in [&own, &busy, &older, &theirs, &check] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    std::fs::write(busy.join("s1.jsonl"), "{}").unwrap();
+    std::fs::write(check.join("s2.jsonl"), "{}").unwrap();
+
+    app.holding.delete_record("r1").await.unwrap();
+    assert!(!own.exists());
+    assert!(busy.exists() && older.exists() && theirs.exists() && check.exists());
+
+    app.agents.clear_leftovers().unwrap();
+    assert!(!older.exists() && !check.exists());
+    assert!(busy.join("s1.jsonl").exists() && theirs.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A directory that cannot be removed keeps the run, so the same request removes the rest
 /// once the file system lets it.
 #[tokio::test]

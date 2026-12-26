@@ -17,7 +17,7 @@ use janus_base::util::now_ms;
 use janus_base::util::str_of;
 use serde_json::Value;
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
@@ -146,7 +146,7 @@ impl Sessions {
     /// one real reply. A check that a newer one or a save of the agent replaced records nothing.
     async fn run_check(self: &Arc<Self>, id: &str, started: i64) -> Result<()> {
         // The session the check opens works in an empty folder of its own.
-        let probe = self.k.cfg.layout.agent_tmp(id).join("probe");
+        let probe = self.k.cfg.layout.agent_check(id);
         std::fs::create_dir_all(&probe)?;
         let logs = self.k.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;
@@ -207,6 +207,7 @@ impl Sessions {
             };
             self.check_step(id, &mut check, "启动 Agent", Some(true), format!("{} {}", conn.agent_info["name"].as_str().unwrap_or("agent"), conn.agent_info["version"].as_str().unwrap_or("")));
 
+            let mut opened = HashSet::new();
             let result: Result<Found> = async {
                 self.check_step(id, &mut check, "打开会话", None, "读取模型列表…".into());
                 let session = conn.send_request("session/new", json!({ "cwd": probe, "mcpServers": [] }), Some(CHECK_WAIT)).await;
@@ -218,6 +219,7 @@ impl Sessions {
                     }
                 };
                 let sid = session["sessionId"].as_str().context("session/new 没有返回 sessionId")?.to_string();
+                opened.insert(sid.clone());
                 conn.skip_startup_banner(&mut rx, &session).await;
                 conn.read_quota();
                 let mut options = session_options(&session);
@@ -273,6 +275,10 @@ impl Sessions {
             }
             .await;
             conn.kill().await;
+            // Nobody goes back to the check's session: what the agent kept of it goes with it.
+            let config = self.agents.agent_config(id);
+            janus_agents::agent_records::forget(&config, &opened);
+            janus_agents::agent_records::forget_dir(&config, self.k.cfg.layout.home(), &probe);
             result
         }
         .await;
@@ -552,6 +558,38 @@ mod tests {
             matches!(sessions.agents.agent("gone").unwrap().check_state(), AgentCheck::Error { .. }),
             "its own check records the result"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a check's own session left in the agent's configuration directory goes when it ends,
+    /// passed or failed; the sessions beside it stay.
+    #[tokio::test]
+    async fn a_check_leaves_no_session_behind() {
+        let dir = janus_base::testkit::scratch::dir("check-leftovers");
+        let sessions = crate::testkit::sessions(&dir);
+        for (id, fails) in [("passes", false), ("fails", true)] {
+            let fake = dir.join(format!("fake-{id}"));
+            std::fs::create_dir_all(&fake).unwrap();
+            // The scripted agent keeps a transcript of each session it opens.
+            std::fs::write(fake.join("own-sessions"), "").unwrap();
+            std::fs::write(fake.join("script.json"), "{}").unwrap();
+            if fails {
+                std::fs::write(fake.join(format!("quota-{id}")), "").unwrap();
+            }
+            let env = json!({ "FAKE_DIR": fake.to_string_lossy(), "FAKE_ACCOUNT": id });
+            let extra = json!({ "status": "checking", "checkStartedAt": 1, "env": env });
+            let agent = janus_agents::testkit::test_agent(id, "claude", extra);
+            sessions.k.db.put_config(ConfigKind::Agent, id, &agent, 1).unwrap();
+            let projects = sessions.agents.agent_config(id).join("projects");
+            let theirs = projects.join("-Users-me-app/s1.jsonl");
+            std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+            std::fs::write(&theirs, "{}").unwrap();
+            sessions.run_check(id, 1).await.unwrap();
+            let state = sessions.agents.agent(id).unwrap().check_state();
+            assert_eq!(matches!(state, AgentCheck::Error { .. }), fails, "{id}: {state:?}");
+            assert!(theirs.exists());
+            assert_eq!(std::fs::read_dir(&projects).unwrap().count(), 1, "{id}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

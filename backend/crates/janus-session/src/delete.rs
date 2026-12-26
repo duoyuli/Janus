@@ -58,8 +58,8 @@ impl Sessions {
 
     /// Remove what Janus kept for record `row`, once nothing runs for it: the transcripts its
     /// sessions left in the agents' own configuration directories, its places in Janus home
-    /// (`RecordDirs`: what it recorded, the folder it worked in, its logs), then its rows. The files
-    /// go before the rows: the row is what lets a second request find it, so a file that could not
+    /// (`RecordDirs`: what it recorded, the folder it worked in, its logs), the folders the agents
+    /// named after where it worked, now empty, then its rows. The files go before the rows: the row is what lets a second request find it, so a file that could not
     /// be removed is removed by trying again. Other clients drop it from their lists.
     pub fn remove_record(&self, row: &RecordRow) -> Result<()> {
         self.agents.forget_sessions(&self.k.db.record_sessions(&row.id)?)?;
@@ -71,6 +71,7 @@ impl Sessions {
                 return Err(anyhow!("删除 {} 失败：{err}", path.display()));
             }
         }
+        self.agents.forget_dir(&dirs.work)?;
         self.k.db.delete_record(&row.id, row.kind.owner())?;
         self.k.tell(Happened::Gone(row));
         Ok(())
