@@ -384,18 +384,14 @@ impl Agents {
 
     /// An install the person asked for, blocking. It ends a pin: the person went back to following
     /// the newest version (or picked one, which a later release still replaces). Not when nothing is
-    /// installed, as after the cache was cleared: the pinned version is what is missing then, and the
-    /// newest takes its place only when it cannot be had any more.
+    /// installed, as after the cache was cleared: the pinned version is what is missing then
+    /// (`restore_runtime`).
     fn install_requested(&self, kind: AgentKind, version: Option<&str>) -> Result<String> {
         if let Some(f) = kind.profile().runtime.fixed() {
             return self.install_runtime(kind, Some(f.version));
         }
         if version.is_none() && self.runtime_version(kind).is_none() {
-            let pinned = self.version_to_restore(kind);
-            return match self.install_runtime(kind, pinned.as_deref()) {
-                Err(_) if pinned.is_some() => self.install_runtime(kind, None),
-                done => done,
-            };
+            return self.restore_runtime(kind, |version| self.install_runtime(kind, version), offered);
         }
         let resume = version.is_none() && self.runtime_pinned(kind);
         self.unpin_runtime(kind)?;
@@ -474,18 +470,19 @@ impl Agents {
     }
 
     /// Install the runtime now unless it is there already; for the agent check, which an
-    /// agent needs to pass before it is used. One whose program is gone is installed again, in the
-    /// same version, or the one the person pinned when nothing is left of it. An install already running (the person's, or an
-    /// automatic update) is waited for rather than failed: it may be what installs it.
+    /// agent needs to pass before it is used. One whose program is gone is installed again
+    /// (`restore_runtime`). An install already running (the person's, or an automatic update) is
+    /// waited for rather than failed: it may be what installs it.
     pub fn ensure_runtime(&self, kind: AgentKind) -> Result<Option<String>> {
-        self.ensure_runtime_with(kind, |version| self.install_runtime(kind, version))
+        self.ensure_runtime_with(kind, |version| self.install_runtime(kind, version), offered)
     }
 
-    /// `ensure_runtime`, `install` installing the version it is given.
+    /// `ensure_runtime`, with `install` and `offered` as `restore_runtime` takes them.
     fn ensure_runtime_with(
         &self,
         kind: AgentKind,
-        install: impl FnOnce(Option<&str>) -> Result<String>,
+        install: impl Fn(Option<&str>) -> Result<String>,
+        offered: impl FnOnce(&RuntimeDef, &str) -> Result<bool>,
     ) -> Result<Option<String>> {
         let d = kind.profile().runtime;
         let job = loop {
@@ -497,10 +494,31 @@ impl Agents {
                 Err(_) => self.runtime_state.wait_idle(kind),
             }
         };
-        let want = self.version_to_restore(kind);
-        let r = install(want.as_deref());
+        let r = self.restore_runtime(kind, install, offered);
         job.finish(r.as_ref().map(|v| format!("已安装 {v}")));
         r.map(Some)
+    }
+
+    /// Install a runtime whose files are gone, all of them or some, with `install`: in the version it
+    /// had, or the one the person pinned when nothing is left of it. The newest takes its place, which
+    /// ends the pin, only when the source says it has that version no more (`offered`): after any other
+    /// failure, or when the source cannot be asked, the choice stands for the next try.
+    fn restore_runtime(
+        &self,
+        kind: AgentKind,
+        install: impl Fn(Option<&str>) -> Result<String>,
+        offered: impl FnOnce(&RuntimeDef, &str) -> Result<bool>,
+    ) -> Result<String> {
+        let d = kind.profile().runtime;
+        let want = self.version_to_restore(kind);
+        let done = install(want.as_deref());
+        let (Err(err), Some(version), None) = (&done, want, d.fixed()) else { return done };
+        // Turned down by Janus itself, before anything was asked of the source.
+        if err.is::<janus_base::problem::install::Refused>() || !offered(d, &version).is_ok_and(|there| !there) {
+            return done;
+        }
+        self.runtime_note(kind, &format!("下载源上已经没有 {version}，改装最新版本"));
+        install(None)
     }
 
     /// The version to install when a runtime's files are gone, all of them or some; `None` for the
@@ -792,6 +810,22 @@ fn newest_version(kind: AgentKind) -> Result<String> {
         bail!("没有查到最新版本");
     }
     Ok(v)
+}
+
+/// Whether the runtime's package still has `version` on npm; an error when npm did not say.
+fn offered(d: &RuntimeDef, version: &str) -> Result<bool> {
+    let package = d.package().context("只有 npm 上的运行组件能查有哪些版本")?;
+    lists(&run_text(Command::new("npm").args(["view", package, "versions", "--json"]))?, version)
+}
+
+/// Whether `version` is among a package's `versions` as `npm view --json` prints them: a list, or
+/// the version itself when there is only one.
+fn lists(versions: &str, version: &str) -> Result<bool> {
+    match serde_json::from_str(versions).context("没有查到有哪些版本")? {
+        Value::Array(all) if !all.is_empty() => Ok(all.iter().any(|v| v == version)),
+        Value::String(only) => Ok(only == version),
+        _ => bail!("没有查到有哪些版本"),
+    }
 }
 
 /// Whether `id` names one of the install logs: a runtime's, or that of the program that operates
@@ -1247,10 +1281,16 @@ mod tests {
         app.use_runtime_version(Claude, "10.0.0").unwrap();
         let fetched = Mutex::new(vec![]);
         let ensure = || {
-            app.ensure_runtime_with(Claude, |version| {
-                fetched.lock().unwrap().push(version.map(str::to_owned));
-                app.install_runtime_with(Claude, version, |to, _| write_version(to, Claude, version.unwrap(), "new"))
-            })
+            app.ensure_runtime_with(
+                Claude,
+                |version| {
+                    fetched.lock().unwrap().push(version.map(str::to_owned));
+                    app.install_runtime_with(Claude, version, |to, _| {
+                        write_version(to, Claude, version.unwrap(), "new")
+                    })
+                },
+                |_, _| panic!("nothing failed"),
+            )
         };
         assert_eq!(ensure().unwrap(), None);
         assert!(fetched.lock().unwrap().is_empty(), "whole: nothing to install");
@@ -1261,8 +1301,7 @@ mod tests {
     }
 
     /// The person's choice outlives the cache: with every runtime gone, a check installs the pinned
-    /// version again, still pinned, and so does the install they ask for. One that cannot be had any
-    /// more gives way to the newest, but only when that one installs.
+    /// version again, still pinned, and so does the install they ask for.
     #[test]
     fn a_pin_outlives_the_cache() {
         let dir = janus_base::testkit::scratch::dir("runtime-pin-no-cache");
@@ -1274,7 +1313,10 @@ mod tests {
         };
         clear();
         assert_eq!(listed(&app, "claude")["pinned"], false, "nothing is installed");
-        assert_eq!(app.ensure_runtime_with(Claude, put).unwrap().as_deref(), Some("9.9.9"));
+        assert_eq!(
+            app.ensure_runtime_with(Claude, put, |_, _| panic!("nothing failed")).unwrap().as_deref(),
+            Some("9.9.9")
+        );
         assert_eq!(listed(&app, "claude")["pinned"], true);
 
         // The test app runs `python3` as Node, so nothing downloads: the choice is kept.
@@ -1282,10 +1324,61 @@ mod tests {
         app.install_requested(Claude, None).unwrap_err();
         let log = std::fs::read_to_string(app.runtime_log(Claude)).unwrap();
         let tried: Vec<&str> = log.lines().filter_map(|l| l.split("开始安装 ").nth(1)).collect();
-        assert_eq!(tried[tried.len() - 2..], ["9.9.9", "最新版本"]);
+        assert_eq!(tried, ["9.9.9", "9.9.9"], "never the newest instead");
         assert_eq!(app.pinned_version(Claude).as_deref(), Some("9.9.9"), "a failed install ends no pin");
         app.install_runtime_with(Claude, None, |to, _| write_version(to, Claude, "10.0.0", "new")).unwrap();
         assert_eq!(app.pinned_version(Claude), None, "another version is there now");
+    }
+
+    /// A pinned version that does not install gives way to the newest only when its source says it is
+    /// gone: offline, or with the version still there, the failure comes back and the pin stays. The
+    /// pin ends only once the newest is installed.
+    #[test]
+    fn a_pin_gives_way_only_to_a_version_that_is_gone() {
+        let dir = janus_base::testkit::scratch::dir("runtime-pin-gone");
+        let app = crate::testkit::agents(&dir);
+        app.use_runtime_version(Claude, "9.9.9").unwrap();
+        std::fs::remove_dir_all(app.runtimes_dir()).unwrap();
+        let tried = Mutex::new(vec![]);
+        let ensure = |newest: Option<&'static str>, there: Option<bool>| {
+            tried.lock().unwrap().clear();
+            let install = |version: Option<&str>| {
+                tried.lock().unwrap().push(version.map(str::to_owned));
+                app.install_runtime_with(Claude, version, |to, _| match (version, newest) {
+                    (None, Some(v)) => write_version(to, Claude, v, "newest"),
+                    _ => bail!("安装命令失败"),
+                })
+            };
+            app.ensure_runtime_with(Claude, install, |_, version| {
+                assert_eq!(version, "9.9.9");
+                there.context("offline")
+            })
+        };
+        let pinned = || app.pinned_version(Claude);
+        for there in [None, Some(true)] {
+            assert_eq!(ensure(Some("10.0.0"), there).unwrap_err().to_string(), "安装命令失败");
+            assert_eq!(*tried.lock().unwrap(), [Some("9.9.9".to_string())]);
+            assert_eq!(pinned().as_deref(), Some("9.9.9"));
+        }
+        ensure(None, Some(false)).unwrap_err();
+        assert_eq!(tried.lock().unwrap().len(), 2);
+        assert_eq!(pinned().as_deref(), Some("9.9.9"), "the newest did not install either");
+
+        assert_eq!(ensure(Some("10.0.0"), Some(false)).unwrap().as_deref(), Some("10.0.0"));
+        assert_eq!((runs(&app).as_str(), pinned()), ("newest", None));
+        let log = std::fs::read_to_string(app.runtime_log(Claude)).unwrap();
+        assert!(log.contains("下载源上已经没有 9.9.9，改装最新版本"), "{log}");
+    }
+
+    /// Only a list of versions says that one is gone.
+    #[test]
+    fn a_version_is_gone_only_when_a_list_lacks_it() {
+        assert!(lists(r#"["1.0.0", "1.0.1"]"#, "1.0.1").unwrap());
+        assert!(!lists(r#"["1.0.0", "1.0.10"]"#, "1.0.1").unwrap());
+        assert!(lists(r#""1.0.1""#, "1.0.1").unwrap() && !lists(r#""1.0.0""#, "1.0.1").unwrap());
+        for unclear in ["", "[]", "null", r#"{"error":{"code":"E404"}}"#, "<html>"] {
+            assert!(lists(unclear, "1.0.1").is_err(), "{unclear}");
+        }
     }
 
     /// An automatic update to a version already on disk switches to it without downloading it.
