@@ -172,6 +172,22 @@ private func install(in dir: URL, newArrives: Bool) throws -> (opened: String, l
     try? fm.removeItem(at: dir)
 }
 
+/// Once a version runs, what it was installed from goes. One newer than it stays, half downloaded or
+/// waiting to be installed, and so does the app kept for going back by hand.
+@Test func aRunningVersionClearsWhatInstalledIt() throws {
+    let fm = FileManager.default
+    for (running, newer) in [("2026.12.25.3", "2026.12.25.10"), ("2026.12.26-rc.1", "2026.12.26-rc.2"), ("2026.12.26-rc.2", "2026.12.26")] {
+        let dir = fm.temporaryDirectory.appendingPathComponent("janus-updates-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        for name in ["2026.11.20.8", running, newer, "previous"] {
+            try fm.createDirectory(at: dir.appendingPathComponent("\(name)/Janus.app"), withIntermediateDirectories: true)
+        }
+        try Data().write(to: dir.appendingPathComponent("install.sh"))
+        Updater.clearInstalled(dir, running: running)
+        #expect(try Set(fm.contentsOfDirectory(atPath: dir.path)) == [newer, "previous"], "running \(running)")
+    }
+}
+
 /// Automatic updates are on until the person turns them off, and the choice is kept.
 @MainActor @Test func automaticUpdatesAreOnUntilTurnedOff() throws {
     let suite = "janus.tests.autoUpdate.\(UUID().uuidString)"

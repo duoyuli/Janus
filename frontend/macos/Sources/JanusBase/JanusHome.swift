@@ -29,7 +29,7 @@ package struct JanusHome: Equatable, Sendable {
     /// What replacing the app during an update did.
     package var updateLog: URL { at("logs/update.log") }
 
-    /// In-app updates: `<version>/` being downloaded and `previous/`. A cache: only those two stay.
+    /// In-app updates: `<version>/`, downloaded and not installed yet, and `previous/`.
     package var updates: URL { at("cache/updates") }
     /// The app's own record of the macOS permission guidance.
     package var permissions: URL { at("data/app/permissions.json") }

@@ -42,10 +42,10 @@ package struct UpdatingApp {
 /// A release carries update.json and two parts: the bundle without Node.js, and Node.js. Only the
 /// parts that changed are downloaded (Node.js is reused when its content hash is the same), each
 /// checked against update.json's SHA-256, put together under `cache/updates/<version>/` in Janus
-/// home (only it and `previous/` are kept there), and
-/// checked as signed code: valid, and, when the running app has a stable signing identity,
+/// home, and checked as signed code: valid, and, when the running app has a stable signing identity,
 /// signed by that same identity. It then waits (`State.ready`) until it is swapped in: a small
-/// script does it after the app quits and opens the new one.
+/// script does it after the app quits and opens the new one, which clears away all of it but
+/// `previous/`, the version before.
 ///
 /// The app downloads with URLSession, which sets no quarantine flag, so Gatekeeper does not stop
 /// the new version the way it stops a DMG downloaded in a browser.
@@ -191,6 +191,16 @@ package final class Updater {
         }
     }
 
+    /// Once `running` has started: the version it was installed from, the ones before it and the script
+    /// that swapped it in go. A newer one stays, being downloaded or never installed, and so does
+    /// `previous/`.
+    nonisolated static func clearInstalled(_ dir: URL, running: String) {
+        let fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name != "previous" && !isNewer(name, than: running) {
+            try? fm.removeItem(at: dir.appendingPathComponent(name))
+        }
+    }
+
     /// Whether this app updates itself at all (`UpdatingApp.releases`).
     package var enabled: Bool { app.releases != nil }
 
@@ -244,9 +254,11 @@ package final class Updater {
 
     // MARK: Checking
 
-    /// Check shortly after launch, then every few minutes.
+    /// Clear what installing this version left, then check shortly after launch and every few minutes.
     package func start() {
         guard enabled, timer == nil else { return }
+        let (dir, running) = (home.updates, current)
+        Task.detached(priority: .utility) { Self.clearInstalled(dir, running: running) }
         timer = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 20_000_000_000)
             while !Task.isCancelled {
