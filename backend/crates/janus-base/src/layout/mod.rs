@@ -86,6 +86,12 @@ impl Layout {
         self.data().join("rewrite-owed")
     }
 
+    /// The data version the upgrade under way started from, there until it is done: several starts, of
+    /// several versions of Janus, when it fails on the way.
+    pub fn upgrade_from(&self) -> PathBuf {
+        self.data().join("upgrade-from")
+    }
+
     /// The directories agents work in, one per record (`record_dirs`).
     pub fn work(&self) -> PathBuf {
         self.home.join("work")

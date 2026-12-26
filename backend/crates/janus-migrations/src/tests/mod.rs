@@ -58,6 +58,7 @@ fn only_the_two_newest_backups_are_kept() {
     let layout = Layout::new(&home);
     let dir = layout.backups();
     std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(layout.db().parent().unwrap()).unwrap();
     for name in ["mine.db", "janus.db", "before-trip.db.zip"] {
         std::fs::write(dir.join(name), "").unwrap();
     }
@@ -73,14 +74,81 @@ fn only_the_two_newest_backups_are_kept() {
         assert_eq!(files(&dir, &dir).len() - 3, Vec::len(&all), "the person's three stay");
         all
     };
-    take(9);
-    let (ten, eleven) = (take(10), take(11));
+    let done = |copy: String| {
+        upgrade_done(Some(&layout));
+        copy
+    };
+    done(take(9));
+    let (ten, eleven) = (done(take(10)), done(take(11)));
     assert_eq!(left(), [ten, eleven.clone()]);
     // The upgrade from 11 stops at 12, at each of three starts.
     take(12);
     take(12);
     let twelve = take(12);
-    assert_eq!(left(), [eleven, twelve]);
+    assert_eq!(left(), [eleven, twelve.clone()]);
+    // A newer Janus gets it to 13, another to 14, each more than once: the copy from 12 stays.
+    take(13);
+    take(13);
+    take(14);
+    let fourteen = take(14);
+    assert_eq!(left(), [twelve, fourteen.clone()]);
+    // The person puts back a database older than that upgrade started from: a new upgrade.
+    let eight = take(8);
+    assert_eq!(left(), [fourteen, eight.clone()]);
+    // Without its copy, the record of where the upgrade started says nothing.
+    std::fs::remove_file(dir.join(eight)).unwrap();
+    take(9);
+    let ten = done(take(10));
+    assert_eq!(left().len(), 2);
+    assert!(left().contains(&ten));
+}
+
+/// An upgrade that stops at one version, then at a later one, then goes through, over several starts:
+/// the copy from before all of it is there all along and after, with one other.
+#[test]
+fn the_copy_from_before_an_upgrade_outlives_its_failures() {
+    let path = temp_path("backup-rounds");
+    drop(open_db(&path).unwrap());
+    let home = home_of(&path);
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 150);
+    // What versions 151, 154 and 155 change, each held back by a trigger.
+    conn.execute_batch(&format!(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('project_deletion', 'p', '{{}}', 0);
+         INSERT INTO events (record_id, owner, seq, ts, type, actor, text) VALUES ('r', 'run', 1, 0, 'x', 'x', '{}/work/consolidations/k');
+         CREATE TRIGGER at151 BEFORE UPDATE ON configs WHEN NEW.kind = 'project_deletion' BEGIN SELECT RAISE(ABORT, 'at151'); END;
+         CREATE TRIGGER at154 BEFORE INSERT ON configs WHEN NEW.kind = 'pinned_runtime' BEGIN SELECT RAISE(ABORT, 'at154'); END;
+         CREATE TRIGGER at155 BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'at155'); END;",
+        home.display()
+    ))
+    .unwrap();
+    let runtime = home.join("cache/runtimes/claude");
+    std::fs::create_dir_all(&runtime).unwrap();
+    std::fs::write(runtime.join("pinned"), "1.0.0").unwrap();
+    std::os::unix::fs::symlink("1.0.0", runtime.join("current")).unwrap();
+    let backups = Layout::new(home).backups();
+    std::fs::create_dir_all(&backups).unwrap();
+    std::fs::write(backups.join("janus-v140-1.db"), "").unwrap();
+
+    let versions = || -> Vec<String> {
+        files(&backups, &backups).iter().map(|n| n.rsplit_once('-').unwrap().0.to_string()).collect()
+    };
+    for (stops_at, kept) in [
+        ("at151", ["janus-v140", "janus-v150"]),
+        ("at154", ["janus-v150", "janus-v153"]),
+        ("at155", ["janus-v150", "janus-v154"]),
+    ] {
+        for _ in 0..3 {
+            let err = format!("{:#}", open_db(&path).err().expect("stops"));
+            assert!(err.contains(stops_at), "{err}");
+            assert!(versions().contains(&"janus-v150".to_string()), "stopped {stops_at}: {:?}", versions());
+        }
+        assert_eq!(versions(), kept, "stopped {stops_at}");
+        conn.execute_batch(&format!("DROP TRIGGER {stops_at}")).unwrap();
+    }
+    open_db(&path).unwrap();
+    assert_eq!(versions(), ["janus-v150", "janus-v154"]);
+    assert!(!Layout::new(home).upgrade_from().exists(), "the upgrade is over");
 }
 
 /// Field steps change only what they apply to, so running one again changes nothing.

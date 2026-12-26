@@ -1111,8 +1111,8 @@ pub struct Report {
     pub applied: Vec<(u32, &'static str, usize)>,
 }
 
-/// Backups kept in `<home>/backups`; older ones are removed. What is not named like one is the
-/// person's.
+/// Backups kept in `<home>/backups`, the one from before the upgrade under way among them; older ones
+/// are removed. What is not named like one is the person's.
 const KEEP_BACKUPS: usize = 2;
 
 /// Opens the database of `layout` and brings it up to this build's data version, saying what the
@@ -1144,6 +1144,7 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
     }
     let mut report = Report { from, to, backup: None, applied: vec![] };
     if from == to {
+        upgrade_done(layout);
         write_anew_if_owed(conn, layout);
         return Ok(report);
     }
@@ -1168,6 +1169,7 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
         tx.commit()?;
         report.applied.push((m.version, m.name, changed));
     }
+    upgrade_done(layout);
     write_anew_if_owed(conn, layout);
     Ok(report)
 }
@@ -1193,9 +1195,17 @@ fn leave_nothing_deleted(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// The upgrade under way reached this build's version: the next one starts from there.
+fn upgrade_done(layout: Option<&Layout>) {
+    let Some(from) = layout.map(Layout::upgrade_from).filter(|p| p.exists()) else { return };
+    janus_base::config::logged(std::fs::remove_file(from).map_err(Into::into), "ending the upgrade's record");
+}
+
 /// Copy the database to `backups/janus-v<version>-<ms>.db` and keep the newest few, one a version:
 /// an upgrade that fails halfway, tried again at every start, would otherwise push out the copy from
-/// before it.
+/// before it. An upgrade can also fail at a later version each time, a newer Janus getting further, so
+/// the version it started from is on record (`Layout::upgrade_from`) until it is done, and that copy
+/// stays: the only one the Janus that last worked can open.
 fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
     let dir = layout.backups();
     std::fs::create_dir_all(&dir)?;
@@ -1208,11 +1218,24 @@ fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
         })
         .collect();
     old.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
+    let version_of = |p: &Path| -> String {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        name.rsplit_once('-').map_or(&*name, |(version, _)| version).to_string()
+    };
+    let named = |version: u32| format!("janus-v{version}");
+    // A record of a later version is from before the person put an older database back.
+    let first = std::fs::read_to_string(layout.upgrade_from())
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .filter(|v| *v < version && old.iter().any(|p| version_of(p) == named(*v)))
+        .unwrap_or(version);
+    std::fs::write(layout.upgrade_from(), first.to_string()).context("记下升级从哪个数据版本开始失败")?;
+    let first = named(first);
     let mut kept: Vec<String> = vec![];
     for p in old {
-        let name = p.file_name().unwrap_or_default().to_string_lossy();
-        let of = name.rsplit_once('-').map_or(&*name, |(version, _)| version).to_string();
-        if kept.len() < KEEP_BACKUPS && !kept.contains(&of) {
+        let of = version_of(&p);
+        let room = if of == first || kept.contains(&first) { KEEP_BACKUPS } else { KEEP_BACKUPS - 1 };
+        if kept.len() < room && !kept.contains(&of) {
             kept.push(of);
         } else {
             let _ = std::fs::remove_file(&p);
