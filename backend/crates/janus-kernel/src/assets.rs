@@ -21,6 +21,15 @@ pub struct Assets {
     pub artifact_frame: ArtifactFrame,
     /// The page of what a delivery leaves unresolved, to fill in (`{{title}}` and so on).
     pub issues_page: &'static str,
+    /// What the folders of Janus home are for (`Kernel::write_home_readme`).
+    pub home_readme: HomeReadme,
+}
+
+/// The README of Janus home, in each language the app is used in.
+#[derive(Default)]
+pub struct HomeReadme {
+    pub zh: &'static str,
+    pub en: &'static str,
 }
 
 /// The steward's sidecar: its script, the script that keeps its context within the model's

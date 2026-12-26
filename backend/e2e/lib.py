@@ -52,7 +52,7 @@ FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j3")}
 PROGRAM_RUNTIMES = {"opencode": ("@opencode/cli", "node_modules/@opencode/cli-darwin-arm64/bin/opencode"),
                     "grok": ("@xai-official/grok", "grok")}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/crates/janus-base/src/layout/mod.rs.
-HOME_TOP = {"config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
+HOME_TOP = {"README.md", "config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
 
 
 def home_db(home):

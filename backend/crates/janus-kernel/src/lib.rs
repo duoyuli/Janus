@@ -12,6 +12,7 @@ pub mod assets;
 pub mod auto;
 pub mod http;
 pub mod prefs;
+mod readme;
 pub mod records;
 pub mod stream;
 pub mod testkit;

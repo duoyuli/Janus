@@ -83,6 +83,11 @@ pub mod artifact_frame {
 /// in.
 pub const ISSUES_PAGE: &str = include_str!("../issues_page/index.html");
 
+/// `README.md` of Janus home, for the person who opens the folder: what each folder is for, whether
+/// it may go, what to back up. In plain words, with no developer commands.
+pub const HOME_README_ZH: &str = include_str!("../home/README.zh.md");
+pub const HOME_README_EN: &str = include_str!("../home/README.en.md");
+
 /// The guide `janus guide` gives an agent, with `{kinds}`, `{leads}` and `{others}` naming the
 /// kinds of agent from their profiles.
 pub mod cli {

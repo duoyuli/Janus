@@ -7,6 +7,7 @@
 //! - `cache/`: made again when needed; may go whenever Janus is stopped.
 //! - `tmp/`: scratch of running processes; emptied each time Janus starts.
 //! - `logs/`, `backups/`, `bin/`, `config.toml`, `janus.pid`.
+//! - `README.md`: the same for whoever opens the folder, written by Janus.
 //!
 //! Inside a category, what belongs to one object (an agent, a run, a chat, a library item) sits
 //! under that object's id, and `*_paths` lists everything an object owns, so deleting it is
@@ -24,7 +25,8 @@ pub struct Layout {
 }
 
 /// The names that may stand at the top of Janus home. Anything else there is not Janus's.
-pub(crate) const TOP: &[&str] = &["config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"];
+pub(crate) const TOP: &[&str] =
+    &["README.md", "config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"];
 
 impl Layout {
     pub fn new(home: impl Into<PathBuf>) -> Self {
@@ -53,6 +55,12 @@ impl Layout {
 
     pub(crate) fn config_file(&self) -> PathBuf {
         self.home.join("config.toml")
+    }
+
+    /// What each folder here is for, for the person who opens the home: written by Janus at each start
+    /// and when the app's language changes (`Kernel::write_home_readme`).
+    pub fn readme(&self) -> PathBuf {
+        self.home.join("README.md")
     }
 
     /// The single-instance lock; it also names the owner's pid for the app.

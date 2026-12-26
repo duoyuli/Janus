@@ -189,6 +189,7 @@ pub async fn main() -> Result<()> {
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
+    app.k.write_home_readme();
     app.recover()?;
     app.library.sync_seeds()?;
     app.library.give_faces()?;

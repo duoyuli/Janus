@@ -80,6 +80,8 @@ just mac       # 从源码运行应用；开发时服务用 just dev
 | `logs/` | 日志 | 可以 |
 | `backups/` | 升级前的数据库 | 确认新版本正常后可以 |
 
+顶层的 `README.md` 用普通用户的话写同样的事，由 Janus 按应用语言生成，文本在 [`janus-assets/home/`](../../backend/crates/janus-assets/home/)。改了上表的规则，两份文本一起改。
+
 每条路径都由 [`Layout`](../../backend/crates/janus-base/src/layout/mod.rs) 给出，应用那边是 [`JanusHome`](../../frontend/macos/Sources/JanusBase/JanusHome.swift)，别处不在 home 上拼名字。属于一个对象的东西放在它的 id 下，删除对象时删掉 `Layout` 列出的全部路径。
 
 <a id="new_files"></a>

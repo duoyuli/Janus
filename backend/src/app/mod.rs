@@ -10,7 +10,7 @@ pub(crate) mod testkit;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
-use janus_kernel::assets::{ArtifactFrame, Assets, Sidecar};
+use janus_kernel::assets::{ArtifactFrame, Assets, HomeReadme, Sidecar};
 use janus_kernel::told::Listener;
 use janus_kernel::{Config, Kernel};
 use janus_store::Db;
@@ -34,6 +34,7 @@ pub(crate) static ASSETS: std::sync::LazyLock<Assets> = std::sync::LazyLock::new
         bridge_js: janus_assets::artifact_frame::BRIDGE_JS,
     },
     issues_page: janus_assets::ISSUES_PAGE,
+    home_readme: HomeReadme { zh: janus_assets::HOME_README_ZH, en: janus_assets::HOME_README_EN },
 });
 
 /// Everything `App` is built with: what every part reads (`Config`) and each part's own waits and

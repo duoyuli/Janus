@@ -48,6 +48,7 @@ impl Kernel {
             .and_then(Lang::parse)
             .ok_or_else(|| anyhow::anyhow!("language 只能是 zh 或 en"))?;
         self.db.put_app_setting(&AppLanguage { language: lang }, janus_base::util::now_ms())?;
+        self.write_home_readme();
         Ok(json!({ "language": lang }))
     }
 }
