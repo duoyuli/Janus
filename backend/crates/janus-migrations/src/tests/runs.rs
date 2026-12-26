@@ -517,9 +517,10 @@ fn dreams_become_consolidations() {
     drop(conn);
 
     open_db(&path).unwrap();
+    // Version 155 names the folders `memory-consolidations`.
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-    let new_work = home.join("work/consolidations/rd").to_string_lossy().into_owned();
+    let new_work = home.join("work/memory-consolidations/rd").to_string_lossy().into_owned();
     assert_eq!(one("SELECT kind FROM solos WHERE id = 'rd'"), "consolidation");
     assert_eq!(one("SELECT workdir FROM solos WHERE id = 'rd'"), new_work);
     assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), "/w/dreams/rd", "another run's paths stay");
@@ -540,9 +541,12 @@ fn dreams_become_consolidations() {
     for category in ["data", "work", "logs"] {
         assert!(!home.join(category).join("dreams").exists(), "{category}/dreams is gone");
     }
-    assert!(home.join("data/consolidations/rd/bundle/lead").is_dir() && home.join("data/consolidations/rn").is_dir());
+    assert!(
+        home.join("data/memory-consolidations/rd/bundle/lead").is_dir()
+            && home.join("data/memory-consolidations/rn").is_dir()
+    );
     assert!(Path::new(&new_work).is_dir());
-    let new_log = home.join("logs/consolidations/rd/consolidation.log");
+    let new_log = home.join("logs/memory-consolidations/rd/consolidation.log");
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 
     // Again: nothing left to rename or move but the columns of `runs`, named as they were then.

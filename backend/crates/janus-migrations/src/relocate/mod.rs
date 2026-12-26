@@ -62,6 +62,16 @@ impl Relocation {
         self.drops.push(path);
     }
 
+    /// A folder takes another name: whole, or, when something stands at the new name already, each
+    /// thing in it that is not there yet. What is there twice stays where it was.
+    fn folder(&mut self, from: PathBuf, to: PathBuf) {
+        if to.exists() {
+            self.moves.extend(names(&from).iter().map(|n| (from.join(n), to.join(n))));
+            self.emptied(from.clone());
+        }
+        self.mv(from, to);
+    }
+
     /// A directory an agent works in moves; `repo` when it is a worktree of that repository.
     pub(crate) fn workdir(&mut self, from: PathBuf, to: PathBuf, repo: Option<PathBuf>) {
         if let Some(repo) = repo {
@@ -146,7 +156,8 @@ pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Resul
         .collect::<rusqlite::Result<_>>()?;
     for (id, kind, config) in &runs {
         // The folders of then, not of today's layout: a goal run's were `runs/` until version 95
-        // named them `goals/`, and versions 77 and 95 look for them there.
+        // named them `goals/`, and versions 77 and 95 look for them there; a consolidation's and an
+        // MCP server's took their names of today at version 155.
         let group = match kind.as_str() {
             "chat" => "chats",
             "loop" => "loops",
@@ -190,7 +201,7 @@ pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Resul
     }
     for item in names(&old("library/servers")) {
         let dir = old("library/servers").join(&item);
-        plan.mv(dir.join("root"), new.server_home(&item));
+        plan.mv(dir.join("root"), old("data/library/servers").join(&item));
         plan.drop(dir.join("tmp"));
         plan.drop(dir.join("warm"));
     }
@@ -238,6 +249,37 @@ pub(crate) fn move_to_categories(tx: &Transaction, home: Option<&Path>) -> Resul
     plan.apply(tx, home, PATH_COLUMNS_14, &[old("data/agents"), old("data/library/servers")], &projects)
 }
 
+/// Version 155: folders named after what is in them. `mcp-servers/` for the library's MCP servers
+/// (it was `servers/`), `memory-consolidations/` (it was `consolidations/`) and
+/// `codex-computer-use/` for OpenAI's program in the cache (it was `computer-use/`; the copy in each
+/// agent's configuration keeps its name, where the program looks for itself). With them go the
+/// `pinned` files of the runtimes, in the database since version 154.
+pub(crate) fn folders_say_what_they_hold(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    let Some(home) = home else { return Ok(0) };
+    let at = |p: &str| home.join(p);
+    let mut plan = Relocation::default();
+    plan.folder(at("data/library/servers"), at("data/library/mcp-servers"));
+    plan.folder(at("tmp/servers"), at("tmp/mcp-servers"));
+    plan.folder(at("cache/computer-use"), at("cache/codex-computer-use"));
+    for category in ["data", "work", "logs"] {
+        plan.folder(at(category).join("consolidations"), at(category).join("memory-consolidations"));
+    }
+    plan.workdirs.push((at("work/consolidations"), at("work/memory-consolidations")));
+    for runtime in names(&at("cache/runtimes")) {
+        plan.drop(at("cache/runtimes").join(runtime).join("pinned"));
+    }
+    let projects: Vec<PathBuf> =
+        names(&at("data/agents")).iter().map(|a| at("data/agents").join(a).join("config/projects")).collect();
+    let columns: PathColumns = &[
+        ("runs", &["workdir", "snapshot"]),
+        ("solos", &["workdir", "snapshot"]),
+        ("attempts", &["workdir"]),
+        ("outputs", &["path"]),
+        ("events", &["text", "data"]),
+    ];
+    plan.apply(tx, home, columns, &[at("data/agents"), at("data/library/mcp-servers")], &projects)
+}
+
 /// The names in a directory; none when it is not there.
 fn names(dir: &Path) -> Vec<String> {
     let mut out: Vec<String> = std::fs::read_dir(dir)
@@ -251,7 +293,9 @@ fn names(dir: &Path) -> Vec<String> {
 
 /// Move `from` to `to` unless it is gone already or something is there. Returns whether it moved.
 fn rename(from: &Path, to: &Path) -> Result<bool> {
-    if !from.exists() || to.exists() {
+    // A link counts as itself: what it points at may have moved already.
+    let there = |p: &Path| p.symlink_metadata().is_ok();
+    if !there(from) || there(to) {
         return Ok(false);
     }
     if let Some(parent) = to.parent() {

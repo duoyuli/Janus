@@ -217,3 +217,185 @@ fn version_14_moves_the_first_layout_into_categories() {
     drop(tx);
     let _ = std::fs::remove_dir_all(&h);
 }
+
+/// A home as version 153 left it, below a link, with a memory consolidation, an MCP server, Codex
+/// Computer Use and a pinned runtime; the home's path as it was recorded comes back.
+fn home_of_153(name: &str) -> PathBuf {
+    let real = resolved_dir(name);
+    let h = real.with_extension("link");
+    let _ = std::fs::remove_file(&h);
+    std::os::unix::fs::symlink(&real, &h).unwrap();
+    let hs = h.to_string_lossy().into_owned();
+    drop(crate::open(&Layout::new(&h), default_employees()).unwrap());
+    let conn = Connection::open(h.join("data/janus.db")).unwrap();
+    crate::testkit::rewind(&conn, 153);
+    let dir = |category: &str| format!("{hs}/{category}/consolidations/k1");
+    conn.execute(
+        "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES ('k1', 'consolidation', 't', ?1, ?2, 'done', 0)",
+        params![dir("work"), json!({ "bundle": format!("{}/bundle", dir("data")) }).to_string()],
+    )
+    .unwrap();
+    for (seq, owner, text) in [
+        (1, "solo", format!("log {}/a.log, data {}", dir("logs"), dir("data"))),
+        (2, "solo", format!("{hs}/work/consolidations-of-mine/k1 /w/consolidations/k1")),
+        (3, "solo", format!("{}/data/library/servers/i1/x", real.display())),
+    ] {
+        conn.execute(
+            "INSERT INTO events (record_id, owner, seq, ts, type, actor, text, data) VALUES ('k1', ?1, ?2, 0, 'tool.call', 'lead', ?3, ?4)",
+            params![owner, seq, text, json!({ "path": text }).to_string()],
+        )
+        .unwrap();
+    }
+    let project = dir("work").chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
+    for (rel, text) in [
+        ("data/consolidations/k1/bundle/a", ""),
+        ("work/consolidations/k1/notes.md", "n"),
+        ("logs/consolidations/k1/consolidation.log", "l"),
+        ("data/library/servers/i1/.npmrc", &format!("cache={hs}/data/library/servers/i1/.npm")),
+        ("cache/computer-use/1.0/Codex Computer Use.app/x", ""),
+        ("cache/runtimes/claude/9.9.9/package.json", "{}"),
+        ("cache/runtimes/claude/pinned", "9.9.9"),
+        ("data/agents/cx/config/computer-use/Codex Computer Use.app/x", ""),
+        ("data/agents/cx/config/config.toml", &format!("notify = [\"{hs}/data/agents/cx/config/computer-use/n\"]")),
+        (&format!("data/agents/cc/config/projects/{project}/s1.jsonl"), &format!("{{\"cwd\":\"{}\"}}", dir("work"))),
+        ("data/agents/cc/config/projects/-w-consolidations-k1/s2.jsonl", "{\"cwd\":\"/w/consolidations/k1\"}"),
+    ] {
+        write(&h.join(rel), text);
+    }
+    std::os::unix::fs::symlink("1.0", h.join("cache/computer-use/current")).unwrap();
+    std::os::unix::fs::symlink("9.9.9", h.join("cache/runtimes/claude/current")).unwrap();
+    h
+}
+
+/// Every folder of a home of version 153 is in its place of today, and what was recorded of the old
+/// ones follows.
+fn is_moved(h: &Path) {
+    let layout = Layout::new(h);
+    let hs = h.to_string_lossy().into_owned();
+    let k1 = RecordKind::Solo(SoloKind::Consolidation).dirs(&layout, "k1");
+    for path in [
+        k1.data.join("bundle/a"),
+        k1.work.join("notes.md"),
+        k1.log("consolidation.log"),
+        layout.server_home("i1").join(".npmrc"),
+        layout.computer_use().join("current/Codex Computer Use.app/x"),
+        h.join("data/agents/cx/config/computer-use/Codex Computer Use.app/x"),
+    ] {
+        assert!(path.exists(), "{} is there", path.display());
+    }
+    for old in [
+        "data/consolidations",
+        "work/consolidations",
+        "logs/consolidations",
+        "data/library/servers",
+        "cache/computer-use",
+        "cache/runtimes/claude/pinned",
+    ] {
+        assert!(!h.join(old).exists(), "{old} is gone");
+    }
+    let conn = Connection::open(layout.db()).unwrap();
+    let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+    assert_eq!(one("SELECT workdir FROM solos"), k1.work.to_string_lossy());
+    let snapshot: Value = serde_json::from_str(&one("SELECT snapshot FROM solos")).unwrap();
+    assert_eq!(snapshot["bundle"], json!(k1.data.join("bundle")));
+    let real = h.canonicalize().unwrap();
+    for (seq, text) in [
+        (1, format!("log {}/a.log, data {}", k1.logs.display(), k1.data.display())),
+        (2, format!("{hs}/work/consolidations-of-mine/k1 /w/consolidations/k1")),
+        (3, format!("{}/data/library/mcp-servers/i1/x", real.display())),
+    ] {
+        assert_eq!(one(&format!("SELECT text FROM events WHERE seq = {seq}")), text);
+        assert_eq!(one(&format!("SELECT data ->> '$.path' FROM events WHERE seq = {seq}")), text);
+    }
+    assert_eq!(
+        one("SELECT data ->> '$.version' FROM configs WHERE kind = 'pinned_runtime' AND id = 'claude'"),
+        "9.9.9"
+    );
+
+    let read = |rel: &str| std::fs::read_to_string(h.join(rel)).unwrap();
+    let key =
+        k1.work.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
+    assert_eq!(
+        read(&format!("data/agents/cc/config/projects/{key}/s1.jsonl")),
+        format!("{{\"cwd\":\"{}\"}}", k1.work.display())
+    );
+    assert_eq!(
+        read("data/agents/cc/config/projects/-w-consolidations-k1/s2.jsonl"),
+        "{\"cwd\":\"/w/consolidations/k1\"}"
+    );
+    assert_eq!(read("data/library/mcp-servers/i1/.npmrc"), format!("cache={hs}/data/library/mcp-servers/i1/.npm"));
+    assert_eq!(
+        read("data/agents/cx/config/config.toml"),
+        format!("notify = [\"{hs}/data/agents/cx/config/computer-use/n\"]")
+    );
+}
+
+fn upgraded(h: &Path) {
+    drop(crate::open(&Layout::new(h), default_employees()).unwrap());
+}
+
+/// Version 155 renames the folders and what is on record of them follows, once: again, it changes
+/// nothing. A home without any of them gets none.
+#[test]
+fn version_155_names_folders_after_what_they_hold() {
+    let h = home_of_153("relocate-v155");
+    upgraded(&h);
+    is_moved(&h);
+    let mut conn = Connection::open(h.join("data/janus.db")).unwrap();
+    let tx = conn.transaction().unwrap();
+    assert_eq!(folders_say_what_they_hold(&tx, Some(&h)).unwrap(), 0);
+    assert_eq!(folders_say_what_they_hold(&tx, None).unwrap(), 0, "a dry run moves nothing");
+    drop(tx);
+    is_moved(&h);
+
+    let bare = resolved_dir("relocate-v155-bare");
+    upgraded(&bare);
+    assert_eq!(names(&bare), ["data"]);
+    assert_eq!(names(&bare.join("data")), ["janus.db"]);
+}
+
+/// Cut short at any point, the upgrade is finished the next time: some folders moved, or all of
+/// them, with the database as it was.
+#[test]
+fn version_155_cut_short_is_finished_the_next_time() {
+    for (name, moved) in [
+        ("some", vec![("work/consolidations", "work/memory-consolidations")]),
+        (
+            "all",
+            vec![
+                ("data/library/servers", "data/library/mcp-servers"),
+                ("cache/computer-use", "cache/codex-computer-use"),
+                ("data/consolidations", "data/memory-consolidations"),
+                ("work/consolidations", "work/memory-consolidations"),
+                ("logs/consolidations", "logs/memory-consolidations"),
+            ],
+        ),
+    ] {
+        let h = home_of_153(&format!("relocate-v155-cut-{name}"));
+        for (from, to) in moved {
+            std::fs::rename(h.join(from), h.join(to)).unwrap();
+        }
+        upgraded(&h);
+        is_moved(&h);
+    }
+}
+
+/// Something stands at a new name already: what is not there yet joins it, and of a thing in both
+/// places neither is lost.
+#[test]
+fn version_155_joins_a_folder_already_there() {
+    let h = home_of_153("relocate-v155-there");
+    write(&h.join("data/library/mcp-servers/other/x"), "theirs");
+    write(&h.join("cache/codex-computer-use/0.9/x"), "");
+    write(&h.join("work/memory-consolidations/k2/x"), "");
+    upgraded(&h);
+    is_moved(&h);
+    assert_eq!(std::fs::read_to_string(h.join("data/library/mcp-servers/other/x")).unwrap(), "theirs");
+    assert!(h.join("work/memory-consolidations/k2/x").exists());
+
+    let h = home_of_153("relocate-v155-twice");
+    write(&h.join("data/library/mcp-servers/i1/.npmrc"), "new");
+    upgraded(&h);
+    assert_eq!(std::fs::read_to_string(h.join("data/library/mcp-servers/i1/.npmrc")).unwrap(), "new");
+    assert!(h.join("data/library/servers/i1/.npmrc").exists(), "the older one stays where it was");
+}

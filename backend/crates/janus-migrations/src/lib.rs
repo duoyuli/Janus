@@ -962,6 +962,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "用户手动切换到的运行组件版本记在数据库里，清空缓存不会丢：原来写在 cache/runtimes/<id>/pinned，还有效的搬进来",
         steps: &[Step::Home(steps::agents::pins_leave_the_cache)],
     },
+    Migration {
+        version: 155,
+        name: "Janus home 里几个文件夹按放的东西改名：data/library 和 tmp 下的 servers 改为 mcp-servers，data、work、logs 下的 consolidations 改为 memory-consolidations，cache/computer-use 改为 cache/codex-computer-use，记过的路径跟着改；删掉已经记进数据库的 cache/runtimes/<id>/pinned",
+        steps: &[Step::Home(relocate::folders_say_what_they_hold)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

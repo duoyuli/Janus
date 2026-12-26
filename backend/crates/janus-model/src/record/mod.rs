@@ -104,7 +104,7 @@ impl RecordKind {
             RecordKind::Goal => "goals",
             RecordKind::Solo(SoloKind::Chat) => "chats",
             RecordKind::Solo(SoloKind::Loop) => "loops",
-            RecordKind::Solo(SoloKind::Consolidation) => "consolidations",
+            RecordKind::Solo(SoloKind::Consolidation) => "memory-consolidations",
         }
     }
 

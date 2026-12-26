@@ -195,17 +195,17 @@ impl Layout {
     /// `HOME` of the command server the MCP router runs for one item, kept across runs so its
     /// caches and its own sign-in survive.
     pub fn server_home(&self, id: &str) -> PathBuf {
-        self.data().join("library").join("servers").join(id)
+        self.data().join("library").join("mcp-servers").join(id)
     }
 
     /// The server's temp dir; `warm/` in it is the folder it is prepared in.
     pub fn server_tmp(&self, id: &str) -> PathBuf {
-        self.tmp().join("servers").join(id)
+        self.tmp().join("mcp-servers").join(id)
     }
 
     /// The HOME of every MCP server there is one for.
     pub fn server_homes(&self) -> Vec<PathBuf> {
-        let servers = std::fs::read_dir(self.data().join("library").join("servers"));
+        let servers = std::fs::read_dir(self.data().join("library").join("mcp-servers"));
         servers.into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()
     }
 
@@ -267,10 +267,10 @@ impl Layout {
         self.cache().join("runtimes")
     }
 
-    /// The program that operates this Mac, a directory per version; each agent that uses it has a
-    /// copy of its own in its configuration directory.
+    /// The program that operates this Mac, Codex Computer Use, a directory per version; each agent
+    /// that uses it has a copy of its own in its configuration directory.
     pub fn computer_use(&self) -> PathBuf {
-        self.cache().join("computer-use")
+        self.cache().join("codex-computer-use")
     }
 
     pub fn runtime_log(&self, id: &str) -> PathBuf {
