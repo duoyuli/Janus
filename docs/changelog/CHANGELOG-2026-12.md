@@ -4,6 +4,12 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.23.4
+
+- 修复：Codex 负责人自己睡下后，协作者完成时也会被叫醒，任务不再停在那里。
+
+- Fixed: a Codex lead that goes to sleep on its own is now woken when a collaborator finishes, so the task no longer stands still.
+
 ## 2026.12.23.3
 
 - 新功能：在页面里切换 Artifact 的版本。点页面上方的版本号，列出每一版的时间和说明，点一下就切过去。从对话的卡片打开总是最新一版；看旧版时上面会提示，一下就能回到最新。没发出的评论按版本各自留着；页面开着时又出了新版，回到这个标签页就看得到。

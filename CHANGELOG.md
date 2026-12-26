@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.26
+
+- 新增：Janus 的数据文件夹 `~/.janus` 里多了一份 `README.md`，写明每个文件夹放什么、能不能删、怎样备份和恢复，语言跟着应用走。你自己放在那里的 `README.md` 不会被覆盖。
+- 改进：几个看不出用途的文件夹改了名：MCP 服务器的放在 `mcp-servers`，整理项目记忆的放在 `memory-consolidations`，操作电脑的程序放在 `codex-computer-use`。升级时自动搬好，旧记录照常能打开。
+- 改进：用完的东西自动清掉，不再越积越多：装好的更新包、检查 Agent 时留下的 Claude Code 等测试会话、删除任务和对话后 Claude Code 留下的空文件夹。
+- 改进：升级前的数据库备份从留 5 份改为 2 份，少占空间。升级分几次才完成时，开始之前的那份总会留着。
+- 修复：手动切换过 Agent 运行组件的版本后，清空缓存不会再丢掉这个选择，重装的还是那个版本；下载源上已经没有它时才换成最新的。Antigravity 只提供最新版，清空缓存后仍会换成最新的。
+- 数据升级：数据版本升到 155。升级前照常自动备份。
+
+- New: Janus's data folder, `~/.janus`, now has a `README.md` that says what each folder holds, whether it can be deleted, and how to back up and restore. It follows the app's language. A `README.md` of your own there is never overwritten.
+- Improved: folders whose names did not say what they were for have new ones: `mcp-servers` for MCP servers, `memory-consolidations` for the tidying of project memory, and `codex-computer-use` for the program that operates your Mac. They are moved for you when you upgrade, and older records still open.
+- Improved: things no longer needed are cleared away instead of piling up: installed update packages, test sessions left by checking an agent such as Claude Code, and the empty folders Claude Code leaves after a task or chat is deleted.
+- Improved: 2 copies of the database from before upgrades are kept instead of 5, which takes less space. When an upgrade needs several tries, the copy from before it began is always kept.
+- Fixed: once you switch an agent's runtime to another version by hand, clearing the cache no longer loses that choice. The same version is installed again, and the newest takes its place only when the source no longer has it. Antigravity offers only its newest version, so clearing the cache still moves it to that one.
+- Data upgrade: the data version is now 155. A backup is made before upgrading, as always.
+
 ## 2026.12.25.3
 
 - 修复：在输入框里用 `/janus:mcp` 和 `/janus:skills` 打开的面板会盖住输入框。现在面板始终在输入框上方，展开工具列表时向上变高；窗口矮、放不下时在面板里滚动。
@@ -142,15 +158,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 - Fixed: with Claude Code as the lead, when you ask for more after a delivery, it now waits for its collaborators to finish and reads their results before delivering again. It used to end its turn right after handing out the work, which counted as a delivery before any result was in.
 
-## 2026.12.23.4
-
-- 修复：Codex 负责人自己睡下后，协作者完成时也会被叫醒，任务不再停在那里。
-
-- Fixed: a Codex lead that goes to sleep on its own is now woken when a collaborator finishes, so the task no longer stands still.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.23.3 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.23.4 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -166,7 +176,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.23.3 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.23.4 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
