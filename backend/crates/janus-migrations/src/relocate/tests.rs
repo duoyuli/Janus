@@ -380,22 +380,67 @@ fn version_155_cut_short_is_finished_the_next_time() {
     }
 }
 
-/// Something stands at a new name already: what is not there yet joins it, and of a thing in both
-/// places neither is lost.
+/// Something stands at a new name already: what is not there yet joins it. In the cache, which is
+/// made again, what is there stands.
 #[test]
 fn version_155_joins_a_folder_already_there() {
     let h = home_of_153("relocate-v155-there");
     write(&h.join("data/library/mcp-servers/other/x"), "theirs");
-    write(&h.join("cache/codex-computer-use/0.9/x"), "");
+    write(&h.join("cache/codex-computer-use/1.0/Codex Computer Use.app/x"), "theirs");
+    std::os::unix::fs::symlink("1.0", h.join("cache/codex-computer-use/current")).unwrap();
     write(&h.join("work/memory-consolidations/k2/x"), "");
     upgraded(&h);
     is_moved(&h);
-    assert_eq!(std::fs::read_to_string(h.join("data/library/mcp-servers/other/x")).unwrap(), "theirs");
+    let read = |rel: &str| std::fs::read_to_string(h.join(rel)).unwrap();
+    assert_eq!(read("data/library/mcp-servers/other/x"), "theirs");
+    assert_eq!(read("cache/codex-computer-use/current/Codex Computer Use.app/x"), "theirs");
     assert!(h.join("work/memory-consolidations/k2/x").exists());
+}
 
-    let h = home_of_153("relocate-v155-twice");
-    write(&h.join("data/library/mcp-servers/i1/.npmrc"), "new");
-    upgraded(&h);
-    assert_eq!(std::fs::read_to_string(h.join("data/library/mcp-servers/i1/.npmrc")).unwrap(), "new");
-    assert!(h.join("data/library/servers/i1/.npmrc").exists(), "the older one stays where it was");
+/// Upgraded, back to an older Janus with the database from before, and upgraded again: the server and
+/// the consolidation it used meanwhile are under both names. The ones used last are in effect, where
+/// the recorded paths lead; the earlier copies are inside them, so deleting the object deletes both.
+/// Cut short between the two moves, it is finished the next time.
+#[test]
+fn version_155_keeps_both_copies_of_what_is_there_twice() {
+    for cut in [false, true] {
+        let h = home_of_153(&format!("relocate-v155-twice-{cut}"));
+        write(&h.join("data/library/mcp-servers/i1/.npmrc"), "earlier");
+        write(&h.join("data/library/mcp-servers/i1/token"), "earlier sign-in");
+        write(&h.join("data/library/servers/i1/token"), "last sign-in");
+        write(&h.join("work/memory-consolidations/k1/notes.md"), "earlier");
+        write(&h.join("logs/memory-consolidations/stray"), "a file");
+        write(&h.join("logs/consolidations/stray"), "another");
+        if cut {
+            let to = h.join("data/library/servers/i1").join(EARLIER);
+            std::fs::rename(h.join("data/library/mcp-servers/i1"), to).unwrap();
+        }
+        upgraded(&h);
+        // Files both folders have, no object's: neither is lost, and the upgrade goes through.
+        for (at, text) in [("memory-consolidations", "a file"), ("consolidations", "another")] {
+            let stray = h.join("logs").join(at).join("stray");
+            assert_eq!(std::fs::read_to_string(&stray).unwrap(), text);
+            std::fs::remove_file(stray).unwrap();
+        }
+        std::fs::remove_dir(h.join("logs/consolidations")).unwrap();
+        is_moved(&h);
+        let layout = Layout::new(&h);
+        let i1 = layout.server_home("i1");
+        let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
+        assert_eq!(read(i1.join("token")), "last sign-in");
+        assert_eq!(read(i1.join(EARLIER).join("token")), "earlier sign-in");
+        assert_eq!(read(i1.join(EARLIER).join(".npmrc")), "earlier");
+        assert_eq!(layout.server_homes(), [i1.as_path()], "the earlier copy is no server of its own");
+        let k1 = h.join("work/memory-consolidations/k1");
+        assert_eq!(
+            (read(k1.join("notes.md")), read(k1.join(EARLIER).join("notes.md"))),
+            ("n".into(), "earlier".into())
+        );
+
+        for path in layout.item_paths("i1").into_iter().filter(|p| p.exists()) {
+            std::fs::remove_dir_all(path).unwrap();
+        }
+        assert_eq!(names(&h.join("data/library")), ["mcp-servers"]);
+        assert!(names(&h.join("data/library/mcp-servers")).is_empty(), "nothing is left of a deleted server");
+    }
 }

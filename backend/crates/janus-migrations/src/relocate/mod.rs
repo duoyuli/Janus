@@ -43,6 +43,8 @@ pub fn current_db(layout: &Layout) -> PathBuf {
 /// A later migration that moves files builds one of these and calls `apply`.
 #[derive(Default)]
 pub(crate) struct Relocation {
+    /// What stands where a thing moves to, and where it goes first (`folder`).
+    asides: Vec<(PathBuf, PathBuf)>,
     moves: Vec<(PathBuf, PathBuf)>,
     drops: Vec<PathBuf>,
     /// Directories agents worked in: Claude Code names its projects after them.
@@ -62,14 +64,31 @@ impl Relocation {
         self.drops.push(path);
     }
 
-    /// A folder takes another name: whole, or, when something stands at the new name already, each
-    /// thing in it that is not there yet. What is there twice stays where it was.
+    /// A folder of one folder an object takes another name: whole, or, when something stands at the
+    /// new name already, object by object. Both names are there after the person went back to an older
+    /// Janus, which knows only the old one. So of an object under both, the one under the old name was
+    /// used last: it takes the new name, where the recorded paths lead, and the other is kept inside it
+    /// (`EARLIER`), to go when the object is deleted.
     fn folder(&mut self, from: PathBuf, to: PathBuf) {
         if to.exists() {
-            self.moves.extend(names(&from).iter().map(|n| (from.join(n), to.join(n))));
+            for name in names(&from) {
+                let (old, new) = (from.join(&name), to.join(&name));
+                // A stray file is no object, and stays.
+                if new.exists() && old.is_dir() {
+                    self.asides.push((new.clone(), old.join(EARLIER)));
+                }
+                self.mv(old, new);
+            }
             self.emptied(from.clone());
         }
         self.mv(from, to);
+    }
+
+    /// A folder of what can be made again takes another name; one there already stands, and the old
+    /// one goes.
+    fn remade_folder(&mut self, from: PathBuf, to: PathBuf) {
+        self.mv(from.clone(), to);
+        self.drop(from);
     }
 
     /// A directory an agent works in moves; `repo` when it is a worktree of that repository.
@@ -99,6 +118,15 @@ impl Relocation {
         projects: &[PathBuf],
     ) -> Result<usize> {
         let mut changed = 0;
+        for (from, to) in &self.asides {
+            if rename(from, to)? {
+                changed += 1;
+                janus_base::config::log(format!(
+                    "{} was there twice: the earlier copy is in {EARLIER}",
+                    from.display()
+                ));
+            }
+        }
         for (from, to) in &self.moves {
             changed += usize::from(rename(from, to)?);
         }
@@ -128,6 +156,9 @@ impl Relocation {
         Ok(changed)
     }
 }
+
+/// Where an object's folder keeps the copy of it that was used before (`Relocation::folder`).
+const EARLIER: &str = "earlier-copy";
 
 /// The tables and their columns that record paths, by their names at some data version.
 pub(crate) type PathColumns<'a> = &'a [(&'a str, &'a [&'a str])];
@@ -259,8 +290,8 @@ pub(crate) fn folders_say_what_they_hold(tx: &Transaction, home: Option<&Path>) 
     let at = |p: &str| home.join(p);
     let mut plan = Relocation::default();
     plan.folder(at("data/library/servers"), at("data/library/mcp-servers"));
-    plan.folder(at("tmp/servers"), at("tmp/mcp-servers"));
-    plan.folder(at("cache/computer-use"), at("cache/codex-computer-use"));
+    plan.remade_folder(at("tmp/servers"), at("tmp/mcp-servers"));
+    plan.remade_folder(at("cache/computer-use"), at("cache/codex-computer-use"));
     for category in ["data", "work", "logs"] {
         plan.folder(at(category).join("consolidations"), at(category).join("memory-consolidations"));
     }
