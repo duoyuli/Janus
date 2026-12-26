@@ -792,6 +792,7 @@ def check_upgraded(meta, home, old_version, latest):
         check(len(backups(home)) == 1 and backups(home)[0].startswith(f"janus-v{old_version}-"), f"升级前做了备份：{backups(home)}")
     else:
         check(not backups(home), "没有要升级的数据时不备份")
+    check("README.md" in os.listdir(home) and not foreign(home), f"Janus home 顶层有说明，没有别的（{sorted(os.listdir(home))}）")
 
 
 def check_settled(tag, tmp, home, new, new_bin, old_version, latest):

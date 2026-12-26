@@ -1,9 +1,10 @@
 """What Janus tells agents follows the app's language: the app tells the service, and each run keeps
 the language it was created in."""
 
+import os
 import re
 
-from lib import subtask, wait
+from lib import read_file, subtask, wait
 from scenarios import scenario
 
 HAN = re.compile(r"[\u4e00-\u9fff]")
@@ -18,6 +19,8 @@ def language(ctx, c):
             c(True, "英文界面的应用连上服务后，服务端记下 en")
         else:
             ctx.api("PUT", "/api/language", {"language": "en"})
+        readme = read_file(os.path.join(ctx.home, "README.md"))
+        c("Can it be deleted?" in readme and not HAN.search(readme), "Janus home 的 README.md 跟着换成英文")
 
         t = ctx.team("language", members=("m1",), script={"T1": ["ok"]})
         m1 = t.member("m1")

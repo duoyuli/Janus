@@ -44,7 +44,7 @@ NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个�
 
 @scenario("updates", own=True, budget=60)
 def updates(ctx, c):
-    """应用内更新：点「更新内容」弹出一页，写着哪一版、按新功能、改进、修复分开，有新版本时先是新版本的，能换到现在这一版，关闭按钮和 Esc 都能关；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。发布源和装着的应用都是替身，不替换任何 Janus.app"""
+    """应用内更新：点「更新内容」弹出一页，写着哪一版、按新功能、改进、修复分开，有新版本时先是新版本的，能换到现在这一版，关闭按钮和 Esc 都能关；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。装好以后清掉装过的，只留上一版。发布源和装着的应用都是替身，不替换任何 Janus.app"""
     if ctx.no_app:
         c(True, "没有应用，跳过")
         return
@@ -52,8 +52,15 @@ def updates(ctx, c):
     installed = bundle(ctx.path("updates", "installed"), OLD, OLD_NOTES)
     source.publish(OLD, OLD_NOTES)
     stand_in = json.dumps({"version": OLD, "bundle": installed, "icon": ICON, "releases": source.url})
+    # What installing OLD left, as the app finds it when it opens, and a newer one never installed.
+    downloads = ctx.path("updates", "home", "cache", "updates")
+    for version in ("2026.12.21", OLD, "2026.12.22.10", "previous"):
+        os.makedirs(os.path.join(downloads, version, "Janus.app"))
+    open(os.path.join(downloads, "install.sh"), "w").close()
     try:
         with ctx.private("updates", app_env={"JANUS_E2E_UPDATES": stand_in}) as ctx:
+            wait(lambda: set(os.listdir(downloads)) == {"2026.12.22.10", "previous"}, "清掉装过的更新", 20)
+            c(True, "应用打开后，装过的更新和安装脚本清掉了，还没装的和上一版留着")
             walk(ctx, c, source, installed)
     finally:
         source.close()
@@ -187,10 +194,10 @@ def channels(app, c, source, until, shot, downloads):
     source.publish(CANDIDATE, NEW_NOTES)
     until(lambda u: u["latest"] == CANDIDATE, "测试版渠道发现测试版", "click 检查更新")
     until(lambda u: u["action"] == "重启并更新", "测试版下载好了", "click 下载更新")
-    c(os.listdir(downloads) == [CANDIDATE], "测试版渠道下载的是测试版")
+    c(sorted(os.listdir(downloads)) == [CANDIDATE, "previous"], "测试版渠道下载的是测试版")
     shot("updates-rc-ready")
 
     source.asked.clear()
     st = until(lambda u: u["latest"] == NEW, "换回稳定版，重新检查", "update-channel stable")
-    c(st["action"] == "下载更新" and st["installed"] == [] and os.listdir(downloads) == [], "换回稳定版：下载好的测试版丢掉了，不能再装上")
+    c(st["action"] == "下载更新" and st["installed"] == [] and os.listdir(downloads) == ["previous"], "换回稳定版：下载好的测试版丢掉了，不能再装上")
     c(not any("-rc." in p for p in source.asked), "稳定版渠道不碰测试版，哪怕它更新")
