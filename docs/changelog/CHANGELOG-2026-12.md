@@ -4,6 +4,16 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.23.3
+
+- 新功能：在页面里切换 Artifact 的版本。点页面上方的版本号，列出每一版的时间和说明，点一下就切过去。从对话的卡片打开总是最新一版；看旧版时上面会提示，一下就能回到最新。没发出的评论按版本各自留着；页面开着时又出了新版，回到这个标签页就看得到。
+- 新功能：用手机或别的电脑看 Artifact。点卡片上的手机图标，或页面上方的「在别的设备上打开」，复制局域网或 Tailscale 的链接，在那台设备的浏览器里打开就能看，不用登录。别的设备只能看，不能评论，也打不开 Janus 的其他内容。默认打开，不需要就在「设置 › 通用」里关掉。macOS 问是否允许传入连接时选「允许」。链接没有加密，拿到链接的人能看这个 Artifact 的每一版，别发给不该看的人。
+- 改进：更新内容不再占着「设置 › 关于」的页面。点「更新内容」弹出一页，新功能、改进和修复分开列，每条先写重点，细节在下面。
+
+- New: switch between the versions of an Artifact on its page. Press the version number at the top to list every version with its time and description, and pick one. Opening it from a card always shows the latest; an older version says so at the top and is one click from the latest. Comments not sent yet stay with their version, and a version published while the page is open shows when you come back to its tab.
+- New: view an Artifact on your phone or another computer. Press the phone icon on its card, or "Open on another device" on the page, copy the link for your local network or Tailscale, and open it in a browser there. No sign-in. Other devices can only view: they cannot comment or reach anything else in Janus. It is on by default; turn it off in Settings › General. If macOS asks whether to accept incoming connections, choose Allow. The link is not encrypted, and anyone who has it can view every version of that Artifact, so be careful whom you send it to.
+- Improved: what changed no longer fills the Settings › About page. Press "What's New" to open it on its own, with new features, improvements and fixes apart, and the main point of each change ahead of its details.
+
 ## 2026.12.23.2
 
 - 改进：团队任务少返工。以前做的人如实写明的缺口（查不到、没核实、估算的）也会一条条发回去改，几个子任务常常整个重做两遍。现在由挑错的人判断：补得上、不补又会影响结论的才发回，其余作为「已知缺口」告诉你，不返工，也不拦着合并。真正的错误照样发回、改好、再核对。
