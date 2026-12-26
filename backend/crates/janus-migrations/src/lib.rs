@@ -1111,8 +1111,9 @@ pub struct Report {
     pub applied: Vec<(u32, &'static str, usize)>,
 }
 
-/// Backups kept in `<home>/backups`; older ones are removed.
-const KEEP_BACKUPS: usize = 5;
+/// Backups kept in `<home>/backups`; older ones are removed. What is not named like one is the
+/// person's.
+const KEEP_BACKUPS: usize = 2;
 
 /// Opens the database of `layout` and brings it up to this build's data version, saying what the
 /// upgrade did: how the service opens its database, with the default digital employees built into
@@ -1192,7 +1193,9 @@ fn leave_nothing_deleted(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Copy the database to `backups/janus-v<version>-<ms>.db` and keep the newest few.
+/// Copy the database to `backups/janus-v<version>-<ms>.db` and keep the newest few, one a version:
+/// an upgrade that fails halfway, tried again at every start, would otherwise push out the copy from
+/// before it.
 fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
     let dir = layout.backups();
     std::fs::create_dir_all(&dir)?;
@@ -1204,10 +1207,16 @@ fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
             p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("janus-v") && n.ends_with(".db"))
         })
         .collect();
-    old.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
-    let excess = old.len().saturating_sub(KEEP_BACKUPS);
-    for p in old.into_iter().take(excess) {
-        let _ = std::fs::remove_file(p);
+    old.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
+    let mut kept: Vec<String> = vec![];
+    for p in old {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        let of = name.rsplit_once('-').map_or(&*name, |(version, _)| version).to_string();
+        if kept.len() < KEEP_BACKUPS && !kept.contains(&of) {
+            kept.push(of);
+        } else {
+            let _ = std::fs::remove_file(&p);
+        }
     }
     Ok(path)
 }

@@ -51,6 +51,38 @@ fn a_database_from_a_newer_janus_is_refused() {
     assert!(err.contains("更新的 Janus") && err.contains("backups"), "{err}");
 }
 
+/// Upgrades keep the two newest copies of the database; what the person put beside them stays.
+#[test]
+fn only_the_two_newest_backups_are_kept() {
+    let home = janus_base::testkit::scratch::dir("backups");
+    let layout = Layout::new(&home);
+    let dir = layout.backups();
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["mine.db", "janus.db", "before-trip.db.zip"] {
+        std::fs::write(dir.join(name), "").unwrap();
+    }
+    let conn = Connection::open_in_memory().unwrap();
+    let take = |version: u32| {
+        // Told apart by when they were written.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let path = backup(&conn, &layout, version).unwrap();
+        path.file_name().unwrap().to_string_lossy().into_owned()
+    };
+    let left = || -> Vec<String> {
+        let all = files(&dir, &dir).into_iter().filter(|n| n.starts_with("janus-v")).collect();
+        assert_eq!(files(&dir, &dir).len() - 3, Vec::len(&all), "the person's three stay");
+        all
+    };
+    take(9);
+    let (ten, eleven) = (take(10), take(11));
+    assert_eq!(left(), [ten, eleven.clone()]);
+    // The upgrade from 11 stops at 12, at each of three starts.
+    take(12);
+    take(12);
+    let twelve = take(12);
+    assert_eq!(left(), [eleven, twelve]);
+}
+
 /// Field steps change only what they apply to, so running one again changes nothing.
 #[test]
 fn field_steps_apply_once() {
