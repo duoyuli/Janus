@@ -957,6 +957,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家对话里的每条消息有自己的编号：管家查原话时用它，删掉别的消息、重启之后都不变，也不再给别的消息；以前的消息按时间先后编上",
         steps: &[Step::Custom(steps::steward::messages_have_a_number)],
     },
+    Migration {
+        version: 154,
+        name: "用户手动切换到的运行组件版本记在数据库里，清空缓存不会丢：原来写在 cache/runtimes/<id>/pinned，还有效的搬进来",
+        steps: &[Step::Home(steps::agents::pins_leave_the_cache)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

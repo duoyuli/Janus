@@ -38,6 +38,8 @@ wire_enum! {
         Agent = "agent",
         /// What an Agent reported of its account's quota (`janus_agents::quota::account::AgentQuota`).
         AgentQuota = "agent_quota",
+        /// The version of a runtime the person switched to by hand (`janus_agents::runtimes::PinnedRuntime`).
+        PinnedRuntime = "pinned_runtime",
         Employee = "employee",
         Project = "project",
         /// A project on its way from a Git repository, or why it never came

@@ -4,8 +4,9 @@
 //! everywhere (90), and its kind, command path and check, the runtimes' folders and the check's
 //! log taking the screens' words (92). Then the permission modes Janus adds to those an agent lists: Grok's
 //! (148) and Antigravity's (149). Then what sign-ins left before
-//! they said why one failed (150). Last, the credentials in the environment of Codex, Grok and
-//! Antigravity leaving the database (152).
+//! they said why one failed (150). Then the credentials in the environment of Codex, Grok and
+//! Antigravity leaving the database (152). Last, the versions of runtimes the person pinned coming
+//! into it (154).
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -619,6 +620,29 @@ pub fn every_agents_env_keeps_its_keys_out(tx: &rusqlite::Transaction, home: Opt
         }
         Ok(true)
     })
+}
+
+/// Version 154: the version of a runtime the person switched to by hand is kept in the database, one
+/// `pinned_runtime` a runtime; it was the file `pinned` in the runtime's folder in `cache/`, lost
+/// with the cache. A file naming a version that is not the current one held no more, and is left out.
+/// The files stay for the next version to remove: they are only gone once this one is committed.
+pub fn pins_leave_the_cache(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    let Some(home) = home else { return Ok(0) };
+    let mut changed = 0;
+    for runtime in std::fs::read_dir(home.join("cache/runtimes")).into_iter().flatten().flatten() {
+        let Ok(pin) = std::fs::read_to_string(runtime.path().join("pinned")) else { continue };
+        let (pin, id) = (pin.trim(), runtime.file_name().to_string_lossy().into_owned());
+        let current = std::fs::read_link(runtime.path().join("current")).unwrap_or_default();
+        if pin.is_empty() || current != Path::new(pin) {
+            continue;
+        }
+        changed += tx.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('pinned_runtime', ?1, ?2, ?3)
+             ON CONFLICT (kind, id) DO NOTHING",
+            rusqlite::params![id, json!({ "id": id, "version": pin }).to_string(), janus_base::util::now_ms()],
+        )?;
+    }
+    Ok(changed)
 }
 
 /// Whether the person ever chose a permission mode for member `m` of record `id`, which is in Antigravity's

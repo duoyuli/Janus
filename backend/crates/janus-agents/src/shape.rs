@@ -37,6 +37,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent => plain(kind, data),
         ConfigKind::AgentQuota => round_trip::<crate::quota::account::AgentQuota>(data),
+        ConfigKind::PinnedRuntime => round_trip::<crate::runtimes::PinnedRuntime>(data),
         // Typed structs of the parts above, which read them back themselves.
         ConfigKind::Resource
         | ConfigKind::LibrarySource

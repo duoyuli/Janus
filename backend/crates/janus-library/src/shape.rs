@@ -39,7 +39,8 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::OtherDevices
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent
-        | ConfigKind::AgentQuota => janus_agents::shape::check(kind, data),
+        | ConfigKind::AgentQuota
+        | ConfigKind::PinnedRuntime => janus_agents::shape::check(kind, data),
         // Typed structs of the parts above, which read them back themselves.
         ConfigKind::Meta | ConfigKind::Steward | ConfigKind::StewardSource => vec![],
     }

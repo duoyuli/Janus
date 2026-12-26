@@ -277,13 +277,6 @@ impl Layout {
         self.logs().join("runtimes").join(format!("{id}.log"))
     }
 
-    /// The version the person switched to by hand: automatic updates leave it alone while this
-    /// file names it. No file means the runtime follows the newest version. The one thing in
-    /// the cache that cannot be made again: clearing the cache ends the pin.
-    pub fn runtime_pin(&self, id: &str) -> PathBuf {
-        self.runtimes().join(id).join("pinned")
-    }
-
     /// Model prices from models.dev.
     pub fn prices(&self) -> PathBuf {
         self.cache().join("prices.json")

@@ -36,7 +36,8 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::OtherDevices
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent
-        | ConfigKind::AgentQuota => janus_library::shape::check(kind, data),
+        | ConfigKind::AgentQuota
+        | ConfigKind::PinnedRuntime => janus_library::shape::check(kind, data),
     }
 }
 
@@ -101,6 +102,11 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
                 "id": "a", "readAt": 1, "refused": { "at": 1, "resetsAt": 2 },
                 "windows": [{ "of": "m", "label": "w", "minutes": 300, "used": 1, "resetsAt": 2, "state": "ok" }],
             })],
+        ),
+        (
+            ConfigKind::PinnedRuntime,
+            back::<janus_agents::runtimes::PinnedRuntime>,
+            vec![json!({ "id": "claude", "version": "1.0.0" })],
         ),
         (
             ConfigKind::Loop,

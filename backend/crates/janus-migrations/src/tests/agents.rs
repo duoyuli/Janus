@@ -501,3 +501,42 @@ fn keys_that_were_leaving_are_never_lost() {
         assert_eq!(secrets["env"]["GW_KEY"], format!("key-of-{id}"));
     }
 }
+
+/// Version 154: a runtime's pin comes into the database as it held: not one on a version that is not
+/// the current one, nor an empty one. One the database has stays; without a home nothing changes.
+#[test]
+fn pins_leave_the_cache() {
+    let path = temp_path("pins");
+    drop(open_db(&path).unwrap());
+    let runtimes = home_of(&path).join("cache/runtimes");
+    for (id, current, pin) in [
+        ("claude", Some("9.9.9"), Some("9.9.9\n")),
+        ("codex", Some("2.0.0"), Some("1.0.0")),
+        ("opencode", Some("1.0.0"), None),
+        ("grok", None, Some("1.0.0")),
+        ("antigravity", Some("1.0.0"), Some("")),
+    ] {
+        std::fs::create_dir_all(runtimes.join(id)).unwrap();
+        if let Some(v) = current {
+            std::os::unix::fs::symlink(v, runtimes.join(id).join("current")).unwrap();
+        }
+        if let Some(v) = pin {
+            std::fs::write(runtimes.join(id).join("pinned"), v).unwrap();
+        }
+    }
+    let mut conn = Connection::open(&path).unwrap();
+    let step = Step::Home(steps::agents::pins_leave_the_cache);
+    for (home, changed) in [(None, 0), (Some(home_of(&path)), 1), (Some(home_of(&path)), 0)] {
+        let tx = conn.transaction().unwrap();
+        assert_eq!(apply(&tx, &step, &given(home)).unwrap(), changed);
+        tx.commit().unwrap();
+    }
+    let pins: Vec<String> = conn
+        .prepare("SELECT data FROM configs WHERE kind = 'pinned_runtime'")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(pins, [r#"{"id":"claude","version":"9.9.9"}"#]);
+}

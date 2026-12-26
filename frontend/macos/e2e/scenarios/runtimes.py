@@ -106,9 +106,6 @@ def runtime_updates(ctx, c):
         a = claude()
         c((a["current"], a["pinned"], a["latest"]) == (STAND_IN_VERSION, True, NEW),
           f"切回 {STAND_IN_VERSION} 后固定，仍知道最新是 {NEW}（{a['current']}/{a['pinned']}/{a['latest']}）")
-        pin = os.path.join(ctx.home, "cache", "runtimes", "claude", "pinned")
-        c(os.path.exists(pin) and read_file(pin).strip() == STAND_IN_VERSION,
-          "固定的版本号记在 cache/runtimes/claude/pinned 里")
 
         if ctx.app:
             st = ctx.app.until(
@@ -123,7 +120,7 @@ def runtime_updates(ctx, c):
             ctx.app.do("shot runtime-pinned")
             c(drawn(ctx.app.picture("runtime-pinned")), "应用：固定状态画出来了（runtime-pinned.png）")
 
-        # Pinned state is on disk, not in the process: a restart keeps it, and the open page
+        # Pinned state is in the database, not in the process: a restart keeps it, and the open page
         # reads it back by itself.
         ctx.server.stop()
         ctx.server.start()
@@ -146,7 +143,6 @@ def runtime_updates(ctx, c):
 
         a = wait(resumed, "恢复自动更新后回到最新的已安装版本", 60)
         c(a["job"]["action"] == "install", "恢复自动更新是一次手动安装任务")
-        c(not os.path.exists(pin), "恢复后不再固定")
         c(any(v["version"] == STAND_IN_VERSION for v in a["versions"]), "旧版本仍保留，随时可以再切回")
         c(a["latest"] == NEW and not a["updateAvailable"], "恢复后已是最新")
         if ctx.app:

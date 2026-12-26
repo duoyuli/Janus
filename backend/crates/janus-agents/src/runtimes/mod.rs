@@ -17,8 +17,9 @@
 //!
 //! Installed runtimes are checked for a newer version on npm shortly after Janus starts and then
 //! every few hours (`check_runtime_updates`); a newer one is installed and made current without
-//! asking anyone. A version the person switched to by hand is pinned in
-//! `cache/runtimes/<id>/pinned`: automatic updates leave it alone until they resume them.
+//! asking anyone. A version the person switched to by hand is pinned (`PinnedRuntime`): automatic
+//! updates leave it alone until they resume them. The pin is in the database, so it outlives the
+//! cache: a runtime whose files are gone is installed again in the pinned version.
 //!
 //! Pi's runtime is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
 //! together, with Janus's launcher and extension beside them, and change only with Janus.
@@ -38,8 +39,9 @@ use janus_base::process::Start;
 use janus_base::util::now_ms;
 use janus_kernel::Change;
 use janus_kernel::assets::Assets;
+use janus_store::{ConfigKind, Setting};
 use jobs::{JobAction, JobGuard, JobView};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -153,6 +155,21 @@ pub fn defs() -> impl Iterator<Item = (AgentKind, &'static RuntimeDef)> {
 pub struct VersionPin {
     dir: PathBuf,
     pins: jobs::Pins,
+}
+
+/// The version of a runtime the person switched to by hand, one row a runtime (`configs` kind
+/// `pinned_runtime`): automatic updates leave it alone. None means the runtime follows the newest.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct PinnedRuntime {
+    pub id: AgentKind,
+    pub version: String,
+}
+
+impl Setting for PinnedRuntime {
+    const KIND: ConfigKind = ConfigKind::PinnedRuntime;
+    fn id(&self) -> &str {
+        self.id.as_str()
+    }
 }
 
 impl RuntimeState {
@@ -270,15 +287,20 @@ impl Agents {
     }
 
     /// Whether the person pinned the current version: they switched to it by hand, and automatic
-    /// updates leave it alone. The pin file names the version they picked, and holds only while
-    /// that version is current: any install that switches away ends it.
+    /// updates leave it alone. The pin names the version they picked, and holds only while that
+    /// version is current: any install that switches away ends it.
     fn runtime_pinned(&self, kind: AgentKind) -> bool {
-        let pin = std::fs::read_to_string(self.k.cfg.layout.runtime_pin(kind.as_str())).unwrap_or_default();
-        !pin.trim().is_empty() && self.runtime_version(kind).as_deref() == Some(pin.trim())
+        self.pinned_version(kind).is_some_and(|pin| self.runtime_version(kind) == Some(pin))
     }
 
-    fn unpin_runtime(&self, kind: AgentKind) {
-        let _ = std::fs::remove_file(self.k.cfg.layout.runtime_pin(kind.as_str()));
+    /// The version the person pinned, whether or not it is there.
+    fn pinned_version(&self, kind: AgentKind) -> Option<String> {
+        let pin = self.k.db.get::<PinnedRuntime>(kind.as_str());
+        janus_base::config::logged(pin, "reading a runtime's pin").flatten().map(|p| p.version)
+    }
+
+    fn unpin_runtime(&self, kind: AgentKind) -> Result<()> {
+        self.k.db.delete_config(ConfigKind::PinnedRuntime, kind.as_str())
     }
 
     /// The version `current` points to, if the runtime is installed.
@@ -360,14 +382,23 @@ impl Agents {
         Ok(())
     }
 
-    /// An install the person asked for, blocking. Any install ends a pin: the person went back to
-    /// following the newest version (or picked one, which a later release still replaces).
+    /// An install the person asked for, blocking. It ends a pin: the person went back to following
+    /// the newest version (or picked one, which a later release still replaces). Not when nothing is
+    /// installed, as after the cache was cleared: the pinned version is what is missing then, and the
+    /// newest takes its place only when it cannot be had any more.
     fn install_requested(&self, kind: AgentKind, version: Option<&str>) -> Result<String> {
         if let Some(f) = kind.profile().runtime.fixed() {
             return self.install_runtime(kind, Some(f.version));
         }
+        if version.is_none() && self.runtime_version(kind).is_none() {
+            let pinned = self.version_to_restore(kind);
+            return match self.install_runtime(kind, pinned.as_deref()) {
+                Err(_) if pinned.is_some() => self.install_runtime(kind, None),
+                done => done,
+            };
+        }
         let resume = version.is_none() && self.runtime_pinned(kind);
-        self.unpin_runtime(kind);
+        self.unpin_runtime(kind)?;
         if resume { self.resume_auto_updates(kind) } else { self.install_runtime(kind, version) }
     }
 
@@ -433,7 +464,7 @@ impl Agents {
         {
             let mut jobs = self.runtime_state.slot(kind)?;
             switch_current(&dir, version)?;
-            std::fs::write(self.k.cfg.layout.runtime_pin(kind.as_str()), version)?;
+            self.k.db.put(&PinnedRuntime { id: kind, version: version.into() }, now_ms())?;
             // The person picked a version: the last job's failure mark goes.
             jobs.remove(&kind);
         }
@@ -444,7 +475,7 @@ impl Agents {
 
     /// Install the runtime now unless it is there already; for the agent check, which an
     /// agent needs to pass before it is used. One whose program is gone is installed again, in the
-    /// same version. An install already running (the person's, or an
+    /// same version, or the one the person pinned when nothing is left of it. An install already running (the person's, or an
     /// automatic update) is waited for rather than failed: it may be what installs it.
     pub fn ensure_runtime(&self, kind: AgentKind) -> Result<Option<String>> {
         self.ensure_runtime_with(kind, |version| self.install_runtime(kind, version))
@@ -466,15 +497,21 @@ impl Agents {
                 Err(_) => self.runtime_state.wait_idle(kind),
             }
         };
-        let want = match &d.source {
-            Source::Fixed(f) => Some(f.version.to_string()),
-            // It offers only its newest.
-            Source::Release(_) => None,
-            _ => self.runtime_version(kind),
-        };
+        let want = self.version_to_restore(kind);
         let r = install(want.as_deref());
         job.finish(r.as_ref().map(|v| format!("已安装 {v}")));
         r.map(Some)
+    }
+
+    /// The version to install when a runtime's files are gone, all of them or some; `None` for the
+    /// newest.
+    fn version_to_restore(&self, kind: AgentKind) -> Option<String> {
+        match &kind.profile().runtime.source {
+            Source::Fixed(f) => Some(f.version.to_string()),
+            // It offers only its newest.
+            Source::Release(_) => None,
+            _ => self.runtime_version(kind).or_else(|| self.pinned_version(kind)),
+        }
     }
 
     /// Make `version` current, for an update: downloaded only when it is not on disk already.
@@ -650,8 +687,8 @@ impl Agents {
         let dir = self.runtime_dir(kind);
         let previous = std::fs::read_link(dir.join("current")).ok().map(|p| p.to_string_lossy().to_string());
         // A version installed is followed again: a pin the person set on another version is over.
-        if !(self.runtime_pinned(kind) && previous.as_deref() == Some(v)) {
-            self.unpin_runtime(kind);
+        if self.pinned_version(kind).as_deref() != Some(v) {
+            self.unpin_runtime(kind)?;
         }
         // The same one again: the one before it is still that.
         if previous.as_deref() == Some(v) {
@@ -1038,18 +1075,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A pin naming a version that is not the current one (gone from disk after someone emptied
-    /// `cache/`, or left behind when an update switched away) is no pin: the runtime is listed as
-    /// not pinned and a newer version installs as usual, so it never sits unpinned yet never
-    /// updated.
+    fn pin(app: &Agents, version: &str) {
+        app.k.db.put(&PinnedRuntime { id: Claude, version: version.into() }, 1).unwrap();
+    }
+
+    /// A pin naming a version that is not the current one is no pin while another is: the runtime
+    /// is listed as not pinned and a newer version installs as usual, so it never sits unpinned yet
+    /// never updated.
     #[test]
     fn a_pin_naming_another_version_is_ignored() {
         let dir = janus_base::testkit::scratch::dir("runtime-stale-pin");
         let app = crate::testkit::agents(&dir);
-        std::fs::write(app.k.cfg.layout.runtime_pin("claude"), "8.0.0").unwrap();
+        pin(&app, "8.0.0");
         assert_eq!(listed(&app, "claude")["pinned"], false);
         add_version(&app, "claude", "9.0.0");
-        std::fs::write(app.k.cfg.layout.runtime_pin("claude"), "9.0.0").unwrap();
+        pin(&app, "9.0.0");
         assert_eq!(listed(&app, "claude")["pinned"], false, "an installed version that is not current");
         let installed = Mutex::new(vec![]);
         app.check_runtime_updates_with(
@@ -1220,6 +1260,34 @@ mod tests {
         assert_eq!((runs(&app).as_str(), listed(&app, "claude")["pinned"].as_bool()), ("new", Some(true)));
     }
 
+    /// The person's choice outlives the cache: with every runtime gone, a check installs the pinned
+    /// version again, still pinned, and so does the install they ask for. One that cannot be had any
+    /// more gives way to the newest, but only when that one installs.
+    #[test]
+    fn a_pin_outlives_the_cache() {
+        let dir = janus_base::testkit::scratch::dir("runtime-pin-no-cache");
+        let app = crate::testkit::agents(&dir);
+        app.use_runtime_version(Claude, "9.9.9").unwrap();
+        let clear = || std::fs::remove_dir_all(app.runtimes_dir()).unwrap();
+        let put = |version: Option<&str>| {
+            app.install_runtime_with(Claude, version, |to, _| write_version(to, Claude, version.unwrap(), "again"))
+        };
+        clear();
+        assert_eq!(listed(&app, "claude")["pinned"], false, "nothing is installed");
+        assert_eq!(app.ensure_runtime_with(Claude, put).unwrap().as_deref(), Some("9.9.9"));
+        assert_eq!(listed(&app, "claude")["pinned"], true);
+
+        // The test app runs `python3` as Node, so nothing downloads: the choice is kept.
+        clear();
+        app.install_requested(Claude, None).unwrap_err();
+        let log = std::fs::read_to_string(app.runtime_log(Claude)).unwrap();
+        let tried: Vec<&str> = log.lines().filter_map(|l| l.split("开始安装 ").nth(1)).collect();
+        assert_eq!(tried[tried.len() - 2..], ["9.9.9", "最新版本"]);
+        assert_eq!(app.pinned_version(Claude).as_deref(), Some("9.9.9"), "a failed install ends no pin");
+        app.install_runtime_with(Claude, None, |to, _| write_version(to, Claude, "10.0.0", "new")).unwrap();
+        assert_eq!(app.pinned_version(Claude), None, "another version is there now");
+    }
+
     /// An automatic update to a version already on disk switches to it without downloading it.
     #[test]
     fn an_update_already_on_disk_is_not_downloaded_again() {
@@ -1251,7 +1319,7 @@ mod tests {
     }
 
     /// `use` pins the version: the check records the newest but neither installs nor switches, and
-    /// a restart reads the pin back from disk.
+    /// a restart reads the pin back.
     #[test]
     fn a_version_the_person_picked_is_pinned_and_survives_a_restart() {
         let dir = janus_base::testkit::scratch::dir("runtime-pinned");
@@ -1260,7 +1328,7 @@ mod tests {
         app.use_runtime_version(Claude, "9.9.9").unwrap();
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("9.9.9"), Some(true)));
-        assert_eq!(std::fs::read_to_string(app.k.cfg.layout.runtime_pin("claude")).unwrap().trim(), "9.9.9");
+        assert_eq!(app.pinned_version(Claude).as_deref(), Some("9.9.9"));
         assert!(claude["job"].is_null(), "picking a version clears the last job's failure mark");
 
         app.check_runtime_updates_with(
@@ -1275,7 +1343,7 @@ mod tests {
         );
         assert_eq!(claude["pinned"], true);
 
-        // A restart keeps the person's choice: the pin is on disk, not in the process.
+        // A restart keeps the person's choice: the pin is in the database, not in the process.
         drop(app);
         let app = crate::testkit::agents(&dir);
         let claude = listed(&app, "claude");
@@ -1298,7 +1366,7 @@ mod tests {
         );
         app.install_requested(Claude, None).unwrap();
         assert_eq!(app.runtime_version(Claude).as_deref(), Some("10.0.0"));
-        assert!(!app.k.cfg.layout.runtime_pin("claude").exists());
+        assert_eq!(app.pinned_version(Claude), None);
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("10.0.0"), Some(false)));
         assert!(
