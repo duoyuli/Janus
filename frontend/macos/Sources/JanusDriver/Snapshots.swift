@@ -20,7 +20,7 @@ import SwiftUI
 ///     new-project | project <id> | shared-context <id> [text] (`\n` a new line in it) | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
 ///     loop <id> (its project's page, on it) | loop-new <project> | loop-edit <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     memory <id> (its sheet) | memory-filter all|attention|<kind> [words] | consolidate <project>
-///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
+///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | bottom-edge <up by> | shot <name>
 ///     fold review|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     delete-project <id> | delete-leftovers (删除项目… and 全部删除…, asked first) | answer yes|no (what every such question, and one before a digital employee or a preset is deleted, gets from now on, no at first; the last one, since then, is `asked`) | shot-asked <name> (the last question)
@@ -635,6 +635,11 @@ package final class Snapshots {
             let wh = arg.split(separator: "x").compactMap { Double($0) }
             if wh.count == 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) {
                 w.setFrame(NSRect(x: 40, y: 40, width: wh[0], height: wh[1]), display: true)
+            }
+        // The main window's bottom edge dragged up by so many points, down when negative.
+        case "bottom-edge":
+            if let by = Double(arg), let w = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) {
+                w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY + by, width: w.frame.width, height: w.frame.height - by), display: true)
             }
         case "shot":
             // A sheet is its own window, and so is an open popover; picture the frontmost one.

@@ -152,14 +152,16 @@ struct ComposerArea: View {
             let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
             if let b = blocked { Text(b).font(.note).foregroundStyle(Color.you).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, inner) }
+            // For what opens over the composer, once it is measured: less the popover's inset, its
+            // arrow and a gap to the window's top.
+            let room = over - 60
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled,
                      minHeight: place == .panel ? 22 : 40, focus: to == .member("lead") ? run.leadFocus : 0,
                      onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil },
                      large: place != .panel, onSubmit: { send(.message) }) { footer(live) }
-                .popover(isPresented: Binding(get: { run.janusPanel[to] != nil }, set: { if !$0 { run.janusPanel[to] = nil } }),
+                .popover(isPresented: Binding(get: { run.janusPanel[to] != nil && room > 0 }, set: { if !$0 { run.janusPanel[to] = nil } }),
                          width: run.janusPanel[to] == .mcp ? Popover.wide : Popover.table, arrowEdge: .top) {
-                    // Less the popover's inset, its arrow and a gap to the window's top.
-                    SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills, room: over - 60)
+                    SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills, room: room)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { over = $0 }
                 .probedComposer(to.label)

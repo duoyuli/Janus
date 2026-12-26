@@ -125,9 +125,9 @@ def panel_over_composer(ctx, c, target, what, rows=1):
     return at
 
 
-@scenario("session-resources", own=True, budget=90)
+@scenario("session-resources", own=True, budget=110)
 def session_resources(ctx, c):
-    """/janus:mcp 和 /janus:skills 的面板始终在输入框上方：第一次打开、再次打开、内容多、展开工具列表、窗口矮、不关就换成另一个面板都不盖住输入框，对话页、任务页和右侧面板里的输入框都一样"""
+    """/janus:mcp 和 /janus:skills 的面板始终在输入框上方：第一次打开、再次打开、内容多、展开工具列表、窗口矮、不关就换成另一个面板、开着时改窗口高度都不盖住输入框，对话页、任务页和右侧面板里的输入框都一样"""
     with ctx.private("session-resources") as ctx:
         for n in range(1, 9):
             ctx.api("POST", "/api/library/skills", {
@@ -146,6 +146,13 @@ def session_resources(ctx, c):
         if not ctx.app:
             return
         app = ctx.app
+        # A panel set to open before its composer is there: the command was still being checked when the person left.
+        early = "subtask:T1"
+        app.until(lambda s: session(s, early), "任务的会话", f"open run:{run.id}", "page talk", "size 1280x860")
+        app.do(f"janus-panel {early} skills", f"page {early}")
+        at = panel_over_composer(ctx, c, early, "输入框出现前就已打开", rows=8)
+        c(at["popover"]["bottom"] - at["popover"]["top"] > 400, f"输入框出现前就已打开：面板有足够的高度（{at['popover']}）")
+        app.do(f"janus-panel {early} closed")
         places = (("对话页", chat, "talk", "member:lead", "skills"), ("任务页", run.id, "talk", "member:lead", "mcp"),
                   ("右侧面板", run.id, "subtask:T1", "subtask:T1", "skills"))
         for name, size in (("高窗口", "1280x860"), ("矮窗口", "980x640")):
@@ -169,3 +176,8 @@ def session_resources(ctx, c):
         panel_over_composer(ctx, c, "member:lead", "开着的 /janus:mcp", rows=3)
         app.do("janus-panel member:lead skills")
         panel_over_composer(ctx, c, "member:lead", "不关就换成 /janus:skills", rows=8)
+        app.do("janus-panel member:lead closed", "size 1280x860", "janus-panel member:lead skills")
+        for by in (200, -120):
+            app.do(f"bottom-edge {by}")
+            at = panel_over_composer(ctx, c, "member:lead", f"开着时把窗口底边{'上移' if by > 0 else '下移'} {abs(by)}", rows=8)
+            c(at["composer"]["top"] - at["popover"]["bottom"] < 30, f"面板跟着输入框，仍紧挨着它（面板底 {at['popover']['bottom']}，输入框顶 {at['composer']['top']}）")
