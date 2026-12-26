@@ -463,6 +463,8 @@ extension Snapshots {
                         // The Janus command whose panel is open over the composer, and what it shows.
                         "janus": r.janusPanel[target].map { JSON($0.rawValue) } ?? .null,
                         "resources": r.janusPanel[target].flatMap { c in r.sessionResources[target].map { $0[c.rawValue] } } ?? .null,
+                        // Where that panel and the composer are on the screen.
+                        "panelLayout": r.janusPanel[target] == nil ? .null : probes.panelLayout(target.label),
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in

@@ -25,10 +25,10 @@ import SwiftUI
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     delete-project <id> | delete-leftovers (删除项目… and 全部删除…, asked first) | answer yes|no (what every such question, and one before a digital employee or a preset is deleted, gets from now on, no at first; the last one, since then, is `asked`) | shot-asked <name> (the last question)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
-///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
+///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar, and the popover open over it)
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
 ///     appearance light|dark|system | review <subtask> | window <title prefix> (which window `shot` takes)
-///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text>
+///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text> | janus-panel subtask:<id>|member:<id> mcp|skills|closed
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     unattach <id> (an image about to be sent, as its ×) | large-image open served:<url>|attachment:<id> | large-image close | large-image in|out|fit|toggle (a picture shown large: a click on its thumbnail, Esc, ⌘+ ⌘- ⌘0, a double-click)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | press-sheet escape (into the open sheet, as its Cancel or Close takes it) | update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus)
@@ -586,6 +586,14 @@ package final class Snapshots {
         case "draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let run = store.run, let target = p.first.flatMap(SessionTarget.init(label:)) { run.sessionDrafts[target] = p.count > 1 ? p[1] : "" }
+        // What `/janus:mcp` and `/janus:skills` open over a session's composer, as taking one in its
+        // suggestions does: `janus-panel subtask:<id>|member:<id> mcp|skills`; `closed`, as a click
+        // outside the panel does, is done once its window is gone.
+        case "janus-panel":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let run = store.run, let target = p.first.flatMap(SessionTarget.init(label:)) else { break }
+            run.janusPanel[target] = p.count > 1 ? .init(rawValue: p[1]) : nil
+            for _ in 0..<40 where run.janusPanel[target] == nil && DriverProbes.popover != nil { try? await Task.sleep(nanoseconds: 50_000_000) }
         // A waiting card of the open run, by its key, as its controls fill it: `card-pick <key> <option>`,
         // `card-note <key> <text>`, `card-field <key> <field> <JSON value>`; `card-send <key>` presses
         // its submit button, `card-send <key> decline|cancel` that button of a form.
@@ -632,8 +640,7 @@ package final class Snapshots {
             // A sheet is its own window, and so is an open popover; picture the frontmost one.
             let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
             let named = target.flatMap { t in wins.first { $0.title.hasPrefix(t) } }
-            let popover = wins.first { String(describing: type(of: $0)).contains("Popover") }
-            guard let w = named ?? wins.first(where: { $0.isSheet }) ?? popover ?? wins.first(where: { $0.isKeyWindow })
+            guard let w = named ?? wins.first(where: { $0.isSheet }) ?? DriverProbes.popover ?? wins.first(where: { $0.isKeyWindow })
                 ?? wins.first(where: { $0.canBecomeMain }) ?? wins.first, let v = w.contentView else { return }
             let url = URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "shot" : arg).png")
             // The window server's picture of our own window is what is really on screen;
@@ -651,10 +658,11 @@ package final class Snapshots {
         // The main window with its title bar and toolbar (the back and forward arrows), drawn by the
         // app itself, so it needs no screen recording rights.
         case "shot-frame":
-            guard let frame = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain })?.contentView?.superview,
-                  let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
-            frame.cacheDisplay(in: frame.bounds, to: rep)
-            try? opaque(rep, as: frame.effectiveAppearance).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "frame" : arg).png"))
+            guard let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }), let picture = drawn(main).map({ opaque($0, as: main.effectiveAppearance) }) else { return }
+            let url = URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "frame" : arg).png")
+            var all = picture
+            if let popover = DriverProbes.popover, let over = drawn(popover) { all = laid(over, at: popover.frame, on: picture, at: main.frame) ?? picture }
+            try? all.representation(using: .png, properties: [:])?.write(to: url)
         default: break
         }
     }
@@ -691,6 +699,27 @@ package final class Snapshots {
         func all(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
         let views = NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(all)
         return views.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+    }
+
+    /// A window as the app draws it, frame and all.
+    private func drawn(_ window: NSWindow) -> NSBitmapImageRep? {
+        guard let frame = window.contentView?.superview ?? window.contentView, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return nil }
+        frame.cacheDisplay(in: frame.bounds, to: rep)
+        return rep
+    }
+
+    /// One window's picture over another's, each where its window is on the screen, on a picture
+    /// large enough for both.
+    private func laid(_ over: NSBitmapImageRep, at top: CGRect, on under: NSBitmapImageRep, at bottom: CGRect) -> NSBitmapImageRep? {
+        let all = top.union(bottom), scale = CGFloat(under.pixelsWide) / bottom.width
+        guard let a = under.cgImage, let b = over.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: Int(all.width * scale), height: Int(all.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.scaleBy(x: scale, y: scale)
+        ctx.translateBy(x: -all.minX, y: -all.minY)
+        ctx.draw(a, in: bottom)
+        ctx.draw(b, in: top)
+        return ctx.makeImage().map(NSBitmapImageRep.init(cgImage:))
     }
 
     /// A view's own drawing laid on the window background of its appearance. A popover's (and a

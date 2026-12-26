@@ -91,6 +91,8 @@ struct ComposerArea: View {
     /// The request shown above the composer, by key, when the person turned to another one than
     /// the oldest; each card keeps its own draft (`RecordModel.picks`, `notes`, `forms`).
     @Local private var turned: String?
+    /// How much of the window is above the composer.
+    @Local private var over: CGFloat = 0
     /// Whose buttons these are, for a scenario to click.
     @Local private var buttonsId = UUID()
 
@@ -156,8 +158,11 @@ struct ComposerArea: View {
                      large: place != .panel, onSubmit: { send(.message) }) { footer(live) }
                 .popover(isPresented: Binding(get: { run.janusPanel[to] != nil }, set: { if !$0 { run.janusPanel[to] = nil } }),
                          width: run.janusPanel[to] == .mcp ? Popover.wide : Popover.table, arrowEdge: .top) {
-                    SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills)
+                    // Less the popover's inset, its arrow and a gap to the window's top.
+                    SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills, room: over - 60)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { over = $0 }
+                .probedComposer(to.label)
                 .onAppear { picker.opened = { run.janusPanel[to] = $0 } }
         }
         .frame(maxWidth: SessionRhythm.reading + 32)

@@ -71,6 +71,30 @@ package final class DriverProbes: Probes {
         return ["window": rect(main?.contentView?.bounds), "sidebar": rect(frames[.sidebar]), "page": rect(frames[.page]), "sheet": rect(sheet)]
     }
 
+    // MARK: What opens over a composer
+
+    private var composers: [String: CGRect] = [:]
+
+    package func composer(_ session: String, at frame: CGRect?) { composers[session] = frame }
+
+    /// Where the open popover (its content, without the arrow) and the composer of `session` are on
+    /// the screen, from its top left corner, with the main window and the part of the screen a window
+    /// may use, for `state` (`panelLayout`): a popover is a window of its own, so nothing in the main
+    /// one says whether it covers the composer. Null while no popover is open.
+    func panelLayout(_ session: String) -> JSON {
+        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && !$0.isSheet }), let page = main.contentView, let screen = main.screen,
+              let popover = Self.popover, let shown = popover.contentViewController?.view ?? popover.contentView, let composer = composers[session] else { return .null }
+        let top = NSScreen.screens[0].frame.maxY
+        func rect(_ r: CGRect) -> JSON {
+            ["left": JSON(Int((r.minX).rounded())), "right": JSON(Int((r.maxX).rounded())), "top": JSON(Int((top - r.maxY).rounded())), "bottom": JSON(Int((top - r.minY).rounded()))]
+        }
+        return ["popover": rect(popover.convertToScreen(shown.convert(shown.bounds, to: nil))), "popoverWindow": rect(popover.frame),
+                "composer": rect(main.convertToScreen(page.convert(composer, to: nil))), "window": rect(main.frame), "screen": rect(screen.visibleFrame)]
+    }
+
+    /// The window of the popover open over the main window.
+    static var popover: NSWindow? { NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).contains("Popover") } }
+
     // MARK: Buttons
 
     /// The buttons a scenario clicks, by label and then by button, for `click <label>` to run what a

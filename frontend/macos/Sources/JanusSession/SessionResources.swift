@@ -1,3 +1,4 @@
+import AppKit
 import JanusBase
 import JanusDesign
 import JanusState
@@ -15,12 +16,18 @@ struct SessionResources: View {
     let target: SessionTarget
     /// Which panel: the session's MCP servers or its skills.
     let command: Served.Session.JanusCommand
-    /// The rows' own height.
-    @Local private var height: CGFloat = 0
+    /// How tall the panel may be: the room over the composer.
+    let room: CGFloat
 
     var body: some View {
+        AtMost(height: min(room, 560)) { panel }
+            .background(HoldsBottom())
+            .task(id: run.store.libraryChanges) { await run.loadResources(target) }
+    }
+
+    private var panel: some View {
         let mcp = command == .mcp
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             if let r = run.sessionResources[target] {
                 let section = r[mcp ? "mcp" : "skills"]
                 VStack(alignment: .leading, spacing: 2) {
@@ -28,8 +35,7 @@ struct SessionResources: View {
                     Text(section["caption"].str).font(.note).foregroundStyle(Color.faint)
                 }
                 if section["empty"].truthy { Text(section["empty"].str).font(.note).foregroundStyle(.secondary) }
-                // At its own height up to a screenful, scrolling past that: a popover gives what
-                // is inside no room of its own to yield.
+                // The part that scrolls when the panel is taller than it may be.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(Array(section["rows"].array.enumerated()), id: \.offset) { _, row in
@@ -37,10 +43,8 @@ struct SessionResources: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(height, 440))
                 if section["footer"].truthy { Text(section["footer"].str).font(.note).foregroundStyle(Color.faint) }
                 Color.line.frame(height: 1)
                 Button(r["manage"].str) {
@@ -52,7 +56,6 @@ struct SessionResources: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .task(id: run.store.libraryChanges) { await run.loadResources(target) }
     }
 
     private func server(_ row: JSON) -> some View {
@@ -89,6 +92,60 @@ struct SessionResources: View {
             if row["description"].truthy { Text(row["description"].str).font(.note).foregroundStyle(Color.faint).lineLimit(2) }
             Text(verbatim: "\(row["origin"].str) · \(row["used"].str)").font(.note).foregroundStyle(Color.faint)
             if row["skipped"].truthy { Text(row["skipped"].str).font(.note).foregroundStyle(Color.you) }
+        }
+    }
+}
+
+/// Content at its own height, or at `height` when it is taller, where a scroll view in it gives way.
+/// A popover asks what is in it for its own height only, and measuring that in one pass opens it at
+/// its size: a height learnt after it opened makes it grow.
+private struct AtMost: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let own = content.sizeThatFits(.init(width: proposal.width, height: nil))
+        return own.height <= height ? own : content.sizeThatFits(.init(width: proposal.width, height: height))
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: b.origin, proposal: .init(b.size))
+    }
+}
+
+/// Behind the content of a popover that opens over what it belongs to: as the content grows or
+/// shrinks, the popover keeps its bottom where it is. macOS keeps the top, so one that opened small
+/// (still reading what it shows) grew down over the composer.
+private struct HoldsBottom: NSViewRepresentable {
+    func makeNSView(context: Context) -> Holder { Holder() }
+    func updateNSView(_ view: Holder, context: Context) {}
+
+    final class Holder: NSView {
+        /// Where the popover was before its size changed.
+        private var last = CGRect.zero
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard let window else { return }
+            last = window.frame
+            NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSWindow.didMoveNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSWindow.didResizeNotification, object: window)
+        }
+
+        /// Placed, or following what it belongs to; a move that comes with a new size is `resized`'s.
+        @objc private func moved() {
+            if let window, window.frame.size == last.size { last = window.frame }
+        }
+
+        /// In the same pass as the new size, before anything is drawn at the wrong place.
+        @objc private func resized() {
+            guard let window else { return }
+            let grown = window.frame, was = last
+            last = grown
+            guard window.isVisible, grown.height != was.height, abs(grown.maxY - was.maxY) < 1 else { return }
+            last.origin.y = was.minY
+            window.setFrameOrigin(last.origin)
         }
     }
 }
@@ -136,6 +193,7 @@ package struct McpToolList: View {
     let title: String
     let tools: [JSON]
     @Local private var open = false
+    @Local private var foldId = UUID()
 
     package init(title: String, tools: [JSON]) {
         self.title = title
@@ -146,6 +204,7 @@ package struct McpToolList: View {
         if !tools.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 FoldLine(open: open) { open.toggle() } label: { Text(title) }
+                    .probedButton(title, id: foldId) { open.toggle() }
                 if open {
                     ForEach(Array(tools.enumerated()), id: \.offset) { _, t in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {

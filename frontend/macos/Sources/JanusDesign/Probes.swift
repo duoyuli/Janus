@@ -16,6 +16,8 @@ package protocol Probes: AnyObject {
     func sessionFollowing(_ on: Bool)
     /// Part `part` of the main window is at `frame`, in the window's coordinates.
     func page(_ part: PagePart, at frame: CGRect)
+    /// The composer of session `session` is at `frame`, in the window's coordinates; nil once it left.
+    func composer(_ session: String, at frame: CGRect?)
     /// Button `id`, labelled `label`, is on screen and runs `action`; nil once it left.
     func button(_ label: String, id: UUID, action: (() -> Void)?)
     /// Whether button `id` is in view in its scroll view.
@@ -46,6 +48,9 @@ extension View {
 
     /// A part of the main window, measured for the driver.
     package func probedPage(_ part: PagePart) -> some View { modifier(ProbedPage(part: part)) }
+
+    /// The composer of a session, measured for the driver.
+    package func probedComposer(_ session: String) -> some View { modifier(ProbedComposer(session: session)) }
 
     /// A button the driver can click by its label (`click <label>`), running `action`; not there
     /// while it is disabled.
@@ -95,6 +100,21 @@ private struct ProbedPage: ViewModifier {
     func body(content: Content) -> some View {
         if let probes {
             content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { probes.page(part, at: $0) }
+        } else {
+            content
+        }
+    }
+}
+
+private struct ProbedComposer: ViewModifier {
+    let session: String
+    @Environment(\.probes) private var probes
+
+    func body(content: Content) -> some View {
+        if let probes {
+            content
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { probes.composer(session, at: $0) }
+                .onDisappear { probes.composer(session, at: nil) }
         } else {
             content
         }

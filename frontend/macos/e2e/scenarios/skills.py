@@ -5,7 +5,7 @@ import glob
 import os
 
 from app import drawn
-from lib import read_file, subtask
+from lib import ROOT, read_file, subtask, wait
 from scenarios import scenario
 
 
@@ -86,6 +86,7 @@ def skills(ctx, c):
         rows = conv(st)["resources"]["rows"]
         c([(r["name"], r["used"]) for r in rows] == [(r["name"], r["used"]) for r in served] and "e2e-minutes" in [r["name"] for r in rows],
           f"应用：/janus:skills 在输入框上方列出负责人会话拿到的 Skill 和用过几次，和服务端一致：{[(r['name'], r['used']) for r in rows]}")
+        panel_over_composer(ctx, c, "member:lead", "应用：输入 /janus:skills 打开")
         ctx.app.do("shot session-janus-skills")
         c(drawn(ctx.app.picture("session-janus-skills")), "应用：/janus:skills 的面板画出来了（session-janus-skills.png）")
         c(len(run.has("session.prompt")) == prompts and not conv(st).get("bubbles"), "Janus 命令不发给 Agent，也不进对话")
@@ -98,3 +99,73 @@ def skills(ctx, c):
         shown = conv(st)["resources"]
         c(shown["title"] == served["title"] and [r["name"] for r in shown["rows"]] == [r["name"] for r in served["rows"]]
           and shown["empty"] == served["empty"], f"应用：/janus:mcp 列出这个会话经 Janus 接入的 MCP 服务器，和服务端一致：{shown['empty'] or [r['name'] for r in shown['rows']]}")
+        panel_over_composer(ctx, c, "member:lead", "应用：接着输入 /janus:mcp 换成另一个面板", rows=len(served["rows"]))
+
+
+def session(st, target):
+    """How the app shows the conversation of `target` (`member:lead`, `subtask:T1`) of the open record."""
+    return ((st.get("run") or {}).get("conversations") or {}).get(target) or {}
+
+
+def panel_over_composer(ctx, c, target, what, rows=1):
+    """The open resources panel of `target`, holding `rows` rows at least, lies over its composer once it stopped
+    growing: its bottom not under the composer's top, its top inside the window and the screen. Returns where it is."""
+    last = []
+
+    def settled(st):
+        shown = session(st, target)
+        at = shown["panelLayout"]
+        last.append(at if at and len((shown.get("resources") or {}).get("rows") or []) >= rows else None)
+        return last[-1] and last[-3:] == [last[-1]] * 3
+    at = session(ctx.app.until(settled, f"{what}：面板读完内容、不再变化"), target)["panelLayout"]
+    popover, composer = at["popover"], at["composer"]
+    where = f"面板 {popover['top']}–{popover['bottom']}，输入框 {composer['top']}–{composer['bottom']}，窗口顶 {at['window']['top']}，屏幕顶 {at['screen']['top']}"
+    c(popover["bottom"] <= composer["top"], f"{what}：面板在输入框上方，不盖住它（{where}）")
+    c(popover["top"] >= max(at["window"]["top"], at["screen"]["top"]), f"{what}：面板的顶没有超出窗口和屏幕（{where}）")
+    return at
+
+
+@scenario("session-resources", own=True, budget=90)
+def session_resources(ctx, c):
+    """/janus:mcp 和 /janus:skills 的面板始终在输入框上方：第一次打开、再次打开、内容多、展开工具列表、窗口矮、不关就换成另一个面板都不盖住输入框，对话页、任务页和右侧面板里的输入框都一样"""
+    with ctx.private("session-resources") as ctx:
+        for n in range(1, 9):
+            ctx.api("POST", "/api/library/skills", {
+                "name": f"e2e-long-{n}", "content": "照着做。\n",
+                "description": f"第 {n} 个 Skill，把会议记录整理成决定、待办和负责人。在用户要整理会议记录、会议纪要或者周会内容时使用，也用于整理访谈和评审的记录"})
+        fake = os.path.join(ROOT, "backend", "testdata", "fake_mcp.py")
+        for n in (1, 2, 3):
+            ctx.api("POST", "/api/library/mcp", {"name": f"e2e-tools-{n}", "description": "测试服务器", "transport": "stdio", "command": f"{ctx.python} {fake}"})
+        wait(lambda: all((i.get("warm") or {}).get("state") == "ready" for i in ctx.api("GET", "/api/library")["resources"] if i["kind"] == "mcp"),
+             "MCP 服务器准备好", 60)
+        t = ctx.team("resources", members=("m1",), script={"T1": ["skill:e2e-long-1"]})
+        run = t.run("看看拿到了什么")
+        run.orchestrate(subtask("T1", t.member("m1")))
+        run.wait_event("subtask.succeeded", subtask="T1")
+        chat = ctx.chat(t.member("m1"), "你好")
+        if not ctx.app:
+            return
+        app = ctx.app
+        places = (("对话页", chat, "talk", "member:lead", "skills"), ("任务页", run.id, "talk", "member:lead", "mcp"),
+                  ("右侧面板", run.id, "subtask:T1", "subtask:T1", "skills"))
+        for name, size in (("高窗口", "1280x860"), ("矮窗口", "980x640")):
+            for place, id_, page, target, first in places:
+                app.until(lambda s: session(s, target), f"{place}的会话", f"open {ctx.owner(id_)}:{id_}", f"page {page}", f"size {size}")
+                for command in (first, "mcp" if first == "skills" else "skills"):
+                    for time in ("第一次打开", "再次打开") if name == "高窗口" else ("再次打开",):
+                        what = f"{name}，{place}，/janus:{command}，{time}"
+                        app.do(f"janus-panel {target} {command}")
+                        folded = panel_over_composer(ctx, c, target, what, rows=2)
+                        if time == "第一次打开" or name == "矮窗口":
+                            app.do(f"shot-frame resources-{size}-{page.replace(':', '-')}-{'chat' if id_ == chat else 'run'}-{command}")
+                        if time == "再次打开" and command == "mcp":
+                            app.do("click 8 个工具")
+                            grown = panel_over_composer(ctx, c, target, what + "，展开工具", rows=2)
+                            c(grown["popover"]["top"] < folded["popover"]["top"], f"{what}，展开工具：面板向上变高（顶 {folded['popover']['top']} → {grown['popover']['top']}）")
+                            app.do(f"shot-frame resources-{size}-{page.replace(':', '-')}-{'chat' if id_ == chat else 'run'}-mcp-tools")
+                        app.do(f"janus-panel {target} closed")
+        # The other command's panel takes the place of the open one.
+        app.do(f"open solo:{chat}", "page talk", "janus-panel member:lead mcp")
+        panel_over_composer(ctx, c, "member:lead", "开着的 /janus:mcp", rows=3)
+        app.do("janus-panel member:lead skills")
+        panel_over_composer(ctx, c, "member:lead", "不关就换成 /janus:skills", rows=8)
