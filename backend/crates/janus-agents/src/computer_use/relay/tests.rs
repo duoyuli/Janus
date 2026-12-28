@@ -3,15 +3,25 @@
 
 use super::*;
 use janus_base::paths::Written;
+use janus_base::process::{Start, is_running};
+use janus_base::sys::Os;
 use janus_base::testkit::scratch;
+use std::io::BufRead;
 use tokio::sync::mpsc::error::TryRecvError;
 
 /// Answers as OpenAI's program does. It writes down every request, and what was in its environment; asks for each app
 /// until a request says it is allowed; ends as over the person's Esc when text to type says so.
 const PROGRAM: &str = r#"
-import json, os, sys
+import json, os, subprocess, sys
 home = os.environ["CODEX_HOME"]
 log = open(os.path.join(home, "requests"), "a", encoding="utf-8")
+# An app of the person's: open until the test closes it, a minute at most.
+EDITOR = """
+import os, sys, time
+for _ in range(600):
+    if os.path.exists(os.path.join(sys.argv[1], "close")): break
+    time.sleep(0.1)
+"""
 def note(what):
     log.write(json.dumps(what) + "\n"); log.flush()
 note({"started": sys.argv[1:], "codex": os.environ["CODEX_CLI_PATH"]})
@@ -35,6 +45,10 @@ for line in iter(sys.stdin.readline, ""):
         sys.stderr.write("it broke"); sys.exit(3)
     elif app == "late" and open(os.path.join(home, "requests")).read().count('"started"') < 3 or app == "never":
         say({"id": r["id"], "ok": False, "error": "accessibility window-opened handler did not become ready"})
+    elif method == "launch_app" and app == "editor":
+        quiet = subprocess.DEVNULL
+        app = subprocess.Popen([sys.executable, "-c", EDITOR, home], stdin=quiet, stdout=quiet, stderr=quiet)
+        note({"method": "opened", "pid": app.pid}); say({"id": r["id"], "ok": True, "result": None})
     elif app == "browser":
         say({"id": r["id"], "ok": False, "error": "could not verify whether the current browser URL is allowed"})
     elif method == "get_window_state":
@@ -66,7 +80,10 @@ impl Client {
     }
 
     fn checked(name: &str, verify: fn(&Path) -> Result<()>) -> Client {
-        let home = scratch::dir(name);
+        Client::in_folder(scratch::dir(name), verify)
+    }
+
+    fn in_folder(home: PathBuf, verify: fn(&Path) -> Result<()>) -> Client {
         let script = home.join("program.py");
         std::fs::write(&script, PROGRAM).unwrap();
         let first = vec![script.written()];
@@ -390,4 +407,70 @@ fn a_broken_program_and_a_withdrawn_call_leave_the_server_at_work() {
     assert!(c.reached("list_windows").is_empty());
     drop(second);
     c.end();
+}
+
+/// Set to a folder for `hold_an_app_open`, when a test runs it in a process of its own.
+const HOLD: &str = "JANUS_TEST_HOLD_APP";
+
+/// The app the program opened, by its pid.
+fn opened(client: &mut Client) -> u32 {
+    let (failed, said) = client.call("t1", "launch_app", json!({ "app": "editor" }));
+    assert!(!failed, "{said}");
+    client.reached("opened")[0]["pid"].as_u64().unwrap() as u32
+}
+
+fn ends(pid: u32) -> bool {
+    (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        !is_running(pid)
+    })
+}
+
+/// A Janus in a process of its own, with an agent at work and an app its program opened: says the pids of both
+/// and waits to be ended.
+#[test]
+#[ignore = "a process an_app_it_opened_outlives_janus starts"]
+fn hold_an_app_open() {
+    let Some(home) = std::env::var_os(HOLD) else { return };
+    let mut agent = std::process::Command::new("python3");
+    let (agent, _family) = agent.args(["-c", "import time; time.sleep(60)"]).start_family().unwrap();
+    let mut client = Client::in_folder(home.into(), |_| Ok(()));
+    let app = opened(&mut client);
+    println!("\nheld {} {app}", agent.id());
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+/// What the person has open in it may not be saved: it stays open when the session ends.
+#[test]
+fn an_app_it_opened_outlives_the_session() {
+    let mut client = Client::new("relay_app_session");
+    let app = opened(&mut client);
+    client.end();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(is_running(app), "it is the person's, not the session's");
+    std::fs::write(client.home.join("close"), "").unwrap();
+    assert!(ends(app));
+}
+
+/// It stays open too when Janus is ended by force, which is how the Windows app stops its service as it quits, and
+/// what takes the agents along there.
+#[test]
+fn an_app_it_opened_outlives_janus() {
+    let home = scratch::dir("relay_app_janus");
+    let mut janus = std::process::Command::new(std::env::current_exe().unwrap());
+    janus.args(["--exact", "computer_use::relay::tests::hold_an_app_open", "--ignored", "--nocapture"]);
+    let mut janus = janus.env(HOLD, &home).stdout(std::process::Stdio::piped()).start().unwrap();
+    let lines = std::io::BufReader::new(janus.stdout.take().unwrap()).lines();
+    let held = lines.map_while(Result::ok).find_map(|l| l.strip_prefix("held ").map(str::to_owned)).unwrap();
+    let held: Vec<u32> = held.split(' ').map(|p| p.parse().unwrap()).collect();
+    let [agent, app] = held[..] else { panic!("{held:?}") };
+    janus.kill().unwrap();
+    janus.wait().unwrap();
+    if Os::HERE == Os::Windows {
+        assert!(ends(agent), "the agents end with Janus");
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(is_running(app), "it is the person's, not Janus's");
+    std::fs::write(home.join("close"), "").unwrap();
+    assert!(ends(app));
 }
