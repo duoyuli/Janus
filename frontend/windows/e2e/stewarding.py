@@ -337,7 +337,7 @@ def steward_handoffs(ctx, c):
     app.do(f"fill 要做的事 {changed}", "click 改好了")
     st = app.until(lambda s: changed in s["texts"] and "派出" in s["clickable"], "改好的目标写在卡片上")
     app.do("click 在哪里：临时对话")
-    app.until(lambda s: "账本" in s["clickable"], "列出能放的地方")
+    app.until(lambda s: {"账本", "临时对话"} <= set(s["clickable"]), "列出能放的地方")  # The sidebar has a 账本 too, the list alone 临时对话.
     app.do("click 账本")
     st = app.until(lambda s: "在哪里：账本" in s["clickable"], "改成在账本里做")
     c(said(st, "账本，小周") and drafts(st)[0]["project"] == "", "「今天」跟着写新的地方，服务端的草稿没动")
@@ -389,7 +389,7 @@ def steward_handoffs(ctx, c):
     app.do("shot steward-pass-on", "fill 要做的事 ")
     c("派出" not in app.do()["clickable"], "要做的事空着时不能派出")
     app.do("fill 要做的事 把报表发给王总，附上说明", "click 在哪个项目")
-    app.until(lambda s: "账本" in s["clickable"], "列出能放的地方")
+    app.until(lambda s: {"账本", "临时对话"} <= set(s["clickable"]), "列出能放的地方")  # The sidebar has a 账本 too, the list alone 临时对话.
     app.do("click 账本", "click 派出")
     st = app.until(lambda s: s["sheet"] is None and any(f["sent"] for f in s["steward"]["followUps"]["open"]), "交出去了，表单关上")
     sent = next(f for f in st["steward"]["followUps"]["open"] if f["text"] == report)["sent"]

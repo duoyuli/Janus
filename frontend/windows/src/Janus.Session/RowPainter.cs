@@ -91,11 +91,14 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>What the turn is at, a light passing over it; after a while without a word from the agent, that too.</summary>
-    private StackPanel Going(Row.Head head)
+    private Grid Going(Row.Head head)
     {
         var quiet = talk.Session.Quiet is { } q ? Parts.Ticking(() => q.At(Format.NowMs()) ?? "", Face.Note, Theme.Faint) : null;
         if (quiet is not null) ToolTipService.SetToolTip(quiet, talk.Session.Quiet!.Help);
-        return Parts.Line(8, Shimmer.Over(Parts.Ticking(() => Running(head), Face.Note, Theme.Dim)), quiet);
+        // Where there is no room for both, what it is at is cut short: how long nothing came is said nowhere else.
+        var line = Parts.Row(8, 0, Shimmer.Over(Parts.Ticking(() => Running(head), Face.Note, Theme.Dim)), quiet);
+        line.HorizontalAlignment = HorizontalAlignment.Left;
+        return line;
     }
 
     /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running.</summary>

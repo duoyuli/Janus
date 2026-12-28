@@ -68,6 +68,8 @@ def reach_task(ctx, c):
                 c(not st["beyond"] and drawn(app.picture(f"reach-contrast-{page}")), f"对比度主题下的 {page}（reach-contrast-{page}.png，切掉了 {st['beyond'][:8]}）")
         app.do("page talk")
 
+    # 20 seconds into a turn that says nothing, its line has that beside what the agent is at.
+    app.until(lambda s: any(t.startswith("没有新输出 · ") for t in s["texts"]), "写着多久没有新输出")
     look({"asked": ["page talk"], "subtask": ["page subtask:T1"], "plan": ["page plan"]})
     app.do("page talk", f"click {allow}")
     deliver(app, run)
