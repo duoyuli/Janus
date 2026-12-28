@@ -4,7 +4,7 @@ import os
 import time
 
 from app import drawn
-from lib import paths_with, wait
+from lib import Failure, paths_with, wait
 from scenarios import scenario
 
 
@@ -357,6 +357,20 @@ def long_chats(ctx, c):
     c(len(trail) > 10 and not shrank and not back,
       f"应用：命令输出期间会话只往上长、视图只往下走（{len(trail)} 个位置，变矮 {len(shrank)} 次 {shrank[:2]}，往回 {len(back)} 次 {back[:2]}）")
     ctx.app.do("density summary")
+
+    # Only the newest rows are built: with turns of one height the oldest go as the new ones come,
+    # the content's height stays what it was, and the view still shows each newest reply.
+    away, oldest = [], ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "停在最新一行")["run"]["conversation"]["rows"][0]["id"]
+    for n in range(10, 22):
+        h.act("message", member="lead", text=f"第 {n} 句")
+        wait(lambda: replied(f"第 {n} 句"), f"数字员工回复第 {n} 句", 30)
+        st = ctx.app.until(lambda s: any(f"第 {n} 句" in r.get("text", "") for r in _lead(s)["rows"] if r["kind"] == "reply"), f"第 {n} 句到了应用里")
+        try:
+            st = ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "停在最新一行", timeout=5)
+        except Failure:
+            away.append(n)
+    cv = st["run"]["conversation"]
+    c(cv["following"] and all(r["id"] != oldest for r in cv["rows"]) and not away, f"应用：旧的行随新的一轮离开，每一句之后画面都在最新一行（{len(cv['rows'])} 行，没到底的：{away}）")
 
     # 「显示更早的」 builds a batch more above; at the end, the view stays there.
     st = ctx.app.until(lambda s: len(s["run"]["conversation"]["rows"]) > built, "加上更早的一批行", "earlier", f"open {ctx.owner(chat)}:{chat}")
