@@ -45,6 +45,28 @@ struct Found {
 #[derive(Clone, Debug, Default)]
 pub(super) struct DocsFold {
     found: BTreeMap<String, Found>,
+    /// The files deliveries list as changed, each with the latest one that did: counted from the top
+    /// of the run's files (`Places::top`), not from where its sessions start.
+    changed: BTreeMap<String, i64>,
+}
+
+/// Where the paths a run's events name are read from.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Places<'a> {
+    /// The run's directory, where its sessions start.
+    pub workdir: &'a str,
+    /// The top of its files: its worktree's when it has one, else `workdir`.
+    pub top: &'a str,
+    pub home: &'a Path,
+    /// Where a worktree that is gone went.
+    pub moved: Option<&'a Moved>,
+}
+
+impl Places<'_> {
+    fn at(&self, raw: &str, from: &str) -> String {
+        let p = normalize(raw, from, self.home);
+        self.moved.map_or(p.clone(), |m| m.apply(&p))
+    }
 }
 
 impl DocsFold {
@@ -98,7 +120,9 @@ impl DocsFold {
                 // The files the round changed are what it delivers too, Git or not: without Git
                 // they are the only record of what the members wrote (a report in the work folder).
                 for p in super::texts(&d["changed"]) {
-                    self.add(&p, Source::Deliverable, e.seq, None);
+                    if is_markdown(&p) {
+                        self.changed.insert(p, e.seq);
+                    }
                 }
             }
             EventKind::OutputCreated => {
@@ -117,7 +141,14 @@ impl DocsFold {
             _ => {}
         }
         let mut all = vec![];
-        strings(d, &mut all);
+        match d {
+            // Not the files a delivery lists, taken above: read as words they would be looked for
+            // from another folder.
+            Value::Object(o) if e.kind() == EventKind::RunDelivered => {
+                o.iter().filter(|(k, _)| *k != "changed").for_each(|(_, v)| strings(v, &mut all))
+            }
+            _ => strings(d, &mut all),
+        }
         all.push(e.text.as_str());
         for s in all {
             for m in mentions(s) {
@@ -127,20 +158,11 @@ impl DocsFold {
     }
 
     /// The documents that exist now, deliverables first, then outputs, then mentions; newest
-    /// first in each. Relative paths are read from `workdir`; `moved` maps a worktree that is gone (a
-    /// run left alone since it was merged) to the repository its result was brought back to, so files
-    /// in it are found where they are now (FL-19).
-    pub(super) fn existing(
-        &self,
-        workdir: &str,
-        home: &Path,
-        moved: Option<&Moved>,
-        exists: impl Fn(&str) -> bool,
-    ) -> Vec<Doc> {
-        let at = |raw: &str| {
-            let p = normalize(raw, workdir, home);
-            moved.map_or(p.clone(), |m| m.apply(&p))
-        };
+    /// first in each. Relative paths are read from the run's directory, a delivery's changed files from
+    /// the top of its files; those of a worktree that is gone (a run left alone since it was merged) in
+    /// the repository its result was brought back to, where they are now (FL-19).
+    pub(super) fn existing(&self, places: Places, exists: impl Fn(&str) -> bool) -> Vec<Doc> {
+        let at = |raw: &str| places.at(raw, places.workdir);
         let mut docs: BTreeMap<String, (Source, i64)> = BTreeMap::new();
         for (raw, f) in &self.found {
             // Only ever the end of a longer path that is there: that path is the document, and a
@@ -152,10 +174,14 @@ impl DocsFold {
             d.0 = d.0.min(f.source);
             d.1 = d.1.max(f.seq);
         }
+        for (raw, seq) in &self.changed {
+            let d = docs.entry(places.at(raw, places.top)).or_insert((Source::Deliverable, *seq));
+            *d = (Source::Deliverable, d.1.max(*seq));
+        }
         let mut out: Vec<Doc> = docs
             .into_iter()
             .filter(|(p, _)| exists(p))
-            .map(|(path, (source, seq))| Doc::new(path, source, seq, workdir))
+            .map(|(path, (source, seq))| Doc::new(path, source, seq, places.workdir))
             .collect();
         out.sort_by(|a, b| (a.source, -a.seq, &a.path).cmp(&(b.source, -b.seq, &b.path)));
         out
@@ -218,14 +244,21 @@ impl Moved {
         }
     }
 
-    /// Where a run's worktree went when it is gone: `workdir` is in `work` (the run's worktree, or a
-    /// folder of it), `repo` is where accepting brought the result. None while it is there.
-    pub fn of(workdir: &str, repo: &str, work: &Path, exists: impl Fn(&str) -> bool) -> Option<Moved> {
-        let from = work.to_string_lossy().into_owned();
-        let inside = workdir == from || workdir.strip_prefix(&from).is_some_and(|r| r.starts_with('/'));
-        (!repo.is_empty() && !workdir.is_empty() && inside && !exists(workdir))
-            .then(|| Moved { from, to: repo.to_string() })
+    /// Where a run's worktree, whose top was `top`, went when it is gone: `repo`, where accepting
+    /// brought the result. None while it is there.
+    pub fn of(top: &str, repo: &str, exists: impl Fn(&str) -> bool) -> Option<Moved> {
+        (!repo.is_empty() && !top.is_empty() && !exists(top)).then(|| Moved { from: top.into(), to: repo.into() })
     }
+}
+
+/// The top of the files of a run whose sessions start in `workdir`: its worktree at `work`, which may
+/// be gone, when `workdir` is in it (or is it), else `workdir`.
+pub(super) fn top_of(workdir: &str, work: &Path) -> String {
+    // Agents' tools, and so `workdir`, name the real folder; the one above a worktree stays.
+    let real = work.parent().and_then(|p| p.canonicalize().ok()).zip(work.file_name()).map(|(p, name)| p.join(name));
+    let tops = [Some(work.to_path_buf()), real];
+    let top = tops.into_iter().flatten().find(|top| Path::new(workdir).starts_with(top));
+    top.map_or_else(|| workdir.to_string(), |top| top.to_string_lossy().into_owned())
 }
 
 pub fn is_markdown(path: &str) -> bool {

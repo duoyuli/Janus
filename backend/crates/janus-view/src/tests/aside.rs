@@ -5,7 +5,7 @@
 use super::super::lines::Line;
 
 use super::super::aside;
-use super::super::docs::{DocsFold, Moved, Source, mentions};
+use super::super::docs::{DocsFold, Moved, Places, Source, mentions, top_of};
 use super::super::preview::{Conversation, Previews};
 use super::super::suggest::{self, Asking};
 use super::*;
@@ -391,7 +391,7 @@ fn run_documents_come_from_deliverables_outputs_and_mentions() {
         "/w/docs/设计说明.md",
         "/w/IGNORED.md",
     ];
-    let found = docs.existing("/w", std::path::Path::new("/h"), None, |p| exist.contains(&p));
+    let found = docs.existing(places("/w"), |p| exist.contains(&p));
     assert_eq!(
         found.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(),
         ["/w/PRD.md", "/j/outputs/R1-a1-report.md", "/w/README.md", "/w/docs/设计说明.md", "/w/R1_MARKET_RESEARCH.md"]
@@ -430,20 +430,13 @@ fn a_name_read_off_a_longer_path_does_not_pick_an_older_file() {
         "/w/南山铝业/FACTS.md",
         "/w/FACTS.md",
     ];
-    let mut found: Vec<_> = docs
-        .existing("/w", std::path::Path::new("/h"), None, |p| exist.contains(&p))
-        .into_iter()
-        .map(|d| d.path)
-        .collect();
+    let mut found: Vec<_> = docs.existing(places("/w"), |p| exist.contains(&p)).into_iter().map(|d| d.path).collect();
     found.sort();
     // `head BRIEF.md` named the folder's own BRIEF.md; `cd … && … FACTS.md` the one it went to.
     assert_eq!(found, ["/w/BRIEF.md", "/w/南山铝业/BRIEF.md", "/w/南山铝业/FACTS.md", "/w/南山铝业/FINAL_REPORT.md"]);
     // The full path is not there: the name it ends in is the guess, as for 「生成README.md」.
-    let found: Vec<_> = docs
-        .existing("/w", std::path::Path::new("/h"), None, |p| p == "/w/FINAL_REPORT.md")
-        .into_iter()
-        .map(|d| d.path)
-        .collect();
+    let found: Vec<_> =
+        docs.existing(places("/w"), |p| p == "/w/FINAL_REPORT.md").into_iter().map(|d| d.path).collect();
     assert_eq!(found, ["/w/FINAL_REPORT.md"]);
 }
 
@@ -456,7 +449,7 @@ fn the_files_a_delivery_changed_are_its_deliverables() {
     );
     let mut docs = DocsFold::default();
     docs.apply(&log.events[0], log.events[0].data.as_ref().unwrap());
-    let found = docs.existing("/w", std::path::Path::new("/h"), None, |_| true);
+    let found = docs.existing(places("/w"), |_| true);
     assert_eq!(
         found.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(),
         ["/w/FINAL_REPORT.md", "/w/data/raw/README.md"]
@@ -464,20 +457,58 @@ fn the_files_a_delivery_changed_are_its_deliverables() {
     assert!(found.iter().all(|d| d.source == Source::Deliverable));
 }
 
+/// A run whose files are all in `dir`, where its sessions start.
+fn places(dir: &str) -> Places<'_> {
+    Places { workdir: dir, top: dir, home: Path::new("/h"), moved: None }
+}
+
+/// A delivery lists its files from the top of the worktree, also when the project is a folder in it:
+/// each is the file there, and none is taken for one of the same name in the project's folder.
+#[test]
+fn documents_a_delivery_lists_are_found_from_the_worktrees_top() {
+    let (work, workdir) = (Path::new("/j/goals/r1"), "/j/goals/r1/apps/client");
+    let changed = json!({ "summary": "见 notes.md", "changed": ["apps/client/new.md", "lib/README.md", "lib/a.py"] });
+    let mut log = Log::default();
+    log.add(ev("run.delivered").data(changed.clone()));
+    let mut docs = DocsFold::default();
+    docs.apply(&log.events[0], &changed);
+    let top = top_of(workdir, work);
+    assert_eq!(top, "/j/goals/r1");
+    let there = Places { workdir, top: &top, home: Path::new("/h"), moved: None };
+    let found = docs.existing(there, |_| true);
+    let found: Vec<(&str, Source)> = found.iter().map(|d| (d.path.as_str(), d.source)).collect();
+    assert_eq!(
+        found,
+        [
+            ("/j/goals/r1/apps/client/new.md", Source::Deliverable),
+            ("/j/goals/r1/lib/README.md", Source::Deliverable),
+            ("/j/goals/r1/apps/client/notes.md", Source::Mentioned),
+        ]
+    );
+    // Working in place, a run's files are counted from its own folder.
+    assert_eq!(top_of("/Users/me/docs", work), "/Users/me/docs");
+}
+
 /// Files in a worktree that is gone are found where accepting brought them (FL-19).
 #[test]
 fn documents_of_a_gone_worktree_are_read_in_the_repository() {
     let workdir = "/Users/me/.janus/work/goals/r1/apps/client";
     let work = Path::new("/Users/me/.janus/work/goals/r1");
-    let moved = Moved::of(workdir, "/Users/me/src/app", work, |_| false).unwrap();
+    let top = top_of(workdir, work);
+    let moved = Moved::of(&top, "/Users/me/src/app", |_| false).unwrap();
     assert_eq!(moved, Moved { from: "/Users/me/.janus/work/goals/r1".into(), to: "/Users/me/src/app".into() });
     let mut log = Log::default();
     log.add(ev("member.message").actor("lead").text("写好了 docs/manual.md"));
     let mut docs = DocsFold::default();
     docs.apply(&log.events[0], &Value::Null);
-    let found = docs.existing(workdir, std::path::Path::new("/h"), Some(&moved), |_| true);
-    assert_eq!(found[0].path, "/Users/me/src/app/apps/client/docs/manual.md");
-    assert!(Moved::of(workdir, "/Users/me/src/app", work, |_| true).is_none(), "a worktree still there is read as is");
+    let changed = json!({ "changed": ["apps/client/new.md", "lib/guide.md"] });
+    log.add(ev("run.delivered").data(changed.clone()));
+    docs.apply(&log.events[1], &changed);
+    let gone = Places { workdir, top: &top, home: Path::new("/h"), moved: Some(&moved) };
+    let found: Vec<String> = docs.existing(gone, |_| true).into_iter().map(|d| d.path).collect();
+    let at = |p: &str| format!("/Users/me/src/app/{p}");
+    assert_eq!(found, [at("apps/client/new.md"), at("lib/guide.md"), at("apps/client/docs/manual.md")]);
+    assert!(Moved::of(&top, "/Users/me/src/app", |_| true).is_none(), "a worktree still there is read as is");
 }
 
 /// What a chat named in its own directory is found where putting it in a project moved it, under
@@ -494,8 +525,7 @@ fn documents_of_a_chat_put_in_a_project_are_read_where_they_went() {
     for e in &log.events {
         docs.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
     }
-    let mut found: Vec<String> =
-        docs.existing("/p", Path::new("/h"), None, |_| true).into_iter().map(|d| d.path).collect();
+    let mut found: Vec<String> = docs.existing(places("/p"), |_| true).into_iter().map(|d| d.path).collect();
     found.sort();
     assert_eq!(found, ["/p/README.md", "/p/a 2.md", "/p/notes/b.md"]);
 }

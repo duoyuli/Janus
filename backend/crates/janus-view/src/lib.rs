@@ -166,8 +166,9 @@ impl Fold {
     pub fn docs(&self, work: &std::path::Path, home: &std::path::Path) -> Vec<docs::Doc> {
         let run = &self.state.run;
         let exists = |p: &str| std::path::Path::new(p).exists();
-        let moved = docs::Moved::of(&run.workdir, &run.repo, work, exists);
-        self.docs.existing(&run.workdir, home, moved.as_ref(), exists)
+        let top = docs::top_of(&run.workdir, work);
+        let moved = docs::Moved::of(&top, &run.repo, exists);
+        self.docs.existing(docs::Places { workdir: &run.workdir, top: &top, home, moved: moved.as_ref() }, exists)
     }
 
     /// The commands the agent of conversation `key` offered and whether its session is open
