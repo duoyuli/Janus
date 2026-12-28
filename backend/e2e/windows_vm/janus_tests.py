@@ -179,15 +179,14 @@ def run_step(step):
     if step.admin:
         # 不看界面、要管理员的，直接经 SSH 跑。
         began = time.monotonic()
-        with tempfile.TemporaryFile() as log:
+        with tempfile.NamedTemporaryFile() as log:
             code = 0
             for command in spec["commands"]:
                 line = f"cd /d {backslashed(command['cwd'])} && set PYTHONUTF8=1&& {backslashed(' '.join(command['argv']))}"
                 code = winvm.ssh(winvm.ADMIN, line, stdin=subprocess.DEVNULL, stdout=log, stderr=log).returncode
                 if code:
                     break
-            log.seek(0)
-            winvm.ssh(winvm.USER, f"more > {backslashed(at)}.log", stdin=log, check=True)
+            winvm.scp(winvm.USER, log.name, f"{at}.log")
         return code, time.monotonic() - began
     with tempfile.TemporaryDirectory(prefix="janus-windows-") as tmp:
         written = Path(tmp, f"{step.name}.json")
