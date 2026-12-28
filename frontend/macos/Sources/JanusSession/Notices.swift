@@ -27,7 +27,7 @@ struct Notices: View {
 
     var body: some View {
         if let p = Self.failure(run, st) {
-            ProblemNote(problem: run.owner == .solo ? p.within(L.text("会话已结束")) : p, store: run.store)
+            ProblemNote(problem: p, store: run.store)
         }
         if let p = st.pauseNote {
             ProblemNote(problem: p, store: run.store, retry: resume)

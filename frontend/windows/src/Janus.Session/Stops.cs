@@ -15,7 +15,7 @@ internal static class Stops
         // Out of quota a chat has failed, and may be waiting for its answer with its session closed: the card says both what went wrong and how it goes on.
         var asked = run.Replay is null && run.OutOfQuota.Count > 0;
         if (!asked && view is { Status: "failed", Problem: { } problem })
-            yield return new("problem", problem, () => ProblemView.Note(run.Owner == Owner.Solo ? problem with { Context = L.Text("会话已结束") } : problem, run.Root));
+            yield return new("problem", problem, () => ProblemView.Note(problem, run.Root));
         if (view.PauseNote is { } paused)
         {
             var may = view.May("resume").Ok;

@@ -187,6 +187,21 @@ fn only_a_chat_a_restart_cut_off_says_so() {
     assert!(note(&log).is_some_and(|n| n.starts_with("Janus 服务重启")));
 }
 
+/// Where the failure of one person's session is told, it says first that the session ended, and for a
+/// Loop when it goes on. A team's run says only what went wrong.
+#[test]
+fn a_failed_session_says_that_it_ended() {
+    let said = |kind: &str| {
+        let mut log = Log::default();
+        log.add(ev("run.created").data(json!({ "kind": kind, "workdir": "/w", "git": false })));
+        log.add(ev("run.failed").data(json!({ "error": "claude 退出了" })));
+        log.view_in(Lang::Zh, false, &json!({})).state.run.problem.expect("what went wrong").context
+    };
+    assert_eq!(said("chat").as_deref(), Some("会话已结束"));
+    assert_eq!(said("loop").as_deref(), Some("会话已结束，下次开工时再接上"));
+    assert_eq!(said("goal"), None);
+}
+
 /// A stopped chat takes no message, from the moment it is stopped: still in memory while its agent
 /// exits, and after; a closed one reopens on the next message.
 #[test]

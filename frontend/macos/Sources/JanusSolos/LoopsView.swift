@@ -84,7 +84,7 @@ private struct LoopDetail: View {
                 AsyncButton(L.text("现在看一次")) { await loops.loopAction(loop, .wake) }
                     .buttonStyle(.primary)
                     .disabled(!loop["canWake"].truthy)
-                    .help(loop["canWake"].truthy ? L.text("不等时间到，现在就去看一次") : L.text("它正在看"))
+                    .help(loop["wakeNote"].string ?? L.text("不等时间到，现在就去看一次"))
                 Button(L.text("和它说话")) { store.open(.solo(loop["solo"].str)) }
                 if LoopState.of(loop) == .paused {
                     AsyncButton(L.text("继续")) { await loops.loopAction(loop, .resume) }
@@ -137,9 +137,7 @@ private struct LoopRecord: View {
 
     @ViewBuilder private func row(_ w: JSON) -> some View {
         let out = w["dispatched"].array
-        let state = WakeState(rawValue: w["state"].str)
-        let said = state == .awake ? L.text("正在看…") : w["summary"].string.flatMap { $0.isEmpty ? nil : $0 } ?? w["reasonText"].str
-        let time = state == .failed ? L.text("\(w["time"].str)，没看成") : w["time"].str
+        let said = w["summary"].str, time = w["time"].str
         if out.count == 1 {
             Line(action: { open(out[0]) }) { TwoLines(said, L.text("\(time)，打开派出的活")) }.help(out[0]["title"].str)
         } else {
@@ -215,7 +213,7 @@ package struct LoopSessionView: View {
             }
             VStack(spacing: 0) {
                 if st.run.status == .failed, let p = st.run.problem {
-                    Yielding { ProblemNote(problem: p.within(L.text("会话已结束，下次开工时再接上")), store: run.store).padding(14) }
+                    Yielding { ProblemNote(problem: p, store: run.store).padding(14) }
                 }
                 SessionCard(run: run, st: st, title: title, info: st.session(.member("lead")), target: .member("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

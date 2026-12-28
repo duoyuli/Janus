@@ -110,7 +110,6 @@
 "任务被取消" = "Run cancelled";
 "任务记录" = "Run History";
 "会话" = "Session";
-"会话已结束" = "Session Ended";
 "估算 · Token" = "Estimate · Tokens";
 "估算按 models.dev 的 API 价格（不含长上下文加价），仅供参考。" = "Estimated at models.dev API rates, excluding long-context surcharges, for reference only.";
 "你" = "You";
@@ -1440,7 +1439,6 @@
 "读取本机环境失败" = "Couldn't Read This Mac's Environment";
 "同步价格失败" = "Couldn't Sync the Prices";
 "读取用量失败" = "Couldn't Read the Usage";
-"会话已结束，下次开工时再接上" = "Session ended; it picks up at the next wake";
 "读不到本机配置" = "Couldn't Read the Local Configuration";
 "Janus 正从隔离位置运行，不能自动更新" = "Janus is running from a quarantined location and can't update itself";
 "先把 Janus 拖到「应用程序」文件夹，再从那里打开。" = "Move Janus to Applications and open it from there.";
@@ -1695,15 +1693,11 @@
 "这里不是 Git 仓库，它改了什么 Janus 看不出来，也没法提醒你。" = "This isn't a Git repository, so Janus can't see what it changes or tell you.";
 "现在看一次" = "Look Now";
 "不等时间到，现在就去看一次" = "Look now instead of waiting for its time";
-"它正在看" = "It's looking right now";
 "和它说话" = "Talk to It";
 "先不按时间来；暂停时仍可以叫它看一次" = "Stop its schedule for now; you can still have it look while it's paused";
 "还没看过。" = "It hasn't looked yet.";
 "更早的" = "Earlier";
-"正在看…" = "Looking…";
-"%@，没看成" = "%@, failed";
 "%@，打开派出的活" = "%@, open the work it handed out";
-"交给 %@" = "Goes to %@";
 "时间表、它的会话和记录一起删掉，找不回来；派出去的事都留着。" = "Its schedule, session and log are deleted for good. The work it handed out stays.";
 "修改值班" = "Edit Loop";
 "在 %@ 里按时间看一眼。按约定它自己不改文件，要改的事派出去。" = "Looks at %@ on a schedule. By agreement it doesn't change files itself; what needs changing is handed out.";

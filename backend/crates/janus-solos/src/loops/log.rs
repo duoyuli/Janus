@@ -8,6 +8,7 @@ use crate::Solos;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
+use janus_base::tr;
 use janus_base::wire_enum;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::loops::LoopDef;
@@ -47,13 +48,13 @@ wire_enum! {
 #[serde(rename_all = "camelCase")]
 pub struct LoggedWake {
     pub at: i64,
-    /// `at` in words, in Janus's time zone.
+    /// `at` in words, in Janus's time zone, and that it failed then when it did.
     pub time: String,
     /// Why it woke; `null` for one that failed before Janus recorded why.
     pub reason: Option<WakeReason>,
-    pub reason_text: String,
     pub state: WakeState,
-    /// The first line of what it said, or why it failed; empty while it is at work.
+    /// The first line of what it said, or why it failed; that it is looking while it is at work, and why it
+    /// woke when it said nothing.
     pub summary: String,
     pub dispatched: Vec<LoggedDispatch>,
 }
@@ -181,12 +182,18 @@ impl Solos {
             let summary = match w.end {
                 Some(end) if end.failed && end.said.is_empty() => broke_off(),
                 Some(end) => end.said,
-                None if state == WakeState::Awake => String::new(),
+                None if state == WakeState::Awake => lang.pick("正在看…", "Looking…").to_string(),
                 None => broke_off(),
             };
-            let reason_text = w.reason.map(|r| r.words(lang).to_string()).unwrap_or_default();
-            let time = clock.date_time(w.at, lang);
-            LoggedWake { at: w.at, time, reason: w.reason, reason_text, state, summary, dispatched }
+            let summary = match w.reason {
+                Some(reason) if summary.is_empty() => reason.words(lang).to_string(),
+                _ => summary,
+            };
+            let mut time = clock.date_time(w.at, lang);
+            if state == WakeState::Failed {
+                time = tr!(lang, "{time}，没看成", "{time}, failed");
+            }
+            LoggedWake { at: w.at, time, reason: w.reason, state, summary, dispatched }
         });
         let mut entries: Vec<LoggedWake> = entries.collect();
         entries.reverse();

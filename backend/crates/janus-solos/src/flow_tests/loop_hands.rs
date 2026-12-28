@@ -97,6 +97,7 @@ async fn a_loop_opens_one_chat_a_key_and_hears_its_reply() {
     let mine = json!({ "prompt": "看看 CI", "by": { "employee": "m1" }, "to": { "employee": "m1" } });
     let (id, solo) = slept_loop(&h, mine.clone()).await;
     assert_eq!(shown(&h, &id)["toName"], "值班的人自己开一个");
+    assert_eq!(shown(&h, &id)["toText"], "值班的人自己开一个", "whoever watches is not named again");
     let layer = h.solos.loop_collaboration(&h.solos.solo(&solo).unwrap());
     assert!(layer.contains("开一个对话") && !layer.contains("团队"), "{layer}");
     let args = json!({ "goal": "修好 lint\n细节", "key": "ci:1", "source_url": "https://example.com/1" });
@@ -437,7 +438,7 @@ async fn a_loops_log_says_what_each_wake_came_to() {
         let log = serde_json::to_value(h.solos.loop_log(&id, 20, Lang::Zh).unwrap()).unwrap();
         log[n].clone()
     };
-    assert_eq!((state(0)["state"].as_str(), state(0)["summary"].as_str()), (Some("awake"), Some("")));
+    assert_eq!((state(0)["state"].as_str(), state(0)["summary"].as_str()), (Some("awake"), Some("正在看…")));
     std::fs::write(h.dir.join("fake/loop-go"), "").unwrap();
     wait_until(&h.solos, &solo, "the held wake ends", |e| count(e, "loop.slept") == 2).await;
 
@@ -446,9 +447,12 @@ async fn a_loops_log_says_what_each_wake_came_to() {
     let last = state(0);
     let chat = &dispatched(&h, &id)[0].id;
     assert_eq!(last["dispatched"], json!([{ "id": chat, "owner": "solo", "title": "[slow] 修好 lint" }]));
-    assert_eq!((last["reason"].as_str(), last["reasonText"].as_str()), (Some("manual"), Some("你让它开工")));
+    assert_eq!(last["reason"], "manual");
     assert!(last["summary"].as_str().unwrap().contains("看过了"), "{last}");
     assert!(!state(1)["summary"].as_str().unwrap().is_empty(), "why it failed");
+    assert!(
+        state(1)["time"].as_str().unwrap().ends_with("，没看成") && !last["time"].as_str().unwrap().contains("没看成")
+    );
     assert_eq!(h.solos.loop_log(&id, 1, Lang::Zh).unwrap().len(), 1, "as many as asked for");
     assert!(h.solos.loop_log("nobody", 20, Lang::Zh).is_err());
 
