@@ -17,7 +17,7 @@ public sealed class ProjectAsideTests
             """);
         var loops = new LoopsStore(service.Store());
         await loops.ReadAll();
-        Assert.Equal(("看报错", "小周", "每小时，今天 05:00 开工"), loops.Of("site").Select(l => (l.Title, l.By.Name, l.When)).Single());
+        Assert.Equal(("看报错", "小周", "每小时，今天 05:00 开工"), loops.Of("site").Select(l => (l.Title, l.Person.Name, l.When)).Single());
         Assert.Equal("每天，已暂停", loops.Of("ledger").Single().When);
         await loops.Heard(new StreamNotice.Run("r1"));
         Assert.Equal(1, service.Count("GET /api/loops"));
