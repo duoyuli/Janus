@@ -1,6 +1,7 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.State;
+using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -13,6 +14,8 @@ public sealed partial class CrewRows : View
     private readonly AppStore store;
     private readonly CrewDraft draft;
     private readonly KeyedPanel rows = new();
+    /// <summary>The fields for what each Agent is there for.</summary>
+    private readonly Dictionary<One, TextField> jobs = [];
 
     public CrewRows(AppStore store, CrewDraft draft)
     {
@@ -22,10 +25,16 @@ public sealed partial class CrewRows : View
         Watch(store, Draw, nameof(AppStore.Setup));
     }
 
-    private void Draw() => rows.Show([
-        .. draft.Rows.Select(r => new Keyed($"{r.Who.What} {r.Who.Id}", r, () => Row(r))),
-        .. draft.WantsLead ? [new Keyed("lead", null, () => new Border { Child = Parts.Text(L.Text("队伍里要有一位能当负责人的。"), Face.Note, Theme.You, wrap: true), Padding = new(0, 8, 0, 0) })] : Array.Empty<Keyed>(),
-    ]);
+    private void Draw()
+    {
+        rows.Show([
+            .. draft.Rows.Select(r => new Keyed($"{r.Who.What} {r.Who.Id}", r, () => Row(r))),
+            .. draft.WantsLead ? [new Keyed("lead", null, () => new Border { Child = Parts.Text(L.Text("队伍里要有一位能当负责人的。"), Face.Note, Theme.You, wrap: true), Padding = new(0, 8, 0, 0) })] : Array.Empty<Keyed>(),
+        ]);
+        // Another team taken in its place may have the same Agent there for something else.
+        foreach (var seat in draft.Crew.Seats)
+            if (jobs.TryGetValue(seat.Who, out var job)) job.Show(seat.Job);
+    }
 
     private Border Row(CrewDraft.Row r)
     {
@@ -48,16 +57,8 @@ public sealed partial class CrewRows : View
     }
 
     /// <summary>Kept by the draft as it is typed, and not part of what the row is drawn from: a letter typed makes nothing anew.</summary>
-    private TextBox Job(CrewDraft.Row r)
-    {
-        var job = new TextBox
-        {
-            Text = draft.Crew.Seats.FirstOrDefault(s => s.Who == r.Who)?.Job ?? "", PlaceholderText = L.Text("这次负责什么？不写就由负责人安排"), FontSize = Face.Note.Size, FontFamily = Face.Sans,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        job.TextChanged += (_, _) => draft.Job(r.Who, job.Text);
-        return Parts.Named(job, L.Text($"{r.Person.Name}这次负责什么"));
-    }
+    private TextField Job(CrewDraft.Row r) => jobs[r.Who] = new(L.Text($"{r.Person.Name}这次负责什么"), draft.Crew.Seats.FirstOrDefault(s => s.Who == r.Who)?.Job ?? "", now => draft.Job(r.Who, now),
+        L.Text("这次负责什么？不写就由负责人安排")) { VerticalAlignment = VerticalAlignment.Center };
 
     /// <summary>How many of someone work at once: a minus, the number, a plus.</summary>
     private StackPanel Clones(CrewDraft.Row r, int count)
