@@ -48,6 +48,8 @@ public sealed partial class DiffPane : View
             // The row is made in code, once its place is on screen.
             ItemTemplate = (DataTemplate)XamlReader.Load("""<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Border/></DataTemplate>"""),
         };
+        // The rows are one block: an item takes its corners from here, not from its style.
+        list.Resources["ListViewItemCornerRadius"] = new CornerRadius(0);
         Parts.Named(list, L.Text("改动"));
         list.ContainerContentChanging += (_, e) => Fill(e);
         list.ItemClick += (_, e) => Press((DiffRow)e.ClickedItem);

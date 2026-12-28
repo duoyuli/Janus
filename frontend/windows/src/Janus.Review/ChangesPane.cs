@@ -92,13 +92,13 @@ public sealed partial class ChangesPane : View
     private Grid? Place(Changes changes)
     {
         if (changes.Git is not { } git) return null;
-        static Grid Line(Icon icon, string text)
+        static Grid Line(UIElement icon, string text)
         {
             var words = Parts.Text(text, Face.Note, Theme.Dim, wrap: true);
             words.IsTextSelectionEnabled = true;
-            return Parts.Row(8, 1, Parts.Symbol(icon, 12), words);
+            return Parts.Row(8, 1, icon, words);
         }
-        var said = Parts.Column(4, Line(Icon.Branch, git.From), Line(Icon.Into, git.To));
+        var said = Parts.Column(4, Line(Parts.Branch(), git.From), Line(Parts.Symbol(Icon.Into, 12), git.To));
         if (git.Look is { } look)
         {
             var command = Parts.Text(look.Command, Face.MonoText, wrap: true);
