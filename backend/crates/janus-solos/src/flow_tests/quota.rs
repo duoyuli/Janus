@@ -73,11 +73,12 @@ async fn a_chat_asks_and_goes_on_on_another_agent() {
     wait_until(&h.solos, &id, "a new session", |e| count(e, "session.moved") == 2).await;
     let moved = data_of(&events(&h.solos, &id), "session.moved");
     assert_eq!((&moved[1]["carried"], &moved[1]["agent"]), (&json!(false), &json!("cx")));
-    let history = events(&h.solos, &id)
-        .iter()
-        .rfind(|e| e.data.as_ref().is_some_and(|d| d["channel"] == "history"))
-        .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap().to_string());
-    assert!(history.is_some_and(|h| h.contains("你好") && h.contains("继续")), "it knows what was said");
+    wait_until(&h.solos, &id, "it knows what was said", |e| {
+        let told = |d: &&Value| d["channel"] == "history";
+        let told = data_of(e, "session.prompt").iter().rfind(told).map(|d| d["prompt"].to_string());
+        told.is_some_and(|t| t.contains("你好") && t.contains("继续"))
+    })
+    .await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
