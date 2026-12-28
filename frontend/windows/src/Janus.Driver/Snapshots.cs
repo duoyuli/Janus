@@ -153,6 +153,7 @@ public sealed partial class Snapshots
         {
             case "open": Open(root, arg); break;
             case "close-sheet": root.CloseSheet(); break;
+            case "open-documents": await root.PickDocuments(); break;
             case "front": Hand.Front(window); break;
             case "back": root.GoBack(); break;
             case "forward": root.GoForward(); break;

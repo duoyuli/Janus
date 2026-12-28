@@ -215,6 +215,7 @@
           "Janus.People": "[1.0.0, )",
           "Janus.Platform": "[1.0.0, )",
           "Janus.Projects": "[1.0.0, )",
+          "Janus.Review": "[1.0.0, )",
           "Janus.Runs": "[1.0.0, )",
           "Janus.Session": "[1.0.0, )",
           "Janus.Settings": "[1.0.0, )",

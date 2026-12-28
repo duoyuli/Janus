@@ -188,7 +188,7 @@ def documents(ctx, c):
 
 @scenario("pages")
 def pages(ctx, c):
-    """对话里：Agent 发布的页面是一张卡片，在浏览器里打开；回复里的链接打开 Janus 里的文档窗口，切到别的页面窗口还在；程序只在文件夹里显示"""
+    """对话里：Agent 发布的页面是一张卡片，在浏览器里打开；回复里的链接打开 Janus 里的文档窗口，切到别的页面窗口还在；程序只在文件夹里显示；自己选的 Markdown 文件也在这样的窗口里打开"""
     ctx.serve()
     ctx.hire()
     chat = ctx.open_chat(ctx.employee)
@@ -214,4 +214,10 @@ def pages(ctx, c):
     c(len(st["windows"]) == 1, "离开再回来，还是那一个窗口")
     st = app.do("link 程序")
     c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(os.path.join(folder, "run.exe"))] and len(st["opened"]) == 1, "链接到程序时只在文件资源管理器中显示")
+    mine = os.path.join(ctx.tmp, "我的笔记.md")
+    with open(mine, "w", encoding="utf-8") as f:
+        f.write("# 我的笔记\n\n不在任何项目里。\n")
+    app.do(f"pick-file {mine}", "open-documents")
+    st = app.until(lambda s: "不在任何项目里。" in s["read"], "读到自己选的文件", show=lambda s: s["read"])
+    c(len(st["windows"]) == 2, f"自己选的 Markdown 文件在另一个窗口里打开（{st['windows']}）")
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")

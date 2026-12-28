@@ -6,17 +6,33 @@ namespace Janus.State;
 
 /// <summary>Where a document is read: a record's own (`GET {record}/doc`), or what one of them links to (`doc/asset`, <paramref name="By"/> the document with the link), which
 /// the service lets through only for a link that is there.</summary>
-public sealed record DocSource(Api Api, string Record, string? By = null)
+public sealed record DocSource(Api? Api, string Record, string? By = null)
 {
+    /// <summary>The files of this computer the person picks themselves, read by the app. Pictures are not looked for: what is written in a file is no pick of the person's.</summary>
+    public static readonly DocSource Local = new(null, "");
+
     private string At(string path) => By is null ? $"{Record}/doc?path={Api.Q(path)}" : $"{Record}/doc/asset?doc={Api.Q(By)}&path={Api.Q(path)}";
 
-    public async Task<string> Text(string path) => Encoding.UTF8.GetString(await Api.Data(At(path)));
+    public async Task<string> Text(string path) => Api is null ? await File.ReadAllTextAsync(path) : Encoding.UTF8.GetString(await Api.Data(At(path)));
 
     /// <summary>A picture document <paramref name="doc"/> shows; null when it cannot be read.</summary>
     public async Task<byte[]?> Picture(string doc, string path)
     {
+        if (Api is null) return null;
         try { return await Api.Data((this with { By = doc }).At(path)); }
         catch (ApiException) { return null; }
+    }
+}
+
+public sealed partial class AppStore
+{
+    /// <summary>The person picked files to read: the page opens each in its window.</summary>
+    public event Action<IReadOnlyList<string>>? DocumentsPicked;
+
+    /// <summary>打开 Markdown 文件…</summary>
+    public async Task PickDocuments()
+    {
+        if (await Services.Effects.PickFiles([".md", ".markdown", ".txt"]) is { Count: > 0 } picked) DocumentsPicked?.Invoke(picked);
     }
 }
 
@@ -78,7 +94,7 @@ public sealed class Document(AppStore root, DocSource source, string path) : Obs
         var n = order.Begin("text");
         Loadable<string> read;
         try { read = new Loadable<string>.Loaded(await Source.Text(Path)); }
-        catch (ApiException e) { read = new Loadable<string>.Failed(Problem.Of(e) with { Context = L.Text("读取文件失败") }); }
+        catch (Exception e) when (e is ApiException or IOException or UnauthorizedAccessException) { read = new Loadable<string>.Failed(Problem.Of(e) with { Context = L.Text("读取文件失败") }); }
         if (order.Land("text", n)) Text = read;
     }
 }

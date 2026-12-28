@@ -1,4 +1,5 @@
 using Janus.Design;
+using Janus.Review;
 using Janus.Settings;
 using Janus.State;
 using Microsoft.UI.Xaml;
@@ -39,6 +40,12 @@ internal sealed partial class MainPage : View
         // Under the bar of the page, whose buttons stay in reach.
         under.Children.Add(new Notices(stores.Root) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(20, 54, 20, 20) });
         Content = new Grid { Children = { under, cover } };
+        void Read(IReadOnlyList<string> picked)
+        {
+            foreach (var path in picked) new Documents(stores.Root, Windows).Open(DocSource.Local, path, this);
+        }
+        Loaded += (_, _) => stores.Root.DocumentsPicked += Read;
+        Unloaded += (_, _) => stores.Root.DocumentsPicked -= Read;
         Watch(stores.Sidebar, Fold, nameof(SidebarModel.Open));
         Watch(stores.Root, Turn, nameof(AppStore.Screen), nameof(AppStore.ShowingSettings));
         Watch(stores.Root, Cover, nameof(AppStore.Sheet));

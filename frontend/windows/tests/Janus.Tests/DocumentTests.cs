@@ -88,4 +88,18 @@ public sealed class DocumentTests
         service.Says("/api/runs/r/doc/asset", "{}", HttpStatusCode.Forbidden);
         Assert.Null(await source.Picture(Doc, "p.png"));
     });
+
+    [Fact]
+    public void A_file_the_person_picks_is_read_from_this_computer() => Run(async () =>
+    {
+        using var folder = new Scratch();
+        var path = Path.Combine(folder.Path, "笔记.md");
+        var document = new Document(new FakeService().Store(), DocSource.Local, path);
+        await document.Load();
+        Assert.Equal("读取文件失败", document.Text.Problem?.Context);
+        await File.WriteAllTextAsync(path, "# 笔记");
+        await document.Load();
+        Assert.Equal("# 笔记", document.Text.Value);
+        Assert.Null(await DocSource.Local.Picture(path, "p.png"));
+    });
 }
