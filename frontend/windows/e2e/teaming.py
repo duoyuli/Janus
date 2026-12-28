@@ -518,8 +518,9 @@ def team_replay(ctx, c):
     app.until(as_then(at - 1), "← 往回两条", show=lambda s: s["run"]["replay"])
     app.do("page subtask:T1", "page replay:1")
     app.until(lambda s: "在当前回放位置，这个子任务还不存在。" in s["texts"], "第一条事件时还没有 T1", show=lambda s: s["texts"])
-    app.do("size 720x480", "appearance dark", "shot replay-narrow", "size 1024x768")
-    c(drawn(app.picture("replay-narrow")), "窄窗口，深色（replay-narrow.png）")
+    st = app.do("size 720x480", "appearance dark", "shot replay-narrow")
+    c(drawn(app.picture("replay-narrow")) and not any("回到实时" in x for x in st["beyond"]), "窄窗口，深色，「回到实时」整个看得到（replay-narrow.png）")
+    app.do("size 1024x768")
 
     app.do("key escape")
     st = app.until(lambda s: s["run"]["replay"] is None and s["run"]["delivery"] and pills(s["run"]["subtasks"]) == pills(served(ctx, run.id)["subtasks"]), "Esc 回到实时，交付又在了", show=lambda s: [s["run"]["replay"], s["run"]["delivery"]])

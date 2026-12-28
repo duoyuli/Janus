@@ -13,7 +13,7 @@ namespace Janus.Runs;
 public sealed partial class ReplayBar : View
 {
     private readonly RecordModel run;
-    private readonly Slider place = new() { Minimum = 1, StepFrequency = 1, SmallChange = 1, LargeChange = 10, Width = 200, IsThumbToolTipEnabled = false, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Slider place = new() { Minimum = 1, StepFrequency = 1, SmallChange = 1, LargeChange = 10, IsThumbToolTipEnabled = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock count = Parts.Text("", Face.MonoText, Theme.Dim), what = Parts.Text("", Face.Note, Theme.Dim);
     private readonly Button back, on;
     private readonly Border bar;
@@ -29,7 +29,10 @@ public sealed partial class ReplayBar : View
         place.ValueChanged += (_, e) => { if (!placing) run.GoTo((int)Math.Round(e.NewValue)); };
         var title = Bits.Tip(Parts.Text(L.Text("回放"), Face.Strong), L.Text("只读，当时的状态"));
         var now = Bits.Tip(Parts.Primary(L.Text("回到实时"), () => run.GoTo(null)), L.Text("退出回放（Esc）"));
-        bar = new() { Child = Parts.Row(10, 5, title, back, place, on, count, what, now), Padding = new(24, 6, 14, 6), Background = Theme.Up2, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
+        var row = Parts.Row(10, 5, title, back, place, on, count, what, now);
+        // In a narrow window it is shorter, and the words after it go first: the way back is always there.
+        (row.ColumnDefinitions[2].Width, row.ColumnDefinitions[2].MinWidth, row.ColumnDefinitions[2].MaxWidth) = (new(1000, GridUnitType.Star), 60, 200);
+        bar = new() { Child = row, Padding = new(24, 6, 14, 6), Background = Theme.Up2, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
         Watch(run, Draw, nameof(RecordModel.Replay));
         Watch(run.Audit, Draw, nameof(AuditLog.Events));
     }
