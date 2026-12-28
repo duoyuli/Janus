@@ -72,6 +72,17 @@ pub struct Standing {
     pub clock: Clock,
 }
 
+impl AgentQuota {
+    /// Whether the account that ran out at `at` has quota again by `now`, going by the last reset
+    /// it told of: one it gave as it refused, or that of a window of its own used up. The Agent was
+    /// not used since, or it would have answered. Not known when it told of none.
+    pub fn reset_since(&self, at: i64, now: i64) -> bool {
+        let own = self.windows.iter().filter(|w| w.of.is_none() && w.standing() == WindowState::Exceeded);
+        let resets = own.map(|w| w.ends(self.read_at)).chain(self.refused.map(|r| r.resets_at));
+        resets.max().is_some_and(|last| at < last && last <= now)
+    }
+}
+
 impl Setting for AgentQuota {
     const KIND: ConfigKind = ConfigKind::AgentQuota;
     fn id(&self) -> &str {

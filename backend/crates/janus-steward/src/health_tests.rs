@@ -165,13 +165,39 @@ async fn a_quota_is_told_almost_used_up_and_used_up_once_a_window() {
 #[tokio::test]
 async fn a_refusal_whose_time_passed_is_not_told_again() {
     let (app, _d) = ready("health-refused");
-    agent(&app, json!({ "outOfQuotaAt": 5 }));
-    reports(&app, vec![], Some(Refused { at: 5, resets_at: now_ms() - 3 * HOUR }));
+    let now = now_ms();
+    agent(&app, json!({ "outOfQuotaAt": now }));
+    reports(&app, vec![], Some(Refused { at: now, resets_at: now - 3 * HOUR }));
     assert_eq!(told(&app).len(), 1);
     assert_eq!(told(&app).len(), 1);
     // An Agent that reports nothing is not guessed about, only its refusal is said.
     app.k.db.delete_config(AgentQuota::KIND, "cx").unwrap();
     assert_eq!(told(&app).len(), 1);
+}
+
+/// Out of quota days ago and reset since, as an upgrade may find an Agent not used meanwhile: that is
+/// no news. Used up again, it is.
+#[tokio::test]
+async fn a_quota_that_reset_since_is_not_told() {
+    let (app, _d) = ready("health-quota-old");
+    let ran_out = now_ms() - 72 * HOUR;
+    agent(&app, json!({ "outOfQuotaAt": ran_out }));
+    let quota = |windows, refused| {
+        let q = AgentQuota { id: "cx".into(), read_at: ran_out, windows, refused };
+        app.k.db.put(&q, now_ms()).unwrap();
+    };
+    quota(vec![], Some(Refused { at: ran_out, resets_at: ran_out + 5 * HOUR }));
+    assert!(told(&app).is_empty(), "it gave the time as it refused");
+    quota(vec![window(300, 100, -67 * HOUR), window(7 * 24 * 60, 60, 50 * HOUR)], None);
+    assert!(told(&app).is_empty(), "its window used up is over");
+    quota(vec![window(300, 100, -67 * HOUR), window(7 * 24 * 60, 100, 50 * HOUR)], None);
+    let all = told(&app);
+    assert!(all.len() == 1 && all[0].contains("每周用完了"), "the week is not: {all:?}");
+    quota(vec![], None);
+    agent(&app, json!({}));
+    told(&app);
+    agent(&app, json!({ "outOfQuotaAt": ran_out }));
+    assert_eq!(told(&app).len(), 2, "one that never told when it resets may still be out");
 }
 
 /// Out of quota as a run's message just said is not said a second time.

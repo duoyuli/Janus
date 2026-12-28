@@ -260,7 +260,8 @@ impl Checkup {
         }
         // The account's own windows used up are the Agent out of quota; one of a single model is not.
         let own: Vec<_> = short.iter().filter(|s| s.gone && s.window.of.is_none()).collect();
-        let out = a.agent.out_of_quota_at.is_some() || !own.is_empty();
+        let back = |at| a.quota.as_ref().is_some_and(|q| q.quota.reset_since(at, now_ms()));
+        let out = a.agent.out_of_quota_at.is_some_and(|at| !back(at)) || !own.is_empty();
         let part = |s: &janus_agents::quota::view::Short| {
             format!("{}/{}/{}", s.window.of.as_deref().unwrap_or_default(), s.window.label, s.window.minutes)
         };
