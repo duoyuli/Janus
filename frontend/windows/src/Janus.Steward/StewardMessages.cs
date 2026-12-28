@@ -1,0 +1,110 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.State;
+using Janus.Wire;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Janus.Steward;
+
+/// <summary>How a message looks: the person's in a bubble at the right; a reply under the steward's name with what it did, to take back right there; what a task or a chat said back; a line of
+/// Janus's own; the older conversation folded into one.</summary>
+internal sealed class StewardMessages(StewardStore store)
+{
+    /// <summary>The summaries the person opened.</summary>
+    private readonly HashSet<string> opened = [];
+
+    public FrameworkElement Of(StewardMessage m)
+    {
+        FrameworkElement drawn = m switch
+        {
+            { Kind: StewardMessageKind.Summary } => Summary(m),
+            { News: { } news } => News(news),
+            { Kind: StewardMessageKind.Brief or StewardMessageKind.Due } => Notice(m),
+            { Kind: StewardMessageKind.User } => Mine(m),
+            _ => Reply(m),
+        };
+        if (m.At.Length > 0) ToolTipService.SetToolTip(drawn, m.At);
+        return drawn;
+    }
+
+    private Flow? Pictures(StewardMessage m)
+    {
+        if (m.Images.Count == 0) return null;
+        var pictures = new Flow();
+        for (var i = 0; i < m.Images.Count; i++)
+        {
+            var url = m.Images[i];
+            pictures.Children.Add(ImageFile.Thumb(() => store.Picture(url), L.Text($"第 {i + 1} 张图片"), 96));
+        }
+        return pictures;
+    }
+
+    private StackPanel Mine(StewardMessage m)
+    {
+        var words = StewardParts.Readable(m.Text);
+        words.LineHeight = Reading.LineHeight;
+        var ground = new Border
+        {
+            Child = Parts.Column(8, Pictures(m), m.Text.Length == 0 ? null : words), Background = Theme.Said, CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        var (via, delivery) = (m.Via is { } from ? Parts.Text(L.Text($"来自{from}"), Face.Fine, Theme.Faint) : null, Delivery(m.Delivery));
+        foreach (var line in new[] { via, delivery })
+            if (line is not null) line.HorizontalAlignment = HorizontalAlignment.Right;
+        return Parts.Column(3, ground, via, delivery);
+    }
+
+    private StackPanel Reply(StewardMessage m)
+    {
+        MarkdownView? words = null;
+        if (m.Text.Length > 0) (words = new(store.Root.Services.Effects)).Show(m.Text);
+        var marks = new Flow { Across = 6 };
+        foreach (var kept in m.Kept) marks.Children.Add(Kept(kept));
+        foreach (var looked in m.Looked) marks.Children.Add(StewardParts.Mark(Parts.Text(looked, Face.Note, Theme.Dim)));
+        if (m.Pages is var (line, help, names)) marks.Children.Add(StewardParts.Mark(Parts.Text($"{line} {string.Join(L.Text("、"), names)}", Face.Note, Theme.Dim, wrap: true), help));
+        return Parts.Column(8, Parts.Line(8, StewardParts.Face(), Parts.Text(store.Name, Face.Note, Theme.Dim)), Pictures(m), words, marks.Children.Count == 0 ? null : marks, Delivery(m.Delivery));
+    }
+
+    /// <summary>Something it did while it answered, to take back where it stands; a task or a chat it handed off, to open too.</summary>
+    private Border Kept(StewardKept kept)
+    {
+        var line = Parts.Text(kept.Line, Face.Note, Theme.Dim, wrap: true);
+        (line.MaxLines, line.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
+        if (kept.Undone) StewardParts.Struck(line);
+        UIElement? end = kept.Undone ? Parts.Text(kept.Undo.Done, Face.Note, Theme.Faint)
+            : kept.CanUndo ? StewardParts.Link(kept.Undo.Do, L.Text($"{kept.Undo.Do}：{kept.Line}"), () => store.Undo(kept.Id)) : null;
+        // The whole of it where the line shows a part.
+        return StewardParts.Mark(Parts.Row(6, 0, line, kept.To is { } to ? Open(to, to.Open, L.Text($"{to.Open}：{kept.Line}")) : null, end), kept.Detail.Length > 0 ? kept.Detail : kept.Line);
+    }
+
+    private Button Open(HandedOff to, string words, string name) => Parts.Named(Parts.Link(words, () => store.Open(to)), name);
+
+    /// <summary>A line Janus wrote without the model: the day's brief, or a follow-up whose time came.</summary>
+    private static Grid Notice(StewardMessage m)
+    {
+        var due = m.Kind == StewardMessageKind.Due;
+        var mark = Parts.Symbol(due ? Icon.Clock : Icon.Info, 13, due ? Theme.You : Theme.Faint);
+        (mark.VerticalAlignment, mark.Margin) = (VerticalAlignment.Top, new(0, 3, 0, 0));
+        return Parts.Row(8, 1, mark, StewardParts.Readable(m.Text, Face.Note, due ? Theme.Ink : Theme.Faint));
+    }
+
+    private StackPanel News(StewardNews news)
+    {
+        var title = news.To is { } to ? Open(to, news.Title, news.Title) : null;
+        if (title is not null) ToolTipService.SetToolTip(title, news.To!.Open);
+        return Parts.Column(6, Parts.Row(4, 1, Parts.Text(news.Head, Face.Note, Theme.Faint), title),
+            Card(Parts.Column(4, Parts.Text(news.Source, Face.Strong, wrap: true), news.Words.Length == 0 ? null : StewardParts.Readable(news.Words), Delivery(news.Delivery))));
+    }
+
+    private StackPanel Summary(StewardMessage m) => Parts.Fold(() => Parts.Text(m.Line, Face.Note, Theme.Dim), m.Line, opened.Contains(m.Id), open => _ = open ? opened.Add(m.Id) : opened.Remove(m.Id), () =>
+    {
+        var words = new MarkdownView(store.Root.Services.Effects);
+        words.Show(m.Text);
+        return Card(Parts.Column(8, m.Detail.Length == 0 ? null : Parts.Text(m.Detail, Face.Note, Theme.Faint, wrap: true), words));
+    });
+
+    private static Border Card(UIElement inside) => new() { Child = inside, Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
+
+    private static TextBlock? Delivery(StewardDelivery? d) => d is null ? null : Parts.Text(d.Text, Face.Fine, d.Ok ? Theme.Faint : Theme.You, wrap: true);
+}

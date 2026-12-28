@@ -13,6 +13,7 @@ public sealed class AppStores
         Employees = new(Root);
         Records = new(Root);
         Start = new(Root, Records);
+        Steward = new(Root);
         Root.StartsWork = Start;
         Library = new(Root);
         Loops = new(Root);
@@ -21,7 +22,7 @@ public sealed class AppStores
         HostEnv = new(Root);
         Usage = new(Root);
         Preferences = new(Root);
-        Root.Listen(Employees, Records, Library, Loops, Memory, Agents, Preferences);
+        Root.Listen(Employees, Records, Library, Loops, Memory, Agents, Preferences, Steward);
     }
 
     public AppStore Root { get; }
@@ -36,6 +37,7 @@ public sealed class AppStores
     public HostEnvStore HostEnv { get; }
     public UsageStore Usage { get; }
     public PreferencesStore Preferences { get; }
+    public StewardStore Steward { get; }
 
     public void Close()
     {

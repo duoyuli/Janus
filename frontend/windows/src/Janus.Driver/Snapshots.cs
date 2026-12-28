@@ -26,6 +26,7 @@ namespace Janus.Driver;
 ///     page talk|plan|changes|files|audit|subtask:&lt;id&gt;|member:&lt;id&gt;|full (what shows beside the conversation)
 ///     draft member:lead|subtask:&lt;id&gt; &lt;text&gt; | focus member:lead|subtask:&lt;id&gt; (where to write in that conversation) | type &lt;text&gt; | press return|shift-return|command-return|command-backspace|escape (real keys, in the composer) | paste &lt;path&gt; (the file, copied and pasted there) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
 ///     part requests run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; (what waits on the person in it, over the window's page) | part close | bring &lt;name&gt; (scroll a control into view) | dock-answer allow|deny
+///     steward-tab activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt;
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots

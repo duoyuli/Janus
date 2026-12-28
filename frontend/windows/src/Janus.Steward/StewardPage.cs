@@ -1,0 +1,90 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.State;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+
+namespace Janus.Steward;
+
+/// <summary>The steward's page: the conversation with it, and beside it a panel with what it did. Until it has a model and the person's consent, where it is set up is there instead.
+/// Everything shown is the server's view (`GET /api/steward`).</summary>
+public sealed partial class StewardPage : View
+{
+    private readonly StewardStore store;
+    private readonly KeyedPanel bar = new() { Padding = new(24, 9, 16, 9), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
+    private readonly Border middle = new();
+    private PanelBeside? desk;
+    private StewardStart? start;
+    private StewardPanel? panel;
+    private int written;
+
+    public StewardPage(StewardStore store)
+    {
+        (this.store, written) = (store, store.Written);
+        Grid.SetRow(middle, 1);
+        Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { bar, middle } };
+        KeyDown += (_, e) => e.Handled = e.Key == VirtualKey.Escape && StepBack();
+        Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written));
+        _ = store.Load();
+    }
+
+    private void Draw()
+    {
+        // What is put into the box is to be seen there: a panel over it steps aside.
+        if (written != store.Written)
+        {
+            written = store.Written;
+            store.Full = false;
+            if (desk is { Narrow: true }) store.Tab = null;
+        }
+        var ready = store.View is { Setup.Holds: false };
+        bar.Show([new("bar", (store.Name, ready, store.Tab), () => Bar(ready))]);
+        if (store.View is not { } view)
+        {
+            var said = new Border { Child = Parts.Loaded(store.Read, store.Root, store.Load, _ => new Border()), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            (desk, start, panel, middle.Child) = (null, null, null, said);
+        }
+        else if (!ready)
+        {
+            (desk, panel) = (null, null);
+            middle.Child = start ??= new(store);
+        }
+        else
+        {
+            start = null;
+            middle.Child = desk ??= new(new StewardTalk(store));
+            panel = store.Tab is null ? null : panel ?? new(store);
+            desk.Show(panel, store.Full);
+        }
+    }
+
+    private Grid Bar(bool ready)
+    {
+        var name = Parts.Heading(Parts.Text(store.Name, Face.Strong));
+        if (!ready) return Sized(Parts.Row(10, 1, StewardParts.Face(), name));
+        var open = store.Tab is not null;
+        var log = Parts.Plain(L.Text("记录"), () => store.Tab = open ? null : StewardTab.Activity);
+        AutomationProperties.SetItemStatus(log, open ? L.Text("已展开") : L.Text("已收起"));
+        ToolTipService.SetToolTip(log, L.Text("管家做的每件事都记在这里，能撤销的在这里撤销。"));
+        return Sized(Parts.Row(10, 1, StewardParts.Face(), name, log, Parts.Symbol(Icon.Settings, L.Text("管家的设置"), () => store.Root.OpenSettings(SettingsTab.Steward))));
+    }
+
+    private static Grid Sized(Grid row)
+    {
+        row.MinHeight = 32;
+        return row;
+    }
+
+    /// <summary>Esc: a panel with the whole page goes back beside the conversation, one over the conversation closes.</summary>
+    private bool StepBack()
+    {
+        if (store.Tab is null || desk is null) return false;
+        if (store.Full) store.Full = false;
+        else if (desk.Narrow) store.Tab = null;
+        else return false;
+        return true;
+    }
+}

@@ -1,0 +1,162 @@
+using Janus.Base;
+
+namespace Janus.Wire;
+
+/// <summary>Everything the steward's page and its settings show, in the server's words (`GET /api/steward`, `backend/crates/janus-steward/src/view/mod.rs`).</summary>
+public sealed class StewardView(Json j) : Served(j)
+{
+    /// <summary>What it is called: the person's name for it, or Janus.</summary>
+    public string Name { get; } = j["name"].Str;
+    public StewardSetup Setup { get; } = new(j["setup"]);
+    public Many<StewardMessage> Messages { get; } = [.. j["messages"].Array.Select(m => new StewardMessage(m))];
+    /// <summary>What it is at right now; null while it is at nothing.</summary>
+    public StewardWork? Working { get; } = j["working"].String is { } words ? new(words, j["workingSince"].Double) : null;
+    /// <summary>Why it did not get done what it was last at.</summary>
+    public Problem? Failure { get; } = Problem.Of(j["failure"]);
+    /// <summary>It can be talked to.</summary>
+    public bool Talkable { get; } = j["talkable"].Truthy;
+    /// <summary>How many things of its wait on the person.</summary>
+    public int Waiting { get; } = j["waiting"].Int ?? 0;
+    /// <summary>What it did, by day, the newest first.</summary>
+    public Many<StewardDay> Activity { get; } = [.. j["activity"].Array.Select(d => new StewardDay(d["day"].Str, [.. d["rows"].Array.Select(r => new StewardAct(r))]))];
+    /// <summary>What is said of how often it organizes what came in and when it reviews the wiki; null before the wiki is there.</summary>
+    public (string Organize, string Revisit)? Keeping { get; } = j["wiki"]["status"] is { IsNull: false } s ? (s["note"].Str, s["revisitNote"].Str) : null;
+}
+
+/// <param name="Since">When it began, in milliseconds.</param>
+public sealed record StewardWork(string Words, double? Since)
+{
+    /// <summary>What it is at, and for how long so far.</summary>
+    public string Line(double nowMs) => Since is { } since ? $"{Words} · {Format.Dur(Math.Max(0, nowMs - since))}" : Words;
+}
+
+/// <summary>What setting it up is at: its model, the person's consent, its first source.</summary>
+public enum StewardStep { Model, Consent, Sources }
+
+public sealed class StewardSetup(Json j) : Served(j)
+{
+    /// <summary>A kind of endpoint its model can be reached at.</summary>
+    public sealed record Api(string Id, string Label, string Detail, string UrlHint, string ModelHint);
+    public sealed record Choice(string Id, string Label);
+    /// <summary>Whether chats and tasks are told about the person.</summary>
+    public sealed record About(bool On, string Label, string Note);
+    /// <summary>A name or an address the person goes by; one of a connected account's (<paramref name="Auto"/>) goes with the account.</summary>
+    public sealed record Me(string Text, string From, bool Auto);
+
+    /// <summary>Null once it is set up.</summary>
+    public StewardStep? Step { get; } = j["step"].String is null ? null : j["step"].Named(StewardStep.Sources);
+    /// <summary>The page is where it is set up: it has no model yet, or no consent.</summary>
+    public bool Holds => Step is StewardStep.Model or StewardStep.Consent;
+    /// <summary>What the person calls it; empty for its own name.</summary>
+    public string Name { get; } = j["name"].Str;
+    public Many<Api> Apis { get; } = [.. j["apis"].Array.Select(a => new Api(a["api"].Str, a["label"].Str, a["detail"].Str, a["urlHint"].Str, a["modelHint"].Str))];
+    public string ApiId { get; } = j["api"].Str;
+    public string BaseUrl { get; } = j["baseUrl"].Str;
+    public string Model { get; } = j["model"].Str;
+    /// <summary>A key is kept; it is never sent back.</summary>
+    public bool KeySet { get; } = j["keySet"].Truthy;
+    public string Thinking { get; } = j["thinking"].Str;
+    public Many<Choice> Thinkings { get; } = [.. j["thinkings"].Array.Select(t => new Choice(t["id"].Str, t["label"].Str))];
+    public string ThinkingNote { get; } = j["thinkingNote"].Str;
+    /// <summary>When the person agreed; null before.</summary>
+    public string? Consented { get; } = j["consented"].String;
+    /// <summary>What it does as the person without asking.</summary>
+    public string ActsNote { get; } = j["actsNote"].Str;
+    public string WithdrawNote { get; } = j["withdrawNote"].Str;
+    public int OrganizeMinutes { get; } = j["organizeMinutes"].Int ?? 0;
+    public Many<(int Minutes, string Label)> OrganizeChoices { get; } = [.. j["organizeChoices"].Array.Select(c => (c["minutes"].Int ?? 0, c["label"].Str))];
+    public string RevisitAt { get; } = j["revisitAt"].Str;
+    public Many<Choice> RevisitChoices { get; } = [.. j["revisitChoices"].Array.Select(c => new Choice(c["at"].Str, c["label"].Str))];
+    public About AboutYou { get; } = new(j["aboutYou"]["on"].Truthy, j["aboutYou"]["label"].Str,
+        string.Join('\n', new[] { j["aboutYou"]["note"].Str, j["aboutYou"]["line"].Str }.Where(s => s.Length > 0)));
+    public Many<Me> Known { get; } = [.. j["privacy"]["me"].Array.Select(m => new Me(m["text"].Str, m["from"].Str, m["auto"].Truthy))];
+}
+
+/// <summary>A row of the conversation with it (`MessageKind`); `Summary` is where the older part was folded into one.</summary>
+public enum StewardMessageKind { User, Reply, Brief, Team, Due, Summary }
+
+public sealed class StewardMessage(Json j) : Served(j)
+{
+    public string Id { get; } = j["id"].Str;
+    /// <summary>One this app does not know shows as a reply.</summary>
+    public StewardMessageKind Kind { get; } = j["kind"].Named(StewardMessageKind.Reply);
+    public string Text { get; } = j["text"].Str;
+    public string At { get; } = j["at"].Str;
+    public string Day { get; } = j["day"].Str;
+    /// <summary>Where the person said it, when not here.</summary>
+    public string? Via { get; } = j["viaLabel"].String;
+    public StewardDelivery? Delivery { get; } = StewardDelivery.Of(j["delivery"]);
+    /// <summary>The pictures' addresses at the service.</summary>
+    public Many<string> Images { get; } = [.. j["images"].Array.Select(i => i["url"].Str)];
+    /// <summary>What it did while it answered.</summary>
+    public Many<StewardKept> Kept { get; } = [.. j["kept"].Array.Select(k => new StewardKept(k))];
+    /// <summary>Where it looked: 「查了 GitHub 2 次」.</summary>
+    public Many<string> Looked { get; } = [.. j["looked"].Array.Select(l => l["line"].Str)];
+    /// <summary>The pages of the wiki it was given, after what that means; null for none.</summary>
+    public (string Line, string Help, Many<string> Names)? Pages { get; } =
+        j["pages"]["pages"].Array is { Count: > 0 } pages ? (j["pages"]["line"].Str, j["pages"]["help"].Str, [.. pages.Select(p => p["page"].Str)]) : null;
+    /// <summary>What a task or a chat it handed off said, where Janus wrote this.</summary>
+    public StewardNews? News { get; } = j["kind"].Str == "team" && !j["parts"].IsNull ? new(j["parts"]) : null;
+    /// <summary>Of a summary: its line, and what is said about it.</summary>
+    public string Line { get; } = j["line"].Str;
+    public string Detail { get; } = j["detail"].Str;
+}
+
+/// <summary>How a message went back to WeChat.</summary>
+public sealed record StewardDelivery(string Text, bool Ok)
+{
+    public static StewardDelivery? Of(Json j) => j["text"].String is { } text ? new(text, j["ok"].Truthy) : null;
+}
+
+/// <summary>A task or a chat the steward handed off, and what its button says.</summary>
+public sealed record HandedOff(string Id, Owner Owner, string Open)
+{
+    public static HandedOff? Of(Json j) => j["open"].String is not { } open ? null
+        : j["solo"].String is { } solo ? new(solo, Owner.Solo, open) : j["run"].String is { } run ? new(run, Owner.Run, open) : null;
+}
+
+/// <summary>How something it did is undone (<paramref name="Do"/>), and what it says once it was.</summary>
+public sealed record StewardUndo(string Do, string Done)
+{
+    public static StewardUndo Of(Json j) => new(j["do"].Str, j["done"].Str);
+}
+
+/// <summary>Something it did while it answered: a page written, a command run, work handed off.</summary>
+public sealed class StewardKept(Json j) : Served(j)
+{
+    public string Id { get; } = j["id"].Str;
+    public string Line { get; } = $"{j["label"].Str} · {j["text"].Str}";
+    /// <summary>The whole of it, where the line is a part.</summary>
+    public string Detail { get; } = j["detail"].Str;
+    public HandedOff? To { get; } = HandedOff.Of(j);
+    public bool CanUndo { get; } = j["canUndo"].Truthy;
+    public bool Undone { get; } = j["undone"].Truthy;
+    public StewardUndo Undo { get; } = StewardUndo.Of(j["undo"]);
+}
+
+public sealed class StewardNews(Json j) : Served(j)
+{
+    public string Head { get; } = j["head"].Str;
+    public string Source { get; } = j["src"].Str;
+    public string Title { get; } = j["title"].Str;
+    public string Words { get; } = j["words"].Str;
+    /// <summary>Null where several are told at once.</summary>
+    public HandedOff? To { get; } = HandedOff.Of(j);
+    public StewardDelivery? Delivery { get; } = StewardDelivery.Of(j["delivery"]);
+}
+
+public sealed record StewardDay(string Day, Many<StewardAct> Rows);
+
+/// <summary>A row of what it did.</summary>
+public sealed class StewardAct(Json j) : Served(j)
+{
+    public string Id { get; } = j["id"].Str;
+    public string At { get; } = j["at"].Str;
+    public string Kind { get; } = j["kind"].Str;
+    public string Line { get; } = j["line"].Str;
+    public string Detail { get; } = j["detail"].Str;
+    /// <summary>What undoing it is asked with; null for what cannot be, or not any more.</summary>
+    public string? Undoes { get; } = j["action"].Str == "undo" ? j["target"].String : null;
+    public bool Undone { get; } = j["undone"].Truthy;
+    public StewardUndo Undo { get; } = StewardUndo.Of(j["undo"]);
+}

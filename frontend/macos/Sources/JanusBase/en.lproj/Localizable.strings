@@ -1059,6 +1059,7 @@
 "从它收进来的内容一起删掉" = "What came in from it is deleted too";
 "侧栏和页面上都用它，它也这么称呼自己；留空用默认的。" = "The sidebar and its page use it, and so does it. Leave it empty for the default.";
 "信息源里有大量私人内容。它干活时，读到的会发给你填的那个接口%@；想更私密，就用这台 Mac 上的模型服务。" = "Sources hold a lot that is private. As it works, what it reads goes to the endpoint you set%@; for more privacy, use a model served on this Mac.";
+"信息源里有大量私人内容。它干活时，读到的会发给你填的那个接口%@；想更私密，就用这台电脑上的模型服务。" = "Sources hold a lot that is private. As it works, what it reads goes to the endpoint you set%@; for more privacy, use a model served on this computer.";
 "先给它一个模型" = "First, give it a model";
 "全部 %lld 个" = "All %lld";
 "全部 %lld 条" = "All %lld";
@@ -1084,6 +1085,7 @@
 "地址" = "Address";
 "多久归纳一次、几点回看、同步到哪个仓库" = "How often it organizes, when it reviews, which repository it syncs to";
 "存在这台 Mac 上，保存后不再显示。" = "Kept on this Mac, and not shown again once saved.";
+"存在这台电脑上，保存后不再显示。" = "Kept on this computer, and not shown again once saved.";
 "它只读，不改这些地方的内容；你允许的文件夹，它会提方案帮你收拾。" = "It reads these places and changes nothing in them. For folders you allow, it proposes how to tidy them.";
 "它看你打开的信息源，记下要跟进的事，写每天的简报，也能替你把活派到项目里。" = "It reads the sources you turn on, notes what to follow up, writes a brief each day, and can start work in your projects for you.";
 "它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。" = "What it reads is sent to this endpoint. It does not use your Claude or Codex account.";
@@ -1095,6 +1097,7 @@
 "打开今天、跟进、简报和 Wiki" = "Open today, follow-ups, briefs and the wiki";
 "打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。" = "Turn on a few places it can read: coding sessions, folders, notifications, your calendar or mail.";
 "收进来的内容只存在这台 Mac 上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this Mac, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
+"收进来的内容只存在这台电脑上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this computer, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
 "收集的 Agent 定时用这些工具看一遍，收你想要的" = "A collecting agent looks through these tools on a schedule and brings in what you want";
 "改好了" = "Done";
 "改目标" = "Edit Goal";
@@ -2027,7 +2030,6 @@
 "只收测试版，可能不稳定。稳定版已经有 %@，想用就换到稳定版" = "Release candidates only; they may be unstable. Stable %@ is out: switch to Stable to get it";
 "只收测试版，可能不稳定。现在装的是稳定版 %@，有比它新的测试版时才更新" = "Release candidates only; they may be unstable. You have stable %@; it updates once a release candidate is newer";
 /* The Windows app (frontend/windows) */
-"Windows 版还没有这一页。" = "The Windows app does not have this page yet.";
 "当前页面" = "Current page";
 "Enter 发送" = "Enter Sends";
 "Ctrl+Enter 发送" = "Ctrl+Enter Sends";

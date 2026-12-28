@@ -1,0 +1,71 @@
+using Janus.Base;
+using Janus.Design;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace Janus.Steward;
+
+/// <summary>What the steward's page and its settings are put together from.</summary>
+internal static class StewardParts
+{
+    private const string Pattern = "1101111011101011101111011";
+
+    /// <summary>Its face: always these squares, in the grey of what is not a person.</summary>
+    public static Grid Face(double size = 20)
+    {
+        var (unit, squares) = (size / 9, new GeometryGroup());
+        for (var i = 0; i < Pattern.Length; i++)
+            if (Pattern[i] == '1') squares.Children.Add(new RectangleGeometry { Rect = new(unit * (2 + i % 5), unit * (2 + i / 5), unit * 1.02, unit * 1.02) });
+        var face = new Grid
+        {
+            Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            Children = { new Border { Background = Hue.Grey.Brush(), Opacity = 0.24, CornerRadius = new(size * 0.22) }, new Microsoft.UI.Xaml.Shapes.Path { Data = squares, Fill = Hue.Grey.Brush() } },
+        };
+        AutomationProperties.SetAccessibilityView(face, AccessibilityView.Raw);
+        return face;
+    }
+
+    /// <summary>A quiet mark under a message, with a line round it: something it noted, where it looked.</summary>
+    public static Border Mark(UIElement content, string help = "")
+    {
+        var mark = new Border { Child = content, BorderBrush = Theme.Line2, BorderThickness = new(1), CornerRadius = Radius.Control, Padding = new(10, 3, 10, 4) };
+        if (help.Length > 0) ToolTipService.SetToolTip(mark, help);
+        return mark;
+    }
+
+    /// <summary>A click in the text that asks the server: it takes no other until that is done.</summary>
+    /// <param name="name">What it is called where <paramref name="words"/> alone do not say what of.</param>
+    public static Button Link(string words, string name, Func<Task> run)
+    {
+        Button button = null!;
+        button = Parts.Named(Parts.Link(words, () => _ = Once(button, run)), name);
+        button.VerticalAlignment = VerticalAlignment.Center;
+        return button;
+    }
+
+    /// <summary>Do <paramref name="run"/>; <paramref name="button"/> takes no click meanwhile.</summary>
+    public static async Task Once(Button button, Func<Task> run)
+    {
+        button.IsEnabled = false;
+        try { await run(); }
+        finally { button.IsEnabled = true; }
+    }
+
+    /// <summary>Words the person can select.</summary>
+    public static TextBlock Readable(string text, Face? face = null, Brush? color = null)
+    {
+        var words = Parts.Text(text, face, color, wrap: true);
+        words.IsTextSelectionEnabled = true;
+        return words;
+    }
+
+    /// <summary>Struck through: it was undone.</summary>
+    public static TextBlock Struck(TextBlock text)
+    {
+        (text.TextDecorations, text.Foreground) = (Windows.UI.Text.TextDecorations.Strikethrough, Theme.Faint);
+        return text;
+    }
+}

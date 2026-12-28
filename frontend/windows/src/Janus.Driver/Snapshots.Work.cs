@@ -38,7 +38,7 @@ public sealed partial class Snapshots
             case "press": await Press(arg); break;
             case "paste": await Paste(arg); break;
             case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest == "code"); break;
-            default: return false;
+            default: return Steward(stores.Steward, name, arg);
         }
         return true;
     }

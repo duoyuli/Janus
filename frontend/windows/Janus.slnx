@@ -17,6 +17,7 @@
     <Project Path="src/Janus.Shell/Janus.Shell.csproj" />
     <Project Path="src/Janus.Solos/Janus.Solos.csproj" />
     <Project Path="src/Janus.State/Janus.State.csproj" />
+    <Project Path="src/Janus.Steward/Janus.Steward.csproj" />
     <Project Path="src/Janus.Wire/Janus.Wire.csproj" />
     <Project Path="src/Janus/Janus.csproj" />
   </Folder>

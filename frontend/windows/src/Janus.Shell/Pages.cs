@@ -1,4 +1,3 @@
-using Janus.Base;
 using Janus.Design;
 using Janus.Employees;
 using Janus.Library;
@@ -8,6 +7,7 @@ using Janus.Runs;
 using Janus.Settings;
 using Janus.Solos;
 using Janus.State;
+using Janus.Steward;
 using Microsoft.UI.Xaml;
 
 namespace Janus.Shell;
@@ -19,7 +19,7 @@ internal static class Pages
     {
         Screen.Start(var place) => new StartPage(stores.Root, stores.Start, place),
         Screen.Inbox => new InboxPage(stores),
-        Screen.Steward => NotYet(L.Text("管家")),
+        Screen.Steward => new StewardPage(stores.Steward),
         Screen.Project(var id) => new ProjectPage(stores, id),
         Screen.Loops(var id) => new LoopsPage(stores, id),
         Screen.Memory(var id) => new MemoryPage(stores, id),
@@ -35,7 +35,7 @@ internal static class Pages
         SettingsTab.About => new AboutPage(stores),
         SettingsTab.Agents => new AgentsPage(stores),
         SettingsTab.Employees => new PeoplePage(stores.Root, stores.Employees),
-        SettingsTab.Steward => NotYet(L.Text("管家")),
+        SettingsTab.Steward => new StewardSettings(stores.Steward),
         SettingsTab.Library => new LibraryPage(stores.Root, stores.Library),
         SettingsTab.Usage => new UsagePage(stores),
         _ => null,
@@ -62,12 +62,4 @@ internal static class Pages
         SharedContextSheet to => new SharedContextEditor(stores.Root, to),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };
-
-    /// <summary>A page the Mac app has and this one does not have yet.</summary>
-    private static UIElement NotYet(string title)
-    {
-        var said = Parts.Column(8, Parts.Heading(Parts.Text(title, Face.PaneTitle)), Parts.Text(L.Text("Windows 版还没有这一页。"), color: Theme.Dim, wrap: true));
-        (said.HorizontalAlignment, said.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
-        return said;
-    }
 }

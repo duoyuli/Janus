@@ -16,6 +16,7 @@
     <ProjectReference Include="../Janus.Session/Janus.Session.csproj" />
     <ProjectReference Include="../Janus.Solos/Janus.Solos.csproj" />
     <ProjectReference Include="../Janus.State/Janus.State.csproj" />
+    <ProjectReference Include="../Janus.Steward/Janus.Steward.csproj" />
     <ProjectReference Include="../Janus.Wire/Janus.Wire.csproj" />
   </ItemGroup>
 </Project>

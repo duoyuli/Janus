@@ -544,3 +544,4 @@ import overview  # noqa: E402,F401  The inbox and the projects; it adds its scen
 import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.
 import solos  # noqa: E402,F401  The Loops and the memory; it adds its scenarios here.
 import teaming  # noqa: E402,F401  A team's task.
+import stewarding  # noqa: E402,F401  The steward's page and its settings.

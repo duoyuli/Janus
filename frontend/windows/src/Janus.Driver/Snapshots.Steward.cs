@@ -1,0 +1,32 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.State;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Janus.Driver;
+
+/// <summary>The commands and the state of the steward's page, as the Mac's driver has them (`Snapshots+Steward.swift`).</summary>
+public sealed partial class Snapshots
+{
+    /// <summary>Whether <paramref name="name"/> is one of them; done if so.</summary>
+    private static bool Steward(StewardStore steward, string name, string arg)
+    {
+        switch (name)
+        {
+            case "steward-tab": steward.Tab = arg.Length == 0 ? null : Enum.Parse<StewardTab>(arg, ignoreCase: true); break;
+            case "steward-full": steward.Full = !steward.Full; break;
+            case "steward-draft": steward.Draft = arg; break;
+            default: return false;
+        }
+        return true;
+    }
+
+    /// <summary>How the page lies: whether its panel goes over the conversation, and how much of the conversation is below what is seen.</summary>
+    private Json StewardPage()
+    {
+        var talk = Buttons.Everything(window).OfType<ScrollViewer>().FirstOrDefault(v => AutomationProperties.GetName(v) == L.Text("对话"));
+        return Json.Of(("over", Buttons.Everything(window).OfType<PanelBeside>().FirstOrDefault()?.Narrow is true),
+            ("scrolls", talk is null ? Json.Null : talk.ScrollableHeight), ("below", talk is null ? Json.Null : talk.ScrollableHeight - talk.VerticalOffset));
+    }
+}
