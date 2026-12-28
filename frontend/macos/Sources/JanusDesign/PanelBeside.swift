@@ -10,19 +10,22 @@ package struct PanelBeside<Main: View, Panel: View>: View {
     let width: CGFloat
     let open: Bool
     let full: Bool
+    /// How wide the panel's own tabs need it, for a panel whose words are longer in some languages.
+    let fits: CGFloat
     let main: Main
     let panel: Panel
 
-    package init(width: CGFloat, open: Bool, full: Bool, @ViewBuilder main: () -> Main, @ViewBuilder panel: () -> Panel) {
+    package init(width: CGFloat, open: Bool, full: Bool, fits: CGFloat = 0, @ViewBuilder main: () -> Main, @ViewBuilder panel: () -> Panel) {
         self.width = width
         self.open = open
         self.full = full
+        self.fits = fits
         self.main = main()
         self.panel = panel()
     }
 
     package var body: some View {
-        let narrow = PanelRoom.narrow(width), side = PanelRoom.side(width), covered = open && full
+        let narrow = PanelRoom.narrow(width), side = PanelRoom.side(width, fits: fits), covered = open && full
         ZStack(alignment: .trailing) {
             main.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.trailing, open && !narrow ? side + 6 : 0)
@@ -38,13 +41,18 @@ package struct PanelBeside<Main: View, Panel: View>: View {
 package enum PanelRoom {
     /// With less room than this, the panel goes over the conversation.
     static let least: CGFloat = 820
-    /// With less than this beside the conversation, the seven tabs of the steward's do not all show.
-    private static let tabs: CGFloat = 412
+    /// The panel is never narrower than this beside the conversation.
+    private static let slimmest: CGFloat = 412
+    /// What the conversation keeps when the panel is made wider for its tabs (`fits`).
+    private static let conversation: CGFloat = 480
     /// The longest lines of what a panel shows as text, however wide it is made.
     package static let text: CGFloat = 880
 
     package static func narrow(_ page: CGFloat) -> Bool { page < least }
-    static func side(_ page: CGFloat) -> CGFloat { narrow(page) ? min(480, page) : min(max(page * 0.44, tabs), 520) }
+    static func side(_ page: CGFloat, fits: CGFloat = 0) -> CGFloat {
+        if narrow(page) { return min(480, page) }
+        return max(min(max(page * 0.44, slimmest), 520), min(fits, page - conversation))
+    }
 }
 
 /// Makes the panel take the page, or puts it back beside the conversation.
