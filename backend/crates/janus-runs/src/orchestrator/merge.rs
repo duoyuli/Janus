@@ -385,7 +385,11 @@ impl Runs {
                         short_sha(&result)
                     ),
                     None => {
-                        tr!(l, "这个任务没有改动，{place}没有变化。", "This run changed nothing; {place} is as it was.")
+                        tr!(
+                            l,
+                            "这个任务没有改动，不用合并到{place}。",
+                            "This run changed nothing; {place} is as it was."
+                        )
                     }
                 }
             }
