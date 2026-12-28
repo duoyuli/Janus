@@ -183,6 +183,12 @@ async fn a_change_is_agreed_to_again() {
     app.save_routine(n, typed(mine)).unwrap();
     assert_eq!((look().as_str(), state(&app, late)), ("我写的", RoutineState::Replaced));
     assert!(app.act_on_routine(late, RoutineAct::Agree).is_err());
+
+    // Nor does a change wait of a routine the person deleted.
+    let orphan = proposed(&app, change("再改")).await;
+    app.act_on_routine(n, RoutineAct::Delete).unwrap();
+    assert_eq!(state(&app, orphan), RoutineState::Replaced);
+    assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["waiting"], 0);
 }
 
 /// By the clock it is done once each time it comes round, the draft a message of the

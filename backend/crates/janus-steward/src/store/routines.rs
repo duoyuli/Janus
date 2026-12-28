@@ -240,6 +240,15 @@ fn change_in(tx: &rusqlite::Transaction, n: i64, terms: &RoutineTerms, at: i64) 
     Ok(changed > 0)
 }
 
+/// The changes proposed of routine `n` no longer wait for the person.
+fn drop_changes(tx: &rusqlite::Transaction, n: i64, at: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE steward_routines SET state = ?1, decided_at = ?2 WHERE state = ?3 AND replaces = ?4",
+        params![RoutineState::Replaced.as_str(), at, RoutineState::Proposed.as_str(), n],
+    )?;
+    Ok(())
+}
+
 impl RoutineDb for Db {
     fn propose_routine(
         &self,
@@ -317,12 +326,19 @@ impl RoutineDb for Db {
     }
 
     fn set_routine(&self, n: i64, from: RoutineState, to: RoutineState, at: i64) -> Result<bool> {
-        let changed = self.conn().execute(
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let changed = tx.execute(
             "UPDATE steward_routines SET state = ?3, decided_at = ?4,
                  since = CASE WHEN ?3 = ?5 THEN ?4 ELSE since END
              WHERE n = ?1 AND state = ?2",
             params![n, from.as_str(), to.as_str(), at, RoutineState::Active.as_str()],
         )?;
+        // A change proposed of one that is gone could not be agreed to.
+        if changed > 0 && to == RoutineState::Deleted {
+            drop_changes(&tx, n, at)?;
+        }
+        tx.commit()?;
         Ok(changed > 0)
     }
 
@@ -332,10 +348,7 @@ impl RoutineDb for Db {
         let changed = change_in(&tx, n, terms, at)?;
         // A change proposed before the person made their own would undo it.
         if changed {
-            tx.execute(
-                "UPDATE steward_routines SET state = ?1, decided_at = ?2 WHERE state = ?3 AND replaces = ?4",
-                params![RoutineState::Replaced.as_str(), at, RoutineState::Proposed.as_str(), n],
-            )?;
+            drop_changes(&tx, n, at)?;
         }
         tx.commit()?;
         Ok(changed)
