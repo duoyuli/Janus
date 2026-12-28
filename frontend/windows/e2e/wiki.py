@@ -206,7 +206,7 @@ def wiki(ctx, c):
 @scenario("wiki-files", beside=True)
 def wiki_files(ctx, c):
     """Wiki 的文件被别的编辑器改：CRLF 换行和 BOM 不会让整页变成我写的，私有页带 BOM 管家也读不到；只改大小写的改名留着历史；编辑时文件变了不覆盖；文件被别的程序占着时说明白，松开后能存"""
-    server = begin(ctx)
+    server = begin(ctx, **SHORT_WAITS)
     set_up(ctx)
     app = ctx.open()
     app.ready()
