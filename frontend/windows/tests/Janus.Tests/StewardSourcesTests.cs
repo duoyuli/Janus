@@ -251,6 +251,15 @@ public sealed class StewardSourcesTests
         await store.ConnectAgain(store.View!.Sources[2], ConnectStep.Login);
         Assert.Equal((ConnectStep.Login, "g"), (store.Connecting!.At, store.Connecting.Flow!.Source));
         store.Root.CloseSheet();
+        // Another sheet was opened while the other side was reached: it stays, and the connection is given up.
+        service.Says(Connect, Flow("needed").Replace("\"c1\"", "\"c2\"", StringComparison.Ordinal));
+        var asked = store.ConnectAgain(store.View.Sources[2], ConnectStep.Login);
+        var writing = new SharedContextSheet("p", "写了一半");
+        store.Root.Show(writing);
+        await asked;
+        Assert.Same(writing, store.Root.Sheet);
+        Assert.Equal((1, "另一个窗口开着，没有打开「GitHub」。关掉后再点一次"), (service.Count("DELETE /api/steward/connect/c2"), store.Root.Toast));
+        store.Root.CloseSheet();
         service.Says(Connect, """{"message":"没有这个信息源"}""", HttpStatusCode.BadRequest);
         await store.ConnectAgain(store.View.Sources[2], ConnectStep.Tools);
         Assert.Equal((null, "没打开"), (store.Connecting, store.Root.Problems[^1].Problem.Context));

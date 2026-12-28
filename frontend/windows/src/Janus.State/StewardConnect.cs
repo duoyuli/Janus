@@ -91,9 +91,12 @@ public sealed class StewardConnect : Observable
         if (!saved && Flow is { } flow) _ = Drop(flow.Id);
     }
 
-    private async Task Drop(string flow)
+    private Task Drop(string flow) => Drop(store.Root.Api, flow);
+
+    /// <summary>Give up connection <paramref name="flow"/> on the server.</summary>
+    internal static async Task Drop(Api api, string flow)
     {
-        try { await store.Root.Api.Delete($"{Path}/{Api.Q(flow)}"); }
+        try { await api.Delete($"{Path}/{Api.Q(flow)}"); }
         catch (ApiException)
         {
             // It is gone by itself after a while.

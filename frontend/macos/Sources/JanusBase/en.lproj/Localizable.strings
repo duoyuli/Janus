@@ -1412,6 +1412,7 @@
 "没法开始检查" = "Couldn't Start the Check";
 "读取运行组件失败" = "Couldn't Read the Runtimes";
 "没打开" = "Couldn't Open It";
+"另一个窗口开着，没有打开「%@」。关掉后再点一次" = "“%@” was not opened because another sheet is open. Close it and try again.";
 "导出失败" = "Export Failed";
 "删除失败" = "Couldn't Delete It";
 "改时区失败" = "Couldn't Change the Time Zone";

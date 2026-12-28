@@ -13,6 +13,8 @@ extension StewardStore {
 
     /// Open the sheet on source `source` again, at its step `at` (`login`, `password`, `check`,
     /// `allow`, `want`, `tools`): signing it in or allowing it again, or changing what it wants.
+    /// The other side may take a while to answer; a sheet the person opened meanwhile stays, with
+    /// what they typed in it, and the connection is given up.
     package func connectAgain(_ source: JSON, at key: String) async {
         let presets = view?["setup"]["presets"].array ?? []
         guard let preset = presets.first(where: { $0["preset"] == source["connector"]["preset"] }) else { return }
@@ -20,6 +22,11 @@ extension StewardStore {
             let view = try await api.post("/api/steward/connect", ["source": source["id"]], timeout: 60)
             var c = StewardConnect(preset: preset)
             c.take(view)
+            if root.sheet != nil {
+                if let flow = c.flowId { await root.dropConnect(flow) }
+                root.show(L.text("另一个窗口开着，没有打开「\(source["name"].str)」。关掉后再点一次"))
+                return
+            }
             let keys = c.steps.map { $0["key"].str }
             // Signing in again goes to the step that signs in; a step this kind has not, to the first after the first.
             let wanted = key == "login" ? ["password", "login", "check", "allow"] : key == "want" ? ["want", "tools", "use"] : [key]
