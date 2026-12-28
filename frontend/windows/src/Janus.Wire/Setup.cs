@@ -129,6 +129,8 @@ public sealed class Setup(Json j) : Served(j)
 {
     public static readonly Setup Empty = new(Json.Null);
 
+    /// <summary>What the person gives their own agent to have it set Janus up (`byAgent`).</summary>
+    public string SetupLine { get; } = j["byAgent"]["prompt"].Str;
     public Many<Json> Agents { get; } = [.. j["agents"].Array];
     public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
     /// <summary>The groups they are listed under, in the server's order.</summary>

@@ -5,6 +5,7 @@ using Janus.Library;
 using Janus.Overview;
 using Janus.Projects;
 using Janus.Session;
+using Janus.Settings;
 using Janus.State;
 using Microsoft.UI.Xaml;
 
@@ -31,7 +32,7 @@ internal static class Pages
     {
         SettingsTab.General => NotYet(L.Text("通用")),
         SettingsTab.About => NotYet(L.Text("关于")),
-        SettingsTab.Agents => NotYet(L.Text("Agent")),
+        SettingsTab.Agents => new AgentsPage(stores),
         SettingsTab.Employees => new PeoplePage(stores.Root, stores.Employees),
         SettingsTab.Steward => NotYet(L.Text("管家")),
         SettingsTab.Library => new LibraryPage(stores.Root, stores.Library),
@@ -42,6 +43,8 @@ internal static class Pages
     /// <summary>The editor for what is open over the window: each feature's sheets, by their records.</summary>
     public static SheetFrame Sheet(AppStores stores, Sheet sheet) => sheet switch
     {
+        AgentSheet agent => new AgentEditor(stores, agent),
+        LogSheet log => new LogView(stores.Root, log),
         EmployeeSheet(var edit) => new EmployeeEditor(stores.Root, stores.Employees, edit),
         GroupSheet(var name) => new GroupEditor(stores.Root, stores.Employees, name),
         PresetSheet preset => new PresetEditor(stores.Root, preset),

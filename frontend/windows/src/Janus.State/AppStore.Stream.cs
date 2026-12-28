@@ -82,7 +82,7 @@ public sealed partial class AppStore
     public async Task LanguageChanged()
     {
         await SendLanguage();
-        await ReadAll();
+        await Task.WhenAll(LoadMeta(), ReadAll());
         Tell(nameof(LanguageChanged));
     }
 

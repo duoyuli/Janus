@@ -46,10 +46,10 @@ class Ctx(lib.Ctx):
     def project(self, id_, name):
         return self.api("POST", "/api/setup/projects", {"id": id_, "name": name, "path": git_repo(self.path(name)), "who": {"employee": self.employee}})
 
-    def serve(self):
-        """The service, started by the test: the app finds it running."""
+    def serve(self, **env):
+        """The service, started by the test: the app finds it running. `env` is for the first start and those after it."""
         self.server = self.server or Server(self.server_binary, self.home, os.path.join(self.logs, "service.log"), self.addr,
-                                            host_home=self.path("host"))
+                                            host_home=self.path("host"), env=env)
         self.server.start()
 
     def open(self, **settings):
@@ -80,17 +80,21 @@ class Ctx(lib.Ctx):
 
 
 def stand_in(home):
-    """The scripted agent in the place of Claude Code's runtime (`lib.stand_in_runtimes` is the same for the Mac): the service starts it as it
+    """The scripted agent in the place of Claude Code's and Codex's runtimes (`lib.stand_in_runtimes` is the same for the Mac): the service starts it as it
     starts the real one."""
-    package = lib.RUNTIME_PACKAGES["claude"]
-    runtime = os.path.join(home, "cache", "runtimes", "claude")
+    for name, package in lib.RUNTIME_PACKAGES.items():
+        stand_in_runtime(home, name, package)
+
+
+def stand_in_runtime(home, name, package):
+    runtime = os.path.join(home, "cache", "runtimes", name)
     version = os.path.join(runtime, lib.STAND_IN_VERSION)
     at = os.path.join(version, "node_modules", *package.split("/"))
     os.makedirs(at)
     for path, text in ((os.path.join(at, "package.json"), json.dumps({"name": package, "version": lib.STAND_IN_VERSION, "bin": {package.split("/")[1]: "shim.js"}})),
                        (os.path.join(at, "shim.js"), lib.stand_in_shim(sys.executable)),
                        (os.path.join(version, ".janus-runtime.json"),
-                        json.dumps({"id": "claude", "version": lib.STAND_IN_VERSION, "ref": lib.STAND_IN_VERSION, "package": package, "installedAt": 1}))):
+                        json.dumps({"id": name, "version": lib.STAND_IN_VERSION, "ref": lib.STAND_IN_VERSION, "package": package, "installedAt": 1}))):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     import _winapi  # Windows alone has it.
@@ -536,6 +540,5 @@ def proposal(ctx, c):
 
 import reviewing  # noqa: E402,F401  What the person answers and reviews; it adds its scenarios here.
 import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.
-
-
 import overview  # noqa: E402,F401  The inbox and the projects; it adds its scenarios here.
+import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.

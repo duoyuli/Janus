@@ -10,6 +10,9 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     private readonly ReadOrder order = new();
     private readonly CancellationTokenSource closed = new();
 
+    /// <summary>The app let this store go: nothing more is read.</summary>
+    internal bool Closed => closed.IsCancellationRequested;
+
     public Api Api { get; } = api;
     public AppServices Services { get; } = services;
 

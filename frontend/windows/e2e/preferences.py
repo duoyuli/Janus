@@ -1,0 +1,264 @@
+"""Settings: the Agents (signing in, their runtimes, the editor, what of the person's folder they see). Every sign-in is the
+stand-in's (`backend/testdata/fake_login.py`) and every install comes from a stand-in registry: no browser opens, and no maker's
+program or service is reached."""
+
+import os
+
+from app import drawn
+from lib import Fake, Registry, RUNTIME_PACKAGES, STAND_IN_VERSION, wait
+from scenarios import runs, scenario
+
+NEW = "9.10.0"
+
+
+def texts(state):
+    return "\n".join(state["texts"])
+
+
+def one(rows, id_):
+    return next((r for r in rows if r["id"] == id_), {})
+
+
+def agent(ctx, id_, kind, auth, **more):
+    """An Agent on the scripted agent, whose folder the answer is."""
+    fake = Fake(ctx.path(f"fake-{id_}"))
+    ctx.api("POST", "/api/setup/agents", {"id": id_, "kind": kind, "name": id_, "auth": auth, "envText": f"FAKE_DIR={fake.dir}", **more})
+    return fake
+
+
+def served(ctx, id_):
+    return one(ctx.api("GET", "/api/setup?lang=zh")["agents"], id_)
+
+
+def pictures(ctx, c, app, name, what):
+    app.do("appearance light", f"shot {name}-light", "appearance dark", f"shot {name}-dark", "appearance light")
+    c(drawn(app.picture(f"{name}-light")) and drawn(app.picture(f"{name}-dark")), f"{what}（{name}-light.png、{name}-dark.png）")
+
+
+@scenario("agent-login")
+def agent_login(ctx, c):
+    """登录账号：没登录时写明，点登录后写明在浏览器里完成、最多等多久，浏览器没打开时能再打开官方页；取消、失败各有说法，都能再试；登录好后自动检查通过，同类的另一个不受影响"""
+    ctx.serve()
+    fake = agent(ctx, "claude-one", "claude", "account")
+    fake.touch("login", "hold")
+    agent(ctx, "claude-two", "claude", "account")
+    app = ctx.open()
+    app.ready()
+    app.do("open settings:agents")
+
+    def says(what, **said):
+        """The service says `said` of the Agent, and the page writes the same."""
+        a = wait(lambda: (lambda a: a if all(a.get(k) == v for k, v in said.items()) else None)(served(ctx, "claude-one")), f"{what}（{said}）", 60)
+        words = [w for w in (a["pill"]["text"], a.get("phaseNote"), a.get("loginNote")) if w]
+        st = app.until(lambda s: all(w in texts(s) for w in words) and one(s["logins"], "claude-one")["pill"] == a["pill"]["text"], f"页面：{what}", show=lambda s: s["texts"])
+        c(True, f"{what}（{'；'.join(words)}）")
+        return st
+
+    says("还没登录", phase="logged_out", phaseNote="还没有登录 Claude 账号。")
+    pictures(ctx, c, app, "agent-login-out", "没登录的 Agent 展开着，写明要登录")
+    app.do("click 登录")
+    st = says("登录中，写明在哪里完成、等多久", phase="logging_in", phaseNote="在浏览器里登录 Claude 账号，完成后自动检查。最多等 10 分钟。")
+    child = os.path.join(fake.dir, "login-child")
+    wait(lambda: os.path.exists(child), "登录程序启动了", 30)
+    with open(child, encoding="utf-8") as f:
+        pid = int(f.read())
+    page = one(st["logins"], "claude-one")["page"]
+    c(page is None or page.startswith("https://"), f"只给官方登录页的链接（{page}）")
+    app.do("shot agent-login-waiting")
+    c(drawn(app.picture("agent-login-waiting")), "登录中（agent-login-waiting.png）")
+    app.do("click 取消登录")
+    says("取消后说已取消", phase="logged_out", phaseNote="已取消登录 Claude 账号，需要时再登录。")
+    wait(lambda: not runs(pid), "取消后登录程序连同它启动的一起停下", 15)
+    c(True, "取消后登录程序连同它启动的一起停下")
+
+    fake.touch("login", "fail")
+    app.do("click 登录")
+    says("失败时写明原因、可以再试", phase="logged_out", phaseNote="没能登录 Claude 账号：登录程序以退出码 1 结束。可以再试一次。")
+    pictures(ctx, c, app, "agent-login-failed", "登录失败")
+
+    fake.touch("login", "ok")
+    app.do("click 登录")
+    says("登录后自动检查通过", phase="ok")
+    c(served(ctx, "claude-one")["loginLine"]["text"] == "已登录 Claude 账号。" and served(ctx, "claude-two")["phase"] == "logged_out", "写着已登录，同类的另一个仍没有登录")
+    st = app.do("open settings:general", "open settings:agents")
+    c("登录" in st["clickable"] and "claude-one" in st["clickable"], "能用的收起，还要登录的展开着")
+    c(not st["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("agent-editor")
+def agent_editor(ctx, c):
+    """添加和编辑 Agent：从 Agent 页选一种，填密钥保存后自动检查；服务端不收时写明原因，表单留着；密钥不回显；键盘留在表单里，Esc 关闭后回到原来的按钮；改过没存先问；删除先问"""
+    ctx.serve()
+    app = ctx.open()
+    app.ready()
+    st = app.do("open settings:agents")
+    c("还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。" in texts(st) and {"添加 Claude", "添加 Codex"} <= set(st["clickable"]), "一个都没有时，写明从哪里开始")
+    why = one(ctx.api("GET", "/api/meta?lang=zh")["kinds"], "grok")["unavailable"]
+    c(why.startswith("Grok 在 Windows 上装不了") and why in texts(st) and "添加 Grok" not in st["clickable"], "Windows 上装不了的 Grok 不给选，写明为什么")
+    pictures(ctx, c, app, "agents-none", "还没有 Agent")
+
+    # By the keyboard, as someone without a mouse goes.
+    for _ in range(40):
+        if app.do("key tab")["focused"] == "添加 Codex":
+            break
+    st = app.do("key enter")
+    c(st["sheet"] == "agent new" and "添加 Agent" in texts(st), "打开了添加 Agent")
+    c(st["clickable"] and "通用" not in st["clickable"], "表单开着时，下面的页面点不到")
+    first = st["focused"]
+    seen = [first]
+    for _ in range(25):
+        seen.append(app.do("key tab")["focused"])
+    c(first and "添加 Codex" not in seen and "通用" not in seen and "取消" in seen, f"打开时键盘在表单里，按 Tab 也不出去（{list(dict.fromkeys(seen))}）")
+    st = app.do("key escape")
+    c(st["sheet"] is None and st["focused"] == "添加 Codex", f"Esc 关闭，键盘回到原来的按钮（{st['focused']}）")
+
+    app.do("agent-edit new codex apikey", "fill 名称 我的 Codex")
+    st = app.until(lambda s: s["sheet"], "表单打开")
+    pictures(ctx, c, app, "agent-new", "添加 Codex")
+    st = app.do("answer no", "key escape")
+    c(st["asked"] and st["sheet"] == "agent new", f"改过没存，先问再关（{st['asked']}）")
+    app.do("click 创建")
+    st = app.until(lambda s: s["problems"], "没填密钥时服务端不收")
+    c(st["sheet"] == "agent new" and st["problems"][0]["title"] in texts(st) and not ctx.api("GET", "/api/setup")["agents"], f"没填密钥，表单里写明原因，没有存（{st['problems'][0]['title']}）")
+    app.do("shot agent-refused")
+    c(drawn(app.picture("agent-refused")), "没存上（agent-refused.png）")
+
+    fake = Fake(ctx.path("fake-new"))
+    app.do("fill API Key sk-e2e-not-a-key", "click 高级设置", f"fill 环境变量 FAKE_DIR={fake.dir}", "click 创建")
+    st = app.until(lambda s: s["sheet"] is None and [a["phase"] for a in s["agents"]] == ["ok"], "存好后自动检查通过", timeout=90, show=lambda s: (s["agents"], s["problems"]))
+    made = ctx.api("GET", "/api/setup")["agents"][0]
+    c(made["name"] == "我的 Codex" and made["kind"] == "codex" and "我的 Codex" in texts(st), f"存好了，自动检查通过（{made['id']}）")
+    c("sk-e2e-not-a-key" not in str(ctx.api("GET", "/api/setup")), "服务端不把密钥写在设置里")
+
+    st = app.do(f"agent-edit {made['id']}")
+    c("sk-e2e-not-a-key" not in texts(st) and "编辑 我的 Codex" in texts(st), "再编辑时不显示密钥")
+    app.do("size 1024x768")
+    pictures(ctx, c, app, "agent-edit", "编辑，1024×768")
+    app.do("fill 名称 改名后", "click 保存")
+    app.until(lambda s: s["sheet"] is None and "改名后" in texts(s), "改好了名称")
+    c(ctx.api("GET", "/api/setup")["agents"][0]["name"] == "改名后", "名称存到了服务端，密钥仍在（留空不改）")
+
+    st = app.do("size 1100x720", "click 改名后", "click 新建一位")
+    c(st["sheet"] and st["employeeEdit"]["draft"]["agent"] == made["id"], "从这一行新建数字员工，已选好这个 Agent")
+    app.do("close-sheet", "answer no", "click 删除…")
+    st = app.until(lambda s: s["asked"], "删除先问")
+    c("改名后" in st["asked"]["title"] and len(ctx.api("GET", "/api/setup")["agents"]) == 1, f"删除先问，没确认不删（{st['asked']['title']}）")
+    app.do("answer yes", "click 删除…")
+    app.until(lambda s: not s["agents"], "确认后删掉")
+    c(not ctx.api("GET", "/api/setup")["agents"], "确认后删掉了")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("runtimes")
+def runtimes(ctx, c):
+    """运行组件：开着的页面自己跟上安装；切回旧版本即固定，再恢复自动更新；重新安装；安装失败写明原因、能再试、能看日志；Windows 上装不了的 Grok 写明为什么"""
+    claude = RUNTIME_PACKAGES["claude"]
+    reg = Registry()
+    reg.latest[claude] = NEW
+    # Nothing is checked for by itself while this runs; a failed download is not tried again by npm.
+    ctx.serve(npm_config_registry=reg.url, npm_config_fetch_retries="0", JANUS_RUNTIME_CHECK_AFTER_MS="3600000")
+    agent(ctx, "claude-1", "claude", "apikey")
+    agent(ctx, "grok-1", "grok", "apikey", apiKey="e2e-not-a-key")
+    app = ctx.open()
+    app.ready()
+
+    def row(what, id_, pred, *does, timeout=120):
+        st = app.until(lambda s: pred(one(s["runtimes"], id_)), what, *does, timeout=timeout, show=lambda s: (s["runtimes"], s["problems"]))
+        return one(st["runtimes"], id_)
+
+    r = row("显示现在的版本", "claude", lambda r: r.get("current") == STAND_IN_VERSION, "open settings:agents")
+    c(r["menu"] == [f"reinstall:{STAND_IN_VERSION}"], f"只装过一个版本，菜单里只有重新安装（{r['menu']}）")
+
+    ctx.api("POST", "/api/runtimes/claude/install", {})
+    r = row("别处开始的安装，开着的页面自己跟上", "claude", lambda r: r.get("current") == NEW and r["job"]["state"] == "ok")
+    c(STAND_IN_VERSION in r["versions"] and NEW in texts(app.do()), f"装好 {NEW}，页面写着它，旧版本还在")
+    pictures(ctx, c, app, "runtimes", "运行组件")
+
+    st = app.do("click 版本")
+    c({f"切回 {STAND_IN_VERSION}", f"重新安装 {NEW}"} <= set(st["clickable"]), "版本菜单里能切回旧版本、重新安装现在这个")
+    app.do("key escape", "runtime-menu claude use")
+    r = row("切回旧版本", "claude", lambda r: r.get("current") == STAND_IN_VERSION and r["pinned"])
+    c("不会自动更新" in texts(app.do()) and r["menu"][0].startswith("resume:"), f"固定在旧版本，页面写明不会自动更新，菜单第一项是恢复（{r['menu']}）")
+    app.do("runtime-menu claude install")
+    row("恢复自动更新", "claude", lambda r: r.get("current") == NEW and not r["pinned"] and r["job"]["state"] == "ok")
+    app.do("runtime-menu claude reinstall")
+    row("重新安装", "claude", lambda r: r["job"]["action"] == "reinstall" and r["job"]["state"] == "ok")
+    st = app.until(lambda s: f"已重新安装 {NEW}" in (s["toast"] or ""), "装完说一声")
+    c(True, f"切回、恢复、重新安装都成了（{st['toast']}）")
+
+    r = row("还没装的写明没有装", "grok", lambda r: r.get("state") == "notInstalled")
+    app.do("click 安装")
+    r = row("Grok 装不了", "grok", lambda r: r.get("state") == "installFailed")
+    c("签名" in r["reason"], f"Grok 在 Windows 上装不了，写明为什么（{r['reason']}）")
+    st = app.do("click 安装没成功，查看原因", "shot-frame runtimes-grok")
+    c("发布方没有给 Windows 版签名，Janus 没法确认程序的来源。换一种 Agent 来用。" in texts(st) and drawn(app.picture("runtimes-grok")), "点开就看到原因（runtimes-grok.png）")
+    st = app.do("click 查看日志")
+    c(st["sheet"] == "log grok", "能打开日志")
+    app.do("shot runtimes-log", "close-sheet")
+
+    reg.close()
+    ctx.api("POST", "/api/runtimes/claude/install", {"version": "9.11.0"})
+    r = row("安装源断开后更新失败", "claude", lambda r: r.get("state") == "failed")
+    c(r["current"] == NEW and "npm" not in r["reason"].lower(), f"失败不影响现在的版本，原因用 Janus 的话说（{r['reason']}）")
+    st = app.do("click 更新没成功，查看原因", "shot-frame runtimes-failed")
+    c("重试更新" in st["clickable"] and drawn(app.picture("runtimes-failed")), "写明原因，能重试（runtimes-failed.png）")
+    c(not st["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("computer-use")
+def computer_use(ctx, c):
+    """操作电脑：只有 Codex 的 Agent 有这一行；没能下载时写明会话照常、原因，能看日志、能重试"""
+    ctx.serve()
+    agent(ctx, "codex-1", "codex", "apikey", apiKey="e2e-not-a-key")
+    agent(ctx, "claude-1", "claude", "apikey", apiKey="e2e-not-a-key")
+    app = ctx.open()
+    app.ready()
+    line = lambda: served(ctx, "codex-1")["computerUse"]
+    app.do("open settings:agents")
+    ctx.api("POST", "/api/computer-use/prepare")
+    said = wait(lambda: (lambda x: x if x["state"] == "failed" else None)(line()), "没能下载", 30)
+    st = app.until(lambda s: said["text"] in texts(s), "页面写着没准备好")
+    c(texts(st).count("操作电脑") == 1 and said["note"] in texts(st) and not served(ctx, "claude-1").get("computerUse"), f"只有 Codex 的有这一行（{said['text']}，{said['note']}）")
+    st = app.do("click 查看原因", "shot-frame computer-use-why")
+    c(said["problem"]["title"] in texts(st) and "查看日志" in st["clickable"] and drawn(app.picture("computer-use-why")), f"点开看到原因（{said['problem']['title']}）")
+    app.do("key escape")
+
+    # On Windows Janus takes OpenAI's one program and no stand-in for it: the line of a program that is ready is tried by hand.
+    app.do("click 重试")
+    app.until(lambda s: line()["state"] == "failed" and said["text"] in texts(s), "重试过，还是没能下载", show=lambda s: line())
+    c(line()["problem"]["title"] == said["problem"]["title"], "重试了一次，仍写明原因")
+    pictures(ctx, c, app, "computer-use", "操作电脑")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("host-env")
+def host_env(ctx, c):
+    """不带给 Agent 的路径：默认的收起，加上的展开；加、移除和恢复默认都存到服务端；服务端不收的写明原因；同一条命令在本机和 Agent 的环境里各跑一次"""
+    for rel in (".config/gh", ".codex"):
+        os.makedirs(os.path.join(ctx.path("host"), rel), exist_ok=True)
+    ctx.serve()
+    ctx.hire()
+    app = ctx.open()
+    app.ready()
+    hidden = lambda: {h["path"] for h in ctx.api("GET", "/api/host-env")["hidden"]}
+    default = hidden()
+    st = app.until(lambda s: s["hostEnv"], "读到清单", "open host-env")
+    c(set(st["hostEnv"]["hidden"]) == default and "Agent 自己的配置" in st["clickable"] and "从清单移除 .codex" not in st["clickable"], "默认的一组收起")
+    folder = os.path.join(ctx.path("host"), ".config", "gh")
+    app.do(f"pick-folder {folder}")
+    adds = [b for b in app.do()["clickable"] if b == "添加"]
+    c(adds == ["添加"], "「添加」只有一个")
+    st = app.until(lambda s: "从清单移除 .config/gh" in s["clickable"], "选的文件夹加进了清单", "click 添加", show=lambda s: (s["hostEnv"], s["problems"]))
+    c(hidden() == default | {".config/gh"} and not st["hostEnv"]["defaults"], "选的文件夹存到服务端，「你加的」展开着")
+    app.do(f"pick-folder {ctx.path('elsewhere')}")
+    st = app.until(lambda s: s["problems"], "用户目录以外的不收", "click 添加")
+    c(hidden() == default | {".config/gh"}, f"用户目录以外的不收，写明原因（{st['problems'][0]['title']}）")
+    app.do("click 试一条命令", "fill 命令 echo janus-e2e", "click 试一下")
+    st = app.until(lambda s: (s["hostTry"] or {}).get("agent"), "两边都跑完", timeout=60)
+    c(st["hostTry"]["host"]["code"] == st["hostTry"]["agent"]["code"] == 0 and texts(st).count("janus-e2e") >= 2, f"两边都成功，输出都写在页面上（{st['hostTry']}）")
+    pictures(ctx, c, app, "host-env", "清单和试命令的结果")
+    app.do("click 从清单移除 .config/gh")
+    wait(lambda: hidden() == default, "移除", 10)
+    app.do("host-hide .config/gh on", "click 恢复默认")
+    wait(lambda: hidden() == default, "恢复默认", 10)
+    c(True, "移除和恢复默认都存到服务端")

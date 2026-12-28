@@ -48,6 +48,7 @@ public sealed partial class Snapshots
                 ("problems", Strings(p.Problems.Select(x => x.Text))))))),
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
             ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
+            ("runtimes", Runtimes(stores.Agents)), ("logins", Logins(setup)), ("hostEnv", HostEnv(stores.HostEnv)), ("hostTry", stores.HostEnv.Tried ?? Json.Null),
             ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)),
             ("pending", Entries(root.Inbox.View.Pending)), ("later", Entries(root.Inbox.View.Later)), ("working", Strings(root.Sidebar.AtWork.Select(r => r.Id))),
             ("loops", Loops(stores)), ("renaming", root.Renaming?.Id),

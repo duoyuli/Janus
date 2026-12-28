@@ -123,7 +123,7 @@ public sealed partial class Snapshots
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
             case "part": Part(root, arg); break;
             case "dock-answer": bench?.AnswerDocked(arg == "deny"); break;
-            default: if (!await Work(stores, name, arg) && !await Overview(stores, name, arg)) unknown.Add(line); break;
+            default: if (!await Work(stores, name, arg) && !await Overview(stores, name, arg) && !await Agents(stores, name, arg)) unknown.Add(line); break;
         }
     }
 
