@@ -3,6 +3,7 @@
 //! lines a tool call's edit removed and added, with three lines of context; and a review of a diff
 //! written back to an agent as one message. Worked out here once for every client.
 
+use janus_base::git::unquoted;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use serde::Serialize;
@@ -108,16 +109,16 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
             continue;
         }
         if in_untracked {
-            let p = line.trim_matches(' ');
-            if p.is_empty() {
+            if line.is_empty() {
                 continue;
             }
+            let p = unquoted(line);
             // The file's diff is above this list when Git could read it: mark it instead of
             // adding it twice.
-            match by_path.get(p) {
+            match by_path.get(&p) {
                 Some(&i) => files[i].untracked = true,
                 None => {
-                    let mut f = File::new(files.len(), p.to_string());
+                    let mut f = File::new(files.len(), p);
                     f.untracked = true;
                     by_path.insert(f.path.clone(), f.id);
                     files.push(f);
@@ -128,8 +129,11 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
         if line.starts_with("diff --git ") {
             decide(files.last_mut());
             (old_left, new_left) = (0, 0);
-            // "diff --git a/x b/x": the b side is the file as it is now.
-            let path = line.rsplit(" b/").next().unwrap_or(line).to_string();
+            // "diff --git a/x b/x": the b side is the file as it is now. Quoted, both sides are.
+            let path = match line.strip_suffix('"').and_then(|l| l.rsplit_once(" \"b/")) {
+                Some((_, p)) => unquoted(&format!("\"{p}\"")),
+                None => line.rsplit(" b/").next().unwrap_or(line).to_string(),
+            };
             files.push(File::new(files.len(), path));
             continue;
         }
@@ -164,8 +168,10 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
             continue;
         }
         if let Some(p) = line.strip_prefix("+++ ") {
+            // A name with a space in it ends with a tab.
+            let p = unquoted(p.strip_suffix('\t').unwrap_or(p));
             if p != "/dev/null" {
-                f.path = p.strip_prefix("b/").unwrap_or(p).to_string();
+                f.path = p.strip_prefix("b/").unwrap_or(&p).to_string();
             }
             continue;
         }

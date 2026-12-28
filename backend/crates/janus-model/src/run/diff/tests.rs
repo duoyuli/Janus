@@ -69,6 +69,29 @@ fn an_untracked_files_content_is_kept_and_marked() {
     assert_eq!(l.iter().map(|l| l.new).collect::<Vec<_>>(), [Some(1), Some(2)]);
 }
 
+/// Names git writes quoted or with a tab after them read as they are, and an untracked one is
+/// listed once; a diff saved with letters outside ASCII escaped reads the same.
+#[test]
+fn a_files_name_is_read_as_it_is() {
+    let file = |a: &str, b: &str, tab: &str| {
+        format!("diff --git {a} {b}\nindex 1111111..2222222 100644\n--- {a}{tab}\n+++ {b}{tab}\n@@ -1 +1 @@\n-a\n+b\n")
+    };
+    let text = [
+        file("a/预算.py", "b/预算.py", ""),
+        file(r#""a/\351\242\204.py""#, r#""b/\351\242\204.py""#, ""),
+        file("a/a b.txt", "b/a b.txt", "\t"),
+        file(r#""a/q\"t.txt""#, r#""b/q\"t.txt""#, ""),
+        // An empty file has its name in the first line alone.
+        "diff --git \"a/new\\nline.txt\" \"b/new\\nline.txt\"\nnew file mode 100644\nindex 0000000..e69de29\n".into(),
+        "\n# 未跟踪的新文件\na b.txt\n\"q\\\"t.txt\"\n\"new\\nline.txt\"\n".into(),
+    ]
+    .concat();
+    let files = parse(&text);
+    let read: Vec<(&str, bool)> = files.iter().map(|f| (f.path.as_str(), f.untracked)).collect();
+    let want = [("预算.py", false), ("预.py", false), ("a b.txt", true), ("q\"t.txt", true), ("new\nline.txt", true)];
+    assert_eq!(read, want);
+}
+
 /// A deleted tracked file keeps its path and its removed lines.
 #[test]
 fn a_deleted_file_keeps_its_path_and_removed_lines() {
