@@ -14,7 +14,7 @@ from stand_in_steward import stand_in_sidecar
 @scenario("steward-routines", own=True, budget=75)
 def steward_routines(ctx, c):
     """管家的例行：在对话里交代一次，管家复述什么时候做、看什么、交什么，同意才生效；收进符合的新内容后自己起草，草稿进对话，不符合的不写；「例行」页看得到什么时候做、上次做出了什么和草稿全文，能暂停、恢复、修改、现在做一次和删除；暂停时收进符合的内容不做；太密的时间表、没选来源也没写关键词的都存不进去；应用显示的和服务端一致"""
-    with ctx.private("steward-routines") as ctx:
+    with ctx.private("steward-routines", **ctx.short_waits) as ctx:
         run(ctx, c)
 
 
