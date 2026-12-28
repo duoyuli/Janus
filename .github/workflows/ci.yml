@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 # Every job waits for the one local runner (GitHub cancels it after 24 hours) and takes its turn there: a
-# release waits for the CI of the commit it tags, which is the run's own conclusion. Pushes never
+# release waits for the mark the last job puts on the commit it tags. Pushes never
 # cancel each other's runs. The jobs need nothing from each other, so a push queues all of them at
 # once, ahead of the release a tag pushed after it starts.
 jobs:
@@ -54,3 +54,22 @@ jobs:
         run: swift --version
       - name: Build locally and run all Swift tests in the E2E VM
         run: just test-mac
+
+  # The mark a release asks for (.github/scripts/release-tested.sh), as `just mark-tested` puts it there. Once the tests
+  # are run on the maintainer's Mac alone, this job goes with them, and nothing of the release changes.
+  # @project-doc docs/operations/20261228-release_flow.md#tested
+  tested:
+    name: Mark the commit as tested
+    needs: [backend-lint, backend, macos-app]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ contains(needs.*.result, 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'failure' || 'success' }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$STATE" -f context=janus/tested -f description="CI" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .state

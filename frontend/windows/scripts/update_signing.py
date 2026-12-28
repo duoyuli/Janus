@@ -3,7 +3,8 @@
 The app is packed with two public keys (frontend/windows/update-keys.json): the one in use, and a spare for when that one is damaged or is to be replaced.
 
     update_signing.py make             once, by the maintainer on their Mac: makes both, in ~/.config/janus/signing/
-    update_signing.py sign DIR TAG     in the release, on that Mac: holds what was packed to what it says of itself, and signs it
+    update_signing.py sign DIR TAG     in the release: holds what was packed to what it says of itself, and signs it, with the key in
+                                       WINDOWS_UPDATE_KEY (the workflow's, never written to a file) or else the one on that Mac
     update_signing.py check DIR TAG    whether what is in DIR is a release of ours: signed, and as it was signed
     update_signing.py ready            whether the public keys are there, without which no release can be packed
     update_signing.py trial DIR        keys for a test: thrown away after, never a release's
@@ -62,14 +63,16 @@ def public_keys(at=None):
     said = json.loads(Path(at or KEYS).read_text(encoding="utf-8"))
     keys = [said[name] for name in NAMES]
     if not all(keys):
-        raise SystemExit("还没有更新签名的公钥，不能打正式版：先由维护者运行 update_signing.py make（docs/operations/20261101-ci_release.md#windows_keys）")
+        raise SystemExit("还没有更新签名的公钥，不能打正式版：先由维护者运行 update_signing.py make（docs/operations/20261228-release_flow.md#windows_keys）")
     if not all(map(valid, keys)) or keys[0] == keys[1]:
         raise SystemExit("更新签名的公钥不对：要两把不同的 P-256 公钥")
     return keys
 
 
 def public_of(private):
-    return base64.b64encode(openssl("pkey", "-in", private, "-pubout", "-outform", "DER")).decode()
+    """Of a private key in a file, or of one given as it is."""
+    given = isinstance(private, bytes)
+    return base64.b64encode(openssl("pkey", *([] if given else ["-in", private]), "-pubout", "-outform", "DER", given=private if given else None)).decode()
 
 
 def make_key(at):
@@ -84,7 +87,12 @@ def write_keys(at, keys):
 
 
 def signature(private, said):
-    return openssl("dgst", "-sha256", "-sign", private, given=said)
+    if not isinstance(private, bytes):
+        return openssl("dgst", "-sha256", "-sign", private, given=said)
+    # The key goes in where what is signed goes otherwise: that is public, and may be in a file.
+    with tempfile.TemporaryDirectory(prefix="janus-signature-") as tmp:
+        (Path(tmp) / "said").write_bytes(said)
+        return openssl("dgst", "-sha256", "-sign", "/dev/stdin", Path(tmp) / "said", given=private)
 
 
 def signed_by(keys, said, signed):
@@ -144,19 +152,23 @@ def make():
             raise SystemExit(f"{private.name} 签的名验不过，没有写下公钥")
     write_keys(KEYS, keys)
     print(f"""做好了，两把私钥在 ~/.config/janus/signing/：
-  {kept[0].name}  在用的，发布时由本机运行器读
+  {kept[0].name}  在用的
   {kept[1].name}  备用的
 公钥写进了 frontend/windows/update-keys.json，提交它：
   在用  {keys[0]}
   备用  {keys[1]}
+在用的私钥存进 GitHub 的 release 环境，备用的只留在这里：
+  gh secret set WINDOWS_UPDATE_KEY --env release < ~/.config/janus/signing/{kept[0].name}
 两把都丢了，已经装上的 Windows 应用就再也收不到更新。""")
 
 
 def sign(folder, tag, private):
     keys = public_keys()
-    if not private.is_file():
+    if isinstance(private, bytes):
+        pass
+    elif not private.is_file():
         raise SystemExit(f"没有签名用的私钥：{private.name}")
-    if os.name == "posix" and stat.S_IMODE(private.stat().st_mode) & 0o077:
+    elif os.name == "posix" and stat.S_IMODE(private.stat().st_mode) & 0o077:
         raise SystemExit(f"{private.name} 别的用户也能读，先 chmod 600")
     if public_of(private) not in keys:
         raise SystemExit("私钥和 update-keys.json 里的公钥对不上，签了应用也不认")
@@ -182,9 +194,11 @@ def trial(folder):
 
 
 def main(argv):
+    # Out of the environment first: nothing started here is given it that way.
+    given = os.environ.pop("WINDOWS_UPDATE_KEY", "").strip()
     match argv:
         case ["make"]: make()
-        case ["sign", folder, tag]: sign(Path(folder), tag, KEPT / "windows-update.pem")
+        case ["sign", folder, tag]: sign(Path(folder), tag, (given + "\n").encode() if given else KEPT / "windows-update.pem")
         case ["check", folder, tag]: check(Path(folder), tag)
         case ["ready"]: public_keys()
         case ["trial", folder]: trial(Path(folder))

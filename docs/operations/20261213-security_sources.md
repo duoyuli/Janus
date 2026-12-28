@@ -1,6 +1,6 @@
 # 安全边界：外部来源
 
-Janus 从外面取来、在用户或维护者的机器上运行的东西：从哪里来，怎样校验，谁来更新。加一个来源，或放宽一处校验，都是扩大信任边界，先写决策。只在开发机上用的（测试的依赖和虚拟机）另有[一篇](20261228-security_dev_tools.md)，别的边界见[安全边界](20261031-security.md)。为什么这样定，见决策：[支持哪些 Agent，程序从哪来](../decisions/20261223-agent_runtimes.md)、[怎样发布和更新](../decisions/20261223-releases.md)、[应用测试和有页面操作的端到端测试在虚拟机里跑](../decisions/20261223-e2e_in_vm.md)。
+Janus 从外面取来、在用户或维护者的机器上运行的东西：从哪里来，怎样校验，谁来更新。加一个来源，或放宽一处校验，都是扩大信任边界，先写决策。只在开发机上用的（测试的依赖和虚拟机）另有[一篇](20261228-security_dev_tools.md)，别的边界见[安全边界](20261031-security.md)。为什么这样定，见决策：[支持哪些 Agent，程序从哪来](../decisions/20261223-agent_runtimes.md)、[怎样发布和更新](../decisions/20261223-releases.md)、[在哪台机器上发布，密钥交给谁](../decisions/20261228-release_machines.md)、[应用测试和有页面操作的端到端测试在虚拟机里跑](../decisions/20261223-e2e_in_vm.md)。
 
 共同的规则：
 
@@ -59,15 +59,15 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 
 - 只从写在应用里的 GitHub 仓库取，两个渠道互不更新。每个部分核对 SHA-256，新版本还必须满足当前应用的签名要求（同一个 bundle ID、同一张证书），否则不装（[`Updater`](../../frontend/macos/Sources/JanusPlatform/Updater.swift)）。能签出更新的只有持有证书的人。
 - 不用管理员权限。本地打包的应用不写更新来源，不会更新自己；ad-hoc 签名的没有签名者可以核对，只靠 HTTPS 和 SHA-256。
-- **明确接受**：自动更新默认打开，证书泄露时，攻击者签的版本会被自动装上。私钥只在维护者的机器和仓库的 Actions secrets 里。
+- **明确接受**：自动更新默认打开，证书泄露时，攻击者签的版本会被自动装上。私钥只在维护者的机器和 GitHub 的 secrets 里，工作流里只有[签名的任务](#hosted_runner)拿得到。
 
 <a id="windows_updates"></a>
 **Windows**：同样只从写在应用里的仓库取，两个渠道互不更新（[`Releases`](../../frontend/windows/src/Janus.Platform/Releases.cs)）。换文件的是随应用装上的 Velopack 更新程序，它自己也随更新替换。
 
 - **先验签，再读更新清单。** 清单写着每个文件的版本、大小和 SHA-256，签名要对得上应用里两把公钥（在用、备用）中的一把（[`UpdateKeys`](../../frontend/windows/src/Janus.Platform/UpdateKeys.cs)），版本要和标签一致，否则不下载，旧版照常用。只拿到发布令牌的人发不出能装上的版本，也不能拿旧版冒充。
-- **两把私钥都在维护者的 Mac 上**（`~/.config/janus/signing/`，只有本人可读，不在 Actions secrets 里）。备用的防在用的单独损坏或要更换，防不了这台 Mac 丢失或被攻破。签之前核对文件，应用要带正式公钥（[`update_signing.py`](../../frontend/windows/scripts/update_signing.py)）。
+- **在用的私钥由 GitHub 保管**，在 [`release` 环境](#hosted_runner)里，只给签名那一步，从标准输入交给 `openssl`，不写成文件。维护者的 Mac 上留着一份（`~/.config/janus/signing/`，只有本人可读）。**备用的只在那台 Mac 上**：GitHub 那边泄露时换它签。签之前核对文件和公钥，应用要带正式公钥（[`update_signing.py`](../../frontend/windows/scripts/update_signing.py)）。
 - 公钥打包时编进应用，启动后换不掉；测试另打带临时钥匙的包。
-- **明确接受**：托管机器打包时被攻破，或有人改了工作流，照样会签；本机的其他程序读得到私钥；更新说明不在签名里；差分合成的新包不再核对。
+- **明确接受**：[私钥交给 GitHub](../decisions/20261228-release_machines.md#windows_update_signature)，能推送 `v*` 标签的人就能签出应用会接受的更新；托管机器打包时被攻破，照样会签；本机的其他程序读得到私钥；更新说明不在签名里；差分合成的新包不再核对。
 
 <a id="model_prices"></a>
 ## 模型价格
@@ -85,23 +85,27 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 <a id="local_runner"></a>
 ## 维护者的本机运行器
 
-Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户执行，还带着签名证书。能让任务跑上去的人，就能在这台机器上执行任意代码。所以：
+Mac 的 CI 跑在维护者自己的 Mac 上，以他自己的账户执行，签名的证书和私钥也在那个账户里。发布不用它。能让任务跑上去的人，就能在这台机器上执行任意代码。所以：
 
 - 工作流只由推送和手动运行触发，能推送的只有维护者。Pull Request 不触发，Dependabot 的也一样；合并前由维护者在本机验证。
 - 仓库是公开的，Pull Request 能自己给工作流加上触发。挡住它的是仓库设置「外部贡献者的工作流先审批」。**不批准，也不放松这项设置**；真要跑时，由人先看过它对 `.github/` 的改动。**明确接受**：误批准一次，就是在这台机器上执行别人的代码。
 - 工作流的令牌只给用得上的权限。任务日志是公开的，所以运行器装在不含用户名的路径里；工具报错仍可能打印别的路径。
 
 <a id="hosted_runner"></a>
-## GitHub 托管的 Windows 机器
+## GitHub 托管的机器
 
-[`windows.yml`](../../.github/workflows/windows.yml)（后端）、[`windows-app.yml`](../../.github/workflows/windows-app.yml)（应用）和 [`windows-package.yml`](../../.github/workflows/windows-package.yml)（安装包）在 GitHub 的机器上编译和测试，打标签时也在那里打发布用的安装包。那台机器不归我们管：
+[`release.yml`](../../.github/workflows/release.yml) 和 [`release-windows.yml`](../../.github/workflows/release-windows.yml) 在 GitHub 的机器上打包、签名和发布，Windows 的检查（[`windows.yml`](../../.github/workflows/windows.yml)、[`windows-app.yml`](../../.github/workflows/windows-app.yml)、[`windows-package.yml`](../../.github/workflows/windows-package.yml)）也在那里。那些机器不归我们管：
 
-- **令牌只读，密钥只有一个。** 打标签时，打正式包的那一步拿到管家登录 GitHub 用的密钥，别的步骤、分支和手动运行都没有；它本来就随安装包公开，[为什么](../decisions/20261223-releases.md#windows_secret)。测试只用替身。机器被攻破时，拿不到签名的私钥，也写不了仓库。再加密钥先写决策。
-- **进发布的只有打标签时打的安装包。** 托管机器只交出测过的文件，由本机运行器[签名](#windows_updates)并上传。平时编出来的只给同一轮的测试用。附件任何人都能下载，里面只有公开的代码编出来的程序和测试编的内容。
-- **缓存只放依赖，打发布用的安装包时不用。** 第三方 crate 的源码包和编译结果下一轮直接用，不重新核对；能写进去的只有能推送的人。
+- **能签名、能发布的任务都在 `release` 环境里。** 环境只让 `v*` 标签进，分支和手动运行拿不到里面的密钥。这些任务只运行仓库自己的脚本和 GitHub 官方的 action，不编译，也不用第三方的 action；签名的密钥只给签名那一步。
+- **编译的任务只读仓库。** 它们会运行第三方依赖的构建脚本，所以只在编译正式包的那一步拿到管家登录 GitHub 用的密钥，它本来就随安装包公开，[为什么](../decisions/20261228-release_machines.md#windows_secret)。编译的机器被攻破时，偷不走签名的密钥，也写不了仓库，但能让我们给它改过的程序签名。
+- **别的工作流没有密钥，也不能写仓库**，只有两个例外：CI 最后一个任务能写提交状态，[重新排队](20261228-release_flow.md#queueing)的任务能重跑工作流。测试只用替身。再加密钥先写决策。
+- 签名和发布只收同一次运行打的包，装过的 Windows 包才会签。附件任何人都能下载，里面只有公开的代码编出来的程序和测试编的内容。
+- **缓存只放依赖，打发布用的包时不用。** 第三方 crate 的源码包和编译结果下一轮直接用，不重新核对；能写进去的只有能推送的人。
 - **只由推送和手动运行触发**，Pull Request 不触发，也同样不批准外部贡献者的工作流。
 - 日志是公开的：不打印环境变量和密钥，测试里不写真实的账号和路径。
-- **明确接受**：镜像里的编译器、Git、Node.js 和 Python 由 GitHub 提供和更新，Rust 由 `rustup` 按写定的版本下载，都不另外校验，发布用的安装包也由它们编出来。
+- **明确接受**：
+  - Mac 的签名证书和 Windows 在用的更新私钥由 GitHub 保管。GitHub 被攻破，或能推送 `v*` 标签的令牌泄露，对方就能让已装的应用装上他的程序。
+  - 镜像里的编译器、Git、Node.js 和 Python 由 GitHub 提供和更新，Rust 由 `rustup` 按写定的版本下载，都不另外校验，发布用的包也由它们编出来。GitHub 官方的 action 按大版本引用，不钉死提交。
 
 <a id="nuget"></a>
 ## Windows 应用的 NuGet 包

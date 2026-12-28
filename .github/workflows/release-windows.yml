@@ -1,0 +1,162 @@
+# The Windows part of a release (release.yml has the Mac's): a tag v<version> packs the installer, tries it for real, and
+# adds it to the tag's release once that is there, whether the workflow or the maintainer's own Mac put it there. It is
+# a workflow of its own so that either can be run again or cancelled while the other goes on.
+# @project-doc docs/operations/20261228-release_flow.md#windows_release
+name: Release for Windows
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-channel.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - name: Change log
+        run: .github/scripts/publish_release.py notes "$GITHUB_REF_NAME"
+
+  # Windows: packed, then installed, opened, updated and uninstalled for real, as windows-package.yml does on a push. What is packed is
+  # built with other people's code: these jobs only read, and the one secret there is what goes into the installer anyway.
+  # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+  windows-pack:
+    name: Pack for Windows
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      # An app without them could never be updated, and one with a test's would be anybody's.
+      - name: The public keys updates are signed with
+        run: python frontend/windows/scripts/update_signing.py ready
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      # What the difference is made from: the newest release of the same channel that has Windows' files. The first has none before it.
+      - name: The release before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-rc.*) candidate=true ;; *) candidate=false ;; esac
+          before="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" --jq "first(.[] | select((.draft | not) and .prerelease == ${candidate}
+            and .tag_name != \"${GITHUB_REF_NAME}\" and any(.assets[]; .name == \"releases.win.json\"))) | .tag_name")"
+          mkdir -p before
+          if [ -n "$before" ]; then
+            gh release download "$before" --repo "$GITHUB_REPOSITORY" --pattern 'Janus-*-full.nupkg' --pattern 'releases.win.json*' --dir before
+            # One that is not as it was signed (by a key that was replaced, too) is not built on: people then fetch the whole package.
+            python frontend/windows/scripts/update_signing.py check before "$before" || { rm -rf before; before="none, its signature is not ours"; }
+          fi
+          echo "The release before: ${before:-none}"
+      # For the test alone: the same version and one after it, with keys made here and gone with the machine. The one for people takes nothing
+      # signed with them, so it cannot be seen to update; it is seen to refuse.
+      - name: Pack two to try updating with
+        run: |
+          python frontend/windows/scripts/update_signing.py trial "$RUNNER_TEMP/keys"
+          python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" --trial "$RUNNER_TEMP/keys" --out dist/trial
+          python frontend/windows/scripts/package.py --version 2999.01.01 --trial "$RUNNER_TEMP/keys" --previous dist/trial --out dist/next
+          rm -rf "$RUNNER_TEMP/keys"
+      # As the Mac's: it goes into the service, where the GitHub connector signs in with it. Here and nowhere else on these machines, and only
+      # for a tag, which is not packed without it.
+      - name: Pack
+        env:
+          JANUS_GITHUB_CLIENT_SECRET: ${{ secrets.JANUS_GITHUB_CLIENT_SECRET }}
+        run: |
+          [ -n "$JANUS_GITHUB_CLIENT_SECRET" ] || { echo "No JANUS_GITHUB_CLIENT_SECRET secret: the GitHub connector could not sign in"; exit 1; }
+          before=()
+          if ls before/*-full.nupkg >/dev/null 2>&1; then before=(--previous before); fi
+          python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" "${before[@]}"
+          # The Mac's sums have the plain name in the release.
+          mv dist/windows/SHA256SUMS.txt dist/windows/SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/windows, retention-days: 7, compression-level: 0 }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows-trial, path: dist/trial, retention-days: 1, compression-level: 0 }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows-next, path: dist/next, retention-days: 1, compression-level: 0 }
+
+  windows-check:
+    name: Install, open, update, uninstall (${{ matrix.package }}, ${{ matrix.machine }})
+    needs: windows-pack
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [windows-2025, windows-11-arm]
+        # `windows` is the one people get, `windows-trial` the same with a test's keys.
+        package: [windows, windows-trial]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: "${{ matrix.package }}", path: package }
+      - uses: actions/download-artifact@v8
+        with: { name: windows-next, path: next }
+      - name: Install, open, update, uninstall
+        shell: bash
+        run: python frontend/windows/e2e/install.py --package package --version "${GITHUB_REF_NAME#v}" --next next --next-version 2999.01.01 --out out ${{ matrix.package == 'windows' && '--official' || '' }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "check-${{ matrix.package }}-${{ matrix.machine }}", path: out, retention-days: 7 }
+
+  # It signs the files that were tried, and adds them to the release once the Mac's are out. A release of Windows' alone
+  # would be the latest, with nothing in it for a Mac.
+  windows-publish:
+    name: Publish for Windows
+    needs: windows-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    environment: release
+    permissions:
+      contents: write
+      statuses: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: windows, path: windows }
+      - name: Wait for the Mac's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/publish_release.py wait-for-mac "$GITHUB_REF_NAME" 180
+      # What the Mac's was published on is asked again: this publishes, too.
+      - name: Tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-tested.sh "$GITHUB_SHA"
+      # The private key is in this one step, and in no file.
+      - name: Sign the list of update files
+        env:
+          WINDOWS_UPDATE_KEY: ${{ secrets.WINDOWS_UPDATE_KEY }}
+        run: python3 -I frontend/windows/scripts/update_signing.py sign windows "$GITHUB_REF_NAME"
+      - name: Add the installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/publish_release.py windows windows "$GITHUB_REF_NAME"

@@ -1,14 +1,14 @@
 # CI 与发布
 
-推送怎样被检查，怎样发一个稳定版或测试版。Mac 的 CI 和发布只在维护者 Mac 上的[本机运行器](#local_runner)上跑，[Windows 的检查](20261227-windows.md#ci)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
+推送怎样被检查，怎样发一个稳定版或测试版。Mac 的 CI 在维护者 Mac 上的[本机运行器](#local_runner)上跑，[Windows 的检查](20261227-windows.md#ci)和[发布的全部任务](20261228-release_flow.md#release_flow)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
 
 <a id="ci"></a>
 ## 持续集成
 
-[`ci.yml`](../../.github/workflows/ci.yml) 在推送到 `main` 和 `rc/` 分支时跑：编排器的格式、Clippy 和测试，应用的构建和测试。整次运行的结论就是 CI 的结论。
+[`ci.yml`](../../.github/workflows/ci.yml) 在推送到 `main` 和 `rc/` 分支时跑：编排器的格式、Clippy 和测试，应用的构建和测试。都通过后，最后一个任务给提交打上[测过的标记](20261228-release_flow.md#tested)。
 
-- Pull Request 不跑，由维护者在本机验证后合并。只改 `.claude/` 的推送也不跑，所以不要给这样的提交打标签，发布等不到它的 CI。
-- 推送之间互不取消：标签所在的提交总有自己的结论。
+- Pull Request 不跑，由维护者在本机验证后合并。只改 `.claude/` 的推送也不跑，给这样的提交打标签之前，先自己[打标记](20261228-release_flow.md#tested)。
+- 推送之间互不取消：标签所在的提交总有自己的结果。
 - `just test-mac` 在本机构建应用和测试包，在[虚拟机](20261223-e2e_vm.md#vm_run)里跑全部 Swift 测试。虚拟机不可用时 CI 失败。
 - 发布前在本机跑完整的 `just e2e`。
 
@@ -32,12 +32,12 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 | 渠道 | 标签 | 打在哪里 | 发布为 |
 | --- | --- | --- | --- |
 | 稳定版 | `v<年>.<月>.<日>[.<序号>]` | main 上的提交 | GitHub 的最新 Release |
-| 测试版（RC） | 同上加 `-rc.<序号>` | `rc/<名字>` 分支；提交没在它或 main 上推送过就没有 CI，发布会失败 | prerelease |
+| 测试版（RC） | 同上加 `-rc.<序号>` | `rc/<名字>` 分支；提交要有[测过的标记](20261228-release_flow.md#tested)，在它或 main 上推送过就由 CI 打 | prerelease |
 
 - 两个渠道互不更新，用户自己换渠道才跨过去。
 - 日期用发布当天的真实日期，同一天再发就加序号。推送过的标签不再用，没发布成功的也一样。
 - 测试版的版本号必须比最新的稳定版新，否则换到测试版渠道的应用收不到。改了数据迁移的，还必须在最新的 main 之上。
-- 标签不合规矩时，打包之前就失败（[`release-channel.sh`](../../.github/scripts/release-channel.sh)）。
+- 标签不合规矩、缺更新记录时，打包之前就失败（[`release-channel.sh`](../../.github/scripts/release-channel.sh)）。
 
 <a id="release"></a>
 ## 更新记录
@@ -70,8 +70,8 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 3. 审查上次发布之后的全部改动：`/code-review medium`，照 [`REVIEW.md`](../../REVIEW.md)。修掉确认的问题，只复看修的那几处，不整轮重审。
 4. 验证：`just e2e`，发布前再加 `just e2e --packaged --real`。用户说不跑时，在提交说明里写明跳过了什么。偶发失败先对照 `LESSONS.md` 的未解决项。
 5. 写更新记录，单独一个提交：`Write the change log for <版本>`。
-6. 先推提交，再打标签，这样 CI 排在打包前面。推之前再 `git fetch`，main 动过就 rebase。
-7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](#windows_release)都在。运行器离线时排队，GitHub 最多等 24 小时，超过就取消，上线后要重跑。
+6. 先推提交，再打标签。推之前再 `git fetch`，main 动过就 rebase。
+7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。Mac 一直排不到时，[在本机发](20261228-release_flow.md#release_mac)。
 
 ### 稳定版
 
@@ -101,47 +101,12 @@ git tag v2026.11.27 && git push origin v2026.11.27
 3. 告诉用户：跟随测试版的 Mac 要自己把渠道换成稳定版才会收到。
 4. 删掉 `rc/<名字>` 分支，RC 的标签和发布留着。
 
-### 失败时
-
-- **CI 没跑完或偶发失败**：`gh run rerun <CI 的 run id> --failed`，通过后再 `gh run rerun <Release 的 run id> --failed`，用已经打好的包。
-- **CI 真的没通过**：在分支上修好，用下一个序号重发，把没发出去的一节并进新的一节。旧标签确认没有 Release、用户同意后再删。
-
-- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条 `--failed` 命令重跑；试更新用的包只留一天，过后要用 `--job` 从打包重跑。真的有问题就等下一版。
-
-手动运行 Release 工作流只打 DMG，不发布，用来试打包；试 Windows 安装包运行 [`windows-package.yml`](../../.github/workflows/windows-package.yml)。
-
-<a id="windows_release"></a>
-### Windows 安装包
-
-打标签后不用另做什么：同一个工作流打包、真的装一遍，等 Mac 的 Release 建好，本机运行器再给更新清单签名，加上安装包、更新文件、`SHA256SUMS-windows.txt` 和安装说明。
-
-- `releases.win.json` 最后传：应用看到它时，别的文件已经齐了；没有它的 Release，Windows 应用当作没有。
-- 会多打两个带临时钥匙的包，只用来试更新，不发布。正式包不收它们签的更新，所以对它只试安装和拒绝。
-- 差分是和同一渠道里上一个有 Windows 文件的版本比的，第一次没有。
-- 重跑 `publish` 会写掉 Windows 的安装说明，之后把 `Publish for Windows` 也重跑一次。
-
-<a id="windows_keys"></a>
-**更新签名的钥匙**：第一次发 Windows 版之前，由维护者在自己的 Mac 上做一次。没有公钥时，打标签后 Windows 的任务在第一步就停下，Mac 版不受影响。
-
-```sh
-python3 -I frontend/windows/scripts/update_signing.py make
-git add frontend/windows/update-keys.json   # 只有公钥
-```
-
-- 两把私钥写进 `~/.config/janus/signing/`：`windows-update.pem` 在用，`windows-update-spare.pem` 备用。已经有了就不覆盖。两把都丢了，装出去的应用收不到更新，可以另拷一份到别处。
-- 在用的坏了或要换：把备用的拷成 `windows-update.pem`，用它签下一版；那一版的 `update-keys.json` 换成备用的和新生成的一把。
-
-<a id="signing"></a>
-## 签名和更新部分
-
-- 每个版本用同一张自签名证书签名，由 [`make-signing-cert.sh`](../../frontend/macos/scripts/make-signing-cert.sh) 生成一次，私钥在维护者的 `~/.config/janus/signing/` 和 Actions secrets 里。换证书后，已装的应用会拒绝更新，要手动装一次。没有证书时是 ad-hoc 签名，更新器无从核对签名者。
-- 应用更新时分两部分下载：不含 Node.js 的应用和 Node.js，`update.json` 写着各自的哈希，Node.js 没变就沿用本机的（[`package.sh`](../../frontend/macos/scripts/package.sh)）。
-- 打标签发布时必须有 `JANUS_GITHUB_CLIENT_SECRET`，它编进服务，给管家的 GitHub 连接器用。
+打标签之后的事由工作流做：怎样算测过，排队、重跑和失败时怎么办，Mac 排不到时怎样在本机发，见[发布工作流和签名](20261228-release_flow.md)。
 
 <a id="local_runner"></a>
 ## 本机运行器
 
-风险和为什么不跑 Pull Request，见[安全边界](20261213-security_sources.md#local_runner)。换机器或重装时：
+只跑 Mac 的 CI。风险和为什么不跑 Pull Request，见[安全边界](20261213-security_sources.md#local_runner)。换机器或重装时：
 
 ```sh
 # 在仓库根目录用运行器的账号准备应用测试的虚拟机
@@ -165,4 +130,4 @@ plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.
 
 - 关掉 `SessionCreate`，让运行器使用登录用户的会话。重装服务后要再改一次。
 - 运行 `config.sh` 时的 `PATH` 会被记下来，要能找到 `just`、`cargo`、`swift`、`node`、`gh` 和 `python3`。
-- 查看状态：`./svc.sh status`。撤掉：`./svc.sh stop && ./svc.sh uninstall`，再 `./config.sh remove --token <移除令牌>`。撤掉后 CI 和发布都没有机器可用。
+- 查看状态：`./svc.sh status`。撤掉：`./svc.sh stop && ./svc.sh uninstall`，再 `./config.sh remove --token <移除令牌>`。撤掉后 CI 没有机器可用，发布的标记要用 `just mark-tested` 打。
