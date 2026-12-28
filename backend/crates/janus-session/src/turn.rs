@@ -177,7 +177,8 @@ impl Sessions {
                     records.poll();
                     Next::Wait
                 }
-                _ = look => match quiet_goal {
+                // Looked at anew: its board may have gone to work since the wait began, which nothing here tells.
+                _ = look => match quiet_goal && self.look_at_goal(h, conn, ctx, held, &mut s).1 {
                     true => self.settle_goal(h, conn, ctx, sid, &mut s).await?,
                     false => Next::Wait,
                 },

@@ -325,6 +325,25 @@ async fn a_lead_silent_in_its_turn_is_asked_in_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The board is looked at when the lead would be asked, not only when its quiet began: work handed
+/// out since then leaves it alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_quiet_since_before_its_board_went_to_work_is_not_asked() {
+    let h = sticky("goalsettle-since", json!({ "T1": ["hold:t1-go"] }), json!(["GOAL_DONE"]), &["steer"]);
+    let run =
+        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_until(&h.runs, &run, "the goal under way", |e| has(e, "goal.status")).await;
+    // Its quiet is being timed by now, and is long enough two seconds after it began.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let work = json!({ "subtasks": [subtask("T1", "m1", json!({}))] });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", work).await;
+    assert!(!err, "{text}");
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(goal_checks(&h), 0, "T1 is at work");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A prompt whose answer got lost, its session idle: Janus's ask goes in as a prompt of its own.
 /// A lead that gets nowhere even then is reported to the person.
 #[tokio::test(flavor = "multi_thread")]
