@@ -81,12 +81,7 @@ private struct StewardDesk: View {
                 if draft != nil { stepAside(narrow) }
             }
             .onChange(of: steward.stewardPanels.writes) { stepAside(narrow) }
-            .onAppear {
-                // Where the panel would cover the conversation, the page starts without it, unless
-                // the person was taken to one of its tabs.
-                if !steward.stewardPanels.placed, narrow, store.stewardTab == .today { store.stewardTab = nil }
-                steward.stewardPanels.placed = true
-            }
+            .onAppear { store.placeSteward(narrow: narrow) }
         }
     }
 

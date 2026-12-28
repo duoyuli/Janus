@@ -95,8 +95,21 @@ package final class AppStore {
     /// The tab of the panel beside the steward's conversation, nil while the panel is closed: other
     /// pages and the demonstration take the person to one.
     package var stewardTab: StewardTab? = .today {
-        didSet { if stewardTab == nil { stewardPanelFull = false } }
+        didSet {
+            stewardPlaced = true
+            if stewardTab == nil { stewardPanelFull = false }
+        }
     }
+    /// Whether that panel is where it was put: the page was laid out once, or a tab was opened or closed.
+    @ObservationIgnored private var stewardPlaced = false
+
+    /// The steward's page is laid out. Where the panel would cover the conversation (`narrow`), it
+    /// starts without it, unless a tab was opened before: the first one included, which it starts on.
+    package func placeSteward(narrow: Bool) {
+        if !stewardPlaced, narrow { stewardTab = nil }
+        stewardPlaced = true
+    }
+
     /// That panel takes the page, the conversation put away.
     package var stewardPanelFull = false
     package var employeeStats: JSON = .null

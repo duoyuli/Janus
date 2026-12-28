@@ -508,8 +508,6 @@ extension FollowUpSend {
 /// server knows.
 @Observable @MainActor
 package final class StewardPanels {
-    /// The page has been laid out once: from then on only the person closes and opens the panel.
-    var placed = false
     /// The drafts the person changed and has not sent, by id.
     var drafts: [String: DraftChoice] = [:]
     /// The drafts whose goal is being edited, by id.

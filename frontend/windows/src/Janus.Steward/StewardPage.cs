@@ -77,15 +77,10 @@ public sealed partial class StewardPage : View
         }
     }
 
-    /// <summary>Where the panel would cover the conversation the page starts without it, unless the person was taken to one of its tabs.</summary>
     private PanelBeside Desk()
     {
         var made = new PanelBeside(new StewardTalk(store, beside));
-        made.Loaded += (_, _) =>
-        {
-            if (!store.Placed && made.Narrow && store.Tab == StewardTab.Today) store.Tab = null;
-            store.Placed = true;
-        };
+        made.Loaded += (_, _) => store.Place(made.Narrow);
         return made;
     }
 
