@@ -18,9 +18,10 @@ internal sealed partial class StewardPanel : View
     public StewardPanel(StewardStore store)
     {
         this.store = store;
-        tabs = new(L.Text("管家"), [(StewardTab.Today, L.Text("今天")), (StewardTab.FollowUps, L.Text("跟进")), (StewardTab.Briefs, L.Text("简报")), (StewardTab.Wiki, "Wiki"), (StewardTab.Sources, L.Text("信息源")), (StewardTab.Activity, L.Text("记录"))], StewardTab.Today, tab => store.Tab = tab);
+        tabs = new(L.Text("管家"), [(StewardTab.Today, L.Text("今天")), (StewardTab.FollowUps, L.Text("跟进")), (StewardTab.Briefs, L.Text("简报")), (StewardTab.Wiki, "Wiki"), (StewardTab.Sources, L.Text("信息源")), (StewardTab.Activity, L.Text("记录"))], StewardTab.Today, tab => store.Tab = tab, side: 7);
         // More of them than a narrow panel has room for, they scroll.
         var across = new Sideways(tabs).View;
+        across.SizeChanged += (_, _) => tabs.Reveal();
         var bar = Parts.Row(4, 0, across, full, Parts.Symbol(Icon.Close, L.Text("关上右边一栏"), () => store.Tab = null));
         bar.Padding = new(8, 6, 8, 6);
         var head = new Border { Child = bar, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
@@ -39,6 +40,7 @@ internal sealed partial class StewardPanel : View
         if (pressed) (full.Of("full") as Button)?.Focus(FocusState.Programmatic);
         if (shown == tab) return;
         shown = tab;
+        DispatcherQueue.TryEnqueue(() => tabs.Reveal());
         // Each tab starts at its own top.
         var column = new Border { Child = Page(tab), Padding = new(16, 14, 16, 24) };
         page.Child = new ScrollViewer { Content = Parts.Middle(column, PanelRoom.Text + 32), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };

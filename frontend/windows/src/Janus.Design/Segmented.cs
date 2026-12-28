@@ -12,14 +12,15 @@ public sealed partial class Segmented<T> : UserControl where T : notnull
 {
     private readonly List<(T Value, Segment Part)> parts = [];
 
-    public Segmented(string label, IEnumerable<(T Value, string Title)> choices, T chosen, Action<T> pick)
+    /// <param name="side">The room at each side of a part's words.</param>
+    public Segmented(string label, IEnumerable<(T Value, string Title)> choices, T chosen, Action<T> pick, double side = 12)
     {
         IsTabStop = false;
         var row = Parts.Line(0);
         (row.Padding, row.Background, row.CornerRadius, row.XYFocusKeyboardNavigation) = (new(2), Theme.Up, Radius.Field, XYFocusKeyboardNavigationMode.Enabled);
         foreach (var (value, title) in choices)
         {
-            var part = new Segment(title);
+            var part = new Segment(title, side);
             part.Click += (_, _) =>
             {
                 if (part.On) return;
@@ -38,6 +39,9 @@ public sealed partial class Segmented<T> : UserControl where T : notnull
     {
         foreach (var (value, part) in parts) part.On = EqualityComparer<T>.Default.Equals(value, chosen);
     }
+
+    /// <summary>Where they scroll, the chosen one comes in sight.</summary>
+    public void Reveal() => parts.FirstOrDefault(p => p.Part.On).Part?.StartBringIntoView(new() { AnimationDesired = false });
 }
 
 /// <summary>A part of a <see cref="Segmented{T}"/>: a button that assistive technology knows as one of several.</summary>
@@ -45,10 +49,10 @@ internal sealed partial class Segment : Button
 {
     private readonly TextBlock words;
 
-    public Segment(string title)
+    public Segment(string title, double side)
     {
         words = Parts.Text(title, color: Theme.Dim);
-        (Content, Padding, MinHeight, MinWidth, CornerRadius) = (words, new(12, 0, 12, 0), 28, 0, Radius.Control);
+        (Content, Padding, MinHeight, MinWidth, CornerRadius) = (words, new(side, 0, side, 0), 28, 0, Radius.Control);
         Parts.Named(this, title);
         On = false;
     }

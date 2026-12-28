@@ -26,11 +26,21 @@ public sealed partial class Snapshots
     private static Json Connecting(StewardConnect? c) => c is null ? Json.Null : Json.Of(("preset", c.Preset.Id), ("step", c.At.ToString().ToLowerInvariant()), ("flow", c.Flow?.Json ?? Json.Null),
         ("preview", c.Preview?.Json ?? Json.Null), ("want", c.Want), ("tools", Strings(c.Tools.Order())), ("busy", c.Busy), ("ready", c.Ready));
 
-    /// <summary>How the page lies: whether its panel goes over the conversation, and how much of the conversation is below what is seen.</summary>
+    /// <summary>How the page lies: whether its panel goes over the conversation, and how much of the conversation is below what is seen, and the tabs in sight.</summary>
     private Json StewardPage()
     {
         var talk = Buttons.Everything(window).OfType<ScrollViewer>().FirstOrDefault(v => AutomationProperties.GetName(v) == L.Text("对话"));
         return Json.Of(("over", Buttons.Everything(window).OfType<PanelBeside>().FirstOrDefault()?.Narrow is true),
-            ("scrolls", talk is null ? Json.Null : talk.ScrollableHeight), ("below", talk is null ? Json.Null : talk.ScrollableHeight - talk.VerticalOffset));
+            ("scrolls", talk is null ? Json.Null : talk.ScrollableHeight), ("below", talk is null ? Json.Null : talk.ScrollableHeight - talk.VerticalOffset), ("tabs", Strings(Tabs())));
+    }
+
+    private IEnumerable<string> Tabs()
+    {
+        foreach (var view in Buttons.Everything(window).OfType<ScrollView>())
+        {
+            var tabs = Buttons.Everything(view).OfType<Button>().ToList();
+            if (tabs.Any(b => AutomationProperties.GetName(b) == "Wiki")) return tabs.Where(b => b.TransformToVisual(view).TransformPoint(default).X is var x && x >= -1 && x + b.ActualWidth <= view.ActualWidth + 1).Select(AutomationProperties.GetName);
+        }
+        return [];
     }
 }
