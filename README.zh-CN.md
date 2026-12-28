@@ -43,7 +43,7 @@ Agent 没有人的 Ego：不争功、不护短，发现方案行不通就推翻�
 - **做的人不给自己打分。** 成果先交给别人挑错，没解决的问题原样列给你，谁也删不掉。
 - **做过的事留得下。** 定下的决定、踩过的坑记在项目里，下次换谁来做都查得到。
 
-Janus 自己也是 Agent 造出来的：从 2026 年 10 月底的第一行代码到 12 月 22 日，2300 多次提交、260 多个稳定版，代码由编码 Agent 编写、审查和合并，人只定目标、做决定（[怎样保证质量](#janus-自己怎样保证质量)）。
+Janus 自己也是 Agent 造出来的：从 2026 年 10 月底的第一行代码到 12 月 28 日，3000 多次提交、280 个稳定版，代码由编码 Agent 编写、审查和合并，人只定目标、做决定（[怎样保证质量](#janus-自己怎样保证质量)）。
 
 ## 上手
 
@@ -56,6 +56,14 @@ Janus 自己也是 Agent 造出来的：从 2026 年 10 月底的第一行代码
 3. **选一个文件夹，说一句要做的事。** 这个文件夹就是一个项目：选已有的，克隆一个 Git 仓库，或者新建一个空的。
 
 想先看看再说，点「观看演示」：两分钟，用演示数据走一遍，不连模型，也不花 token。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/windows-zh-dark.png">
+    <img src="docs/assets/screenshots/windows-zh-light.png" width="880" alt="Windows 11 上的 Janus，一个进行中的团队任务：上面的时间线每人一行，下面左边是和负责人的对话，右边是正在挑错的那个人的会话">
+  </picture>
+</p>
+<p align="center"><sub>Windows 11 上的 Janus。本页其他截图和动图来自 Mac 版，两边用法一样。</sub></p>
 
 ## 一件事，从头到尾
 
@@ -130,7 +138,7 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
 还有问题没解决、改过却没人再确认，或者有事没做成时，结果先不进你的分支。Janus 把它们列成一页，写明依据和不改的理由，你逐条回「要改」或「可以不改」，一次发回去。觉得可以了，在对话里说一句「合并吧」，它才合。做的人自己写明查不到、没核实的，也列在这一页上，叫「已知缺口」，不拦着合并。
 
 **几句话说不完的 · 做成网页给你**<br>
-报告、图表、能点的原型，Agent 发布成一页 Artifact，在浏览器里打开。哪里不对就点哪里写评论，要你填的做成表单，一次发回去，它照着改出下一版。以前的版本随时能切回去看，也可以复制链接，在手机或别的电脑上打开。
+报告、图表、能点的原型，Agent 发布成一页 Artifact，在浏览器里打开。哪里不对就点哪里写评论，要你填的做成表单，一次发回去，它照着改出下一版。以前的版本随时能切回去看，也可以复制链接，在手机或别的电脑上打开（只在 Mac 版）。
 
 ### 下一次，不用从头讲
 
@@ -189,7 +197,7 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
 
 交给一个人时没有区别，Janus 只换掉终端，小事这样做就够了。区别在一个人不够的时候：让同一个 Agent 检查自己的产出，多半只是再确认一遍；换一个人，最好再换一个模型，更可能看出它没看到的。
 
-你原来的用法不受影响。每个 Agent 在 `~/.janus` 下有自己的配置目录，Janus 从不写 `~/.codex`、`~/.claude` 这些你自己的配置。
+你原来的用法不受影响。每个 Agent 在 `~/.janus` 下有自己的配置目录，Janus 从不写 `~/.codex`、`~/.claude` 这些你自己的配置。`~` 指你的用户目录，在 Windows 上是 `C:\Users\<用户名>`。
 
 ### 支持哪些 Agent？会停下来问我吗？
 
@@ -198,7 +206,7 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
 | Codex | 单独做、带队、协作 | 复制本机配置、ChatGPT 登录或自定义 API | Full access |
 | Claude Code | 单独做、带队、协作 | 复制本机配置、登录 Claude 账号、Claude 订阅令牌或自定义 API | Bypass permissions |
 | OpenCode | 单独做、协作 | 复制本机配置（不含 `opencode auth login` 的登录）或自定义 API | build（允许全部工具） |
-| Grok | 单独做、带队、协作 | 复制本机配置（含 `grok login` 的登录）、登录 Grok 账号或 xAI API Key | Always-approve |
+| Grok | 单独做、带队、协作（Windows 上还不能用） | 复制本机配置（含 `grok login` 的登录）、登录 Grok 账号或 xAI API Key | Always-approve |
 | Antigravity | 单独做、协作 | 共用这台电脑上 Antigravity 登录的 Google 账号（可以在应用里登录或换账号），或 Gemini API Key | Skip permissions |
 | Pi | 单独做、协作 | 复制本机配置或自定义 API | 没有权限模式，直接执行 |
 
@@ -208,7 +216,7 @@ Agent 的程序不用另装：第一次用到时，Janus 下载并核对校验�
 
 ### Windows 版和 Mac 版有什么不同？
 
-用法一样，界面用 Windows 自己的控件。Windows 版还缺这几样：
+用法一样，界面用 Windows 自己的控件；关掉窗口后，它留在任务栏右边的通知区域，任务接着做。只支持 Windows 11，Windows 版还缺这几样：
 
 - 不能用 Grok。
 - 管家读不了系统通知、日历、提醒事项和备忘录，这些来自苹果的应用。
@@ -247,16 +255,16 @@ Janus 不收费，模型的费用走你自己的 Agent 账号或 API。交给团
 ### 整体是怎么实现的？
 
 <p align="center">
-  <img src="docs/assets/architecture/architecture-zh.png" width="880" alt="Janus 技术架构图：上半是控制泳道，Mac 应用和 janus 命令经 REST 请求和 SSE 事件流连到 Rust 编排器，编排器经 ACP 引擎在独立子进程里启动六种编码 Agent，Agent 通过看板 MCP 交回结构化回执；下半是三条轨道：项目（一个人的对话、团队任务、worktree 交付、值班、项目记忆）、管家（信息源、个人 Wiki、简报与跟进）和事实账本（事件先写 SQLite，再推出视图和收件箱）">
+  <img src="docs/assets/architecture/architecture-zh.png" width="880" alt="Janus 技术架构图：上半是控制泳道，macOS 和 Windows 两个应用以及 janus 命令经 REST 请求和 SSE 事件流连到 Rust 编排器，编排器经 ACP 引擎在独立子进程里启动六种编码 Agent，Agent 通过看板 MCP 交回结构化回执；下半是三条轨道：项目（一个人的对话、团队任务、worktree 交付、值班、项目记忆）、管家（信息源、个人 Wiki、简报与跟进）和事实账本（事件先写 SQLite，再推出视图和收件箱）">
 </p>
 
-- **一个编排器，接各家 Agent。** Rust 写的编排器通过 ACP（Agent Client Protocol）在独立的子进程里启动各个 Agent，应用只负责展示。
+- **一个编排器，接各家 Agent。** Rust 写的编排器通过 ACP（Agent Client Protocol）在独立的子进程里启动各个 Agent；Mac 和 Windows 各有一个原生应用，只负责展示。
 - **交回的东西用工具，不靠解析回复。** 派活、交结果、报告问题都走 MCP 工具，Janus 拿到的是结构化的记录，再据此校验和发回。
 - **每一步都先记成事件。** 数据都在 `~/.janus`，任务可以回放到任意一步，服务重启后接着做。
 
 ### Janus 自己怎样保证质量？
 
-编码 Agent 按 [AGENTS.md](AGENTS.md) 写代码，合并前逐条核对。里面的规则来自真实出过的问题，比如任务删掉过仓库里的文件。截至 2026 年 12 月 22 日，[LESSONS.md](LESSONS.md) 记着 70 多条这样的教训，大的取舍写在[决策记录](docs/decisions/index.md)里。大的改动和发布之前运行 `just e2e`，在真实构建的应用上走一遍用户会做的事，核对页面上的内容。
+编码 Agent 按 [AGENTS.md](AGENTS.md) 写代码，合并前逐条核对。里面的规则来自真实出过的问题，比如任务删掉过仓库里的文件。截至 2026 年 12 月 28 日，[LESSONS.md](LESSONS.md) 记着 70 多条这样的教训，大的取舍写在[决策记录](docs/decisions/index.md)里。大的改动和发布之前运行 `just e2e`，在真实构建的应用上走一遍用户会做的事，核对页面上的内容。
 
 ### 为什么叫 Janus？
 

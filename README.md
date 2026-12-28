@@ -43,7 +43,7 @@ So Janus gives them an organization that doesn't depend on good behavior:
 - **Nobody grades their own work.** Someone else critiques it first, and whatever is left unresolved is put in front of you. Nobody can take it off the list.
 - **What was learned stays.** Decisions and pitfalls are kept with the project, where whoever works on it next can look them up.
 
-Janus itself was built by agents. Between the first line of code at the end of October 2026 and December 22 there were more than 2,300 commits and more than 260 stable releases. Coding agents write, review and merge the code; people set the goals and make the decisions ([how the quality holds up](#how-does-janus-keep-its-own-quality-up)).
+Janus itself was built by agents. Between the first line of code at the end of October 2026 and December 28 there were more than 3,000 commits and 280 stable releases. Coding agents write, review and merge the code; people set the goals and make the decisions ([how the quality holds up](#how-does-janus-keep-its-own-quality-up)).
 
 ## Get started
 
@@ -56,6 +56,14 @@ You need a Mac with Apple silicon running macOS 15 or later, or a PC running Win
 3. **Pick a folder and say what needs doing.** That folder is your project: one you already have, a Git repository to clone, or a new empty one.
 
 Just want a look first? Click Watch the Demo: two minutes on demo data, start to finish, with no model and no tokens.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/windows-en-dark.png">
+    <img src="docs/assets/screenshots/windows-en-light.png" width="880" alt="Janus on Windows 11 with a team task under way: the timeline has a row for each person; below it, the conversation with the lead is on the left, and the session of the person critiquing the work is on the right">
+  </picture>
+</p>
+<p align="center"><sub>Janus on Windows 11. The other screenshots and the animation on this page are from the Mac version; both work the same way.</sub></p>
 
 ## One job, start to finish
 
@@ -130,7 +138,7 @@ This time they found a real one: the export for October left out the invoices fr
 If a problem is still open, a fix hasn't been confirmed by anyone, or something didn't get done, the result stays out of your branch. Janus lists it all on one page, with the evidence and the reasons for not fixing. Answer each item with Fix it or Leave it, and send your answers back together. When you're satisfied, say "merge it" in the conversation. Until then, it isn't merged. What those who did the work say they couldn't find or check is on the page too, as Known Gaps; those don't hold the merge.
 
 **More than a few lines can say · you get a web page**<br>
-Reports, charts and clickable prototypes are published as an Artifact that opens in your browser. Click whatever isn't right and leave a comment there; anything it needs from you is a form. Send it all back at once, and the next version follows. Earlier versions stay a click away, and you can copy a link to view the page on your phone or another computer.
+Reports, charts and clickable prototypes are published as an Artifact that opens in your browser. Click whatever isn't right and leave a comment there; anything it needs from you is a form. Send it all back at once, and the next version follows. Earlier versions stay a click away, and you can copy a link to view the page on your phone or another computer (Mac version only).
 
 ### Next time, you don't start from zero
 
@@ -189,7 +197,7 @@ Before you use it, give it a model API of your own. You choose what it reads: fo
 
 With one agent, it isn't. Janus only replaces the terminal, and for small things that's all you need. The difference shows when one isn't enough. An agent asked to check its own work mostly confirms it. Someone else, ideally on another model, is more likely to see what it missed.
 
-The way you work today isn't affected. Each agent has its own configuration directory under `~/.janus`, and Janus never writes to your own, such as `~/.codex` or `~/.claude`.
+The way you work today isn't affected. Each agent has its own configuration directory under `~/.janus`, and Janus never writes to your own, such as `~/.codex` or `~/.claude`. `~` is your home folder: `C:\Users\<name>` on Windows.
 
 ### Which agents are supported, and will they stop to ask me?
 
@@ -198,7 +206,7 @@ The way you work today isn't affected. Each agent has its own configuration dire
 | Codex | Work alone, lead, collaborate | Copy local settings, ChatGPT sign-in or a custom API | Full access |
 | Claude Code | Work alone, lead, collaborate | Copy local settings, a Claude account sign-in, a Claude subscription token or a custom API | Bypass permissions |
 | OpenCode | Work alone, collaborate | Copy local settings (without the `opencode auth login` sign-in) or a custom API | build (allows all tools) |
-| Grok | Work alone, lead, collaborate | Copy local settings (with the `grok login` sign-in), a Grok account sign-in or an xAI API key | Always-approve |
+| Grok | Work alone, lead, collaborate (not on Windows yet) | Copy local settings (with the `grok login` sign-in), a Grok account sign-in or an xAI API key | Always-approve |
 | Antigravity | Work alone, collaborate | The Google account Antigravity is signed in to on this computer (sign in or switch from the app), or a Gemini API key | Skip permissions |
 | Pi | Work alone, collaborate | Copy local settings or a custom API | No permission modes; acts without asking |
 
@@ -208,7 +216,7 @@ You don't have to install the agents' programs. Janus downloads each one the fir
 
 ### How does the Windows version differ from the Mac version?
 
-It works the same way, with Windows' own controls. A few things are missing on Windows:
+It works the same way, with Windows' own controls; when you close the window, it stays in the taskbar's notification area and tasks go on. It needs Windows 11, and a few things are missing:
 
 - Grok isn't available.
 - The Steward can't read system notifications, Calendar, Reminders or Notes, which come from Apple's apps.
@@ -247,16 +255,16 @@ An error tells you what happened and what to do next. If it wasn't your doing, c
 ### How does it work inside?
 
 <p align="center">
-  <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Architecture of Janus. The upper half is the control lane: the Mac app and the janus command reach the Rust orchestrator over REST requests and an SSE event stream; the orchestrator starts six kinds of coding agents in separate child processes through its ACP engine, and the agents hand back structured receipts through the board MCP. The lower half has three tracks: projects (chats with one person, team tasks, worktree delivery, Loops, Project Memory), the Steward (sources, personal wiki, briefs and follow-ups) and the ledger of facts (events are written to SQLite first, then turned into views and the inbox)">
+  <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Architecture of Janus. The upper half is the control lane: the macOS and Windows apps and the janus command reach the Rust orchestrator over REST requests and an SSE event stream; the orchestrator starts six kinds of coding agents in separate child processes through its ACP engine, and the agents hand back structured receipts through the board MCP. The lower half has three tracks: projects (chats with one person, team tasks, worktree delivery, Loops, Project Memory), the Steward (sources, personal wiki, briefs and follow-ups) and the ledger of facts (events are written to SQLite first, then turned into views and the inbox)">
 </p>
 
-- **One orchestrator for every agent.** Written in Rust, it starts each agent in a separate child process over ACP (Agent Client Protocol). The app only displays.
+- **One orchestrator for every agent.** Written in Rust, it starts each agent in a separate child process over ACP (Agent Client Protocol). The Mac and Windows apps are both native, and only display.
 - **Work is handed in through tools, not parsed out of replies.** Assigning work, handing in results and reporting problems all go through MCP tools, so Janus gets structured records it can check and send back.
 - **Every step is recorded as an event first.** All data is in `~/.janus`. A task can be replayed to any step, and work picks up again after the service restarts.
 
 ### How does Janus keep its own quality up?
 
-Coding agents write the code following [AGENTS.md](AGENTS.md) and go through its checks one by one before merging. Its rules come from things that really went wrong, such as a task deleting files in the repository. As of December 22, 2026, [LESSONS.md](LESSONS.md) holds more than 70 of these lessons, and the major trade-offs are written down in the [decision records](docs/decisions/index.md). Large changes and releases go through `just e2e`, which does what a user would do in a real build of the app and checks what the pages say.
+Coding agents write the code following [AGENTS.md](AGENTS.md) and go through its checks one by one before merging. Its rules come from things that really went wrong, such as a task deleting files in the repository. As of December 28, 2026, [LESSONS.md](LESSONS.md) holds more than 70 of these lessons, and the major trade-offs are written down in the [decision records](docs/decisions/index.md). Large changes and releases go through `just e2e`, which does what a user would do in a real build of the app and checks what the pages say.
 
 ### Why the name?
 
