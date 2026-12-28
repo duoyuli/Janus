@@ -36,10 +36,9 @@ BUILT = os.path.join(BACKEND, "target", "tests.json")
 # How long a test program may go on without a test ending, and a test on the list by itself.
 STUCK_AFTER = 180
 ALONE = 60
-# How many tests run at once: most wait for a stand-in, so it is more than the machine has processors, twice as
-# many: each of the two programs side by side has as many as `cargo test` would give it. Those on the list mostly
-# wait for what does not come.
-AT_ONCE = 2 * (os.cpu_count() or 4)
+# How many tests run at once: most wait for a stand-in, so it is more than the machine has processors. Those
+# on the list mostly wait for what does not come.
+AT_ONCE = 8
 LISTED_AT_ONCE = 16
 # Windows takes 32767 characters in a command line.
 COMMAND_LINE = 30000
