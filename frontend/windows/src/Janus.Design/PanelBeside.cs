@@ -32,6 +32,18 @@ public sealed partial class PanelBeside : UserControl
     /// <summary>The panel lies over the conversation: what it opens there is seen only once it is closed.</summary>
     public bool Narrow => PanelRoom.Narrow(ActualWidth);
 
+    /// <summary>How wide the panel's own tabs need it; 0 for one that is as wide as the page gives.</summary>
+    public double Fits
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Lay();
+        }
+    }
+
     /// <summary>Show <paramref name="beside"/> next to the conversation, null for nothing; <paramref name="full"/> gives it the page.</summary>
     public void Show(UIElement? beside, bool full)
     {
@@ -66,7 +78,7 @@ public sealed partial class PanelBeside : UserControl
     private void Lay()
     {
         var open = panel.Child is not null;
-        var width = open ? PanelRoom.Side(ActualWidth) : 0;
+        var width = open ? PanelRoom.Side(ActualWidth, Fits) : 0;
         // Not before there is a width: laid out in none, a field of several lines would first show as tall as its words are there.
         panel.Visibility = open && ActualWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
         main.Visibility = open && full ? Visibility.Collapsed : Visibility.Visible;

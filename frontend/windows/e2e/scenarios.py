@@ -16,8 +16,11 @@ from lib import Fake, Server, free_addr, git_repo, wait
 SCENARIOS = {}
 
 
-def scenario(name):
+def scenario(name, beside=False):
+    """`beside`: it uses no real key or mouse, no clipboard, nothing else there is one of on a desktop, and does not care whether its window is in front, so others
+    run at the same time. The app refuses such a scenario the real keys and mouse (`Hand`)."""
     def add(fn):
+        fn.beside = beside
         SCENARIOS[name] = fn
         return fn
     return add
@@ -32,6 +35,7 @@ class Ctx(lib.Ctx):
         # A space and Chinese, as a person's folder may have.
         self.home, self.logs = self.path("janus home 中文"), self.path("logs")
         self.apps, self.server, self.fake, self.employee = [], None, None, None
+        self.beside = False
         stand_in(self.home)
 
     def hire(self):
@@ -46,8 +50,8 @@ class Ctx(lib.Ctx):
         self.api("POST", "/api/agents/claude-e2e/check")
         wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
 
-    def project(self, id_, name):
-        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name, "path": git_repo(self.path(name)), "who": {"employee": self.employee}})
+    def project(self, id_, folder, name=None):
+        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"employee": self.employee}})
 
     def serve(self, **env):
         """The service, started by the test: the app finds it running. `env` is for the first start and those after it."""
@@ -60,7 +64,8 @@ class Ctx(lib.Ctx):
         n = len(self.apps) + 1
         # A test's app is one run from source, so it takes the service this names.
         app = App(self.app_binary, self.home, self.addr, os.path.join(self.tmp, f"snapshots-{n}"), os.path.join(self.logs, f"app-{n}.log"),
-                  env={"JANUS_SERVER_BIN": self.server_binary, "JANUS_HOST_HOME": self.path("host"), "JANUS_COMPUTER_USE_URL": "file:///nonexistent/", **(env or {})},
+                  env={"JANUS_SERVER_BIN": self.server_binary, "JANUS_HOST_HOME": self.path("host"), "JANUS_COMPUTER_USE_URL": "file:///nonexistent/",
+                       **({"JANUS_SNAPSHOT_BESIDE": "1"} if self.beside else {}), **(env or {})},
                   settings=settings)
         self.apps.append(app)
         app.do(*([f"size {size}"] if size else []), timeout=120)
@@ -114,14 +119,17 @@ def names(state):
 
 
 def leave(app, *first):
-    """Quit it as the person does, right after `first`, and what it exited with. It answers nothing after that, so `do` would wait in vain. It asks first about work
-    still going: yes."""
+    """Quit it as the person does, right after `first`, and what it exited with, 0: anything else is a crash as it left. It answers nothing after that, so `do` would
+    wait in vain. It asks first about work still going: yes."""
     app.hand("answer yes", *first, "quit")
     try:
-        return wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
+        code = wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
     except lib.Failure as late:
         st = app.do()
         raise lib.Failure(f"{late}；它还在回应，问了 {st['asked']}，没做成的命令 {st['unknown']}") from late
+    if code:
+        raise lib.Failure(f"应用退出时崩溃了，退出码 {code:#x}")
+    return code
 
 
 def fits(app, c, what):
@@ -132,7 +140,7 @@ def fits(app, c, what):
     app.do("size 1100x720")
 
 
-@scenario("service")
+@scenario("service", beside=True)
 def service(ctx, c):
     """应用自己启动服务；服务意外退出时说明原因，点「重试」恢复；退出应用时服务一起停下"""
     app = ctx.open()
@@ -360,6 +368,35 @@ def presets(ctx, c):
     c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
 
 
+@scenario("asking")
+def asking(ctx, c):
+    """确认框开着时窗口的快捷键不起作用：页面不换、侧栏不收、不开别的窗口；用 Esc 答了「取消」以后又能用，用 Tab 和回车能答应"""
+    staff(ctx)
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "open inbox", "open settings:employees", "click 小周", "answer person")
+    # The app reads the setup again before it asks.
+    app.do("click 小周 的更多操作", "click 删除…")
+    st = app.until(lambda s: s["asked"] and s["focused"] == "取消", "确认框出来，键盘在「取消」上", show=lambda s: (s["asked"], s["focused"]))
+    app.do("shot-screen asking")
+    before = {key: st[key] for key in ("screen", "settings", "settingsTab", "sheet", "sidebar")}
+    for key in ("ctrl-n", "ctrl-shift-t", "ctrl-shift-n", "ctrl-b", "alt-left", "ctrl-comma"):
+        now = app.do(f"key {key}")
+        # The arrows go between the two buttons of a Windows dialog, with Alt held too.
+        c({k: now[k] for k in before} == before and now["asked"] and now["focused"] in ("取消", "删除"), f"确认框开着时按 {key}，什么也没变（{ {k: now[k] for k in before if k != 'sidebar'} }，键盘在「{now['focused']}」）")
+    st = app.do("key escape", "shot asking-closed")
+    c("zhou" in served(ctx, "employees") and st["focused"] != "取消", "Esc 就是取消，人还在")
+    st = app.until(lambda s: s["screen"].startswith("start") and not s["settings"], "关上以后 Ctrl+N 又能用", "key ctrl-n", show=lambda s: s["screen"])
+    app.do("open settings:employees", "click 小周", "click 小周 的更多操作", "click 删除…")
+    app.until(lambda s: s["focused"] == "取消", "确认框又出来", show=lambda s: s["focused"])
+    tab_to(app, "删除")
+    app.do("key enter")
+    app.until(lambda s: "小周" not in s["clickable"], "小周从列表里消失")
+    c("zhou" not in served(ctx, "employees"), "走到「删除」按回车，才删掉")
+    c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
+    leave(app)
+
+
 @scenario("employees")
 def employees(ctx, c):
     """数字员工：找人和分组，改职责和模型、Ctrl+S 保存，别人同时改的不丢，历史和还原，归档，删除；新建"""
@@ -434,7 +471,7 @@ def library_items(ctx):
     return {i["name"]: i for i in ctx.api("GET", "/api/library?lang=zh")["resources"]}
 
 
-@scenario("library")
+@scenario("library", beside=True)
 def library(ctx, c):
     """资源库：Skill 新建、编辑、从文件夹导入、只读查看；MCP 添加、准备好、编辑，已存的值不出现在界面上、不改就保持原样；粘贴多个；删除前先问；推荐"""
     ctx.serve()
@@ -548,7 +585,7 @@ def library(ctx, c):
     c("MCP 3" in st["clickable"] and "Add Server" in st["clickable"], "英文，1024×768，打开就是上次看的 MCP 一页（library-english.png）")
 
 
-@scenario("proposal")
+@scenario("proposal", beside=True)
 def proposal(ctx, c):
     """招聘顾问提议的数字员工：看指令、改名字、去掉不要的、选 Agent，确认前什么都不保存，关掉再打开还在；提议修改已有的人时写明改了什么、和原来的指令对照"""
     staff(ctx)

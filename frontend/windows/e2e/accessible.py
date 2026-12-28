@@ -86,7 +86,7 @@ def in_contrast(ctx, c):
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("enlarged")
+@scenario("enlarged", beside=True)
 def enlarged(ctx, c):
     """放大到 200%：1080p 的屏幕放大一倍后只剩 960×540，主路径上的每一页没有被切掉的字和按钮；把 Windows 的文本大小调到 200%，字真的变大，也没有被切掉的"""
     ctx.serve()

@@ -16,15 +16,19 @@ internal sealed partial class StewardPanel : View
     private readonly Border page = new();
     private StewardTab? shown;
 
-    public StewardPanel(StewardStore store, Beside beside)
+    /// <param name="needs">Told how wide the panel is with every tab in sight.</param>
+    public StewardPanel(StewardStore store, Beside beside, Action<double> needs)
     {
         (this.store, this.beside) = (store, beside);
         tabs = new(L.Text("管家"), [(StewardTab.Today, L.Text("今天")), (StewardTab.FollowUps, L.Text("跟进")), (StewardTab.Routines, L.Text("例行")), (StewardTab.Briefs, L.Text("简报")), (StewardTab.Wiki, "Wiki"), (StewardTab.Sources, L.Text("信息源")), (StewardTab.Activity, L.Text("记录"))], StewardTab.Today, tab => store.Tab = tab, side: 7);
         // More of them than a narrow panel has room for, they scroll.
         var across = new Sideways(tabs).View;
         across.SizeChanged += (_, _) => tabs.Reveal();
-        var bar = Parts.Row(4, 0, across, full, Parts.Symbol(Icon.Close, L.Text("关上右边一栏"), () => store.Tab = null));
+        var close = Parts.Symbol(Icon.Close, L.Text("关上右边一栏"), () => store.Tab = null);
+        var bar = Parts.Row(4, 0, across, full, close);
         bar.Padding = new(8, 6, 8, 6);
+        // Beside them the two buttons, the gaps, the room at the ends and the line at its left.
+        tabs.SizeChanged += (_, e) => needs(Math.Ceiling(e.NewSize.Width + full.ActualWidth + close.ActualWidth + 2 * bar.ColumnSpacing + bar.Padding.Left + bar.Padding.Right + 1));
         var head = new Border { Child = bar, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
         Grid.SetRow(page, 1);
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, page } };

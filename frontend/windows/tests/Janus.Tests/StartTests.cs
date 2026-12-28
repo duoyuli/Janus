@@ -273,8 +273,11 @@ public sealed class StartTests
         start.Team.Toggle(Agent);
         start.Team.Toggle(Han);
         Assert.Equal(Employee("zhou"), start.Who);
-        // Another project follows its own; a loose chat is with one person.
+        // Where a project can be picked, another one follows its own; a loose chat is with one person.
+        start.Enter(StartPlace.Anywhere);
+        start.PickProject("ledger");
         start.Team.Toggle(Lin);
+        Assert.IsType<Who.Team>(start.Who);
         start.PickProject("site");
         Assert.Equal((new Who.Preset("duo"), "做个网店", 1), (start.Who, start.Text, start.Images.Count));
         start.PickProject(null);

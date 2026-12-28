@@ -80,7 +80,7 @@ def start_team(ctx, c):
     app.do("click 开始")
     st = app.until(lambda s: s["screen"].startswith("run:") and (s["run"] or {}).get("members"), "任务打开了", show=lambda s: [s["screen"], s["problems"]])
     run = st["run"]["id"]
-    members = wait(lambda: ctx.run(run).detail()["run"]["members"], "服务端有成员", 30)
+    members = wait(lambda: ctx.run(run).detail()["run"]["snapshot"].get("members"), "服务端有成员", 30)
     lead = [m for m in members if m["lead"]]
     c([m.get("employee") for m in lead] == [LIN["employee"]] and sum(m.get("employee") == SU["employee"] for m in members) == 2 and len(members) == 5, f"任务由林舟带，苏禾有两个，共五位（{[m['id'] for m in members]}）")
     c(served(ctx, run)["run"]["goal"] == GOAL, "目标就是写的那句")

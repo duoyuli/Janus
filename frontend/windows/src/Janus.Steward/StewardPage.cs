@@ -73,7 +73,7 @@ public sealed partial class StewardPage : View
         {
             start = null;
             Parts.Put(middle, desk ??= Desk());
-            panel = store.Tab is null ? null : panel ?? new(store, beside);
+            panel = store.Tab is null ? null : panel ?? new(store, beside, wide => desk.Fits = wide);
             desk.Show(panel, store.Full);
         }
     }

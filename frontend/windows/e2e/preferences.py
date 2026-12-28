@@ -36,7 +36,7 @@ def pictures(ctx, c, app, name, what):
     c(drawn(app.picture(f"{name}-light")) and drawn(app.picture(f"{name}-dark")), f"{what}（{name}-light.png、{name}-dark.png）")
 
 
-@scenario("agent-login")
+@scenario("agent-login", beside=True)
 def agent_login(ctx, c):
     """登录账号：没登录时写明，点登录后写明在浏览器里完成、最多等多久，浏览器没打开时能再打开官方页；取消、失败各有说法，都能再试；登录好后自动检查通过，同类的另一个不受影响"""
     ctx.serve()
@@ -233,7 +233,7 @@ def computer_use(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("permissions")
+@scenario("permissions", beside=True)
 def permissions(ctx, c):
     """权限页：在通用和关于之间，只有不带给 Agent 的路径，没有 macOS 授权；Agent 页不再有它。路径写成 Windows 的完整路径，默认的收起，加上的展开；文件夹和文件各能一次加几个；移除和恢复默认都存到服务端，服务端不收的写明原因；同一条命令用 PowerShell 在本机和 Agent 的环境里各跑一次"""
     host = ctx.path("host")
@@ -431,7 +431,8 @@ def get_started(ctx, c):
     ctx.hire()
     ctx.checked()
     app.until(lambda s: "1 / 4" in s["texts"], "Agent 检查通过，自动打上勾")
-    ctx.project("ledger", "账本")
+    # The scripted agent takes a session in a `chats` folder for a chat, which answers.
+    ctx.project("ledger", os.path.join("chats", "账本"), name="账本")
     st = app.until(lambda s: "2 / 4" in s["texts"] and "开始使用 Janus" in s["texts"] and any(b.startswith("谁来做：") for b in s["clickable"]), "有了项目，首页让位给「开始」页，清单在侧栏")
     c(done() == ["agent", "project"] and "交代第一件事" in st["clickable"], "接着是交代第一件事")
     pictures(ctx, c, app, "get-started-sidebar", "侧栏里的清单")
@@ -442,10 +443,11 @@ def get_started(ctx, c):
     st = app.do("open inbox", "click 交代第一件事")
     c(st["screen"] == "start:ledger", f"「交代第一件事」打开这个项目的开始页（{st['screen']}）")
 
-    ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "慢慢看 [slow]"})
+    ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "慢慢看 [hold]"})
     st = app.until(lambda s: "3 / 4" in s["texts"], "交代了就打勾")
     c("看第一个结果" in st["clickable"] and "正在做，点开看进展。" in st["texts"], "写着正在做，能点开")
     app.do("click 看第一个结果")
+    ctx.fake.touch("chat-go")
     app.until(lambda s: "开始使用 Janus" not in s["texts"] and served() is None, "回复完，清单消失", timeout=90)
     code = leave(app)
     app = ctx.open()

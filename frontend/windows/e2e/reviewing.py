@@ -191,7 +191,7 @@ def answering(ctx, c):
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
 
 
-@scenario("changes")
+@scenario("changes", beside=True)
 def changes(ctx, c):
     """看改动：三千个文件也只画看得见的几行，可按路径搜索，后面的文件点开再读；点一行写评论，一起发给负责人或做的人；单独窗口、深浅色；对话列出它改的文件"""
     ctx.serve()
@@ -276,7 +276,7 @@ def changes(ctx, c):
     c(drawn(app.picture("changes-english")) and "Review in Its Own Window" in st["clickable"] and not st["unknown"], "英文，720×480（changes-english.png）")
 
 
-@scenario("undrawable")
+@scenario("undrawable", beside=True)
 def undrawable(ctx, c):
     """窗口里有一处画不出来：应用不退出，写明出了错、可以反馈，日志里有原因；画出来之后说明自己消失"""
     ctx.serve()

@@ -24,7 +24,7 @@ def held_clipboard():
         user.CloseClipboard()
 
 
-@scenario("malformed")
+@scenario("malformed", beside=True)
 def malformed(ctx, c):
     """Agent 写的 Markdown 不合规矩：格子多出来的表格照样是表格，嵌套太深的显示原文，后面的消息照常出现，应用不退出"""
     ctx.serve()

@@ -116,7 +116,9 @@ def first_path(ctx, c):
     # Long enough that not every row is made, with code all the way up.
     for i in range(30):
         say(f"第 {i + 1} 笔\n\n```\n" + "\n".join(f"明细 {n}" for n in range(6)) + "\n```")
-    st = app.until(lambda s: replies(s)[-1:] and "第 30 笔" in replies(s)[-1], "30 条都收到了")
+    app.until(lambda s: replies(s)[-1:] and "第 30 笔" in replies(s)[-1], "30 条都收到了")
+    # WinUI moves the view on the frame after the row was made.
+    st = app.until(lambda s: s["run"]["conversation"]["below"] < 2, "画面到了最新处", timeout=5, show=lambda s: s["run"]["conversation"])
     view, rows = st["run"]["conversation"], len(lead(st)["rows"])
     c(rows > 60 and view["made"] <= 62 and view["following"] and view["below"] < 2, f"只建最新一段：{rows} 行里建了 {view['made']} 个，停在最新处")
     before = view["top"]
@@ -431,7 +433,7 @@ def bring_in(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
-@scenario("session-plan")
+@scenario("session-plan", beside=True)
 def session_plan(ctx, c):
     """输入框上方和里面：Agent 的计划收成一行，点开看每一步；上下文用了多少"""
     ctx.serve()
@@ -587,7 +589,7 @@ def quota(ctx, c):
     st = app.until(lambda s: replies(s)[-1:] == ["回复：接着对账"], "接着聊，有回复")
 
 
-@scenario("chat-edits")
+@scenario("chat-edits", beside=True)
 def chat_edits(ctx, c):
     """对话里改了的文件：回复下列出每个文件和行数，点开就看到改了哪几行；工作过程里的调用点开也有，还能打开它提到的文件"""
     ctx.serve()

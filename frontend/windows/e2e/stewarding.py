@@ -151,7 +151,7 @@ def steward(ctx, c):
     # And in what it did.
     app.do("click 记录")
     st = app.until(lambda s: s["stewardTab"] == "activity" and "管家做的每件事都记在这里，能撤销的在这里撤销。" in s["texts"], "打开「记录」")
-    c({"今天", "跟进", "简报", "Wiki", "信息源", "记录"} <= set(st["stewardPage"]["tabs"]), f"六个标签都看得到（{st['stewardPage']['tabs']}）")
+    c({"今天", "跟进", "例行", "简报", "Wiki", "信息源", "记录"} <= set(st["stewardPage"]["tabs"]), f"七个标签都看得到（{st['stewardPage']['tabs']}）")
     c(not st["stewardPage"]["over"] and HINT in [f["name"] for f in st["fields"]], "「记录」在对话旁边，不盖住它")
     c(all(r["line"] in st["texts"] for r in rows(st["steward"])[:4]), f"列出它做的每件事（{[r['line'] for r in rows(st['steward'])[:4]]}）")
     app.do("shot steward-log")
@@ -279,7 +279,7 @@ def steward_settings(ctx, c):
     c(st["stewardTab"] == "activity" and not st["stewardPanelFull"] and HINT in [f["name"] for f in st["fields"]], "Esc 先从铺满回到对话上面")
     st = app.do("key escape")
     c(st["stewardTab"] is None and st["screen"] == "steward", "再按 Esc 关上「记录」，还在管家页")
-    app.do("click 打开今天、跟进、简报和 Wiki", "click 铺满页面，收起对话")
+    app.do("click 打开今天、跟进、例行、简报和 Wiki", "click 铺满页面，收起对话")
     fits(app, c, "铺满页面的「今天」")
     app.do("key escape", "size 1024x768", "key escape")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
@@ -288,9 +288,14 @@ def steward_settings(ctx, c):
     app = ctx.open(**{"janus.language": "en"})
     app.ready("英文界面连上服务")
     app.do("size 1024x768", "open steward")
-    st = app.until(lambda s: "Open today, follow-ups, briefs and the wiki" in s["clickable"], "英文的管家页")
+    st = app.until(lambda s: "Open today, follow-ups, routines, briefs and the wiki" in s["clickable"], "英文的管家页")
     c(st["stewardTab"] is None, "窄窗口里第一次打开管家页，右边一栏先不盖住对话")
-    app.do("click Open today, follow-ups, briefs and the wiki", "shot steward-english", "size 1100x720", "click Activity")
+    app.do("click Open today, follow-ups, routines, briefs and the wiki", "shot steward-english")
+    every = {"Today", "Follow-ups", "Routines", "Briefs", "Wiki", "Sources", "Activity"}
+    for size, where in (("1024x768", "盖住对话时"), ("1280x800", "在对话旁边时")):
+        st = app.until(lambda s: every <= set(s["stewardPage"]["tabs"]), f"{where}，英文的七个标签都看得到", f"size {size}", timeout=10, show=lambda s: s["stewardPage"]["tabs"])
+        c(st["stewardPage"]["over"] == (where == "盖住对话时"), f"窗口 {size} 时右边一栏{where}，七个标签都看得到")
+    app.do("shot steward-panel-english", "size 1100x720", "click Activity")
     app.until(lambda s: "Activity" in s["stewardPage"]["tabs"], "英文的标签更长，选中的一个滚到看得见的地方")
     app.do("click Today")
     app.until(lambda s: "Today" in s["stewardPage"]["tabs"], "选回第一个，它也滚回来")
@@ -300,7 +305,7 @@ def steward_settings(ctx, c):
     c(drawn(app.picture("steward-english")) and drawn(app.picture("steward-settings-english")), "英文，1024×768（steward-english.png、steward-settings-english.png）")
 
 
-@scenario("steward-handoffs")
+@scenario("steward-handoffs", beside=True)
 def steward_handoffs(ctx, c):
     """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做、改谁来做后派出，对话以改过的目标开头；不用了的不开对话；跟进能做完、重新打开、不算跟进，也能交给人；「今天」列出交出去的，点开就是那个对话"""
     server = begin(ctx)
@@ -458,7 +463,7 @@ def steward_briefs(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-health")
+@scenario("steward-health", beside=True)
 def steward_health(ctx, c):
     """管家知道 Janus 自身的状况：都正常时什么也不说；额度用到 92% 时对话里说一次快用完了，写明还剩多少、何时重置；Agent 在对话里被拒绝登录后，「设置 › Agent」写着「登录失效」和处理办法，管家用同样的话说一次；问起来，概况里逐项写着；重新答上之后设置恢复"""
     # Its look at how Janus is, each minute, is every 2 seconds here.
@@ -468,7 +473,8 @@ def steward_health(ctx, c):
 
     def quota(percent):
         resets = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3 * 3600))
-        meter = {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": percent, "window": "PT5H", "resetsAt": resets, "status": "ok"}
+        meter = {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": percent, "window": "PT5H", "resetsAt": resets,
+                 "status": "warning" if percent >= 90 else "ok"}  # Claude Code's own word goes before the percent.
         ctx.fake.touch("quota-status.json", json.dumps({"fake": {"report": {"pools": [{"poolId": "plan", "label": "Plan usage", "state": "available", "meters": [meter]}]}}}))
 
     quota(40)
@@ -512,7 +518,9 @@ def steward_health(ctx, c):
     st = app.until(lambda s: s["steward"]["messages"][-1]["kind"] == "reply" and "Janus 自身" in s["steward"]["messages"][-1]["text"] and not s["stewardWorking"], "问起来能答")
     seen = said(st)[-1]
     c("- Agent Claude Code · 登录失效" in seen and "- 微信 · 没有连接" in seen and "e2e-token" not in seen, f"概况里逐项写着，没有密钥（{seen[-200:]}）")
-    st = app.until(lambda s: "登录失效" in s["texts"] and any(problem["title"] in t for t in s["texts"]), "设置里写着登录失效和原因", "open settings:agents")
+    app.until(lambda s: "登录失效" in s["texts"], "设置里那一行写着登录失效", "open settings:agents")
+    app.do("click Claude Code")
+    app.until(lambda s: any(problem["title"] in t for t in s["texts"]), "点开那一行是原因")
     app.do("shot agent-signed-out")
     c(drawn(app.picture("agent-signed-out")), "设置里的「登录失效」（agent-signed-out.png）")
     os.remove(expired)
@@ -523,7 +531,7 @@ def steward_health(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-wechat")
+@scenario("steward-wechat", beside=True)
 def steward_wechat(ctx, c):
     """管家接微信：管家页的「连接微信」带到「设置 › 管家」的那一节，先写明经过微信的服务器才连；画出二维码，手机要数字时在这里输入，输错一次重输，数字不进驱动的状态；连上后手机上发来的话进对话、标着「微信」，回答写「已发回微信」；写好的简报也发过去；失效时顶栏和设置都写着；断开前先问，断开后凭据删掉"""
     ilink = ILink()
@@ -601,7 +609,7 @@ def connected(ctx, c, ilink):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-sources")
+@scenario("steward-sources", beside=True)
 def steward_sources(ctx, c):
     """管家的信息源和收拾文件夹：还没有信息源时对话里指路；加文件夹、加 Agent 会话，关掉、换目录、移除，每一步服务端一致；不出现只有 macOS 才有的来源；文件夹默认只读，选了每周收拾后提方案，去掉一项再执行，移到回收站的能从「记录」里整份撤销；不用了的方案什么都不动"""
     trash = ctx.path("回收站")
@@ -703,7 +711,7 @@ def steward_sources(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-accounts")
+@scenario("steward-accounts", beside=True)
 def steward_accounts(ctx, c):
     """管家连账号，对着本机的替身：GitHub 在浏览器里授权后回来，想收什么、预览、开始收，中途关上什么都不留；卡片能改多久收一次、想收什么，看跳过的、以后收这类；Gmail 填邮箱和应用专用密码，填错说明原因；自己的服务器只勾得上只读工具，能切到也收；退出登录后卡片说要登录；应用专用密码不出现在状态、日志里，写东西的工具一个都没调"""
     log = os.path.join(ctx.path("connectors"), "servers.log")

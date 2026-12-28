@@ -295,7 +295,9 @@ class Handler(BaseHTTPRequestHandler):
         return self.give(200, reply(mid, out))
 
     def do_DELETE(self):
-        STATE["session"] = None
+        # It is sent without waiting for it, and may come after the next session began.
+        if self.headers.get("Mcp-Session-Id") == STATE["session"]:
+            STATE["session"] = None
         self.give(200)
 
     def do_GET(self):

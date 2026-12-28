@@ -14,7 +14,7 @@ public sealed partial class Snapshots
 {
     private const ushort Shift = 0x10, Control = 0x11, Alt = 0x12;
 
-    /// <summary>`key &lt;name&gt; [times]`, given to whatever has the focus: down, up, tab, shift-tab, space, enter, escape, a letter or a digit, with `ctrl-`, `shift-` and `alt-` before it.</summary>
+    /// <summary>`key &lt;name&gt; [times]`, given to whatever has the focus: down, up, tab, shift-tab, space, enter, escape, comma, a letter or a digit, with `ctrl-`, `shift-` and `alt-` before it.</summary>
     private async Task Keys(string arg)
     {
         var (name, times) = Cut(arg, ' ');
@@ -30,6 +30,7 @@ public sealed partial class Snapshots
             "space" => 0x20,
             "enter" => 0x0D,
             "escape" => 0x1B,
+            "comma" => 0xBC,
             [>= '0' and <= '9' or >= 'a' and <= 'z'] one => char.ToUpperInvariant(one[0]),
             _ => throw new InvalidOperationException($"no key {name}"),
         };
@@ -48,7 +49,7 @@ public sealed partial class Snapshots
     }
 
     /// <summary>What the control with the focus is called.</summary>
-    private string? Focused() => window.Page.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject on ? AutomationProperties.GetName(on) : null;
+    private string? Focused() => window.Page.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject on ? on is Control control ? Buttons.Name(control) : AutomationProperties.GetName(on) : null;
 
     /// <summary>Whether the keyboard is in the box a message or a goal is written in.</summary>
     private bool Typing()
