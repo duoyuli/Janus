@@ -64,6 +64,8 @@ public sealed partial class Snapshots
                 {
                     // Said in the state the batch ends with, where the test reads it.
                     unknown.Add($"{lines[i]}: {e}");
+                    // The state itself could not be written: the test waits for its file.
+                    if (lines[i].StartsWith("state ", StringComparison.Ordinal)) Write(lines[i]["state ".Length..], Json.Of(("unknown", Strings(unknown))));
                 }
                 if (i + 1 < lines.Length && !lines[i].StartsWith("state", StringComparison.Ordinal))
                     // A picture waits for the page to draw what the commands before it opened; anything else only lets the views update.
