@@ -34,7 +34,7 @@ import system  # noqa: E402
 from lib import Failure, say  # noqa: E402
 from vm_home import vm_home  # noqa: E402
 
-DATA = vm_home("mac-vm")
+DATA = vm_home("macos")
 TART_HOME = os.path.join(DATA, "tart")
 DOWNLOADS = os.path.join(DATA, "downloads")
 KEY = os.path.join(DATA, "ssh", "key")

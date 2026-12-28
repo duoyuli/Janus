@@ -2,7 +2,7 @@
 """一台不开界面的 Windows 11 Arm64 虚拟机：QEMU 加 Hypervisor.framework，经 SSH 使用。
 
 托管 CI 做不了的事在这里做：用真实账号跑任务、看界面、试中文输入法、测首次安装。
-全部文件在 ~/.local/share/janus/windows-vm/（见 vm_home.py）：`clean/` 是只读的干净快照，`work/` 是在它上面的改动，
+全部文件在 vm_home.py 给出的目录里：`clean/` 是只读的干净快照，`work/` 是在它上面的改动，
 还原就是丢掉 `work/`。SSH 和远程画面只监听 127.0.0.1。
 
     winvm.py build --iso-url-file <文件>   # 第一次：下载、安装、做干净快照
@@ -37,7 +37,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 import fetch  # noqa: E402
 from vm_home import vm_home  # noqa: E402
 
-HOME = Path(vm_home("windows-vm"))
+HOME = Path(vm_home("windows"))
 DOWNLOADS, FIRMWARE, BUILDING, CLEAN, WORK, RUN = (
     HOME / name for name in ("downloads", "firmware", "building", "clean", "work", "run"))
 KEY, SECRETS, GIVEN = HOME / "ssh/key", HOME / "passwords.json", WORK / "given.json"

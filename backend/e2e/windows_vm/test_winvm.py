@@ -58,14 +58,6 @@ class WinVm(unittest.TestCase):
             winvm.take_back(None)
         self.assertEqual(winvm.given_paths(), ["given/key"])
 
-    def test_it_has_a_folder_of_its_own_in_the_one_chosen(self):
-        asked = "import sys; sys.path.insert(0, sys.argv[1]); import winvm; print(winvm.HOME)"
-        for chosen, home in ((str(self.home), self.home / "windows-vm"), ("", Path.home() / ".local/share/janus/windows-vm")):
-            with self.subTest(chosen):
-                done = subprocess.run([sys.executable, "-I", "-c", asked, str(winvm.HERE)], env=dict(os.environ, JANUS_E2E_VM_HOME=chosen),
-                                      capture_output=True, text=True, check=True)
-                self.assertEqual(done.stdout.strip(), str(home))
-
     def test_the_changes_name_the_snapshot_wherever_the_folder_is(self):
         (winvm.CLEAN / "tpm").mkdir(parents=True)
         (winvm.CLEAN / "vars.fd").touch()

@@ -298,6 +298,43 @@ class Guard(unittest.TestCase):
         self.assertEqual(p.wait(20), 0)
 
 
+class Home(unittest.TestCase):
+    """Where the machines are: each script asked, with a home of its own."""
+    ASKED = "import sys; sys.path[:0] = sys.argv[1:]; import vm_setup, winvm; print(vm_setup.DATA); print(winvm.HOME)"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+        self.config = pathlib.Path(self.home, ".config/janus/vm.json")
+        self.config.parent.mkdir(parents=True)
+
+    def ask(self, chosen=""):
+        return subprocess.run([sys.executable, "-I", "-c", self.ASKED, HERE, os.path.join(HERE, "windows_vm")], env=dict(os.environ, HOME=self.home, JANUS_E2E_VM_HOME=chosen), capture_output=True, text=True)
+
+    def test_without_a_configuration_they_are_in_the_default_place(self):
+        self.assertEqual(self.ask().stdout.split(), [f"{self.home}/.local/share/janus/mac-vm", f"{self.home}/.local/share/janus/windows-vm"])
+
+    def test_the_configuration_places_each(self):
+        self.config.write_text(json.dumps({"macos": "/disk/vm/macos", "windows": "~/vm/windows"}))
+        self.assertEqual(self.ask().stdout.split(), ["/disk/vm/macos", f"{self.home}/vm/windows"])
+        self.config.write_text(json.dumps({"windows": "/disk/vm/windows"}))
+        self.assertEqual(self.ask().stdout.split(), [f"{self.home}/.local/share/janus/mac-vm", "/disk/vm/windows"])
+
+    def test_the_environment_goes_before_the_configuration(self):
+        self.config.write_text(json.dumps({"macos": "/disk/vm/macos"}))
+        self.assertEqual(self.ask("/other").stdout.split(), ["/other/mac-vm", "/other/windows-vm"])
+
+    def test_a_wrong_configuration_is_not_passed_over(self):
+        for text in ("{", "[]", '{"mac": "/disk/a"}', '{"macos": 1}', '{"macos": ""}', '{"macos": "vm/macos"}', '{"macos": "/"}', '{"macos": "~"}',
+                     '{"macos": "/disk/vm", "windows": "/disk/vm"}', '{"macos": "/disk/vm", "windows": "/disk/vm/windows"}'):
+            with self.subTest(text):
+                self.config.write_text(text)
+                done = self.ask()
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIn("vm.json", done.stderr)
+
+
 class Remove(unittest.TestCase):
     def test_what_else_is_in_the_chosen_folder_stays(self):
         with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as disk:

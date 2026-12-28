@@ -13,7 +13,7 @@ python3 -I backend/e2e/windows_vm/winvm.py remove
 
 - 镜像的下载地址 24 小时内有效，要自己从微软的下载页取，存进一个文件。版本和 SHA-256 写在 [`fetch.py`](../../backend/e2e/windows_vm/fetch.py)，微软换了镜像就要跟着改。
 - 下载约 10 GB，做好后共占约 21 GB，运行时占约 10 GB 内存，内存不够时不启动。中断后再运行一次 `build` 会接着来；只有安装 Windows 那一步断了接不上，要按提示重来。
-- 东西都放在 `~/.local/share/janus/windows-vm/`，用 `JANUS_E2E_VM_HOME` 换地方，和[测试的虚拟机](20261223-e2e_vm.md#vm_setup)一样。`remove` 删掉整个目录，自己放进去的文件也在内。
+- 东西默认放在 `~/.local/share/janus/windows-vm/`，换地方的办法和[测试的虚拟机](20261223-e2e_vm.md#vm_place)一样。`remove` 删掉整个目录，自己放进去的文件也在内。
 - Windows 的许可要自备：脚本不填密钥，但会替你接受许可条款，和首次登录时的「个人数据跨境传输」。
 
 <a id="use"></a>
