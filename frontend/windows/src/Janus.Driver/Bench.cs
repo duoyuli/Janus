@@ -38,7 +38,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         // The panel is as wide as the conversation's gives it.
         if (part == "changes") changes = new(reviews, windows, owner == Owner.Solo) { Width = 480, HorizontalAlignment = HorizontalAlignment.Right };
         Content = changes is not null ? new Border { Child = changes, Background = Theme.Pane }
-            : new ScrollViewer { Content = part == "delivery" ? new DeliveryCard(delivery, () => askedForChanges = true) : cards, Background = Theme.Pane, Padding = new(20) };
+            : new ScrollViewer { Content = part == "delivery" ? new DeliveryCard(delivery, () => askedForChanges = true, documents.Links(this, this)) : cards, Background = Theme.Pane, Padding = new(20) };
         root.Listen(this);
         _ = Read();
     }

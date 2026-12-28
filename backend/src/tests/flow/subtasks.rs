@@ -62,6 +62,31 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What a collaborator does with Janus's tools is on record as theirs, by the member the log and the
+/// audit know, not by the subtask they are on; also of one named as the lead is.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_collaborator_calls_is_on_record_as_the_members() {
+    let h = harness("caller", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "lead": ["slow"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("lead", "m1", json!({}))])).await;
+    let t1 = SessionKey::Subtask("T1".into());
+    let named_lead = SessionKey::Subtask("lead".into());
+    for seat in [&t1, &named_lead, &SessionKey::Lead] {
+        let (said, err) = tool_as(&h.app, &run, seat, "recall", json!({})).await;
+        assert!(!err, "{said}");
+    }
+    let by = |subtask: Option<&str>| -> Vec<(String, Actor)> {
+        let mine =
+            |e: &Event| e.subtask.as_deref() == subtask && e.data.as_ref().is_some_and(|d| d["tool"] == "janus.recall");
+        events(&h.app, &run).iter().filter(|e| mine(e)).map(|e| (e.kind.clone(), e.actor())).collect()
+    };
+    let calls = |who: &str| ["tool.started", "tool.completed"].map(|k| (k.to_string(), Actor::of(who))).to_vec();
+    assert_eq!(by(Some("T1")), calls("m1"));
+    assert_eq!(by(Some("lead")), calls("m1"), "the subtask's name makes nobody the lead");
+    assert_eq!(by(None), calls("lead"));
+    h.app.runs.action(&h.app.runs.run(&run).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A subtask that also writes a file outside the working directory (a scratch script in the temp
 /// directory): its diff still comes out and holds only the files in the working directory, and the
 /// file outside is reported on a line of its own, never as a mismatch or a conflict.

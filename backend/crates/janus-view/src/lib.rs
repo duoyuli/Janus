@@ -260,6 +260,8 @@ impl Fold {
         let read_only = !live && status == Some(RecordStatus::Cancelled);
         let resume_note = match status {
             _ if replaying => None,
+            // Nothing broke off: Janus closed its session between turns, to open again.
+            Some(RecordStatus::Interrupted) if self.state.run.parked => None,
             Some(RecordStatus::Interrupted) => Some(words.resume_note(true, self.state.run.stopped_paused)),
             Some(RecordStatus::Failed) => Some(words.resume_note(false, false)),
             _ => None,

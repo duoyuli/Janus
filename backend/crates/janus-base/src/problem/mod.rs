@@ -102,6 +102,9 @@ pub struct Action {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {
+    /// What failed, where the title says only why; shown above it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     /// What happened, in words the person knows; one short line.
     pub title: String,
     /// What they can do about it: which setting, what to change it to, what to run. Empty only
@@ -125,7 +128,15 @@ const DETAIL_CHARS: usize = 2000;
 
 impl Problem {
     pub fn new(owner: Owner, title: impl Into<String>, fix: impl Into<String>) -> Problem {
-        Problem { title: title.into(), fix: fix.into(), actions: vec![], owner, detail: String::new(), logs: None }
+        Problem {
+            context: None,
+            title: title.into(),
+            fix: fix.into(),
+            actions: vec![],
+            owner,
+            detail: String::new(),
+            logs: None,
+        }
     }
 
     /// Something the person can make right.

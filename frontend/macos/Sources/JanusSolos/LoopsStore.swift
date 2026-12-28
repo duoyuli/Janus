@@ -212,14 +212,11 @@ enum WakeState: String, CaseIterable {
 /// zone; the app converts none of them through this Mac's.
 package enum LoopText {
     /// When it looks, and when it does next, or what it is doing instead: 「每小时，今天 05:00 开工」, 「每小时，已暂停」.
-    package static func when(_ l: JSON) -> String { L.text("\(l["scheduleText"].str)，\(l["wakes"].string ?? l["pill"]["text"].str)") }
+    package static func when(_ l: JSON) -> String { l["whenText"].str }
 
     /// The time it asked for itself (`next_wake`) and why, when that is what wakes it next.
     package static func asked(_ l: JSON) -> String? { l["asked"]["text"].string }
 
     /// Who gets what it finds, in words: only the person, whoever watches, or 「交给 …」.
-    package static func to(_ l: JSON) -> String {
-        guard let to = Who(l["to"]), to.one == nil || to.one != One(l["by"]) else { return l["toName"].str }
-        return L.text("交给 \(l["toName"].str)")
-    }
+    package static func to(_ l: JSON) -> String { l["toText"].str }
 }

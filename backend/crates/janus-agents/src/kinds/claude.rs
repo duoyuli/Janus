@@ -2,7 +2,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, HttpMcp,
-    InstructionChannel, Kept, NativeWait, Place, Profile, RecordLayout, RecordLine, Records,
+    InstructionChannel, Kept, NativeWait, Place, Profile, ProjectFolders, RecordLayout, RecordLine, Records,
 };
 use crate::agent_records::{UsageRecords, counts, find};
 use crate::catalog::{Auth, Field, FieldKey, FieldType, Kind};
@@ -158,6 +158,7 @@ pub(super) static PROFILE: Profile = Profile {
         carries: true,
     }),
     session_dirs: &["projects", "session-env"],
+    project_folders: Some(ProjectFolders { dir: "projects", within: project_within }),
 };
 
 impl Driver for Claude {
@@ -396,6 +397,13 @@ impl UsageRecords for Usage {
         }
         out
     }
+}
+
+/// Whether folder `name` in `projects` is that of `path` or of a directory below it: Claude Code names one
+/// after the directory, `-` in place of all but letters and digits.
+fn project_within(name: &str, path: &str) -> bool {
+    let of = path.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    name.strip_prefix(&of).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
 }
 
 #[cfg(test)]

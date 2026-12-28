@@ -284,6 +284,8 @@ private struct CrewPart: View {
     }
 
     private func keep(_ crew: Crew) {
+        var crew = crew
+        crew.preset = nil
         store.show(.preset(PresetDraft(crew: crew)))
     }
 

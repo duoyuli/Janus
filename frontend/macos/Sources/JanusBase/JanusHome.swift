@@ -31,6 +31,8 @@ package struct JanusHome: Equatable, Sendable {
 
     /// In-app updates: `<version>/`, downloaded and not installed yet, and `previous/`.
     package var updates: URL { at("cache/updates") }
+    /// Which service the app started: its pid and when it began (`Backend`).
+    package var ownService: URL { at("data/app/service") }
     /// The app's own record of the macOS permission guidance.
     package var permissions: URL { at("data/app/permissions.json") }
     /// The local token the service makes when it starts (`Layout::local_token`): sent with every

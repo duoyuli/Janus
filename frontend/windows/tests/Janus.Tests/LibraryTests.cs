@@ -241,10 +241,9 @@ public sealed class LibraryTests
         editing.TypeText("两个");
         await Until(() => editing.Several.Count == 2, "both read");
         await editing.Show(McpEditing.View.Form);
-        Assert.Equal((McpEditing.View.Json, "这里有多个服务器，表单一次只能编辑一个"), (editing.Shown, editing.Bad));
-        editing.TypeText("两个");
+        Assert.Equal((McpEditing.View.Json, "这里有多个服务器，表单一次只能编辑一个", ""), (editing.Shown, editing.NoForm, editing.Bad));
         service.Says("/api/library/mcp/import", """{"resources":[{"name":"a"}],"warnings":["b 连不上"]}""");
-        await Until(() => editing.Bad.Length == 0, "read again");
+        // Asked for the form or not, they can be added as they are.
         Assert.True(await editing.Save());
         Assert.Equal("已添加 a；跳过：b 连不上", root.Toast);
     });

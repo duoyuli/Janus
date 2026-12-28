@@ -9,7 +9,7 @@ namespace Janus.Steward;
 
 /// <summary>How a message looks: the person's in a bubble at the right; a reply under the steward's name with what it did, to take back right there; what a task or a chat said back; a line of
 /// Janus's own; the older conversation folded into one.</summary>
-internal sealed class StewardMessages(StewardStore store)
+internal sealed class StewardMessages(StewardStore store, Beside beside)
 {
     /// <summary>The summaries the person opened.</summary>
     private readonly HashSet<string> opened = [];
@@ -58,7 +58,7 @@ internal sealed class StewardMessages(StewardStore store)
     private StackPanel Reply(StewardMessage m)
     {
         MarkdownView? words = null;
-        if (m.Text.Length > 0) (words = new(store.Root.Services.Effects)).Show(m.Text);
+        if (m.Text.Length > 0) (words = new(store.Root.Services.Effects, beside: beside)).Show(m.Text);
         var marks = new Flow { Across = 6 };
         foreach (var kept in m.Kept) marks.Children.Add(Kept(kept));
         foreach (var looked in m.Looked) marks.Children.Add(StewardParts.Mark(Parts.Text(looked, Face.Note, Theme.Dim)));
@@ -105,7 +105,7 @@ internal sealed class StewardMessages(StewardStore store)
 
     private StackPanel Summary(StewardMessage m) => Parts.Fold(() => Parts.Text(m.Line, Face.Note, Theme.Dim), m.Line, opened.Contains(m.Id), open => _ = open ? opened.Add(m.Id) : opened.Remove(m.Id), () =>
     {
-        var words = new MarkdownView(store.Root.Services.Effects);
+        var words = new MarkdownView(store.Root.Services.Effects, beside: beside);
         words.Show(m.Text);
         return Card(Parts.Column(8, m.Detail.Length == 0 ? null : Parts.Text(m.Detail, Face.Note, Theme.Faint, wrap: true), words));
     });

@@ -16,6 +16,7 @@ use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::text::clip;
+use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
 use janus_kernel::Change;
@@ -270,16 +271,27 @@ impl Solos {
     }
 
     /// Loop `view` (`loop_view`) as the clients show it, written in `lang` (`words::shown`), with who
-    /// gets what it finds.
+    /// gets what it finds: `toName`, and `toText` with that it is handed to them.
     pub fn loop_shown(&self, mut view: Value, lang: Lang) -> Value {
         let to: Option<Who> = serde_json::from_value(view["to"].clone()).unwrap_or_default();
         let by: Option<One> = serde_json::from_value(view["by"].clone()).ok();
-        view["toName"] = json!(match &to {
-            None => lang.pick("只告诉我", "Only tells me").to_string(),
-            Some(to) if to.one().is_some() && to.one() == by =>
-                lang.pick("值班的人自己开一个", "The one who watches, in a chat").into(),
-            Some(to) => self.library.who_name(to, lang).unwrap_or_default(),
-        });
+        let (name, text) = match &to {
+            None => {
+                let only = lang.pick("只告诉我", "Only tells me").to_string();
+                (only.clone(), only)
+            }
+            Some(to) if to.one().is_some() && to.one() == by => {
+                let own = lang.pick("值班的人自己开一个", "The one who watches, in a chat").to_string();
+                (own.clone(), own)
+            }
+            Some(to) => {
+                let name = self.library.who_name(to, lang).unwrap_or_default();
+                let text = tr!(lang, "交给 {name}", "Goes to {name}");
+                (name, text)
+            }
+        };
+        view["toName"] = json!(name);
+        view["toText"] = json!(text);
         words::shown(view, lang, &self.k.clock())
     }
 
@@ -605,6 +617,8 @@ impl Solos {
             }
             let woke = ev(EventKind::LoopWoke, Actor::Janus, format!("第 {n} 次开工")).data(data);
             let seq = self.sessions.emit(&run, woke);
+            // Whoever read the Loop when it was taken awake, above, found no wake on record yet.
+            let _ = self.k.changes.send(Change::Loop(id.to_string()));
             // Its next time is on record from here on: Janus stopped now, this wake is known as the
             // one cut off, not taken for a time that has yet to be woken for.
             self.record_next(&def, next);

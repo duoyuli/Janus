@@ -10,14 +10,15 @@ namespace Janus.Steward;
 internal sealed partial class StewardPanel : View
 {
     private readonly StewardStore store;
+    private readonly Beside beside;
     private readonly Segmented<StewardTab> tabs;
     private readonly KeyedPanel full = new();
     private readonly Border page = new();
     private StewardTab? shown;
 
-    public StewardPanel(StewardStore store)
+    public StewardPanel(StewardStore store, Beside beside)
     {
-        this.store = store;
+        (this.store, this.beside) = (store, beside);
         tabs = new(L.Text("管家"), [(StewardTab.Today, L.Text("今天")), (StewardTab.FollowUps, L.Text("跟进")), (StewardTab.Briefs, L.Text("简报")), (StewardTab.Wiki, "Wiki"), (StewardTab.Sources, L.Text("信息源")), (StewardTab.Activity, L.Text("记录"))], StewardTab.Today, tab => store.Tab = tab, side: 7);
         // More of them than a narrow panel has room for, they scroll.
         var across = new Sideways(tabs).View;
@@ -50,7 +51,7 @@ internal sealed partial class StewardPanel : View
     {
         StewardTab.Today => new StewardToday(store),
         StewardTab.FollowUps => new StewardFollowUps(store),
-        StewardTab.Briefs => new StewardBriefs(store),
+        StewardTab.Briefs => new StewardBriefs(store, beside),
         StewardTab.Wiki => new StewardWiki(store),
         StewardTab.Sources => new StewardSources(store),
         _ => new StewardActivity(store),

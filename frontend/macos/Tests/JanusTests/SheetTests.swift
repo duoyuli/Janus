@@ -1,4 +1,5 @@
 import Foundation
+@testable import JanusBase
 @testable import JanusPlatform
 @testable import JanusSettings
 @testable import JanusShell
@@ -54,6 +55,23 @@ struct SheetTests {
         #expect(steward.stewardConnect == nil && s.sheet?.id == "memory:m1", "no second sheet over the window")
     }
 
+    /// Signing an account in again waits for its server; a sheet the person opened meanwhile stays, and
+    /// they are told why the other did not open.
+    @Test func signingInAgainTakesNoSheetAway() async {
+        let stores = AppStores.forTests(API(replay: StewardServer()))
+        let s = stores.root
+        let steward = stores.steward
+        await steward.loadSteward()
+        let source: JSON = ["id": "g", "name": "GitHub", "connector": ["preset": "github"]]
+        stores.memory.editingMemory = ["id": "m1"]
+        await steward.connectAgain(source, at: "login")
+        #expect(s.sheet?.id == "memory:m1" && steward.stewardConnect == nil)
+        #expect(s.toast?.contains("GitHub") == true)
+        s.closeSheet()
+        await steward.connectAgain(source, at: "login")
+        #expect(s.sheet?.id == "connect:github" && steward.stewardConnect?.key == "login")
+    }
+
     /// The guide asked for at launch shows once the permissions review closes, not over it.
     @Test func theGuideWaitsForThePermissionsReview() {
         let permissions = MacPermissions(installation: .init(bundleID: "local.janus.test", requirement: ""), system: .init(
@@ -72,4 +90,14 @@ struct SheetTests {
         s.closeGuide()
         #expect(s.sheet == nil && s.guide.seen)
     }
+}
+
+/// A steward that knows one kind of account.
+private final class StewardServer: ServedReplay, @unchecked Sendable {
+    func answer(_ path: String) -> JSON {
+        ["setup": ["presets": [["preset": "github", "steps": [["key": "about"], ["key": "login"]]]]]]
+    }
+
+    func wrote(_ method: String, _ path: String, _ body: JSON) {}
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
 }

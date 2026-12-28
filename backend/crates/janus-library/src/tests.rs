@@ -320,6 +320,9 @@ async fn git_sources_offer_import_and_update() {
     let added = app.import_from_source(&id, &["skills/pdf".into(), ".claude/skills/review".into()]).await.unwrap();
     let (pdf, review) = (&added[0], &added[1]);
     assert_eq!(pdf.origin, Origin::Git { source: id.clone(), path: "skills/pdf".into() });
+    let again = app.import_from_source(&id, &["skills/pdf".into()]).await.unwrap();
+    assert_eq!((again[0].id.as_str(), again[0].name.as_str()), (pdf.id.as_str(), "pdf"), "asked for twice");
+    assert_eq!(app.items().unwrap().len(), 2, "no second copy");
     assert!(app.delete_source(&id).await.unwrap_err().to_string().contains("2 项"));
 
     // Upstream changes pdf, drops review and adds a skill.

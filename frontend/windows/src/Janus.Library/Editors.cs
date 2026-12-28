@@ -50,7 +50,7 @@ public sealed partial class McpEditor : SheetFrame
     private readonly McpEditing editing;
     private readonly Border fields = new();
     private readonly StackPanel vars = Parts.Column(6);
-    private readonly TextBlock bad = Parts.Text("", Face.Note, Theme.Del, wrap: true), several = Parts.Text("", Face.Note, Theme.Dim, wrap: true);
+    private readonly TextBlock bad = Parts.Text("", Face.Note, Theme.Del, wrap: true), several = Parts.Text("", Face.Note, Theme.Dim, wrap: true), noForm = Parts.Text("", Face.Note, Theme.Dim, wrap: true);
     private readonly TextField about;
     private readonly StackPanel when;
     private TextField? json;
@@ -99,6 +99,7 @@ public sealed partial class McpEditor : SheetFrame
         json?.Invalid = editing.Bad.Length > 0;
         (bad.Text, bad.Visibility) = (editing.Bad, editing.Bad.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
         (several.Text, several.Visibility) = (L.Text($"里面有 {editing.Several.Count} 个服务器：{string.Join(L.Text("、"), editing.Several)}。保存时全部添加，重名的自动加后缀。"), editing.Several.Count > 0 ? Visibility.Visible : Visibility.Collapsed);
+        (noForm.Text, noForm.Visibility) = (editing.NoForm, editing.NoForm.Length > 0 ? Visibility.Visible : Visibility.Collapsed);
         Primary = editing.Several.Count == 0 ? L.Text("保存") : L.Text($"添加 {editing.Several.Count} 个服务器");
         (Dirty, Blocked) = (editing.Dirty, editing.Bad.Length > 0 ? editing.Bad : null);
     }
@@ -118,8 +119,8 @@ public sealed partial class McpEditor : SheetFrame
     private StackPanel AsJson()
     {
         json = new("JSON", editing.Text, editing.TypeText, lines: 230, mono: true);
-        foreach (var said in new[] { bad, several }) (said.Parent as Panel)?.Children.Remove(said);
-        return Parts.Column(8, Parts.FormField("JSON", json, editing.Item is null ? L.Text("和 .mcp.json 的格式一样，也认 VS Code 的 servers。可以一次粘贴多个。") : L.Text("和 .mcp.json 的格式一样。圆点代表已保存的值，不改就保持原样。")), bad, several);
+        foreach (var said in new[] { bad, several, noForm }) (said.Parent as Panel)?.Children.Remove(said);
+        return Parts.Column(8, Parts.FormField("JSON", json, editing.Item is null ? L.Text("和 .mcp.json 的格式一样，也认 VS Code 的 servers。可以一次粘贴多个。") : L.Text("和 .mcp.json 的格式一样。圆点代表已保存的值，不改就保持原样。")), bad, several, noForm);
     }
 
     /// <summary>Name and value for each of the environment (stdio) or the headers (http, sse).</summary>

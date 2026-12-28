@@ -9,7 +9,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, NativeWait, OpeningMode, Place, Profile,
+    InstructionChannel, Kept, NativeWait, OpeningMode, Place, Profile, ProjectFolders,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Packed, RuntimeDef, Source};
@@ -160,8 +160,26 @@ pub(super) static PROFILE: Profile = Profile {
     // Its `pluginDirs` take a Claude Code plugin.
     bundle_is_plugin: true,
     records: None,
-    session_dirs: &[],
+    session_dirs: &["sessions"],
+    project_folders: Some(ProjectFolders { dir: "sessions", within: project_within }),
 };
+
+/// Whether folder `name` in `sessions` is that of `path` or of a directory below it: Grok (1.0.116) names one
+/// after the directory, URL-encoded. One too long for a folder's name gets a short name of its own, and
+/// is not found.
+fn project_within(name: &str, path: &str) -> bool {
+    let bytes = name.as_bytes();
+    let (mut of, mut at) = (vec![], 0);
+    while at < bytes.len() {
+        let hex = name.get(at + 1..at + 3).filter(|_| bytes[at] == b'%');
+        let (byte, len) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()).map_or((bytes[at], 1), |b| (b, 3));
+        of.push(byte);
+        at += len;
+    }
+    let one = |p: &str| p.replace('\\', "/");
+    let of = one(&String::from_utf8_lossy(&of));
+    of.strip_prefix(&one(path)).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
 
 /// xAI counts a cost in ticks, ten billion to the US dollar (`costUsdTicks` in Grok's own session guide).
 const TICKS_PER_USD: f64 = 1e10;

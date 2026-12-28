@@ -40,7 +40,7 @@ package struct MDStyle {
     }
 }
 
-/// Agent prose as Markdown. Absolute paths in links resolve to local files, which open in Janus
+/// Agent prose as Markdown. Paths in links are read from `proseFolder` and lead to local files, which open in Janus
 /// (`DocLinks`, set by the run page).
 package struct MarkdownText: View {
     let text: String
@@ -55,11 +55,61 @@ package struct MarkdownText: View {
         self.part = part
     }
 
-    private static let root = URL(fileURLWithPath: "/")
+    @Environment(\.proseFolder) private var folder
 
     package var body: some View {
-        MDBlocks(nodes: MD.blocks(text, part: part), base: Self.root, style: .prose)
+        MDBlocks(nodes: MD.blocks(text, part: part), base: folder, style: .prose)
             .selectable()
+    }
+}
+
+/// A line or two of agent prose with inline marks (`MD.inline`), its links read as in `MarkdownText`.
+package struct MarkdownLine: View {
+    let text: String
+    @Environment(\.proseFolder) private var folder
+    package init(_ text: String) { self.text = text }
+    package var body: some View { Text(MD.inline(text, in: folder)) }
+}
+
+package struct ProseFolderKey: EnvironmentKey {
+    package static let defaultValue = URL(fileURLWithPath: "/")
+}
+
+extension EnvironmentValues {
+    /// The folder agent prose is read from: what it says of a file is seen from where the agent works.
+    package var proseFolder: URL {
+        get { self[ProseFolderKey.self] }
+        set { self[ProseFolderKey.self] = newValue }
+    }
+}
+
+/// Where a link an agent wrote leads.
+package enum MDLink {
+    /// `written` as a URL: a path is read from `base`, `~/` from the person's home folder.
+    static func resolve(_ written: URL, base: URL?) -> URL {
+        guard written.scheme == nil, let base else { return written }
+        let path = written.relativeString
+        let (rest, from) = path.hasPrefix("~/") ? (String(path.dropFirst(2)), FileManager.default.homeDirectoryForCurrentUser) : (path, base)
+        return URL(string: rest, relativeTo: from)?.absoluteURL ?? written
+    }
+
+    private static let bareLines = regex(##"(`+)[\s\S]*?\1(?!`)|\]\((?=[^\s()<>:/\\#?]*\.[^\s()<>:/\\#?]*(?::\d+){1,2}[\s)#?])"##)
+
+    /// `text` with `./` before each link to a file by its name alone with a line after it (`a.swift:12`): what is
+    /// before the colon reads as a scheme otherwise, or, where it cannot be one (`报告.md:3`), the link is lost.
+    /// A name has a dot, as no scheme written in prose does (`tel:10086`). Code is left as it is.
+    static func namingFiles(_ text: String) -> String {
+        let out = NSMutableString(string: text)
+        for m in bareLines.matches(in: text, range: NSRange(location: 0, length: out.length)).reversed() where m.range(at: 1).location == NSNotFound {
+            out.insert("./", at: m.range.location + m.range.length)
+        }
+        return out as String
+    }
+
+    /// The file `path` names: agents write the line after it (`a.swift:12`, `a.swift:12:3`).
+    package static func file(_ path: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
+        guard !exists(path), let r = path.range(of: #"(:\d+){1,2}$"#, options: .regularExpression) else { return path }
+        return String(path[..<r.lowerBound])
     }
 }
 
@@ -97,14 +147,15 @@ package enum MD {
     }()
 
     /// Inline marks of a one-line note (evidence, risks) as an AttributedString: bold, code, and
-    /// local links shown as code. Drawn again on every update, so kept by its text.
-    package static func inline(_ s: String) -> AttributedString {
-        inlines.value(s) { marked(s) }
+    /// links shown as code, a path read from `folder`. Drawn again on every update, so kept by its text.
+    package static func inline(_ s: String, in folder: URL = ProseFolderKey.defaultValue) -> AttributedString {
+        inlines.value("\(folder.path)|\(s)") { marked(s, folder) }
     }
 
     private static let inlines = AttributedCache()
 
-    private static func marked(_ s: String) -> AttributedString {
+    private static func marked(_ s: String, _ folder: URL) -> AttributedString {
+        let s = MDLink.namingFiles(s)
         var out = AttributedString()
         let ns = s as NSString
         var pos = 0
@@ -120,7 +171,7 @@ package enum MD {
                 var c = AttributedString(label)
                 c.font = .mono
                 c.backgroundColor = Color.dim.opacity(0.12)
-                if target.hasPrefix("http"), let u = URL(string: target) { c.link = u } else if target.hasPrefix("/"), let u = URL(string: "file://" + (target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? target)) { c.link = u }
+                c.link = URL(string: target).map { MDLink.resolve($0, base: folder) }
                 out += c
             } else if m.range(at: 4).location != NSNotFound {
                 var c = AttributedString(ns.substring(with: m.range(at: 4)))
@@ -400,7 +451,8 @@ enum MDInline {
 
     private static func parse(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-        var a = (try? AttributedString(markdown: s, options: options, baseURL: base)) ?? AttributedString(s)
+        var a = (try? AttributedString(markdown: MDLink.namingFiles(s), options: options)) ?? AttributedString(s)
+        for (range, link) in a.runs.compactMap({ run in run.link.map { (run.range, $0) } }) { a[range].link = MDLink.resolve(link, base: base) }
         // Text draws bold and links itself; code, italics and strikethrough are set here.
         let runs = a.runs.compactMap { run in run.inlinePresentationIntent.map { (run.range, $0) } }
         for (r, intent) in runs {

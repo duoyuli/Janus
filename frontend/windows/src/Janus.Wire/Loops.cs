@@ -27,6 +27,8 @@ public sealed class Loop(Json j) : Served(j)
     public bool Paused { get; } = j["state"].Str == "paused";
     /// <summary>It can be told to look now: it is not at it.</summary>
     public bool CanWake { get; } = j["canWake"].Truthy;
+    /// <summary>Why it cannot; null when it can.</summary>
+    public string? WakeNote { get; } = j["wakeNote"].String;
     /// <summary>The time it asked for itself and why, when that is what wakes it next.</summary>
     public string? Asked { get; } = j["asked"]["text"].String;
     /// <summary>Janus sees what it changes in the project's files: false where the folder is no Git repository.</summary>
@@ -38,10 +40,10 @@ public sealed class Loop(Json j) : Served(j)
     public LoopDay Day { get; } = new(j["day"]);
 
     /// <summary>When it looks, and when it does next, or what it is doing instead: 「每小时，今天 05:00 开工」, 「每小时，已暂停」.</summary>
-    public string When => L.Text($"{Json["scheduleText"].Str}，{Json["wakes"].String ?? Pill.Text}");
+    public string When { get; } = j["whenText"].Str;
 
     /// <summary>Who gets what it finds, in words: only the person, whoever watches, or 「交给 …」.</summary>
-    public string Gives => To is null || By is { } by && To == new Who.Single(by) ? Json["toName"].Str : L.Text($"交给 {Json["toName"].Str}");
+    public string Gives { get; } = j["toText"].Str;
 }
 
 /// <summary>A Loop's day around the time it was read: when it looked, when it does, and the hours to mark along it.</summary>
@@ -58,9 +60,8 @@ public sealed class LoopWake(Json j) : Served(j)
     /// <summary>What it handed out: a task or a chat.</summary>
     public sealed record Out(string Id, Owner Owner, string Title);
 
-    public WakeState State { get; } = j["state"].Named(WakeState.Quiet);
     public Many<Out> Dispatched { get; } = [.. j["dispatched"].Array.Select(d => new Out(d["id"].Str, Owners.Of(d["owner"].Str), d["title"].Str))];
-    /// <summary>What it said, or why it woke where it said nothing.</summary>
-    public string Said => State == WakeState.Awake ? L.Text("正在看…") : Json["summary"].String is { Length: > 0 } said ? said : Json["reasonText"].Str;
-    public string Time => State == WakeState.Failed ? L.Text($"{Json["time"].Str}，没看成") : Json["time"].Str;
+    /// <summary>What it said, why it woke where it said nothing, or that it is looking.</summary>
+    public string Said { get; } = j["summary"].Str;
+    public string Time { get; } = j["time"].Str;
 }

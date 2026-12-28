@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.Review;
 using Janus.Session;
 using Janus.State;
 using Janus.Wire;
@@ -19,6 +20,7 @@ public sealed partial class SubtaskPane : View
     private readonly SideWindows windows;
     private readonly string id;
     private readonly Conversation talk;
+    private readonly Beside beside;
     private readonly KeyedPanel head = new() { Spacing = 10, Padding = new(16, 14, 16, 10) }, words = new() { Spacing = 10 };
     private readonly Border shows = new();
     private readonly ScrollViewer read;
@@ -34,6 +36,7 @@ public sealed partial class SubtaskPane : View
         (this.run, this.panel, this.services, this.windows, this.id) = (run, panel, services, windows, id);
         talk = run.Talk(new(SessionTarget.Kind.Subtask, id));
         read = PanelTabs.Scroll(words);
+        beside = new Documents(run.Root, windows).Links(run, this);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, shows } };
         Grid.SetRow(shows, 1);
         Content = page;
@@ -83,7 +86,7 @@ public sealed partial class SubtaskPane : View
 
     private Keyed Markdown(string key, string text) => new(key, text, () =>
     {
-        var drawn = new MarkdownView(services.Effects);
+        var drawn = new MarkdownView(services.Effects, beside: beside);
         drawn.Show(text);
         return drawn;
     });
@@ -118,7 +121,7 @@ public sealed partial class SubtaskPane : View
     {
         var (posts, trace) = (team.Course(id), talk.Trace);
         if (posts.Count == 0 && trace.Count == 0) yield return new("none", null, () => Bits.Quiet(L.Text("还没有发生什么。")));
-        foreach (var post in posts) yield return new($"post {post.Seq}", (post, PostView.Drawn(run, post)), () => PostView.Of(run, post, services.Effects, within: true));
+        foreach (var post in posts) yield return new($"post {post.Seq}", (post, PostView.Drawn(run, post)), () => PostView.Of(run, post, services.Effects, beside, within: true));
         if (trace.Count > 0)
             yield return new("trace", (trace.Count, traced, shown), () => Parts.Fold(() => Parts.Text(L.Text($"执行轨迹 {trace.Count} 条"), Face.Note, Theme.Dim), L.Text($"执行轨迹 {trace.Count} 条"), traced, open => traced = open,
                 () => TraceList.Of(trace, services.Effects, shown, more =>

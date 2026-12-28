@@ -12,8 +12,8 @@ public sealed class ProjectAsideTests
     {
         var service = new FakeService();
         service.Says("/api/loops", """
-            {"loops":[{"id":"l1","project":"site","title":"看报错","byPerson":{"id":"zhou","name":"小周"},"scheduleText":"每小时","wakes":"今天 05:00 开工"},
-                      {"id":"l2","project":"ledger","scheduleText":"每天","pill":{"text":"已暂停"}}]}
+            {"loops":[{"id":"l1","project":"site","title":"看报错","byPerson":{"id":"zhou","name":"小周"},"whenText":"每小时，今天 05:00 开工"},
+                      {"id":"l2","project":"ledger","whenText":"每天，已暂停","pill":{"text":"已暂停"}}]}
             """);
         var loops = new LoopsStore(service.Store());
         await loops.ReadAll();

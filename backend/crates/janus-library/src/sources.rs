@@ -298,7 +298,8 @@ impl Library {
         added
     }
 
-    /// Import offers of a source, by path. Taken names get a suffix.
+    /// Import offers of a source, by path. One imported already is answered as it is, so asking again
+    /// (a second press while the first is under way) adds none. Taken names get a suffix.
     pub async fn import_from_source(&self, id: &str, paths: &[String]) -> Result<Vec<Resource>> {
         let _guard = self.state.lock.lock().await;
         let s = self.source(id)?;
@@ -311,8 +312,8 @@ impl Library {
             if offer.kind != ResourceKind::Skill {
                 bail!("{path} 不是 Skill；MCP 服务器请在资源库里填写或粘贴配置添加");
             }
-            let item = self.import_skill_at(&repo.join(path), origin)?;
-            added.push(item);
+            let there = self.items()?.into_iter().find(|i| i.origin == origin);
+            added.push(there.map_or_else(|| self.import_skill_at(&repo.join(path), origin), Ok)?);
         }
         Ok(added)
     }

@@ -35,12 +35,21 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         get;
         set
         {
+            placed = true;
             if (Set(ref field, value) && value is null) Full = false;
         }
     } = StewardTab.Today;
 
-    /// <summary>The page was laid out once: from then on only the person opens and closes the panel.</summary>
-    public bool Placed { get; set; }
+    /// <summary>The panel is where it was put: the page was laid out once, or a tab was opened or closed.</summary>
+    private bool placed;
+
+    /// <summary>The page is laid out. Where the panel would cover the conversation it starts without it, unless a tab was opened before: the first one
+    /// included, which it starts on.</summary>
+    public void Place(bool narrow)
+    {
+        if (!placed && narrow) Tab = null;
+        placed = true;
+    }
 
     /// <summary>The panel has the whole page.</summary>
     public bool Full { get; set => Set(ref field, value); }

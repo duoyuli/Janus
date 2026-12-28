@@ -17,12 +17,13 @@ internal sealed partial class StewardBriefs : View
     private const int Near = 3;
 
     private readonly StewardStore store;
+    private readonly Beside beside;
     private readonly KeyedPanel days = new(), older = new(), rows = new();
     private Segmented<string>? near;
 
-    public StewardBriefs(StewardStore store)
+    public StewardBriefs(StewardStore store, Beside beside)
     {
-        this.store = store;
+        (this.store, this.beside) = (store, beside);
         var bar = new Flow { Children = { new BriefClock(store) }, Margin = new(0, 0, 0, 14) };
         Content = Parts.Column(0, days, bar, rows);
         // Where there are none yet, no room is kept for them.
@@ -70,7 +71,7 @@ internal sealed partial class StewardBriefs : View
         yield return new("title", (b.Title, b.Facts), () => Parts.Column(2, Parts.Heading(Parts.Text(b.Title, Face.PaneTitle, wrap: true)), Parts.Text(string.Join(L.Text("，"), b.Facts), Face.Note, Theme.Faint, wrap: true)));
         yield return new("text", b.Text, () =>
         {
-            var words = new MarkdownView(store.Root.Services.Effects);
+            var words = new MarkdownView(store.Root.Services.Effects, beside: beside);
             words.Show(b.Text);
             return Under(12, words);
         });

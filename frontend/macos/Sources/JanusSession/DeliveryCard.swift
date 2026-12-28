@@ -91,11 +91,11 @@ struct ReviewBody: View {
     /// The lead's conclusion; a lead that wrote none has its report here instead, previewed.
     @ViewBuilder private var conclusion: some View {
         if !d.headline.isEmpty {
-            Text(MD.inline(d.headline)).font(.section).selectable().readingLines()
+            MarkdownLine(d.headline).font(.section).selectable().readingLines()
         } else if !d.summary.isEmpty {
             let long = d.summary.count > 360
             if long && !run.reportOpen {
-                Text(MD.inline(d.summary)).lineLimit(8).selectable().readingLines()
+                MarkdownLine(d.summary).lineLimit(8).selectable().readingLines()
             } else {
                 MarkdownText(text: d.summary)
             }

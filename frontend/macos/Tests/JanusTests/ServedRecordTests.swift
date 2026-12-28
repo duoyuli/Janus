@@ -101,19 +101,12 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 /// When a Loop looks, what it asked for and who gets what it finds read as the server words them,
 /// times included: the app writes none of them in this Mac's time zone.
 @Test func aLoopReadsAsTheServerWordsIt() {
-    let paused: JSON = ["scheduleText": "每 2 小时", "pill": ["text": "已暂停", "tone": "gray"], "wakes": .null,
-                        "by": ["employee": "a"], "to": .null, "toName": "只告诉我"]
-    #expect(LoopText.when(paused) == L.text("\("每 2 小时")，\("已暂停")"), "with no next time, what it is doing instead")
-    #expect(LoopText.asked(paused) == nil)
-    #expect(LoopText.to(paused) == "只告诉我")
-    let asked: JSON = ["scheduleText": "每小时", "pill": ["text": "摸鱼中", "tone": "gray"], "wakes": "明天 09:00 开工",
-                       "asked": ["at": 1, "why": "等 CI", "text": "它约了 明天 09:00 再看一次：等 CI"],
-                       "by": ["employee": "a"], "to": ["preset": "dev"], "toName": "产品研发"]
-    #expect(LoopText.when(asked) == L.text("\("每小时")，\("明天 09:00 开工")"))
-    #expect(LoopText.asked(asked) == "它约了 明天 09:00 再看一次：等 CI")
-    #expect(LoopText.to(asked) == L.text("交给 \("产品研发")"))
-    let own: JSON = ["by": ["employee": "a"], "to": ["employee": "a"], "toName": "值班的人自己开一个"]
-    #expect(LoopText.to(own) == "值班的人自己开一个", "whoever watches is not named again")
+    let loop: JSON = ["whenText": "每小时，明天 09:00 开工", "toText": "交给 产品研发",
+                      "asked": ["at": 1, "why": "等 CI", "text": "它约了 明天 09:00 再看一次：等 CI"]]
+    #expect(LoopText.when(loop) == "每小时，明天 09:00 开工")
+    #expect(LoopText.asked(loop) == "它约了 明天 09:00 再看一次：等 CI")
+    #expect(LoopText.asked(["asked": .null]) == nil)
+    #expect(LoopText.to(loop) == "交给 产品研发")
 }
 
 

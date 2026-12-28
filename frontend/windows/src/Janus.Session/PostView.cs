@@ -23,14 +23,15 @@ public static class PostView
     /// <summary>It is the latest delivery, which is looked over in its place; one a later took up is a line.</summary>
     private static bool Newest(RecordModel run, Post post) => post.Kind == Post.Kinds.Delivery && post.Number == run.Delivery.Delivery?.Count;
 
+    /// <param name="beside">Where the links in its words lead.</param>
     /// <param name="within">In the course of its subtask: which one it is about goes without saying, and nothing is folded.</param>
     /// <param name="named">What is above says who this is.</param>
     /// <param name="whole">Whether all of a result shows; null where the person has not folded or opened it and cannot.</param>
     /// <param name="turn">Folds and opens it.</param>
-    public static FrameworkElement Of(RecordModel run, Post post, ISystemEffects effects, bool within = false, bool named = false, bool? whole = null, Action? turn = null)
+    public static FrameworkElement Of(RecordModel run, Post post, ISystemEffects effects, Beside beside, bool within = false, bool named = false, bool? whole = null, Action? turn = null)
     {
         void Open() => run.Panel.Show(new PanelTab.Subtask(post.Subtask!));
-        MarkdownView? Words() => post.Text.Length == 0 ? null : Markdown(post.Text, effects);
+        MarkdownView? Words() => post.Text.Length == 0 ? null : Markdown(post.Text, effects, beside);
         StackPanel? Lines() => post.Lines.Count == 0 ? null : Parts.Column(2, [.. post.Lines.Select(l => Read("· " + l, Theme.Dim))]);
 
         switch (post.Kind)
@@ -56,7 +57,7 @@ public static class PostView
                     Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
                 };
             case Post.Kinds.Delivery when Newest(run, post):
-                return new DeliveryCard(run.Delivery, () => run.ShowChanges());
+                return new DeliveryCard(run.Delivery, () => run.ShowChanges(), beside);
             case Post.Kinds.Delivery:
                 return When(Read($"{L.Text($"第 {post.Number} 次交付")} · {post.Text}", Theme.Faint), post);
             default:
@@ -76,9 +77,9 @@ public static class PostView
         }
     }
 
-    private static MarkdownView Markdown(string text, ISystemEffects effects)
+    private static MarkdownView Markdown(string text, ISystemEffects effects, Beside beside)
     {
-        var view = new MarkdownView(effects);
+        var view = new MarkdownView(effects, beside: beside);
         view.Show(text);
         return view;
     }

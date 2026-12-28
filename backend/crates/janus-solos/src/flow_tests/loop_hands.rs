@@ -8,6 +8,7 @@ use crate::loops::LoopInput;
 use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
 use janus_base::lang::Lang;
 use janus_base::sys::RealPath;
+use janus_kernel::Change;
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_library::loops::LoopDef;
 use janus_model::loops::WakeReason;
@@ -96,6 +97,7 @@ async fn a_loop_opens_one_chat_a_key_and_hears_its_reply() {
     let mine = json!({ "prompt": "看看 CI", "by": { "employee": "m1" }, "to": { "employee": "m1" } });
     let (id, solo) = slept_loop(&h, mine.clone()).await;
     assert_eq!(shown(&h, &id)["toName"], "值班的人自己开一个");
+    assert_eq!(shown(&h, &id)["toText"], "值班的人自己开一个", "whoever watches is not named again");
     let layer = h.solos.loop_collaboration(&h.solos.solo(&solo).unwrap());
     assert!(layer.contains("开一个对话") && !layer.contains("团队"), "{layer}");
     let args = json!({ "goal": "修好 lint\n细节", "key": "ci:1", "source_url": "https://example.com/1" });
@@ -392,6 +394,29 @@ async fn a_loop_is_refused_what_does_not_hold() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Who follows a Loop reads it again when told it changed: once it woke, one telling comes after the
+/// wake is on record, so what they read says it is looking.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_follows_a_loop_is_told_once_its_wake_is_on_record() {
+    let h = harness("loops-told", &[("lead", false), ("m1", false)], json!({}));
+    let mut heard = h.solos.k.changes.subscribe();
+    let (id, solo) = new_loop(&h.solos, "[hold] 看看 CI", Value::Null, true).await;
+    let looking = async {
+        loop {
+            if matches!(heard.recv().await.unwrap(), Change::Loop(of) if of == id) {
+                let log = serde_json::to_value(h.solos.loop_log(&id, 1, Lang::Zh).unwrap()).unwrap();
+                if log[0]["state"] == "awake" {
+                    return;
+                }
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), looking).await.expect("read on being told, it says it is looking");
+    std::fs::write(h.dir.join("fake/loop-go"), "").unwrap();
+    wait_until(&h.solos, &solo, "the wake ends", |e| has(e, "loop.slept")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The Loop's log has a line a wake, the latest first: when, why, what it came to and what it
 /// dispatched. Its day has the wakes behind and those its schedule brings.
 #[tokio::test(flavor = "multi_thread")]
@@ -413,7 +438,7 @@ async fn a_loops_log_says_what_each_wake_came_to() {
         let log = serde_json::to_value(h.solos.loop_log(&id, 20, Lang::Zh).unwrap()).unwrap();
         log[n].clone()
     };
-    assert_eq!((state(0)["state"].as_str(), state(0)["summary"].as_str()), (Some("awake"), Some("")));
+    assert_eq!((state(0)["state"].as_str(), state(0)["summary"].as_str()), (Some("awake"), Some("正在看…")));
     std::fs::write(h.dir.join("fake/loop-go"), "").unwrap();
     wait_until(&h.solos, &solo, "the held wake ends", |e| count(e, "loop.slept") == 2).await;
 
@@ -422,9 +447,12 @@ async fn a_loops_log_says_what_each_wake_came_to() {
     let last = state(0);
     let chat = &dispatched(&h, &id)[0].id;
     assert_eq!(last["dispatched"], json!([{ "id": chat, "owner": "solo", "title": "[slow] 修好 lint" }]));
-    assert_eq!((last["reason"].as_str(), last["reasonText"].as_str()), (Some("manual"), Some("你让它开工")));
+    assert_eq!(last["reason"], "manual");
     assert!(last["summary"].as_str().unwrap().contains("看过了"), "{last}");
     assert!(!state(1)["summary"].as_str().unwrap().is_empty(), "why it failed");
+    assert!(
+        state(1)["time"].as_str().unwrap().ends_with("，没看成") && !last["time"].as_str().unwrap().contains("没看成")
+    );
     assert_eq!(h.solos.loop_log(&id, 1, Lang::Zh).unwrap().len(), 1, "as many as asked for");
     assert!(h.solos.loop_log("nobody", 20, Lang::Zh).is_err());
 

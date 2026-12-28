@@ -79,7 +79,7 @@ public sealed partial class LoopsPage : View
         var look = Parts.Primary(L.Text("现在看一次"), () => _ = Loops.Wake(loop));
         look.IsEnabled = loop.CanWake;
         var held = new Border { Child = look, Background = Theme.Clear };
-        ToolTipService.SetToolTip(held, loop.CanWake ? L.Text("不等时间到，现在就去看一次") : L.Text("它正在看"));
+        ToolTipService.SetToolTip(held, loop.WakeNote ?? L.Text("不等时间到，现在就去看一次"));
         var pause = loop.Paused ? Parts.Plain(L.Text("继续"), () => _ = Loops.Resume(loop)) : Parts.Plain(L.Text("暂停"), () => _ = Loops.Pause(loop));
         if (!loop.Paused) ToolTipService.SetToolTip(pause, L.Text("先不按时间来；暂停时仍可以叫它看一次"));
         var can = new Flow

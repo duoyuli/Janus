@@ -2,6 +2,7 @@ import AppKit
 import JanusBase
 import JanusDesign
 import JanusProjects
+import JanusSession
 import JanusSettings
 import JanusSolos
 import JanusState
@@ -83,6 +84,9 @@ struct MainView: View {
             InboxView(stores: stores)
         case .steward:
             StewardView(store: store, steward: stores.steward)
+                // It works in no folder of its own: its commands run in the person's home folder.
+                .environment(\.proseFolder, FileManager.default.homeDirectoryForCurrentUser)
+                .environment(\.openURL, OpenURLAction { DocLinks.handle($0, store: store) })
         case .project(let id):
             if let p = store.project(id) { ProjectView(stores: stores, project: p).id(id) } else { GoneProjectView() }
         case .loops(let id):

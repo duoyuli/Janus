@@ -14,7 +14,7 @@ use janus_base::tr;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::hue::Hue;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
-use janus_model::record::RecordKind;
+use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
@@ -304,7 +304,16 @@ impl Words {
     pub fn problems(&self, st: &mut RunState) {
         let lead = self.lang.pick("负责人", "The lead");
         if st.run.status == Some(janus_model::record::status::RecordStatus::Failed) && !st.run.error.is_empty() {
-            st.run.problem = Some(self.failure(&st.run.error, lead));
+            // One person's session ends with it: what they write next, or the Loop's next wake, opens it again.
+            let context = match st.run.kind {
+                RecordKind::Goal => None,
+                RecordKind::Solo(SoloKind::Loop) => {
+                    Some(self.lang.pick("会话已结束，下次开工时再接上", "Session ended; it picks up at the next wake"))
+                }
+                RecordKind::Solo(_) => Some(self.lang.pick("会话已结束", "Session Ended")),
+            };
+            let failure = self.failure(&st.run.error, lead);
+            st.run.problem = Some(Problem { context: context.map(Into::into), ..failure });
         }
         for t in &mut st.subtasks {
             let name = if t.member.is_empty() { lead.to_string() } else { self.name(&t.member) };

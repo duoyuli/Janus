@@ -82,7 +82,7 @@ package struct PostRow: View {
         if !post.lines.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(post.lines.enumerated()), id: \.offset) { _, l in
-                    Text(MD.inline("· " + l)).font(.note).foregroundStyle(Color.dim).selectable()
+                    MarkdownLine("· " + l).font(.note).foregroundStyle(Color.dim).selectable()
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -136,7 +136,7 @@ package struct PostRow: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 head
-                if !post.text.isEmpty { Text(MD.inline(post.text)).font(.strong).selectable().fixedSize(horizontal: false, vertical: true) }
+                if !post.text.isEmpty { MarkdownLine(post.text).font(.strong).selectable().fixedSize(horizontal: false, vertical: true) }
                 if !post.settled.isEmpty { Text(verbatim: post.settled).foregroundStyle(Color.dim).selectable().fixedSize(horizontal: false, vertical: true) }
             }
             .slab(waits: false)

@@ -59,6 +59,9 @@ public sealed class McpEditing : Observable
     /// <summary>The servers a new server's JSON holds, when it holds more than one, by name.</summary>
     public Many<string> Several { get; private set => Set(ref field, value); } = [];
 
+    /// <summary>Why the form did not show, once it was asked for with more than one server in the JSON; they can still be added.</summary>
+    public string NoForm { get; private set => Set(ref field, value); } = "";
+
     public bool Dirty => Draft != start || Bad.Length > 0 || Several.Count > 0;
 
     public void Put(string field, Json value) => Draft = Draft.With(field, value);
@@ -103,7 +106,7 @@ public sealed class McpEditing : Observable
         reading = Take(() => Ask(("text", typed)), e =>
         {
             Many<string> several = [.. e["several"].Strings];
-            Bad = e["error"].Str;
+            (Bad, NoForm) = (e["error"].Str, "");
             if (Bad.Length > 0) return;
             Several = several;
             if (several.Count == 0) Draft = e["draft"];
@@ -132,7 +135,7 @@ public sealed class McpEditing : Observable
         if (next == Shown) return;
         if (next == View.Form && (Bad.Length > 0 || Several.Count > 0))
         {
-            if (Bad.Length == 0) Bad = L.Text("这里有多个服务器，表单一次只能编辑一个");
+            if (Bad.Length == 0) NoForm = L.Text("这里有多个服务器，表单一次只能编辑一个");
             return;
         }
         await (reading = Take(() => Ask(), e =>

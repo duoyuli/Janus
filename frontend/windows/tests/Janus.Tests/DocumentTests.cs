@@ -38,6 +38,15 @@ public sealed class DocumentTests
         Assert.Equal(new DocLink.File(Path.Combine(Folder, "图.png")), DocLink.Of(Doc, new Uri(Path.Combine(Folder, "图.png")).AbsoluteUri));
     }
 
+    /// <summary>Agents write the line after the file, and `~` for the person's folder.</summary>
+    [Fact]
+    public void A_line_is_no_part_of_the_name_and_a_tilde_is_the_persons_folder()
+    {
+        Assert.Equal(new DocLink.Doc(Path.Combine(Folder, "a.md")), DocLink.Of(Doc, "a.md:12"));
+        Assert.Equal(new DocLink.File(Path.Combine(Folder, "src", "a.cs")), DocLink.Of(Doc, "src/a.cs:12:3"));
+        Assert.Equal(new DocLink.File(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "下载", "a.pdf")), DocLink.Of(Doc, "~/下载/a.pdf"));
+    }
+
     /// <summary>An agent wrote the link: another machine is not even asked, as Windows would tell it who the person is, and no app is started by its scheme.</summary>
     [Theory]
     [InlineData(@"\\server\share\a.md")]
@@ -49,6 +58,8 @@ public sealed class DocumentTests
     [InlineData("file:////server/share/a.md")]
     [InlineData("FILE:%5C%5Cserver%5Cshare%5Ca.md")]
     [InlineData("ms-settings:privacy")]
+    [InlineData("tel:10086")]
+    [InlineData(@"~/\\server\share\a.md")]
     [InlineData("javascript:alert(1)")]
     [InlineData("a%00.md")]
     [InlineData("#")]

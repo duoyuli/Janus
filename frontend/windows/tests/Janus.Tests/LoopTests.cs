@@ -9,8 +9,8 @@ namespace Janus.Tests;
 public sealed class LoopTests
 {
     private const string Two = """
-        {"loops":[{"id":"l1","project":"site","solo":"s1","title":"看报错","by":{"employee":"zhou"},"byPerson":{"name":"小周"},"to":{"employee":"zhou"},"toName":"小周自己","state":"active"},
-                  {"id":"l2","project":"site","solo":"s2","title":"看 CI","by":{"employee":"zhou"},"to":{"preset":"p"},"toName":"发布小队","state":"paused","canWake":true}]}
+        {"loops":[{"id":"l1","project":"site","solo":"s1","title":"看报错","by":{"employee":"zhou"},"byPerson":{"name":"小周"},"to":{"employee":"zhou"},"toText":"小周自己","state":"active"},
+                  {"id":"l2","project":"site","solo":"s2","title":"看 CI","by":{"employee":"zhou"},"to":{"preset":"p"},"toText":"交给 发布小队","state":"paused","canWake":true}]}
         """;
 
     private static Loop Read(string json) => new(Json.Parse(json));
@@ -75,8 +75,8 @@ public sealed class LoopTests
     {
         var service = new FakeService();
         service.Says("/api/loops", Two);
-        service.Says("/api/loops/l1/log", """[{"time":"今天 09:00","state":"failed","summary":"找不到 Agent"},{"time":"昨天 09:00","state":"dispatched","summary":"","reasonText":"到点了","dispatched":[{"id":"r1","owner":"run","title":"修报错"}]}]""");
-        service.Says("/api/loops/l2/log", """[{"time":"今天 10:00","state":"awake"}]""");
+        service.Says("/api/loops/l1/log", """[{"time":"今天 09:00，没看成","state":"failed","summary":"找不到 Agent"},{"time":"昨天 09:00","state":"dispatched","summary":"到点了","dispatched":[{"id":"r1","owner":"run","title":"修报错"}]}]""");
+        service.Says("/api/loops/l2/log", """[{"time":"今天 10:00","state":"awake","summary":"正在看…"}]""");
         var root = service.Store();
         var loops = new LoopsStore(root);
         await loops.Load();

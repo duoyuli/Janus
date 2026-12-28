@@ -3,8 +3,8 @@
 //! process starts, through Janus's launcher and extension.
 
 use super::{
-    ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile, RecordLayout, RecordLine,
-    Records,
+    ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile, ProjectFolders,
+    RecordLayout, RecordLine, Records,
 };
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
 use crate::runtimes::{Fixed, RuntimeDef, Source};
@@ -126,7 +126,16 @@ pub(super) static PROFILE: Profile = Profile {
         carries: false,
     }),
     session_dirs: &["sessions"],
+    project_folders: Some(ProjectFolders { dir: "sessions", within: project_within }),
 };
+
+/// Whether folder `name` in `sessions` is that of `path` or of a directory below it: Pi (1.7.0) names one
+/// `--<directory>--`, `-` in place of the separators and the first one left out.
+fn project_within(name: &str, path: &str) -> bool {
+    let of = path.trim_start_matches(['/', '\\']).replace(['/', '\\', ':'], "-");
+    let Some(named) = name.strip_prefix("--").and_then(|n| n.strip_suffix("--")) else { return false };
+    named.strip_prefix(&of).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+}
 
 /// The session's system layer, skills and MCP servers, for Janus's launcher. In a variable, not an
 /// argument or a file: the servers' addresses carry the session's token. The launcher takes it out of

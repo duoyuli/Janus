@@ -232,6 +232,28 @@ public sealed class StewardTests
         Assert.False(store.Full);
     });
 
+    [Fact]
+    public void In_a_narrow_window_the_page_starts_without_the_panel_unless_a_tab_was_opened() => Run(async () =>
+    {
+        var (_, store) = await Opened(View());
+        store.Place(narrow: true);
+        Assert.Null(store.Tab);
+        store.Tab = StewardTab.Today;
+        store.Place(narrow: true);
+        Assert.Equal(StewardTab.Today, store.Tab);
+
+        // The first tab, opened before the page is there, is no less chosen than another.
+        (_, store) = await Opened(View());
+        store.Tab = StewardTab.Today;
+        store.Place(narrow: true);
+        Assert.Equal(StewardTab.Today, store.Tab);
+
+        (_, store) = await Opened(View());
+        store.Place(narrow: false);
+        store.Place(narrow: true);
+        Assert.Equal(StewardTab.Today, store.Tab);
+    });
+
     // MARK: Handing work off
 
     private const string Handing = """

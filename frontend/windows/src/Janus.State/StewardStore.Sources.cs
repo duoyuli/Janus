@@ -93,14 +93,20 @@ public sealed partial class StewardStore
 
     // MARK: Accounts
 
-    /// <summary>Open the sheet of a connected account again, at the step that signs it in or at <paramref name="at"/>.</summary>
+    /// <summary>Open the sheet of a connected account again, at the step that signs it in or at <paramref name="at"/>. The other side may take a while to answer; a sheet the person opened meanwhile stays, with what they typed in it, and the connection is given up.</summary>
     public async Task ConnectAgain(StewardSource source, ConnectStep at)
     {
         if (View?.Presets.FirstOrDefault(p => p.Id == source.Account?.Preset) is not { } preset) return;
         try
         {
             var flow = await Root.Api.Post("/api/steward/connect", Json.Of(("source", source.Id)), StewardConnect.Reaching);
-            new StewardConnect(this, preset, new(flow), at).Show();
+            if (Root.Sheet is null)
+            {
+                new StewardConnect(this, preset, new(flow), at).Show();
+                return;
+            }
+            Root.Show(L.Text($"另一个窗口开着，没有打开「{source.Name}」。关掉后再点一次"));
+            await StewardConnect.Drop(Root.Api, flow["flow"].Str);
         }
         catch (ApiException e) { Root.Fail(e, L.Text("没打开")); }
     }
