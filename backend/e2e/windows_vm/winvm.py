@@ -112,11 +112,12 @@ def ours():
     return bool(machine)
 
 
-def available_gb():
-    text = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
+def available_gb(text=None):
+    """马上能拿来用的内存：空着的，加上文件的缓存。缓存不分用得多不多都能让出来，程序自己的内存只能压缩或换出，不算。"""
+    text = text or subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
     page = int(re.search(r"page size of (\d+)", text)[1])
-    pages = {name: int(count) for name, count in re.findall(r"^Pages ([\w ]+):\s+(\d+)", text, re.M)}
-    return sum(pages[name] for name in ("free", "inactive", "speculative")) * page / 2**30
+    pages = {name: int(count) for name, count in re.findall(r"^([\w -]+):\s+(\d+)", text, re.M)}
+    return (pages["Pages free"] + pages["File-backed pages"]) * page / 2**30
 
 
 # ---- QMP ----
