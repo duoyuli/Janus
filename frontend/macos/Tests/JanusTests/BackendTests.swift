@@ -13,12 +13,12 @@ struct BackendTests {
         try FileManager.default.createDirectory(at: home.appendingPathComponent("bin"), withIntermediateDirectories: true)
     }
 
-    private func backend(_ script: String = "exec /bin/sleep 60", startWait: TimeInterval = 0.5) throws -> Backend {
+    private func backend(_ script: String = "exec /bin/sleep 60") throws -> Backend {
         let bin = home.appendingPathComponent("bin/janus")
         try "#!/bin/sh\n\(script)\n".write(to: bin, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.path)
         let port = try #require(Backend.bindable(host: "127.0.0.1", port: 0))
-        return Backend(env: ["JANUS_HOME": home.path, "JANUS_ADDR": "127.0.0.1:\(port)", "JANUS_SERVER_BIN": bin.path, "SHELL": "/usr/bin/false"], startWait: startWait)
+        return Backend(env: ["JANUS_HOME": home.path, "JANUS_ADDR": "127.0.0.1:\(port)", "JANUS_SERVER_BIN": bin.path, "SHELL": "/usr/bin/false"], startWait: 0.5)
     }
 
     private func failure(_ backend: Backend) -> String? {
@@ -40,10 +40,10 @@ struct BackendTests {
 
     @Test func oneThatExitsIsSaidAndStartedAgain() async throws {
         defer { try? FileManager.default.removeItem(at: home) }
-        // As long as a busy machine takes to run it: it is over once the script is.
-        let backend = try backend("exit 3", startWait: 30)
+        let backend = try backend("exit 3")
         await backend.start()
-        #expect(failure(backend) == L.text("Janus 服务退出了（退出码 \(3)）") && !backend.owned)
+        #expect(failure(backend) == L.text("Janus 服务退出了（退出码 \(Int32(3))）"))
+        #expect(!backend.owned)
         let again = try self.backend()
         await again.start()
         #expect(again.owned)
