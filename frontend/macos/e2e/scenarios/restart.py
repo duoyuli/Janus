@@ -138,6 +138,8 @@ def restart(ctx, c):
         c("a.txt" in detail, "重启后 T1 改过的文件（痕迹）仍在")
         run.finish("重启后也完成了")
         c(run.status() == "delivered", "恢复的 Run 交付")
+        broken = [r for r in ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh")["audit"] if not r["ok"]]
+        c(broken == [], f"审计页的系统规则都满足：被重启打断的那次尝试已经结束，不算和下一次同时进行（{broken}）")
         wait(lambda: run.id not in ctx.api("GET", "/api/meta")["atWork"], "交付后负责人在等人，不再算在干活")
         c(True, "交付后负责人等你的消息，atWork 里不再有它，应用可以自动更新")
 

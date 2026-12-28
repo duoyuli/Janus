@@ -34,6 +34,19 @@ fn each_broken_rule_is_reported() {
     assert_eq!(kept(&log.view()), [false; 5]);
 }
 
+/// A restart ends the attempt at work without an event of its own; the next is not beside it.
+#[test]
+fn an_attempt_cut_off_with_the_service_is_over() {
+    let mut log = goal_run();
+    log.add(ev("run.interrupted"));
+    log.add(ev("run.recovered").data(json!({ "status": "running", "subtasks": [{ "id": "T1", "status": "ready" }] })));
+    log.add(ev("attempt.started").subtask("T1").attempt(2));
+    assert_eq!(kept(&log.view()), [true; 5]);
+    // One beside it still is.
+    log.add(ev("attempt.started").subtask("T1").attempt(3));
+    assert!(!kept(&log.view())[0]);
+}
+
 /// The audit page's one line over the rules: whether they all hold, how many do not, and what
 /// that was checked over, in the person's language.
 #[test]
