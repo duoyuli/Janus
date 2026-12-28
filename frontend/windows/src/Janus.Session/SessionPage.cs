@@ -3,43 +3,96 @@ using Janus.Design;
 using Janus.State;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 
 namespace Janus.Session;
 
-/// <summary>The page of a task or a chat, the same for both: what it is called and how it stands, the conversation, and where to write in it.</summary>
+/// <summary>What a page puts round its conversation.</summary>
+public sealed record Around
+{
+    /// <summary>Between the title and the conversation: a team's timeline.</summary>
+    public UIElement? Above { get; init; }
+    /// <summary>At the end of the title's row, before the panel's buttons.</summary>
+    public UIElement? Tools { get; init; }
+    /// <summary>The tabs the panel always has, each with a button in the title's row.</summary>
+    public IReadOnlyList<(PanelTab Tab, string Title, Icon Icon)> Tabs { get; init; } = [];
+    /// <summary>What the tab of a person or of a piece of work is called.</summary>
+    public Func<PanelTab, string> Name { get; init; } = _ => "";
+    /// <summary>What a tab shows.</summary>
+    public Func<PanelTab, UIElement>? Pane { get; init; }
+}
+
+/// <summary>The page of a task or a chat, the same for both: what it is called and how it stands, the conversation and where to write in it, and beside it the panel.</summary>
 public sealed partial class SessionPage : View
 {
     private readonly RecordModel run;
+    private readonly Around around;
+    private readonly KeyedPanel toggles = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly Border middle = new();
-    private readonly Grid page = new() { RowDefinitions = { new() { Height = GridLength.Auto }, new(), new() { Height = GridLength.Auto } } };
+    private readonly ConversationView lead;
+    private readonly PanelBeside beside;
+    private PanelTabs? tabs;
 
-    public SessionPage(RecordModel run, AppServices services)
+    public SessionPage(RecordModel run, AppServices services, Around? around = null)
     {
-        this.run = run;
-        Transcript = new(run, run.Lead, services.Effects);
-        var composer = new ComposerArea(run, run.Lead, services);
-        foreach (var (part, row) in new (FrameworkElement, int)[] { (new SessionBar(run), 0), (middle, 1), (composer, 2) })
+        (this.run, this.around) = (run, around ??= new());
+        lead = new(run, run.Lead, services, focus: true);
+        beside = new(middle);
+        var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() } };
+        foreach (var (part, row) in new (UIElement?, int)[] { (new SessionBar(run, around.Tools, toggles), 0), (around.Above, 1), (beside, 2) })
         {
-            Grid.SetRow(part, row);
+            if (part is null) continue;
+            Grid.SetRow((FrameworkElement)part, row);
             page.Children.Add(part);
         }
         Content = page;
-        SizeChanged += (_, e) => composer.Room = e.NewSize.Height;
         Watch(run, Draw, nameof(RecordModel.Loaded), nameof(RecordModel.Failure));
+        if (around.Pane is null) return;
+        Watch(run.Panel, DrawPanel);
+        var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
+        leave.Invoked += (_, e) => e.Handled = run.Panel.Leave();
+        KeyboardAccelerators.Add(leave);
+        KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 
-    public Transcript Transcript { get; }
+    public Transcript Transcript => lead.Transcript;
+
+    /// <summary>Bring the turn that went on at <paramref name="at"/> into view.</summary>
+    public void ShowTurn(double at)
+    {
+        if (run.Lead.TurnAt(at) is not { } turn) return;
+        // What is asked for in the conversation is not left under the panel.
+        run.Panel.Full = false;
+        if (beside.Narrow) run.Panel.Close();
+        Transcript.GoTo(turn);
+    }
 
     private void Draw()
     {
         var failure = run.Failure;
-        page.Children[2].Visibility = run.Loaded ? Visibility.Visible : Visibility.Collapsed;
-        if (run.Loaded || failure is null) middle.Child = run.Loaded ? Transcript : null;
+        if (run.Loaded || failure is null) middle.Child = run.Loaded ? lead : null;
         else
         {
             var said = ProblemView.Note(failure, run.Root, run.Reread);
             (said.MaxWidth, said.VerticalAlignment, said.HorizontalAlignment) = (480, VerticalAlignment.Center, HorizontalAlignment.Center);
             middle.Child = said;
         }
+    }
+
+    private void DrawPanel()
+    {
+        var panel = run.Panel;
+        toggles.Show(around.Tabs.Select(t => new Keyed(t.Title, panel.Open == t.Tab, () =>
+        {
+            var on = panel.Open == t.Tab;
+            var toggle = Parts.Symbol(t.Icon, t.Title, () => panel.Toggle(t.Tab), on ? Theme.Ink : Theme.Dim);
+            if (on) Parts.Paint(toggle, Theme.Picked, Theme.Picked, Theme.Picked, Theme.Ink, Theme.Clear);
+            return toggle;
+        })));
+        // Made again when it is opened again: what it held (a draft, what is open in it) the record keeps.
+        if (panel.Open is null) tabs = null;
+        else tabs ??= new(panel, [.. around.Tabs.Select(t => (t.Tab, t.Title))], around.Name, around.Pane!);
+        beside.Show(tabs, panel.Full);
     }
 }

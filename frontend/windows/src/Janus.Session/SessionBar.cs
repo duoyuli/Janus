@@ -16,10 +16,11 @@ public sealed partial class SessionBar : View
     /// <summary>The title is being changed here. The lists have a field of their own for it (`AppStore.Renaming`).</summary>
     private bool renaming;
 
-    public SessionBar(RecordModel run)
+    /// <param name="after">What the page puts at the end of its row.</param>
+    public SessionBar(RecordModel run, params ReadOnlySpan<UIElement?> after)
     {
         this.run = run;
-        Content = Menus.On(new Border { Child = line, Padding = new(24, 8, 14, 8), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
+        Content = Menus.On(new Border { Child = Parts.Row(8, 0, [line, .. after]), Padding = new(24, 8, 14, 8), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
         Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Project));
     }
 

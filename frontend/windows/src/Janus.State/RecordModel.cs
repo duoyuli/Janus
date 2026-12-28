@@ -38,6 +38,7 @@ public sealed partial class RecordModel : Observable, IRecord
         (this.root, Id, Owner, Path) = (root, id, owner, owner.Path(id));
         Lead = Talk(SessionTarget.Lead);
         Asks = new(this);
+        Panel.Changed += what => { if (what == nameof(SidePanel.Open)) ShowBeside(Panel.Open?.Session); };
     }
 
     public AppStore Root => root;
@@ -51,6 +52,9 @@ public sealed partial class RecordModel : Observable, IRecord
 
     /// <summary>The conversation in the middle of the page.</summary>
     public Conversation Lead { get; }
+
+    /// <summary>What shows beside it.</summary>
+    public SidePanel Panel { get; } = new();
 
     /// <summary>The one beside it, a member's or a subtask's; null while there is none.</summary>
     public Conversation? Beside { get; private set => Set(ref field, value); }
@@ -70,7 +74,7 @@ public sealed partial class RecordModel : Observable, IRecord
 
     /// <summary>Put the conversation with <paramref name="target"/> beside the lead's and read it at once; null closes the one that is there. The
     /// lead's stays in the middle and is never beside itself.</summary>
-    public void ShowBeside(SessionTarget? target)
+    internal void ShowBeside(SessionTarget? target)
     {
         var talk = target is null || target == SessionTarget.Lead ? null : Talk(target);
         if (talk == Beside) return;
@@ -314,8 +318,13 @@ public sealed partial class RecordModel : Observable, IRecord
 
     Speaker IRecord.Who(string member) => new(Who(member), members.Array.Any(m => m["id"].Str == member && m["lead"].Truthy));
 
-    /// <summary>The lead's is the only one with a page so far, and it is the one shown.</summary>
-    void IRecord.OpenSession(string session) => Lead.Write();
+    /// <summary>The lead's is in the middle already; the others open in the panel.</summary>
+    void IRecord.OpenSession(string session)
+    {
+        var id = session[(session.IndexOf(':', StringComparison.Ordinal) + 1)..];
+        if (session == SessionTarget.Lead.Key) Lead.Write();
+        else Panel.Show(session.StartsWith("subtask:", StringComparison.Ordinal) ? new PanelTab.Subtask(id) : new PanelTab.Member(id));
+    }
 
     /// <summary>Who <paramref name="member"/> is: someone in it, the person, or Janus.</summary>
     public Person Who(string member)

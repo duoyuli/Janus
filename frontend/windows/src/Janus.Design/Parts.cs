@@ -14,6 +14,7 @@ public enum Icon
     Plus = 0xE710, Close = 0xE711, More = 0xE712, Settings = 0xE713, Send = 0xE74A, Stop = 0xE71A, Inbox = 0xE715, Clock = 0xE823, Filter = 0xE71C, Folder = 0xE8B7,
     ChevronDown = 0xE70D, ChevronRight = 0xE76C, ChevronUp = 0xE70E, Warning = 0xE7BA, Copy = 0xE8C8, Check = 0xE73E, Steward = 0xE7EE, Person = 0xE77B, ArrowDown = 0xE74B,
     ChevronLeft = 0xE76B, Info = 0xE946, Terminal = 0xE756, People = 0xE716, Library = 0xE8F1, Chart = 0xE9D9, Blocked = 0xEA39, Help = 0xE897, Attach = 0xE723,
+    Fill = 0xE740, Restore = 0xE73F, Changes = 0xE8AB, Plan = 0xE9D5, Files = 0xE8A5,
 }
 
 /// <summary>The small things pages are made of, each with the look and the name for assistive technology that it has everywhere.</summary>
@@ -139,7 +140,7 @@ public static partial class Parts
     }
 
     /// <summary>What the control's own template takes its colors from, given to this one.</summary>
-    internal static void Paint(Button button, Brush ground, Brush over, Brush pressed, Brush text, Brush line)
+    public static void Paint(Button button, Brush ground, Brush over, Brush pressed, Brush text, Brush line)
     {
         var r = button.Resources;
         (r["ButtonBackground"], r["ButtonBackgroundPointerOver"], r["ButtonBackgroundPressed"]) = (ground, over, pressed);

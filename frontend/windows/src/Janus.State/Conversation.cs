@@ -133,6 +133,22 @@ public sealed class Conversation(SessionTarget target) : Observable
         Tell(nameof(Rows));
     }
 
+    /// <summary>Have row <paramref name="id"/> made, with a few above it, and keep it so.</summary>
+    public void Reach(int id)
+    {
+        var place = Rows.TakeWhile(r => r.Id != id).Count();
+        if (place < Start) StartAt(Math.Max(0, place - 5));
+        else Hold();
+    }
+
+    /// <summary>The line of the turn that went on at <paramref name="at"/> (ms); null while there is no turn.</summary>
+    public int? TurnAt(double at)
+    {
+        var turns = Rows.OfType<Row.Head>().ToList();
+        // What the timeline has as its beginning and the turn's own are a moment apart.
+        return (turns.LastOrDefault(t => t.Start <= at + 2000) ?? turns.FirstOrDefault())?.Id;
+    }
+
     private void StartAt(int place)
     {
         from = Rows[place].Id;

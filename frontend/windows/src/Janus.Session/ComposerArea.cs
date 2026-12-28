@@ -24,7 +24,7 @@ public sealed partial class ComposerArea : View
     private readonly Composer composer;
     private int called;
 
-    public ComposerArea(RecordModel run, Conversation talk, AppServices services)
+    public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true)
     {
         (this.run, this.talk, this.effects) = (run, talk, services.Effects);
         composer = new(Parts.Row(8, 0, settings, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), () => services.SendKey, Took, deny => run.AnswerDocked(talk, deny));
@@ -37,14 +37,14 @@ public sealed partial class ComposerArea : View
         Watch(talk, DrawDraft, nameof(Conversation.Draft), nameof(Conversation.Images));
         Watch(talk.Suggestions, DrawDraft);
         Watch(talk, ShowAsked, nameof(Conversation.Asked));
-        composer.Loaded += (_, _) => composer.TakeFocus();
+        if (focus) composer.Loaded += (_, _) => composer.TakeFocus();
         Watch(talk, () => { if (called != talk.Called) composer.TakeFocus(); called = talk.Called; }, nameof(Conversation.Called));
     }
 
     private SessionView Session => talk.Session;
 
-    /// <summary>How tall the page is: what is over the field leaves the conversation a part of it.</summary>
-    public double Room { set => dock.MaxHeight = Math.Max(80, value - 360); }
+    /// <summary>How tall the conversation is with it: what is over the field leaves the conversation a part of it.</summary>
+    public double Room { set => dock.MaxHeight = Math.Max(80, value - 310); }
 
     private void Draw()
     {

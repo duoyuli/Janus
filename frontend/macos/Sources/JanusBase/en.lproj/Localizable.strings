@@ -2042,3 +2042,6 @@
 "正在送出…" = "Sending…";
 "输入框空着时按 Ctrl+Enter" = "Ctrl+Enter while the message box is empty";
 "输入框空着时按 Ctrl+Backspace" = "Ctrl+Backspace while the message box is empty";
+"还原，和对话并排" = "Put back beside the conversation";
+"铺满页面，收起对话" = "Fill the page and hide the conversation";
+"关闭面板" = "Close Panel";
