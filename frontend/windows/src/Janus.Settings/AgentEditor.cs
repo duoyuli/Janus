@@ -181,8 +181,11 @@ public sealed partial class AgentEditor : SheetFrame
         if (edit.Source.Problem is { } problem) return ProblemView.Note(problem, root, edit.ReadSource, here: "agents");
         if (edit.Source.Value is not { } p) return Parts.Reading(L.Text("正在检查本机配置…"));
         var (files, env) = (p["files"].Array, p["env"].Array);
-        if (files.Count == 0 && env.Count == 0) return SettingsParts.Note(L.Text($"在 {p["source"].Str} 没有找到 {edit.OfKind["name"].Str} 的配置。"), Elsewhere(L.Text("更改来源")));
-        var all = Parts.Column(6, Parts.Line(6, Parts.Text(L.Text($"从 {Format.Tilde(p["source"].Str)} 复制"), Face.NoteStrong), Elsewhere(L.Text("更改"))));
+        if (files.Count == 0 && env.Count == 0) return SettingsParts.Note(L.Text($"在 {Format.Path(p["source"].Str)} 没有找到 {edit.OfKind["name"].Str} 的配置。"), Elsewhere(L.Text("更改来源")));
+        // The link goes under a path that takes the whole line.
+        var copied = new Flow { Across = 6, Children = { Parts.Text(L.Text($"从 {Format.Path(p["source"].Str)} 复制"), Face.NoteStrong, wrap: true) } };
+        if (Elsewhere(L.Text("更改")) is { } change) copied.Children.Add(change);
+        var all = Parts.Column(6, copied);
         foreach (var (what, note) in files.Select(f => (f["file"].Str, L.CatalogText(f["note"].Str))).Concat(env.Select(e => ("$" + e["name"].Str, L.Text("shell 环境变量")))))
             all.Children.Add(Parts.Row(8, 1, Parts.Text(what, Face.MonoText), Parts.Text(note, Face.Note, Theme.Faint)));
         return Parts.Inset(all);

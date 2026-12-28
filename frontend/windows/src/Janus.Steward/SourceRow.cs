@@ -131,7 +131,7 @@ internal sealed partial class SourceRow : View
             var fresh = store.Fresh.Contains(folder.Path);
             yield return new("folder " + folder.Path, (s.Folders, fresh), () => new Border
             {
-                Child = Read(folder.Agent, Format.Tilde(folder.Path), () => store.DropRecords(s, folder)), Background = fresh ? Theme.Up2 : Theme.Clear, CornerRadius = Radius.Control,
+                Child = Read(folder.Agent, Format.Path(folder.Path), () => store.DropRecords(s, folder)), Background = fresh ? Theme.Up2 : Theme.Clear, CornerRadius = Radius.Control,
             });
         }
         yield return new("add records", (s.Janus, s.Folders), () =>

@@ -27,7 +27,7 @@ public sealed partial class FilesPane : View
         rows.Show([
             .. made.None ? [new Keyed("none", null, () => Parts.Text(L.Text("它写的文档、网页和报告会出现在这里。"), Face.Note, Theme.Faint, wrap: true))] : Array.Empty<Keyed>(),
             .. made.Pages.Select(p => new Keyed($"page {p.Artifact}", p, () => new Border { Child = new ArtifactCard(run, p), Padding = new(0, 4, 0, 4) })),
-            .. made.Documents.Select(d => new Keyed($"doc {d.Path}", d, () => OutputLine.Of(d.Name, d.Folder, Format.Tilde(d.Path), Icon.Files, from => OutputLine.Open(run, windows, d.Path, from)))),
+            .. made.Documents.Select(d => new Keyed($"doc {d.Path}", d, () => OutputLine.Of(d.Name, Format.Path(d.Folder), Format.Path(d.Path), Icon.Files, from => OutputLine.Open(run, windows, d.Path, from), place: true))),
             .. made.Files.Select(o => new Keyed($"file {o.Seq} {o.Path}", o, () => OutputLine.Of(run, windows, o))),
         ]);
     }
@@ -37,17 +37,17 @@ public sealed partial class FilesPane : View
 public static class OutputLine
 {
     public static Button Of(RecordModel run, SideWindows windows, Output output) =>
-        Of(output.Name, string.Join(" · ", new[] { output.Subtask, output.About }.Where(s => s.Length > 0)), L.Text($"{Format.Tilde(output.Path)} · 尝试 {output.Attempt} · sha256 {output.Hash}…"),
+        Of(output.Name, string.Join(" · ", new[] { output.Subtask, output.About }.Where(s => s.Length > 0)), L.Text($"{Format.Path(output.Path)} · 尝试 {output.Attempt} · sha256 {output.Hash}…"),
             output.IsDiff ? Icon.Changes : Icon.Files, from =>
             {
                 if (output.IsDiff) run.ShowChanges(output);
                 else Open(run, windows, output.Path, from);
             });
 
-    internal static Button Of(string name, string detail, string tip, Icon icon, Action<Button> open)
+    internal static Button Of(string name, string detail, string tip, Icon icon, Action<Button> open, bool place = false)
     {
         Button line = null!;
-        line = SubtaskLine.Across(Parts.Row(10, 1, Parts.Symbol(icon, 14, Theme.Dim), Parts.Column(1, Parts.Text(name), detail.Length == 0 ? null : Parts.Text(detail, Face.Note, Theme.Faint))),
+        line = SubtaskLine.Across(Parts.Row(10, 1, Parts.Symbol(icon, 14, Theme.Dim), Parts.Column(1, Parts.Text(name), detail.Length == 0 ? null : place ? new PathLine(detail, Face.Note, Theme.Faint) : Parts.Text(detail, Face.Note, Theme.Faint))),
             detail.Length == 0 ? name : $"{name} · {detail}", () => open(line));
         ToolTipService.SetToolTip(line, tip);
         return line;

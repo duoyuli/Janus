@@ -9,9 +9,10 @@ namespace Janus.Design;
 public static class PickList
 {
     /// <summary>One to pick: what leads it, its name over a quieter line, a tick on the one picked.</summary>
-    public static Button Row(string title, string detail, bool on, bool enabled, FrameworkElement? lead, Action click)
+    /// <param name="place">The quieter line is a path.</param>
+    public static Button Row(string title, string detail, bool on, bool enabled, FrameworkElement? lead, Action click, bool place = false)
     {
-        var words = Parts.Column(0, Parts.Text(title), detail.Length == 0 ? null : Parts.Text(detail, Face.Note, Theme.Faint));
+        var words = Parts.Column(0, Parts.Text(title), detail.Length == 0 ? null : place ? new PathLine(detail, Face.Note, Theme.Faint) : Parts.Text(detail, Face.Note, Theme.Faint));
         words.VerticalAlignment = VerticalAlignment.Center;
         var tick = Parts.Symbol(Icon.Check, 12, Theme.Ink);
         tick.Opacity = on ? 1 : 0;

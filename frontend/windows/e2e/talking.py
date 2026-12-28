@@ -34,7 +34,10 @@ def first_path(ctx, c):
     app.do(f"pick-folder {folder}", "click 新建项目")
     st = app.until(lambda s: s["sheet"] == "new-project" and "选择…" in s["clickable"], "「新建项目」打开了")
     c("创建" not in st["clickable"], "还没选文件夹时不能创建")
-    app.do("click 选择…")
+    into = lambda s: next(f["text"] for f in s["fields"] if f["name"] == "放在哪个文件夹下")  # noqa: E731
+    st = app.until(into, "新建空文件夹", "click 新建空文件夹")
+    c(os.path.isdir(into(st)) and "~" not in into(st), f"默认的位置写的是完整路径（{into(st)}）")
+    app.do("click 已有的文件夹", "click 选择…")
     app.until(lambda s: "创建" in s["clickable"], "选了文件夹，可以创建")
     app.do("click 创建")
     st = app.until(lambda s: any("选一下默认交给谁" in t for t in s["texts"]), "面板里写着为什么没建成")

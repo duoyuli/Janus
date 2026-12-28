@@ -133,6 +133,8 @@ def project(ctx, c):
     app = ctx.open()
     app.ready()
     st = app.until(lambda s: "怎么跑测试" in texts(s) and "看看有没有对不上的账" in texts(s) and "把旧的构建清掉" in texts(s), "项目页读完", "open project:ledger")
+    at = saved()["path"]
+    c({os.path.dirname(at) + os.sep, os.path.basename(at)} <= set(st["texts"]) and "~\\" not in texts(st), f"文件夹写的是完整路径（{at}）")
     shown = st["texts"]
     c(shown.index("等你") < shown.index("把旧的构建清掉", shown.index("等你")) < shown.index("其他") and "金额都用分存。" in shown, "等你的排在前面，旁边有值班、记忆和共享资料")
     served = ctx.api("GET", "/api/loops?lang=zh")["loops"][0]

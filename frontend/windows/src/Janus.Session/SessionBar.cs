@@ -179,11 +179,11 @@ public sealed partial class SessionBar : View
         var list = Parts.Column(0, PickList.Section(L.Text("放进哪个项目")), said);
         foreach (var project in run.Root.Projects)
         {
-            list.Children.Add(PickList.Row(project.Name, project.Path, on: false, enabled: true, lead: null, () =>
+            list.Children.Add(PickList.Row(project.Name, Format.Path(project.Path), on: false, enabled: true, lead: null, () =>
             {
                 close();
                 _ = run.MoveTo(project);
-            }));
+            }, place: true));
         }
         if (run.Root.Projects.Count == 0) list.Children.Add(new Border { Padding = new(9), Child = Parts.Text(L.Text("还没有项目，先在侧栏新建一个。"), Face.Note, Theme.Faint, wrap: true) });
         return list;

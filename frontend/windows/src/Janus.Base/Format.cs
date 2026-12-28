@@ -27,9 +27,18 @@ public static partial class Format
     /// <summary>The time of day of <paramref name="at"/>, milliseconds since 1970.</summary>
     public static string Clock(double at) => Local(at).ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>A path with the person's own folder as `~`.</summary>
-    public static string Tilde(string path) => Home().Replace(path, "~$1");
+    /// <summary>A path as people write it on Windows: whole, with `\`. One that is of a folder already known (`src/a.md`) stays as it is.</summary>
+    /// <param name="home">The person's own folder, which `~` stands for; the one of this account when not given.</param>
+    public static string Path(string path, string? home = null)
+    {
+        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith(@"~\", StringComparison.Ordinal))
+            path = (home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) + path[1..];
+        return Drive().IsMatch(path) ? path.Replace('/', '\\') : path;
+    }
 
-    [GeneratedRegex(@"^(?:[A-Za-z]:\\Users|/Users|/home)[\\/][^\\/]+([\\/]|$)")]
-    private static partial Regex Home();
+    /// <summary>`Path`, for the start page until it calls that itself.</summary>
+    public static string Tilde(string path) => Path(path);
+
+    [GeneratedRegex(@"^[A-Za-z]:[\\/]")]
+    private static partial Regex Drive();
 }

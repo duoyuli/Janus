@@ -179,7 +179,7 @@ public sealed partial class WikiEditor : SheetFrame
     public WikiEditor(StewardStore store, WikiPage page) : this(store, page, new()) { }
 
     private WikiEditor(StewardStore store, WikiPage page, Draft draft) : base(store.Root, L.Text($"改「{page.Title}」"), L.Text("保存"),
-        async () => { if (await store.Wiki.Save(page, draft.Text)) store.Root.CloseSheet(); }, Format.Tilde(page.Path), width: 720)
+        async () => { if (await store.Wiki.Save(page, draft.Text)) store.Root.CloseSheet(); }, Format.Path(page.Path), width: 720)
     {
         draft.Text = page.Text;
         void Wrote(string text)

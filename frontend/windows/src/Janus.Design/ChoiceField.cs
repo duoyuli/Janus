@@ -7,7 +7,7 @@ namespace Janus.Design;
 
 /// <summary>A choice of a <see cref="ChoiceField"/>: what it stands for, what it is called, a quieter line on it, and its kind where it is an Agent's, for its mark.</summary>
 /// <param name="Widens">It lets the Agent do more than the others: marked, so it is not chosen by mistake.</param>
-public sealed record Option(string Id, string Title, string Detail = "", string? AgentKind = null, bool Widens = false);
+public sealed record Option(string Id, string Title, string Detail = "", string? AgentKind = null, bool Widens = false, bool Place = false);
 
 /// <summary>One of many, as a form's field: what is chosen, and the list it is chosen from under it.</summary>
 public sealed partial class ChoiceField : UserControl
@@ -46,7 +46,7 @@ public sealed partial class ChoiceField : UserControl
                 Chosen = o.Id;
                 Lay();
                 pick(o.Id);
-            }));
+            }, o.Place));
         return list;
     }
 

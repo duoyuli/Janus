@@ -76,8 +76,7 @@ public sealed partial class DocumentPane : View
 
     private Grid Head()
     {
-        var where = FileLine.Where(Format.Tilde(Document.Path));
-        ToolTipService.SetToolTip(where, Document.Path);
+        var where = PathLine.Of(Format.Path(Document.Path));
         FrameworkElement? ways = null;
         if (Document.Markdown)
         {

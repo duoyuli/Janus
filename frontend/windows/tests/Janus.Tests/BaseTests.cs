@@ -24,6 +24,18 @@ public sealed class BaseTests
         Assert.True(Env.Of(both, _ => null)["PATH"] is "a" or "b");
     }
 
+    [Theory]
+    [InlineData("~", @"C:\Users\me")]
+    [InlineData("~/code/账本", @"C:\Users\me\code\账本")]
+    [InlineData(@"~\code", @"C:\Users\me\code")]
+    [InlineData("D:/work/a.md", @"D:\work\a.md")]
+    [InlineData(@"C:\Users\me\.codex", @"C:\Users\me\.codex")]
+    // One of a folder already known, one that only begins alike, one of another computer: as they are.
+    [InlineData("src/a.md", "src/a.md")]
+    [InlineData("~notes.md", "~notes.md")]
+    [InlineData(@"\\server\share\a.md", @"\\server\share\a.md")]
+    public void A_path_is_written_whole_as_windows_has_it(string path, string written) => Assert.Equal(written, Format.Path(path, @"C:\Users\me"));
+
     [Fact]
     public void Json_reads_what_is_there_and_null_for_what_is_not()
     {
