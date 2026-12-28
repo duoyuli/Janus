@@ -243,7 +243,8 @@ package final class StewardStore {
 
     /// Delete what was kept of a session, once the person confirmed; the agent's own record stays.
     package func dropKeptSession(_ row: JSON) async {
-        guard confirm(L.text("删除存下的「\(row["title"].str)」？"), L.text("管家以后查不到它，也不会再读它。Agent 自己的会话记录不受影响。"), ok: L.text("删除")) else { return }
+        let asked = question(L.text("删除存下的「\(row["title"].str)」？"), L.text("管家以后查不到它，也不会再读它。Agent 自己的会话记录不受影响。"), ok: L.text("删除"))
+        guard root.services.effects.ask(asked) else { return }
         let shown = keptSessions.value?["rows"].array.count ?? 0
         await root.mutate(.delete, "/api/steward/sessions/\(row["n"].int ?? 0)", failed: L.text("没删掉")) {
             await loadKeptSessions(most: shown)

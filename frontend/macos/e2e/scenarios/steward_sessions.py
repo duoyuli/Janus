@@ -94,7 +94,11 @@ def run(ctx, c):
         st = app.until(lambda s: [r["n"] for r in (s["stewardKeptSessions"] or {}).get("rows", [])] == [n], "应用里搜到那一个", "steward-kept NTP")
         app.do("shot steward-kept-sessions")
         c(drawn(app.picture("steward-kept-sessions")), "应用：信息源的卡片上列出存下的会话（steward-kept-sessions.png）")
-    press(ctx, f"steward-drop-kept {n}", "DELETE", f"/api/steward/sessions/{n}")
+    if app:
+        # Asked first: nothing goes until the person says yes.
+        asked = app.do("answer no", f"steward-drop-kept {n}")["asked"]
+        c("登录一直返回 401" in asked["title"] and "Agent 自己的会话记录不受影响" in asked["text"] and len(listed()) == 3, f"应用先问，没确认时没有删（{asked}）")
+    press(ctx, ["answer yes", f"steward-drop-kept {n}"], "DELETE", f"/api/steward/sessions/{n}")
     wait(lambda: len(listed()) == 2, "删掉了一个", 10)
     if app:
         app.do("steward-kept")
