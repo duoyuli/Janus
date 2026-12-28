@@ -80,6 +80,13 @@ def processes(hooks=True):
     return found
 
 
+def services():
+    """The installed services that run, each as its process id and when it began: Windows soon gives an id that is free to another program."""
+    asked = powershell("ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Where-Object Name -eq 'janus-server.exe' | Where-Object ExecutablePath | "
+                       "Select-Object ProcessId,ExecutablePath,@{n='Began';e={$_.CreationDate.Ticks}})")
+    return {(p["ProcessId"], p["Began"]) for p in asked if p["ExecutablePath"].lower().startswith(FOLDER.lower() + "\\")}
+
+
 def listening(pids):
     """The addresses these processes take connections on."""
     return {row["LocalAddress"] for row in powershell("ConvertTo-Json -Compress @(Get-NetTCPConnection -State Listen | Select-Object LocalAddress,OwningProcess)") if row["OwningProcess"] in pids}
@@ -182,9 +189,9 @@ def opens(ctx, c):
     meta = ctx.api("GET", "/api/meta")
     c(meta["version"] == ctx.version, f"服务的版本是 {meta['version']}")
     c(os.path.normcase(meta["home"]) == os.path.normcase(HOME), "数据在用户目录的 .janus 里，不在安装目录里")
-    services = processes().get(os.path.join("current", "janus-server.exe"), [])
-    c(services, "运行的是安装目录里的服务")
-    at = listening(services)
+    service = services()
+    c(service, "运行的是安装目录里的服务")
+    at = listening({pid for pid, _ in service})
     c(at == {"127.0.0.1", "::1"}, f"服务只监听这台电脑自己（{'、'.join(sorted(at))}）")
     rules = firewall()
     c(not rules, f"第一次打开后，防火墙没有为 Janus 添过规则，也就没有问过（{rules}）")
@@ -204,9 +211,9 @@ def opens(ctx, c):
     c(os.path.join("current", "node", "node.exe") in ran, "装和启动 Agent 时运行的是安装目录里的 Node.js")
     c(after["phase"] == "ok", f"路径里没有 Node.js 时，装上并启动了一个 Agent（{after['phase']}：{str(after.get('problem') or after.get('line'))[:300]}）")
 
-    service = processes().get(os.path.join("current", "janus-server.exe"), [])
+    service = services()
     code = leave(ctx.app)
-    c(code == 0 and service and wait(lambda: not any(runs(p) for p in service), "服务停下", 15), f"退出应用（退出码 {code}），服务也停下了")
+    c(code == 0 and service and wait(lambda: not service & services(), "服务停下", 15), f"退出应用（退出码 {code}），服务也停下了")
     c(wait(lambda: not processes(), "安装目录里的程序都结束", 15), "没有留下进程")
 
 
@@ -257,7 +264,7 @@ def updates(ctx, c):
 
     # A file somebody has open in it keeps the folder from being swapped: a scanner, a terminal standing there.
     first = ctx.app.proc.pid
-    services = processes()[os.path.join("current", "janus-server.exe")]
+    before = services()
     began = time.time()
     with open(os.path.join(FOLDER, "current", "node", "LICENSE"), "rb"):
         ctx.restart_to_update()
@@ -266,7 +273,7 @@ def updates(ctx, c):
     c(ctx.api("GET", "/api/meta")["version"] == ctx.version and said(st)["title"] == f"没能更新到 {ctx.next_version}",
       f"换不上时旧版自己重新打开，说明没换上（{time.time() - began:.0f} 秒；{said(st)['problem']['title']}）")
     ctx.app.do("shot update-failed")
-    c(not any(runs(p) for p in services), "更新前先停下了原来的服务")
+    c(before and not before & services(), "更新前先停下了原来的服务")
 
     second = ctx.app.proc.pid
     ctx.app.do("update retry")
