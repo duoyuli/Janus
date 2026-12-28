@@ -111,7 +111,7 @@ class App:
         # state is long and would push them past the cut (about-you timed out twice with only the
         # run to look at).
         st = st or {}
-        shown = ({"screen": st.get("screen"), "sheet": st.get("sheet"), "projects": [p["id"] for p in st.get("projects") or []], "run": st.get("run")}
+        shown = ({"screen": st.get("screen"), "sheet": st.get("sheet"), "projects": [p["id"] for p in st.get("projects") or []], "unknown": st.get("unknown"), "run": st.get("run")}
                  if st.get("run") else st)
         compared = ""
         if show:

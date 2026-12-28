@@ -223,13 +223,13 @@ def session_bar(ctx, c):
     c(st["run"]["project"] is None, "临时对话不写项目")
 
     # Clicked on the title; then from the menu, which takes the focus back as it closes.
-    app.do("click-bar 你好", "fill 标题 问好", "key enter")
+    app.do("click-bar 你好", "fill 新标题 问好", "key enter")
     app.until(lambda s: s["run"]["title"] == "问好" and "问好" in s["clickable"], "点标题改名")
     app.do("click-bar 更多", "shot-screen session-menu")
     c(drawn(app.picture("session-menu")), "「…」菜单（session-menu.png）")
     st = app.do("click 重命名")
-    c("标题" in [f["name"] for f in st["fields"]], "从菜单也能改名，输入框留着")
-    app.do("shot session-rename", "fill 标题 改了又不要", "key escape")
+    c("新标题" in [f["name"] for f in st["fields"]], "从菜单也能改名，输入框留着")
+    app.do("shot session-rename", "fill 新标题 改了又不要", "key escape")
     st = app.do()
     c(st["run"]["title"] == "问好" and "问好" in st["clickable"], "按 Esc 不改")
 
