@@ -251,7 +251,8 @@ def wiki_files(ctx, c):
     app.until(lambda s: s["sheet"] == "wiki-page", "编辑")
     pages.write("主题/rust", "# rust\n\n别处写的。\n".encode())
     app.do(f"fill {MARKDOWN} # rust\\n\\n这里写的。\\n", "click 保存")
-    st = app.until(lambda s: s["sheetProblems"], "没存上")
+    # It says so first and reads the page again; until it has, 取消 takes no click.
+    st = app.until(lambda s: s["sheetProblems"] and "取消" in s["clickable"], "没存上")
     c("又改过" in str(st["sheetProblems"]) and st["sheet"] == "wiki-page" and any("这里写的" in f["text"] for f in st["fields"]), "说明这一页又改过，写的还在")
     c("别处写的".encode() in pages.read("主题/rust"), "没有盖掉别处写的")
     app.do("shot steward-wiki-conflict", "answer yes", "click 取消")
