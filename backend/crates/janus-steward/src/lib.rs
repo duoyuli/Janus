@@ -1003,6 +1003,9 @@ impl Steward {
             let stopped = self.wechat_stop();
             self.end_steward_conversation();
             forgotten.and(stopped)?;
+        } else {
+            // Not at its next turn: a source added before is read from now on.
+            self.read_sessions_soon();
         }
         self.steward_changed();
         Ok(json!({ "ok": true }))
