@@ -116,7 +116,9 @@ def first_path(ctx, c):
     # Long enough that not every row is made, with code all the way up.
     for i in range(30):
         say(f"第 {i + 1} 笔\n\n```\n" + "\n".join(f"明细 {n}" for n in range(6)) + "\n```")
-    st = app.until(lambda s: replies(s)[-1:] and "第 30 笔" in replies(s)[-1], "30 条都收到了")
+    app.until(lambda s: replies(s)[-1:] and "第 30 笔" in replies(s)[-1], "30 条都收到了")
+    # WinUI moves the view on the frame after the row was made.
+    st = app.until(lambda s: s["run"]["conversation"]["below"] < 2, "画面到了最新处", timeout=5, show=lambda s: s["run"]["conversation"])
     view, rows = st["run"]["conversation"], len(lead(st)["rows"])
     c(rows > 60 and view["made"] <= 62 and view["following"] and view["below"] < 2, f"只建最新一段：{rows} 行里建了 {view['made']} 个，停在最新处")
     before = view["top"]
