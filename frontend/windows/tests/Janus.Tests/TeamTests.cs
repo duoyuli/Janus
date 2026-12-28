@@ -107,6 +107,23 @@ public sealed class TeamRecordTests
     }
 
     [Fact]
+    public void The_team_to_change_is_those_who_are_on_it_now() => OneThread.Run(async () =>
+    {
+        var (service, run) = Open();
+        _ = run.Follow();
+        await Until(() => run.Loaded);
+        var crew = run.Crew;
+        Assert.Equal(new One(One.Kind.Employee, "lin"), crew.Lead);
+        // Clones are one seat, one who left is none, and one moved for want of quota is who they were.
+        Assert.Equal([new(new(One.Kind.Employee, "lin")), new(new(One.Kind.Employee, "han"), 2), new(new(One.Kind.Agent, "claude"), 1, "写测试")], crew.Seats);
+        Assert.True(await run.Change(crew));
+        var sent = service.Sent.Single(s => s.Path == "/api/runs/r1/actions").Body;
+        Assert.Equal(("crew", 7, crew), (sent["type"].Str, sent["expectedSequence"].Int, Crew.Of(sent["team"])));
+        Assert.Equal(2, service.Count("GET /api/runs/r1"));
+        run.Close();
+    });
+
+    [Fact]
     public void What_was_used_is_read_only_while_the_plan_shows_it() => OneThread.Run(async () =>
     {
         var (service, run) = Open();

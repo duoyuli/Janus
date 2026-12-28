@@ -344,6 +344,26 @@ public sealed partial class RecordModel : Observable, IRecord
     /// <summary>What it used, in a line and in full, at <paramref name="now"/> (ms).</summary>
     public (string Line, string Voice) Used(double now) => Usage?.Total(View.Team.Progress, now, Ticks ? View.Team.Start : null) ?? ("", "");
 
+    /// <summary>Those on it now, as a team to change: who each was made from, as many as work at once.</summary>
+    public Crew Crew
+    {
+        get
+        {
+            var gone = View.Team.Members.Where(m => m.Left).Select(m => m.Id).ToHashSet();
+            var on = Members.Where(m => !gone.Contains(m.Id)).ToList();
+            return new(on.FirstOrDefault(m => m.Lead)?.One,
+                [.. on.GroupBy(m => m.One).Select(g => new Seat(g.Key, g.Count(), g.Key.What == One.Kind.Agent && !View.Chat ? g.First().Duty : ""))]);
+        }
+    }
+
+    /// <summary>Make <paramref name="crew"/> the team from here on. Who is on it comes with the record, so it is read again.</summary>
+    public async Task<bool> Change(Crew crew)
+    {
+        if (!await Act(Json.Of(("type", "crew"), ("team", crew.Json)))) return false;
+        await Reread();
+        return true;
+    }
+
     /// <summary>Those on it, as it was last put together.</summary>
     public IEnumerable<Member> Members => members.Array.Select(Member.Of);
 

@@ -2047,3 +2047,5 @@
 "关闭面板" = "Close Panel";
 "接着派活" = "Hand out work again";
 "不再派新活，已开工的照常做完" = "Start nothing new; work under way goes on";
+"队伍里要有负责人和至少一位协作者。" = "The team needs a lead and at least one collaborator.";
+"目标不能空着。" = "The goal can't be empty.";

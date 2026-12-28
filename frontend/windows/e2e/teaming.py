@@ -154,3 +154,57 @@ def team_task(ctx, c):
     st = app.until(lambda s: s["run"] and s["run"]["loaded"] and {"Session", "Result"} <= set(s["clickable"]), "英文的任务页", show=lambda s: s["clickable"])
     app.do("shot team-english", "page plan", "shot plan-english")
     c(drawn(app.picture("team-english")) and drawn(app.picture("plan-english")), "英文，1024×768（team-english.png、plan-english.png）")
+
+
+@scenario("team-changes")
+def team_changes(ctx, c):
+    """任务做到一半：对话里看得到派了什么、谁开始了、交了什么，子任务的经过和执行轨迹，用量，改目标，加人；和服务端一致"""
+    t = team(ctx, {"T1": ["rich"], "T2": ["hold:t2-go"]})
+    ctx.api("POST", "/api/setup/employees", {"id": "ledger-qin", "name": "秦越", "duty": "写测试", "agent": t.member_agent["id"]})
+    run = t.run("做一个账本，能导出").id
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run}")
+    text, refused = t.fake.board(run, "lead").call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
+    st = app.until(lambda s: pills(s["run"]["subtasks"]) == pills(served(ctx, run)["subtasks"]) and served(ctx, run)["subtasks"][0]["summary"] and any(x.startswith("T2 记账页面 · 苏禾") for x in s["clickable"]), "T1 交了结果，对话里有派的活", show=lambda s: s["clickable"])
+    kinds = [r["kind"] for r in st["run"]["conversations"]["member:lead"]["rows"]]
+    c("post" in kinds, f"对话里列出负责人派的每件活、谁在做、做到哪了（{kinds}）")
+    app.do("shot posts")
+    c(drawn(app.picture("posts")), "团队的消息（posts.png）")
+
+    line = next(x for x in st["clickable"] if x.startswith("T1 表结构和导出 · 韩松"))
+    st = app.do(f"click {line}")
+    c(st["run"]["panel"] == "subtask:T1", "点其中一件，在旁边打开它")
+    st = app.do("click 经过")
+    trace = served(ctx, run)["page"]["subtasks"]["T1"]["trace"]
+    st = app.do(f"click 执行轨迹 {len(trace)} 条", "shot course")
+    c(len(trace) > 2 and any(trace[-1]["text"] in x for x in st["texts"]), f"「经过」里有它的 {len(trace)} 条执行轨迹（course.png）")
+
+    st = app.do("click 验收标准")
+    used = ctx.api("GET", f"/api/runs/{run}/usage?lang=zh")["words"]
+    st = app.until(lambda s: used["sessions"] in s["texts"], "用量读到了", show=lambda s: s["texts"])
+    c({r["label"] for r in used["rows"]} <= set(st["texts"]), "「用量」的每一行都是服务端写的")
+    app.do("click 每个子任务和成员用了多少", "shot usage", "page talk")
+    c(drawn(app.picture("usage")), "用量（usage.png）")
+
+    st = app.do("click 目标")
+    c(st["sheet"] == "goal" and any(f["text"] == "做一个账本，能导出" for f in st["fields"]) and "告诉负责人" not in st["clickable"], "目标整段打开，没改时不能发")
+    st = app.do("fill 目标 做一个账本，能导出，也能导入", "shot goal")
+    c("告诉负责人" in st["clickable"], "改了就可以告诉负责人（goal.png）")
+    app.do("click 告诉负责人")
+    app.until(lambda s: s["sheet"] is None, "目标面板关上")
+    wait(lambda: served(ctx, run)["run"].get("goalNow") == "做一个账本，能导出，也能导入", "服务端换了目标", 60)
+    t.fake.wait_call("goal 做一个账本，能导出，也能导入")
+    c(True, "负责人的 Agent 收到了新目标")
+
+    st = app.do("click 加人或换人")
+    c(st["sheet"] == "crew" and "就这样改" not in st["clickable"] and {"移除韩松", "移除苏禾"} <= set(st["clickable"]) and "移除林舟" not in st["clickable"], "队伍里现在的人都在，负责人不能换，没改时不能保存")
+    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "key escape", "shot crew")
+    c(st["sheet"] == "crew" and "移除秦越" in st["clickable"], "加了秦越（crew.png）")
+    app.do("click 就这样改")
+    app.until(lambda s: s["sheet"] is None and any(m["id"].startswith("ledger-qin") for m in s["run"]["members"]), "秦越进了任务")
+    c([m["id"] for m in app.do()["run"]["members"]] == [m["id"] for m in served(ctx, run)["members"]], "成员和服务端一致")
+    st = app.do("appearance dark", "page plan", "shot plan-dark")
+    c("秦越" in st["texts"], "深色的计划页里有秦越（plan-dark.png）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

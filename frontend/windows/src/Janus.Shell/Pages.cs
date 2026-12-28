@@ -4,6 +4,7 @@ using Janus.Employees;
 using Janus.Library;
 using Janus.Overview;
 using Janus.Projects;
+using Janus.Runs;
 using Janus.Settings;
 using Janus.Solos;
 using Janus.State;
@@ -48,6 +49,8 @@ internal static class Pages
         EmployeeSheet(var edit) => new EmployeeEditor(stores.Root, stores.Employees, edit),
         GroupSheet(var name) => new GroupEditor(stores.Root, stores.Employees, name),
         PresetSheet preset => new PresetEditor(stores.Root, preset),
+        CrewSheet crew => new CrewForm(crew),
+        GoalSheet goal => new GoalForm(goal, stores.Root.Services),
         NewProjectSheet => new NewProjectForm(stores.Root),
         ProposalSheet(var draft) => new ProposalEditor(stores.Root, draft),
         SkillSheet(var draft) => new SkillEditor(stores.Root, stores.Library, draft),
