@@ -160,7 +160,8 @@ pub struct Subtask {
     /// `success_seq()`.
     pub last_success_seq: Option<i64>,
     pub outputs: Vec<Output>,
-    /// Attempts made before the current retry budget started (a user retry).
+    /// Attempts that do not count against `max_attempts`: those made before the current retry
+    /// budget started (a retry), and those that broke off by neither its nor its agent's fault.
     pub retry_base: i64,
     /// The lead's corrections to this subtask's conclusion, handed on with it (`result.amended`).
     pub amendments: Vec<String>,

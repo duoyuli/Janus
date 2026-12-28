@@ -365,28 +365,16 @@ fn restored_subtask(events: &[Event], item: &Value) -> Result<(Subtask, Option<R
     // Counted as the scheduler counts them, when it hands each one out: an attempt whose session
     // never opened has a number too, so the next one does not take it again.
     let attempts = mine(EventKind::AttemptLaunchRequested).len() as i64;
-    // The current retry budget starts at the last user retry; an attempt since that does not count
-    // (`AfterAttempt::uncounted`) is left out too.
-    let reopened = events
-        .iter()
-        .rposition(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()));
-    let launched_before = reopened
-        .map(|j| {
-            events[..j]
-                .iter()
-                .filter(|e| e.kind() == EventKind::AttemptLaunchRequested && e.subtask.as_deref() == Some(id.as_str()))
-                .count() as i64
-        })
-        .unwrap_or(0);
-    let uncounted_since = events[reopened.map_or(0, |j| j + 1)..]
-        .iter()
-        .filter(|e| e.kind() == EventKind::AttemptFailed && e.subtask.as_deref() == Some(id.as_str()))
-        .filter(|e| {
-            let next = e.data.as_ref().and_then(|d| d["next"].as_str()).and_then(AfterAttempt::parse);
-            next.is_some_and(AfterAttempt::uncounted)
-        })
-        .count() as i64;
-    let retry_base = launched_before + uncounted_since;
+    // What the current retry budget, which starts at the last reopening, has spent: the attempts
+    // that failed since. One that does not count (`AfterAttempt::uncounted`) is left out, and so
+    // is one Janus stopping cut off, which has no end on record: neither the subtask nor its
+    // agent broke it off, and the next failure is still tried again.
+    let failed = mine(EventKind::AttemptFailed);
+    let spent = failed.iter().filter(|e| e.seq > last_reopen_seq).filter(|e| {
+        let next = e.data.as_ref().and_then(|d| d["next"].as_str()).and_then(AfterAttempt::parse);
+        !next.is_some_and(AfterAttempt::uncounted)
+    });
+    let retry_base = attempts - spent.count() as i64;
     // Only an attempt that was still open when the orchestrator stopped is reloaded;
     // a finished one (failed or succeeded) starts a fresh session.
     let interrupted_attempt = events

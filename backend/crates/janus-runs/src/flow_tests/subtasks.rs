@@ -364,3 +364,38 @@ async fn a_diff_without_a_record_leaves_out_what_others_changed() {
     wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// An attempt a restart cut off broke off by nobody's fault, so it is not one of the subtask's
+/// attempts, however many restarts there were: the first failure after them is still tried again,
+/// and only as many failures as ever fail the subtask.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attempt_a_restart_cut_off_is_not_counted() {
+    let h = harness(
+        "restart-attempts",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["hold:a", "hold:b", "work-fail", "ok"], "T2": ["hold:a", "hold:b", "work-fail", "work-fail"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    let mut runs = h.runs.clone();
+    for step in ["hold:a", "hold:b"] {
+        for id in ["T1", "T2"] {
+            wait_logged(&h, &format!("{id} {step}")).await;
+        }
+        stop_runs(&runs).await;
+        runs = served_runs(&h.dir, |_| {});
+        runs.recover().unwrap();
+        runs.sessions.recover().unwrap();
+        runs.resume_run(&run).await.unwrap();
+    }
+    wait_until(&runs, &run, "both settled", |e| {
+        ["T1", "T2"].iter().all(|t| subtask_event(e, "subtask.succeeded", t) || subtask_event(e, "subtask.failed", t))
+    })
+    .await;
+    let evs = events(&runs, &run);
+    assert_eq!(after_failures(&evs, "T1"), ["retry"], "tried again, as without the restarts");
+    assert!(subtask_event(&evs, "subtask.succeeded", "T1"));
+    assert_eq!(after_failures(&evs, "T2"), ["retry", "failed"], "two failures are still the limit");
+    finish_lead(&h);
+    wait_delivered(&runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

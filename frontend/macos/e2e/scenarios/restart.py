@@ -10,10 +10,10 @@ from scenarios import same_actions, scenario
 
 @scenario("restart", own=True, budget=45)
 def restart(ctx, c):
-    """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 不自动继续、列表照旧写「已暂停」、不进收件箱，看板和痕迹恢复，负责人恢复原来的会话并收到重启时的看板，接管中换了目标的负责人重启后接着做；已交付的 Run 回放时会话只读，重启后还能继续对话，交付时留下的决定不在内存里也能回答、回答重新打开负责人会话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
+    """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 不自动继续、列表照旧写「已暂停」、不进收件箱，看板和痕迹恢复，被重启打断的那次不算子任务的尝试次数，负责人恢复原来的会话并收到重启时的看板，接管中换了目标的负责人重启后接着做；已交付的 Run 回放时会话只读，重启后还能继续对话，交付时留下的决定不在内存里也能回答、回答重新打开负责人会话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
     # A server of its own: this scenario stops and starts it.
     with ctx.private("restart") as ctx:
-        t = ctx.team("restart", members=("m1", "m2", "m3"), script={"T1": ["write:a.txt"], "T2": ["slow", "ok"], "T3": ["ok"]})
+        t = ctx.team("restart", members=("m1", "m2", "m3"), script={"T1": ["write:a.txt"], "T2": ["slow", "work-fail", "ok"], "T3": ["ok"]})
         run = t.run("跨越重启的目标")
         run.orchestrate(subtask("T1", t.member("m1"), owns=["a.txt"]), subtask("T2", t.member("m2")), subtask("T3", t.member("m3"), deps=["T2"]))
         run.wait_event("subtask.succeeded", subtask="T1")
@@ -130,6 +130,8 @@ def restart(ctx, c):
         regoal.finish("换了目标后完成")
         board = run.read_board(lambda b: "[完成] T3" in b, timeout=90)
         c("[完成] T2" in board, "中断的 T2 重新执行并完成，下游 T3 随后完成")
+        broke = [e["data"]["next"] for e in run.has("attempt.failed") if e.get("subtask") == "T2"]
+        c(broke == ["retry"] and not run.has("subtask.failed"), f"被重启打断的那次不算次数：T2 恢复后又断了一次，照样自动重试（{broke}）")
         c(not [e for e in run.has("attempt.started") if e.get("subtask") == "T1"][1:], "已完成的 T1 不重跑")
         lead = run.lead()
         detail, _ = lead.call("board", {"subtask": "T1"})
