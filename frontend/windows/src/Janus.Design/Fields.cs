@@ -1,7 +1,10 @@
 using Janus.Base;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace Janus.Design;
 
@@ -33,7 +36,15 @@ internal sealed class Written
         if (typing.Write(text)) Put(text);
     }
 
-    public bool Sends(SendKey key, bool shift, bool control) => typing.Sends(key, shift, control);
+    /// <summary>Enter does <paramref name="send"/>, with the keys <paramref name="key"/> says; the others are a new line.</summary>
+    public void Sends(Func<SendKey> key, Action send) => input.PreviewKeyDown += (_, e) =>
+    {
+        if (e.Key != VirtualKey.Enter || !typing.Sends(key(), Held(VirtualKey.Shift), Held(VirtualKey.Control))) return;
+        e.Handled = true;
+        send();
+    };
+
+    private static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     private void Put(string text)
     {
@@ -52,7 +63,8 @@ public sealed partial class TextField : UserControl
     /// <param name="typed">The person wrote: what the field says now.</param>
     /// <param name="hint">In it while it is empty.</param>
     /// <param name="lines">How tall a field of several lines starts; null for one line.</param>
-    public TextField(string label, string text, Action<string> typed, string hint = "", double? lines = null, bool mono = false)
+    /// <param name="enter">What Enter does; a new line is then Shift+Enter.</param>
+    public TextField(string label, string text, Action<string> typed, string hint = "", double? lines = null, bool mono = false, Action? enter = null)
     {
         IsTabStop = false;
         input = Field.Dress(new TextBox { PlaceholderText = hint, PlaceholderForeground = Theme.Faint, FontFamily = mono ? Face.Code : Face.Sans, IsSpellCheckEnabled = !mono }, label);
@@ -63,6 +75,7 @@ public sealed partial class TextField : UserControl
         }
         written = new(input, typed);
         written.Show(text);
+        if (enter is not null) written.Sends(() => SendKey.Enter, enter);
         Content = input;
     }
 

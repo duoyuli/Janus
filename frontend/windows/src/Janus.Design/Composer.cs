@@ -1,10 +1,6 @@
 using Janus.Base;
-using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Windows.System;
-using Windows.UI.Core;
 
 namespace Janus.Design;
 
@@ -36,12 +32,7 @@ public sealed partial class Composer : UserControl
         written = new(input, typed);
         input.GotFocus += (_, _) => box.BorderBrush = Theme.LineOn;
         input.LostFocus += (_, _) => box.BorderBrush = Theme.Line2;
-        input.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != VirtualKey.Enter || !written.Sends(SendKey, Held(VirtualKey.Shift), Held(VirtualKey.Control))) return;
-            e.Handled = true;
-            send();
-        };
+        written.Sends(() => SendKey, send);
     }
 
     public SendKey SendKey { get; set; }
@@ -66,6 +57,4 @@ public sealed partial class Composer : UserControl
     public void Show(string text) => written.Show(text);
 
     public void TakeFocus() => input.Focus(FocusState.Programmatic);
-
-    private static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 }
