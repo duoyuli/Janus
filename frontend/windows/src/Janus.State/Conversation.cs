@@ -18,6 +18,9 @@ public sealed class Conversation(SessionTarget target) : Observable
     public SessionTarget Target { get; } = target;
     public SessionView Session { get; private set; } = RecordView.Empty.Session(target);
 
+    /// <summary>It was read at least once.</summary>
+    public bool Loaded { get; private set; }
+
     /// <summary>Every row there is.</summary>
     public IReadOnlyList<Row> Rows { get; private set; } = [];
 
@@ -79,7 +82,9 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>What the server says it holds now.</summary>
     internal void Take(RecordView read)
     {
-        view = read;
+        // Two reads that overlapped: what is newer stays.
+        if (read.Seq < view.Seq) return;
+        (view, Loaded) = (read, true);
         Session = read.Session(Target);
         // In one go with the preview whose words are on record in it: drawn together, a reply would show twice for a moment.
         ShowPreview();

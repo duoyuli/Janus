@@ -83,7 +83,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     {
         FrameworkElement Line() => head.Running ? Parts.Ticking(() => Running(head), Face.Note, Theme.Dim) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
         return Parts.Column(6, Speaker(head.Member),
-            head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(head.Id, !open)) : head.Running ? Line() : null);
+            head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running ? Line() : null);
     }
 
     /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running; after a while without a word, that too.</summary>
@@ -106,7 +106,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     {
         if (row.Calls is [var one]) return Piece(one);
         if (row.Open is not { } open) return List(row);
-        var line = Parts.FoldLine(Parts.Text(row.Summary, Face.Note, Theme.Faint), row.Summary, open, () => run.Set(row.Id, !open));
+        var line = Parts.FoldLine(Parts.Text(row.Summary, Face.Note, Theme.Faint), row.Summary, open, () => run.Set(talk, row.Id, !open));
         if (!open) return line;
         var calls = List(row);
         calls.Margin = new(Inset, 0, 0, 0);
@@ -277,7 +277,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     /// <summary>What someone wrote; a long one in brief until the person wants all of it (<paramref name="whole"/>).</summary>
     private StackPanel Words(int id, string text, Brush ink, bool? whole) =>
-        Parts.Column(4, Markdown(text, ink), whole is { } all ? Parts.Link(all ? L.Text("收起") : L.Text("显示全文"), () => run.Set(id, !all)) : null);
+        Parts.Column(4, Markdown(text, ink), whole is { } all ? Parts.Link(all ? L.Text("收起") : L.Text("显示全文"), () => run.Set(talk, id, !all)) : null);
 
     private StackPanel Edits(Row.Edits edits)
     {

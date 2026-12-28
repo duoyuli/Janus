@@ -19,6 +19,10 @@ public sealed class RecordModel : Observable
     private bool due;
     private Task? pump;
     private DateTime asked;
+    /// <summary>The conversations looked at so far, each with its draft and what was opened in it.</summary>
+    private readonly Dictionary<SessionTarget, Conversation> talks = [];
+    /// <summary>The latest preview of each session, by its key: a conversation opened while its agent writes starts with it.</summary>
+    private readonly Dictionary<string, (int Seq, LivePreview? Preview)> previews = [];
 
     /// <summary>Events closer together than this are read as one.</summary>
     internal TimeSpan Burst { get; init; } = TimeSpan.FromMilliseconds(60);
@@ -31,7 +35,7 @@ public sealed class RecordModel : Observable
     public RecordModel(AppStore root, string id, Owner owner)
     {
         (this.root, Id, Owner, path) = (root, id, owner, owner.Path(id));
-        Lead = new(SessionTarget.Lead);
+        Lead = Talk(SessionTarget.Lead);
     }
 
     public AppStore Root => root;
@@ -40,6 +44,38 @@ public sealed class RecordModel : Observable
 
     /// <summary>The conversation in the middle of the page.</summary>
     public Conversation Lead { get; }
+
+    /// <summary>The one beside it, a member's or a subtask's; null while there is none.</summary>
+    public Conversation? Beside { get; private set => Set(ref field, value); }
+
+    /// <summary>The conversations on the page: only these are read.</summary>
+    public IEnumerable<Conversation> Shown => Beside is { } beside ? [Lead, beside] : [Lead];
+
+    /// <summary>The conversation with <paramref name="target"/>: always the same one, so what was written in it is there when it is opened again.</summary>
+    public Conversation Talk(SessionTarget target)
+    {
+        if (talks.TryGetValue(target, out var had)) return had;
+        var talk = talks[target] = new(target);
+        if (previews.TryGetValue(target.Key, out var live)) talk.Take(live.Seq, live.Preview);
+        return talk;
+    }
+
+    /// <summary>Put the conversation with <paramref name="target"/> beside the lead's and read it at once; null closes the one that is there. The
+    /// lead's stays in the middle and is never beside itself.</summary>
+    public void ShowBeside(SessionTarget? target)
+    {
+        var talk = target is null || target == SessionTarget.Lead ? null : Talk(target);
+        if (talk == Beside) return;
+        Beside = talk;
+        if (talk is not null && !closed.IsCancellationRequested) _ = Open(talk);
+    }
+
+    private async Task Open(Conversation talk)
+    {
+        try { await Load(talk, closed.Token); }
+        catch (OperationCanceledException) { /* Closed. */ }
+        catch (ApiException) { News(); }
+    }
 
     public RecordView View { get; private set => Set(ref field, value); } = RecordView.Empty;
 
@@ -78,7 +114,8 @@ public sealed class RecordModel : Observable
                 var record = await root.Api.Get($"{path}?events=0", stop: stop);
                 members = record["run"]["snapshot"]["members"];
                 last = record["seq"].Int ?? 0;
-                Lead.Forget();
+                previews.Clear();
+                foreach (var talk in talks.Values) talk.Forget();
                 await LoadView(stop);
                 (Live, Failure, Loaded, failures) = (record["live"].Truthy, null, true, 0);
                 read.TrySetResult();
@@ -112,8 +149,12 @@ public sealed class RecordModel : Observable
             if (item.Name == "live")
             {
                 var seq = item.Content["seq"].Int ?? 0;
-                foreach (var (key, preview) in item.Content["previews"].Object)
-                    if (key == Lead.Target.Key) Lead.Take(seq, LivePreview.Of(preview));
+                foreach (var (key, content) in item.Content["previews"].Object)
+                {
+                    var preview = LivePreview.Of(content);
+                    previews[key] = (seq, preview);
+                    talks.Values.FirstOrDefault(t => t.Target.Key == key)?.Take(seq, preview);
+                }
             }
             else if (item.Name.Length == 0)
             {
@@ -172,9 +213,19 @@ public sealed class RecordModel : Observable
     private async Task LoadView(CancellationToken stop)
     {
         asked = DateTime.UtcNow;
-        var opened = string.Join(',', Lead.Opened);
-        var answer = await root.Api.Get($"{path}/view?session={Api.Q(Lead.Target.Key)}&events=1{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop);
-        var view = new RecordView(answer);
+        await Task.WhenAll(Shown.Select(talk => Load(talk, stop)));
+    }
+
+    /// <summary>Read the record with the rows of <paramref name="talk"/>. What it says of the record as a whole is taken from the lead's.</summary>
+    private async Task Load(Conversation talk, CancellationToken stop)
+    {
+        var opened = string.Join(',', talk.Opened);
+        var view = new RecordView(await root.Api.Get($"{path}/view?session={Api.Q(talk.Target.Key)}&events=1{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop));
+        if (talk != Lead)
+        {
+            talk.Take(view);
+            return;
+        }
         // Two reads that overlapped: what is newer stays.
         if (view.Seq < View.Seq) return;
         View = view;
@@ -184,10 +235,10 @@ public sealed class RecordModel : Observable
         else if (Loaded) Live = view.Live;
     }
 
-    /// <summary>The person opened row <paramref name="id"/> of the conversation or folded it. What an opened one shows comes with the next view.</summary>
-    public void Set(int id, bool open)
+    /// <summary>The person opened row <paramref name="id"/> of <paramref name="on"/> or folded it. What an opened one shows comes with the next view.</summary>
+    public void Set(Conversation on, int id, bool open)
     {
-        Lead.Set(id, open);
+        on.Set(id, open);
         if (open) News();
     }
 

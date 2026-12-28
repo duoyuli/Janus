@@ -26,7 +26,7 @@ public sealed partial class Snapshots
             case "start-text": start.Text = arg; break;
             case "start-go": await start.Start(); break;
             case "new-project": root.Show(new NewProjectSheet()); break;
-            case "draft": if (stores.Records.Shown is { } run && first == run.Lead.Target.Key) run.Lead.Draft = rest; break;
+            case "draft": if (stores.Records.Shown?.Shown.FirstOrDefault(t => t.Target.Key == first) is { } to) to.Draft = rest; break;
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
             case "press": await Press(arg); break;
             case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest == "code"); break;
@@ -71,17 +71,19 @@ public sealed partial class Snapshots
     private Json Run(RecordModel? run)
     {
         if (run is null) return Json.Null;
-        var (view, lead) = (run.View, run.Lead);
+        var view = run.View;
         var talk = Buttons.Everything(window).OfType<Transcript>().FirstOrDefault();
         return Json.Of(
             ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
-            ("conversations", Json.Of((lead.Target.Key, Json.Of(
-                ("rows", Json.List(lead.Rows.Select(Row))), ("working", lead.Session.Working), ("quiet", lead.Session.Quiet?.Text), ("draft", lead.Draft), ("preview", lead.Preview?.Text),
-                ("placeholder", lead.Session.Mode.Placeholder), ("enabled", lead.Session.Mode.Enabled), ("buttons", Strings(lead.Session.Mode.Buttons.Select(b => b.Label))),
-                ("controls", Strings(lead.Session.Controls.Select(c => c.Label))))))),
+            ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(t)))])),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made))));
     }
+
+    private static Json Talk(Conversation talk) => Json.Of(
+        ("rows", Json.List(talk.Rows.Select(Row))), ("working", talk.Session.Working), ("quiet", talk.Session.Quiet?.Text), ("draft", talk.Draft), ("preview", talk.Preview?.Text),
+        ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
+        ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));
 
     /// <summary>A row under the names the Mac's state has for it.</summary>
     private static Json Row(Row row) => row switch

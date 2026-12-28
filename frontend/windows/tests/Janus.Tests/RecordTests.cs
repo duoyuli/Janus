@@ -170,6 +170,68 @@ public sealed class RecordTests
         model.Close();
     });
 
+    private static readonly SessionTarget Part = new(SessionTarget.Kind.Subtask, "t1");
+
+    /// <summary>What the service has of <see cref="Part"/> at event <paramref name="seq"/>.</summary>
+    private static string PartView(int seq, params string[] replies) => View(seq, true, replies).Replace("member:lead", Part.Key, StringComparison.Ordinal);
+
+    [Fact]
+    public void A_conversation_beside_the_leads_has_its_own_rows_words_and_draft() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var (ofPart, ofLead) = (new List<string>(), new List<string>());
+        service.Answers[Path + "/view"] = asked =>
+        {
+            var query = Uri.UnescapeDataString(asked.RequestUri!.Query);
+            var part = query.Contains($"session={Part.Key}&", StringComparison.Ordinal);
+            (part ? ofPart : ofLead).Add(query);
+            return (HttpStatusCode.OK, part ? PartView(2, "改好了", "也测了") : View(2, true, "你好"));
+        };
+        var model = Open(service, out _);
+        await OneThread.Until(() => service.Streams.Count == 1, "the stream");
+        Assert.Empty(ofPart);
+        // Its agent wrote before anyone looked.
+        await service.Streams[0].Say("live", """{"seq":2,"previews":{"subtask:t1":{"text":"接着测"},"member:lead":{"text":"我看看"}}}""");
+        await OneThread.Until(() => model.Lead.Preview is not null, "the lead's preview");
+
+        model.ShowBeside(Part);
+        var beside = model.Beside!;
+        Assert.False(beside.Loaded);
+        await OneThread.Until(() => beside.Loaded, "the subtask's rows");
+        Assert.Equal((2, 1), (beside.Rows.Count, model.Lead.Rows.Count));
+        Assert.Equal(("接着测", "我看看"), (beside.Preview?.Text, model.Lead.Preview?.Text));
+
+        // A row opened in one is asked for in that one only.
+        model.Set(beside, 3, true);
+        await OneThread.Until(() => ofPart.Any(r => r.Contains("open=3", StringComparison.Ordinal)), "the opened row");
+        Assert.DoesNotContain(ofLead, r => r.Contains("open=", StringComparison.Ordinal));
+
+        beside.Draft = "先别合并";
+        model.ShowBeside(null);
+        Assert.Equal([model.Lead], model.Shown);
+        var (read, leads) = (ofPart.Count, ofLead.Count);
+        await service.Streams[0].Write("""data: {"seq":3}""" + "\n\n");
+        await OneThread.Until(() => ofLead.Count > leads, "the read of the lead's");
+        Assert.Equal(read, ofPart.Count);
+
+        model.ShowBeside(new(SessionTarget.Kind.Subtask, "t1"));
+        Assert.Same(beside, model.Beside);
+        Assert.Equal(("先别合并", ""), (model.Beside!.Draft, model.Lead.Draft));
+        await OneThread.Until(() => ofPart.Count > read, "the read when it is opened again");
+        model.Close();
+    });
+
+    [Fact]
+    public void The_leads_conversation_is_never_beside_itself() => OneThread.Run(async () =>
+    {
+        var model = Open(Service(2, "你好"), out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        model.ShowBeside(SessionTarget.Lead);
+        Assert.Null(model.Beside);
+        Assert.Same(model.Lead, model.Talk(SessionTarget.Lead));
+        model.Close();
+    });
+
     [Fact]
     public void Only_the_newest_rows_are_made_until_more_are_asked_for()
     {

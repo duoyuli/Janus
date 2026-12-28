@@ -86,7 +86,7 @@ public sealed partial class Transcript : View
     {
         var start = talk.Start;
         var all = new List<Keyed>();
-        if (run.Loaded && talk.Rows.Count == 0) all.Add(new("empty", null, () => Parts.Text(L.Text("开跑后，对话和工具调用会实时出现在这里"), color: Theme.Faint)));
+        if (talk.Loaded && talk.Rows.Count == 0) all.Add(new("empty", null, () => Parts.Text(L.Text("开跑后，对话和工具调用会实时出现在这里"), color: Theme.Faint)));
         if (start > 0) all.Add(new("earlier", start, () => Earlier(start)));
         for (var i = start; i < talk.Rows.Count; i++) all.Add(paint.Of(talk.Rows[i], first: i == 0));
         // The view's own anchoring does nothing at the very top: what moved is put back here.
