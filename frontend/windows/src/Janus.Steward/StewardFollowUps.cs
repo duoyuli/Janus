@@ -50,15 +50,8 @@ internal sealed partial class StewardFollowUps : View
         var words = StewardParts.Readable(f.Text, color: open ? null : Theme.Faint);
         if (f.State == FollowUpState.Done) StewardParts.Struck(words);
         var act = open ? L.Text("做完了") : L.Text("重新打开");
-        var box = Parts.Named(new CheckBox { IsChecked = !open, MinWidth = 0, MinHeight = 0, Padding = new(0), VerticalAlignment = VerticalAlignment.Top }, L.Text($"{act}：{f.Text}"));
+        var box = StewardParts.Box(L.Text($"{act}：{f.Text}"), !open, done => store.Mark(f, done ? FollowUpState.Done : FollowUpState.Open));
         ToolTipService.SetToolTip(box, act);
-        box.Click += async (_, _) =>
-        {
-            box.IsEnabled = false;
-            // Not taken, it stands as it was; taken, another row is in its place.
-            if (!await store.Mark(f, open ? FollowUpState.Done : FollowUpState.Open)) box.IsChecked = !open;
-            box.IsEnabled = true;
-        };
         FrameworkElement? sent = null, send = null;
         if (open && f.Sent is var (to, line, record))
         {

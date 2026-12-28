@@ -46,6 +46,38 @@ internal static class StewardParts
         return button;
     }
 
+    /// <summary>A box to tick, beside what <paramref name="name"/> says; <paramref name="turned"/> is told each time the person turns it, and answers whether that was taken: else it goes back.</summary>
+    public static CheckBox Box(string name, bool on, Func<bool, Task<bool>> turned)
+    {
+        var box = Parts.Named(new CheckBox { IsChecked = on, MinWidth = 0, MinHeight = 0, Padding = new(0), VerticalAlignment = VerticalAlignment.Top }, name);
+        var back = false;
+        async void Turned(bool to)
+        {
+            if (back) return;
+            var taken = turned(to);
+            // One answered at once keeps the keyboard, which a box that takes nothing would lose.
+            if (!taken.IsCompleted) box.IsEnabled = false;
+            if (!await taken)
+            {
+                back = true;
+                box.IsChecked = !to;
+                back = false;
+            }
+            box.IsEnabled = true;
+        }
+        // Not Click: a screen reader turns it without one.
+        box.Checked += (_, _) => Turned(true);
+        box.Unchecked += (_, _) => Turned(false);
+        return box;
+    }
+
+    /// <summary>The same for what is only noted in the app.</summary>
+    public static CheckBox Box(string name, bool on, Action<bool> turned) => Box(name, on, to =>
+    {
+        turned(to);
+        return Task.FromResult(true);
+    });
+
     /// <summary>Do <paramref name="run"/>; <paramref name="button"/> takes no click meanwhile.</summary>
     public static async Task Once(Button button, Func<Task> run)
     {
