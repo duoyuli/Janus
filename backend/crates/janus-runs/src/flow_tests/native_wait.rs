@@ -5,6 +5,7 @@
 //! lead at work is not pushed what only a resting one hears.
 
 use super::*;
+use crate::orchestrator::PUSH_SETTLE;
 use janus_session::{Ctx, Holder};
 
 /// The run's agent is Codex, which takes steering.
@@ -356,8 +357,10 @@ async fn a_working_lead_is_not_pushed_a_finished_subtask() {
 /// the file, counted as read, and wakes it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_claude_lead_monitors_its_events_file_until_the_board_wakes_it() {
+    // Longer than Janus waits before a push, as in a real Janus: the lead has that much less to wake in.
+    let settle = PUSH_SETTLE + Duration::from_secs(3);
     let h = harness_with("native-monitor", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }), |c| {
-        c.sessions.goal_settle = Duration::from_secs(1)
+        c.sessions.goal_settle = settle
     });
     std::fs::write(h.dir.join("fake/monitor"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -380,7 +383,7 @@ async fn a_claude_lead_monitors_its_events_file_until_the_board_wakes_it() {
     assert!(r.lead_monitors(), "the Monitor call was seen: {}", h.calls());
 
     // Longer than the settle wait: a lead waiting for its board is not asked about its goal.
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    tokio::time::sleep(settle + Duration::from_millis(1500)).await;
     assert!(!h.calls().contains("goal check"), "{}", h.calls());
     quiet_long(&r);
     h.runs.sessions.watchdog(&*r);
