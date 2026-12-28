@@ -10,6 +10,7 @@
     <Project Path="src/Janus.People/Janus.People.csproj" />
     <Project Path="src/Janus.Platform/Janus.Platform.csproj" />
     <Project Path="src/Janus.Review/Janus.Review.csproj" />
+    <Project Path="src/Janus.Runs/Janus.Runs.csproj" />
     <Project Path="src/Janus.Settings/Janus.Settings.csproj" />
     <Project Path="src/Janus.Projects/Janus.Projects.csproj" />
     <Project Path="src/Janus.Session/Janus.Session.csproj" />

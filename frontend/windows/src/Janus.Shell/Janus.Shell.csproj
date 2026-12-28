@@ -12,6 +12,7 @@
     <ProjectReference Include="../Janus.Platform/Janus.Platform.csproj" />
     <ProjectReference Include="../Janus.Settings/Janus.Settings.csproj" />
     <ProjectReference Include="../Janus.Projects/Janus.Projects.csproj" />
+    <ProjectReference Include="../Janus.Runs/Janus.Runs.csproj" />
     <ProjectReference Include="../Janus.Session/Janus.Session.csproj" />
     <ProjectReference Include="../Janus.Solos/Janus.Solos.csproj" />
     <ProjectReference Include="../Janus.State/Janus.State.csproj" />

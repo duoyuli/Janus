@@ -38,6 +38,7 @@
 - **按钮都要有名字**，用 [`Parts`](../../frontend/windows/src/Janus.Design/Parts.cs) 造：读屏软件念的、端到端测试点的都是它。
 - **编辑一样东西的面板继承 [`SheetFrame`](../../frontend/windows/src/Janus.Design/SheetFrame.cs)**，盖在窗口上，同一时刻只有一个。功能派生一条 [`Sheet`](../../frontend/windows/src/Janus.State/Sheet.cs) 记录，用 `AppStore.Show` 打开，`Pages.Sheet` 里写它由谁画。不用 WinUI 的 `ContentDialog`：它同一时刻只能开一个，面板里就没法再问「放弃未保存的更改？」。面板开着时出的错在面板里说。
 - **出错都用 [`ProblemView`](../../frontend/windows/src/Janus.Design/ProblemView.cs) 显示**，只写服务端给的原因、办法和按钮。Windows 上没有的去处（例如 macOS 的权限）不出按钮，判断在 `AppStore.Can`。
+- **会话旁边的面板**开着什么只由 [`SidePanel`](../../frontend/windows/src/Janus.State/SidePanel.cs) 决定，旁边那个会话跟着它读，不另外打开。一页在会话周围放什么（时间线、按钮、面板的标签）写成 `Around` 交给 [`SessionPage`](../../frontend/windows/src/Janus.Session/SessionPage.cs)，任务页和对话页用同一个。
 - **哪个位置显示哪一页只写在 [`Pages`](../../frontend/windows/src/Janus.Shell/Pages.cs)**，做好一页换掉一行。
 - **加一页的顺序**：`Janus.Wire` 读服务端给的内容；`Janus.State` 加 store，在 `AppStores` 里构造，要跟全局事件流的实现 `IStreamListener`；功能自己的项目画页面；驱动补命令和状态，端到端场景走一遍。
 

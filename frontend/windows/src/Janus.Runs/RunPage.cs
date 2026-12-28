@@ -1,0 +1,54 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.Session;
+using Janus.State;
+using Janus.Wire;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Janus.Runs;
+
+/// <summary>A task's page: the conversation with its lead under the team's timeline, and beside it what a member or a subtask did and the plan. While it waits for its turn,
+/// what it will do and where it waits.</summary>
+public sealed partial class RunPage : View
+{
+    private readonly RecordModel run;
+    private readonly AppServices services;
+    private readonly Border shows = new();
+    private UIElement? team;
+    private QueuedView? queued;
+
+    public RunPage(RecordModel run, AppServices services)
+    {
+        (this.run, this.services) = (run, services);
+        Content = shows;
+        Watch(run, Draw, nameof(RecordModel.View));
+    }
+
+    private void Draw() => shows.Child = run.Loaded && TeamView.Of(run.View).Waits ? queued ??= new(run, services) : team ??= Page();
+
+    private SessionPage Page()
+    {
+        SessionPage? page = null;
+        page = new(run, services, new()
+        {
+            Above = new TimelineView(run, run.Panel, at => page?.ShowTurn(at)),
+            Tools = new TeamTools(run, services),
+            Tabs = [(new PanelTab.Plan(), L.Text("验收标准"), Icon.Plan)],
+            Name = tab => tab switch
+            {
+                PanelTab.Subtask(var id) => $"{id} {run.Who(TeamView.Of(run.View).Subtask(id)?.Member ?? "").Name}",
+                PanelTab.Member(var id) => run.Who(id).Name,
+                _ => "",
+            },
+            Pane = tab => tab switch
+            {
+                PanelTab.Subtask(var id) => new SubtaskPane(run, run.Panel, services, id),
+                PanelTab.Member(var id) => new MemberPane(run, run.Panel, services, id),
+                PanelTab.Plan => new PlanPane(run, run.Panel),
+                _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, "no such tab in a task"),
+            },
+        });
+        return page;
+    }
+}

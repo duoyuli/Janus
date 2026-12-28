@@ -1,0 +1,123 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.Session;
+using Janus.State;
+using Janus.Wire;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Janus.Runs;
+
+/// <summary>One subtask in the panel: whose it is and how it stands, then its session, to follow and to step into, what was asked for, and what came of it.</summary>
+public sealed partial class SubtaskPane : View
+{
+    private enum Part { Session, Brief, Result }
+
+    private readonly RecordModel run;
+    private readonly SidePanel panel;
+    private readonly AppServices services;
+    private readonly string id;
+    private readonly Conversation talk;
+    private readonly KeyedPanel head = new() { Spacing = 10, Padding = new(16, 14, 16, 10) }, words = new() { Spacing = 10 };
+    private readonly Border shows = new();
+    private readonly ScrollViewer read;
+    private ConversationView? session;
+    /// <summary>Null until the person picks one: its session once there is one, before that what it is for.</summary>
+    private Part? picked;
+
+    public SubtaskPane(RecordModel run, SidePanel panel, AppServices services, string id)
+    {
+        (this.run, this.panel, this.services, this.id) = (run, panel, services, id);
+        talk = run.Talk(new(SessionTarget.Kind.Subtask, id));
+        read = PanelTabs.Scroll(words);
+        var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, shows } };
+        Grid.SetRow(shows, 1);
+        Content = page;
+        Watch(run, Draw, nameof(RecordModel.View));
+        Watch(talk, Draw, nameof(Conversation.Rows));
+    }
+
+    private void Draw()
+    {
+        var team = TeamView.Of(run.View);
+        if (team.Subtask(id) is not { } task)
+        {
+            head.Show([]);
+            words.Show([new("gone", null, () => Bits.Quiet(L.Text($"这个任务里没有 {id}。")))]);
+            shows.Child = read;
+            return;
+        }
+        var part = picked ?? (talk.Rows.Count > 0 ? Part.Session : Part.Brief);
+        var line = team.Line(task.Member);
+        head.Show([
+            new("who", (run.Who(task.Member), line?.Setup, line?.Version, task.Standing, task.Pill.Tone), () => Bits.Who(run, task.Member, line, Bits.Standing(task.Standing, task.Pill.Tone))),
+            new("title", task.Title, () => Bits.Read(task.Title, Face.Strong, Theme.Ink)),
+            // It follows by itself only until the person picks one.
+            new("part", picked is null ? part : null, () => new Segmented<Part>(L.Text("看这个子任务的什么"), [(Part.Session, L.Text("会话")), (Part.Brief, L.Text("要求")), (Part.Result, L.Text("结果"))], part, p =>
+            {
+                picked = p;
+                Draw();
+            })),
+        ]);
+        if (part == Part.Session)
+        {
+            shows.Child = session ??= new(run, talk, services);
+            return;
+        }
+        words.Show(part == Part.Brief ? Brief(team, task) : Result(team, task));
+        shows.Child = read;
+    }
+
+    private Keyed Markdown(string key, string text) => new(key, text, () =>
+    {
+        var drawn = new MarkdownView(services.Effects);
+        drawn.Show(text);
+        return drawn;
+    });
+
+    private static Keyed Words(string key, string text) => new(key, text, () => Bits.Read(text));
+
+    /// <summary>What the lead asked for: its words, what the work is checked against, what it waits for and what waits for it, and where it runs.</summary>
+    private IEnumerable<Keyed> Brief(TeamView team, Subtask task)
+    {
+        var page = team.Page(id);
+        var lead = run.Who(SessionTarget.Lead.Id).Name;
+        yield return new("from", lead, () => Bits.Quiet(L.Text($"{lead} 派的活。做完把结果交回给 {lead}。")));
+        if (task.Description.Length > 0) yield return Markdown("description", task.Description);
+        if (page.Structure.Length > 0) yield return Words("structure", page.Structure);
+        if (task.Accept.Count > 0)
+        {
+            yield return new("accept title", null, () => Bits.Title(L.Text("验收标准")));
+            yield return new("accept", task.Accept, () => Bits.Criteria(task.Accept));
+        }
+        foreach (var row in Others("before", L.Text("等它们做完才开始"), task.Deps).Concat(Others("after", L.Text("等它做完才开始"), page.Downstream))) yield return row;
+        if (page.Setting.Count > 0)
+            yield return new("setting", page.Setting, () => Parts.Fold(() => Parts.Text(L.Text("运行环境"), Face.Note, Theme.Dim), L.Text("运行环境"), false, _ => { },
+                () => Parts.Column(6, [.. page.Setting.Select(s => Parts.Column(0, Parts.Text(s.Label, Face.Fine, Theme.Faint), Bits.Read(s.Value)))])));
+
+        IEnumerable<Keyed> Others(string key, string title, Many<string> ids) => ids.Count == 0 ? [] :
+            [new($"{key} title", null, () => Bits.Title(title)), .. ids.Select(other => new Keyed($"{key} {other}", Bits.Drawn(run, team, other), () => Bits.Subtask(run, team, panel, other)))];
+    }
+
+    /// <summary>What came of it: each try and why it ended, the result in the words of who did it, and what was found wrong with it.</summary>
+    private IEnumerable<Keyed> Result(TeamView team, Subtask task)
+    {
+        if (task.Tries.Count == 0 && task.Summary.Length == 0) yield return new("none", null, () => Bits.Quiet(L.Text("还没有结果。")));
+        // Told once tried more than once, or when a try failed.
+        if (task.Tries.Count > 1 || task.Tries.Any(t => t.Problem is not null))
+            foreach (var t in task.Tries)
+                yield return new($"try {t.N}", t, () => Parts.Column(6,
+                    Parts.Row(8, 1, Parts.Text(L.Text($"第 {t.N} 次"), Face.Note), Bits.Standing(t.Pill.Text, t.Pill.Tone), Parts.Text(Format.When(t.Start, Format.NowMs()), Face.Fine, Theme.Faint)),
+                    t.Problem is { } problem ? ProblemView.Note(problem, run.Root) : null));
+        if (task.Summary.Length > 0) yield return Markdown("summary", task.Summary);
+        if (team.Page(id).Issues is not { Count: > 0 } issues) yield break;
+        yield return new("issues title", null, () => Bits.Title(L.Text("问题")));
+        foreach (var issue in issues)
+            yield return new($"issue {issue.Id}", issue, () =>
+            {
+                var number = Bits.Id(issue.Id);
+                number.VerticalAlignment = VerticalAlignment.Top;
+                return Parts.Row(8, 1, number, Parts.Column(2, Bits.Read(issue.Text, Face.Text, Theme.Ink), issue.Detail.Length == 0 ? null : Bits.Read(issue.Detail)), Bits.Standing(issue.Pill.Text, issue.Pill.Tone));
+            });
+    }
+}
