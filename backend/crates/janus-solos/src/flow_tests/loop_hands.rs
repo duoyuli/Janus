@@ -8,6 +8,7 @@ use crate::loops::LoopInput;
 use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
 use janus_base::lang::Lang;
 use janus_base::sys::RealPath;
+use janus_kernel::Change;
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_library::loops::LoopDef;
 use janus_model::loops::WakeReason;
@@ -389,6 +390,29 @@ async fn a_loop_is_refused_what_does_not_hold() {
     }
     let kept = h.solos.loop_def(id).unwrap();
     assert_eq!((kept.by.id(), kept.to, kept.prompt.as_str()), ("m1", None, "看看 CI"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Who follows a Loop reads it again when told it changed: once it woke, one telling comes after the
+/// wake is on record, so what they read says it is looking.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_follows_a_loop_is_told_once_its_wake_is_on_record() {
+    let h = harness("loops-told", &[("lead", false), ("m1", false)], json!({}));
+    let mut heard = h.solos.k.changes.subscribe();
+    let (id, solo) = new_loop(&h.solos, "[hold] 看看 CI", Value::Null, true).await;
+    let looking = async {
+        loop {
+            if matches!(heard.recv().await.unwrap(), Change::Loop(of) if of == id) {
+                let log = serde_json::to_value(h.solos.loop_log(&id, 1, Lang::Zh).unwrap()).unwrap();
+                if log[0]["state"] == "awake" {
+                    return;
+                }
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), looking).await.expect("read on being told, it says it is looking");
+    std::fs::write(h.dir.join("fake/loop-go"), "").unwrap();
+    wait_until(&h.solos, &solo, "the wake ends", |e| has(e, "loop.slept")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

@@ -605,6 +605,8 @@ impl Solos {
             }
             let woke = ev(EventKind::LoopWoke, Actor::Janus, format!("第 {n} 次开工")).data(data);
             let seq = self.sessions.emit(&run, woke);
+            // Whoever read the Loop when it was taken awake, above, found no wake on record yet.
+            let _ = self.k.changes.send(Change::Loop(id.to_string()));
             // Its next time is on record from here on: Janus stopped now, this wake is known as the
             // one cut off, not taken for a time that has yet to be woken for.
             self.record_next(&def, next);
