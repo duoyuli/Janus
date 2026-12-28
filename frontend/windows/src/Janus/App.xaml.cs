@@ -44,7 +44,7 @@ public sealed partial class App : Application, IDrawingWatch
         window = new(model);
         if (real is not null) real.Window = window;
         window.Activate();
-        only.Listen(() => window.DispatcherQueue.TryEnqueue(window.Come));
+        only.Listen(() => window.DispatcherQueue.TryEnqueue(() => window.Come()));
         driver?.Start(model, window);
         _ = model.Start();
     }

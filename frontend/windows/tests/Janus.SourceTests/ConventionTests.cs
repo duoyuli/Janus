@@ -1,8 +1,9 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Janus.SourceTests;
 
-public sealed class ConventionTests
+public sealed partial class ConventionTests
 {
     /// <summary>Without Windows 10 among the systems it says it supports, the text service of the Chinese input method gives the window no
     /// composition: pinyin arrives as letters.</summary>
@@ -29,6 +30,27 @@ public sealed class ConventionTests
     /// <summary>The XAML compiler runs on Windows alone: a page in C# is checked wherever it is written.</summary>
     [Fact]
     public void Pages_are_written_in_csharp() => Assert.Equal(["src/Janus/App.xaml"], Sources.Files("src", ".xaml").Select(f => f.Name));
+
+    /// <summary>WinRT takes a delegate on one of its own objects (`box.InvalidateMeasure`) for that object, and fails as it is handed over: on Windows alone, when it runs. A lambda
+    /// is on the app's side.</summary>
+    [Fact]
+    public void No_method_of_another_object_is_handed_to_windows_as_it_is() =>
+        Assert.Empty(from file in Sources.Files("src", ".cs")
+                     from line in Sources.Code(file.Text)
+                     where Handed().IsMatch(line.Text)
+                     select $"{file.Name}:{line.Number} {line.Text.Trim()}");
+
+    [GeneratedRegex(@"TryEnqueue\((?:[\w.]*Priority\.\w+, )?\w+\??(?:\.\w+)+\)|\.\w+ \+= \w+(?:\.\w+)+;")]
+    private static partial Regex Handed();
+
+    [Theory]
+    [InlineData("input.DispatcherQueue.TryEnqueue(input.InvalidateMeasure);", true)]
+    [InlineData("DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, input.InvalidateMeasure);", true)]
+    [InlineData("input.Loaded += other.Shown;", true)]
+    [InlineData("DispatcherQueue.TryEnqueue(() => input.InvalidateMeasure());", false)]
+    [InlineData("DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, Draw);", false)]
+    [InlineData("at += word.Text.Length;", false)]
+    public void Only_a_method_of_another_object_counts(string line, bool counts) => Assert.Equal(counts, Handed().IsMatch(line));
 
     /// <summary>What a view shows it watches (`View.Watch`); a clock of its own would go on for one nobody sees, and a store hears the
     /// service's stream instead of asking again and again.</summary>
