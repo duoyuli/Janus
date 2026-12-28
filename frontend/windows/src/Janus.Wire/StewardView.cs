@@ -22,6 +22,15 @@ public sealed class StewardView(Json j) : Served(j)
     /// <summary>What it hands off: the goals waiting for the person's go, and what went out lately.</summary>
     public StewardHandoffs Handoffs { get; } = new(j["projects"]);
     public FollowUps FollowUps { get; } = new(j["followUps"]);
+    public Many<StewardSource> Sources { get; } = [.. j["sources"].Array.Select(s => new StewardSource(s))];
+    public Many<StewardSourcePart> Parts { get; } = [.. j["setup"]["parts"].Array.Select(p => new StewardSourcePart(p))];
+    public Many<StewardPreset> Presets { get; } = [.. j["setup"]["presets"].Array.Select(p => new StewardPreset(p))];
+    /// <summary>What the button that reads every source now says, and that it has to wait.</summary>
+    public (string Label, bool Busy) Look { get; } = (j["look"]["label"].Str, j["look"]["busy"].Truthy);
+    /// <summary>Which folders of an Agent's records can be picked.</summary>
+    public string RecordsToPick { get; } = j["sessions"]["pick"].Str;
+    /// <summary>The plans to tidy a folder waiting for the person's go.</summary>
+    public Many<TidyPlan> Plans { get; } = [.. j["today"]["tidyPlans"].Array.Select(p => new TidyPlan(p))];
     /// <summary>What is said of how often it organizes what came in and when it reviews the wiki; null before the wiki is there.</summary>
     public (string Organize, string Revisit)? Keeping { get; } = j["wiki"]["status"] is { IsNull: false } s ? (s["note"].Str, s["revisitNote"].Str) : null;
 }

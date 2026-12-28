@@ -1184,6 +1184,7 @@
 "API 密钥" = "API key";
 "试连" = "Test";
 "还没有信息源" = "No sources yet";
+"打开几个它能读的地方：Agent 会话、文件夹、GitHub 或邮箱。" = "Turn on a few places it can read: Agent sessions, folders, GitHub or your mailbox.";
 "今天的简报" = "Today's brief";
 "跟进" = "Follow-ups";
 "加为信息源" = "Add as Source";
@@ -1322,11 +1323,17 @@
 "在浏览器里打开 Google 的应用专用密码页" = "Open Google’s App Passwords Page in the Browser";
 "名字随便起，比如 Janus。打不开这一页，是因为还没开两步验证：先在 Google 账号的「安全性」里打开。" = "Name it anything, Janus for one. If the page won’t open, 2-Step Verification is off: turn it on under Security in your Google Account first.";
 "邮箱" = "Email";
+"先登录" = "Sign in first";
+"先填好这一步" = "Fill in this step first";
+"要先看到会收进什么" = "See what would come in first";
+"登录页的地址不是网页，没有打开" = "The sign-in address is not a web page, so it was not opened";
 "应用专用密码" = "App Password";
 "这个密码能登录你的邮箱，只存在这台 Mac 上，不进数据库和日志。Janus 只用它读，不发信、不改动，随时可以在 Google 那边删掉。" = "This password opens your mailbox. It stays on this Mac, never in the database or logs; Janus only reads with it, never sends or changes anything, and you can delete it on Google’s side any time.";
+"这个密码能登录你的邮箱，只存在这台电脑上，不进数据库和日志。Janus 只用它读，不发信、不改动，随时可以在 Google 那边删掉。" = "This password opens your mailbox. It stays on this computer, never in the database or logs; Janus only reads with it, never sends or changes anything, and you can delete it on Google’s side any time.";
 "验证" = "Verify";
 "等你在浏览器里完成…" = "Waiting for you to finish in the browser…";
 "没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在本机。" = "A server without OAuth takes a token here: the header’s name (Authorization by default) and its value, kept on this Mac only.";
+"没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在这台电脑上。" = "A server without OAuth takes a token here: the header’s name (Authorization by default) and its value, kept on this computer only.";
 "收" = "Collect";
 "回答时能查" = "Looked Up While Answering";
 "只读" = "Read-only";
@@ -1337,8 +1344,10 @@
 "粘贴配置" = "Paste a Config";
 "Claude 的 .mcp.json、VS Code 的 servers，或单个服务器" = "Claude’s .mcp.json, VS Code’s servers, or a single server";
 "只认 http 和 sse；在本机用命令启动的服务器暂时不支持。" = "Only http and sse; servers started by a command on this Mac aren’t supported yet.";
+"只认 http 和 sse；在这台电脑上用命令启动的服务器暂时不支持。" = "Only http and sse; servers started by a command on this computer aren’t supported yet.";
 "服务器地址" = "Server Address";
 "要 https 地址，只有本机地址可以用 http。" = "An https address; only this Mac’s addresses may use http.";
+"要 https 地址，只有这台电脑的地址可以用 http。" = "An https address; only this computer’s addresses may use http.";
 "第 %lld 步，共 %lld 步：%@" = "Step %lld of %lld: %@";
 "改…" = "Change…";
 "收起跳过的" = "Hide Skipped";

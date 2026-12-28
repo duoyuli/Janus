@@ -33,7 +33,7 @@ internal sealed partial class StewardToday : View
     private IEnumerable<Keyed> Rows(StewardView view)
     {
         var (work, follow) = (view.Handoffs, view.FollowUps);
-        if (work.Drafts.Count > 0)
+        if (work.Drafts.Count + view.Plans.Count > 0)
         {
             yield return new("waiting", view.Waiting, () => Lines.Title(L.Text("等你确认"), view.Waiting));
             foreach (var d in work.Drafts)
@@ -42,6 +42,7 @@ internal sealed partial class StewardToday : View
                 var line = L.Text($"{store.Place(to.Project, d.ProjectName)}，{(to.Who is { } who ? store.Root.Name(who) : d.WhoName)}");
                 yield return new("draft " + d.Id, (d, line), () => Draft(d, line));
             }
+            foreach (var p in view.Plans) yield return new("plan " + p.Id, null, () => new TidyCard(store, p));
             yield return new("after waiting", null, () => new Border { Height = 26 });
         }
         var all = follow.Open.Count > Most ? follow.Open.Count : 0;

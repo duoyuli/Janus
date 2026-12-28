@@ -40,12 +40,22 @@ public sealed partial class AppStore
         "agents" => () => OpenSettings(SettingsTab.Agents),
         "library" => () => OpenSettings(SettingsTab.Library),
         "steward" => () => OpenSettings(SettingsTab.Steward),
-        "stewardSources" or "stewardWiki" => () => Open(new Screen.Steward()),
+        "stewardSources" => () => OpenSteward(StewardTab.Sources),
+        "stewardWiki" => () => Open(new Screen.Steward()),
         "preset" => OpenPresets,
         "project" when item is not null && Project(item) is not null => () => Open(new Screen.Project(item)),
         "loops" when item is { Length: > 0 } => () => Open(new Screen.Loops(item)),
         _ => null,
     };
+
+    /// <summary>The tab of the steward's page the person was taken to; null once the page shows it.</summary>
+    public StewardTab? StewardAt { get; set => Set(ref field, value); }
+
+    private void OpenSteward(StewardTab tab)
+    {
+        StewardAt = tab;
+        Open(new Screen.Steward());
+    }
 
     public void Copy(string text)
     {

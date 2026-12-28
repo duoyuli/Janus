@@ -28,7 +28,15 @@ public sealed partial class StewardPage : View
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { bar, middle } };
         KeyDown += (_, e) => e.Handled = e.Key == VirtualKey.Escape && StepBack();
         Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Sought));
+        Watch(store.Root, Taken, nameof(AppStore.StewardAt));
         _ = store.Load();
+    }
+
+    /// <summary>The person was taken to a tab from elsewhere in the app.</summary>
+    private void Taken()
+    {
+        if (store.Root.StewardAt is not { } tab) return;
+        (store.Tab, store.Root.StewardAt) = (tab, null);
     }
 
     private void Draw()

@@ -26,7 +26,7 @@ namespace Janus.Driver;
 ///     page talk|plan|changes|files|audit|subtask:&lt;id&gt;|member:&lt;id&gt;|full (what shows beside the conversation)
 ///     draft member:lead|subtask:&lt;id&gt; &lt;text&gt; | focus member:lead|subtask:&lt;id&gt; (where to write in that conversation) | type &lt;text&gt; | press return|shift-return|command-return|command-backspace|escape [session] (real keys, in the composer) | paste &lt;path&gt; (the file, copied and pasted there) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
 ///     part requests run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; (what waits on the person in it, over the window's page) | part close | bring &lt;name&gt; (scroll a control into view) | dock-answer allow|deny
-///     steward-tab today|followUps|activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt;
+///     steward-tab today|followUps|sources|activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt;
 ///     part changes run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; | row &lt;key&gt; (press a row of the diff) | shot-review &lt;name&gt; (the diff's own window)
 ///     undrawable (put a part in the window that fails as it is drawn again)
 ///     part delivery run:&lt;id&gt; &lt;session&gt; | doc &lt;path&gt; (a document of the record on screen, in its window) | doc-link &lt;target&gt; | doc-click &lt;label&gt; | shot-doc &lt;name&gt;

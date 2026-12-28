@@ -22,6 +22,10 @@ public sealed partial class Snapshots
         return true;
     }
 
+    /// <summary>The sheet that connects an account, but for what is typed in it: a key may be.</summary>
+    private static Json Connecting(StewardConnect? c) => c is null ? Json.Null : Json.Of(("preset", c.Preset.Id), ("step", c.At.ToString().ToLowerInvariant()), ("flow", c.Flow?.Json ?? Json.Null),
+        ("preview", c.Preview?.Json ?? Json.Null), ("want", c.Want), ("tools", Strings(c.Tools.Order())), ("busy", c.Busy), ("ready", c.Ready));
+
     /// <summary>How the page lies: whether its panel goes over the conversation, and how much of the conversation is below what is seen.</summary>
     private Json StewardPage()
     {

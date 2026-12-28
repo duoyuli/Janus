@@ -2,9 +2,13 @@
 
 import json
 import os
+import subprocess
 import sys
+import time
+import urllib.request
 
 from app import drawn
+from lib import ROOT, wait
 from scenarios import scenario
 from stand_in_steward import stand_in_sidecar
 
@@ -56,10 +60,10 @@ class Steward:
             return json.load(f)
 
 
-def begin(ctx):
+def begin(ctx, **env):
     """The service with a scripted steward that writes no brief by itself."""
     stand_in_sidecar(ctx.home, sys.executable)
-    ctx.serve()
+    ctx.serve(**env)
     ctx.api("PUT", "/api/steward/settings", {"briefAt": ""})
     return Steward(ctx)
 
@@ -381,3 +385,254 @@ def steward_handoffs(ctx, c):
     c(all(drawn(app.picture(p)) for p in ("steward-sought", "steward-follow-ups", "steward-pass-on", "steward-passed-on")),
       "找到的草稿、跟进、交给谁做、交出之后（steward-sought.png、steward-follow-ups.png、steward-pass-on.png、steward-passed-on.png）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("steward-sources")
+def steward_sources(ctx, c):
+    """管家的信息源和收拾文件夹：还没有信息源时对话里指路；加文件夹、加 Agent 会话，关掉、换目录、移除，每一步服务端一致；不出现只有 macOS 才有的来源；文件夹默认只读，选了每周收拾后提方案，去掉一项再执行，移到回收站的能从「记录」里整份撤销；不用了的方案什么都不动"""
+    trash = ctx.path("回收站")
+    server = begin(ctx, JANUS_TRASH_DIR=trash)
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: "还没有信息源" in s["texts"] and "去打开" in s["clickable"], "还没有信息源，对话里说去哪里打开", "open steward")
+    app.do("appearance light", "shot steward-no-sources", "click 去打开")
+    app.until(lambda s: s["stewardTab"] == "sources" and "加一个信息源" in s["clickable"], "打开「信息源」")
+    app.do("click 加一个信息源")
+    st = app.until(lambda s: "文件夹…" in s["clickable"], "列出能加的")
+    c({"Agent 会话", "GitHub", "Gmail", "Notion", "远程 MCP 服务器…"} <= set(st["clickable"]) and not {"系统通知", "日历", "提醒事项", "备忘录"} & set(st["clickable"] + st["texts"]),
+      "能加文件夹、Agent 会话、账号和自己的服务器，没有只有 macOS 才有的")
+    app.do("shot steward-add-source")
+
+    # A downloads folder: two installers from weeks ago, one from today, two screenshots and a contract.
+    folder = ctx.path("下载")
+    old = time.time() - 30 * 24 * 3600
+    for name, at in (("旧版.dmg", old), ("工具.dmg", old), ("新装的.dmg", None), ("截屏 1.png", old), ("截屏 2.png", old), ("合同.pdf", old)):
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(name.encode())
+        if at:
+            os.utime(f.name, (at, at))
+    listing = lambda: sorted(os.listdir(folder))
+    before = listing()
+    source = lambda s, kind: next(x for x in s["steward"]["sources"] if x["kind"] == kind)
+    app.do(f"pick-folder {folder}", "click 文件夹…")
+    st = app.until(lambda s: source(s, "folder"), "加上了文件夹")
+    f = source(st, "folder")
+    name = f["name"]
+    st = app.until(lambda s: f"让管家收拾 {name}" in s["clickable"], "文件夹的一行画出来了")
+    c(f["enabled"] and f["tidy"]["every"] == "off" and f"现在收拾 {name}" not in st["clickable"] and "还没有信息源" not in st["texts"], f"默认只读，不收拾（{f['tidy']['line']}）")
+
+    # A plan: proposed, looked at, run but for one change, undone as a whole.
+    app.do(f"click 让管家收拾 {name}", f"click {next(x['label'] for x in f['tidy']['choices'] if x['every'] == 'weekly')}")
+    st = app.until(lambda s: source(s, "folder")["tidy"]["every"] == "weekly" and (s["steward"]["today"]["tidyPlans"] or f"现在收拾 {name}" in s["clickable"]), "选了每周收拾")
+    if not st["steward"]["today"]["tidyPlans"]:
+        app.do(f"click 现在收拾 {name}")
+    st = app.until(lambda s: s["steward"]["today"]["tidyPlans"] and f"看收拾方案 {name}" in s["clickable"], "提了一份方案，文件夹的一行带过去")
+    c(listing() == before, "提方案时文件夹里什么都没变")
+    app.do("shot steward-sources", f"click 看收拾方案 {name}")
+    plan = st["steward"]["today"]["tidyPlans"][0]
+    st = app.until(lambda s: s["stewardTab"] == "today" and "全部执行" in s["clickable"], "方案在「今天」里打开")
+    c(all(k in st["texts"] for k in plan["keeps"]) and all(g["name"] in st["texts"] for g in plan["groups"]), f"按类列出，写明不会做的事（{[g['name'] for g in plan['groups']]}）")
+    left = next(x["line"] for g in plan["groups"] for x in g["changes"] if x["line"].startswith("截屏 2.png"))
+    app.do("click 看每一项 截图", f"click {left}")
+    total = plan["count"]
+    st = app.until(lambda s: f"执行选中的 {total - 1} 项" in s["clickable"], "去掉一项，按钮写着剩几项")
+    app.do("shot steward-plan", "appearance dark", "shot steward-plan-dark", "appearance light", f"click 执行选中的 {total - 1} 项")
+    st = app.until(lambda s: not s["steward"]["today"]["tidyPlans"], "执行完了")
+    c(listing() == sorted(["合同.pdf", "截图", "截屏 2.png", "新装的.dmg"]) and os.listdir(os.path.join(folder, "截图")) == ["截屏 1.png"] and sorted(os.listdir(trash)) == sorted(["工具.dmg", "旧版.dmg"]),
+      f"旧安装包进了回收站，截图归好了，去掉的那一项没做（{listing()}）")
+    app.do("click 记录")
+    row = next(r for r in rows(server.view()) if r["action"] == "undo" and "收拾" in r["line"])
+    app.until(lambda s: f"{row['undo']['do']}：{row['line']}" in s["clickable"], "「记录」里有这次收拾")
+    app.do(f"click {row['undo']['do']}：{row['line']}")
+    app.until(lambda s: next(r for r in rows(s["steward"]) if r["id"] == row["id"])["undone"], "整份撤销")
+    c(listing() == before and os.listdir(trash) == [], "文件夹回到原样，回收站里的放回了原处")
+    app.do("steward-tab sources")
+    app.until(lambda s: f"现在收拾 {name}" in s["clickable"], "回到「信息源」")
+    app.do(f"click 现在收拾 {name}")
+    app.until(lambda s: s["steward"]["today"]["tidyPlans"], "又提了一份")
+    app.do("steward-tab today", f"click 看方案 {name}", "click 不用了")
+    app.until(lambda s: not s["steward"]["today"]["tidyPlans"], "不用了")
+    c(listing() == before, "不用了的方案什么都不动")
+
+    # What was said to Agents: Janus's own and another account's folder.
+    app.do("steward-tab sources", "click 加一个信息源")
+    app.until(lambda s: "Agent 会话" in s["clickable"], "又列出能加的")
+    app.do("click Agent 会话")
+    st = app.until(lambda s: source(s, "sessions"), "加上了 Agent 会话")
+    said = source(st, "sessions")
+    app.do(f"click 读哪些目录 {said['name']}")
+    st = app.until(lambda s: "加一个目录…" in s["clickable"], "展开读哪些目录")
+    own = next(o for o in said["janus"] if o["on"])
+    app.do(f"click 不再读 {own['label']} {own['reads']}")
+    st = app.until(lambda s: f"加回「{own['label']}」" in s["clickable"], "不读 Janus 自己的一种")
+    c(not next(o for o in source({"steward": server.view()}, "sessions")["janus"] if o["of"] == own["of"])["on"], "服务端不读它了")
+    app.do(f"click 加回「{own['label']}」")
+    app.until(lambda s: f"加回「{own['label']}」" not in s["clickable"], "又加回来")
+    other = ctx.path(".claude-work")
+    os.makedirs(os.path.join(other, "projects"))
+    app.do(f"pick-folder {other}", "click 加一个目录…")
+    st = app.until(lambda s: len(source(s, "sessions")["records"]) == len(said["records"]) + 1, "加了另一个账号的目录")
+    added = source(st, "sessions")["records"][-1]
+    c(added["agent"] == "Claude Code", f"服务端认出是谁的（{added['agent']}）")
+    app.do("shot steward-records", f"click 读「{name}」")
+    st = app.until(lambda s: not source(s, "folder")["enabled"] and f"让管家收拾 {name}" not in s["clickable"], "关掉一个来源")
+    c(not source({"steward": server.view()}, "folder")["enabled"], "服务端也关了")
+    st = app.do("answer no", f"click {name} 的更多操作", "click 移除…")
+    c(st["asked"]["title"] == f"移除「{name}」？" and len(server.view()["sources"]) == 2, "移除之前先问")
+    app.do("answer yes", f"click {name} 的更多操作", "click 移除…")
+    app.until(lambda s: [x["kind"] for x in s["steward"]["sources"]] == ["sessions"], "移除了")
+    c(listing() == before, "原来的文件不受影响")
+    app.do("size 1024x768", "shot steward-sources-narrow")
+    c(all(drawn(app.picture(p)) for p in ("steward-no-sources", "steward-add-source", "steward-sources", "steward-plan", "steward-plan-dark", "steward-records", "steward-sources-narrow")),
+      "没有信息源、能加的、信息源、方案（浅色和深色）、读哪些目录、窄窗口（steward-no-sources.png、steward-add-source.png、steward-sources.png、steward-plan.png、steward-plan-dark.png、steward-records.png、steward-sources-narrow.png）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("steward-accounts")
+def steward_accounts(ctx, c):
+    """管家连账号，对着本机的替身：GitHub 在浏览器里授权后回来，想收什么、预览、开始收，中途关上什么都不留；卡片能改多久收一次、想收什么，看跳过的、以后收这类；Gmail 填邮箱和应用专用密码，填错说明原因；自己的服务器只勾得上只读工具，能切到也收；退出登录后卡片说要登录；应用专用密码不出现在状态、日志里，写东西的工具一个都没调"""
+    log = os.path.join(ctx.path("connectors"), "servers.log")
+    stand_in = subprocess.Popen([sys.executable, os.path.join(ROOT, "backend", "testdata", "fake_connector.py"), log], stdout=subprocess.PIPE, text=True)
+    try:
+        http, imap = stand_in.stdout.readline().split()
+        base = f"http://127.0.0.1:{http}"
+        server = begin(ctx, JANUS_CONNECTORS_URL=base, JANUS_MAIL_URL=f"imap://127.0.0.1:{imap}")
+        set_up(ctx)
+        connecting(ctx, c, server, base)
+        with open(log, encoding="utf-8") as f:
+            calls = f.read()
+        c("create_issue" not in calls and "call github list_notifications" in calls and "imap examine" in calls and "imap refused" not in calls, "只调了只读的工具，邮件服务器只被读")
+    finally:
+        stand_in.kill()
+
+
+PASSWORD = "abcd efgh ijkl mnop"
+
+
+def connecting(ctx, c, server, base):
+    app = ctx.open()
+    app.ready()
+    sheet = lambda pred: lambda s: s["stewardConnect"] is not None and pred(s["stewardConnect"])
+    account = lambda s, preset: next(x for x in s["steward"]["sources"] if (x["connector"] or {}).get("preset") == preset)
+
+    def add(entry):
+        app.do("click 加一个信息源")
+        app.until(lambda s: entry in s["clickable"], "列出能加的")
+        app.do(f"click {entry}")
+
+    def sign_in():
+        """As the browser does: the stand-in's page approves at once and comes back to Janus."""
+        was = len(app.do()["opened"])
+        app.do("click 在浏览器里登录 GitHub")
+        st = app.until(lambda s: len(s["opened"]) > was, "在浏览器里打开登录页")
+        with urllib.request.urlopen(st["opened"][-1], timeout=30) as page:
+            page.read()
+        return app.until(sheet(lambda s: s["flow"]["signed"] == "done" and s["ready"]), "授权后回来")
+
+    app.do("appearance light", "open steward", "steward-tab sources")
+    app.until(lambda s: "加一个信息源" in s["clickable"], "「信息源」")
+    add("GitHub")
+    st = app.until(sheet(lambda s: s["step"] == "about"), "先说明会读什么")
+    c("连接 GitHub" in st["texts"] and "上一步" not in st["clickable"] and any("api.githubcopilot.com" in t for t in st["texts"]), "写明读什么、经过哪里、发给谁")
+    app.do("shot steward-connect-about", "click 下一步")
+    st = app.until(sheet(lambda s: s["step"] == "login" and not s["busy"]), "到了登录")
+    c("下一步" not in st["clickable"], "没登录不能往下走")
+    app.do("shot steward-connect-login")
+    st = sign_in()
+    flow = st["stewardConnect"]["flow"]["flow"]
+    c(st["stewardConnect"]["flow"]["signedLine"] in st["texts"], f"写着登录的账号（{st['stewardConnect']['flow']['signedLine']}）")
+    app.do("click 取消")
+    app.until(lambda s: s["stewardConnect"] is None, "关上")
+    wait(lambda: ctx.api_error("GET", f"/api/steward/connect/{flow}")[0] == 400, "服务端也丢掉了这次连接", 10)
+    c(not server.view()["sources"], "中途关上，没有留下信息源")
+
+    add("GitHub")
+    app.until(sheet(lambda s: s["step"] == "about"), "再来一次")
+    app.do("click 下一步")
+    app.until(sheet(lambda s: s["step"] == "login" and not s["busy"]), "到了登录")
+    sign_in()
+    app.do("click 下一步")
+    st = app.until(sheet(lambda s: s["step"] == "want"), "想收什么")
+    c(st["stewardConnect"]["want"] == st["stewardConnect"]["flow"]["want"]["default"] != "", "先填着默认的一段话")
+    app.do("shot steward-connect-want", "click 下一步")
+    st = app.until(sheet(lambda s: s["step"] == "preview" and s["preview"]), "预览", timeout=120)
+    c("收进 2，跳过 3" in st["stewardConnect"]["preview"]["line"] and st["stewardConnect"]["preview"]["line"] in st["texts"], f"预览写明收进几条、跳过几条（{st['stewardConnect']['preview']['line']}）")
+    app.do("shot steward-connect-preview", "click 开始收")
+    app.until(lambda s: s["sheet"] is None and account(s, "github"), "连上了，表单关上")
+    st = app.until(lambda s: account(s, "github")["connector"]["status"]["kind"] == "ok" and account(s, "github")["connector"]["today"]["skipped"], "收完第一遍", timeout=120)
+    hub = account(st, "github")
+    name = hub["name"]
+
+    # Its card.
+    app.do(f"click 想收什么，收了什么 {name}")
+    app.until(lambda s: f"看跳过的 {name}" in s["clickable"] and hub["connector"]["today"]["line"] in s["texts"], "展开卡片")
+    item = hub["connector"]["recent"][0]
+    st = app.do(f"click 原文 {item['title']}")
+    c(st["opened"][-1] == item["link"], f"「原文」打开网页（{item['link']}）")
+    app.do(f"click 多久收一次 {name}", f"click {next(x['label'] for x in hub['connector']['every']['choices'] if x['every'] == '1h')}")
+    app.until(lambda s: account(s, "github")["connector"]["every"]["every"] == "1h", "改成每小时收一次")
+    c(account({"steward": server.view()}, "github")["connector"]["every"]["every"] == "1h", "服务端存下了")
+    app.do(f"click 看跳过的 {name}")
+    skipped = hub["connector"]["today"]["skipped"][0]
+    app.until(lambda s: skipped["title"] in s["texts"], "列出跳过的和原因")
+    app.do("shot steward-account", f"click {skipped['collectKind']} {skipped['title']}")
+    st = app.until(lambda s: skipped["title"] in account(s, "github")["connector"]["want"]["text"], "以后收这类，想收什么后面加了一句")
+    app.do("fill 想收什么 只收提到我的")
+    app.until(lambda s: "还原" in s["clickable"], "改了才有保存和还原")
+    app.do("click 保存")
+    st = app.until(lambda s: account(s, "github")["connector"]["want"]["text"] == "只收提到我的" and "还原" not in s["clickable"], "存下了")
+    app.do(f"click 想收什么，收了什么 {name}")
+
+    # Gmail: the password goes into the system's own field.
+    add("Gmail")
+    app.until(sheet(lambda s: s["step"] == "about"), "连接 Gmail")
+    app.do("click 下一步")
+    st = app.until(sheet(lambda s: s["step"] == "password" and not s["busy"]), "填邮箱和应用专用密码")
+    c("下一步" not in st["clickable"], "没填不能往下走")
+    app.do("fill 邮箱 me@example.com", "fill 应用专用密码 wrong", "click 下一步")
+    st = app.until(sheet(lambda s: s["flow"].get("problem") and not s["busy"]), "密码不对")
+    c("应用专用密码" in st["stewardConnect"]["flow"]["problem"]["fix"] and st["stewardConnect"]["step"] == "password" and st["stewardConnect"]["flow"]["problem"]["title"] in st["texts"], "说明要用应用专用密码，停在这一步")
+    st = app.do("shot steward-connect-password", f"fill 应用专用密码 {PASSWORD}", "click 下一步")
+    c("应用专用密码" not in [f["name"] for f in st["fields"]] and PASSWORD not in json.dumps(st), "密码不进驱动的状态")
+    app.until(sheet(lambda s: s["step"] == "want"), "密码对了，往下走")
+    app.do("click 下一步")
+    app.until(sheet(lambda s: s["step"] == "preview" and s["preview"]), "Gmail 的预览", timeout=120)
+    app.do("click 开始收")
+    app.until(lambda s: s["sheet"] is None and account(s, "gmail"), "Gmail 连上了")
+
+    # A server of the person's own.
+    add("远程 MCP 服务器…")
+    st = app.until(sheet(lambda s: s["step"] == "address"), "自己的服务器")
+    c("下一步" not in st["clickable"], "没填地址不能往下走")
+    app.do(f"fill 服务器地址 {base}/custom", "click 下一步")
+    st = app.until(sheet(lambda s: s["step"] == "check" and s["ready"]), "检测过")
+    c(all(x["line"] in st["texts"] for x in st["stewardConnect"]["flow"]["checks"]), "列出检测到的")
+    app.do("click 下一步")
+    st = app.until(sheet(lambda s: s["step"] == "tools"), "选工具")
+    tools = st["stewardConnect"]["flow"]["tools"]
+    locked = [t["name"] for t in tools if not t["readOnly"]]
+    c(locked and not set(locked) & set(st["stewardConnect"]["tools"]), f"没标只读的工具勾不上（{locked}）")
+    app.do("shot steward-connect-tools", "click 下一步")
+    app.until(sheet(lambda s: s["step"] == "use"), "怎么用")
+    app.do("shot steward-connect-use", "click 添加")
+    app.until(lambda s: s["sheet"] is None and account(s, "custom"), "添加了")
+    own = account(app.do(), "custom")
+    app.do(f"click 想收什么，收了什么 {own['name']}")
+    app.until(lambda s: f"也收 {own['name']}" in s["clickable"], "展开卡片")
+    app.do(f"click 也收 {own['name']}")
+    app.until(lambda s: account(s, "custom")["connector"]["use"]["collect"] and account(s, "custom")["connector"]["want"], "切到也收，能写想收什么")
+
+    # Signed out.
+    app.do(f"click 想收什么，收了什么 {own['name']}", f"click 想收什么，收了什么 {name}")
+    app.until(lambda s: f"退出登录 {name}" in s["clickable"], "GitHub 的卡片")
+    app.do("answer yes", f"click 退出登录 {name}")
+    st = app.until(lambda s: account(s, "github")["connector"]["status"]["kind"] == "login" and f"重新登录 {name}" in s["clickable"], "退出后卡片说需要登录")
+    c(st["asked"]["title"] == f"退出「{name}」的登录？", "退出之前先问")
+    app.do("shot steward-accounts", "appearance dark", "shot steward-accounts-dark", "appearance light")
+    pictures = ("steward-connect-about", "steward-connect-login", "steward-connect-want", "steward-connect-preview", "steward-account", "steward-connect-password", "steward-connect-tools", "steward-connect-use",
+                "steward-accounts", "steward-accounts-dark")
+    c(all(drawn(app.picture(p)) for p in pictures), f"连接的每一步和卡片（{'、'.join(p + '.png' for p in pictures)}）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+    leaks = [name for name, text in everything_written(ctx) if PASSWORD.encode() in text or PASSWORD.replace(" ", "").encode() in text]
+    c(not leaks, f"应用专用密码没有出现在应用和服务的日志、驱动写的状态里（{leaks}）")

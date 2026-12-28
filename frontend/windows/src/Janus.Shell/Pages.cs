@@ -59,6 +59,7 @@ internal static class Pages
         LoopSheet to => new LoopEditor(stores, to),
         MemorySheet to => new MemoryEditor(stores, to),
         SharedContextSheet to => new SharedContextEditor(stores.Root, to),
+        ConnectSheet(var connect) => new ConnectForm(stores.Steward, connect),
         FollowUpSheet(var send) => new FollowUpForm(stores.Steward, send),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };

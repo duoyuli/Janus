@@ -88,6 +88,8 @@ internal sealed partial class StewardTalk : View
     private IEnumerable<Keyed> Rows(StewardView view)
     {
         var day = "";
+        // Set up, and nowhere to read yet: that comes before the first thing said.
+        if (view.Messages.Count == 0 && view.Setup.Step == StewardStep.Sources) yield return new("no sources", null, NoSources);
         foreach (var m in view.Messages)
         {
             if (m.Day != day) yield return new("day " + m.Id, day = m.Day, () => Across(m.Day));
@@ -97,6 +99,13 @@ internal sealed partial class StewardTalk : View
         if (view.Working is { } work)
             yield return new("working", work, () => Parts.Line(8, StewardParts.Face(), Parts.Ticking(() => work.Line(Format.NowMs()), Face.Note, Theme.Dim), new ProgressRing { Width = 14, Height = 14, MinWidth = 0, MinHeight = 0 }));
         else if (view.Failure is { } failure) yield return new("failure", failure, () => ProblemView.Note(failure, store.Root));
+    }
+
+    private StackPanel NoSources()
+    {
+        var open = Parts.Primary(L.Text("去打开"), () => store.Tab = StewardTab.Sources);
+        open.HorizontalAlignment = HorizontalAlignment.Left;
+        return Parts.Column(10, Lines.Two(L.Text("还没有信息源"), L.Text("打开几个它能读的地方：Agent 会话、文件夹、GitHub 或邮箱。")), open);
     }
 
     /// <summary>A new subject is when to start afresh: beside where the next thing is written.</summary>
