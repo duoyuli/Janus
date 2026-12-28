@@ -27,6 +27,11 @@ public sealed partial class ConventionTests
     public void No_scroll_viewer_goes_sideways() =>
         Assert.Empty(Naming("HorizontalScrollBarVisibility = ").Where(l => !l.Contains("HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled", StringComparison.Ordinal)).Concat(Naming("SetHorizontalScrollBarVisibility")));
 
+    /// <summary>With `PreferredTheme`, Windows draws the title bar's buttons again on a thread of its own whenever its colors change, and ends the app one time in five (microsoft/WindowsAppSDK#7084). The scenario
+    /// `contrast` changes them many times.</summary>
+    [Fact]
+    public void The_title_bar_is_not_left_to_follow_windows() => Assert.Empty(Naming("PreferredTheme"));
+
     /// <summary>The XAML compiler runs on Windows alone: a page in C# is checked wherever it is written.</summary>
     [Fact]
     public void Pages_are_written_in_csharp() => Assert.Equal(["src/Janus/App.xaml"], Sources.Files("src", ".xaml").Select(f => f.Name));

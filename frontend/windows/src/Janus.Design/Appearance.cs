@@ -1,7 +1,6 @@
 using Janus.Base;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Windows.UI.ViewManagement;
+using Windows.UI;
 
 namespace Janus.Design;
 
@@ -18,17 +17,30 @@ public static class Appearance
 
     public static void Apply(FrameworkElement root, Defaults defaults) => root.RequestedTheme = Choices.FirstOrDefault(c => c.Kept == Saved(defaults)).Theme;
 
-    /// <summary>Windows draws the title bar of <paramref name="window"/>, or the buttons in it: in the look <paramref name="page"/> has now, and whenever it gets another. A high contrast theme has colors
-    /// of its own for them.</summary>
-    public static void Frame(Window window, FrameworkElement page)
+    /// <summary>Windows draws the title bar of <paramref name="window"/>, or the buttons in it: in Janus's colors, whenever those change. `PreferredTheme` would have it do so by itself, on a thread of its
+    /// own, where it ends the app when Windows' colors change (microsoft/WindowsAppSDK#7084).</summary>
+    public static void Frame(Window window)
     {
-        void Dress() => window.AppWindow.TitleBar.PreferredTheme = Contrast.HighContrast ? TitleBarTheme.UseDefaultAppMode : page.ActualTheme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
-        page.ActualThemeChanged += (_, _) => Dress();
-        page.Loaded += (_, _) => Dress();
+        void Dress()
+        {
+            var bar = window.AppWindow.TitleBar;
+            Color ground = Theme.Ground.Color, ink = Theme.Ink.Color, faint = Theme.Faint.Color;
+            (bar.BackgroundColor, bar.ForegroundColor, bar.InactiveBackgroundColor, bar.InactiveForegroundColor) = (ground, ink, ground, faint);
+            (bar.ButtonBackgroundColor, bar.ButtonForegroundColor, bar.ButtonInactiveBackgroundColor, bar.ButtonInactiveForegroundColor) = (ground, ink, ground, faint);
+            (bar.ButtonHoverBackgroundColor, bar.ButtonHoverForegroundColor) = (On(ground, Theme.Over.Color), ink);
+            (bar.ButtonPressedBackgroundColor, bar.ButtonPressedForegroundColor) = (On(ground, Theme.Pressed.Color), ink);
+        }
+        Theme.Changed += Dress;
+        window.Closed += (_, _) => Theme.Changed -= Dress;
         Dress();
     }
 
-    private static readonly AccessibilitySettings Contrast = new();
+    /// <summary><paramref name="over"/> as it looks on <paramref name="ground"/>: Windows takes no color that is seen through.</summary>
+    private static Color On(Color ground, Color over)
+    {
+        byte Part(byte below, byte above) => (byte)Math.Round(below + (above - below) * (over.A / 255.0));
+        return Color.FromArgb(255, Part(ground.R, over.R), Part(ground.G, over.G), Part(ground.B, over.B));
+    }
 
     public static void Choose(string kept, FrameworkElement root, Defaults defaults)
     {

@@ -47,7 +47,7 @@ public sealed class MainWindow : Window
         SetTitleBar(bar);
         bar.Loaded += (_, _) => NameBar();
         Appearance.Apply(root, model.Services.Defaults);
-        Appearance.Frame(this, root);
+        Appearance.Frame(this);
         Theme.Follow(root);
         memory = new WindowMemory(this, model.Services.Defaults, "janus.window", new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)), new SizeInt32((int)(720 * Scale), (int)(480 * Scale)), putAway: putAway);
         bar.BackRequested += (_, _) => model.Stores?.Root.GoBack();
