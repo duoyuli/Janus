@@ -75,6 +75,11 @@ public sealed class UpdaterTests
     [InlineData("unsigned")]
     [InlineData("empty")]
     [InlineData("not a signature")]
+    [InlineData("a page")]
+    [InlineData("cut short")]
+    [InlineData("something after")]
+    [InlineData("zeros")]
+    [InlineData("numbers too long")]
     [InlineData("a stranger's")]
     [InlineData("changed after")]
     [InlineData("another's")]
@@ -89,6 +94,12 @@ public sealed class UpdaterTests
             case "unsigned": github.Files.Remove(sig); break;
             case "empty": github.Files[sig] = []; break;
             case "not a signature": github.Files[sig] = "signed, honestly"u8.ToArray(); break;
+            case "a page": github.Files[sig] = "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>"u8.ToArray(); break;
+            case "cut short": github.Files[sig] = github.Files[sig][..^10]; break;
+            case "something after": github.Files[sig] = [.. github.Files[sig], 0]; break;
+            // The form of a signature, and numbers no key makes.
+            case "zeros": github.Files[sig] = [0x30, 6, 2, 1, 0, 2, 1, 0]; break;
+            case "numbers too long": github.Files[sig] = [0x30, 84, 2, 40, .. Enumerable.Repeat((byte)0x7f, 40), 2, 40, .. Enumerable.Repeat((byte)0x7f, 40)]; break;
             case "a stranger's": github.Files[sig] = GitHub.Sign(stranger, github.Files[list]); break;
             // One space more says the same, and is not what was signed.
             case "changed after": github.Files[list] = [.. github.Files[list], (byte)' ']; break;
