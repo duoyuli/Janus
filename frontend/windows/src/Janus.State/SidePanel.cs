@@ -37,6 +37,16 @@ public sealed class SidePanel : Observable
     /// <summary>It takes the page, the conversation put away.</summary>
     public bool Full { get; set => Set(ref field, value && Open is not null); }
 
+    /// <summary>In a narrow page it lies over the conversation.</summary>
+    public bool Covers { get; set; }
+
+    /// <summary>Out of the way of the conversation, where that is under it.</summary>
+    public void Uncover()
+    {
+        Full = false;
+        if (Covers) Close();
+    }
+
     public void Show(PanelTab tab)
     {
         if (tab is PanelTab.Subtask or PanelTab.Member) Focus = tab;

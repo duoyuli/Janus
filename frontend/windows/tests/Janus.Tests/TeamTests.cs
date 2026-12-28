@@ -112,14 +112,37 @@ public sealed class TeamRecordTests
         var (service, run) = Open();
         _ = run.Follow();
         await Until(() => run.Loaded);
-        var crew = run.Crew;
+        var crew = run.CrewNow!;
         Assert.Equal(new One(One.Kind.Employee, "lin"), crew.Lead);
         // Clones are one seat, one who left is none, and one moved for want of quota is who they were.
         Assert.Equal([new(new(One.Kind.Employee, "lin")), new(new(One.Kind.Employee, "han"), 2), new(new(One.Kind.Agent, "claude"), 1, "写测试")], crew.Seats);
-        Assert.True(await run.Change(crew));
+        Assert.True(await run.Bring(crew));
         var sent = service.Sent.Single(s => s.Path == "/api/runs/r1/actions").Body;
         Assert.Equal(("crew", 7, crew), (sent["type"].Str, sent["expectedSequence"].Int, Crew.Of(sent["team"])));
-        Assert.Equal(2, service.Count("GET /api/runs/r1"));
+        run.Close();
+    });
+
+    [Fact]
+    public void Each_call_goes_to_the_next_thing_that_waits_on_the_person() => OneThread.Run(async () =>
+    {
+        var (service, run) = Open();
+        run.NextMention();
+        Assert.Null(run.Lead.Jump);
+        service.Says("/api/runs/r1/view", """
+            {"seq":7,"live":true,"feed":{"mentions":[-3,-5]},"sessions":{"member:lead":{"rows":[{"kind":"post","id":-3,"post":{"kind":"ask","key":"a","you":true}},{"kind":"post","id":-5,"post":{"kind":"ask","key":"b","you":true}}]}}}
+            """);
+        _ = run.Follow();
+        await Until(() => run.Loaded);
+        run.Panel.Show(new PanelTab.Plan());
+        run.Panel.Covers = true;
+        var went = new List<int>();
+        for (var i = 0; i < 3; i++)
+        {
+            run.NextMention();
+            went.Add(run.Lead.Jump!.Value.Row);
+        }
+        Assert.Equal([-3, -5, -3], went);
+        Assert.Null(run.Panel.Open);
         run.Close();
     });
 

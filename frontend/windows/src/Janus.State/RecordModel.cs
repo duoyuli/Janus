@@ -333,6 +333,26 @@ public sealed partial class RecordModel : Observable, IRecord
         else Panel.Show(session.StartsWith("subtask:", StringComparison.Ordinal) ? new PanelTab.Subtask(id) : new PanelTab.Member(id));
     }
 
+    /// <summary>Bring row <paramref name="id"/> of the conversation with the lead into view, out from under the panel.</summary>
+    public void Reveal(int id)
+    {
+        Panel.Uncover();
+        Lead.Show(id);
+    }
+
+    /// <summary>Bring the turn that went on at <paramref name="at"/> (ms) into view.</summary>
+    public void RevealTurn(double at)
+    {
+        if (Lead.TurnAt(at) is { } turn) Reveal(turn);
+    }
+
+    /// <summary>Bring the next thing that waits on the person into view, one at each call.</summary>
+    public void NextMention()
+    {
+        var waiting = View.Mentions.ToList();
+        if (waiting.Count > 0) Reveal(waiting[(waiting.IndexOf(Lead.Jump?.Row ?? -1) + 1) % waiting.Count]);
+    }
+
     /// <summary>What it used; null until the plan, which shows it, was opened.</summary>
     public Usage? Usage { get; private set => Set(ref field, value); }
 
@@ -343,26 +363,6 @@ public sealed partial class RecordModel : Observable, IRecord
 
     /// <summary>What it used, in a line and in full, at <paramref name="now"/> (ms).</summary>
     public (string Line, string Voice) Used(double now) => Usage?.Total(View.Team.Progress, now, Ticks ? View.Team.Start : null) ?? ("", "");
-
-    /// <summary>Those on it now, as a team to change: who each was made from, as many as work at once.</summary>
-    public Crew Crew
-    {
-        get
-        {
-            var gone = View.Team.Members.Where(m => m.Left).Select(m => m.Id).ToHashSet();
-            var on = Members.Where(m => !gone.Contains(m.Id)).ToList();
-            return new(on.FirstOrDefault(m => m.Lead)?.One,
-                [.. on.GroupBy(m => m.One).Select(g => new Seat(g.Key, g.Count(), g.Key.What == One.Kind.Agent && !View.Chat ? g.First().Duty : ""))]);
-        }
-    }
-
-    /// <summary>Make <paramref name="crew"/> the team from here on. Who is on it comes with the record, so it is read again.</summary>
-    public async Task<bool> Change(Crew crew)
-    {
-        if (!await Act(Json.Of(("type", "crew"), ("team", crew.Json)))) return false;
-        await Reread();
-        return true;
-    }
 
     /// <summary>Those on it, as it was last put together.</summary>
     public IEnumerable<Member> Members => members.Array.Select(Member.Of);

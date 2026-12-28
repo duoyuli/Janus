@@ -14,11 +14,6 @@ public sealed class GoingToARowTests
         talk.Take(new RecordView(Json.Of(("sessions", Json.Of(("member:lead", Json.Of(("rows", Json.List(Enumerable.Range(1, 100).Select(i => Json.Of(("kind", "head"), ("id", i), ("turn", i), ("start", i * 10000))))))))))));
         Assert.Equal([1, 3, 4, 100], new double[] { 0, 28500, 39000, 9e9 }.Select(at => talk.TurnAt(at)!.Value));
         Assert.Equal(40, talk.Start);
-        talk.Reach(3);
-        Assert.Equal(0, talk.Start);
-        talk.Release();
-        talk.Reach(30);
-        Assert.Equal(24, talk.Start);
     }
 }
 
@@ -43,6 +38,19 @@ public sealed class SidePanelTests
         panel.Full = true;
         panel.Toggle(new PanelTab.Changes());
         Assert.Equal((null, false), (panel.Open, panel.Full));
+    }
+
+    [Fact]
+    public void What_is_asked_for_in_the_conversation_is_not_left_under_the_panel()
+    {
+        var panel = new SidePanel();
+        panel.Show(new PanelTab.Plan());
+        panel.Full = true;
+        panel.Uncover();
+        Assert.Equal((false, new PanelTab.Plan()), (panel.Full, panel.Open));
+        panel.Covers = true;
+        panel.Uncover();
+        Assert.Null(panel.Open);
     }
 
     [Fact]

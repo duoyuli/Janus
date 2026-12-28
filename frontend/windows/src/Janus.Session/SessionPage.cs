@@ -49,6 +49,7 @@ public sealed partial class SessionPage : View
         Content = page;
         Watch(run, Draw, nameof(RecordModel.Loaded), nameof(RecordModel.Failure));
         if (around.Pane is null) return;
+        beside.SizeChanged += (_, _) => run.Panel.Covers = beside.Narrow;
         Watch(run.Panel, DrawPanel);
         var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
         leave.Invoked += (_, e) => e.Handled = run.Panel.Leave();
@@ -57,16 +58,6 @@ public sealed partial class SessionPage : View
     }
 
     public Transcript Transcript => lead.Transcript;
-
-    /// <summary>Bring the turn that went on at <paramref name="at"/> into view.</summary>
-    public void ShowTurn(double at)
-    {
-        if (run.Lead.TurnAt(at) is not { } turn) return;
-        // What is asked for in the conversation is not left under the panel.
-        run.Panel.Full = false;
-        if (beside.Narrow) run.Panel.Close();
-        Transcript.GoTo(turn);
-    }
 
     private void Draw()
     {

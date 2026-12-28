@@ -137,6 +137,12 @@ public sealed class RecordView(Json j) : Served(j)
     /// <summary>What waits on the person anywhere in it.</summary>
     public Many<AskCard> Cards { get; } = [.. j["cards"].Array.Select(c => new AskCard(c))];
 
+    /// <summary>The rows of the conversation with the lead that wait on the person, oldest first.</summary>
+    public Many<int> Mentions { get; } = [.. j["feed"]["mentions"].Array.Select(m => m.Int).OfType<int>()];
+
+    /// <summary>What the title says of one that is only to read; null for any other.</summary>
+    public string? Subtitle { get; } = j["page"]["subtitle"].String;
+
     /// <summary>The edits <paramref name="card"/> asks about.</summary>
     public Many<CallDiff> Diffs(AskCard card) => [.. Json["diffs"][card.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture)].Array.Select(CallDiff.Of)];
 

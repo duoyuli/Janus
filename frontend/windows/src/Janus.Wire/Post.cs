@@ -17,6 +17,10 @@ public sealed class Post(Json j) : Served(j)
     /// <summary>A member's id, `user` or `janus`.</summary>
     public string By { get; } = j["by"].Str;
     public string? Subtask { get; } = j["subtask"].String;
+    /// <summary>The card of what is asked (`AskCard.Key`).</summary>
+    public string Key { get; } = j["key"].Str;
+    /// <summary>It waits on the person now.</summary>
+    public bool You { get; } = j["you"].Truthy;
     public string Title { get; } = j["title"].Str;
     public string Text { get; } = j["text"].Str;
     /// <summary>A result in one line; empty when it says nothing beyond its title.</summary>

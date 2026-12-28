@@ -35,7 +35,7 @@ public sealed partial class Snapshots
             case "page": if (stores.Records.Shown is { } run) Page(run, arg); break;
             case "focus": Buttons.Everything(ViewOf(arg)).OfType<TextBox>().First().Focus(FocusState.Keyboard); await Task.Delay(50); break;
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
-            case "press": await Press(arg); break;
+            case "press": await Press(first, rest); break;
             case "paste": await Paste(arg); break;
             case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest == "code"); break;
             default: return Steward(stores.Steward, name, arg);
@@ -80,11 +80,11 @@ public sealed partial class Snapshots
 
     private TextBox Composing() => Buttons.Everything(Seen<Composer>()).OfType<TextBox>().First();
 
-    /// <summary>`press return|shift-return|command-return|command-backspace|escape` in the composer: `command` is Ctrl here.</summary>
-    private async Task Press(string key)
+    /// <summary>`press return|shift-return|command-return|command-backspace|escape [member:lead|subtask:&lt;id&gt;]` in the composer, the first on the page or that conversation's: `command` is Ctrl here.</summary>
+    private async Task Press(string key, string session)
     {
         const ushort enter = 0x0D, back = 0x08, escape = 0x1B, shift = 0x10, control = 0x11;
-        Composing().Focus(FocusState.Programmatic);
+        (session.Length == 0 ? Composing() : Buttons.Everything(Buttons.Everything(ViewOf(session)).OfType<Composer>().First()).OfType<TextBox>().First()).Focus(FocusState.Programmatic);
         await Task.Delay(50);
         Hand.Press(window, key == "escape" ? escape : key == "command-backspace" ? back : enter, key == "shift-return" ? shift : key.StartsWith("command-", StringComparison.Ordinal) ? control : null);
         await Task.Delay(200);
@@ -129,7 +129,7 @@ public sealed partial class Snapshots
         var team = TeamView.Of(view);
         return Json.Of(
             ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
-            ("panel", Name(run.Panel.Open)), ("panelFull", run.Panel.Full), ("onScreen", Strings(Buttons.Everything(window).OfType<ConversationView>().Select(v => v.Talk.Target.Key))),
+            ("panel", Name(run.Panel.Open)), ("panelFull", run.Panel.Full), ("mentions", Json.List(view.Mentions.Select(m => (Json)m))), ("shown", run.Lead.Jump?.Row), ("onScreen", Strings(Buttons.Everything(window).OfType<ConversationView>().Select(v => v.Talk.Target.Key))),
             ("paused", team.Paused), ("allowed", Json.Of([.. Allowed.Select(a => (a, (Json)team.May(a)))])),
             ("members", Json.List(team.Members.Select(m => Json.Of(("id", m.Id), ("pill", m.Pill.Text), ("line", m.Line), ("stats", m.Stats))))),
             ("subtasks", Json.List(team.Subtasks.Select(t => Json.Of(("id", t.Id), ("pill", t.Pill.Text), ("member", t.Member), ("attempts", t.Tries.Count), ("attemptLabel", t.AttemptLabel))))),

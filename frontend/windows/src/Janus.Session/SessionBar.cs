@@ -21,7 +21,7 @@ public sealed partial class SessionBar : View
     {
         this.run = run;
         Content = Menus.On(new Border { Child = Parts.Row(8, 0, [line, .. after]), Padding = new(24, 8, 14, 8), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
-        Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Project));
+        Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Live), nameof(RecordModel.Project));
     }
 
     private void Draw()
@@ -29,14 +29,32 @@ public sealed partial class SessionBar : View
         var (view, project, people) = (run.View, run.Project, run.People);
         var (place, crew) = (view.May("project"), view.May("crew"));
         // What is typed in the field stays while the record goes on.
-        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, project, place, crew, view.Chat, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
+        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, view.Subtitle, view.Mentions.Count > 0, run.Ticks, project, place, crew, view.Chat, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
         line.Show([new("bar", shows, () => Parts.Row(8, 1,
             project is { } at ? Parts.Crumb(at.Name, () => run.Root.Open(new Screen.Project(at.Id))) : null,
             renaming ? Field() : Title(view.Title),
-            view.Standing is { } standing ? Parts.Text(standing.Text, Face.Note, standing.Tone.Brush()) : null,
+            view.Standing is { } standing ? Standing(standing) : null,
             run.Loaded && project is null && view.Chat ? Place(place) : null,
             run.Loaded && people.Count > 0 ? People(people, project is not null, crew) : null,
             run.Loaded ? Menus.More(L.Text("更多"), Items) : null))]);
+    }
+
+    /// <summary>What waits on the person, which a click goes to; else the clock while it works; else how it stands.</summary>
+    private FrameworkElement Standing(Pill standing)
+    {
+        var (view, waits) = (run.View, standing.Tone is Tone.Amber or Tone.Red);
+        if (standing.Tone == Tone.Blue && run.Ticks)
+        {
+            var clock = Parts.Ticking(() => Format.Dur(Format.NowMs() - view.Team.Start), Face.MonoText, Theme.Dim);
+            ToolTipService.SetToolTip(clock, standing.Text);
+            return clock;
+        }
+        var words = Parts.Text(waits ? standing.Text : view.Subtitle ?? standing.Text, Face.Note, waits ? Theme.You : Theme.Dim);
+        if (!waits || view.Mentions.Count == 0) return words;
+        var next = Parts.Bare(words, standing.Text, run.NextMention);
+        next.Padding = new(4, 2, 4, 2);
+        ToolTipService.SetToolTip(next, L.Text("到对话里等你处理的地方，再点看下一件"));
+        return next;
     }
 
     /// <summary>A click on the title changes it: the name alone, what is worked toward stays.</summary>

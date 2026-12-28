@@ -27,28 +27,23 @@ public sealed partial class RunPage : View
 
     private void Draw() => shows.Child = run.Loaded && TeamView.Of(run.View).Waits ? queued ??= new(run, services) : team ??= Page();
 
-    private SessionPage Page()
+    private SessionPage Page() => new(run, services, new()
     {
-        SessionPage? page = null;
-        page = new(run, services, new()
+        Above = new TimelineView(run, run.Panel, run.RevealTurn),
+        Tools = new TeamTools(run, services),
+        Tabs = [(new PanelTab.Plan(), L.Text("验收标准"), Icon.Plan)],
+        Name = tab => tab switch
         {
-            Above = new TimelineView(run, run.Panel, at => page?.ShowTurn(at)),
-            Tools = new TeamTools(run, services),
-            Tabs = [(new PanelTab.Plan(), L.Text("验收标准"), Icon.Plan)],
-            Name = tab => tab switch
-            {
-                PanelTab.Subtask(var id) => $"{id} {run.Who(TeamView.Of(run.View).Subtask(id)?.Member ?? "").Name}",
-                PanelTab.Member(var id) => run.Who(id).Name,
-                _ => "",
-            },
-            Pane = tab => tab switch
-            {
-                PanelTab.Subtask(var id) => new SubtaskPane(run, run.Panel, services, id),
-                PanelTab.Member(var id) => new MemberPane(run, run.Panel, services, id),
-                PanelTab.Plan => new PlanPane(run, run.Panel),
-                _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, "no such tab in a task"),
-            },
-        });
-        return page;
-    }
+            PanelTab.Subtask(var id) => $"{id} {run.Who(TeamView.Of(run.View).Subtask(id)?.Member ?? "").Name}",
+            PanelTab.Member(var id) => run.Who(id).Name,
+            _ => "",
+        },
+        Pane = tab => tab switch
+        {
+            PanelTab.Subtask(var id) => new SubtaskPane(run, run.Panel, services, id),
+            PanelTab.Member(var id) => new MemberPane(run, run.Panel, services, id),
+            PanelTab.Plan => new PlanPane(run, run.Panel),
+            _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, "no such tab in a task"),
+        },
+    });
 }

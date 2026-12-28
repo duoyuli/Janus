@@ -1,5 +1,6 @@
 """A team's task: its board, everyone's sessions, and what the person can do to it."""
 
+import json
 import os
 
 from app import drawn
@@ -199,12 +200,78 @@ def team_changes(ctx, c):
     c(True, "负责人的 Agent 收到了新目标")
 
     st = app.do("click 加人或换人")
-    c(st["sheet"] == "crew" and "就这样改" not in st["clickable"] and {"移除韩松", "移除苏禾"} <= set(st["clickable"]) and "移除林舟" not in st["clickable"], "队伍里现在的人都在，负责人不能换，没改时不能保存")
-    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "key escape", "shot crew")
-    c(st["sheet"] == "crew" and "移除秦越" in st["clickable"], "加了秦越（crew.png）")
+    st = app.until(lambda s: "移除韩松" in s["clickable"], "弹层里是现在的队伍")
+    c("就这样改" not in st["clickable"] and {"移除韩松", "移除苏禾"} <= set(st["clickable"]) and "移除林舟" not in st["clickable"], "队伍里现在的人都在，负责人不能换，没改时不能保存")
+    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "key escape", "shot-screen crew")
+    c("移除秦越" in st["clickable"], "加了秦越（crew.png）")
     app.do("click 就这样改")
-    app.until(lambda s: s["sheet"] is None and any(m["id"].startswith("ledger-qin") for m in s["run"]["members"]), "秦越进了任务")
+    app.until(lambda s: "移除秦越" not in s["clickable"] and any(m["id"].startswith("ledger-qin") for m in s["run"]["members"]), "秦越进了任务")
     c([m["id"] for m in app.do()["run"]["members"]] == [m["id"] for m in served(ctx, run)["members"]], "成员和服务端一致")
     st = app.do("appearance dark", "page plan", "shot plan-dark")
     c("秦越" in st["texts"], "深色的计划页里有秦越（plan-dark.png）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("team-asks")
+def team_asks(ctx, c):
+    """任务里的审批和提问：负责人的对话里和子任务的会话里都有卡片，标题上点「等你处理」逐个找到；批准一次、拒绝一次、答一次提问，都和服务端一致"""
+    t = team(ctx, {"T1": ["permission"], "T2": ["permission"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+    lead = run.lead()
+    text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
+    asked = {x: run.wait_event("approval.requested", subtask=x) for x in ("T1", "T2")}
+    text, refused = lead.call("ask_user", {"question": "账本放在哪？", "why": "只有你能定", "options": ["本机", "网盘"], "recommend": "本机"})
+    asked["lead"] = run.wait_event("question.escalated", actor="lead")
+    keys = {of: e["data"]["key"] for of, e in asked.items()}
+    first, second = sorted(("T1", "T2"), key=lambda x: asked[x]["seq"])
+
+    def settled(of):
+        """What the service writes under the request once it is over."""
+        return next(r["post"].get("settled", "") for r in served(ctx, run.id)["sessions"]["member:lead"]["rows"] if r["kind"] == "post" and r["post"].get("key") == keys[of])
+
+    def pressed(of, kind):
+        return [e for e in run.has(kind) if e["data"]["key"] == keys[of]]
+
+    st = app.until(lambda s: s["run"] and len(s["run"]["mentions"]) == 3, "三件事等用户", show=lambda s: s["run"] and s["run"]["mentions"])
+    view = served(ctx, run.id)
+    titles = [x["title"] for x in view["cards"]]
+    c(len(titles) == 3 and set(titles) <= set(st["texts"]) and {"Allow once", "Reject", "本机", "网盘"} <= set(st["clickable"]), f"负责人的对话里有这三张卡片，标题和服务端一致（{titles}）")
+    app.do("shot asks")
+    c(drawn(app.picture("asks")), "等用户处理的任务（asks.png）")
+
+    label = view["capsule"]["text"]
+    went = [app.do(f"click {label}")["run"]["shown"] for _ in range(4)]
+    c(went == [*view["feed"]["mentions"], view["feed"]["mentions"][0]], f"标题上的「{label}」每点一次到下一件，最后回到第一件（{went}）")
+
+    app.do("click Allow once")
+    app.until(lambda s: len(s["run"]["mentions"]) == 2, "批准以后少一件")
+    c(wait(lambda: pressed(first, "approval.granted"), "服务端记下批准") and not pressed(first, "approval.denied"), f"在负责人的对话里批准了 {first}，服务端记的是批准")
+    c(run.wait_event("subtask.succeeded", subtask=first)["data"]["summary"] == "picked a1", f"{first} 的 Agent 收到的是「Allow once」，接着做完了")
+    st = app.until(lambda s: settled(first) and settled(first) in s["texts"], "卡片换成处理结果", show=lambda s: s["texts"])
+    c(any(x["key"] == keys[second] for x in served(ctx, run.id)["cards"]), f"原地写着怎么处理的（{settled(first)}），{second} 的还在等")
+
+    app.do("size 1024x768", "appearance dark", f"page subtask:{second}")
+    st = app.until(lambda s: [r["key"] for r in s["run"]["conversations"].get(f"subtask:{second}", {}).get("requests", [])] == [keys[second]], f"{second} 的会话里，输入框上方是它的审批")
+    app.do("shot asks-subtask")
+    c(drawn(app.picture("asks-subtask")), "子任务会话里的审批，深色，1024×768（asks-subtask.png）")
+    app.do(f"press command-backspace subtask:{second}")
+    app.until(lambda s: len(s["run"]["mentions"]) == 1, "拒绝以后少一件")
+    c(wait(lambda: pressed(second, "approval.denied"), "服务端记下拒绝") and not pressed(second, "approval.granted"), f"在 {second} 的会话里按 Ctrl+Backspace，服务端记的是拒绝")
+    c(run.wait_event("subtask.succeeded", subtask=second)["data"]["summary"] == "picked r1", f"{second} 的 Agent 收到的是「Reject」")
+
+    app.do("size 720x480")
+    label = served(ctx, run.id)["capsule"]["text"]
+    st = app.do(f"click {label}")
+    c(st["run"]["panel"] is None, "窄窗口里面板盖着对话时，去找等处理的事先关上面板")
+    app.do("shot asks-narrow", "size 1024x768", "click 网盘")
+    app.until(lambda s: not s["run"]["mentions"], "提问也答了")
+    said = json.dumps(run.wait_event("question.answered", data__key=keys["lead"])["data"], ensure_ascii=False)
+    c("网盘" in said and not served(ctx, run.id)["cards"], f"服务端收到的回答是「网盘」，没有再等用户的事（{said}）")
+    st = app.until(lambda s: settled("lead") in s["texts"], "提问换成答复", show=lambda s: s["texts"])
+    app.do("shot asks-over")
+    c(drawn(app.picture("asks-over")), "都处理完以后（asks-over.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

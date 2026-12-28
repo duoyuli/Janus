@@ -2,6 +2,7 @@ using Janus.Base;
 using Janus.Design;
 using Janus.People;
 using Janus.Platform;
+using Janus.Review;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -13,7 +14,10 @@ namespace Janus.Session;
 public static class PostView
 {
     /// <summary>What <paramref name="post"/> shows of the task besides itself, so that it is drawn again when that changes.</summary>
-    public static object? Drawn(RecordModel run, Post post) => (run.Who(post.By), new Many<object?>([.. post.Subtasks.Select(s => SubtaskLine.Drawn(run, s.Id))]));
+    public static object? Drawn(RecordModel run, Post post) => (run.Who(post.By), new Many<object?>([.. post.Subtasks.Select(s => SubtaskLine.Drawn(run, s.Id))]), Asked(run, post) is { } card ? (card, run.View.Diffs(card)) : null as object);
+
+    /// <summary>The card of what <paramref name="post"/> asks the person, while it is open.</summary>
+    private static AskCard? Asked(RecordModel run, Post post) => post is { Kind: Post.Kinds.Ask, You: true, Key.Length: > 0 } ? run.View.Cards.FirstOrDefault(c => c.Key == post.Key) : null;
 
     /// <param name="within">In the course of its subtask: which one it is about goes without saying, and nothing is folded.</param>
     /// <param name="whole">Whether all of a result shows; null where the person has not folded or opened it and cannot.</param>
@@ -38,8 +42,14 @@ public static class PostView
                     Parts.Text(said, Face.Note, post.Tone is Tone.Red or Tone.Amber ? Theme.You : Theme.Faint));
                 FrameworkElement head = within ? line : Parts.FoldLine(line, said, all, turn ?? Open);
                 return Parts.Column(6, When(head, post), !all ? null : Indented(Parts.Column(8, Words(), Lines(), within || post.Subtask is null ? null : Parts.Link(L.Text($"打开 {post.Subtask}"), Open))));
+            case Post.Kinds.Ask when Asked(run, post) is { } card:
+                return new RequestCard(run.Asks, card, diffs: run.View.Diffs(card));
             case Post.Kinds.Ask:
-                return Parts.Column(6, Head(post.Title), post.Text.Length == 0 ? null : Read(post.Text, Theme.Ink, Face.Strong), post.Settled.Length == 0 ? null : Read(post.Settled, Theme.Dim));
+                return new Border
+                {
+                    Child = Parts.Column(6, Head(post.Title), post.Text.Length == 0 ? null : Read(post.Text, Theme.Ink, Face.Strong), post.Settled.Length == 0 ? null : Read(post.Settled, Theme.Dim)),
+                    Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
+                };
             case Post.Kinds.Delivery:
                 return When(Read($"{L.Text($"第 {post.Number} 次交付")} · {post.Text}", Theme.Faint), post);
             default:

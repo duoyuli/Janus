@@ -52,7 +52,7 @@ public sealed partial class PanelTabs : View
         if (all.All(t => t.Tab != open)) all = all.Append((open, name(open)));
         tabs.Show(all.Select(t => new Keyed($"{t.Tab}", (t, t.Tab == open), () => new Tab(t.Title, t.Tab == open, () => panel.Show(t.Tab)))));
         tools.Show([
-            new("full", panel.Full, () => Parts.Symbol(panel.Full ? Icon.Restore : Icon.Fill, panel.Full ? L.Text("还原，和对话并排") : L.Text("铺满页面，收起对话"), () => panel.Full = !panel.Full, size: 12)),
+            new("full", panel.Full, () => PanelBeside.FullButton(panel.Full, on => panel.Full = on)),
             new("close", null, () => Parts.Symbol(Icon.Close, L.Text("关闭面板"), panel.Close, size: 11)),
         ]);
         if (shown == open) return;

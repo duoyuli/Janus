@@ -215,20 +215,6 @@ public sealed partial class Transcript : View
         scroll.ChangeView(null, to, null, disableAnimation: true);
     }
 
-    /// <summary>Bring row <paramref name="id"/> to the top, and stay there.</summary>
-    public void GoTo(int id)
-    {
-        Lands(atEnd: false);
-        talk.Reach(id);
-        // Once what was just asked for is made.
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (rows.Of($"{id}") is not FrameworkElement row) return;
-            scroll.UpdateLayout();
-            scroll.ChangeView(null, scroll.VerticalOffset + Place(row) - 12, null);
-        });
-    }
-
     /// <summary>The person sent something: it is at the end.</summary>
     private void Went()
     {
