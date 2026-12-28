@@ -2,7 +2,10 @@
 """The installer end to end, on a Windows that is thrown away after: install as a person does, open the installed app, let its
 service run an agent on the Node.js it brings, update it to the next release, uninstall it while it runs, and look at what is left.
 
-Usage: python install.py --package DIR --version V --next DIR --next-version V [--out DIR]     what scripts/package.py made of two releases
+Usage: python install.py --package DIR --version V --next DIR --next-version V [--out DIR] [--official]     what scripts/package.py made of two releases
+
+Both were packed with --trial, so that the second is signed as the first asks. With --official the first is one for people, which asks for
+Janus's own signature: it is held to refusing that second one, however it is signed.
 
 It installs into this account and works in its real Janus home. Where either is there already it refuses.
 """
@@ -126,7 +129,7 @@ class Opened:
 class Ctx(lib.Ctx):
     def __init__(self, args, tmp, out):
         super().__init__(tmp=tmp, addr=free_addr(), version=args.version, home=HOME, out=out, app=None, github=None, model=None,
-                         next=os.path.abspath(args.next), next_version=args.next_version)
+                         next=os.path.abspath(args.next), next_version=args.next_version, official=args.official)
         self.setup = os.path.join(os.path.abspath(args.package), f"Janus-{args.version}-setup.exe")
 
     def publish(self):
@@ -134,10 +137,11 @@ class Ctx(lib.Ctx):
         self.github = Releases(self.path("releases"))
         assets = []
         for name in os.listdir(self.next):
-            if name.endswith((".nupkg", ".json")):
+            if name.endswith((".nupkg", ".json", ".sig")):
                 with open(os.path.join(self.next, name), "rb") as f:
                     self.github.files[name] = f.read()
                 assets.append({"name": name, "browser_download_url": f"{self.github.url}/files/{name}"})
+        self.assets = assets
         self.github.list.append({"tag_name": f"v{self.next_version}", "draft": False, "prerelease": False, "assets": assets, "body": "改了什么",
                                  "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{self.next_version}"})
 
@@ -218,17 +222,57 @@ def opens(ctx, c):
     c(wait(lambda: not processes(), "安装目录里的程序都结束", 15), "没有留下进程")
 
 
+def unsigned(ctx, c, packages):
+    """A release whoever can write to GitHub's could make, and nobody who has the key did."""
+    files, release = ctx.github.files, ctx.github.list[0]
+    manifest, sig = "releases.win.json", "releases.win.json.sig"
+    said, signed = files[manifest], files[sig]
+    [name] = [n for n in files if n.endswith("-full.nupkg")]
+
+    def refuses(what, why="签名"):
+        ctx.app.do("open updates")
+        ctx.github.asked.clear()
+        ctx.app.do("check-updates")
+        st = ctx.app.until(lambda s: any(p.endswith(manifest) for p in ctx.github.asked) and s["update"]["title"] == "没能检查更新", what)
+        time.sleep(3)  # With automatic updates on, it would have been fetched by now.
+        c(why in st["update"]["problem"]["title"] and not any(p.endswith(".nupkg") for p in ctx.github.asked) and ctx.api("GET", "/api/meta")["version"] == ctx.version,
+          f"{what}：一个更新文件也没有下载，旧版照常在用（{st['update']['problem']['title']}）")
+
+    release["assets"] = [a for a in ctx.assets if a["name"] != sig]
+    refuses("没有签名的新版本不装")
+    release["assets"] = ctx.assets
+    files[sig] = files["strange.sig"]
+    refuses("别人的钥匙签的不装")
+    files[sig] = signed
+    changed = json.loads(said)
+    next(a for a in changed["Assets"] if a["FileName"] == name)["SHA256"] = "0" * 64
+    files[manifest] = json.dumps(changed).encode()
+    refuses("签名以后改过更新清单的不装")
+    files[manifest] = said
+    if ctx.official:
+        refuses("测试钥匙签的，正式版不装")
+    else:
+        release["tag_name"] = "v2999.02.02"
+        refuses("签得对，但放到别的版本号下的不装", "更新清单")
+        release["tag_name"] = f"v{ctx.next_version}"
+    ctx.app.do("shot update-unsigned")
+    c(drawn(ctx.app.picture("update-unsigned")), "更新页写着为什么没有更新（update-unsigned.png）")
+
+
 def updates(ctx, c):
-    """更新到下一个版本：被改过的下载不装；换不上时旧版自己回来并说明；重试后换成新版，数据还在"""
+    """更新到下一个版本：没有签名、签得不对的不装；被改过的下载不装；换不上时旧版自己回来并说明；重试后换成新版，数据还在"""
     ctx.publish()
     st = ctx.open("update")
     packages = os.path.join(FOLDER, "packages")
-    [base] = glob.glob(os.path.join(packages, "*-full.nupkg"))
-    kept = shutil.copy(base, ctx.path("base"))
     said = lambda s: s["update"]  # noqa: E731
     c(st["autoUpdate"] and st["updateChannel"] == "stable" and said(st)["enabled"], "默认自动更新，跟随稳定版")
-    ctx.app.do("auto-update off", "check-updates")
-    st = ctx.app.until(lambda s: said(s)["action"] == "下载更新", "找到新版本")
+    ctx.app.do("auto-update on" if ctx.official else "auto-update off")
+    unsigned(ctx, c, packages)
+    if ctx.official:
+        return
+    [base] = glob.glob(os.path.join(packages, "*-full.nupkg"))
+    kept = shutil.copy(base, ctx.path("base"))
+    st = ctx.app.until(lambda s: said(s)["action"] == "下载更新", "找到新版本", "check-updates")
     c(said(st)["latest"] == ctx.next_version, f"找到新版本（{said(st)['title']}，{said(st)['note']}）")
 
     ctx.github.broken = True
@@ -340,6 +384,7 @@ def main():
     ap.add_argument("--version", required=True)
     ap.add_argument("--next", required=True, help="what was packed of the release after, with --previous")
     ap.add_argument("--next-version", required=True)
+    ap.add_argument("--official", action="store_true", help="--package is one for people, which takes nothing a test signed")
     ap.add_argument("--out", help="where the report, the pictures and the logs go")
     args = ap.parse_args()
     there = [p for p in (FOLDER, HOME) if os.path.exists(p)]

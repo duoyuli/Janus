@@ -70,6 +70,79 @@ public sealed class UpdaterTests
         Assert.Equal("发布里的更新清单不完整", e.Message);
     });
 
+    /// <summary>What somebody who can change a release, and has not the key, can make of it.</summary>
+    [Theory]
+    [InlineData("unsigned")]
+    [InlineData("empty")]
+    [InlineData("not a signature")]
+    [InlineData("a stranger's")]
+    [InlineData("changed after")]
+    [InlineData("another's")]
+    public void A_release_janus_did_not_sign_is_not_taken(string how) => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        github.Publish("2026.12.08");
+        var (list, sig) = ("/2026.12.08.json", "/2026.12.08.json.sig");
+        switch (how)
+        {
+            case "unsigned": github.Files.Remove(sig); break;
+            case "empty": github.Files[sig] = []; break;
+            case "not a signature": github.Files[sig] = "signed, honestly"u8.ToArray(); break;
+            case "a stranger's": github.Files[sig] = GitHub.Sign(stranger, github.Files[list]); break;
+            // One space more says the same, and is not what was signed.
+            case "changed after": github.Files[list] = [.. github.Files[list], (byte)' ']; break;
+            case "another's":
+                github.Publish("2026.12.09-rc.1");
+                github.Files[sig] = github.Files["/2026.12.09-rc.1.json.sig"];
+                break;
+        }
+        var installer = new Installer();
+        var updater = github.Updater(Now, new(), installer);
+        updater.IsBusy = () => Task.FromResult(false);
+        await updater.Check();
+        Assert.Equal(("没能检查更新", "新版本没有 Janus 的签名，或者签名不对，没有更新"), (updater.Status.Title, updater.Status.Problem?.Title));
+        // Nor is the person sent to install it by hand.
+        Assert.Empty(updater.Status.Problem!.Actions);
+        Assert.Null(updater.Latest);
+        Assert.Null(installer.Replaced);
+    });
+
+    /// <summary>The old list and its signature are ours; under a new tag they would bring an old version back.</summary>
+    [Fact]
+    public void What_was_signed_for_one_version_is_not_taken_for_another() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.07.2");
+        github.Publish("2026.12.08");
+        foreach (var end in (string[])[".json", ".json.sig"]) github.Files["/2026.12.08" + end] = github.Files["/2026.12.07.2" + end];
+        var e = await Assert.ThrowsAsync<UpdateException>(() => github.Releases.Find(Channel.Stable, Now, TestContext.Current.CancellationToken));
+        Assert.Equal("发布里的更新清单不完整", e.Message);
+    });
+
+    [Fact]
+    public void The_spare_key_signs_as_well() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub { SignsWithSpare = true };
+        github.Publish("2026.12.08");
+        Assert.Equal("2026.12.08", (await github.Releases.Find(Channel.Stable, Now, TestContext.Current.CancellationToken)).Release?.Version);
+    });
+
+    [Fact]
+    public void Only_a_key_of_the_kind_used_is_one()
+    {
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        Assert.Throws<CryptographicException>(() => new UpdateKeys(GitHub.Public(other)));
+        Assert.ThrowsAny<Exception>(() => new UpdateKeys("bm90IGEga2V5"));
+        Assert.False(new UpdateKeys().Signed([1], [1]));
+    }
+
+    /// <summary>What scripts/update_signing.py signs with openssl, .NET reads.</summary>
+    [Fact]
+    public void A_signature_made_by_openssl_is_read() =>
+        Assert.True(new UpdateKeys("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/V6ESnRsE6v8Xr6qfh0fdVDdZlsnBZTwtcGltS2OieNg2PVvSL0x9spYyh1lFZqOZx1M6hdRtqoZ/kEArqFxtw==")
+            .Signed("janus"u8.ToArray(), Convert.FromBase64String("MEUCIQCgHWfSHxLNV+N/P0RKBI8j9o9ABRO+WzBR4pBSKIiYcAIgTkdaAVOvIa81Q3SRanOpDH/KvUNG2G3SSWRXalBiJLc=")));
+
     [Fact]
     public void A_new_version_is_brought_and_installed_once_nothing_is_at_work() => OneThread.Run(async () =>
     {
@@ -234,11 +307,15 @@ public sealed class UpdaterTests
     private sealed class GitHub : HttpMessageHandler
     {
         private readonly List<(string Version, string Json)> releases = [];
-        private readonly Dictionary<string, string> files = [];
+        private readonly ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256), spare = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
         public GitHub() => Http = new(this, disposeHandler: false);
         public HttpClient Http { get; }
-        public Releases Releases => new(Http, new("https://github.test/repo"));
+        public Dictionary<string, byte[]> Files { get; } = [];
+        public Releases Releases => new(Http, new("https://github.test/repo"), new(Public(key), Public(spare)));
+        public bool SignsWithSpare { get; init; }
+        public static string Public(ECDsa key) => Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        public static byte[] Sign(ECDsa key, byte[] said) => key.SignData(said, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         public bool Down { get; set; }
         public bool Broken { get; set; }
 
@@ -249,14 +326,16 @@ public sealed class UpdaterTests
         {
             var name = $"Janus-{Versions.OfPackage(version)}-full.nupkg";
             var content = $"all of {version}";
-            files[$"/{name}"] = content;
+            Files[$"/{name}"] = Encoding.UTF8.GetBytes(content);
             var said = new Dictionary<string, string>
             {
                 ["PackageId"] = "Janus", ["Version"] = Versions.OfPackage(version)!, ["FileName"] = name, ["SHA256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content))),
             };
             if (change is { } c) said[c.Field] = c.Value;
-            files[$"/{version}.json"] = $$"""{"Assets":[{"Type":"Full","Size":{{content.Length}},{{string.Join(',', said.Select(s => $"\"{s.Key}\":\"{s.Value}\""))}}}]}""";
-            var manifest = windows ? $$""",{"name":"releases.win.json","browser_download_url":"https://files.test/{{version}}.json"}""" : "";
+            var list = Encoding.UTF8.GetBytes($$"""{"Assets":[{"Type":"Full","Size":{{content.Length}},{{string.Join(',', said.Select(s => $"\"{s.Key}\":\"{s.Value}\""))}}}]}""");
+            Files[$"/{version}.json"] = list;
+            Files[$"/{version}.json.sig"] = Sign(SignsWithSpare ? spare : key, list);
+            var manifest = windows ? $$""",{"name":"releases.win.json","browser_download_url":"https://files.test/{{version}}.json"},{"name":"releases.win.json.sig","browser_download_url":"https://files.test/{{version}}.json.sig"}""" : "";
             releases.Insert(0, (version, $$"""{"tag_name":"v{{version}}","body":"改了什么","html_url":"https://github.test/{{version}}","assets":[{"name":"{{name}}","browser_download_url":"https://files.test/{{name}}"}{{manifest}}]}"""));
         }
 
@@ -265,15 +344,15 @@ public sealed class UpdaterTests
             await Task.Yield();
             if (Down) throw new HttpRequestException("refused");
             var path = request.RequestUri!.AbsolutePath;
-            var body = path switch
+            var body = Files.GetValueOrDefault(path) ?? (path switch
             {
                 "/repo/releases/latest" => releases.FirstOrDefault(r => !Versions.IsCandidate(r.Version)).Json,
                 "/repo/git/matching-refs/tags/v" => $"[{string.Join(',', releases.Select(r => $$"""{"ref":"refs/tags/v{{r.Version}}"}"""))}]",
                 _ when path.StartsWith("/repo/releases/tags/v", StringComparison.Ordinal) => releases.FirstOrDefault(r => path.EndsWith("/v" + r.Version, StringComparison.Ordinal)).Json,
-                _ => files.GetValueOrDefault(path),
-            };
-            if (Broken && path.EndsWith(".nupkg", StringComparison.Ordinal)) body = body!.ToUpperInvariant();
-            return body is null ? new(HttpStatusCode.NotFound) : new(HttpStatusCode.OK) { Content = new StringContent(body) };
+                _ => null,
+            } is { } said ? Encoding.UTF8.GetBytes(said) : null);
+            if (Broken && path.EndsWith(".nupkg", StringComparison.Ordinal)) body = [.. body!.Reverse()];
+            return body is null ? new(HttpStatusCode.NotFound) : new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
         }
     }
 }

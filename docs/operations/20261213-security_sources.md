@@ -62,11 +62,12 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 - **明确接受**：自动更新默认打开，证书泄露时，攻击者签的版本会被自动装上。私钥只在维护者的机器和仓库的 Actions secrets 里。
 
 <a id="windows_updates"></a>
-**Windows**：同样只从写在应用里的仓库取，两个渠道互不更新（[`Releases`](../../frontend/windows/src/Janus.Platform/Releases.cs)）。换文件的是随应用装上的 Velopack 更新程序，新的更新程序在下载好的包里，也会替换旧的。
+**Windows**：同样只从写在应用里的仓库取，两个渠道互不更新（[`Releases`](../../frontend/windows/src/Janus.Platform/Releases.cs)）。换文件的是随应用装上的 Velopack 更新程序，它自己也随更新替换。
 
-- 每个下载的文件核对大小和 SHA-256，对不上的删掉，清单不完整的发布不装，旧版照常用。
-- **没有签名，所以没有第二道关。** 能改 Release 的人（拿到仓库写权限或发布用的令牌）发的版本，应用会装上，自动更新打开时不用用户点。Mac 版还要证书，Windows 版要等有了 SignPath 的签名再补上。**明确接受**，直到那时。
-- 差分和本机留着的上一个包合成新包，合成后不再核对整包的 SHA-256：两份原料下载时各自核对过。
+- **先验签，再读更新清单。** 清单写着每个文件的版本、大小和 SHA-256，签名要对得上应用里两把公钥（在用、备用）中的一把（[`UpdateKeys`](../../frontend/windows/src/Janus.Platform/UpdateKeys.cs)），版本要和标签一致，否则不下载，旧版照常用。只拿到发布令牌的人发不出能装上的版本，也不能拿旧版冒充。
+- **两把私钥都在维护者的 Mac 上**（`~/.config/janus/signing/`，只有本人可读，不在 Actions secrets 里）。备用的防在用的单独损坏或要更换，防不了这台 Mac 丢失或被攻破。签之前核对文件，应用要带正式公钥（[`update_signing.py`](../../frontend/windows/scripts/update_signing.py)）。
+- 公钥打包时编进应用，启动后换不掉；测试另打带临时钥匙的包。
+- **明确接受**：托管机器打包时被攻破，或有人改了工作流，照样会签；本机的其他程序读得到私钥；更新说明不在签名里；差分合成的新包不再核对。
 
 <a id="model_prices"></a>
 ## 模型价格
@@ -93,19 +94,19 @@ Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户�
 <a id="hosted_runner"></a>
 ## GitHub 托管的 Windows 机器
 
-[`windows.yml`](../../.github/workflows/windows.yml)（后端）、[`windows-app.yml`](../../.github/workflows/windows-app.yml)（应用）和 [`windows-package.yml`](../../.github/workflows/windows-package.yml)（安装包）把仓库里的代码放到 GitHub 的机器上编译和测试，打标签时还在那里打发布用的安装包；其余都在维护者的机器上跑。那台机器不归我们管，所以只给它公开的东西：
+[`windows.yml`](../../.github/workflows/windows.yml)（后端）、[`windows-app.yml`](../../.github/workflows/windows-app.yml)（应用）和 [`windows-package.yml`](../../.github/workflows/windows-package.yml)（安装包）在 GitHub 的机器上编译和测试，打标签时也在那里打发布用的安装包。那台机器不归我们管，所以只给它公开的东西：
 
-- **没有密钥，令牌只读。** 除下一条的上传任务外，权限只有 `contents: read`，不引用任何 secret，测试只用替身，不用真实账号。机器被攻破时，拿不到签名证书，也写不了仓库。加一个要密钥的步骤，先写决策。
-- **进发布的只有打标签时打的安装包。** 能写仓库的是最后上传的那个任务 `windows-publish`：它不检出代码，只上传测过的文件。**明确接受**：托管机器被攻破时，能换掉用户装到的程序，没有签名认不出来。平时编出来的只交给同一轮的测试任务。附件留 1 到 7 天，任何人都能下载，所以里面只有公开的代码编出来的程序和测试编的内容。
-- **缓存只放依赖，打发布用的安装包时不用。** 第三方 crate 的源码包和编译结果下一轮直接用，不重新核对；键由锁文件和编译器版本决定。能写进去的只有能推送的人。
-- **只由推送触发**，和本机运行器一样；Pull Request 不触发。「外部贡献者的工作流先审批」也管着它，同样不批准。
+- **没有密钥，令牌只读。** 权限只有 `contents: read`，不引用任何 secret，测试只用替身，不用真实账号。机器被攻破时，拿不到签名证书，也写不了仓库。加一个要密钥的步骤，先写决策。
+- **进发布的只有打标签时打的安装包。** 托管机器只交出测过的文件，由本机运行器[签名](#windows_updates)并上传。平时编出来的只给同一轮的测试用。附件任何人都能下载，里面只有公开的代码编出来的程序和测试编的内容。
+- **缓存只放依赖，打发布用的安装包时不用。** 第三方 crate 的源码包和编译结果下一轮直接用，不重新核对；能写进去的只有能推送的人。
+- **只由推送和手动运行触发**，Pull Request 不触发，也同样不批准外部贡献者的工作流。
 - 日志是公开的：不打印环境变量和密钥，测试里不写真实的账号和路径。
-- **明确接受**：镜像里的编译器、Git、Node.js 和 Python 由 GitHub 提供和更新，Rust 由镜像里的 `rustup` 按写定的版本下载，都不另外校验。打标签时的安装包也由它们编出来。
+- **明确接受**：镜像里的编译器、Git、Node.js 和 Python 由 GitHub 提供和更新，Rust 由 `rustup` 按写定的版本下载，都不另外校验，发布用的安装包也由它们编出来。
 
 <a id="nuget"></a>
 ## Windows 应用的 NuGet 包
 
-编进应用的有 .NET 和 Windows App SDK（都来自微软），读 Markdown 的 Markdig，以及安装和更新用的 [Velopack](#windows_package)，后两个没有别的依赖；测试用 xUnit。
+编进应用的有 .NET 和 Windows App SDK（都来自微软），读 Markdown 的 Markdig，以及安装和更新用的 [Velopack](#windows_package)，后两个没有依赖；测试用 xUnit。
 
 - 只从 `nuget.org` 取（[`nuget.config`](../../frontend/windows/nuget.config)），版本写在 [`Directory.Packages.props`](../../frontend/windows/Directory.Packages.props)，选发布满两周的。每个项目的锁定文件记着直接和间接依赖的哈希，CI 里对不上就停。
 - **明确接受**：包能在构建时运行自己的程序，被篡改的版本会在编译它的机器上执行。编译应用的是没有密钥的托管机器和开发者自己的机器，和 Cargo、npm 的依赖一样信任。
@@ -120,7 +121,7 @@ Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户�
 
 - 安装、更新和卸载都不要管理员权限，也不改 `.janus`。
 - **明确接受**：
-  - 安装包没有签名。Windows 说不出它是谁发布的，被换掉的安装包也认不出来，只能靠 HTTPS 和发布页上的 SHA-256。
+  - 安装包没有代码签名。第一次下载时被换掉认不出来，只能靠 HTTPS 和发布页上的 SHA-256。
   - 程序装在用户能写的目录里，同一用户的其他程序能改它；它们本来就有用户的全部权限。
 
 <a id="test_tools"></a>

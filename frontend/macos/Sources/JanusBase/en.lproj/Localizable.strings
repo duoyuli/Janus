@@ -2051,6 +2051,7 @@
 "新版本没能换上，还在用原来的版本" = "The new version couldn't be put in place, so the old one is still in use";
 "点「重试」。一直不行的话，在浏览器中打开发布页，下载安装包手动装。" = "Click Retry. If it keeps failing, open the release in your browser and install from there by hand.";
 "发布里的更新清单不完整" = "The release's list of update files is incomplete";
+"新版本没有 Janus 的签名，或者签名不对，没有更新" = "The new version isn't signed by Janus, or its signature is wrong, so Janus wasn't updated";
 "连不上 GitHub" = "Can't reach GitHub";
 "GitHub 的回答读不懂" = "GitHub's answer couldn't be read";
 "下载没有完成" = "The download didn't finish";

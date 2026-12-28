@@ -50,10 +50,11 @@ public sealed class UpdateException(string message) : Exception(message);
 
 /// <summary>Janus's releases on GitHub.</summary>
 /// <param name="api">GitHub's API of the repository.</param>
-public sealed partial class Releases(HttpClient http, Uri api)
+/// <param name="keys">Who may say what a release is made of: whoever can change a release cannot sign for it.</param>
+public sealed partial class Releases(HttpClient http, Uri api, UpdateKeys keys)
 {
     /// <summary>What scripts/package.py says of the files of a release for Windows.</summary>
-    private const string Manifest = "releases.win.json";
+    private const string Manifest = "releases.win.json", Signature = Manifest + ".sig";
 
     /// <summary>The release to update to, if there is one, and on RC a stable version newer than the one running when there is no newer candidate. A release
     /// without files for Windows counts as none: the Mac's is not held up by it.</summary>
@@ -88,8 +89,12 @@ public sealed partial class Releases(HttpClient http, Uri api)
     {
         if (release is not { } there || Version(there) is var version && (!channel.Carries(version) || !Versions.IsNewer(version, current))) return null;
         if (ForWindows(there) is not { } manifest) return null;
-        var said = await Read(manifest, stop) ?? throw new UpdateException(L.Text("发布里的更新清单不完整"));
-        return Release(version, said, Assets(there), there["body"].Str, Uri.TryCreate(there["html_url"].Str, UriKind.Absolute, out var page) ? page : null);
+        var assets = Assets(there);
+        var said = await Fetch(manifest, stop) ?? throw new UpdateException(L.Text("发布里的更新清单不完整"));
+        // Before a word of it is read.
+        if (!assets.TryGetValue(Signature, out var signature) || await Fetch(signature, stop) is not { } signed || !keys.Signed(said, signed))
+            throw new UpdateException(L.Text("新版本没有 Janus 的签名，或者签名不对，没有更新"));
+        return Release(version, Parse(said), assets, there["body"].Str, Uri.TryCreate(there["html_url"].Str, UriKind.Absolute, out var page) ? page : null);
     }
 
     /// <summary>The release its manifest describes. One that does not say all of it, or says it of another version, is not taken.</summary>
@@ -117,8 +122,16 @@ public sealed partial class Releases(HttpClient http, Uri api)
 
     private Task<Json?> Get(string path, CancellationToken stop) => Read(new($"{api.AbsoluteUri.TrimEnd('/')}/{path}"), stop);
 
+    private async Task<Json?> Read(Uri url, CancellationToken stop) => await Fetch(url, stop) is { } said ? Parse(said) : null;
+
+    private static Json Parse(byte[] said)
+    {
+        try { return Json.Parse(said); }
+        catch (System.Text.Json.JsonException) { throw new UpdateException(L.Text("GitHub 的回答读不懂")); }
+    }
+
     /// <summary>What is at <paramref name="url"/>; null when there is nothing.</summary>
-    private async Task<Json?> Read(Uri url, CancellationToken stop)
+    private async Task<byte[]?> Fetch(Uri url, CancellationToken stop)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
         limit.CancelAfter(TimeSpan.FromSeconds(30));
@@ -130,15 +143,11 @@ public sealed partial class Releases(HttpClient http, Uri api)
             using var answer = await http.SendAsync(request, limit.Token);
             if (answer.StatusCode == HttpStatusCode.NotFound) return null;
             if (answer.StatusCode != HttpStatusCode.OK) throw new UpdateException(L.Text($"GitHub 返回 {(int)answer.StatusCode}"));
-            return Json.Parse(await answer.Content.ReadAsByteArrayAsync(limit.Token));
+            return await answer.Content.ReadAsByteArrayAsync(limit.Token);
         }
         catch (Exception e) when (e is HttpRequestException or IOException || e is OperationCanceledException && !stop.IsCancellationRequested)
         {
             throw new UpdateException(L.Text("连不上 GitHub"));
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            throw new UpdateException(L.Text("GitHub 的回答读不懂"));
         }
     }
 }

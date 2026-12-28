@@ -37,7 +37,7 @@ public sealed partial class App : Application, IDrawingWatch
         var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
         InstalledApps.SayVersion(version, AppContext.BaseDirectory);
         var backend = new Backend(home, env, new WindowsServices(), Ask, version, AppContext.BaseDirectory);
-        var updater = driver is null ? Updates(version, defaults) : driver.Updates.Of(env.GetValueOrDefault("JANUS_E2E_UPDATES"), version, AppContext.BaseDirectory, defaults);
+        var updater = driver is null ? Updates(version, defaults) : driver.Updates.Of(env.GetValueOrDefault("JANUS_E2E_UPDATES"), Keys(), version, AppContext.BaseDirectory, defaults);
         // One run from source is not where it was tomorrow: Windows is not asked to open it.
         IStartup? startup = driver is not null ? driver.Startup : version == "0" ? null : new WindowsStartup(Environment.ProcessPath!);
         // One run from source would leave its name with Windows, and nobody to take it away.
@@ -70,12 +70,17 @@ public sealed partial class App : Application, IDrawingWatch
     /// (`JanusUpdateRepo`, set by scripts/package.py).</summary>
     private static Updater Updates(string version, Defaults defaults)
     {
-        var repo = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "JanusUpdateRepo")?.Value;
         var http = new HttpClient();
-        return string.IsNullOrEmpty(repo) || VelopackInstaller.Running(http) is not { } installer
+        return Packed("JanusUpdateRepo") is not { } repo || Keys() is not { } keys || VelopackInstaller.Running(http) is not { } installer
             ? new(version, AppContext.BaseDirectory, defaults)
-            : new(version, AppContext.BaseDirectory, defaults, new(http, new($"https://api.github.com/repos/{repo}")), installer);
+            : new(version, AppContext.BaseDirectory, defaults, new(http, new($"https://api.github.com/repos/{repo}"), keys), installer);
     }
+
+    /// <summary>The keys the app was packed with. Nothing it is started with puts others in their place.</summary>
+    private static UpdateKeys? Keys() => Packed("JanusUpdateKey") is { } key && Packed("JanusUpdateKeySpare") is { } spare ? new(key, spare) : null;
+
+    private static string? Packed(string what) =>
+        Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == what)?.Value is { Length: > 0 } said ? said : null;
 
     /// <summary>`/api/meta` of whatever answers at <paramref name="address"/>, asked with this home's token: a Janus of another home lets it not in.</summary>
     private async Task<Json?> Ask(Uri address)

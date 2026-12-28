@@ -2,7 +2,7 @@
 """Builds the Windows installer and the files the app updates itself from, into dist/windows/. Runs on Windows, with Rust
 (backend/rust-toolchain.toml), the .NET SDK (frontend/windows/global.json), Git and Python.
 
-    python frontend/windows/scripts/package.py [--version 2026.12.27] [--previous DIR] [--out DIR]
+    python frontend/windows/scripts/package.py [--version 2026.12.27] [--previous DIR] [--out DIR] [--trial DIR]
 
 What it makes:
   Janus-<version>-setup.exe      installs into the person's own folder, asking for no administrator
@@ -12,6 +12,9 @@ What it makes:
 
 The folder that is packed is the app with .NET and the Windows App SDK in it, the service and its code mode helper with the C
 library in them, and Node.js. `check` holds it to that: whatever a program in it loads is in the folder or is Windows' own.
+
+A version is packed with the public keys its updates are signed with (update-keys.json), and not at all without them. With --trial
+it takes a test's own (`update_signing.py trial DIR`), and its files are signed on the spot: such an app never takes a real release.
 
 JANUS_GITHUB_CLIENT_SECRET, when set, goes into the service as in the Mac's package.sh; without it all works but signing in to GitHub.
 """
@@ -34,6 +37,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pe  # noqa: E402
+import update_signing  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 WINDOWS = ROOT / "frontend" / "windows"
@@ -81,16 +85,19 @@ def sum_of(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(version, app, repo):
-    """The app in `app`, and the service built beside it: the two do not wait for each other."""
+def build(version, app, repo, keys, secret):
+    """The app in `app`, and the service built beside it: the two do not wait for each other. The service alone is given `secret`."""
     flags = f"CARGO_TARGET_{TARGET.upper().replace('-', '_')}_RUSTFLAGS"
     # The C library inside the programs: a new Windows has no vcruntime140.dll, and without it they end before their first line.
     env = {**os.environ, "JANUS_VERSION": version, flags: "-C target-feature=+crt-static"}
+    if secret:
+        env["JANUS_GITHUB_CLIENT_SECRET"] = secret
     log = tempfile.TemporaryFile()
     service = subprocess.Popen(["cargo", "build", "--release", "--locked", "--bins", "--target", TARGET], cwd=ROOT / "backend", env=env,
                                stdout=log, stderr=subprocess.STDOUT)
     try:
-        run(["dotnet", "publish", WINDOWS / "src" / "Janus", "-c", "Release", "-o", app, f"-p:JanusVersion={version}", f"-p:JanusUpdateRepo={repo}", "-v", "q", "--nologo"], cwd=WINDOWS)
+        run(["dotnet", "publish", WINDOWS / "src" / "Janus", "-c", "Release", "-o", app, f"-p:JanusVersion={version}", f"-p:JanusUpdateRepo={repo}",
+             *(f"-p:{name}={key}" for name, key in zip(("JanusUpdateKey", "JanusUpdateKeySpare"), keys, strict=False)), "-v", "q", "--nologo"], cwd=WINDOWS)
     finally:
         failed = service.wait()
         log.seek(0)
@@ -130,7 +137,7 @@ def notes(version):
     return said.stdout.decode("utf-8")
 
 
-def check(app, version):
+def check(app, version, keys):
     """What a computer with nothing but Windows on it needs of the folder."""
     wrong = pe.missing(app)
     # Without it a Chinese input method puts nothing into the window (docs/architecture/20261227-windows_app.md#windows_ui).
@@ -139,6 +146,8 @@ def check(app, version):
     for name in ("Janus.exe", "janus-server.exe", "janus-code-mode.exe", "node/node.exe"):
         if pe.machine(app / name) != pe.X64:
             wrong.append(f"{name} 不是 x64 的")
+    if not all(key.encode() in (app / "Janus.dll").read_bytes() for key in keys):
+        wrong.append("Janus.dll 里没有更新签名的公钥，它收不到更新")
     if not (app / "icon.png").is_file():
         wrong.append("没有 icon.png，通知和更新页上会没有图标")
     if wrong:
@@ -185,12 +194,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", default="", help="the release, as its tag says it without the v; without one, a build that is no release")
     ap.add_argument("--previous", type=Path, help="the folder with the release before, to make the difference from")
+    ap.add_argument("--trial", type=Path, help="a test's keys, in place of the ones releases are signed with")
     ap.add_argument("--out", type=Path, default=ROOT / "dist" / "windows")
     args = ap.parse_args()
     if sys.platform != "win32":
         raise SystemExit("Windows 安装包只能在 Windows 上打")
     version = args.version.removeprefix("v") or "2000.01.01"
     packed = package_version(version)
+    # Said before anything is fetched or built. Not printed, and out of the way of every other program that runs here.
+    secret = os.environ.pop("JANUS_GITHUB_CLIENT_SECRET", "")
+    keys = update_signing.public_keys(args.trial / "keys.json" if args.trial else None) if args.version else []
     out, cache = args.out.resolve(), ROOT / "dist" / "cache"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -200,11 +213,11 @@ def main():
         pack = vpk(cache, work)
         add_node(app, cache)
         # Only a release updates itself, from the same place as the Mac app.
-        build(version, app, "duoyuli/Janus" if args.version else "")
+        build(version, app, "duoyuli/Janus" if args.version else "", keys, secret)
         changed = notes(version)
         if changed:
             (app / "release-notes.md").write_text(changed, encoding="utf-8")
-        check(app, version)
+        check(app, version, keys)
         if args.previous:
             for old in args.previous.glob("*-full.nupkg"):
                 shutil.copy2(old, out)
@@ -215,6 +228,9 @@ def main():
              "--mainExe", "Janus.exe", "--icon", WINDOWS / "src" / "Janus" / "Assets" / "Janus.ico", "--channel", CHANNEL, "--runtime", "win-x64",
              "--shortcuts", "StartMenuRoot", "--noPortable", "--outputDir", out], cwd=work)
         describe(out, packed, before)
+        if args.trial:
+            for name, key in ((update_signing.SIGNATURE, "in-use.pem"), ("strange.sig", "stranger.pem")):
+                (out / name).write_bytes(update_signing.signature(args.trial / key, (out / update_signing.MANIFEST).read_bytes()))
         size = sum(p.stat().st_size for p in app.rglob("*") if p.is_file())
     (out / f"{APP_ID}-{CHANNEL}-Setup.exe").rename(out / f"Janus-{version}-setup.exe")
     made = sorted(p for p in out.iterdir() if p.is_file())

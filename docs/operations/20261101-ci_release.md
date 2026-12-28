@@ -113,11 +113,23 @@ git tag v2026.11.27 && git push origin v2026.11.27
 <a id="windows_release"></a>
 ### Windows 安装包
 
-打标签后不用另做什么：同一个工作流打包、真的装一遍，等 Mac 的 Release 建好，再加上安装包、更新文件、`SHA256SUMS-windows.txt` 和安装说明。
+打标签后不用另做什么：同一个工作流打包、真的装一遍，等 Mac 的 Release 建好，本机运行器再给更新清单签名，加上安装包、更新文件、`SHA256SUMS-windows.txt` 和安装说明。
 
 - `releases.win.json` 最后传：应用看到它时，别的文件已经齐了；没有它的 Release，Windows 应用当作没有。
+- 会多打两个带临时钥匙的包，只用来试更新，不发布。正式包不收它们签的更新，所以对它只试安装和拒绝。
 - 差分是和同一渠道里上一个有 Windows 文件的版本比的，第一次没有。
 - 重跑 `publish` 会写掉 Windows 的安装说明，之后把 `Publish for Windows` 也重跑一次。
+
+<a id="windows_keys"></a>
+**更新签名的钥匙**：第一次发 Windows 版之前，由维护者在自己的 Mac 上做一次。没有公钥时，打标签后 Windows 的任务在第一步就停下，Mac 版不受影响。
+
+```sh
+python3 -I frontend/windows/scripts/update_signing.py make
+git add frontend/windows/update-keys.json   # 只有公钥
+```
+
+- 两把私钥写进 `~/.config/janus/signing/`：`windows-update.pem` 在用，`windows-update-spare.pem` 备用。已经有了就不覆盖。两把都丢了，装出去的应用收不到更新，可以另拷一份到别处。
+- 在用的坏了或要换：把备用的拷成 `windows-update.pem`，用它签下一版；那一版的 `update-keys.json` 换成备用的和新生成的一把。
 
 <a id="signing"></a>
 ## 签名和更新部分

@@ -4,8 +4,8 @@
 # (v<YYYY.MM.DD>[.N]-rc.K, from any branch) as a prerelease that only the RC channel installs.
 # The Mac's two jobs run on the maintainer's own Mac (the local runner) and wait for it while it is
 # offline, up to GitHub's 24 hours. Running the workflow by hand builds the DMG as a workflow artifact only.
-# A tag also builds the Windows installer, on GitHub's own machines, and adds it to that release once the Mac's is out:
-# nothing of the Mac's waits for it, and a release may stay without it.
+# A tag also builds the Windows installer and tries it on GitHub's own machines; the local runner signs its list of update files and
+# adds it to that release once the Mac's is out: nothing of the Mac's waits for it, and a release may stay without it.
 # @project-doc docs/operations/20261101-ci_release.md#release_steps
 name: Release
 
@@ -223,6 +223,9 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
+      # An app without them could never be updated, and one with a test's would be anybody's.
+      - name: The public keys updates are signed with
+        run: python frontend/windows/scripts/update_signing.py ready
       - name: Rust (backend/rust-toolchain.toml)
         run: rustup toolchain install --no-self-update
         working-directory: backend
@@ -236,14 +239,19 @@ jobs:
             and .tag_name != \"${GITHUB_REF_NAME}\" and any(.assets[]; .name == \"releases.win.json\"))) | .tag_name")"
           mkdir -p before
           if [ -n "$before" ]; then
-            gh release download "$before" --repo "$GITHUB_REPOSITORY" --pattern 'Janus-*-full.nupkg' --pattern releases.win.json --dir before
-            # It is what its release says it is.
-            python -I -c 'import hashlib, json, pathlib
-          at = pathlib.Path("before")
-          [full] = [a for a in json.loads((at / "releases.win.json").read_text("utf-8"))["Assets"] if a["Type"] == "Full"]
-          assert hashlib.sha256((at / full["FileName"]).read_bytes()).hexdigest() == full["SHA256"].lower(), full["FileName"]'
+            gh release download "$before" --repo "$GITHUB_REPOSITORY" --pattern 'Janus-*-full.nupkg' --pattern 'releases.win.json*' --dir before
+            # One that is not as it was signed (by a key that was replaced, too) is not built on: people then fetch the whole package.
+            python frontend/windows/scripts/update_signing.py check before "$before" || { rm -rf before; before="none, its signature is not ours"; }
           fi
           echo "The release before: ${before:-none}"
+      # For the test alone: the same version and one after it, with keys made here and gone with the machine. The one for people takes nothing
+      # signed with them, so it cannot be seen to update; it is seen to refuse.
+      - name: Pack two to try updating with
+        run: |
+          python frontend/windows/scripts/update_signing.py trial "$RUNNER_TEMP/keys"
+          python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" --trial "$RUNNER_TEMP/keys" --out dist/trial
+          python frontend/windows/scripts/package.py --version 2999.01.01 --trial "$RUNNER_TEMP/keys" --previous dist/trial --out dist/next
+          rm -rf "$RUNNER_TEMP/keys"
       - name: Pack
         run: |
           before=()
@@ -251,20 +259,22 @@ jobs:
           python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" "${before[@]}"
           # The Mac's sums have the plain name in the release.
           mv dist/windows/SHA256SUMS.txt dist/windows/SHA256SUMS-windows.txt
-      - name: Pack one after it, for the test to update to
-        run: python frontend/windows/scripts/package.py --version 2999.01.01 --previous dist/windows --out dist/next
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/windows, retention-days: 7, compression-level: 0 }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows-trial, path: dist/trial, retention-days: 1, compression-level: 0 }
       - uses: actions/upload-artifact@v7
         with: { name: windows-next, path: dist/next, retention-days: 1, compression-level: 0 }
 
   windows-check:
-    name: Install, open, update, uninstall (${{ matrix.machine }})
+    name: Install, open, update, uninstall (${{ matrix.package }}, ${{ matrix.machine }})
     needs: windows-pack
     strategy:
       fail-fast: false
       matrix:
         machine: [windows-2025, windows-11-arm]
+        # `windows` is the one people get, `windows-trial` the same with a test's keys.
+        package: [windows, windows-trial]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 20
     permissions:
@@ -275,43 +285,43 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { name: windows, path: package }
+        with: { name: "${{ matrix.package }}", path: package }
       - uses: actions/download-artifact@v8
         with: { name: windows-next, path: next }
       - name: Install, open, update, uninstall
         shell: bash
-        run: python frontend/windows/e2e/install.py --package package --version "${GITHUB_REF_NAME#v}" --next next --next-version 2999.01.01 --out out
+        run: python frontend/windows/e2e/install.py --package package --version "${GITHUB_REF_NAME#v}" --next next --next-version 2999.01.01 --out out ${{ matrix.package == 'windows' && '--official' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: "windows-check-${{ matrix.machine }}", path: out, retention-days: 7 }
+        with: { name: "check-${{ matrix.package }}-${{ matrix.machine }}", path: out, retention-days: 7 }
 
-  # The one job here that may write to the repository runs nothing of it: it takes the files that were tried and adds them to the release.
+  # On the maintainer's own Mac, where the private key is and stays: it signs the files that were tried, and adds them to the release.
   windows-publish:
     name: Publish for Windows
     needs: [publish, windows-check]
-    runs-on: windows-2025
+    runs-on: [self-hosted, macOS, ARM64, janus-local]
     timeout-minutes: 15
     permissions:
       contents: write
-    defaults:
-      run:
-        shell: bash
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: windows, path: windows }
+      - name: Sign the list of update files
+        run: |
+          (cd windows && shasum -a 256 -c SHA256SUMS-windows.txt)
+          python3 -I frontend/windows/scripts/update_signing.py sign windows "$GITHUB_REF_NAME"
       - name: Add the installer to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PYTHONUTF8: "1"
         run: |
           tag="$GITHUB_REF_NAME" version="${GITHUB_REF_NAME#v}"
           cd windows
-          sha256sum -c SHA256SUMS-windows.txt
           # An installed Janus reads the release by releases.win.json: it goes first when this runs again, and comes last.
           gh release view "$tag" --json assets --jq '.assets[].name' >"$RUNNER_TEMP/there"
           if grep -qx releases.win.json "$RUNNER_TEMP/there"; then gh release delete-asset "$tag" releases.win.json --yes; fi
-          gh release upload "$tag" "Janus-${version}-setup.exe" Janus-*.nupkg SHA256SUMS-windows.txt --clobber
+          gh release upload "$tag" "Janus-${version}-setup.exe" Janus-*.nupkg releases.win.json.sig SHA256SUMS-windows.txt --clobber
           gh release upload "$tag" releases.win.json
           # Below what `publish` wrote, once: an app shows only what stands above the line there.
           gh release view "$tag" --json body --jq .body >"$RUNNER_TEMP/body.md"

@@ -12,6 +12,7 @@ on:
       - "frontend/windows/scripts/**"
       - "frontend/windows/e2e/install.py"
       - "frontend/macos/e2e/releases.py"
+      - "frontend/windows/update-keys.json"
       - "frontend/windows/src/Janus/**"
       - "frontend/windows/src/Janus.Platform/**"
       - "frontend/windows/Directory.Packages.props"
@@ -50,10 +51,12 @@ jobs:
       - name: Rust (backend/rust-toolchain.toml)
         run: rustup toolchain install --no-self-update
         working-directory: backend
+      # Keys of this run's own, gone with the machine: what is packed here takes no real release, and no real Janus takes it.
+      - run: python frontend/windows/scripts/update_signing.py trial "$env:RUNNER_TEMP/keys"
       - name: Pack
-        run: python frontend/windows/scripts/package.py --version $env:VERSION
+        run: python frontend/windows/scripts/package.py --version $env:VERSION --trial "$env:RUNNER_TEMP/keys"
       - name: Pack the release after it, to update to
-        run: python frontend/windows/scripts/package.py --version $env:NEXT --previous dist/windows --out dist/next
+        run: python frontend/windows/scripts/package.py --version $env:NEXT --trial "$env:RUNNER_TEMP/keys" --previous dist/windows --out dist/next
       - uses: actions/upload-artifact@v7
         with: { name: package, path: dist/windows, retention-days: 7, compression-level: 0 }
       - uses: actions/upload-artifact@v7

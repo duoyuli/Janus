@@ -19,6 +19,9 @@
   <!-- Where a released app finds newer ones, as `owner/name`; a build that is no release updates itself from nowhere. -->
   <ItemGroup Condition="'$(JanusUpdateRepo)' != ''">
     <AssemblyMetadata Include="JanusUpdateRepo" Value="$(JanusUpdateRepo)" />
+    <!-- Whose signature it takes them by (update-keys.json). -->
+    <AssemblyMetadata Include="JanusUpdateKey" Value="$(JanusUpdateKey)" />
+    <AssemblyMetadata Include="JanusUpdateKeySpare" Value="$(JanusUpdateKeySpare)" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="../../../../docs/assets/icon.png" Link="icon.png" CopyToOutputDirectory="PreserveNewest" />

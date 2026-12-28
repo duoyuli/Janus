@@ -4,11 +4,17 @@ install.py's, with an app that was installed."""
 import hashlib
 import json
 import os
+import sys
+from pathlib import Path
 
 from app import drawn
 from lib import wait
 from releases import Releases
 from scenarios import scenario
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+import update_signing  # noqa: E402
 
 OLD, NEW, CANDIDATE = "2026.12.22.2", "2026.12.23", "2026.12.24-rc.1"
 PAGE = f"https://github.com/duoyuli/Janus/releases/tag/v{NEW}"
@@ -27,18 +33,20 @@ NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个�
 - Fixed: the Steward could not see a task that was still paused after a restart."""
 
 
-def publish(source, version, notes, size=SIZE):
-    """A release of `version` with what the app for Windows takes: its package and the manifest that describes it."""
+def publish(source, version, notes, key, size=SIZE):
+    """A release of `version` with what the app for Windows takes: its package, the manifest that describes it, and what `key` signs that with."""
     year, month, day, *more = version.split("-")[0].split(".")
     packed = f"{year}.{int(month) * 100 + int(day)}.{more[0] if more else 0}" + "".join(f"-{c}" for c in version.split("-")[1:])
     name, data, manifest = f"Janus-{packed}-full.nupkg", os.urandom(size), f"{version}/releases.win.json"
     source.files[name] = data
     source.files[manifest] = json.dumps({"Assets": [{"PackageId": "Janus", "Version": packed, "Type": "Full", "FileName": name, "Size": size,
                                                      "SHA256": hashlib.sha256(data).hexdigest().upper()}]}).encode()
+    source.files[manifest + ".sig"] = update_signing.signature(key, source.files[manifest])
     source.list.insert(0, {"tag_name": f"v{version}", "draft": False, "prerelease": "-rc." in version, "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{version}",
                            "body": f"{notes}\n\n---\n\n下载 Janus-{version}-setup.exe，双击安装。\n\nDownload Janus-{version}-setup.exe and run it.",
                            "assets": [{"name": name, "browser_download_url": f"{source.url}/files/{name}"},
-                                      {"name": "releases.win.json", "browser_download_url": f"{source.url}/files/{manifest}"}]})
+                                      {"name": "releases.win.json", "browser_download_url": f"{source.url}/files/{manifest}"},
+                                      {"name": "releases.win.json.sig", "browser_download_url": f"{source.url}/files/{manifest}.sig"}]})
 
 
 @scenario("updates")
@@ -54,17 +62,19 @@ def updates(ctx, c):
     app.quit()
 
     source = Releases(ctx.path("releases"))
-    publish(source, OLD, OLD_NOTES)
+    keys = Path(ctx.path("keys"))
+    update_signing.trial(keys)
+    publish(source, OLD, OLD_NOTES, keys / "in-use.pem")
     with open(os.path.join(ctx.path("installed"), "release-notes.md"), "w", encoding="utf-8") as f:
         f.write(OLD_NOTES)
-    env = {"JANUS_E2E_UPDATES": json.dumps({"releases": source.url, "version": OLD, "folder": ctx.path("installed")})}
+    env = {"JANUS_E2E_UPDATES": json.dumps({"releases": source.url, "version": OLD, "folder": ctx.path("installed"), "keys": update_signing.public_keys(keys / "keys.json")})}
     try:
-        walk(ctx, c, source, env)
+        walk(ctx, c, source, env, keys)
     finally:
         source.close()
 
 
-def walk(ctx, c, source, env):
+def walk(ctx, c, source, env, keys):
     app = ctx.open(env=env, **{"janus.autoUpdate": "off"})
     app.ready()
 
@@ -90,7 +100,13 @@ def walk(ctx, c, source, env):
     c(st["update"]["title"] == "没能检查更新" and "重试" in st["clickable"], f"写明为什么没查成（{st['update']['problem']['title']}）")
     shot("updates-check-failed")
     source.list = kept
-    publish(source, NEW, NEW_NOTES)
+    # Whoever can write to the releases, and has not the key.
+    publish(source, NEW, NEW_NOTES, keys / "stranger.pem")
+    st = until(lambda u: u["problem"] and "签名" in u["problem"]["title"], "别人签的新版本不装", "click 重试")
+    c(st["update"]["latest"] is None and "下载更新" not in st["clickable"] and "打开发布页" not in st["clickable"], f"写明为什么，也不叫人去手动装它（{st['update']['problem']['title']}）")
+    shot("updates-unsigned")
+    source.list.pop(0)
+    publish(source, NEW, NEW_NOTES, keys / "in-use.pem")
     st = until(lambda u: u["action"] == "下载更新", "重试，发现新版本", "click 重试")
     c(st["update"]["title"] == f"有新版本 {NEW}" and st["update"]["latest"] == NEW, "关着自动更新时，由你点「下载更新」")
     shot("updates-available")
@@ -111,7 +127,7 @@ def walk(ctx, c, source, env):
     st = until(lambda u: u["title"] == "还没有比它新的测试版", "换到测试版渠道", "click 测试版")
     c(f"稳定版已经有 {NEW}" in st["update"]["channelNote"] and st["updateChannel"] == "rc", f"测试版渠道不收稳定版，说明怎么换（{st['update']['channelNote']}）")
     shot("updates-rc-none")
-    publish(source, CANDIDATE, NEW_NOTES)
+    publish(source, CANDIDATE, NEW_NOTES, keys / "in-use.pem")
     until(lambda u: u["latest"] == CANDIDATE, "测试版渠道发现测试版", "click 检查更新")
     source.asked.clear()
     until(lambda u: u["latest"] == NEW and u["action"] == "下载更新", "换回稳定版", "click 稳定版")
