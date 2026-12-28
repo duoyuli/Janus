@@ -115,6 +115,13 @@ pub fn is_executable(of: &Metadata) -> bool {
     of.permissions().mode() & 0o111 != 0
 }
 
+pub fn on_disk(file: &Path) -> io::Result<()> {
+    for written in [Some(file), file.parent()].into_iter().flatten() {
+        File::open(written)?.sync_all()?;
+    }
+    Ok(())
+}
+
 pub fn file_number(path: &Path) -> io::Result<i64> {
     Ok(std::fs::metadata(path)?.ino() as i64)
 }

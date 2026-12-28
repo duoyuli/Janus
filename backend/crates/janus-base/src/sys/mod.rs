@@ -239,6 +239,11 @@ pub fn keep_mode(file: &Path, mode: u32) -> io::Result<()> {
     imp::set_mode(file, mode)
 }
 
+/// See to it that `file`, just written, and its name in its folder outlast the power going out now.
+pub fn on_disk(file: &Path) -> io::Result<()> {
+    imp::on_disk(file)
+}
+
 /// A number that tells the file at `path` from another one put there in its place.
 pub fn file_number(path: &Path) -> io::Result<i64> {
     imp::file_number(path)

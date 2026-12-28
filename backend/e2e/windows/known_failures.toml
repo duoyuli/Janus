@@ -31,15 +31,6 @@ tests = [
 ]
 
 [[group]]
-name = "写实到盘上"
-why = "数据版本 152 只读打开凭据文件和它的文件夹再 `sync_all`，Windows 要求能写，文件夹也不能这样做。"
-tests = [
-  "janus_migrations::tests::agents::keys_leave_every_agents_environment",
-  "janus_migrations::tests::agents::keys_that_were_leaving_are_never_lost",
-  "janus_migrations::tests::agents::old_keys_are_written_over_at_a_later_start_when_they_could_not_be",
-]
-
-[[group]]
 name = "被结束的 git 不收拾"
 why = "Windows 上结束 git 不给它收尾的机会，克隆到一半的内容留在目录里，再克隆就说目录不是空的。"
 tests = [

@@ -613,11 +613,7 @@ pub fn every_agents_env_keeps_its_keys_out(tx: &rusqlite::Transaction, home: Opt
             kept.extend(private);
             secrets["env"] = Value::Object(kept);
             write_secrets(&file, &secrets)?;
-            for written in [Some(file.as_path()), file.parent()].into_iter().flatten() {
-                std::fs::File::open(written)
-                    .and_then(|f| f.sync_all())
-                    .with_context(|| format!("没能写好 {}", written.display()))?;
-            }
+            janus_base::sys::on_disk(&file).with_context(|| format!("没能写好 {}", file.display()))?;
         }
         Ok(true)
     })

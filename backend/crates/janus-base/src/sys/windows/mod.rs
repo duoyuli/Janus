@@ -191,6 +191,14 @@ pub fn is_executable(_: &Metadata) -> bool {
     false
 }
 
+/// Windows writes out only what is open to write, a folder too.
+pub fn on_disk(file: &Path) -> io::Result<()> {
+    for written in [Some(file), file.parent()].into_iter().flatten() {
+        OpenOptions::new().write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(written)?.sync_all()?;
+    }
+    Ok(())
+}
+
 pub fn file_number(path: &Path) -> io::Result<i64> {
     Ok(identity(path)?.1 as i64)
 }
