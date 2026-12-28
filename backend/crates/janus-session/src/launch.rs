@@ -7,7 +7,7 @@ use anyhow::Context;
 use anyhow::Result;
 use janus_agents::catalog::override_env;
 use janus_agents::environment::{private_env_value, read_secrets};
-use janus_agents::kinds::ConfigDir;
+use janus_agents::kinds::{ConfigDir, Place};
 use janus_agents::sandbox::is_sandbox_var;
 
 impl Sessions {
@@ -40,9 +40,13 @@ impl Sessions {
         }
         kind.driver().prepare_config(
             &c,
-            &self.agents.agent_config(id),
-            &self.k.cfg.layout.agent_sandbox(id).home,
-            self.agents.mac_signed_in(kind),
+            &Place {
+                config: &self.agents.agent_config(id),
+                home: &self.k.cfg.layout.agent_sandbox(id).home,
+                mac_signed_in: self.agents.mac_signed_in(kind),
+                person: &self.k.cfg.host_home,
+                rules: &self.agents.hidden_from(Some(kind))?,
+            },
         )?;
         if let Some(var) = kind.profile().config_dir_var() {
             env.push((var.to_string(), home.clone()));

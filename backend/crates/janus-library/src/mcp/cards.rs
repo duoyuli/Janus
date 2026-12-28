@@ -58,9 +58,9 @@ impl Library {
         let app = self.clone();
         let preparing = Warm::Preparing { revision: revision.clone() };
         let task = tokio::spawn(async move {
-            let sandbox = app.k.cfg.layout.server_sandbox(&item.id);
+            let mut sandbox = app.k.cfg.layout.server_sandbox(&item.id);
             let cwd = sandbox.tmp.join("warm");
-            if let Err(e) = app.agents.link_host(&sandbox, None) {
+            if let Err(e) = app.agents.link_host(&mut sandbox, None) {
                 janus_base::config::log(format!("没能读出共享的本机环境：{e:#}"));
             }
             let log = app.k.cfg.layout.library_log(&item.id);

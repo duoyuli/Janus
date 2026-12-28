@@ -2,7 +2,8 @@
 //! downloads `agy` from Google's release server rather than npm.
 
 use super::{
-    Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Profile,
+    Account, AccountLogin, ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Kept, OpeningMode, Place,
+    Profile,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Release, RuntimeDef, Source};
@@ -172,9 +173,9 @@ impl Driver for Antigravity {
         vec![]
     }
 
-    fn prepare_config(&self, agent: &Agent, config: &Path, home: &Path, mac_signed_in: bool) -> Result<()> {
-        share_sign_in(home, mac_signed_in)?;
-        name_provider(agent, config)
+    fn prepare_config(&self, agent: &Agent, place: &Place<'_>) -> Result<()> {
+        share_sign_in(place.home, place.mac_signed_in)?;
+        name_provider(agent, place.config)
     }
     /// `system` is appended to its own system prompt. It reads only this key, not the top-level
     /// `systemPrompt` Claude Code takes.
@@ -310,13 +311,15 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(dir.join(CLI_DIR).join("settings.json")).unwrap()).unwrap()
         };
         let home = dir.join("home");
+        let rules = crate::host_env::Rules::default();
+        let place = Place { config: &dir, home: &home, mac_signed_in: false, person: &home, rules: &rules };
         agent.auth = AuthMethod::Apikey;
-        Antigravity.prepare_config(&agent, &dir, &home, false).unwrap();
+        Antigravity.prepare_config(&agent, &place).unwrap();
         assert_eq!(settings(), json!({ "modelProvider": "gemini" }));
         std::fs::write(dir.join(CLI_DIR).join("settings.json"), r#"{ "model": "m", "modelProvider": "gemini" }"#)
             .unwrap();
         agent.auth = AuthMethod::Import;
-        Antigravity.prepare_config(&agent, &dir, &home, false).unwrap();
+        Antigravity.prepare_config(&agent, &place).unwrap();
         assert_eq!(settings(), json!({ "model": "m" }));
         let _ = std::fs::remove_dir_all(&dir);
     }

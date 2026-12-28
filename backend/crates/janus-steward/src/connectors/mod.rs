@@ -779,7 +779,7 @@ impl Steward {
         };
         let values = janus_library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
         let tmp = self.k.cfg.layout.steward_tmp();
-        let sandbox = janus_base::layout::Sandbox { home: tmp.clone(), tmp: tmp.clone() };
+        let sandbox = janus_base::layout::Sandbox::new(tmp.clone(), tmp.clone());
         let log = self.k.cfg.layout.steward_log();
         Backend::start(&server, &values, &sandbox, &tmp, || janus_base::util::open_log(&log), WAIT).await
     }

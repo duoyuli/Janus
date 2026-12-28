@@ -2,7 +2,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, HttpMcp,
-    InstructionChannel, Kept, NativeWait, Profile, RecordLayout, RecordLine, Records,
+    InstructionChannel, Kept, NativeWait, Place, Profile, RecordLayout, RecordLine, Records,
 };
 use crate::agent_records::{UsageRecords, counts, find};
 use crate::catalog::{Auth, Field, FieldKey, FieldType, Kind};
@@ -74,6 +74,8 @@ pub(super) static PROFILE: Profile = Profile {
         ".config/claude",
         "Library/Caches/claude-cli-nodejs",
         "Library/Application Support/Claude",
+        "AppData/Local/claude-cli-nodejs",
+        "AppData/Roaming/Claude",
     ],
     driver: &Claude,
     config_dir: ConfigDir::Var("CLAUDE_CONFIG_DIR"),
@@ -163,7 +165,7 @@ impl Driver for Claude {
     }
 
     /// Its custom API is set as environment lines.
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _place: &Place<'_>) -> Result<()> {
         Ok(())
     }
     /// Janus's own board tools need no approval, and `system` is appended to Claude Code's own

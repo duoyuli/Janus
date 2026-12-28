@@ -5,7 +5,7 @@
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
 //! in `session/new` as for any agent.
 
-use super::{ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Profile};
+use super::{ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile};
 use crate::catalog::{Auth, Kind};
 use crate::local_config::plain_json;
 use crate::runtimes::{RuntimeDef, Source};
@@ -145,7 +145,7 @@ impl Driver for Opencode {
         vec![]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _place: &Place<'_>) -> Result<()> {
         Ok(())
     }
     /// `system` goes to its config with the rest of the opening (`launch_opening`).

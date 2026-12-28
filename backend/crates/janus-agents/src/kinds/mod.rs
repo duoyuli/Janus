@@ -106,6 +106,19 @@ pub fn names(kinds: impl IntoIterator<Item = AgentKind>, lang: Lang, joined: Joi
     }
 }
 
+/// Where an agent about to start works, for `Driver::prepare_config`.
+pub struct Place<'a> {
+    /// Its isolated config directory.
+    pub config: &'a Path,
+    /// Its sandbox HOME.
+    pub home: &'a Path,
+    /// Whether the account its kind shares on this Mac is signed in (`Account::Shared`).
+    pub mac_signed_in: bool,
+    /// The person's own home folder, and what of it is kept from the agent.
+    pub person: &'a Path,
+    pub rules: &'a crate::host_env::Rules,
+}
+
 /// The code a kind of agent needs of its own, where its facts (`Profile`) are not enough. No
 /// method has a default: a new kind writes each of them.
 pub trait Driver: Sync {
@@ -113,11 +126,10 @@ pub trait Driver: Sync {
     /// key (`Profile::api_key_var`): `secret` reads one of its saved secrets.
     fn sign_in_env(&self, agent: &super::Agent, secret: &dyn Fn(&str) -> String) -> Vec<(&'static str, String)>;
 
-    /// Bring the agent's isolated config directory `config` and its sandbox HOME `home` in line
-    /// with how it signs in, before its process starts: settings Janus owns there, never
-    /// resources or instructions. `mac_signed_in` says whether the account its kind shares on this
-    /// Mac is signed in (`Account::Shared`).
-    fn prepare_config(&self, agent: &super::Agent, config: &Path, home: &Path, mac_signed_in: bool) -> Result<()>;
+    /// Bring the agent's isolated config directory and its sandbox HOME in line with how it signs in and
+    /// with this system, before its process starts: settings Janus owns there, never resources or
+    /// instructions.
+    fn prepare_config(&self, agent: &super::Agent, place: &Place<'_>) -> Result<()>;
 
     /// What a session is opened with on top of its resources (`_meta` of `session/new`), given
     /// `system`: Janus's instructions for the session, when its channel is the system prompt.

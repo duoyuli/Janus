@@ -9,7 +9,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, NativeWait, OpeningMode, Profile,
+    InstructionChannel, Kept, NativeWait, OpeningMode, Place, Profile,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Packed, RuntimeDef, Source};
@@ -212,7 +212,7 @@ impl Driver for Grok {
         vec![]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _place: &Place<'_>) -> Result<()> {
         Ok(())
     }
     /// `system` is appended to its own system prompt, which a loaded session keeps. Every session

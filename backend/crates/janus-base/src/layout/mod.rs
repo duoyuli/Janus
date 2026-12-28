@@ -180,7 +180,7 @@ impl Layout {
 
     /// Where the agent's processes live: its `HOME` and its temp dir.
     pub fn agent_sandbox(&self, id: &str) -> Sandbox {
-        Sandbox { home: self.agent_home(id), tmp: self.agent_tmp(id) }
+        Sandbox::new(self.agent_home(id), self.agent_tmp(id))
     }
 
     /// Everything one agent owns, removed with it.
@@ -238,11 +238,11 @@ impl Layout {
     /// afresh each time; cleared with the rest of `tmp/` at start.
     pub fn host_probe(&self) -> Sandbox {
         let dir = self.tmp().join("host-probe");
-        Sandbox { home: dir.join("home"), tmp: dir.join("tmp") }
+        Sandbox::new(dir.join("home"), dir.join("tmp"))
     }
 
     pub fn server_sandbox(&self, id: &str) -> Sandbox {
-        Sandbox { home: self.server_home(id), tmp: self.server_tmp(id) }
+        Sandbox::new(self.server_home(id), self.server_tmp(id))
     }
 
     /// The environment and header values of one MCP server (`0600`).
@@ -417,6 +417,15 @@ pub fn remove(path: &Path) {
 pub struct Sandbox {
     pub home: PathBuf,
     pub tmp: PathBuf,
+    /// Variables its processes start with for files of the person's that are not linked into `home`
+    /// (`sys::NAMED_FILES`); set as the person's home folder is mirrored there.
+    pub named: Vec<(String, String)>,
+}
+
+impl Sandbox {
+    pub fn new(home: PathBuf, tmp: PathBuf) -> Sandbox {
+        Sandbox { home, tmp, named: vec![] }
+    }
 }
 
 /// The three places of one run or chat. A goal run's `work` is its worktree (only on a Git

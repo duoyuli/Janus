@@ -7,9 +7,23 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub const HOME_VAR: &str = "HOME";
-pub const HOME_VARS: &[&str] = &["HOME"];
 pub const TMP_VARS: &[&str] = &["TMPDIR"];
 pub const PROGRAM_ENV: &[&str] = &[];
+pub const SETTINGS_VARS: &[(&str, &str)] = &[
+    ("XDG_CONFIG_HOME", ".config"),
+    ("XDG_DATA_HOME", ".local/share"),
+    ("XDG_STATE_HOME", ".local/state"),
+    ("XDG_CACHE_HOME", ".cache"),
+];
+pub const NAMED_FILES: &[(&str, &str)] = &[];
+
+pub fn home_vars(home: &Path) -> Vec<(&'static str, PathBuf)> {
+    vec![(HOME_VAR, home.to_path_buf())]
+}
+
+pub fn is_systems_own(_: &str, _: &Metadata) -> bool {
+    false
+}
 
 pub fn same_var(a: &str, b: &str) -> bool {
     a == b

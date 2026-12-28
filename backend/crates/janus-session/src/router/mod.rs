@@ -364,8 +364,8 @@ impl Sessions {
         let janus_library::Body::Mcp { server } = &item.body else {
             bail!(tr!(who.lang(), "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
         };
-        let sandbox = self.k.cfg.layout.server_sandbox(&item.id);
-        self.agents.link_host(&sandbox, None)?;
+        let mut sandbox = self.k.cfg.layout.server_sandbox(&item.id);
+        self.agents.link_host(&mut sandbox, None)?;
         let open = || who.server_log(self, &item.name);
         let b = Backend::start(server, &self.library.mcp_values(&item.id), &sandbox, &who.workdir(), open, START_WAIT)
             .await?;
@@ -614,7 +614,7 @@ mod tests {
             env_keys: vec![],
         };
         let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
-        let sandbox = janus_base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
+        let sandbox = janus_base::layout::Sandbox::new(dir.join("home"), dir.join("tmp"));
         let start =
             || Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT);
         let router = McpRouter::default();
@@ -642,7 +642,7 @@ mod tests {
             env_keys: vec![],
         };
         let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
-        let sandbox = janus_base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
+        let sandbox = janus_base::layout::Sandbox::new(dir.join("home"), dir.join("tmp"));
         let started = Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT)
             .await
             .unwrap();

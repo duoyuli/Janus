@@ -2,7 +2,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, NativeWait, Profile, RecordLayout, RecordLine, Records, Retrying,
+    InstructionChannel, Kept, NativeWait, Place, Profile, RecordLayout, RecordLine, Records, Retrying,
 };
 use crate::agent_records::{UsageRecords, counts, find, of_session};
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -11,10 +11,10 @@ use crate::runtimes::{RuntimeDef, Source};
 use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
-use janus_base::sys::{Os, program};
+use janus_base::sys::{Os, RealPath, program};
 use janus_base::util::expand_home;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 struct Codex;
@@ -175,8 +175,11 @@ impl Driver for Codex {
         vec![("CODEX_CONFIG", provider.to_string()), ("MODEL_PROVIDER", "janus".into())]
     }
 
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
-        Ok(())
+    fn prepare_config(&self, _agent: &Agent, place: &Place<'_>) -> Result<()> {
+        match Os::HERE {
+            Os::Macos => Ok(()),
+            Os::Windows => turn_off_skills(place),
+        }
     }
 
     /// Nothing: Codex reads the board tools' read-only annotations, so they need no approval,
@@ -281,6 +284,70 @@ fn bring_catalog(text: &str, home: &Path, person: &Path) -> Result<String> {
     Ok(toml::to_string(&t)?)
 }
 
+/// Keep the skills in the person's `~/.agents/skills` from the agent by its own `config.toml`. On Windows
+/// Codex asks the system where the person's home folder is, whatever its HOME says, so the sandbox does not
+/// keep it from them; and it has no setting that turns the folder off, only each skill by its path.
+/// `CODEX_CONFIG` does not reach that setting. Janus alone turns skills off there, so what is off
+/// and no longer has to be is on again.
+fn turn_off_skills(place: &Place<'_>) -> Result<()> {
+    let off = kept_skills(place);
+    let at = place.config.join("config.toml");
+    let text = if at.is_file() { std::fs::read_to_string(&at)? } else { String::new() };
+    let mut t: toml::Table = text.parse().context("config.toml 不是有效的 TOML")?;
+    let before = t.clone();
+    let mut skills = t.remove("skills").and_then(|s| s.try_into::<toml::Table>().ok()).unwrap_or_default();
+    let mut rules = skills.remove("config").and_then(|c| c.try_into::<Vec<toml::Table>>().ok()).unwrap_or_default();
+    rules.retain(|r| r.get("enabled").and_then(|e| e.as_bool()) != Some(false));
+    rules.extend(off.iter().map(|file| {
+        toml::Table::from_iter([
+            ("path".to_string(), file.to_string_lossy().to_string().into()),
+            ("enabled".to_string(), false.into()),
+        ])
+    }));
+    if !rules.is_empty() {
+        skills.insert("config".into(), rules.into());
+    }
+    if !skills.is_empty() {
+        t.insert("skills".into(), skills.into());
+    }
+    if t != before {
+        janus_base::util::write_whole(&at, toml::to_string(&t)?.as_bytes())?;
+    }
+    Ok(())
+}
+
+/// The `SKILL.md` of every skill in the person's `~/.agents/skills` that is kept from the agent, where it
+/// really is, as Codex names it. Looks as deep and at as many folders as Codex does.
+fn kept_skills(place: &Place<'_>) -> BTreeSet<PathBuf> {
+    const DEPTH: usize = 6;
+    const FOLDERS: usize = 2000;
+    let mut found = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut next = VecDeque::from([(".agents/skills".to_string(), 0)]);
+    while let Some((rel, depth)) = next.pop_front() {
+        let dir = place.person.join(&rel);
+        // A folder linked to more than once, or to one it is in, is looked at once.
+        let new = dir.real_path().is_ok_and(|real| seen.len() < FOLDERS && seen.insert(real));
+        if !new {
+            continue;
+        }
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let (path, rel) = (e.path(), format!("{rel}/{}", e.file_name().to_string_lossy()));
+            if path.is_dir() {
+                if depth < DEPTH {
+                    next.push_back((rel, depth + 1));
+                }
+            } else if e.file_name() == "SKILL.md"
+                && place.rules.hidden(&rel)
+                && let Ok(real) = path.real_path()
+            {
+                found.insert(real);
+            }
+        }
+    }
+    found
+}
+
 /// What Codex's records add up to: `token_count` events carry the thread's running total; its
 /// `input_tokens` include the cache reads and writes, which are taken out as the runtime does.
 /// The model is the latest `turn_context`'s.
@@ -360,6 +427,50 @@ impl UsageRecords for Usage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each skill kept from the agent is off in its settings, by where it is; one gone, or no longer
+    /// kept, is not, and the rest of the settings stays.
+    #[test]
+    fn the_persons_skills_are_turned_off_one_by_one() {
+        let dir = janus_base::testkit::scratch::dir("the_persons_skills_are_turned_off_one_by_one");
+        let (person, config) = (dir.join("person"), dir.join("config"));
+        let skills = person.join(".agents/skills");
+        for name in ["one", "set/two", "one/deep"] {
+            std::fs::create_dir_all(skills.join(name)).unwrap();
+            std::fs::write(skills.join(name).join("SKILL.md"), "x").unwrap();
+        }
+        // One kept elsewhere and linked, and a link that leads back up.
+        std::fs::create_dir_all(dir.join("elsewhere")).unwrap();
+        std::fs::write(dir.join("elsewhere/SKILL.md"), "x").unwrap();
+        janus_base::sys::link(dir.join("elsewhere"), skills.join("linked")).unwrap();
+        janus_base::sys::link(&skills, skills.join("set/around")).unwrap();
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(config.join("config.toml"), "model = \"m\"\n").unwrap();
+        let app = crate::testkit::agents(&dir.join("janus"));
+        let turned_off = || {
+            let rules = app.hidden_from(Some(crate::kinds::AgentKind::Codex)).unwrap();
+            let place = Place { config: &config, home: &config, mac_signed_in: false, person: &person, rules: &rules };
+            turn_off_skills(&place).unwrap();
+            let t: toml::Table = std::fs::read_to_string(config.join("config.toml")).unwrap().parse().unwrap();
+            assert_eq!(t["model"].as_str(), Some("m"));
+            let rules = t.get("skills").map(|s| s["config"].as_array().unwrap().clone()).unwrap_or_default();
+            assert!(rules.iter().all(|r| r["enabled"].as_bool() == Some(false)));
+            rules.iter().map(|r| PathBuf::from(r["path"].as_str().unwrap())).collect::<BTreeSet<_>>()
+        };
+        let at = |dir: PathBuf| dir.join("SKILL.md").real_path().unwrap();
+        let all = BTreeSet::from([
+            at(skills.join("one")),
+            at(skills.join("set/two")),
+            at(skills.join("one/deep")),
+            at(dir.join("elsewhere")),
+        ]);
+        assert_eq!(turned_off(), all);
+        assert_eq!(turned_off(), all, "written once");
+        std::fs::remove_dir_all(skills.join("one")).unwrap();
+        assert_eq!(turned_off().len(), 2);
+        app.save_host_env(&json!({ "paths": [] })).unwrap();
+        assert!(turned_off().is_empty(), "the person lets agents have them");
+    }
 
     /// Only an error Codex tries again by itself is a retry: one it gives up on, or of another turn,
     /// comes in the same place without `willRetry`.

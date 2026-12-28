@@ -158,7 +158,7 @@ pub fn kinds() -> Value {
 
 /// A configured variable replaces any default of the same name; an empty value removes it.
 pub fn override_env(env: &mut Vec<(String, String)>, k: &str, v: &str) {
-    env.retain(|(name, _)| name != k);
+    env.retain(|(name, _)| !janus_base::sys::same_var(name, k));
     if !v.is_empty() {
         env.push((k.to_string(), v.to_string()));
     }

@@ -6,20 +6,19 @@ use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::net::IpAddr;
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_PRIVILEGE_NOT_HELD};
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle,
-    LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
+    LockFileEx,
 };
 use windows_sys::Win32::System::IO::{DeviceIoControl, OVERLAPPED};
 
 /// Not `HOME`, which Git Bash sets in a form of its own.
 pub const HOME_VAR: &str = "USERPROFILE";
-/// `HOME` as well: git, ssh and the programs that came from Unix read it first.
-pub const HOME_VARS: &[&str] = &["HOME", "USERPROFILE"];
 pub const TMP_VARS: &[&str] = &["TMPDIR", "TEMP", "TMP"];
 
 /// Where the system and its programs are, and which endings name a program: without `SYSTEMROOT` neither
@@ -33,12 +32,36 @@ pub const PROGRAM_ENV: &[&str] = &[
     "OS",
     "NUMBER_OF_PROCESSORS",
     "PROCESSOR_ARCHITECTURE",
+    "USERNAME",
+    "COMPUTERNAME",
+    "ALLUSERSPROFILE",
     "PROGRAMDATA",
     "PROGRAMFILES",
     "PROGRAMFILES(X86)",
     "PROGRAMW6432",
     "COMMONPROGRAMFILES",
 ];
+
+pub const SETTINGS_VARS: &[(&str, &str)] = &[("APPDATA", r"AppData\Roaming"), ("LOCALAPPDATA", r"AppData\Local")];
+pub const NAMED_FILES: &[(&str, &str)] = &[("GIT_CONFIG_GLOBAL", ".gitconfig"), ("NPM_CONFIG_USERCONFIG", ".npmrc")];
+
+/// Git, ssh and the programs that came from Unix read `HOME` first; PowerShell takes `~` from the drive and the path of `HOMEDRIVE` and
+/// `HOMEPATH`, and without them asks Windows for the person's own.
+pub fn home_vars(home: &Path) -> Vec<(&'static str, PathBuf)> {
+    let drive = match home.components().next() {
+        Some(std::path::Component::Prefix(drive)) => PathBuf::from(drive.as_os_str()),
+        _ => PathBuf::new(),
+    };
+    let path = home.strip_prefix(&drive).unwrap_or(home).to_path_buf();
+    vec![("HOME", home.to_path_buf()), (HOME_VAR, home.to_path_buf()), ("HOMEDRIVE", drive), ("HOMEPATH", path)]
+}
+
+/// By name (`NTUSER.DAT`, its logs), and any link marked both hidden and of the system: Windows makes those.
+pub fn is_systems_own(name: &str, of: &Metadata) -> bool {
+    let marked = of.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+    name.to_ascii_lowercase().starts_with("ntuser.")
+        || of.file_type().is_symlink() && marked == FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
+}
 
 pub fn same_var(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
@@ -82,13 +105,20 @@ pub fn leads_to(at: &Path, target: &Path) -> bool {
 
 /// A link to a folder goes as a folder does.
 pub fn remove_link(at: &Path) -> io::Result<()> {
-    let about = std::fs::symlink_metadata(at)?;
-    let folder =
-        about.file_type().is_symlink() && std::os::windows::fs::FileTypeExt::is_symlink_dir(&about.file_type());
-    if folder { std::fs::remove_dir(at) } else { std::fs::remove_file(at) }
+    if is_folders_link(&std::fs::symlink_metadata(at)?) { std::fs::remove_dir(at) } else { std::fs::remove_file(at) }
 }
 
+fn is_folders_link(of: &Metadata) -> bool {
+    of.file_type().is_symlink() && std::os::windows::fs::FileTypeExt::is_symlink_dir(&of.file_type())
+}
+
+/// A folder's link is not renamed over another, but one that is there is told where it leads from now on in one
+/// step: nobody who follows it meanwhile finds none.
 pub fn replace_link(new: &Path, at: &Path) -> io::Result<()> {
+    if [new, at].iter().all(|p| std::fs::symlink_metadata(p).is_ok_and(|m| is_folders_link(&m))) {
+        lead(&std::fs::read_link(new).map(plain)?, at)?;
+        return remove_link(new);
+    }
     if std::fs::symlink_metadata(at).is_ok() {
         remove_link(at)?;
     }
@@ -183,7 +213,7 @@ fn junction(target: &Path, at: &Path) -> io::Result<()> {
     })
 }
 
-/// Make the empty folder `at` a junction to `target` (`REPARSE_DATA_BUFFER`, its mount point form).
+/// Make `at`, an empty folder or a junction, a junction to `target` (`REPARSE_DATA_BUFFER`, its mount point form).
 fn lead(target: &Path, at: &Path) -> io::Result<()> {
     const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
     const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;

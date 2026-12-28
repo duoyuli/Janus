@@ -3,7 +3,7 @@
 //! process starts, through Janus's launcher and extension.
 
 use super::{
-    ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Profile, RecordLayout, RecordLine,
+    ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile, RecordLayout, RecordLine,
     Records,
 };
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -161,7 +161,7 @@ impl Driver for Pi {
         });
         vec![(PI_PROVIDER_VAR, provider.to_string())]
     }
-    fn prepare_config(&self, _agent: &Agent, _config: &Path, _home: &Path, _mac_signed_in: bool) -> Result<()> {
+    fn prepare_config(&self, _agent: &Agent, _place: &Place<'_>) -> Result<()> {
         Ok(())
     }
     /// `system` goes to the launcher with the rest of the opening (`launch_opening`).

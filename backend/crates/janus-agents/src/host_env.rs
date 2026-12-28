@@ -13,13 +13,13 @@ use anyhow::{Context, Result, bail};
 use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
 use janus_base::process::StartAsync;
-use janus_base::sys::{RealPath, leads_to, remove_link};
+use janus_base::sys::{NAMED_FILES, RealPath, file_number, is_systems_own, leads_to, remove_link};
 use janus_base::turn::Turns;
 use janus_base::util::now_ms;
 use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -84,10 +84,20 @@ impl Changes {
     }
 }
 
-/// Folders whose entries are mirrored one by one rather than linked whole: a sandbox's XDG
-/// directories live in them, and they hold other agents' and tools' settings side by side.
-const SPLIT: &[&str] =
-    &[".cache", ".config", ".local", ".local/share", ".local/state", "Library", "Library/Application Support"];
+/// Folders whose entries are mirrored one by one rather than linked whole: a sandbox's folders for
+/// settings (`sys::settings_env`) live in them, and they hold other agents' and tools' settings side by side.
+const SPLIT: &[&str] = &[
+    ".cache",
+    ".config",
+    ".local",
+    ".local/share",
+    ".local/state",
+    "AppData",
+    "AppData/Local",
+    "AppData/Roaming",
+    "Library",
+    "Library/Application Support",
+];
 
 /// What is never linked: the Trash, which macOS keeps from other processes anyway.
 const SKIP: &[&str] = &[".Trash"];
@@ -124,12 +134,14 @@ fn present(path: &Path) -> bool {
 }
 
 /// What stays out of a mirror: the hidden paths and what is in them.
-struct Rules {
+#[derive(Default)]
+pub struct Rules {
     hidden: Vec<String>,
 }
 
 impl Rules {
-    fn hidden(&self, rel: &str) -> bool {
+    /// Whether path `rel` of the home folder is kept from the agent.
+    pub fn hidden(&self, rel: &str) -> bool {
         SKIP.contains(&rel) || self.hidden.iter().any(|h| within(rel, h))
     }
 
@@ -141,14 +153,57 @@ impl Rules {
 
 /// The name a sandbox's own file or folder is kept under while the person's is linked there.
 fn aside(at: &Path) -> PathBuf {
+    beside(at, ".janus-own")
+}
+
+/// The name of the file a tool put in the place of a link, the latest: the person's is linked there again.
+fn apart(at: &Path) -> PathBuf {
+    beside(at, ".janus-apart")
+}
+
+fn beside(at: &Path, ending: &str) -> PathBuf {
     let mut name = at.file_name().unwrap_or_default().to_os_string();
-    name.push(".janus-own");
+    name.push(ending);
     at.with_file_name(name)
+}
+
+/// The files linked into a sandbox as a second name of the person's (`sys::link`, where Windows lets an account
+/// make no other), each with the number of the file it was (`sys::file_number`). Such a link looks like a
+/// file of the sandbox's own once either side is replaced, so which were links is on record.
+/// Kept in the sandbox's HOME; on macOS there are none, and no file.
+type SecondNames = BTreeMap<String, i64>;
+
+const SECOND_NAMES: &str = ".janus-links.json";
+
+/// Clear away the links on record that no longer lead to the person's file, before the home is mirrored
+/// again: each would go on giving what the file held, also once the person hides or deletes it. One the
+/// person's side replaced is only an old name of theirs, and goes; what a tool in the sandbox put in its
+/// place is kept (`apart`).
+fn clear_broken(sandbox: &Path, home: &Path, was: &SecondNames) -> Result<()> {
+    let root = sandbox.real_path()?;
+    for (rel, number) in was {
+        let at = sandbox.join(rel);
+        // In the sandbox itself, not through a link to a folder of the person's.
+        let own_place = at.parent().and_then(|p| p.real_path().ok()).is_some_and(|p| p.starts_with(&root));
+        if !own_place || leads_to(&at, &home.join(rel)) || !at.is_file() || at.is_symlink() {
+            continue;
+        }
+        if file_number(&at)? == *number {
+            std::fs::remove_file(&at)?;
+        } else {
+            std::fs::rename(&at, apart(&at))?;
+        }
+        let kept = aside(&at);
+        if present(&kept) {
+            std::fs::rename(&kept, &at)?;
+        }
+    }
+    Ok(())
 }
 
 /// Link `rel` of `home` into `sandbox` at the same place. What the sandbox had there itself is
 /// kept aside (`aside`) and comes back when the path is hidden.
-fn link(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
+fn link(sandbox: &Path, home: &Path, rel: &str, make: MakeLink) -> Result<()> {
     let (at, target) = (sandbox.join(rel), home.join(rel));
     if leads_to(&at, &target) {
         return Ok(());
@@ -163,18 +218,23 @@ fn link(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
             }
             std::fs::remove_dir(&at)?;
         }
-        Ok(_) => {
+        Ok(m) => {
             let kept = aside(&at);
-            if present(&kept) {
+            // The sandbox's own is there already, so a file here was put over the link since.
+            let to = if present(&kept) && m.is_file() { apart(&at) } else { kept };
+            if m.is_dir() && present(&to) {
                 bail!("{} 已有自己的 {rel}，也已经存过一份，没有链接", sandbox.display());
             }
-            std::fs::rename(&at, &kept)?;
+            std::fs::rename(&at, &to)?;
         }
         Err(_) => {}
     }
-    janus_base::sys::link(&target, &at)?;
+    make(&target, &at)?;
     Ok(())
 }
+
+/// How a link is made: `sys::link`, but for a test of the one that makes a second name.
+type MakeLink = fn(&Path, &Path) -> std::io::Result<()>;
 
 /// Whether folder `at` holds nothing but links Janus made to what is in `target`.
 fn only_ours(at: &Path, target: &Path) -> bool {
@@ -213,21 +273,26 @@ fn real_dir(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
 /// Make `sandbox` mirror `home` but what `rules` hide, in folder `dir`: each entry is linked, a
 /// split folder is mirrored in turn, and links to what is now hidden or gone are taken back.
 /// Problems with single entries are collected, not fatal: the rest is still mirrored.
-fn mirror_dir(sandbox: &Path, home: &Path, dir: &str, rules: &Rules, problems: &mut Vec<String>) {
+fn mirror_dir(m: &mut Mirror, dir: &str) {
+    let (sandbox, home) = (m.sandbox, m.home);
     let join = |name: &str| if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") };
     let mut seen = BTreeSet::new();
     for e in std::fs::read_dir(home.join(dir)).into_iter().flatten().flatten() {
-        let rel = join(&e.file_name().to_string_lossy());
+        let name = e.file_name().to_string_lossy().to_string();
+        if e.metadata().is_ok_and(|about| is_systems_own(&name, &about)) {
+            continue;
+        }
+        let rel = join(&name);
         seen.insert(rel.clone());
-        let done = if rules.hidden(&rel) {
+        let done = if m.rules.hidden(&rel) || NAMED_FILES.iter().any(|(_, file)| *file == rel) {
             unlink(sandbox, home, &rel)
-        } else if rules.split(&rel) && e.file_type().is_ok_and(|t| t.is_dir()) {
-            real_dir(sandbox, home, &rel).map(|()| mirror_dir(sandbox, home, &rel, rules, problems))
+        } else if m.rules.split(&rel) && e.file_type().is_ok_and(|t| t.is_dir()) {
+            real_dir(sandbox, home, &rel).map(|()| mirror_dir(m, &rel))
         } else {
-            link(sandbox, home, &rel)
+            link(sandbox, home, &rel, m.make).map(|()| m.note_second_name(&rel))
         };
         if let Err(err) = done {
-            problems.push(format!("~/{rel}：{err:#}"));
+            m.problems.push(format!("~/{rel}：{err:#}"));
         }
     }
     for e in std::fs::read_dir(sandbox.join(dir)).into_iter().flatten().flatten() {
@@ -235,20 +300,57 @@ fn mirror_dir(sandbox: &Path, home: &Path, dir: &str, rules: &Rules, problems: &
         if !seen.contains(&rel)
             && let Err(err) = unlink(sandbox, home, &rel)
         {
-            problems.push(format!("~/{rel}：{err:#}"));
+            m.problems.push(format!("~/{rel}：{err:#}"));
         }
     }
 }
 
-/// Make the sandbox HOME `sandbox` mirror `home`, but what `hidden` names.
-fn mirror(sandbox: &Path, home: &Path, hidden: Vec<String>) -> Vec<String> {
-    let mut problems = vec![];
-    if let Err(err) = std::fs::create_dir_all(sandbox) {
-        problems.push(format!("{}：{err:#}", sandbox.display()));
-        return problems;
+/// One mirroring of a home folder into a sandbox.
+struct Mirror<'a> {
+    sandbox: &'a Path,
+    home: &'a Path,
+    rules: &'a Rules,
+    make: MakeLink,
+    /// The second names there are now.
+    names: SecondNames,
+    problems: Vec<String>,
+}
+
+impl Mirror<'_> {
+    /// Put `rel`, linked just now or before, on record if it is a second name of a file.
+    fn note_second_name(&mut self, rel: &str) {
+        let at = self.sandbox.join(rel);
+        if !at.is_symlink()
+            && let Ok(number) = file_number(&at)
+        {
+            self.names.insert(rel.to_string(), number);
+        }
     }
-    mirror_dir(sandbox, home, "", &Rules { hidden }, &mut problems);
-    problems
+}
+
+/// Make the sandbox HOME `sandbox` mirror `home`, but what `rules` hide; what went wrong.
+fn mirror(sandbox: &Path, home: &Path, rules: &Rules, make: MakeLink) -> Vec<String> {
+    let record = sandbox.join(SECOND_NAMES);
+    let read = || -> Result<SecondNames> {
+        std::fs::create_dir_all(sandbox)?;
+        let was = if record.is_file() { serde_json::from_slice(&std::fs::read(&record)?)? } else { SecondNames::new() };
+        clear_broken(sandbox, home, &was)?;
+        Ok(was)
+    };
+    let (was, problems) = match read() {
+        Ok(was) => (was, vec![]),
+        Err(err) => (SecondNames::new(), vec![format!("{}：{err:#}", sandbox.display())]),
+    };
+    let mut m = Mirror { sandbox, home, rules, make, names: SecondNames::new(), problems };
+    mirror_dir(&mut m, "");
+    if m.names != was
+        && let Err(err) = serde_json::to_vec(&m.names)
+            .map_err(anyhow::Error::from)
+            .and_then(|names| janus_base::util::write_whole(&record, &names))
+    {
+        m.problems.push(format!("{SECOND_NAMES}：{err:#}"));
+    }
+    m.problems
 }
 
 /// A command's exit code and output, cut to a readable length.
@@ -287,11 +389,11 @@ impl Agents {
 
     /// The paths kept out of a sandbox: the person's list, Janus's own data, and in the sandbox of
     /// an agent what its `kind` never gets linked.
-    fn hidden_from(&self, kind: Option<AgentKind>) -> Result<Vec<String>> {
+    pub fn hidden_from(&self, kind: Option<AgentKind>) -> Result<Rules> {
         let mut hidden = self.hidden_changes()?.all();
         hidden.extend(self.janus_in_host());
         hidden.extend(kind.into_iter().flat_map(|k| k.profile().never_linked).map(|p| p.to_string()));
-        Ok(hidden)
+        Ok(Rules { hidden })
     }
 
     /// Where Janus keeps its data in the home folder, never mirrored: the default place, and the
@@ -323,14 +425,19 @@ impl Agents {
 
     /// Mirror the person's home into a sandbox about to be used, an agent's of `kind` or, with none,
     /// one that is no agent's (an MCP server's, the settings' try). Entries that cannot be linked are
-    /// written to the log; the process starts without them.
+    /// written to the log; the process starts without them. What is not linked but named
+    /// (`sys::NAMED_FILES`) goes into `sandbox.named`.
     // @project-doc docs/operations/20261031-security.md#host_env
-    pub fn link_host(&self, sandbox: &Sandbox, kind: Option<AgentKind>) -> Result<()> {
-        let hidden = self.hidden_from(kind)?;
+    pub fn link_host(&self, sandbox: &mut Sandbox, kind: Option<AgentKind>) -> Result<()> {
+        let (rules, home) = (self.hidden_from(kind)?, &self.k.cfg.host_home);
         let _one = self.host_mirror.0.take();
-        for p in mirror(&sandbox.home, &self.k.cfg.host_home, hidden) {
+        for p in mirror(&sandbox.home, home, &rules, |target, at| janus_base::sys::link(target, at)) {
             janus_base::config::log(format!("没能把 {p} 链接进 {}", sandbox.home.display()));
         }
+        // One the person does not have is the sandbox's own to make.
+        let named = NAMED_FILES.iter().filter(|(_, file)| !rules.hidden(file) && home.join(file).is_file());
+        sandbox.named =
+            named.map(|(var, file)| (var.to_string(), home.join(file).to_string_lossy().to_string())).collect();
         Ok(())
     }
 
@@ -382,14 +489,14 @@ impl Agents {
             self.k.db.put_config(ConfigKind::HostEnv, ID, &serde_json::to_value(&changes)?, now_ms())?;
         }
         for agent in self.k.db.list::<Agent>()? {
-            let sandbox = self.k.cfg.layout.agent_sandbox(&agent.id);
+            let mut sandbox = self.k.cfg.layout.agent_sandbox(&agent.id);
             // One that never ran has no HOME yet: its first start makes it.
             if sandbox.home.is_dir() {
-                self.link_host(&sandbox, Some(agent.kind))?;
+                self.link_host(&mut sandbox, Some(agent.kind))?;
             }
         }
         for home in self.k.cfg.layout.server_homes() {
-            self.link_host(&Sandbox { home, tmp: PathBuf::new() }, None)?;
+            self.link_host(&mut Sandbox::new(home, PathBuf::new()), None)?;
         }
         self.host_env()
     }
@@ -401,9 +508,9 @@ impl Agents {
         if command.trim().is_empty() {
             bail!("请填写要试的命令，例如 gh auth status");
         }
-        let probe = self.k.cfg.layout.host_probe();
+        let mut probe = self.k.cfg.layout.host_probe();
+        self.link_host(&mut probe, None)?;
         let env = crate::sandbox::sandbox_vars(&probe)?;
-        self.link_host(&probe, None)?;
         let mut mine: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "HOME").collect();
         mine.push(("HOME".into(), self.k.cfg.host_home.to_string_lossy().to_string()));
         let (host, agent) =
@@ -418,6 +525,10 @@ mod tests {
 
     fn rules(hidden: &[&str]) -> Rules {
         Rules { hidden: hidden.iter().map(|s| s.to_string()).collect() }
+    }
+
+    fn mirrored(sandbox: &Path, home: &Path, hidden: Vec<String>) -> Vec<String> {
+        mirror(sandbox, home, &Rules { hidden }, |target, at| janus_base::sys::link(target, at))
     }
 
     #[test]
@@ -456,20 +567,20 @@ mod tests {
             std::fs::create_dir_all(home.join(d)).unwrap();
         }
         std::fs::write(home.join(".config/gh/hosts.yml"), "github.com").unwrap();
-        std::fs::write(home.join(".gitconfig"), "[user]").unwrap();
+        std::fs::write(home.join(".netrc"), "machine").unwrap();
         // The sandbox made its own before: a signed-out profile, and its XDG folder.
         std::fs::create_dir_all(sandbox.join(".lark-cli")).unwrap();
         std::fs::write(sandbox.join(".lark-cli/config.json"), "own").unwrap();
         std::fs::create_dir_all(sandbox.join(".config")).unwrap();
 
         let hidden = vec![".codex".to_string(), ".config/claude".to_string()];
-        assert!(mirror(&sandbox, &home, hidden.clone()).is_empty());
+        assert!(mirrored(&sandbox, &home, hidden.clone()).is_empty());
         assert_eq!(std::fs::read_to_string(sandbox.join(".config/gh/hosts.yml")).unwrap(), "github.com");
         assert!(
             std::fs::symlink_metadata(sandbox.join(".config")).unwrap().is_dir(),
             "a wide folder is mirrored entry by entry"
         );
-        assert!(leads_to(&sandbox.join(".gitconfig"), &home.join(".gitconfig")));
+        assert!(leads_to(&sandbox.join(".netrc"), &home.join(".netrc")));
         assert!(leads_to(&sandbox.join(KEYCHAIN), &home.join(KEYCHAIN)));
         assert!(leads_to(
             &sandbox.join("Library/Application Support/lark-cli"),
@@ -477,13 +588,13 @@ mod tests {
         ));
         assert!(!present(&sandbox.join(".codex")) && !present(&sandbox.join(".config/claude")), "agents' own stay out");
         assert_eq!(std::fs::read_to_string(sandbox.join(".lark-cli.janus-own/config.json")).unwrap(), "own");
-        assert!(mirror(&sandbox, &home, hidden).is_empty(), "mirroring again changes nothing");
+        assert!(mirrored(&sandbox, &home, hidden).is_empty(), "mirroring again changes nothing");
 
         // Hidden later: the link goes and the sandbox's own comes back; gone from home: link goes.
-        std::fs::remove_file(home.join(".gitconfig")).unwrap();
-        assert!(mirror(&sandbox, &home, vec![".lark-cli".into(), ".config/gh/hosts.yml".into()]).is_empty());
+        std::fs::remove_file(home.join(".netrc")).unwrap();
+        assert!(mirrored(&sandbox, &home, vec![".lark-cli".into(), ".config/gh/hosts.yml".into()]).is_empty());
         assert_eq!(std::fs::read_to_string(sandbox.join(".lark-cli/config.json")).unwrap(), "own");
-        assert!(!present(&sandbox.join(".gitconfig")));
+        assert!(!present(&sandbox.join(".netrc")));
         assert!(
             std::fs::symlink_metadata(sandbox.join(".config/gh")).unwrap().is_dir(),
             "split to hide one file inside"
@@ -492,7 +603,7 @@ mod tests {
         assert!(leads_to(&sandbox.join(".codex"), &home.join(".codex")), "no longer hidden");
         assert!(home.join(".config/gh/hosts.yml").exists() && home.join(".lark-cli").exists(), "the person's own stay");
         // Shown again: the folder split for it is one link again.
-        assert!(mirror(&sandbox, &home, vec![]).is_empty());
+        assert!(mirrored(&sandbox, &home, vec![]).is_empty());
         assert!(leads_to(&sandbox.join(".config/gh"), &home.join(".config/gh")));
     }
 
@@ -507,6 +618,167 @@ mod tests {
         let agent = crate::testkit::test_agent(id, kind.as_str(), json!({}));
         app.k.db.put_config(ConfigKind::Agent, id, &agent, 0).unwrap();
         app.k.cfg.layout.agent_sandbox(id)
+    }
+
+    /// Every file under `dir`, links followed, with what it holds.
+    fn holds(dir: &Path) -> Vec<(PathBuf, String)> {
+        let inside = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+        inside
+            .flat_map(|p| match p.is_dir() {
+                true => holds(&p),
+                false => vec![(p.clone(), String::from_utf8_lossy(&std::fs::read(&p).unwrap_or_default()).to_string())],
+            })
+            .collect()
+    }
+
+    /// The setup of every agent the person has, in their own home folder, reaches no agent of Janus's by any
+    /// path of its HOME, while the rest of the home does.
+    #[test]
+    fn no_agent_finds_the_persons_agent_setup() {
+        let dir = janus_base::testkit::scratch::dir("no_agent_finds_the_persons_agent_setup");
+        let app = crate::testkit::agents(&dir.join("janus"));
+        let home = app.k.cfg.host_home.clone();
+        let write = |rel: &str, text: &str| {
+            std::fs::create_dir_all(home.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(home.join(rel), text).unwrap();
+        };
+        for rel in [
+            ".codex/config.toml",
+            ".codex/auth.json",
+            ".codex/AGENTS.md",
+            ".codex/skills/own/SKILL.md",
+            ".claude/settings.json",
+            ".claude/CLAUDE.md",
+            ".claude/skills/own/SKILL.md",
+            ".claude.json",
+            ".agents/skills/own/SKILL.md",
+            ".config/opencode/opencode.json",
+            ".gemini/settings.json",
+            ".grok/config.toml",
+            ".pi/agent/settings.json",
+        ] {
+            write(rel, "KEPT-FROM-AGENTS");
+        }
+        write(".aws/credentials", "FOR-TOOLS");
+        write(".config/gh/hosts.yml", "FOR-TOOLS");
+        write("AppData/Roaming/GitHub CLI/hosts.yml", "FOR-TOOLS");
+        for kind in AgentKind::ALL.iter().copied() {
+            let sandbox = stored(&app, kind.as_str(), kind);
+            // Twice: what an earlier start linked is no way in either.
+            for _ in 0..2 {
+                app.sandbox_env(kind.as_str(), kind).unwrap();
+                let found = holds(&sandbox.home);
+                let kept: Vec<_> = found.iter().filter(|(_, text)| text.contains("KEPT-FROM-AGENTS")).collect();
+                assert!(kept.is_empty(), "{kind:?} finds {kept:?}");
+                assert_eq!(found.iter().filter(|(_, text)| text == "FOR-TOOLS").count(), 3, "{kind:?}: {found:?}");
+            }
+        }
+    }
+
+    /// git run as an agent has the person's settings, and writes new ones to their file; with the file
+    /// hidden it has none.
+    #[test]
+    fn git_has_the_persons_settings_in_a_sandbox() {
+        let dir = janus_base::testkit::scratch::dir("git_has_the_persons_settings_in_a_sandbox");
+        let app = crate::testkit::agents(&dir.join("janus"));
+        let file = app.k.cfg.host_home.join(".gitconfig");
+        std::fs::create_dir_all(&app.k.cfg.host_home).unwrap();
+        std::fs::write(&file, "[user]\n\tname = Somebody\n").unwrap();
+        stored(&app, "a1", AgentKind::Codex);
+        let git = |args: &[&str]| {
+            let env = app.sandbox_env("a1", AgentKind::Codex).unwrap();
+            let mut cmd = std::process::Command::new("git");
+            cmd.args(["config", "--global"]).args(args).current_dir(&dir).env_clear().envs(env);
+            let out = janus_base::process::Start::start_output(&mut cmd).unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        assert_eq!(git(&["user.name"]), "Somebody");
+        for name in ["one", "two"] {
+            git(&["janus.test", name]);
+            assert!(std::fs::read_to_string(&file).unwrap().contains(&format!("test = {name}")), "{name}");
+            assert_eq!(git(&["janus.test"]), name);
+        }
+        app.save_host_env(&json!({ "paths": [".gitconfig"] })).unwrap();
+        assert_eq!(git(&["user.name"]), "", "hidden");
+        assert!(std::fs::read_to_string(&file).unwrap().contains("Somebody"), "their own stays");
+    }
+
+    /// Deleting an agent, or an MCP server's HOME, takes the links and leaves what they lead to.
+    #[test]
+    fn deleting_a_sandbox_leaves_the_persons_files() {
+        let dir = janus_base::testkit::scratch::dir("deleting_a_sandbox_leaves_the_persons_files");
+        let app = std::sync::Arc::new(crate::testkit::agents(&dir.join("janus")));
+        let home = app.k.cfg.host_home.clone();
+        let theirs =
+            [".ssh/config", ".config/gh/hosts.yml", "AppData/Roaming/tool/settings", "work/notes.txt", ".netrc"];
+        for rel in theirs {
+            std::fs::create_dir_all(home.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(home.join(rel), "theirs").unwrap();
+        }
+        let agent = stored(&app, "a1", AgentKind::Codex);
+        app.sandbox_env("a1", AgentKind::Codex).unwrap();
+        let mut server = app.k.cfg.layout.server_sandbox("m1");
+        app.link_host(&mut server, None).unwrap();
+        for sandbox in [&agent, &server] {
+            for rel in theirs {
+                assert_eq!(std::fs::read_to_string(sandbox.home.join(rel)).unwrap(), "theirs", "{rel}");
+            }
+        }
+        app.remove_agent("a1").unwrap();
+        janus_base::layout::remove(&server.home);
+        assert!(!present(&agent.home) && !present(&server.home));
+        for rel in theirs {
+            assert_eq!(std::fs::read_to_string(home.join(rel)).unwrap(), "theirs", "{rel}");
+        }
+    }
+
+    /// Where an account may make no link to a file, the file gets a second name, which stops being one when
+    /// either side is replaced. The next mirroring makes it one again, keeps what a tool in the sandbox
+    /// wrote, and never leaves the person's old file there.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_broken_second_name_is_made_again() {
+        let dir = janus_base::testkit::scratch::dir("a_broken_second_name_is_made_again");
+        let (home, sandbox) = (dir.join("home"), dir.join("sandbox"));
+        std::fs::create_dir_all(home.join("tools")).unwrap();
+        let (theirs, here) = (home.join(".netrc"), sandbox.join(".netrc"));
+        let mirrored = |hidden: &[&str]| {
+            let problems = mirror(&sandbox, &home, &rules(hidden), |target, at| match target.is_dir() {
+                true => janus_base::sys::link(target, at),
+                false => std::fs::hard_link(target, at),
+            });
+            assert!(problems.is_empty(), "{problems:?}");
+        };
+        let replace = |file: &Path, text: &str| {
+            let new = file.with_extension("new");
+            std::fs::write(&new, text).unwrap();
+            std::fs::rename(&new, file).unwrap();
+        };
+        let read = |file: &Path| std::fs::read_to_string(file).unwrap();
+        std::fs::write(&theirs, "1").unwrap();
+        mirrored(&[]);
+        assert!(leads_to(&here, &theirs) && !here.is_symlink());
+
+        replace(&theirs, "2");
+        assert_eq!(read(&here), "1", "a second name of the file that was");
+        mirrored(&[]);
+        assert_eq!((read(&here), present(&apart(&here))), ("2".into(), false));
+
+        for text in ["3", "4"] {
+            replace(&here, text);
+            mirrored(&[]);
+            assert_eq!((read(&here), read(&apart(&here))), ("2".into(), text.into()));
+        }
+
+        replace(&theirs, "5");
+        mirrored(&[".netrc"]);
+        assert!(!present(&here), "hidden, and the file that was is no way around it");
+        mirrored(&[]);
+        replace(&theirs, "6");
+        std::fs::remove_file(&theirs).unwrap();
+        mirrored(&[]);
+        assert!(!present(&here), "deleted by the person");
+        assert!(home.join("tools").is_dir());
     }
 
     /// The list starts as the defaults, is saved whole, changes every sandbox at once and launches
@@ -524,10 +796,10 @@ mod tests {
         let codex = v["hidden"].as_array().unwrap().iter().find(|h| h["path"] == ".codex").unwrap();
         assert_eq!((codex["why"].as_str(), codex["here"].as_bool()), (Some("agent"), Some(true)));
 
-        let agent = stored(&app, "a1", AgentKind::Codex);
-        app.link_host(&agent, Some(AgentKind::Codex)).unwrap();
-        let server = app.k.cfg.layout.server_sandbox("m1");
-        app.link_host(&server, None).unwrap();
+        let mut agent = stored(&app, "a1", AgentKind::Codex);
+        app.link_host(&mut agent, Some(AgentKind::Codex)).unwrap();
+        let mut server = app.k.cfg.layout.server_sandbox("m1");
+        app.link_host(&mut server, None).unwrap();
         for at in [&agent.home, &server.home] {
             assert!(leads_to(&at.join(".config/gh"), &home.join(".config/gh")));
             assert!(leads_to(&at.join(".aws"), &home.join(".aws")), "credentials are not hidden by default");
@@ -585,6 +857,8 @@ mod tests {
                     ".config/claude",
                     "Library/Caches/claude-cli-nodejs",
                     "Library/Application Support/Claude",
+                    "AppData/Local/claude-cli-nodejs",
+                    "AppData/Roaming/Claude",
                 ],
                 AgentKind::Pi | AgentKind::Antigravity => &[],
                 AgentKind::Opencode => {
@@ -621,8 +895,8 @@ mod tests {
             std::fs::create_dir_all(home.join(p)).unwrap();
             std::fs::write(home.join(p).join("data"), "theirs").unwrap();
         }
-        let server = app.k.cfg.layout.server_sandbox("m1");
-        app.link_host(&server, None).unwrap();
+        let mut server = app.k.cfg.layout.server_sandbox("m1");
+        app.link_host(&mut server, None).unwrap();
         // Once as the list is by default, once with nothing on it, which every sandbox follows.
         for list in [Value::Null, json!([])] {
             app.save_host_env(&json!({ "paths": list })).unwrap();
@@ -726,7 +1000,7 @@ mod tests {
         }
         // The mirror as it was made with these three taken out of the list, and a session of then.
         let eight: Vec<String> = DEFAULTS.iter().map(|p| p.to_string()).collect();
-        assert!(mirror(&opencode.home, &home, eight).is_empty());
+        assert!(mirrored(&opencode.home, &home, eight).is_empty());
         assert_eq!(std::fs::read_to_string(own(&opencode)).unwrap(), "theirs");
         std::fs::write(own(&opencode).with_file_name("opencode.db"), "a session of then").unwrap();
 
@@ -764,8 +1038,8 @@ mod tests {
             std::fs::create_dir_all(host.join(".janus/data")).unwrap();
             assert_eq!(app.host_env().unwrap()["janus"], json!(said), "{}", home.display());
             app.save_host_env(&json!({ "paths": [] })).unwrap();
-            let agent = app.k.cfg.layout.agent_sandbox("a1");
-            app.link_host(&agent, Some(AgentKind::Codex)).unwrap();
+            let mut agent = app.k.cfg.layout.agent_sandbox("a1");
+            app.link_host(&mut agent, Some(AgentKind::Codex)).unwrap();
             for p in &said {
                 assert!(!present(&agent.home.join(p)), "{p} with the home in {}", home.display());
                 let err = app.save_host_env(&json!({ "paths": [format!("{p}/data")] })).unwrap_err().to_string();

@@ -37,8 +37,26 @@ pub const PROGRAM_ENV: &[&str] = imp::PROGRAM_ENV;
 
 /// What tells a program that `home` is its home folder and `tmp` where its temporary files go.
 pub fn home_env(home: &Path, tmp: &Path) -> Vec<(&'static str, PathBuf)> {
-    let home = imp::HOME_VARS.iter().map(|k| (*k, home.to_path_buf()));
-    home.chain(imp::TMP_VARS.iter().map(|k| (*k, tmp.to_path_buf()))).collect()
+    imp::home_vars(home).into_iter().chain(imp::TMP_VARS.iter().map(|k| (*k, tmp.to_path_buf()))).collect()
+}
+
+/// What tells a program where, in its home folder `home`, its settings and its data go: the XDG folders on
+/// macOS, the two of `AppData` on Windows. No XDG folder there: a tool that keeps its sign-in in
+/// `AppData` (GitHub CLI) would look in that instead.
+pub fn settings_env(home: &Path) -> Vec<(&'static str, PathBuf)> {
+    imp::SETTINGS_VARS.iter().map(|(k, rel)| (*k, home.join(rel))).collect()
+}
+
+/// Files of the home folder a variable leads a program to, each with that variable: what the program writes is
+/// then written to the file itself. For a file a link does not do for: on Windows `git config --global`
+/// puts another in its place, which breaks a hard link. None on macOS, where a link holds.
+/// Told by a variable, git reads this file alone: what the person has in `.config/git/config` besides is left out.
+pub const NAMED_FILES: &[(&str, &str)] = imp::NAMED_FILES;
+
+/// Whether an entry of a home folder is the system's own, no file of the person's: on Windows the
+/// registry's files, which it keeps open, and links by old names (`My Documents`) that nobody may list.
+pub fn is_systems_own(name: &str, of: &Metadata) -> bool {
+    imp::is_systems_own(name, of)
 }
 
 /// The file name of the program `name`: `codex`, or `codex.exe`.
@@ -85,8 +103,8 @@ pub fn remove_link(at: &Path) -> io::Result<()> {
     imp::remove_link(at)
 }
 
-/// Make the link at `at` lead to `target` from now on, whether or not there is one yet: at once on
-/// macOS; on Windows there is none for a moment, since a folder's link cannot be renamed over another.
+/// Make the link at `at` lead to `target` from now on, whether or not there is one yet: at once, so whoever
+/// looks finds the one or the other. (On Windows a link to a file is gone for a moment.)
 pub fn lead_to(target: impl AsRef<Path>, at: &Path) -> io::Result<()> {
     let mut name = std::ffi::OsString::from(".");
     name.push(at.file_name().unwrap_or_default());
@@ -205,6 +223,28 @@ mod tests {
             assert_eq!(d.join("current").real_path().unwrap(), d.join(v).real_path().unwrap());
         }
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 3);
+    }
+
+    /// Who follows a link to a folder while it is pointed elsewhere always finds one of the two.
+    #[test]
+    fn a_link_is_never_missing_while_it_is_pointed_elsewhere() {
+        let d = scratch::dir("sys_lead_to_at_once");
+        for v in ["1.0", "2.0"] {
+            std::fs::create_dir(d.join(v)).unwrap();
+            std::fs::write(d.join(v).join("which"), v).unwrap();
+        }
+        let current = d.join("current");
+        lead_to("1.0", &current).unwrap();
+        std::thread::scope(|s| {
+            let turning = s.spawn(|| {
+                for i in 0..200 {
+                    lead_to(["1.0", "2.0"][i % 2], &current).unwrap();
+                }
+            });
+            while !turning.is_finished() {
+                std::fs::read_to_string(current.join("which")).unwrap();
+            }
+        });
     }
 
     /// Two folders change places with what is in them.
