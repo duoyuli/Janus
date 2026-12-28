@@ -53,7 +53,12 @@ pub const NOT_IN_A_NAME: &str = r#"\ / : * ? " < > |"#;
 pub const PROGRAM_SETTINGS: &[(&str, &str)] = &[
     // Python prints to a pipe in the system's encoding, which an agent reads as UTF-8.
     ("PYTHONIOENCODING", "utf-8"),
+    // `GIT_SETTINGS`, for the git an agent runs.
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "core.longpaths"),
+    ("GIT_CONFIG_VALUE_0", "true"),
 ];
+pub const GIT_SETTINGS: &[&str] = &["-c", "core.longpaths=true"];
 
 pub const SETTINGS_VARS: &[(&str, &str)] = &[("APPDATA", r"AppData\Roaming"), ("LOCALAPPDATA", r"AppData\Local")];
 pub const NAMED_FILES: &[(&str, &str)] = &[("GIT_CONFIG_GLOBAL", ".gitconfig"), ("NPM_CONFIG_USERCONFIG", ".npmrc")];

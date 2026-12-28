@@ -292,6 +292,7 @@ pub fn command(cwd: &Path) -> Command {
         cmd.env_remove(name);
     }
     cmd.args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"])
+        .args(crate::sys::GIT_SETTINGS)
         .current_dir(cwd)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(std::process::Stdio::null());

@@ -1225,6 +1225,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Files whose whole path is longer than the 260 characters Windows programs take by themselves, and more
+    /// so in a worktree in Janus home, are checked out, compared, brought back and removed like any other.
+    #[test]
+    fn long_paths_go_through_a_worktree() {
+        let dir = repo("long");
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/l"));
+        let folder = ["很长的 文件夹".repeat(8), "b".repeat(90), "c".repeat(90)].join("/");
+        let (old, new) = (format!("{folder}/旧.md"), format!("{folder}/新 的.md"));
+        assert!(r.at(&old).written().chars().count() > 260);
+        std::fs::create_dir_all(r.at(&folder)).unwrap();
+        std::fs::write(r.at(&old), "one\n").unwrap();
+        write(&r, &["add", "--", &old]).unwrap();
+        write(&r, &["commit", "-q", "-m", "long"]).unwrap();
+        let (base, branch) = (head(&r), current_branch(&r).unwrap());
+        create(&r, &w, &base, "l").unwrap();
+        assert_eq!(file(&w, &old).as_deref(), Some("one\n"));
+        std::fs::write(w.at(&old), "two\n").unwrap();
+        std::fs::write(w.at(&new), "new\n").unwrap();
+
+        let tree = crate::run::tree::Tree::of(&w, Some(&w));
+        let changed: Vec<String> = tree.changed(&base).iter().map(|p| p.as_str().to_string()).collect();
+        assert_eq!(changed.iter().collect::<BTreeSet<_>>(), BTreeSet::from([&old, &new]));
+        let diff = tree.diff(&base, &[]);
+        assert!(diff.contains("-one\n+two\n") && diff.contains("+new\n"), "{diff}");
+        let done = bring_back(&r, &w, &branch, &base, "l").unwrap();
+        assert_eq!((file(&r, &old).as_deref(), file(&r, &new).as_deref()), (Some("two\n"), Some("new\n")));
+        assert_eq!(remove(&r, &w, &dir.join("kept"), "l", &done.result).unwrap(), None, "nothing left behind");
+        assert!(!w.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// The fast-forward does not come about after the person's uncommitted changes were set aside
     /// (an untracked file the same as the result's cannot be moved away): they go back all the
     /// same, the file too, and nothing moved.

@@ -36,7 +36,7 @@ pub(crate) const HOME_VAR: &str = imp::HOME_VAR;
 pub const PROGRAM_ENV: &[&str] = imp::PROGRAM_ENV;
 
 /// Variables such a program is given with their values, before those of its own: on Windows, for what it
-/// prints to be UTF-8.
+/// prints to be UTF-8 and its git to take long paths.
 pub const PROGRAM_SETTINGS: &[(&str, &str)] = imp::PROGRAM_SETTINGS;
 
 /// What tells a program that `home` is its home folder and `tmp` where its temporary files go.
@@ -141,6 +141,10 @@ pub(crate) const NOT_IN_A_NAME: &str = imp::NOT_IN_A_NAME;
 pub fn decoded(bytes: &[u8]) -> String {
     imp::decoded(bytes)
 }
+
+/// Settings every `git` Janus runs is given, besides those of `crate::git::command`: on Windows, to
+/// take paths over 260 characters, which a worktree in Janus home makes of a long one in the project.
+pub(crate) const GIT_SETTINGS: &[&str] = imp::GIT_SETTINGS;
 
 /// Make a link at `at` that leads to `target`, a file or a folder; a relative `target` is taken
 /// from the folder `at` is in. No administrator is needed for either on any system, so on Windows
