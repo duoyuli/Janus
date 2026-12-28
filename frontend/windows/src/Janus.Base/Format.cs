@@ -36,9 +36,6 @@ public static partial class Format
         return Drive().IsMatch(path) ? path.Replace('/', '\\') : path;
     }
 
-    /// <summary>`Path`, for the start page until it calls that itself.</summary>
-    public static string Tilde(string path) => Path(path);
-
     [GeneratedRegex(@"^[A-Za-z]:[\\/]")]
     private static partial Regex Drive();
 }

@@ -96,7 +96,7 @@ public sealed partial class StartPage : View
         else if (draft?.Place is { } spot)
             yield return new("place", (spot, draft.Uncommitted), () =>
             {
-                var flow = new Flow { Across = 16, Children = { Parts.Text(Format.Tilde(spot.Folder), Face.MonoText, Theme.Dim) } };
+                var flow = new Flow { Across = 16, Children = { PathLine.Of(Format.Path(spot.Folder), color: Theme.Dim) } };
                 if (spot.Branch is { } branch) flow.Children.Add(Parts.Text(branch, Face.MonoText, Theme.Dim));
                 flow.Children.Add(Quiet(spot.Line));
                 if (draft.Uncommitted is { } changes) flow.Children.Add(Uncommitted(changes));
