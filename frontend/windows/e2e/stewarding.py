@@ -161,7 +161,7 @@ def steward(ctx, c):
     c("janus-shell-probe" in said(st)[-1] and "退出码 0" in said(st)[-1] and not ran["canUndo"] and f"{ran['label']} · {ran['text']}" in st["texts"], f"运行的命令在回答下面写着，不能撤销（{ran['text']}）")
 
     # While it works, and what is said meanwhile.
-    hold = ctx.path("go on")
+    hold = os.path.join(ctx.path("held"), "go on")
     tell(app, f"wait {hold}")
     st = app.until(lambda s: s["stewardWorking"], "它在做事")
     c(any(st["steward"]["working"] in t for t in st["texts"]) and "清空对话" not in st["clickable"], f"对话里写着它在做什么、多久了；做完才能清空（{st['stewardWorking']}）")
@@ -174,7 +174,7 @@ def steward(ctx, c):
     answered(app, 8, "做完了")
 
     # A picture goes along.
-    picture = ctx.path("截图.png")
+    picture = os.path.join(ctx.path("pictures"), "截图.png")
     with open(picture, "wb") as f:
         f.write(PNG)
     app.do(f"paste {picture}")
