@@ -75,7 +75,8 @@ public sealed partial class RecordModel
         var images = new List<Attachment>();
         foreach (var image in message.Images)
         {
-            if (await Stored(image) is { } bytes && Attachment.Of(bytes, System.IO.Path.GetFileName(image)) is { } picture) images.Add(picture);
+            // The service keeps it under a name of its own, which would tell the person nothing: by its place.
+            if (await Stored(image) is { } bytes && Attachment.Of(bytes, $"{images.Count + 1}{System.IO.Path.GetExtension(image)}") is { } picture) images.Add(picture);
         }
         on.Draft = on.Draft.Length == 0 ? message.Text : $"{message.Text}\n{on.Draft}";
         on.Images = [.. images.Concat(on.Images).Take(Attachment.Most)];

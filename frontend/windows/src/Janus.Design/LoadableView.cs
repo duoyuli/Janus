@@ -12,6 +12,9 @@ public static partial class Parts
         : from.Problem is { } problem ? ProblemView.Note(problem, host, retry)
         : Reading();
 
+    /// <summary>The ring that turns beside what goes on.</summary>
+    public static ProgressRing Turning(double size) => new() { Width = size, Height = size, MinWidth = 0, MinHeight = 0 };
+
     /// <summary>A thing on its way.</summary>
-    public static StackPanel Reading(string? words = null) => Line(8, new ProgressRing { Width = 14, Height = 14, MinWidth = 0, MinHeight = 0 }, Text(words ?? L.Text("正在读取…"), Face.Note, Theme.Faint));
+    public static StackPanel Reading(string? words = null) => Line(8, Turning(14), Text(words ?? L.Text("正在读取…"), Face.Note, Theme.Faint));
 }

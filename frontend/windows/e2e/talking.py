@@ -196,8 +196,20 @@ def writing(ctx, c):
     app.until(lambda s: lead(s)["bubbles"][-1]["via"] == "已撤回", "那条消息标着「已撤回」", show=lead)
     app.do("shot taken-back")
     c(drawn(app.picture("taken-back")), "撤回以后（taken-back.png）")
-    # It comes back as the service keeps it, under a name of its own.
-    st = app.do(f"click 移除 {lead(st)['images'][0]}", "draft member:lead /janus:skills")
+    c(lead(st)["images"] == ["1.png"], f"回来的图片按位置起名，不写服务端存的名字（{lead(st)['images']}）")
+    app.do("click 移除 1.png")
+
+    app.do("draft member:lead [hold] 对账", "press return")
+    app.until(lambda s: "停止这一轮" in lead(s)["buttons"], "Agent 忙着", show=lead)
+    app.do("draft member:lead 顺便看看上个月的账，差的那一分是不是也从那里来的。" * 3, "press return")
+    waiting = lambda: ctx.api("GET", f"{ctx.at(talk)}/view?session=member:lead&lang=zh")["sessions"]["member:lead"]["pending"]  # noqa: E731
+    wait(lambda: waiting(), "消息在等这一轮", 20)
+    st = app.until(lambda s: {waiting()[0]["label"], waiting()[0]["text"]} <= set(s["texts"]), "输入框上方写着在等的消息")
+    app.do("shot on-its-way")
+    c(drawn(app.picture("on-its-way")), f"等着的消息最多两行（{waiting()[0]['label']}，on-its-way.png）")
+    open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
+    app.until(lambda s: len(replies(s)) == 4, "这一轮结束，那条消息也有了回复", show=replies)
+    app.do("draft member:lead /janus:skills")
 
     app.do("press return")
     st = app.until(lambda s: lead(s)["janus"] == "skills" and lead(s)["resources"], "/janus:skills 打开会话的资源", show=lead)

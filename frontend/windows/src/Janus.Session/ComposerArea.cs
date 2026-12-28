@@ -5,6 +5,7 @@ using Janus.Review;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.System;
 
@@ -16,24 +17,31 @@ public sealed partial class ComposerArea : View
     private readonly RecordModel run;
     private readonly Conversation talk;
     private readonly ISystemEffects effects;
+    private readonly Func<SendKey> sendKey;
     /// <summary>What the agent waits on, right above where the person answers. A long one scrolls in its place and does not push the conversation out of the window.</summary>
     private readonly KeyedPanel asked = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
     private readonly ScrollViewer dock;
     private readonly KeyedPanel over = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
+    /// <summary>The messages on their way. Many of them scroll in their place.</summary>
+    private readonly KeyedPanel pending = new() { Spacing = 4, Padding = new(16, 0, 16, 0) };
+    private readonly ScrollViewer tray;
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     /// <summary>Who hears what is written, or how the session stands: what the settings and the buttons leave room for.</summary>
     private readonly TextBlock said = Parts.Text("", Face.Note, Theme.Faint);
     private readonly Func<string>? note;
     private readonly Composer composer;
+    /// <summary>The button that sends, and what holds it: one that is off has no tip of its own.</summary>
+    private (Button Button, Grid Held)? send;
     private int called;
     private bool planOpen;
 
     public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true, Func<string>? note = null)
     {
-        (this.run, this.talk, this.effects, this.note) = (run, talk, services.Effects, note);
-        composer = new(Parts.Row(8, 0, Parts.Row(8, 1, settings, said), buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), () => services.SendKey, Took, deny => run.AnswerDocked(talk, deny));
+        (this.run, this.talk, effects, sendKey, this.note) = (run, talk, services.Effects, () => services.SendKey, note);
+        composer = new(Parts.Row(8, 0, Parts.Row(8, 1, settings, said), buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), sendKey, Took, deny => run.AnswerDocked(talk, deny));
         dock = new() { Content = asked };
-        var column = Parts.Column(8, dock, over, new SuggestionsView(talk), composer);
+        tray = new() { Content = pending, MaxHeight = 96 };
+        var column = Parts.Column(8, dock, over, tray, new SuggestionsView(talk), composer);
         (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
         Content = column;
         Watch(talk, Draw, nameof(Conversation.Rows), nameof(Conversation.Waiting));
@@ -63,9 +71,11 @@ public sealed partial class ComposerArea : View
                 planOpen = !planOpen;
                 Draw();
             }))] : Array.Empty<Keyed>(),
-            .. Session.Pending.Select(p => new Keyed($"sent {p.Id}", p, () => Parts.Row(8, 1, Parts.Text(p.Label, Face.Note, p.Tone.Brush()), Two(p.Text)))),
         ]);
         over.Visibility = over.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        pending.Show(Session.Pending.Select(p => new Keyed(p.Id, p, () => Sent(p))));
+        tray.Visibility = pending.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(tray, L.Text($"待发送 {Session.Pending.Count}"));
         var mode = Session.Mode;
         composer.Takes = mode.Enabled;
         var ready = run.Live && Session.ControlsState == SessionView.Settings.Ready;
@@ -79,7 +89,7 @@ public sealed partial class ComposerArea : View
             .. (Session.ControlsState == SessionView.Settings.Hidden ? [] : Session.Controls).Select(c => new Keyed($"control {c.Id}", (c, ready), () => ControlMenu.Make(c, ready, v => _ = run.Pick(talk, c, v)))),
             .. Session.Context is { } context ? [new Keyed("context", context, () => ContextMeter.Make(context))] : Array.Empty<Keyed>(),
         ]);
-        buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Parts.Primary(b.Label, () => _ = run.Send(talk)) : Parts.Plain(b.Label, () => Do(b.Act)))));
+        buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Sends(b.Label) : Parts.Plain(b.Label, () => Do(b.Act)))));
         DrawDraft();
     }
 
@@ -119,9 +129,21 @@ public sealed partial class ComposerArea : View
         composer.Hint = talk.CanTakeBack ? L.Text($"{Session.Mode.Placeholder} · Esc 撤回上一条") : Session.Mode.Placeholder;
         var offered = talk.Suggestions.Now;
         composer.Goes(talk.Draft, offered?.Ghost);
-        for (var i = 0; i < Session.Mode.Buttons.Count && i < buttons.Children.Count; i++)
-            if (Session.Mode.Buttons[i].Primary) ((Button)buttons.Children[i]).IsEnabled = !talk.Empty && offered?.Blocked is null;
+        if (send is not { } go || Session.Mode.Buttons.FirstOrDefault(b => b.Primary) is not { } primary) return;
+        go.Button.IsEnabled = !talk.Empty && offered?.Blocked is null;
+        ToolTipService.SetToolTip(go.Held, offered?.Blocked ?? (talk.Empty ? L.Text("写点什么，或者贴张图") : $"{primary.Label} ({(sendKey() == SendKey.Enter ? "Enter" : "Ctrl+Enter")})"));
     }
+
+    private Grid Sends(string label)
+    {
+        var button = Parts.Primary(label, () => _ = run.Send(talk));
+        send = (button, new() { Background = Theme.Clear, Children = { button } });
+        return send.Value.Held;
+    }
+
+    /// <summary>A message on its way: how it stands, and the first of what it says.</summary>
+    private static Grid Sent(Pending message) =>
+        Parts.Row(8, 1, Parts.Line(8, message.Moving ? Parts.Turning(12) : null, Parts.Text(message.Label, Face.Note, message.Tone is Tone.Red or Tone.Amber ? Theme.You : Theme.Faint)), Two(message.Text));
 
     /// <summary>What the person asked Janus for with a command of its own.</summary>
     private void ShowAsked()
