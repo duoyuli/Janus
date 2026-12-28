@@ -280,7 +280,13 @@ impl Steward {
     /// What holds from now on, as Janus says it once the person agreed.
     fn routine_holds(&self, r: &Routine, changed: bool, l: Lang) -> Result<String> {
         let (name, when) = (&r.terms.name, self.routine_when(&r.terms.trigger, l)?);
-        let next = self.routine_next_words(&r.terms.trigger, l).map(|n| tr!(l, "{n}。", "{n}. ")).unwrap_or_default();
+        let next = match r.state {
+            RoutineState::Paused => {
+                Some(tr!(l, "它还暂停着，恢复后才会做", "It is still paused and is done once resumed"))
+            }
+            _ => self.routine_next_words(&r.terms.trigger, l),
+        };
+        let next = next.map(|n| tr!(l, "{n}。", "{n}. ")).unwrap_or_default();
         let head = match changed {
             true => tr!(l, "例行「{name}」改好了", "The routine \"{name}\" is changed"),
             false => tr!(l, "例行「{name}」生效了", "The routine \"{name}\" holds from now on"),

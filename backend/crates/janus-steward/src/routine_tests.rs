@@ -232,6 +232,21 @@ async fn a_change_is_agreed_to_again() {
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["waiting"], 0);
 }
 
+/// A change agreed to of a routine that is paused leaves it paused, and Janus says so rather than when it
+/// would be done.
+#[tokio::test]
+async fn a_change_of_a_paused_routine_says_it_is_paused() {
+    let (app, _d) = ready("routine-change-paused");
+    let n = agreed(&app, daily("旧的")).await;
+    app.act_on_routine(n, RoutineAct::Pause).unwrap();
+    let mut terms = daily("新的");
+    terms["change"] = json!(n);
+    let p = proposed(&app, terms).await;
+    let holds = say(&app, &format!("同意{p}")).await;
+    assert!(holds.contains("改好了") && holds.contains("还暂停着") && !holds.contains("下次："), "{holds}");
+    assert_eq!(state(&app, n), RoutineState::Paused);
+}
+
 /// By the clock it is done once each time it comes round, the draft a message of the
 /// conversation; missed over several times, once when Janus opens.
 #[tokio::test]
