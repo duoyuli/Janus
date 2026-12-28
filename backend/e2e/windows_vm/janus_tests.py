@@ -171,6 +171,17 @@ def put_checkout(commit):
         if ($LASTEXITCODE) {{ throw 'git' }}""")
 
 
+def keep_dumps():
+    """让 Windows 在 Janus 崩溃时留下整个内存，随报告取回；WinUI 结束应用（0xC000027B）的原因只在里面。还原虚拟机后就没有了。"""
+    winvm.powershell(winvm.ADMIN, f"""New-Item {OUT}/dumps -ItemType Directory -Force | Out-Null; icacls {backslashed(OUT)}\\dumps /grant 'tester:(OI)(CI)M' /Q | Out-Null
+        foreach ($program in 'Janus.exe', 'janus-server.exe') {{
+            $key = "HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\$program"
+            New-Item $key -Force | Out-Null
+            Set-ItemProperty $key DumpFolder '{backslashed(OUT)}\\dumps' -Type ExpandString
+            Set-ItemProperty $key DumpCount 2 -Type DWord; Set-ItemProperty $key DumpType 2 -Type DWord
+        }}""")
+
+
 OPENING = threading.Lock()
 
 
@@ -372,6 +383,7 @@ def run(args):
     with machine(args.memory, "--force", "--reset"):
         began = time.monotonic()
         put_checkout(commit)
+        keep_dumps()
         came = run_all(todo)
         collect(out)
         seconds = time.monotonic() - began
