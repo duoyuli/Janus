@@ -22,7 +22,7 @@ namespace Janus.Driver;
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
 ///     key &lt;name&gt; [times] | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet
-///     draft member:lead &lt;text&gt; | type &lt;text&gt; | press return|shift-return|command-return|escape (real keys, in the composer) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
+///     draft member:lead &lt;text&gt; | type &lt;text&gt; | press return|shift-return|command-return|escape (real keys, in the composer) | paste &lt;path&gt; (the file, copied and pasted there) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
 ///     part requests run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; (what waits on the person in it, over the window's page) | part close | bring &lt;name&gt; (scroll a control into view) | dock-answer allow|deny
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app

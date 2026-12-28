@@ -28,7 +28,32 @@ public sealed class Conversation(SessionTarget target) : Observable
     public LivePreview? Preview { get; private set => Set(ref field, value); }
 
     /// <summary>What the person has written and not sent.</summary>
-    public string Draft { get; set => Set(ref field, value); } = "";
+    public string Draft
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value)) Suggestions.For(value);
+        }
+    } = "";
+
+    /// <summary>The pictures that go with it.</summary>
+    public Many<Attachment> Images { get; set => Set(ref field, value); } = [];
+
+    /// <summary>There is nothing to send.</summary>
+    public bool Empty => string.IsNullOrWhiteSpace(Draft) && Images.Count == 0;
+
+    /// <summary>What the composer offers for the draft.</summary>
+    public SuggestionList Suggestions { get; } = new();
+
+    /// <summary>What of the session Janus shows over the composer, as the person asked with a command of its own.</summary>
+    public JanusCommand? Asked { get; set => Set(ref field, value); }
+
+    /// <summary>What reached the session from the resource library.</summary>
+    public Loadable<Json> Resources { get; internal set => Set(ref field, value); } = new Loadable<Json>.Idle();
+
+    /// <summary>The newest message is there to take back, and nothing is written that it would come before.</summary>
+    public bool CanTakeBack => Session.Retract is not null && Session.Mode.Enabled && Empty;
 
     /// <summary>Counts the messages sent: each brings the page to the newest.</summary>
     public int Sent { get; private set => Set(ref field, value); }
@@ -102,7 +127,7 @@ public sealed class Conversation(SessionTarget target) : Observable
 
     internal void Went()
     {
-        Draft = "";
+        (Draft, Images) = ("", []);
         Sent++;
     }
 

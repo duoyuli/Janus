@@ -393,6 +393,7 @@
 "添加 Agent" = "Add Agent";
 "添加 MCP 服务器" = "Add MCP Server";
 "添加图片" = "Attach Image";
+"添加图片（也可以直接粘贴截图，或把图片拖进来）" = "Attach an image, paste a screenshot, or drag one here";
 "添加图片（也可以直接 ⌘V 粘贴截图，或把图片拖进来）" = "Attach an image, paste a screenshot with ⌘V, or drag one here";
 "添加服务器" = "Add Server";
 "源文本" = "Source";

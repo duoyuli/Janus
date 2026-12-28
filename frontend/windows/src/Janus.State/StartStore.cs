@@ -20,6 +20,8 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     private Json? drafted;
 
     public string Text { get; set => Set(ref field, value); } = "";
+    /// <summary>The pictures that go with it.</summary>
+    public Many<Attachment> Images { get; set => Set(ref field, value); } = [];
     /// <summary>What the server says of what is picked.</summary>
     public StartDraft? Draft { get; private set => Set(ref field, value); }
     public bool Starting { get; private set => Set(ref field, value); }
@@ -123,7 +125,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     }
 
     /// <summary>Why it cannot start as it stands; null when it can.</summary>
-    public string? Hindrance => Who is not { } who ? L.Text("还没有人") : root.CrewOf(who) is { Lead: null } ? L.Text("队伍里要有一位能当负责人的") : Draft?.Problems is [var problem, ..] ? problem.Text : (string.IsNullOrWhiteSpace(Text) ? L.Text("先写下想做的事") : null);
+    public string? Hindrance => Who is not { } who ? L.Text("还没有人") : root.CrewOf(who) is { Lead: null } ? L.Text("队伍里要有一位能当负责人的") : Draft?.Problems is [var problem, ..] ? problem.Text : (string.IsNullOrWhiteSpace(Text) && Images.Count == 0 ? L.Text("先写下想做的事") : null);
 
     /// <summary>Start it, and show it.</summary>
     public async Task Start()
@@ -136,13 +138,14 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
             if (drafted != Body()) await ReadDraft();
             if (Hindrance is not null) return;
             var body = Body().With("text", Text);
+            if (Images.Count > 0) body = body.With("images", Json.List(Images.Select(i => i.Json)));
             if (Draft is { } said && drafted == Body())
             {
                 if (said.Uncommitted is { CanCarry: true }) body = body.With("carry", Carry);
                 if (!said.Swap.IsNull) body = body.With("swap", said.Swap);
             }
             if (await Send(body) is null) return;
-            Text = "";
+            (Text, Images) = ("", []);
             Carry = true;
             Afresh();
         }
@@ -157,7 +160,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     {
         try
         {
-            var started = await root.Api.Post("/api/start", body);
+            var started = await root.Api.Post("/api/start", body, body["images"].IsNull ? null : TimeSpan.FromMinutes(2));
             _ = root.LoadSidebar();
             root.Open(new Screen.Record(started["id"].Str, Owners.Of(started["owner"].Str)));
             return started["id"].Str;

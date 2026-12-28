@@ -153,6 +153,122 @@ public sealed class RecordTests
         model.Close();
     });
 
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+
+    [Fact]
+    public void Pictures_go_with_a_message_and_come_back_with_it() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        service.Says(Path + "/actions", """{"message":"不行"}""", HttpStatusCode.BadRequest);
+        Assert.True(model.Lead.Empty);
+        model.Lead.Images = [Attachment.Of(Png, "草图.png")!];
+        await model.Send(model.Lead);
+        var sent = service.Sent.Last(s => s.Path == Path + "/actions").Body["images"].Array.Single();
+        Assert.Equal((Convert.ToBase64String(Png), "草图.png", "image/png"), (sent["data"].Str, sent["name"].Str, sent["mimeType"].Str));
+        Assert.Equal("草图.png", model.Lead.Images.Single().Name);
+        model.Close();
+    });
+
+    [Fact]
+    public void Only_a_picture_the_models_take_goes_as_it_is()
+    {
+        Assert.NotNull(Attachment.Of(Png, "a.png"));
+        Assert.Null(Attachment.Of("BM123456"u8.ToArray(), "a.bmp"));
+        Assert.Null(Attachment.Of([], "a.png"));
+        Assert.Null(Attachment.Of([.. Png, .. new byte[Attachment.MaxBytes]], "a.png"));
+    }
+
+    private const string Commands = """
+        {"rows":[{"label":"/review","detail":"看改动","group":"Agent","from":"Agent","completion":"/review "},{"label":"/janus:mcp","detail":"","janus":"mcp","completion":""}],"note":"会变","later":1}
+        """;
+
+    [Fact]
+    public void What_is_offered_is_for_what_is_written_now() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var (chat, list) = (model.Lead, model.Lead.Suggestions);
+        service.Says(Path + "/suggest", Commands);
+        chat.Draft = "/";
+        await OneThread.Until(() => list.Rows.Count == 2, "the commands");
+        list.Move(-1);
+        Assert.Equal(1, list.Index);
+        list.Move(1);
+        Assert.Equal(0, list.Index);
+
+        // Closed, it stays so until something else is written.
+        list.Close();
+        Assert.Empty(list.Rows);
+        chat.Draft = "/r";
+        Assert.Empty(list.Rows);
+        await OneThread.Until(() => list.Rows.Count == 2, "the commands for more");
+
+        service.Says(Path + "/suggest", """{"rows":[],"ghost":"<文件>"}""");
+        RecordModel.Take(chat, list.Rows[0]);
+        Assert.Equal("/review ", chat.Draft);
+        await OneThread.Until(() => list.Now?.Ghost == "<文件>", "what it still takes");
+        model.Close();
+    });
+
+    /// <summary>Written faster than it is offered, a command is still asked about before it goes.</summary>
+    [Fact]
+    public void A_command_that_is_none_does_not_go_and_one_of_Januss_own_is_shown() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var chat = model.Lead;
+        service.Says(Path + "/actions", "{}");
+        service.Says(Path + "/suggest", """{"rows":[],"blocked":"没有这个命令"}""");
+        chat.Draft = "/nope";
+        await model.Send(chat);
+        Assert.Equal(("/nope", "没有这个命令"), (chat.Draft, chat.Suggestions.Now?.Blocked));
+
+        service.Says(Path + "/suggest", """{"rows":[],"janus":"skills"}""");
+        chat.Draft = "/janus:skills";
+        await model.Send(chat);
+        Assert.Equal(("", JanusCommand.Skills), (chat.Draft, chat.Asked!.Value));
+        Assert.Equal(0, service.Count($"POST {Path}/actions"));
+
+        service.Says(Path + "/suggest", """{"rows":[]}""");
+        chat.Draft = "/review a.txt";
+        await model.Send(chat);
+        Assert.Equal(1, service.Count($"POST {Path}/actions"));
+        model.Close();
+    });
+
+    [Fact]
+    public void The_newest_message_is_taken_back_before_what_was_written_meanwhile() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says(Path + "/view", """{"seq":2,"live":true,"sessions":{"member:lead":{"mode":{"enabled":true},"rows":[],"retract":{"id":"m1","text":"写错了","images":["images/a.png"]}}}}""");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        var chat = model.Lead;
+        chat.Draft = "别的";
+        Assert.False(model.TakeBack(chat));
+        chat.Draft = "";
+
+        service.Says(Path + "/actions", """{"message":"不行"}""", HttpStatusCode.BadRequest);
+        Assert.True(model.TakeBack(chat));
+        await OneThread.Until(() => model.Root.Problems.Count == 1, "the refusal");
+        Assert.True(chat.Empty);
+
+        service.Says(Path + "/actions", "{}");
+        Assert.True(model.TakeBack(chat));
+        chat.Draft = "先写了";
+        await OneThread.Until(() => chat.Draft != "先写了", "the message");
+        Assert.Equal("写错了\n先写了", chat.Draft);
+        var sent = service.Sent.Last(s => s.Path == Path + "/actions").Body;
+        Assert.Equal(("retract", "m1", "lead"), (sent["type"].Str, sent["id"].Str, sent["member"].Str));
+        // Its picture is gone from the service: the words come back without it.
+        Assert.Empty(chat.Images);
+        model.Close();
+    });
+
     /// <summary>What a new message did is read after the scrolling: laid out under the pointer it is a stutter.</summary>
     [Fact]
     public void Nothing_is_read_while_the_person_scrolls() => OneThread.Run(async () =>

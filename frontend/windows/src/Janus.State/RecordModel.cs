@@ -4,7 +4,7 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>A task or a chat that is open: what the server works out of it, read again as its stream says it moved on, and what the person does in it.</summary>
-public sealed class RecordModel : Observable
+public sealed partial class RecordModel : Observable
 {
     private readonly AppStore root;
     private readonly CancellationTokenSource closed = new();
@@ -56,6 +56,7 @@ public sealed class RecordModel : Observable
     {
         if (talks.TryGetValue(target, out var had)) return had;
         var talk = talks[target] = new(target);
+        talk.Changed += property => { if (property == nameof(Conversation.Draft)) Suggest(talk); };
         if (previews.TryGetValue(target.Key, out var live)) talk.Take(live.Seq, live.Preview);
         return talk;
     }
@@ -162,6 +163,9 @@ public sealed class RecordModel : Observable
                 if (seq <= last) continue;
                 if (seq != last + 1) return true;
                 last = seq;
+                // The session offers other commands now.
+                if (item.Content["type"].Str == "session.commands")
+                    foreach (var talk in Shown.Where(t => t.Draft.StartsWith('/'))) Suggest(talk);
                 News();
             }
         }
@@ -274,16 +278,6 @@ public sealed class RecordModel : Observable
                 return false;
             }
         }
-    }
-
-    /// <summary>Send what is written in <paramref name="to"/>. The composer is empty at once; a message that did not go comes back into it, unless
-    /// the person has begun another.</summary>
-    public async Task Send(Conversation to)
-    {
-        var words = to.Draft;
-        if (string.IsNullOrWhiteSpace(words) || !to.Session.Mode.Enabled) return;
-        to.Went();
-        if (!await Act(to.Target.Action("message").With("text", words)) && to.Draft.Length == 0) to.Draft = words;
     }
 
     public Task<bool> Do(Conversation on, Mode.Act act) => Act(act == Mode.Act.ResumeRun ? Json.Of(("type", "resumeRun")) : on.Target.Action(act switch

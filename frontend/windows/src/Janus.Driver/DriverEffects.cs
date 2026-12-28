@@ -27,6 +27,7 @@ public sealed class DriverEffects : ISystemEffects
     public void Copy(string text) => Copied = text;
     public Task<string?> PickFolder() => Task.FromResult(Folder);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult(File);
+    public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>(File is { } file ? [file] : []);
 
     public Task<bool> Ask(Question question)
     {

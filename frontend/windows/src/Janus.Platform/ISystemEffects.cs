@@ -14,6 +14,8 @@ public interface ISystemEffects
     Task<string?> PickFolder();
     /// <summary>Let the person pick a file of one of <paramref name="types"/> (".png"); null when they do not.</summary>
     Task<string?> PickFile(IReadOnlyList<string> types);
+    /// <summary>Let the person pick files of <paramref name="types"/>; none when they do not.</summary>
+    Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types);
     /// <summary>Ask something that needs a yes, over the page. Whether they said it.</summary>
     Task<bool> Ask(Question question);
 }

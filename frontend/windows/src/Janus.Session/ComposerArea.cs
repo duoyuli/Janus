@@ -5,6 +5,7 @@ using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.System;
 
 namespace Janus.Session;
 
@@ -21,12 +22,14 @@ public sealed partial class ComposerArea : View
     public ComposerArea(RecordModel run, Conversation talk, ISystemEffects effects)
     {
         (this.run, this.talk, this.effects) = (run, talk, effects);
-        composer = new(Parts.Row(8, 0, settings, buttons), 40, t => talk.Draft = t, () => _ = run.Send(talk));
-        var column = Parts.Column(8, over, composer);
+        composer = new(Parts.Row(8, 0, settings, buttons), 40, effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), Took);
+        var column = Parts.Column(8, over, new SuggestionsView(talk), composer);
         (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
         Content = column;
         Watch(talk, Draw, nameof(Conversation.Rows));
-        Watch(talk, DrawDraft, nameof(Conversation.Draft));
+        Watch(talk, DrawDraft, nameof(Conversation.Draft), nameof(Conversation.Images));
+        Watch(talk.Suggestions, DrawDraft);
+        Watch(talk, ShowAsked, nameof(Conversation.Asked));
         composer.Loaded += (_, _) => composer.TakeFocus();
     }
 
@@ -42,7 +45,6 @@ public sealed partial class ComposerArea : View
         ]);
         over.Visibility = over.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var mode = Session.Mode;
-        composer.Hint = mode.Placeholder;
         composer.Takes = mode.Enabled;
         var ready = run.Live && Session.ControlsState == SessionView.Settings.Ready;
         // The field says it already once the session is over.
@@ -58,8 +60,35 @@ public sealed partial class ComposerArea : View
     private void DrawDraft()
     {
         composer.Show(talk.Draft);
+        composer.Images = talk.Images;
+        composer.Hint = talk.CanTakeBack ? L.Text($"{Session.Mode.Placeholder} · Esc 撤回上一条") : Session.Mode.Placeholder;
+        var offered = talk.Suggestions.Now;
+        composer.Goes(talk.Draft, offered?.Ghost);
         for (var i = 0; i < Session.Mode.Buttons.Count && i < buttons.Children.Count; i++)
-            if (Session.Mode.Buttons[i].Primary) ((Button)buttons.Children[i]).IsEnabled = !string.IsNullOrWhiteSpace(talk.Draft);
+            if (Session.Mode.Buttons[i].Primary) ((Button)buttons.Children[i]).IsEnabled = !talk.Empty && offered?.Blocked is null;
+    }
+
+    /// <summary>What the person asked Janus for with a command of its own.</summary>
+    private void ShowAsked()
+    {
+        if (talk.Asked is not { } command || !composer.IsLoaded) return;
+        Popover.Open(composer, ResourcesView.Wide, close => new ResourcesView(run, talk, command, close), over: true, closed: () => talk.Asked = null);
+    }
+
+    /// <summary>What is offered takes the keys while it is open; then Esc takes the last message back.</summary>
+    private bool Took(VirtualKey key)
+    {
+        var (list, rows) = (talk.Suggestions, talk.Suggestions.Rows);
+        if (rows.Count == 0) return key == VirtualKey.Escape && run.TakeBack(talk);
+        if (Composer.Held(VirtualKey.Shift) || Composer.Held(VirtualKey.Control)) return false;
+        switch (key)
+        {
+            case VirtualKey.Up: list.Move(-1); return true;
+            case VirtualKey.Down: list.Move(1); return true;
+            case VirtualKey.Tab or VirtualKey.Enter: RecordModel.Take(talk, rows[list.Index]); return true;
+            case VirtualKey.Escape: list.Close(); return true;
+            default: return false;
+        }
     }
 
     private async void Do(Mode.Act act)

@@ -36,15 +36,21 @@ internal sealed class Written
         if (typing.Write(text)) Put(text);
     }
 
-    /// <summary>Enter does <paramref name="send"/>, with the keys <paramref name="key"/> says; the others are a new line.</summary>
-    public void Sends(Func<SendKey> key, Action send) => input.PreviewKeyDown += (_, e) =>
+    /// <summary>Enter does <paramref name="send"/>, with the keys <paramref name="key"/> says; the others are a new line. A key goes to <paramref name="first"/> before, unless an input
+    /// method composes with it: whether it took it.</summary>
+    public void Sends(Func<SendKey> key, Action send, Func<VirtualKey, bool>? first = null) => input.PreviewKeyDown += (_, e) =>
     {
+        if (!typing.Composing && first?.Invoke(e.Key) == true)
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key != VirtualKey.Enter || !typing.Sends(key(), Held(VirtualKey.Shift), Held(VirtualKey.Control))) return;
         e.Handled = true;
         send();
     };
 
-    private static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+    public static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     private void Put(string text)
     {

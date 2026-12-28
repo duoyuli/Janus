@@ -25,7 +25,7 @@ public sealed partial class StartPage : View
     {
         (this.store, this.start, this.place) = (store, start, place);
         go = Parts.Primary(L.Text("开始"), Go);
-        composer = new(Parts.Row(8, 0, settings, go), 76, t => start.Text = t, Go);
+        composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go);
         var column = Parts.Column(0, sentence, composer, under);
         (column.MaxWidth, column.Padding) = (740 + 40, new(20, 72, 20, 30));
         (composer.Margin, under.Margin) = (new(0, 18, 0, 8), new(4, 0, 4, 0));
@@ -47,6 +47,7 @@ public sealed partial class StartPage : View
         Many<(string, string)> places = [.. (store.Setup?.Projects ?? []).Select(p => (p.Id, p.Name))];
         sentence.Show([new("sentence", (places, project?.Id, who, name), () => Sentence(project, who, name))]);
         composer.Show(start.Text);
+        composer.Images = start.Images;
         composer.Hint = who is Who.Preset or Who.Team ? L.Text("想要什么结果？写清楚怎样算完成，负责人会拆开派下去。") : L.Text($"想让 {name} 做什么？");
         composer.Takes = !start.Starting;
         go.IsEnabled = start.Hindrance is null && !start.Starting;

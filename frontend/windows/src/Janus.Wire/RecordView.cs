@@ -74,6 +74,8 @@ public sealed class SessionView(Json j) : Served(j)
     public Many<Control> Controls { get; } = [.. j["controls"].Array.Select(Control.Of)];
     public Settings ControlsState { get; } = j["controlsState"].Named(Settings.Hidden);
     public Many<Pending> Pending { get; } = [.. j["pending"].Array.Select(p => new Pending(p["id"].Str, p["text"].Str, p["label"].Str, p["tone"].Named(Tone.Gray)))];
+    /// <summary>What Esc in the empty composer takes back.</summary>
+    public Retract? Retract { get; } = Retract.Of(j["retract"]);
     /// <summary>How many approvals and forms wait on the person.</summary>
     public int Requests { get; } = j["requests"].Array.Count;
 }

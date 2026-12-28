@@ -17,7 +17,9 @@ public static class Popover
         return button;
     }
 
-    public static void Open(FrameworkElement under, double width, Func<Action, UIElement> content, double? most = null)
+    /// <param name="over">It opens above rather than below.</param>
+    /// <param name="closed">Told once it is closed, however that was.</param>
+    public static void Open(FrameworkElement under, double width, Func<Action, UIElement> content, double? most = null, bool over = false, Action? closed = null)
     {
         var look = new Style(typeof(FlyoutPresenter));
         foreach (var (property, value) in new (DependencyProperty, object)[]
@@ -26,7 +28,8 @@ public static class Popover
             (Control.BackgroundProperty, Theme.Pane), (Control.BorderBrushProperty, Theme.Line2), (Control.CornerRadiusProperty, Radius.Pane), (ScrollViewer.HorizontalScrollModeProperty, ScrollMode.Disabled),
             (ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled),
         }) look.Setters.Add(new Setter(property, value));
-        var flyout = new Flyout { FlyoutPresenterStyle = look, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var flyout = new Flyout { FlyoutPresenterStyle = look, Placement = over ? FlyoutPlacementMode.TopEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        if (closed is not null) flyout.Closed += (_, _) => closed();
         flyout.Content = content(flyout.Hide);
         // The arrows go from row to row, as in a menu.
         flyout.Content.XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;

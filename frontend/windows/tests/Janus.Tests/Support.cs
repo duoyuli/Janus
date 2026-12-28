@@ -148,6 +148,7 @@ internal sealed class NoEffects : ISystemEffects
     public string? Folder { get; set; }
     public Task<string?> PickFolder() => Task.FromResult(Folder);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult<string?>(null);
+    public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>([]);
 
     public Task<bool> Ask(Question question)
     {

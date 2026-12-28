@@ -6,6 +6,8 @@ using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
 
 namespace Janus.Driver;
 
@@ -29,6 +31,7 @@ public sealed partial class Snapshots
             case "draft": if (stores.Records.Shown?.Shown.FirstOrDefault(t => t.Target.Key == first) is { } to) to.Draft = rest; break;
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
             case "press": await Press(arg); break;
+            case "paste": await Paste(arg); break;
             case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest == "code"); break;
             default: return false;
         }
@@ -49,6 +52,18 @@ public sealed partial class Snapshots
         await Task.Delay(200);
     }
 
+    /// <summary>`paste &lt;path&gt;`: the file copied in File Explorer, and Ctrl+V in the composer. It is this computer's own clipboard: no other way tries what the keys do.</summary>
+    private async Task Paste(string path)
+    {
+        var copied = new DataPackage();
+        copied.SetStorageItems([await StorageFile.GetFileFromPathAsync(path)]);
+        Clipboard.SetContent(copied);
+        Composing().Focus(FocusState.Programmatic);
+        await Task.Delay(50);
+        Hand.Press(window, 0x56, Control);
+        await Task.Delay(500);
+    }
+
     /// <summary>`wheel &lt;n&gt; [code]`: with the pointer on the conversation, or on the last code in it that is in view.</summary>
     private async Task Wheel(int notches, bool onCode)
     {
@@ -64,7 +79,7 @@ public sealed partial class Snapshots
     // MARK: State
 
     private static Json Start(StartStore start) => Json.Of(
-        ("project", start.Project?.Id), ("who", start.Who?.Json ?? Json.Null), ("text", start.Text), ("controls", Strings((start.Draft?.Controls ?? []).Select(c => c.Label))),
+        ("project", start.Project?.Id), ("who", start.Who?.Json ?? Json.Null), ("text", start.Text), ("images", Strings(start.Images.Select(i => i.Name))), ("controls", Strings((start.Draft?.Controls ?? []).Select(c => c.Label))),
         ("place", start.Draft?.Place?.Line), ("carry", start.Carry), ("uncommitted", start.Draft?.Uncommitted?.Line), ("warnings", Strings(start.Draft?.Warnings ?? [])),
         ("problems", Strings((start.Draft?.Problems ?? []).Select(p => p.Text))), ("hindrance", start.Hindrance));
 
@@ -80,10 +95,17 @@ public sealed partial class Snapshots
             ("conversation", talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made))));
     }
 
-    private static Json Talk(Conversation talk) => Json.Of(
-        ("rows", Json.List(talk.Rows.Select(Row))), ("working", talk.Session.Working), ("quiet", talk.Session.Quiet?.Text), ("draft", talk.Draft), ("preview", talk.Preview?.Text),
-        ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
-        ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));
+    private static Json Talk(Conversation talk)
+    {
+        var (offered, resources) = (talk.Suggestions.Now, talk.Asked?.ToString().ToLowerInvariant());
+        return Json.Of(
+            ("rows", Json.List(talk.Rows.Select(Row))), ("working", talk.Session.Working), ("quiet", talk.Session.Quiet?.Text), ("draft", talk.Draft), ("images", Strings(talk.Images.Select(i => i.Name))), ("preview", talk.Preview?.Text),
+            ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
+            ("suggestions", Json.List(talk.Suggestions.Rows.Select(r => Json.Of(("label", r.Label), ("group", r.Group), ("from", r.From))))), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
+            ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
+            ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("images", b.Images.Count))))),
+            ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));
+    }
 
     /// <summary>A row under the names the Mac's state has for it.</summary>
     private static Json Row(Row row) => row switch

@@ -45,13 +45,17 @@ public sealed class WindowsEffects : ISystemEffects
         return (await picker.PickSingleFolderAsync())?.Path;
     }
 
-    public async Task<string?> PickFile(IReadOnlyList<string> types)
+    public async Task<string?> PickFile(IReadOnlyList<string> types) => Files(types) is { } picker ? (await picker.PickSingleFileAsync())?.Path : null;
+
+    public async Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Files(types) is { } picker ? [.. (await picker.PickMultipleFilesAsync()).Select(f => f.Path)] : [];
+
+    private FileOpenPicker? Files(IReadOnlyList<string> types)
     {
         if (Window is null) return null;
         var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
         foreach (var type in types) picker.FileTypeFilter.Add(type);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Window));
-        return (await picker.PickSingleFileAsync())?.Path;
+        return picker;
     }
 
     /// <summary>A question is open: Windows shows one at a time.</summary>

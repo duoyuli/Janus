@@ -8,7 +8,7 @@ public abstract record Line
 {
     private Line() { }
 
-    public sealed record Divider(string Text, Many<string> Under) : Line;
+    public sealed record Divider(string Text, Many<string> Under, Many<string> Images) : Line;
     public sealed record Attempt(string Title, string? Git, string PromptLabel) : Line;
     public sealed record Note(string Text, Tone? Tone) : Line;
     /// <summary>What Janus sent the agent.</summary>
@@ -45,7 +45,8 @@ public abstract record Line
         public string Words => Board ? What : string.Join(' ', new[] { Verb, What }.Where(s => s.Length > 0));
     }
 
-    public sealed record Bubble(string Text, Many<string> Images);
+    /// <param name="Via">What became of it, or how it came: that it was taken back.</param>
+    public sealed record Bubble(string Text, Many<string> Images, string Via);
 
     /// <summary>Null for a kind this app does not know, which is left out.</summary>
     public static Line? Of(Json j)
@@ -53,11 +54,11 @@ public abstract record Line
         Tone? tone = j["tone"].IsNull ? null : j["tone"].Named(Base.Tone.Gray);
         return j["kind"].Str switch
         {
-            "divider" => new Divider(j["text"].Str, [.. new[] { j["sub"].String, j["git"].String }.OfType<string>()]),
+            "divider" => new Divider(j["text"].Str, [.. new[] { j["sub"].String, j["git"].String }.OfType<string>()], [.. j["images"].Strings]),
             "attempt" => new Attempt(j["title"].Str, j["git"].String, j["promptLabel"].Str),
             "note" => new Note(j["text"].Str, tone),
             "prompt" => new Prompt(j["label"].Str, j["hint"].Str),
-            "bubbles" => new Bubbles([.. j["items"].Array.Select(b => new Bubble(b["text"].Str, [.. b["images"].Strings]))]),
+            "bubbles" => new Bubbles([.. j["items"].Array.Select(b => new Bubble(b["text"].Str, [.. b["images"].Strings], b["via"].Str))]),
             "result" => new Result(j["title"].Str, [.. j["unresolved"].Strings]),
             "request" => new Request(j["key"].Str, j["open"].Truthy, j["text"].Str, tone),
             "thought" => new Thought(j["label"].Str),
