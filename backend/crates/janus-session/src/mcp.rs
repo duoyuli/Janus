@@ -12,7 +12,6 @@ use janus_base::text::clip;
 use janus_base::tr;
 use janus_code_mode::tool_text;
 use janus_library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
-use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
@@ -115,10 +114,10 @@ impl Sessions {
         args: &Value,
         call_id: &str,
     ) -> Value {
-        let who = seat.who();
+        let who = h.seat_actor(seat);
         let tool = janus_model::tools::CalledTool::janus_name(if name.is_empty() { "工具" } else { name });
         let input = summarize_input(args, name);
-        let started = ev(EventKind::ToolStarted, Actor::of(who), format!("调用 {tool}，等待返回")).data(json!({
+        let started = ev(EventKind::ToolStarted, who.clone(), format!("调用 {tool}，等待返回")).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "status": "pending"
         }));
         self.emit(h, started.in_session(seat));
@@ -129,7 +128,7 @@ impl Sessions {
         let failed = result["isError"] == true;
         let output = result["content"][0]["text"].as_str().unwrap_or("");
         let text = if failed { format!("{tool} 失败") } else { format!("{tool} 返回结果") };
-        let completed = ev(EventKind::ToolCompleted, Actor::of(who), text).data(json!({
+        let completed = ev(EventKind::ToolCompleted, who, text).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "output": clip(output, 8000),
             "status": if failed { CallEnd::Failed } else { CallEnd::Completed }
         }));

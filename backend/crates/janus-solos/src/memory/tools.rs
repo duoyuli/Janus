@@ -172,7 +172,7 @@ impl Memories {
         // What a working session was handed, for how often each memory is of use.
         let handed = |ids: Vec<&str>, what: String| {
             if access == MemoryAccess::Write && !ids.is_empty() {
-                let e = ev(EventKind::MemoryRecalled, Actor::of(seat.who()), what).data(json!({ "ids": ids }));
+                let e = ev(EventKind::MemoryRecalled, c.seat_actor(seat), what).data(json!({ "ids": ids }));
                 c.emit(e.in_session(seat));
             }
         };

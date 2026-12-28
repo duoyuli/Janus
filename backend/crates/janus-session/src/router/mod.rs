@@ -24,7 +24,6 @@ use janus_library::mcp::cards::{Card, START_WAIT, callable};
 use janus_library::mcp::client::Backend;
 use janus_library::mcp::rpc::*;
 use janus_library::{Resource, ResourceKind};
-use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
@@ -308,14 +307,13 @@ impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
     /// which may carry what the person typed or a credential. A goal run puts its lead's calls
     /// after handing out subtasks in front of it.
     fn routed(&self, s: &Sessions, tool: &Routed, ms: i64, error: Option<String>) {
-        let e = ev(EventKind::McpRouted, Actor::of(self.seat.who()), format!("经 MCP 路由调用 {}", tool.name)).data(
-            json!({
+        let e = ev(EventKind::McpRouted, self.run.seat_actor(&self.seat), format!("经 MCP 路由调用 {}", tool.name))
+            .data(json!({
                 "server": tool.item.name,
                 "tool": tool.name,
                 "ms": ms,
                 "error": error,
-            }),
-        );
+            }));
         s.emit(&*self.run, e.in_session(&self.seat));
         self.run.routed_call_ended(&self.seat, &tool.name, &tool.item.name);
     }

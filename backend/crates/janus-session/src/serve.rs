@@ -14,6 +14,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiError, ApiResult, Body, reply};
+use janus_model::record::Actor;
 use janus_model::record::log::Ev;
 use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools};
@@ -38,6 +39,8 @@ pub trait Caller: Sync {
     fn member_name(&self, id: &str) -> String;
     /// The member whose session `seat` is (`Holder::seat_member`).
     fn seat_member(&self, seat: &SessionKey) -> Option<String>;
+    /// Who did what the session in `seat` did (`Holder::seat_actor`).
+    fn seat_actor(&self, seat: &SessionKey) -> Actor;
     /// Write `e` to its log; its seq (0 when it could not be stored).
     fn emit(&self, e: Ev) -> i64;
 }
@@ -67,6 +70,10 @@ impl<H: Holder + Sync + ?Sized> Caller for Calling<'_, H> {
 
     fn seat_member(&self, seat: &SessionKey) -> Option<String> {
         self.holder.seat_member(seat)
+    }
+
+    fn seat_actor(&self, seat: &SessionKey) -> Actor {
+        self.holder.seat_actor(seat)
     }
 
     fn emit(&self, e: Ev) -> i64 {

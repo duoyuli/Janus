@@ -491,7 +491,7 @@ impl Sessions {
         p: Publish,
     ) -> std::result::Result<String, String> {
         let lang = h.hub().lang;
-        let v = self.publish_version(h, Actor::of(seat.who()), seat, p)?;
+        let v = self.publish_version(h, h.seat_actor(seat), seat, p)?;
         Ok(tr!(
             lang,
             "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布。用户在页面上写的评论和填的表单会作为一条消息发给你。",

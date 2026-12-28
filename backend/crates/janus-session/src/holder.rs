@@ -7,6 +7,7 @@ use super::Hub;
 use super::ctx::Ctx;
 use super::steer::Msg;
 use janus_base::layout::{Layout, RecordDirs};
+use janus_model::record::Actor;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::session::SessionKey;
@@ -55,6 +56,12 @@ pub trait Holder {
     /// The member whose session `seat` is: the main session's, or the one holding a goal's
     /// subtask (`None` when there is no such subtask).
     fn seat_member(&self, seat: &SessionKey) -> Option<String>;
+
+    /// Who did what the session in `seat` did, as the log names them: a subtask's session is its
+    /// member's, whom the log and the audit know by name, not the subtask's.
+    fn seat_actor(&self, seat: &SessionKey) -> Actor {
+        self.seat_member(seat).map_or_else(|| Actor::of(seat.who()), |m| Actor::of(&m))
+    }
 
     /// The session in `seat` called library tool `tool` of `server` through the router. A goal
     /// run puts its lead's calls after handing out subtasks in front of it.
