@@ -326,6 +326,9 @@ public sealed partial class RecordModel : Observable, IRecord
         else Panel.Show(session.StartsWith("subtask:", StringComparison.Ordinal) ? new PanelTab.Subtask(id) : new PanelTab.Member(id));
     }
 
+    /// <summary>Those on it, as it was last put together.</summary>
+    public IEnumerable<Member> Members => members.Array.Select(Member.Of);
+
     /// <summary>Who <paramref name="member"/> is: someone in it, the person, or Janus.</summary>
     public Person Who(string member)
     {
