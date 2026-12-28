@@ -11,7 +11,7 @@ namespace Janus.Platform;
 [SupportedOSPlatform("windows")]
 public sealed class NotificationId(string program, string root = @"Software\Classes\AppUserModelId")
 {
-    /// <summary>The one the installer gives the app's process and its shortcut (Velopack: `velopack.` and the package's name), whose picture Windows shows then.</summary>
+    /// <summary>What Windows knows Janus's notifications by: the name the installer (Velopack) gives the app's process and its shortcut, whose picture is shown then.</summary>
     public const string Name = "velopack.Janus";
 
     private const string Program = "Program";

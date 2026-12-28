@@ -36,6 +36,18 @@ DESKTOP = os.path.join(os.environ["USERPROFILE"], "Desktop", "Janus.lnk")
 HOME = os.path.join(os.environ["USERPROFILE"], ".janus")
 ENTRY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Janus"
 SYSTEM = os.environ["SystemRoot"]
+WINDOWS = r"Software\Microsoft\Windows\CurrentVersion"
+# What the app and Windows write for it as it is used: opening at sign-in, and notifications.
+WRITTEN = ((WINDOWS + r"\Run", "Janus"), (WINDOWS + r"\Explorer\StartupApproved\Run", "Janus"), (r"Software\Classes\AppUserModelId\velopack.Janus", "Program"),
+           (WINDOWS + r"\Notifications\Settings\velopack.Janus", "Enabled"), (WINDOWS + r"\PushNotifications\Backup\velopack.Janus", "setting"))
+
+
+def written(key, name):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as there:
+            return winreg.QueryValueEx(there, name)[0] is not None
+    except FileNotFoundError:
+        return False
 
 
 def entry():
@@ -156,12 +168,18 @@ def leaves(ctx, c):
     """应用和服务运行着时卸载：程序、进程、快捷方式和「已安装的应用」里的那一项都没了，用户的数据一个文件不少"""
     ctx.open("second")
     c({os.path.join("current", "janus.exe"), os.path.join("current", "janus-server.exe")} <= set(processes()), "卸载时应用和服务都在运行")
+    app = os.path.join(FOLDER, "current", "Janus.exe")
+    for key, name in WRITTEN:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as there:
+            winreg.SetValueEx(there, name, 0, winreg.REG_SZ, f'"{app}"' if key.endswith(r"\Run") else app)
     before = files(os.path.join(HOME, "data"))
     # As Windows' own list of apps starts it, with nothing to answer.
     subprocess.run(entry()["QuietUninstallString"], timeout=180, check=True)
     c(wait(lambda: not processes(), "安装目录里的程序都结束", 60), "没有留下进程")
     c(wait(lambda: entry() is None, "从「已安装的应用」里消失", 60), "「已安装的应用」里没有它了")
     c(not os.path.exists(SHORTCUT), "开始菜单里没有它了")
+    left = [key for key, name in WRITTEN if written(key, name)]
+    c(not left, f"开机启动和通知的登记都清掉了（留下 {left}）")
     # The uninstaller cannot delete the program it is itself; it is gone a moment after.
     wait(lambda: not files(FOLDER) if os.path.exists(FOLDER) else True, "安装目录删掉", 60)
     c(True, "安装目录里没有留下文件")

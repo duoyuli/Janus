@@ -6,7 +6,7 @@ namespace Janus.Platform;
 /// <summary>Janus among the installed apps of Windows' settings. The installer and each update write the version there in the form they need
 /// (2026.1207.3); the app, as it opens, puts in the one a person knows it by (2026.12.07.3).</summary>
 [SupportedOSPlatform("windows")]
-public static class InstalledApps
+public static partial class InstalledApps
 {
     private const string Entry = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Janus";
 
