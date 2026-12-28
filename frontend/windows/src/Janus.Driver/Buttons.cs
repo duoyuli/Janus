@@ -16,7 +16,7 @@ internal static class Buttons
 {
     /// <summary>What is on screen: the window's page, and what is open over it; under an editor nothing can be reached.</summary>
     public static IEnumerable<DependencyObject> Everything(MainWindow window) =>
-        VisualTreeHelper.GetOpenPopupsForXamlRoot(window.Page.XamlRoot).SelectMany(p => Under(p.Child)).Concat(Under(window.Front));
+        (window.Page.XamlRoot is { } root ? VisualTreeHelper.GetOpenPopupsForXamlRoot(root) : []).SelectMany(p => Under(p.Child)).Concat(Under(window.Front));
 
     public static IEnumerable<DependencyObject> Everything(DependencyObject inside) => Under(inside);
 

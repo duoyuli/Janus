@@ -69,4 +69,20 @@ public sealed class TrayTests
         effects.Yes = false;
         Assert.True(await model.MayPutAway());
     });
+
+    /// <summary>What an update opens again is as it was; what the person opens after that shows its window.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_update_opens_the_app_as_it_was(bool putAway)
+    {
+        using var scratch = new Scratch();
+        var settings = Path.Combine(scratch.Path, "settings.json");
+        AppModel Opened() => new(new Backend(new(scratch.Path), new Dictionary<string, string>(), null!, _ => Task.FromResult<Janus.Base.Json?>(null), "1.0", scratch.Path),
+            new(new NoEffects(), new Janus.Base.Defaults(settings)), _ => throw new InvalidOperationException());
+        Assert.False(Opened().OpensPutAway());
+        Opened().EndForUpdate(putAway);
+        Assert.Equal(putAway, Opened().OpensPutAway());
+        Assert.False(Opened().OpensPutAway());
+    }
 }

@@ -13,10 +13,13 @@ public sealed class WindowMemory
     private readonly string key;
     private readonly DispatcherTimer still = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private WindowPlace? place;
+    /// <summary>It filled the screen, and does again once it is shown.</summary>
+    private bool fills;
 
     /// <param name="usual">How large it is before the person made it another size, in the screen's pixels.</param>
     /// <param name="beside">How far from the kept place, for a window whose like is there already.</param>
-    public WindowMemory(Window of, Defaults defaults, string key, SizeInt32 usual, int beside = 0)
+    /// <param name="putAway">It is not shown yet: to fill the screen it waits until it is, for that alone would show it.</param>
+    public WindowMemory(Window of, Defaults defaults, string key, SizeInt32 usual, int beside = 0, bool putAway = false)
     {
         (window, this.defaults, this.key) = (of.AppWindow, defaults, key);
         if (WindowPlace.Read(defaults, key) is { } kept)
@@ -28,18 +31,26 @@ public sealed class WindowMemory
             // Moved to a screen of another scale, Windows gives it another size: so it is moved first.
             window.Move(new(place.X, place.Y));
             window.MoveAndResize(new(place.X, place.Y, place.Width, place.Height));
-            if (beside == 0 && kept.Filled) (window.Presenter as OverlappedPresenter)?.Maximize();
+            fills = beside == 0 && kept.Filled;
+            if (fills && !putAway) Fill();
         }
         else window.Resize(usual);
         // Moved with the mouse it changes many times a second: kept once it stays.
         still.Tick += (_, _) => Keep();
         window.Changed += (_, e) =>
         {
+            if (fills && e.DidVisibilityChange && window.IsVisible) Fill();
             if (!e.DidPositionChange && !e.DidSizeChange && !e.DidPresenterChange) return;
             still.Stop();
             still.Start();
         };
         of.Closed += (_, _) => Settle();
+    }
+
+    private void Fill()
+    {
+        fills = false;
+        (window.Presenter as OverlappedPresenter)?.Maximize();
     }
 
     /// <summary>The window goes now: what changed a moment ago is kept without waiting.</summary>
@@ -55,7 +66,7 @@ public sealed class WindowMemory
         var now = new WindowPlace(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height, Dpi.Of(window));
         place = (window.Presenter as OverlappedPresenter)?.State switch
         {
-            OverlappedPresenterState.Restored => now,
+            OverlappedPresenterState.Restored => now with { Filled = fills },
             OverlappedPresenterState.Maximized => (place ?? now) with { Filled = true },
             _ => place,
         };

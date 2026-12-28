@@ -262,6 +262,7 @@ def updates(ctx, c):
     with open(os.path.join(FOLDER, "current", "node", "LICENSE"), "rb"):
         ctx.restart_to_update()
         st = ctx.reopened(first)
+    c(st["tray"]["windowShown"], "更新前开着的窗口，重新打开后也开着")
     c(ctx.api("GET", "/api/meta")["version"] == ctx.version and said(st)["title"] == f"没能更新到 {ctx.next_version}",
       f"换不上时旧版自己重新打开，说明没换上（{time.time() - began:.0f} 秒；{said(st)['problem']['title']}）")
     ctx.app.do("shot update-failed")
@@ -270,9 +271,14 @@ def updates(ctx, c):
     second = ctx.app.proc.pid
     ctx.app.do("update retry")
     ctx.app.until(lambda s: said(s)["action"] == "重启并更新", "重新下载并校验完", timeout=180)
+    ctx.app.do("answer yes", "close-window")
+    ctx.app.until(lambda s: not s["tray"]["windowShown"], "窗口收起")
     began = time.time()
     ctx.restart_to_update()
     st = ctx.reopened(second)
+    c(st["tray"]["shown"] and not st["tray"]["windowShown"], "更新前收起的窗口，更新后仍然收着，图标在任务栏里")
+    st = ctx.app.do("tray", "size 1100x720")
+    c(st["tray"]["windowShown"], "点图标，窗口出来")
     meta = ctx.api("GET", "/api/meta")
     c(said(st)["current"] == meta["version"] == ctx.next_version, f"应用和服务都是新版本 {meta['version']}（{time.time() - began:.0f} 秒后可用）")
     c(entry().get("DisplayVersion") == ctx.next_version and os.path.exists(SHORTCUT), "「已安装的应用」里是新版本，快捷方式还在")

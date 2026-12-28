@@ -63,8 +63,8 @@ public sealed partial class Snapshots
         while (true)
         {
             await Task.Delay(100);
-            // A batch may be there before the app is, one the updater reopened; there is nothing to tell of until the page is on the screen.
-            if (window.Page.XamlRoot is null || Take(cmd) is not { } lines) continue;
+            // A batch may be there before the app is, one the updater reopened; there is nothing to tell of until the page is on the screen, unless it stays put away.
+            if (window is { Page.XamlRoot: null, AppWindow.IsVisible: true } || Take(cmd) is not { } lines) continue;
             for (var i = 0; i < lines.Length; i++)
             {
                 try

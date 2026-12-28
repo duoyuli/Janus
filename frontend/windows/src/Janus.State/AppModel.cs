@@ -66,6 +66,19 @@ public sealed class AppModel : Observable
         return true;
     }
 
+    private const string UpdatedPutAway = "janus.updatedPutAway";
+
+    /// <summary>An update ends the app and opens it again: whether its window was put away is kept until then.</summary>
+    public void EndForUpdate(bool putAway) => Services.Defaults.Set(UpdatedPutAway, putAway);
+
+    /// <summary>Whether the window stays put away as the app opens: an update opened it, not the person. Asked once: the next time it is the person again.</summary>
+    public bool OpensPutAway()
+    {
+        var putAway = Services.Defaults.Bool(UpdatedPutAway);
+        if (putAway) Services.Defaults.Set(UpdatedPutAway, false);
+        return putAway;
+    }
+
     /// <summary>The app is ending: nothing more is read, and the service it started stops.</summary>
     public void Close()
     {

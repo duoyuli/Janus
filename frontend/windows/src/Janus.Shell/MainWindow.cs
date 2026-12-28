@@ -27,7 +27,8 @@ public sealed class MainWindow : Window
     /// <summary>The page has times in the zone from before; it is made anew once no editor is open, which would lose what is written in it.</summary>
     private bool stale;
 
-    public MainWindow(AppModel model)
+    /// <param name="putAway">It opens by the clock only.</param>
+    public MainWindow(AppModel model, bool putAway = false)
     {
         this.model = model;
         Title = "Janus";
@@ -45,7 +46,7 @@ public sealed class MainWindow : Window
         SetTitleBar(bar);
         Appearance.Apply(root, model.Services.Defaults);
         Theme.Follow(root);
-        memory = new WindowMemory(this, model.Services.Defaults, "janus.window", new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)));
+        memory = new WindowMemory(this, model.Services.Defaults, "janus.window", new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)), putAway: putAway);
         if (AppWindow.Presenter is OverlappedPresenter presenter) (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)(720 * Scale), (int)(480 * Scale));
         bar.BackRequested += (_, _) => model.Stores?.Root.GoBack();
         bar.PaneToggleRequested += (_, _) => { if (model.Stores is { Root.Sheet: null, Sidebar: var side }) side.Open = !side.Open; };

@@ -48,7 +48,7 @@ public sealed partial class Snapshots
     }
 
     /// <summary>What the control with the focus is called.</summary>
-    private string? Focused() => FocusManager.GetFocusedElement(window.Page.XamlRoot) is DependencyObject on ? AutomationProperties.GetName(on) : null;
+    private string? Focused() => window.Page.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject on ? AutomationProperties.GetName(on) : null;
 
     /// <summary>Whether the keyboard is in the box a message or a goal is written in.</summary>
     private bool Typing()
