@@ -11,10 +11,13 @@ namespace Janus.Platform;
 [SupportedOSPlatform("windows")]
 public sealed class NotificationId(string program, string root = @"Software\Classes\AppUserModelId")
 {
-    /// <summary>What Windows knows Janus's notifications by: the name the installer (Velopack) gives the app's process and its shortcut, whose picture is shown then.</summary>
+    /// <summary>What Windows knows Janus's notifications by: the name the installer (Velopack) gives the app's process and its shortcut.</summary>
     public const string Name = "velopack.Janus";
 
-    private const string Program = "Program";
+    /// <summary>The picture on them, a file beside the program: Windows does not take the shortcut's, and shows a blank one instead.</summary>
+    public const string Picture = "icon.png";
+
+    private const string Program = "Program", IconUri = "IconUri";
 
     /// <summary>Whether it is there now. The name in Windows' settings and on each notification is `DisplayName`.</summary>
     public bool Register()
@@ -24,6 +27,8 @@ public sealed class NotificationId(string program, string root = @"Software\Clas
             using var key = Registry.CurrentUser.CreateSubKey($@"{root}\{Name}");
             if (key.GetValue("DisplayName") is not "Janus") key.SetValue("DisplayName", "Janus", RegistryValueKind.String);
             if (key.GetValue(Program) is not string there || !Backend.SamePath(there, program)) key.SetValue(Program, program, RegistryValueKind.String);
+            var picture = Path.Combine(Path.GetDirectoryName(program)!, Picture);
+            if (key.GetValue(IconUri) is not string shown || !Backend.SamePath(shown, picture)) key.SetValue(IconUri, picture, RegistryValueKind.String);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)

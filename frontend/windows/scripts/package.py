@@ -139,6 +139,8 @@ def check(app, version):
     for name in ("Janus.exe", "janus-server.exe", "janus-code-mode.exe", "node/node.exe"):
         if pe.machine(app / name) != pe.X64:
             wrong.append(f"{name} 不是 x64 的")
+    if not (app / "icon.png").is_file():
+        wrong.append("没有 icon.png，通知和更新页上会没有图标")
     if wrong:
         raise SystemExit("打包的内容不对：\n  " + "\n  ".join(wrong))
     said = subprocess.run([str(app / "janus-server.exe"), "--version"], check=True, capture_output=True, text=True).stdout.strip()

@@ -95,7 +95,7 @@ public sealed class WindowsServicesTests
             Assert.True(mine.Register());
             Assert.True(mine.Register());
             using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"{root}\velopack.Janus"))
-                Assert.Equal(("Janus", @"C:\Janus\Janus.exe"), (key!.GetValue("DisplayName"), key.GetValue("Program")));
+                Assert.Equal(("Janus", @"C:\Janus\Janus.exe", @"C:\Janus\icon.png"), (key!.GetValue("DisplayName"), key.GetValue("Program"), key.GetValue("IconUri")));
         }
         finally
         {
