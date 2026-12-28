@@ -13,7 +13,7 @@ public enum Icon
 {
     Plus = 0xE710, Close = 0xE711, More = 0xE712, Settings = 0xE713, Send = 0xE74A, Stop = 0xE71A, Inbox = 0xE715, Clock = 0xE823, Filter = 0xE71C, Folder = 0xE8B7,
     ChevronDown = 0xE70D, ChevronRight = 0xE76C, ChevronUp = 0xE70E, Warning = 0xE7BA, Copy = 0xE8C8, Check = 0xE73E, Steward = 0xE7EE, Person = 0xE77B, ArrowDown = 0xE74B,
-    Info = 0xE946, Terminal = 0xE756, People = 0xE716, Library = 0xE8F1, Chart = 0xE9D9, Blocked = 0xEA39,
+    Info = 0xE946, Terminal = 0xE756, People = 0xE716, Library = 0xE8F1, Chart = 0xE9D9, Blocked = 0xEA39, Help = 0xE897,
 }
 
 /// <summary>The small things pages are made of, each with the look and the name for assistive technology that it has everywhere.</summary>
@@ -32,6 +32,26 @@ public static partial class Parts
 
     public static FontIcon Symbol(Icon icon, double size = 14, Brush? color = null) =>
         new() { Glyph = ((char)icon).ToString(), FontSize = size, FontFamily = Face.Symbols, Foreground = color ?? Theme.Dim };
+
+    /// <summary>A branch of a repository. Drawn: not every Windows has it in its symbol font.</summary>
+    public static Canvas Branch()
+    {
+        var mark = new Canvas { Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
+        void Dot(double x, double y)
+        {
+            var dot = new Ellipse { Width = 4, Height = 4, Stroke = Theme.Dim, StrokeThickness = 1.2 };
+            Canvas.SetLeft(dot, x - 2);
+            Canvas.SetTop(dot, y - 2);
+            mark.Children.Add(dot);
+        }
+        foreach (var way in new PointCollection[] { [new(3, 4.4), new(3, 7.6)], [new(9, 5.4), new(9, 6.4), new(3, 6.4)] })
+            mark.Children.Add(new Polyline { Points = way, Stroke = Theme.Dim, StrokeThickness = 1.2 });
+        Dot(3, 2.4);
+        Dot(9, 3.4);
+        Dot(3, 9.6);
+        AutomationProperties.SetAccessibilityView(mark, AccessibilityView.Raw);
+        return mark;
+    }
 
     public static StackPanel Column(double spacing, params ReadOnlySpan<UIElement?> parts) => Stack(Orientation.Vertical, spacing, parts);
     public static StackPanel Line(double spacing, params ReadOnlySpan<UIElement?> parts) => Stack(Orientation.Horizontal, spacing, parts);

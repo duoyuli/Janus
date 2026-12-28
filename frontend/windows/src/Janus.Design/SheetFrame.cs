@@ -20,9 +20,9 @@ public abstract partial class SheetFrame : View
 
     private readonly ISheetHost host;
     private readonly Func<Task> act;
-    private readonly string primary;
     private readonly Border form = new() { Padding = new(Side) }, told = new() { VerticalAlignment = VerticalAlignment.Bottom, Margin = new(12) };
     private readonly Grid foot = new() { ColumnSpacing = 10, Padding = new(Side, 14, Side, 14) };
+    private readonly StackPanel start = Parts.Line(10);
     private readonly Button main, cancel;
     private Button? remove, second;
     private bool busy;
@@ -31,7 +31,7 @@ public abstract partial class SheetFrame : View
     /// <param name="width">How wide it is, where the window has the room.</param>
     protected SheetFrame(ISheetHost host, string title, string primary, Func<Task> act, string subtitle = "", UIElement? lead = null, UIElement? trail = null, double width = 560)
     {
-        (this.host, this.primary, this.act) = (host, primary, act);
+        (this.host, this.act) = (host, act);
         (MaxWidth, Margin, VerticalAlignment, TabFocusNavigation) = (width, new(24), VerticalAlignment.Center, KeyboardNavigationMode.Cycle);
         Parts.Named(this, title);
         cancel = Parts.Plain(L.Text("取消"), () => _ = Cancel());
@@ -46,6 +46,7 @@ public abstract partial class SheetFrame : View
         // The end of the form stays in reach under what is said over it.
         told.SizeChanged += (_, e) => form.Padding = new(Side, Side, Side, Side + (e.NewSize.Height > 0 ? e.NewSize.Height + 12 : 0));
         for (var i = 0; i < 4; i++) foot.ColumnDefinitions.Add(new() { Width = i == 0 ? new(1, GridUnitType.Star) : GridLength.Auto });
+        foot.Children.Add(start);
         Foot(cancel, 1);
         Foot(main, 3);
         var all = new Grid { Background = Theme.Pane, CornerRadius = Radius.Pane, BorderBrush = Theme.Line2, BorderThickness = new(1) };
@@ -58,6 +59,19 @@ public abstract partial class SheetFrame : View
         Content = all;
         KeyDown += OnKey;
         Loaded += (_, _) => TakeFocus();
+        Primary = primary;
+    }
+
+    /// <summary>What the main action is called now.</summary>
+    protected string Primary
+    {
+        get;
+        set
+        {
+            field = value;
+            Parts.Named(main, value);
+            Lay();
+        }
     }
 
     /// <summary>The form.</summary>
@@ -89,7 +103,10 @@ public abstract partial class SheetFrame : View
     }
 
     /// <summary>What removes the thing, at the start of the footer; it asks by itself.</summary>
-    protected void Remove(string label, Func<Task> run) => Foot(remove = Parts.Danger(label, () => _ = Do(run)), 0);
+    protected void Remove(string label, Func<Task> run) => start.Children.Insert(0, remove = Parts.Danger(label, () => _ = Do(run)));
+
+    /// <summary>What else can be done with the thing, at the start of the footer after what removes it.</summary>
+    protected void Also(UIElement part) => start.Children.Add(part);
 
     /// <summary>A second way to finish, beside the main one.</summary>
     protected void Second(string label, Func<Task> run) => Foot(second = Parts.Plain(label, () => _ = Do(run)), 2);
@@ -104,7 +121,7 @@ public abstract partial class SheetFrame : View
     private Task Act() => Blocked is null ? Do(act) : Task.CompletedTask;
 
     /// <summary>One at a time; meanwhile the buttons take nothing.</summary>
-    private async Task Do(Func<Task> run)
+    protected async Task Do(Func<Task> run)
     {
         if (busy) return;
         busy = true;
@@ -120,7 +137,7 @@ public abstract partial class SheetFrame : View
 
     private void Lay()
     {
-        main.Content = busy ? L.Text("正在保存…") : primary;
+        main.Content = busy ? L.Text("正在保存…") : Primary;
         main.IsEnabled = !busy && Blocked is null;
         cancel.IsEnabled = !busy;
         if (second is not null) second.IsEnabled = main.IsEnabled;
@@ -132,7 +149,6 @@ public abstract partial class SheetFrame : View
 
     private void Foot(Button button, int column)
     {
-        if (column == 0) button.HorizontalAlignment = HorizontalAlignment.Left;
         Grid.SetColumn(button, column);
         foot.Children.Insert(Math.Min(column, foot.Children.Count), button);
     }
