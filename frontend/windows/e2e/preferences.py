@@ -141,7 +141,7 @@ def agent_editor(ctx, c):
 
     st = app.do("size 1100x720", "click 改名后", "click 新建一位")
     c(st["sheet"] and st["employeeEdit"]["draft"]["agent"] == made["id"], "从这一行新建数字员工，已选好这个 Agent")
-    app.do("close-sheet", "answer no", "click 删除…")
+    app.do("close-sheet", "open settings:agents", "click 改名后", "answer no", "click 删除…")
     st = app.until(lambda s: s["asked"], "删除先问")
     c("改名后" in st["asked"]["title"] and len(ctx.api("GET", "/api/setup")["agents"]) == 1, f"删除先问，没确认不删（{st['asked']['title']}）")
     app.do("answer yes", "click 删除…")
@@ -219,7 +219,7 @@ def computer_use(ctx, c):
     ctx.api("POST", "/api/computer-use/prepare")
     said = wait(lambda: (lambda x: x if x["state"] == "failed" else None)(line()), "没能下载", 30)
     st = app.until(lambda s: said["text"] in texts(s), "页面写着没准备好")
-    c(texts(st).count("操作电脑") == 1 and said["note"] in texts(st) and not served(ctx, "claude-1").get("computerUse"), f"只有 Codex 的有这一行（{said['text']}，{said['note']}）")
+    c(st["texts"].count("操作电脑") == 1 and said["note"] in texts(st) and not served(ctx, "claude-1").get("computerUse"), f"只有 Codex 的有这一行（{said['text']}，{said['note']}）")
     st = app.do("click 查看原因", "shot-frame computer-use-why")
     c(said["problem"]["title"] in texts(st) and "查看日志" in st["clickable"] and drawn(app.picture("computer-use-why")), f"点开看到原因（{said['problem']['title']}）")
     app.do("key escape")
