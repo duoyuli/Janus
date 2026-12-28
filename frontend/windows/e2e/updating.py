@@ -149,6 +149,7 @@ def walk(ctx, c, source, env):
     st = app.do("mouse-up")
     c(st["sheet"] == "whats-new", f"按住「更新内容」，下载前进后松开，打开了它（{st['sheet']}，{st['unknown']}）")
     app.do("key escape", "size 1100x720")
+    shot("updates-downloading")
     source.allow(None)
     st = until(lambda u: u["action"] == "重启并更新", "下载、校验好了")
     c(st["update"]["title"] == f"{NEW} 已下载" and st["update"]["installed"] is None, f"下载好了等你重启，没有自己装上（{st['update']['note']}）")
