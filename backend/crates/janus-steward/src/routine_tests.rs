@@ -246,6 +246,7 @@ async fn a_routine_can_only_read_and_draft() {
         ("propose_routine", daily("再来一条")),
         ("set_routine", json!({ "n": 1, "to": "delete" })),
         ("propose_tidy", json!({})),
+        ("search_conversation", json!({ "words": "删库" })),
     ];
     let calls: Vec<String> = acts.iter().map(|(name, args)| format!("call {name} {args}")).collect();
     let n =

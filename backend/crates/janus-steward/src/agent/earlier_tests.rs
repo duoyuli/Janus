@@ -158,7 +158,7 @@ async fn what_janus_wrote_is_never_the_persons() {
 async fn a_background_wake_is_refused() {
     let (app, _d) = ready("earlier-refused");
     keep(&app, &[(User, "口令是 4096"), (Reply, "好")]);
-    for job in [Job::Organize, Job::Revisit] {
+    for job in [Job::Organize, Job::Revisit, Job::Routine] {
         let (text, wrong) = call(&app, job, json!({ "words": "口令" })).await;
         assert!(wrong && !text.contains("4096"), "{job:?}: {text}");
         let tools = crate::agent::tools::definitions(Lang::Zh, job, true, true);
