@@ -70,6 +70,10 @@ public sealed class Json : IEquatable<Json>
     public static implicit operator Json(bool b) => b ? True : False;
     public static implicit operator Json(double n) => new(n);
     public static implicit operator Json(int n) => new((double)n);
+    // Without these a missing one would become no value at all, not null.
+    public static implicit operator Json(bool? b) => b is { } there ? there : Null;
+    public static implicit operator Json(double? n) => n is { } there ? there : Null;
+    public static implicit operator Json(int? n) => n is { } there ? there : Null;
 
     public byte[] Utf8(bool pretty = false)
     {

@@ -5,6 +5,15 @@ namespace Janus.Tests;
 public sealed class BaseTests
 {
     [Fact]
+    public void A_number_or_an_answer_that_is_missing_is_written_as_null()
+    {
+        int? count = null;
+        double? share = null;
+        bool? open = null;
+        Assert.Equal("""{"count":null,"share":null,"open":null,"there":3}""", Json.Of(("count", count), ("share", share), ("open", open), ("there", (int?)3)).ToString());
+    }
+
+    [Fact]
     public void Json_reads_what_is_there_and_null_for_what_is_not()
     {
         var j = Json.Parse("""{"n":3,"s":"x","list":[1,"a",null],"deep":{"b":true},"large":12345678901,"half":0.5}""");
