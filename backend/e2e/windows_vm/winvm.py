@@ -5,9 +5,14 @@
 全部文件在 vm_home.py 给出的目录里：`clean/` 是只读的干净快照，`work/` 是在它上面的改动，
 还原就是丢掉 `work/`。SSH 和远程画面只监听 127.0.0.1。
 
+`--copy 名字` 换成一份自己的副本（`copies/名字/`）：装自己的工具，`save` 之后还原到装好的样子，不影响干净的那份和
+别人的副本。同一时间只有一台在运行，不论是哪一份；`start --wait` 排队。
+
     winvm.py build --iso-url-file <文件>   # 第一次：下载、安装、做干净快照
     winvm.py start | stop | status | reset | verify | remove
+    winvm.py --copy <名字> new | save | start | …   # 自己的副本；remove 只删这一份
     winvm.py ssh [--admin] [命令…]
+    winvm.py put <本机路径> [虚拟机里的路径] | get <虚拟机里的路径> <本机路径>   # 不含凭据的文件
     winvm.py window                       # 用系统自带的「屏幕共享」打开画面
     winvm.py open <程序> [参数…]           # 在普通用户的桌面上打开程序
     winvm.py give <本机路径> [--to 目录]   # 只给普通用户；take-back 删掉并核对
@@ -40,6 +45,8 @@ from vm_home import vm_home  # noqa: E402
 HOME = Path(vm_home("windows"))
 DOWNLOADS, FIRMWARE, BUILDING, CLEAN, WORK, RUN = (
     HOME / name for name in ("downloads", "firmware", "building", "clean", "work", "run"))
+# 选中的副本（`choose`）；没选就是干净快照上的 `work/`。`SAVED` 是副本存下来的样子。
+COPY, COPIES, SAVED = None, HOME / "copies", None
 KEY, SECRETS, GIVEN = HOME / "ssh/key", HOME / "passwords.json", WORK / "given.json"
 SSH_PORT, VNC_PORT = 52222, 5977
 MEMORY_GB, CPUS, DISK_GB = 8, 6, 80
@@ -50,6 +57,19 @@ ADMIN, USER = "vmadmin", "tester"
 
 def fail(text):
     raise SystemExit(text)
+
+
+def choose(name):
+    global COPY, WORK, SAVED, GIVEN
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", name):
+        fail("副本的名字只能用小写字母、数字和连字符")
+    # 和 `clean/`、`saved/` 的相对位置写在磁盘文件里，两层目录的深度不能变。
+    COPY, WORK, SAVED = name, COPIES / name / "work", COPIES / name / "saved"
+    GIVEN = WORK / "given.json"
+
+
+def copies():
+    return sorted(path.name for path in COPIES.iterdir()) if COPIES.exists() else []
 
 
 # ---- 进程 ----
@@ -69,6 +89,27 @@ def leftovers():
     listing = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
     return [line.strip()[:120] for line in listing.splitlines()
             if str(HOME) in line and re.match(r"\s*\d+ \S*(qemu-system|swtpm)", line)]
+
+
+def running():
+    """正在运行的是哪一份、谁在用；没有运行时是 None。"""
+    if not alive("qemu"):
+        return None
+    with contextlib.suppress(FileNotFoundError):
+        return json.loads((RUN / "machine.json").read_text())
+    return {"copy": None, "for": ""}
+
+
+def described(machine):
+    return (f"副本 {machine['copy']}" if machine["copy"] else "没有用副本的那份") + (f"，{machine['for']} 在用" if machine["for"] else "")
+
+
+def ours():
+    """正在运行的不是选中的这一份时停下：不停掉、不改动别人正在用的。"""
+    machine = running()
+    if machine and machine["copy"] != COPY:
+        fail(f"正在运行的是{described(machine)}，不是你选的这份")
+    return bool(machine)
 
 
 def available_gb():
@@ -191,22 +232,23 @@ SCREEN = (1440, 900)
 DISPLAY = ("ramfb", f"virtio-gpu-pci,id=gpu,xres={SCREEN[0]},yres={SCREEN[1]}")
 
 
-def launch(folder, display=DISPLAY, extra=(), internet=True):
-    if alive("qemu"):
-        fail("已经在运行")
+def launch(folder, display=DISPLAY, extra=(), internet=True, memory=MEMORY_GB, cpus=CPUS, holder=""):
+    if machine := running():
+        fail(f"已经在运行：{described(machine)}")
     if left := leftovers():
         fail("还有上次留下的进程：\n" + "\n".join(left))
     free = available_gb()
-    if free < MEMORY_GB + SPARE_GB:
-        fail(f"本机可用内存 {free:.1f} GB，启动要 {MEMORY_GB} GB 并留出 {SPARE_GB} GB")
+    if free < memory + SPARE_GB:
+        fail(f"本机可用内存 {free:.1f} GB，启动要 {memory} GB 并留出 {SPARE_GB} GB")
     shutil.rmtree(RUN, ignore_errors=True)
     RUN.mkdir(mode=0o700)
+    (RUN / "machine.json").write_text(json.dumps({"copy": COPY, "for": holder}, ensure_ascii=False))
     subprocess.run(
         ["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={folder / 'tpm'}", "--ctrl", f"type=unixio,path={RUN / 'tpm.sock'}",
          "--terminate", "--daemon", "--pid", f"file={RUN / 'swtpm.pid'}"], check=True)
     command = [
         "qemu-system-aarch64", "-name", "janus-windows", "-nodefaults", "-no-user-config",
-        "-M", "virt,gic-version=3", "-accel", "hvf", "-cpu", "host", "-smp", str(CPUS), "-m", f"{MEMORY_GB}G",
+        "-M", "virt,gic-version=3", "-accel", "hvf", "-cpu", "host", "-smp", str(cpus), "-m", f"{memory}G",
         "-drive", f"if=pflash,format=raw,readonly=on,file={FIRMWARE / 'code.fd'}",
         "-drive", f"if=pflash,format=raw,file={folder / 'vars.fd'}",
         "-chardev", f"socket,id=tpm,path={RUN / 'tpm.sock'}", "-tpmdev", "emulator,id=tpm0,chardev=tpm",
@@ -444,15 +486,16 @@ def seal():
 
 
 def renew():
-    """丢掉 work/，在干净快照上新建一层。"""
+    """丢掉 work/，在干净快照上新建一层；副本存过的话，在存下来的那层上。"""
+    below = SAVED if SAVED and SAVED.exists() else CLEAN
     shutil.rmtree(WORK, ignore_errors=True)
     (WORK / "tpm").mkdir(parents=True, mode=0o700)
-    for source in [CLEAN / "vars.fd", *(CLEAN / "tpm").iterdir()]:
-        target = WORK / source.relative_to(CLEAN)
+    for source in [below / "vars.fd", *(below / "tpm").iterdir()]:
+        target = WORK / source.relative_to(below)
         shutil.copyfile(source, target)
         target.chmod(0o600)
     # 快照写成相对这层的路径：整个目录换了地方，两层仍连得上。
-    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", f"../{CLEAN.name}/disk.qcow2",
+    subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b", os.path.relpath(below / "disk.qcow2", WORK),
                     str(WORK / "disk.qcow2")], check=True)
 
 
@@ -474,11 +517,50 @@ def build(args):
     print("干净快照做好了")
 
 
-def start(_):
+def new(_):
+    if not COPY:
+        fail("要用 --copy 给副本起个名字")
     if not CLEAN.exists():
         fail("还没有虚拟机，先运行 build")
+    if WORK.parent.exists():
+        fail(f"副本 {COPY} 已经有了")
+    renew()
+    print(f"副本 {COPY} 建好了，现在和干净的那份一样")
+
+
+def save(_):
+    """把副本现在的样子存下来，以后 reset 回到这里。"""
+    if not COPY:
+        fail("干净的那份不能改，要用 --copy 选一份副本")
+    if not WORK.exists():
+        fail(f"没有副本 {COPY}，先运行 --copy {COPY} new")
+    if ours():
+        fail("先停掉它再存")
+    if given := given_paths():
+        fail(f"里面还有用 give 放进去的：{'、'.join(given)}。凭据不能存进副本：先 reset，重新装好工具再存")
+    if SAVED.exists():
+        for path in SAVED.rglob("*"):
+            path.chmod(0o700 if path.is_dir() else 0o600)
+        subprocess.run(["qemu-img", "commit", "-q", str(WORK / "disk.qcow2")], check=True)
+        for source in [WORK / "vars.fd", *(WORK / "tpm").iterdir()]:
+            shutil.copyfile(source, SAVED / source.relative_to(WORK))
+    else:
+        GIVEN.unlink(missing_ok=True)
+        WORK.rename(SAVED)
+    for path in SAVED.rglob("*"):
+        if path.is_file():
+            path.chmod(0o400)
+    renew()
+    print(f"存好了，副本 {COPY} 以后还原到现在的样子")
+
+
+def start(args):
+    if not CLEAN.exists():
+        fail("还没有虚拟机，先运行 build")
+    if not WORK.exists():
+        fail(f"没有副本 {COPY}，先运行 --copy {COPY} new")
     began = time.monotonic()
-    launch(WORK)
+    launch(WORK, memory=args.memory, cpus=args.cpus, holder=args.holder)
     wait_ssh(USER, 180)
     print(f"可以用了，启动用了 {time.monotonic() - began:.1f} 秒")
 
@@ -487,15 +569,17 @@ def stop(args):
     began = time.monotonic()
     halt(args.force)
     print(f"已停止，用了 {time.monotonic() - began:.1f} 秒，没有残留进程")
+    if args.reset:
+        reset(args)
 
 
 def status(_):
     pid = alive("qemu")
-    print("运行中" if pid else "没有运行")
+    print(f"运行中：{described(running())}" if pid else "没有运行")
     if pid:
         print(subprocess.run(["ps", "-o", "pid,%cpu,rss,etime,comm", "-p", f"{pid},{alive('swtpm') or pid}"],
                              capture_output=True, text=True).stdout.strip())
-    for path in (DOWNLOADS, CLEAN, WORK):
+    for path in (DOWNLOADS, CLEAN, HOME / "work", *(COPIES / name for name in copies())):
         if path.exists():
             print(subprocess.run(["du", "-sh", str(path)], capture_output=True, text=True).stdout.strip())
     if given := given_paths():
@@ -503,10 +587,13 @@ def status(_):
 
 
 def reset(_):
-    if alive("qemu"):
+    if not WORK.exists() and COPY:
+        fail(f"没有副本 {COPY}")
+    machine = running()
+    if machine and machine["copy"] == COPY:
         halt(force=True)
     renew()
-    print("已还原到干净快照")
+    print("已还原到存下来的样子" if SAVED and SAVED.exists() else "已还原到干净快照")
 
 
 def verify(_):
@@ -515,6 +602,16 @@ def verify(_):
 
 
 def remove(args):
+    if COPY:
+        if COPY not in copies():
+            fail(f"没有副本 {COPY}")
+        if ours():
+            halt(force=True)
+        shutil.rmtree(COPIES / COPY)
+        print(f"已删除副本 {COPY}")
+        return
+    if left := copies():
+        fail(f"还有别人的副本：{'、'.join(left)}。它们离不开干净快照，确认都不要了，用 --copy <名字> remove 逐个删掉再来")
     halt(force=True)
     for path in list(HOME.iterdir()):
         if args.keep_downloads and path == DOWNLOADS:
@@ -589,6 +686,15 @@ def run_ssh(args):
     raise SystemExit(ssh(ADMIN if args.admin else USER, *args.command).returncode)
 
 
+def put(args):
+    scp(ADMIN if args.admin else USER, args.path.resolve(strict=True), args.to)
+
+
+def get(args):
+    user = ADMIN if args.admin else USER
+    subprocess.run(["scp", "-q", "-r", *ssh_options(), "-P", str(SSH_PORT), f"{user}@127.0.0.1:{args.path}", str(args.to)], check=True)
+
+
 def given_paths():
     return json.loads(GIVEN.read_text()) if GIVEN.exists() else []
 
@@ -622,9 +728,31 @@ def take_back(_):
     print("程序自己复制出去的内容和磁盘上的旧数据块不在这里管，停止后运行 reset 才全部清掉")
 
 
+def take_lock(wait):
+    """改动虚拟机的命令一次一条；`wait` 时等到没有虚拟机在运行，锁也拿到了。"""
+    said = False
+    while True:
+        lock = open(HOME / "lock", "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if not wait or not leftovers():
+                return lock
+            busy = described(running() or {"copy": None, "for": ""})
+        except BlockingIOError:
+            if not wait:
+                fail("另一个 winvm.py 正在启动、停止或改动这台虚拟机")
+            busy = "另一个 winvm.py 正在启动、停止或改动它"
+        lock.close()
+        if not said:
+            print(f"排队等虚拟机空出来：{busy}", flush=True)
+            said = True
+        time.sleep(2)
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--copy", metavar="名字", help="用自己的一份副本，不碰干净的那份和别人的")
     commands = parser.add_subparsers(required=True)
 
     def add(name, function, *arguments):
@@ -634,13 +762,18 @@ def main():
         command.set_defaults(run=function)
 
     add("build", build, (["--iso-url-file"], {"type": Path}), (["--image-index"], {"type": int, "default": 3}))
-    add("start", start)
-    add("stop", stop, (["--force"], {"action": "store_true"}))
-    for name, function in (("status", status), ("reset", reset), ("verify", verify),
+    add("start", start, (["--wait"], {"action": "store_true", "help": "有别人在用时排队等"}),
+        (["--for"], {"dest": "holder", "default": "", "metavar": "名字", "help": "谁在用，别人用 status 看得到"}),
+        (["--memory"], {"type": int, "default": MEMORY_GB, "help": "GB"}), (["--cpus"], {"type": int, "default": CPUS}))
+    add("stop", stop, (["--force"], {"action": "store_true"}), (["--reset"], {"action": "store_true", "help": "停掉后马上还原，中间别人插不进来"}))
+    for name, function in (("new", new), ("save", save), ("status", status), ("reset", reset), ("verify", verify),
                            ("window", window), ("take-back", take_back)):
         add(name, function)
     add("remove", remove, (["--keep-downloads"], {"action": "store_true"}))
     add("ssh", run_ssh, (["--admin"], {"action": "store_true"}), (["command"], {"nargs": argparse.REMAINDER}))
+    admin = (["--admin"], {"action": "store_true"})
+    add("put", put, admin, (["path"], {"type": Path}), (["to"], {"nargs": "?", "default": "."}))
+    add("get", get, admin, (["path"], {}), (["to"], {"type": Path}))
     add("give", give, (["path"], {"type": Path}), (["--to"], {"default": "given"}))
     add("open", open_program, (["program"], {}), (["arguments"], {"nargs": argparse.REMAINDER}))
     add("shot", shot, (["file"], {"type": Path}))
@@ -648,14 +781,13 @@ def main():
     add("press", press, (["keys"], {"nargs": "+"}))
     add("click", click, (["x"], {"type": int}), (["y"], {"type": int}), (["--size"], {"type": int, "nargs": 2, "default": SCREEN}))
     args = parser.parse_args()
-    changes = args.run in (build, start, stop, reset, remove, give, take_back)
-    if changes:
+    if args.copy:
+        choose(args.copy)
+    if args.run in (build, new, start, stop, reset, save, remove, give, take_back):
         HOME.mkdir(parents=True, mode=0o700, exist_ok=True)
-        lock = open(HOME / "lock", "w")
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            fail("另一个 winvm.py 正在启动、停止或改动这台虚拟机")
+        lock = take_lock(args.run is start and args.wait)  # noqa: F841 - 开着才占着锁
+    if args.run not in (build, new, start, status, reset, save, remove, verify):
+        ours()
     args.run(args)
 
 
