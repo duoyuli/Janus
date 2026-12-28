@@ -40,6 +40,19 @@ pub fn is_owner_only(path: &Path) -> bool {
     about.permissions().mode() & 0o777 == if about.is_dir() { 0o700 } else { 0o600 }
 }
 
+/// Whether only they can read `path`, a file made in a folder closed like that. On Unix it is so by its own
+/// permissions; on Windows by what it takes from the folder, or by its own.
+pub fn only_owner_reads(path: &Path) -> bool {
+    #[cfg(windows)]
+    return {
+        let (_, entries) = access_list(path);
+        let own = |flags: &str| ["SY", "BA", &this_account()].map(|who| format!("A;{flags};FA;;;{who}"));
+        entries == own("ID") || entries == own("")
+    };
+    #[cfg(unix)]
+    is_owner_only(path)
+}
+
 /// Asked of Windows' own `icacls`, not of what set it: three entries and no more, for the system, the
 /// administrators and this account, not handed down.
 #[cfg(windows)]
