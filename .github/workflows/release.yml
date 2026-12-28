@@ -2,8 +2,10 @@
 # packs it into Janus-<version>.dmg and publishes it on the GitHub release of that tag: a stable
 # version (v<YYYY.MM.DD>[.N], from main) as the latest release, a release candidate
 # (v<YYYY.MM.DD>[.N]-rc.K, from any branch) as a prerelease that only the RC channel installs.
-# Both jobs run on the maintainer's own Mac (the local runner) and wait for it while it is
+# The Mac's two jobs run on the maintainer's own Mac (the local runner) and wait for it while it is
 # offline, up to GitHub's 24 hours. Running the workflow by hand builds the DMG as a workflow artifact only.
+# A tag also builds the Windows installer, on GitHub's own machines, and adds it to that release once the Mac's is out:
+# nothing of the Mac's waits for it, and a release may stay without it.
 # @project-doc docs/operations/20261101-ci_release.md#release_steps
 name: Release
 
@@ -198,4 +200,127 @@ jobs:
             gh release edit "$tag" --notes "$body" "${flags[@]}"
           else
             gh release create "$tag" dist/Janus-*.dmg dist/Janus-*.tar.gz dist/update.json dist/SHA256SUMS.txt --title "Janus ${version}" --notes "$body" "${flags[@]}"
+          fi
+
+  # Windows: packed, then installed, opened, updated and uninstalled for real, as windows-package.yml does on a push. These
+  # machines are not ours, so each job is given the least it needs, and no secret: the installer signs in to everything but GitHub.
+  # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+  windows-pack:
+    name: Pack for Windows
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      # What the difference is made from: the newest release of the same channel that has Windows' files. The first has none before it.
+      - name: The release before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-rc.*) candidate=true ;; *) candidate=false ;; esac
+          before="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" --jq "first(.[] | select((.draft | not) and .prerelease == ${candidate}
+            and .tag_name != \"${GITHUB_REF_NAME}\" and any(.assets[]; .name == \"releases.win.json\"))) | .tag_name")"
+          mkdir -p before
+          if [ -n "$before" ]; then
+            gh release download "$before" --repo "$GITHUB_REPOSITORY" --pattern 'Janus-*-full.nupkg' --pattern releases.win.json --dir before
+            # It is what its release says it is.
+            python -I -c 'import hashlib, json, pathlib
+          at = pathlib.Path("before")
+          [full] = [a for a in json.loads((at / "releases.win.json").read_text("utf-8"))["Assets"] if a["Type"] == "Full"]
+          assert hashlib.sha256((at / full["FileName"]).read_bytes()).hexdigest() == full["SHA256"].lower(), full["FileName"]'
+          fi
+          echo "The release before: ${before:-none}"
+      - name: Pack
+        run: |
+          before=()
+          if ls before/*-full.nupkg >/dev/null 2>&1; then before=(--previous before); fi
+          python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" "${before[@]}"
+          # The Mac's sums have the plain name in the release.
+          mv dist/windows/SHA256SUMS.txt dist/windows/SHA256SUMS-windows.txt
+      - name: Pack one after it, for the test to update to
+        run: python frontend/windows/scripts/package.py --version 2999.01.01 --previous dist/windows --out dist/next
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/windows, retention-days: 7, compression-level: 0 }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows-next, path: dist/next, retention-days: 1, compression-level: 0 }
+
+  windows-check:
+    name: Install, open, update, uninstall (${{ matrix.machine }})
+    needs: windows-pack
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: windows, path: package }
+      - uses: actions/download-artifact@v8
+        with: { name: windows-next, path: next }
+      - name: Install, open, update, uninstall
+        shell: bash
+        run: python frontend/windows/e2e/install.py --package package --version "${GITHUB_REF_NAME#v}" --next next --next-version 2999.01.01 --out out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "windows-check-${{ matrix.machine }}", path: out, retention-days: 7 }
+
+  # The one job here that may write to the repository runs nothing of it: it takes the files that were tried and adds them to the release.
+  windows-publish:
+    name: Publish for Windows
+    needs: [publish, windows-check]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: windows, path: windows }
+      - name: Add the installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PYTHONUTF8: "1"
+        run: |
+          tag="$GITHUB_REF_NAME" version="${GITHUB_REF_NAME#v}"
+          cd windows
+          sha256sum -c SHA256SUMS-windows.txt
+          # An installed Janus reads the release by releases.win.json: it goes first when this runs again, and comes last.
+          gh release view "$tag" --json assets --jq '.assets[].name' >"$RUNNER_TEMP/there"
+          if grep -qx releases.win.json "$RUNNER_TEMP/there"; then gh release delete-asset "$tag" releases.win.json --yes; fi
+          gh release upload "$tag" "Janus-${version}-setup.exe" Janus-*.nupkg SHA256SUMS-windows.txt --clobber
+          gh release upload "$tag" releases.win.json
+          # Below what `publish` wrote, once: an app shows only what stands above the line there.
+          gh release view "$tag" --json body --jq .body >"$RUNNER_TEMP/body.md"
+          if ! grep -qF "Janus-${version}-setup.exe" "$RUNNER_TEMP/body.md"; then
+            cat >>"$RUNNER_TEMP/body.md" <<EOF
+
+          **Windows**：下载 Janus-${version}-setup.exe 并打开，不需要管理员权限。安装包没有签名：浏览器拦下时选择保留；出现「Windows 已保护你的电脑」时点「更多信息」，再点「仍要运行」。之后可在应用内更新。支持 Windows 11；Arm 电脑上通过系统自带的 x64 转译运行。Node.js 已经打包在应用里，各种 Agent 的程序由 Janus 在用到时下载。这一版的管家还不能登录 GitHub，其他来源可以连接。
+
+          **Windows**: Download Janus-${version}-setup.exe and open it; no administrator rights are needed. The installer is not signed: if the browser holds it back, choose to keep it; if “Windows protected your PC” appears, choose More info, then Run anyway. Later versions update inside the app. Windows 11 is required; Arm PCs run it through Windows' own x64 translation. Node.js comes with the app, and Janus downloads each agent when it is first used. In this version the steward can't sign in to GitHub yet; its other sources connect.
+          EOF
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/body.md"
           fi

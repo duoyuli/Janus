@@ -106,7 +106,18 @@ git tag v2026.11.27 && git push origin v2026.11.27
 - **CI 没跑完或偶发失败**：`gh run rerun <CI 的 run id> --failed`，通过后再 `gh run rerun <Release 的 run id> --failed`，用已经打好的包。
 - **CI 真的没通过**：在分支上修好，用下一个序号重发，把没发出去的一节并进新的一节。旧标签确认没有 Release、用户同意后再删。
 
-手动运行 Release 工作流只打包，不发布，用来试打包。
+- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条 `--failed` 命令重跑；真的有问题就等下一版。
+
+手动运行 Release 工作流只打 DMG，不发布，用来试打包；试 Windows 安装包运行 [`windows-package.yml`](../../.github/workflows/windows-package.yml)。
+
+<a id="windows_release"></a>
+### Windows 安装包
+
+打标签后不用另做什么：同一个工作流打包、真的装一遍，等 Mac 的 Release 建好，再加上安装包、更新文件、`SHA256SUMS-windows.txt` 和安装说明。
+
+- `releases.win.json` 最后传：应用看到它时，别的文件已经齐了；没有它的 Release，Windows 应用当作没有。
+- 差分是和同一渠道里上一个有 Windows 文件的版本比的，第一次没有。
+- 重跑 `publish` 会写掉 Windows 的安装说明，之后把 `Publish for Windows` 也重跑一次。
 
 <a id="signing"></a>
 ## 签名和更新部分
