@@ -34,10 +34,6 @@ public sealed class Typing
         return true;
     }
 
-    /// <summary>Ctrl with Enter or Backspace answers what is asked rather than edits: with nothing in the field (<paramref name="shown"/>) as the key goes down. One <paramref name="held"/> since
-    /// before comes again and again, and began while there was something to delete, or answered already.</summary>
-    public bool Answers(string shown, bool control, bool held) => control && !held && !Composing && shown.Length == 0;
-
     /// <summary>The app has <paramref name="wanted"/> as the draft. Whether the field is to be written over with it now.</summary>
     public bool Write(string wanted)
     {
@@ -50,6 +46,9 @@ public sealed class Typing
         Draft = wanted;
         return true;
     }
+
+    /// <summary>Whether a key with Ctrl answers what waits instead of writing: only one pressed anew while the field shows nothing. One held since there was something to delete is still deleting.</summary>
+    public bool Answers(string shown, bool control, bool repeated) => control && !repeated && !Composing && shown.Length == 0;
 
     /// <summary>Whether Enter, with these keys held, sends.</summary>
     public bool Sends(SendKey key, bool shift, bool control) => !Composing && (control || key == SendKey.Enter && !shift);
