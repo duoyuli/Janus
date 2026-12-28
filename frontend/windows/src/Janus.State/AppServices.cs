@@ -8,6 +8,9 @@ namespace Janus.State;
 /// <param name="Version">This app's release; "0" when it runs from source.</param>
 public sealed record AppServices(ISystemEffects Effects, Defaults Defaults, string Version = "0", IStartup? Startup = null)
 {
+    /// <summary>Tells the person of what newly waits, outside the window.</summary>
+    public Notifier Notifier { get; init; } = new();
+
     private const string SendKeyName = "janus.sendKey";
 
     /// <summary>Which key sends what is typed in a composer, as the person chose in the settings.</summary>

@@ -54,6 +54,7 @@ public sealed class AppModel : Observable
     /// <summary>The app is ending: nothing more is read, and the service it started stops.</summary>
     public void Close()
     {
+        Services.Notifier.Close();
         Stores?.Close();
         Backend.Stop();
     }

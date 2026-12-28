@@ -4,8 +4,19 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>The global inbox: what every record waits on the person for, and what they put off or ignored.</summary>
-public sealed class InboxModel(AppStore root) : Observable
+public sealed class InboxModel : Observable
 {
+    private readonly AppStore root;
+
+    public InboxModel(AppStore root)
+    {
+        this.root = root;
+        root.Changed += what =>
+        {
+            if (what is nameof(AppStore.InFront) or nameof(AppStore.Screen) or nameof(AppStore.ShowingSettings) && root.BeforeThePerson is { } id) root.Services.Notifier.LookedAt(id);
+        };
+    }
+
     private CancellationTokenSource? waking;
 
     public InboxView View { get; private set => Set(ref field, value); } = InboxView.Empty;
@@ -19,6 +30,7 @@ public sealed class InboxModel(AppStore root) : Observable
         View = new(j);
         Loaded = true;
         Wake(View.NextWake);
+        root.Services.Notifier.Update(View.Alerts, root.BeforeThePerson);
     });
 
     /// <summary>Read the lists again at <paramref name="at"/>, in place of whenever was set before.</summary>

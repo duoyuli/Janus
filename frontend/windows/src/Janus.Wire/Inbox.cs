@@ -37,6 +37,14 @@ public sealed class InboxEntry(Json j) : Served(j)
     public string Detail => string.Join('\n', new[] { Text, Sub }.Where(s => s.Length > 0));
 }
 
+/// <summary>Something new the server says is worth a system notification, worded by it: what waits in the inbox, or a chat's reply waiting for an answer.</summary>
+/// <param name="Key">The same while it stands; gone from the list once it is handled on any client.</param>
+/// <param name="Record">Where a click opens it, and <paramref name="Owner"/> whose it is.</param>
+public sealed record Alert(string Key, string Record, Owner Owner, string Title, string Text)
+{
+    public static Alert Of(Json j) => new(j["key"].Str, j["run"].Str, Owners.Of(j["owner"].Str), j["title"].Str, j["body"].Str);
+}
+
 /// <summary>The inbox as the server keeps it, the same on every client (`GET /api/inbox`).</summary>
 public sealed class InboxView(Json j) : Served(j)
 {
@@ -46,6 +54,8 @@ public sealed class InboxView(Json j) : Served(j)
     public Many<InboxEntry> Pending { get; } = [.. j["pending"].Array.Select(e => new InboxEntry(e))];
     /// <summary>What the person put off, the soonest back first.</summary>
     public Many<InboxEntry> Later { get; } = [.. j["later"].Array.Select(e => new InboxEntry(e))];
+    /// <summary>What a system notification says of what waits.</summary>
+    public Many<Alert> Alerts { get; } = [.. j["alerts"].Array.Select(Alert.Of)];
     /// <summary>When the next one put off comes back (ms).</summary>
     public double? NextWake { get; } = j["nextWake"].Double;
 
