@@ -49,6 +49,41 @@ public sealed class DeliveryTests
         Assert.Equal([Json.Parse("""{"type":"handBack","subtask":"","member":"lead"}"""), Json.Parse("""{"type":"finish","subtask":"","member":"lead"}""")], record.Sent);
     });
 
+    [Fact]
+    public void What_the_lead_suggests_opens_in_the_shared_context_unsaved() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/setup", """{"projects":[{"id":"p","name":"账本","sharedContext":"旧的"}]}""");
+        service.Says("/api/projects/p/shared-context/draft", """{"text":"旧的\n- 金额用分"}""");
+        var record = new FakeRecord(service) { Project = ("p", "账本") };
+        var review = new DeliveryReview(new(record));
+        review.Show(Delivery.Of(Json.Parse("""{"deliveries":[{"n":1,"d":{"sharedContextSuggestions":["金额用分"]}}],"review":{"full":true}}""")));
+        Assert.Null(review.Place);
+        await record.Root.LoadSetup();
+        Assert.Equal("账本", review.Place?.Name);
+        await review.TakeSuggestions();
+        Assert.Equal(("/api/projects/p/shared-context/draft", Json.Parse("""{"lines":["金额用分"]}""")), Assert.Single(service.Sent));
+        Assert.Equal(new SharedContextSheet("p", "旧的\n- 金额用分"), record.Root.Sheet);
+    });
+
+    [Fact]
+    public void A_team_put_together_for_this_once_can_be_kept_until_it_is() => Run(async () =>
+    {
+        var service = new FakeService();
+        One a = new(One.Kind.Employee, "a"), b = new(One.Kind.Employee, "b");
+        var record = new FakeRecord(service) { CrewNow = new(a, [new(a), new(b)]) };
+        var review = new DeliveryReview(new(record));
+        // Not known to be kept or not, before the presets were read.
+        Assert.Null(review.ToKeep);
+        await record.Root.LoadSetup();
+        review.Keep();
+        Assert.Equal(new PresetSheet("", "", record.CrewNow!), record.Root.Sheet);
+        service.Says("/api/setup", """{"presets":[{"id":"x","name":"两个人","lead":{"employee":"a"},"seats":[{"employee":"b"},{"employee":"a"}]}]}""");
+        await record.Root.LoadSetup();
+        Assert.Null(review.ToKeep);
+        Assert.Null(new DeliveryReview(new(new FakeRecord(service) { CrewNow = new(a, [new(a)]) })).ToKeep);
+    });
+
     // MARK: Pages
 
     private const string Link = "/api/runs/r/artifacts/a1/link";

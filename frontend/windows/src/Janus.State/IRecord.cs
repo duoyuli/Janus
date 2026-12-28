@@ -1,4 +1,5 @@
 using Janus.Base;
+using Janus.Wire;
 
 namespace Janus.State;
 
@@ -14,6 +15,10 @@ public interface IRecord
     /// <summary>Its folder: what is in it is shown by its path from there.</summary>
     string Folder { get; }
     Speaker Who(string member);
+    /// <summary>The project it works in, by the name it had then where that one is gone; null for a loose chat.</summary>
+    (string Id, string Name)? Project { get; }
+    /// <summary>Those on it as a team, to keep or to change; null where that is not known.</summary>
+    Crew? CrewNow { get; }
     /// <summary>Send an action (`POST {Path}/actions`), once and at the position shown; whether it arrived. One that did not is told to the person there.</summary>
     Task<bool> Act(Json body);
     /// <summary>Open the conversation the server names `subtask:&lt;id&gt;` or `member:&lt;id&gt;`, to write in it.</summary>

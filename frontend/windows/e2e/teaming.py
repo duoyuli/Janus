@@ -292,6 +292,12 @@ def team_review(ctx, c):
     c(st["run"]["panel"] == "files", "还没做出东西时，两页都能打开")
     for id_ in ("T1", "T2"):
         run.wait_event("subtask.succeeded", subtask=id_)
+    keep = "金额一律用分存。"
+    text, refused = lead.call("remember", {"kind": "decision", "title": "金额的单位", "hook": "存分", "body": "金额用分存，避免小数误差。", "shared_context": keep})
+    c(not refused, f"负责人建议把一条写进共享资料（{text[:60] if refused else '已接受'}）")
+    # The team kept is another one now: whoever is on this task is a team of its own.
+    kept = next(x for x in ctx.api("GET", "/api/setup?lang=zh")["presets"] if x["id"] == "ledger")
+    ctx.api("POST", "/api/setup/presets", {**kept, "seats": [s for s in kept["seats"] if s.get("employee") != t.member("su")]})
     _, refused = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "只有你能定", "options": ["发", "先不发"]})
     c(not refused, "负责人留下一个提问")
     run.finish("## 结论\n账本能用了，能导出。")
@@ -321,6 +327,19 @@ def team_review(ctx, c):
     made = view["page"]["inspector"]
     names = {x["name"] for x in (*made["files"], *made["delivered"], *made["written"])}
     c(all(any(b.startswith(n) for b in st["clickable"]) for n in names) and (names or "它写的文档、网页和报告会出现在这里。" in st["texts"]), f"「产出」列出的和服务端一致（{sorted(names)}，review-files.png）")
+
+    st = app.do("page talk")
+    c({"加入共享资料…", "存为预设"} <= set(st["clickable"]) and f"· {keep}" in st["texts"], "卡片上有负责人的建议和「存为预设」")
+    app.do("click 加入共享资料…")
+    st = app.until(lambda s: s["sheet"] == "shared-context:ledger" and "保存" in s["clickable"], "打开共享资料，多了这一条")
+    was = lambda: next(p for p in ctx.api("GET", "/api/setup?lang=zh")["projects"] if p["id"] == "ledger")["sharedContext"]
+    c(keep not in was(), "保存之前什么都没写")
+    app.do("shot review-context", "click 保存")
+    wait(lambda: keep in was(), "保存以后，服务端的共享资料有了这一条")
+    app.until(lambda s: not s["sheet"], "共享资料关上")
+    st = app.do("click 存为预设")
+    c(st["sheet"] == "preset", "「存为预设」打开这支队伍的预设")
+    app.do("shot review-preset", "close-sheet")
 
     app.do("page talk", "size 1024x768", "shot review-dark", "click 先不发")
     app.until(lambda s: s["run"]["delivery"]["decisions"] == 0, "答过的提问从卡片上消失")

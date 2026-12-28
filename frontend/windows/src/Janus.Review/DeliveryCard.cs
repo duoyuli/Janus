@@ -28,6 +28,7 @@ public sealed partial class DeliveryCard : View
         (this.review, this.showChanges) = (review, showChanges);
         Content = ground = new Border { Child = parts, CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
         Watch(review, Draw);
+        Watch(review.Record.Root, Draw, nameof(AppStore.Setup));
     }
 
     private void Draw()
@@ -60,7 +61,8 @@ public sealed partial class DeliveryCard : View
         if (d.CritiqueNote.Length > 0) yield return new("critique", d.CritiqueNote, () => Said(d.CritiqueNote, Face.Note, Theme.Faint));
         if (d.Headline.Length > 0 && d.Summary.Length > 0)
             yield return new("report", d.Summary, () => Parts.Fold(() => Parts.Text(L.Text("负责人的完整报告"), Face.Note, Theme.Dim), L.Text("负责人的完整报告"), false, _ => { }, () => Markdown(d.Summary)));
-        if (d.Suggestions.Count > 0) yield return new("suggestions", d.Suggestions, () => Suggestions(d));
+        if (d.Suggestions.Count > 0) yield return new("suggestions", (d.Suggestions, review.Place is not null), () => Suggestions(d));
+        if (review.ToKeep is not null) yield return new("keep", null, Keep);
     }
 
     private Button Line(Delivery d)
@@ -125,12 +127,25 @@ public sealed partial class DeliveryCard : View
         return where;
     }
 
-    private static Border Suggestions(Delivery d)
+    /// <summary>What the lead suggests keeping in the project's shared context, and the way there: nothing is written before the person saves it there.</summary>
+    private Border Suggestions(Delivery d)
     {
         var said = Parts.Column(6, Parts.Text(L.Text("负责人建议写入共享资料"), Face.NoteStrong));
         foreach (var line in d.Suggestions) said.Children.Add(Said($"· {line}", Face.Note));
+        said.Children.Add(Said(L.Text("采纳后，之后在这个项目里做事的每个人都能看到。"), Face.Note, Theme.Faint));
+        if (review.Place is null) said.Children.Add(Said(L.Text("这个项目已经不在了"), Face.Note, Theme.Faint));
+        else
+        {
+            var take = Parts.Plain(L.Text("加入共享资料…"), () => _ = review.TakeSuggestions());
+            take.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTipService.SetToolTip(take, L.Text("打开共享资料，把这些内容加到末尾，确认后保存"));
+            said.Children.Add(take);
+        }
         return new() { Child = said, Background = Theme.Up2, CornerRadius = Radius.Field, Padding = new(12, 10, 12, 10) };
     }
+
+    /// <summary>A team put together for this once, now that it proved itself: kept as a preset for the next.</summary>
+    private StackPanel Keep() => Parts.Line(6, Parts.Text(L.Text("这支临时队伍以后还用？"), Face.Note, Theme.Faint), Parts.Link(L.Text("存为预设"), review.Keep));
 
     private MarkdownView Markdown(string text, Face? face = null)
     {

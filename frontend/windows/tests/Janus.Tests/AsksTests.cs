@@ -35,6 +35,8 @@ public sealed class AsksTests
         public AppStore Root { get; } = new FakeService().Store();
         public string Path => "/api/runs/r";
         public string Folder => "";
+        public (string Id, string Name)? Project => null;
+        public Crew? CrewNow => null;
         public Speaker Who(string member) => new(new(member, member, Hue.Grey, false, null), false);
         public void OpenSession(string session) { }
         public Task<bool> Act(Json body)

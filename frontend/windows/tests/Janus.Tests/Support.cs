@@ -133,6 +133,8 @@ internal sealed class FakeRecord(FakeService service) : IRecord
     public AppStore Root { get; } = service.Store();
     public string Path => "/api/runs/r";
     public string Folder => "";
+    public (string Id, string Name)? Project { get; init; }
+    public Crew? CrewNow { get; init; }
     public Speaker Who(string member) => new(new(member, "小明", Hue.Grey, false, null), false);
     public void OpenSession(string session) { }
 

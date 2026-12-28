@@ -25,7 +25,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     private bool askedForChanges;
     private string? document;
     private readonly ReadOrder order = new();
-    private Json members = Json.Null, view = Json.Null;
+    private Json record = Json.Null, view = Json.Null;
 
     public Bench(AppStore root, string id, Owner owner, string session, string part)
     {
@@ -45,11 +45,13 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     public AppStore Root { get; }
     public string Path { get; }
     public string Folder => view["run"]["workdir"].Str;
+    public (string Id, string Name)? Project => RecordModel.ProjectOf(record, Root);
+    public Crew? CrewNow => null;
     public string? OpenedSession { get; private set; }
 
     public Speaker Who(string member)
     {
-        var known = members.Array.FirstOrDefault(m => m["id"].Str == member) ?? Json.Null;
+        var known = record["run"]["snapshot"]["members"].Array.FirstOrDefault(m => m["id"].Str == member) ?? Json.Null;
         var line = view["members"].Array.FirstOrDefault(m => m["id"].Str == member) ?? Json.Null;
         return new(new(member, known["name"].String ?? member, line["hue"].Named(Hue.Grey), false, null), known["lead"].Truthy);
     }
@@ -85,7 +87,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         var n = order.Begin("view");
         try
         {
-            if (members.IsNull) members = (await Root.Api.Get($"{Path}?events=0"))["run"]["snapshot"]["members"];
+            if (record.IsNull) record = await Root.Api.Get($"{Path}?events=0");
             var read = await Root.Api.Get($"{Path}/view?session={Api.Q(session)}&events=1");
             if (!order.Land("view", n)) return;
             view = read;

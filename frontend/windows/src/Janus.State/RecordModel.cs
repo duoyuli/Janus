@@ -114,6 +114,13 @@ public sealed partial class RecordModel : Observable, IRecord
     /// <summary>The project it works in, by the name it had then where that one is gone; null for a loose chat.</summary>
     public (string Id, string Name)? Project { get; private set => Set(ref field, value); }
 
+    /// <summary>The project of <paramref name="record"/> (`GET {Path}`).</summary>
+    public static (string Id, string Name)? ProjectOf(Json record, AppStore root)
+    {
+        var project = record["run"]["snapshot"]["project"];
+        return project["id"].Str is { Length: > 0 } of ? (of, root.Project(of)?.Name ?? project["name"].Str) : null;
+    }
+
     /// <summary>It was read at least once.</summary>
     public bool Loaded { get; private set => Set(ref field, value); }
 
@@ -149,8 +156,7 @@ public sealed partial class RecordModel : Observable, IRecord
                 var record = await root.Api.Get($"{Path}?events=0", stop: stop);
                 members = record["run"]["snapshot"]["members"];
                 given = Wire.Who.Of(record["run"]["snapshot"]["who"]);
-                var project = record["run"]["snapshot"]["project"];
-                Project = project["id"].Str is { Length: > 0 } of ? (of, root.Project(of)?.Name ?? project["name"].Str) : null;
+                Project = ProjectOf(record, root);
                 last = record["seq"].Int ?? 0;
                 previews.Clear();
                 foreach (var talk in talks.Values) talk.Forget();
