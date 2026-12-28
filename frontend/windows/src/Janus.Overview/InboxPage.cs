@@ -16,7 +16,8 @@ public sealed partial class InboxPage : View
     private const int Said = 6;
 
     private readonly AppStore store;
-    private readonly KeyedPanel list = new();
+    /// <summary>One answered is not followed by the keyboard on the next one's answers.</summary>
+    private readonly KeyedPanel list = new() { Rests = true };
 
     private InboxModel Inbox => store.Inbox;
 
