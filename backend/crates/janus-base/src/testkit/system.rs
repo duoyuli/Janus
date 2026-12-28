@@ -246,6 +246,10 @@ sys.stdout.buffer.write(open(launcher, 'rb').read() + f'#!\"{sys.executable}\"\\
     std::fs::write(at, program).unwrap();
 }
 
+/// Whether a program is asked to end and may take its time over it (`process::STOP_GRACE`); on Windows it is
+/// ended at once.
+pub const ASKED_TO_END: bool = cfg!(unix);
+
 /// End process `pid` for good.
 #[cfg(unix)]
 pub fn end(pid: u32) {
