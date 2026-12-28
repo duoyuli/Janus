@@ -53,6 +53,11 @@ public sealed class MainWindow : Window
             if (shown is not null) shown.Root.InFront = front;
         };
         AppWindow.Closing += OnClosing;
+        model.Services.Notifier.Opened += alert =>
+        {
+            Come();
+            model.Stores?.Root.Open(new Screen.Record(alert.Record, alert.Owner));
+        };
         Show();
     }
 
@@ -145,6 +150,15 @@ public sealed class MainWindow : Window
             [>= '0' and <= '9' or >= 'A' and <= 'Z'] one => (VirtualKey)one[0],
             var name => Enum.Parse<VirtualKey>(name),
         }, with);
+    }
+
+    /// <summary>Before all others, wherever it was: behind them or taken down to the taskbar.</summary>
+    public void Come()
+    {
+        AppWindow.Show();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+        Activate();
+        NativeWindow.Front(this);
     }
 
     // MARK: Leaving

@@ -22,7 +22,7 @@ namespace Janus.Driver;
 ///     on the screen where it is, its menus too) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers, and where a file is saved) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
-///     front (the app's window, before the others)
+///     front (the app's window, before the others) | notice &lt;title&gt; (a click on that notification)
 ///     mouse &lt;button&gt; (the click of a real mouse) | key &lt;name&gt; [times] (`ctrl-shift-m`) | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet
 ///     page talk|plan|changes|files|audit|subtask:&lt;id&gt;|member:&lt;id&gt;|full (what shows beside the conversation)
@@ -46,6 +46,7 @@ public sealed partial class Snapshots
 
     public DriverEffects Effects { get; } = new();
     public DriverStartup Startup { get; } = new();
+    public DriverNotifications Notifications { get; } = new();
 
     /// <summary>The driver when a test drives the app; null otherwise.</summary>
     public static Snapshots? Of(IReadOnlyDictionary<string, string> env) => env.GetValueOrDefault("JANUS_SNAPSHOT_DIR") is { Length: > 0 } dir ? new(dir) : null;
@@ -128,6 +129,7 @@ public sealed partial class Snapshots
             case "shot-screen": await Picture.OfScreen(window, Path.Combine(dir, arg + ".png")); return;
             case "size": Size(arg); return;
             case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
+            case "notice": Notifications.Click(arg); return;
             case "answer": Effects.Answer = arg == "yes"; return;
             case "obsidian": Effects.Obsidian = arg == "yes"; return;
             case "pick-folder": Effects.Folder = arg; return;

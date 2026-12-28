@@ -50,7 +50,7 @@ public sealed partial class Snapshots
             ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
             ("runtimes", Runtimes(stores.Agents)), ("logins", Logins(setup)), ("hostEnv", HostEnv(stores.HostEnv)), ("hostTry", stores.HostEnv.Tried ?? Json.Null),
             ("timeZone", stores.Preferences.TimeZone ?? Json.Null), ("otherDevices", stores.Preferences.OtherDevices ?? Json.Null), ("sendKey", stores.Preferences.SendKey.ToString()),
-            ("launchAtLogin", stores.Preferences.AtLogin?.ToString().ToLowerInvariant()), ("feedback", root.FeedbackText), ("usage", stores.Usage.Summary.Value?.Text),
+            ("launchAtLogin", stores.Preferences.AtLogin?.ToString().ToLowerInvariant()), ("notices", Json.List(Notifications.Standing.Select(n => Json.Of(("title", n.Title), ("text", n.Text))))), ("feedback", root.FeedbackText), ("usage", stores.Usage.Summary.Value?.Text),
             ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)),
             ("pending", Entries(root.Inbox.View.Pending)), ("later", Entries(root.Inbox.View.Later)), ("working", Strings(root.Sidebar.AtWork.Select(r => r.Id))),
             ("loops", Loops(stores)), ("loopLog", stores.Loops.Log is { } log ? Json.Of(("loop", log.Loop), ("wakes", Json.List(log.Wakes.Select(w => w.Json)))) : Json.Null), ("memory", Memory(stores)), ("renaming", root.Renaming?.Id),

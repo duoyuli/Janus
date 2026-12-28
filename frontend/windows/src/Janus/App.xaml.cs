@@ -38,7 +38,9 @@ public sealed partial class App : Application, IDrawingWatch
         var backend = new Backend(home, env, new WindowsServices(), Ask, version, AppContext.BaseDirectory);
         // One run from source is not where it was tomorrow: Windows is not asked to open it.
         IStartup? startup = driver is not null ? driver.Startup : version == "0" ? null : new WindowsStartup(Environment.ProcessPath!);
-        model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup), address => new Api(address, home.Token));
+        // One run from source would leave its name with Windows, and nobody to take it away.
+        INotifications? notifications = driver is not null ? driver.Notifications : version != "0" && new NotificationId(Environment.ProcessPath!).Register() ? new WindowsNotifications() : null;
+        model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup) { Notifier = new(notifications) }, address => new Api(address, home.Token));
         window = new(model);
         if (real is not null) real.Window = window;
         window.Activate();

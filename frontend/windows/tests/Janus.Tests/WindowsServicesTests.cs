@@ -85,6 +85,24 @@ public sealed class WindowsServicesTests
         }
     }
 
+    [Fact]
+    public void The_name_on_notifications_is_one_key_that_says_whose_it_is()
+    {
+        var root = $@"Software\JanusTests\{Guid.NewGuid():N}";
+        try
+        {
+            var mine = new NotificationId(@"C:\Janus\Janus.exe", root);
+            Assert.True(mine.Register());
+            Assert.True(mine.Register());
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"{root}\velopack.Janus"))
+                Assert.Equal(("Janus", @"C:\Janus\Janus.exe"), (key!.GetValue("DisplayName"), key.GetValue("Program")));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
     private static Dictionary<string, string> Env() =>
         Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string)v.Value!, StringComparer.OrdinalIgnoreCase);
 }
