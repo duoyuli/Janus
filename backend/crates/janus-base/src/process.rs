@@ -16,7 +16,9 @@ use std::sync::{Mutex, MutexGuard};
 static STARTING: Mutex<()> = Mutex::new(());
 
 fn one_at_a_time() -> MutexGuard<'static, ()> {
-    STARTING.lock().unwrap_or_else(|p| p.into_inner())
+    let starting = STARTING.lock().unwrap_or_else(|p| p.into_inner());
+    sys::process::before_starting();
+    starting
 }
 
 // The one place that starts them.

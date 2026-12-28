@@ -49,6 +49,8 @@ impl Started for tokio::process::Child {
     }
 }
 
+pub fn before_starting() {}
+
 /// No console window: Janus has none itself, and Windows opens one for each program that wants one.
 pub fn alone(cmd: &mut Command) {
     cmd.creation_flags(CREATE_NO_WINDOW);

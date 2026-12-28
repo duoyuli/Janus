@@ -295,6 +295,30 @@ pub mod process {
         }
     }
 
+    /// Have macOS set up its notifications (`notify(3)`) before a process is started. The standard library
+    /// starts a program named without its path and given a `PATH` of its own through `fork`, and there the
+    /// system's own code looks at that setup before the program runs: while another thread is in the middle
+    /// of it, for the first time in this process, it finds it half done and kills the new process ("os_once_t
+    /// is corrupt"). Asking about a number nobody has does the setup, or waits for whoever is at it.
+    #[cfg(target_os = "macos")]
+    pub fn before_starting() {
+        static SET_UP: std::sync::Once = std::sync::Once::new();
+        SET_UP.call_once(|| {
+            system_notifications();
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    pub fn before_starting() {}
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn system_notifications() -> bool {
+        // In libSystem, which every program has. It takes a number and gives a yes or no.
+        unsafe extern "C" {
+            safe fn notify_is_valid_token(token: std::ffi::c_int) -> bool;
+        }
+        notify_is_valid_token(1)
+    }
+
     pub fn alone(_: &mut Command) {}
 
     pub fn heads_a_family(cmd: &mut Command) {
@@ -345,6 +369,50 @@ pub mod process {
 #[cfg(test)]
 mod tests {
     use crate::process::Start;
+
+    /// How long `start_beside_the_setup` waits, when a test starts it in a process of its own.
+    #[cfg(target_os = "macos")]
+    const AFTER: &str = "JANUS_TEST_START_AFTER";
+
+    /// For `a_process_starts_while_the_system_sets_up`: starts a program through `fork` while another
+    /// thread is the first to use the system's notifications.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "a process a_process_starts_while_the_system_sets_up starts"]
+    fn start_beside_the_setup() {
+        let Ok(after) = std::env::var(AFTER) else { return };
+        let after = std::time::Duration::from_micros(after.parse().unwrap());
+        let both = std::sync::Barrier::new(2);
+        let ended = std::thread::scope(|s| {
+            s.spawn(|| {
+                both.wait();
+                let began = std::time::Instant::now();
+                while began.elapsed() < after {}
+                super::process::system_notifications();
+            });
+            both.wait();
+            std::process::Command::new("true").env("PATH", "/usr/bin:/bin").start_status().unwrap()
+        });
+        assert!(ended.success(), "{ended}");
+    }
+
+    /// The setup happens once in a process, so each try is a process of its own.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_process_starts_while_the_system_sets_up() {
+        let me = std::env::current_exe().unwrap();
+        let failed: Vec<String> = (0..150)
+            .filter_map(|i| {
+                let mut helper = std::process::Command::new(&me);
+                helper.args(["--exact", "sys::unix::tests::start_beside_the_setup", "--ignored"]);
+                let out = helper.env(AFTER, (i * 2).to_string()).start_output().unwrap();
+                let said = String::from_utf8_lossy(&out.stdout).into_owned();
+                assert!(said.contains("running 1 test"), "{said}");
+                (!out.status.success()).then_some(said)
+            })
+            .collect();
+        assert!(failed.is_empty(), "{} of 150: {}", failed.len(), failed[0]);
+    }
 
     /// Processes started side by side hold none of each other's pipes: each lists the descriptors
     /// it was given, and they are those of one started alone. The two ways the standard library
