@@ -1,9 +1,11 @@
 """Janus by the clock of the taskbar: the window put away, the notifications, and the ways the app ends."""
 
+import contextlib
 import os
 import subprocess
 import time
 
+import host_windows
 from app import drawn
 from lib import subtask, wait
 from scenarios import leave, names, runs, scenario
@@ -117,6 +119,54 @@ def tray(ctx, c):
     app.hand("answer yes", "tray 退出 Janus")
     code = wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
     c(code == 0 and wait(lambda: not runs(service), "服务停下", 15), f"答应后退出（{code}），它启动的服务也停下")
+
+
+@contextlib.contextmanager
+def explorer_stopped():
+    """The taskbar answers nothing meanwhile, as when Windows has just started and is busy."""
+    import ctypes
+    listed = subprocess.run(["tasklist", "/FI", "IMAGENAME eq explorer.exe", "/NH", "/FO", "CSV"], capture_output=True, text=True, errors="replace").stdout
+    kernel, nt = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    suspend_resume = 0x0800
+    held = [ctypes.c_void_p(kernel.OpenProcess(suspend_resume, False, int(line.split('","')[1]))) for line in listed.splitlines() if line.startswith('"explorer.exe"')]
+    try:
+        for one in held:
+            nt.NtSuspendProcess(one)
+        yield len(held)
+    finally:
+        for one in held:
+            nt.NtResumeProcess(one)
+            kernel.CloseHandle(one)
+
+
+@scenario("tray-busy")
+def tray_busy(ctx, c):
+    """打开 Janus 时任务栏正忙、没有回应：应用照常能用；忙完后图标算在，关窗口是收起，不是退出；这时退出，服务停下，窗口的位置记住"""
+    with explorer_stopped() as held:
+        app = ctx.open()
+        st = app.ready()
+        slowest, end = 0, time.time() + 12  # Long enough for the taskbar to be asked again.
+        while time.time() < end:
+            began = time.time()
+            st = app.do()
+            slowest = max(slowest, time.time() - began)
+        c(held and not st["tray"]["shown"], "任务栏没有回应时，图标还不算在")
+        c(slowest < 1.5, f"这时应用照常回应（最慢 {slowest:.1f} 秒）")
+    st = app.until(lambda s: s["tray"]["shown"], "任务栏忙完，图标在", show=lambda s: s["tray"])
+    service = ctx.holder()
+    app.do("answer yes", "close-window")
+    app.until(lambda s: not s["tray"]["windowShown"], "窗口收起")
+    c(runs(service) and app.proc.poll() is None, "关窗口是收起，应用和服务继续运行")
+    st = app.do("tray")
+    c(st["tray"]["windowShown"], "点图标，窗口回来")
+
+    with explorer_stopped():
+        began = time.time()
+        code = leave(app, "size 900x600")
+        c(code == 0 and wait(lambda: not runs(service), "服务停下", 15), f"任务栏没有回应时也能退出（{code}，{time.time() - began:.1f} 秒），服务停下")
+    kept, place = host_windows.kept_settings(ctx.home, app.suite)["janus.window"], st["place"]
+    c(0 <= kept["width"] - 900 * place["scale"] < 40 * place["scale"], f"窗口的大小也记住了（{kept}）")
 
 
 def working(ctx, app):

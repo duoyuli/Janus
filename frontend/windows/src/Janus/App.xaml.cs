@@ -46,8 +46,8 @@ public sealed partial class App : Application, IDrawingWatch
         var putAway = model.OpensPutAway();
         window = new(model, putAway);
         if (real is not null) real.Window = window;
-        // Without its icon by the clock nothing would bring it out.
-        if (!putAway || !window.InTray) window.Activate();
+        if (putAway) _ = ComeUnlessInTray(window);
+        else window.Activate();
         only.Listen(() => window.DispatcherQueue.TryEnqueue(() => window.Come()));
         updater.IsBusy = async () => model?.Stores is not { } stores || await stores.Root.BusyForUpdate();
         updater.Leave = () =>
@@ -58,6 +58,12 @@ public sealed partial class App : Application, IDrawingWatch
         updater.Start();
         driver?.Start(model, window);
         _ = model.Start();
+    }
+
+    /// <summary>Without its icon by the clock nothing would bring it out.</summary>
+    private static async Task ComeUnlessInTray(MainWindow window)
+    {
+        if (!await window.StaysInTray()) window.Activate();
     }
 
     /// <summary>Only a released Janus that was installed updates itself: one run from source or packed by hand names no place its releases are

@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace Janus.Shell;
 
 /// <summary>Janus by the clock of the taskbar, for as long as the app runs. What Windows says of it, and of the session's end, comes to the main window, whose messages it reads before WinUI does.</summary>
-internal sealed unsafe partial class TrayIcon : IDisposable
+internal sealed partial class TrayIcon : IDisposable
 {
     private const uint Told = 0x8000 + 1; // WM_APP + 1: of the app's own.
     private readonly nint window;
@@ -17,13 +17,21 @@ internal sealed unsafe partial class TrayIcon : IDisposable
     private nint icon;
     private (int Side, bool Light, bool Dot) drawn;
     private (string Hint, bool Dot) said = ("Janus", false);
+    /// <summary>The taskbar is told on a thread of the pool, one thing at a time: busy, it keeps the caller waiting for seconds. <see cref="icon"/> and <see cref="drawn"/> are that thread's meanwhile.</summary>
+    private Task<bool> told = Task.FromResult(false);
+    private Task following = Task.CompletedTask;
+    private bool changed, anew, over;
+    /// <summary>While the taskbar has not taken the icon: a few times, as a busy one often took it after all.</summary>
+    private readonly DispatcherTimer again = new() { Interval = TimeSpan.FromSeconds(3) };
+    private int tries;
 
-    public TrayIcon(Window over)
+    public unsafe TrayIcon(Window over)
     {
         window = WinRT.Interop.WindowNative.GetWindowHandle(over);
         self = GCHandle.Alloc(this);
         SetWindowSubclass(window, &Hear, 1, GCHandle.ToIntPtr(self));
-        Add();
+        again.Tick += (_, _) => Follow();
+        Follow();
     }
 
     /// <summary>The person clicked it, or chose it with the keyboard.</summary>
@@ -39,8 +47,14 @@ internal sealed unsafe partial class TrayIcon : IDisposable
     public void Say(string hint, bool dot)
     {
         said = (hint, dot);
-        if (Shown) Tell(Modify);
-        else Add();
+        Follow();
+    }
+
+    /// <summary>Whether it is there; when it is not known to be, once the taskbar was asked.</summary>
+    public async Task<bool> Stays()
+    {
+        if (!Shown) await (following.IsCompleted ? Follow() : following);
+        return Shown;
     }
 
     /// <summary>Shows <paramref name="items"/> as Windows' own menu there, and gives the one chosen; null for none.</summary>
@@ -64,13 +78,15 @@ internal sealed unsafe partial class TrayIcon : IDisposable
         }
     }
 
-    public void Dispose()
+    /// <summary>The app ends: its picture goes with it.</summary>
+    public unsafe void Dispose()
     {
+        over = true;
+        again.Stop();
         RemoveWindowSubclass(window, &Hear, 1);
-        if (Shown) Tell(Delete);
+        // A taskbar too busy for it takes the icon away by itself, once the window is gone.
+        told.ContinueWith(_ => Tell(Delete, said), TaskScheduler.Default).Wait(TimeSpan.FromSeconds(1));
         Shown = false;
-        if (icon != 0) DestroyIcon(icon);
-        icon = 0;
         self.Free();
     }
 
@@ -90,8 +106,8 @@ internal sealed unsafe partial class TrayIcon : IDisposable
         if (message == taskbarMade)
         {
             // Explorer started again, with none of the icons it had.
-            Shown = false;
-            Add();
+            (Shown, anew, tries) = (false, true, 0);
+            Follow();
         }
         else if (message == endSession && w != 0)
         {
@@ -100,7 +116,7 @@ internal sealed unsafe partial class TrayIcon : IDisposable
         }
         else if (message is settingChange or scaleChanged)
         {
-            if (Shown) Tell(Modify);
+            Follow();
         }
         else if (message == Told)
         {
@@ -116,30 +132,61 @@ internal sealed unsafe partial class TrayIcon : IDisposable
 
     private const uint Create = 0, Modify = 1, Delete = 2, SetVersion = 4;
 
-    private void Add()
+    /// <summary>Has the taskbar show what is <see cref="said"/>; done once it answered for the last of it.</summary>
+    private Task Follow()
     {
-        Shown = Tell(Create);
-        if (Shown) Tell(SetVersion);
+        changed = true;
+        return following.IsCompleted ? following = Run() : following;
+
+        async Task Run()
+        {
+            again.Stop();
+            while (changed && !over)
+            {
+                (changed, anew) = (false, false);
+                var (words, there) = (said, Shown);
+                var now = await (told = Task.Run(() => Put(words, there)));
+                // Explorer started again meanwhile: it may have been the one before that took it.
+                if (!anew) Shown = now;
+            }
+            const int most = 10;
+            if (!Shown && !over && ++tries < most) again.Start();
+        }
     }
 
-    private bool Tell(uint what)
+    /// <summary>Whether it is there now. A busy taskbar lets the call time out and takes the icon later: a second one is then refused, and only a change to it tells that it is there.</summary>
+    private bool Put((string Hint, bool Dot) words, bool there)
+    {
+        const int timedOut = 1460;
+        if (there)
+        {
+            Tell(Modify, words);
+            return true;
+        }
+        if (!Tell(Create, words) && (Marshal.GetLastPInvokeError() == timedOut || !Tell(Modify, words))) return false;
+        // Before this it says a click in another way.
+        Tell(SetVersion, words);
+        return true;
+    }
+
+    private unsafe bool Tell(uint what, (string Hint, bool Dot) words)
     {
         const uint message = 0x1, picture = 0x2, tip = 0x4, showTip = 0x80;
-        Draw();
+        Draw(words.Dot);
         var data = new NotifyIconData { Size = (uint)sizeof(NotifyIconData), Window = window, Id = 1, Flags = message | picture | tip | showTip, Message = Told, Icon = icon, Version = 4 };
         // Its last letter is the end.
-        said.Hint.AsSpan(0, Math.Min(said.Hint.Length, 127)).CopyTo(new Span<char>(data.Tip, 127));
+        words.Hint.AsSpan(0, Math.Min(words.Hint.Length, 127)).CopyTo(new Span<char>(data.Tip, 127));
         return ShellNotifyIcon(what, &data);
     }
 
     /// <summary>The picture as the taskbar is now: its size, its look, and whether something waits.</summary>
-    private void Draw()
+    private unsafe void Draw(bool dot)
     {
         const int smallIcon = 49;
         var side = GetSystemMetricsForDpi(smallIcon, GetDpiForWindow(window));
-        var now = (side, TaskbarIsLight, said.Dot);
+        (int Side, bool Light, bool Dot) now = (side, TaskbarIsLight, dot);
         if (icon != 0 && drawn == now) return;
-        var (old, pixels) = (icon, TrayMark.Draw(side, now.TaskbarIsLight, now.Dot));
+        var (old, pixels) = (icon, TrayMark.Draw(side, now.Light, now.Dot));
         fixed (byte* p = pixels)
         fixed (byte* none = new byte[(side + 15) / 16 * 2 * side])
         {
@@ -170,7 +217,7 @@ internal sealed unsafe partial class TrayIcon : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct NotifyIconData
+    private unsafe struct NotifyIconData
     {
         public uint Size;
         public nint Window;
@@ -194,15 +241,15 @@ internal sealed unsafe partial class TrayIcon : IDisposable
         public nint Mask, Color;
     }
 
-    [LibraryImport("shell32", EntryPoint = "Shell_NotifyIconW")]
+    [LibraryImport("shell32", EntryPoint = "Shell_NotifyIconW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool ShellNotifyIcon(uint what, NotifyIconData* data);
+    private static unsafe partial bool ShellNotifyIcon(uint what, NotifyIconData* data);
     [LibraryImport("comctl32")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetWindowSubclass(nint window, delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nuint, nint, nint> hear, nuint id, nint of);
+    private static unsafe partial bool SetWindowSubclass(nint window, delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nuint, nint, nint> hear, nuint id, nint of);
     [LibraryImport("comctl32")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool RemoveWindowSubclass(nint window, delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nuint, nint, nint> hear, nuint id);
+    private static unsafe partial bool RemoveWindowSubclass(nint window, delegate* unmanaged[Stdcall]<nint, uint, nint, nint, nuint, nint, nint> hear, nuint id);
     [LibraryImport("comctl32")]
     private static partial nint DefSubclassProc(nint window, uint message, nint w, nint l);
     [LibraryImport("user32", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)]
@@ -225,12 +272,12 @@ internal sealed unsafe partial class TrayIcon : IDisposable
     [LibraryImport("user32")]
     private static partial int GetSystemMetricsForDpi(int what, uint dpi);
     [LibraryImport("user32")]
-    private static partial nint CreateIconIndirect(IconInfo* info);
+    private static unsafe partial nint CreateIconIndirect(IconInfo* info);
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DestroyIcon(nint icon);
     [LibraryImport("gdi32")]
-    private static partial nint CreateBitmap(int width, int height, uint planes, uint bits, void* pixels);
+    private static unsafe partial nint CreateBitmap(int width, int height, uint planes, uint bits, void* pixels);
     [LibraryImport("gdi32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DeleteObject(nint what);

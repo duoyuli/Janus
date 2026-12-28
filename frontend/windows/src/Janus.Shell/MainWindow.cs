@@ -188,8 +188,11 @@ public sealed class MainWindow : Window
 
     // MARK: By the clock
 
-    /// <summary>Whether Janus shows by the clock.</summary>
+    /// <summary>Whether Janus shows by the clock, as far as is known.</summary>
     public bool InTray => tray.Shown;
+
+    /// <summary>The same, once the taskbar was asked.</summary>
+    public Task<bool> StaysInTray() => tray.Stays();
 
     private void SayTray(string _) => tray.Say(Tray.Hint(shown), Tray.Waits(shown));
 
@@ -216,7 +219,7 @@ public sealed class MainWindow : Window
     private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs e)
     {
         e.Cancel = true;
-        if (!tray.Shown) await Quit();
+        if (!await tray.Stays()) await Quit();
         else if (await model.MayPutAway() && !leaving)
         {
             AppWindow.Hide();
@@ -246,10 +249,11 @@ public sealed class MainWindow : Window
 
     private void End()
     {
-        tray.Dispose();
         memory.Settle();
         AppWindow.Hide();
         model.Close();
+        // Last, for the taskbar may keep it waiting, and at the session's end Windows gives the app a few seconds.
+        tray.Dispose();
         Application.Current.Exit();
     }
 }
