@@ -26,7 +26,8 @@ use crate::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use janus_agents::kinds::{AgentKind, Fit};
 use janus_base::lang::Lang;
-use janus_base::paths::Written;
+use janus_base::paths::{Written, said_on};
+use janus_base::sys::Os;
 use janus_base::{here, tr};
 use janus_kernel::when::Try;
 use serde::Deserialize;
@@ -408,12 +409,12 @@ pub(super) fn parts(sources: &[Source], presets: &Value, apple_apps: bool, l: La
 }
 
 /// How the app words picking a folder of session records.
-pub(super) fn sessions_words(l: Lang) -> Value {
+pub(super) fn sessions_words(home: &Path, l: Lang) -> Value {
     let all = agent_names(l);
     let homes = AgentKind::ALL
         .iter()
         .filter(|r| r.profile().keeps_records())
-        .map(|r| format!("~/{}", r.profile().home_folder()))
+        .map(|r| said_on(Os::HERE, home, r.profile().home_folder()))
         .collect::<Vec<_>>()
         .join(l.pick("、", ", "));
     json!({
@@ -499,7 +500,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
         (None, None) => anyhow::bail!(
             "认不出 {} 是哪个 Agent 的会话目录：{}",
             p.display(),
-            sessions_words(Lang::Zh)["pick"].as_str().unwrap_or_default()
+            sessions_words(home, Lang::Zh)["pick"].as_str().unwrap_or_default()
         ),
     };
     Ok(Records { of, path: dir.written() })

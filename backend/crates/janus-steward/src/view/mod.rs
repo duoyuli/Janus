@@ -391,7 +391,7 @@ impl Steward {
             "briefs": crate::briefs::brief_list(&briefs, &c, l),
             "messages": messages,
             "sources": source_rows,
-            "sessions": crate::sources::sessions_words(l),
+            "sessions": crate::sources::sessions_words(&self.k.cfg.host_home, l),
             "wiki": wiki,
             "activity": self.activity_page(&entries, &briefs, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),

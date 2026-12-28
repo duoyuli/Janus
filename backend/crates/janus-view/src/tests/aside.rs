@@ -490,6 +490,13 @@ fn places(dir: &str) -> Places<'_> {
     Places { workdir: dir, top: dir, home: Path::new("/h"), moved: None }
 }
 
+#[test]
+fn a_path_reads_as_people_write_it_on_its_system() {
+    use crate::docs::tilde;
+    assert_eq!(tilde("/Users/me/work/a.md"), "~/work/a.md");
+    assert_eq!(tilde(r"C:\Users\me\work\a.md"), r"C:\Users\me\work\a.md");
+}
+
 /// A delivery lists its files from the top of the worktree, also when the project is a folder in it:
 /// each is the file there, and none is taken for one of the same name in the project's folder.
 #[test]

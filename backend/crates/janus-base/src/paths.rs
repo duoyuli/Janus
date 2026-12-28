@@ -61,6 +61,14 @@ pub fn is_whole(text: &str) -> bool {
     text.starts_with(|c| c == '~' || is_separator(c)) || Path::new(text).is_absolute()
 }
 
+/// Path `rel` of the home folder `home`, as people write it on `os`: `~/.codex`, `C:\Users\name\.codex`.
+pub fn said_on(os: sys::Os, home: &Path, rel: &str) -> String {
+    match os {
+        sys::Os::Macos => format!("~/{rel}"),
+        sys::Os::Windows => home.at(rel).written(),
+    }
+}
+
 /// Whether `name`, a path from a folder, stays in it: no `..`, and nothing that starts elsewhere.
 pub fn stays_inside(name: &str) -> bool {
     Path::new(name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
@@ -115,6 +123,13 @@ pub fn file_url(path: &Path) -> String {
 mod tests {
     use super::*;
     use crate::testkit::system::whole;
+
+    #[test]
+    fn a_path_is_said_as_people_write_it_there() {
+        assert_eq!(said_on(sys::Os::Macos, Path::new("/Users/me"), ".config/opencode"), "~/.config/opencode");
+        let there = said_on(sys::Os::Windows, Path::new(r"C:\Users\me"), ".codex");
+        assert!(there.starts_with(r"C:\Users\me") && there.ends_with(".codex") && !there.contains('~'), "{there}");
+    }
 
     /// A name keeps `/` on every system, a whole path is the system's, and one goes back into the other.
     #[test]

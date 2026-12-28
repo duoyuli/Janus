@@ -197,9 +197,9 @@ pub struct Doc {
     pub source: Source,
     /// The latest event that delivered, saved or mentioned it.
     pub seq: i64,
-    /// Inside the run's directory, the path from there; elsewhere, the path with `~`.
+    /// Inside the run's directory, the path from there; elsewhere, the path as people write it (`tilde`).
     pub label: String,
-    /// Its file name, and the folder it is in (with `~`).
+    /// Its file name, and the folder it is in (`tilde`).
     pub name: String,
     pub dir: String,
 }
@@ -217,13 +217,8 @@ impl Doc {
     }
 }
 
-/// A home-relative path for display: `/Users/me/x` reads `~/x`, `C:\Users\me\x` reads `~\x`.
+/// A path for display: `/Users/me/x` reads `~/x`. One of Windows reads as it is, as people write them there.
 pub fn tilde(p: &str) -> String {
-    if let Some((user, tail)) = p.get(1..).and_then(|p| p.strip_prefix(r":\Users\")).and_then(|r| r.split_once('\\'))
-        && !user.is_empty()
-    {
-        return format!(r"~\{tail}");
-    }
     for root in ["/Users/", "/home/"] {
         if let Some(rest) = p.strip_prefix(root)
             && let Some((user, tail)) = rest.split_once('/')

@@ -14,13 +14,13 @@ use std::sync::Arc;
 
 pub(super) async fn meta(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(json!({
-        "kinds": janus_agents::catalog::kinds(lang),
+        "kinds": janus_agents::catalog::offered(&app.k.cfg.host_home, lang),
         "version": janus_base::config::VERSION,
         "dataVersion": app.k.db.data_version().unwrap_or_default(),
         // The system this Mac or PC runs and what it has for Janus: a client shows only what is there.
         "system": { "os": janus_base::sys::Os::HERE, "features": app.k.cfg.features },
         "home": app.k.cfg.layout.home(),
-        // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
+        // Where an agent's own folder goes, as people write it here: the agent editor names `<agentsDir>/<id>`.
         "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().written()),
         // Restarting the server would cut these off, the runs and the projects being cloned: an app
         // update waits until there are none.
