@@ -141,6 +141,8 @@ public sealed class RecordView(Json j) : Served(j)
     public bool Live { get; } = j["live"].Truthy;
     public string Title { get; } = j["title"].Str;
     public bool Chat { get; } = j["run"]["kind"].Str == "chat";
+    /// <summary>It is what the person asked for (`Goal`): not a chat, nor what a Loop or the project's memory began.</summary>
+    public bool Task { get; } = j["run"]["kind"].Str == "goal";
     /// <summary>What it came to as a consolidation of a project's memory; null for any other.</summary>
     public ConsolidationOutcome? Consolidation { get; } = j["run"]["kind"].Str == "consolidation" ? new(j) : null;
     public string Status { get; } = j["run"]["status"].Str;

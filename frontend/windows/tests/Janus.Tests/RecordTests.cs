@@ -88,6 +88,14 @@ public sealed class RecordTests
         model.Close();
     });
 
+    /// <summary>Only what the person asked for opens with their words: a consolidation has none, and would open with an empty bubble.</summary>
+    [Fact]
+    public void Only_a_task_opens_with_what_was_asked()
+    {
+        static bool Task(string kind) => new RecordView(Json.Parse($$"""{"run":{"kind":"{{kind}}"} }""")).Task;
+        Assert.Equal((true, false, false, false), (Task("goal"), Task("chat"), Task("loop"), Task("consolidation")));
+    }
+
     [Fact]
     public void A_chat_says_how_it_stands_only_when_that_waits_on_the_person()
     {
