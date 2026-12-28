@@ -192,7 +192,8 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     #expect(PanelRoom.side(1006) == 1006 * 0.44 && PanelRoom.side(1006, fits: 500) == 500)
     #expect(PanelRoom.side(1006, fits: 300) == PanelRoom.side(1006), "no narrower for short words")
     #expect(PanelRoom.side(1006, fits: 900) == 526, "the conversation keeps 480")
-    #expect(PanelRoom.side(820, fits: 500) == PanelRoom.side(820), "and all it had in a narrow page")
+    #expect(PanelRoom.side(820, fits: 500) == PanelRoom.side(820), "and all it had in a small page")
+    #expect(PanelRoom.side(700, fits: 500) == 500 && PanelRoom.side(400, fits: 500) == 400, "over the conversation, no wider than the page")
 }
 
 /// Covered by the panel beside it (`PanelBeside`), the box lets go of the cursor and cannot get it

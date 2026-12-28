@@ -50,7 +50,7 @@ package enum PanelRoom {
 
     package static func narrow(_ page: CGFloat) -> Bool { page < least }
     static func side(_ page: CGFloat, fits: CGFloat = 0) -> CGFloat {
-        if narrow(page) { return min(480, page) }
+        if narrow(page) { return min(max(480, fits), page) }
         return max(min(max(page * 0.44, slimmest), 520), min(fits, page - conversation))
     }
 }
