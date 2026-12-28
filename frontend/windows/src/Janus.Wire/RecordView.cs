@@ -32,6 +32,26 @@ public sealed class RecordEvent(Json j) : Served(j)
     public bool Opens => Type == "run.created";
     public string Text { get; } = j["text"].Str;
     public Json Data { get; } = j["data"];
+    public double At { get; } = j["ts"].Double ?? 0;
+    /// <summary>Who did it: a member's id, `user` or `janus`.</summary>
+    public string Actor { get; } = j["actor"].Str;
+    /// <summary>Who it was meant for.</summary>
+    public string? To { get; } = j["to"].String;
+    public string? Subtask { get; } = j["subtask"].String;
+    public int? Attempt { get; } = j["attempt"].Int;
+    /// <summary>What it says in a line; its type where it has no words.</summary>
+    public string Line => Text.Length > 0 ? Text : Type;
+}
+
+/// <summary>Whether a task keeps to Janus's rules, as the server checks its log: in a line, and rule by rule.</summary>
+public sealed record AuditRules(bool Ok, string Text, string Note, Many<AuditRules.Rule> All)
+{
+    public sealed record Rule(string Text, bool Ok, string Note);
+
+    public static readonly AuditRules None = new(true, "", "", []);
+
+    public static AuditRules Of(Json view) => new(view["auditLine"]["ok"].Bool ?? true, view["auditLine"]["text"].Str, view["auditLine"]["note"].Str,
+        [.. view["audit"].Array.Select(r => new Rule(r["text"].Str, r["ok"].Truthy, r["note"].Str))]);
 }
 
 /// <summary>What a composer shows and offers, as the server works it out from its session.</summary>

@@ -116,7 +116,8 @@ public sealed partial class SubtaskPane : View
                 {
                     shown = more;
                     Draw();
-                })));
+                }, seq => run.ShowAudit(seq))));
+        if (trace.Count > 0) yield return new("audit", null, () => Parts.Link(L.Text("在审计日志中查看"), () => run.ShowAudit(subtask: id)));
     }
 
     /// <summary>What came of it: each try and why it ended, the result in the words of who did it, and what was found wrong with it.</summary>

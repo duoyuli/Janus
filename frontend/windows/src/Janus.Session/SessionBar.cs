@@ -159,6 +159,7 @@ public sealed partial class SessionBar : View
         whole.Click += (_, _) => root.WholeProcess = !root.WholeProcess;
         yield return whole;
         if (view.Summary is not null) yield return Menus.Item(L.Text("复制交付摘要"), run.CopySummary);
+        if (run.Owner == Owner.Run) yield return Menus.Item(L.Text("查看审计日志"), () => run.ShowAudit());
         yield return Menus.Item(L.Text("导出审计日志…"), () => _ = run.Export());
         yield return new MenuFlyoutSeparator();
         yield return Menus.Item(L.Text("删除…"), () => _ = run.Delete(), destroys: true, enabled: view.May("delete").Ok);

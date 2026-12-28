@@ -142,6 +142,8 @@ public sealed partial class Snapshots
             ("paused", team.Paused), ("allowed", Json.Of([.. Allowed.Select(a => (a, (Json)team.May(a)))])),
             ("members", Json.List(team.Members.Select(m => Json.Of(("id", m.Id), ("pill", m.Pill.Text), ("line", m.Line), ("stats", m.Stats))))),
             ("subtasks", Json.List(team.Subtasks.Select(t => Json.Of(("id", t.Id), ("pill", t.Pill.Text), ("member", t.Member), ("attempts", t.Tries.Count), ("attemptLabel", t.AttemptLabel))))),
+            ("audit", run.Audit is var log && !log.Loaded ? Json.Null : Json.Of(("events", log.Events.Count), ("rows", Json.List(log.Rows.Select(e => (Json)e.Seq))), ("category", log.Category), ("subtask", log.Subtask), ("actor", log.Actor),
+                ("open", log.Selected), ("ok", log.Rules.Ok), ("line", log.Rules.Text))),
             ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made))));

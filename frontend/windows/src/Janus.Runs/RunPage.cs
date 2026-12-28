@@ -38,6 +38,7 @@ public sealed partial class RunPage : View
         {
             PanelTab.Subtask(var id) => $"{id} {run.Who(TeamView.Of(run.View).Subtask(id)?.Member ?? "").Name}",
             PanelTab.Member(var id) => run.Who(id).Name,
+            PanelTab.Audit => L.Text("审计"),
             _ => "",
         },
         Pane = tab => tab switch
@@ -45,6 +46,7 @@ public sealed partial class RunPage : View
             PanelTab.Subtask(var id) => new SubtaskPane(run, run.Panel, services, windows, id),
             PanelTab.Member(var id) => new MemberPane(run, run.Panel, services, windows, id),
             PanelTab.Plan => new PlanPane(run, run.Panel),
+            PanelTab.Audit => new AuditPane(run, services.Effects),
             _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, "no such tab in a task"),
         },
     });

@@ -40,6 +40,7 @@ public sealed partial class RecordModel : Observable, IRecord
         Asks = new(this);
         Delivery = new(Asks);
         Reviews = new(this);
+        Audit = new(this);
         Panel.Changed += what =>
         {
             if (what != nameof(SidePanel.Open)) return;
@@ -68,6 +69,20 @@ public sealed partial class RecordModel : Observable, IRecord
     {
         Reviews.Ask(of);
         Panel.Show(new PanelTab.Changes());
+    }
+
+    /// <summary>Everything that was recorded of it.</summary>
+    public AuditLog Audit { get; }
+
+    /// <summary>Its newest event.</summary>
+    internal int Last => last;
+    internal CancellationToken Closed => closed.Token;
+
+    /// <summary>Open the panel at the audit log: at the event <paramref name="at"/>, or at everything about <paramref name="subtask"/>.</summary>
+    public void ShowAudit(int? at = null, string subtask = "")
+    {
+        Audit.Turn(at, subtask);
+        Panel.Show(new PanelTab.Audit());
     }
 
     /// <summary>The conversation in the middle of the page.</summary>
@@ -159,6 +174,7 @@ public sealed partial class RecordModel : Observable, IRecord
                 given = Wire.Who.Of(record["run"]["snapshot"]["who"]);
                 Project = ProjectOf(record, root);
                 last = record["seq"].Int ?? 0;
+                Audit.CatchUp();
                 previews.Clear();
                 foreach (var talk in talks.Values) talk.Forget();
                 await LoadView(stop);
@@ -209,6 +225,7 @@ public sealed partial class RecordModel : Observable, IRecord
                 if (seq <= last) continue;
                 if (seq != last + 1) return true;
                 last = seq;
+                Audit.Hear(new(item.Content));
                 // Its project and who is on it are the record's own, which the view does not say.
                 if (item.Content["type"].Str is "run.in_project" or "run.crew") return true;
                 // The session offers other commands now.
@@ -285,6 +302,7 @@ public sealed partial class RecordModel : Observable, IRecord
         // Before the view, whose page draws them.
         OutOfQuota = Waits(view);
         View = view;
+        Audit.Rules = AuditRules.Of(view.Json);
         Asks.Show(view.Cards, view.Seq);
         Delivery.Show(Wire.Delivery.Of(view.Json));
         Reviews.Show(new(view.Json));

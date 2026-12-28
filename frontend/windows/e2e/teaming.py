@@ -418,3 +418,50 @@ def team_review(ctx, c):
     st = app.do("click 看改动", "shot review-chat")
     c(st["run"]["panel"] == "changes" and any("extra.md" in x for x in st["clickable"]), "对话也能在旁边看它改了什么（review-chat.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("team-audit")
+def team_audit(ctx, c):
+    """任务的审计日志：Ctrl+4 打开，规则和事件都和服务端一致，按类别和子任务筛选，点开一条看原始记录；新的事件接着出现；从子任务的「经过」和菜单里也能打开"""
+    t = team(ctx, {"T1": ["ok"], "T2": ["hold:t2-go"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+    lead = run.lead()
+    text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
+    run.wait_event("subtask.succeeded", subtask="T1")
+    run.wait_event("attempt.started", subtask="T2")
+
+    log = lambda: ctx.api("GET", f"/api/runs/{run.id}")["events"]
+    caught = lambda s: s["run"]["audit"] and s["run"]["audit"]["events"] == log()[-1]["seq"]
+    st = app.do("key ctrl-4")
+    c(st["run"]["panel"] == "audit", "Ctrl+4 打开审计日志")
+    st = app.until(caught, "每条事件都读到了", show=lambda s: s["run"]["audit"])
+    line = served(ctx, run.id)["auditLine"]
+    c(st["run"]["audit"]["ok"] == line["ok"] and line["text"] in st["texts"], f"规则那一行和服务端一致（{line['text']}）")
+    app.do("shot audit")
+    c(drawn(app.picture("audit")), "审计日志（audit.png）")
+
+    of = ctx.api("GET", "/api/meta")["auditCategories"]
+    app.do("click 事件类别：全部", "click 消息")
+    st = app.until(lambda s: s["run"]["audit"]["category"] == "messages", "只看消息")
+    c(st["run"]["audit"]["rows"] == [e["seq"] for e in log() if of.get(e["type"]) == "messages"], f"类别是服务端分的（{len(st['run']['audit']['rows'])} 条）")
+
+    st = app.do("page subtask:T1", "click 经过", "click 在审计日志中查看")
+    mine = [e for e in log() if e.get("subtask") == "T1" or (e.get("data") or {}).get("target") == "T1"]
+    c(st["run"]["panel"] == "audit" and st["run"]["audit"]["category"] == "all" and st["run"]["audit"]["rows"] == [e["seq"] for e in mine], f"从 T1 的「经过」打开，列出 T1 的 {len(mine)} 条事件")
+    one = next(e for e in mine if e["type"] == "subtask.succeeded")
+    st = app.do("click " + next(x for x in st["clickable"] if x.startswith(f"{one['seq']} ")))
+    c(st["run"]["audit"]["open"] == one["seq"] and any(f'"seq": {one["seq"]}' in x and '"subtask.succeeded"' in x for x in st["texts"]), "点开一条，是它的原始记录")
+    app.do("size 1024x768", "appearance dark", "shot audit-event")
+    c(drawn(app.picture("audit-event")), "点开的事件，深色，1024×768（audit-event.png）")
+
+    app.do("page talk", "click 更多", "click 查看审计日志")
+    before = app.until(caught, "从菜单打开的是全部事件")["run"]["audit"]["events"]
+    t.fake.touch("t2-go")
+    run.wait_event("subtask.succeeded", subtask="T2")
+    st = app.until(caught, "新的事件接着出现")
+    c(st["run"]["audit"]["events"] > before and st["run"]["audit"]["rows"] == [e["seq"] for e in log()][:st["run"]["audit"]["events"]], f"没有漏，也没有重复（{before} → {st['run']['audit']['events']} 条）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
