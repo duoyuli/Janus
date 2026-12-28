@@ -6,21 +6,56 @@ import Testing
 /// the backend, whose Chinese text the app translates when it shows it (`L.catalogText`). A key whose text left them all is
 /// dead weight that keeps a removed screen's wording around.
 ///
+/// The backend's catalog is written as a Mac has it, and on Windows reaches the app as Windows says it
+/// (`catalog::to_json`): 「这台 Mac」 is 「这台电脑」 there, and the key is that. So its sources are read both ways.
+///
 /// A key matches when its literal pieces appear in that order on one source line. Format
 /// specifiers (`%@`, `%lld`) stand for Swift's `\(…)`; numbers stand for the backend's `{CONST}`.
 @Test func everyTranslatedStringIsStillUsed() throws {
     var sources: [String] = []
+    var ofAMac: [Substring] = []
     // The backend's Rust: the service's and its packages' sources.
     let crates = try FileManager.default.contentsOfDirectory(atPath: repo.appendingPathComponent("backend/crates").path)
         .map { ("backend/crates/\($0)/src", "rs") }
     for (dir, ext) in [("frontend/macos/Sources", "swift"), ("frontend/windows/src", "cs"), ("backend/src", "rs")] + crates {
         let base = repo.appendingPathComponent(dir)
         for case let url as URL in FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)! where url.pathExtension == ext {
-            sources.append(try String(contentsOf: url, encoding: .utf8))
+            let source = try String(contentsOf: url, encoding: .utf8)
+            sources.append(source)
+            if ext == "rs" { ofAMac += source.split(separator: "\n").filter { $0.contains("Mac") } }
         }
     }
-    let corpus = sources.joined(separator: "\n") as NSString
+    sources.append(try saidOnWindows(ofAMac.joined(separator: "\n")))
     let strings = try String(contentsOf: repo.appendingPathComponent("frontend/macos/Sources/JanusBase/en.lproj/Localizable.strings"), encoding: .utf8)
+    let unused = try unusedKeys(of: strings, in: sources.joined(separator: "\n"))
+    #expect(unused.isEmpty, "no source uses: \(unused)")
+}
+
+/// The words for Windows count only while the backend still has the Mac's.
+@Test func aKeyForWindowsIsUsedWhileTheBackendSaysTheSameOfAMac() throws {
+    let strings = """
+    "使用这台电脑上 %@ 的账号，电脑要开着。" = "a";
+    "使用这台 Mac 上 %@ 的账号，Mac 要开着。" = "b";
+    "使用这台电脑上的旧账号。" = "c";
+    """
+    let backend = #"desc: "使用这台 Mac 上 {name} 的账号，Mac 要开着。", old: "macOS 和 Macs 上的旧账号。""#
+    let corpus = try backend + "\n" + saidOnWindows(backend)
+    #expect(try unusedKeys(of: strings, in: corpus) == ["使用这台电脑上的旧账号。"])
+    #expect(try unusedKeys(of: strings, in: backend).count == 2)
+    #expect(try saidOnWindows("macOS、Macs 和 MacBook") == "macOS、Macs 和 MacBook")
+}
+
+/// `text` as the backend says it on Windows, for its Chinese: what `lang::says` (backend/crates/janus-base/src/lang.rs)
+/// does to 「Mac」 and the spaces that set it off. The phrases that change otherwise are written out there.
+private func saidOnWindows(_ text: String) throws -> String {
+    let chinese = #"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]"#
+    let mac = try NSRegularExpression(pattern: "(?:(?<=\(chinese)) )?(?<![A-Za-z0-9])Mac(?![A-Za-z0-9])(?: (?=\(chinese)))?")
+    return mac.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "电脑")
+}
+
+/// The keys of `strings` that no line of `sources` has.
+private func unusedKeys(of strings: String, in sources: String) throws -> [String] {
+    let corpus = sources as NSString
     let key = try Regex(#"^"((?:[^"\\]|\\.)*)" = "#)
     let gap = try Regex(#"%(?:\d+\$)?(?:lld|ld|d|@|\.\d+f|f)|[0-9]+"#)
     var unused: [String] = []
@@ -44,5 +79,5 @@ import Testing
         }
         if !used { unused.append(String(k)) }
     }
-    #expect(unused.isEmpty, "no source uses: \(unused)")
+    return unused
 }
