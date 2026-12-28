@@ -178,6 +178,9 @@ wire_enum! {
         /// Something of Janus itself went wrong or is about to (`crate::health`), told by Janus
         /// without the model.
         Trouble = "trouble",
+        /// What an upgrade changed in what the steward keeps or sends, told once by Janus without
+        /// the model to who agreed before it (`Steward::tell_sessions_kept`).
+        Upgrade = "upgrade",
         /// The draft a routine wrote on its own (`routines`), put in by Janus.
         Routine = "routine",
     }
@@ -478,6 +481,10 @@ pub trait StewardDb {
 
     /// The activity rows from `from` until before `to`, oldest first.
     fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>>;
+
+    /// Write `m`, telling the person that whole sessions are kept, into the conversation (and the
+    /// WeChat outbox as `wechat`), and note that they were told, as one: whether they were yet to be.
+    fn tell_sessions_kept(&self, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool>;
 
     /// Remove everything the steward keeps in the database's own tables.
     fn forget_steward(&self) -> Result<()>;
@@ -991,12 +998,13 @@ impl StewardDb for Db {
             params![crate::store::wechat::OutboxKind::Answer.as_str()],
         )?;
         tx.execute(
-            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3, ?4, ?5) AND outcome = ?6",
+            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3, ?4, ?5, ?6) AND outcome = ?7",
             params![
                 crate::store::wechat::WechatDelivery::Expired.as_str(),
                 crate::store::wechat::OutboxKind::Team.as_str(),
                 crate::store::wechat::OutboxKind::Due.as_str(),
                 crate::store::wechat::OutboxKind::Trouble.as_str(),
+                crate::store::wechat::OutboxKind::Upgrade.as_str(),
                 crate::store::wechat::OutboxKind::Routine.as_str(),
                 crate::store::wechat::WechatDelivery::Pending.as_str()
             ],
@@ -1100,6 +1108,25 @@ impl StewardDb for Db {
             params![from, to],
             activity_of,
         )
+    }
+
+    fn tell_sessions_kept(&self, m: &Message, wechat: Option<wechat::WechatDelivery>) -> Result<bool> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let told = tx.execute(
+            "UPDATE configs SET data = json_set(data, '$.sessionsUntold', json('false')), updated_at = ?2
+             WHERE kind = ?1 AND data ->> '$.sessionsUntold' = 1",
+            params![janus_store::ConfigKind::Steward.as_str(), m.at],
+        )?;
+        if told == 0 {
+            return Ok(false);
+        }
+        add_message_in(&tx, m)?;
+        if let Some(w) = wechat {
+            wechat::put_outbox_in(&tx, &m.id, wechat::OutboxKind::Upgrade, w, m.at)?;
+        }
+        tx.commit()?;
+        Ok(true)
     }
 
     fn forget_steward(&self) -> Result<()> {

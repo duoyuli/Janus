@@ -1499,3 +1499,21 @@ pub fn team_messages_catch_up_as_one(tx: &Transaction) -> Result<usize> {
 pub const TROUBLES: &str = "CREATE TABLE IF NOT EXISTS steward_troubles (
                    kind TEXT NOT NULL, subject TEXT NOT NULL, part TEXT NOT NULL, since INTEGER NOT NULL,
                    told_at INTEGER, message TEXT, until INTEGER, PRIMARY KEY (kind, subject, part));";
+
+/// Data version 159: whole sessions are kept, not only what the person said. Who agreed to the
+/// steward before and has a sessions source, paused or not, is yet to be told (`sessionsUntold`).
+pub fn who_agreed_is_told_sessions_are_kept(tx: &Transaction) -> Result<usize> {
+    let reads: bool = tx.query_row(
+        "SELECT COUNT(*) > 0 FROM configs WHERE kind = 'steward_source' AND data ->> '$.kind' = 'sessions'",
+        [],
+        |r| r.get(0),
+    )?;
+    super::super::edit_configs(tx, "steward", |_, o| {
+        if o.contains_key("sessionsUntold") {
+            return false;
+        }
+        let agreed = o.get("consentedAt").is_some_and(|at| !at.is_null());
+        o.insert("sessionsUntold".into(), serde_json::json!(agreed && reads));
+        true
+    })
+}

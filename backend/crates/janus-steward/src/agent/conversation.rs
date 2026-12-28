@@ -570,9 +570,11 @@ impl Steward {
                 MessageKind::User => ("user", text),
                 MessageKind::Team => ("notice", prompts::run_notice(l, &text)),
                 MessageKind::Routine => ("notice", prompts::routine_notice(l, &text)),
-                MessageKind::Reply | MessageKind::Brief | MessageKind::Due | MessageKind::Trouble => {
-                    ("assistant", text)
-                }
+                MessageKind::Reply
+                | MessageKind::Brief
+                | MessageKind::Due
+                | MessageKind::Trouble
+                | MessageKind::Upgrade => ("assistant", text),
             };
             before.push(json!({ "id": m.id, "role": role, "text": text }));
         }

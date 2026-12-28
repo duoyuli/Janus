@@ -26,6 +26,8 @@ wire_enum! {
         Due = "due",
         /// Janus telling the person of trouble with itself, while WeChat is connected.
         Trouble = "trouble",
+        /// Janus telling the person what an upgrade changed, while WeChat is connected.
+        Upgrade = "upgrade",
         /// The draft of a routine the person asked for from WeChat.
         Routine = "routine",
     }
@@ -389,8 +391,12 @@ impl WechatDb for Db {
         let Some((kind, outcome, reply)) = row else { return Ok(None) };
         let goes = match (kind, outcome) {
             (
-                k
-                @ (OutboxKind::Brief | OutboxKind::Team | OutboxKind::Due | OutboxKind::Trouble | OutboxKind::Routine),
+                k @ (OutboxKind::Brief
+                | OutboxKind::Team
+                | OutboxKind::Due
+                | OutboxKind::Trouble
+                | OutboxKind::Upgrade
+                | OutboxKind::Routine),
                 WechatDelivery::Pending,
             ) => Some((k, message.to_string())),
             (OutboxKind::Answer, WechatDelivery::Sending) => reply.map(|r| (OutboxKind::Answer, r)),

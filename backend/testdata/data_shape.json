@@ -195,6 +195,7 @@
       "name",
       "organizeMinutes",
       "revisitAt",
+      "sessionsUntold",
       "thinking",
       "wikiRemote"
     ],

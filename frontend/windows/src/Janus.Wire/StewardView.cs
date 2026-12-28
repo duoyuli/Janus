@@ -95,7 +95,7 @@ public sealed class StewardSetup(Json j) : Served(j)
 }
 
 /// <summary>A row of the conversation with it (`MessageKind`); `Summary` is where the older part was folded into one.</summary>
-public enum StewardMessageKind { User, Reply, Brief, Team, Due, Trouble, Routine, Summary }
+public enum StewardMessageKind { User, Reply, Brief, Team, Due, Trouble, Upgrade, Routine, Summary }
 
 public sealed class StewardMessage(Json j) : Served(j)
 {

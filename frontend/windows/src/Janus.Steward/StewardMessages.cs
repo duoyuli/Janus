@@ -20,7 +20,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
         {
             { Kind: StewardMessageKind.Summary } => Summary(m),
             { News: { } news } => News(news),
-            { Kind: StewardMessageKind.Brief or StewardMessageKind.Due or StewardMessageKind.Trouble } => Notice(m),
+            { Kind: StewardMessageKind.Brief or StewardMessageKind.Due or StewardMessageKind.Trouble or StewardMessageKind.Upgrade } => Notice(m),
             { Kind: StewardMessageKind.Routine, Routine: var (n, title) } => Parts.Column(6, Parts.Line(8, StewardParts.Face(), StewardParts.Link(title, title, () => store.SeeRoutine(n))), RoutineParts.Draft(store, m.Text)),
             { Kind: StewardMessageKind.User } => Mine(m),
             _ => Reply(m),
@@ -86,14 +86,14 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
 
     private Button Open(HandedOff to, string words, string name) => Parts.Named(Parts.Link(words, () => store.Open(to)), name);
 
-    /// <summary>A line Janus wrote without the model: the day's brief, a follow-up whose time came, or trouble with Janus itself.</summary>
+    /// <summary>A line Janus wrote without the model: the day's brief, a follow-up whose time came, trouble with Janus itself, or what an upgrade changed.</summary>
     private Grid Notice(StewardMessage m)
     {
         var waits = m.Kind is StewardMessageKind.Due or StewardMessageKind.Trouble;
-        var symbol = m.Kind switch { StewardMessageKind.Due => Icon.Clock, StewardMessageKind.Trouble => Icon.Warning, _ => Icon.Files };
+        var symbol = m.Kind switch { StewardMessageKind.Due => Icon.Clock, StewardMessageKind.Trouble => Icon.Warning, StewardMessageKind.Upgrade => Icon.Info, _ => Icon.Files };
         var mark = Parts.Symbol(symbol, 13, waits ? Theme.You : Theme.Faint);
         (mark.VerticalAlignment, mark.Margin) = (VerticalAlignment.Top, new(0, 3, 0, 0));
-        var words = StewardParts.Readable(m.Text, Face.Note, waits ? Theme.Ink : Theme.Faint);
+        var words = StewardParts.Readable(m.Text, Face.Note, m.Kind is StewardMessageKind.Brief ? Theme.Faint : Theme.Ink);
         return m.Brief is var (id, open) ? Parts.Row(8, 3, mark, words, StewardParts.Link(open, L.Text($"{open}：{m.Text}"), () => store.ShowBrief(id)), null) : Parts.Row(8, 1, mark, words);
     }
 

@@ -978,6 +978,11 @@ pub const MIGRATIONS: &[Migration] = &[
         ],
     },
     Migration {
+        version: 159,
+        name: "「Agent 会话」改为整个会话都存下：升级前同意过管家、并且加着这个信息源（暂停着的也算）的用户，记下还没有告诉他（sessionsUntold），开始读之前在管家的对话里说一次；其余的不用说",
+        steps: &[Step::Custom(steps::steward::who_agreed_is_told_sessions_are_kept)],
+    },
+    Migration {
         version: 160,
         name: "管家的例行：用户交代一次、以后一直有效的事（steward_routines），和每一次做的结果（steward_routine_runs）；以前没有，两张表是空的",
         steps: &[Step::Sql(steps::steward::ROUTINES_TABLES)],

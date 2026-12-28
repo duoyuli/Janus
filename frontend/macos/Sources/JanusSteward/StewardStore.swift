@@ -617,7 +617,7 @@ enum TidyChangeKind: String, CaseIterable {
 /// What a row of the steward's conversation is (`MessageKind` in `backend/crates/janus-steward/src/store/mod.rs`),
 /// or the row where the older conversation was folded into a summary (`summary`, from the view).
 enum StewardMessageKind: String, CaseIterable {
-    case user, reply, brief, team, due, trouble, routine, summary
+    case user, reply, brief, team, due, trouble, upgrade, routine, summary
 
     /// Of message `m`; nil for one this app does not know, shown as a reply.
     static func of(_ m: JSON) -> StewardMessageKind? { StewardMessageKind(rawValue: m["kind"].str) }
