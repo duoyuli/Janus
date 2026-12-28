@@ -21,6 +21,7 @@ namespace Janus.Driver;
 ///     key &lt;name&gt; [times] | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet
 ///     draft member:lead &lt;text&gt; | type &lt;text&gt; | press return|shift-return|command-return|escape (real keys, in the composer) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
+///     part requests run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; (what waits on the person in it, over the window's page) | part close | bring &lt;name&gt; (scroll a control into view) | dock-answer allow|deny
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -100,6 +101,7 @@ public sealed partial class Snapshots
             case "fill": Fill(arg); return;
             case "key": await Keys(arg); return;
             case "letters": await Letters(arg); return;
+            case "bring": Buttons.Bring(window, arg); return;
             case "click": await Buttons.Click(window, arg); return;
             case "quit": await window.Quit(); return;
         }
@@ -114,6 +116,8 @@ public sealed partial class Snapshots
             case "forward": root.GoForward(); break;
             case "reload": await root.ReadAll(); break;
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
+            case "part": Part(root, arg); break;
+            case "dock-answer": bench?.AnswerDocked(arg == "deny"); break;
             default: if (!await Work(stores, name, arg)) unknown.Add(line); break;
         }
     }
@@ -143,6 +147,24 @@ public sealed partial class Snapshots
         else if (what == "feedback") root.OpenSettings(SettingsSection.Feedback);
         else if (To(what, id) is { } to) root.Open(to);
         else unknown.Add("open " + where);
+    }
+
+    private Bench? bench;
+
+    /// <summary>A part of a conversation by itself, over the window's page.</summary>
+    private void Part(AppStore root, string arg)
+    {
+        var page = (Grid)window.Page;
+        if (bench is not null) page.Children.Remove(bench);
+        bench = null;
+        if (arg == "close") return;
+        var (what, of) = Cut(arg, ' ');
+        var (record, session) = Cut(of, ' ');
+        var (owner, id) = Cut(record, ':');
+        if (what != "requests") throw new InvalidOperationException($"no part 「{what}」");
+        bench = new(root, id, Owners.Of(owner), session);
+        Grid.SetRow(bench, 1);
+        page.Children.Add(bench);
     }
 
     private static Screen? To(string what, string id) => what switch

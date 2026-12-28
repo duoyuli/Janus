@@ -9,7 +9,7 @@ thing it did not get done), "no-basis" (hands in one without a basis, which is r
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
 "permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-janus" (the same about a call to the board's
-`submit`, named as Antigravity names an MCP call), "opencode-asks" (runs scripts as OpenCode does where the project has it ask before every tool, `opencode_script`, and hands in how often each asked), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
+`submit`, named as Antigravity names an MCP call), "opencode-asks" (runs scripts as OpenCode does where the project has it ask before every tool, `opencode_script`, and hands in how often each asked), "elicit" (asks elicitation/create with a form), "elicit-choices" (the same with choices, a number and a yes or no), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
 words and hands nothing in), "hold:<file>"
@@ -1291,6 +1291,19 @@ def prompt(msg):
             [("{janus}", "submit")], [("{janus}", "board_post"), ("{janus}", "ask")], [("janus_ask", "user")], [("mine", "submit")],
             [("{janus}", "submit"), ("mine", "delete_all")], [("{janus}", "submit"), (None, "shell")], [(None, "edit")]])]
         hand_in(sid, result(summary=f"asked {' '.join(map(str, answers))}"))
+        return {"stopReason": "end_turn"}
+    if outcome == "elicit-choices":
+        # As Claude Code asks its own questions: one of a few, any of a few, with a field for another answer.
+        r = ask_client("elicitation/create", {"sessionId": sid, "mode": "form", "message": "发布前定两件事",
+                       "requestedSchema": {"type": "object", "required": ["env"], "properties": {
+                           "env": {"type": "string", "title": "发到哪个环境", "oneOf": [{"const": "staging", "title": "预发", "description": "只有团队能看到"},
+                                                                                {"const": "prod", "title": "正式", "description": "所有用户都能看到"}]},
+                           "tell": {"type": "array", "title": "通知谁", "items": {"anyOf": [{"const": "mail", "title": "邮件"}, {"const": "chat", "title": "群"}]}},
+                           "tell_custom": {"type": "string"},
+                           "retries": {"type": "integer", "title": "失败后重试几次"},
+                           "backup": {"type": "boolean", "title": "先备份"},
+                           "words": {"type": "string", "title": "发布说明", "description": "写给用户看"}}}})
+        hand_in(sid, result(summary=f"{r['action']} {json.dumps(r.get('content'), ensure_ascii=False, sort_keys=True)}"))
         return {"stopReason": "end_turn"}
     if outcome == "elicit":
         r = ask_client("elicitation/create", {"sessionId": sid, "mode": "form", "message": "Which name?",

@@ -60,6 +60,11 @@ public static class Theme
     public static readonly SolidColorBrush Alarm = Of("#b5472c14", "#ff7a5c1c", Role.Ground);
     /// <summary>What a sheet covers.</summary>
     public static readonly SolidColorBrush Veil = Of("#35332e4d", "#0000008c", Role.Veil);
+    /// <summary>The ground of what waits on the person.</summary>
+    public static readonly SolidColorBrush YouGround = Of("#c8502a14", "#ff7a5c1f", Role.Ground);
+    /// <summary>The ground of a line added, and of one removed.</summary>
+    public static readonly SolidColorBrush AddGround = Of("#38794f1f", "#4fc98a1f", Role.Ground);
+    public static readonly SolidColorBrush DelGround = Of("#b0414b1f", "#ff7f8c1f", Role.Ground);
     public static readonly SolidColorBrush Clear = new(Microsoft.UI.Colors.Transparent);
 
     private static readonly Dictionary<Hue, SolidColorBrush> Hues = new()

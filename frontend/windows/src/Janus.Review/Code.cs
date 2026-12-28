@@ -1,0 +1,44 @@
+using Janus.Design;
+using Janus.Wire;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Janus.Review;
+
+/// <summary>A command, and an edit's lines, as an agent asks about them.</summary>
+internal static class Code
+{
+    /// <summary>One taller than <paramref name="tallest"/> scrolls in its place.</summary>
+    public static Border Block(string text, double tallest)
+    {
+        var words = Words(text);
+        words.Margin = new(10);
+        return new()
+        {
+            Background = Theme.Pane, CornerRadius = Radius.Control, MaxHeight = tallest,
+            Child = double.IsPositiveInfinity(tallest) ? words : new ScrollViewer { Content = words, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+        };
+    }
+
+    public static Border Diff(CallDiff diff, string folder)
+    {
+        var path = Words(diff.In(folder));
+        (path.Foreground, path.Margin) = (Theme.Dim, new(10, 5, 10, 5));
+        var lines = Parts.Column(0, path);
+        // Lines of a kind in a row are one block: an edit of a thousand lines is a few, not a thousand.
+        foreach (var (mark, text) in diff.Blocks())
+        {
+            var block = Words(text);
+            block.Margin = new(10, 1, 10, 1);
+            lines.Children.Add(new Border { Child = block, Background = mark switch { "+" => Theme.AddGround, "-" => Theme.DelGround, _ => Theme.Clear } });
+        }
+        return new() { Child = lines, Background = Theme.Ground, CornerRadius = Radius.Control, Padding = new(0, 4, 0, 4) };
+    }
+
+    private static TextBlock Words(string text)
+    {
+        var words = Parts.Text(text, Face.MonoText, wrap: true);
+        words.IsTextSelectionEnabled = true;
+        return words;
+    }
+}

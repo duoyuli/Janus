@@ -48,7 +48,7 @@ public sealed partial class Snapshots
                 ("problems", Strings(p.Problems.Select(x => x.Text))))))),
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
             ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
-            ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)), ("inboxWaiting", root.Pending), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
+            ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)), ("inboxWaiting", root.Pending), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
     }
 
     /// <summary>How the box with the end of the log stands: how far it goes and how much of it is below what is seen.</summary>

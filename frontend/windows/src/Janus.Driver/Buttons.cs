@@ -38,6 +38,31 @@ internal static class Buttons
     /// <summary>The words on screen, in the order they are drawn.</summary>
     public static IEnumerable<string> Texts(MainWindow window) => Everything(window).OfType<TextBlock>().Select(t => t.Text.Trim()).Where(t => t.Length > 0 && t[0] is < '\uE000' or > '\uF8FF');
 
+    /// <summary>The named controls <paramref name="page"/> shows the whole of: nothing that scrolls cuts them.</summary>
+    public static IEnumerable<string> Whole(FrameworkElement page) =>
+        Everything(page).OfType<Control>().Where(c => AutomationProperties.GetName(c).Length > 0 && Fits(c, page)).Select(AutomationProperties.GetName).Distinct();
+
+    private static bool Fits(FrameworkElement control, FrameworkElement page)
+    {
+        for (var at = VisualTreeHelper.GetParent(control); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is ScrollViewer view && !Within(view)) return false;
+            if (at == page) return Within(page);
+        }
+        return false;
+
+        bool Within(FrameworkElement place)
+        {
+            var r = control.TransformToVisual(place).TransformBounds(new(0, 0, control.ActualWidth, control.ActualHeight));
+            return r.Top >= -1 && r.Bottom <= place.ActualHeight + 1;
+        }
+    }
+
+    /// <summary>Scrolls the control named <paramref name="label"/> to the foot of what shows it, for a picture of what is around it.</summary>
+    public static void Bring(MainWindow window, string label) =>
+        (Everything(window).OfType<Control>().FirstOrDefault(c => AutomationProperties.GetName(c) == label) ?? throw new InvalidOperationException($"no 「{label}」 on screen"))
+            .StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 1 });
+
     /// <summary>Clicks the button named <paramref name="label"/>, once there is one (up to two seconds).</summary>
     public static async Task Click(MainWindow window, string label)
     {
