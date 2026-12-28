@@ -134,5 +134,12 @@ public sealed class BaseTests
         Assert.Equal(520, PanelRoom.Side(1600));
         Assert.Equal(480, PanelRoom.Side(700));
         Assert.Equal(400, PanelRoom.Side(400));
+        // Wider for tabs that need it, while the conversation keeps enough; over the conversation, as wide as the page at most.
+        Assert.Equal(500, PanelRoom.Side(1000, 500));
+        Assert.Equal(440, PanelRoom.Side(1000, 300));
+        Assert.Equal(520, PanelRoom.Side(1000, 900));
+        Assert.Equal(412, PanelRoom.Side(820, 500));
+        Assert.Equal(510, PanelRoom.Side(700, 510));
+        Assert.Equal(400, PanelRoom.Side(400, 510));
     }
 }

@@ -290,7 +290,12 @@ def steward_settings(ctx, c):
     app.do("size 1024x768", "open steward")
     st = app.until(lambda s: "Open today, follow-ups, routines, briefs and the wiki" in s["clickable"], "英文的管家页")
     c(st["stewardTab"] is None, "窄窗口里第一次打开管家页，右边一栏先不盖住对话")
-    app.do("click Open today, follow-ups, routines, briefs and the wiki", "shot steward-english", "size 1100x720", "click Activity")
+    app.do("click Open today, follow-ups, routines, briefs and the wiki", "shot steward-english")
+    every = {"Today", "Follow-ups", "Routines", "Briefs", "Wiki", "Sources", "Activity"}
+    for size, where in (("1024x768", "盖住对话时"), ("1280x800", "在对话旁边时")):
+        st = app.until(lambda s: every <= set(s["stewardPage"]["tabs"]), f"{where}，英文的七个标签都看得到", f"size {size}", timeout=10, show=lambda s: s["stewardPage"]["tabs"])
+        c(st["stewardPage"]["over"] == (where == "盖住对话时"), f"窗口 {size} 时右边一栏{where}，七个标签都看得到")
+    app.do("shot steward-panel-english", "size 1100x720", "click Activity")
     app.until(lambda s: "Activity" in s["stewardPage"]["tabs"], "英文的标签更长，选中的一个滚到看得见的地方")
     app.do("click Today")
     app.until(lambda s: "Today" in s["stewardPage"]["tabs"], "选回第一个，它也滚回来")
