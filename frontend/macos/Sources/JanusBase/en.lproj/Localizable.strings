@@ -2086,3 +2086,6 @@
 "还没有接入 Agent。从下面挑一个，把你在这台电脑上用的配置和凭据带过来。" = "No Agent yet. Pick one below to bring over the settings and credentials you use on this computer.";
 "把这段话发给你终端里的 Claude Code 或 Codex。它先看这台电脑和 Janus 的现状、给出方案，你确认后再动手。" = "Send this to Claude Code or Codex in your terminal. It looks at this computer and at Janus, proposes a plan, and changes nothing until you confirm it.";
 "读取这台电脑的环境失败" = "Couldn't Read This Computer's Environment";
+"最快的配法：在这台电脑上找一个 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。" = "The quickest way: find an agent on this computer (Claude Code or Codex in your terminal, say), send it the line below, and do as it says.";
+"复制一句话交给这台电脑上的 Agent，由它配好 Janus" = "Copy one line for an agent on this computer, and it sets Janus up";
+"设置 %@" = "Settings for %@";

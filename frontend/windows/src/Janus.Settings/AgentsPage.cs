@@ -26,9 +26,7 @@ public sealed partial class AgentsPage : View
     {
         (this.stores, root, agents) = (stores, stores.Root, stores.Agents);
         hostEnv = new(stores);
-        ask = Parts.Plain(L.Text("让 Agent 来配置"), () => { });
-        Popover.Under(ask, 420, SetupLine);
-        ToolTipService.SetToolTip(ask, L.Text("复制一段话给你终端里的 Claude Code 或 Codex，由它来配置 Janus"));
+        ask = SetupLine.Ask(root);
         Content = Parts.Page(L.Text("Agent"), Parts.Column(0,
             Parts.Intro(L.Text("干活的程序。每个都在自己的隔离目录里运行，不影响你本机的配置。")), rows,
             Parts.Block(L.Text("再加一个"), more, note: L.Text("同一种可以加多个，各用各的账号或密钥。带过来时只复制，不改动你本机的配置。")), hostEnv), ask);
@@ -227,23 +225,4 @@ public sealed partial class AgentsPage : View
     }
 
     private void Edit(string id) => root.Show(new AgentSheet(id));
-
-    /// <summary>「让 Agent 来配置」: the line the person pastes into their own Claude Code or Codex, which then sets Janus up with the `janus` command. The line is the server's.</summary>
-    private StackPanel SetupLine(Action close)
-    {
-        var line = Parts.Text(root.Setup?.SetupLine ?? "", Face.MonoText, wrap: true);
-        line.IsTextSelectionEnabled = true;
-        var copy = Parts.Primary(L.Text("复制"), () =>
-        {
-            root.Services.Effects.Copy(root.Setup?.SetupLine ?? "");
-            root.Show(L.Text("已复制，粘贴给你的 Agent"));
-            close();
-        });
-        copy.HorizontalAlignment = HorizontalAlignment.Right;
-        var all = Parts.Column(10, Parts.Text(L.Text("让你的 Agent 来配置"), Face.Strong),
-            Parts.Text(L.Text("把这段话发给你终端里的 Claude Code 或 Codex。它先看这台电脑和 Janus 的现状、给出方案，你确认后再动手。"), Face.Note, wrap: true), Parts.Inset(line),
-            Parts.Text(L.Text("它能配 Agent 的凭据和登录、数字员工用哪个 Agent、管家的模型。项目、团队预设、管家的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。"), Face.Note, Theme.Dim, wrap: true), copy);
-        all.Padding = new(8);
-        return all;
-    }
 }

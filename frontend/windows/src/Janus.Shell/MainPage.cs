@@ -71,7 +71,8 @@ internal sealed partial class MainPage : View
     {
         var sheet = stores.Root.Sheet;
         if (sheet?.Id == open) return;
-        if (open is null) before = FocusManager.GetFocusedElement(XamlRoot) as Control;
+        // Made anew under an open editor, as in another language, it is in no window yet and nothing had the keyboard.
+        if (open is null) before = XamlRoot is { } at ? FocusManager.GetFocusedElement(at) as Control : null;
         open = sheet?.Id;
         cover.Children.Clear();
         cover.Visibility = sheet is null ? Visibility.Collapsed : Visibility.Visible;

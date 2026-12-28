@@ -19,6 +19,7 @@ public sealed partial class AppStore
 
     public void CloseSheet()
     {
+        if (Sheet is GuideSheet) Services.Defaults.Set(GuideKey, true);
         Sheet = null;
         SheetLeft();
     }

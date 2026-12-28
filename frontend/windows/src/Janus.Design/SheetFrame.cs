@@ -94,6 +94,16 @@ public abstract partial class SheetFrame : View
         set => told.Child = value;
     }
 
+    /// <summary>What closing it without the main action is called, where 取消 says it wrong.</summary>
+    protected string CancelLabel
+    {
+        init
+        {
+            cancel.Content = value;
+            Parts.Named(cancel, value);
+        }
+    }
+
     /// <summary>Something was changed: closing asks first.</summary>
     protected bool Dirty { get; set; }
 

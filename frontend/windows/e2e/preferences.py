@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from app import drawn
 from lib import Fake, Registry, RUNTIME_PACKAGES, STAND_IN_VERSION, wait
-from scenarios import runs, scenario
+from scenarios import fits, runs, scenario
 
 NEW = "9.10.0"
 
@@ -317,3 +317,50 @@ def preferences(ctx, c):
         if page == "agents":
             c("Grok can't be installed on Windows" in texts(app.do()), "服务端写的 Grok 的说明也换成英文")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("guide")
+def guide(ctx, c):
+    """第一次打开：自己弹出新手引导，写着服务端那句话，能当场换语言；关上后不再自己弹，关于里能再打开；下面的首页说先加一个项目、还缺什么；有了 Agent 和项目，首页跟着变"""
+    ctx.serve()
+    served = lambda lang: ctx.api("GET", f"/api/setup?lang={lang}")["byAgent"]["prompt"]
+    app = ctx.open(**{"janus.guideSeen": None})
+    app.ready()
+    st = app.until(lambda s: s["sheet"] == "guide" and served("zh") in s["texts"], "引导自己弹出来，写着服务端那句话")
+    c({"复制这句话", "自己来配", "中文", "English"} <= set(st["clickable"]) and st["focused"] == "复制这句话", f"能复制、能自己来，键盘在「复制这句话」上（{st['focused']}）")
+    app.do("size 1024x768")
+    pictures(ctx, c, app, "guide", "新手引导，1024×768")
+    app.do("click English")
+    st = app.until(lambda s: s["language"] == "en" and served("en") in s["texts"], "在引导里换成英文")
+    c(st["sheet"] == "guide" and "Welcome to Janus" in st["texts"] and "Copy the Line" in st["clickable"] and served("en").startswith("Help me set up Janus."), "界面和那句话都换成英文，引导还开着")
+    app.do("shot guide-english", "click 中文")
+    c(drawn(app.picture("guide-english")), "英文（guide-english.png）")
+    app.until(lambda s: s["language"] == "zh" and served("zh") in s["texts"], "换回中文")
+    st = app.do("key enter")
+    c(st["sheet"] is None and st["copied"] == served("zh"), "按 Enter 复制那句话并关上")
+
+    c({"先加一个项目", "还没有接入 Agent"} <= set(st["texts"]) and {"选一个文件夹", "先随便聊一句", "接入一个 Agent", "让 Agent 来配置"} <= set(st["clickable"]), "下面是首页：先加一个项目，还没有接入 Agent")
+    pictures(ctx, c, app, "first", "首页")
+    fits(app, c, "首页")
+    st = app.do("click 接入一个 Agent")
+    c(st["settings"] and st["settingsTab"] == "agents", "「接入一个 Agent」打开设置里的 Agent 页")
+    st = app.do("back", "click 先随便聊一句")
+    c(st["screen"] == "start:loose", "没有项目也能先聊一句")
+    st = app.do("back", "click 选一个文件夹")
+    c(st["sheet"] == "new-project", "「选一个文件夹」打开新建项目")
+    app.do("key escape")
+    ctx.hire()
+    ctx.checked()
+    st = app.until(lambda s: "已经接入的 Agent" in s["texts"] and "可用" in s["texts"], "接入的 Agent 出现在首页")
+    c("设置 Claude Code" in st["clickable"] and "还没有接入 Agent" not in st["texts"], "列出接入的 Agent 和它能不能用")
+    app.do("shot first-agent")
+    c(drawn(app.picture("first-agent")), "接入了 Agent 的首页（first-agent.png）")
+    ctx.project("ledger", "账本")
+    st = app.until(lambda s: "先加一个项目" not in s["texts"] and any(b.startswith("谁来做：") for b in s["clickable"]), "有了项目，首页让位给「开始」页")
+    c(st["screen"] == "start", "还在同一页，没有跳走")
+
+    st = app.do("open settings:about", "click 重新看一遍")
+    c(st["sheet"] == "guide" and not st["settings"], "关于里的「重新看一遍」再打开引导")
+    st = app.do("click 自己来配")
+    c(st["sheet"] is None, "「自己来配」关上它")
+    c(not st["unknown"], "没有不认的命令，执行中没有出错")

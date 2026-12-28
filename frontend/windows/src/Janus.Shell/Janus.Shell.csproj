@@ -9,6 +9,7 @@
     <ProjectReference Include="../Janus.Employees/Janus.Employees.csproj" />
     <ProjectReference Include="../Janus.Library/Janus.Library.csproj" />
     <ProjectReference Include="../Janus.Overview/Janus.Overview.csproj" />
+    <ProjectReference Include="../Janus.People/Janus.People.csproj" />
     <ProjectReference Include="../Janus.Platform/Janus.Platform.csproj" />
     <ProjectReference Include="../Janus.Settings/Janus.Settings.csproj" />
     <ProjectReference Include="../Janus.Projects/Janus.Projects.csproj" />

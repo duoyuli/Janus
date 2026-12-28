@@ -62,6 +62,7 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
         if (closed.IsCancellationRequested) return;
         // What needs the person comes first.
         if (Screen is null) Present(Pending > 0 ? new Screen.Inbox() : new Screen.Start(StartPlace.Anywhere));
+        OpenGuideIfNew();
         following = Follow();
     }
 

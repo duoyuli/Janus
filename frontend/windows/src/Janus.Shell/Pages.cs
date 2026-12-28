@@ -17,6 +17,7 @@ internal static class Pages
 {
     public static UIElement? Of(AppStores stores, SideWindows windows) => stores.Root.Screen switch
     {
+        Screen.Start(var place) when place == StartPlace.Anywhere => new AnywherePage(stores),
         Screen.Start(var place) => new StartPage(stores.Root, stores.Start, place),
         Screen.Inbox => new InboxPage(stores),
         Screen.Steward => new StewardPage(stores.Steward),
@@ -44,6 +45,7 @@ internal static class Pages
     /// <summary>The editor for what is open over the window: each feature's sheets, by their records.</summary>
     public static SheetFrame Sheet(AppStores stores, Sheet sheet) => sheet switch
     {
+        GuideSheet => new GuideForm(stores.Root),
         AgentSheet agent => new AgentEditor(stores, agent),
         LogSheet log => new LogView(stores.Root, log),
         EmployeeSheet(var edit) => new EmployeeEditor(stores.Root, stores.Employees, edit),
