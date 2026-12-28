@@ -59,12 +59,19 @@ public sealed class DocumentTests
     [InlineData("FILE:%5C%5Cserver%5Cshare%5Ca.md")]
     [InlineData("ms-settings:privacy")]
     [InlineData("tel:10086")]
-    [InlineData(@"~/\\server\share\a.md")]
     [InlineData("javascript:alert(1)")]
     [InlineData("a%00.md")]
     [InlineData("#")]
     [InlineData("")]
     public void Some_are_not_gone_to(string target) => Assert.Null(DocLink.Of(Doc, target));
+
+    /// <summary>Elsewhere it is a name in the person's folder, as any with a `\` in it.</summary>
+    [Fact]
+    public void Nor_is_another_machine_after_a_tilde()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only");
+        Assert.Null(DocLink.Of(Doc, @"~/\\server\share\a.md"));
+    }
 
     [Fact]
     public void A_linked_file_opens_or_is_shown_and_what_does_not_is_said() => Run(() =>
