@@ -67,6 +67,9 @@ wire_enum! {
         /// Whether other devices may open the Artifact pages (`janus_access::other_devices`), one
         /// row; none means they may.
         OtherDevices = "other_devices",
+        /// Whether the first steps show (`janus_holding::get_started::Setting`), one row; none means
+        /// until they are done.
+        GetStarted = "get_started",
         /// The steward's settings (`steward::Settings`), one row.
         Steward = "steward",
         /// A source of the steward (`steward::Source`).

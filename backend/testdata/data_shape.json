@@ -1,5 +1,5 @@
 {
-  "dataVersion": 155,
+  "dataVersion": 161,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -130,6 +130,12 @@
     "other_devices": {
       "required": [
         "enabled"
+      ],
+      "optional": []
+    },
+    "get_started": {
+      "required": [
+        "shown"
       ],
       "optional": []
     },

@@ -265,3 +265,28 @@ fn a_deletion_going_on_takes_the_lists_of_what_it_deletes() {
     };
     assert_eq!(read(&conn), json!({ "id": "w", "name": "官网", "startedAt": 1, "records": [], "said": [] }));
 }
+
+/// Version 161: whoever has an Agent or a project is not shown the first steps; a Janus nothing was
+/// set up in is, and what the person chose since stays.
+#[test]
+fn whoever_has_started_is_not_shown_the_first_steps() {
+    let path = temp_path("first-steps");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let shown = || -> Option<Value> {
+        let row = conn.query_row("SELECT data FROM configs WHERE kind = 'get_started'", [], |r| r.get::<_, String>(0));
+        row.optional().unwrap().map(|t| serde_json::from_str(&t).unwrap())
+    };
+    let upgrade = || {
+        conn.pragma_update(None, "user_version", 160).unwrap();
+        open_db(&path).unwrap();
+    };
+    upgrade();
+    assert_eq!(shown(), None, "nothing set up yet");
+    conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('project', 'w', '{}', 0)", []).unwrap();
+    upgrade();
+    assert_eq!(shown(), Some(json!({ "shown": "closed" })));
+    conn.execute("UPDATE configs SET data = '{\"shown\":\"kept\"}' WHERE kind = 'get_started'", []).unwrap();
+    upgrade();
+    assert_eq!(shown(), Some(json!({ "shown": "kept" })), "run again, it changes nothing");
+}

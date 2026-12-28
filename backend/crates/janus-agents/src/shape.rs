@@ -34,6 +34,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::Language
         | ConfigKind::TimeZone
         | ConfigKind::OtherDevices
+        | ConfigKind::GetStarted
         | ConfigKind::LibrarySettings
         | ConfigKind::Agent => plain(kind, data),
         ConfigKind::AgentQuota => round_trip::<crate::quota::account::AgentQuota>(data),

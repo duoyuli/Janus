@@ -4,6 +4,7 @@
 //! (`RecordsDb::record_heads`) and opens only the ones it shows.
 
 use crate::Holding;
+use crate::get_started::GetStarted;
 use crate::inbox::Inbox;
 use crate::lists::{ListedRecord, in_progress};
 use anyhow::Result;
@@ -43,6 +44,8 @@ pub struct Sidebar {
     /// The projects' records and the temporary chats by how they stand; a group nothing is in is
     /// left out.
     pub by_state: Vec<StateGroup>,
+    /// The steps to the person's first result; `None` once they are done or closed.
+    pub get_started: Option<GetStarted>,
 }
 
 #[derive(Serialize)]
@@ -152,6 +155,11 @@ impl Holding {
             by_standing.entry(self.standing(h, &waits, &busy)).or_default().push(h);
         }
 
+        let ids: Vec<&str> = current.iter().map(|p| p.id.as_str()).collect();
+        // The rest of the sidebar shows without it.
+        let get_started =
+            janus_base::config::logged(self.get_started(&ids, &heads, &busy, lang), "reading the first steps")
+                .flatten();
         let loops = self.loops.loops()?;
         let picked_of = |id: &str, most: usize| of_project.get(id).map(|h| pick(h, most, waits)).unwrap_or_default();
         let projects: Vec<_> = current.iter().rev().map(|p| (p, picked_of(&p.id, OF_PROJECT))).collect();
@@ -184,6 +192,7 @@ impl Holding {
             of.filter(|h| self.working(&h.id, h.owner, h.status, &busy)).count()
         };
         Ok(Sidebar {
+            get_started,
             cloning: self.library.clone_rows(lang)?,
             kept: self.library.kept_rows(lang)?,
             projects: projects

@@ -195,54 +195,6 @@ pub fn member_choice(employee: &Employee, agents: &[AgentView]) -> bool {
     !employee.archived() && agent(agents, &employee.agent).is_some()
 }
 
-/// Which step of 「开始使用 Janus」 (Get Started) one is: the app takes the person where it is done
-/// (Settings › Agent, Settings › 数字员工, a new project).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum GetStartedStep {
-    Agent,
-    Employees,
-    Project,
-}
-
-/// One step of Get Started, as the app shows it, and whether it is done.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct GetStartedProgress {
-    pub id: GetStartedStep,
-    pub text: String,
-    pub done: bool,
-}
-
-/// Get Started: what a first goal needs, in order: an Agent that passed its check, digital
-/// employees bound to an Agent (at least two, one of them able to lead), a project.
-pub fn get_started(
-    agents: &[AgentView],
-    employees: &[impl AsRef<Employee>],
-    projects: usize,
-    lang: Lang,
-) -> Vec<GetStartedProgress> {
-    let bound: Vec<&Employee> =
-        employees.iter().map(AsRef::as_ref).filter(|employee| agent(agents, &employee.agent).is_some()).collect();
-    let l = lang;
-    vec![
-        GetStartedProgress {
-            id: GetStartedStep::Agent,
-            text: l.pick("接入一个 Agent", "Connect an Agent").into(),
-            done: agents.iter().any(passed),
-        },
-        GetStartedProgress {
-            id: GetStartedStep::Employees,
-            text: l.pick("定义数字员工（含一个负责人）", "Create Digital Employees, Including a Lead").into(),
-            done: bound.iter().any(|employee| employee.lead) && bound.len() >= 2,
-        },
-        GetStartedProgress {
-            id: GetStartedStep::Project,
-            text: l.pick("新建项目", "New Project").into(),
-            done: projects > 0,
-        },
-    ]
-}
-
 /// A team in a line: how many people (and sessions, when some have several), and who leads.
 pub fn team_line(team: &Team, employees: &[impl AsRef<Employee>], agents: &[AgentView], lang: Lang) -> String {
     let l = lang;
@@ -288,20 +240,12 @@ mod tests {
     }
 
     #[test]
-    fn get_started_and_project_lines_read_as_the_lists_show_them() {
+    fn team_and_project_lines_read_as_the_lists_show_them() {
         let employees = employees(vec![
             json!({ "id": "pm", "name": "负责人", "agent": "c1", "lead": true, "group": "组10" }),
             json!({ "id": "dev", "name": "开发", "agent": "c1", "group": "组9" }),
             json!({ "id": "x", "name": "X", "agent": "", "group": "" }),
         ]);
-        let steps = get_started(&agents(), &employees, 0, Lang::Zh);
-        assert_eq!(steps.iter().map(|s| s.done).collect::<Vec<_>>(), [true, true, false]);
-        assert_eq!(
-            steps.iter().map(|s| s.id).collect::<Vec<_>>(),
-            [GetStartedStep::Agent, GetStartedStep::Employees, GetStartedStep::Project]
-        );
-        assert_eq!(serde_json::to_value(&steps[2]).unwrap()["id"], "project");
-        assert!(!get_started(&agents(), &employees[1..], 1, Lang::En)[1].done);
         let team: Team = serde_json::from_value(json!({ "lead": { "employee": "pm" }, "seats": [
             { "employee": "pm" }, { "employee": "dev", "clones": 3 }, { "agent": "c2" },
         ] }))

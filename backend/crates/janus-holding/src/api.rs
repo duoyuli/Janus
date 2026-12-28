@@ -13,7 +13,7 @@ use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, blocking, ok, reply};
@@ -40,6 +40,7 @@ pub fn routes() -> Router<Arc<Holding>> {
         .route("/api/leftovers/deletion", get(leftovers_deletion))
         .route("/api/records", get(records))
         .route("/api/sidebar", get(sidebar))
+        .route("/api/get-started", put(get_started))
         .route("/api/inbox", get(inbox))
         .route("/api/inbox/marks", post(mark))
 }
@@ -147,6 +148,17 @@ async fn records(
 /// removed projects, and all of it by state.
 async fn sidebar(State(holding): State<Arc<Holding>>, Wording(lang): Wording) -> ApiResult {
     reply(blocking(move || Ok(holding.sidebar(lang)?)).await?)
+}
+
+#[derive(Deserialize)]
+struct GetStartedBody {
+    open: bool,
+}
+
+/// Close the list of the first steps, or bring it back; the sidebar has it.
+async fn get_started(State(holding): State<Arc<Holding>>, Body(b): Body<GetStartedBody>) -> ApiResult {
+    blocking(move || Ok(holding.open_get_started(b.open)?)).await?;
+    ok()
 }
 
 /// Everything that waits on the person, across runs.

@@ -1,7 +1,8 @@
 //! Settings' data versions: a Loop's rhythm becoming a schedule (20), the per-path sharing of the
 //! person's home that the mirrored HOME replaced (21), phone access named as the app names it
-//! (96) and gone (131), the one-row settings under one id (111), and the paths hidden from agents
-//! kept as changes to the default list (139), which became eight paths (141).
+//! (96) and gone (131), the one-row settings under one id (111), the paths hidden from agents kept
+//! as changes to the default list (139), which became eight paths (141), and the first steps closed
+//! for whoever has started (161).
 
 use super::super::edit_configs;
 use anyhow::{Context, Result};
@@ -11,6 +12,13 @@ use std::path::Path;
 
 /// Data version 38.
 pub const LOOPS_KEEP_NO_TIME_ZONE: &str = "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';";
+
+/// Data version 161.
+pub const WHO_HAS_STARTED_IS_SHOWN_NO_FIRST_STEPS: &str = "
+INSERT OR IGNORE INTO configs (kind, id, data, updated_at)
+  SELECT 'get_started', 'app', '{\"shown\":\"closed\"}', 0
+  WHERE EXISTS (SELECT 1 FROM configs WHERE kind IN ('agent', 'project'))
+     OR EXISTS (SELECT 1 FROM runs) OR EXISTS (SELECT 1 FROM solos);";
 
 /// Data version 20: a Loop's `rhythm` becomes a `schedule` in the service's time zone. An interval
 /// comes round on the clock now (every 30 minutes: on the hour and the half hour); a self-paced
