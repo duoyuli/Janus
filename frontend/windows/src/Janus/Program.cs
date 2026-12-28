@@ -1,4 +1,3 @@
-using System.Collections;
 using Janus.Base;
 using Janus.Platform;
 using Microsoft.UI.Dispatching;
@@ -20,7 +19,7 @@ public static class Program
                 InstalledApps.ForgetLogin(Environment.ProcessPath!);
                 InstalledApps.ForgetNotifications(Environment.ProcessPath!);
             }).Run();
-        var env = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string)v.Value!, StringComparer.OrdinalIgnoreCase);
+        var env = Env.Current();
         using var only = OnlyOne.Claim(JanusHome.Current(env).Path);
         if (only is null) return;
         WinRT.ComWrappersSupport.InitializeComWrappers();

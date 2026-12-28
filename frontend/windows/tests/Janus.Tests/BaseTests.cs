@@ -13,6 +13,17 @@ public sealed class BaseTests
         Assert.Equal("""{"count":null,"share":null,"open":null,"there":3}""", Json.Of(("count", count), ("share", share), ("open", open), ("there", (int?)3)).ToString());
     }
 
+    /// <summary>Git's shell and Node give a program they start both `Path` and `PATH`.</summary>
+    [Fact]
+    public void Two_variables_whose_names_differ_only_in_case_are_the_one_windows_finds()
+    {
+        var both = new System.Collections.Hashtable { ["Path"] = "a", ["PATH"] = "b", ["HOME"] = "h" };
+        var env = Env.Of(both, name => name.Equals("path", StringComparison.OrdinalIgnoreCase) ? "b" : throw new InvalidOperationException(name));
+        Assert.Equal((2, "b", "h"), (env.Count, env["path"], env["Home"]));
+        // Gone since it was listed: one of the two all the same.
+        Assert.True(Env.Of(both, _ => null)["PATH"] is "a" or "b");
+    }
+
     [Fact]
     public void Json_reads_what_is_there_and_null_for_what_is_not()
     {
