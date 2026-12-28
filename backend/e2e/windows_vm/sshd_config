@@ -1,0 +1,5 @@
+# Keys only, kept out of the users' own folders so a new user's profile stays untouched.
+AuthorizedKeysFile __PROGRAMDATA__/ssh/keys/%u
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+Subsystem sftp sftp-server.exe
