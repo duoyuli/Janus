@@ -340,7 +340,7 @@ public sealed partial class RecordModel : Observable, IRecord
     // MARK: What the person does
 
     /// <summary>Do <paramref name="body"/>: once, however often it is sent (`commandId`), and only on what the person saw (`expectedSequence`). When the record moved on meanwhile, it is
-    /// read again and the action sent once more. Whether it was done; if not, why is said.</summary>
+    /// read again and the action sent once more. Going to another page or record does not call it off. Whether it was done; if not, why is said.</summary>
     public async Task<bool> Act(Json body)
     {
         if (Replay is not null) return false;
@@ -349,7 +349,7 @@ public sealed partial class RecordModel : Observable, IRecord
         {
             try
             {
-                var answer = await root.Api.Post($"{Path}/actions", body.With("expectedSequence", last), stop: closed.Token);
+                var answer = await root.Api.Post($"{Path}/actions", body.With("expectedSequence", last));
                 // Settled elsewhere meanwhile: the server says so.
                 if (answer["note"].String is { } note) root.Show(note);
                 // It goes on from here: follow it.
@@ -359,16 +359,28 @@ public sealed partial class RecordModel : Observable, IRecord
             catch (ApiException e) when (e.Status == 409 && attempt == 0)
             {
                 await Reread();
+                if (closed.IsCancellationRequested && !await CatchUp()) return false;
             }
             catch (ApiException e)
             {
                 root.Fail(e);
                 return false;
             }
-            catch (OperationCanceledException)
-            {
-                return false;
-            }
+        }
+    }
+
+    /// <summary>Where the record is now, when it is no longer followed. Whether the service said; if not, why is said.</summary>
+    private async Task<bool> CatchUp()
+    {
+        try
+        {
+            last = (await root.Api.Get($"{Path}?events=0"))["seq"].Int ?? last;
+            return true;
+        }
+        catch (ApiException e)
+        {
+            root.Fail(e);
+            return false;
         }
     }
 

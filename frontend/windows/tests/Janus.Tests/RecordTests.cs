@@ -215,6 +215,30 @@ public sealed class RecordTests
     });
 
     [Fact]
+    public void What_was_sent_goes_through_after_another_record_is_opened() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var (root, records, model) = await Shown(service);
+        var refused = 0;
+        service.Answers[Path + "/actions"] = _ =>
+        {
+            if (refused++ > 0) return (HttpStatusCode.OK, "{}");
+            service.Says(Path, """{"run":{},"seq":7,"live":true}""");
+            return (HttpStatusCode.Conflict, """{"message":"变了"}""");
+        };
+        model.Lead.Draft = "再说一句";
+        var sending = model.Send(model.Lead);
+        root.Open(new Screen.Record("s2", Owner.Solo));
+        Assert.True(model.Closed.IsCancellationRequested);
+        await sending;
+        Assert.Equal([2, 7], service.Sent.Where(s => s.Path == Path + "/actions").Select(s => s.Body["expectedSequence"].Int));
+        // As from the review's own window, whose record the main one has left.
+        Assert.True(await model.Act(Json.Of(("type", "message"))));
+        Assert.Empty(root.Problems);
+        records.Close();
+    });
+
+    [Fact]
     public void A_message_that_did_not_go_comes_back() => OneThread.Run(async () =>
     {
         var service = Service(2, "你好");
