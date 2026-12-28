@@ -29,7 +29,11 @@ public sealed partial class PeopleList : View
             find.TextChanged += (_, _) => search.Query = find.Text;
             find.Loaded += (_, _) => find.Focus(FocusState.Programmatic);
             // Down is for who was looked for, so it passes what is offered above them; Tab and Up get there.
-            find.PreviewKeyDown += (_, e) => e.Handled = e.Key == VirtualKey.Down && ToFirst();
+            // While an input method composes the arrows are for its candidates.
+            var composing = false;
+            find.TextCompositionStarted += (_, _) => composing = true;
+            find.TextCompositionEnded += (_, _) => composing = false;
+            find.PreviewKeyDown += (_, e) => e.Handled = !composing && e.Key == VirtualKey.Down && ToFirst();
             column.Children.Add(find);
         }
         column.Children.Add(list);
