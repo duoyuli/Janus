@@ -11,6 +11,9 @@ public sealed partial class StewardStore
     /// <summary>Collecting and tidying take a while; the request waits for them.</summary>
     private static readonly TimeSpan Collecting = TimeSpan.FromSeconds(120);
 
+    /// <summary>The longest a change to one file waits for the program that has it open (`sys::once_free`), and a little more.</summary>
+    private static readonly TimeSpan InUse = TimeSpan.FromSeconds(6);
+
     /// <summary>The sources opened to what they read and brought in, by id.</summary>
     public ImmutableHashSet<string> Unfolded { get; private set => Set(ref field, value); } = [];
 
@@ -161,8 +164,10 @@ public sealed partial class StewardStore
     /// <summary>Do a plan but for what was taken out of it; what was done is said, and what could not be.</summary>
     public async Task Run(TidyPlan plan)
     {
+        // The service waits some seconds for each file another program has open, one after another.
+        var most = Collecting + plan.Groups.Sum(g => g.Changes.Count) * InUse;
         var skip = Json.List(Without(plan.Id).Order().Select(i => (Json)i));
-        if (await Change(api => api.Post($"/api/steward/tidy-plans/{Api.Q(plan.Id)}/run", Json.Of(("skip", skip)), Collecting), L.Text("没收拾成")) is not { } answer) return;
+        if (await Change(api => api.Post($"/api/steward/tidy-plans/{Api.Q(plan.Id)}/run", Json.Of(("skip", skip)), most), L.Text("没收拾成")) is not { } answer) return;
         Gone(plan);
         var skipped = string.Join(L.Text("；"), answer["skipped"].Strings);
         Root.Show(skipped.Length == 0 ? answer["line"].Str : L.Text($"{answer["line"].Str}：{skipped}"));
