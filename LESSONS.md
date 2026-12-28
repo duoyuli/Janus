@@ -9,7 +9,7 @@
 
 发现了但没有在当次处理的问题。处理后从本节删除。
 
-- **2027 年 1 月中旬前，决定要不要支持 MCP `2026-07-28`。** 路由和客户端最高到 `2025-11-25`（[`VERSIONS`](backend/crates/janus-library/src/mcp/client.rs)），`2026-07-28` 没有 `initialize` 和会话，支持它要改写两端。规范半年发布一次，下一版定在 2027-03-30，1 月中旬软冻结；也可以决定等那一版一起评估。
+- **2027 年 1 月中旬前，决定 `janus-tools` 和看板要不要对 Agent 说 MCP `2026-07-28`。** 资源库和管家连接的服务器已经两种都会，[Agent 连 Janus 这一端](backend/crates/janus-library/src/mcp/rpc.rs)还只有 `initialize`，只会新版的 Agent 连不上。规范半年发布一次，下一版定在 2027-03-30，1 月中旬软冻结；也可以决定等那一版一起评估。
 
 <a id="checklist"></a>
 ## 规则与教训的对应
