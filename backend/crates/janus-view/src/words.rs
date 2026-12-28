@@ -302,7 +302,6 @@ impl Words {
     /// What each failure in the run means for the person: the run's, each subtask's and attempt's,
     /// read from the failure's own words (`problem::agent`, then git or the network).
     pub fn problems(&self, st: &mut RunState) {
-        let lead = self.lang.pick("负责人", "The lead");
         if st.run.status == Some(janus_model::record::status::RecordStatus::Failed) && !st.run.error.is_empty() {
             // One person's session ends with it: what they write next, or the Loop's next wake, opens it again.
             let context = match st.run.kind {
@@ -312,14 +311,13 @@ impl Words {
                 }
                 RecordKind::Solo(_) => Some(self.lang.pick("会话已结束", "Session Ended")),
             };
-            let failure = self.failure(&st.run.error, lead);
+            let failure = self.failure(&st.run.error, "");
             st.run.problem = Some(Problem { context: context.map(Into::into), ..failure });
         }
         for t in &mut st.subtasks {
-            let name = if t.member.is_empty() { lead.to_string() } else { self.name(&t.member) };
-            t.problem = (!t.error.is_empty()).then(|| self.failure(&t.error, &name));
+            t.problem = (!t.error.is_empty()).then(|| self.failure(&t.error, &t.member));
             for a in &mut t.attempts {
-                a.problem = a.error.as_deref().filter(|e| !e.is_empty()).map(|e| self.failure(e, &name));
+                a.problem = a.error.as_deref().filter(|e| !e.is_empty()).map(|e| self.failure(e, &t.member));
             }
         }
     }
@@ -347,8 +345,7 @@ impl Words {
             .map(|(member, subtask, raw)| {
                 let name =
                     if subtask.is_empty() { l.pick("负责人", "The lead").to_string() } else { self.name(member) };
-                let who = janus_base::problem::agent::Who { name: &name, agent: None };
-                let known = janus_base::problem::agent::failed(raw, who, l);
+                let known = self.known(raw, if subtask.is_empty() { "" } else { member });
                 let who =
                     if subtask.is_empty() { name } else { tr!(l, "「{name}」（{subtask}）", "{name} ({subtask})") };
                 (who, raw.clone(), known)
@@ -406,9 +403,22 @@ impl Words {
         p
     }
 
-    fn failure(&self, raw: &str, who: &str) -> Problem {
-        let who = janus_base::problem::agent::Who { name: who, agent: None };
-        janus_base::problem::agent::failed(raw, who, self.lang).unwrap_or_else(|| Problem::failure(raw, self.lang))
+    /// What `raw` means, that the Agent of `member` failed with; the lead's when empty.
+    fn failure(&self, raw: &str, member: &str) -> Problem {
+        self.known(raw, member).unwrap_or_else(|| Problem::failure(raw, self.lang))
+    }
+
+    /// `failure` when it is a known one. It names the Agent as Settings lists it, not the member on it.
+    fn known(&self, raw: &str, member: &str) -> Option<Problem> {
+        let lead = || self.members.iter().find(|(_, lead)| *lead).map(|(id, _)| id.as_str());
+        let id = if member.is_empty() { lead().unwrap_or_default() } else { member };
+        let agent = self.agent_name(id);
+        let name = match (agent.is_empty(), member.is_empty()) {
+            (false, _) => agent,
+            (true, true) => self.lang.pick("负责人", "The lead").into(),
+            (true, false) => self.name(member),
+        };
+        janus_base::problem::agent::failed(raw, janus_base::problem::agent::Who { name: &name, agent: None }, self.lang)
     }
 
     /// What a finished consolidation of the project memory did, on its page.

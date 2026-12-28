@@ -37,9 +37,9 @@ def problems(ctx, c):
       f"重试也没登录上，Janus 暂停任务：暂停说明认出没登录、说去「设置 › Agent」，先给「继续」再给去那里的按钮（{note}）")
     t1 = next(x for x in view["subtasks"] if x["id"] == "T1")
     p = t1["attempts"][-1].get("problem") or {}
-    c(p.get("title", "").startswith("problems m1 没有登录") and "设置 › Agent" in p.get("fix", "")
+    c(p.get("title", "").startswith(t.member_agent["name"] + " 没有登录") and f"「设置 › Agent」打开 {t.member_agent['name']}，" in p.get("fix", "")
       and p.get("actions", [{}])[0].get("to", {}).get("place") == "agents" and "Authentication required" in p.get("detail", ""),
-      f"Agent 没登录：说去「设置 › Agent」重新登录，按钮打开那里，原话在详细信息里（{p}）")
+      f"Agent 没登录：说去「设置 › Agent」打开那里列着的这个 Agent 重新登录，按钮打开那里，原话在详细信息里（{p}）")
     ctx.ui(c, run.id, lambda r, s: any(x["id"] == "T1" and (x.get("problem") or {}).get("title") == p["title"] for x in r["subtasks"]),
            "子任务的失败显示服务端的说法和该做什么", pages=("subtask:T1",))
     c(p.get("logs") == {"kind": "run", "id": run.id}, f"子任务的问题带着这个任务的日志去反馈（{p.get('logs')}）")
