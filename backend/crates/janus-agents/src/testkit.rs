@@ -101,6 +101,7 @@ pub fn config(dir: &Path) -> Config {
         node: "python3".into(),
         host_home: dir.join("host-home"),
         local_remotes: true,
+        features: janus_base::sys::Features::HERE,
     }
 }
 

@@ -116,16 +116,14 @@ pub struct Standing {
     pub not_permitted: bool,
 }
 
-/// Whether the program runs on this machine at all.
-fn supported() -> bool {
-    cfg!(target_os = "macos")
-}
-
 impl Agents {
     /// The agents that get the program: every one of a kind that can use it.
     fn computer_users(&self) -> Result<Vec<Agent>> {
         let all = self.k.db.list::<Agent>()?;
-        Ok(all.into_iter().filter(|a| supported() && a.kind.profile().computer_use.is_some()).collect())
+        Ok(all
+            .into_iter()
+            .filter(|a| self.k.cfg.features.computer_use && a.kind.profile().computer_use.is_some())
+            .collect())
     }
 
     /// The agent's folder for its copy, where the program looks for itself.
@@ -144,7 +142,7 @@ impl Agents {
 
     /// How agent `c` stands with the program; `None` for a kind that cannot use it.
     pub(crate) fn computer_use_standing(&self, c: &Agent) -> Option<Standing> {
-        if !supported() || c.kind.profile().computer_use.is_none() {
+        if !self.k.cfg.features.computer_use || c.kind.profile().computer_use.is_none() {
             return None;
         }
         let preparing = self.computer_use.preparing.lock().unwrap().clone();
@@ -298,7 +296,7 @@ impl Agents {
     /// without one; it is then asked for, for the next session. The session does not wait for a copy
     /// to be made or checked.
     pub fn hold_computer_use(self: &Arc<Self>, id: &str, kind: AgentKind) -> Option<Arc<VersionPin>> {
-        if !supported() || kind.profile().computer_use.is_none() {
+        if !self.k.cfg.features.computer_use || kind.profile().computer_use.is_none() {
             return None;
         }
         let home = self.computer_use_home(id);
@@ -326,7 +324,7 @@ impl Agents {
     /// The program calls being started this way its old one, and OpenAI's newer plugin goes another
     /// way: when it stops starting, look there first.
     pub fn computer_use_server(&self, id: &str, kind: AgentKind) -> Option<Value> {
-        let cli = kind.profile().computer_use.filter(|_| supported())?;
+        let cli = kind.profile().computer_use.filter(|_| self.k.cfg.features.computer_use)?;
         let client = self.computer_use_home(id).join(APP).join(CLIENT);
         if !client.is_file() {
             return None;

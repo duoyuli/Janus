@@ -29,6 +29,7 @@ pub fn kernel(name: &str) -> Arc<Kernel> {
         node: "node".into(),
         host_home: home.join("host-home"),
         local_remotes: true,
+        features: janus_base::sys::Features::HERE,
     };
     Kernel::new(db, cfg, Box::leak(Box::default()))
 }

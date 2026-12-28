@@ -240,7 +240,7 @@ impl Steward {
             }
             None => {
                 let preset = ask.preset.context("要选连接哪一种")?;
-                self.refuse_second(preset)?;
+                self.refuse_missing_or_second(preset)?;
                 let url = if preset == Preset::Custom { custom_url(&ask)? } else { preset.url(&self.cfg) };
                 let c = Connector {
                     preset,
@@ -713,7 +713,7 @@ impl Steward {
                     id.clone()
                 }
                 None => {
-                    self.refuse_second(c.preset)?;
+                    self.refuse_missing_or_second(c.preset)?;
                     let host = reqwest::Url::parse(&c.url)
                         .ok()
                         .and_then(|u| u.host_str().map(str::to_string))

@@ -312,8 +312,12 @@ fn keychain_items(config: &Path) -> Vec<String> {
     vec![format!("{own}-overflow-a"), format!("{own}-overflow-b"), own]
 }
 
-/// Claude Code keeps its login in the macOS keychain; Claude Code itself reads it through `security`.
+/// Claude Code keeps its login in the macOS keychain; Claude Code itself reads it through `security`. On a
+/// system without one it is in `.credentials.json`, and there is nothing to look for.
 fn keychain_credentials() -> Option<String> {
+    if !janus_base::sys::Features::HERE.keychain {
+        return None;
+    }
     let user = std::env::var("USER").ok()?;
     let out = std::process::Command::new("security")
         .args(["find-generic-password", "-s", KEYCHAIN_ITEM, "-a", &user, "-w"])

@@ -68,6 +68,24 @@ fn standing(app: &Agents, id: &str) -> Standing {
     app.computer_use_standing(&app.agent(id).unwrap()).unwrap()
 }
 
+/// Where Janus does not get the program, no agent has a line about it, nothing is fetched, and a session
+/// gets no server of it, even with a copy in the agent's place.
+#[test]
+fn a_system_without_it_has_none_of_it() {
+    let dir = janus_base::testkit::scratch::dir("cu-not-here");
+    publish(&dir, "26.1", &[]);
+    let source = Source { base: format!("file://{}/feed/", dir.display()), verify: stands_in };
+    let k = kernel_with(&dir, crate::shape::check, Box::leak(Box::default()), |c| c.features.computer_use = false);
+    let app = Agents::new(k, crate::AgentsConfig { computer_use: source, ..agents_config() });
+    app.k.db.put_config(ConfigKind::Agent, "cx", &test_agent("cx", "codex", json!({})), 1).unwrap();
+    app.check_computer_use();
+    assert!(!app.k.cfg.layout.computer_use().exists() && placed(&app, "cx").is_none());
+    crate::testkit::stand_in_computer_use(&app.k.cfg.layout, "cx");
+    assert!(app.computer_use_standing(&app.agent("cx").unwrap()).is_none());
+    assert!(app.hold_computer_use("cx", AgentKind::Codex).is_none());
+    assert!(app.computer_use_server("cx", AgentKind::Codex).is_none());
+}
+
 /// Every Codex agent gets a copy of its own, and only those; a newer version follows.
 #[test]
 fn every_codex_agent_gets_its_own_copy_and_keeps_up() {

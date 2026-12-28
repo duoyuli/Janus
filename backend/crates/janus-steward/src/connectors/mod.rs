@@ -831,8 +831,12 @@ impl Steward {
         Ok(b)
     }
 
-    /// An app on this Mac is read by one source: a second would read the same events twice.
-    fn refuse_second(&self, preset: Preset) -> Result<()> {
+    /// An app on this Mac is read where there are Apple's apps, and by one source: a second would read the
+    /// same events twice.
+    fn refuse_missing_or_second(&self, preset: Preset) -> Result<()> {
+        if preset.on_this_mac() && !self.k.cfg.features.apple_apps {
+            bail!("{}只能在 Mac 上连接", preset.name(Lang::Zh));
+        }
         if preset.on_this_mac() && self.connector_sources()?.iter().any(|(_, c)| c.preset == preset) {
             bail!("{}已经加过了：在它的卡片上改", preset.name(Lang::Zh));
         }

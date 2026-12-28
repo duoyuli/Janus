@@ -137,6 +137,7 @@ pub async fn main() -> Result<()> {
             node: settings.node.clone(),
             host_home: settings.host_home.clone(),
             local_remotes: settings.local_remotes,
+            features: janus_base::sys::Features::HERE,
         },
         sessions: janus_session::SessionsConfig {
             stall_after: janus_session::config::STALL_AFTER,

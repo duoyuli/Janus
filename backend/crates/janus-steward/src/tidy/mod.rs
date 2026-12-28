@@ -155,6 +155,11 @@ impl Steward {
             .any(|s| s.kind() == SourceKind::Folder && s.enabled && s.tidy() != TidyEvery::Off))
     }
 
+    /// Whether there is somewhere to move files to: without it no folder is tidied.
+    pub(crate) fn has_a_trash(&self) -> bool {
+        self.k.cfg.features.trash || !self.cfg.trash_dir.is_empty()
+    }
+
     /// Folder source `id` and its folder, when the steward may tidy it: a folder, on, that the
     /// person lets it tidy.
     fn tidy_source(&self, id: &str) -> Result<(Source, String)> {

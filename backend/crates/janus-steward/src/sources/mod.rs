@@ -339,7 +339,8 @@ fn paces(paced: &[(String, CollectEvery)], l: Lang) -> String {
 /// its line saying so, and the app greys it; agent sessions, one source too, takes another
 /// account's folder on the one there (`source`). Under a part the page offers (`suggest`, after
 /// `hint`) everything when it holds nothing, else what there is one of and is not there yet.
-pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
+/// Where there are no Apple apps their part is left out; `presets` has none of them then.
+pub(super) fn parts(sources: &[Source], presets: &Value, apple_apps: bool, l: Lang) -> Value {
     let preset_of = |s: &Source| s.connector().map(|c| c.preset);
     let mut entries = vec![
         (SourceKind::Folder, None, tr!(l, "文件夹…", "Folder…"), tr!(l, "读里面的文件", "The files in it")),
@@ -359,6 +360,7 @@ pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
     }
     let parts: Vec<Value> = Part::ALL
         .iter()
+        .filter(|part| apple_apps || **part != Part::Apple)
         .map(|&part| {
             let mine: Vec<&Source> = sources.iter().filter(|s| Part::of(s.kind(), preset_of(s)) == part).collect();
             let items: Vec<Value> = entries
@@ -802,6 +804,9 @@ impl Steward {
     pub fn add_steward_source(&self, ask: NewSource) -> Result<Value> {
         let _acting = self.state.acting.lock().unwrap();
         let kind = ask.kind;
+        if kind == SourceKind::Notifications && !self.k.cfg.features.apple_apps {
+            bail!("系统通知只能在 Mac 上收");
+        }
         // One of each: two would read the same sessions or notifications, and tell each twice.
         if kind.only_one() && self.k.db.list::<Source>()?.iter().any(|s| s.kind() == kind) {
             match kind {
@@ -913,6 +918,9 @@ impl Steward {
                     anyhow::bail!("要选一个文件夹");
                 }
                 if let Some(every) = ask.tidy {
+                    if every != crate::TidyEvery::Off && !self.has_a_trash() {
+                        bail!("这台电脑上还不能收拾文件夹：Janus 还不能把文件移到回收站");
+                    }
                     *tidy = every;
                 }
             }

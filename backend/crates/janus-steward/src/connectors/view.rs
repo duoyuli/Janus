@@ -437,7 +437,7 @@ impl Steward {
             ])
         };
         let has = |p: Preset| mine.iter().any(|(_, c)| c.preset == p);
-        Ok(json!([
+        let mut presets = json!([
             {
                 "preset": Preset::Github,
                 "name": "GitHub",
@@ -534,7 +534,13 @@ impl Steward {
                 ],
                 "steps": steps(&[Step::Address, Step::Check, Step::Tools, Step::Use], l),
             },
-        ]))
+        ]);
+        if !self.k.cfg.features.apple_apps
+            && let Some(all) = presets.as_array_mut()
+        {
+            all.retain(|p| p["preset"].as_str().and_then(Preset::parse).is_some_and(|p| !p.on_this_mac()));
+        }
+        Ok(presets)
     }
 
     /// Who the steward knows the person to be, for the settings' privacy section and the context

@@ -369,7 +369,7 @@ impl Steward {
                 "revisitChoices": crate::Settings::revisit_choices().map(|m| json!({ "at": m.text(), "label": tr!(l, "每天 {}", "Daily at {}", m.text()) })).collect::<Vec<_>>(),
                 // What the add menu connects, and who the person is.
                 "presets": presets,
-                "parts": crate::sources::parts(&sources, &presets, l),
+                "parts": crate::sources::parts(&sources, &presets, self.k.cfg.features.apple_apps, l),
                 "privacy": self.privacy_view(&s, l)?,
             },
             // The handoffs page (how passing work on goes, which projects may get it) and the goals

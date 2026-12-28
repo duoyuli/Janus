@@ -15,6 +15,8 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
         "kinds": janus_agents::catalog::kinds(),
         "version": janus_base::config::VERSION,
         "dataVersion": app.k.db.data_version().unwrap_or_default(),
+        // The system this Mac or PC runs and what it has for Janus: a client shows only what is there.
+        "system": { "os": janus_base::sys::Os::HERE, "features": app.k.cfg.features },
         "home": app.k.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
         "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().to_string_lossy()),

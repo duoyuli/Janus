@@ -852,7 +852,7 @@ impl Agents {
         for file in kept.files.into_iter().filter(|f| copied.iter().all(|c| *f != config.join(c))) {
             janus_base::layout::remove(&file);
         }
-        for item in kept.keychain {
+        for item in kept.keychain.into_iter().filter(|_| self.k.cfg.features.keychain) {
             let done = std::process::Command::new(&self.cfg.security)
                 .args(["delete-generic-password", "-s", &item])
                 .start_output();
@@ -1043,7 +1043,13 @@ mod tests {
 
     /// Agents whose keychain is a stand-in that has nothing, and the file it writes what it was asked to.
     fn with_a_keychain(dir: &Path) -> (Arc<Agents>, PathBuf) {
-        let k = crate::testkit::kernel_with(dir, crate::shape::check, Box::leak(Box::default()), |_| {});
+        with_a_keychain_if(true, dir)
+    }
+
+    /// `with_a_keychain`, on a system that has none unless `there`.
+    fn with_a_keychain_if(there: bool, dir: &Path) -> (Arc<Agents>, PathBuf) {
+        let set = |c: &mut janus_kernel::Config| c.features.keychain = there;
+        let k = crate::testkit::kernel_with(dir, crate::shape::check, Box::leak(Box::default()), set);
         let (security, asked) = (dir.join("security"), dir.join("asked"));
         std::fs::write(&security, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 44\n", asked.display())).unwrap();
         janus_base::sys::make_executable(&security).unwrap();
@@ -1081,6 +1087,18 @@ mod tests {
             assert!(!config.join("settings.json").exists() && !asked.exists(), "{refused}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Without a keychain a sign-in is forgotten with its files, and none is asked.
+    #[test]
+    fn without_a_keychain_only_the_files_go() {
+        let dir = janus_base::testkit::scratch::dir("without_a_keychain_only_the_files_go");
+        let (app, asked) = with_a_keychain_if(false, &dir);
+        app.save_agent(&input(json!({ "id": "claude", "kind": "claude", "auth": "account" }))).unwrap();
+        let file = app.agent_config("claude").join(".credentials.json");
+        std::fs::write(&file, "mine").unwrap();
+        app.save_agent(&input(json!({ "id": "claude", "kind": "claude", "auth": "oauth", "token": "t" }))).unwrap();
+        assert!(!file.exists() && !asked.exists());
     }
 
     /// A setup of `kind` to copy, whose endpoint, key and model all say `gw`, and the ways to sign in that

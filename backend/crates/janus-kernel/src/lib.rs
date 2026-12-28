@@ -44,6 +44,8 @@ pub struct Config {
     /// Whether a repository the person names may be a folder on this Mac; only in tests
     /// (`janus_base::git::address`).
     pub local_remotes: bool,
+    /// What this system has for the parts to use. A part asks here, so a test can take one away.
+    pub features: janus_base::sys::Features,
 }
 
 /// What every part shares: the database, where Janus lives, the files built into it, the

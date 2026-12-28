@@ -78,6 +78,7 @@ mod steward_catch_up;
 mod steward_chats;
 mod steward_hub;
 mod subtasks;
+mod system;
 mod unresolved;
 mod usage;
 mod worktrees;

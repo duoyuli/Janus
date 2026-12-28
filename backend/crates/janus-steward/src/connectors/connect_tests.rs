@@ -542,13 +542,13 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
 #[test]
 fn the_presets_say_what_they_read_and_never_do() {
     let dir = janus_base::testkit::scratch::dir("steward-connectors-presets");
-    let app = test_app_with(&dir, |_| {});
+    let app = test_app_with(&dir, |c| c.shared.features.apple_apps = true);
     let s = app.steward_settings().unwrap();
     let presets = app.connector_presets(&s, janus_base::lang::Lang::Zh).unwrap();
     let names: Vec<&str> = presets.as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap()).collect();
     assert_eq!(names, ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"]);
     // The add menu puts Apple's apps together, the accounts apart from the person's own servers.
-    let menu = crate::sources::parts(&[], &presets, janus_base::lang::Lang::Zh);
+    let menu = crate::sources::parts(&[], &presets, true, janus_base::lang::Lang::Zh);
     let part = |i: usize| -> Vec<&str> {
         menu[i]["items"].as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap_or("-")).collect()
     };
@@ -564,6 +564,42 @@ fn the_presets_say_what_they_read_and_never_do() {
             .iter()
             .any(|r| r["no"] == true && r["v"].as_str().unwrap().contains("发信"))
     );
+}
+
+/// Without Apple's apps the menu has none of them and no part for them, and asking for one anyway is
+/// refused in words the person can use; what is there still connects.
+#[tokio::test]
+async fn where_there_are_no_apple_apps_none_is_offered_or_taken() {
+    let dir = janus_base::testkit::scratch::dir("steward-no-apple-apps");
+    let app = test_app_with(&dir, |c| c.shared.features.apple_apps = false);
+    crate::testkit::set_up(&app, json!({}));
+    let l = janus_base::lang::Lang::Zh;
+    let presets = app.connector_presets(&app.steward_settings().unwrap(), l).unwrap();
+    let names: Vec<&str> = presets.as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap()).collect();
+    assert_eq!(names, ["github", "gmail", "notion", "custom"]);
+    let menu = crate::sources::parts(&[], &presets, false, l);
+    assert_eq!(menu.as_array().unwrap().len(), 3);
+    assert!(!menu.to_string().contains("notifications") && !menu.to_string().contains("Apple"), "{menu}");
+    for preset in ["calendar", "reminders", "notes"] {
+        let refused = app.connect_begin(ask(json!({ "preset": preset }))).await.unwrap_err().to_string();
+        assert!(refused.contains("只能在 Mac 上连接"), "{refused}");
+    }
+    let refused = app.add_steward_source(typed(json!({ "kind": "notifications" }))).unwrap_err().to_string();
+    assert!(refused.contains("只能在 Mac 上收"), "{refused}");
+    app.connect_begin(ask(json!({ "preset": "gmail" }))).await.unwrap();
+}
+
+/// Where Janus can move nothing to a Trash, no folder is set to be tidied; it is still read.
+#[test]
+fn without_a_trash_no_folder_is_tidied() {
+    let dir = janus_base::testkit::scratch::dir("steward-no-trash");
+    let app = test_app_with(&dir, |c| {
+        c.shared.features.trash = false;
+        c.steward.trash_dir = String::new();
+    });
+    let folder = |tidy: &str| app.add_steward_source(typed(json!({ "kind": "folder", "path": dir, "tidy": tidy })));
+    assert!(folder("daily").unwrap_err().to_string().contains("还不能收拾文件夹"));
+    folder("off").unwrap();
 }
 
 /// A steward set up and consented, reading Calendar, Reminders and Notes through the stand-in of
