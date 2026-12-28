@@ -248,6 +248,7 @@
         "dependencies": {
           "Janus.Base": "[1.0.0, )",
           "Janus.Design": "[1.0.0, )",
+          "Janus.People": "[1.0.0, )",
           "Janus.Platform": "[1.0.0, )",
           "Janus.State": "[1.0.0, )",
           "Janus.Wire": "[1.0.0, )",
