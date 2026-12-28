@@ -250,19 +250,22 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         }
     }
 
+    private static string NotStarted => L.Text("没有开始");
+
     /// <summary>The id of what it started, shown now; null when it did not start.</summary>
     private async Task<string?> Send(Json body)
     {
         try
         {
             var started = await root.Api.Post("/api/start", body, body["images"].IsNull ? null : TimeSpan.FromMinutes(2));
+            root.Done(NotStarted);
             _ = root.LoadSidebar();
             root.Open(new Screen.Record(started["id"].Str, Owners.Of(started["owner"].Str)));
             return started["id"].Str;
         }
         catch (ApiException e)
         {
-            root.Fail(e, L.Text("没有开始"));
+            root.Fail(e, NotStarted);
             return null;
         }
     }
