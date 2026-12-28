@@ -20,7 +20,7 @@ public sealed partial class SessionBar : View
     public SessionBar(RecordModel run, params ReadOnlySpan<UIElement?> after)
     {
         this.run = run;
-        Content = Menus.On(new Border { Child = Parts.Row(8, 0, [line, .. after]), Padding = new(24, 8, 14, 8), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
+        Content = Menus.On(new Border { Child = Parts.Row(8, 0, [line, .. after]), Padding = new(24, 6, 14, 6), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
         Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Live), nameof(RecordModel.Project), nameof(RecordModel.Replay));
     }
 
@@ -76,11 +76,16 @@ public sealed partial class SessionBar : View
         return button;
     }
 
-    private RenameField Field() => new(run.View.Title, run.Root.KeepTitle, title =>
+    /// <summary>In the title's place, as wide as there is room for up to a title's length: a field that is merely kept that narrow stands in the middle.</summary>
+    private Grid Field()
     {
-        Rename(false);
-        _ = run.Root.Rename(run.Id, run.Owner, title);
-    }, () => Rename(false)) { MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var field = new RenameField(run.View.Title, run.Root.KeepTitle, title =>
+        {
+            Rename(false);
+            _ = run.Root.Rename(run.Id, run.Owner, title);
+        }, () => Rename(false));
+        return new() { ColumnDefinitions = { new() { Width = new(1, GridUnitType.Star), MaxWidth = 420 } }, Children = { field } };
+    }
 
     private void Rename(bool on)
     {
