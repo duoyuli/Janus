@@ -16,7 +16,9 @@ use janus_base::problem::{Problem, account};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_base::wire_enum;
-use janus_library::mcp::client::{Backend, Refused};
+use janus_library::mcp::client::Backend;
+use janus_library::mcp::era::Era;
+use janus_library::mcp::web::Refused;
 use rmcp::transport::auth::AuthorizationManager;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -152,26 +154,45 @@ pub struct ConnectChoice {
 
 /// How reaching a server went, for the sign-in's view.
 enum Reached {
-    In { tools: Vec<ToolInfo>, server: (String, String), account: String, me: Vec<String>, transport: Transport },
-    Refused { challenge: Option<String>, status: u16 },
+    In {
+        tools: Vec<ToolInfo>,
+        server: (String, String),
+        account: String,
+        me: Vec<String>,
+        transport: Transport,
+        era: Option<Era>,
+    },
+    Refused {
+        challenge: Option<String>,
+        status: u16,
+    },
 }
 
 /// Reach `c` with `headers` and list its tools; a custom server is tried over Streamable HTTP
 /// first, then SSE. A refusal to sign in comes back as such, not as an error.
 async fn reach_and_list(app: &Steward, c: &Connector, headers: Vec<(String, String)>) -> Result<Reached> {
-    let Way::Mcp { transport, .. } = &c.way else { bail!("{} 不是 MCP 服务器", c.preset.name(app.k.language())) };
+    let Way::Mcp { transport, era, .. } = &c.way else {
+        bail!("{} 不是 MCP 服务器", c.preset.name(app.k.language()))
+    };
     let tries: &[Transport] =
         if c.preset == Preset::Custom { &[Transport::Http, Transport::Sse] } else { std::slice::from_ref(transport) };
     let mut first: Option<anyhow::Error> = None;
     for &t in tries {
-        match app.reach(&c.url, t, headers.clone()).await {
+        match app.reach(&c.url, t, *era, headers.clone()).await {
             Ok(b) => {
                 let listed = b.tools(WAIT).await;
-                let said = b.said.lock().unwrap().clone();
+                let said = b.introduction(WAIT).await;
                 let (account, me) = who(&b, c).await;
                 b.stop();
                 let tools = listed?.iter().filter_map(ToolInfo::of).collect();
-                return Ok(Reached::In { tools, server: (said.title, said.says), account, me, transport: t });
+                return Ok(Reached::In {
+                    tools,
+                    server: (said.title, said.says),
+                    account,
+                    me,
+                    transport: t,
+                    era: b.era(),
+                });
             }
             Err(e) => {
                 if let Some(r) = e.downcast_ref::<Refused>()
@@ -417,11 +438,12 @@ impl Steward {
         let mut all = st.pending.lock().unwrap();
         let Some(p) = all.get_mut(flow) else { return };
         let next = match reached {
-            Ok(Reached::In { tools, server, account, me, transport }) => {
+            Ok(Reached::In { tools, server, account, me, transport, era }) => {
                 p.connector.account = account;
                 p.connector.me = me;
-                if let Way::Mcp { transport: t, .. } = &mut p.connector.way {
+                if let Way::Mcp { transport: t, era: e, .. } = &mut p.connector.way {
                     *t = transport;
+                    *e = era;
                 }
                 Stage::Reached { tools, server, auth }
             }

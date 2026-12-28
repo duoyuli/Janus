@@ -4,6 +4,8 @@
 //! same cards (`janus_session::router`).
 
 use super::client::{Backend, Said};
+use super::era::Era;
+use super::open::Opening;
 use crate::Library;
 use crate::{McpServer, Resource, Warm, Warming};
 use anyhow::Result;
@@ -21,13 +23,17 @@ pub const START_WAIT: Duration = Duration::from_secs(120);
 /// large package, once.
 const WARM_WAIT: Duration = Duration::from_secs(10 * 60);
 
-/// What the router knows of one server without starting it: what it said of itself and the tools
-/// it listed, kept on disk for the server's revision.
+/// What the router knows of one server without starting it: what it said of itself, the tools it
+/// listed and how it speaks MCP, kept on disk for the server's revision.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Card {
     #[serde(flatten)]
     pub said: Said,
     pub tools: Vec<Value>,
+    /// How it is spoken to at its next start; none until it is found out, and for the SSE
+    /// transport, which has one way only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub era: Option<Era>,
 }
 
 /// Whether the router can call the tool: one that only runs as a task (`execution.taskSupport`
@@ -69,18 +75,22 @@ impl Library {
                 if matches!(server, McpServer::Stdio { .. }) {
                     std::fs::create_dir_all(&cwd)?;
                 }
-                let b = Backend::start(
-                    &server,
-                    &app.mcp_values(&item.id),
-                    &sandbox,
-                    &cwd,
-                    || janus_base::util::open_log(&log),
-                    WARM_WAIT,
-                )
+                let b = Backend::start(Opening {
+                    server: &server,
+                    values: &app.mcp_values(&item.id),
+                    sandbox: &sandbox,
+                    cwd: &cwd,
+                    log: &|| janus_base::util::open_log(&log),
+                    // Added, changed or prepared again by the person: found out anew.
+                    known: None,
+                    wait: WARM_WAIT,
+                    lang: app.k.language(),
+                })
                 .await?;
                 let tools = b.tools(START_WAIT).await;
+                let said = b.introduction(START_WAIT).await;
                 b.stop();
-                Ok(Card { said: b.said.lock().unwrap().clone(), tools: tools? })
+                Ok(Card { said, tools: tools?, era: b.era() })
             }
             .await;
             // One at a time with the library's edits: a server deleted or changed meanwhile gets no
@@ -114,6 +124,15 @@ impl Library {
 
     pub fn card(&self, item: &Resource) -> Option<Card> {
         serde_json::from_slice(&std::fs::read(self.card_path(item)).ok()?).ok()
+    }
+
+    /// How server `item` turned out to speak MCP when it was started, noted on its card when that is
+    /// new. A server without a card gets it with its first one (`remember_card`).
+    pub fn note_era(&self, item: &Resource, era: Option<Era>) {
+        let Some(era) = era else { return };
+        if let Some(card) = self.card(item).filter(|c| c.era != Some(era)) {
+            self.remember_card(item, &Card { era: Some(era), ..card });
+        }
     }
 
     /// The tools `item` listed the last time it ran (its card), those the router can call: what

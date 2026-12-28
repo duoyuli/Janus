@@ -21,7 +21,8 @@ use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_code_mode::tool_text;
 use janus_library::mcp::cards::{Card, START_WAIT, callable};
-use janus_library::mcp::client::Backend;
+use janus_library::mcp::client::{Backend, TurnedAway};
+use janus_library::mcp::open::Opening;
 use janus_library::mcp::rpc::*;
 use janus_library::{Resource, ResourceKind};
 use janus_model::record::Actor;
@@ -367,8 +368,18 @@ impl Sessions {
         let mut sandbox = self.k.cfg.layout.server_sandbox(&item.id);
         self.agents.link_host(&mut sandbox, None)?;
         let open = || who.server_log(self, &item.name);
-        let b = Backend::start(server, &self.library.mcp_values(&item.id), &sandbox, &who.workdir(), open, START_WAIT)
-            .await?;
+        let b = Backend::start(Opening {
+            server,
+            values: &self.library.mcp_values(&item.id),
+            sandbox: &sandbox,
+            cwd: &who.workdir(),
+            log: &open,
+            known: self.library.card(item).and_then(|c| c.era),
+            wait: START_WAIT,
+            lang: who.lang(),
+        })
+        .await?;
+        self.library.note_era(item, b.era());
         if router.closed.load(Ordering::SeqCst) {
             b.stop();
             return Err(stopped(who.lang()));
@@ -380,8 +391,14 @@ impl Sessions {
 
     /// A running process's card (started if need be), written down.
     async fn live_card<R: Reach>(self: &Arc<Self>, who: &Arc<R>, item: &Resource) -> Result<Card> {
-        let b = self.backend(who, item).await?;
-        let card = Card { tools: b.tools(START_WAIT).await?, said: b.said.lock().unwrap().clone() };
+        let mut b = self.backend(who, item).await?;
+        let mut tools = b.tools_anew(START_WAIT).await;
+        // It no longer knows Janus as it was opened (`TurnedAway`): opened again, it is asked again.
+        if tools.as_ref().is_err_and(|e| e.is::<TurnedAway>()) {
+            b = self.backend(who, item).await?;
+            tools = b.tools_anew(START_WAIT).await;
+        }
+        let card = Card { tools: tools?, said: b.introduction(START_WAIT).await, era: b.era() };
         self.library.remember_card(item, &card);
         Ok(card)
     }
@@ -402,9 +419,16 @@ impl Sessions {
             let running = if fresh { None } else { who.router().running(&item.id) };
             let known = if fresh { None } else { self.library.card(&item) };
             let listed = match (running, known) {
-                (Some(b), _) => {
-                    Some(b.tools(START_WAIT).await.map(|tools| Card { tools, said: b.said.lock().unwrap().clone() }))
-                }
+                (Some(b), known) => match (b.tools(START_WAIT).await, known) {
+                    (Ok(tools), known) => {
+                        let said = b.said().or(known.map(|c| c.said)).unwrap_or_default();
+                        Some(Ok(Card { tools, said, era: b.era() }))
+                    }
+                    (Err(e), _) if e.is::<TurnedAway>() => None,
+                    // Down for now: what it gave last stands, and a call says what is wrong.
+                    (Err(_), Some(card)) => Some(Ok(card)),
+                    (Err(e), None) => Some(Err(e)),
+                },
                 (None, Some(card)) => Some(Ok(card)),
                 (None, None) => None,
             };
@@ -495,15 +519,17 @@ impl Sessions {
     ) -> Value {
         let started = now_ms();
         let outcome = async {
-            self.backend(who, &tool.item)
-                .await?
-                .request_until(
-                    "tools/call",
-                    json!({ "name": tool.tool, "arguments": args }),
-                    CALL_WAIT,
-                    stop.cancelled(),
-                )
-                .await
+            let b = self.backend(who, &tool.item).await?;
+            let first = b.call_tool(&tool.tool, args.clone(), CALL_WAIT, stop.cancelled()).await;
+            // Turned away before anything ran: when the server turns out to speak MCP another way
+            // now, the call is made that way; otherwise what it said stands.
+            if first.as_ref().is_err_and(|e| e.is::<TurnedAway>())
+                && let Ok(again) = self.backend(who, &tool.item).await
+                && again.era() != b.era()
+            {
+                return again.call_tool(&tool.tool, args, CALL_WAIT, stop.cancelled()).await;
+            }
+            first
         }
         .await;
         who.routed(self, tool, now_ms() - started, outcome.as_ref().err().map(|e| format!("{e:#}")));
@@ -602,7 +628,17 @@ impl Sessions {
 mod tests {
     use super::*;
     use janus_base::paths::Written;
-    use janus_library::McpServer;
+    use janus_library::{McpServer, McpValues};
+
+    fn opening<'a>(
+        server: &'a McpServer,
+        values: &'a McpValues,
+        sandbox: &'a janus_base::layout::Sandbox,
+        cwd: &'a std::path::Path,
+        log: &'a (dyn Fn() -> Result<std::fs::File> + Send + Sync),
+    ) -> Opening<'a> {
+        Opening { server, values, sandbox, cwd, log, known: None, wait: START_WAIT, lang: Lang::Zh }
+    }
 
     /// The sweep stops a server left unused for `IDLE` and leaves one in use.
     #[tokio::test]
@@ -610,10 +646,10 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("sweep");
         let script = janus_base::testkit::testdata("fake_mcp.py");
         let server = McpServer::Stdio { command: "python3".into(), args: vec![script.written()], env_keys: vec![] };
-        let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
+        let (values, log) = (McpValues::default(), dir.join("log"));
+        let log_file = || janus_base::util::open_log(&log);
         let sandbox = janus_base::layout::Sandbox::new(dir.join("home"), dir.join("tmp"));
-        let start =
-            || Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT);
+        let start = || Backend::start(opening(&server, &values, &sandbox, &dir, &log_file));
         let router = McpRouter::default();
         let (idle, busy) = (start().await.unwrap(), start().await.unwrap());
         *router.slot("idle").try_lock().unwrap() = Some(idle.clone());
@@ -634,11 +670,10 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("close-held");
         let script = janus_base::testkit::testdata("fake_mcp.py");
         let server = McpServer::Stdio { command: "python3".into(), args: vec![script.written()], env_keys: vec![] };
-        let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
+        let (values, log) = (McpValues::default(), dir.join("log"));
+        let log_file = || janus_base::util::open_log(&log);
         let sandbox = janus_base::layout::Sandbox::new(dir.join("home"), dir.join("tmp"));
-        let started = Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT)
-            .await
-            .unwrap();
+        let started = Backend::start(opening(&server, &values, &sandbox, &dir, &log_file)).await.unwrap();
         let router = McpRouter::default();
         let slot = router.slot("late");
         let mut held = slot.lock().await;

@@ -28,7 +28,10 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
 use janus_kernel::when::Try;
-use janus_library::mcp::client::{Backend, Refused};
+use janus_library::mcp::client::Backend;
+use janus_library::mcp::era::Era;
+use janus_library::mcp::open::Opening;
+use janus_library::mcp::web::Refused;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -93,7 +96,12 @@ wire_enum! {
 /// transport it answered on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Way {
-    Mcp { transport: Transport, login: McpLogin },
+    Mcp {
+        transport: Transport,
+        login: McpLogin,
+        /// How it speaks MCP, once it was reached (`Steward::note_era`); none for SSE.
+        era: Option<Era>,
+    },
     Mail,
     Apple,
 }
@@ -238,6 +246,9 @@ struct ConnectorRow {
     url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     transport: Option<Transport>,
+    /// Any MCP server's, once it was reached: none says it was not yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    era: Option<Era>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     login: Option<Login>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -270,6 +281,7 @@ impl TryFrom<ConnectorRow> for Connector {
                     Some(Login::Oauth) => McpLogin::Oauth,
                     other => return Err(format!("an MCP server signing in by {other:?}")),
                 },
+                era: r.era,
             },
             way => way,
         };
@@ -299,20 +311,22 @@ impl TryFrom<ConnectorRow> for Connector {
 impl From<Connector> for ConnectorRow {
     fn from(c: Connector) -> ConnectorRow {
         let login = c.login();
-        let (transport, header) = match c.way {
-            Way::Mcp { transport, login } => (
+        let (transport, era, header) = match c.way {
+            Way::Mcp { transport, login, era } => (
                 (c.preset == Preset::Custom).then_some(transport),
+                era,
                 match login {
                     McpLogin::Token { header } => header,
                     McpLogin::None | McpLogin::Oauth => String::new(),
                 },
             ),
-            Way::Mail | Way::Apple => (None, String::new()),
+            Way::Mail | Way::Apple => (None, None, String::new()),
         };
         ConnectorRow {
             preset: c.preset,
             url: c.url,
             transport,
+            era,
             login: matches!(login, Login::None | Login::Token | Login::Oauth).then_some(login),
             header,
             uses: c.uses,
@@ -395,8 +409,10 @@ impl Preset {
         match self {
             Preset::Gmail => Way::Mail,
             Preset::Calendar | Preset::Reminders | Preset::Notes => Way::Apple,
-            Preset::Github | Preset::Notion => Way::Mcp { transport: Transport::Http, login: McpLogin::Oauth },
-            Preset::Custom => Way::Mcp { transport: Transport::Http, login: McpLogin::None },
+            Preset::Github | Preset::Notion => {
+                Way::Mcp { transport: Transport::Http, login: McpLogin::Oauth, era: None }
+            }
+            Preset::Custom => Way::Mcp { transport: Transport::Http, login: McpLogin::None, era: None },
         }
     }
 
@@ -734,7 +750,7 @@ pub(crate) fn check_server_url(url: &str) -> Result<reqwest::Url> {
 /// The text a tool call answered: its structured content when it gave one, else its text parsed
 /// as JSON when it is, else the text. A call the server says failed is an error.
 pub(crate) async fn call(b: &Backend, name: &str, args: Value) -> Result<Value> {
-    let r = b.request("tools/call", json!({ "name": name, "arguments": args }), WAIT).await?;
+    let r = b.call_tool(name, args, WAIT, std::future::pending()).await?;
     let text: Vec<&str> = r["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
     let text = text.join("\n");
     if r["isError"].as_bool() == Some(true) {
@@ -770,8 +786,15 @@ impl Steward {
         janus_base::util::write_private(&self.k.cfg.layout.steward_source_secrets(id), &s.to_vec()?)
     }
 
-    /// Reach the MCP server at `url` over `transport` with `headers` and initialize it.
-    async fn reach(&self, url: &str, transport: Transport, headers: Vec<(String, String)>) -> Result<Arc<Backend>> {
+    /// Reach the MCP server at `url` over `transport` with `headers`, spoken to as it is `known` to
+    /// be, or found out.
+    async fn reach(
+        &self,
+        url: &str,
+        transport: Transport,
+        known: Option<Era>,
+        headers: Vec<(String, String)>,
+    ) -> Result<Arc<Backend>> {
         let keys: Vec<String> = headers.iter().map(|(k, _)| k.clone()).collect();
         let server = match transport {
             Transport::Http => janus_library::McpServer::Http { url: url.to_string(), header_keys: keys },
@@ -781,7 +804,32 @@ impl Steward {
         let tmp = self.k.cfg.layout.steward_tmp();
         let sandbox = janus_base::layout::Sandbox::new(tmp.clone(), tmp.clone());
         let log = self.k.cfg.layout.steward_log();
-        Backend::start(&server, &values, &sandbox, &tmp, || janus_base::util::open_log(&log), WAIT).await
+        Backend::start(Opening {
+            server: &server,
+            values: &values,
+            sandbox: &sandbox,
+            cwd: &tmp,
+            log: &|| janus_base::util::open_log(&log),
+            known,
+            wait: WAIT,
+            lang: self.k.language(),
+        })
+        .await
+    }
+
+    /// Source `id`'s server at `url` turned out to speak MCP as `era`: kept with the connector, for
+    /// the next time, unless it is at another address by now or gone.
+    fn note_era(&self, id: &str, url: &str, era: Option<Era>) -> Result<()> {
+        let _acting = self.state.acting.lock().unwrap();
+        let Some(mut s) = self.k.db.get::<Source>(id)? else { return Ok(()) };
+        let Some(c) = s.connector_mut().filter(|c| c.url == url) else { return Ok(()) };
+        if let Way::Mcp { era: kept, .. } = &mut c.way
+            && *kept != era
+        {
+            *kept = era;
+            self.k.db.replace(&s, janus_base::util::now_ms())?;
+        }
+        Ok(())
     }
 
     /// The headers a connector's requests carry: its preset's own, then its token's or its OAuth
@@ -813,7 +861,7 @@ impl Steward {
         secrets: &Secrets,
         access: Option<String>,
     ) -> Result<Arc<Backend>> {
-        let Way::Mcp { transport, login } = &c.way else {
+        let Way::Mcp { transport, login, era } = &c.way else {
             bail!("{} 没有可查的工具", c.preset.name(self.k.language()));
         };
         let access = match (login, access, whose) {
@@ -821,7 +869,12 @@ impl Steward {
             (McpLogin::Oauth, None, ReadFor::Preview) => bail!("还没有登录"),
             (_, access, _) => access,
         };
-        let b = self.reach(&c.url, *transport, Self::connector_headers(c, secrets, access)).await?;
+        let b = self.reach(&c.url, *transport, *era, Self::connector_headers(c, secrets, access)).await?;
+        if let ReadFor::Source(id) = whose
+            && b.era() != *era
+        {
+            janus_base::config::logged(self.note_era(id, &c.url, b.era()), "keeping how a connector speaks MCP");
+        }
         if let ReadFor::Source(id) = whose
             && let Ok(tools) = b.tools(WAIT).await
         {

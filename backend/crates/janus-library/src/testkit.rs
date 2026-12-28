@@ -75,7 +75,7 @@ pub fn unheard(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Library> {
     Library::new(k, agents)
 }
 
-/// A server's refusal with `status` and nothing else, as `mcp::client` reads it.
-pub fn refused(status: u16) -> crate::mcp::client::Refused {
-    crate::mcp::client::Refused { status, challenge: None, body: String::new() }
+/// A server's refusal with `status` and nothing else, as `mcp::web` reads it.
+pub fn refused(status: u16) -> crate::mcp::web::Refused {
+    crate::mcp::web::Refused { status, challenge: None, error: None, body: String::new(), lang: Default::default() }
 }

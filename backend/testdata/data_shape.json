@@ -190,6 +190,7 @@
       "apps",
       "connector",
       "connector.account",
+      "connector.era",
       "connector.every",
       "connector.header",
       "connector.known",

@@ -1,7 +1,7 @@
 //! The JSON-RPC envelope Janus's MCP servers speak (the `janus` server of each held session and
 //! the library router): `initialize`'s answer, results and errors.
 
-use crate::mcp::client::agreed_version;
+use crate::mcp::era::agreed_version;
 use serde_json::{Value, json};
 
 /// JSON-RPC: the method does not exist.
