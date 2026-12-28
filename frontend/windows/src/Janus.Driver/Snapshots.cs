@@ -1,5 +1,6 @@
 using System.Globalization;
 using Janus.Base;
+using Janus.Design;
 using Janus.Platform;
 using Janus.Shell;
 using Janus.State;

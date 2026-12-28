@@ -1,7 +1,7 @@
 using Janus.Base;
 using Microsoft.UI.Xaml;
 
-namespace Janus.Shell;
+namespace Janus.Design;
 
 /// <summary>The app's own appearance: the system's, or always light or dark.</summary>
 public static class Appearance
