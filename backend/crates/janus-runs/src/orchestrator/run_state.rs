@@ -665,6 +665,8 @@ pub struct RunRecord {
     pub goal: String,
     pub workdir: PathBuf,
     pub worktree: Option<WorktreeOf>,
+    /// See `Run::tree`.
+    pub tree: Tree,
     pub members: Vec<Member>,
     pub git: bool,
     pub base_ref: String,
@@ -689,6 +691,8 @@ pub struct Run {
     /// The goal the lead pursues with its collaborators.
     pub goal: String,
     pub worktree: Option<WorktreeOf>,
+    /// The files it works on: what they are compared as, and what git is asked about.
+    pub tree: Tree,
     pub git: bool,
     pub base_ref: String,
     /// The project's shared context when the run was created (see `shared_context_section`).
@@ -746,6 +750,7 @@ impl Run {
             runs: r.runs,
             goal: r.goal,
             worktree: r.worktree,
+            tree: r.tree,
             git: r.git,
             base_ref: r.base_ref,
             shared_context: r.shared_context,

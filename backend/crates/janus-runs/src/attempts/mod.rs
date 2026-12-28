@@ -537,7 +537,7 @@ impl Runs {
                 // The result is taken (`result.submitted`): Janus failing to keep its
                 // diff is Janus's, logged, and does not turn the attempt into a failed one (#32).
                 janus_base::config::logged(
-                    self.record_changes(run, id, n, member_id, &workdir),
+                    self.record_changes(run, id, n, member_id),
                     "saving what a finished attempt changed",
                 );
                 self.attempt_succeeded(run, &ctx, attempt_id, (result, sid), started_ms);
@@ -547,7 +547,7 @@ impl Runs {
                 ended.edited = match files_before.filter(|_| !lead_at_work && !self.lead_took_turn(run, started_ms)) {
                     Some(before) => janus_base::files::Files::of(&workdir, run.git).changed_since(&before, &workdir),
                     None => {
-                        let edited: Vec<String> = run.hub.st.lock().unwrap().traces.files(id).into_iter().collect();
+                        let edited = run.tree.all_said(&run.hub.st.lock().unwrap().traces.files(id));
                         (!edited.is_empty()).then_some(edited)
                     }
                 };
@@ -580,7 +580,7 @@ impl Runs {
             .deps
             .iter()
             .filter_map(|d| st.subtasks.iter().find(|x| &x.def.id == d))
-            .map(|u| upstream_entry(&st, u, lang))
+            .map(|u| upstream_entry(run, &st, u, lang))
             .unzip();
         let peers = st
             .subtasks
@@ -914,14 +914,15 @@ impl Runs {
         let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         // The files it changed against its role: the lead sees where they differ, and what else is worth knowing (files outside it) as notes that need nothing.
         let (gaps, notes) = {
-            let changed = run.git.then(|| janus_model::run::traces::changed_files(&run.hub.workdir, "HEAD"));
+            let changed = run.git.then(|| run.tree.changed("HEAD"));
             let st = run.hub.st.lock().unwrap();
             st.subtasks
                 .iter()
                 .find(|t| t.def.id == id)
                 .map(|t| {
+                    let touched = st.traces.files(id);
                     let traces =
-                        janus_model::run::traces::gaps(&t.def, &st.traces.files(id), changed.as_ref(), run.hub.lang);
+                        janus_model::run::traces::gaps(&run.tree, &t.def, &touched, changed.as_ref(), run.hub.lang);
                     (traces, janus_model::run::traces::notes(&st.traces.outside_files(id), run.hub.lang))
                 })
                 .unwrap_or_default()
@@ -1056,7 +1057,7 @@ fn settle_success(run: &Run, id: &str, attempt_id: &str, with: impl FnOnce(&mut 
 
 /// What upstream subtask `u` hands the subtask that uses its result: what it handed in, the lead's
 /// revisions and where its work is, for the prompt, and the `context.handoff` record.
-fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
+fn upstream_entry(run: &Run, st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
     let summary = u.result.clone().unwrap_or_default();
     let files: Vec<String> = u.outputs.iter().map(|a| a.path.clone()).collect();
     let names: Vec<&str> = u.outputs.iter().map(|a| a.name.as_str()).collect();
@@ -1072,7 +1073,7 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
     };
     // Where to look, not only what it said: the files it changed, and which of them
     // others changed after it finished.
-    let edited: Vec<String> = st.traces.files(&u.def.id).into_iter().collect();
+    let edited = run.tree.all_said(&st.traces.files(&u.def.id));
     let stale = u.last_success_seq.map(|s| st.traces.edited_after(&u.def.id, s)).unwrap_or_default();
     let traces = format!(
         "{}{}",
@@ -1089,7 +1090,7 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
         if stale.is_empty() {
             String::new()
         } else {
-            format!("\n  {}", janus_model::run::traces::stale_note(&stale, lang))
+            format!("\n  {}", janus_model::run::traces::stale_note(&run.tree, &stale, lang))
         }
     );
     let (uid, title, member, status) = (&u.def.id, &u.def.title, &u.member, u.status());
@@ -1102,7 +1103,7 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
     let handoff = json!({
         "from": u.def.id, "fromMember": u.member, "status": u.status(), "summary": summary, "outputs": names,
         "amendments": u.amendments, "files": edited,
-        "stale": stale.iter().map(|(p, by)| json!({ "path": p, "by": by.label(Lang::Zh) })).collect::<Vec<_>>()
+        "stale": stale.iter().map(|(p, by)| json!({ "path": run.tree.said(p), "by": by.label(Lang::Zh) })).collect::<Vec<_>>()
     });
     (line, handoff)
 }

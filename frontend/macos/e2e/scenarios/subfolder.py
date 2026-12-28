@@ -70,7 +70,9 @@ def _work(ctx, c, name, folder):
         c(sorted(files or []) == sorted(want), f"{name} {i} {f}：子任务的改动是 {want}（{files}；{diffs[-1]['desc'] if diffs else '没有存'}）")
     for q, f in (("budget", f"{SUB}/budget.py"), ("util", "lib/util.py")):
         rows = [r["completion"].strip() for r in ctx.api("GET", f"/api/runs/{run.id}/suggest?key=subtask:T1&draft={quote('@' + q)}")["rows"]]
-        c(rows == [f"@{at(f)}"], f"{name} @{q}：@ 菜单给出 {f}（{rows}）")
+        # The menu lists the project's folder alone.
+        offered = [] if at(f).startswith("..") else [f"@{at(f)}"]
+        c(rows == offered, f"{name} @{q}：@ 菜单给出 {offered}（{rows}）")
 
     # The person has edits of their own, not committed, in files the run changed too.
     mine = [f"{SUB}/budget.py", "lib/util.py"]

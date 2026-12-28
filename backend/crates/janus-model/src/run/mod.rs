@@ -15,4 +15,5 @@ pub mod origin;
 pub mod status;
 pub mod subtasks;
 pub mod traces;
+pub mod tree;
 pub mod unfinished;

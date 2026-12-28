@@ -471,9 +471,9 @@ impl Runs {
     /// The files the run in worktree `w` changed that are not back on its source yet, committed or
     /// not: what the next delivery brings, listed with it as this round's changes.
     pub(super) fn unmerged_files(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> Vec<String> {
-        let dir = self.worktree_root(run_id);
+        let root = self.worktree_root(run_id);
         let from = self.changes_from(run_id, w, base_ref);
-        janus_model::run::traces::changed_files(&dir, &from).into_iter().collect()
+        Tree::of(&root, Some(&root)).changed(&from).iter().map(|p| p.as_str().to_string()).collect()
     }
 }
 

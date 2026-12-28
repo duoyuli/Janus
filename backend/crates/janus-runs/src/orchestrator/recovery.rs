@@ -90,11 +90,13 @@ impl Runs {
                 run_id,
             )?;
         }
+        let tree = self.tree_of(run_id, &workdir, worktree.as_ref());
         let run = Arc::new(Run::new(RunRecord {
             id: run_id.to_string(),
             goal: row.goal.as_str().to_string(),
             workdir,
             worktree,
+            tree,
             members,
             git: snapshot.git && !base_ref.is_empty(),
             base_ref,
@@ -114,7 +116,7 @@ impl Runs {
         run.hub.st.lock().unwrap().subtasks = subtasks;
         // What the subtasks left in the working directory and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
-        restore_traces(&mut run.hub.st.lock().unwrap(), &events);
+        restore_traces(&run.tree, &mut run.hub.st.lock().unwrap(), &events);
         self.restore_waiting(&run, &events);
         // A delivered goal comes back delivered, before its session opens: until a message opens
         // a turn, nobody reads its board (`Run::lead_on_duty`).
@@ -503,20 +505,28 @@ fn restored_subtask(events: &[Event], item: &Value) -> Result<(Subtask, Option<R
 
 /// What the subtasks left in the working directory, and what was already reported about it, from run
 /// `events`.
-fn restore_traces(st: &mut RunState, events: &[Event]) {
+fn restore_traces(tree: &Tree, st: &mut RunState, events: &[Event]) {
+    // What was reported is written as the agents write it, like what their tool calls name.
+    let placed = |paths: &[String]| -> Vec<TreePath> {
+        let inside = |p: &String| match tree.place(p)? {
+            Place::Inside(p) => Some(p),
+            Place::Outside(_) => None,
+        };
+        paths.iter().filter_map(inside).collect()
+    };
     for e in events {
         let Some(d) = e.data.as_ref() else { continue };
         let paths: Vec<String> =
             d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
         match (e.kind(), e.subtask.as_deref()) {
             (EventKind::ToolCall, Some(subtask)) if !paths.is_empty() => {
-                st.traces.record(subtask, &paths, e.seq);
+                st.traces.record(tree, subtask, &paths, e.seq);
             }
             (EventKind::ToolCall, None) if e.actor() == Actor::Lead && !paths.is_empty() => {
-                st.traces.record_lead(&paths, e.seq);
+                st.traces.record_lead(tree, &paths, e.seq);
             }
             (EventKind::LeadEdited, None) => {
-                st.traces.record_lead_after_plan(&paths);
+                st.traces.record_lead_after_plan(&placed(&paths));
             }
             (EventKind::LeadRouted, None) => {
                 st.traces.record_lead_tool_after_plan(d["tool"].as_str().unwrap_or_default());
@@ -525,7 +535,7 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
             (EventKind::SubtaskConflict, Some(subtask)) => {
                 let kind = if d["owned"] == true { Overlap::Owned } else { Overlap::Same };
                 if d["byLead"] == true {
-                    for p in &paths {
+                    for p in &placed(&paths) {
                         st.traces.first_actor_report(
                             kind,
                             janus_model::run::traces::Actor::Lead,
@@ -535,7 +545,7 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
                     }
                 } else {
                     let other = d["other"].as_str().unwrap_or_default();
-                    for p in &paths {
+                    for p in &placed(&paths) {
                         st.traces.first_report(kind, subtask, other, p);
                     }
                 }

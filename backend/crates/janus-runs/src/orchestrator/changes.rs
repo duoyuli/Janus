@@ -14,28 +14,28 @@ impl Runs {
     /// files the subtask owns and edited (`traces::scope`). Without a record of either (it wrote
     /// with a shell), it covers the changes no one else claims (`traces::unclaimed`), and nothing
     /// is saved when the tree is as the last subtask left it.
-    pub fn record_changes(&self, run: &Run, id: &str, n: i64, member: &str, workdir: &Path) -> Result<()> {
+    pub fn record_changes(&self, run: &Run, id: &str, n: i64, member: &str) -> Result<()> {
         if !run.git {
             return Ok(());
         }
-        let whole = working_diff(workdir, "HEAD", &[]);
+        let whole = run.tree.diff("HEAD", &[]);
         let unchanged = std::mem::replace(&mut run.hub.st.lock().unwrap().last_diff, whole.clone()) == whole;
         enum Scope {
-            Own(Vec<String>),
-            Unrecorded { others_edited: std::collections::BTreeSet<String>, others_own: Vec<String> },
+            Own(Vec<TreePath>),
+            Unrecorded { others_edited: std::collections::BTreeSet<TreePath>, others: Vec<SubtaskDef> },
         }
         let scope = {
             let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
-            match janus_model::run::traces::scope(&t.def, &st.traces.files(id)) {
+            match janus_model::run::traces::scope(&run.tree, &t.def, &st.traces.files(id)) {
                 own if !own.is_empty() => Scope::Own(own),
                 _ => Scope::Unrecorded {
                     others_edited: st.traces.edited_by_others(id),
-                    others_own: st
+                    others: st
                         .subtasks
                         .iter()
                         .filter(|o| o.def.id != id && o.attempts > 0)
-                        .flat_map(|o| o.def.owns.iter().cloned())
+                        .map(|o| o.def.clone())
                         .collect(),
                 },
             }
@@ -51,9 +51,9 @@ impl Runs {
         let (scope, covers) = match scope {
             Scope::Own(own) => (own, Covers::Own),
             Scope::Unrecorded { .. } if unchanged => return Ok(()),
-            Scope::Unrecorded { others_edited, others_own } => {
-                let changed = janus_model::run::traces::changed_files(workdir, "HEAD");
-                let unclaimed = janus_model::run::traces::unclaimed(&changed, &others_edited, &others_own);
+            Scope::Unrecorded { others_edited, others } => {
+                let changed = run.tree.changed("HEAD");
+                let unclaimed = janus_model::run::traces::unclaimed(&run.tree, &changed, &others_edited, &others);
                 match unclaimed.len() {
                     0 => return Ok(()),
                     // No one else claims any of it: the whole tree's diff is the same.
@@ -63,12 +63,12 @@ impl Runs {
                 }
             }
         };
-        let diff = working_diff(workdir, "HEAD", &scope);
+        let diff = run.tree.diff("HEAD", &scope);
         if diff.trim().is_empty() {
             return Ok(());
         }
-        let stat = janus_base::git::scoped_output(workdir, &["diff-index", "--shortstat", "HEAD"], &scope);
-        let new_files = untracked(workdir, &scope).len();
+        let stat = run.tree.stat("HEAD", &scope);
+        let new_files = run.tree.untracked(&scope).len();
         let desc = [
             Some(janus_model::run::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
             Some(match covers {
@@ -101,7 +101,7 @@ impl Runs {
     pub fn run_changes(&self, run: &Run) -> (String, String, String) {
         // What the delivery brings: since the last merge-back, without the branch's own commits.
         let from = self.run_changes_from(run);
-        let diff = working_diff(&run.hub.workdir, &from, &[]);
+        let diff = run.tree.diff(&from, &[]);
         let hash = janus_base::util::hex(&Sha256::digest(diff.as_bytes()));
         (from, diff, hash)
     }
@@ -130,8 +130,8 @@ impl Runs {
         if saved {
             return Ok(());
         }
-        let stat = janus_base::git::output(&run.hub.workdir, &["diff-index", "--shortstat", &from]);
-        let new_files = untracked(&run.hub.workdir, &[]).len();
+        let stat = run.tree.stat(&from, &[]);
+        let new_files = run.tree.untracked(&[]).len();
         let desc = [
             janus_model::run::traces::diff_summary(&stat, new_files),
             "这个任务上次合并之后的改动，合并回分支的就是这些".into(),
@@ -199,29 +199,6 @@ impl Runs {
         }
         Ok(output)
     }
-}
-
-/// What the working tree differs from the commit `against` by within `scope` (everything when
-/// empty), untracked files included as diffs against an empty file.
-pub fn working_diff(cwd: &Path, against: &str, scope: &[String]) -> String {
-    // `diff-index`, not `diff`: porcelain `git diff` refreshes the index even with optional locks
-    // off (see `git_probe`).
-    let mut diff = janus_base::git::scoped_output(cwd, &["diff-index", "-p", against], scope);
-    // Untracked files have no `diff-index` entry. Each is a diff against an empty file so the
-    // output carries its content, then they are listed so a review can mark them as new files.
-    let new = untracked(cwd, scope);
-    diff.push_str(&janus_base::git::new_file_diffs(cwd, &new.iter().map(String::as_str).collect::<Vec<_>>()));
-    if !new.is_empty() {
-        // One a line, quoted as in the headers above where a name needs it.
-        let lines: String = new.iter().map(|p| janus_base::git::quoted(p) + "\n").collect();
-        diff.push_str(&format!("\n# 未跟踪的新文件\n{lines}"));
-    }
-    diff
-}
-
-/// The files in `cwd` within `scope` that git does not track yet, ignored ones left out.
-fn untracked(cwd: &Path, scope: &[String]) -> Vec<String> {
-    janus_base::git::scoped_files(cwd, &["ls-files", "--others", "--exclude-standard"], scope).unwrap_or_default()
 }
 
 /// The name a diff of the whole run with hash `hash` is saved under, and listed with a delivery.

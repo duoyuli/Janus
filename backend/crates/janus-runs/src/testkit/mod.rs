@@ -16,6 +16,7 @@ use janus_kernel::told::{Happened, Listener};
 use janus_model::pending::LoggedPause;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::glance::GoalGlance;
+use janus_model::run::tree::Tree;
 use janus_model::seats::Asker;
 use janus_model::session::status::Parked;
 use janus_session::{Member, SessionsConfig};
@@ -156,6 +157,7 @@ pub fn test_run(project_size: usize) -> Run {
         goal: "测试目标".into(),
         workdir: PathBuf::from("/tmp"),
         worktree: None,
+        tree: Tree::of(std::path::Path::new("/tmp"), None),
         members: (0..project_size)
             .map(|i| Member {
                 id: format!("m{i}"),

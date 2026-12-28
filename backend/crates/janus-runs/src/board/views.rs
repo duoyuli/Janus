@@ -109,11 +109,11 @@ impl Runs {
         }
         let files = st.traces.files(subtask);
         if !files.is_empty() {
-            let files = files.into_iter().collect::<Vec<_>>().join(sep);
+            let files = run.tree.all_said(&files).join(sep);
             out.push(tr!(lang, "改过的文件：{files}", "Files changed: {files}"));
         }
         if let Some(s) = t.success_seq() {
-            let note = janus_model::run::traces::stale_note(&st.traces.edited_after(subtask, s), lang);
+            let note = janus_model::run::traces::stale_note(&run.tree, &st.traces.edited_after(subtask, s), lang);
             if !note.is_empty() {
                 out.push(note);
             }
@@ -178,7 +178,7 @@ impl Runs {
                     tags.push(lang.pick("依赖你", "depends on you").to_string());
                 }
                 let theirs = st.traces.files(&t.def.id);
-                let common: Vec<String> = theirs.intersection(&my_files).cloned().collect();
+                let common = run.tree.all_said(theirs.intersection(&my_files));
                 if !t.def.owns.is_empty() && !t.status().terminal() {
                     let owns = t.def.owns.join(sep);
                     tags.push(tr!(lang, "负责 {owns}", "owns {owns}"));
@@ -187,13 +187,13 @@ impl Runs {
                     let common = common.join(sep);
                     tags.push(tr!(lang, "和你都改了 {common}", "changed {common}, as you did"));
                 } else if t.status() == SubtaskStatus::Running && !theirs.is_empty() {
-                    let files = theirs.iter().take(5).cloned().collect::<Vec<_>>().join(sep);
+                    let files = run.tree.all_said(theirs.iter().take(5)).join(sep);
                     tags.push(tr!(lang, "改过 {files}", "changed {files}"));
                 }
                 if let Some(s) = t.success_seq() {
                     let stale = st.traces.edited_after(&t.def.id, s);
                     if !stale.is_empty() {
-                        let files = stale.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>().join(sep);
+                        let files = run.tree.all_said(stale.iter().map(|(p, _)| p)).join(sep);
                         tags.push(tr!(
                             lang,
                             "完成后 {files} 又被改过，结论可能已过期",

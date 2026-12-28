@@ -447,11 +447,13 @@ impl Runs {
             config["worktree"] = json!({ "repo": w.repo, "branch": w.branch });
         }
         self.k.db.start_run(id, &workdir.to_string_lossy(), &config)?;
+        let tree = self.tree_of(id, &workdir, worktree.as_ref());
         let run = Arc::new(Run::new(RunRecord {
             id: id.to_string(),
             goal: row.goal.as_str().to_string(),
             workdir,
             worktree,
+            tree,
             members,
             git: is_git && !base_ref.is_empty(),
             base_ref,

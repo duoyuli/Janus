@@ -20,45 +20,45 @@ impl Runs {
         let (shared, owned) = {
             let mut guard = run.hub.st.lock().unwrap();
             let st = &mut *guard;
-            let paths = &st.traces.record(subtask, paths, seq);
+            let paths = &st.traces.record(&run.tree, subtask, paths, seq);
             if st.subtasks.iter().any(|t| t.def.id == subtask && t.def.critique.is_some()) {
                 return;
             }
-            let shared: Vec<(String, Vec<String>)> = st
+            let shared: Vec<(String, Vec<TreePath>)> = st
                 .subtasks
                 .iter()
                 .filter(|t| t.status() == SubtaskStatus::Running && t.def.id != subtask)
                 .filter_map(|t| {
                     let theirs = st.traces.files(&t.def.id);
-                    let common: Vec<String> = paths.iter().filter(|p| theirs.contains(*p)).cloned().collect();
+                    let common: Vec<TreePath> = paths.iter().filter(|p| theirs.contains(*p)).cloned().collect();
                     (!common.is_empty()).then(|| (t.def.id.clone(), common))
                 })
                 .collect();
             let board: Vec<(&SubtaskDef, SubtaskStatus)> = st.subtasks.iter().map(|t| (&t.def, t.status())).collect();
-            let mut owned: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            let mut owned: BTreeMap<String, Vec<TreePath>> = BTreeMap::new();
             for p in paths {
-                if let Some(o) = janus_model::run::subtasks::owner_of(p, subtask, &board) {
+                if let Some(o) = janus_model::run::subtasks::owner_of(&run.tree, p, subtask, &board) {
                     owned.entry(o.to_string()).or_default().push(p.clone());
                 }
             }
             let shared: Vec<(String, Vec<String>)> = shared
                 .into_iter()
                 .filter_map(|(other, common)| {
-                    let fresh: Vec<String> = common
+                    let fresh: Vec<TreePath> = common
                         .into_iter()
                         .filter(|p| st.traces.first_report(Overlap::Same, subtask, &other, p))
                         .collect();
-                    (!fresh.is_empty()).then_some((other, fresh))
+                    (!fresh.is_empty()).then(|| (other, run.tree.all_said(&fresh)))
                 })
                 .collect();
             let owned: Vec<(String, Vec<String>)> = owned
                 .into_iter()
                 .filter_map(|(other, files)| {
-                    let fresh: Vec<String> = files
+                    let fresh: Vec<TreePath> = files
                         .into_iter()
                         .filter(|p| st.traces.first_report(Overlap::Owned, subtask, &other, p))
                         .collect();
-                    (!fresh.is_empty()).then_some((other, fresh))
+                    (!fresh.is_empty()).then(|| (other, run.tree.all_said(&fresh)))
                 })
                 .collect();
             (shared, owned)
@@ -134,7 +134,7 @@ impl Runs {
         let (shared, owned, after_plan) = {
             let mut guard = run.hub.st.lock().unwrap();
             let st = &mut **guard;
-            let paths = &st.traces.record_lead(paths, seq);
+            let paths = &st.traces.record_lead(&run.tree, paths, seq);
             let after_plan = if handed_out { st.traces.record_lead_after_plan(paths) } else { vec![] };
             let mut shared: Vec<(String, Vec<String>)> = vec![];
             let mut owned: Vec<(String, Vec<String>)> = vec![];
@@ -143,18 +143,16 @@ impl Runs {
                 let theirs = st.traces.files(id);
                 // The edited paths that overlap the subtask's files (`overlaps`) and were not
                 // reported to it before as this kind of overlap.
-                let mut fresh = |how: Overlap, overlaps: &dyn Fn(&str) -> bool| -> Vec<String> {
+                let mut fresh = |how: Overlap, overlaps: &dyn Fn(&TreePath) -> bool| -> Vec<String> {
                     let (lead, subtask) =
                         (janus_model::run::traces::Actor::Lead, janus_model::run::traces::Actor::subtask(id));
-                    paths
+                    let fresh = paths
                         .iter()
                         .filter(|p| overlaps(p))
-                        .filter(|p| st.traces.first_actor_report(how, lead.clone(), subtask.clone(), p))
-                        .cloned()
-                        .collect()
+                        .filter(|p| st.traces.first_actor_report(how, lead.clone(), subtask.clone(), p));
+                    run.tree.all_said(fresh)
                 };
-                let owned_files =
-                    fresh(Overlap::Owned, &|p| t.def.owns.iter().any(|o| janus_model::run::subtasks::overlaps(o, p)));
+                let owned_files = fresh(Overlap::Owned, &|p| run.tree.touches_owned(&t.def, p));
                 if !owned_files.is_empty() {
                     owned.push((id.clone(), owned_files));
                     continue;
@@ -164,7 +162,7 @@ impl Runs {
                     shared.push((id.clone(), common));
                 }
             }
-            (shared, owned, after_plan)
+            (shared, owned, run.tree.all_said(&after_plan))
         };
         if !after_plan.is_empty() {
             self.sessions.emit(

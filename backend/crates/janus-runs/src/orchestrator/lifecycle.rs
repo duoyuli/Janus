@@ -81,6 +81,12 @@ impl Runs {
         dir.canonicalize().unwrap_or(dir)
     }
 
+    /// The files of a run whose sessions start in `workdir`: its whole worktree, or, working in
+    /// place, that folder.
+    pub fn tree_of(&self, run_id: &str, workdir: &Path, worktree: Option<&WorktreeOf>) -> Tree {
+        Tree::of(workdir, worktree.map(|_| self.worktree_root(run_id)).as_deref())
+    }
+
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         let mut data = json!({
             "goal": run.goal, "workdir": run.hub.workdir, "git": run.git, "baseRef": run.base_ref, "images": run.goal_images,
@@ -388,12 +394,12 @@ impl Runs {
                 .collect();
             // Without Git, the files come from the edits the lead and the round's subtasks reported.
             let changed: Vec<String> = unmerged.unwrap_or_else(|| {
-                let mut files: std::collections::BTreeSet<String> =
+                let mut files: std::collections::BTreeSet<TreePath> =
                     st.traces.lead_edited_since(since).into_iter().collect();
                 for t in &subtasks {
                     files.extend(st.traces.files(&t.def.id));
                 }
-                files.into_iter().collect()
+                files.iter().map(|p| p.as_str().to_string()).collect()
             });
             // The lead reports how the goal went, in the last message of the turn that ended it.
             let report = match st.lead.phase() {

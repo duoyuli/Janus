@@ -32,6 +32,7 @@ use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::run::traces::Overlap;
+use janus_model::run::tree::{Place, Tree, TreePath};
 use janus_model::seats::Asker;
 use janus_model::session::status::Parked;
 use janus_model::session::status::StatusNote;
@@ -70,7 +71,6 @@ use crate::lead::report::*;
 pub use janus_model::run::merge::delivery_text;
 
 #[cfg(test)]
-use changes::*;
 #[cfg(test)]
 use janus_model::tools::Toolset;
 use janus_session::action::{RecordAction, Refused, SessionAction};

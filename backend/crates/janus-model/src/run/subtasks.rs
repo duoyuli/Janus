@@ -10,6 +10,7 @@
 
 use crate::run::critique::Critique;
 use crate::run::status::SubtaskStatus;
+use crate::run::tree::{Tree, TreePath};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use serde::{Deserialize, Serialize};
@@ -217,14 +218,19 @@ pub fn upstream_of(id: &str, deps: &HashMap<&str, &[String]>) -> HashSet<String>
 /// The open subtask, other than `me`, that owns `path` and may be running alongside `me`: neither
 /// is upstream of the other. A subtask upstream or downstream works before or after `me`, and a
 /// finished subtask's ownership has lapsed, so changing its files is not stepping on anyone.
-pub fn owner_of<'a>(path: &str, me: &str, board: &[(&'a SubtaskDef, SubtaskStatus)]) -> Option<&'a str> {
+pub fn owner_of<'a>(
+    tree: &Tree,
+    path: &TreePath,
+    me: &str,
+    board: &[(&'a SubtaskDef, SubtaskStatus)],
+) -> Option<&'a str> {
     let deps: HashMap<&str, &[String]> = board.iter().map(|(d, _)| (d.id.as_str(), d.deps.as_slice())).collect();
     let mine = upstream_of(me, &deps);
     board
         .iter()
         .filter(|(d, s)| d.id != me && !s.terminal() && !mine.contains(&d.id))
         .filter(|(d, _)| !upstream_of(&d.id, &deps).contains(me))
-        .find(|(d, _)| d.owns.iter().any(|o| overlaps(o, path)))
+        .find(|(d, _)| tree.touches_owned(d, path))
         .map(|(d, _)| d.id.as_str())
 }
 
@@ -333,13 +339,15 @@ mod tests {
             (&c, SubtaskStatus::Pending),
             (&d, SubtaskStatus::Succeeded),
         ];
-        assert_eq!(owner_of("src/main.rs", "B", &board), Some("A"));
-        assert_eq!(owner_of("src", "B", &board), Some("A"), "a whole directory touches A's files");
-        assert_eq!(owner_of("src/main.rs", "A", &board), None, "its own files");
-        assert_eq!(owner_of("docs/x.md", "A", &board), None, "C runs after A: not alongside");
-        assert_eq!(owner_of("docs/x.md", "B", &board), Some("C"), "pending but unordered with B");
-        assert_eq!(owner_of("lib.rs", "B", &board), None, "a finished subtask's ownership has lapsed");
-        assert_eq!(owner_of("srcx/a.rs", "B", &board), None);
+        let tree = Tree::default();
+        let owner = |path: &str, me: &str| owner_of(&tree, &tree.file(path), me, &board);
+        assert_eq!(owner("src/main.rs", "B"), Some("A"));
+        assert_eq!(owner("src", "B"), Some("A"), "a whole directory touches A's files");
+        assert_eq!(owner("src/main.rs", "A"), None, "its own files");
+        assert_eq!(owner("docs/x.md", "A"), None, "C runs after A: not alongside");
+        assert_eq!(owner("docs/x.md", "B"), Some("C"), "pending but unordered with B");
+        assert_eq!(owner("lib.rs", "B"), None, "a finished subtask's ownership has lapsed");
+        assert_eq!(owner("srcx/a.rs", "B"), None);
     }
 
     #[test]

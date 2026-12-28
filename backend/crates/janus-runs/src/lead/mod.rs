@@ -11,7 +11,6 @@ use crate::board::entries::*;
 use crate::crew::{FromChat, as_goal, now_leads, taken_over};
 use crate::lead::report::*;
 use crate::lead::resume::*;
-use crate::orchestrator::changes::*;
 use crate::orchestrator::prompts::*;
 use crate::orchestrator::*;
 use anyhow::Result;
@@ -78,7 +77,7 @@ impl Runs {
             st.lead.pursue();
             // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
-                st.last_diff = working_diff(&run.hub.workdir, "HEAD", &[]);
+                st.last_diff = run.tree.diff("HEAD", &[]);
             }
             st.lead.cursor = read_to;
             if st.mcp_token.is_empty() {

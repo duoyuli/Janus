@@ -386,6 +386,21 @@ fn only_git_rs_runs_git() {
     only_one_file_runs("git", "backend/crates/janus-base/src/git/mod.rs", "run git through janus_base::git");
 }
 
+/// Goal runs have git compare and list their files through `Tree`, which counts them all from one
+/// place: git counts from the repository's top or from where it runs, by the command, and agents
+/// from the project's folder, so a list made anywhere else may name other files than it seems to.
+#[test]
+fn goal_runs_list_their_files_through_their_tree() {
+    const LISTS: [&str; 5] =
+        ["\"diff-index\"", "\"ls-files\"", "\"--name-only\"", "\"--shortstat\"", "\"--porcelain\""];
+    let mut found = Vec::new();
+    for path in sources("backend/crates/janus-runs/src", &["rs"]) {
+        let code = production(&path, &fs::read_to_string(&path).unwrap());
+        found.extend(LISTS.iter().filter(|word| code.contains(*word)).map(|word| format!("{}: {word}", rel(&path))));
+    }
+    assert!(found.is_empty(), "ask janus_model::run::tree::Tree:\n{}", found.join("\n"));
+}
+
 /// A list of file names from git is read with `git::files`, or asked for with `-z`: read by lines,
 /// a name with a quote or a line break comes quoted and escaped, and names no file. The arguments
 /// are looked for where they are written out, in one `[…]`.

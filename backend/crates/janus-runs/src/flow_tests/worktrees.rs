@@ -91,11 +91,76 @@ async fn a_delivery_names_files_as_they_are() {
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
     for (id, _) in owns {
-        let done = evs.iter().find(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some(id)).unwrap();
-        assert_eq!(done.data.as_ref().unwrap()["traceGaps"], json!([]), "{id}");
+        assert_eq!(done(&evs, id)["traceGaps"], json!([]), "{id}");
     }
     let delivery = data_of(&evs, "run.delivered").pop().unwrap();
     assert_eq!(delivery["changed"], json!(["q\"t.md", "新 增.md", "预算.py"]), "{delivery}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// `harness` with a team of a lead and m1, its project the folder `apps/client` of the repository,
+/// where `files` (from the repository's top) are committed.
+fn folder_project(name: &str, files: &[&str], script: Value) -> Harness {
+    let h = harness(name, &[("lead", false), ("m1", true)], script);
+    for f in files {
+        let path = h.repo.join(f);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "x = 1\n").unwrap();
+    }
+    sh(&h.repo, &["add", "-A"]);
+    sh(&h.repo, &["commit", "-q", "-m", "files"]);
+    let mut project = h.runs.library.project("ws").unwrap();
+    project.path = h.repo.join("apps/client").canonicalize().unwrap().to_string_lossy().into();
+    h.runs.k.db.put(&project, janus_base::util::now_ms()).unwrap();
+    h
+}
+
+/// What is on record of subtask `id` having succeeded.
+fn done(evs: &[Event], id: &str) -> Value {
+    let done = evs.iter().find(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some(id));
+    done.unwrap().data.clone().unwrap()
+}
+
+/// The files of the diff saved for `subtask`, or for the whole run (`None`), none when none was.
+fn saved_files(evs: &[Event], subtask: Option<&str>) -> Vec<String> {
+    let kind = if subtask.is_some() { "subtask_changes" } else { "run_changes" };
+    let saved = evs.iter().rfind(|e| {
+        e.kind == "output.created" && e.subtask.as_deref() == subtask && e.data.as_ref().unwrap()["kind"] == kind
+    });
+    let diff = saved.map(|e| std::fs::read_to_string(e.data.as_ref().unwrap()["path"].as_str().unwrap()).unwrap());
+    let mut files: Vec<String> =
+        diff.iter().flat_map(|d| d.lines()).filter_map(|l| l.strip_prefix("+++ b/")).map(str::to_owned).collect();
+    files.sort();
+    files
+}
+
+/// In a project that is a folder of its repository, a subtask that changed the file it owns with a
+/// command is not told it did not, each diff has the subtask's own files, and the whole run's has
+/// every file, new ones beside the folder too, all named from the repository's top.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_in_a_folder_is_checked_against_the_same_files() {
+    let script = json!({ "T1": ["write:budget.py"], "T2": ["write:loose.py"], "T3": ["write:../../lib/new.py"] });
+    let files = ["apps/client/budget.py", "apps/client/loose.py", "lib/util.py"];
+    let h = folder_project("worktree-folder", &files, script);
+    let subtasks = json!([
+        subtask("T1", "m1", json!({ "owns": ["budget.py"] })),
+        subtask("T2", "m1", json!({ "deps": ["T1"] })),
+        subtask("T3", "m1", json!({ "deps": ["T2"] })),
+    ]);
+    let run = start(&h, subtasks).await;
+    wait_until(&h.runs, &run, "all done", |e| subtask_event(e, "subtask.succeeded", "T3")).await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    for id in ["T1", "T2", "T3"] {
+        assert_eq!(done(&evs, id)["traceGaps"], json!([]), "{id}");
+    }
+    let (own, loose, new) = ("apps/client/budget.py", "apps/client/loose.py", "lib/new.py");
+    assert_eq!(saved_files(&evs, Some("T1")), [own]);
+    assert_eq!(saved_files(&evs, Some("T2")), [loose], "not the file T1 owns");
+    assert_eq!(saved_files(&evs, Some("T3")), [loose, new], "nobody is on record for either");
+    assert_eq!(saved_files(&evs, None), [own, loose, new]);
+    assert_eq!(data_of(&evs, "run.delivered")[0]["changed"], json!([own, loose, new]));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

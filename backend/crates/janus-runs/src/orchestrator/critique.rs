@@ -208,7 +208,8 @@ impl Runs {
     /// `Critiques` compares to tell whether the work changed.
     pub(crate) fn files_print(&self, run: &Run) -> String {
         let edited = run.hub.st.lock().unwrap().traces.edited_since(0);
-        janus_base::files::print(&run.hub.workdir, run.git, &edited)
+        let edited = edited.iter().map(|p| p.as_str().to_string()).collect();
+        janus_base::files::print(run.tree.root(), run.git, &edited)
     }
 
     /// The files' print (`files_print`) as `run`'s round started, when no event recorded it: in Git
@@ -304,7 +305,7 @@ impl Runs {
             let own = st.traces.files(target);
             changed.retain(|p| own.contains(p));
         }
-        changed.into_iter().collect()
+        run.tree.all_said(&changed)
     }
 
     /// Who critiques `scope` next, and whether that is the kind of agent that did the work. Only
@@ -490,7 +491,7 @@ impl Runs {
             let open: Vec<String> = left.iter().filter(|i| i.wrong()).map(|i| i.line_for_lead(lang)).collect();
             (critiques.last(None).unwrap_or_default().to_string(), critiques.concluded_at(), open)
         };
-        let changed: Vec<String> = run.hub.st.lock().unwrap().traces.edited_since(since).into_iter().collect();
+        let changed = run.tree.all_said(&run.hub.st.lock().unwrap().traces.edited_since(since));
         self.sessions.emit(
             run,
             ev(EventKind::CritiqueSettled, Actor::Janus, "挑错结束，负责人按改过的成果重写结论")

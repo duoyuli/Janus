@@ -165,7 +165,7 @@ impl Runs {
             .map(|t| {
                 let SubtaskDef { id, title, accept, .. } = &t.def;
                 let (status, accept) = (t.status().label_in(lang), criteria(accept));
-                let files: Vec<String> = st.traces.files(id).into_iter().collect();
+                let files = run.tree.all_said(&st.traces.files(id));
                 let files = match files.is_empty() {
                     true => String::new(),
                     false => {
@@ -201,7 +201,7 @@ impl Runs {
             work.push(tr!(lang, "- 改动的 diff：{diff}", "- Diff of the changes: {diff}"));
         }
         if scope.is_none() {
-            let lead = st.traces.lead_edited_since(0);
+            let lead = run.tree.all_said(&st.traces.lead_edited_since(0));
             if !lead.is_empty() {
                 let files = lead.join(lang.list_sep());
                 work.push(tr!(lang, "- 负责人自己改过的文件：{files}", "- Files the lead changed itself: {files}"));
