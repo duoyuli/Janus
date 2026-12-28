@@ -43,3 +43,12 @@ def drop_settings(home, suite):
 def end(proc):
     """End the app with what it started: there is no signal it could hear and stop its service by itself."""
     subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+
+
+def free_screen():
+    """What the taskbar leaves of the screen: left, top, right, bottom."""
+    import ctypes  # Only Windows has what is asked here.
+    from ctypes import wintypes
+    work_area, at = 0x30, wintypes.RECT()
+    ctypes.windll.user32.SystemParametersInfoW(work_area, 0, ctypes.byref(at), 0)
+    return at.left, at.top, at.right, at.bottom

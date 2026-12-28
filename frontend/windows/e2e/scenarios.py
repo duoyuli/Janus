@@ -209,6 +209,10 @@ def window(ctx, c):
     leave(app, "size 760x500")
     kept = host_windows.kept_settings(ctx.home, app.suite)["janus.window"]
     c(0 <= kept["width"] - 760 * scale < 40 * scale and 0 <= kept["height"] - 500 * scale < 60 * scale, f"改完大小马上退出，也记下来（{kept}）")
+    app = ctx.open(size=None)
+    at, (x, y, right, bottom) = app.ready("第一次打开")["place"], host_windows.free_screen()
+    c(x <= at["x"] and y <= at["y"] and at["x"] + at["width"] <= right and at["y"] + at["height"] <= bottom, f"第一次打开时整个窗口都在屏幕里，没有压着任务栏（{at}，能用的是 {x, y, right, bottom}）")
+    leave(app)
     app = ctx.open(size=None, **{"janus.window": {**left, "x": -9000, "filled": True}})
     at = app.ready("上次在一块已经拔掉的屏幕上，而且最大化")["place"]
     c(at["filled"] and at["x"] > -100, f"在现有的屏幕上最大化（{at}）")

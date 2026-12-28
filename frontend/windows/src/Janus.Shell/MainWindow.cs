@@ -46,8 +46,7 @@ public sealed class MainWindow : Window
         SetTitleBar(bar);
         Appearance.Apply(root, model.Services.Defaults);
         Theme.Follow(root);
-        memory = new WindowMemory(this, model.Services.Defaults, "janus.window", new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)), putAway: putAway);
-        if (AppWindow.Presenter is OverlappedPresenter presenter) (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)(720 * Scale), (int)(480 * Scale));
+        memory = new WindowMemory(this, model.Services.Defaults, "janus.window", new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)), new SizeInt32((int)(720 * Scale), (int)(480 * Scale)), putAway: putAway);
         bar.BackRequested += (_, _) => model.Stores?.Root.GoBack();
         bar.PaneToggleRequested += (_, _) => { if (model.Stores is { Root.Sheet: null, Sidebar: var side }) side.Open = !side.Open; };
         AddKeys();

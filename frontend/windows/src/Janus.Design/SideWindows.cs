@@ -1,5 +1,4 @@
 using Janus.Base;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -47,9 +46,8 @@ public sealed class SideWindows(Defaults defaults)
         };
         page.KeyboardAccelerators.Add(close);
         page.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        if (window.AppWindow.Presenter is OverlappedPresenter presenter)
-            (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)(least.Width * scale), (int)(least.Height * scale));
-        _ = new WindowMemory(window, defaults, $"janus.window.{kind}", new((int)(size.Width * scale), (int)(size.Height * scale)), (int)(28 * scale) * open.Values.Count(w => w.Kind == kind));
+        _ = new WindowMemory(window, defaults, $"janus.window.{kind}", new((int)(size.Width * scale), (int)(size.Height * scale)), new((int)(least.Width * scale), (int)(least.Height * scale)),
+            (int)(28 * scale) * open.Values.Count(w => w.Kind == kind));
         open[key] = (kind, window);
         window.Activate();
     }

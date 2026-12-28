@@ -31,6 +31,13 @@ public sealed class WindowPlaceTests
     public void It_is_put_where_all_of_it_is_seen(int x, int y, int width, int height, int atX, int atY, int atWidth, int atHeight) =>
         Assert.Equal(new(atX, atY, atWidth, atHeight), new WindowPlace(x, y, width, height).Within(Screen));
 
+    /// <summary>Opened the first time on a screen of 1440×900 beside its taskbar, where Windows put it (seen: 190, 182), at 100 % and at 150 %.</summary>
+    [Theory]
+    [InlineData(1, 852, 190, 52, 1180, 800)]
+    [InlineData(1.5, 828, 0, 0, 1440, 828)]
+    public void The_first_time_it_is_within_the_screen_too(double scale, int free, int atX, int atY, int atWidth, int atHeight) =>
+        Assert.Equal(new(atX, atY, atWidth, atHeight, scale), new WindowPlace(190, 182, (int)(1180 * scale), (int)(800 * scale), scale).Within(new(0, 0, 1440, free)));
+
     [Theory]
     [InlineData(1, 1.5, 1650, 1050)]
     [InlineData(2, 1, 550, 350)]
