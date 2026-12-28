@@ -91,6 +91,29 @@ public sealed class StewardSourcesTests
     });
 
     [Fact]
+    public void What_is_wanted_of_an_account_and_not_saved_stays() => Run(async () =>
+    {
+        var (service, store) = await Opened();
+        Assert.Equal("提到我的", store.Want("g", "提到我的"));
+        store.WriteWant("g", "提到我的", "提到我的，还有评审。");
+        // 「以后收这类」 adds to the saved one, which is read anew: both stay.
+        Assert.Equal("提到我的，还有评审。像「CI」也要收。", store.Want("g", "提到我的像「CI」也要收。"));
+        Assert.Equal("提到我的，还有评审。像「CI」也要收。", store.Want("g", "提到我的像「CI」也要收。"));
+        // Another text altogether leaves what they wrote.
+        Assert.Equal("提到我的，还有评审。像「CI」也要收。", store.Want("g", "别处改的"));
+        service.Says(At + "/sources/g", """{"message":"太长"}""", HttpStatusCode.BadRequest);
+        await store.SaveWant("g");
+        Assert.StartsWith("提到我的，还有评审", store.Want("g", "别处改的"), StringComparison.Ordinal);
+        service.Says(At + "/sources/g", "{}");
+        await store.SaveWant("g");
+        Assert.Equal(Json.Parse("""{"want":"提到我的，还有评审。像「CI」也要收。"}"""), service.Sent[^1].Body);
+        Assert.Equal("存下的", store.Want("g", "存下的"));
+        store.WriteWant("g", "存下的", "改了");
+        store.WriteWant("g", "存下的", "存下的");
+        Assert.Equal("另一句", store.Want("g", "另一句"));
+    });
+
+    [Fact]
     public void Another_folder_of_records_goes_on_the_source_there_is_and_each_can_be_left_out() => Run(async () =>
     {
         var (service, store) = await Opened();

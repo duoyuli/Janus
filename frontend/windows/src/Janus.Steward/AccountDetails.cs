@@ -14,7 +14,6 @@ internal sealed class AccountDetails(StewardStore store, StewardSource source, S
     public IEnumerable<Keyed> Rows()
     {
         if (account.Use is { } use) yield return new("use", use, () => Used(use));
-        // What is written there and not saved stays until it is.
         if (account.Want is { } want) yield return new("want", want, () => new WantEditor(store, source.Id, want));
         if (account.Today is var (line, left, note))
         {
@@ -64,29 +63,35 @@ internal sealed class AccountDetails(StewardStore store, StewardSource source, S
     }
 }
 
-/// <summary>What the person wants of a connected account, changed in place and saved as a whole.</summary>
+/// <summary>What the person wants of a connected account, changed in place and saved as a whole. What is written there and not saved is the store's: this is made anew when what is saved
+/// changes.</summary>
 internal sealed partial class WantEditor : UserControl
 {
     public WantEditor(StewardStore store, string source, AccountWant want)
     {
         IsTabStop = false;
-        var written = want.Text;
         Button save = null!;
         var acts = Parts.Line(8);
-        var field = WantField(want, written, text =>
+        void Offer(string text)
         {
-            written = text;
             acts.Visibility = text == want.Text ? Visibility.Collapsed : Visibility.Visible;
             save.IsEnabled = !string.IsNullOrWhiteSpace(text);
+        }
+        var written = store.Want(source, want.Text);
+        var field = WantField(want, written, text =>
+        {
+            store.WriteWant(source, want.Text, text);
+            Offer(text);
         });
-        save = Parts.Primary(L.Text("保存"), () => _ = StewardParts.Once(save, () => store.ChangeSource(source, ("want", written))));
+        save = Parts.Primary(L.Text("保存"), () => _ = StewardParts.Once(save, () => store.SaveWant(source)));
         acts.Children.Add(save);
         acts.Children.Add(Parts.Plain(L.Text("还原"), () =>
         {
-            field.Input.Show(written = want.Text);
-            acts.Visibility = Visibility.Collapsed;
+            store.WriteWant(source, want.Text, want.Text);
+            field.Input.Show(want.Text);
+            Offer(want.Text);
         }));
-        acts.Visibility = Visibility.Collapsed;
+        Offer(written);
         Content = Parts.Column(8, field.Whole, acts);
     }
 

@@ -109,6 +109,32 @@ public sealed partial class StewardStore
             await Change(api => api.Post($"/api/steward/sources/{Api.Q(source.Id)}/sign-out", Json.Of()), L.Text("没退出"));
     }
 
+    /// <summary>What the person wrote of what they want of an account and did not save, by source, each with what was saved as they began.</summary>
+    private readonly Dictionary<string, (string From, string Text)> wants = [];
+
+    /// <summary>What they want of <paramref name="source"/> as the box has it: what they wrote, else what is <paramref name="saved"/>. What was added to the saved one since (「以后收这类」) goes on
+    /// what they wrote too, which would take it out again as it is saved.</summary>
+    public string Want(string source, string saved)
+    {
+        if (!wants.TryGetValue(source, out var mine)) return saved;
+        if (mine.From != saved && saved.StartsWith(mine.From.TrimEnd(), StringComparison.Ordinal))
+            wants[source] = mine = (saved, mine.Text == saved ? saved : mine.Text.TrimEnd() + saved[mine.From.TrimEnd().Length..]);
+        return mine.Text;
+    }
+
+    public void WriteWant(string source, string saved, string text)
+    {
+        if (text == saved) wants.Remove(source);
+        else wants[source] = (saved, text);
+    }
+
+    /// <summary>Save what they wrote. Not taken, it is there to save again.</summary>
+    public async Task SaveWant(string source)
+    {
+        if (!wants.Remove(source, out var mine)) return;
+        if (!await ChangeSource(source, ("want", mine.Text))) wants.TryAdd(source, mine);
+    }
+
     /// <summary>Collect what is like a skipped thing from now on.</summary>
     public async Task CollectLike(string source, StewardAccount.Left left)
     {

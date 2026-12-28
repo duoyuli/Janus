@@ -150,6 +150,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
+        wants.Clear();
         Wiki.Close();
         Wiki.Address = null;
     }
