@@ -48,7 +48,7 @@ public sealed partial class SubtaskPane : View
         {
             head.Show([]);
             words.Show([new("gone", run.Replay is null, () => Bits.Quiet(run.Replay is null ? L.Text($"这个任务里没有 {id}。") : L.Text("在当前回放位置，这个子任务还不存在。")))]);
-            shows.Child = read;
+            Parts.Put(shows, read);
             return;
         }
         var part = picked ?? (talk.Rows.Count > 0 ? Part.Session : Part.Brief);
@@ -65,11 +65,11 @@ public sealed partial class SubtaskPane : View
         ]);
         if (part == Part.Session)
         {
-            shows.Child = session ??= new(run, talk, services, windows);
+            Parts.Put(shows, session ??= new(run, talk, services, windows));
             return;
         }
         words.Show(part switch { Part.Brief => Brief(team, task), Part.Result => Result(team, task), _ => Course(team) });
-        shows.Child = read;
+        Parts.Put(shows, read);
     }
 
     private Keyed Markdown(string key, string text) => new(key, text, () =>

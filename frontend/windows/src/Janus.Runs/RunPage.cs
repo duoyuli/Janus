@@ -26,7 +26,7 @@ public sealed partial class RunPage : View
         Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Replay));
     }
 
-    private void Draw() => shows.Child = run.Loaded && run.Replay is null && TeamView.Of(run.View).Waits ? queued ??= new(run, services) : team ??= Page();
+    private void Draw() => Parts.Put(shows, run.Loaded && run.Replay is null && TeamView.Of(run.View).Waits ? queued ??= new(run, services) : team ??= Page());
 
     private SessionPage Page() => new(run, services, windows, new()
     {

@@ -33,7 +33,7 @@ public sealed partial class PanelBeside : UserControl
     public void Show(UIElement? beside, bool full)
     {
         this.full = full;
-        if (!ReferenceEquals(panel.Child, beside)) panel.Child = beside;
+        Parts.Put(panel, beside);
         Lay();
     }
 

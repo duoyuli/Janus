@@ -52,7 +52,7 @@ public sealed partial class MemberPane : View
         ]);
         if (!work)
         {
-            shows.Child = session;
+            Parts.Put(shows, session);
             return;
         }
         list.Show([
@@ -60,6 +60,6 @@ public sealed partial class MemberPane : View
             .. given.Count == 0 ? [new Keyed("none", null, () => Bits.Quiet(session is null ? L.Text("负责人管规划和协调，和它的对话在左边。") : L.Text("还没有分配子任务。")))] : Array.Empty<Keyed>(),
             .. given.Select(t => new Keyed(t.Id, SubtaskLine.Drawn(run, t.Id), () => SubtaskLine.Of(run, t.Id))),
         ]);
-        shows.Child = read;
+        Parts.Put(shows, read);
     }
 }

@@ -56,6 +56,13 @@ public static partial class Parts
         return mark;
     }
 
+    /// <summary>Put <paramref name="shown"/> into <paramref name="place"/>. What is there already stays: put in again, it goes out first, and all of it is laid out anew, at first
+    /// without a width, and who writes in it loses the keyboard.</summary>
+    public static void Put(Border place, UIElement? shown)
+    {
+        if (!ReferenceEquals(place.Child, shown)) place.Child = shown;
+    }
+
     public static StackPanel Column(double spacing, params ReadOnlySpan<UIElement?> parts) => Stack(Orientation.Vertical, spacing, parts);
     public static StackPanel Line(double spacing, params ReadOnlySpan<UIElement?> parts) => Stack(Orientation.Horizontal, spacing, parts);
 

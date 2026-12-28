@@ -16,7 +16,7 @@ public sealed partial class ReplayBar : View
     private readonly Slider place = new() { Minimum = 1, StepFrequency = 1, SmallChange = 1, LargeChange = 10, IsThumbToolTipEnabled = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock count = Parts.Text("", Face.MonoText, Theme.Dim), what = Parts.Text("", Face.Note, Theme.Dim);
     private readonly Button back, on;
-    private readonly Border bar;
+    private readonly Border bar, shows = new();
     /// <summary>The slider is put where the page is: it was not moved by the person.</summary>
     private bool placing;
 
@@ -33,6 +33,7 @@ public sealed partial class ReplayBar : View
         // In a narrow window it is shorter, and the words after it go first: the way back is always there.
         (row.ColumnDefinitions[2].Width, row.ColumnDefinitions[2].MinWidth, row.ColumnDefinitions[2].MaxWidth) = (new(1000, GridUnitType.Star), 60, 200);
         bar = new() { Child = row, Padding = new(24, 6, 14, 6), Background = Theme.Up2, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
+        Content = shows;
         Watch(run, Draw, nameof(RecordModel.Replay));
         Watch(run.Audit, Draw, nameof(AuditLog.Events));
     }
@@ -40,7 +41,7 @@ public sealed partial class ReplayBar : View
     private void Draw()
     {
         // Its keys are only there while it is.
-        Content = run.Replay is null ? null : bar;
+        Parts.Put(shows, run.Replay is null ? null : bar);
         if (run.Replay is not { } at) return;
         var (log, last) = (run.Audit, run.Last);
         if (!log.Loaded) _ = log.Load();
