@@ -325,6 +325,21 @@ def session_bar(ctx, c):
     app.until(lambda s: lead(s)["bubbles"][-1]["text"] == "[hold] 忙一会儿" and "放进项目" not in s["clickable"], "忙着的时候不能放进项目", show=lead)
     open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
     app.until(lambda s: "放进项目" in s["clickable"], "这一轮结束，又能放了", show=lead)
+    # Open while a turn begins and ends, which says that it may not be moved and then that it may.
+    for opens, what, still in (("click 放进项目", "「放进项目」", lambda s: "放进哪个项目" in s["texts"]), ("click-bar 更多", "「…」菜单", lambda s: "导出审计日志…" in s["clickable"])):
+        ctx.fake.remove("chat-go")
+        app.do(opens)
+        app.until(still, f"{what}打开了")
+        said = f"[hold] {what}开着"
+        ctx.api("POST", f"{ctx.at(talk)}/actions", {"type": "message", "member": "lead", "text": said, "commandId": str(uuid.uuid4())})
+        st = app.until(lambda s, said=said: lead(s)["bubbles"][-1]["text"] == said and "停止这一轮" in lead(s)["buttons"], "Agent 开始忙", show=lead)
+        c(still(st), f"{what}开着的时候 Agent 开始忙，它还开着")
+        done = len(replies(st))
+        ctx.fake.touch("chat-go")
+        st = app.until(lambda s, done=done: len(replies(s)) > done and "停止这一轮" not in lead(s)["buttons"], "这一轮结束", show=lead)
+        c(still(st), f"{what}开着的时候这一轮结束，它还开着")
+        app.do("key escape")
+        app.until(lambda s, still=still: not still(s) and "放进项目" in s["clickable"], f"{what}关上了，又能放进项目")
     st = app.do("click 放进项目", "shot-screen session-move")
     c("账本" in st["clickable"], "列出项目（session-move.png）")
     # From the keyboard: the sidebar has a button with that name too.
