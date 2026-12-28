@@ -22,6 +22,12 @@ public sealed class StewardView(Json j) : Served(j)
     /// <summary>What it hands off: the goals waiting for the person's go, and what went out lately.</summary>
     public StewardHandoffs Handoffs { get; } = new(j["projects"]);
     public FollowUps FollowUps { get; } = new(j["followUps"]);
+    /// <summary>Every brief kept, the newest first.</summary>
+    public Many<BriefDay> Briefs { get; } = [.. j["briefs"].Array.Select(BriefDay.Of)];
+    /// <summary>The one asked for, or the latest; null while there is none.</summary>
+    public StewardBrief? Brief { get; } = j["brief"].IsNull ? null : new(j["brief"]);
+    /// <summary>What is said where there is no brief.</summary>
+    public string NoBrief { get; } = j["noBrief"].Str;
     public Many<StewardSource> Sources { get; } = [.. j["sources"].Array.Select(s => new StewardSource(s))];
     public Many<StewardSourcePart> Parts { get; } = [.. j["setup"]["parts"].Array.Select(p => new StewardSourcePart(p))];
     public Many<StewardPreset> Presets { get; } = [.. j["setup"]["presets"].Array.Select(p => new StewardPreset(p))];
@@ -77,6 +83,7 @@ public sealed class StewardSetup(Json j) : Served(j)
     public string WithdrawNote { get; } = j["withdrawNote"].Str;
     public int OrganizeMinutes { get; } = j["organizeMinutes"].Int ?? 0;
     public Many<(int Minutes, string Label)> OrganizeChoices { get; } = [.. j["organizeChoices"].Array.Select(c => (c["minutes"].Int ?? 0, c["label"].Str))];
+    public BriefTimes Brief { get; } = BriefTimes.Of(j);
     public string RevisitAt { get; } = j["revisitAt"].Str;
     public Many<Choice> RevisitChoices { get; } = [.. j["revisitChoices"].Array.Select(c => new Choice(c["at"].Str, c["label"].Str))];
     public About AboutYou { get; } = new(j["aboutYou"]["on"].Truthy, j["aboutYou"]["label"].Str,
@@ -109,6 +116,8 @@ public sealed class StewardMessage(Json j) : Served(j)
         j["pages"]["pages"].Array is { Count: > 0 } pages ? (j["pages"]["line"].Str, j["pages"]["help"].Str, [.. pages.Select(p => p["page"].Str)]) : null;
     /// <summary>What a task or a chat it handed off said, where Janus wrote this.</summary>
     public StewardNews? News { get; } = j["kind"].Str == "team" && !j["parts"].IsNull ? new(j["parts"]) : null;
+    /// <summary>The brief this line is of, and what the button that shows it says.</summary>
+    public (string Id, string Open)? Brief { get; } = j["parts"]["brief"].String is { } brief && j["parts"]["open"].String is { } open ? (brief, open) : null;
     /// <summary>Of a summary: its line, and what is said about it.</summary>
     public string Line { get; } = j["line"].Str;
     public string Detail { get; } = j["detail"].Str;
@@ -169,6 +178,8 @@ public sealed class StewardAct(Json j) : Served(j)
     public string Detail { get; } = j["detail"].Str;
     /// <summary>What undoing it is asked with; null for what cannot be, or not any more.</summary>
     public string? Undoes { get; } = j["action"].Str == "undo" ? j["target"].String : null;
+    /// <summary>The brief it wrote, while that is kept.</summary>
+    public string? Brief { get; } = j["action"].Str == "brief" ? j["target"].String : null;
     public bool Undone { get; } = j["undone"].Truthy;
     public StewardUndo Undo { get; } = StewardUndo.Of(j["undo"]);
 }

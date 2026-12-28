@@ -4,7 +4,7 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>What the panel beside the conversation with the steward shows, in the order of its tabs.</summary>
-public enum StewardTab { Today, FollowUps, Sources, Activity }
+public enum StewardTab { Today, FollowUps, Briefs, Sources, Activity }
 
 /// <summary>How trying the model went.</summary>
 public sealed record StewardTried(bool Ok, string Text);
@@ -56,7 +56,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
 
     // MARK: Reading
 
-    public Task Load() => Root.Load("steward", "/api/steward", L.Text("读取管家失败"), () => Read, r => Read = r, j => new StewardView(j));
+    public Task Load() => Root.Load("steward", Brief is { } brief ? $"/api/steward?brief={Api.Q(brief)}" : "/api/steward", L.Text("读取管家失败"), () => Read, r => Read = r, j => new StewardView(j));
 
     public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing(StreamNotice.Things.Steward) ? ReadAll() : Task.CompletedTask;
 
@@ -146,7 +146,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
             L.Text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), L.Text("全部删除")))) return;
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
-        (Unfolded, Aside, Planned, LeftOut) = ([], [], [], LeftOut.Clear());
+        (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
     }
 
     private Task<Json?> Change(Func<Api, Task<Json>> ask, string failed) => Root.Mutate(ask, failed, Load);

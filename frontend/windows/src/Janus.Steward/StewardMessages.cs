@@ -81,12 +81,13 @@ internal sealed class StewardMessages(StewardStore store)
     private Button Open(HandedOff to, string words, string name) => Parts.Named(Parts.Link(words, () => store.Open(to)), name);
 
     /// <summary>A line Janus wrote without the model: the day's brief, or a follow-up whose time came.</summary>
-    private static Grid Notice(StewardMessage m)
+    private Grid Notice(StewardMessage m)
     {
         var due = m.Kind == StewardMessageKind.Due;
-        var mark = Parts.Symbol(due ? Icon.Clock : Icon.Info, 13, due ? Theme.You : Theme.Faint);
+        var mark = Parts.Symbol(due ? Icon.Clock : Icon.Files, 13, due ? Theme.You : Theme.Faint);
         (mark.VerticalAlignment, mark.Margin) = (VerticalAlignment.Top, new(0, 3, 0, 0));
-        return Parts.Row(8, 1, mark, StewardParts.Readable(m.Text, Face.Note, due ? Theme.Ink : Theme.Faint));
+        var words = StewardParts.Readable(m.Text, Face.Note, due ? Theme.Ink : Theme.Faint);
+        return m.Brief is var (id, open) ? Parts.Row(8, 3, mark, words, StewardParts.Link(open, L.Text($"{open}：{m.Text}"), () => store.ShowBrief(id)), null) : Parts.Row(8, 1, mark, words);
     }
 
     private StackPanel News(StewardNews news)

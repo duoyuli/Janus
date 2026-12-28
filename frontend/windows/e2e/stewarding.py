@@ -392,6 +392,67 @@ def steward_handoffs(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
+@scenario("steward-briefs")
+def steward_briefs(ctx, c):
+    """管家的简报：没有信息源时不能写；收过一个文件夹后现在写一份，正文、收进了多少、记了几条跟进和服务端一致；对话里的那一行和「记录」都能点开它；每天几点写能改、能关；就这份问它只放进输入框；删除前先问，删掉后「记录」里还记着"""
+    server = begin(ctx)
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    app.until(lambda s: "简报" in s["clickable"], "管家页", "open steward")
+    st = app.do("click 简报")
+    c(st["stewardTab"] == "briefs" and st["steward"]["noBrief"] in st["texts"] and "现在写一份" not in st["clickable"], f"没有信息源时说还没有简报，不能写（{st['steward']['noBrief']}）")
+    app.do("appearance light", "shot steward-no-brief")
+    folder = ctx.path("笔记")
+    with open(os.path.join(folder, "周会.md"), "w", encoding="utf-8") as f:
+        f.write("我答应王总周五前把报表发给他。\n")
+    ctx.api("POST", "/api/steward/sources", {"kind": "folder", "path": folder})
+    ctx.api("POST", "/api/steward/collect", timeout=120)
+    app.until(lambda s: "现在写一份" in s["clickable"], "有了信息源，能写了")
+    app.do("click 现在写一份")
+    st = app.until(lambda s: s["steward"]["brief"] and "就这份问它" in s["clickable"] and "现在写一份" in s["clickable"], "写好了一份")
+    b = st["steward"]["brief"]
+    c(b == server.view()["brief"] and b["text"].startswith("今日简报：") and {b["title"], b["meta"], b["result"], *b["after"]} <= set(st["texts"]), f"简报和服务端一致，写着收进了什么、记了什么（{b['meta']}；{b['result']}）")
+    app.do("shot steward-brief", "appearance dark", "shot steward-brief-dark", "appearance light")
+    c(drawn(app.picture("steward-brief")) and drawn(app.picture("steward-brief-dark")), "一份简报，浅色和深色（steward-brief.png、steward-brief-dark.png）")
+
+    # From the conversation's line and from what it did.
+    app.do("steward-tab today")
+    app.until(lambda s: "查看：写了今天的简报" in s["clickable"], "对话里有一行「写了今天的简报」")
+    st = app.do("click 查看：写了今天的简报")
+    c(st["stewardTab"] == "briefs", "点开就是这份简报")
+    app.do("steward-tab activity")
+    app.until(lambda s: "看：写了今天的简报" in s["clickable"], "「记录」里有写简报这一行")
+    st = app.do("click 看：写了今天的简报")
+    c(st["stewardTab"] == "briefs" and b["title"] in st["texts"], "从「记录」也能点开")
+
+    # When it is written each day. Today's is there, so turning it on writes no other.
+    c("什么时候写，还发到哪里" not in st["clickable"], "关着时不能改几点写")
+    app.do("click 每天写简报")
+    st = app.until(lambda s: s["steward"]["setup"]["briefAt"] == "08:30" and "什么时候写，还发到哪里" in s["clickable"], "打开每天写，用默认的时间")
+    c("每天 08:30" in st["texts"], "按钮写着每天几点")
+    app.do("click 什么时候写，还发到哪里")
+    st = app.until(lambda s: "每天几点写" in s["texts"] and any("按 Janus 的时区" in t for t in s["texts"]), "打开时间和去向")
+    c("也发到微信" in st["texts"] and "也发到微信" not in st["clickable"] and st["steward"]["setup"]["briefTo"][0]["note"] in st["texts"], "没连微信时不能选发到微信，写明去哪里连")
+    st = app.do("shot steward-brief-time")
+    c(st["focused"] == "时", f"打开后键盘就在几点上（{st['focused']}）")
+    app.do("key down", "click 保存")
+    st = app.until(lambda s: s["steward"]["setup"]["briefAt"] == "09:30", "改成 9 点半")
+    c(server.view()["setup"]["briefAt"] == "09:30" and "每天 09:30" in st["texts"] and "每天几点写" not in st["texts"], "服务端存下了，按钮跟着改，面板收起")
+    app.do("click 每天写简报")
+    app.until(lambda s: s["steward"]["setup"]["briefAt"] == "" and "每日简报已关闭" in s["texts"], "关掉了每天写")
+
+    st = app.do("click 就这份问它")
+    c(st["stewardDraft"] == f"关于{b['title']}：" and len(st["steward"]["messages"]) == 1, "「就这份问它」只放进输入框")
+    st = app.do("steward-draft ", "answer no", "click 删除")
+    c(st["asked"]["title"] == f"删除「{b['title']}」？" and st["steward"]["briefs"], "删除之前先问，不同意就不删")
+    app.do("answer yes", "click 删除", "answer no")
+    st = app.until(lambda s: not s["steward"]["briefs"], "删掉了")
+    wrote = next(r for r in rows(server.view()) if r["kind"] == "简报")
+    c(server.view()["brief"] is None and wrote["action"] is None and st["steward"]["noBrief"] in st["texts"], f"服务端没有了，「记录」里还记着（{wrote['line']}）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
 @scenario("steward-sources")
 def steward_sources(ctx, c):
     """管家的信息源和收拾文件夹：还没有信息源时对话里指路；加文件夹、加 Agent 会话，关掉、换目录、移除，每一步服务端一致；不出现只有 macOS 才有的来源；文件夹默认只读，选了每周收拾后提方案，去掉一项再执行，移到回收站的能从「记录」里整份撤销；不用了的方案什么都不动"""
