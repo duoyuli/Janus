@@ -110,6 +110,7 @@ def team_task(ctx, c):
     waits = t.run("出一份月报").id
     st = app.do(f"open run:{waits}")
     st = app.until(lambda s: s["run"]["id"] == waits and s["run"]["loaded"] and "取消任务" in s["clickable"], "排队的任务打开了")
+    c({"账本", "更多"} <= set(st["clickable"]), "排队时也有标题栏：所在的项目、改名和菜单")
     c(st["run"]["status"] == "queued" and "出一份月报" in st["texts"] and "马上开工" in st["clickable"], "同时只做一个任务：第二个写着在排队、为什么等，可以马上开工")
     app.do("shot queued")
     st = app.do("click 取消任务")

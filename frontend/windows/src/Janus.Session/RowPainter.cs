@@ -193,9 +193,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         switch (line)
         {
             case Line.Divider(_, _, var images) when e.Opens && !View.Chat:
-                return Bubble(new(View.Goal, images, ""));
+                return SaidBubble.Of(run, new(View.Goal, images, ""));
             case Line.Divider(var text, var under, var images):
-                var across = Parts.Column(4, [Across(text), .. under.Select(u => Centered(Parts.Text(u, Face.Fine, Theme.Faint, wrap: true))), images.Count == 0 ? null : Pictures(images)]);
+                var across = Parts.Column(4, [Across(text), .. under.Select(u => Centered(Parts.Text(u, Face.Fine, Theme.Faint, wrap: true))), images.Count == 0 ? null : SaidBubble.Pictures(run, images)]);
                 across.HorizontalAlignment = HorizontalAlignment.Stretch;
                 return across;
             case Line.Attempt(var title, var git, var prompt):
@@ -205,7 +205,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             case Line.Prompt(var label, var hint):
                 return Fold($"prompt {e.Seq}", $"{label} · {hint}", () => new CodeBox(effects, data["prompt"].Str));
             case Line.Bubbles(var items):
-                return Parts.Column(8, [.. items.Select(Bubble)]);
+                return Parts.Column(8, [.. items.Select(b => SaidBubble.Of(run, b))]);
             case Line.Result(var title, var unresolved):
                 return Parts.Column(6, [Fold($"result {e.Seq}", title, () => Markdown(data["summary"].Str, Theme.Ink)), .. unresolved.Select(u => Note(u, null))]);
             // Over the composer it is answered; where there is none to write in, right here.
@@ -231,29 +231,6 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             default:
                 return e.Says ? Markdown(data["text"].Str.Trim(), Theme.Ink) : new Border();
         }
-    }
-
-    /// <summary>What the person said: at the right, on its own ground.</summary>
-    private StackPanel Bubble(Line.Bubble said)
-    {
-        var words = Parts.Text(said.Text, wrap: true);
-        (words.IsTextSelectionEnabled, words.LineHeight) = (true, Reading.LineHeight);
-        var ground = new Border
-        {
-            Child = Parts.Column(8, said.Images.Count == 0 ? null : Pictures(said.Images), said.Text.Length == 0 ? null : words),
-            Background = Theme.Said, CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Right,
-        };
-        var via = said.Via.Length == 0 ? null : Parts.Text(said.Via, Face.Fine, Theme.Faint);
-        if (via is not null) via.HorizontalAlignment = HorizontalAlignment.Right;
-        return Parts.Column(3, ground, via);
-    }
-
-    /// <summary>The pictures of a message, as the service keeps them.</summary>
-    private Flow Pictures(Many<string> stored)
-    {
-        var pictures = new Flow();
-        foreach (var image in stored) pictures.Children.Add(ImageFile.Thumb(() => run.Stored(image), L.Text($"图片 {System.IO.Path.GetFileName(image)}"), 96));
-        return pictures;
     }
 
     /// <summary>Something that happened, in a line: louder only when it went wrong.</summary>

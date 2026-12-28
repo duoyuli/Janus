@@ -124,6 +124,8 @@ public sealed class RecordView(Json j) : Served(j)
     public string Status { get; } = j["run"]["status"].Str;
     /// <summary>What was asked for, as the person said it.</summary>
     public string Goal { get; } = j["run"]["goal"].Str;
+    /// <summary>The pictures sent with it, as the service keeps them.</summary>
+    public Many<string> GoalImages { get; } = [.. j["run"]["images"].Strings];
     /// <summary>The folder it works in.</summary>
     public string Workdir { get; } = j["run"]["workdir"].Str;
     /// <summary>What stopped it and what to do.</summary>

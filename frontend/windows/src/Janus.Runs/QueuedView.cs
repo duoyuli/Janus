@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.Session;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -8,7 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Runs;
 
-/// <summary>A task that waits for its turn: what it will do, why it waits, and starting it now or cancelling it. One stopped while it waited has nothing more to show.</summary>
+/// <summary>A task that waits for its turn, under the bar every record has: what it will do, why it waits, and starting it now or cancelling it. One stopped while it waited has nothing more to show.</summary>
 public sealed partial class QueuedView : View
 {
     private readonly RecordModel run;
@@ -18,7 +19,9 @@ public sealed partial class QueuedView : View
     public QueuedView(RecordModel run, AppServices services)
     {
         (this.run, this.services) = (run, services);
-        Content = new ScrollViewer { Content = rows, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var below = new ScrollViewer { Content = rows, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Grid.SetRow(below, 1);
+        Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { new SessionBar(run), below } };
         Watch(run, Draw, nameof(RecordModel.View));
     }
 
@@ -27,11 +30,7 @@ public sealed partial class QueuedView : View
         var team = TeamView.Of(run.View);
         var (waits, may) = (team.Status == "queued", team.May("start"));
         rows.Show([
-            new("title", run.View.Title, () => Parts.Heading(Parts.Text(run.View.Title, Face.Heading, wrap: true))),
-            new("goal", run.View.Goal, () => new Border
-            {
-                Child = Bits.Read(run.View.Goal, Face.Text, Theme.Ink), Background = Theme.Said, CornerRadius = Radius.Box, Padding = new(14, 10, 14, 11), HorizontalAlignment = HorizontalAlignment.Right,
-            }),
+            new("goal", (run.View.Goal, run.View.GoalImages), () => SaidBubble.Of(run, new(run.View.Goal, run.View.GoalImages, ""))),
             new("standing", (run.View.Label, waits, may, team.WhyNot("start")), () => new Border
             {
                 Child = Parts.Column(10, Parts.Text(run.View.Label.Text, Face.Strong),
