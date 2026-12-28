@@ -28,6 +28,7 @@ namespace Janus.Driver;
 ///     part requests run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; (what waits on the person in it, over the window's page) | part close | bring &lt;name&gt; (scroll a control into view) | dock-answer allow|deny
 ///     steward-tab activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt;
 ///     part changes run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; | row &lt;key&gt; (press a row of the diff) | shot-review &lt;name&gt; (the diff's own window)
+///     undrawable (put a part in the window that fails as it is drawn again)
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -128,6 +129,7 @@ public sealed partial class Snapshots
             case "reload": await root.ReadAll(); break;
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
             case "part": Part(root, arg); break;
+            case "undrawable": ((Grid)window.Page).Children.Add(new Undrawable(root)); break;
             case "row": await (bench ?? throw new InvalidOperationException("no part on screen")).Press(arg); break;
             case "shot-review": await Picture.Of((bench ?? throw new InvalidOperationException("no part on screen")).Window, Path.Combine(dir, arg + ".png")); break;
             case "dock-answer": bench?.AnswerDocked(arg == "deny"); break;

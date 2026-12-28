@@ -35,6 +35,7 @@
 - **页面用 C# 写，XAML 只有 `App.xaml`。** XAML 的编译器只能在 Windows 上运行，写成 C# 就能在 Mac 上查出编译错误。代价是没有设计器和热重载。
 - **颜色和字体只从 [`Theme`](../../frontend/windows/src/Janus.Design/Theme.cs) 取**，深浅色切换时由它换掉画刷的颜色，页面不用重画。高对比主题用系统的颜色。
 - **跟着变的部分继承 [`View`](../../frontend/windows/src/Janus.Design/View.cs)，用它的 `Watch`**，写明看哪几个属性；会增减的列表用 [`KeyedPanel`](../../frontend/windows/src/Janus.Design/KeyedPanel.cs)，内容没变的行保留原来的控件，不丢焦点和滚动位置。行数没有上限的（逐行的差异）用 `ListView`，只造看得见的行，写法见 [`DiffPane`](../../frontend/windows/src/Janus.Review/DiffPane.cs)。
+- **自己排进界面队列的重画经过 [`Drawing`](../../frontend/windows/src/Janus.Design/Drawing.cs)**，`View` 已经这样做。那里抛出的异常不经过 `Application.UnhandledException`，应用会直接退出、什么也不留下；经过它就只有那一处不显示，原因写进日志，窗口里也有说明。
 - **按钮都要有名字**，用 [`Parts`](../../frontend/windows/src/Janus.Design/Parts.cs) 造：读屏软件念的、端到端测试点的都是它。
 - **编辑一样东西的面板继承 [`SheetFrame`](../../frontend/windows/src/Janus.Design/SheetFrame.cs)**，盖在窗口上，同一时刻只有一个。功能派生一条 [`Sheet`](../../frontend/windows/src/Janus.State/Sheet.cs) 记录，用 `AppStore.Show` 打开，`Pages.Sheet` 里写它由谁画。不用 WinUI 的 `ContentDialog`：它同一时刻只能开一个，面板里就没法再问「放弃未保存的更改？」。面板开着时出的错在面板里说。
 - **出错都用 [`ProblemView`](../../frontend/windows/src/Janus.Design/ProblemView.cs) 显示**，只写服务端给的原因、办法和按钮。Windows 上没有的去处（例如 macOS 的权限）不出按钮，判断在 `AppStore.Can`。

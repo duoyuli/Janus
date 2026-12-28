@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using Janus.Base;
+using Janus.Design;
 using Janus.Driver;
 using Janus.Platform;
 using Janus.Shell;
@@ -11,10 +12,11 @@ using Microsoft.UI.Xaml;
 namespace Janus.App;
 
 /// <summary>The composition root: what the app is made of is chosen here, once, and handed down.</summary>
-public sealed partial class App : Application
+public sealed partial class App : Application, IDrawingWatch
 {
     private readonly IReadOnlyDictionary<string, string> env;
     private readonly JanusHome home;
+    private AppModel? model;
     private MainWindow? window;
 
     public App()
@@ -36,7 +38,7 @@ public sealed partial class App : Application
         var backend = new Backend(home, env, new WindowsServices(), Ask, version, AppContext.BaseDirectory);
         // One run from source is not where it was tomorrow: Windows is not asked to open it.
         IStartup? startup = driver is not null ? driver.Startup : version == "0" ? null : new WindowsStartup(Environment.ProcessPath!);
-        var model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup), address => new Api(address, home.Token));
+        model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup), address => new Api(address, home.Token));
         window = new(model);
         if (real is not null) real.Window = window;
         window.Activate();
@@ -52,7 +54,14 @@ public sealed partial class App : Application
         catch (ApiException) { return null; }
     }
 
-    /// <summary>What ended the app, for the person's report.</summary>
+    public void CouldNotDraw(string part, Exception why)
+    {
+        if (model?.Stores?.Root.CouldNotDraw(part, why) ?? true) Note(why);
+    }
+
+    public void Drew(string part) => model?.Stores?.Root.Drew(part);
+
+    /// <summary>What ended the app or kept a part of it from being drawn, for the person's report.</summary>
     private void Note(Exception e)
     {
         try
@@ -62,7 +71,7 @@ public sealed partial class App : Application
         }
         catch (IOException)
         {
-            // Nowhere to write: the app ends all the same.
+            // Nowhere to write: nothing more can be done about it.
         }
     }
 }

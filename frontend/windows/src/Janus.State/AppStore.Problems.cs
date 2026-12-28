@@ -38,6 +38,23 @@ public sealed partial class AppStore
         else Problems = [.. Problems.Where(p => key is null || p.Key != key).Append(raised).TakeLast(MostShown)];
     }
 
+    /// <summary>The parts of the window that could not be drawn, each with what stopped it.</summary>
+    private readonly HashSet<(string Part, Type Why)> undrawn = [];
+
+    /// <summary>A part of the window could not be drawn, and the rest goes on. It is drawn again with every change, so the same is told once. Whether it is new.</summary>
+    public bool CouldNotDraw(string part, Exception why)
+    {
+        if (!undrawn.Add((part, why.GetType()))) return false;
+        Fail(new Problem(L.Text("窗口里有一处没能显示"), L.Text("别的地方照常能用。换一页再回来，还是这样的话，把详细信息反馈给我们。"), $"{part}\n{why}") { Owner = Problem.Party.Janus }, $"draw {part}");
+        return true;
+    }
+
+    /// <summary>It was drawn after all.</summary>
+    public void Drew(string part)
+    {
+        if (undrawn.RemoveWhere(u => u.Part == part) > 0) ReadWorked($"draw {part}");
+    }
+
     /// <summary>A sheet closed: what was done in it and failed goes with it; a read that failed meanwhile shows in the window.</summary>
     private void SheetLeft()
     {

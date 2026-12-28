@@ -29,6 +29,7 @@ public abstract class View : UserControl
 
     private sealed class Watching(View view, Observable source, Action draw, string[] properties)
     {
+        private readonly Drawing drawing = new(view);
         private bool on, due;
 
         public void Begin()
@@ -36,7 +37,7 @@ public abstract class View : UserControl
             if (on) return;
             on = true;
             source.Changed += Heard;
-            draw();
+            drawing.Do(draw);
         }
 
         public void End()
@@ -52,7 +53,7 @@ public abstract class View : UserControl
             view.DispatcherQueue.TryEnqueue(() =>
             {
                 due = false;
-                if (on) draw();
+                if (on) drawing.Do(draw);
             });
         }
     }

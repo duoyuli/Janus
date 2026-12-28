@@ -2051,3 +2051,5 @@
 "不再派新活，已开工的照常做完" = "Start nothing new; work under way goes on";
 "队伍里要有负责人和至少一位协作者。" = "The team needs a lead and at least one collaborator.";
 "目标不能空着。" = "The goal can't be empty.";
+"窗口里有一处没能显示" = "Part of the window couldn't be shown";
+"别的地方照常能用。换一页再回来，还是这样的话，把详细信息反馈给我们。" = "The rest still works. Go to another page and back; if it's still like this, report the details to us.";

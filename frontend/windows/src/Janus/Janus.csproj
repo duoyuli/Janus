@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
+    <ProjectReference Include="../Janus.Design/Janus.Design.csproj" />
     <ProjectReference Include="../Janus.Driver/Janus.Driver.csproj" />
     <ProjectReference Include="../Janus.Platform/Janus.Platform.csproj" />
     <ProjectReference Include="../Janus.Shell/Janus.Shell.csproj" />

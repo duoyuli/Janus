@@ -50,6 +50,11 @@ def main():
             results.append(run_scenario(SCENARIOS[name], ctx, name))
         finally:
             ctx.close()
+        # What ended the app or kept a part of it from being drawn: a scenario may not have looked there.
+        noted = os.path.join(ctx.logs, "app-errors.log")
+        if os.path.exists(noted):
+            with open(noted, encoding="utf-8") as f:
+                results[-1](False, f"应用记下了错误：{f.read()[:2000]}")
         if not results[-1].passed:
             # What the app and the service said, beside the pictures.
             shutil.copytree(ctx.logs, os.path.join(out, "logs", name), dirs_exist_ok=True)

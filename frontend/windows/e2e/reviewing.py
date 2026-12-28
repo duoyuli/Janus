@@ -1,6 +1,7 @@
 """What the person answers and reviews in a task: an agent's requests, and its changes."""
 
 import json
+import os
 from urllib.parse import quote
 
 from app import drawn
@@ -225,3 +226,24 @@ def changes(ctx, c):
     st = app.until(lambda s: review(s)["heading"].startswith("Files: 3001"), "英文")
     st = app.do("shot changes-english")
     c(drawn(app.picture("changes-english")) and "Review in Its Own Window" in st["clickable"] and not st["unknown"], "英文，720×480（changes-english.png）")
+
+
+@scenario("undrawable")
+def undrawable(ctx, c):
+    """窗口里有一处画不出来：应用不退出，写明出了错、可以反馈，日志里有原因；画出来之后说明自己消失"""
+    ctx.serve()
+    app = ctx.open()
+    app.ready()
+    app.do("undrawable")
+    st = app.until(lambda s: s["problems"], "说明有一处没能显示")
+    c([p["title"] for p in st["problems"]] == ["窗口里有一处没能显示"] and "详细信息" in st["texts"], "写明出了什么事，能看详细信息")
+    app.do("shot undrawable")
+    noted = os.path.join(ctx.home, "logs", "app.log")
+    with open(noted, encoding="utf-8") as f:
+        said = f.read()
+    c(said.count("InvalidOperationException: undrawable") == 1, "日志里写了一次原因")
+    st = app.until(lambda s: not s["problems"], "画出来之后说明消失")
+    st = app.do("open inbox")
+    c(st["screen"] == "inbox" and not st["unknown"], "应用还能用")
+    # Meant here; anywhere else it fails the scenario (`product.py`).
+    os.remove(noted)

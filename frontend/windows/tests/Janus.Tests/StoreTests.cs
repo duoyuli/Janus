@@ -93,6 +93,29 @@ public sealed class StoreTests
     });
 
     [Fact]
+    public void A_part_that_cannot_be_drawn_is_told_once_until_it_is_drawn()
+    {
+        var store = new FakeService().Store();
+        Assert.True(store.CouldNotDraw("Pane", new InvalidOperationException("一")));
+        // Drawn again with every change of a reply.
+        Assert.False(store.CouldNotDraw("Pane", new InvalidOperationException("二")));
+        var shown = Assert.Single(store.Problems);
+        Assert.Contains("一", shown.Problem.Detail, StringComparison.Ordinal);
+        Assert.Equal(Problem.Party.Janus, shown.Problem.Owner);
+        store.Dismiss(shown);
+        Assert.False(store.CouldNotDraw("Pane", new InvalidOperationException("三")));
+        Assert.Empty(store.Problems);
+        store.CouldNotDraw("Other", new InvalidOperationException("四"));
+        store.Drew("Pane");
+        Assert.Single(store.Problems);
+        Assert.True(store.CouldNotDraw("Pane", new InvalidOperationException("五")));
+        Assert.Equal(2, store.Problems.Count);
+        store.Drew("Pane");
+        store.Drew("Other");
+        Assert.Empty(store.Problems);
+    }
+
+    [Fact]
     public void An_answer_that_says_the_same_changes_nothing() => Run(async () =>
     {
         var service = new FakeService();
