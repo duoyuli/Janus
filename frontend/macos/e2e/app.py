@@ -1,15 +1,24 @@
-"""The macOS app as the end-to-end tests drive it, and how a scenario run is recorded and reported."""
+"""The app as the end-to-end tests drive it, and how a scenario run is recorded and reported. The app is the
+macOS one, or on Windows the one of `frontend/windows`: both read the same commands and write the same state.
+What differs between the systems is in `host_mac.py` and `host_windows.py`."""
 
 import itertools
 import json
 import os
 import shutil
+import struct
 import subprocess
+import sys
 import threading
 import time
 import traceback
 
-from lib import HOMES, ROOT, Checks, Failure, run, say, wait
+from lib import HOMES, Checks, Failure, say, wait
+
+if sys.platform == "win32":
+    import host_windows as host
+else:
+    import host_mac as host
 
 # Set by `just e2e` (backend/e2e/all.py) to the app it built before its steps, like
 # `lib.SERVER_BUILT`.
@@ -25,26 +34,17 @@ def build_app(tests=False, skip_build=False, **kw):
         if not os.path.isfile(built):
             raise Failure(f"{APP_BUILT} 指的应用不存在：{built}")
         return built
-    mac = os.path.join(ROOT, "frontend", "macos")
-    flags = []
-    if tests and not skip_build:
-        # What the tests need on a machine without Xcode, including the CI runner.
-        flags = ["--build-tests"] + subprocess.run([os.path.join(mac, "scripts", "swift-test-flags.sh")], capture_output=True, text=True,
-                                                   check=True).stdout.split()
-    if not skip_build:
-        run(["swift", "build", "-q"] + flags, cwd=mac, **kw)
-    bins = subprocess.run(["swift", "build", "--show-bin-path"], cwd=mac, capture_output=True, text=True, check=True).stdout.strip()
-    return os.path.join(bins, "Janus")
+    return host.build(tests, skip_build, **kw)
 
 
 def app_files(binary):
     """What the built app needs in the virtual machine (vm.Machine.push): its resources are beside it."""
-    built = os.path.dirname(binary)
-    return {f"app/{name}": os.path.join(built, name) for name in ["Janus", "janus-apple"] + [n for n in os.listdir(built) if n.endswith(".bundle")]}
+    return host.files(binary)
 
 
 class App:
-    """The macOS app, driven through `JANUS_SNAPSHOT_DIR` (frontend/macos/Sources/JanusDriver/Snapshots.swift).
+    """The app, driven through `JANUS_SNAPSHOT_DIR` (frontend/macos/Sources/JanusDriver/Snapshots.swift,
+    frontend/windows/src/Janus.Driver/Snapshots.cs).
 
     Commands go one batch at a time; each batch ends with `state <name>`, and the app writing
     `<name>.json` is the acknowledgement that the whole batch ran."""
@@ -60,9 +60,9 @@ class App:
         # the service tells agents (in the language the app reports) does not depend on the machine.
         # The guide counts as seen, so it does not open over what a scenario drives; None leaves a
         # setting out (the guide scenario's app has not seen it).
-        for key, value in dict({"janus.language": "zh-Hans", "janus.guideSeen": "1"}, **(settings or {})).items():
-            if value is not None:
-                subprocess.run(["defaults", "write", self.suite, key, value], check=True)
+        self.home = home
+        starts = {"janus.language": "zh-Hans", "janus.guideSeen": "1", **(settings or {})}
+        host.write_settings(home, self.suite, {key: value for key, value in starts.items() if value is not None})
         # A server it starts on its own (no `Server` there) is reached with this home's token.
         HOMES.setdefault(addr, home)
         e = dict(os.environ, JANUS_HOME=home, JANUS_ADDR=addr, JANUS_OTHER_DEVICES_HOST="::1", JANUS_SNAPSHOT_DIR=snap_dir,
@@ -78,11 +78,11 @@ class App:
             name = f"state-{self.n}"
             cmd = os.path.join(self.dir, "cmd")
             wait(lambda: not os.path.exists(cmd) or os.path.getsize(cmd) == 0, "应用读走上一批命令", timeout)
-            with open(cmd, "w") as f:
+            with open(cmd, "w", encoding="utf-8") as f:
                 f.write("\n".join(list(lines) + [f"state {name}"]) + "\n")
             out = os.path.join(self.dir, name + ".json")
             wait(lambda: os.path.exists(out) and os.path.getsize(out) > 0, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
-            with open(out) as f:
+            with open(out, encoding="utf-8") as f:
                 return json.load(f)
 
     def until(self, pred, what, *lines, timeout=60, show=None):
@@ -141,12 +141,12 @@ class App:
 
     def quit(self):
         if self.proc.poll() is None:
-            self.proc.terminate()
+            host.end(self.proc)
             try:
                 self.proc.wait(10)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        subprocess.run(["defaults", "delete", self.suite], capture_output=True)
+        host.drop_settings(self.home, self.suite)
 
 
 def drawn(path):
@@ -154,13 +154,12 @@ def drawn(path):
     Without the main window open, `shot` takes the small menu bar window: too small to pass."""
     if not os.path.exists(path) or os.path.getsize(path) < 2000:
         return False
-    # sips reports the size; a flat picture compresses to almost nothing for its size.
-    out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path], capture_output=True, text=True).stdout
-    try:
-        w = int(out.split("pixelWidth:")[1].split()[0])
-        h = int(out.split("pixelHeight:")[1].split()[0])
-    except (IndexError, ValueError):
+    # A PNG says its size at its start; a flat picture compresses to almost nothing for its size.
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
         return False
+    w, h = struct.unpack(">II", head[16:24])
     return w >= 300 and h >= 200 and os.path.getsize(path) > w * h / 400
 
 
@@ -196,7 +195,7 @@ def over_budget(results):
 
 def read_report(path):
     """The scenarios of a report written by `write_report`, from its `.json`."""
-    with open(os.path.splitext(path)[0] + ".json") as f:
+    with open(os.path.splitext(path)[0] + ".json", encoding="utf-8") as f:
         found = json.load(f)["scenarios"]
     results = []
     for s in found:
@@ -210,7 +209,7 @@ def read_report(path):
 def write_report(path, title, results, notes=()):
     """The report for people at `path` (each check after the second it was made at), and the same
     beside it as `.json`, for comparing one run with another."""
-    with open(os.path.splitext(path)[0] + ".json", "w") as f:
+    with open(os.path.splitext(path)[0] + ".json", "w", encoding="utf-8") as f:
         json.dump({"title": title, "scenarios": [
             {"name": r.name, "passed": r.passed, "seconds": round(r.seconds, 1), "budget": r.budget, "error": r.error,
              "checks": [{"ok": ok, "what": what, "at": round(at, 1)} for (ok, what), at in zip(r.items, r.at)]}
@@ -232,6 +231,6 @@ def write_report(path, title, results, notes=()):
             lines.append(r.error.rstrip())
             lines.append("```")
         lines.append("")
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 

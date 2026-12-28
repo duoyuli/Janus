@@ -1,0 +1,39 @@
+"""What `app.py` needs of Windows (`host_mac.py` is the same for the Mac)."""
+
+import json
+import os
+import subprocess
+
+from lib import ROOT, run
+
+
+def build(tests, skip_build, **kw):
+    """The app built from this checkout, as a folder that carries what it needs: its binary. `tests` builds
+    nothing more: `dotnet test` builds its own."""
+    out = os.path.join(ROOT, "frontend", "windows", "bin", "app")
+    if not skip_build:
+        run(["dotnet", "publish", os.path.join(ROOT, "frontend", "windows", "src", "Janus"), "-c", "Release", "-o", out, "-v", "q"], **kw)
+    return os.path.join(out, "Janus.exe")
+
+
+def _settings(home, suite):
+    # `JanusHome.Settings` in frontend/windows/src/Janus.Base/JanusHome.cs.
+    return os.path.join(home, "data", "app", suite + ".json")
+
+
+def write_settings(home, suite, settings):
+    """The local settings an app of `suite` starts with."""
+    path = _settings(home, suite)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(settings, f, ensure_ascii=False)
+
+
+def drop_settings(home, suite):
+    if os.path.exists(_settings(home, suite)):
+        os.remove(_settings(home, suite))
+
+
+def end(proc):
+    """End the app with what it started: there is no signal it could hear and stop its service by itself."""
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
