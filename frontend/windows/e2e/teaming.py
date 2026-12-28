@@ -306,6 +306,11 @@ def team_asks(ctx, c):
     app.do("shot asks")
     c(drawn(app.picture("asks")), "等用户处理的任务（asks.png）")
 
+    st = app.do(f"click 事件 {asked['T1']['seq']}，在审计日志中查看")
+    st = app.until(lambda s: s["run"]["audit"] and s["run"]["audit"]["rows"], "审计日志读到了", show=lambda s: s["run"]["audit"])
+    c((st["run"]["panel"], st["run"]["audit"]["open"]) == ("audit", asked["T1"]["seq"]) and any('"approval.requested"' in x and keys["T1"] in x for x in st["texts"]), "点审批卡上的时间，审计日志打开在这条请求上，列着它的原始记录（asks-event.png）")
+    app.do("shot asks-event", "page talk")
+
     label = view["capsule"]["text"]
     went = [app.do(f"click {label}")["run"]["shown"] for _ in range(4)]
     c(went == [*view["feed"]["mentions"], view["feed"]["mentions"][0]], f"标题上的「{label}」每点一次到下一件，最后回到第一件（{went}）")
@@ -374,6 +379,11 @@ def team_review(ctx, c):
     c(shown <= set(st["texts"]) and "看改动" in st["clickable"], f"对话里的交付卡和服务端一致（缺 {shown - set(st['texts'])}）")
     app.do("page talk", "shot review")
     c(drawn(app.picture("review")), "交付以后的任务页（review.png）")
+    made = view["deliveries"][-1]["seq"]
+    app.do(f"click 事件 {made}，在审计日志中查看")
+    st = app.until(lambda s: s["run"]["audit"] and made in s["run"]["audit"]["rows"], "审计日志读到了", show=lambda s: s["run"]["audit"])
+    c((st["run"]["panel"], st["run"]["audit"]["open"]) == ("audit", made) and any(f'"seq": {made}' in x and '"run.delivered"' in x for x in st["texts"]), "点交付卡上的时间，审计日志打开在这次交付上，列着它的原始记录（review-event.png）")
+    app.do("shot review-event", "page talk")
     whole = next(d["path"] for d in view["page"]["inspector"]["diffs"] if d["kind"] == "run_changes")
     st = app.do("click 看改动")
     st = app.until(lambda s: any("notes.md" in x for x in s["texts"] + s["clickable"]), "改动里有 notes.md", show=lambda s: s["texts"])

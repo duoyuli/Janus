@@ -29,7 +29,7 @@ public sealed class Delivery : Served
     private Delivery(Json last, Json review, Json page, Json cards, int count, bool live) : base(Json.List([last, review, page, cards, count, live]))
     {
         var d = last["d"];
-        (N, Count, At) = (last["n"].Int ?? 1, count, last["ts"].Double ?? 0);
+        (N, Count, Seq, At) = (last["n"].Int ?? 1, count, last["seq"].Int ?? 0, last["ts"].Double ?? 0);
         (Headline, Summary) = (d["headline"].Str, d["summary"].Str);
         (Changed, Suggestions) = ([.. d["changed"].Strings], [.. d["sharedContextSuggestions"].Strings]);
         (Full, MergeWaits, Held) = (review["full"].Truthy, review["mergeWaits"].Truthy, live && review["stage"].Str == "held");
@@ -49,6 +49,8 @@ public sealed class Delivery : Served
     public int N { get; }
     /// <summary>How many the run has made.</summary>
     public int Count { get; }
+    /// <summary>The event it was recorded as.</summary>
+    public int Seq { get; }
     public double At { get; }
     /// <summary>The lead's conclusion; empty when it wrote none, and its report stands for it.</summary>
     public string Headline { get; }

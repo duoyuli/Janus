@@ -11,7 +11,7 @@ public sealed class DeliveryTests
 {
     private static Json View(string review = """{"stage":"delivered","full":true,"tone":"amber","mergeWaits":true,"mergeNote":["还没有合并"]}""", bool live = true) => Json.Parse($$$"""
         {"live":{{{(live ? "true" : "false")}}},"review":{{{review}}},
-         "deliveries":[{"n":1,"ts":1,"d":{"headline":"旧的"}},{"n":2,"ts":5000,"d":{"headline":"写好了","summary":"## 报告","changed":["a.md"]}}],
+         "deliveries":[{"n":1,"ts":1,"d":{"headline":"旧的"}},{"n":2,"seq":41,"ts":5000,"d":{"headline":"写好了","summary":"## 报告","changed":["a.md"]}}],
          "cards":[{"key":"k1","kind":"decision","title":"用哪个"},{"key":"k2","kind":"approval","title":"删除"}],
          "page":{"reviewLine":"等你","headings":{"result":"成果","decisions":"要你定的"},"changes":{"files":"改了 1 个文件","reports":[{"artifact":"a1","version":2,"title":"季报","meta":"v2","status":""}]},"issuesPage":null}}
         """);
@@ -20,7 +20,7 @@ public sealed class DeliveryTests
     public void The_card_is_the_latest_delivery_with_its_review()
     {
         var d = Delivery.Of(View())!;
-        Assert.Equal((2, 2, "写好了", true, true, true, false), (d.N, d.Count, d.Headline, d.Full, d.Waits, d.MergeWaits, d.Held));
+        Assert.Equal((2, 2, 41, "写好了", true, true, true, false), (d.N, d.Count, d.Seq, d.Headline, d.Full, d.Waits, d.MergeWaits, d.Held));
         Assert.Equal(("季报", 2, null), (Assert.Single(d.Reports).Title, d.Reports[0].Version, d.IssuesPage));
         // An approval is not the delivery's to ask.
         Assert.Equal("k1", Assert.Single(d.Decisions).Key);

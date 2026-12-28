@@ -398,6 +398,8 @@ public sealed partial class RecordModel : Observable, IRecord
     /// <summary>Who <paramref name="target"/>'s conversation is with: a subtask's, the one it was given to.</summary>
     public Speaker With(SessionTarget target) => Speaker(target.What == SessionTarget.Kind.Member ? target.Id : View.Team.Subtask(target.Id)?.Member ?? target.Id);
 
+    Action<int>? IRecord.Audited => Owner == Owner.Run ? seq => ShowAudit(seq) : null;
+
     /// <summary>The lead's is in the middle already; the others open in the panel.</summary>
     void IRecord.OpenSession(SessionTarget session)
     {

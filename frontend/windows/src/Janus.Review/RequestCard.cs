@@ -54,7 +54,7 @@ public sealed partial class RequestCard : View
     private Grid Head()
     {
         var speaker = SpeakerLine.Of(asks.Record.Root, asks.Record.Who(card.Member));
-        return Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), Parts.Text(Format.Clock(card.At), Face.Fine, Theme.Faint));
+        return Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), EventTime.Of(Format.Clock(card.At), card.Seq, asks.Record.Audited));
     }
 
     // MARK: Parts

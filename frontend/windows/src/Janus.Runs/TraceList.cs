@@ -1,6 +1,7 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.Platform;
+using Janus.Review;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,9 +24,7 @@ internal static class TraceList
 
     private static Grid Step(Trace step, ISystemEffects effects, Action<int> audit)
     {
-        var at = Parts.Bare(Parts.Text(Format.When(step.At, Format.NowMs()), Face.Fine, Theme.Faint), L.Text($"事件 {step.Seq}，在审计日志中查看"), () => audit(step.Seq));
-        at.Padding = new(4, 0, 4, 0);
-        Bits.Tip(at, L.Text("在审计日志中查看这条事件"));
+        var at = EventTime.Of(Format.When(step.At, Format.NowMs()), step.Seq, audit);
         if (step.Try is { } start)
             return Bits.Tip(Parts.Row(8, 1, Parts.Text(start.Title, Face.Note), Parts.Text(start.Agent, Face.Note, Theme.Faint), at), $"{start.Session}\n{start.Place}");
         var mark = Parts.Symbol(Symbol(step.Mark), 11, step.Tone is Tone.Amber or Tone.Red ? Theme.You : Theme.Faint);

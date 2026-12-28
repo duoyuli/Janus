@@ -47,6 +47,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     public string Folder => view["run"]["workdir"].Str;
     public (string Id, string Name)? Project => RecordModel.ProjectOf(record, Root);
     public Crew? CrewNow => null;
+    public Action<int>? Audited => null;
     public SessionTarget? OpenedSession { get; private set; }
 
     public Speaker Who(string member)

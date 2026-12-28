@@ -92,6 +92,21 @@ public sealed class SidePanelTests
         static SessionTarget? Named(string key) => new AskCard(Json.Of(("session", key))).Session;
     });
 
+    [Fact]
+    public void The_time_of_a_tasks_event_opens_the_log_there_and_a_chat_has_none() => OneThread.Run(async () =>
+    {
+        var store = new FakeService().Store();
+        var (task, chat) = (new RecordModel(store, "r1", Owner.Run), new RecordModel(store, "s1", Owner.Solo));
+        // What was filtered before does not hide it.
+        (task.Audit.Category, task.Audit.Subtask) = ("messages", "T2");
+        ((IRecord)task).Audited!(7);
+        Assert.Equal((new PanelTab.Audit(), 7, AuditLog.Everything, ""), (task.Panel.Open, task.Audit.Selected, task.Audit.Category, task.Audit.Subtask));
+        Assert.Null(((IRecord)chat).Audited);
+        task.Close();
+        chat.Close();
+        await Task.CompletedTask;
+    });
+
     [Theory]
     [InlineData("")]
     [InlineData("lead")]

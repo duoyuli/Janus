@@ -30,4 +30,6 @@ public interface IRecord
     Task<bool> Act(Json body);
     /// <summary>Open <paramref name="session"/>, to write in it.</summary>
     void OpenSession(SessionTarget session);
+    /// <summary>Opens the audit log at an event; null for a chat, which shows none.</summary>
+    Action<int>? Audited { get; }
 }

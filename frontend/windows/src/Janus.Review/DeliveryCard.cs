@@ -89,7 +89,7 @@ public sealed partial class DeliveryCard : View
     {
         var lead = review.Record.Who(Reviews.Lead).Person;
         return Parts.Row(8, 1, new Avatar(review.Record.Root, lead, 20), Parts.Text(d.Count > 1 ? L.Text($"{lead.Name} 第 {d.N} 次交付") : L.Text($"{lead.Name} 交付"), Face.Note, Theme.Dim),
-            Parts.Text(Format.Clock(d.At), Face.Fine, Theme.Faint));
+            EventTime.Of(Format.Clock(d.At), d.Seq, review.Record.Audited));
     }
 
     /// <summary>The lead's conclusion; a lead that wrote none has its report here instead, previewed.</summary>
