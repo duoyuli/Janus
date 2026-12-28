@@ -413,7 +413,7 @@ def team_review(ctx, c):
 
     chat = ctx.open_chat(t.member("han"))
     app.do(f"open solo:{chat.id}")
-    chat.act("message", text="记一笔 [write extra.md]", member="lead")
+    chat.act("message", text="记一笔 [change extra.md]", member="lead")
     app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["edited"] and "看改动" in s["clickable"], "对话里列出改的文件")
     st = app.do("click 看改动", "shot review-chat")
     c(st["run"]["panel"] == "changes" and any("extra.md" in x for x in st["clickable"]), "对话也能在旁边看它改了什么（review-chat.png）")
