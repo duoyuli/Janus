@@ -14,6 +14,9 @@ public sealed class DockRoomTests
     [InlineData(384, 180, 40, 220, 180)]
     // More answers than fit: the whole scrolls, and none of them is cut from the request.
     [InlineData(384, 400, 0, 234, 400)]
-    [InlineData(100, 180, 0, 80, 180)]
+    [InlineData(230, 180, 0, 80, 180)]
+    // Not even the least of it beside the composer, as in a panel of a window at 200%: it scrolls with the composer.
+    [InlineData(229, 180, 0, double.PositiveInfinity, 180)]
+    [InlineData(100, 0, 40, double.PositiveInfinity, 0)]
     public void A_request_keeps_its_answers_in_view(double room, double card, double others, double dock, double most) => Assert.Equal(new DockRoom(dock, most), DockRoom.Of(room, card, others));
 }

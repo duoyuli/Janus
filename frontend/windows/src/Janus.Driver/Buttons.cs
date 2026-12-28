@@ -85,18 +85,23 @@ internal static class Buttons
 
     private static bool Cut(FrameworkElement e, FrameworkElement page)
     {
+        var scrolls = false;
         for (var over = VisualTreeHelper.GetParent(e); over is not null; over = VisualTreeHelper.GetParent(over))
         {
             if (over is not ScrollViewer view) continue;
+            scrolls |= view.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled;
             if (view.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled) return false;
             if (Over(e, view)) return true;
         }
-        return Over(e, page);
+        return Over(e, page) || (!scrolls && Below(e, page));
     }
 
     /// <summary>By more than a rounding.</summary>
     private static bool Over(FrameworkElement e, FrameworkElement edge) =>
         e.TransformToVisual(edge).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight)) is var at && (at.Left < -1 || at.Right > edge.ActualWidth + 1);
+
+    private static bool Below(FrameworkElement e, FrameworkElement edge) =>
+        e.TransformToVisual(edge).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight)).Bottom > edge.ActualHeight + 1;
 
     /// <summary>Goes where the words <paramref name="said"/> in a text lead, with Enter: such a link has nothing assistive technology's click can be made with here.</summary>
     public static async Task Follow(MainWindow window, string said)

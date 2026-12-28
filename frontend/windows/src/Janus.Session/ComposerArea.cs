@@ -21,6 +21,8 @@ public sealed partial class ComposerArea : View
     /// <summary>What the agent waits on, right above where the person answers. A long one scrolls in its place and does not push the conversation out of the window.</summary>
     private readonly KeyedPanel asked = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
     private readonly ScrollViewer dock;
+    /// <summary>All of it, which scrolls as one where the conversation is lower than it is, as in a panel of a small or enlarged window.</summary>
+    private readonly ScrollViewer whole;
     private readonly KeyedPanel over = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
     /// <summary>The messages on their way. Many of them scroll in their place.</summary>
     private readonly KeyedPanel pending = new() { Spacing = 4, Padding = new(16, 0, 16, 0) };
@@ -51,8 +53,8 @@ public sealed partial class ComposerArea : View
         asked.SizeChanged += (_, _) => FitDock();
         tray = new() { Content = pending, MaxHeight = 96 };
         var column = Parts.Column(8, dock, over, tray, new SuggestionsView(talk), composer);
-        (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
-        Content = column;
+        column.Padding = new(8, 6, 8, 14);
+        Content = whole = new() { Content = Parts.Middle(column, Transcript.Wide + 48) };
         Watch(talk, Draw, nameof(Conversation.Rows), nameof(Conversation.Waiting));
         Watch(run, Draw, nameof(RecordModel.Live), nameof(RecordModel.View));
         Watch(talk, DrawDraft, nameof(Conversation.Draft), nameof(Conversation.Images));
@@ -71,6 +73,7 @@ public sealed partial class ComposerArea : View
         set
         {
             field = value;
+            whole.MaxHeight = value;
             FitDock();
         }
     }
