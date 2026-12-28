@@ -142,9 +142,12 @@ internal sealed class NoEffects : ISystemEffects
     public List<Uri> Opened { get; } = [];
     public string? Copied { get; private set; }
     public void Open(Uri address) => Opened.Add(address);
-    public void Reveal(string path) { }
+    public string? Revealed { get; private set; }
+    public void Reveal(string path) => Revealed = path;
     public void Copy(string text) => Copied = text;
-    public Task<string?> PickFolder() => Task.FromResult<string?>(null);
+    public string? Folder { get; set; }
+    public Task<string?> PickFolder() => Task.FromResult(Folder);
+    public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult<string?>(null);
 
     public Task<bool> Ask(Question question)
     {

@@ -13,6 +13,8 @@ public sealed class DriverEffects : ISystemEffects
     public Question? Asked { get; private set; }
     /// <summary>The folder the person would have picked (`pick-folder`).</summary>
     public string? Folder { get; set; }
+    /// <summary>The file the person would have picked (`pick-file`).</summary>
+    public string? File { get; set; }
 
     public bool Answer
     {
@@ -24,6 +26,7 @@ public sealed class DriverEffects : ISystemEffects
     public void Reveal(string path) => Revealed.Add(path);
     public void Copy(string text) => Copied = text;
     public Task<string?> PickFolder() => Task.FromResult(Folder);
+    public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult(File);
 
     public Task<bool> Ask(Question question)
     {

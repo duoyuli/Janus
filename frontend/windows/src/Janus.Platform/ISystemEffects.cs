@@ -12,6 +12,8 @@ public interface ISystemEffects
     void Copy(string text);
     /// <summary>Let the person pick a folder; null when they do not.</summary>
     Task<string?> PickFolder();
+    /// <summary>Let the person pick a file of one of <paramref name="types"/> (".png"); null when they do not.</summary>
+    Task<string?> PickFile(IReadOnlyList<string> types);
     /// <summary>Ask something that needs a yes, over the page. Whether they said it.</summary>
     Task<bool> Ask(Question question);
 }

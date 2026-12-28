@@ -6,7 +6,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Design;
 
 /// <summary>A choice of a <see cref="ChoiceField"/>: what it stands for, what it is called, a quieter line on it, and its kind where it is an Agent's, for its mark.</summary>
-public sealed record Option(string Id, string Title, string Detail = "", string? AgentKind = null);
+/// <param name="Widens">It lets the Agent do more than the others: marked, so it is not chosen by mistake.</param>
+public sealed record Option(string Id, string Title, string Detail = "", string? AgentKind = null, bool Widens = false);
 
 /// <summary>One of many, as a form's field: what is chosen, and the list it is chosen from under it.</summary>
 public sealed partial class ChoiceField : UserControl
@@ -57,5 +58,5 @@ public sealed partial class ChoiceField : UserControl
         AutomationProperties.SetItemStatus(button, words);
     }
 
-    private static AgentLogo? Mark(Option o) => o.AgentKind is { } kind ? new AgentLogo(kind, 16) : null;
+    private static FrameworkElement? Mark(Option o) => o.AgentKind is { } kind ? new AgentLogo(kind, 16) : o.Widens ? Parts.Symbol(Icon.Warning, 14, Theme.Del) : null;
 }

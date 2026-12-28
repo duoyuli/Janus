@@ -44,6 +44,15 @@ public sealed class WindowsEffects : ISystemEffects
         return (await picker.PickSingleFolderAsync())?.Path;
     }
 
+    public async Task<string?> PickFile(IReadOnlyList<string> types)
+    {
+        if (Window is null) return null;
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+        foreach (var type in types) picker.FileTypeFilter.Add(type);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Window));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
     public async Task<bool> Ask(Question question)
     {
         if (Window?.Content is not FrameworkElement { XamlRoot: { } over } page) return false;

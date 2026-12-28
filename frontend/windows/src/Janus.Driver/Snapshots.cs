@@ -17,7 +17,7 @@ namespace Janus.Driver;
 ///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;|host-env|feedback
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | state &lt;name&gt; | stop-running
-///     pick-folder &lt;path&gt; (what the folder picker answers) | fill &lt;field&gt; &lt;text&gt; (a field by its name) | close-sheet
+///     pick-folder &lt;path&gt; (what the folder picker answers) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name) | close-sheet
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -93,6 +93,7 @@ public sealed partial class Snapshots
             case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
             case "answer": Effects.Answer = arg == "yes"; return;
             case "pick-folder": Effects.Folder = arg; return;
+            case "pick-file": Effects.File = arg; return;
             case "fill": Fill(arg); return;
             case "click": await Buttons.Click(window, arg); return;
             case "quit": _ = window.Quit(); return;
