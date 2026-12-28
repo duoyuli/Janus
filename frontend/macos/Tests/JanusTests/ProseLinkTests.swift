@@ -24,10 +24,20 @@ struct ProseLinkTests {
     }
 
     @Test func theLineAfterAFileIsNoPartOfItsName() {
+        #expect(leads("[a](a.swift:12) [b](README.md:3:1) [c](src/a.swift:12)")
+            == ["/work/books/a.swift:12", "/work/books/README.md:3:1", "/work/books/src/a.swift:12"])
+        #expect(leads("见 [报告](报告.md:3)，[`x`](x.md:4)") == ["/work/books/报告.md:3", "/work/books/x.md:4"])
         #expect(MDLink.file("/a.swift:12", exists: { _ in false }) == "/a.swift")
         #expect(MDLink.file("/a.swift:12:3", exists: { _ in false }) == "/a.swift")
         #expect(MDLink.file("/a:12", exists: { _ in true }) == "/a:12", "a file named so")
         #expect(MDLink.file("/a.swift", exists: { _ in false }) == "/a.swift")
+    }
+
+    @Test func anAddressIsNoFileWithALine() {
+        let addresses = ["mailto:a@b.co", "tel:10086", "http://localhost:80", "https://example.com:8080/a.md:3"]
+        #expect(leads(addresses.map { "[x](\($0))" }.joined(separator: " ")) == addresses)
+        let code = "`[a](a.swift:12)`"
+        #expect(MDLink.namingFiles(code) == code, "code stays as written")
     }
 
     @Test @MainActor func aFileThatIsGoneIsSaid() {

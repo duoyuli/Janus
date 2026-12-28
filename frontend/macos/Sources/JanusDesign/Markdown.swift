@@ -93,6 +93,19 @@ package enum MDLink {
         return URL(string: rest, relativeTo: from)?.absoluteURL ?? written
     }
 
+    private static let bareLines = regex(##"(`+)[\s\S]*?\1(?!`)|\]\((?=[^\s()<>:/\\#?]*\.[^\s()<>:/\\#?]*(?::\d+){1,2}[\s)#?])"##)
+
+    /// `text` with `./` before each link to a file by its name alone with a line after it (`a.swift:12`): what is
+    /// before the colon reads as a scheme otherwise, or, where it cannot be one (`报告.md:3`), the link is lost.
+    /// A name has a dot, as no scheme written in prose does (`tel:10086`). Code is left as it is.
+    static func namingFiles(_ text: String) -> String {
+        let out = NSMutableString(string: text)
+        for m in bareLines.matches(in: text, range: NSRange(location: 0, length: out.length)).reversed() where m.range(at: 1).location == NSNotFound {
+            out.insert("./", at: m.range.location + m.range.length)
+        }
+        return out as String
+    }
+
     /// The file `path` names: agents write the line after it (`a.swift:12`, `a.swift:12:3`).
     package static func file(_ path: String, exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> String {
         guard !exists(path), let r = path.range(of: #"(:\d+){1,2}$"#, options: .regularExpression) else { return path }
@@ -142,6 +155,7 @@ package enum MD {
     private static let inlines = AttributedCache()
 
     private static func marked(_ s: String, _ folder: URL) -> AttributedString {
+        let s = MDLink.namingFiles(s)
         var out = AttributedString()
         let ns = s as NSString
         var pos = 0
@@ -437,7 +451,7 @@ enum MDInline {
 
     private static func parse(_ s: String, base: URL?, font: ReadingFont) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
-        var a = (try? AttributedString(markdown: s, options: options)) ?? AttributedString(s)
+        var a = (try? AttributedString(markdown: MDLink.namingFiles(s), options: options)) ?? AttributedString(s)
         for (range, link) in a.runs.compactMap({ run in run.link.map { (run.range, $0) } }) { a[range].link = MDLink.resolve(link, base: base) }
         // Text draws bold and links itself; code, italics and strikethrough are set here.
         let runs = a.runs.compactMap { run in run.inlinePresentationIntent.map { (run.range, $0) } }
