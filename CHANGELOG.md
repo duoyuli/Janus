@@ -4,6 +4,52 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.28
+
+**Windows（第一次发布）**
+
+- 新功能：Janus 有 Windows 版了，支持 Windows 11。项目、团队任务、对话、值班、收件箱、管家、资源库和设置都能用，界面用 Windows 自己的控件做成。
+- 新功能：下载一个安装包就能装，不需要管理员权限，也不用另装 Node.js 或 .NET。卸载时你的数据（用户目录下的 `.janus` 文件夹）会留下。
+- 新功能：能在应用里更新。新版本要有 Janus 的签名才会装；有任务或对话在进行时，自动更新会等它们结束。
+- 新功能：关掉窗口后，Janus 留在任务栏右边的通知区域，任务接着做。
+- 新功能：点 Agent 给的 PDF 和图片链接，会用默认应用打开；程序、脚本、网页和 Office 等其他文件只在文件资源管理器里显示，不会运行。
+- 已知：安装包没有代码签名，浏览器和 Windows 会提醒，按安装说明继续即可。Arm 电脑通过系统的转译运行。Windows 上还不能用 Grok，管家读不了系统通知、日历、提醒事项和备忘录，Artifact 页面不能从别的设备打开，也不支持 WSL 里的项目。
+
+**Mac 和 Windows**
+
+- 改进：退出 Janus 时，如果只剩它自己发起的项目记忆整理，不再询问。
+- 改进：项目里有成百上千个还没提交的新文件时，交付更快。
+- 改进：你纠正某个数字员工的做法时，招聘顾问会提出修改这个人的指令。以前遇到对大家都适用的要求，它常常只建议写进共享资料。你自己改过招聘顾问指令的，保留你的，可以选择换成新的。
+- 修复：Wiki 页面被 Windows 上的编辑器保存过以后，可能整页被当成你写的，或者设为私密的页面被管家读到。私密页面的名字也不再出现在简报里。
+- 修复：Wiki 同步时，只有换行方式不同的内容不再算冲突；遇到这台电脑存不了的文件名，会在写入之前停下，并说明是哪个。
+- 修复：简报和跟进里点「查看」，能打开放在文件夹里的 Wiki 页面，以前没有反应。
+- 修复：Janus 重启时打断的那次尝试，不再算进子任务的重试次数。以前重启后再失败一次，子任务就直接算失败。
+- 修复：收回同意后，管家刚启动的命令会马上停下，以前可能接着跑到超时。
+- 修复：管家的进程意外退出时，报错写出真实的原因，以前可能说成网络问题。
+- 修复：改动的行数和 Git 算的一致，以前常常多算一行。
+
+**Windows (first release)**
+
+- New: Janus runs on Windows 11, with projects, team tasks, chats, Loops, the inbox, the Steward, the library and settings, built with Windows' own controls.
+- New: one installer, no administrator rights, and no Node.js or .NET to install first. Uninstalling keeps your data (the `.janus` folder in your user folder).
+- New: updates inside the app. A new version is installed only if Janus signed it, and automatic updates wait for running tasks and chats to end.
+- New: Janus stays in the taskbar's notification area when you close its window, and tasks go on.
+- New: clicking a link to a PDF or a picture from an agent opens it in your default app. Other files, such as programs, scripts, web pages and Office files, are only shown in File Explorer and never run.
+- Known: the installer has no code signature, so the browser and Windows warn about it; follow the installation notes to go on. Arm PCs run it through Windows' own translation. On Windows, Grok isn't available yet, the Steward can't read system notifications, Calendar, Reminders or Notes, Artifact pages can't be opened from other devices, and projects inside WSL aren't supported.
+
+**Mac and Windows**
+
+- Improved: quitting no longer asks when all that is running is a tidying of project memory Janus started by itself.
+- Improved: deliveries are faster when a project has hundreds or thousands of new files that aren't committed yet.
+- Improved: when you correct how a digital employee works, the recruiter proposes a change to that employee's instructions. For a rule that suits everyone, it often only suggested adding it to the shared context. If you edited the recruiter's instructions, yours are kept and you can choose to take the new ones.
+- Fixed: after an editor on Windows saved a Wiki page, the whole page could count as written by you, or a private page could be read by the Steward. Private pages are no longer named in briefs either.
+- Fixed: lines that differ only in how they end no longer conflict when the Wiki syncs. File names this computer can't store stop the sync before anything is written, and are named.
+- Fixed: View in briefs and follow-ups opens Wiki pages kept in folders; it used to do nothing.
+- Fixed: an attempt cut off by restarting Janus no longer counts toward a subtask's retries. One more failure after a restart used to fail the subtask for good.
+- Fixed: when you withdraw consent, a command the Steward has just started stops at once. It could run on until its time was up.
+- Fixed: when the Steward's process ends unexpectedly, the error gives the real reason. It could be put down to the network.
+- Fixed: changed lines are counted as Git counts them; there was often one too many.
+
 ## 2026.12.27
 
 - 修复：文件名里有中文、空格或引号时，交付记录和改动页显示原来的名字，以前是一串 `\351\242\204` 这样的编码；`@` 菜单也能搜到它们。
@@ -154,35 +200,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: a sign-in can be cancelled, including Codex's ChatGPT sign-in. If it doesn't go through, Janus says whether it was cancelled, timed out or failed, and you can try again right away. If the browser doesn't open by itself, Codex, Grok and Antigravity give you a link to the sign-in page.
 - Fixed: quitting Janus during a sign-in now ends the sign-in too. Its program used to stay behind in the background.
 
-## 2026.12.23.6
-
-- 改进：Antigravity 改文件、运行命令时，默认不再停下来问你。以前没给它选过权限的，升级后都是这样，已有的对话、任务和值班也一样，和 Codex、Claude Code 的默认一致。想让它先问：在「设置 › 数字员工和团队」里点开这位数字员工，把「由谁来做」下面的「Skip permissions」换成 Default、Accept edits 或 Auto，从新开的会话起生效；直接和 Antigravity 聊时，在新对话的输入框里选。以前选过这三种之一的，照你选的来。
-- 新功能：看得到 Claude Code 和 Codex 的额度用了多少。用订阅登录时，「设置 › Agent」里这个 Agent 的「额度」一栏列出 5 小时、每周等每个窗口用了多少、什么时候重置，以及这是什么时候读到的。每次打开会话时更新，也可以点「检查」来更新。用 API Key 的账号没有这一栏。
-- 新功能：Grok 的数字员工可以选权限了。可以先问你（Ask）、自己审查拿不准的才问（Auto-review），或者直接执行（Always-approve）。默认仍是直接执行，已有的数字员工不变；改了以后从新开的会话起生效。
-- 新功能：Grok 用了多少 token、花了多少钱，现在计入用量。
-- 新功能：Codex 请求模型失败、自己在重试时，会话里写明正在重试和原因。接上以后不再显示。
-- 新功能：Antigravity 做事时列的步骤，显示成输入框上方的计划。跳过和失败的步骤也写出来。
-- 改进：OpenCode 不再能当负责人，仍然可以做协作者、对话和值班。它调用工具的方式让 Janus 看不出负责人在做什么，会误报原地打转。能当负责人的是 Codex、Claude Code 和 Grok；选了当不了的 Agent 时，提示会写明可以换成哪几种。
-- 改进：额度用完、问你换成谁的卡片上，会写出什么时候重置。Agent 给了时间才有，帮你决定是等还是换。
-- 改进：OpenCode、Antigravity 和 Grok 的值班换了模型或推理强度后，接着原来的会话做。以前要从头开始。
-- 改进：Grok 当负责人时，等协作者期间少用很多 token。以前每 50 秒醒来一次，现在一次最多等 30 分钟；你发消息，它照样马上停止等待。
-- 修复：Antigravity 的账号需要验证时，会告诉你原因和去哪里处理。以前把那句提示当成了它的回复。
-
-- Improved: Antigravity no longer stops to ask before it changes files or runs commands, by default. This applies wherever you never chose a permission for it, including the chats, tasks and Loops you already have, and matches the defaults of Codex and Claude Code. To be asked first, open the digital employee in Settings › People & Teams and, under Agent & Model, change "Skip permissions" to Default, Accept edits or Auto; it applies to new sessions. When you chat with Antigravity directly, choose it in the message box of a new chat. If you had chosen one of those three, your choice stays.
-- New: see how much of your Claude Code or Codex quota is used. If you sign in with a subscription, the agent's Quota row in Settings › Agents lists how much of each window (5 hours, weekly and so on) is used, when it resets, and when the numbers were read. It updates whenever a session opens, or when you check the agent. Accounts that use an API key don't have this row.
-- New: choose what a digital employee on Grok may do. It can ask you first (Ask), review its own actions and ask only when unsure (Auto-review), or act right away (Always-approve). Acting right away is still the default, and existing employees stay as they are; a change applies to new sessions.
-- New: the tokens Grok uses, and what they cost, now count in your usage.
-- New: when a model request fails and Codex is trying it again, the session says so and why. The line goes away once it gets through.
-- New: the steps Antigravity lists as it works show as a plan above the message box. Steps it skipped or failed are shown too.
-- Improved: OpenCode can no longer lead a team; it still works as a collaborator, in chats and on Loops. The way it calls tools kept Janus from seeing what a lead was doing, so it could be wrongly reported as going in circles. Codex, Claude Code and Grok can lead, and if you pick an agent that can't, the message says which ones can.
-- Improved: when an agent runs out of quota and Janus asks who should take over, the card says when the quota resets. It does so if the agent gave a time, so you can decide whether to wait or switch.
-- Improved: after you change the model or reasoning effort of a Loop on OpenCode, Antigravity or Grok, it goes on in the same session. It used to start over.
-- Improved: a Grok lead uses far fewer tokens while it waits for collaborators. It used to wake every 50 seconds and now waits up to 30 minutes at a time; a message from you still ends the wait at once.
-- Fixed: when an Antigravity account needs to be verified, Janus tells you why and where to do it. It used to show the notice as a reply.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.23.5 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.23.6 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -198,7 +218,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.23.5 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.23.6 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
