@@ -4,6 +4,7 @@
     <Project Path="src/Janus.Design/Janus.Design.csproj" />
     <Project Path="src/Janus.Driver/Janus.Driver.csproj" />
     <Project Path="src/Janus.Markdown/Janus.Markdown.csproj" />
+    <Project Path="src/Janus.People/Janus.People.csproj" />
     <Project Path="src/Janus.Platform/Janus.Platform.csproj" />
     <Project Path="src/Janus.Settings/Janus.Settings.csproj" />
     <Project Path="src/Janus.Shell/Janus.Shell.csproj" />

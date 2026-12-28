@@ -67,6 +67,7 @@ public static partial class Parts
             VerticalContentAlignment = VerticalAlignment.Center,
         };
         Paint(button, Theme.Clear, Theme.Over, Theme.Pressed, Theme.Ink, Theme.Clear);
+        button.Resources["ButtonBackgroundDisabled"] = Theme.Clear;
         Named(button, label);
         button.Click += (_, _) => click();
         return button;

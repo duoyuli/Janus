@@ -25,6 +25,9 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     public Preset? Preset(string id) => Known.Presets.FirstOrDefault(p => p.Id == id);
     public Json? Agent(string id) => Known.Agents.FirstOrDefault(a => a["id"].Str == id);
 
+    /// <summary>The digital employees' pictures.</summary>
+    public Pictures Pictures { get; } = new();
+
     /// <summary>The projects with what was done in them lately, the loose chats and what waits or works (`GET /api/sidebar`).</summary>
     public SidebarView Sidebar { get; private set => Set(ref field, value); } = SidebarView.Empty;
 
@@ -54,7 +57,12 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
 
     private Task LoadMeta() => Read("meta", "/api/meta", null, j => Meta = j);
 
-    public Task LoadSetup() => Read("setup", "/api/setup", L.Text("读取设置失败"), j => Setup = new(j));
+    public Task LoadSetup() => Read("setup", "/api/setup", L.Text("读取设置失败"), j =>
+    {
+        var setup = new Setup(j);
+        _ = Pictures.Follow(setup.Employees, Api, closed.Token);
+        Setup = setup;
+    });
 
     public async Task LoadSidebar()
     {

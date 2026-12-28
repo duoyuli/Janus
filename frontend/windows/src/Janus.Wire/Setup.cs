@@ -18,17 +18,16 @@ public abstract record Who
     private Who() { }
     public sealed record Single(One One) : Who;
     public sealed record Preset(string Id) : Who;
-    /// <summary>As the server sent it: the page that puts teams together reads what is in it.</summary>
-    public sealed record Team(Json Crew) : Who;
+    public sealed record Team(Crew Crew) : Who;
 
     public static Who? Of(Json j) => One.Of(j) is { } one ? new Single(one) : j["preset"].String is { } preset ? new Preset(preset)
-        : j["team"].IsNull ? null : new Team(j["team"]);
+        : j["team"].IsNull ? null : new Team(Crew.Of(j["team"]));
 
     public Json Json => this switch
     {
         Single(var one) => one.Json,
         Preset(var id) => Json.Of(("preset", id)),
-        Team(var crew) => Json.Of(("team", crew)),
+        Team(var crew) => Json.Of(("team", crew.Json)),
         _ => Json.Null,
     };
 }
@@ -52,6 +51,14 @@ public sealed class Employee(Json j) : Served(j)
     public bool Archived { get; } = j["archived"].Truthy;
     /// <summary>Why it cannot run now, as the server says; null when it can.</summary>
     public string? Unavailable { get; } = j["unavailable"].String;
+    /// <summary>Its name in the other language, for a default one the person gave no name; null for everyone else.</summary>
+    public string? OtherName { get; } = j["otherName"].String;
+    /// <summary>The group it is listed under; empty for none.</summary>
+    public string Group { get; } = j["group"].Str;
+    /// <summary>Whether it may lead a team.</summary>
+    public bool Lead { get; } = j["lead"].Truthy;
+    /// <summary>The hash of its picture; empty shows a silhouette in its color.</summary>
+    public string Avatar { get; } = j["avatar"].Str;
 }
 
 /// <summary>A folder, who its work goes to by default, and what everyone working in it is given
@@ -75,6 +82,7 @@ public sealed class Preset(Json j) : Served(j)
     public string Name { get; } = j["name"].Str;
     /// <summary>How many are in it and who leads, in words.</summary>
     public string Line { get; } = j["line"].Str;
+    public Crew Crew { get; } = Crew.Of(j);
 }
 
 /// <summary>The setup objects (`GET /api/setup`).</summary>
@@ -90,4 +98,8 @@ public sealed class Setup(Json j) : Served(j)
     public One? TemporaryWho { get; } = One.Of(j["defaultWho"]["temporary"]);
     /// <summary>Who a new project starts with.</summary>
     public Who? NewProjectWho { get; } = Who.Of(j["defaultWho"]["project"]);
+    /// <summary>Who can lead a team, in the order they take over one that has no lead.</summary>
+    public Many<One> Leads { get; } = [.. j["leads"].Array.Select(One.Of).OfType<One>()];
+    /// <summary>How many of one person may work at once.</summary>
+    public int MostClones { get; } = j["limits"]["clones"].Int ?? 1;
 }

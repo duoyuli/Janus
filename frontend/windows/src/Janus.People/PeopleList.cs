@@ -1,0 +1,62 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.State;
+using Janus.Wire;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Janus.People;
+
+/// <summary>Everyone who may be picked, to search by name or by what they do. When nobody suits, 招聘顾问 designs who is missing.</summary>
+public sealed partial class PeopleList : View
+{
+    private readonly AppStore store;
+    private readonly PeopleSearch search;
+    private readonly Action<One> pick;
+    private readonly Action close;
+    private readonly KeyedPanel list = new();
+
+    /// <param name="close">Close what it is in: the person goes to talk with 招聘顾问.</param>
+    /// <param name="follows">What says who is picked, where that changes while the list is open.</param>
+    public PeopleList(AppStore store, PeopleSearch search, Action<One> pick, Action close, Observable? follows = null)
+    {
+        (this.store, this.search, this.pick, this.close) = (store, search, pick, close);
+        var column = Parts.Column(0);
+        if (search.Searchable)
+        {
+            var find = Parts.Named(new TextBox { PlaceholderText = L.Text("找人：名字或职责"), FontSize = Face.Text.Size, FontFamily = Face.Sans, Margin = new(3, 3, 3, 2), IsSpellCheckEnabled = false }, L.Text("找人"));
+            find.TextChanged += (_, _) => search.Query = find.Text;
+            find.Loaded += (_, _) => find.Focus(FocusState.Programmatic);
+            column.Children.Add(find);
+        }
+        column.Children.Add(list);
+        Content = column;
+        Watch(search, Draw);
+        Watch(store, Draw, nameof(AppStore.Setup));
+        if (follows is not null) Watch(follows, Draw);
+    }
+
+    private void Draw() => list.Show(Rows(search.Now));
+
+    private IEnumerable<Keyed> Rows(PeopleSearch.Found now)
+    {
+        if (store.OffersRecruiter)
+            yield return new("recruiter", null, () => PickList.Row(L.Text("没有合适的人？找招聘顾问"), L.Text("说说你要做的事，它设计好数字员工，你确认后创建"), on: false, enabled: true, Lead(Icon.Person), () =>
+            {
+                close();
+                _ = store.ChatWithRecruiter();
+            }));
+        if (now.Agents.Count > 0) yield return new("agents", null, () => PickList.Section("Agent"));
+        foreach (var row in now.Agents) yield return Row(row);
+        if (now.Employees.Count > 0) yield return new("employees", now.EmployeesTitle, () => PickList.Section(now.EmployeesTitle));
+        foreach (var row in now.Employees) yield return Row(row);
+        if (now.Rest > 0) yield return new("rest", now.Rest, () => PickList.Row(L.Text($"其余 {now.Rest} 位"), "", on: false, enabled: true, null, () => search.All = true));
+        if (now.Nobody is { } nobody)
+            yield return new("nobody", nobody, () => new Border { Child = Parts.Text(nobody, color: Theme.Faint, wrap: true), Padding = new(9) });
+    }
+
+    private Keyed Row(PeopleSearch.Row row) => new($"{row.Who.What} {row.Who.Id}", row, () => PickList.Row(row.Person.Name, row.Detail, row.On, row.Enabled, new Avatar(store, row.Person, 24), () => pick(row.Who)));
+
+    /// <summary>A symbol where the others have a face.</summary>
+    internal static Grid Lead(Icon icon) => new() { Width = 24, Children = { Parts.Symbol(icon) } };
+}
