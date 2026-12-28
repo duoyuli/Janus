@@ -18,6 +18,7 @@ internal sealed class Written
     public Written(TextBox input, Action<string> typed)
     {
         this.input = input;
+        Field.Repaint(input);
         input.TextCompositionStarted += (_, _) => typing.Began();
         input.TextCompositionEnded += (_, _) =>
         {
@@ -128,6 +129,7 @@ public sealed partial class SecretField : UserControl
     {
         IsTabStop = false;
         input = Field.Dress(new PasswordBox { PlaceholderText = hint, FontFamily = Face.Sans, Password = text }, label);
+        Field.Repaint(input);
         input.PasswordChanged += (_, _) => typed(input.Password);
         Content = input;
     }
@@ -156,6 +158,18 @@ internal static class Field
         Mark(input, wrong: false);
         return Parts.Named(input, label);
     }
+
+    /// <summary>What is written keeps the color it was drawn in, whatever its brush turns to, until it is given another brush: with the theme it is given its own anew. Not at once: a field
+    /// can hear of the theme ahead of the window's page. Its resources are left alone.</summary>
+    public static void Repaint(Control input) => input.ActualThemeChanged += (_, _) => input.DispatcherQueue.TryEnqueue(() =>
+    {
+        input.Foreground = Theme.Clear;
+        input.Foreground = Theme.Ink;
+        // The state it is in took the brush there was when it came to it.
+        VisualStateManager.GoToState(input, "Normal", false);
+        if (!input.IsEnabled) VisualStateManager.GoToState(input, "Disabled", false);
+        else if (input.FocusState != FocusState.Unfocused) VisualStateManager.GoToState(input, "Focused", false);
+    });
 
     public static void Mark(Control input, bool wrong)
     {

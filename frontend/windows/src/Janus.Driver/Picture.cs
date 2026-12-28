@@ -18,6 +18,23 @@ internal static partial class Picture
         await Save(path, target.PixelWidth, target.PixelHeight, (await target.GetPixelsAsync()).ToArray());
     }
 
+    /// <summary>How far apart the lightest and the darkest of what <paramref name="field"/> draws inside its border are, of 255: words nobody can read are close to their ground.</summary>
+    public static async Task<int> Contrast(FrameworkElement field)
+    {
+        var target = new RenderTargetBitmap();
+        await target.RenderAsync(field);
+        var pixels = (await target.GetPixelsAsync()).ToArray();
+        const int border = 4;
+        int least = 255, most = 0;
+        for (var y = border; y < target.PixelHeight - border; y++)
+            for (var x = border; x < target.PixelWidth - border; x++)
+            {
+                var green = pixels[(y * target.PixelWidth + x) * 4 + 1];
+                (least, most) = (Math.Min(least, green), Math.Max(most, green));
+            }
+        return most - least;
+    }
+
     /// <summary>The window with its title bar and what is open over it, as it prints itself.</summary>
     public static Task OfFrame(Window window, string path) => Drawn(window, path, (handle, dc, _, _) =>
     {

@@ -30,6 +30,7 @@ namespace Janus.Driver;
 ///     part changes run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; | row &lt;key&gt; (press a row of the diff) | shot-review &lt;name&gt; (the diff's own window)
 ///     undrawable (put a part in the window that fails as it is drawn again)
 ///     part delivery run:&lt;id&gt; &lt;session&gt; | doc &lt;path&gt; (a document of the record on screen, in its window) | doc-link &lt;target&gt; | doc-click &lt;label&gt; | shot-doc &lt;name&gt;
+///     legible &lt;field&gt; (fails when what is written in it is too close to its ground to read)
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -114,6 +115,7 @@ public sealed partial class Snapshots
             case "key": await Keys(arg); return;
             case "letters": await Letters(arg); return;
             case "link": await Buttons.Follow(window, arg); return;
+            case "legible": await Legible(arg); return;
             case "bring": Buttons.Bring(window, arg); return;
             case "click": await Buttons.Click(window, arg); return;
             case "quit": await window.Quit(); return;
@@ -157,6 +159,14 @@ public sealed partial class Snapshots
             case PasswordBox field: field.Password = text; break;
             default: throw new InvalidOperationException($"no field 「{name}」 on screen");
         }
+    }
+
+    private async Task Legible(string name)
+    {
+        // A theme just chosen is drawn first.
+        await Task.Delay(400);
+        var contrast = await Picture.Contrast(Buttons.Everything(window).OfType<TextBox>().FirstOrDefault(t => AutomationProperties.GetName(t) == name) ?? throw new InvalidOperationException($"no field 「{name}」 on screen"));
+        if (contrast < 120) throw new InvalidOperationException($"what is written in 「{name}」 is {contrast} from its ground");
     }
 
     private void Open(AppStore root, string where)

@@ -75,8 +75,8 @@ def requests(ctx, c):
     c(cards(st)[keys["T2"]]["missing"] == ["发到哪个环境"] and "提交" not in st["clickable"] and "跳过" in st["clickable"], "必填项没填时不能提交，写明缺什么")
     st = app.do("click 正式", "click 预发", "click 邮件", "click 群", "click 邮件", "click 先备份", "fill 失败后重试几次 3", "fill 发布说明 第一版", "bring 提交", "shot requests-form")
     c({"发布说明", "提交", "取消请求"} <= set(st["part"]["whole"]) and drawn(app.picture("requests-form")), "填好的表单，最后一个字段和按钮完整可见（requests-form.png）")
-    app.do("appearance dark", "shot requests-dark", "click 提交")
-    c(drawn(app.picture("requests-dark")), "深色（requests-dark.png）")
+    st = app.do("appearance dark", "legible 失败后重试几次", "legible 发布说明", "shot requests-dark", "click 提交")
+    c(drawn(app.picture("requests-dark")) and not st["unknown"], f"换成深色后，填好的字也看得清（requests-dark.png，{st['unknown']}）")
     app.until(lambda s: not cards(s), "交了的表单消失")
     c(run.wait_event("subtask.succeeded", subtask="T2")["data"]["summary"] == 'accept {"backup": true, "env": "staging", "retries": 3, "tell": ["chat"], "words": "第一版"}',
       "表单的内容原样回到 Agent，没填的不带")
@@ -87,7 +87,8 @@ def requests(ctx, c):
     st = app.until(lambda s: key in cards(s), "没有选项的提问")
     c(not err and "回答" not in st["clickable"], "没写之前「回答」点不了")
     tab_to(app, "你的回答")
-    app.do("letters 冬至版", "key enter")
+    # The theme changes in the middle of writing, as Windows' own does at dusk.
+    app.do("letters 冬至版", "appearance light", "legible 你的回答", "shot requests-writing", "appearance dark", "legible 你的回答", "shot requests-writing-dark", "key enter")
     app.until(lambda s: key not in cards(s), "用文字答过的提问消失")
     c("冬至版" in json.dumps(run.wait_event("question.answered", data__key=key)["data"], ensure_ascii=False), "用键盘走到输入框，写完按回车就是回答")
     st = app.do()
