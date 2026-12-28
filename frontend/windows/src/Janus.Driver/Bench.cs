@@ -47,7 +47,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     public string Folder => view["run"]["workdir"].Str;
     public (string Id, string Name)? Project => RecordModel.ProjectOf(record, Root);
     public Crew? CrewNow => null;
-    public string? OpenedSession { get; private set; }
+    public SessionTarget? OpenedSession { get; private set; }
 
     public Speaker Who(string member)
     {
@@ -56,7 +56,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         return new(new(member, known["name"].String ?? member, line["hue"].Named(Hue.Grey), false, null), known["lead"].Truthy);
     }
 
-    public void OpenSession(string session) => OpenedSession = session;
+    public void OpenSession(SessionTarget session) => OpenedSession = session;
 
     public async Task<bool> Act(Json body)
     {
@@ -108,7 +108,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     private IEnumerable<AskCard> Cards => view["cards"].Array.Select(c => new AskCard(c));
 
     /// <summary>For `state`: the cards, and for each what the app would do with it now.</summary>
-    public Json State => Json.Of(("record", id), ("openedSession", OpenedSession), ("whole", Json.List(Buttons.Whole(this).Select(n => (Json)n))),
+    public Json State => Json.Of(("record", id), ("openedSession", OpenedSession?.Key), ("whole", Json.List(Buttons.Whole(this).Select(n => (Json)n))),
         ("cards", Json.List(Cards.Select(c => Json.Of(("key", c.Key), ("kind", c.Json["kind"]), ("title", c.Title), ("note", asks.Note(c)), ("open", asks.Open(c)), ("sent", asks.Sent(c)),
             ("missing", Json.List(asks.Missing(c).Select(m => (Json)m))))))), ("review", Review), ("delivery", Said), ("doc", Written));
 

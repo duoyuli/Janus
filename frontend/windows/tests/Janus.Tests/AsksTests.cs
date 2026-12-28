@@ -38,7 +38,7 @@ public sealed class AsksTests
         public (string Id, string Name)? Project => null;
         public Crew? CrewNow => null;
         public Speaker Who(string member) => new(new(member, member, Hue.Grey, false, null), false);
-        public void OpenSession(string session) { }
+        public void OpenSession(SessionTarget session) { }
         public Task<bool> Act(Json body)
         {
             Sent.Add(body);

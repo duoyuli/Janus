@@ -73,4 +73,29 @@ public sealed class SidePanelTests
         Assert.Equal("subtask:T1", new PanelTab.Subtask("T1").Session?.Key);
         Assert.Null(new PanelTab.Changes().Session);
     }
+
+    [Fact]
+    public void A_card_opens_the_conversation_it_names() => OneThread.Run(async () =>
+    {
+        var model = new RecordModel(new FakeService().Store(), "r1", Owner.Run);
+        IRecord record = model;
+        record.OpenSession(Named("subtask:T1")!);
+        Assert.Equal(new PanelTab.Subtask("T1"), model.Panel.Open);
+        record.OpenSession(Named("member:han")!);
+        Assert.Equal(new PanelTab.Member("han"), model.Panel.Open);
+        model.Panel.Close();
+        record.OpenSession(Named("member:lead")!);
+        Assert.Null(model.Panel.Open);
+        model.Close();
+        await Task.CompletedTask;
+
+        static SessionTarget? Named(string key) => new AskCard(Json.Of(("session", key))).Session;
+    });
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("lead")]
+    [InlineData("member:")]
+    [InlineData("loop:T1")]
+    public void A_name_of_no_conversation_opens_none(string key) => Assert.Null(SessionTarget.Of(key));
 }

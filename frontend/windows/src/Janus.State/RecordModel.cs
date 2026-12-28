@@ -399,11 +399,10 @@ public sealed partial class RecordModel : Observable, IRecord
     public Speaker With(SessionTarget target) => Speaker(target.What == SessionTarget.Kind.Member ? target.Id : View.Team.Subtask(target.Id)?.Member ?? target.Id);
 
     /// <summary>The lead's is in the middle already; the others open in the panel.</summary>
-    void IRecord.OpenSession(string session)
+    void IRecord.OpenSession(SessionTarget session)
     {
-        var id = session[(session.IndexOf(':', StringComparison.Ordinal) + 1)..];
-        if (session == SessionTarget.Lead.Key) Lead.Write();
-        else Panel.Show(session.StartsWith("subtask:", StringComparison.Ordinal) ? new PanelTab.Subtask(id) : new PanelTab.Member(id));
+        if (session == SessionTarget.Lead) Lead.Write();
+        else Panel.Show(session.What == SessionTarget.Kind.Subtask ? new PanelTab.Subtask(session.Id) : new PanelTab.Member(session.Id));
     }
 
     /// <summary>Bring row <paramref name="id"/> of the conversation with the lead into view, out from under the panel.</summary>

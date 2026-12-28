@@ -11,6 +11,14 @@ public sealed record SessionTarget(SessionTarget.Kind What, string Id)
 
     public string Key => $"{(What == Kind.Member ? "member" : "subtask")}:{Id}";
 
+    /// <summary>The conversation the server names <paramref name="key"/>; null where it names none, or a kind this app does not know.</summary>
+    public static SessionTarget? Of(string key) => key.Split(':', 2) switch
+    {
+        ["member", { Length: > 0 } id] => new(Kind.Member, id),
+        ["subtask", { Length: > 0 } id] => new(Kind.Subtask, id),
+        _ => null,
+    };
+
     /// <summary>An action on it (`POST {record}/actions`) of type <paramref name="type"/>.</summary>
     public Json Action(string type) => Json.Of(("type", type), ("subtask", What == Kind.Subtask ? Id : ""), ("member", What == Kind.Member ? Id : ""));
 }

@@ -45,8 +45,8 @@ public sealed class AskCard(Json j) : Served(j)
     public string Always { get; } = j["always"].Str;
     public Many<AskField> Fields { get; } = [.. j["fields"].Array.Select(f => new AskField(f))];
     public string Footnote { get; } = j["footnote"].Str;
-    /// <summary>The conversation a session's card opens, `subtask:&lt;id&gt;` or `member:&lt;id&gt;`.</summary>
-    public string Session { get; } = j["session"].Str;
+    /// <summary>The conversation a session's card opens.</summary>
+    public SessionTarget? Session { get; } = SessionTarget.Of(j["session"].Str);
     /// <summary>None for an approval, whose <see cref="Actions"/> carry their bodies.</summary>
     public AskReply? Reply { get; } = j["reply"].IsNull ? null : new(j["reply"]);
     /// <summary>It can be answered now, as the server says.</summary>

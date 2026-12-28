@@ -28,6 +28,6 @@ public interface IRecord
     Crew? CrewNow { get; }
     /// <summary>Send an action (`POST {Path}/actions`), once and at the position shown; whether it arrived. One that did not is told to the person there.</summary>
     Task<bool> Act(Json body);
-    /// <summary>Open the conversation the server names `subtask:&lt;id&gt;` or `member:&lt;id&gt;`, to write in it.</summary>
-    void OpenSession(string session);
+    /// <summary>Open <paramref name="session"/>, to write in it.</summary>
+    void OpenSession(SessionTarget session);
 }

@@ -194,8 +194,8 @@ public sealed partial class RequestCard : View
     private void Session(StackPanel about, StackPanel controls)
     {
         Add(about, card.Text, Face.Note, Theme.Dim);
-        if (card.Session.Length == 0) return;
-        var open = Parts.Primary(card.Session == "member:lead" ? L.Text("回复") : L.Text("打开会话"), () => asks.Record.OpenSession(card.Session));
+        if (card.Session is not { } session) return;
+        var open = Parts.Primary(session == SessionTarget.Lead ? L.Text("回复") : L.Text("打开会话"), () => asks.Record.OpenSession(session));
         open.HorizontalAlignment = HorizontalAlignment.Left;
         controls.Children.Add(open);
     }

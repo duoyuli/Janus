@@ -138,7 +138,7 @@ internal sealed class FakeRecord(FakeService service) : IRecord
     public (string Id, string Name)? Project { get; init; }
     public Crew? CrewNow { get; init; }
     public Speaker Who(string member) => new(new(member, "小明", Hue.Grey, false, null), false);
-    public void OpenSession(string session) { }
+    public void OpenSession(SessionTarget session) { }
 
     public Task<bool> Act(Json body)
     {
