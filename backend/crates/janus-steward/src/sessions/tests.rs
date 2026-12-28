@@ -330,6 +330,44 @@ async fn januss_own_records_are_kept_from_their_logs() {
     assert_eq!(janus_session("g1"), "janus:g1");
 }
 
+/// A record deleted while a part of it is in hand, its first or a later one: that part is not written.
+#[test]
+fn a_record_deleted_while_it_is_read_is_not_kept() {
+    let (app, _, _) = reading("own-gone");
+    let begin = |id: &str| {
+        app.k.db.insert_record(id, RecordKind::Goal, "把结账页改成两步", "/work/site", &json!({}), 800).unwrap();
+        event(&app, id, 1, "lead", "member.message", json!({ "text": "先改表单" }));
+    };
+    // As `Sessions::remove_record` does: the rows, then those who hear of it.
+    let delete = |id: &str| {
+        app.k.db.delete_record(id, LogOwner::Run).unwrap();
+        app.forget_janus_session(id).unwrap();
+    };
+    // Its record was read already, as when it goes between the reading and the writing.
+    let in_hand = || {
+        let mut part = app.sessions_to_read().unwrap().remove(0);
+        let super::Of::Janus { id, row, .. } = &mut part.of else { panic!("one of Janus's") };
+        let there = app.k.db.record(id).unwrap().unwrap();
+        let of = super::janus::Of::new(&there);
+        *row = Some(Box::new((there, of)));
+        part
+    };
+    begin("g1");
+    let mut part = in_hand();
+    delete("g1");
+    assert!(app.read_part(&mut part).unwrap() == Went::Done);
+    assert!(kept(&app).is_empty(), "nothing to find until the next read settles it");
+
+    // One kept in part before goes whole, and the part in hand does not bring it back.
+    begin("g2");
+    read(&app);
+    assert_eq!(kept(&app).len(), 1);
+    event(&app, "g2", 2, "lead", "member.message", json!({ "text": "上线了" }));
+    let mut part = in_hand();
+    delete("g2");
+    assert!(app.read_part(&mut part).unwrap() == Went::Done && kept(&app).is_empty());
+}
+
 /// List, outline, everything, one in full: what a call gave back is read again from the file.
 #[tokio::test]
 async fn the_agent_reads_from_the_list_down_to_an_entry() {

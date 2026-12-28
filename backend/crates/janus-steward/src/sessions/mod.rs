@@ -363,7 +363,18 @@ impl Steward {
             mark: part.mark,
         };
         let path = self.k.cfg.layout.steward_sessions();
-        let Some(n) = self.state.sessions.db.write(&path, |conn| db::keep(conn, &batch))? else {
+        let written = self.state.sessions.db.write(&path, |conn| {
+            // One of Janus's own may be deleted while this part was read. Looked for with the sessions'
+            // database held: its rows go before `forget_janus_session` waits for that, so it is either
+            // seen gone here, or what is written here is there for that to delete.
+            if let Of::Janus { id, .. } = &r.of
+                && self.k.db.record(id)?.is_none()
+            {
+                return Ok(None);
+            }
+            db::keep(conn, &batch)
+        })?;
+        let Some(n) = written else {
             return Ok(Went::Done);
         };
         let (place, read_to, mark) = (batch.place.clone(), batch.read_to, batch.mark);
@@ -464,7 +475,8 @@ impl Steward {
         Ok(())
     }
 
-    /// Janus's record `id` was deleted: what was kept of it goes.
+    /// Janus's record `id` was deleted, its rows already: what was kept of it goes, and a read of it
+    /// under way keeps nothing more (`read_part`).
     pub(crate) fn forget_janus_session(&self, id: &str) -> Result<()> {
         let gone = janus_session(id);
         self.sessions_db(|conn| db::delete(conn, true, |key, _| key == gone))?;
