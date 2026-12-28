@@ -67,6 +67,18 @@ def one_after_another(*commands):
     return "".join(f"{c}; if ($?) {{ " for c in before) + last + " }" * len(before)
 
 
+def in_every_shell(line, env):
+    """What `line` prints, in the environment `env`, in each shell a person or their agent may have here, by the shell's name."""
+    if WINDOWS:
+        git = os.path.join(os.path.dirname(os.path.dirname(shutil.which("git"))), "bin", "bash.exe")
+        runs = {**{shell: [shell, "-NoProfile", "-Command", line] for shell in ("powershell", "pwsh")},
+                "cmd": f'cmd /d /s /c "{line}"', "Git Bash": [git, "-c", line]}
+    else:
+        runs = {shell: [shell, "-c", line] for shell in ("sh", "zsh")}
+    return {shell: subprocess.run(run, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, env=env).stdout
+            for shell, run in runs.items()}
+
+
 def program(name):
     """The file name of the program `name`."""
     return name + ".exe" if WINDOWS else name

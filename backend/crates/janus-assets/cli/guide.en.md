@@ -16,7 +16,7 @@ Teams, the Steward's sources and its privacy consent, and deleting anything are 
 
 1. **See what is set**: `janus status`. `left` is what is still to do; `agents`, `employees` and `steward` are the current settings; `kinds` lists how each kind of agent signs in and the fields each way takes.
 2. **Look at this Mac** (names only; never print a credential's value):
-   - What is installed: `command -v {commands}`; whether these exist: {homes}. One not installed can be added too, since Janus downloads its own; only one installed has settings to copy. `~/.gemini` alone tells nothing: Gemini CLI uses it too.
+   - What is installed: `{find} {commands}`; whether these exist: {homes}. One not installed can be added too, since Janus downloads its own; only one installed has settings to copy. `~/.gemini` alone tells nothing: Gemini CLI uses it too.
    - How each signs in: one already signed in is simplest copied (`--auth import`). `kinds[].auths[].desc` says where that falls short: OpenCode's own saved sign-in, for one, is not copied, and it needs a key.
    - Gateways and keys: list the names of variables such as `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY` in the environment.
 3. **Propose a plan and wait for the person to confirm it**: one table for the three. Say how each agent signs in; which agent and model the lead, the engineer, the researcher and the Recruiter use; which API the Steward uses and where its key comes from. Give your reasons (capability, cost). **Change nothing before the person confirms.** If they want changes, change the plan and ask again.
@@ -33,7 +33,7 @@ What `--auth` takes for each agent, with the options each way uses (`--source` i
 
 - Credentials come only from stdin or an environment variable: `--api-key-stdin` or `--api-key-env NAME`, likewise `--token-*`. Never put one in an argument, print it, or write it to a file.
 - When the person's key is in your environment, use `--*-env`: its value never enters the conversation.
-- When the person gives you a credential, have them copy it to the clipboard and run `pbpaste | janus … --token-stdin`.
+- When the person gives you a credential, have them copy it to the clipboard and run `{clipboard} | janus … --token-stdin`.
 - A Claude subscription: the person runs `claude setup-token` in their own terminal and copies the token; pass it in the same way.
 - Signing in to an account (the ways above with `janus agent login`): `janus agent login <agent>` opens the person's browser for them to sign in; if no browser opened, give them `login.link` ({no_link} has none: they cancel in the app and try again). When the sign-in ends, Janus starts the check itself; when they say they are done, run `janus agent check <agent>` to wait for its result (a check already running is not started again).
 - Signing in to the account of {shared} (`account`) changes the sign-in of the whole Mac: tell the person what `login.confirm` says first, and only once they agree run `janus agent login <agent> --confirmed`.

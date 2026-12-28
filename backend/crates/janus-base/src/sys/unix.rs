@@ -50,6 +50,17 @@ pub fn words(l: Lang) -> Words {
         put_back: l.pick("在 Finder 的废纸篓里右键「放回原处」", "use Put Back in the Finder's Trash"),
         restorable: l.pick("能在 Finder 里放回", "can be put back from the Finder"),
         installers: l.pick(".dmg、.pkg", ".dmg, .pkg"),
+        find_programs: "command -v",
+        print_clipboard: "pbpaste",
+    }
+}
+
+pub fn command_line(program: &Path, args: &str) -> String {
+    let program = program.written();
+    if program.contains(|c: char| c.is_whitespace() || c == '\'') {
+        format!("'{}' {args}", program.replace('\'', r"'\''"))
+    } else {
+        format!("{program} {args}")
     }
 }
 

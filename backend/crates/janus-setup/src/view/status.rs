@@ -10,7 +10,6 @@ use janus_agents::kinds::AgentKind;
 use janus_agents::{AgentCheck, AgentPhase, AgentView};
 use janus_base::here;
 use janus_base::lang::Lang;
-use janus_base::paths::Written;
 use janus_base::tr;
 use janus_base::util::s;
 use janus_library::employee::{Employee, EmployeeView};
@@ -213,28 +212,18 @@ fn steward_left(steward: &Value, lang: Lang) -> Option<String> {
     }
 }
 
-/// The command that runs this Janus's `janus` subcommands: the program serving, as the shell
-/// takes it (quoted when its path has a space).
-pub fn command() -> String {
-    let exe = std::env::current_exe().map(|p| p.written()).unwrap_or_else(|_| "janus".into());
-    if exe.contains(|c: char| c.is_whitespace() || c == '\'') {
-        format!("'{}'", exe.replace('\'', r"'\''"))
-    } else {
-        exe
-    }
-}
-
 /// What the app offers to copy for the person's own agent (Claude Code, Codex) to set Janus up:
 /// one fixed request that starts with the command's guide. The person adds nothing; the agent
-/// reads what is set and what is left itself (`janus status`).
+/// reads what is set and what is left itself (`janus status`). The command is this program's own.
 pub fn by_agent(lang: Lang) -> Value {
-    let command = command();
+    let program = std::env::current_exe().unwrap_or_else(|_| "janus".into());
+    let command = janus_base::sys::command_line(&program, "guide");
     json!({
         "command": command,
         "prompt": tr!(
             lang,
-            "帮我配置 Janus。先运行 `{command} guide` 看说明，照说明做。",
-            "Help me set up Janus. First run `{command} guide` and follow what it says."
+            "帮我配置 Janus。先运行 `{command}` 看说明，照说明做。",
+            "Help me set up Janus. First run `{command}` and follow what it says."
         ),
     })
 }

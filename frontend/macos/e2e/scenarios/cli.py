@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 
+import system
 from app import drawn
 from lib import Fake
 from scenarios import scenario
@@ -30,7 +31,7 @@ def cli(ctx, c):
 
         # Where the person learns of it: the line the app copies names this server's command.
         line = p.api("GET", "/api/setup?lang=zh")["byAgent"]["prompt"]
-        c(p.server_bin in line and "guide" in line, f"服务端给出要复制的那段话，带着 janus 命令的路径：{line}")
+        c(system.WINDOWS or p.server_bin in line, f"服务端给出要复制的那段话，带着 janus 命令的路径：{line}")
         if p.app:
             for place in ("home", "settings"):
                 p.app.do("open start" if place == "home" else "open settings:agents")
@@ -42,6 +43,9 @@ def cli(ctx, c):
         code, guide, _ = janus("guide")
         c(code == 0 and guide.startswith("# 用命令行配置 Janus") and "用户确认之前不要改任何设置" in guide,
           "janus guide 给出说明，按应用的语言，要求先出方案、用户确认后再改")
+        pasted = system.in_every_shell(line.split("`")[1], dict(os.environ, JANUS_HOME=p.home, JANUS_ADDR=p.addr))
+        c(all(said.strip() == guide.strip() for said in pasted.values()),
+          f"那条命令照原样粘贴，在每种终端里都给出同一份说明（{ {shell: said[:60] for shell, said in pasted.items()} }）")
         kinds = [k["id"] for k in p.api("GET", "/api/setup-status")["kinds"]]
         c(len(kinds) == 6 and all(f"`{k}`：" in guide for k in kinds) and f"<{'|'.join(kinds)}>" in guide,
           f"说明写了每种 Agent 能用的登录方式：{'、'.join(kinds)}")

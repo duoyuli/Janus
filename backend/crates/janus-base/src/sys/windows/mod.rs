@@ -22,6 +22,7 @@ pub use trash::{put_back, trash};
 
 use super::Words;
 use crate::lang::Lang;
+use crate::paths::Written;
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::net::IpAddr;
@@ -32,8 +33,8 @@ use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_PRIVILEGE_NOT_HELD};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
-    LockFileEx,
+    FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle, GetShortPathNameW, LOCKFILE_EXCLUSIVE_LOCK,
+    LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
 };
 use windows_sys::Win32::System::IO::{DeviceIoControl, OVERLAPPED};
 
@@ -119,7 +120,25 @@ pub fn words(l: Lang) -> Words {
         put_back: l.pick("在回收站里右键「还原」", "use Restore in the Recycle Bin"),
         restorable: l.pick("能在回收站里还原", "can be restored from there"),
         installers: l.pick(".exe、.msi", ".exe, .msi"),
+        // `where` alone is another command in PowerShell.
+        find_programs: "where.exe",
+        print_clipboard: "powershell -NoProfile -Command Get-Clipboard",
     }
+}
+
+pub fn command_line(program: &Path, args: &str) -> String {
+    spelling::command_line(&program.written(), short(program).as_deref(), args)
+}
+
+/// `path` by the short names (8.3) its folders have; none on a drive that keeps none.
+fn short(path: &Path) -> Option<String> {
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: no buffer yet: only how long it has to be is asked.
+    let long = unsafe { GetShortPathNameW(path.as_ptr(), std::ptr::null_mut(), 0) };
+    let mut out = vec![0u16; long as usize];
+    // SAFETY: the buffer is as long as is said.
+    let written = unsafe { GetShortPathNameW(path.as_ptr(), out.as_mut_ptr(), long) };
+    (0 < written && written < long).then(|| String::from_utf16_lossy(&out[..written as usize]))
 }
 
 pub fn same_var(a: &str, b: &str) -> bool {

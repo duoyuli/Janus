@@ -259,7 +259,7 @@ fn the_guide_names_the_kinds_from_their_profiles() {
 #[test]
 fn the_guide_covers_every_kind() {
     for text in [guide(Lang::Zh), guide(Lang::En)] {
-        let look = text.lines().find(|l| l.contains("command -v")).unwrap();
+        let look = text.lines().find(|l| l.contains(janus_base::sys::words(Lang::Zh).find_programs)).unwrap();
         for kind in AgentKind::ALL {
             let p = kind.profile();
             assert!(look.contains(&format!("`{}`", p.home)), "{kind}: {look}");

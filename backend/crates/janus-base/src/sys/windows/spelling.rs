@@ -37,6 +37,24 @@ pub fn other_spellings(folder: &str) -> Vec<String> {
     [Some(folder.replace('\\', r"\\")), Some(slashes), bash].into_iter().flatten().collect()
 }
 
+/// `program`, whose short names are `short`, with `args` as one line that PowerShell, cmd and Git Bash all run. No quoting
+/// means the same to the three, so the path goes without any: with `/`, which Git Bash does not take for an escape, and by
+/// its short names when it has a space. What is left (a drive without short names, a `'` or `&` in a name) starts PowerShell,
+/// which each of them can.
+pub fn command_line(program: &str, short: Option<&str>, args: &str) -> String {
+    let bare = |path: &str| {
+        let path = path.replace('\\', "/");
+        path.chars().all(|c| c.is_alphanumeric() || ":/._-~".contains(c)).then_some(path)
+    };
+    match bare(program).or_else(|| short.and_then(bare)) {
+        Some(path) => format!("{path} {args}"),
+        None => {
+            let path = program.replace('\\', "/").replace('\'', "''");
+            format!("powershell -NoProfile -Command \"& '{path}' {args}\"")
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,5 +92,21 @@ mod tests {
     fn a_folder_is_known_by_every_spelling() {
         assert_eq!(other_spellings(r"C:\w\"), [r"C:\\w\\", "C:/w/", "/c/w/"]);
         assert_eq!(other_spellings(r"\\s\w\"), [r"\\\\s\\w\\", "//s/w/"]);
+    }
+
+    #[test]
+    fn a_command_is_written_for_every_shell() {
+        let line = |program, short| command_line(program, short, "guide");
+        assert_eq!(line(r"C:\Users\李小明\Janus\janus.exe", None), "C:/Users/李小明/Janus/janus.exe guide");
+        let short = Some(r"C:\Users\4C5B~1\Janus\janus.exe");
+        assert_eq!(line(r"C:\Users\李 小明\Janus\janus.exe", short), "C:/Users/4C5B~1/Janus/janus.exe guide");
+        for (program, short, path) in [
+            (r"D:\my apps\janus.exe", None, "D:/my apps/janus.exe"),
+            (r"D:\my apps\janus.exe", Some(r"D:\my apps\janus.exe"), "D:/my apps/janus.exe"),
+            (r"C:\O'Neil\janus.exe", Some(r"C:\O'Neil\janus.exe"), "C:/O''Neil/janus.exe"),
+            (r"C:\a&b (x)\janus.exe", Some(r"C:\A&B(X)~1\janus.exe"), "C:/a&b (x)/janus.exe"),
+        ] {
+            assert_eq!(line(program, short), format!("powershell -NoProfile -Command \"& '{path}' guide\""));
+        }
     }
 }

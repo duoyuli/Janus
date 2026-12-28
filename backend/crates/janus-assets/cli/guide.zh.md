@@ -16,7 +16,7 @@
 
 1. **看现状**：`janus status`。`left` 是还差的事，`agents`、`employees`、`steward` 是现在的设置，`kinds` 是每种 Agent 的登录方式和要填的字段。
 2. **看本机**（只看名字，不要打印任何凭据的值）：
-   - 装了哪些：`command -v {commands}`，{homes} 在不在。没装也能接入，Janus 自己下载；装过的才有配置可以复制。只有 `~/.gemini` 说明不了什么，Gemini CLI 也用它。
+   - 装了哪些：`{find} {commands}`，{homes} 在不在。没装也能接入，Janus 自己下载；装过的才有配置可以复制。只有 `~/.gemini` 说明不了什么，Gemini CLI 也用它。
    - 怎么登录的：已经登录的，用「复制本机配置」（`--auth import`）最省事。例外写在 `kinds[].auths[].desc` 里，例如 OpenCode 自己保存的登录不会复制，要给它 Key。
    - 有没有网关或 Key：环境变量里的 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`OPENAI_API_KEY`、`GEMINI_API_KEY`、`XAI_API_KEY`、`DEEPSEEK_API_KEY` 等，只列名字。
 3. **出方案，等用户确认**：用一张表写清楚三样各怎么配，例如哪个 Agent 用什么登录方式；负责人、写代码的、做调研的、招聘顾问各用哪个 Agent 和模型；管家用哪个接口和 Key 从哪里来。说明理由（能力、费用）。**用户确认之前不要改任何设置。** 用户要改就改方案，再确认。
@@ -33,7 +33,7 @@
 
 - 凭据只从标准输入或环境变量传：`--api-key-stdin`、`--api-key-env 变量名`，`--token-*` 同理。不要写进命令行参数，不要打印，不要写进文件。
 - 用户的 Key 在你的环境变量里时用 `--*-env`，值不经过对话。
-- 用户要给你一段凭据时，请用户先复制到剪贴板，再用 `pbpaste | janus … --token-stdin`。
+- 用户要给你一段凭据时，请用户先复制到剪贴板，再用 `{clipboard} | janus … --token-stdin`。
 - Claude 订阅：请用户自己在终端运行 `claude setup-token`，复制生成的 token，然后用上一条的办法传进来。
 - 登录账号（上面要 `janus agent login` 的方式）：`janus agent login <agent>` 会打开用户的浏览器，请用户在里面登录；浏览器没有打开时，把 `login.link` 交给用户打开（{no_link} 没有这个链接，请用户在应用里取消后再试）。登录结束时 Janus 自己开始检查；用户说登录好了，再 `janus agent check <agent>` 等检查的结果（正在跑的检查不会重开）。
 - 登录 {shared} 的账号（`account`）会改变整台 Mac 的登录：先把 `login.confirm` 的话告诉用户，用户同意了再 `janus agent login <agent> --confirmed`。

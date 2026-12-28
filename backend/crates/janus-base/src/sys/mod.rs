@@ -318,10 +318,20 @@ pub struct Words {
     pub restorable: &'static str,
     /// How the installers a person downloads end.
     pub installers: &'static str,
+    /// The command that finds the programs named after it, in any shell.
+    pub find_programs: &'static str,
+    /// The command that prints what is on the clipboard, in any shell.
+    pub print_clipboard: &'static str,
 }
 
 pub fn words(l: Lang) -> Words {
     imp::words(l)
+}
+
+/// `program` with `args`, words any shell takes as they are, as a line for a terminal: whichever shell the person or
+/// their agent has there runs it.
+pub fn command_line(program: &Path, args: &str) -> String {
+    imp::command_line(program, args)
 }
 
 /// The shell `in_terminal` runs a command in, by name, and what whoever writes one for it has to know about it, a
