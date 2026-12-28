@@ -1,0 +1,260 @@
+using Janus.Base;
+using Janus.Wire;
+
+namespace Janus.State;
+
+/// <summary>A task or a chat that is open: what the server works out of it, read again as its stream says it moved on, and what the person does in it.</summary>
+public sealed class RecordModel : Observable
+{
+    private readonly AppStore root;
+    private readonly CancellationTokenSource closed = new();
+    private readonly string path;
+    /// <summary>The members it was started with.</summary>
+    private Json members = Json.Null;
+    /// <summary>Its newest event: where its stream goes on, and what an action is guarded with.</summary>
+    private int last;
+    private CancellationTokenSource round = new();
+    private TaskCompletionSource read = new();
+    private bool waiting;
+    private bool due;
+    private Task? pump;
+    private DateTime asked;
+
+    /// <summary>Events closer together than this are read as one.</summary>
+    internal TimeSpan Burst { get; init; } = TimeSpan.FromMilliseconds(60);
+    /// <summary>The least time from one read of a busy record to the next.</summary>
+    internal TimeSpan Spacing { get; init; } = TimeSpan.FromMilliseconds(300);
+    /// <summary>How long it waits after a read that did not come back; twice as long after each next one, up to <see cref="Longest"/>.</summary>
+    internal TimeSpan Backoff { get; init; } = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
+
+    public RecordModel(AppStore root, string id, Owner owner)
+    {
+        (this.root, Id, Owner, path) = (root, id, owner, owner.Path(id));
+        Lead = new(SessionTarget.Lead);
+    }
+
+    public AppStore Root => root;
+    public string Id { get; }
+    public Owner Owner { get; }
+
+    /// <summary>The conversation in the middle of the page.</summary>
+    public Conversation Lead { get; }
+
+    public RecordView View { get; private set => Set(ref field, value); } = RecordView.Empty;
+
+    /// <summary>It was read at least once.</summary>
+    public bool Loaded { get; private set => Set(ref field, value); }
+
+    /// <summary>Why it could not be opened; null once it was.</summary>
+    public Problem? Failure { get; private set => Set(ref field, value); }
+
+    /// <summary>The service holds it, and its session goes on. One it does not hold takes a message all the same, which brings it back.</summary>
+    public bool Live { get; private set => Set(ref field, value); }
+
+    /// <summary>The person scrolls. A read of a busy record lays the conversation out again, which under the pointer is a stutter: it waits until
+    /// they stop.</summary>
+    public bool Scrolling
+    {
+        get;
+        set
+        {
+            field = value;
+            if (!value && due) News();
+        }
+    }
+
+    /// <summary>Read it, and follow it until it is closed.</summary>
+    internal async Task Follow()
+    {
+        var failures = 0;
+        while (!closed.IsCancellationRequested)
+        {
+            round = CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
+            var stop = round.Token;
+            var again = false;
+            try
+            {
+                var record = await root.Api.Get($"{path}?events=0", stop: stop);
+                members = record["run"]["snapshot"]["members"];
+                last = record["seq"].Int ?? 0;
+                Lead.Forget();
+                await LoadView(stop);
+                (Live, Failure, Loaded, failures) = (record["live"].Truthy, null, true, 0);
+                read.TrySetResult();
+                again = await Hear(stop);
+            }
+            catch (Exception e) when (e is ApiException or HttpRequestException or IOException or OperationCanceledException)
+            {
+                if (closed.IsCancellationRequested) break;
+                // Asked to read it again from the start (`Reread`).
+                if (stop.IsCancellationRequested) continue;
+                if (!Loaded && e is not OperationCanceledException) Failure = Problem.Of(e) with { Context = L.Text("打不开这个任务") };
+                read.TrySetResult();
+            }
+            if (again) continue;
+            // The service restarts, or is gone for a moment.
+            var wait = TimeSpan.FromTicks(Math.Min(Longest.Ticks, Backoff.Ticks << Math.Min(failures++, 8)));
+            waiting = true;
+            try { await Task.Delay(wait, stop); }
+            catch (OperationCanceledException) { /* Asked for sooner, or closed. */ }
+            waiting = false;
+        }
+        read.TrySetResult();
+    }
+
+    /// <summary>Follow the record's stream until it ends; whether something was missed, so it has to be read again at once.</summary>
+    private async Task<bool> Hear(CancellationToken stop)
+    {
+        await foreach (var item in root.Api.Record(path, last, stop))
+        {
+            if (item.Lagged) return true;
+            if (item.Name == "live")
+            {
+                var seq = item.Content["seq"].Int ?? 0;
+                foreach (var (key, preview) in item.Content["previews"].Object)
+                    if (key == Lead.Target.Key) Lead.Take(seq, LivePreview.Of(preview));
+            }
+            else if (item.Name.Length == 0)
+            {
+                var seq = item.Content["seq"].Int ?? 0;
+                if (seq <= last) continue;
+                if (seq != last + 1) return true;
+                last = seq;
+                News();
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Read the whole of it again now; done when that was answered.</summary>
+    public Task Reread()
+    {
+        if (closed.IsCancellationRequested) return Task.CompletedTask;
+        if (read.Task.IsCompleted) read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        round.Cancel();
+        return read.Task;
+    }
+
+    /// <summary>The service answers again, or writes in another language now.</summary>
+    internal void Refresh()
+    {
+        if (waiting) _ = Reread();
+        else News();
+    }
+
+    /// <summary>Something of it changed: its view is read a moment later, one read at a time however much comes.</summary>
+    internal void News()
+    {
+        due = true;
+        if (pump is null or { IsCompleted: true }) pump = Pump();
+    }
+
+    private async Task Pump()
+    {
+        while (due && !Scrolling && !closed.IsCancellationRequested)
+        {
+            var since = DateTime.UtcNow - asked;
+            await Task.Delay(since + Burst > Spacing ? Burst : Spacing - since);
+            if (Scrolling || closed.IsCancellationRequested) return;
+            due = false;
+            try { await LoadView(closed.Token); }
+            catch (OperationCanceledException) { return; }
+            catch (ApiException)
+            {
+                // The page keeps what it shows and asks again.
+                due = true;
+                await Task.Delay(Backoff);
+            }
+        }
+    }
+
+    private async Task LoadView(CancellationToken stop)
+    {
+        asked = DateTime.UtcNow;
+        var opened = string.Join(',', Lead.Opened);
+        var answer = await root.Api.Get($"{path}/view?session={Api.Q(Lead.Target.Key)}&events=1{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop);
+        var view = new RecordView(answer);
+        // Two reads that overlapped: what is newer stays.
+        if (view.Seq < View.Seq) return;
+        View = view;
+        Lead.Take(view);
+        // The service took it up again (it left the queue, its session opened), or let it go.
+        if (Loaded && view.Live && !Live) _ = Reread();
+        else if (Loaded) Live = view.Live;
+    }
+
+    /// <summary>The person opened row <paramref name="id"/> of the conversation or folded it. What an opened one shows comes with the next view.</summary>
+    public void Set(int id, bool open)
+    {
+        Lead.Set(id, open);
+        if (open) News();
+    }
+
+    // MARK: What the person does
+
+    /// <summary>Do <paramref name="action"/>: once, however often it is sent (`commandId`), and only on what the person saw (`expectedSequence`). When the record moved on meanwhile, it is
+    /// read again and the action sent once more. Whether it was done; if not, why is said.</summary>
+    public async Task<bool> Act(Json action)
+    {
+        action = action.With("commandId", Guid.NewGuid().ToString());
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var answer = await root.Api.Post($"{path}/actions", action.With("expectedSequence", last), stop: closed.Token);
+                // Settled elsewhere meanwhile: the server says so.
+                if (answer["note"].String is { } note) root.Show(note);
+                // It goes on from here: follow it.
+                if (!Live) await Reread();
+                return true;
+            }
+            catch (ApiException e) when (e.Status == 409 && attempt == 0)
+            {
+                await Reread();
+            }
+            catch (ApiException e)
+            {
+                root.Fail(e);
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Send what is written in <paramref name="to"/>. The composer is empty at once; a message that did not go comes back into it, unless
+    /// the person has begun another.</summary>
+    public async Task Send(Conversation to)
+    {
+        var words = to.Draft;
+        if (string.IsNullOrWhiteSpace(words) || !to.Session.Mode.Enabled) return;
+        to.Went();
+        if (!await Act(to.Target.Action("message").With("text", words)) && to.Draft.Length == 0) to.Draft = words;
+    }
+
+    public Task<bool> Do(Conversation on, Mode.Act act) => Act(act == Mode.Act.ResumeRun ? Json.Of(("type", "resumeRun")) : on.Target.Action(act switch
+    {
+        Mode.Act.Interrupt => "interrupt",
+        Mode.Act.TakeOver => "takeOver",
+        Mode.Act.HandBack => "handBack",
+        Mode.Act.Finish => "finish",
+        _ => throw new ArgumentOutOfRangeException(nameof(act), act, "a message has words (`Send`)"),
+    }));
+
+    public Task<bool> Pick(Conversation on, Control control, string value) =>
+        Act(on.Target.Action("control").With("id", control.Id).With("value", value).With("via", control.Via));
+
+    /// <summary>Who <paramref name="member"/> is: someone in it, the person, or Janus.</summary>
+    public Person Who(string member)
+    {
+        if (member == "user") return new(member, L.Text("你"), Hue.Grey, false, null);
+        if (members.Array.FirstOrDefault(m => m["id"].Str == member) is not { } m) return new(member, member == "janus" ? "Janus" : member, Hue.Grey, false, null);
+        var employee = m["employee"].Str;
+        return employee.Length > 0 ? new(employee, m["name"].Str, View.Hue(member), true, null) : new(m["agent"].Str, m["name"].Str, Hue.Grey, false, m["kind"].String);
+    }
+
+    internal void Close() => closed.Cancel();
+}

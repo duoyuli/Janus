@@ -11,12 +11,21 @@ public sealed class AppStores
         Root = new(api, services) { ServerNotice = serverNotice };
         Sidebar = new(services.Defaults);
         Employees = new(Root);
-        Root.Listen(Employees);
+        Records = new(Root);
+        Start = new(Root, Records);
+        Root.StartsWork = Start;
+        Root.Listen(Employees, Records);
     }
 
     public AppStore Root { get; }
     public SidebarModel Sidebar { get; }
     public EmployeesStore Employees { get; }
+    public RecordStore Records { get; }
+    public StartStore Start { get; }
 
-    public void Close() => Root.Close();
+    public void Close()
+    {
+        Root.Close();
+        Records.Close();
+    }
 }

@@ -1,0 +1,143 @@
+using System.Runtime.CompilerServices;
+using Janus.Base;
+using Janus.State;
+using Janus.Wire;
+
+namespace Janus.Tests;
+
+/// <summary>What the service really answers (`backend/testdata/replies.json`, which its own tests keep as it is), read as the app reads it. The Mac app's
+/// `RepliesTests` read the same file.</summary>
+public sealed class RepliesTests
+{
+    private static readonly Json Replies = Json.Parse(File.ReadAllBytes(Path.Combine(Here(), "..", "..", "..", "..", "backend", "testdata", "replies.json")));
+
+    private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+
+    [Fact]
+    public void What_is_set_up_and_the_sidebar()
+    {
+        var setup = new Setup(Replies["setup"]);
+        Assert.Equal(["lead", "m1"], setup.Employees.Select(e => e.Name));
+        Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "临时队伍")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
+        Assert.IsType<Who.Team>(setup.Projects.Single(p => p.Id == "ws").Who);
+        Assert.Equal((new One(One.Kind.Agent, "fake"), new Who.Single(new(One.Kind.Agent, "fake"))), (setup.TemporaryWho, setup.NewProjectWho));
+
+        var sidebar = new SidebarView(Replies["sidebar"]);
+        Assert.Equal(["笔记", "ws"], sidebar.Projects.Select(p => p.Name));
+        var chat = sidebar.Projects[0].Records.Single();
+        Assert.Equal(("chat", Owner.Solo, "会话中", Tone.Blue, 1, "等你审批"), (chat.Id, chat.Owner, chat.Label.Text, chat.Label.Tone, chat.Waiting, chat.Time));
+        Assert.Equal(["lead", "m1"], sidebar.Projects[1].Records.Single().People.Select(p => p.Name));
+        Assert.Contains("等你", sidebar.ByState.Select(g => g.Name));
+    }
+
+    [Fact]
+    public void What_starting_would_do()
+    {
+        var one = new StartDraft(Replies["draftForOne"]);
+        Assert.Equal(("/work/chats/notes", null, "模式：ask"), (one.Place?.Folder, one.Place?.Branch, one.Controls.Single().Label));
+        Assert.Single(one.Warnings);
+        var team = new StartDraft(Replies["draftForTeam"]);
+        Assert.NotNull(team.Place?.Branch);
+        Assert.Equal((0, 0), (team.Controls.Count, team.Problems.Count));
+    }
+
+    [Fact]
+    public void A_chat_with_its_reply_and_one_that_waits()
+    {
+        var view = new RecordView(Replies["chat"]);
+        Assert.Equal((true, true, "running", "/work/chats/notes"), (view.Chat, view.Live, view.Status, view.Workdir));
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(view);
+        Assert.Collection(chat.Rows,
+            row => Assert.IsType<Line.Divider>(Assert.IsType<Row.Section>(row).Opening.Line),
+            row => Assert.StartsWith("记一笔", Assert.IsType<Line.Bubbles>(Assert.IsType<Row.Item>(row).Piece.Line).Items.Single().Text, StringComparison.Ordinal),
+            row => Assert.Equal((false, "改 1 个文件"), (Assert.IsType<Row.Head>(row).Open, ((Row.Head)row).Stats)),
+            row => Assert.Equal(Tone.Amber, Assert.IsType<Line.Note>(Assert.IsType<Row.Item>(row).Piece.Line).Tone),
+            row => Assert.Equal(("回复：记一笔 [notice] [write todo.md]", true), (Assert.IsType<Row.Text>(row).Words, ((Row.Text)row).Reply)),
+            row => Assert.IsType<Line.Note>(Assert.IsType<Row.Item>(row).Piece.Line));
+        Assert.Equal(("回复：记一笔 [notice] [write todo.md]", true, Mode.Act.Message), (view.LastSaid, chat.Session.Mode.Enabled, chat.Session.Mode.Buttons.Single().Act));
+
+        var waiting = new RecordView(Replies["chatWaiting"]).Session(SessionTarget.Lead);
+        Assert.Equal((1, true), (waiting.Requests, waiting.Busy));
+        Assert.Equal([Mode.Act.Interrupt, Mode.Act.Message], waiting.Mode.Buttons.Select(b => b.Act));
+    }
+
+    [Fact]
+    public void A_teams_work()
+    {
+        var view = new RecordView(Replies["task"]);
+        Assert.Equal((false, "delivered", "测试"), (view.Chat, view.Status, view.Goal));
+        var rows = Row.All(view.Session(SessionTarget.Lead).Rows, view.Piece, new Dictionary<int, bool>());
+        Assert.Contains(rows, r => r is Row.Post { By: "m1", Title: "交了结果", Words: "T1 完成" });
+        Assert.NotEqual(Hue.Grey, view.Hue("m1"));
+    }
+
+    [Fact]
+    public void The_two_streams()
+    {
+        var live = LivePreview.Of(Replies["live"]["previews"]["member:lead"]);
+        Assert.StartsWith("第 1 行", live?.Text, StringComparison.Ordinal);
+        foreach (var (name, content) in Replies["notices"].Object)
+        {
+            var notice = StreamNotice.Of(new(name, content));
+            Assert.True(name switch
+            {
+                "run" => notice is StreamNotice.Run { Id: "chat" },
+                "event" => notice is StreamNotice.Event { RecordId: "chat" },
+                _ => notice is StreamNotice.Thing { What: StreamNotice.Things.Projects },
+            }, name);
+        }
+    }
+
+    /// <summary>A newer service says more than this app knows: more fields, kinds of rows, lines and buttons it has no name for. Nothing of what it does know
+    /// reads otherwise.</summary>
+    [Fact]
+    public void What_a_later_service_adds_changes_nothing()
+    {
+        var later = Later(Replies);
+        Assert.NotEqual(Replies, later);
+        Assert.Equal(Told(Replies), Told(later));
+        Assert.Null(StreamNotice.Of(new("fromLater", Json.Null)));
+    }
+
+    private static Json Later(Json j)
+    {
+        if (j.Array.Count > 0)
+        {
+            var known = j.Array[0];
+            var more = !known["gap"].IsNull ? Json.Of(("kind", "fromLater"), ("id", 9999)) : !known["act"].IsNull ? Json.Of(("act", "fromLater"), ("label", "?")) : null;
+            return Json.List([.. j.Array.Select(Later), .. more is null ? Array.Empty<Json>() : [more]]);
+        }
+        return j.Object.Count == 0 ? j : Json.Map(j.Object.Select(f => KeyValuePair.Create(f.Key, Later(f.Value)))).With("fromLater", Json.Of(("x", 1)));
+    }
+
+    /// <summary>What the pages show of <paramref name="replies"/>.</summary>
+    private static List<string> Told(Json replies)
+    {
+        List<string> told = [];
+        var setup = new Setup(replies["setup"]);
+        told.AddRange(setup.Employees.Select(e => $"{e.Id} {e.Name} {e.Duty} {e.Person} {e.Archived} {e.Unavailable}"));
+        told.AddRange(setup.Projects.Select(p => $"{p.Id} {p.Name} {p.Path} {p.WhoName} {p.Problems.Count}"));
+        var sidebar = new SidebarView(replies["sidebar"]);
+        foreach (var group in sidebar.Projects.Concat(sidebar.ByState))
+            told.AddRange(group.Records.Select(r => $"{group.Name} {group.Waiting} {group.Working} {group.More}: {r.Id} {r.Title} {r.Label} {r.Waiting} {r.Time} {r.People.Count}"));
+        foreach (var draft in new[] { new StartDraft(replies["draftForOne"]), new StartDraft(replies["draftForTeam"]) })
+            told.Add($"{draft.Place} {draft.Controls.Count} {draft.Warnings.Count} {draft.Problems.Count}");
+        foreach (var view in new RecordView[] { new(replies["chat"]), new(replies["chatWaiting"]), new(replies["task"]) })
+        {
+            told.Add($"{view.Title} {view.Label} {view.Live} {view.LastSaid}");
+            var session = view.Session(SessionTarget.Lead);
+            told.Add($"{session.Mode.State} {session.Mode.Tone} {string.Join(',', session.Mode.Buttons)} {session.Mode.Placeholder} {session.Pending.Count} {session.ControlsState}");
+            foreach (var row in Row.All(session.Rows, view.Piece, new Dictionary<int, bool>()))
+                told.Add($"{row.Id} {row.Gap} " + row switch
+                {
+                    Row.Item i => $"{i.Piece.Line?.GetType().Name}",
+                    Row.Head h => $"{h.Member} {h.Stats} {h.Summary} {h.Open}",
+                    Row.Text t => t.Words,
+                    Row.Post p => $"{p.By} {p.Title} {p.Words}",
+                    _ => row.GetType().Name,
+                });
+        }
+        return told;
+    }
+}

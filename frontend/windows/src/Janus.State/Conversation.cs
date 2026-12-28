@@ -1,0 +1,116 @@
+using Janus.Base;
+using Janus.Wire;
+
+namespace Janus.State;
+
+/// <summary>One conversation of a record as the page shows it: its rows, what the session writes right now, and the person's own draft and clicks.</summary>
+public sealed class Conversation(SessionTarget target) : Observable
+{
+    /// <summary>Rows made at a time, the newest first: a long conversation opens at its end, and what is older comes when it is asked for.</summary>
+    public const int Batch = 60;
+
+    private readonly Dictionary<int, bool> hand = [];
+    private RecordView view = RecordView.Empty;
+    private int? from;
+    /// <summary>A preview of what the view shown does not cover yet: it goes in with the one that does.</summary>
+    private (int Seq, LivePreview? Preview)? next;
+
+    public SessionTarget Target { get; } = target;
+    public SessionView Session { get; private set; } = RecordView.Empty.Session(target);
+
+    /// <summary>Every row there is.</summary>
+    public IReadOnlyList<Row> Rows { get; private set; } = [];
+
+    /// <summary>What the session writes and runs, before it is on record.</summary>
+    public LivePreview? Preview { get; private set => Set(ref field, value); }
+
+    /// <summary>What the person has written and not sent.</summary>
+    public string Draft { get; set => Set(ref field, value); } = "";
+
+    /// <summary>Counts the messages sent: each brings the page to the newest.</summary>
+    public int Sent { get; private set => Set(ref field, value); }
+
+    /// <summary>The rows opened by hand, which the view has to bring whole.</summary>
+    public IEnumerable<int> Opened => hand.Where(h => h.Value).Select(h => h.Key).Order();
+
+    /// <summary>The place in <see cref="Rows"/> of the first one the page makes.</summary>
+    public int Start
+    {
+        get
+        {
+            var newest = Math.Max(0, Rows.Count - Batch);
+            if (from is not { } id) return newest;
+            for (var i = 0; i < Rows.Count; i++)
+                if (Rows[i].Id == id) return i;
+            return newest;
+        }
+    }
+
+    /// <summary>One batch more of what is older.</summary>
+    public void Earlier() => StartAt(Math.Max(0, Start - Batch));
+
+    /// <summary>The person reads further up: rows that arrive at the end no longer push the oldest out at the top.</summary>
+    public void Hold()
+    {
+        if (from is null && Rows.Count > 0) StartAt(Start);
+    }
+
+    /// <summary>Back at the newest: only the newest batch is made from now on.</summary>
+    public void Release()
+    {
+        if (from is null) return;
+        from = null;
+        Tell(nameof(Rows));
+    }
+
+    private void StartAt(int place)
+    {
+        from = Rows[place].Id;
+        Tell(nameof(Rows));
+    }
+
+    /// <summary>The person opened row <paramref name="id"/> or folded it.</summary>
+    public void Set(int id, bool open)
+    {
+        hand[id] = open;
+        Lay();
+    }
+
+    /// <summary>What the server says it holds now.</summary>
+    internal void Take(RecordView read)
+    {
+        view = read;
+        Session = read.Session(Target);
+        // In one go with the preview whose words are on record in it: drawn together, a reply would show twice for a moment.
+        ShowPreview();
+        Lay();
+    }
+
+    internal void Take(int seq, LivePreview? preview)
+    {
+        next = (seq, preview);
+        ShowPreview();
+    }
+
+    /// <summary>The stream begins again, and sends every preview anew.</summary>
+    internal void Forget() => (next, Preview) = (null, null);
+
+    internal void Went()
+    {
+        Draft = "";
+        Sent++;
+    }
+
+    private void ShowPreview()
+    {
+        if (next is not var (seq, preview) || seq > view.Seq) return;
+        next = null;
+        Preview = preview;
+    }
+
+    private void Lay()
+    {
+        Rows = Row.All(Session.Rows, view.Piece, hand);
+        Tell(nameof(Rows));
+    }
+}

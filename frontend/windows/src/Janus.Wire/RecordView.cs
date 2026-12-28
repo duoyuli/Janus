@@ -1,0 +1,132 @@
+using Janus.Base;
+
+namespace Janus.Wire;
+
+/// <summary>Who a conversation is with, by the key the server has for it: a piece of work, or a member (the lead's is a chat's one).</summary>
+public sealed record SessionTarget(SessionTarget.Kind What, string Id)
+{
+    public enum Kind { Member, Subtask }
+
+    public static readonly SessionTarget Lead = new(Kind.Member, "lead");
+
+    public string Key => $"{(What == Kind.Member ? "member" : "subtask")}:{Id}";
+
+    /// <summary>An action on it (`POST {record}/actions`) of type <paramref name="type"/>.</summary>
+    public Json Action(string type) => Json.Of(("type", type), ("subtask", What == Kind.Subtask ? Id : ""), ("member", What == Kind.Member ? Id : ""));
+}
+
+/// <summary>An event of a record's log.</summary>
+public sealed class RecordEvent(Json j) : Served(j)
+{
+    public int Seq { get; } = j["seq"].Int ?? 0;
+    public string Type { get; } = j["type"].Str;
+    /// <summary>What an agent said.</summary>
+    public bool Says => Type == "member.message";
+    /// <summary>What opens the record.</summary>
+    public bool Opens => Type == "run.created";
+    public string Text { get; } = j["text"].Str;
+    public Json Data { get; } = j["data"];
+}
+
+/// <summary>What a composer shows and offers, as the server works it out from its session.</summary>
+public sealed record Mode(string State, Tone Tone, Many<Mode.Button> Buttons, string Placeholder, bool Enabled)
+{
+    public enum Act { Message, Interrupt, TakeOver, HandBack, Finish, ResumeRun }
+    public sealed record Button(Act Act, string Label, bool Primary, bool Danger);
+
+    public static Mode Of(Json j) => new(j["state"].Str, j["tone"].Named(Tone.Gray),
+        // A button for something this app cannot do is left out.
+        [.. j["buttons"].Array.Where(b => Enum.TryParse<Act>(b["act"].Str, ignoreCase: true, out _)).Select(b => new Button(b["act"].Named(Act.Message), b["label"].Str, b["primary"].Truthy, b["danger"].Truthy))],
+        j["placeholder"].Str, j["enabled"].Truthy);
+}
+
+/// <summary>A choice an agent offers for its session, in its own terms: the model, the effort, the mode.</summary>
+public sealed record Control(string Id, string Name, string Via, string Current, string Value, string Label, Many<Control.Option> Options)
+{
+    public sealed record Option(string Value, string Name);
+
+    public static Control Of(Json j) => new(j["id"].Str, j["name"].Str, j["via"].Str, j["current"].Str, j["value"].Str, j["label"].Str,
+        [.. j["options"].Array.Select(o => new Option(o["value"].Str, o["name"].Str))]);
+}
+
+/// <summary>A message on its way to the session, in the server's words.</summary>
+public sealed record Pending(string Id, string Text, string Label, Tone Tone);
+
+/// <summary>What a running turn that has sent nothing for a while is said to be, from <paramref name="From"/> on (ms).</summary>
+public sealed record Quiet(double Since, double From, string Text, string Help)
+{
+    /// <summary>What it says at <paramref name="now"/> (ms); null while that is too soon.</summary>
+    public string? At(double now) => now >= From ? $"{Text} · {Format.Dur(now - Since)}" : null;
+}
+
+/// <summary>One conversation as the server works it out (`SessionView`, `backend/crates/janus-view/src/sessions.rs`).</summary>
+public sealed class SessionView(Json j) : Served(j)
+{
+    public enum Settings { Hidden, Ready, Opening }
+
+    /// <summary>The rows as served (`Row.All` applies the person's clicks).</summary>
+    public Json Rows { get; } = j["rows"];
+    public bool Busy { get; } = j["busy"].Truthy;
+    /// <summary>Whether the last line says that the agent is at it.</summary>
+    public bool Working { get; } = j["working"].Truthy;
+    public Quiet? Quiet { get; } = j["quiet"] is { IsNull: false } q ? new(q["since"].Double ?? 0, q["from"].Double ?? 0, q["text"].Str, q["help"].Str) : null;
+    public Mode Mode { get; } = Mode.Of(j["mode"]);
+    public Many<Control> Controls { get; } = [.. j["controls"].Array.Select(Control.Of)];
+    public Settings ControlsState { get; } = j["controlsState"].Named(Settings.Hidden);
+    public Many<Pending> Pending { get; } = [.. j["pending"].Array.Select(p => new Pending(p["id"].Str, p["text"].Str, p["label"].Str, p["tone"].Named(Tone.Gray)))];
+    /// <summary>How many approvals and forms wait on the person.</summary>
+    public int Requests { get; } = j["requests"].Array.Count;
+}
+
+/// <summary>A record as the server works it out from its log (`GET {record}/view`), with the events the conversation asked for is drawn from.</summary>
+public sealed class RecordView(Json j) : Served(j)
+{
+    public static readonly RecordView Empty = new(Json.Null);
+
+    private readonly Dictionary<int, Piece> pieces = Pieces(j);
+
+    /// <summary>The newest event the server folded in.</summary>
+    public int Seq { get; } = j["seq"].Int ?? 0;
+    public bool Live { get; } = j["live"].Truthy;
+    public string Title { get; } = j["title"].Str;
+    public bool Chat { get; } = j["run"]["kind"].Str == "chat";
+    public string Status { get; } = j["run"]["status"].Str;
+    /// <summary>What was asked for, as the person said it.</summary>
+    public string Goal { get; } = j["run"]["goal"].Str;
+    /// <summary>The folder it works in.</summary>
+    public string Workdir { get; } = j["run"]["workdir"].Str;
+    /// <summary>What stopped it and what to do.</summary>
+    public Problem? Problem { get; } = Problem.Of(j["run"]["problem"]);
+    /// <summary>How it stands, in a word.</summary>
+    public Pill Label { get; } = Pill.Of(j["capsule"]);
+    /// <summary>How it stands where its title is. A chat that waits for nothing but the next message says nothing; the server words a chat as it does a team's task.</summary>
+    public Pill? Standing => !Chat ? Label
+        : Label.Tone is Tone.Amber or Tone.Red && (Status == "failed" || Json["cards"].Array.Count + Json["board"]["pending"].Array.Count > 0) ? Label : null;
+
+    /// <summary>The conversation <paramref name="target"/>.</summary>
+    public SessionView Session(SessionTarget target) => new(Json["sessions"][target.Key]);
+
+    /// <summary>Event <paramref name="seq"/> with its line, among those the view brought.</summary>
+    public Piece? Piece(int seq) => pieces.GetValueOrDefault(seq);
+
+    /// <summary>The color <paramref name="member"/> goes by in it.</summary>
+    public Hue Hue(string member) => Json["members"].Array.FirstOrDefault(m => m["id"].Str == member)?["hue"].Named(Base.Hue.Grey) ?? Base.Hue.Grey;
+
+    /// <summary>The newest words of an agent; empty before the first.</summary>
+    public string LastSaid => pieces.Values.Select(p => p.Event).Where(e => e.Says).MaxBy(e => e.Seq)?.Data["text"].Str ?? "";
+
+    private static Dictionary<int, Piece> Pieces(Json j)
+    {
+        var lines = j["lines"].Object;
+        var made = new Dictionary<int, Piece>();
+        foreach (var e in j["events"].Array.Select(e => new RecordEvent(e)))
+            made[e.Seq] = new(e, lines.TryGetValue(e.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture), out var line) ? Line.Of(line) : null);
+        return made;
+    }
+}
+
+/// <summary>What a session writes and runs right now, before it is on record (`live` frames of the record's stream).</summary>
+public sealed record LivePreview(string Text, string Thought, Json Tools)
+{
+    public static LivePreview? Of(Json j) => j.IsNull ? null : new(j["text"].Str, j["thought"].Str, j["tools"]);
+}

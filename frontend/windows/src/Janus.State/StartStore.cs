@@ -1,0 +1,197 @@
+using Janus.Base;
+using Janus.Wire;
+
+namespace Janus.State;
+
+/// <summary>What is about to start: where, who does it, what was written, and what the server says of it (`POST /api/start/draft`).</summary>
+public sealed class StartStore(AppStore root, RecordStore records) : Observable, IStartsWork
+{
+    private const string LastProject = "janus.startProject", LastChat = "janus.lastChat";
+
+    private readonly Defaults defaults = root.Services.Defaults;
+    /// <summary>The page it is on: it sets the project, or lets one be picked.</summary>
+    private StartPlace place = StartPlace.Anywhere;
+    private string? project = root.Services.Defaults.String(LastProject);
+    private bool loose;
+    /// <summary>Who was picked for this once; null follows the project.</summary>
+    private Who? picked;
+    private Json controls = Json.Of();
+    /// <summary>What <see cref="Draft"/> was said of.</summary>
+    private Json? drafted;
+
+    public string Text { get; set => Set(ref field, value); } = "";
+    /// <summary>What the server says of what is picked.</summary>
+    public StartDraft? Draft { get; private set => Set(ref field, value); }
+    public bool Starting { get; private set => Set(ref field, value); }
+    /// <summary>Whether a team takes what was not committed into its copy.</summary>
+    public bool Carry { get; set => Set(ref field, value); } = true;
+
+    /// <summary>Told when where it starts, who does it or how was picked.</summary>
+    public void Picked()
+    {
+        Tell();
+        _ = ReadDraft();
+    }
+
+    /// <summary>Where it starts; null for a loose chat.</summary>
+    public Project? Project => place.Loose ? null : place.ProjectId is { } set ? root.Project(set) : loose ? null
+        : (project is { } last ? root.Project(last) : null) ?? (root.Setup?.Projects is [var first, ..] ? first : null);
+
+    /// <summary>Who it goes to: who was picked while they are still there, else the project's own; a loose chat's, whoever the last was with.</summary>
+    public Who? Who
+    {
+        get
+        {
+            if (Project is { } project) return picked is { } who && There(who) ? who : project.Who;
+            if (picked is Who.Single one && There(one)) return one;
+            var last = defaults.String(LastChat)?.Split(':', 2) is [var kind, var id] ? new Who.Single(new(kind == "agent" ? One.Kind.Agent : One.Kind.Employee, id)) : null;
+            return last is not null && There(last) && (last.One.What == One.Kind.Agent || root.Employee(last.One.Id)?.Unavailable is null) ? last
+                : root.Setup?.TemporaryWho is { } first ? new Who.Single(first) : null;
+        }
+    }
+
+    private bool There(Who who) => who switch
+    {
+        Who.Single({ What: One.Kind.Agent, Id: var id }) => root.Agent(id) is not null,
+        Who.Single({ Id: var id }) => root.Employee(id) is { Archived: false },
+        Who.Preset(var id) => root.Preset(id) is not null,
+        _ => true,
+    };
+
+    /// <summary>The page shows <paramref name="to"/>. What was written stays; who it goes to follows the project again.</summary>
+    public void Enter(StartPlace to)
+    {
+        if (to != place)
+        {
+            place = to;
+            Afresh();
+        }
+        Picked();
+    }
+
+    /// <summary>Work in project <paramref name="id"/>, or in none.</summary>
+    public void PickProject(string? id)
+    {
+        if (id is not null) defaults.Set(LastProject, project = id);
+        loose = id is null;
+        Afresh();
+        Picked();
+    }
+
+    public void PickWho(Who who)
+    {
+        if (who is Who.Single(var one) && Project is null) Remember(one);
+        Afresh();
+        picked = who;
+        Picked();
+    }
+
+    private void Remember(One one) => defaults.Set(LastChat, $"{(one.What == One.Kind.Agent ? "agent" : "employee")}:{one.Id}");
+
+    public void PickControl(string id, string value)
+    {
+        controls = controls.With(id, value);
+        Picked();
+    }
+
+    private void Afresh() => (picked, controls) = (null, Json.Of());
+
+    private Json Body()
+    {
+        var body = Json.Of();
+        if (Who is { } who) body = body.With("who", who.Json);
+        if (Project is { } project) body = body.With("project", project.Id);
+        if (Who is Who.Single && controls.Object.Count > 0) body = body.With("controls", controls);
+        return body;
+    }
+
+    /// <summary>Ask the server about what is picked now; an answer about something else than that is not taken.</summary>
+    internal async Task ReadDraft()
+    {
+        var body = Body();
+        try
+        {
+            var said = await root.Api.Post("/api/start/draft", body);
+            if (body != Body()) return;
+            drafted = body;
+            Draft = new(said);
+        }
+        catch (ApiException)
+        {
+            // Starting says what is wrong.
+        }
+    }
+
+    /// <summary>Why it cannot start as it stands; null when it can.</summary>
+    public string? Hindrance => Who is not { } who ? L.Text("还没有人") : root.CrewOf(who) is { Lead: null } ? L.Text("队伍里要有一位能当负责人的") : Draft?.Problems is [var problem, ..] ? problem.Text : (string.IsNullOrWhiteSpace(Text) ? L.Text("先写下想做的事") : null);
+
+    /// <summary>Start it, and show it.</summary>
+    public async Task Start()
+    {
+        if (Starting || Hindrance is not null) return;
+        Starting = true;
+        try
+        {
+            // Sent right after a pick: what the server said was of someone or somewhere else.
+            if (drafted != Body()) await ReadDraft();
+            if (Hindrance is not null) return;
+            var body = Body().With("text", Text);
+            if (Draft is { } said && drafted == Body())
+            {
+                if (said.Uncommitted is { CanCarry: true }) body = body.With("carry", Carry);
+                if (!said.Swap.IsNull) body = body.With("swap", said.Swap);
+            }
+            if (await Send(body) is null) return;
+            Text = "";
+            Carry = true;
+            Afresh();
+        }
+        finally
+        {
+            Starting = false;
+        }
+    }
+
+    /// <summary>The id of what it started, shown now; null when it did not start.</summary>
+    private async Task<string?> Send(Json body)
+    {
+        try
+        {
+            var started = await root.Api.Post("/api/start", body);
+            _ = root.LoadSidebar();
+            root.Open(new Screen.Record(started["id"].Str, Owners.Of(started["owner"].Str)));
+            return started["id"].Str;
+        }
+        catch (ApiException e)
+        {
+            root.Fail(e, L.Text("没有开始"));
+            return null;
+        }
+    }
+
+    // MARK: Started from other pages
+
+    public Task Chat(One one)
+    {
+        Remember(one);
+        return Send(Json.Of(("who", new Who.Single(one).Json)));
+    }
+
+    public async Task Recruit(One one)
+    {
+        var wanted = Text.Trim();
+        if (await Send(Json.Of(("who", new Who.Single(one).Json))) is not { } id || wanted.Length == 0) return;
+        // What it is wanted for, to go on from; the person sends it.
+        if (records.Shown is { } shown && shown.Id == id && shown.Lead.Draft.Length == 0) shown.Lead.Draft = L.Text($"我想做的事：{wanted}\n现有的数字员工里没有合适的，帮我看看缺什么人。");
+    }
+
+    public void Prepare(Who who, string? project)
+    {
+        var to = project is null ? StartPlace.Anywhere : new StartPlace(project);
+        root.Open(new Screen.Start(to));
+        Enter(to);
+        // A team works in a project: the loose chat picked there last is not for it.
+        if (who is not Who.Single) loose = false;
+        PickWho(who);
+    }
+}

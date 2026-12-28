@@ -1,0 +1,142 @@
+using System.Net;
+using Janus.Base;
+using Janus.State;
+using Janus.Wire;
+
+namespace Janus.Tests;
+
+public sealed class StartTests
+{
+    private static async Task<(FakeService, AppStore)> Service()
+    {
+        var service = new FakeService();
+        service.Says("/api/setup", """
+            {"agents":[{"id":"codex"}],"employees":[{"id":"zhou","name":"小周"},{"id":"gone","name":"旧人","archived":true}],"presets":[],
+             "projects":[{"id":"ledger","name":"账本","who":{"employee":"zhou"}},{"id":"site","name":"官网","who":{"agent":"codex"}}],
+             "defaultWho":{"temporary":{"agent":"codex"},"project":{"employee":"zhou"}}}
+            """);
+        service.Says("/api/start/draft", """{"problems":[],"controls":[]}""");
+        service.Says("/api/start", """{"id":"s1","owner":"solo"}""");
+        var root = service.Store();
+        await root.LoadSetup();
+        return (service, root);
+    }
+
+    private static Who Employee(string id) => new Who.Single(new(One.Kind.Employee, id));
+    private static readonly Who Codex = new Who.Single(new(One.Kind.Agent, "codex"));
+
+    [Fact]
+    public void Who_does_it_follows_the_project_until_someone_is_picked() => OneThread.Run(async () =>
+    {
+        var (_, root) = await Service();
+        var start = new StartStore(root, new(root));
+        Assert.Equal(("ledger", Employee("zhou")), (start.Project?.Id, start.Who));
+        start.PickWho(Codex);
+        Assert.Equal(Codex, start.Who);
+        start.PickProject("site");
+        Assert.Equal(("site", Codex), (start.Project?.Id, start.Who));
+        start.PickProject(null);
+        Assert.Equal((null, Codex), (start.Project?.Id, start.Who));
+        // The last loose chat's comes back; one out of use does not.
+        start.PickWho(Employee("zhou"));
+        var next = new StartStore(root, new(root));
+        next.PickProject(null);
+        Assert.Equal(Employee("zhou"), next.Who);
+        start.PickWho(Employee("gone"));
+        Assert.Equal(Codex, start.Who);
+        start.Enter(new("ledger"));
+        Assert.Equal("ledger", start.Project?.Id);
+        start.Enter(StartPlace.InNone);
+        Assert.Null(start.Project);
+    });
+
+    [Fact]
+    public void Starting_opens_what_was_started_and_empties_the_page() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        var start = new StartStore(root, new(root));
+        start.Enter(new("ledger"));
+        Assert.NotNull(start.Hindrance);
+        start.Text = "理一理账";
+        start.PickControl("model", "big");
+        await start.Start();
+        Assert.Equal(new Screen.Record("s1", Owner.Solo), root.Screen);
+        Assert.Equal("", start.Text);
+        var sent = service.Sent.Single(s => s.Path == "/api/start").Body;
+        Assert.Equal(Json.Parse("""{"who":{"employee":"zhou"},"project":"ledger","controls":{"model":"big"},"text":"理一理账"}"""), sent);
+    });
+
+    [Fact]
+    public void What_the_server_says_is_in_the_way_keeps_it_from_starting() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        service.Says("/api/start/draft", """{"problems":[{"text":"Codex 还没登录"}]}""");
+        var start = new StartStore(root, new(root)) { Text = "做" };
+        await start.Start();
+        Assert.Equal("Codex 还没登录", start.Hindrance);
+        Assert.Equal(0, service.Count("POST /api/start"));
+
+        service.Says("/api/start/draft", """{"problems":[]}""");
+        service.Says("/api/start", """{"message":"磁盘满了"}""", HttpStatusCode.BadRequest);
+        await start.ReadDraft();
+        await start.Start();
+        Assert.Equal(("没有开始", "磁盘满了"), (root.Problems.Single().Problem.Context, root.Problems.Single().Problem.Title));
+        Assert.Equal(("做", false), (start.Text, start.Starting));
+    });
+
+    [Fact]
+    public void A_project_is_made_of_a_folder_a_repository_or_a_name() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        service.Says("/api/projects/inspect", """{"exists":false,"text":"没有这个文件夹"}""");
+        service.Says("/api/setup/projects", """{"id":"new"}""");
+        var made = new NewProject(root) { Pause = TimeSpan.FromMilliseconds(5) };
+        Assert.Equal((Employee("zhou"), "先选一个文件夹"), (made.Who, made.Missing));
+        made.Path = "~/nowhere";
+        await OneThread.Until(() => made.Found is not null, "what is there");
+        Assert.Equal("这个文件夹不存在", made.Missing);
+        await made.Save();
+        Assert.DoesNotContain(service.Sent, s => s.Path == "/api/setup/projects");
+
+        service.Says("/api/projects/inspect", """{"exists":true,"text":"Git 仓库"}""");
+        made.Path = "~/code";
+        await OneThread.Until(() => made.Found is { Exists: true }, "the folder");
+        root.Show(new NewProjectSheet());
+        await made.Save();
+        Assert.Equal((new Screen.Start(new("new")), (Sheet?)null), (root.Screen, root.Sheet));
+
+        made.From = NewProject.Source.Git;
+        Assert.Equal("先填仓库地址", made.Missing);
+        made.Url = "https://example.com/a.git";
+        await made.Save();
+        made.From = NewProject.Source.Empty;
+        made.Name = "笔记";
+        await made.Save();
+        var bodies = service.Sent.Where(s => s.Path == "/api/setup/projects").Select(s => s.Body).ToList();
+        Assert.Equal("~/code", bodies[0]["path"].Str);
+        Assert.Equal(Json.Parse("""{"git":{"url":"https://example.com/a.git","into":"~"}}"""), bodies[1]["from"]);
+        Assert.Equal(Json.Parse("""{"new":{"name":"笔记","into":"~"}}"""), bodies[2]["from"]);
+
+        service.Says("/api/setup/projects", """{"message":"选一下默认交给谁"}""", HttpStatusCode.BadRequest);
+        root.Show(new NewProjectSheet());
+        await made.Save();
+        Assert.Equal(("选一下默认交给谁", "new-project", "new-project"), (Assert.Single(root.Problems).Problem.Title, root.Problems[0].Sheet, root.Sheet?.Id));
+    });
+
+    [Fact]
+    public void Other_pages_start_a_chat_or_the_start_page_with_someone() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        service.Says("/api/start", """{"id":"c1","owner":"solo"}""");
+        var records = new RecordStore(root);
+        var start = new StartStore(root, records) { Text = "整理账本" };
+        await start.Recruit(new(One.Kind.Employee, "zhou"));
+        Assert.Equal(new Screen.Record("c1", Owner.Solo), root.Screen);
+        Assert.Contains("整理账本", records.Shown!.Lead.Draft);
+        Assert.Equal(("整理账本", Employee("zhou").Json), (start.Text, service.Sent.Last(s => s.Path == "/api/start").Body["who"]));
+
+        start.Prepare(Codex, "ledger");
+        Assert.Equal((new Screen.Start(new("ledger")), Codex, "ledger"), (root.Screen, start.Who, start.Project?.Id));
+        records.Close();
+    });
+}

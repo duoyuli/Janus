@@ -1,0 +1,69 @@
+using Janus.Base;
+
+namespace Janus.Wire;
+
+/// <summary>One event of a conversation in one line, as the server words it (`backend/crates/janus-view/src/lines.rs`). A reply has none: it is the
+/// agent's own text.</summary>
+public abstract record Line
+{
+    private Line() { }
+
+    public sealed record Divider(string Text, Many<string> Under) : Line;
+    public sealed record Attempt(string Title, string? Git, string PromptLabel) : Line;
+    public sealed record Note(string Text, Tone? Tone) : Line;
+    /// <summary>What Janus sent the agent.</summary>
+    public sealed record Prompt(string Label, string Hint) : Line;
+    /// <summary>What the person said.</summary>
+    public sealed record Bubbles(Many<Bubble> Items) : Line;
+    public sealed record Result(string Title, Many<string> Unresolved) : Line;
+    /// <summary>Something the person was asked.</summary>
+    public sealed record Request(string Key, bool Open, string Text, Tone? Tone) : Line;
+    /// <summary>A thought folded to how long the agent thought.</summary>
+    public sealed record Thought(string Label) : Line;
+    /// <summary>Something with a page or a card of its own, by its name: a page the agent made, digital employees it proposed.</summary>
+    public sealed record Card(string Title, string Status) : Line;
+    public sealed record Tool(Json Said) : Line
+    {
+        public enum States { Done, Waiting, Running, Failed, Cancelled }
+
+        /// <summary>One of Janus's own tools, which <see cref="What"/> says whole.</summary>
+        public bool Board { get; } = Said["board"].Truthy;
+        public string Verb { get; } = Said["verb"].Str;
+        public string What { get; } = Said["what"].Str;
+        public bool Mono { get; } = Said["mono"].Truthy;
+        public States State { get; } = Said["state"].Named(States.Done);
+        /// <summary>How it ended, or that it waits, in a word.</summary>
+        public Pill? Badge { get; } = Said["badge"].IsNull ? null : Pill.Of(Said["badge"]);
+        /// <summary>That the agent waits for the person to allow it.</summary>
+        public string Asks { get; } = Said["asks"].Str;
+        /// <summary>What it touched, how long it took, what it is for and what came of it.</summary>
+        public string More { get; } = string.Join(" · ", new[] { "files", "took", "about", "summary" }.Select(k => Said[k].Str).Where(s => s.Length > 0));
+        /// <summary>What the opened call leaves out.</summary>
+        public Many<string> Cut { get; } = [.. Said["cut"].Strings];
+        public bool Runs => State is States.Waiting or States.Running;
+        /// <summary>The call in a few words: `正在运行 git log`.</summary>
+        public string Words => Board ? What : string.Join(' ', new[] { Verb, What }.Where(s => s.Length > 0));
+    }
+
+    public sealed record Bubble(string Text, Many<string> Images);
+
+    /// <summary>Null for a kind this app does not know, which is left out.</summary>
+    public static Line? Of(Json j)
+    {
+        Tone? tone = j["tone"].IsNull ? null : j["tone"].Named(Base.Tone.Gray);
+        return j["kind"].Str switch
+        {
+            "divider" => new Divider(j["text"].Str, [.. new[] { j["sub"].String, j["git"].String }.OfType<string>()]),
+            "attempt" => new Attempt(j["title"].Str, j["git"].String, j["promptLabel"].Str),
+            "note" => new Note(j["text"].Str, tone),
+            "prompt" => new Prompt(j["label"].Str, j["hint"].Str),
+            "bubbles" => new Bubbles([.. j["items"].Array.Select(b => new Bubble(b["text"].Str, [.. b["images"].Strings]))]),
+            "result" => new Result(j["title"].Str, [.. j["unresolved"].Strings]),
+            "request" => new Request(j["key"].Str, j["open"].Truthy, j["text"].Str, tone),
+            "thought" => new Thought(j["label"].Str),
+            "tool" => new Tool(j),
+            "proposal" or "artifact" => new Card(j["title"].Str, j["status"].Str),
+            _ => null,
+        };
+    }
+}
