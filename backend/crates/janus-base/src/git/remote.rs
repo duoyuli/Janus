@@ -383,7 +383,7 @@ mod tests {
         let program = dir.join("helper.py");
         crate::testkit::write(
             &program,
-            "import os, sys, time\nopen(sys.argv[1], 'w').write(str(os.getpid()))\ntime.sleep(60)\n",
+            "import os, sys, time\nopen(sys.argv[1], 'w').write(str(os.getpid()))\ntime.sleep(600)\n",
         );
         let shown = |p: &Path| p.display().to_string().replace('\\', "/");
         git(&dir, &["config", "core.sshCommand", &format!("python3 '{}' '{}'", shown(&program), shown(&pid))]);
@@ -392,6 +392,7 @@ mod tests {
         assert!(late.unwrap_err().to_string().contains("超时"));
         assert!(started.elapsed() < Duration::from_secs(20));
         let pid = std::fs::read_to_string(&pid).unwrap().parse().unwrap();
-        assert!(!crate::process::is_running(pid));
+        // The system takes a moment to put an ended process away; the helper alone would go on for longer.
+        crate::testkit::until("the helper ended", || !crate::process::is_running(pid)).await;
     }
 }
