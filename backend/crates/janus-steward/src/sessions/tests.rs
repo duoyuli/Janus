@@ -327,6 +327,44 @@ async fn januss_own_records_are_kept_from_their_logs() {
     assert_eq!(janus_session("g1"), "janus:g1");
 }
 
+/// What the person answered, refused and stopped, and what a call came to, are each told apart, with what
+/// was asked beside them; a member's answer to a question is not the person's.
+#[test]
+fn januss_own_records_tell_answers_refusals_and_calls_apart() {
+    let (app, _, _) = reading("own-kinds");
+    app.k.db.insert_record("g1", RecordKind::Goal, "把结账页改成两步", "/work/site", &json!({}), 800).unwrap();
+    let log = [
+        ("lead", "question.asked", json!({ "key": "q1", "question": "用哪个库？" })),
+        ("user", "question.answered", json!({ "key": "q1", "answer": "sqlx" })),
+        ("member:m1", "question.asked", json!({ "key": "q2", "question": "问负责人的" })),
+        ("lead", "question.answered", json!({ "key": "q2", "answer": "负责人答的" })),
+        ("lead", "approval.requested", json!({ "key": "a1", "title": "git push" })),
+        ("user", "approval.denied", json!({ "key": "a1" })),
+        (
+            "lead",
+            "tool.call",
+            json!({ "callId": "t1", "tool": "Bash", "input": "cargo test", "output": "exit 1", "status": "failed" }),
+        ),
+        ("user", "run.cancelled", json!({})),
+    ];
+    for (i, (actor, kind, data)) in log.into_iter().enumerate() {
+        event(&app, "g1", i as i64 + 1, actor, kind, data);
+    }
+    read(&app);
+    let all = entries(&app, kept(&app)[0].n);
+    assert_eq!(
+        all,
+        [
+            "said 把结账页改成两步",
+            "answered 用哪个库？ → sqlx",
+            "refused git push",
+            "called cargo test",
+            "went_wrong exit 1",
+            "stopped "
+        ]
+    );
+}
+
 /// A record deleted while a part of it is in hand, its first or a later one: that part is not written.
 #[test]
 fn a_record_deleted_while_it_is_read_is_not_kept() {
