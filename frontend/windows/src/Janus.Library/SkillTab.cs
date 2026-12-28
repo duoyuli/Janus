@@ -37,11 +37,12 @@ internal sealed partial class SkillTab : View
         var ways = Parts.Line(8, folder, Parts.Plain(L.Text("新建 Skill"), () => root.Show(new SkillSheet(new()))));
         ways.Margin = new(0, 8, 0, 0);
         Content = new Grid { Background = Theme.Clear, AllowDrop = true, Children = { Parts.Column(0, keeping, line, ways, offered, groups) } };
-        DragOver += (_, e) => { if (!adding.Fetching && e.DataView.Contains(StandardDataFormats.WebLink)) e.AcceptedOperation = DataPackageOperation.Copy; };
+        DragOver += (_, e) => { if (!adding.Fetching && Brought.Has(e.DataView, StandardDataFormats.WebLink)) e.AcceptedOperation = DataPackageOperation.Copy; };
         Drop += async (_, e) =>
         {
-            if (adding.Fetching || !e.DataView.Contains(StandardDataFormats.WebLink)) return;
-            adding.Link = (await e.DataView.GetWebLinkAsync()).AbsoluteUri;
+            if (adding.Fetching || !Brought.Has(e.DataView, StandardDataFormats.WebLink)) return;
+            if (await Brought.Dropped(e, root.Services.Effects, async data => (await data.GetWebLinkAsync()).AbsoluteUri) is not { } dropped) return;
+            adding.Link = dropped;
             Fetch();
         };
         Watch(store, Draw, nameof(LibraryStore.Library), nameof(LibraryStore.Busy));

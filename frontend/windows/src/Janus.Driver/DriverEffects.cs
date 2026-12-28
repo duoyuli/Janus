@@ -42,7 +42,16 @@ public sealed class DriverEffects : ISystemEffects
 
     public void Reveal(string path) => Revealed.Add(path);
     public void LetInFront() { }
-    public void Copy(string text) => Copied = text;
+    /// <summary>Whether another program is taken to hold the clipboard (`clipboard busy`).</summary>
+    public bool Busy { get; set; }
+
+    public Task<bool> Copy(string text)
+    {
+        if (Busy) throw System.Runtime.InteropServices.Marshal.GetExceptionForHR(unchecked((int)0x800401D0))!;
+        Copied = text;
+        return Task.FromResult(true);
+    }
+
     public Task<string?> PickFolder() => Task.FromResult(Folder);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult(File);
     public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>(File is { } file ? [file] : []);

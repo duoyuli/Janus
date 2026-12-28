@@ -64,11 +64,12 @@ public sealed partial class WindowsEffects : ISystemEffects
         using var _ = Process.Start(start);
     }
 
-    public void Copy(string text)
+    public Task<bool> Copy(string text)
     {
         var what = new DataPackage();
         what.SetText(text);
         Clipboard.SetContent(what);
+        return Task.FromResult(true);
     }
 
     public async Task<string?> PickFolder()

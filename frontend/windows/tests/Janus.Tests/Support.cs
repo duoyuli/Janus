@@ -188,7 +188,20 @@ internal sealed class NoEffects : ISystemEffects
 
     public string? Revealed { get; private set; }
     public void Reveal(string path) => Revealed = path;
-    public void Copy(string text) => Copied = text;
+    /// <summary>How many times more another program is found to hold the clipboard.</summary>
+    public int HeldFor { get; set; }
+
+    public Task<bool> Copy(string text)
+    {
+        if (HeldFor > 0)
+        {
+            HeldFor--;
+            throw System.Runtime.InteropServices.Marshal.GetExceptionForHR(unchecked((int)0x800401D0))!;
+        }
+        Copied = text;
+        return Task.FromResult(true);
+    }
+
     public string? Folder { get; set; }
     public Task<string?> PickFolder() => Task.FromResult(Folder);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult<string?>(null);

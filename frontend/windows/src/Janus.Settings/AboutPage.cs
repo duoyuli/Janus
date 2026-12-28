@@ -18,7 +18,7 @@ public sealed partial class AboutPage : View
     {
         root = stores.Root;
         field = new(L.Text("反馈问题"), root.FeedbackText, typed => root.FeedbackText = typed, L.Text("遇到了什么问题，或者想要什么"), 120);
-        send = Parts.Primary(L.Text("去 GitHub 提交"), root.SendFeedback);
+        send = Parts.Primary(L.Text("去 GitHub 提交"), () => _ = root.SendFeedback());
         ToolTipService.SetToolTip(send, L.Text("在浏览器打开 GitHub 的新建 issue 页，内容已填好，登录后点提交"));
         var goes = Parts.Text(L.Text($"会附上：{Feedback.Info(root.Services.Updater.Current)}"), Face.Note, Theme.Faint, wrap: true);
         goes.IsTextSelectionEnabled = true;

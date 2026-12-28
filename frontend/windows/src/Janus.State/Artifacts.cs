@@ -31,9 +31,5 @@ public sealed partial class AppStore
     }
 
     /// <summary>One of them on the clipboard, for the person to pass on.</summary>
-    public void Copy(ArtifactLinks.Link link)
-    {
-        Services.Effects.Copy(link.Url);
-        Show(L.Text("已复制链接"));
-    }
+    public void Copy(ArtifactLinks.Link link) => _ = Copy(link.Url, L.Text("已复制链接"));
 }

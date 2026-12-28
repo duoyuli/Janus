@@ -57,10 +57,12 @@ public sealed partial class AppStore
         Open(new Screen.Steward());
     }
 
-    public void Copy(string text)
+    public void Copy(string text) => _ = Copy(text, L.Text("已复制"));
+
+    /// <summary><paramref name="text"/> on the clipboard; <paramref name="said"/> once it is there.</summary>
+    public async Task Copy(string text, string said)
     {
-        Services.Effects.Copy(text);
-        Show(L.Text("已复制"));
+        if (await Services.Effects.Copy(text)) Show(said);
     }
 
     public async Task Report(Problem problem)
@@ -71,24 +73,26 @@ public sealed partial class AppStore
         {
             // Without the service it goes without the logs.
         }
-        Send(problem.Report, logs);
+        await Send(problem.Report, logs);
     }
 
     /// <summary>What the person writes in Settings › 关于 › 反馈问题, kept while other pages show.</summary>
     public string FeedbackText { get; set => Set(ref field, value); } = "";
 
     /// <summary>GitHub's page for a new issue with what the person wrote, which is cleared.</summary>
-    public void SendFeedback()
+    public async Task SendFeedback()
     {
-        Send(FeedbackText, "");
-        FeedbackText = "";
+        var written = FeedbackText;
+        if (await Send(written, "") && FeedbackText == written) FeedbackText = "";
     }
 
-    private void Send(string text, string logs)
+    /// <summary>Whether GitHub's page opened: not without what the person is to paste there.</summary>
+    private async Task<bool> Send(string text, string logs)
     {
         var issue = Feedback.Of(text, Feedback.Info(Services.Version), logs);
-        if (issue.Clipboard is { } rest) Services.Effects.Copy(rest);
+        if (issue.Clipboard is { } rest && !await Services.Effects.Copy(rest)) return false;
         Services.Effects.Open(issue.Url);
         Show(issue.Said);
+        return true;
     }
 }

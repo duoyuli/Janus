@@ -20,8 +20,8 @@ public static class ImageFile
     /// <summary>The longest side of one that has to be made smaller.</summary>
     private const uint Longest = 2048;
 
-    /// <summary>Whether <paramref name="data"/> brings pictures, or may: text with a picture beside it is looked at in <see cref="Of"/>.</summary>
-    public static bool May(DataPackageView data) => data.Contains(StandardDataFormats.StorageItems) || data.Contains(StandardDataFormats.Bitmap);
+    /// <summary>What pictures, or what may be some, come as: text with a picture beside it is looked at in <see cref="Of"/>.</summary>
+    public static readonly IReadOnlyList<string> Kinds = [StandardDataFormats.StorageItems, StandardDataFormats.Bitmap];
 
     /// <summary>The pictures in <paramref name="data"/>. None where it brings words or other files: a table comes with a picture of itself, and the words are meant.</summary>
     public static async Task<IReadOnlyList<Attachment>> Of(DataPackageView data)

@@ -14,8 +14,10 @@ public interface ISystemEffects
     void LetInFront();
     /// <summary>Show a file or a folder in File Explorer.</summary>
     void Reveal(string path);
-    /// <summary>Put text on the clipboard.</summary>
-    void Copy(string text);
+    /// <summary>Put text on the clipboard; whether it is there.</summary>
+    Task<bool> Copy(string text);
+    /// <summary>What <paramref name="read"/> makes of what another program put on the clipboard or dropped; null when there is nothing in it for the app, or it cannot be read.</summary>
+    Task<T?> Bring<T>(Func<Task<T?>> read) where T : class => read();
     /// <summary>Let the person pick a folder; null when they do not.</summary>
     Task<string?> PickFolder();
     /// <summary>Let the person pick a file of one of <paramref name="types"/> (".png"); null when they do not.</summary>

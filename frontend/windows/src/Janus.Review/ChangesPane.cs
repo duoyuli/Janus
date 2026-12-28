@@ -104,11 +104,7 @@ public sealed partial class ChangesPane : View
             var command = Parts.Text(look.Command, Face.MonoText, wrap: true);
             command.IsTextSelectionEnabled = true;
             said.Children.Add(Parts.Text(look.Text, Face.Note, Theme.Dim, wrap: true));
-            said.Children.Add(Parts.Row(6, 0, command, Parts.Symbol(Icon.Copy, L.Text("复制命令"), () =>
-            {
-                reviews.Record.Root.Services.Effects.Copy(look.Command);
-                reviews.Record.Root.Show(L.Text("已复制"));
-            }, size: 12)));
+            said.Children.Add(Parts.Row(6, 0, command, Parts.Symbol(Icon.Copy, L.Text("复制命令"), () => reviews.Record.Root.Copy(look.Command), size: 12)));
         }
         Button? more = null;
         if (git.Targets.Count > 1)

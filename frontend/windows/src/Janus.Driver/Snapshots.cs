@@ -21,6 +21,7 @@ namespace Janus.Driver;
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | shot-screen &lt;name&gt; (what is
 ///     on the screen where it is, its menus too) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers, and where a file is saved) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
+///     clipboard busy|free (whether another program holds it as the app copies)
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
 ///     update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus) | update check|download|restart|retry (the update page's button)
 ///     front (the app's window, before the others) | notice &lt;title&gt; (a click on that notification)
@@ -136,6 +137,7 @@ public sealed partial class Snapshots
             case "notice": Notifications.Click(arg); return;
             case "answer": Effects.Answer = arg == "yes"; return;
             case "obsidian": Effects.Obsidian = arg == "yes"; return;
+            case "clipboard": Effects.Busy = arg == "busy"; return;
             case "pick-folder": Effects.Folder = arg; return;
             case "pick-file": Effects.File = arg; return;
             case "fill": Fill(arg); return;

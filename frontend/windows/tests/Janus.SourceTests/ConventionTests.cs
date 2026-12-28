@@ -57,6 +57,15 @@ public sealed partial class ConventionTests
     [Fact]
     public void Nothing_asks_the_service_by_the_clock() => Assert.Empty(Naming("PeriodicTimer").Concat(Naming("System.Threading.Timer")).Concat(Naming("System.Timers")));
 
+    /// <summary>What another program put on the clipboard or drags over the window throws when that program is busy or gone, and in a handler that ends the app. `Brought` and
+    /// `ISystemEffects.Bring` ask for it, and what sets the clipboard is behind `ISystemEffects.Copy`.</summary>
+    [Fact]
+    public void What_other_programs_hand_over_is_asked_for_with_care()
+    {
+        Assert.DoesNotContain(Naming("DataView."), l => !l.StartsWith("src/Janus.Design/Brought.cs", StringComparison.Ordinal));
+        Assert.All(Naming("Clipboard.SetContent"), l => Assert.Matches("^src/Janus\\.(Shell/WindowsEffects|Driver/)", l));
+    }
+
     [Fact]
     public void No_file_is_past_two_thousand_lines() =>
         Assert.Empty(Sources.Files("src", ".cs").Concat(Sources.Files("tests", ".cs")).Where(f => f.Text.Count(c => c == '\n') > 2000).Select(f => f.Name));

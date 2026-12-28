@@ -27,8 +27,6 @@ public sealed class UsageStore(AppStore root) : Observable
 
     public void Copy()
     {
-        if (Summary.Value is not { } summary) return;
-        root.Services.Effects.Copy(summary.Text);
-        root.Show(L.Text("已复制用量"));
+        if (Summary.Value is { } summary) _ = root.Copy(summary.Text, L.Text("已复制用量"));
     }
 }

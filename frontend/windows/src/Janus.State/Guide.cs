@@ -27,9 +27,5 @@ public sealed partial class AppStore
     }
 
     /// <summary>The line for the person's agent on the clipboard.</summary>
-    public void CopySetupLine()
-    {
-        Services.Effects.Copy(Known.SetupLine);
-        Show(L.Text("已复制，粘贴给你的 Agent"));
-    }
+    public void CopySetupLine() => _ = Copy(Known.SetupLine, L.Text("已复制，粘贴给你的 Agent"));
 }

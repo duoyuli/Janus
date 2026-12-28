@@ -74,9 +74,7 @@ public sealed partial class RecordModel
     /// <summary>The delivery to look over, on the clipboard as text.</summary>
     public void CopySummary()
     {
-        if (View.Summary is not { } summary) return;
-        root.Services.Effects.Copy(summary);
-        root.Show(L.Text("已复制交付摘要"));
+        if (View.Summary is { } summary) _ = root.Copy(summary, L.Text("已复制交付摘要"));
     }
 
     /// <summary>Send the result to <paramref name="target"/> from now on.</summary>

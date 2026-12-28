@@ -21,10 +21,11 @@ internal sealed partial class EditedFace : View
         var button = Popover.Under(Parts.Bare(face, L.Text("数字员工头像"), () => { }), FacePicker.Room, close => new FacePicker(root, store, edit, close));
         ToolTipService.SetToolTip(button, L.Text("换头像：选张图片，也可以直接把图片拖进来"));
         (Content, AllowDrop, VerticalAlignment) = (button, true, VerticalAlignment.Center);
-        DragOver += (_, e) => e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.None;
+        DragOver += (_, e) => e.AcceptedOperation = Brought.Has(e.DataView, StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.None;
         Drop += async (_, e) =>
         {
-            if (e.DataView.Contains(StandardDataFormats.StorageItems) && (await e.DataView.GetStorageItemsAsync()).OfType<StorageFile>().FirstOrDefault() is { } file) await FacePicker.Take(file.Path, root, edit);
+            if (Brought.Has(e.DataView, StandardDataFormats.StorageItems)
+                && await Brought.Dropped(e, root.Services.Effects, async data => (await data.GetStorageItemsAsync()).OfType<StorageFile>().FirstOrDefault()?.Path) is { } path) await FacePicker.Take(path, root, edit);
         };
         Watch(edit, () => face.Child = new Avatar(root, Person.Of(edit.Draft), size, edit.Picture), nameof(EmployeeEdit.Picture));
     }

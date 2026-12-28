@@ -63,8 +63,8 @@ public sealed partial class Composer : UserControl
         written.Sends(key, send, pressed => keys?.Invoke(pressed) == true || pressed == VirtualKey.V && Held(VirtualKey.Control) && Paste());
         input.Paste += (_, e) => e.Handled = Paste();
         // The field answers for words by itself, and says it did.
-        box.AddHandler(DragOverEvent, new DragEventHandler((_, e) => { if (Takes && ImageFile.May(e.DataView)) e.AcceptedOperation = DataPackageOperation.Copy; }), handledEventsToo: true);
-        box.AddHandler(DropEvent, new DragEventHandler(async (_, e) => { if (Takes && ImageFile.May(e.DataView)) Add(await ImageFile.Of(e.DataView)); }), handledEventsToo: true);
+        box.AddHandler(DragOverEvent, new DragEventHandler((_, e) => { if (Takes && Brought.Has(e.DataView, ImageFile.Kinds)) e.AcceptedOperation = DataPackageOperation.Copy; }), handledEventsToo: true);
+        box.AddHandler(DropEvent, new DragEventHandler(async (_, e) => { if (Takes && Brought.Has(e.DataView, ImageFile.Kinds) && await Brought.Dropped(e, effects, async data => await ImageFile.Of(data)) is { } images) Add(images); }), handledEventsToo: true);
     }
 
     /// <summary>The pictures that go with the words, as the app has them.</summary>
@@ -156,15 +156,22 @@ public sealed partial class Composer : UserControl
     /// <summary>Paste what the clipboard brings, when that may be a picture; false leaves it to the field, which pastes words.</summary>
     private bool Paste()
     {
-        var brought = Clipboard.GetContent();
-        if (!Takes || !ImageFile.May(brought)) return false;
-        Take(brought);
+        if (!Takes) return false;
+        try { if (!ImageFile.Kinds.Any(Clipboard.GetContent().Contains)) return false; }
+        catch (Exception) { /* Another program holds it: what it brings is seen once it lets go. */ }
+        Take();
         return true;
     }
 
-    private async void Take(DataPackageView brought)
+    private async void Take()
     {
-        if (await ImageFile.Of(brought) is { Count: > 0 } images) Add(images);
-        else if (await ImageFile.Words(brought) is { } words) input.SelectedText = words;
+        // Asked for anew each time: what was handed out while another program had the clipboard stays unreadable.
+        var brought = await effects.Bring<object>(async () =>
+        {
+            var data = Clipboard.GetContent();
+            return await ImageFile.Of(data) is { Count: > 0 } images ? images : await ImageFile.Words(data);
+        });
+        if (brought is IReadOnlyList<Attachment> pictures) Add(pictures);
+        else if (brought is string words) input.SelectedText = words;
     }
 }

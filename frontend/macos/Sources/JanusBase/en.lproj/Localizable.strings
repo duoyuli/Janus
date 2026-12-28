@@ -812,6 +812,8 @@
 "复制链接" = "Copy Link";
 "复制链接，%@，%@" = "Copy link, %@, %@";
 "已复制链接" = "Link copied";
+"没复制上：剪贴板正被别的程序占用，稍后再试" = "Not copied: another program is using the clipboard. Try again in a moment.";
+"没读到内容：剪贴板正被占用，或提供内容的程序没有响应，再试一次" = "Couldn't read it: the clipboard is in use, or the program it comes from isn't responding. Try again.";
 "没能拿到链接" = "Couldn't get the links";
 "改这项设置失败" = "Couldn't change this setting";
 "排队中" = "Queued";
