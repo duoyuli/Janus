@@ -26,7 +26,7 @@ public sealed partial class Snapshots
                 if (agents.Runtime(first)?["line"]["menu"].Array.FirstOrDefault(i => i["action"].Str == rest) is not { } item) return false;
                 await agents.Choose(first, item);
                 break;
-            case "host-hide": await stores.HostEnv.Hide(first, hide: rest == "on"); break;
+            case "host-hide": await (rest == "on" ? stores.HostEnv.Hide([first]) : stores.HostEnv.Show(first)); break;
             case "host-defaults": await stores.HostEnv.Defaults(); break;
             case "host-try": await stores.HostEnv.Try(arg); break;
             case "time-zone": await stores.Preferences.SetTimeZone(arg); break;

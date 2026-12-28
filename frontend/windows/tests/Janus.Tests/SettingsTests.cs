@@ -21,7 +21,7 @@ public sealed class SettingsTests
         store.OpenSettings(SettingsTab.Usage);
         Assert.Equal(SettingsTab.Usage, new FakeService().Store(defaults).SettingsTab);
         store.OpenSettings(SettingsSection.HostEnv);
-        Assert.Equal((SettingsTab.Agents, true), (store.SettingsTab, store.ShowingSettings));
+        Assert.Equal((SettingsTab.Permissions, true), (store.SettingsTab, store.ShowingSettings));
         Assert.Equal(SettingsSection.HostEnv, store.TakeSection());
         Assert.Null(store.TakeSection());
     }
@@ -71,7 +71,7 @@ public sealed class SettingsTests
         var store = service.Store();
         await store.LoadSetup();
         Assert.True(store.Can(Place("agents"), null) && store.Can(Place("project", "p1"), null));
-        // macOS's permissions, a project that is gone, a retry with nothing to do again, a place a newer server knows.
+        // What macOS has to allow, though there is a page 权限, a project that is gone, a retry with nothing to do again, a place a newer server knows.
         Assert.False(store.Can(Place("permissions"), null) || store.Can(Place("project", "gone"), null) || store.Can(new Problem.Target.Retry(), null) || store.Can(Place("moon"), null));
         store.Show(new Editor("a"));
         await store.Perform(Place("agents"), null);

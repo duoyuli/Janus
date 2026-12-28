@@ -81,6 +81,9 @@ public sealed partial class WindowsEffects : ISystemEffects
         return (await picker.PickSingleFolderAsync())?.Path;
     }
 
+    public Task<IReadOnlyList<string>> PickInHome(bool folders) =>
+        Task.FromResult(Window is null ? [] : OpenDialog.Pick(WinRT.Interop.WindowNative.GetWindowHandle(Window), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folders));
+
     public async Task<string?> PickFile(IReadOnlyList<string> types) => Files(types) is { } picker ? (await picker.PickSingleFileAsync())?.Path : null;
 
     public async Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Files(types) is { } picker ? [.. (await picker.PickMultipleFilesAsync()).Select(f => f.Path)] : [];

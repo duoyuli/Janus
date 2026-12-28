@@ -33,7 +33,7 @@ public sealed partial class AppStore
         go();
     }
 
-    /// <summary>How the app goes to a place the server names (`problem::Place`); null for one Windows has nothing for (macOS's permissions) or that is gone.</summary>
+    /// <summary>How the app goes to a place the server names (`problem::Place`); null for one Windows has nothing for or that is gone. `permissions` is one: the server means what macOS has to allow, which 权限 has no part for here.</summary>
     private Action? Way(string place, string? item) => place switch
     {
         "general" => () => OpenSettings(SettingsTab.General),

@@ -24,9 +24,11 @@ public sealed class HostEnvStore(AppStore root) : Observable
         where paths.Count > 0
         select (why, paths);
 
-    /// <summary>Put <paramref name="path"/> on the list, or take it off. The server makes a full path relative to the person's folder and refuses one it cannot take.</summary>
-    public Task Hide(string path, bool hide) =>
-        hide && Hidden.Contains(path) ? Task.CompletedTask : Keep(Json.List((hide ? Hidden.Append(path) : Hidden.Where(p => p != path)).Select(p => (Json)p)));
+    /// <summary>Put <paramref name="paths"/> on the list, all or none. The server makes a full path relative to the person's folder and refuses one it cannot take.</summary>
+    public Task Hide(IReadOnlyList<string> paths) => paths.All(Hidden.Contains) ? Task.CompletedTask : Keep(Json.List(Hidden.Union(paths).Select(p => (Json)p)));
+
+    /// <summary>Take <paramref name="path"/> off the list: agents have it again.</summary>
+    public Task Show(string path) => Keep(Json.List(Hidden.Where(p => p != path).Select(p => (Json)p)));
 
     public Task Defaults() => Keep(Json.Null);
 

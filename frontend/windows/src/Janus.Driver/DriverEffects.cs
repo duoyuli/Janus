@@ -12,9 +12,9 @@ public sealed class DriverEffects : ISystemEffects
     public string? Copied { get; private set; }
     /// <summary>The last question the app asked since the test said what it answers: no, until it says yes.</summary>
     public Question? Asked { get; private set; }
-    /// <summary>The folder the person would have picked (`pick-folder`).</summary>
+    /// <summary>The folder the person would have picked (`pick-folder`); several with `|` between them where more than one is taken.</summary>
     public string? Folder { get; set; }
-    /// <summary>The file the person would have picked (`pick-file`).</summary>
+    /// <summary>The file the person would have picked (`pick-file`), or several as above.</summary>
     public string? File { get; set; }
 
     public bool Answer
@@ -53,6 +53,7 @@ public sealed class DriverEffects : ISystemEffects
     }
 
     public Task<string?> PickFolder() => Task.FromResult(Folder);
+    public Task<IReadOnlyList<string>> PickInHome(bool folders) => Task.FromResult<IReadOnlyList<string>>((folders ? Folder : File)?.Split('|') ?? []);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult(File);
     public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>(File is { } file ? [file] : []);
     public Task<string?> PickSave(string name) => Task.FromResult(Folder is { } folder ? Path.Combine(folder, name) : null);

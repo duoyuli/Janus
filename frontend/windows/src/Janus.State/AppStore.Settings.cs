@@ -3,7 +3,7 @@ using Janus.Base;
 namespace Janus.State;
 
 /// <summary>The pages of the settings, in their order: the app's; who does the work; what they share.</summary>
-public enum SettingsTab { General, About, Agents, Employees, Steward, Library, Usage }
+public enum SettingsTab { General, Permissions, About, Agents, Employees, Steward, Library, Usage }
 
 /// <summary>A part of a page of the settings that other places open.</summary>
 public enum SettingsSection
@@ -12,7 +12,7 @@ public enum SettingsSection
     Updates,
     /// <summary>关于 › 反馈问题.</summary>
     Feedback,
-    /// <summary>Agent › 不带给 Agent 的路径: what of the person's folder agents do not see.</summary>
+    /// <summary>权限 › 不带给 Agent 的路径: what of the person's folder agents do not see.</summary>
     HostEnv,
     /// <summary>管家 › Wiki: how often it is looked over.</summary>
     StewardWiki,
@@ -52,7 +52,7 @@ public sealed partial class AppStore
         OpenSettings(section switch
         {
             State.SettingsSection.Updates or State.SettingsSection.Feedback => SettingsTab.About,
-            State.SettingsSection.HostEnv => SettingsTab.Agents,
+            State.SettingsSection.HostEnv => SettingsTab.Permissions,
             _ => SettingsTab.Steward,
         });
     }

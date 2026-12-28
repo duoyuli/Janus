@@ -6,7 +6,7 @@ using static Janus.Tests.OneThread;
 
 namespace Janus.Tests;
 
-/// <summary>Settings › Agent: signing in, the runtimes, the editor, and what of the person's folder agents do not see.</summary>
+/// <summary>Settings › Agent: signing in, the runtimes, the editor; and Settings › 权限: what of the person's folder agents do not see.</summary>
 public sealed class AgentsTests
 {
     private const string Meta = """
@@ -227,9 +227,13 @@ public sealed class AgentsTests
         var store = new HostEnvStore(service.Store());
         await store.Load();
         Assert.Equal([(HostEnvStore.Why.Agent, ".claude"), (HostEnvStore.Why.Custom, "gone")], store.Groups.SelectMany(g => g.Paths.Select(p => (g.Why, p["path"].Str))));
-        await store.Hide(".claude", hide: true);
+        await store.Hide([".claude"]);
+        await store.Hide([]);
         Assert.DoesNotContain(service.Sent, s => s.Path == "/api/host-env");
-        await store.Hide("gone", hide: false);
+        // Several at once are one change, as picked: the server makes them the folder's own.
+        await store.Hide([@"C:\Users\a\.aws", ".pi", @"C:\Users\a\.npmrc"]);
+        Assert.Equal([".claude", ".pi", "gone", @"C:\Users\a\.aws", @"C:\Users\a\.npmrc"], Assert.Single(service.Sent, s => s.Path == "/api/host-env").Body["paths"].Strings);
+        await store.Show("gone");
         Assert.Equal([".claude", ".pi"], service.Sent.Last().Body["paths"].Strings);
         await store.Defaults();
         Assert.True(service.Sent.Last().Body["paths"].IsNull);

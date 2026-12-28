@@ -1,4 +1,4 @@
-"""Settings: the Agents (signing in, their runtimes, the editor, what of the person's folder they see), the app's preferences, the
+"""Settings: the Agents (signing in, their runtimes, the editor), what of the person's folder they see, the app's preferences, the
 usage and 反馈. Every sign-in is the stand-in's (`backend/testdata/fake_login.py`) and every install comes from a stand-in registry:
 no browser opens, and no maker's program or service is reached."""
 
@@ -233,37 +233,68 @@ def computer_use(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("host-env")
-def host_env(ctx, c):
-    """不带给 Agent 的路径：默认的收起，加上的展开；加、移除和恢复默认都存到服务端；服务端不收的写明原因；同一条命令在本机和 Agent 的环境里各跑一次"""
-    for rel in (".config/gh", ".codex"):
-        os.makedirs(os.path.join(ctx.path("host"), rel), exist_ok=True)
+@scenario("permissions")
+def permissions(ctx, c):
+    """权限页：在通用和关于之间，只有不带给 Agent 的路径，没有 macOS 授权；Agent 页不再有它。路径写成 Windows 的完整路径，默认的收起，加上的展开；文件夹和文件各能一次加几个；移除和恢复默认都存到服务端，服务端不收的写明原因；同一条命令用 PowerShell 在本机和 Agent 的环境里各跑一次"""
+    host = ctx.path("host")
+    folders = [os.path.join(host, *p) for p in ((".config", "gh"), ("AppData", "Roaming", "GitHub CLI"))]
+    for folder in (*folders, os.path.join(host, "AppData", "Roaming", "other"), os.path.join(host, ".codex")):
+        os.makedirs(folder, exist_ok=True)
+    files = [os.path.join(host, name) for name in (".netrc", ".npmrc")]
+    for file in files:
+        open(file, "w").close()
     ctx.serve()
     ctx.hire()
     app = ctx.open()
     app.ready()
-    hidden = lambda: {h["path"] for h in ctx.api("GET", "/api/host-env")["hidden"]}
+    env = lambda: ctx.api("GET", "/api/host-env")["hidden"]
+    hidden = lambda: {h["path"] for h in env()}
+    said = lambda rel: "从清单移除 " + next(h["said"] for h in env() if h["path"] == rel)
     default = hidden()
-    st = app.until(lambda s: s["hostEnv"], "读到清单", "open host-env")
-    c(set(st["hostEnv"]["hidden"]) == default and "Agent 自己的配置" in st["clickable"] and "从清单移除 .codex" not in st["clickable"], "默认的一组收起")
-    folder = os.path.join(ctx.path("host"), ".config", "gh")
-    app.do(f"pick-folder {folder}")
-    adds = [b for b in app.do()["clickable"] if b == "添加"]
-    c(adds == ["添加"], "「添加」只有一个")
-    st = app.until(lambda s: "从清单移除 .config/gh" in s["clickable"], "选的文件夹加进了清单", "click 添加", show=lambda s: (s["hostEnv"], s["problems"]))
-    c(hidden() == default | {".config/gh"} and not st["hostEnv"]["defaults"], "选的文件夹存到服务端，「你加的」展开着")
+    c(default == {".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".pi"}, f"默认清单是 Windows 上能装的 Agent 的配置，没有 Grok（{sorted(default)}）")
+
+    st = app.until(lambda s: s["settingsTab"] == "general", "打开通用", "open settings:general")
+    side = [b for b in st["clickable"] if b in ("通用", "权限", "关于", "Agent")]
+    c(side[:4] == ["通用", "权限", "关于", "Agent"], f"侧栏的顺序（{side}）")
+    st = app.until(lambda s: s["settingsTab"] == "permissions" and "Agent 自己的配置" in s["clickable"], "从侧栏打开权限页", "click 权限")
+    c("不带给 Agent 的路径" in texts(st) and "macOS" not in texts(st) and "Mac" not in texts(st), "页上是不带给 Agent 的路径，不提 macOS")
+    c(set(st["hostEnv"]["hidden"]) == default and said(".codex") not in st["clickable"], "默认的一组收起")
+    c("~/" not in texts(st) and os.path.join(host, ".janus").lower() in texts(st).lower(), "Janus 自己的数据写的是完整路径")
+    st = app.until(lambda s: said(".codex") in s["clickable"], "点开默认的一组", "click Agent 自己的配置")
+    c(said(".codex").lower().endswith(os.path.join(host, ".codex").lower()) and "/" not in said(".codex"), f"路径是 Windows 的写法（{said('.codex')}）")
+    app.do("click Agent 自己的配置")
+
+    app.do("pick-folder " + "|".join(folders), "pick-file " + "|".join(files))
+    app.do("click 添加文件夹")
+    wait(lambda: hidden() == default | {".config/gh", "AppData/Roaming/GitHub CLI"}, "一次加两个文件夹", 10)
+    app.do("click 添加文件")
+    added = {".config/gh", "AppData/Roaming/GitHub CLI", ".netrc", ".npmrc"}
+    wait(lambda: hidden() == default | added, "一次加两个文件", 10)
+    st = app.until(lambda s: all(said(p) in s["clickable"] for p in added), "加的都列出来，「你加的」展开着", show=lambda s: (s["hostEnv"], s["problems"]))
+    c(not st["hostEnv"]["defaults"] and "~/" not in texts(st), "两个文件夹、两个文件各一次加进清单，AppData 里的写成完整路径")
     app.do(f"pick-folder {ctx.path('elsewhere')}")
-    st = app.until(lambda s: s["problems"], "用户目录以外的不收", "click 添加")
-    c(hidden() == default | {".config/gh"}, f"用户目录以外的不收，写明原因（{st['problems'][0]['title']}）")
-    app.do("click 试一条命令", "fill 命令 echo janus-e2e", "click 试一下")
+    st = app.until(lambda s: s["problems"], "用户目录以外的不收", "click 添加文件夹")
+    c(hidden() == default | added, f"用户目录以外的不收，写明原因（{st['problems'][0]['title']}）")
+    app.do(f"pick-folder {os.path.join(host, '.config')}")
+    st = app.until(lambda s: ".config 里面" in str(s["problems"]), "一个在另一个里面的不收", "click 添加文件夹", show=lambda s: s["problems"])
+    c("~/" not in str(st["problems"]), f"原因里也是 Windows 的写法（{st['problems'][-1]['title']}）")
+
+    app.do("click 试一条命令", "fill 命令 $PSVersionTable.PSEdition; echo janus-e2e", "click 试一下")
     st = app.until(lambda s: (s["hostTry"] or {}).get("agent"), "两边都跑完", timeout=60)
-    c(st["hostTry"]["host"]["code"] == st["hostTry"]["agent"]["code"] == 0 and texts(st).count("janus-e2e") >= 2, f"两边都成功，输出都写在页面上（{st['hostTry']}）")
-    pictures(ctx, c, app, "host-env", "清单和试命令的结果")
-    app.do("click 从清单移除 .config/gh")
-    wait(lambda: hidden() == default, "移除", 10)
-    app.do("host-hide .config/gh on", "click 恢复默认")
+    c("PowerShell" in texts(st) and st["hostTry"]["host"]["code"] == st["hostTry"]["agent"]["code"] == 0 and "Desktop" in st["hostTry"]["agent"]["output"] and texts(st).count("janus-e2e") >= 2,
+      f"写明用 PowerShell，两边都成功，输出都写在页面上（{st['hostTry']}）")
+    pictures(ctx, c, app, "permissions", "权限页，清单和试命令的结果")
+
+    st = app.until(lambda s: s["settingsTab"] == "agents" and "再加一个" in texts(s), "打开 Agent 页", "open settings:agents")
+    c("不带给 Agent 的路径" not in texts(st) + "\n".join(st["beyond"]) and "试一条命令" not in st["clickable"], "Agent 页不再有它")
+    pictures(ctx, c, app, "agents", "Agent 页")
+
+    st = app.until(lambda s: s["settingsTab"] == "permissions" and said(".netrc") in s["clickable"], "去这一块的入口打开权限页", "open host-env")
+    app.do(f"click {said('.netrc')}")
+    wait(lambda: hidden() == default | added - {".netrc"}, "移除", 10)
+    app.do("click 恢复默认")
     wait(lambda: hidden() == default, "恢复默认", 10)
-    c(True, "移除和恢复默认都存到服务端")
+    c(not app.do()["unknown"], "移除和恢复默认都存到服务端，没有不认的命令，执行中没有出错")
 
 
 @scenario("preferences")
@@ -313,7 +344,7 @@ def preferences(ctx, c):
     st = app.do("shot-frame general-language", "click English")
     st = app.until(lambda s: s["language"] == "en" and "General" in s["clickable"], "界面当场换成英文")
     c(True, "选 English，界面当场换成英文")
-    for page in ("general", "agents", "usage", "about"):
+    for page in ("general", "permissions", "agents", "usage", "about"):
         app.do(f"open settings:{page}", f"shot english-{page}")
         c(drawn(app.picture(f"english-{page}")), f"英文（english-{page}.png）")
         if page == "agents":

@@ -44,6 +44,7 @@ public sealed partial class SettingsView : View
         side.Show([
             Head(L.Text("应用")),
             Entry(SettingsTab.General, L.Text("通用"), Icon.Settings),
+            Entry(SettingsTab.Permissions, L.Text("权限"), Icon.Lock),
             Entry(SettingsTab.About, L.Text("关于"), Icon.Info),
             Head(L.Text("谁来做")),
             Entry(SettingsTab.Agents, L.Text("Agent"), Icon.Terminal, stores.Root.AgentsWaiting),

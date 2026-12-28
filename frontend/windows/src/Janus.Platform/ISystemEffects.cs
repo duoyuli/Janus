@@ -20,6 +20,8 @@ public interface ISystemEffects
     Task<T?> Bring<T>(Func<Task<T?>> read) where T : class => read();
     /// <summary>Let the person pick a folder; null when they do not.</summary>
     Task<string?> PickFolder();
+    /// <summary>Let the person pick folders, or files, of their own folder, hidden ones among them; none when they do not.</summary>
+    Task<IReadOnlyList<string>> PickInHome(bool folders);
     /// <summary>Let the person pick a file of one of <paramref name="types"/> (".png"); null when they do not.</summary>
     Task<string?> PickFile(IReadOnlyList<string> types);
     /// <summary>Let the person pick files of <paramref name="types"/>; none when they do not.</summary>

@@ -42,6 +42,7 @@ public sealed class PatientEffects(ISystemEffects inner, Action<string> say) : I
     public void LetInFront() => inner.LetInFront();
     public void Reveal(string path) => inner.Reveal(path);
     public Task<string?> PickFolder() => inner.PickFolder();
+    public Task<IReadOnlyList<string>> PickInHome(bool folders) => inner.PickInHome(folders);
     public Task<string?> PickFile(IReadOnlyList<string> types) => inner.PickFile(types);
     public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => inner.PickFiles(types);
     public Task<string?> PickSave(string name) => inner.PickSave(name);

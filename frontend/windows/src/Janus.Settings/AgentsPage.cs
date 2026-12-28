@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Settings;
 
 /// <summary>Settings › Agent: the programs that do the work, a row each. A row says whether it can work now and opens on the rest: its sign-in and check, its runtime, who uses it, its quota and
-/// what is done to it. The ones that need the person are open to begin with. Below, one more of any kind, and what of the person's folder agents do not see.</summary>
+/// what is done to it. The ones that need the person are open to begin with. Below, one more of any kind.</summary>
 public sealed partial class AgentsPage : View
 {
     private readonly AppStores stores;
@@ -18,34 +18,21 @@ public sealed partial class AgentsPage : View
     private readonly KeyedPanel rows = new();
     private readonly StackPanel more = new() { Spacing = 10 };
     private readonly Button ask;
-    private readonly HostEnvPart hostEnv;
     /// <summary>Rows opened or closed by hand; the rest are open while their Agent cannot work.</summary>
     private readonly Dictionary<string, bool> open = [];
 
     public AgentsPage(AppStores stores)
     {
         (this.stores, root, agents) = (stores, stores.Root, stores.Agents);
-        hostEnv = new(stores);
         ask = SetupLine.Ask(root);
         Content = Parts.Page(L.Text("Agent"), Parts.Column(0,
             Parts.Intro(L.Text("干活的程序。每个都在自己的隔离目录里运行，不影响你本机的配置。")), rows,
-            Parts.Block(L.Text("再加一个"), more, note: L.Text("同一种可以加多个，各用各的账号或密钥。带过来时只复制，不改动你本机的配置。")), hostEnv), ask);
+            Parts.Block(L.Text("再加一个"), more, note: L.Text("同一种可以加多个，各用各的账号或密钥。带过来时只复制，不改动你本机的配置。"))), ask);
         Watch(root, Draw, nameof(AppStore.Setup));
         Watch(root, Kinds, nameof(AppStore.Meta));
         Watch(agents, Draw, nameof(AgentsStore.Runtimes));
-        Watch(root, Section, nameof(AppStore.SettingsSection));
         Loaded += (_, _) => _ = agents.LoadRuntimes();
         Unloaded += (_, _) => agents.Leave();
-    }
-
-    private async void Section()
-    {
-        if (root.SettingsSection != SettingsSection.HostEnv || !IsLoaded) return;
-        root.TakeSection();
-        // It is the page's last part: only with its list is there enough under its title to stand at the top.
-        await stores.HostEnv.Load();
-        UpdateLayout();
-        hostEnv.StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
     }
 
     private void Kinds()

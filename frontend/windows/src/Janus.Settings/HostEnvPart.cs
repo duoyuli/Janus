@@ -8,7 +8,7 @@ using Windows.System;
 
 namespace Janus.Settings;
 
-/// <summary>不带给 Agent 的路径 and 试一条命令: everything in the person's folder is linked into every agent's and MCP server's HOME, so their sign-ins and tools work there as in their terminal,
+/// <summary>不带给 Agent 的路径 and 试一条命令, in 权限: everything in the person's folder is linked into every agent's and MCP server's HOME, so their sign-ins and tools work there as in their terminal,
 /// except the paths in one list. It only decides where tools look, not what can be read. What Janus put on the list is folded; changes apply at once, running sessions included.</summary>
 internal sealed partial class HostEnvPart : View
 {
@@ -46,30 +46,30 @@ internal sealed partial class HostEnvPart : View
             all.Children.Add(Parts.Lined(Parts.Fold(() => Parts.Line(8, Parts.Text(title), Parts.Text($"{paths.Count}", Face.Note, Theme.Faint)), title, open.GetValueOrDefault(why, why == HostEnvStore.Why.Custom),
                 turned => open[why] = turned, () => Parts.Column(0, [.. paths.Select(Row)]))));
         }
-        var add = Parts.Plain(L.Text("添加"), () => _ = Add());
-        ToolTipService.SetToolTip(add, L.Text("在用户目录里选不带给 Agent 的文件夹"));
+        // Windows' own dialog picks folders or files, not both at once.
+        var folders = Parts.Plain(L.Text("添加文件夹"), () => _ = Add(folders: true));
+        ToolTipService.SetToolTip(folders, L.Text("在用户目录里选不带给 Agent 的文件夹，可以一次选多个；隐藏的也显示"));
+        var files = Parts.Plain(L.Text("添加文件"), () => _ = Add(folders: false));
+        ToolTipService.SetToolTip(files, L.Text("在用户目录里选不带给 Agent 的文件，可以一次选多个；隐藏的也显示"));
         var defaults = Parts.Plain(L.Text("恢复默认"), () => _ = store.Defaults());
         defaults.IsEnabled = !env["defaults"].Truthy;
         ToolTipService.SetToolTip(defaults, L.Text("回到 Janus 默认的清单：Agent 自己的配置"));
-        var buttons = Parts.Line(8, add, defaults);
+        var buttons = Parts.Line(8, folders, files, defaults);
         buttons.Margin = new(0, 14, 0, 10);
         all.Children.Add(buttons);
-        all.Children.Add(Parts.Text(L.Text($"Janus 自己的数据（{string.Join(L.Text("、"), env["janus"].Strings.Select(p => "~/" + p))}）也不带给 Agent，不能改。"), Face.Note, Theme.Faint, wrap: true));
+        all.Children.Add(Parts.Text(L.Text($"Janus 自己的数据（{string.Join(L.Text("、"), env["janusSaid"].Strings)}）也不带给 Agent，不能改。"), Face.Note, Theme.Faint, wrap: true));
         return all;
     }
 
     private Border Row(Json hidden)
     {
-        var path = hidden["path"].Str;
-        var remove = Parts.Symbol(Icon.Close, L.Text($"从清单移除 {path}"), () => _ = store.Hide(path, hide: false), Theme.Dim, 11);
+        var (path, said) = (hidden["path"].Str, hidden["said"].Str);
+        var remove = Parts.Symbol(Icon.Close, L.Text($"从清单移除 {said}"), () => _ = store.Show(path), Theme.Dim, 11);
         ToolTipService.SetToolTip(remove, L.Text("移除后，这个路径会带给 Agent"));
-        return Parts.Setting("~/" + path, hidden["here"].Truthy ? "" : L.Text("这台电脑上没有"), remove, mono: true);
+        return Parts.Setting(said, hidden["here"].Truthy ? "" : L.Text("这台电脑上没有"), remove, mono: true);
     }
 
-    private async Task Add()
-    {
-        if (await root.Services.Effects.PickFolder() is { } folder) await store.Hide(folder, hide: true);
-    }
+    private async Task Add(bool folders) => await store.Hide(await root.Services.Effects.PickInHome(folders));
 
     // MARK: Trying a command
 
@@ -99,7 +99,7 @@ internal sealed partial class HostEnvPart : View
             e.Handled = true;
             Try();
         };
-        return Parts.Column(10, Parts.Intro(L.Text("同一条命令在这台电脑和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。")), Parts.Row(8, 0, field, run), results);
+        return Parts.Column(10, Parts.Intro(L.Text("同一条命令用 PowerShell 在这台电脑和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。")), Parts.Row(8, 0, field, run), results);
     }
 
     private void Results()

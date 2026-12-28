@@ -33,6 +33,7 @@ internal static class Pages
     public static UIElement? Settings(AppStores stores, SettingsTab tab) => tab switch
     {
         SettingsTab.General => new GeneralPage(stores),
+        SettingsTab.Permissions => new PermissionsPage(stores),
         SettingsTab.About => new AboutPage(stores),
         SettingsTab.Agents => new AgentsPage(stores),
         SettingsTab.Employees => new PeoplePage(stores.Root, stores.Employees),
