@@ -312,6 +312,21 @@ public sealed class RecordTests
     });
 
     [Fact]
+    public void One_who_joined_a_task_is_called_by_their_name() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => service.Streams.Count == 1, "the stream");
+        Assert.Equal("qin", model.Who("qin").Name);
+        service.Says(Path, """{"run":{"snapshot":{"members":[{"id":"qin","name":"秦越","employee":"e9"}]}},"seq":3,"live":true}""");
+        var told = false;
+        model.Changed += what => told |= what == nameof(RecordModel.View) && model.Who("qin").Name == "秦越";
+        await service.Streams[0].Write("""data: {"seq":3,"type":"run.crew_changed"}""" + "\n\n");
+        await OneThread.Until(() => told, "their name");
+        model.Close();
+    });
+
+    [Fact]
     public void The_delivery_is_copied_and_goes_to_the_branch_picked() => OneThread.Run(async () =>
     {
         var service = Service(2, "你好");

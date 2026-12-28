@@ -228,7 +228,7 @@ public sealed partial class RecordModel : Observable, IRecord
                 last = seq;
                 Audit.Hear(new(item.Content));
                 // Its project and who is on it are the record's own, which the view does not say.
-                if (item.Content["type"].Str is "run.in_project" or "run.crew") return true;
+                if (item.Content["type"].Str is "run.in_project" or "run.crew" or "run.crew_changed") return true;
                 // The session offers other commands now.
                 if (item.Content["type"].Str == "session.commands")
                     foreach (var talk in Shown.Where(t => t.Draft.StartsWith('/'))) Suggest(talk);
