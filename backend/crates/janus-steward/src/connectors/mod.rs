@@ -758,7 +758,7 @@ impl Steward {
     pub(crate) fn connector_secrets(&self, id: &str, login: Login) -> Result<Secrets> {
         match std::fs::read(self.k.cfg.layout.steward_source_secrets(id)) {
             Ok(bytes) => {
-                let f = serde_json::from_slice(&bytes).context("这个账号的登录文件读不懂，请重新连接")?;
+                let f = serde_json::from_slice(&bytes).context("这个账号的登录文件读不懂，请重新登录")?;
                 Ok(Secrets::of_file(f, login))
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Secrets::default()),

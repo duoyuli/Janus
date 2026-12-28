@@ -776,6 +776,8 @@ def connecting(ctx, c, server, base):
     app.do("answer yes", f"click 退出登录 {name}")
     st = app.until(lambda s: account(s, "github")["connector"]["status"]["kind"] == "login" and f"重新登录 {name}" in s["clickable"], "退出后卡片说需要登录")
     c(st["asked"]["title"] == f"退出「{name}」的登录？", "退出之前先问")
+    says = account(st, "github")["connector"]["status"]["problem"]
+    c("点「重新登录」" in says["fix"] and says["fix"] in st["texts"], f"卡片说点哪个按钮，按钮就叫这个（{says['fix']}）")
     app.do("shot steward-accounts", "appearance dark", "shot steward-accounts-dark", "appearance light")
     pictures = ("steward-connect-about", "steward-connect-login", "steward-connect-want", "steward-connect-preview", "steward-account", "steward-connect-password", "steward-connect-tools", "steward-connect-use",
                 "steward-accounts", "steward-accounts-dark")

@@ -7,17 +7,13 @@ use crate::tr;
 
 const APP_PASSWORDS: &str = "https://myaccount.google.com/apppasswords";
 
-/// The sign-in to `service` is gone or was refused: connect it again where it was connected.
+/// The sign-in to `service` is gone or was refused: sign in again where it was connected.
 pub fn signed_out(service: &str, place: Place, item: Option<&str>, l: Lang) -> Problem {
     Problem::user(
         tr!(l, "{service} 的登录失效了", "{service}'s sign-in has expired"),
-        tr!(
-            l,
-            "到「信息源」打开 {service}，点「重新连接」再登录一次。",
-            "Open {service} in Sources and choose Reconnect to sign in again."
-        ),
+        tr!(l, "到「信息源」打开 {service}，点「重新登录」。", "Open {service} in Sources and choose Sign in again."),
     )
-    .open(l.pick("去重新连接", "Reconnect"), place, item)
+    .open(l.pick("去重新登录", "Sign in again"), place, item)
 }
 
 /// `service` answered but would not give what was asked: a permission or a plan's limit.
@@ -26,11 +22,11 @@ pub fn limited(service: &str, place: Place, item: Option<&str>, l: Lang) -> Prob
         tr!(l, "{service} 没有给出要的内容", "{service} wouldn't give what was asked"),
         tr!(
             l,
-            "可能是授权时少勾了权限，或账户的套餐不含这项。重新连接时把权限勾全；还不行就看 {service} 账户的设置。",
-            "A permission may have been left out when signing in, or the account's plan doesn't include it. Reconnect and grant every permission; if it still fails, check the {service} account's settings."
+            "可能是授权时少勾了权限，或账户的套餐不含这项。重新登录时把权限勾全；还不行就看 {service} 账户的设置。",
+            "A permission may have been left out when signing in, or the account's plan doesn't include it. Sign in again and grant every permission; if it still fails, check the {service} account's settings."
         ),
     )
-    .open(l.pick("去重新连接", "Reconnect"), place, item)
+    .open(l.pick("去重新登录", "Sign in again"), place, item)
 }
 
 /// The mail server refused the address and password: it wants an app password.
@@ -75,7 +71,7 @@ pub fn failed(raw: &str, service: &str, l: Lang) -> Option<Problem> {
     } else if says(raw, &["access_denied", "user denied", "authorization was denied"]) {
         Problem::user(
             tr!(l, "在 {service} 的授权页没有点「允许」", "Access wasn't allowed on {service}'s sign-in page"),
-            l.pick("重新连接，在授权页点「允许」。", "Connect again and allow access on the sign-in page."),
+            l.pick("重新登录，在授权页点「允许」。", "Sign in again and allow access on the sign-in page."),
         )
     } else if says(
         raw,
@@ -93,7 +89,7 @@ pub fn failed(raw: &str, service: &str, l: Lang) -> Option<Problem> {
     {
         Problem::user(
             tr!(l, "{service} 的登录失效了", "{service}'s sign-in has expired"),
-            l.pick("重新连接，再登录一次。", "Connect again and sign in once more."),
+            l.pick("再登录一次。", "Sign in once more."),
         )
     } else if says(raw, &["rate limit", "too many requests", "secondary rate"]) || status(raw) == Some(429) {
         Problem::wait(

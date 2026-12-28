@@ -276,6 +276,7 @@ def run(ctx, c, base, log):
     press(ctx, "steward-sign-out " + gh["id"], "POST", f"/api/steward/sources/{gh['id']}/sign-out")
     gh = same_card("GitHub 退出登录", "GitHub", lambda k: k["status"]["kind"] == "login")
     c(gh["connector"]["status"]["line"].startswith("登录已失效"), f"退出后卡片说需要登录（{gh['connector']['status']['line']}）")
+    c(f"点「{gh['connector']['signInAgain']}」" in gh["connector"]["status"]["problem"]["fix"], f"卡片说点哪个按钮，按钮就叫这个（{gh['connector']['status']['problem']['fix']}）")
     shot(ctx, c, "steward-connectors", "应用：四个连接的卡片画出来了（steward-connectors.png）", "open steward", "steward-tab sources")
 
     # The app password went nowhere but Gmail's sign-in file.

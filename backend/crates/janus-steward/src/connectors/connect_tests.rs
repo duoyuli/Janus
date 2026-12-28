@@ -280,6 +280,15 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
         "it asks for the person"
     );
     assert_eq!(titles(&app, &id).len(), 2, "what it collected stays");
+    // What its note says to choose is what the card's button is called.
+    for lang in [janus_base::lang::Lang::Zh, janus_base::lang::Lang::En] {
+        let view = app.steward_view(lang, None).unwrap();
+        let source = view["sources"].as_array().unwrap().iter().find(|s| s["id"] == id.as_str()).unwrap();
+        let card = &source["connector"];
+        let (note, button) = (&card["status"]["problem"], card["signInAgain"].as_str().unwrap());
+        assert!(note["fix"].as_str().unwrap().contains(button), "{note} names the button {button}");
+        assert!(note["actions"][0]["label"].as_str().unwrap().contains(button), "{note}");
+    }
 }
 
 /// Signed in, but the server could not be reached after: not connected, and nothing to save,
