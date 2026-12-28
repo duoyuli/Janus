@@ -3,6 +3,7 @@
 //! the repository it is in.
 
 use crate::git;
+use crate::paths::Written;
 use crate::process::Start;
 use crate::sys::RealPath;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,7 +31,7 @@ pub fn resolved_within(path: &Path, dir: &Path) -> Option<String> {
         Ok(p) => p,
         Err(_) => path.parent()?.real_path().ok()?.join(path.file_name()?),
     };
-    real.strip_prefix(&dir).ok().map(|r| r.to_string_lossy().to_string())
+    real.name_from(&dir)
 }
 
 /// A print of the files in `dir`: two equal ones are the same files. In a repository (`repo`) it is
@@ -116,7 +117,7 @@ fn walk(dir: &Path) -> BTreeMap<String, String> {
                 return files;
             }
             let path = entry.path();
-            let rel = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().into_owned();
+            let rel = path.name_from(dir).unwrap_or_else(|| path.written());
             files.insert(rel, state(&meta));
         }
     }

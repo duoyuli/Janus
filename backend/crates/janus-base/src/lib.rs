@@ -12,6 +12,7 @@ pub mod git;
 pub mod lang;
 pub mod layout;
 pub mod numbered;
+pub mod paths;
 pub mod pill;
 pub mod problem;
 pub mod process;

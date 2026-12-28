@@ -26,6 +26,7 @@ use crate::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use janus_agents::kinds::{AgentKind, Fit};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::tr;
 use janus_kernel::when::Try;
 use serde::Deserialize;
@@ -144,7 +145,7 @@ fn folder(source: &str, path: &str, known: &std::collections::HashMap<String, i6
             if items.len() >= FOLDER_FILES {
                 return Ok((items, false));
             }
-            let rel = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().into_owned();
+            let rel = path.name_from(&root).unwrap_or_else(|| path.written());
             let at = janus_base::util::modified_ms(&meta);
             let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
             let size = janus_base::text::file_size(meta.len());
@@ -501,7 +502,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
             sessions_words(Lang::Zh)["pick"].as_str().unwrap_or_default()
         ),
     };
-    Ok(Records { of, path: dir.to_string_lossy().into_owned() })
+    Ok(Records { of, path: dir.written() })
 }
 
 fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
@@ -509,7 +510,7 @@ fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap
     for records in records {
         let agent = records.of.profile().name();
         for (file, at) in record_files(records) {
-            let key = file.to_string_lossy().into_owned();
+            let key = file.written();
             if known.get(&key) == Some(&at) {
                 continue;
             }
@@ -824,16 +825,15 @@ impl Steward {
                     .iter()
                     .flat_map(|&of| {
                         of.profile()
-                            .records_from(&home.join(of.profile().home.trim_start_matches("~/")))
+                            .records_from(&home.at(of.profile().home.trim_start_matches("~/")))
                             .into_iter()
-                            .map(move |p| Records { of, path: p.to_string_lossy().into_owned() })
+                            .map(move |p| Records { of, path: p.written() })
                     })
                     .collect(),
             },
-            SourceKind::Notifications => Reads::Notifications {
-                path: notifications::default_path(home).to_string_lossy().into_owned(),
-                apps: vec![],
-            },
+            SourceKind::Notifications => {
+                Reads::Notifications { path: notifications::default_path(home).written(), apps: vec![] }
+            }
             // An account is connected through its sign-in (`connect_begin`), not added here.
             SourceKind::Connector => anyhow::bail!("连接账号要走「添加 › 连接」"),
         };
@@ -912,7 +912,7 @@ impl Steward {
                     if !p.is_absolute() || !p.is_dir() {
                         anyhow::bail!("文件夹 {} 不存在", p.display());
                     }
-                    *folder = p.to_string_lossy().into_owned();
+                    *folder = p.written();
                 }
                 if folder.is_empty() {
                     anyhow::bail!("要选一个文件夹");

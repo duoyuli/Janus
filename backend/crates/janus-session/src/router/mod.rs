@@ -601,6 +601,7 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_base::paths::Written;
     use janus_library::McpServer;
 
     /// The sweep stops a server left unused for `IDLE` and leaves one in use.
@@ -608,11 +609,7 @@ mod tests {
     async fn idle_servers_stop() {
         let dir = janus_base::testkit::scratch::dir("sweep");
         let script = janus_base::testkit::testdata("fake_mcp.py");
-        let server = McpServer::Stdio {
-            command: "python3".into(),
-            args: vec![script.to_string_lossy().into()],
-            env_keys: vec![],
-        };
+        let server = McpServer::Stdio { command: "python3".into(), args: vec![script.written()], env_keys: vec![] };
         let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
         let sandbox = janus_base::layout::Sandbox::new(dir.join("home"), dir.join("tmp"));
         let start =
@@ -636,11 +633,7 @@ mod tests {
     async fn closing_stops_a_server_stored_while_closing() {
         let dir = janus_base::testkit::scratch::dir("close-held");
         let script = janus_base::testkit::testdata("fake_mcp.py");
-        let server = McpServer::Stdio {
-            command: "python3".into(),
-            args: vec![script.to_string_lossy().into()],
-            env_keys: vec![],
-        };
+        let server = McpServer::Stdio { command: "python3".into(), args: vec![script.written()], env_keys: vec![] };
         let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
         let sandbox = janus_base::layout::Sandbox::new(dir.join("home"), dir.join("tmp"));
         let started = Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT)

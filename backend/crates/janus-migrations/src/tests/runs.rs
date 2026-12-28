@@ -256,8 +256,10 @@ fn run_failures_take_the_reason_their_text_says() {
 /// Version 77: what attempts left is their outputs. The table, the events that announced each one
 /// and each run's folder take the new name, and the paths recorded under the folder follow it; a
 /// path of another run, or another folder of the run, is left alone.
+#[cfg(target_os = "macos")] // Before the first version for Windows: no path there is this old.
 #[test]
 fn artifacts_of_attempts_become_outputs() {
+    use janus_base::paths::Written;
     let path = temp_path("outputs");
     drop(open_db(&path).unwrap());
     let home = home_of(&path).to_path_buf();
@@ -267,9 +269,9 @@ fn artifacts_of_attempts_become_outputs() {
     let report = goal.join("artifacts/T1/T1-a1-report.md");
     std::fs::create_dir_all(report.parent().unwrap()).unwrap();
     std::fs::write(&report, "done").unwrap();
-    let other = home.join("data/runs/rx/artifacts/T1/r.md").to_string_lossy().into_owned();
-    let image = goal.join("attachments/1.png").to_string_lossy().into_owned();
-    let report = report.to_string_lossy().into_owned();
+    let other = home.join("data/runs/rx/artifacts/T1/r.md").written();
+    let image = goal.join("attachments/1.png").written();
+    let report = report.written();
     for (id, kind) in [("rg", "goal"), ("rc", "chat")] {
         conn.execute(
             "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, 'g', '/w', '{}', 'delivered', 0)",
@@ -297,7 +299,7 @@ fn artifacts_of_attempts_become_outputs() {
     let conn = Connection::open(&path).unwrap();
     // Version 95 moves a goal run's folder from `runs/` to `goals/`, and its paths along.
     let goals = |p: &str| p.replace("/data/runs/", "/data/goals/");
-    let new_report = goals(&goal.join("outputs/T1/T1-a1-report.md").to_string_lossy());
+    let new_report = goals(&goal.join("outputs/T1/T1-a1-report.md").written());
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
     assert_eq!(one("SELECT path FROM outputs"), new_report);
     assert_eq!(one("SELECT type FROM events WHERE seq = 1"), "output.created");
@@ -479,13 +481,15 @@ fn a_snapshots_team_becomes_its_members() {
 /// Version 84: a consolidation is a run of kind `consolidation`. Its kind, its `run.created`, the
 /// inbox entries the person put off or ignored, its folders, its session's log and the paths it
 /// recorded take the new name; another run's paths and entries stay, and it can run again.
+#[cfg(target_os = "macos")] // Before the first version for Windows: no path there is this old.
 #[test]
 fn dreams_become_consolidations() {
+    use janus_base::paths::Written;
     let path = temp_path("consolidations");
     drop(open_db(&path).unwrap());
     let home = home_of(&path).to_path_buf();
     let conn = Connection::open(&path).unwrap();
-    let work = home.join("work/dreams/rd").to_string_lossy().into_owned();
+    let work = home.join("work/dreams/rd").written();
     let log = home.join("logs/dreams/rd/dream.log");
     std::fs::create_dir_all(log.parent().unwrap()).unwrap();
     std::fs::write(&log, "stderr").unwrap();
@@ -520,7 +524,7 @@ fn dreams_become_consolidations() {
     // Version 155 names the folders `memory-consolidations`.
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-    let new_work = home.join("work/memory-consolidations/rd").to_string_lossy().into_owned();
+    let new_work = home.join("work/memory-consolidations/rd").written();
     assert_eq!(one("SELECT kind FROM solos WHERE id = 'rd'"), "consolidation");
     assert_eq!(one("SELECT workdir FROM solos WHERE id = 'rd'"), new_work);
     assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), "/w/dreams/rd", "another run's paths stay");

@@ -9,6 +9,7 @@ use crate::readiness;
 use janus_agents::kinds::AgentKind;
 use janus_agents::{AgentCheck, AgentPhase, AgentView};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::tr;
 use janus_base::util::s;
 use janus_library::employee::{Employee, EmployeeView};
@@ -214,7 +215,7 @@ fn steward_left(steward: &Value, lang: Lang) -> Option<String> {
 /// The command that runs this Janus's `janus` subcommands: the program serving, as the shell
 /// takes it (quoted when its path has a space).
 pub fn command() -> String {
-    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "janus".into());
+    let exe = std::env::current_exe().map(|p| p.written()).unwrap_or_else(|_| "janus".into());
     if exe.contains(|c: char| c.is_whitespace() || c == '\'') {
         format!("'{}'", exe.replace('\'', r"'\''"))
     } else {

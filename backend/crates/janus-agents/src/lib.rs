@@ -39,6 +39,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::util::check_id;
 use janus_base::util::expand_home;
@@ -418,7 +419,7 @@ impl Agent {
     /// `~` in it is the `person`'s home.
     pub fn configured_command(&self, person: &Path) -> Option<String> {
         let path = self.command_path.trim();
-        (!path.is_empty()).then(|| expand_home(path, person).to_string_lossy().into_owned())
+        (!path.is_empty()).then(|| expand_home(path, person).written())
     }
 
     /// Set a plain field of its sign-in method (`kinds`, a field that is not `secret`).
@@ -1053,7 +1054,7 @@ mod tests {
         let (security, asked) = (dir.join("security"), dir.join("asked"));
         std::fs::write(&security, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 44\n", asked.display())).unwrap();
         janus_base::sys::make_executable(&security).unwrap();
-        let security = security.to_string_lossy().into_owned();
+        let security = security.written();
         (Agents::new(k, AgentsConfig { security, ..crate::testkit::agents_config() }), asked)
     }
 
@@ -1166,7 +1167,7 @@ mod tests {
                 if path.is_dir() {
                     dirs.push(path);
                 } else {
-                    let name = path.strip_prefix(at).unwrap().to_string_lossy().into_owned();
+                    let name = path.strip_prefix(at).unwrap().written();
                     found.insert(name, std::fs::read_to_string(&path).unwrap());
                 }
             }

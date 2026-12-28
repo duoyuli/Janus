@@ -9,6 +9,7 @@ use crate::Library;
 use crate::skill::store;
 use crate::{Origin, Resource, ResourceKind, imported_offer, skill};
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::paths::Written;
 use janus_base::util::now_ms;
 use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
@@ -171,7 +172,7 @@ pub fn remote_head(out: &str, git_ref: &str) -> Option<String> {
 async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
     std::fs::create_dir_all(dir)?;
     let fresh = dir.join(format!(".repo-{}", now_ms()));
-    let fresh_s = fresh.to_string_lossy().to_string();
+    let fresh_s = fresh.written();
     let mut args = vec!["clone", "--depth", "1", "--quiet", "--no-tags"];
     if !git_ref.is_empty() {
         args.extend(["--branch", git_ref]);

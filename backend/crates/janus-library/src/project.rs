@@ -9,6 +9,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::util::check_id;
 use janus_base::util::expand_home;
@@ -134,8 +135,8 @@ impl Library {
     /// empty. Nothing is made yet.
     fn folder_to_make(&self, into: &str, name: &str) -> Result<PathBuf> {
         let name = name.trim();
-        if matches!(name, "" | "." | "..") || name.contains('/') || name.chars().any(char::is_control) {
-            bail!("给文件夹起个名字，不能含「/」");
+        if !janus_base::paths::is_file_name(name) {
+            bail!("给文件夹起个名字，不能含「{}」", janus_base::paths::NOT_IN_A_NAME);
         }
         let dir = self.existing_folder(into)?.join(name);
         // A link that leads nowhere is there too.
@@ -248,7 +249,7 @@ impl Library {
             (None, None) => None,
         };
         if let Some(folder) = folder {
-            project.path = folder.to_string_lossy().into();
+            project.path = folder.written();
         }
         if let Some(name) = &input.name {
             project.name = name.trim().to_string();
@@ -355,7 +356,7 @@ mod project_tests {
         };
         let project = app
             .save_project(&janus_base::testkit::input(json!({
-                "name": "W", "path": dir.to_string_lossy(), "who": { "employee": "dev" }
+                "name": "W", "path": dir.written(), "who": { "employee": "dev" }
             })))
             .unwrap();
         assert!(projects_heard(&mut heard), "a saved project reaches the app");
@@ -377,8 +378,7 @@ mod project_tests {
         crate::testkit::people(&app, &[("lead", true), ("dev", false)]);
         let save = |v| app.save_project(&janus_base::testkit::input(v));
         let made =
-            save(json!({ "path": dir.to_string_lossy(), "who": { "employee": "dev" }, "sharedContext": " 用 pnpm " }))
-                .unwrap();
+            save(json!({ "path": dir.written(), "who": { "employee": "dev" }, "sharedContext": " 用 pnpm " })).unwrap();
         assert_eq!(made.name, dir.file_name().unwrap().to_string_lossy(), "named after its folder");
         assert!(made.about_you && made.read_commits && made.shared_context == "用 pnpm");
         assert_eq!(app.keeper(&made).unwrap(), One::Employee("dev".into()));
@@ -399,7 +399,7 @@ mod project_tests {
             (None, One::Employee("lead".into())),
             "the default"
         );
-        let err = save(json!({ "name": "again", "path": dir.to_string_lossy(), "who": { "agent": "codex-1" } }));
+        let err = save(json!({ "name": "again", "path": dir.written(), "who": { "agent": "codex-1" } }));
         assert!(err.unwrap_err().to_string().contains("已经是项目「官网」"));
         let long = "字".repeat(SHARED_CONTEXT_LIMIT + 1);
         assert!(save(json!({ "id": made.id, "sharedContext": long })).is_err());

@@ -83,11 +83,11 @@ pub fn is_id(id: &str) -> bool {
 }
 
 /// A path of a file in the page, checked and written with `/`: relative, each part a plain name
-/// (not empty, not `.` or `..`, not hidden, no backslash or control characters).
+/// (not empty, not `.` or `..`, not hidden, no backslash or control characters, and one the system takes
+/// for a file).
 pub fn clean_path(path: &str) -> Option<String> {
     let parts: Vec<&str> = path.trim().trim_start_matches("./").split('/').collect();
-    let plain =
-        |p: &&str| !p.is_empty() && !p.starts_with('.') && !p.contains('\\') && !p.chars().any(char::is_control);
+    let plain = |p: &&str| !p.starts_with('.') && !p.contains('\\') && janus_base::paths::is_file_name(p);
     (path.len() <= 300 && parts.iter().all(plain)).then(|| parts.join("/"))
 }
 
@@ -99,7 +99,8 @@ pub fn clean_path(path: &str) -> Option<String> {
 /// between is the agent's own doing, and the agent can read the file itself.
 // @project-doc docs/operations/20261206-security_network.md#artifacts
 pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec<u8>, String> {
-    let given = Path::new(from.trim());
+    let given = janus_base::paths::read(from.trim());
+    let given = Path::new(&given);
     let not_allowed = || {
         tr!(
             lang,

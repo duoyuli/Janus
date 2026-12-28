@@ -394,6 +394,7 @@ const MODEL_SWITCH_WAIT: Duration = Duration::from_secs(10);
 mod tests {
     use super::*;
     use janus_agents::AgentPhase;
+    use janus_base::paths::Written;
     use janus_base::testkit::input;
     use janus_store::ConfigKind;
 
@@ -524,11 +525,8 @@ mod tests {
         let fake = dir.join("fake");
         std::fs::create_dir_all(&fake).unwrap();
         std::fs::write(fake.join("mute"), "").unwrap();
-        let slow = janus_agents::testkit::test_agent(
-            "slow",
-            "claude",
-            json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }),
-        );
+        let slow =
+            janus_agents::testkit::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.written() } }));
         sessions.k.db.put_config(ConfigKind::Agent, "slow", &slow, 1).unwrap();
         let first = sessions.start_check("slow").unwrap();
         let again = sessions.start_check("slow").unwrap();
@@ -576,7 +574,7 @@ mod tests {
             if fails {
                 std::fs::write(fake.join(format!("quota-{id}")), "").unwrap();
             }
-            let env = json!({ "FAKE_DIR": fake.to_string_lossy(), "FAKE_ACCOUNT": id });
+            let env = json!({ "FAKE_DIR": fake.written(), "FAKE_ACCOUNT": id });
             let extra = json!({ "status": "checking", "checkStartedAt": 1, "env": env });
             let agent = janus_agents::testkit::test_agent(id, "claude", extra);
             sessions.k.db.put_config(ConfigKind::Agent, id, &agent, 1).unwrap();
@@ -601,7 +599,7 @@ mod tests {
         let fake = dir.join("fake");
         std::fs::create_dir_all(&fake).unwrap();
         std::fs::write(fake.join("verify-account"), "").unwrap();
-        let extra = json!({ "auth": "import", "status": "checking", "checkStartedAt": 1, "env": { "FAKE_DIR": fake.to_string_lossy() } });
+        let extra = json!({ "auth": "import", "status": "checking", "checkStartedAt": 1, "env": { "FAKE_DIR": fake.written() } });
         let agent = janus_agents::testkit::test_agent("agy", "antigravity", extra);
         let config = sessions.agents.agent_config("agy").join("antigravity-cli");
         std::fs::create_dir_all(&config).unwrap();

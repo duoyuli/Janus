@@ -21,58 +21,6 @@ tests = [
 ]
 
 [[group]]
-name = "路径的写法"
-why = "代码或测试按 `/` 比较、拼接和截取路径，或以为绝对路径从 `/` 开头；Windows 上是 `\\`、盘符和短名（`RUNNER~1`）。"
-tests = [
-  "janus::tests::flow::crew::a_chat_goes_on_as_a_goal_run_its_agent_leads",
-  "janus::tests::flow::files::a_run_serves_its_conversations_and_only_its_files",
-  "janus::tests::flow::library_router::a_session_shows_the_resources_it_was_given",
-  "janus::tests::flow::library_router::command_servers_are_served_by_the_runs_router",
-  "janus::tests::flow::project_deletion::a_patch_written_just_before_janus_stopped_is_said_too",
-  "janus::tests::flow::project_deletion::where_changes_were_kept_is_said_until_seen_however_the_deletion_went",
-  "janus::tests::flow::steward_chats::a_draft_names_a_project_or_a_temporary_chat",
-  "janus_agents::agent_records::tests::a_session_is_carried_to_another_account",
-  "janus_agents::host_env::tests::janus_data_is_always_hidden",
-  "janus_agents::host_env::tests::the_hidden_list_starts_as_the_defaults_and_applies_everywhere",
-  "janus_agents::tests::a_new_way_to_sign_in_takes_the_place_of_a_copied_setup",
-  "janus_base::files::tests::a_plain_folder_is_told_by_its_files",
-  "janus_library::deliver::tests::skills_go_through_janus_skills",
-  "janus_library::tests::folder_selection_imports_only_picked_skills",
-  "janus_library::tests::git_sources_offer_import_and_update",
-  "janus_library::tests::sources_with_news_update_on_their_own",
-  "janus_migrations::relocate::tests::version_14_moves_the_first_layout_into_categories",
-  "janus_migrations::relocate::tests::version_155_cut_short_is_finished_the_next_time",
-  "janus_migrations::relocate::tests::version_155_joins_a_folder_already_there",
-  "janus_migrations::relocate::tests::version_155_keeps_both_copies_of_what_is_there_twice",
-  "janus_migrations::relocate::tests::version_155_names_folders_after_what_they_hold",
-  "janus_migrations::tests::a_fresh_database_is_the_written_out_schema",
-  "janus_migrations::tests::runs::artifacts_of_attempts_become_outputs",
-  "janus_migrations::tests::runs::dreams_become_consolidations",
-  "janus_migrations::tests::the_copy_from_before_an_upgrade_outlives_its_failures",
-  "janus_model::attachments::tests::images_are_stored_named_and_sent_only_from_attachments",
-  "janus_model::run::traces::tests::edits_outside_the_working_directory_are_kept_apart",
-  "janus_model::run::tree::tests::a_file_beside_the_projects_folder_is_in_the_tree",
-  "janus_runs::flow_tests::collaboration::the_lead_only_manages_once_it_delegates",
-  "janus_runs::flow_tests::messages::pasted_images_reach_the_agent",
-  "janus_runs::flow_tests::skill_router::a_skill_found_in_the_catalog_is_read_recorded_and_counted",
-  "janus_runs::flow_tests::worktrees::subtasks_work_in_the_runs_own_worktree",
-  "janus_runs::orchestrator::tests::edited_paths_resolve_the_working_directory",
-  "janus_session::acp::updates::tests::diffs_and_mentions",
-  "janus_session::calls::tests::files_descriptions_and_mcp_tools",
-  "janus_steward::tests::a_folder_is_collected_file_by_file_and_follows_changes",
-  "janus_steward::tests::a_picked_folder_finds_whose_sessions_it_holds",
-  "janus_steward::tests::session_folders_can_be_another_profiles_and_a_removed_one_takes_its_items",
-  "janus_steward::tests::sessions_keep_only_what_the_person_said",
-  "janus_steward::wiki::sync_tests::an_address_is_tested_before_the_wiki_syncs_with_it",
-  "janus_view::tests::aside::a_name_read_off_a_longer_path_does_not_pick_an_older_file",
-  "janus_view::tests::aside::documents_a_delivery_lists_are_found_from_the_worktrees_top",
-  "janus_view::tests::aside::documents_of_a_chat_put_in_a_project_are_read_where_they_went",
-  "janus_view::tests::aside::documents_of_a_gone_worktree_are_read_in_the_repository",
-  "janus_view::tests::aside::run_documents_come_from_deliverables_outputs_and_mentions",
-  "janus_view::tests::aside::the_files_a_delivery_changed_are_its_deliverables",
-]
-
-[[group]]
 name = "命令经过 /bin/sh 或 /bin/zsh"
 why = "管家的 Shell 和「命令行环境」里试运行的命令，在 Windows 上用哪个 shell 还没定。"
 tests = [
@@ -93,19 +41,6 @@ tests = [
   "janus_steward::connectors::connect_tests::github_signs_in_in_the_browser_and_collects_what_concerns_the_person",
   "janus_steward::tests::setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret",
   "janus_steward::wechat::tests::binding_shows_the_code_then_keeps_the_token_secret_and_receives",
-]
-
-[[group]]
-name = "文件名 Windows 不允许"
-why = "测试建的文件名里有引号、换行或 `\\`，在 Windows 上建不出来，要换成那里也难处理的名字。"
-tests = [
-  "janus_base::git::new_files::tests::new_files_read_as_git_prints_them",
-  "janus_base::git::tests::listed_names_are_not_quoted",
-  "janus_model::worktrees::tests::uncommitted_changes_are_told_by_names_as_they_are",
-  "janus_runs::flow_tests::worktrees::a_delivery_names_files_as_they_are",
-  "janus_session::acp::updates::tests::the_at_menu_names_files_as_they_are",
-  "janus_solos::memory::commits::tests::a_commits_files_are_named_as_they_are",
-  "janus_steward::wiki::sync_tests::a_page_with_a_quote_in_its_name_is_kept_and_synced",
 ]
 
 [[group]]

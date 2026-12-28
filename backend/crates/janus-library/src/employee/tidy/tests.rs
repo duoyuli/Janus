@@ -2,6 +2,7 @@ use super::*;
 use crate::employee::EmployeeInput;
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::testkit::{library, people};
+use janus_base::paths::Written;
 use janus_base::testkit::input;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -45,7 +46,7 @@ fn an_accepted_merge_takes_over_every_place() {
     let folder = |name: &str| {
         let path = dir.join(name);
         std::fs::create_dir_all(&path).unwrap();
-        path.to_string_lossy().into_owned()
+        path.written()
     };
     let seats = json!([{ "employee": "pm" }, { "employee": "web", "clones": 5 }, { "employee": "qa" }, { "employee": "dev", "clones": 6, "job": "后端" }]);
     let both = preset(&app, "研发", "pm", seats);
@@ -115,7 +116,7 @@ fn a_merge_reaches_a_project_being_cloned() {
     let project = Project {
         id: "w1".into(),
         name: "官网".into(),
-        path: dir.join("site").to_string_lossy().into_owned(),
+        path: dir.join("site").written(),
         who: Who::Employee("web".into()),
         ..Default::default()
     };

@@ -5,6 +5,7 @@
 
 use crate::run::subtasks::{SubtaskDef, covers, overlaps};
 use janus_base::files::Files;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -42,7 +43,7 @@ impl Tree {
         let real = workdir.real_path().unwrap_or_default();
         let project = |root: &Path| {
             let inside = workdir.strip_prefix(root).or_else(|_| real.strip_prefix(root)).ok()?;
-            Some(inside.to_string_lossy().into_owned())
+            Some(inside.written())
         };
         match worktree.and_then(|root| Some((root, project(root)?))) {
             Some((root, project)) => Tree { root: root.to_path_buf(), project },
@@ -59,7 +60,8 @@ impl Tree {
     /// None for the project's folder itself, and for the top.
     pub fn place(&self, path: &str) -> Option<Place> {
         let written = Path::new(path);
-        let from_top = match (written.is_absolute(), written.strip_prefix(&self.root)) {
+        // Rooted, not absolute: on Windows `/tmp/a`, as Git Bash has it, names no drive.
+        let from_top = match (written.has_root(), written.strip_prefix(&self.root)) {
             (false, _) => Path::new(&self.project).join(written),
             (true, Ok(inside)) => inside.to_path_buf(),
             (true, Err(_)) => match janus_base::files::resolved_within(written, &self.root) {
@@ -270,7 +272,7 @@ mod tests {
         let _ = janus_base::sys::remove_link(&link);
         janus_base::sys::link(&dir, &link).unwrap();
         let tree = Tree::of(&dir.join("apps/client"), Some(&dir));
-        let at = |p: &Path| tree.file(&p.to_string_lossy());
+        let at = |p: &Path| tree.file(&p.written());
         for spelled in [
             tree.file("../../lib/b.py"),
             at(&dir.join("lib/b.py")),

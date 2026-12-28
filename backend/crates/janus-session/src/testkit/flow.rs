@@ -10,6 +10,7 @@ use crate::mcp::session_token;
 use crate::serve::{SessionServers, janus, routed};
 use anyhow::Result;
 use axum::Router;
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::sys::RealPath;
 use janus_base::util::now_ms;
@@ -82,7 +83,7 @@ pub fn cast(app: &impl HasKernel, dir: &Path, repo: &Path, members: &[(&str, boo
     let fake = dir.join("fake");
     db.put_config(ConfigKind::Agent, "fake", &janus_agents::testkit::test_agent("fake", "claude", json!({
         "name": "Fake",
-        "env": { "FAKE_DIR": fake.to_string_lossy() },
+        "env": { "FAKE_DIR": fake.written() },
         "options": { "controls": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "config", "current": "ask", "permission": true, "options": modes }] }
     })), now_ms()).unwrap();
     for (i, (id, writable)) in members.iter().enumerate() {
@@ -359,7 +360,7 @@ pub fn account(h: &impl Stage, id: &str, kind: &str) {
     let agent = janus_agents::testkit::test_agent(
         id,
         kind,
-        json!({ "env": { "FAKE_DIR": fake.to_string_lossy(), "FAKE_ACCOUNT": id } }),
+        json!({ "env": { "FAKE_DIR": fake.written(), "FAKE_ACCOUNT": id } }),
     );
     h.app().kernel().db.put_config(ConfigKind::Agent, id, &agent, now_ms()).unwrap();
 }
@@ -397,7 +398,7 @@ pub fn on_pi(h: &impl Stage, employee: &str) {
     let pi = janus_agents::testkit::test_agent(
         "pi",
         "pi",
-        json!({ "name": "Pi", "env": { "FAKE_DIR": fake.to_string_lossy() }, "options": { "controls": [] } }),
+        json!({ "name": "Pi", "env": { "FAKE_DIR": fake.written() }, "options": { "controls": [] } }),
     );
     let db = &h.app().kernel().db;
     db.put_config(ConfigKind::Agent, "pi", &pi, now_ms()).unwrap();

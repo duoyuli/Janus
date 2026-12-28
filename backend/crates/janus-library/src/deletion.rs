@@ -12,6 +12,7 @@ use crate::Library;
 use crate::project::Project;
 use anyhow::Result;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
@@ -245,7 +246,7 @@ impl Library {
             .into_iter()
             .filter_map(|k| {
                 let files: Vec<PathBuf> = k.records.iter().filter_map(|r| self.patch_of(r)).collect();
-                let show = if files.len() == 1 { files.first()? } else { &folder }.display().to_string();
+                let show = if files.len() == 1 { files.first()? } else { &folder }.written();
                 let what = kept_line(files.len(), &folder, l);
                 (!files.is_empty()).then(|| KeptRow {
                     id: k.id,
@@ -253,7 +254,7 @@ impl Library {
                         KeptOf::Project => tr!(l, "删除项目「{}」时，{what}", "Deleting project “{}”: {what}", k.name),
                         KeptOf::Run => tr!(l, "删除任务「{}」时，{what}", "Deleting run “{}”: {what}", k.name),
                     },
-                    files: files.iter().map(|f| f.display().to_string()).collect(),
+                    files: files.iter().map(|f| f.written()).collect(),
                     show,
                     kept_at: k.kept_at,
                 })
@@ -297,6 +298,7 @@ fn mark_in(conn: &Connection, id: &str) -> Result<Option<ProjectDeletion>> {
 #[cfg(test)]
 mod tests {
     use crate::testkit::library;
+    use janus_base::paths::Written;
     use serde_json::json;
 
     /// A project being deleted is no project any more, and its mark names it until the deletion is
@@ -306,7 +308,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("project-deletion");
         let app = library(&dir);
         crate::testkit::people(&app, &[]);
-        let input = json!({ "name": "官网", "path": dir.to_string_lossy(), "who": { "agent": "codex-1" } });
+        let input = json!({ "name": "官网", "path": dir.written(), "who": { "agent": "codex-1" } });
         let project = app.save_project(&janus_base::testkit::input(input)).unwrap();
         let mark = app.begin_deletion(&project.id).unwrap().unwrap();
         assert_eq!((mark.id.as_str(), mark.name.as_str()), (project.id.as_str(), "官网"));

@@ -308,6 +308,7 @@ fn remove_staging(staging: &Path) {
 pub(crate) mod tests {
     use super::*;
     use crate::testkit::{library, library_with, people};
+    use janus_base::paths::Written;
     use janus_base::sys::RealPath;
     use janus_base::testkit::git;
     use janus_model::who::One;
@@ -447,12 +448,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_place_taken_meanwhile_is_not_written_over() {
         let (app, code) = at("clone-taken");
-        let project = Project {
-            id: "w1".into(),
-            name: "calc".into(),
-            path: code.join("calc").to_string_lossy().into(),
-            ..Default::default()
-        };
+        let project =
+            Project { id: "w1".into(), name: "calc".into(), path: code.join("calc").written(), ..Default::default() };
         let clone = ProjectClone { project, url: "https://h/calc".into(), started_at: 1, failure: None };
         std::fs::create_dir(clone.staging()).unwrap();
         std::fs::create_dir(code.join("calc")).unwrap();
@@ -470,12 +467,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_clone_that_ends_waits_its_turn_empty_handed() {
         let (app, code) = at("clone-turn");
-        let project = Project {
-            id: "w1".into(),
-            name: "calc".into(),
-            path: code.join("calc").to_string_lossy().into(),
-            ..Default::default()
-        };
+        let project =
+            Project { id: "w1".into(), name: "calc".into(), path: code.join("calc").written(), ..Default::default() };
         let clone = ProjectClone { project, url: "https://h/calc".into(), started_at: 1, failure: None };
         app.k.db.put(&clone, 1).unwrap();
         std::thread::scope(|s| {
@@ -493,12 +486,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_restart_clears_what_a_clone_left() {
         let (app, code) = at("clone-restart");
-        let project = Project {
-            id: "w1".into(),
-            name: "calc".into(),
-            path: code.join("calc").to_string_lossy().into(),
-            ..Default::default()
-        };
+        let project =
+            Project { id: "w1".into(), name: "calc".into(), path: code.join("calc").written(), ..Default::default() };
         let clone = ProjectClone { project, url: "https://h/calc".into(), started_at: 1, failure: None };
         std::fs::create_dir_all(clone.staging().join(".git")).unwrap();
         std::fs::create_dir(code.join(".calc.mine")).unwrap();

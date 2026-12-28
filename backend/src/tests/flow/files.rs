@@ -5,6 +5,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_model::chat::NewChat;
@@ -74,9 +75,10 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
 
     // Nothing else: a file of the working directory no event names, the database, a file elsewhere, and
     // a run's file asked for as another run's.
-    let db = h.app.k.cfg.layout.db().to_string_lossy().into_owned();
-    let readme = h.repo.join("README.md").to_string_lossy().into_owned();
-    for path in [&readme, &db, &"/etc/hosts".to_string()] {
+    let db = h.app.k.cfg.layout.db().written();
+    let readme = h.repo.join("README.md").written();
+    let elsewhere = std::env::current_exe().unwrap().written();
+    for path in [&readme, &db, &elsewhere] {
         let (code, _) = get(&h.app, &format!("/api/runs/{run}/doc?path={}", q(path))).await;
         assert_eq!(code, 403, "{path}");
         let (code, _) = get(&h.app, &format!("/api/runs/{run}/image?path={}", q(path))).await;
@@ -95,14 +97,14 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     std::fs::write(work.join("notes.md"), "# 笔记\n\n![截图](shot.png)\n\n见 [另一份](other%20doc.md#细节)\n").unwrap();
     std::fs::write(work.join("shot.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
     std::fs::write(work.join("other doc.md"), "另一份").unwrap();
-    let notes = work.join("notes.md").to_string_lossy().into_owned();
+    let notes = work.join("notes.md").written();
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": format!("看看 {notes}") }));
     wait_until(&h.app, &run, "the message", |e| has(e, "user.message")).await;
     let view = h.app.pages.record_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     assert!(view.docs.iter().any(|d| d.path == notes), "{:?}", view.docs);
     let (code, body) = get(&h.app, &format!("/api/runs/{run}/doc?path={}", q(&notes))).await;
     assert!(code == 200 && body.starts_with("# 笔记"), "{code} {body}");
-    let asset = |p: &Path| format!("/api/runs/{run}/doc/asset?doc={}&path={}", q(&notes), q(&p.to_string_lossy()));
+    let asset = |p: &Path| format!("/api/runs/{run}/doc/asset?doc={}&path={}", q(&notes), q(&p.written()));
     assert_eq!(get(&h.app, &asset(&work.join("shot.png"))).await.0, 200, "a picture it shows");
     assert_eq!(get(&h.app, &asset(&work.join("other doc.md"))).await.1, "另一份", "a document it links to");
     assert_eq!(get(&h.app, &asset(&work.join("README.md"))).await.0, 403, "a file it does not link to");

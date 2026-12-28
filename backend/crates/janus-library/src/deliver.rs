@@ -183,8 +183,7 @@ pub struct Launch {
 pub fn launch(kind: AgentKind, items: &[Resource], http: bool, bundle: &Path, router: Value) -> Launch {
     let mut out = Launch { mcp_servers: vec![], meta: json!({}), delivered: vec![] };
     if skills(items).next().is_some() {
-        let path = bundle.to_string_lossy();
-        out.meta = kind.driver().bundle_meta(&path);
+        out.meta = kind.driver().bundle_meta(bundle);
     }
     let mut router_used = false;
     for item in items {
@@ -214,6 +213,7 @@ pub fn launch(kind: AgentKind, items: &[Resource], http: bool, bundle: &Path, ro
 mod tests {
     use super::*;
     use crate::{McpServer, Origin};
+    use janus_base::paths::Written;
 
     fn item(id: &str, name: &str, body: Body) -> Resource {
         Resource {
@@ -264,17 +264,19 @@ mod tests {
     /// skill folder its launcher passes with `--skill`.
     #[test]
     fn the_bundle_follows_the_runtime() {
-        let claude = launch(AgentKind::Claude, &items(), true, Path::new("/runs/r1/members/lead/bundle"), router());
+        use janus_base::testkit::system::whole;
+        let (long, short) = (whole("/runs/r1/members/lead/bundle"), whole("/j/b"));
+        let claude = launch(AgentKind::Claude, &items(), true, Path::new(&long), router());
         assert_eq!(
             claude.meta,
-            json!({ "claudeCode": { "options": { "plugins": [{ "type": "local", "path": "/runs/r1/members/lead/bundle" }] } } })
+            json!({ "claudeCode": { "options": { "plugins": [{ "type": "local", "path": long }] } } })
         );
         assert_eq!(claude.delivered[0].via, Via::SkillRouter);
-        let codex = launch(AgentKind::Codex, &items(), true, Path::new("/b"), router());
-        assert_eq!(codex.meta, json!({ "additionalRoots": ["/b"] }));
-        let pi = launch(AgentKind::Pi, &items(), true, Path::new("/b"), router());
-        assert_eq!(pi.meta, json!({ "pi": { "skills": ["/b/skills"] } }));
-        let none = launch(AgentKind::Codex, &items()[1..], true, Path::new("/b"), router());
+        let codex = launch(AgentKind::Codex, &items(), true, Path::new(&short), router());
+        assert_eq!(codex.meta, json!({ "additionalRoots": [short] }));
+        let pi = launch(AgentKind::Pi, &items(), true, Path::new(&short), router());
+        assert_eq!(pi.meta, json!({ "pi": { "skills": [whole("/j/b/skills")] } }));
+        let none = launch(AgentKind::Codex, &items()[1..], true, Path::new(&short), router());
         assert_eq!(none.meta, json!({}), "no skill, no bundle");
     }
 
@@ -319,7 +321,7 @@ mod tests {
         assert!(!kept("pdf") && kept("docx"));
         let catalog = std::fs::read_to_string(claude.join("skills/janus-skills/SKILL.md")).unwrap();
         let named = claude.join("skills/janus-skills/.skills");
-        assert!(catalog.contains(&*named.to_string_lossy()), "where the skills are now: {catalog}");
+        assert!(catalog.contains(&*named.written()), "where the skills are now: {catalog}");
         let mut lost = skill("lost");
         lost.revision = "gone".into();
         assert!(again(&[skill("pdf"), lost]).unwrap_err().to_string().contains("资源库中缺少 Skill 内容"));

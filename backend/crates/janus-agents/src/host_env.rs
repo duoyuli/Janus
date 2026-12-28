@@ -12,6 +12,7 @@ use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
+use janus_base::paths::Written;
 use janus_base::process::StartAsync;
 use janus_base::sys::{NAMED_FILES, RealPath, file_number, is_systems_own, leads_to, remove_link};
 use janus_base::turn::Turns;
@@ -106,7 +107,8 @@ const SKIP: &[&str] = &[".Trash"];
 /// taken off; an absolute path or one that climbs out (`..`) is refused.
 pub fn normalize(path: &str) -> Result<String> {
     let p = path.trim();
-    let p = p.strip_prefix("~/").unwrap_or(p).trim_end_matches('/');
+    let p = janus_base::paths::read(p);
+    let p = p.strip_prefix("~/").unwrap_or(&p).trim_end_matches('/');
     if p.is_empty() || p == "~" {
         bail!("请填写用户目录下的一个路径，例如 .aws");
     }
@@ -403,7 +405,7 @@ impl Agents {
         let home = self.k.cfg.layout.home();
         let home = home.real_path().unwrap_or_else(|_| home.to_path_buf());
         let host = self.k.cfg.host_home.real_path().unwrap_or_else(|_| self.k.cfg.host_home.clone());
-        let used = home.strip_prefix(&host).ok().map(|r| r.to_string_lossy().to_string()).filter(|r| !r.is_empty());
+        let used = home.name_from(&host).filter(|r| !r.is_empty());
         let elsewhere = used.filter(|u| !within(u, DEFAULT_HOME));
         [DEFAULT_HOME.to_string()].into_iter().chain(elsewhere).collect()
     }
@@ -411,14 +413,14 @@ impl Agents {
     /// A path as the settings give it: under the home folder, or a full path in it (what the
     /// system's open panel picks), which is made relative to it.
     fn in_host_home(&self, path: &str) -> Result<String> {
-        if !path.starts_with('/') {
+        if !path.starts_with('/') && !Path::new(path).is_absolute() {
             return Ok(path.to_string());
         }
         let host = &self.k.cfg.host_home;
         let real = host.real_path().unwrap_or_else(|_| host.clone());
         let p = Path::new(path);
-        match p.strip_prefix(host).or_else(|_| p.strip_prefix(&real)) {
-            Ok(rel) if !rel.as_os_str().is_empty() => Ok(rel.to_string_lossy().to_string()),
+        match p.name_from(host).or_else(|| p.name_from(&real)) {
+            Some(rel) if !rel.is_empty() => Ok(rel),
             _ => bail!("{path} 不在用户目录（{}）里，不能加", host.display()),
         }
     }
@@ -436,8 +438,7 @@ impl Agents {
         }
         // One the person does not have is the sandbox's own to make.
         let named = NAMED_FILES.iter().filter(|(_, file)| !rules.hidden(file) && home.join(file).is_file());
-        sandbox.named =
-            named.map(|(var, file)| (var.to_string(), home.join(file).to_string_lossy().to_string())).collect();
+        sandbox.named = named.map(|(var, file)| (var.to_string(), home.join(file).written())).collect();
         Ok(())
     }
 
@@ -512,7 +513,7 @@ impl Agents {
         self.link_host(&mut probe, None)?;
         let env = crate::sandbox::sandbox_vars(&probe)?;
         let mut mine: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "HOME").collect();
-        mine.push(("HOME".into(), self.k.cfg.host_home.to_string_lossy().to_string()));
+        mine.push(("HOME".into(), self.k.cfg.host_home.written()));
         let (host, agent) =
             tokio::join!(run(command, Some(&mine), &self.k.cfg.host_home), run(command, Some(&env), &probe.home));
         Ok(json!({ "host": host, "agent": agent }))
@@ -826,7 +827,7 @@ mod tests {
         }
 
         // A full path in the home folder, as the open panel picks it, is made relative.
-        let full = home.join(".aws").to_string_lossy().to_string();
+        let full = home.join(".aws").written();
         let v = app.save_host_env(&json!({ "paths": [full] })).unwrap();
         assert_eq!(v["hidden"][0]["path"], ".aws");
         for (bad, why) in [

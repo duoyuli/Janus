@@ -13,6 +13,7 @@
 //! it.
 
 use crate::store::LibraryDb;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 pub mod api;
 pub mod artifacts;
@@ -382,7 +383,7 @@ impl Library {
         let mut seen = HashSet::new();
         let (mut imported, mut warnings) = (Vec::new(), Vec::new());
         for path in paths.iter().filter(|p| seen.insert(p.as_str())) {
-            let dir = root.join(path);
+            let dir = root.at(path);
             if let Some(item) = imports.get(&dir) {
                 imported.push(imported_offer(path, item));
                 continue;
@@ -416,7 +417,7 @@ impl Library {
     }
 
     fn import_local_skill(&self, dir: &Path) -> Result<Resource> {
-        self.import_skill_at(dir, Origin::Folder { path: dir.to_string_lossy().into_owned() })
+        self.import_skill_at(dir, Origin::Folder { path: dir.written() })
     }
 
     fn import_skill_at(&self, dir: &Path, origin: Origin) -> Result<Resource> {
@@ -537,7 +538,7 @@ impl Library {
                 if parts.first().is_none_or(|c| c.is_empty()) {
                     bail!("MCP {name} 没有启动命令");
                 }
-                let command = expand_home(&parts.remove(0), &self.k.cfg.host_home).to_string_lossy().into_owned();
+                let command = expand_home(&parts.remove(0), &self.k.cfg.host_home).written();
                 McpServer::Stdio { command, args: parts, env_keys: keys }
             }
             transport => McpServer::remote(transport, str_of(body, "url").to_string(), keys)?,

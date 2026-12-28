@@ -5,6 +5,7 @@
 
 use crate::app::App;
 use axum::extract::State;
+use janus_base::paths::Written;
 use janus_kernel::http::Wording;
 use janus_kernel::http::{ApiResult, reply};
 use serde_json::json;
@@ -19,7 +20,7 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
         "system": { "os": janus_base::sys::Os::HERE, "features": app.k.cfg.features },
         "home": app.k.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
-        "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().to_string_lossy()),
+        "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().written()),
         // Restarting the server would cut these off, the runs and the projects being cloned: an app
         // update waits until there are none, and quitting asks the person first.
         "atWork": (app.holding.at_work().into_iter().chain(app.library.cloning()).collect::<Vec<_>>()),

@@ -136,7 +136,7 @@ pub trait Driver: Sync {
     fn open_meta(&self, meta: &mut Value, system: Option<&str>);
 
     /// The `_meta` of `session/new` that has it load a bundle of skills at `path`.
-    fn bundle_meta(&self, path: &str) -> Value;
+    fn bundle_meta(&self, path: &Path) -> Value;
 
     /// What 「复制本机配置」 copies from folder `src` (`~` is the `person`'s home): each file and
     /// what it holds, never a secret.

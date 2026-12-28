@@ -9,6 +9,7 @@ use crate::testkit::steward as test_app;
 use crate::testkit::{idle, typed};
 use crate::*;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::{RecordKind, SoloKind};
@@ -394,7 +395,11 @@ async fn sessions_keep_only_what_the_person_said() {
             ],
         })))
         .unwrap();
-    assert_eq!(v["records"][2]["path"], json!(d.join("pi/agent/sessions")), "Pi's own directory reads its sessions");
+    assert_eq!(
+        v["records"][2]["path"],
+        json!(d.join("pi/agent/sessions").written()),
+        "Pi's own directory reads its sessions"
+    );
     assert_eq!(app.collect_steward(SourceKind::ALL, crate::sources::Pace::Now).await.unwrap()["new"], 3);
     let items = app.k.db.find_items("", None, 10).unwrap();
     let c = items.iter().find(|i| i.title.starts_with("Claude Code")).unwrap();
@@ -415,10 +420,13 @@ async fn sessions_keep_only_what_the_person_said() {
         view["sources"][0]["records"].as_array().unwrap().iter().map(|r| r["agent"].as_str().unwrap()).collect();
     assert_eq!(agents, ["Claude Code", "Codex", "Pi"], "{view}");
     // The page in four parts: this Mac holds the sessions source, whose entry in the add menu
-    // takes another account's folder onto it; Apple's apps hold nothing yet and offer them all.
+    // takes another account's folder onto it; Apple's apps, where there are any, hold nothing yet and
+    // offer them all.
     let parts = view["setup"]["parts"].as_array().unwrap();
     let titles: Vec<&str> = parts.iter().map(|p| p["title"].as_str().unwrap()).collect();
-    assert_eq!(titles, ["这台 Mac", "Apple 应用", "账号", "服务"]);
+    let apples = janus_base::sys::Features::HERE.apple_apps;
+    let apple = apples.then_some("Apple 应用");
+    assert_eq!(titles, ["这台 Mac"].into_iter().chain(apple).chain(["账号", "服务"]).collect::<Vec<_>>());
     let id = v["id"].as_str().unwrap();
     assert_eq!(parts[0]["sources"], json!([id]));
     let mac = &parts[0]["items"];
@@ -436,6 +444,9 @@ async fn sessions_keep_only_what_the_person_said() {
         "{view}"
     );
     assert!(parts[0]["hint"].is_null(), "nothing of this Mac's is left to offer");
+    if !apples {
+        return;
+    }
     let apple = &parts[1];
     assert_eq!(apple["hint"], "还没有。加");
     assert!(apple["items"].as_array().unwrap().iter().all(|i| i["suggest"] == true && i["added"] == false));
@@ -457,7 +468,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     let pi = app.k.cfg.host_home.join(".pi/agent/sessions");
     std::fs::create_dir_all(&pi).unwrap();
     let usual = app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap();
-    assert_eq!(usual["records"], json!([{ "of": "pi", "path": pi }]), "{usual}");
+    assert_eq!(usual["records"], json!([{ "of": "pi", "path": pi.written() }]), "{usual}");
     let id = usual["id"].as_str().unwrap().to_string();
     // A second Claude Code profile (`CLAUDE_CONFIG_DIR`), given as its own directory.
     let work = d.join("claude-work");
@@ -485,14 +496,8 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     assert_eq!(
         records_of(&app, &id),
         vec![
-            Records {
-                of: janus_agents::kinds::AgentKind::Claude,
-                path: work.join("projects").to_string_lossy().into_owned()
-            },
-            Records {
-                of: janus_agents::kinds::AgentKind::Codex,
-                path: d.join("codex-home/sessions").to_string_lossy().into_owned()
-            },
+            Records { of: janus_agents::kinds::AgentKind::Claude, path: work.join("projects").written() },
+            Records { of: janus_agents::kinds::AgentKind::Codex, path: d.join("codex-home/sessions").written() },
         ],
         "a profile's directory reads the records inside it, once"
     );
@@ -531,14 +536,14 @@ async fn a_picked_folder_finds_whose_sessions_it_holds() {
     picked(&["root-claude", "root-codex", "root-pi", "records-only/sessions", "new/.pi"]).unwrap();
     let found: Vec<(String, String)> = records_of(&app, &id)
         .iter()
-        .map(|r| (r.of.as_str().to_string(), r.path.strip_prefix(&*d.to_string_lossy()).unwrap().to_string()))
+        .map(|r| (r.of.as_str().to_string(), Path::new(&r.path).name_from(&d).unwrap()))
         .collect();
     let want = [
-        ("claude", "/root-claude/projects"),
-        ("codex", "/root-codex/sessions"),
-        ("pi", "/root-pi/agent/sessions"),
-        ("codex", "/records-only/sessions"),
-        ("pi", "/new/.pi/agent/sessions"),
+        ("claude", "root-claude/projects"),
+        ("codex", "root-codex/sessions"),
+        ("pi", "root-pi/agent/sessions"),
+        ("codex", "records-only/sessions"),
+        ("pi", "new/.pi/agent/sessions"),
     ];
     assert_eq!(
         found,

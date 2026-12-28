@@ -5,6 +5,33 @@ use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
 
+/// The whole path `path` stands for, written as on macOS (`/w/a.rs`): as this system writes one.
+#[cfg(unix)]
+pub fn whole(path: &str) -> String {
+    path.to_owned()
+}
+
+#[cfg(windows)]
+pub fn whole(path: &str) -> String {
+    format!("C:{}", path.replace('/', "\\"))
+}
+
+/// The file name `name`, one with a quote, a backslash or a control character in it: as it is where the
+/// system takes it, with characters as unusual where it does not.
+pub fn odd(name: &str) -> String {
+    let taken = |c: char| if c.is_control() || !crate::sys::takes_name(&format!("a{c}a")) { None } else { Some(c) };
+    let other = |c: char| match c {
+        '"' => '\'',
+        '\\' => '^',
+        _ => '&',
+    };
+    if cfg!(target_os = "macos") {
+        name.to_owned()
+    } else {
+        name.chars().map(|c| taken(c).unwrap_or(other(c))).collect()
+    }
+}
+
 /// Whether nobody but this account can read `path`, a file of credentials or its folder.
 #[cfg(unix)]
 pub fn is_owner_only(path: &Path) -> bool {

@@ -31,7 +31,7 @@ fn images_are_stored_named_and_sent_only_from_attachments() {
     assert_eq!(saved[0]["mimeType"], "image/png", "the type comes from the bytes");
     assert_eq!(saved[0]["name"], "截图.png");
     let path = saved[0]["path"].as_str().unwrap();
-    assert!(path.contains("/data/goals/r1/attachments/"), "{path}");
+    assert!(janus_base::paths::slashed(path).contains("/data/goals/r1/attachments/"), "{path}");
 
     let text = with_lines("看看这个报错", &saved);
     assert_eq!(text, format!("看看这个报错\n\nAttached images:\n[Image 1] {path}"));

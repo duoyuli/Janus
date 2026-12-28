@@ -13,6 +13,7 @@
 use anyhow::{Context, Result, bail};
 use janus_base::git::{read, write};
 use janus_base::lang::Lang;
+use janus_base::paths::{self, Written};
 use janus_base::process::Start;
 use janus_base::sys::RealPath;
 use janus_base::text::short_sha;
@@ -55,7 +56,8 @@ impl Checkout {
             return Ok(None);
         }
         let head = janus_base::git::query(dir, &["rev-parse", "HEAD"]).await.unwrap_or_default().trim().to_string();
-        let top = PathBuf::from(janus_base::git::query(dir, &["rev-parse", "--show-toplevel"]).await?.trim());
+        let top =
+            PathBuf::from(paths::read(janus_base::git::query(dir, &["rev-parse", "--show-toplevel"]).await?.trim()));
         let prefix = janus_base::git::query(dir, &["rev-parse", "--show-prefix"]).await.unwrap_or_default();
         Ok(Some(Checkout { top, head, prefix: prefix.trim().trim_end_matches('/').to_string() }))
     }
@@ -63,7 +65,7 @@ impl Checkout {
     /// Where a session starts in a worktree (at `root`) of the whole repository: the same folder
     /// the project is in the repository (FL-09).
     pub fn start_in(&self, root: PathBuf) -> PathBuf {
-        if self.prefix.is_empty() { root } else { root.join(&self.prefix) }
+        if self.prefix.is_empty() { root } else { root.at(&self.prefix) }
     }
 }
 
@@ -138,7 +140,7 @@ fn add(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<Vec<String>
             std::fs::write(&marker, "")?;
         }
     }
-    let p = path.to_string_lossy();
+    let p = path.written();
     // Quiet: a large checkout's progress meters would bury the reason it failed.
     write(repo, &["worktree", "add", "--quiet", "--detach", &p, from])?;
     let rest = write(repo, &["worktree", "lock", "--reason", &format!("Janus 任务 {run_id}"), &p])
@@ -416,7 +418,7 @@ pub fn checked_out_at(repo: &Path, branch: &str) -> Option<PathBuf> {
     let want = format!("branch refs/heads/{branch}");
     list.split("\n\n").find_map(|entry| {
         let mut lines = entry.lines();
-        let path = PathBuf::from(lines.next()?.strip_prefix("worktree ")?);
+        let path = PathBuf::from(paths::read(lines.next()?.strip_prefix("worktree ")?));
         (lines.any(|l| l == want) && path.is_dir()).then_some(path)
     })
 }
@@ -736,7 +738,7 @@ pub fn drop_versions(repo: &Path, run_id: &str) -> Result<()> {
 /// directory there or already gone; only that entry, never other worktrees of the person. Fails
 /// when either is still there afterwards.
 fn drop_worktree(repo: &Path, path: &Path) -> Result<()> {
-    let p = path.to_string_lossy();
+    let p = path.written();
     if let Err(err) = write(repo, &["worktree", "remove", "--force", "--force", &p])
         && registered(repo, path)
     {
@@ -802,7 +804,7 @@ pub fn head_of(path: &Path) -> Option<String> {
 /// The repository a worktree belongs to, while git can still read it.
 pub fn repo_of(path: &Path) -> Option<PathBuf> {
     let common = read(path, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
-    let common = PathBuf::from(common.trim());
+    let common = PathBuf::from(paths::read(common.trim()));
     if common.file_name().is_some_and(|n| n == ".git") { common.parent().map(Path::to_path_buf) } else { Some(common) }
 }
 
@@ -828,11 +830,9 @@ fn copy_included(repo: &Path, path: &Path) -> Result<Vec<String>> {
         return Ok(vec![]);
     }
     // NUL-separated: a name outside ASCII (`配置.env`) would otherwise come quoted and escaped.
-    let listed = read(
-        repo,
-        &["ls-files", "-z", "--others", "--ignored", &format!("--exclude-from={}", include.to_string_lossy())],
-    )
-    .unwrap_or_default();
+    let listed =
+        read(repo, &["ls-files", "-z", "--others", "--ignored", &format!("--exclude-from={}", include.written())])
+            .unwrap_or_default();
     let candidates: Vec<&str> = listed.split('\0').filter(|l| !l.is_empty()).collect();
     if candidates.is_empty() {
         return Ok(vec![]);
@@ -1201,8 +1201,8 @@ mod tests {
     fn uncommitted_changes_are_told_by_names_as_they_are() {
         let dir = repo("odd-names");
         let (r, w) = (dir.join("repo"), dir.join("home/work/goals/n"));
-        let odd = ["预算.py", "a b.txt", "q\"t.txt", "new\nline.txt"];
-        for name in odd {
+        let odd = ["预算.py", "a b.txt", "q\"t.txt", "new\nline.txt"].map(janus_base::testkit::system::odd);
+        for name in &odd {
             std::fs::write(r.join(name), "one\ntwo\nthree\nfour\nfive\n").unwrap();
         }
         git(&r, &["add", "-A"]);
@@ -1214,13 +1214,13 @@ mod tests {
         std::fs::write(r.join("预算.py"), "ONE\ntwo\nthree\nfour\nfive\n").unwrap();
         let done = bring_back(&r, &w, &branch, &base, "n").unwrap();
         assert_eq!(file(&r, "预算.py").as_deref(), Some("ONE\ntwo\nthree\nfour\nFIVE\n"), "both edits");
-        for name in odd {
+        for name in &odd {
             std::fs::write(w.join(name), "one\ntwo\nthree\nfour\nagain\n").unwrap();
             std::fs::write(r.join(name), "one\ntwo\nthree\nfour\nmine\n").unwrap();
         }
         let err = bring_back(&r, &w, &branch, &done.result, "n").unwrap_err();
         let Some(Stop::Uncommitted { files, .. }) = err.downcast_ref::<Stop>() else { panic!("{err:#}") };
-        assert_eq!(files.iter().map(String::as_str).collect::<BTreeSet<_>>(), BTreeSet::from(odd));
+        assert_eq!(files.iter().map(String::as_str).collect::<BTreeSet<_>>(), odd.iter().map(String::as_str).collect());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1371,7 +1371,7 @@ mod tests {
         create(&r, &w, &base, "h").unwrap();
         // One of the person's own worktrees, gone too but not Janus's to clean.
         let theirs = dir.join("theirs");
-        git(&r, &["worktree", "add", "-q", "--detach", &theirs.to_string_lossy()]);
+        git(&r, &["worktree", "add", "-q", "--detach", &theirs.written()]);
         std::fs::remove_dir_all(&theirs).unwrap();
         std::fs::remove_dir_all(&w).unwrap();
         assert!(ensure(&r, &w, &base, "h").unwrap(), "rebuilt although its entry was locked");
@@ -1478,7 +1478,7 @@ mod tests {
         let dir = repo("stale");
         let r = dir.join("repo");
         let other = dir.join("other");
-        git(&r, &["worktree", "add", "-q", "-b", "feat", &other.to_string_lossy()]);
+        git(&r, &["worktree", "add", "-q", "-b", "feat", &other.written()]);
         let base = head(&other);
         let w = dir.join("home/work/goals/s");
         create(&r, &w, &base, "s").unwrap();

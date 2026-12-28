@@ -35,6 +35,7 @@ pub mod view;
 use crate::Agents;
 use crate::kinds::AgentKind;
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::sys::{RealPath, npm, once_free, program};
 use janus_base::util::now_ms;
@@ -108,11 +109,9 @@ impl RuntimeDef {
         let args = args.iter().map(|a| a.to_string());
         match &self.source {
             Source::Npm(_) | Source::Fixed(_) => {
-                (node.to_string(), std::iter::once(entry.to_string_lossy().to_string()).chain(args).collect())
+                (node.to_string(), std::iter::once(entry.written()).chain(args).collect())
             }
-            Source::NpmProgram { .. } | Source::NpmPacked(_) | Source::Release(_) => {
-                (entry.to_string_lossy().to_string(), args.collect())
-            }
+            Source::NpmProgram { .. } | Source::NpmPacked(_) | Source::Release(_) => (entry.written(), args.collect()),
         }
     }
 
@@ -785,7 +784,7 @@ fn entry_in(d: &RuntimeDef, dir: &Path) -> Result<PathBuf> {
         }
         _ => pkg["main"].as_str().unwrap_or_default().to_string(),
     };
-    let entry = pkg_dir.join(rel.trim_start_matches("./"));
+    let entry = pkg_dir.at(rel.trim_start_matches("./"));
     if rel.is_empty() || !entry.is_file() {
         return Err(incomplete());
     }
@@ -1538,7 +1537,7 @@ mod tests {
         let (entry, _pin) = app.runtime_entry(Pi).unwrap();
         let version = app.runtimes_dir().join("pi").join(fixed.version).real_path().unwrap();
         let env: HashMap<String, String> = app.runtime_env(Pi, &entry).into_iter().collect();
-        assert_eq!(env["PI_ACP_PI_COMMAND"], version.join(script("janus-pi")).to_string_lossy());
+        assert_eq!(env["PI_ACP_PI_COMMAND"], version.join(script("janus-pi")).written());
         assert_eq!(env["JANUS_NODE"], app.k.cfg.node);
         assert!(app.runtime_env(Claude, &app.runtime_entry(Claude).unwrap().0).is_empty());
         let pi = listed(&app, "pi");
@@ -1594,7 +1593,7 @@ mod tests {
         std::fs::write(&program, "").unwrap();
         assert_eq!(entry_in(d, &dir).unwrap(), program);
         let (run, args) = d.command(&program, "node", d.acp_args());
-        assert_eq!((run, args), (program.to_string_lossy().to_string(), vec!["acp".to_string()]), "run as it is");
+        assert_eq!((run, args), (program.written(), vec!["acp".to_string()]), "run as it is");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

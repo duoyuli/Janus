@@ -10,6 +10,7 @@
 
 use anyhow::{Context, Result, bail};
 use janus_base::layout::Layout;
+use janus_base::paths::Written;
 use janus_model::employee::seeds::EmployeeSeed;
 pub use relocate::{adopt_db, current_db};
 use rusqlite::{Connection, Transaction, params};
@@ -1137,7 +1138,7 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
     }
     let to = latest();
     if from > to {
-        let backups = layout.map(|l| l.backups().display().to_string()).unwrap_or_default();
+        let backups = layout.map(|l| l.backups().written()).unwrap_or_default();
         bail!(
             "这份数据来自更新的 Janus（数据版本 {from}，这个版本的 Janus 只支持到 {to}）。请升级 Janus；要退回这个版本，先从 {backups} 恢复升级前的备份。"
         );
@@ -1210,7 +1211,7 @@ fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
     let dir = layout.backups();
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(format!("janus-v{version}-{}.db", janus_base::util::now_ms()));
-    conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()]).context("升级前备份数据库失败")?;
+    conn.execute("VACUUM INTO ?1", params![path.written()]).context("升级前备份数据库失败")?;
     let mut old: Vec<PathBuf> = std::fs::read_dir(&dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
@@ -1365,7 +1366,7 @@ pub fn dry_run(
     }
     let copy = std::env::temp_dir().join(format!("janus-dry-run-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&copy);
-    Connection::open(db)?.execute("VACUUM INTO ?1", params![copy.to_string_lossy()])?;
+    Connection::open(db)?.execute("VACUUM INTO ?1", params![copy.written()])?;
     let result = (|| {
         let mut conn = Connection::open(&copy)?;
         let report = upgrade(&mut conn, None, defaults)?;

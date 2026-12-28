@@ -3,6 +3,7 @@
 
 use crate::app::App;
 use crate::app::testkit::test_app;
+use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::Event;
@@ -77,7 +78,7 @@ async fn deleting_a_run_takes_the_empty_folders_agents_named_after_it() {
     app.k.db.put_config(janus_store::ConfigKind::Agent, "a", &agent, 1).unwrap();
     let projects = app.k.cfg.layout.agent_config("a").join("projects");
     let named = |path: &std::path::Path| {
-        let name = path.to_string_lossy().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        let name = path.written().replace(|c: char| !c.is_ascii_alphanumeric(), "-");
         projects.join(name)
     };
     let work = |id: &str| RecordKind::Goal.dirs(&app.k.cfg.layout, id).work;

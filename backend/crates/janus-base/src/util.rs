@@ -1,6 +1,7 @@
 //! Small facts every part of Janus asks for: the time, ids made from it, the person's home,
 //! writing a file whole, opening a log to append to, hex digits and the system's random bytes.
 
+use crate::paths::Written;
 use crate::process::Start;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
@@ -21,8 +22,8 @@ pub fn modified_ms(meta: &std::fs::Metadata) -> i64 {
 /// never the process's `HOME`: tests point it at a stand-in).
 pub fn expand_home(p: &str, home: &Path) -> PathBuf {
     match p.strip_prefix("~") {
-        Some(rest) => home.join(rest.trim_start_matches('/')),
-        None => PathBuf::from(p),
+        Some(rest) => home.at(rest.trim_start_matches(std::path::is_separator)),
+        None => PathBuf::from(crate::paths::read(p)),
     }
 }
 

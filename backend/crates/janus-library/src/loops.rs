@@ -125,6 +125,7 @@ pub(crate) fn kept_by_a_loop(
 mod tests {
     use super::*;
     use crate::testkit::{library, people};
+    use janus_base::paths::Written;
     use janus_base::util::now_ms;
     use serde_json::{Value, json};
 
@@ -138,7 +139,7 @@ mod tests {
         people(&app, &[("pm", true), ("dev", false), ("qa", false)]);
         let preset = json!({ "name": "研发", "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }, { "employee": "qa" }] });
         let preset = app.save_preset(&janus_base::testkit::input(preset)).unwrap();
-        let project = json!({ "name": "官网", "path": dir.to_string_lossy(), "who": { "agent": "codex-1" } });
+        let project = json!({ "name": "官网", "path": dir.written(), "who": { "agent": "codex-1" } });
         let project = app.save_project(&janus_base::testkit::input(project)).unwrap();
         let put = |by: Value, to: Value| {
             let def: LoopDef = serde_json::from_value(json!({

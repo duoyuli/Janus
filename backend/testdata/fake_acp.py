@@ -1239,7 +1239,7 @@ def prompt(msg):
         found = False
         if router:
             catalog = open(router).read()
-            base = re.search(r"`(\S+)/<(?:名字|name)>/SKILL\.md`", catalog)
+            base = re.search(r"`(\S+)[/\\]<(?:名字|name)>[/\\]SKILL\.md`", catalog)
             path = os.path.join(base.group(1), name, "SKILL.md") if base else ""
             found = bool(re.search(rf"^- {re.escape(name)}[：:]", catalog, re.M)) and os.path.isfile(path)
             for i, p in enumerate([router] + ([path] if found else [])):

@@ -62,10 +62,10 @@ fn default_max_attempts() -> i64 {
 pub fn read_owns(v: &Value, label: &str, errors: &mut Vec<String>, lang: Lang) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for raw in v.as_array().into_iter().flatten().filter_map(|x| x.as_str()) {
-        let raw_path = raw.trim();
+        let raw_path = janus_base::paths::read(raw.trim());
         // One spelling per path: `src/./a.rs` and `src//a.rs` are `src/a.rs` (AT-09).
         let parts: Vec<&str> = raw_path.split('/').filter(|s| !s.is_empty() && *s != ".").collect();
-        if raw_path.starts_with('/') || parts.contains(&"..") {
+        if raw_path.starts_with('/') || std::path::Path::new(&raw_path).is_absolute() || parts.contains(&"..") {
             errors.push(tr!(
                 lang,
                 "{label}：owns 里的 `{raw}` 不在工作目录内，写相对工作目录的路径",

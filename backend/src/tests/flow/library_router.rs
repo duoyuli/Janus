@@ -6,6 +6,7 @@
 //! is reached by Janus with the values saved on it.
 
 use super::*;
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_kernel::records::RecordsDb;
 use janus_session::testkit::router::*;
@@ -93,19 +94,16 @@ async fn command_servers_are_served_by_the_runs_router() {
     );
     assert_eq!(
         text(&router_tool(&h, &at, "probe__roots", json!({})).await),
-        format!("file://{cwd}"),
+        janus_base::paths::file_url(Path::new(&cwd)),
         "the router answers the server's roots/list"
     );
     // Its own sandbox, never Janus's environment: a variable of this process is not there, its own
     // values are, and they can't move HOME.
+    let ours = ["CARGO_PKG_NAME", "PROCESSOR_IDENTIFIER"].into_iter().find(|k| std::env::var_os(k).is_some()).unwrap();
     let env: Value =
-        serde_json::from_str(&text(&router_tool(&h, &at, "probe__env", json!({ "name": "CARGO_PKG_NAME" })).await))
-            .unwrap();
-    assert!(
-        std::env::var("CARGO_PKG_NAME").is_ok() && env["CARGO_PKG_NAME"].is_null(),
-        "Janus's variables stay out: {env}"
-    );
-    assert_eq!(env["HOME"], json!(h.app.k.cfg.layout.server_home(&probe.id)), "a HOME of its own");
+        serde_json::from_str(&text(&router_tool(&h, &at, "probe__env", json!({ "name": ours })).await)).unwrap();
+    assert!(env[ours].is_null(), "Janus's variables stay out: {env}");
+    assert_eq!(env["HOME"], json!(h.app.k.cfg.layout.server_home(&probe.id).written()), "a HOME of its own");
     let own: Value =
         serde_json::from_str(&text(&router_tool(&h, &at, "probe__env", json!({ "name": "OWN" })).await)).unwrap();
     assert_eq!(own["OWN"], "mine", "its own values are there");

@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_library::project::{Project, ProjectInput};
@@ -21,7 +22,7 @@ fn notes(h: &Harness) -> Project {
         .library
         .save_project(&ProjectInput {
             name: Some("笔记".into()),
-            path: Some(dir.to_string_lossy().into()),
+            path: Some(dir.written()),
             who: Some(Who::Agent("fake".into())),
             shared_context: Some("- 一行一件事".into()),
             ..ProjectInput::default()

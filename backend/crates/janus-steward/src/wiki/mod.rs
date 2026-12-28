@@ -22,6 +22,7 @@ mod sync_tests;
 #[cfg(test)]
 mod tests;
 
+use janus_base::paths::Written;
 use page::{Lines, PageKind};
 use store::{Author, Commit, Page, Store, title};
 
@@ -752,7 +753,7 @@ impl Steward {
             .map(|&k| json!({ "kind": k, "label": k.label(l) }))
             .collect();
         let view = json!({
-            "path": store.dir.to_string_lossy(),
+            "path": store.dir.written(),
             "me": me,
             "groups": groups,
             "status": self.organize_status(c, l)?,
@@ -899,7 +900,7 @@ impl Steward {
             "private": p.parsed.private,
             // On the person's own page: what chats and runs get of it (「关于你」).
             "aboutYou": (p.kind == PageKind::Me && !p.parsed.private).then(|| self.about_you_line(l)),
-            "path": store.file(&path)?.to_string_lossy(),
+            "path": store.file(&path)?.written(),
             "text": p.text,
             "summary": p.parsed.summary_text,
             "summaryParts": parts_json(&p.parsed.summary_text, &targets),

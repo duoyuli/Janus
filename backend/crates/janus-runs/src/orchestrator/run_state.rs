@@ -5,6 +5,7 @@
 use super::*;
 use crate::board::member;
 use janus_agents::kinds::{BoardWait, NativeWait};
+use janus_base::paths::{Written, slashed};
 use janus_model::record::RecordKind;
 use janus_model::run::critique::Critiques;
 use janus_session::watch::CallsOut;
@@ -849,7 +850,7 @@ impl Run {
         let file = runs.sessions.dirs(self).lead_events();
         let watches = entry["_meta"]["claudeCode"]["toolName"] == "Monitor"
             && entry["status"] == "completed"
-            && input["command"].as_str().is_some_and(|c| c.contains(&*file.to_string_lossy()));
+            && input["command"].as_str().is_some_and(|c| slashed(c).contains(&slashed(&file.written())));
         watches.then(|| now_ms() + input["timeout_ms"].as_i64().unwrap_or(DEFAULT_MS).clamp(0, MAX_MS))
     }
 

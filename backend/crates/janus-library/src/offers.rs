@@ -2,6 +2,7 @@
 
 use crate::skill::store;
 use crate::{ResourceKind, skill};
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
@@ -44,7 +45,7 @@ impl Scan {
             self.depth_limited = true;
             return;
         }
-        let rel = |p: &Path| p.strip_prefix(root).unwrap_or(Path::new("")).to_string_lossy().into_owned();
+        let rel = |p: &Path| p.name_from(root).unwrap_or_default();
         if std::fs::symlink_metadata(dir.join("SKILL.md")).is_ok_and(|m| m.is_file()) {
             self.add(rel(dir));
             return;
@@ -93,7 +94,7 @@ pub(super) fn discover(root: &Path, start: &Path) -> (Vec<Offer>, Vec<String>) {
         warnings.push(format!("只扫描了 {MAX_DEPTH} 层，更深的没扫到。选个更具体的子目录试试。"));
     }
     for rel in scan.skills {
-        let dir = root.join(&rel);
+        let dir = root.at(&rel);
         let folder = dir.file_name().unwrap_or_default().to_string_lossy();
         let mut text = String::new();
         if std::fs::File::open(dir.join("SKILL.md"))

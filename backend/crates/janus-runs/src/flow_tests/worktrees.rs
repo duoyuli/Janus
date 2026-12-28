@@ -7,6 +7,7 @@
 //! runs still working in a directory outside git.
 
 use super::*;
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
@@ -79,12 +80,13 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
 /// subtask that changed the one it owns is not told it did not.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delivery_names_files_as_they_are() {
-    let script = json!({ "T1": ["write:预算.py"], "T2": ["write:新 增.md"], "T3": ["write:q\"t.md"] });
+    let quote = janus_base::testkit::system::odd("q\"t.md");
+    let script = json!({ "T1": ["write:预算.py"], "T2": ["write:新 增.md"], "T3": [format!("write:{quote}")] });
     let h = harness("worktree-names", &[("lead", false), ("m1", true)], script);
     std::fs::write(h.repo.join("预算.py"), "x = 1\n").unwrap();
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", "budget"]);
-    let owns = [("T1", "预算.py"), ("T2", "新 增.md"), ("T3", "q\"t.md")];
+    let owns = [("T1", "预算.py"), ("T2", "新 增.md"), ("T3", quote.as_str())];
     let run = start(&h, json!(owns.map(|(id, file)| subtask(id, "m1", json!({ "owns": [file] }))))).await;
     wait_until(&h.runs, &run, "all done", |e| owns.iter().all(|(id, _)| subtask_event(e, "subtask.succeeded", id)))
         .await;
@@ -95,7 +97,7 @@ async fn a_delivery_names_files_as_they_are() {
         assert_eq!(done(&evs, id)["traceGaps"], json!([]), "{id}");
     }
     let delivery = data_of(&evs, "run.delivered").pop().unwrap();
-    assert_eq!(delivery["changed"], json!(["q\"t.md", "新 增.md", "预算.py"]), "{delivery}");
+    assert_eq!(delivery["changed"], json!([quote, "新 增.md", "预算.py"]), "{delivery}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -111,7 +113,7 @@ fn folder_project(name: &str, files: &[&str], script: Value) -> Harness {
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", "files"]);
     let mut project = h.runs.library.project("ws").unwrap();
-    project.path = h.repo.join("apps/client").real_path().unwrap().to_string_lossy().into();
+    project.path = h.repo.join("apps/client").real_path().unwrap().written();
     h.runs.k.db.put(&project, janus_base::util::now_ms()).unwrap();
     h
 }

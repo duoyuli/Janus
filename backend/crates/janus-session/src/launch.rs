@@ -9,6 +9,7 @@ use janus_agents::catalog::override_env;
 use janus_agents::environment::{private_env_value, read_secrets};
 use janus_agents::kinds::{ConfigDir, Place};
 use janus_agents::sandbox::is_sandbox_var;
+use janus_base::paths::Written;
 
 impl Sessions {
     /// How to start this agent's ACP process, with its isolated home and credentials. Read anew each
@@ -21,7 +22,7 @@ impl Sessions {
         let quota = self.agents.quota_reporter(id, c.kind);
         let s = read_secrets(&self.k.cfg.layout.agent_secrets(id))?;
         let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
-        let home = self.agents.agent_config(id).to_string_lossy().to_string();
+        let home = self.agents.agent_config(id).written();
         // Sandbox first, then the runtime's defaults and the variables configured on this agent
         // (an empty value unsets one), then its isolation and credentials, so nothing the user
         // typed can point the agent back at the host's own directories.
@@ -73,6 +74,7 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use janus_agents::kinds::AgentKind;
+    use janus_base::paths::Written;
     use janus_base::testkit::input;
     use serde_json::{Value, json};
     use std::collections::HashMap;
@@ -251,7 +253,7 @@ mod tests {
         let source = dir.join("pi-agent");
         std::fs::create_dir_all(&source).unwrap();
         std::fs::write(source.join("models.json"), "{}").unwrap();
-        let copied = json!({ "id": "pi-copy", "kind": "pi", "auth": "import", "source": source.to_string_lossy() });
+        let copied = json!({ "id": "pi-copy", "kind": "pi", "auth": "import", "source": source.written() });
         sessions.agents.save_agent(&input(copied)).unwrap();
         assert!(
             sessions.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != janus_agents::kinds::PI_PROVIDER_VAR)

@@ -6,6 +6,7 @@ use crate::board::tools::LeadTool;
 use crate::testkit::{member_with, test_run};
 use janus_agents::kinds::{AgentKind, BoardWait, InstructionChannel};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
@@ -68,7 +69,7 @@ async fn sessions_open_with_the_members_resources() {
     assert_eq!(launch.len(), 1, "one opening, the session's own");
     let launch: Value = serde_json::from_str(launch[0]).unwrap();
     assert_eq!(launch["system"], "规则");
-    assert_eq!(launch["skills"], json!([format!("{}/skills", bundle.display())]));
+    assert_eq!(launch["skills"], json!([bundle.join("skills").written()]));
     assert_eq!(launch["mcpServers"], json!([app.sessions.tools_server(&run, &SessionKey::Lead), board]));
     assert!(!launch.to_string().contains("Bearer t"), "values stay behind the router");
     let codex = o.at_launch(AgentKind::Codex, janus_session::acp::client::AgentSpec { env: vec![], ..spec }).unwrap();
@@ -414,11 +415,17 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
 
 #[test]
 fn an_edit_names_its_files_in_the_working_directory() {
-    let edit = json!({ "kind": "edit", "locations": [{ "path": "/w/src/a.rs" }, { "path": "/w/src/a.rs" }] });
-    assert_eq!(edited_paths(&edit, Path::new("/w")), ["src/a.rs"]);
-    assert!(edited_paths(&json!({ "kind": "read", "locations": [{ "path": "/w/a" }] }), Path::new("/w")).is_empty());
+    use janus_base::testkit::system::whole;
+    let folder = whole("/w");
+    let edit =
+        json!({ "kind": "edit", "locations": [{ "path": whole("/w/src/a.rs") }, { "path": whole("/w/src/a.rs") }] });
+    assert_eq!(edited_paths(&edit, Path::new(&folder)), ["src/a.rs"]);
+    assert!(
+        edited_paths(&json!({ "kind": "read", "locations": [{ "path": whole("/w/a") }] }), Path::new(&folder))
+            .is_empty()
+    );
     assert_eq!(
-        edited_paths(&json!({ "kind": "edit", "rawInput": { "file_path": "/w/b.md" } }), Path::new("/w")),
+        edited_paths(&json!({ "kind": "edit", "rawInput": { "file_path": whole("/w/b.md") } }), Path::new(&folder)),
         ["b.md"]
     );
 }
@@ -435,13 +442,13 @@ fn edited_paths_resolve_the_working_directory() {
     std::fs::write(work.join("src/a.rs"), "").unwrap();
     janus_base::sys::link(&work, &link).unwrap();
     let edited = |p: &Path| {
-        let call = json!({ "kind": "edit", "locations": [{ "path": p.to_string_lossy() }] });
+        let call = json!({ "kind": "edit", "locations": [{ "path": p.written() }] });
         edited_paths(&call, &work.real_path().unwrap())
     };
     assert_eq!(edited(&link.join("src/a.rs")), ["src/a.rs"]);
     assert_eq!(edited(&link.join("src/gone.rs")), ["src/gone.rs"], "deleted: placed by its parent");
     let outside = other.join("recheck.py");
-    assert_eq!(edited(&outside), [outside.to_string_lossy().to_string()]);
+    assert_eq!(edited(&outside), [outside.written()]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

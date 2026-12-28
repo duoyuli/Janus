@@ -5,6 +5,7 @@
 use crate::Agents;
 use crate::kinds::AgentKind;
 use anyhow::Result;
+use janus_base::paths::Written;
 use janus_base::sys::{PROGRAM_ENV, home_env, same_var, settings_env};
 use std::path::Path;
 
@@ -34,7 +35,7 @@ pub fn sandbox_vars(sandbox: &janus_base::layout::Sandbox) -> Result<Vec<(String
     let mut env: Vec<(String, String)> =
         HOST_ENV.iter().chain(PROGRAM_ENV).filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v))).collect();
     let paths = home_env(&root, &sandbox.tmp).into_iter().chain(settings);
-    env.extend(paths.map(|(k, p)| (k.to_string(), p.to_string_lossy().to_string())));
+    env.extend(paths.map(|(k, p)| (k.to_string(), p.written())));
     env.extend(sandbox.named.iter().cloned());
     Ok(env)
 }

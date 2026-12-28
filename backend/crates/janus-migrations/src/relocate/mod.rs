@@ -9,6 +9,7 @@
 
 use anyhow::{Context, Result};
 use janus_base::layout::{Layout, RecordDirs};
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use rusqlite::{Transaction, params};
 use serde_json::Value;
@@ -357,7 +358,7 @@ fn prefixes(home: &Path, moves: &[(PathBuf, PathBuf)]) -> Vec<(String, String)> 
     for (from, to) in moves {
         for base in [home, resolved.as_path()] {
             let (Ok(f), Ok(t)) = (from.strip_prefix(home), to.strip_prefix(home)) else { continue };
-            map.push((base.join(f).to_string_lossy().into_owned(), base.join(t).to_string_lossy().into_owned()));
+            map.push((base.join(f).written(), base.join(t).written()));
         }
     }
     map.sort_by_key(|(from, _)| std::cmp::Reverse(from.len()));
@@ -419,9 +420,8 @@ fn rewrite_rows(tx: &Transaction, columns: PathColumns, map: &[(String, String)]
 /// Claude Code names a project after its working directory, every character other than a letter
 /// or digit made `-`; a moved directory takes its sessions along under its new name.
 fn rename_projects(projects: &Path, workdirs: &[(PathBuf, PathBuf)], home: &Path) {
-    let key = |p: &Path| {
-        p.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>()
-    };
+    let key =
+        |p: &Path| p.written().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
     let resolved = home.real_path().unwrap_or_else(|_| home.to_path_buf());
     for name in names(projects) {
         for (from, to) in workdirs {
@@ -455,7 +455,7 @@ fn rewrite_files(dir: &Path, map: &[(String, String)]) -> Result<usize> {
         let Ok(kind) = e.file_type() else { continue };
         if kind.is_symlink() {
             let Ok(target) = std::fs::read_link(&path) else { continue };
-            if let Some(new) = replace_paths(&target.to_string_lossy(), map) {
+            if let Some(new) = replace_paths(&target.written(), map) {
                 janus_base::sys::remove_link(&path)?;
                 janus_base::sys::link(new, &path)?;
                 changed += 1;
@@ -474,5 +474,6 @@ fn rewrite_files(dir: &Path, map: &[(String, String)]) -> Result<usize> {
     Ok(changed)
 }
 
-#[cfg(test)]
+// On macOS alone: a home on Windows is of the first version for it at the oldest, after all of these.
+#[cfg(all(test, target_os = "macos"))]
 mod tests;

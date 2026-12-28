@@ -22,6 +22,7 @@ use anyhow::bail;
 use janus_agents::kinds::AgentKind;
 use janus_agents::session_options::saved_session;
 use janus_base::lang::Lang;
+use janus_base::paths::{Written, slashed};
 use janus_base::sys::RealPath;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
@@ -36,6 +37,7 @@ use janus_store::Setting;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 /// The default digital employee that designs and tidies up the others.
@@ -451,17 +453,21 @@ impl Library {
             .and_then(|t| serde_json::from_str(&t).ok())
             .filter(Value::is_object)
             .unwrap_or_else(|| json!({}));
-        let key = path.real_path().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().to_string();
-        if cfg["projects"][&key]["hasTrustDialogAccepted"] == true {
+        let path = path.real_path().unwrap_or_else(|_| path.to_path_buf()).written();
+        // On Windows under both its names, with `\` and with `/`: which one Claude Code looks up there is not known.
+        let keys = BTreeSet::from([slashed(&path), path]);
+        if keys.iter().all(|key| cfg["projects"][key]["hasTrustDialogAccepted"] == true) {
             return Ok(());
         }
         if !cfg["projects"].is_object() {
             cfg["projects"] = json!({});
         }
-        if !cfg["projects"][&key].is_object() {
-            cfg["projects"][&key] = json!({});
+        for key in &keys {
+            if !cfg["projects"][key].is_object() {
+                cfg["projects"][key] = json!({});
+            }
+            cfg["projects"][key]["hasTrustDialogAccepted"] = json!(true);
         }
-        cfg["projects"][&key]["hasTrustDialogAccepted"] = json!(true);
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -920,9 +926,7 @@ mod id_tests {
                 .to_string();
             assert!(err.contains("不合法"), "employee id {bad}: {err}");
             let err = app
-                .save_project(&janus_base::testkit::input(
-                    json!({ "id": bad, "name": "W", "path": dir.to_string_lossy() }),
-                ))
+                .save_project(&janus_base::testkit::input(json!({ "id": bad, "name": "W", "path": dir.written() })))
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("不合法"), "project id {bad}: {err}");

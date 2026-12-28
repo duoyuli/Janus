@@ -18,6 +18,7 @@
 
 use crate::kinds::AgentKind;
 use crate::usage::Tokens;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -76,7 +77,7 @@ const PROJECTS: &str = "projects";
 
 /// What Claude Code names the folder of the sessions that worked in `dir`.
 fn project_of(dir: &Path) -> String {
-    dir.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+    dir.written().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
 /// The folders in `config` of the sessions that worked in `dir`, a directory in Janus home, or below
@@ -413,7 +414,7 @@ mod tests {
             for e in std::fs::read_dir(d).unwrap().flatten() {
                 match e.path().is_dir() {
                     true => dirs.push(e.path()),
-                    false => files.push(e.path().strip_prefix(&to).unwrap().to_string_lossy().into_owned()),
+                    false => files.push(e.path().strip_prefix(&to).unwrap().written()),
                 }
             }
         }

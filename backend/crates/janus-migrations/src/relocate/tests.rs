@@ -1,6 +1,7 @@
 //! Version 14 moving a home of the first layout into the categories of `Layout`.
 
 use super::*;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::testkit::{git, resolved_dir, write};
 use janus_model::record::{RecordKind, SoloKind};
@@ -15,7 +16,7 @@ use serde_json::{Value, json};
 #[test]
 fn version_14_moves_the_first_layout_into_categories() {
     let h = resolved_dir("relocate-v14");
-    let hs = h.to_string_lossy().to_string();
+    let hs = h.written();
     let p = |rel: &str| h.join(rel);
 
     // The repository and the run's worktree, made by git where the first layout kept it.
@@ -160,7 +161,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     // The recorded paths follow the files.
     let conn = Connection::open(layout.db()).unwrap();
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-    let new_report = rg.outputs("T1").join("T1-a1-report.md").to_string_lossy().to_string();
+    let new_report = rg.outputs("T1").join("T1-a1-report.md").written();
     assert_eq!(one("SELECT path FROM outputs"), new_report);
     assert_eq!(one("SELECT text FROM events WHERE seq = 1"), format!("产物：{new_report}"));
     assert_eq!(one("SELECT type FROM events WHERE seq = 1"), "output.created", "version 77 renamed the kind");
@@ -173,27 +174,27 @@ fn version_14_moves_the_first_layout_into_categories() {
         format!("{hs}/logs/rgx/a.log"),
         "a longer name is left alone"
     );
-    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), rg.work.to_string_lossy());
-    assert_eq!(one("SELECT workdir FROM solos WHERE id = 'rc'"), rc.work.to_string_lossy());
+    assert_eq!(one("SELECT workdir FROM runs WHERE id = 'rg'"), rg.work.written());
+    assert_eq!(one("SELECT workdir FROM solos WHERE id = 'rc'"), rc.work.written());
     let snapshot: Value = serde_json::from_str(&one("SELECT snapshot FROM runs WHERE id = 'rg'")).unwrap();
     assert_eq!(snapshot["goalImages"][0]["path"], json!(rg.attachments().join("1.png")));
     assert_eq!(snapshot["worktree"]["repo"], json!(repo), "what is outside the home stays");
 
     // The agent's own files: the project is named after the new folder and names it.
-    let project = layout.agent_config("cc").join("projects").join(chat_key(&rc.work.to_string_lossy()));
+    let project = layout.agent_config("cc").join("projects").join(chat_key(&rc.work.written()));
     let transcript = std::fs::read_to_string(project.join("s1.jsonl")).unwrap();
-    assert!(transcript.contains(&rc.work.to_string_lossy().to_string()), "{transcript}");
+    assert!(transcript.contains(&rc.work.written()), "{transcript}");
     let settings = std::fs::read_to_string(layout.agent_config("cc").join(".claude.json")).unwrap();
     assert!(!settings.contains(&format!("{hs}/chats/")), "{settings}");
     // And what it installed in its HOME still finds itself there.
     let own = layout.agent_home("cc");
     let env = std::fs::read_to_string(own.join(".cargo/env")).unwrap();
-    assert!(env.contains(&own.join(".cargo/bin").to_string_lossy().to_string()), "{env}");
+    assert!(env.contains(&own.join(".cargo/bin").written()), "{env}");
     assert_eq!(std::fs::read_link(own.join(".local/bin/tool")).unwrap(), own.join(".npm/tool"));
 
     // Git knows where its worktree went, and it still works there.
     let listed = git(&repo, &["worktree", "list", "--porcelain"]);
-    assert!(listed.contains(&rg.work.to_string_lossy().to_string()), "{listed}");
+    assert!(listed.contains(&rg.work.written()), "{listed}");
     git(&rg.work, &["status", "--short"]);
 
     // Again: everything is in place already.
@@ -226,7 +227,7 @@ fn home_of_153(name: &str) -> PathBuf {
     let h = real.with_extension("link");
     let _ = std::fs::remove_file(&h);
     janus_base::sys::link(&real, &h).unwrap();
-    let hs = h.to_string_lossy().into_owned();
+    let hs = h.written();
     drop(crate::open(&Layout::new(&h), default_employees()).unwrap());
     let conn = Connection::open(h.join("data/janus.db")).unwrap();
     crate::testkit::rewind(&conn, 153);
@@ -272,7 +273,7 @@ fn home_of_153(name: &str) -> PathBuf {
 /// ones follows.
 fn is_moved(h: &Path) {
     let layout = Layout::new(h);
-    let hs = h.to_string_lossy().into_owned();
+    let hs = h.written();
     let k1 = RecordKind::Solo(SoloKind::Consolidation).dirs(&layout, "k1");
     for path in [
         k1.data.join("bundle/a"),
@@ -296,7 +297,7 @@ fn is_moved(h: &Path) {
     }
     let conn = Connection::open(layout.db()).unwrap();
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-    assert_eq!(one("SELECT workdir FROM solos"), k1.work.to_string_lossy());
+    assert_eq!(one("SELECT workdir FROM solos"), k1.work.written());
     let snapshot: Value = serde_json::from_str(&one("SELECT snapshot FROM solos")).unwrap();
     assert_eq!(snapshot["bundle"], json!(k1.data.join("bundle")));
     let real = h.real_path().unwrap();
@@ -314,8 +315,7 @@ fn is_moved(h: &Path) {
     );
 
     let read = |rel: &str| std::fs::read_to_string(h.join(rel)).unwrap();
-    let key =
-        k1.work.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
+    let key = k1.work.written().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>();
     assert_eq!(
         read(&format!("data/agents/cc/config/projects/{key}/s1.jsonl")),
         format!("{{\"cwd\":\"{}\"}}", k1.work.display())

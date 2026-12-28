@@ -13,6 +13,7 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
@@ -726,7 +727,7 @@ impl Solos {
         if !self.finish_loop_session(def).await {
             bail!("值班的会话没有结束，没法移到项目的新目录");
         }
-        self.k.db.set_solo_workdir(&def.solo, &workdir.to_string_lossy())?;
+        self.k.db.set_solo_workdir(&def.solo, &workdir.written())?;
         self.sessions.record(
             &def.solo,
             ev(EventKind::LoopMoved, Actor::Janus, format!("项目目录改为 {}，值班的会话随之移过去", workdir.display()))

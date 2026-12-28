@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::store::RunsDb;
+use janus_base::paths::Written;
 
 /// The most paths a subtask's diff names on git's command line; past it the diff covers the whole
 /// tree, so a subtask that wrote thousands of files still keeps one.
@@ -172,7 +173,7 @@ impl Runs {
             attempt: n,
             name,
             kind: kind.as_str(),
-            path: &path.to_string_lossy(),
+            path: &path.written(),
             sha256: &sha,
             bytes: bytes.len() as i64,
             created_at: now_ms(),
@@ -184,13 +185,7 @@ impl Runs {
             e = e.subtask(t).attempt(n);
         }
         let seq = self.sessions.emit(run, e);
-        let output = Output {
-            name: name.to_string(),
-            kind,
-            desc: desc.to_string(),
-            path: path.to_string_lossy().into_owned(),
-            seq,
-        };
+        let output = Output { name: name.to_string(), kind, desc: desc.to_string(), path: path.written(), seq };
         let mut st = run.hub.st.lock().unwrap();
         if let Some(t) = subtask.and_then(|t| Run::subtask_mut(&mut st, t)) {
             // A subtask's reports add up; its latest diff stands for its work.

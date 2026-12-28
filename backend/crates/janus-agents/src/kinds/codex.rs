@@ -11,6 +11,7 @@ use crate::runtimes::{RuntimeDef, Source};
 use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
+use janus_base::paths::Written;
 use janus_base::sys::{Os, RealPath, program};
 use janus_base::util::expand_home;
 use serde_json::{Value, json};
@@ -187,8 +188,8 @@ impl Driver for Codex {
     fn open_meta(&self, _meta: &mut Value, _system: Option<&str>) {}
 
     /// The session may also reach the files in these folders, so only the bundle goes here.
-    fn bundle_meta(&self, path: &str) -> Value {
-        json!({ "additionalRoots": [path] })
+    fn bundle_meta(&self, path: &Path) -> Value {
+        json!({ "additionalRoots": [path.written()] })
     }
 
     fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {
@@ -276,7 +277,7 @@ fn bring_catalog(text: &str, home: &Path, person: &Path) -> Result<String> {
         } else if path.is_file() {
             let local = home.join(CATALOG);
             janus_base::util::write_whole(&local, &std::fs::read(&path)?)?;
-            t.insert("model_catalog_json".into(), toml::Value::String(local.to_string_lossy().to_string()));
+            t.insert("model_catalog_json".into(), toml::Value::String(local.written()));
         } else {
             t.remove("model_catalog_json");
         }
@@ -307,10 +308,7 @@ fn turn_off_skills(t: &mut toml::Table, off: BTreeSet<PathBuf>) {
     let mut rules = skills.remove("config").and_then(|c| c.try_into::<Vec<toml::Table>>().ok()).unwrap_or_default();
     rules.retain(|r| r.get("enabled").and_then(|e| e.as_bool()) != Some(false));
     rules.extend(off.iter().map(|file| {
-        toml::Table::from_iter([
-            ("path".to_string(), file.to_string_lossy().to_string().into()),
-            ("enabled".to_string(), false.into()),
-        ])
+        toml::Table::from_iter([("path".to_string(), file.written().into()), ("enabled".to_string(), false.into())])
     }));
     if !rules.is_empty() {
         skills.insert("config".into(), rules.into());

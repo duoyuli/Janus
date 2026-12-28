@@ -305,6 +305,7 @@ mod tests {
     use super::*;
     use crate::testkit::{library, people};
     use janus_agents::testkit::test_agent;
+    use janus_base::paths::Written;
     use serde_json::Value;
     use serde_json::json;
 
@@ -403,7 +404,7 @@ mod tests {
         assert_eq!(name(&Who::Employee("dev".into())), "dev");
         assert_eq!(name(&Who::Agent("codex-1".into())), "Codex");
 
-        let project = json!({ "name": "官网", "path": dir.to_string_lossy(), "who": { "preset": preset.id } });
+        let project = json!({ "name": "官网", "path": dir.written(), "who": { "preset": preset.id } });
         let project = app.save_project(&janus_base::testkit::input(project)).unwrap();
         assert!(app.delete_employee("dev").unwrap_err().to_string().contains("团队预设「研发」"));
         app.delete_preset(&preset.id).unwrap();
@@ -433,7 +434,7 @@ mod tests {
         let project = |name: &str, preset: &Preset| {
             let at = dir.join(name);
             std::fs::create_dir_all(&at).unwrap();
-            let input = json!({ "name": name, "path": at.to_string_lossy(), "who": { "preset": preset.id } });
+            let input = json!({ "name": name, "path": at.written(), "who": { "preset": preset.id } });
             app.save_project(&janus_base::testkit::input(input)).unwrap()
         };
         let (site, docs) = (project("官网", &gone), project("文档", &stays));

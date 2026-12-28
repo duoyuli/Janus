@@ -7,6 +7,7 @@ use super::CLOSING;
 use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::tr;
 use janus_base::wire_enum;
@@ -61,7 +62,7 @@ impl Solos {
             // request given up meanwhile does not leave them moved and the chat where it was.
             let brought = block_in_place(|| Brought::all(&dirs.work, &folder, dirs.data.join(MOVING)))?;
             let there = json!(ProjectOf::of(&project));
-            if let Err(err) = self.k.db.put_solo_in_project(&row.id, &folder.to_string_lossy(), &there) {
+            if let Err(err) = self.k.db.put_solo_in_project(&row.id, &folder.written(), &there) {
                 block_in_place(|| brought.back());
                 return Err(err.into());
             }

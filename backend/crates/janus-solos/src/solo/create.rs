@@ -5,6 +5,7 @@
 use super::{Solo, SoloKind, SoloRecord};
 use crate::Solos;
 use anyhow::{Context, Result};
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::util::now_ms;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
@@ -58,7 +59,7 @@ impl Solos {
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
-        self.k.db.insert_solo(id, (kind, &origin), goal, &workdir.to_string_lossy(), &config, now_ms())?;
+        self.k.db.insert_solo(id, (kind, &origin), goal, &workdir.written(), &config, now_ms())?;
         self.k.tell(Happened::Relisted(id));
         Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),

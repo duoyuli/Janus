@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::testkit::*;
+use janus_base::paths::Written;
 use janus_model::record::LogOwner;
 use janus_model::testkit::default_employees;
 use serde_json::{Value, json};
@@ -115,11 +116,11 @@ fn the_copy_from_before_an_upgrade_outlives_its_failures() {
     // What versions 151, 154 and 155 change, each held back by a trigger.
     conn.execute_batch(&format!(
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('project_deletion', 'p', '{{}}', 0);
-         INSERT INTO events (record_id, owner, seq, ts, type, actor, text) VALUES ('r', 'run', 1, 0, 'x', 'x', '{}/work/consolidations/k');
+         INSERT INTO events (record_id, owner, seq, ts, type, actor, text) VALUES ('r', 'run', 1, 0, 'x', 'x', '{}');
          CREATE TRIGGER at151 BEFORE UPDATE ON configs WHEN NEW.kind = 'project_deletion' BEGIN SELECT RAISE(ABORT, 'at151'); END;
          CREATE TRIGGER at154 BEFORE INSERT ON configs WHEN NEW.kind = 'pinned_runtime' BEGIN SELECT RAISE(ABORT, 'at154'); END;
          CREATE TRIGGER at155 BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'at155'); END;",
-        home.display()
+        home.at("work/consolidations/k").written()
     ))
     .unwrap();
     let runtime = home.join("cache/runtimes/claude");
@@ -192,7 +193,7 @@ fn a_fresh_database_is_the_written_out_schema() {
     drop(db);
     assert_eq!(files(&home, &home), ["data/janus.db"], "opening a new database leaves only the database");
     let bytes = std::fs::read(layout.db()).unwrap();
-    let home_path = home.to_string_lossy();
+    let home_path = home.written();
     assert!(
         !bytes.windows(home_path.len()).any(|w| w == home_path.as_bytes()),
         "a new database names no path in its home"
@@ -222,7 +223,7 @@ fn files(root: &Path, dir: &Path) -> Vec<String> {
         if path.is_dir() {
             out.extend(files(root, &path));
         } else {
-            out.push(path.strip_prefix(root).unwrap().to_string_lossy().into_owned());
+            out.push(path.strip_prefix(root).unwrap().written());
         }
     }
     out.sort();

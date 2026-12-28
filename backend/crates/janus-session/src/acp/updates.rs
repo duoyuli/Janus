@@ -331,14 +331,15 @@ pub(crate) fn resource_links(text: &str, cwd: &Path) -> Vec<Value> {
     for word in text.split_whitespace() {
         let Some(p) = word.strip_prefix('@') else { continue };
         let p = p.trim_end_matches([',', '.', ';', ':', ')', '，', '。', '；', '：', '）']);
-        if p.is_empty() || p.starts_with('/') || p.split('/').any(|s| s == "..") {
+        let p = janus_base::paths::read(p);
+        if p.is_empty() || p.starts_with('/') || Path::new(&p).is_absolute() || p.split('/').any(|s| s == "..") {
             continue;
         }
-        let Ok(full) = root.join(p).real_path() else { continue };
+        let Ok(full) = root.join(&p).real_path() else { continue };
         if !full.starts_with(&root) || !full.is_file() {
             continue;
         }
-        let uri = format!("file://{}", full.display());
+        let uri = janus_base::paths::file_url(&full);
         if out.iter().any(|x| x["uri"] == uri.as_str()) {
             continue;
         }
@@ -391,7 +392,7 @@ impl FileIndex {
 /// The paths of `files` (each with its lowercase form) that contain `q`, the file named `q…` and
 /// shorter paths first: the file named is more likely than one deep under a same-named folder.
 fn search(files: &[(String, String)], q: &str, limit: usize) -> Vec<String> {
-    let q = q.to_lowercase();
+    let q = janus_base::paths::slashed(q).to_lowercase();
     let mut hits: Vec<&(String, String)> = files.iter().filter(|(_, low)| low.contains(&q)).collect();
     hits.sort_by_key(|(path, low)| (!low.rsplit('/').next().unwrap_or(low).starts_with(&q), path.len()));
     hits.dedup();
@@ -421,11 +422,12 @@ mod tests {
     fn the_at_menu_names_files_as_they_are() {
         let dir = janus_base::testkit::scratch::dir("at-menu-names");
         janus_base::testkit::git(&dir, &["init", "-q"]);
-        for name in ["预算.py", "预 算.md", "预\"算.md"] {
+        let names = ["预算.py", "预 算.md", "预\"算.md"].map(janus_base::testkit::system::odd);
+        for name in &names {
             std::fs::write(dir.join(name), "x").unwrap();
         }
         let index = FileIndex::default();
-        assert_eq!(index.search(&dir, "预", 10), ["预算.py", "预 算.md", "预\"算.md"]);
+        assert_eq!(index.search(&dir, "预", 10), names);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -555,8 +557,9 @@ mod tests {
 
     #[test]
     fn diffs_and_mentions() {
-        let entry = json!({ "content": [{ "type": "diff", "path": "/w/a.rs", "oldText": "a", "newText": "b" }, { "type": "content", "content": { "type": "text", "text": "x" } }] });
-        assert_eq!(diffs(&entry), vec![json!({ "path": "/w/a.rs", "old": "a", "new": "b" })]);
+        let file = janus_base::testkit::system::whole("/w/a.rs");
+        let entry = json!({ "content": [{ "type": "diff", "path": file, "oldText": "a", "newText": "b" }, { "type": "content", "content": { "type": "text", "text": "x" } }] });
+        assert_eq!(diffs(&entry), vec![json!({ "path": file, "old": "a", "new": "b" })]);
         let dir = janus_base::testkit::scratch::dir("acp-view");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "").unwrap();

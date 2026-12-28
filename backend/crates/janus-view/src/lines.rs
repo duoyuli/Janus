@@ -7,6 +7,7 @@ use super::state::Published;
 use super::words::Words;
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{Clock, clip, duration};
 use janus_base::tr;
@@ -25,6 +26,7 @@ use janus_session::acp::updates::StopReason;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
 /// One event as its conversation shows it. A reply has none: it is the agent's own text.
 #[derive(Clone, Debug, Serialize)]
@@ -314,8 +316,7 @@ pub fn in_workdir(t: &str, workdir: &str) -> String {
     if workdir.is_empty() {
         return t.to_string();
     }
-    let root = workdir.strip_suffix('/').unwrap_or(workdir);
-    t.replace(&format!("{root}/"), "")
+    janus_base::paths::spellings(workdir).iter().fold(t.to_string(), |t, root| t.replace(root, ""))
 }
 
 /// A call in one line: a verb for its kind and what it worked on, the command itself for a
@@ -328,7 +329,7 @@ pub fn label(kind: &str, input: &str, title: &str, running: bool, workdir: &str,
         "read" | "edit" | "delete" | "move" => {
             // A plain path names the file; anything else (a range, a pattern) reads as titled.
             if !path.contains(' ') && !path.is_empty() {
-                (v, path.rsplit('/').next().unwrap_or(&path).to_string(), true)
+                (v, path.rsplit(std::path::is_separator).next().unwrap_or(&path).to_string(), true)
             } else {
                 (v, title.to_string(), false)
             }
@@ -1093,8 +1094,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         .iter()
         .map(|f| {
             let path = text(&f["path"]);
-            let name = in_workdir(&path, workdir);
-            let name = if name == path { super::docs::tilde(&path) } else { name };
+            let inside = Path::new(&path).name_from(Path::new(workdir)).filter(|_| !workdir.is_empty());
+            let name = inside.unwrap_or_else(|| super::docs::tilde(&path));
             CallFile { path, name, line: f["line"].as_u64() }
         })
         .collect();

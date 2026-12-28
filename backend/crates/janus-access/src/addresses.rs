@@ -2,6 +2,7 @@
 //! Wi-Fi or a tailnet that came up shows at once; and whether this Mac's firewall lets them.
 
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::process::StartAsync;
 use janus_base::sys::RealPath;
 use std::net::IpAddr;
@@ -132,7 +133,7 @@ pub async fn firewall_blocks_janus() -> bool {
     let said = async |args: &[&str]| asked(&[&[FIREWALL], args].concat()).await.unwrap_or_default();
     let on = said(&["--getglobalstate"]).await;
     let all = said(&["--getblockall"]).await;
-    let app = said(&["--getappblocked", &janus.to_string_lossy()]).await;
+    let app = said(&["--getappblocked", &janus.written()]).await;
     blocks(&on, &all, &app)
 }
 

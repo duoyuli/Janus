@@ -13,6 +13,7 @@ use anyhow::{Result, bail};
 use janus_agents::usage::Ledger;
 use janus_base::lang::Lang;
 use janus_base::layout::Layout;
+use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
 use janus_kernel::Config;
 use janus_kernel::records::RecordRow;
@@ -71,7 +72,7 @@ pub fn config(dir: &Path) -> StewardConfig {
         mail_url: String::new(),
         apple_helper: String::new(),
         // Never the person's Trash.
-        trash_dir: dir.join("trash").to_string_lossy().into_owned(),
+        trash_dir: dir.join("trash").written(),
     }
 }
 

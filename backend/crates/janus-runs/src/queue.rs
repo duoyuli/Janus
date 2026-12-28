@@ -9,6 +9,7 @@ use crate::store::RunsDb;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
@@ -159,8 +160,7 @@ impl Runs {
         if hold {
             self.queue.hold(id);
         }
-        let queued =
-            self.k.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin_row(origin), &first);
+        let queued = self.k.db.insert_queued_run(goal, &workdir.written(), &config, &origin_row(origin), &first);
         if let Err(err) = queued {
             self.queue.release(id);
             janus_base::layout::remove(&dirs.data);
@@ -447,7 +447,7 @@ impl Runs {
         if let Some(w) = &worktree {
             config["worktree"] = json!({ "repo": w.repo, "branch": w.branch });
         }
-        self.k.db.start_run(id, &workdir.to_string_lossy(), &config)?;
+        self.k.db.start_run(id, &workdir.written(), &config)?;
         let tree = self.tree_of(id, &workdir, worktree.as_ref());
         let run = Arc::new(Run::new(RunRecord {
             id: id.to_string(),

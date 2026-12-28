@@ -9,6 +9,7 @@ use crate::{open::*, requests::*, steering::Steered};
 use anyhow::{Result, bail};
 use janus_agents::kinds::GoalClear;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
@@ -868,11 +869,9 @@ pub fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
     }
     let mut out: Vec<String> = vec![];
     for p in raw {
+        let p = janus_base::paths::read(&p);
         let path = Path::new(&p);
-        let rel = match path.strip_prefix(cwd) {
-            Ok(r) => r.to_string_lossy().to_string(),
-            Err(_) => janus_base::files::resolved_within(path, cwd).unwrap_or(p.clone()),
-        };
+        let rel = path.name_from(cwd).or_else(|| janus_base::files::resolved_within(path, cwd)).unwrap_or(p.clone());
         if !rel.is_empty() && !out.contains(&rel) {
             out.push(rel);
         }

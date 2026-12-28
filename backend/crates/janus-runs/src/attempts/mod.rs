@@ -19,6 +19,7 @@ use anyhow::anyhow;
 use anyhow::bail;
 use janus_agents::kinds::InstructionChannel;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -447,7 +448,7 @@ impl Runs {
                 id,
                 n,
                 AttemptStatus::Running,
-                AttemptUpdate { session: Some(&sid), workdir: Some(&workdir.to_string_lossy()), ..Default::default() },
+                AttemptUpdate { session: Some(&sid), workdir: Some(&workdir.written()), ..Default::default() },
             )?;
             let mut started_data = json!({
                 "attemptId": attempt_id, "session": sid, "workdir": workdir, "agentName": spec.name, "kind": spec.kind, "agentInfo": conn.agent_info,

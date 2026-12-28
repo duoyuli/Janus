@@ -8,6 +8,7 @@ use crate::agent_records::UsageRecords;
 use crate::catalog::Kind;
 use crate::runtimes::RuntimeDef;
 use anyhow::{Result, bail};
+use janus_base::paths::Written;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -540,7 +541,7 @@ impl Profile {
         let mut places = vec![picked.join(name)];
         let below_home = self.home.trim_start_matches("~/").split_once('/').map(|(_, sub)| sub);
         if let Some(sub) = below_home {
-            places.push(picked.join(sub).join(name));
+            places.push(picked.at(sub).join(name));
         }
         if picked.file_name().is_some_and(|n| n == name) {
             places.push(picked.to_path_buf());

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::testkit::{given, temp_path};
+use janus_base::paths::Written;
 use serde_json::json;
 
 /// The rows of `steward_items`, by id, with their keys.
@@ -38,7 +39,7 @@ fn notifications_kept_by_row_take_their_key_once() {
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 'n', json_object('id', 'n',
            'kind', 'notifications', 'path', ?1), 0), ('steward_source', 'gone', json_object('id', 'gone',
            'kind', 'notifications', 'path', '/nowhere/db'), 0)",
-        params![nc.to_string_lossy()],
+        params![nc.written()],
     )
     .unwrap();
     let item = |id: &str, source: &str, key: &str, app: &str, at: i64| {

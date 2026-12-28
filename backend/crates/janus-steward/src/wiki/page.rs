@@ -633,13 +633,11 @@ pub fn links(text: &str) -> Vec<String> {
 }
 
 /// Whether `name` may name a page the person has, in a folder of the wiki or not: relative, no
-/// part hidden or going up.
+/// part hidden or going up, each one the system takes for a file.
 pub fn valid_path(name: &str) -> bool {
     !name.is_empty()
-        && !name.starts_with('/')
         && !name.contains('\\')
-        && !name.chars().any(char::is_control)
-        && name.split('/').all(|part| !part.is_empty() && !part.starts_with('.'))
+        && name.split('/').all(|part| !part.starts_with('.') && janus_base::paths::is_file_name(part))
 }
 
 /// A name or alias as compared for "the same one": case, width and spaces aside.

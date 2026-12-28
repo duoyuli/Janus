@@ -4,6 +4,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::testkit::input;
 use janus_holding::projects::{Confirmation, Doomed};
 use janus_kernel::records::RecordsDb;
@@ -287,7 +288,7 @@ async fn two_unmerged(name: &str) -> (Harness, String, String) {
 
 /// The patch of run `run`, and what the sidebar says of the changes deletions kept.
 fn patch_of(app: &App, run: &str) -> String {
-    app.k.cfg.layout.deleted_runs().join(format!("{run}.patch")).display().to_string()
+    app.k.cfg.layout.deleted_runs().join(format!("{run}.patch")).written()
 }
 
 async fn kept(app: &App) -> Value {
@@ -320,7 +321,7 @@ async fn where_changes_were_kept_is_said_until_seen_however_the_deletion_went() 
         let one = &kept[0];
         kept.as_array().unwrap().len() == 1
             && one["files"].as_array().unwrap().len() == 2
-            && both.iter().all(|p| one["files"].to_string().contains(p.as_str()) && Path::new(p).is_file())
+            && both.iter().all(|p| one["files"].as_array().unwrap().contains(&json!(p)) && Path::new(p).is_file())
             && one["line"].as_str().unwrap().contains("2 个补丁")
             && one["line"].as_str().unwrap().contains("项目「ws」")
     };
@@ -433,7 +434,7 @@ async fn a_patch_written_just_before_janus_stopped_is_said_too() {
     let app = served_app(&h.dir, |_| {});
     hold_back(&app, &second, true);
     app.holding.finish_deletions().await.unwrap();
-    let told = kept(&app).await.to_string();
-    assert!(told.contains(&patch_of(&app, &first)), "{told}");
+    let told = kept(&app).await;
+    assert!(told[0]["files"].as_array().unwrap().contains(&json!(patch_of(&app, &first))), "{told}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

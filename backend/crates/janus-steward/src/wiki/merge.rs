@@ -12,6 +12,7 @@ use crate::Steward;
 use crate::store::activity::{ActivityData, WikiLog};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::tr;
 use janus_base::wire_enum;
@@ -299,7 +300,7 @@ impl Steward {
         // and the steward read meanwhile) never hold conflict marks, and only move to the merge
         // once it is whole.
         let at = self.k.cfg.layout.wiki_merge_tmp();
-        let path = at.to_string_lossy().into_owned();
+        let path = at.written();
         let _ = std::fs::remove_dir_all(&at);
         janus_base::git::write(dir, &["worktree", "prune"])?;
         janus_base::git::write(dir, &["worktree", "add", "-q", "--detach", &path, &head])?;

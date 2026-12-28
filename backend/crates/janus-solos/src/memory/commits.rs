@@ -391,16 +391,18 @@ mod tests {
     #[test]
     fn a_commits_files_are_named_as_they_are() {
         let dir = repo("names");
-        for name in ["预算.py", "a b.txt", "new\nline.txt"] {
+        let broken = janus_base::testkit::system::odd("new\nline.txt");
+        for name in ["预算.py", "a b.txt", &broken] {
             commit(&dir, name, name);
         }
         git(&dir, &["commit", "-q", "--allow-empty", "-m", "none"]);
         let all = read(&dir, &Start::Since(week_ago()), now()).unwrap();
         let files: Vec<&str> = all.iter().flat_map(|c| &c.files).map(String::as_str).collect();
-        assert_eq!(files, ["new\nline.txt", "a b.txt", "预算.py"]);
+        assert_eq!(files, [&*broken, "a b.txt", "预算.py"]);
         let told = told(&all, 3, Span::LastDays, &|_| "2026-12-16".into(), Lang::Zh);
-        for line in ["  改了：\"new\\nline.txt\"", "  改了：a b.txt", "  改了：预算.py"] {
-            assert!(told.lines().any(|l| l == line), "{line} in {told}");
+        let quoted = janus_base::git::quoted(&broken);
+        for file in [&*quoted, "a b.txt", "预算.py"] {
+            assert!(told.lines().any(|l| l == format!("  改了：{file}")), "{file} in {told}");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

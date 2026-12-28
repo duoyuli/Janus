@@ -2,6 +2,7 @@
 //! chat or a goal run, and the page is told what it would do first.
 
 use super::*;
+use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_library::project::ProjectInput;
 use janus_model::record::{RecordKind, SoloKind};
@@ -86,7 +87,7 @@ async fn the_page_is_told_what_starting_would_do() {
         .app
         .library
         .save_project(&ProjectInput {
-            path: Some(dir.to_string_lossy().into()),
+            path: Some(dir.written()),
             who: Some(serde_json::from_value(one.clone()).unwrap()),
             ..ProjectInput::default()
         })

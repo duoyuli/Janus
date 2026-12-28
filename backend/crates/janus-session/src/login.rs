@@ -240,6 +240,7 @@ mod tests {
     use super::*;
     use janus_agents::AgentPhase;
     use janus_agents::kinds::AgentKind;
+    use janus_base::paths::Written;
     use janus_store::ConfigKind;
     use serde_json::{Value, json};
     use std::path::{Path, PathBuf};
@@ -251,7 +252,7 @@ mod tests {
         std::fs::create_dir_all(&fake).unwrap();
         // The check that follows a login has the agent answer.
         std::fs::write(fake.join("script.json"), "{}").unwrap();
-        let extra = json!({ "auth": auth, "status": "unchecked", "env": { "FAKE_DIR": fake.to_string_lossy() } });
+        let extra = json!({ "auth": auth, "status": "unchecked", "env": { "FAKE_DIR": fake.written() } });
         let c = janus_agents::testkit::test_agent(id, kind, extra);
         sessions.k.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         fake

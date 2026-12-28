@@ -18,10 +18,7 @@ pub(super) enum RefState {
 
 /// A path a memory may name: relative to the working directory and inside it.
 fn inside(rel: &str) -> bool {
-    let p = Path::new(rel);
-    !rel.is_empty()
-        && p.is_relative()
-        && p.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir))
+    !rel.is_empty() && janus_base::paths::stays_inside(rel)
 }
 
 /// What file `rel` under `root` holds now, as a hash; `None` when it is not a file there or the path
@@ -37,7 +34,8 @@ pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Re
         return Err(tr!(lang, "refs 最多 {REFS_MAX} 个文件", "refs names at most {REFS_MAX} files"));
     }
     let mut out: Vec<MemoryRef> = vec![];
-    for rel in paths.iter().map(|p| p.trim().trim_start_matches("./")) {
+    for rel in paths.iter().map(|p| janus_base::paths::read(p.trim())) {
+        let rel = rel.trim_start_matches("./");
         let Some(hash) = hash_now(root, rel) else {
             return Err(tr!(
                 lang,

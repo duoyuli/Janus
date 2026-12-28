@@ -6,6 +6,7 @@
 use crate::Agents;
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
+use janus_base::paths::{self, Written};
 use janus_base::problem::Logs;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
@@ -64,7 +65,7 @@ impl Agents {
                 if tail.trim().is_empty() {
                     return None;
                 }
-                let name = path.strip_prefix(&logs).unwrap_or(path).display();
+                let name = path.name_from(&logs).unwrap_or_else(|| path.written());
                 let text = tail.lines().map(|line| hide.line(line)).collect::<Vec<_>>().join("\n");
                 Some(format!("`logs/{name}`\n\n````text\n{text}\n````"))
             })
@@ -96,8 +97,8 @@ fn newest(dir: &Path, n: usize) -> Vec<PathBuf> {
 struct Hide {
     /// Every credential Janus keeps, the longest first so that one inside another goes whole.
     secrets: Vec<String>,
-    /// The person's home folder, said as `~`.
-    home: String,
+    /// The person's home folder, said as `~`, in every spelling.
+    home: Vec<String>,
 }
 
 impl Hide {
@@ -107,7 +108,10 @@ impl Hide {
         values.retain(|v| v.chars().count() >= SECRET_CHARS);
         values.sort_unstable_by_key(|v| std::cmp::Reverse(v.len()));
         values.dedup();
-        Hide { secrets: values, home: home.to_string_lossy().trim_end_matches('/').to_string() }
+        // Without the separator: it may end a line.
+        let ways = paths::spellings(&home.written());
+        let home = ways.iter().map(|w| paths::without_end(w).to_string()).filter(|w| w.len() > 1).collect();
+        Hide { secrets: values, home }
     }
 
     /// `line` with the credentials and the home folder taken out, then cut to `LINE_CHARS`: cut
@@ -118,8 +122,8 @@ impl Hide {
             out = out.replace(s.as_str(), HIDDEN);
         }
         out = tokens(&out);
-        if !self.home.is_empty() {
-            out = out.replace(&self.home, "~");
+        for home in &self.home {
+            out = out.replace(home, "~");
         }
         match out.char_indices().nth(LINE_CHARS) {
             Some((at, _)) => format!("{}…", &out[..at]),

@@ -9,7 +9,8 @@ use super::super::docs::{DocsFold, Moved, Places, Source, mentions, top_of};
 use super::super::preview::{Conversation, Previews};
 use super::super::suggest::{self, Asking};
 use super::*;
-use std::path::Path;
+use janus_base::testkit::system::whole;
+use std::path::{Path, PathBuf};
 
 fn subtask_events(log: &Log) -> Vec<&Event> {
     log.events.iter().collect()
@@ -366,17 +367,25 @@ fn live_previews_give_way_to_the_record() {
 #[test]
 fn run_documents_come_from_deliverables_outputs_and_mentions() {
     let mut log = Log::default();
-    log.add(ev("session.prompt").actor("lead").data(json!({ "prompt": "参考 /w/IGNORED.md" })));
-    log.add(ev("board.posted").actor("lead").text("R1 已完成，交付 /w/R1_MARKET_RESEARCH.md（134 行）"));
-    log.add(ev("output.created").actor("lead").data(json!({ "path": "/j/outputs/R1-a1-report.md" })));
-    log.add(ev("tool.call").actor("lead").data(json!({ "input": "{\"file_path\":\"/w/PRD.md\"}" })));
+    log.add(ev("session.prompt").actor("lead").data(json!({ "prompt": format!("参考 {}", whole("/w/IGNORED.md")) })));
+    log.add(
+        ev("board.posted")
+            .actor("lead")
+            .text(&format!("R1 已完成，交付 {}（134 行）", whole("/w/R1_MARKET_RESEARCH.md"))),
+    );
+    log.add(ev("output.created").actor("lead").data(json!({ "path": whole("/j/outputs/R1-a1-report.md") })));
+    log.add(
+        ev("tool.call").actor("lead").data(json!({ "input": json!({ "file_path": whole("/w/PRD.md") }).to_string() })),
+    );
     log.add(
         ev("member.message")
             .actor("lead")
             .text("现在创建 `PRD.md` 与README.md，见 docs/设计说明.md 和 README.md/PRD.md"),
     );
     log.add(
-        ev("run.delivered").actor("lead").data(json!({ "deliverables": [{ "name": "PRD", "path": "/w/PRD.md" }] })),
+        ev("run.delivered")
+            .actor("lead")
+            .data(json!({ "deliverables": [{ "name": "PRD", "path": whole("/w/PRD.md") }] })),
     );
     log.add(ev("member.message").actor("lead").text("改了 src/app.js，没有文档"));
     let mut docs = DocsFold::default();
@@ -384,21 +393,27 @@ fn run_documents_come_from_deliverables_outputs_and_mentions() {
         docs.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
     }
     let exist = [
-        "/w/R1_MARKET_RESEARCH.md",
-        "/j/outputs/R1-a1-report.md",
-        "/w/PRD.md",
-        "/w/README.md",
-        "/w/docs/设计说明.md",
-        "/w/IGNORED.md",
+        whole("/w/R1_MARKET_RESEARCH.md"),
+        whole("/j/outputs/R1-a1-report.md"),
+        whole("/w/PRD.md"),
+        whole("/w/README.md"),
+        whole("/w/docs/设计说明.md"),
+        whole("/w/IGNORED.md"),
     ];
-    let found = docs.existing(places("/w"), |p| exist.contains(&p));
+    let found = docs.existing(places(&whole("/w")), |p| exist.iter().any(|e| e == p));
     assert_eq!(
         found.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(),
-        ["/w/PRD.md", "/j/outputs/R1-a1-report.md", "/w/README.md", "/w/docs/设计说明.md", "/w/R1_MARKET_RESEARCH.md"]
+        [
+            whole("/w/PRD.md"),
+            whole("/j/outputs/R1-a1-report.md"),
+            whole("/w/README.md"),
+            whole("/w/docs/设计说明.md"),
+            whole("/w/R1_MARKET_RESEARCH.md")
+        ]
     );
     assert!(found[0].source == Source::Deliverable && found[0].seq == 6);
     assert_eq!((found[3].label.as_str(), found[3].name.as_str()), ("docs/设计说明.md", "设计说明.md"));
-    assert_eq!(found[1].label, "/j/outputs/R1-a1-report.md");
+    assert_eq!(found[1].label, whole("/j/outputs/R1-a1-report.md"));
 }
 
 /// A delivery in a folder without Git delivers no diff: the documents the round changed are its
@@ -417,27 +432,40 @@ fn a_name_read_off_a_longer_path_does_not_pick_an_older_file() {
     log.add(ev("tool.call").actor("lead").data(json!({ "input": "写好了 南山铝业/FINAL_REPORT.md" })));
     log.add(ev("tool.call").actor("lead").data(json!({ "input": "改 南山铝业/BRIEF.md" })));
     log.add(ev("tool.call").actor("lead").data(json!({ "input": "head BRIEF.md" })));
-    log.add(ev("tool.call").actor("lead").data(json!({ "input": "cd /w/南山铝业 && python3 check.py FACTS.md" })));
+    log.add(
+        ev("tool.call")
+            .actor("lead")
+            .data(json!({ "input": format!("cd {} && python3 check.py FACTS.md", whole("/w/南山铝业")) })),
+    );
     let mut docs = DocsFold::default();
     for e in &log.events {
         docs.apply(e, e.data.as_ref().unwrap());
     }
     let exist = [
-        "/w/南山铝业/FINAL_REPORT.md",
-        "/w/FINAL_REPORT.md",
-        "/w/南山铝业/BRIEF.md",
-        "/w/BRIEF.md",
-        "/w/南山铝业/FACTS.md",
-        "/w/FACTS.md",
+        whole("/w/南山铝业/FINAL_REPORT.md"),
+        whole("/w/FINAL_REPORT.md"),
+        whole("/w/南山铝业/BRIEF.md"),
+        whole("/w/BRIEF.md"),
+        whole("/w/南山铝业/FACTS.md"),
+        whole("/w/FACTS.md"),
     ];
-    let mut found: Vec<_> = docs.existing(places("/w"), |p| exist.contains(&p)).into_iter().map(|d| d.path).collect();
+    let mut found: Vec<_> =
+        docs.existing(places(&whole("/w")), |p| exist.iter().any(|e| e == p)).into_iter().map(|d| d.path).collect();
     found.sort();
     // `head BRIEF.md` named the folder's own BRIEF.md; `cd … && … FACTS.md` the one it went to.
-    assert_eq!(found, ["/w/BRIEF.md", "/w/南山铝业/BRIEF.md", "/w/南山铝业/FACTS.md", "/w/南山铝业/FINAL_REPORT.md"]);
+    assert_eq!(
+        found,
+        [
+            whole("/w/BRIEF.md"),
+            whole("/w/南山铝业/BRIEF.md"),
+            whole("/w/南山铝业/FACTS.md"),
+            whole("/w/南山铝业/FINAL_REPORT.md")
+        ]
+    );
     // The full path is not there: the name it ends in is the guess, as for 「生成README.md」.
     let found: Vec<_> =
-        docs.existing(places("/w"), |p| p == "/w/FINAL_REPORT.md").into_iter().map(|d| d.path).collect();
-    assert_eq!(found, ["/w/FINAL_REPORT.md"]);
+        docs.existing(places(&whole("/w")), |p| p == whole("/w/FINAL_REPORT.md")).into_iter().map(|d| d.path).collect();
+    assert_eq!(found, [whole("/w/FINAL_REPORT.md")]);
 }
 
 #[test]
@@ -449,10 +477,10 @@ fn the_files_a_delivery_changed_are_its_deliverables() {
     );
     let mut docs = DocsFold::default();
     docs.apply(&log.events[0], log.events[0].data.as_ref().unwrap());
-    let found = docs.existing(places("/w"), |_| true);
+    let found = docs.existing(places(&whole("/w")), |_| true);
     assert_eq!(
         found.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(),
-        ["/w/FINAL_REPORT.md", "/w/data/raw/README.md"]
+        [whole("/w/FINAL_REPORT.md"), whole("/w/data/raw/README.md")]
     );
     assert!(found.iter().all(|d| d.source == Source::Deliverable));
 }
@@ -466,37 +494,38 @@ fn places(dir: &str) -> Places<'_> {
 /// each is the file there, and none is taken for one of the same name in the project's folder.
 #[test]
 fn documents_a_delivery_lists_are_found_from_the_worktrees_top() {
-    let (work, workdir) = (Path::new("/j/goals/r1"), "/j/goals/r1/apps/client");
+    let (work, workdir) = (&*PathBuf::from(whole("/j/goals/r1")), whole("/j/goals/r1/apps/client"));
     let changed = json!({ "summary": "见 notes.md", "changed": ["apps/client/new.md", "lib/README.md", "lib/a.py"] });
     let mut log = Log::default();
     log.add(ev("run.delivered").data(changed.clone()));
     let mut docs = DocsFold::default();
     docs.apply(&log.events[0], &changed);
-    let top = top_of(workdir, work);
-    assert_eq!(top, "/j/goals/r1");
-    let there = Places { workdir, top: &top, home: Path::new("/h"), moved: None };
+    let top = top_of(&workdir, work);
+    assert_eq!(top, whole("/j/goals/r1"));
+    let there = Places { workdir: &workdir, top: &top, home: Path::new("/h"), moved: None };
     let found = docs.existing(there, |_| true);
-    let found: Vec<(&str, Source)> = found.iter().map(|d| (d.path.as_str(), d.source)).collect();
+    let found: Vec<(String, Source)> = found.into_iter().map(|d| (d.path, d.source)).collect();
     assert_eq!(
         found,
         [
-            ("/j/goals/r1/apps/client/new.md", Source::Deliverable),
-            ("/j/goals/r1/lib/README.md", Source::Deliverable),
-            ("/j/goals/r1/apps/client/notes.md", Source::Mentioned),
+            (whole("/j/goals/r1/apps/client/new.md"), Source::Deliverable),
+            (whole("/j/goals/r1/lib/README.md"), Source::Deliverable),
+            (whole("/j/goals/r1/apps/client/notes.md"), Source::Mentioned),
         ]
     );
     // Working in place, a run's files are counted from its own folder.
-    assert_eq!(top_of("/Users/me/docs", work), "/Users/me/docs");
+    assert_eq!(top_of(&whole("/Users/me/docs"), work), whole("/Users/me/docs"));
 }
 
 /// Files in a worktree that is gone are found where accepting brought them (FL-19).
 #[test]
 fn documents_of_a_gone_worktree_are_read_in_the_repository() {
-    let workdir = "/Users/me/.janus/work/goals/r1/apps/client";
-    let work = Path::new("/Users/me/.janus/work/goals/r1");
-    let top = top_of(workdir, work);
-    let moved = Moved::of(&top, "/Users/me/src/app", |_| false).unwrap();
-    assert_eq!(moved, Moved { from: "/Users/me/.janus/work/goals/r1".into(), to: "/Users/me/src/app".into() });
+    let workdir = whole("/Users/me/.janus/work/goals/r1/apps/client");
+    let work = PathBuf::from(whole("/Users/me/.janus/work/goals/r1"));
+    let work = work.as_path();
+    let top = top_of(&workdir, work);
+    let moved = Moved::of(&top, &whole("/Users/me/src/app"), |_| false).unwrap();
+    assert_eq!(moved, Moved { from: whole("/Users/me/.janus/work/goals/r1"), to: whole("/Users/me/src/app") });
     let mut log = Log::default();
     log.add(ev("member.message").actor("lead").text("写好了 docs/manual.md"));
     let mut docs = DocsFold::default();
@@ -504,11 +533,11 @@ fn documents_of_a_gone_worktree_are_read_in_the_repository() {
     let changed = json!({ "changed": ["apps/client/new.md", "lib/guide.md"] });
     log.add(ev("run.delivered").data(changed.clone()));
     docs.apply(&log.events[1], &changed);
-    let gone = Places { workdir, top: &top, home: Path::new("/h"), moved: Some(&moved) };
+    let gone = Places { workdir: &workdir, top: &top, home: Path::new("/h"), moved: Some(&moved) };
     let found: Vec<String> = docs.existing(gone, |_| true).into_iter().map(|d| d.path).collect();
-    let at = |p: &str| format!("/Users/me/src/app/{p}");
+    let at = |p: &str| whole(&format!("/Users/me/src/app/{p}"));
     assert_eq!(found, [at("apps/client/new.md"), at("lib/guide.md"), at("apps/client/docs/manual.md")]);
-    assert!(Moved::of(&top, "/Users/me/src/app", |_| true).is_none(), "a worktree still there is read as is");
+    assert!(Moved::of(&top, &whole("/Users/me/src/app"), |_| true).is_none(), "a worktree still there is read as is");
 }
 
 /// What a chat named in its own directory is found where putting it in a project moved it, under
@@ -516,8 +545,8 @@ fn documents_of_a_gone_worktree_are_read_in_the_repository() {
 #[test]
 fn documents_of_a_chat_put_in_a_project_are_read_where_they_went() {
     let mut log = Log::default();
-    log.add(ev("member.message").actor("lead").text("写好了 a.md，还有 /own/notes/b.md"));
-    log.add(ev("run.in_project").data(json!({ "from": "/own", "workdir": "/p", "files": [
+    log.add(ev("member.message").actor("lead").text(&format!("写好了 a.md，还有 {}", whole("/own/notes/b.md"))));
+    log.add(ev("run.in_project").data(json!({ "from": whole("/own"), "workdir": whole("/p"), "files": [
         { "name": "a.md", "to": "a 2.md", "what": "file" }, { "name": "notes", "to": "notes", "what": "folder" },
     ] })));
     log.add(ev("member.message").actor("lead").text("项目里的 README.md 也改了"));
@@ -525,9 +554,18 @@ fn documents_of_a_chat_put_in_a_project_are_read_where_they_went() {
     for e in &log.events {
         docs.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
     }
-    let mut found: Vec<String> = docs.existing(places("/p"), |_| true).into_iter().map(|d| d.path).collect();
+    let mut found: Vec<String> = docs.existing(places(&whole("/p")), |_| true).into_iter().map(|d| d.path).collect();
     found.sort();
-    assert_eq!(found, ["/p/README.md", "/p/a 2.md", "/p/notes/b.md"]);
+    assert_eq!(found, [whole("/p/README.md"), whole("/p/a 2.md"), whole("/p/notes/b.md")]);
+}
+
+/// A name is taken from the folder it was said in, one that begins with `~` too; only `~/` is the home folder.
+#[test]
+fn a_name_is_taken_from_its_folder() {
+    let at = |path: &str| super::super::docs::normalize(path, &whole("/w"), Path::new(&whole("/h")));
+    assert_eq!(at("~$草稿.md"), whole("/w/~$草稿.md"));
+    assert_eq!(at("~/a/../b.md"), whole("/h/b.md"));
+    assert_eq!(at(&whole("/x/b.md")), whole("/x/b.md"));
 }
 
 /// Paths are found in prose the way people write them.

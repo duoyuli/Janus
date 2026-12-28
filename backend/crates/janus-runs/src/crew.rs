@@ -7,6 +7,7 @@ use crate::Runs;
 use crate::store::{Adopted, RunsDb};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
@@ -114,7 +115,7 @@ impl Runs {
         let adopted = self.k.db.adopt_chat(Adopted {
             id: &row.id,
             goal: &goal,
-            workdir: &folder.to_string_lossy(),
+            workdir: &folder.written(),
             snapshot: &config,
             moved: (&moved.0, &moved.1),
             events: [crew.into_event(&row.id, LogOwner::Run), queued.into_event(&row.id, LogOwner::Run)],

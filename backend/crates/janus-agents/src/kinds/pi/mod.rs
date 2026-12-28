@@ -10,6 +10,7 @@ use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
 use crate::runtimes::{Fixed, RuntimeDef, Source};
 use crate::{Agent, AuthMethod, ModelApi};
 use anyhow::Result;
+use janus_base::paths::Written;
 use janus_base::sys::script;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -25,7 +26,7 @@ const PI: Fixed = Fixed {
     files: |assets| assets.pi,
     env: |dir, node| {
         vec![
-            ("PI_ACP_PI_COMMAND".into(), dir.join(script("janus-pi")).to_string_lossy().to_string()),
+            ("PI_ACP_PI_COMMAND".into(), dir.join(script("janus-pi")).written()),
             ("JANUS_NODE".into(), node.to_string()),
         ]
     },
@@ -171,8 +172,8 @@ impl Driver for Pi {
             meta["pi"]["system"] = json!(text);
         }
     }
-    fn bundle_meta(&self, path: &str) -> Value {
-        json!({ "pi": { "skills": [format!("{path}/{}", PROFILE.skills_dir)] } })
+    fn bundle_meta(&self, path: &Path) -> Value {
+        json!({ "pi": { "skills": [path.at(PROFILE.skills_dir).written()] } })
     }
     fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {
         [("auth.json", "登录凭据和 API Key"), ("models.json", "自定义的模型和接入点"), ("settings.json", "默认模型")]

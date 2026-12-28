@@ -9,6 +9,7 @@ use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Release, RuntimeDef, Source};
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
+use janus_base::paths::Written;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -185,8 +186,8 @@ impl Driver for Antigravity {
             meta["antigravity"]["systemPrompt"] = json!({ "append": text });
         }
     }
-    fn bundle_meta(&self, path: &str) -> Value {
-        json!({ "additionalRoots": [path] })
+    fn bundle_meta(&self, path: &Path) -> Value {
+        json!({ "additionalRoots": [path.written()] })
     }
     /// Its default model; the sign-in is the keychain's, nothing to copy.
     fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {

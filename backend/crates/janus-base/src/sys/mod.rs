@@ -114,6 +114,24 @@ impl RealPath for Path {
     }
 }
 
+/// A path in the one spelling `crate::paths` has for it; as it is on macOS, which has no other.
+pub(crate) fn spelled(path: &str) -> String {
+    imp::spelled(path)
+}
+
+/// The ways programs here write `folder`, a whole path that ends in a separator, besides its one spelling.
+pub(crate) fn other_spellings(folder: &str) -> Vec<String> {
+    imp::other_spellings(folder)
+}
+
+/// Whether the system lets a file be called `name`, which has no separator in it.
+pub(crate) fn takes_name(name: &str) -> bool {
+    imp::takes_name(name)
+}
+
+/// The characters no file name has here, as people are told.
+pub(crate) const NOT_IN_A_NAME: &str = imp::NOT_IN_A_NAME;
+
 /// Make a link at `at` that leads to `target`, a file or a folder; a relative `target` is taken
 /// from the folder `at` is in. No administrator is needed for either on any system, so on Windows
 /// a link to a folder is a junction, and one to a file may have to be a hard link: it then stops
@@ -207,6 +225,7 @@ pub fn network_addresses() -> Vec<(String, IpAddr)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::paths::Written;
     use crate::testkit::scratch;
 
     /// A link to a folder and one to a file lead there, are told apart from others, and go without what
@@ -345,7 +364,7 @@ mod tests {
     fn a_real_path_is_written_plainly() {
         let d = scratch::dir("sys_real_path");
         let real = d.real_path().unwrap();
-        assert!(real.is_dir() && !real.to_string_lossy().starts_with(r"\\?\"), "{}", real.display());
+        assert!(real.is_dir() && !real.written().starts_with(r"\\?\"), "{}", real.display());
         assert!(d.join("missing").real_path().is_err());
     }
 }

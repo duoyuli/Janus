@@ -4,6 +4,7 @@
 //! person names (`remote`, `clone`). All of them start from
 //! `command`, which keeps the environment Janus was started in out of them.
 
+use crate::paths::Written;
 use crate::process::{Start, StartAsync};
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -274,7 +275,7 @@ pub fn command(cwd: &Path) -> Command {
 /// It only rewrites the two links between them; when the repository is gone there is nothing to
 /// tell. Done again at every start for a worktree git cannot read (`heal_worktree`).
 pub fn repair_worktree(repo: &Path, path: &Path) {
-    if let Err(err) = write(repo, &["worktree", "repair", &path.to_string_lossy()]) {
+    if let Err(err) = write(repo, &["worktree", "repair", &path.written()]) {
         crate::config::log(format!(
             "could not tell {} its worktree moved to {}: {err:#}",
             repo.display(),
@@ -368,15 +369,16 @@ mod tests {
     #[test]
     fn listed_names_are_not_quoted() {
         let dir = repo("names");
-        let odd = ["a b.txt", "q\"t.txt", "back\\slash.txt", "new\nline.txt", "\nfirst.txt", "tab\t.txt", "预算.py"];
-        for name in odd {
+        let odd = ["a b.txt", "q\"t.txt", "back\\slash.txt", "new\nline.txt", "\nfirst.txt", "tab\t.txt", "预算.py"]
+            .map(crate::testkit::system::odd);
+        for name in &odd {
             std::fs::write(dir.join(name), "x\n").unwrap();
         }
         let sorted = |mut v: Vec<String>| {
             v.sort();
             v
         };
-        let all = sorted(odd.map(str::to_owned).to_vec());
+        let all = sorted(odd.to_vec());
         let untracked = ["ls-files", "--others", "--exclude-standard"];
         assert_eq!(files(&dir, &untracked).map(sorted), Some(all.clone()));
         assert_eq!(scoped_files(&dir, &untracked, &["预算.py".into()]), Some(vec!["预算.py".to_string()]));

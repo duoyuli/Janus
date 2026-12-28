@@ -7,13 +7,14 @@
 
 use super::*;
 use janus_agents::kinds::AgentKind;
+use janus_base::paths::Written;
 
 /// `employee` runs on an agent of `kind` with the scripted agent behind it.
 pub(super) fn on_kind(h: &Harness, employee: &str, kind: &str) {
     let agent = janus_agents::testkit::test_agent(
         kind,
         kind,
-        json!({ "name": kind, "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),
+        json!({ "name": kind, "env": { "FAKE_DIR": h.dir.join("fake").written() }, "options": { "controls": [] } }),
     );
     h.runs.k.db.put_config(ConfigKind::Agent, kind, &agent, now_ms()).unwrap();
     let mut r = h.runs.k.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();

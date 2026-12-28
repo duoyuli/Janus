@@ -1,6 +1,7 @@
 //! A chat to start, and what a folder is called.
 
 use crate::who::One;
+use janus_base::paths::Written;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -25,5 +26,5 @@ pub struct NewChat {
 /// What a folder is called where nobody named it: its own name, or the whole path for one
 /// without.
 pub fn project_name(path: &std::path::Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned())
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.written())
 }

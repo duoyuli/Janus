@@ -1,5 +1,6 @@
 //! `sys` on macOS, and on Linux as far as it is the same.
 
+use crate::paths::Written;
 use std::fs::{File, Metadata, Permissions};
 use std::io;
 use std::net::{IpAddr, Ipv6Addr};
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 pub const HOME_VAR: &str = "HOME";
 pub const TMP_VARS: &[&str] = &["TMPDIR"];
 pub const PROGRAM_ENV: &[&str] = &[];
+pub const NOT_IN_A_NAME: &str = "/";
 pub const SETTINGS_VARS: &[(&str, &str)] = &[
     ("XDG_CONFIG_HOME", ".config"),
     ("XDG_DATA_HOME", ".local/share"),
@@ -40,6 +42,18 @@ pub fn same_var(a: &str, b: &str) -> bool {
 
 pub fn plain(real: PathBuf) -> PathBuf {
     real
+}
+
+pub fn spelled(path: &str) -> String {
+    path.to_owned()
+}
+
+pub fn other_spellings(_: &str) -> Vec<String> {
+    vec![]
+}
+
+pub fn takes_name(_: &str) -> bool {
+    true
 }
 
 pub fn link(target: &Path, at: &Path) -> io::Result<()> {
@@ -103,7 +117,7 @@ pub fn lock(file: &File) -> io::Result<bool> {
 pub fn trash(path: &Path) -> anyhow::Result<PathBuf> {
     use anyhow::Context;
     use objc2_foundation::{NSFileManager, NSString, NSURL};
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.written()));
     let mut went = None;
     NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&url, Some(&mut went))

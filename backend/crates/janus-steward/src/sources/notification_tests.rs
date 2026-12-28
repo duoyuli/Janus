@@ -9,6 +9,7 @@ use crate::testkit::typed;
 use crate::tests::ready;
 use crate::*;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -28,7 +29,7 @@ fn source(name: &str, apps: &[&str]) -> (Arc<Steward>, String, PathBuf) {
     let v = app.add_steward_source(typed(json!({ "kind": "notifications" }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     let mut s = app.k.db.get::<Source>(&id).unwrap().unwrap();
-    notified(&mut s).0.clone_from(&db.to_string_lossy().into_owned());
+    notified(&mut s).0.clone_from(&db.written());
     app.k.db.put(&s, 0).unwrap();
     app.update_steward_source(&id, typed(json!({ "apps": apps }))).unwrap();
     (app, id, db)
@@ -150,7 +151,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     assert!(err.contains("完整磁盘访问"), "{err}");
 
     let mut s = app.k.db.get::<Source>(&id).unwrap().unwrap();
-    notified(&mut s).0.clone_from(&db.to_string_lossy().into_owned());
+    notified(&mut s).0.clone_from(&db.written());
     app.k.db.put(&s, 0).unwrap();
     collect(&app).await;
     assert_eq!(app.k.db.item_counts(0, i64::MAX).unwrap().get(&id), None, "no app picked, nothing read");

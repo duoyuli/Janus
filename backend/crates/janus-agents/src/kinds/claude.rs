@@ -11,6 +11,7 @@ use crate::runtimes::{RuntimeDef, Source};
 use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::util::expand_home;
 use serde_json::{Value, json};
@@ -180,8 +181,8 @@ impl Driver for Claude {
             meta["systemPrompt"] = json!({ "append": text });
         }
     }
-    fn bundle_meta(&self, path: &str) -> Value {
-        json!({ "claudeCode": { "options": { "plugins": [{ "type": "local", "path": path }] } } })
+    fn bundle_meta(&self, path: &Path) -> Value {
+        json!({ "claudeCode": { "options": { "plugins": [{ "type": "local", "path": path.written() }] } } })
     }
     /// Its settings, its account (beside `.claude`, where Claude Code keeps it), and its sign-in,
     /// from the keychain when the folder is the person's own.
@@ -309,7 +310,7 @@ const KEYCHAIN_ITEM: &str = "Claude Code-credentials";
 /// Unicode NFC first and Janus does not: for a path that is not, the items are left behind.
 fn keychain_items(config: &Path) -> Vec<String> {
     use sha2::{Digest, Sha256};
-    let hash = janus_base::util::hex(&Sha256::digest(config.to_string_lossy().as_bytes())[..4]);
+    let hash = janus_base::util::hex(&Sha256::digest(config.written().as_bytes())[..4]);
     let own = format!("{KEYCHAIN_ITEM}-{hash}");
     vec![format!("{own}-overflow-a"), format!("{own}-overflow-b"), own]
 }
@@ -416,6 +417,7 @@ mod tests {
 
     /// The keychain items of an agent's sign-in are its own: never the person's, nor another
     /// agent's.
+    #[cfg(target_os = "macos")]
     #[test]
     fn an_agents_keychain_items_are_its_own() {
         let a = keychain_items(Path::new("/j/data/agents/a/config"));

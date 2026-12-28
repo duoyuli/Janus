@@ -12,6 +12,7 @@
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::tr;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -20,6 +21,7 @@ use janus_model::tools::{CalledTool, JanusTool};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 /// What an event is to a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,10 +203,8 @@ impl Stats {
         let mut calls = HashSet::new();
         let mut paths = HashSet::new();
         let rel = |p: &str| -> String {
-            match p.strip_prefix(workdir).and_then(|r| r.strip_prefix('/')) {
-                Some(r) if !workdir.is_empty() => r.to_string(),
-                _ => p.to_string(),
-            }
+            let inside = Path::new(p).name_from(Path::new(workdir)).filter(|_| !workdir.is_empty());
+            inside.unwrap_or_else(|| janus_base::paths::read(p))
         };
         for e in items.iter().filter(|e| role(e) == Role::Tool) {
             let d = data(e);

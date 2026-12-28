@@ -82,6 +82,7 @@ mod tests {
     use crate::loops::LoopDef;
     use crate::project::Project;
     use crate::testkit::{library, people};
+    use janus_base::paths::Written;
     use janus_base::testkit::input;
     use janus_base::util::now_ms;
     use serde_json::json;
@@ -100,7 +101,7 @@ mod tests {
         let seats = json!([{ "employee": "pm" }, { "employee": "dev" }]);
         let preset = json!({ "name": "研发", "lead": { "employee": "pm" }, "seats": seats });
         let preset = app.save_preset(&input(preset)).unwrap();
-        let site = json!({ "name": "官网", "path": dir.to_string_lossy(), "who": { "employee": "dev" } });
+        let site = json!({ "name": "官网", "path": dir.written(), "who": { "employee": "dev" } });
         let site = app.save_project(&input(site)).unwrap();
         let def: LoopDef = serde_json::from_value(json!({
             "id": "l", "project": site.id, "name": "看 CI", "by": { "employee": "dev" }, "prompt": "p",

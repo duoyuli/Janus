@@ -144,7 +144,8 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
         say(&h.app, &format!("整理日志\ncall dispatch {args}")).await
     };
     let folder = ask(json!({ "project": h.dir.join("elsewhere") })).await;
-    assert!(folder.contains("没有叫「/") && folder.contains("的项目：用 list_projects 看有哪些"), "{folder}");
+    let named = format!("没有叫「{}」的项目：用 list_projects 看有哪些", h.dir.join("elsewhere").display());
+    assert!(folder.contains(&named), "{folder}");
     let nobody = ask(json!({ "project": "ws", "who": "没有这个人" })).await;
     assert!(nobody.contains("没有叫「没有这个人」的"), "{nobody}");
     let team = ask(json!({ "who": "修理队" })).await;

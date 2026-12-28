@@ -102,6 +102,7 @@ mod tests {
     use super::*;
     use crate::employee::history::store::EmployeeHistoryDb;
     use crate::testkit::{library, people};
+    use janus_base::paths::Written;
     use janus_base::testkit::input;
     use janus_model::who::Who;
     use serde_json::json;
@@ -171,7 +172,7 @@ mod tests {
         people(&app, &[("pm", true), ("dev", false), ("qa", false)]);
         let team = json!({ "name": "队", "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }, { "employee": "dev" }] });
         app.save_preset(&input(team)).unwrap();
-        app.save_project(&input(json!({ "name": "官网", "path": dir.to_string_lossy(), "who": { "agent": "codex-1" }, "keeper": { "employee": "qa" } })))
+        app.save_project(&input(json!({ "name": "官网", "path": dir.written(), "who": { "agent": "codex-1" }, "keeper": { "employee": "qa" } })))
             .unwrap();
         for (id, place) in [("dev", "团队预设「队」"), ("qa", "项目「官网」")] {
             let err = app.archive_employee(id).unwrap_err().to_string();

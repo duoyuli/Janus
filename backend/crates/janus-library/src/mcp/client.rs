@@ -265,7 +265,7 @@ impl Backend {
             last_used: StdMutex::new(std::time::Instant::now()),
             said: StdMutex::default(),
         });
-        let root = format!("file://{}", cwd.display());
+        let root = janus_base::paths::file_url(cwd);
         let answering = Arc::downgrade(&backend);
         tokio::spawn(async move {
             while let Some(req) = requests.recv().await {

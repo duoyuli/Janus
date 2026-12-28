@@ -1,4 +1,5 @@
 use super::*;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 
 fn page(html: &str) -> Vec<NewFile> {
@@ -185,8 +186,8 @@ fn a_file_is_read_from_the_working_directory() {
     for from in [
         "report/index.html",
         " ./report/index.html ",
-        &work.join("report/index.html").to_string_lossy(),
-        &real.join("report/index.html").to_string_lossy(),
+        &work.join("report/index.html").written(),
+        &real.join("report/index.html").written(),
         "latest.html",
     ] {
         assert_eq!(source(&work, from, Lang::En).as_deref(), Ok(&b"<title>r</title>"[..]), "{from}");
@@ -216,7 +217,7 @@ fn only_plain_files_inside_the_working_directory_are_read() {
     std::fs::hard_link(base.join("outside.txt"), work.join("linked.txt")).unwrap();
     let big = std::fs::File::create(work.join("big.html")).unwrap();
     big.set_len(MAX_FILE_BYTES as u64 + 1).unwrap();
-    let outside = base.join("outside.txt").to_string_lossy().into_owned();
+    let outside = base.join("outside.txt").written();
     let cases = [
         ("../outside.txt", "not allowed"),
         ("report/../../outside.txt", "not allowed"),

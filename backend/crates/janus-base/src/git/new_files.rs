@@ -174,6 +174,7 @@ mod tests {
     #[test]
     fn new_files_read_as_git_prints_them() {
         use crate::process::Start;
+        use crate::testkit::system::odd;
         let dir = crate::testkit::scratch::dir("new-files");
         let git = |args: &[&str]| {
             assert!(super::super::command(&dir).args(args).start_status().unwrap().success(), "git {args:?}")
@@ -195,12 +196,13 @@ mod tests {
             ("lines.txt", b"1\n2\n3\n\n5\n"),
         ];
         for (name, body) in files {
-            std::fs::write(dir.join(name), body).unwrap();
+            std::fs::write(dir.join(odd(name)), body).unwrap();
         }
         std::fs::write(dir.join("run.sh"), "#!/bin/sh\necho\n").unwrap();
         crate::sys::make_executable(&dir.join("run.sh")).unwrap();
         crate::sys::link("nonl.txt", dir.join("link")).unwrap();
-        let names: Vec<&str> = files.iter().map(|(n, _)| *n).chain(["run.sh", "link"]).collect();
+        let odd_names: Vec<String> = files.iter().map(|(n, _)| odd(n)).collect();
+        let names: Vec<&str> = odd_names.iter().map(String::as_str).chain(["run.sh", "link"]).collect();
         let theirs: String = names
             .iter()
             .map(|p| super::super::output(&dir, &[&NO_INDEX[..], &["--", "/dev/null", p]].concat()))

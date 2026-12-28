@@ -16,6 +16,7 @@ use crate::runtimes::{Packed, RuntimeDef, Source};
 use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
+use janus_base::paths::Written;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -224,8 +225,8 @@ impl Driver for Grok {
         meta["askUserQuestion"] = json!(false);
     }
     /// For this session only.
-    fn bundle_meta(&self, path: &str) -> Value {
-        json!({ "pluginDirs": [path] })
+    fn bundle_meta(&self, path: &Path) -> Value {
+        json!({ "pluginDirs": [path.written()] })
     }
     fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {
         let mut out = vec![];

@@ -7,6 +7,7 @@ use crate::store::activity::TidyDone;
 use crate::store::tidy::{TidyChange, TidyOp};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_base::tr;
 use std::collections::HashSet;
@@ -22,7 +23,8 @@ const WALK_MAX: usize = 5000;
 
 /// A path inside the folder, as the steward and the person name it: relative, without `..`.
 fn inside(root: &Path, rel: &str) -> Result<PathBuf> {
-    let rel = rel.trim().trim_start_matches("./").trim_end_matches('/');
+    let rel = janus_base::paths::read(rel.trim());
+    let rel = rel.trim_start_matches("./").trim_end_matches('/');
     if rel.is_empty() {
         bail!("路径是空的");
     }
@@ -262,7 +264,7 @@ pub fn make(root: &Path, c: &TidyChange, bin: &dyn Bin, now: i64, l: Lang) -> Re
             let went = bin
                 .put(&a)
                 .map_err(|e| tr!(l, "「{path}」移不到废纸篓：{e:#}", "\"{path}\" cannot go to the Trash: {e:#}"))?;
-            Ok(done(Some(went.to_string_lossy().into_owned())))
+            Ok(done(Some(went.written())))
         }
     }
 }
@@ -440,7 +442,7 @@ mod tests {
             "\"b.zip\" changed in the last 7 days"
         );
         let done = make(trash_it("b.zip"), modified("b.zip"), later).unwrap();
-        assert_eq!(done.trashed, Some(trash.join("b.zip").to_string_lossy().into_owned()));
+        assert_eq!(done.trashed, Some(trash.join("b.zip").written()));
         assert!(!root.join("b.zip").exists() && trash.join("b.zip").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }

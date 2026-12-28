@@ -4,6 +4,7 @@
 //! Janus). Worked out here for every client.
 
 use crate::{Origin, Resource};
+use janus_base::paths::Written;
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -47,7 +48,7 @@ pub(crate) fn groups(skills: &[&Resource], sources: &[String]) -> Vec<SkillGroup
                 None => by_source.push((source.clone(), vec![s.id.clone()])),
             },
             Origin::Folder { path } => {
-                let dir = Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
+                let dir = Path::new(path).parent().map(Written::written).unwrap_or_default();
                 folders.entry(dir).or_default().push(s.id.clone());
             }
             Origin::Created => created.push(s.id.clone()),
@@ -66,6 +67,7 @@ pub(crate) fn groups(skills: &[&Resource], sources: &[String]) -> Vec<SkillGroup
 mod tests {
     use super::*;
     use crate::Body;
+    use janus_base::testkit::system::whole;
 
     fn skill(id: &str, origin: Origin) -> Resource {
         Resource {
@@ -83,10 +85,10 @@ mod tests {
     fn skills_are_listed_by_use_then_name_and_grouped_by_where_they_came_from() {
         let items = [
             skill("b", Origin::Created),
-            skill("a", Origin::Folder { path: "/x/kit/a".into() }),
+            skill("a", Origin::Folder { path: whole("/x/kit/a") }),
             skill("c", Origin::Git { source: "s2".into(), path: "c".into() }),
             skill("d", Origin::Git { source: "s9".into(), path: "d".into() }),
-            skill("e", Origin::Folder { path: "/a/e".into() }),
+            skill("e", Origin::Folder { path: whole("/a/e") }),
         ];
         let refs: Vec<&Resource> = items.iter().collect();
         let uses = HashMap::from([("c".to_string(), 3), ("e".to_string(), 3)]);
@@ -98,8 +100,8 @@ mod tests {
                 SkillGroup::Source { source: "s1".into(), items: vec![] },
                 SkillGroup::Source { source: "s2".into(), items: vec!["c".into()] },
                 SkillGroup::Source { source: "s9".into(), items: vec!["d".into()] },
-                SkillGroup::Folder { path: "/a".into(), items: vec!["e".into()] },
-                SkillGroup::Folder { path: "/x/kit".into(), items: vec!["a".into()] },
+                SkillGroup::Folder { path: whole("/a"), items: vec!["e".into()] },
+                SkillGroup::Folder { path: whole("/x/kit"), items: vec!["a".into()] },
                 SkillGroup::Created { items: vec!["b".into()] },
             ]
         );

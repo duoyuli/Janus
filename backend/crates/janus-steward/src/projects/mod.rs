@@ -541,6 +541,7 @@ mod tests {
     use crate::store::projects::{Dispatch, DispatchState, DispatchTo};
     use crate::store::{Message, MessageKind, Via};
     use janus_base::lang::Lang;
+    use janus_base::paths::Written;
     use janus_model::who::Who;
     use serde_json::{Value, json};
 
@@ -718,7 +719,7 @@ mod tests {
     fn project(app: &crate::Steward, dir: &std::path::Path, name: &str, context: &str, who: Value) -> Project {
         let folder = dir.join(name.to_lowercase());
         std::fs::create_dir_all(&folder).unwrap();
-        let body = json!({ "name": name, "path": folder.to_string_lossy(), "who": who, "sharedContext": context });
+        let body = json!({ "name": name, "path": folder.written(), "who": who, "sharedContext": context });
         app.library.save_project(&janus_base::testkit::input(body)).unwrap()
     }
 

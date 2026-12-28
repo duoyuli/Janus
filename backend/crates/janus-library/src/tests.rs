@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::testkit::library as test_app;
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use janus_base::sys::RealPath;
 use std::sync::Arc;
@@ -80,9 +81,9 @@ async fn folder_skills_are_copied_and_refreshed() {
     let (app, dir) = app("folder");
     let src = dir.join("mine/PDF Tools");
     skill_folder(&src, "PDF Tools", "v1");
-    let item = app.import_skill_folder(&src.to_string_lossy()).await.unwrap();
+    let item = app.import_skill_folder(&src.written()).await.unwrap();
     assert_eq!(item.name, "pdf-tools");
-    let again = app.import_skill_folder(&src.to_string_lossy()).await.unwrap();
+    let again = app.import_skill_folder(&src.written()).await.unwrap();
     assert_eq!(again.name, "pdf-tools-2", "a taken name gets a suffix");
     assert_eq!(again.revision, item.revision, "one stored tree for the same content");
     skill_folder(&src, "PDF Tools", "v2");
@@ -163,7 +164,7 @@ async fn folder_selection_imports_only_picked_skills() {
 
     skill_folder(&alpha, "alpha", "v2");
     assert_ne!(app.refresh_item(alpha_id).await.unwrap().revision, alpha_item.revision);
-    std::fs::remove_dir_all(&dir).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -288,11 +289,14 @@ async fn git_sources_offer_import_and_update() {
     skill_folder(&upstream.join("skills/pdf/examples/inner"), "inner", "x"); // part of pdf
     std::fs::create_dir_all(upstream.join("node_modules/x")).unwrap();
     std::fs::write(upstream.join("node_modules/x/SKILL.md"), "no").unwrap();
-    janus_base::sys::link(upstream.join("skills"), upstream.join("linked")).unwrap();
     // MCP servers are added by hand or pasted, never taken from a repository.
     std::fs::write(upstream.join("mcp.json"), r#"{"mcpServers": {"search": {"command": "search-mcp"}}}"#).unwrap();
     sh(&upstream, &["init", "-q"]);
     sh(&upstream, &["add", "-A"]);
+    // A link in the repository, put in by its content: Git for Windows would add a folder's link as the folder.
+    std::fs::write(dir.join("target"), "skills").unwrap();
+    let target = janus_base::testkit::git(&upstream, &["hash-object", "-w", dir.join("target").to_str().unwrap()]);
+    sh(&upstream, &["update-index", "--add", "--cacheinfo", &format!("120000,{target},linked")]);
     sh(&upstream, &["commit", "-q", "-m", "init"]);
 
     let url = format!("file://{}", upstream.display());

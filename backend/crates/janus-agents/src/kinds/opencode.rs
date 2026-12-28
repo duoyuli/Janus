@@ -11,6 +11,7 @@ use crate::local_config::plain_json;
 use crate::runtimes::{RuntimeDef, Source};
 use crate::{Agent, AuthMethod};
 use anyhow::Result;
+use janus_base::paths::Written;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -159,8 +160,8 @@ impl Driver for Opencode {
             meta["opencode"]["system"] = json!(text);
         }
     }
-    fn bundle_meta(&self, path: &str) -> Value {
-        json!({ "opencode": { "skills": [format!("{path}/{}", PROFILE.skills_dir)] } })
+    fn bundle_meta(&self, path: &Path) -> Value {
+        json!({ "opencode": { "skills": [path.at(PROFILE.skills_dir).written()] } })
     }
     fn import_plan(&self, src: &Path, _person: &Path) -> Vec<(String, String)> {
         CONFIG_FILES
@@ -262,7 +263,7 @@ mod tests {
     #[test]
     fn its_opening_is_an_inline_config() {
         let dir = janus_base::testkit::scratch::dir("opencode-opening");
-        let mut meta = Opencode.bundle_meta("/b");
+        let mut meta = Opencode.bundle_meta(Path::new(&janus_base::testkit::system::whole("/j/b")));
         Opencode.open_meta(&mut meta, Some("规则"));
         let opening = Launch { meta: &meta, mcp_servers: &[], own_server: "janus_r1", scratch: &dir };
         let (var, config) = launch_opening(&opening).unwrap();
@@ -270,7 +271,7 @@ mod tests {
         let said = &config;
         assert_eq!(said.matches("allow").count(), 3, "nothing but Janus's own tools is let through: {said}");
         let config: Value = serde_json::from_str(&config).unwrap();
-        assert_eq!(config["skills"], json!(["/b/skills"]));
+        assert_eq!(config["skills"], json!([janus_base::testkit::system::whole("/j/b/skills")]));
         let file = config["instructions"][0].as_str().unwrap();
         assert_eq!(std::fs::read_to_string(file).unwrap(), "规则");
         let again: Value = serde_json::from_str(&launch_opening(&opening).unwrap().1).unwrap();

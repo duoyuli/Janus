@@ -6,6 +6,7 @@ use super::chats::tool_chat;
 use super::*;
 use crate::app::test_app;
 use janus_access::other_devices::Switch;
+use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_library::artifacts::{self as store, NewFile, Publish};
 use janus_session::action::{By, RecordAction};
@@ -502,7 +503,7 @@ async fn a_chat_publishes_files_from_its_working_directory() {
 
     let files = json!([
         { "path": "index.html", "from": "report/index.html" },
-        { "path": "chart.png", "from": work.join("report/chart.png").to_string_lossy() }
+        { "path": "chart.png", "from": work.join("report/chart.png").written() }
     ]);
     let (text, err) = c.call("publish_artifact", json!({ "files": files })).await;
     assert!(!err && text.contains("v1") && text.contains("「分析报告」"), "{text}");

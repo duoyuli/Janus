@@ -11,4 +11,6 @@ disallowed-methods = [
     { path = "std::path::Path::canonicalize", reason = "use `janus_base::sys::RealPath::real_path`" },
     { path = "std::fs::canonicalize", reason = "use `janus_base::sys::RealPath::real_path`" },
     { path = "tokio::fs::canonicalize", reason = "use `janus_base::sys::RealPath::real_path`" },
+    # A path is one text wherever it is stored, served or compared.
+    { path = "std::path::Path::to_string_lossy", reason = "use `janus_base::paths::Written::written`" },
 ]

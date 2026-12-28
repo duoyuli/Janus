@@ -4,6 +4,7 @@
 //! gave a command, and the server and tool of an MCP call.
 
 use super::turn::{summarize_input, summarize_output};
+use janus_base::paths::Written;
 use janus_base::text::{clip, tail};
 use janus_model::tools::CallEnd;
 use serde_json::{Value, json};
@@ -155,7 +156,8 @@ fn located(call: &Value, cwd: &Path) -> Vec<Value> {
     let mut out: Vec<Value> = vec![];
     for l in call["locations"].as_array().into_iter().flatten() {
         let Some(p) = l["path"].as_str().filter(|p| !p.is_empty()) else { continue };
-        let path = if Path::new(p).is_absolute() { p.to_string() } else { cwd.join(p).to_string_lossy().into_owned() };
+        // A whole one stays as it is.
+        let path = cwd.join(janus_base::paths::read(p)).written();
         if out.iter().any(|f| f["path"] == path.as_str()) {
             continue;
         }
@@ -302,10 +304,12 @@ mod tests {
     /// tool are kept, a routed call by the tool it reached.
     #[test]
     fn files_descriptions_and_mcp_tools() {
-        let call = json!({ "kind": "read", "locations": [{ "path": "src/a.rs", "line": 3 }, { "path": "/w/src/a.rs" }],
+        use janus_base::testkit::system::whole;
+        let file = whole("/w/src/a.rs");
+        let call = json!({ "kind": "read", "locations": [{ "path": "src/a.rs", "line": 3 }, { "path": file }],
             "_meta": { "jetbrains": { "air": { "commandTitle": " List files " } } } });
-        let r = record("c", &call, CallEnd::Completed, Path::new("/w"), None);
-        assert_eq!(r["files"], json!([{ "path": "/w/src/a.rs", "line": 3 }]));
+        let r = record("c", &call, CallEnd::Completed, Path::new(&whole("/w")), None);
+        assert_eq!(r["files"], json!([{ "path": file, "line": 3 }]));
         assert_eq!(r["about"], "List files");
         let claude = json!({ "rawInput": { "name": "github__search_issues", "arguments": {} },
             "_meta": { "jetbrains": { "air": { "mcp": { "server": "janus-tools", "tool": "call_tool" } } } } });

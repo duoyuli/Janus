@@ -39,8 +39,10 @@ pub fn address(url: &str, local: bool, l: Lang) -> Result<Address> {
     {
         bail!("{}", wrong());
     }
-    if local && (url.starts_with("file://") || url.starts_with('/')) {
-        return Ok(Address::Local);
+    // A folder: on Windows `C:\\x` would else be the host `C`.
+    let folder = url.starts_with("file://") || Path::new(url).is_absolute();
+    if folder {
+        return if local { Ok(Address::Local) } else { bail!("{}", wrong()) };
     }
     if url.starts_with("http://") {
         bail!("{}", tr!(l, "要用 https://：http 不加密", "Use https://: http is not encrypted"));
@@ -86,7 +88,11 @@ pub fn address(url: &str, local: bool, l: Lang) -> Result<Address> {
 
 /// What the repository at `url` is called: the folder `git clone` would make for it.
 pub fn repo_name(url: &str) -> &str {
-    let last = url.trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or_default();
+    let last = url
+        .trim_end_matches(std::path::is_separator)
+        .rsplit(|c| c == ':' || std::path::is_separator(c))
+        .next()
+        .unwrap_or_default();
     last.strip_suffix(".git").unwrap_or(last)
 }
 
@@ -236,13 +242,14 @@ mod tests {
         for ssh in taken {
             assert_eq!(address(ssh, false, l).unwrap(), Address::Ssh(open.into()));
         }
+        let local = crate::testkit::system::whole("/tmp/wiki.git");
         for wrong in [
             "",
             "http://git.example.com/me/wiki.git",
             "ext::sh -c touch% /tmp/x",
             "-uhelp",
             "file:///tmp/wiki.git",
-            "/tmp/wiki.git",
+            &local,
             "../wiki.git",
             "https://",
             "git@host:",
@@ -257,7 +264,7 @@ mod tests {
             let why = address(wrong, false, l).expect_err(wrong).to_string();
             assert!(!why.contains("token") && !why.contains("secret"), "{why}");
         }
-        assert_eq!(address("/tmp/wiki.git", true, l).unwrap(), Address::Local);
+        assert_eq!(address(&local, true, l).unwrap(), Address::Local);
     }
 
     #[test]

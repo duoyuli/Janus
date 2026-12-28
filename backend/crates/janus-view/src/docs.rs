@@ -7,13 +7,14 @@
 //! (`GET /api/runs/{id}/doc`).
 
 use super::text;
+use janus_base::paths::{Written, is_whole, read};
 use janus_base::sys::RealPath;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, is_separator};
 
 janus_base::wire_enum! {
     /// Where a document comes from, strongest first.
@@ -75,12 +76,12 @@ impl DocsFold {
         if !is_markdown(path) {
             return;
         }
-        let f = self.found.entry(path.to_string()).or_insert(Found { source, seq, alone: false, of: BTreeSet::new() });
+        let f = self.found.entry(read(path)).or_insert(Found { source, seq, alone: false, of: BTreeSet::new() });
         f.source = f.source.min(source);
         f.seq = f.seq.max(seq);
         match of {
             Some(full) => {
-                f.of.insert(full.to_string());
+                f.of.insert(read(full));
             }
             None => f.alone = true,
         }
@@ -93,14 +94,14 @@ impl DocsFold {
         let names: Vec<(String, String)> =
             super::list(&d["files"]).iter().map(|f| (text(&f["name"]), text(&f["to"]))).collect();
         let at = |raw: &str| {
-            let rel = match raw.strip_prefix(&format!("{from}/")) {
-                Some(rel) => rel,
-                None if raw.starts_with(['/', '~']) => return raw.to_string(),
-                None => raw.trim_start_matches("./"),
+            let rel = match Path::new(raw).name_from(Path::new(&from)) {
+                Some(rel) if !from.is_empty() => rel,
+                _ if is_whole(raw) => return raw.to_string(),
+                _ => raw.trim_start_matches("./").to_string(),
             };
-            let (top, rest) = rel.split_once('/').map_or((rel, String::new()), |(t, r)| (t, format!("/{r}")));
+            let (top, rest) = rel.split_once('/').map_or((rel.as_str(), String::new()), |(t, r)| (t, format!("/{r}")));
             let top = names.iter().find(|(name, _)| name == top).map_or(top, |(_, to)| to.as_str());
-            format!("{to}/{top}{rest}")
+            Path::new(&to).at(&format!("{top}{rest}")).written()
         };
         for (raw, f) in std::mem::take(&mut self.found) {
             let of = f.of.iter().map(|p| at(p)).collect();
@@ -205,10 +206,9 @@ pub struct Doc {
 
 impl Doc {
     fn new(path: String, source: Source, seq: i64, workdir: &str) -> Doc {
-        let dir_of = |p: &str| Path::new(p).parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-        let root = if workdir.ends_with('/') { workdir.to_string() } else { format!("{workdir}/") };
-        let label = match path.strip_prefix(&root) {
-            Some(rel) if !workdir.is_empty() => rel.to_string(),
+        let dir_of = |p: &str| Path::new(p).parent().map(Written::written).unwrap_or_default();
+        let label = match Path::new(&path).name_from(Path::new(workdir)) {
+            Some(rel) if !workdir.is_empty() => rel,
             _ => tilde(&path),
         };
         let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -217,8 +217,13 @@ impl Doc {
     }
 }
 
-/// A home-relative path for display: `/Users/me/x` reads `~/x`.
+/// A home-relative path for display: `/Users/me/x` reads `~/x`, `C:\Users\me\x` reads `~\x`.
 pub fn tilde(p: &str) -> String {
+    if let Some((user, tail)) = p.get(1..).and_then(|p| p.strip_prefix(r":\Users\")).and_then(|r| r.split_once('\\'))
+        && !user.is_empty()
+    {
+        return format!(r"~\{tail}");
+    }
     for root in ["/Users/", "/home/"] {
         if let Some(rest) = p.strip_prefix(root)
             && let Some((user, tail)) = rest.split_once('/')
@@ -239,9 +244,10 @@ pub struct Moved {
 
 impl Moved {
     fn apply(&self, path: &str) -> String {
-        match path.strip_prefix(&self.from) {
-            Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{}{rest}", self.to),
-            _ => path.to_string(),
+        match Path::new(path).name_from(Path::new(&self.from)) {
+            Some(rest) if rest.is_empty() => self.to.clone(),
+            Some(rest) => Path::new(&self.to).at(&rest).written(),
+            None => path.to_string(),
         }
     }
 
@@ -259,7 +265,7 @@ pub(super) fn top_of(workdir: &str, work: &Path) -> String {
     let real = work.parent().and_then(|p| p.real_path().ok()).zip(work.file_name()).map(|(p, name)| p.join(name));
     let tops = [Some(work.to_path_buf()), real];
     let top = tops.into_iter().flatten().find(|top| Path::new(workdir).starts_with(top));
-    top.map_or_else(|| workdir.to_string(), |top| top.to_string_lossy().into_owned())
+    top.map_or_else(|| workdir.to_string(), |top| top.written())
 }
 
 pub fn is_markdown(path: &str) -> bool {
@@ -274,7 +280,7 @@ pub fn normalize(path: &str, workdir: &str, home: &Path) -> String {
     let mut p = PathBuf::from(path);
     if path.starts_with("~/") {
         p = janus_base::util::expand_home(path, home);
-    } else if !path.starts_with('/') && !workdir.is_empty() {
+    } else if !Path::new(path).has_root() && !workdir.is_empty() {
         p = Path::new(workdir).join(path);
     }
     let mut out = PathBuf::new();
@@ -289,7 +295,7 @@ pub fn normalize(path: &str, workdir: &str, home: &Path) -> String {
             other => out.push(other),
         }
     }
-    out.to_string_lossy().into_owned()
+    out.written()
 }
 
 /// Every string in a JSON value.
@@ -310,7 +316,7 @@ fn stops(c: char) -> bool {
 /// A character before which no path starts: it would be the middle of a word or a path, in any
 /// script (「南山铝业/FINAL_REPORT.md」 is one relative path, not `/FINAL_REPORT.md`).
 fn joins(c: char) -> bool {
-    c.is_alphanumeric() || "_.-/~".contains(c)
+    c.is_alphanumeric() || "_.-~".contains(c) || is_separator(c)
 }
 
 /// A character a name in a path is made of.
@@ -332,13 +338,22 @@ fn markdown_end(s: &[char], end: usize) -> bool {
     ends(".md") || ends(".markdown")
 }
 
-/// Absolute paths (`/…` or `~…`) ending in a Markdown name, the shortest from each start.
+/// How long the start of an absolute path is at `s[i]`: a separator, `~`, or a drive (`C:\`) where there are any.
+fn whole_start(s: &[char], i: usize) -> Option<usize> {
+    if is_separator(s[i]) || s[i] == '~' {
+        return Some(1);
+    }
+    let start: String = s[i..].iter().take(3).collect();
+    is_whole(&start).then_some(3)
+}
+
+/// Absolute paths (`/…`, `~…` or `C:\…`) ending in a Markdown name, the shortest from each start.
 fn absolute(s: &[char]) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let mut i = 0;
     'start: while i < s.len() {
-        if (s[i] == '/' || s[i] == '~') && (i == 0 || !joins(s[i - 1])) {
-            let mut end = i + 1;
+        if let Some(n) = whole_start(s, i).filter(|_| i == 0 || !joins(s[i - 1])) {
+            let mut end = i + n;
             loop {
                 if markdown_end(s, end) && end >= i + 4 && !continues(s.get(end)) {
                     out.push((i, end));
@@ -365,15 +380,17 @@ fn relative(s: &[char]) -> Vec<(usize, usize)> {
             i += 1;
             continue;
         }
-        // The names from here: a `/` only between two of them.
+        // The names from here: a separator only between two of them.
         let mut end = i;
-        while end < s.len() && (name_char(s[end]) || (s[end] == '/' && s.get(end + 1).is_some_and(|c| name_char(*c)))) {
+        while end < s.len()
+            && (name_char(s[end]) || (is_separator(s[end]) && s.get(end + 1).is_some_and(|c| name_char(*c))))
+        {
             end += 1;
         }
         let found = (i + 1..=end).rev().find(|&e| {
             let n = if markdown_end(s, e) { if s[e - 1] == 'n' { 9 } else { 3 } } else { return false };
-            // The name before the suffix is not empty and does not end in `/`.
-            e > i + n && s[e - n - 1] != '/' && !continues(s.get(e))
+            // The name before the suffix is not empty and does not end in a separator.
+            e > i + n && !is_separator(s[e - n - 1]) && !continues(s.get(e))
         });
         match found {
             Some(e) => {
@@ -405,9 +422,10 @@ pub fn mentions(text: &str) -> Vec<Mention> {
     let mut out = found_in(text);
     if let Some(dir) = from {
         for m in &mut out {
-            if !m.path.starts_with('/') && !m.path.starts_with('~') {
-                m.path = format!("{}/{}", dir.trim_end_matches('/'), m.path);
-                m.of = m.of.take().map(|o| format!("{}/{}", dir.trim_end_matches('/'), o));
+            if !is_whole(&m.path) {
+                let dir = dir.trim_end_matches(is_separator);
+                m.path = format!("{dir}/{}", m.path);
+                m.of = m.of.take().map(|o| format!("{dir}/{o}"));
             }
         }
     }
@@ -437,16 +455,16 @@ fn found_in(text: &str) -> Vec<Mention> {
         let m: String = rest[a..b].iter().collect();
         out.push(Mention { path: m.clone(), of: None });
         // The Latin end of a name glued to Chinese text: 「生成README.md」 → `README.md`.
-        let latin = |c: char| c.is_ascii_alphanumeric() || "_.-/".contains(c);
+        let latin = |c: char| c.is_ascii_alphanumeric() || "_.-".contains(c) || is_separator(c);
         let tail = m.char_indices().rev().take_while(|(_, c)| latin(*c)).last().map(|(k, _)| k);
         if let Some(k) = tail {
-            let t = m[k..].trim_start_matches('/');
+            let t = m[k..].trim_start_matches(is_separator);
             let start = m.len() - t.len();
             if start != 0 && !t.is_empty() {
                 out.push(Mention { path: t.to_string(), of: Some(m.clone()) });
             }
         }
-        let parts: Vec<&str> = m.split('/').filter(|p| is_markdown(p)).collect();
+        let parts: Vec<&str> = m.split(is_separator).filter(|p| is_markdown(p)).collect();
         if parts.len() > 1 {
             out.extend(parts.into_iter().map(|p| Mention { path: p.to_string(), of: Some(m.clone()) }));
         }

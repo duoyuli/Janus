@@ -7,6 +7,7 @@ use crate::Pages;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_base::paths::Written;
 use janus_base::sys::RealPath;
 use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
 use janus_kernel::records::RecordRow;
@@ -171,8 +172,8 @@ fn resolve(doc: &Path, target: &str, home: &Path) -> PathBuf {
     let t = decode(target.split(['#', '?']).next().unwrap_or(""));
     if t.starts_with("~/") {
         janus_base::util::expand_home(&t, home)
-    } else if t.starts_with('/') {
-        PathBuf::from(&t)
+    } else if Path::new(&t).has_root() {
+        PathBuf::from(janus_base::paths::read(&t))
     } else {
         doc.parent().unwrap_or(Path::new("/")).join(&t)
     }
@@ -201,7 +202,7 @@ pub(crate) async fn doc_asset(
         let bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
         return Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response());
     }
-    if crate::docs::is_markdown(&real.to_string_lossy()) {
+    if crate::docs::is_markdown(&real.written()) {
         return text_reply(&real);
     }
     Err(ApiError::forbidden("文档里只能打开图片和 Markdown 文件"))
@@ -257,7 +258,7 @@ pub(crate) async fn diff(
             let file = read_diff(&real, |f| f.id == want)?.into_iter().find(|f| f.id == want);
             return Ok(json!({ "file": file.ok_or_else(|| ApiError::not_found("这个 diff 没有这个文件"))? }));
         }
-        let needle = q.q.trim().to_lowercase();
+        let needle = janus_base::paths::slashed(q.q.trim()).to_lowercase();
         let listed = |path: &str| needle.is_empty() || path.to_lowercase().contains(&needle);
         let (mut matched, mut lines) = (0, 0);
         let files = read_diff(&real, |f| {

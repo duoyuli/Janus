@@ -11,6 +11,7 @@ use crate::store::StewardDb;
 use crate::store::activity::ActivityData;
 use crate::testkit::typed;
 use crate::tests::ready;
+use janus_base::paths::Written;
 use janus_base::process::Start;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -37,7 +38,7 @@ fn git_by(dir: &Path, args: &[&str], email: &str) -> String {
 fn bare(d: &Path) -> String {
     let b = d.join("remote.git");
     git(d, &["init", "-q", "--bare", "-b", "main", b.to_str().unwrap()]);
-    b.to_string_lossy().into_owned()
+    b.written()
 }
 
 /// Another device: a clone of the repository.
@@ -58,13 +59,14 @@ fn push_from(dir: &Path, email: &str, what: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_page_with_a_quote_in_its_name_is_kept_and_synced() {
     let (app, d, _, other) = synced("quote").await;
-    let name = "他说的\"预 算\"";
+    let name = &*janus_base::testkit::system::odd("他说的\"预 算\"");
     write(&app, name, "# 预算\n\n- 一百万\n", Author::Person);
     let store = app.wiki();
     assert_eq!(store.pending().unwrap(), []);
     let sha = store.latest_commits().get(name).cloned().expect("its commit");
     assert_eq!(store.pages_of(&sha), [name]);
-    assert!(store.log_between(0, i64::MAX).iter().any(|c| c.pages == [name]));
+    let now = janus_base::util::now_ms();
+    assert!(store.log_between(now - 3_600_000, now + 60_000).iter().any(|c| c.pages == [name]));
 
     app.sync_wiki_now().await.unwrap();
     git(&other, &["pull", "-q"]);
@@ -134,7 +136,7 @@ async fn an_address_is_tested_before_the_wiki_syncs_with_it() {
     // An empty one: every line passes, and the wiki goes up with its history.
     let url = d.join("empty.git");
     git(&d, &["init", "-q", "--bare", "-b", "main", url.to_str().unwrap()]);
-    let url = url.to_string_lossy().into_owned();
+    let url = url.written();
     let v = connect(&app, &url).await;
     assert_eq!(states(&v), ["ok", "ok", "ok", "ok", "ok"], "{v}");
     assert!(v["checks"][4]["detail"].as_str().unwrap().contains("空的"), "{v}");

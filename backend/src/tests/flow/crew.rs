@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_library::project::ProjectInput;
 use janus_model::record::{RecordKind, SoloKind};
@@ -21,7 +22,7 @@ fn ledger(h: &Harness) -> (String, PathBuf) {
     sh(&dir, &["commit", "-qm", "init"]);
     let made = ProjectInput {
         name: Some("账本".into()),
-        path: Some(dir.to_string_lossy().into()),
+        path: Some(dir.written()),
         who: Some(Who::Agent("fake".into())),
         ..ProjectInput::default()
     };
@@ -74,7 +75,7 @@ async fn a_chat_goes_on_as_a_goal_run_its_agent_leads() {
     let chat = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id);
     std::fs::create_dir_all(chat.attachments()).unwrap();
     std::fs::write(chat.attachments().join("shot.png"), "png").unwrap();
-    let shot = chat.attachments().join("shot.png").to_string_lossy().into_owned();
+    let shot = chat.attachments().join("shot.png").written();
     let said = ev(EventKind::SessionNotice, Actor::Lead, format!("看了 {shot}")).data(json!({ "title": shot }));
     h.app.solos.sessions.record(&id, said).unwrap();
     // The page folds the log before it is rewritten.
@@ -107,11 +108,13 @@ async fn a_chat_goes_on_as_a_goal_run_its_agent_leads() {
     let goal = RecordKind::Goal.dirs(&h.app.k.cfg.layout, &id);
     assert!(goal.attachments().join("shot.png").exists() && !chat.data.exists());
     let notice = evs.iter().find(|e| e.kind() == EventKind::SessionNotice).unwrap();
-    let now = goal.attachments().join("shot.png").to_string_lossy().into_owned();
+    let now = goal.attachments().join("shot.png").written();
     assert_eq!((notice.text.as_str(), &notice.data.as_ref().unwrap()["title"]), (&*format!("看了 {now}"), &json!(now)));
     let (status, view) = get(&h.app, &format!("/api/runs/{id}/view?lang=zh")).await;
     assert_eq!(status, 200);
-    assert!(view.contains("拉人进来") && view.contains(&now) && !view.contains(&shot), "{view}");
+    // As JSON has them.
+    let names = |path: &str| view.contains(json!(path).to_string().trim_matches('"'));
+    assert!(view.contains("拉人进来") && names(&now) && !names(&shot), "{view}");
 
     finish_lead(&h);
     wait_delivered(&h.app, &id).await;

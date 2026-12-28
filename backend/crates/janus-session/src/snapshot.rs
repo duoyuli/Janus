@@ -7,6 +7,7 @@
 use super::Member;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
 use janus_library::project::Project;
@@ -181,7 +182,7 @@ impl crate::Sessions {
     /// project outside Git, a chat open in a project. (A goal in a Git repository works in its own
     /// copy, not in the folder.)
     pub fn at_work_in(&self, cwd: &std::path::Path, lang: Lang) -> Result<Vec<(RecordKind, String)>> {
-        let rows = janus_kernel::records::RecordsDb::active_in(&self.k.db, &cwd.to_string_lossy())?;
+        let rows = janus_kernel::records::RecordsDb::active_in(&self.k.db, &cwd.written())?;
         Ok(rows.iter().map(|r| (r.kind, row_title(r, lang))).collect())
     }
 }

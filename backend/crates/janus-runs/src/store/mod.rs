@@ -7,6 +7,7 @@
 pub mod merge_backs;
 
 use anyhow::Result;
+use janus_base::paths::Written;
 use janus_kernel::records::{RecordRow, in_open_project, insert_event_in, run_row, select_runs, sql_statuses};
 use janus_model::record::log::Event;
 use janus_model::record::status::{AttemptStatus, RecordStatus, RunOrigin};
@@ -177,14 +178,16 @@ impl RunsDb for Db {
         )?;
         anyhow::ensure!(made == 1, "对话 {} 已经不在了", a.id);
         tx.execute("DELETE FROM solos WHERE id = ?1", [a.id])?;
-        let (from, to) = (format!("{}/", a.moved.0.display()), format!("{}/", a.moved.1.display()));
         // `data` is JSON: the path in it as JSON writes it, without the quotes.
         let quoted = |s: &str| Value::from(s).to_string().trim_matches('"').to_string();
-        tx.execute(
-            "UPDATE events SET owner = ?2, text = REPLACE(text, ?3, ?4), data = REPLACE(data, ?5, ?6)
-             WHERE record_id = ?1",
-            params![a.id, LogOwner::Run.as_str(), from, to, quoted(&from), quoted(&to)],
-        )?;
+        tx.execute("UPDATE events SET owner = ?2 WHERE record_id = ?1", params![a.id, LogOwner::Run.as_str()])?;
+        let ways = |folder: &std::path::Path| janus_base::paths::spellings(&folder.written());
+        for (from, to) in ways(a.moved.0).into_iter().zip(ways(a.moved.1)) {
+            tx.execute(
+                "UPDATE events SET text = REPLACE(text, ?2, ?3), data = REPLACE(data, ?4, ?5) WHERE record_id = ?1",
+                params![a.id, from, to, quoted(&from), quoted(&to)],
+            )?;
+        }
         let [crew, queued] = a.events;
         let crew = Event { seq: insert_event_in(&tx, &crew)?, ..crew };
         let queued = Event { seq: insert_event_in(&tx, &queued)?, ..queued };

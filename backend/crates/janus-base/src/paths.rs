@@ -1,0 +1,139 @@
+//! How a path is written as text. The one place that decides it, for what Janus stores, serves and
+//! tells agents:
+//!
+//! - a path from a folder (a project, a worktree, the home folder) is a name, its parts joined by `/`
+//!   on every system, as git writes it (`src/main.rs`);
+//! - a whole path is written as the system writes it (`/Users/me/app`, `C:\Users\me\app`), in one
+//!   spelling, so that two of them are the same place when their text is.
+//!
+//! A path of Janus's own becomes text by `Written`; one that git, an agent or the person wrote is taken
+//! in by `read`. Paths are told apart and cut as `Path`s, never as text. On macOS both leave a path as
+//! it is.
+
+use crate::sys;
+use std::path::{Component, MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path, PathBuf, is_separator};
+
+/// A path as text, in place of the standard library's `to_string_lossy`, which `clippy.toml` turns
+/// away: on Windows that mixes `\` with the `/` of a name joined on.
+// @project-doc docs/architecture/20261116-modules.md#paths
+pub trait Written {
+    /// This path as stored, served and shown: a whole one as the system writes it, any other as a name.
+    fn written(&self) -> String;
+
+    /// Its name from `folder`, when it is in there (or is it: empty); links are not looked at
+    /// (`files::resolved_within` does).
+    fn name_from(&self, folder: &Path) -> Option<String>;
+
+    /// What `name` is in this folder, part by part, so that the path has one kind of separator.
+    fn at(&self, name: &str) -> PathBuf;
+}
+
+impl Written for Path {
+    // The one place that calls it.
+    #[expect(clippy::disallowed_methods)]
+    fn written(&self) -> String {
+        read(&self.to_string_lossy())
+    }
+
+    fn name_from(&self, folder: &Path) -> Option<String> {
+        self.strip_prefix(folder).ok().map(Written::written)
+    }
+
+    fn at(&self, name: &str) -> PathBuf {
+        self.join(name.replace('/', MAIN_SEPARATOR_STR))
+    }
+}
+
+/// A path as git, an agent or the person wrote it, in Janus's own spelling (`Written::written`). On
+/// Windows they write `C:\a`, `c:/a` and, from Git Bash, `/c/a` for one place.
+pub fn read(text: &str) -> String {
+    sys::spelled(text)
+}
+
+/// `text`, with paths in it or part of one, with `/` between their parts, also where JSON escaped them: to
+/// look for a name in it.
+pub fn slashed(text: &str) -> String {
+    if MAIN_SEPARATOR == '/' { text.to_owned() } else { text.replace(r"\\", "/").replace(MAIN_SEPARATOR, "/") }
+}
+
+/// Whether `text` says where it is by itself: from the top of the disk, or from the home folder (`~`).
+pub fn is_whole(text: &str) -> bool {
+    text.starts_with(|c| c == '~' || is_separator(c)) || Path::new(text).is_absolute()
+}
+
+/// Whether `name`, a path from a folder, stays in it: no `..`, and nothing that starts elsewhere.
+pub fn stays_inside(name: &str) -> bool {
+    Path::new(name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
+/// Whether `name` can be the name of one file or folder here.
+pub fn is_file_name(name: &str) -> bool {
+    let one = !matches!(name, "" | "." | "..") && !name.contains(|c: char| is_separator(c) || c.is_control());
+    one && sys::takes_name(name)
+}
+
+/// The characters `is_file_name` turns away, as people are told.
+pub const NOT_IN_A_NAME: &str = sys::NOT_IN_A_NAME;
+
+/// `text` without the separators it ends with, but for the one that is all of it.
+pub fn without_end(text: &str) -> &str {
+    let cut = text.trim_end_matches(is_separator);
+    if cut.is_empty() { text } else { cut }
+}
+
+/// The ways programs write the start of a path in folder `folder` (whole), each with the separator at its
+/// end: for finding such paths in a longer text. The first is Janus's own.
+pub fn spellings(folder: &str) -> Vec<String> {
+    let folder = without_end(folder);
+    let own = if folder.ends_with(is_separator) { folder.to_owned() } else { format!("{folder}{MAIN_SEPARATOR}") };
+    let others = sys::other_spellings(&own);
+    std::iter::once(own).chain(others).collect()
+}
+
+/// `path` as a `file:` address.
+pub fn file_url(path: &Path) -> String {
+    let text = path.written();
+    // A drive is no host: `file:///C:/…`.
+    let top = if text.starts_with('/') || MAIN_SEPARATOR == '/' { "" } else { "/" };
+    format!("file://{top}{}", text.replace(MAIN_SEPARATOR, "/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::system::whole;
+
+    /// A name keeps `/` on every system, a whole path is the system's, and one goes back into the other.
+    #[test]
+    fn a_path_has_one_spelling() {
+        let project = PathBuf::from(whole("/w/我的 项目"));
+        assert_eq!(project.written(), whole("/w/我的 项目"));
+        let file = project.at("src/子 目录/a.rs");
+        assert_eq!(file.written(), whole("/w/我的 项目/src/子 目录/a.rs"));
+        assert_eq!(project.join("src/子 目录").join("a.rs").written(), file.written());
+        assert_eq!(file.name_from(&project).unwrap(), "src/子 目录/a.rs");
+        assert_eq!(project.name_from(&project).unwrap(), "");
+        assert_eq!(file.name_from(Path::new(&whole("/w/我的"))), None, "part of a name is no folder");
+        assert_eq!(read("src/a.rs"), "src/a.rs");
+        assert_eq!(read(&file.written()), file.written());
+    }
+
+    #[test]
+    fn a_name_is_told_from_a_whole_path() {
+        assert!(is_whole(&whole("/w/a")) && is_whole("~/a") && !is_whole("w/a"));
+        assert!(stays_inside("a/./b") && !stays_inside("a/../../b") && !stays_inside(&whole("/w")));
+        assert!(is_file_name("报告 1.md") && is_file_name(".env"));
+        for no in ["", ".", "..", "a/b", "a\nb"] {
+            assert!(!is_file_name(no), "{no:?}");
+        }
+    }
+
+    #[test]
+    fn a_folder_is_found_in_text_and_has_an_address() {
+        assert_eq!(spellings(&whole("/w/"))[0], spellings(&whole("/w"))[0]);
+        assert!(whole("/w/a.rs").starts_with(&spellings(&whole("/w"))[0]));
+        let url = file_url(Path::new(&whole("/w/a b.rs")));
+        assert!(url.starts_with("file:///") && url.ends_with("/w/a b.rs") && !url.contains('\\'), "{url}");
+        assert_eq!((without_end("a/b/"), without_end("/")), ("a/b", "/"));
+    }
+}

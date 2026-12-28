@@ -10,6 +10,7 @@
 use crate::Resource;
 use anyhow::Result;
 use janus_base::lang::Lang;
+use janus_base::paths::Written;
 use janus_base::tr;
 use std::collections::HashMap;
 use std::path::Path;
@@ -100,11 +101,11 @@ pub(crate) fn write(router: &Path, items: &[&Resource], uses: &HashMap<String, u
     let entries: Vec<Entry> = entries.into_iter().map(|(_, e)| e).collect();
     let (name, about, n) = (crate::SKILL_ROUTER, description(&entries, lang), entries.len());
     let skills = router.join(".skills");
-    let skills = skills.display();
+    let (skills, sep) = (skills.written(), std::path::MAIN_SEPARATOR);
     let mut body = tr!(
         lang,
-        "---\nname: {name}\ndescription: {about}\n---\n\n# Janus 资源库的 Skill\n\n这里是 Janus 资源库中 {n} 个 Skill 的目录。按任务找出描述相符的 Skill，读它的 SKILL.md 再照着做，SKILL.md 提到的其他文件在它所在的目录中；没有相符的就不用。标着「只在点名时使用」的 Skill，只在用户或负责人点名时使用。\n\n每个 Skill 的 SKILL.md 在 `{skills}/<名字>/SKILL.md`。\n",
-        "---\nname: {name}\ndescription: {about}\n---\n\n# Janus library skills\n\nThis is the catalog of the {n} skills in the Janus library. Find the skills whose description fits your task, read their SKILL.md and follow it; the other files a SKILL.md mentions are in its directory. If none fits, use none. Use a skill marked (only when named) only when the user or the lead names it.\n\nEach skill's SKILL.md is at `{skills}/<name>/SKILL.md`.\n"
+        "---\nname: {name}\ndescription: {about}\n---\n\n# Janus 资源库的 Skill\n\n这里是 Janus 资源库中 {n} 个 Skill 的目录。按任务找出描述相符的 Skill，读它的 SKILL.md 再照着做，SKILL.md 提到的其他文件在它所在的目录中；没有相符的就不用。标着「只在点名时使用」的 Skill，只在用户或负责人点名时使用。\n\n每个 Skill 的 SKILL.md 在 `{skills}{sep}<名字>{sep}SKILL.md`。\n",
+        "---\nname: {name}\ndescription: {about}\n---\n\n# Janus library skills\n\nThis is the catalog of the {n} skills in the Janus library. Find the skills whose description fits your task, read their SKILL.md and follow it; the other files a SKILL.md mentions are in its directory. If none fits, use none. Use a skill marked (only when named) only when the user or the lead names it.\n\nEach skill's SKILL.md is at `{skills}{sep}<name>{sep}SKILL.md`.\n"
     );
     if listed(&entries, lang) {
         let lines: Vec<String> = entries.iter().map(|e| list_line(e, lang)).collect();
@@ -188,6 +189,7 @@ pub fn named(head: String, entries: &[Entry], lang: Lang) -> String {
 /// the router or searching its catalog is not reading a skill.
 pub fn skills_read(call: &str) -> Vec<String> {
     let marker = format!("/{}/.skills/", crate::SKILL_ROUTER);
+    let call = janus_base::paths::slashed(call);
     let mut out: Vec<String> = vec![];
     for (at, _) in call.match_indices(&marker) {
         let rest = &call[at + marker.len()..];
@@ -278,7 +280,7 @@ mod tests {
             ),
             "{md}"
         );
-        assert!(md.contains(&format!("`{}/<名字>/SKILL.md`", dir.join(".skills").display())), "{md}");
+        assert!(md.contains(&format!("`{}`", dir.at(".skills/<名字>/SKILL.md").display())), "{md}");
         assert!(md.find("- deploy").unwrap() < md.find("- pdf").unwrap(), "by name");
         let desc = front(&md);
         assert!(desc.starts_with("每项任务开始时，先读这份目录"), "when to read it comes first: {desc}");
@@ -347,7 +349,7 @@ mod tests {
         assert!(desc.starts_with("At the start of each task, read this catalog"), "{desc}");
         assert!(desc.contains("deploy (Deploy to production."), "{desc}");
         assert!(md.contains("- deploy: Deploy to production. (only when named)"), "{md}");
-        assert!(md.contains(&format!("`{}/<name>/SKILL.md`", dir.join(".skills").display())), "{md}");
+        assert!(md.contains(&format!("`{}`", dir.at(".skills/<name>/SKILL.md").display())), "{md}");
         assert!(!md.contains("Skill 的目录"), "{md}");
         let _ = std::fs::remove_dir_all(&dir);
         let many: Vec<(String, String)> = (0..300)
@@ -385,7 +387,8 @@ mod tests {
     #[test]
     fn reading_a_skill_is_seen_in_the_call() {
         let base = "/j/runs/r/members/m1/bundle/skills/janus-skills";
-        let claude = format!(r#"{{"file_path":"{base}/.skills/pdf-forms/SKILL.md"}}"#);
+        let file = janus_base::testkit::system::whole(&format!("{base}/.skills/pdf-forms/SKILL.md"));
+        let claude = serde_json::json!({ "file_path": file }).to_string();
         assert_eq!(skills_read(&claude), ["pdf-forms"]);
         let codex = format!(
             r#"{{"command":["bash","-lc","sed -n '1,200p' {base}/.skills/notes/SKILL.md && cat {base}/.skills/notes/SKILL.md"]}}"#
