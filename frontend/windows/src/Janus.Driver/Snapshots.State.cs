@@ -54,7 +54,7 @@ public sealed partial class Snapshots
             ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)),
             ("pending", Entries(root.Inbox.View.Pending)), ("later", Entries(root.Inbox.View.Later)), ("working", Strings(root.Sidebar.AtWork.Select(r => r.Id))),
             ("loops", Loops(stores)), ("loopLog", stores.Loops.Log is { } log ? Json.Of(("loop", log.Loop), ("wakes", Json.List(log.Wakes.Select(w => w.Json)))) : Json.Null), ("memory", Memory(stores)), ("renaming", root.Renaming?.Id),
-            ("steward", stores.Steward.View?.Json ?? Json.Null), ("stewardTab", stores.Steward.Tab?.ToString().ToLowerInvariant()), ("stewardPanelFull", stores.Steward.Full),
+            ("steward", stores.Steward.View?.Json ?? Json.Null), ("stewardTab", stores.Steward.Tab is { } tab ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName($"{tab}") : Json.Null), ("stewardPanelFull", stores.Steward.Full),
             ("stewardDraft", stores.Steward.Draft), ("stewardImages", Json.List(stores.Steward.Images.Select(i => Json.Of(("name", i.Name))))), ("stewardWorking", stores.Steward.View?.Working?.Line(Format.NowMs())),
             ("stewardTest", stores.Steward.Tried is { } tried ? Json.Of(("ok", tried.Ok), ("text", tried.Text)) : Json.Null), ("stewardPage", StewardPage()),
             ("inboxWaiting", root.Pending), ("windows", Strings(window.Windows?.Shown ?? [])), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("beyond", Strings(Buttons.Beyond(window))), ("unknown", Strings(unknown)));

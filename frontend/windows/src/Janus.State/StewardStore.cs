@@ -3,8 +3,8 @@ using Janus.Wire;
 
 namespace Janus.State;
 
-/// <summary>What the panel beside the conversation with the steward shows.</summary>
-public enum StewardTab { Activity }
+/// <summary>What the panel beside the conversation with the steward shows, in the order of its tabs.</summary>
+public enum StewardTab { Today, FollowUps, Activity }
 
 /// <summary>How trying the model went.</summary>
 public sealed record StewardTried(bool Ok, string Text);
@@ -13,7 +13,7 @@ public sealed record StewardTried(bool Ok, string Text);
 /// The steward: everything its page and its settings show comes in one view the server writes, read when one of them first shows and again when the global stream says the steward changed.
 /// Every action is one request, after which the view is read again at once.
 /// </summary>
-public sealed class StewardStore(AppStore root) : Observable, IStreamListener
+public sealed partial class StewardStore(AppStore root) : Observable, IStreamListener
 {
     /// <summary>The steward may be at one answer for five minutes; the request waits for it.</summary>
     private static readonly TimeSpan Answer = TimeSpan.FromSeconds(330);
@@ -34,7 +34,10 @@ public sealed class StewardStore(AppStore root) : Observable, IStreamListener
         {
             if (Set(ref field, value) && value is null) Full = false;
         }
-    }
+    } = StewardTab.Today;
+
+    /// <summary>The page was laid out once: from then on only the person opens and closes the panel.</summary>
+    public bool Placed { get; set; }
 
     /// <summary>The panel has the whole page.</summary>
     public bool Full { get; set => Set(ref field, value); }
@@ -93,7 +96,9 @@ public sealed class StewardStore(AppStore root) : Observable, IStreamListener
         Root.Show(left.Length == 0 ? L.Text("已撤销") : L.Text($"已撤销，有几项没能放回：{left}"));
     }
 
-    public void Open(HandedOff to) => Root.Open(new Screen.Record(to.Id, to.Owner));
+    public void Open(HandedOff to) => Open(to.Id, to.Owner);
+
+    public void Open(string record, Owner owner) => Root.Open(new Screen.Record(record, owner));
 
     /// <summary>A picture of a message; null when it cannot be read.</summary>
     public async Task<byte[]?> Picture(string url)
@@ -139,7 +144,7 @@ public sealed class StewardStore(AppStore root) : Observable, IStreamListener
         if (!await Root.Services.Effects.Ask(new(L.Text("删除管家的全部数据？"),
             L.Text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), L.Text("全部删除")))) return;
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
-        (Tab, Tried, Draft, Images) = (null, null, "", []);
+        (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
     }
 
     private Task<Json?> Change(Func<Api, Task<Json>> ask, string failed) => Root.Mutate(ask, failed, Load);

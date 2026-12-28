@@ -1,0 +1,110 @@
+using System.Collections.Immutable;
+using Janus.Base;
+using Janus.Wire;
+
+namespace Janus.State;
+
+/// <summary>「交给谁做」: a follow-up to pass on.</summary>
+public sealed record FollowUpSheet(FollowUpSend Send) : Sheet("follow-up");
+
+/// <summary>Handing work off: the goals the steward drafted, and the follow-ups, which the person passes on or settles.</summary>
+public sealed partial class StewardStore
+{
+    /// <summary>The drafts the person changed and has not sent, by id.</summary>
+    public ImmutableDictionary<string, Handoff> Changes { get; private set => Set(ref field, value); } = ImmutableDictionary<string, Handoff>.Empty;
+
+    /// <summary>The drafts whose goal is being written, by id.</summary>
+    public ImmutableHashSet<string> Writing { get; private set => Set(ref field, value); } = [];
+
+    /// <summary>The draft to bring into view in the conversation; null once it was.</summary>
+    public string? Sought { get; set => Set(ref field, value); }
+
+    /// <summary>A draft as it goes when sent: as the steward wrote it, but for what the person changed.</summary>
+    public Handoff Choice(StewardDraft draft) => Changes.GetValueOrDefault(draft.Id) ?? draft.Written;
+
+    public void Choose(StewardDraft draft, Handoff to) => Changes = to == draft.Written ? Changes.Remove(draft.Id) : Changes.SetItem(draft.Id, to);
+
+    /// <summary>Open the goal of a draft to write in it, or close it.</summary>
+    public void WriteGoal(string draft, bool open) => Writing = open ? Writing.Add(draft) : Writing.Remove(draft);
+
+    /// <summary>Where a piece of work is done, in words; <paramref name="known"/> is what the server called the project, for one that is not there.</summary>
+    public string Place(string? project, string known = "") => project is null ? View?.Handoffs.Temporary ?? "" : Root.Project(project)?.Name ?? known;
+
+    /// <summary>Who does a piece of work once it moves to <paramref name="project"/>: whom the project's work goes to; in a temporary chat, which one person alone can have, whoever it was when that is
+    /// one, else the one the server names.</summary>
+    public Who? WhoIn(string? project, Who? was) =>
+        project is not null ? Root.Project(project)?.Who ?? was : was is Who.Single ? was : View?.FollowUps.TemporaryWho;
+
+    /// <summary>Send a draft as it stands, with only what the person changed.</summary>
+    public async Task Dispatch(StewardDraft draft)
+    {
+        var (to, was) = (Choice(draft), draft.Written);
+        List<(string, Json)> body = [];
+        if (to.Goal != was.Goal) body.Add(("goal", to.Goal));
+        if (to.Project != was.Project) body.Add(("project", to.Project ?? ""));
+        if (to.Who != was.Who && to.Who is { } who) body.Add(("who", who.Json));
+        if (await Change(api => api.Post($"/api/steward/dispatches/{Api.Q(draft.Id)}/send", Json.Of([.. body])), L.Text("没派出")) is null) return;
+        Left(draft.Id);
+        Root.Show(L.Text($"已交给 {(to.Who is { } went ? Root.Name(went) : draft.WhoName)}"));
+    }
+
+    public async Task Decline(StewardDraft draft)
+    {
+        if (await Change(api => api.Post($"/api/steward/dispatches/{Api.Q(draft.Id)}/decline", Json.Of()), L.Text("没存上")) is not null) Left(draft.Id);
+    }
+
+    private void Left(string draft) => (Changes, Writing) = (Changes.Remove(draft), Writing.Remove(draft));
+
+    /// <summary>Tick a follow-up off, say it is none, or open it again; whether the server took it.</summary>
+    public async Task<bool> Mark(FollowUp followUp, FollowUpState state) =>
+        await Change(api => api.Put($"/api/steward/follow-ups/{Api.Q(followUp.Id)}", Json.Of(("state", state.ToString().ToLowerInvariant()))), L.Text("没存上")) is not null;
+
+    public Task Drop(FollowUp followUp) => Change(api => api.Delete($"/api/steward/follow-ups/{Api.Q(followUp.Id)}"), L.Text("没删掉"));
+
+    /// <summary>Open a follow-up to pass on: to whom Janus suggests, else to whoever its project's work goes to.</summary>
+    public void PassOn(FollowUp followUp)
+    {
+        var to = followUp.Suggested;
+        Root.Show(new FollowUpSheet(new(this, followUp.Id, to with { Who = to.Who ?? WhoIn(to.Project, null) })));
+    }
+
+    /// <summary>Whether the server took it.</summary>
+    internal async Task<bool> Send(string followUp, Handoff to)
+    {
+        List<(string, Json)> body = [("goal", to.Goal), ("project", to.Project ?? "")];
+        if (to.Who is { } who) body.Add(("who", who.Json));
+        if (await Change(api => api.Post($"/api/steward/follow-ups/{Api.Q(followUp)}/send", Json.Of([.. body])), L.Text("没交出")) is null) return false;
+        Root.Show(to.Who is { } went ? L.Text($"已交给 {Root.Name(went)}") : L.Text("已交出"));
+        return true;
+    }
+}
+
+/// <summary>A follow-up as the person passes it on.</summary>
+public sealed class FollowUpSend(StewardStore store, string id, Handoff written) : Observable
+{
+    private Handoff? changed;
+
+    public string Id { get; } = id;
+    public Handoff To
+    {
+        get => changed ?? written;
+        private set => Set(ref changed, value);
+    }
+    /// <summary>The person changed it.</summary>
+    public bool Dirty => To != written;
+
+    public string Goal { get => To.Goal; set => To = To with { Goal = value }; }
+    public Who? Who { get => To.Who; set => To = To with { Who = value }; }
+
+    /// <summary>Put it into another project, null for none, which says who does it.</summary>
+    public void Move(string? project) => To = To with { Project = project, Who = store.WhoIn(project, To.Who) };
+
+    /// <summary>What is still to say; null when it can go. A project has someone its work goes to.</summary>
+    public string? Missing => string.IsNullOrWhiteSpace(To.Goal) ? L.Text("先写下想做的事") : To.Project is null && To.Who is null ? L.Text("选一个") : null;
+
+    /// <summary>Pass it on; what it is written in closes once the server took it.</summary>
+    public async Task Send()
+    {
+        if (await store.Send(Id, To) && store.Root.Sheet is FollowUpSheet open && open.Send == this) store.Root.CloseSheet();
+    }
+}

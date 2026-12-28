@@ -19,6 +19,9 @@ public sealed class StewardView(Json j) : Served(j)
     public int Waiting { get; } = j["waiting"].Int ?? 0;
     /// <summary>What it did, by day, the newest first.</summary>
     public Many<StewardDay> Activity { get; } = [.. j["activity"].Array.Select(d => new StewardDay(d["day"].Str, [.. d["rows"].Array.Select(r => new StewardAct(r))]))];
+    /// <summary>What it hands off: the goals waiting for the person's go, and what went out lately.</summary>
+    public StewardHandoffs Handoffs { get; } = new(j["projects"]);
+    public FollowUps FollowUps { get; } = new(j["followUps"]);
     /// <summary>What is said of how often it organizes what came in and when it reviews the wiki; null before the wiki is there.</summary>
     public (string Organize, string Revisit)? Keeping { get; } = j["wiki"]["status"] is { IsNull: false } s ? (s["note"].Str, s["revisitNote"].Str) : null;
 }

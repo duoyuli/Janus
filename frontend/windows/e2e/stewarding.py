@@ -278,8 +278,106 @@ def steward_settings(ctx, c):
     app = ctx.open(**{"janus.language": "en"})
     app.ready("英文界面连上服务")
     app.do("size 1024x768", "open steward")
-    app.until(lambda s: "Activity" in s["clickable"], "英文的管家页")
-    app.do("shot steward-english", "open settings:steward")
+    st = app.until(lambda s: "Open today, follow-ups, briefs and the wiki" in s["clickable"], "英文的管家页")
+    c(st["stewardTab"] is None, "窄窗口里第一次打开管家页，右边一栏先不盖住对话")
+    app.do("click Open today, follow-ups, briefs and the wiki", "shot steward-english", "open settings:steward")
     app.until(lambda s: "Activity" not in s["clickable"] and "Test" in s["clickable"], "英文的设置")
     app.do("shot steward-settings-english")
     c(drawn(app.picture("steward-english")) and drawn(app.picture("steward-settings-english")), "英文，1024×768（steward-english.png、steward-settings-english.png）")
+
+
+@scenario("steward-handoffs")
+def steward_handoffs(ctx, c):
+    """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做、改谁来做后派出，对话以改过的目标开头；不用了的不开对话；跟进能做完、重新打开、不算跟进，也能交给人；「今天」列出交出去的，点开就是那个对话"""
+    server = begin(ctx)
+    ctx.hire()
+    ctx.checked()
+    ctx.project("ledger", "账本")
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    chats = lambda: [r for r in ctx.api("GET", "/api/records?limit=500")["records"] if r["kind"] == "chat" and r.get("origin") == "steward"]
+    opening = lambda chat: next(e for e in ctx.api("GET", f"/api/solos/{chat}")["events"] if e["type"] == "user.message")
+    drafts = lambda s: s["steward"]["projects"]["drafts"]
+    said = lambda s, text: any(text in t for t in s["texts"])
+    st = app.until(lambda s: s["stewardTab"] == "today" and said(s, "最近没有。对它说一件要做的事"), "管家页打开时，右边是「今天」", "open steward")
+    c("发送" not in st["clickable"] and HINT in [f["name"] for f in st["fields"]] and st["steward"]["followUps"]["line"] in st["texts"], "什么都没有时，「今天」说没有要跟进的、没有交出去的")
+
+    # A goal it drafted, changed on its card, then sent.
+    goal = "调研 Safari 白屏的成因"
+    tell(app, "调研一下 Safari 白屏", call("dispatch", {"goal": goal, "who": ctx.employee}))
+    st = app.until(lambda s: drafts(s) and "等你确认" in s["texts"] and "改目标" in s["clickable"], "对话末尾和「今天」列出草稿")
+    d = drafts(st)[0]
+    c(d["title"] in st["texts"] and said(st, f"草稿 #{d['code']}") and said(st, "调研一下 Safari 白屏") and not chats(), "草稿写着目标和你的原话，还没有开始")
+    c({"在哪里：临时对话", "谁来做：小周", f"看看：{d['title']}", f"派出：{d['title']}"} <= set(st["clickable"]), "能改在哪里、谁来做")
+    app.do("appearance light", "shot steward-draft", "appearance dark", "shot steward-draft-dark", "appearance light")
+    c(drawn(app.picture("steward-draft")) and drawn(app.picture("steward-draft-dark")), "对话里的草稿和「今天」，浅色和深色（steward-draft.png、steward-draft-dark.png）")
+    app.do("click 改目标", "fill 要做的事 ")
+    st = app.until(lambda s: "派出" not in s["clickable"], "目标空着时不能派出")
+    changed = "只查 Safari 26 的白屏"
+    app.do(f"fill 要做的事 {changed}", "click 改好了")
+    st = app.until(lambda s: changed in s["texts"] and "派出" in s["clickable"], "改好的目标写在卡片上")
+    app.do("click 在哪里：临时对话")
+    app.until(lambda s: "账本" in s["clickable"], "列出能放的地方")
+    app.do("click 账本")
+    st = app.until(lambda s: "在哪里：账本" in s["clickable"], "改成在账本里做")
+    c(said(st, "账本，小周") and drafts(st)[0]["project"] == "", "「今天」跟着写新的地方，服务端的草稿没动")
+    app.do("click 派出")
+    st = app.until(lambda s: not drafts(s) and s["steward"]["projects"]["dispatched"], "派出了")
+    chat = chats()[0]["id"]
+    words = opening(chat)
+    text = words["data"].get("text", words["text"])
+    c(text.startswith(changed) and "调研一下 Safari 白屏" in text and chats()[0].get("project") == "ledger", "对话在账本里，以改过的目标开头，带着你的原话")
+    listed = st["steward"]["projects"]["dispatched"][0]
+    c(listed["solo"] == chat and listed["title"] in st["clickable"] and "等你确认" not in st["texts"], f"「今天」列出交出去的（{listed['title']}）")
+    app.do("shot steward-today", f"click {listed['title']}")
+    c(drawn(app.picture("steward-today")), "「今天」（steward-today.png）")
+    app.until(lambda s: s["screen"] == f"solo:{chat}", "点开就是那个对话")
+    app.do("back")
+
+    # One not wanted, looked for from 今天 while the panel covers the conversation.
+    tell(app, call("dispatch", {"goal": "整理旧账", "project": "账本"}))
+    st = app.until(lambda s: drafts(s) and not s["stewardWorking"], "又起草了一份")
+    app.do("size 1024x768", "steward-tab today")
+    st = app.until(lambda s: s["stewardPage"]["over"] and "看看：整理旧账" in s["clickable"], "窄窗口里「今天」盖在对话上")
+    app.do("click 看看：整理旧账")
+    st = app.until(lambda s: s["stewardTab"] is None, "点「看看」，右边一栏让开")
+    app.do("shot steward-sought", "click 不用了")
+    app.until(lambda s: not drafts(s), "不用了，草稿没有了")
+    c(len(chats()) == 1 and "不用了" not in app.do()["clickable"], "没有开新的对话")
+    app.do("size 1100x720")
+
+    # Follow-ups: settled, opened again, said to be none.
+    report, noise, pay = "周五前把报表发给王总", "看一眼天气", "月底前交房租"
+    for text in (report, noise, pay):
+        tell(app, call("add_follow_up", {"text": text, "due": "2099-01-01"}))
+        app.until(lambda s: any(f["text"] == text for f in s["steward"]["followUps"]["open"]) and not s["stewardWorking"], f"记下「{text}」")
+    ups = lambda which: [f["text"] for f in server.view()["followUps"][which]]
+    app.do("steward-tab today", "click 跟进")
+    app.until(lambda s: s["stewardTab"] == "followUps" and f"做完了：{pay}" in s["clickable"], "「跟进」列出它记的事")
+    app.do("shot steward-follow-ups", f"click 做完了：{pay}")
+    st = app.until(lambda s: f"重新打开：{pay}" in s["clickable"], "勾上就做完了，列在处理过的里")
+    c("处理过的" in st["texts"] and pay in ups("settled") and pay not in ups("open"), "服务端也记着做完了")
+    app.do(f"click 重新打开：{pay}")
+    app.until(lambda s: f"做完了：{pay}" in s["clickable"], "又打开了")
+    app.do(f"click {noise} 的更多操作", "click 不算跟进，以后不再记")
+    st = app.until(lambda s: f"重新打开：{noise}" in s["clickable"], "不算跟进")
+    c(sorted(ups("open")) == sorted([report, pay]), "服务端的跟进里没有它了")
+
+    # One passed on: the goal is read, and changed, before it goes.
+    app.do(f"click 交给… {report}")
+    st = app.until(lambda s: s["sheet"] == "follow-up" and "派出" in s["clickable"], "先看到要做的事、在哪里做、谁来做")
+    app.do("shot steward-pass-on", "fill 要做的事 ")
+    c("派出" not in app.do()["clickable"], "要做的事空着时不能派出")
+    app.do("fill 要做的事 把报表发给王总，附上说明", "click 在哪个项目")
+    app.until(lambda s: "账本" in s["clickable"], "列出能放的地方")
+    app.do("click 账本", "click 派出")
+    st = app.until(lambda s: s["sheet"] is None and any(f["sent"] for f in s["steward"]["followUps"]["open"]), "交出去了，表单关上")
+    sent = next(f for f in st["steward"]["followUps"]["open"] if f["text"] == report)["sent"]
+    words = opening(sent["solo"])
+    c(words["data"].get("text", words["text"]) == "把报表发给王总，附上说明" and f"{sent['open']}：{sent['to']}" in st["clickable"] and f"交给… {report}" not in st["clickable"],
+      f"对话以改过的话开头，跟进写着交给了谁（{sent['to']}，{sent['line']}），不能再交一次")
+    app.do("shot steward-passed-on")
+    c(all(drawn(app.picture(p)) for p in ("steward-sought", "steward-follow-ups", "steward-pass-on", "steward-passed-on")),
+      "找到的草稿、跟进、交给谁做、交出之后（steward-sought.png、steward-follow-ups.png、steward-pass-on.png、steward-passed-on.png）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")

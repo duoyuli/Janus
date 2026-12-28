@@ -9,7 +9,7 @@ using Windows.System;
 
 namespace Janus.Steward;
 
-/// <summary>The steward's page: the conversation with it, and beside it a panel with what it did. Until it has a model and the person's consent, where it is set up is there instead.
+/// <summary>The steward's page: the conversation with it, and beside it a panel with what came of that and what it did. Until it has a model and the person's consent, where it is set up is there instead.
 /// Everything shown is the server's view (`GET /api/steward`).</summary>
 public sealed partial class StewardPage : View
 {
@@ -27,14 +27,14 @@ public sealed partial class StewardPage : View
         Grid.SetRow(middle, 1);
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { bar, middle } };
         KeyDown += (_, e) => e.Handled = e.Key == VirtualKey.Escape && StepBack();
-        Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written));
+        Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Sought));
         _ = store.Load();
     }
 
     private void Draw()
     {
-        // What is put into the box is to be seen there: a panel over it steps aside.
-        if (written != store.Written)
+        // What is put into the box, or looked for in the conversation, is to be seen there: a panel over it steps aside.
+        if (written != store.Written || store.Sought is not null)
         {
             written = store.Written;
             store.Full = false;
@@ -55,10 +55,22 @@ public sealed partial class StewardPage : View
         else
         {
             start = null;
-            middle.Child = desk ??= new(new StewardTalk(store));
+            middle.Child = desk ??= Desk();
             panel = store.Tab is null ? null : panel ?? new(store);
             desk.Show(panel, store.Full);
         }
+    }
+
+    /// <summary>Where the panel would cover the conversation the page starts without it, unless the person was taken to one of its tabs.</summary>
+    private PanelBeside Desk()
+    {
+        var made = new PanelBeside(new StewardTalk(store));
+        made.Loaded += (_, _) =>
+        {
+            if (!store.Placed && made.Narrow && store.Tab == StewardTab.Today) store.Tab = null;
+            store.Placed = true;
+        };
+        return made;
     }
 
     private Grid Bar(bool ready)
@@ -66,10 +78,9 @@ public sealed partial class StewardPage : View
         var name = Parts.Heading(Parts.Text(store.Name, Face.Strong));
         if (!ready) return Sized(Parts.Row(10, 1, StewardParts.Face(), name));
         var open = store.Tab is not null;
-        var log = Parts.Plain(L.Text("记录"), () => store.Tab = open ? null : StewardTab.Activity);
-        AutomationProperties.SetItemStatus(log, open ? L.Text("已展开") : L.Text("已收起"));
-        ToolTipService.SetToolTip(log, L.Text("管家做的每件事都记在这里，能撤销的在这里撤销。"));
-        return Sized(Parts.Row(10, 1, StewardParts.Face(), name, log, Parts.Symbol(Icon.Settings, L.Text("管家的设置"), () => store.Root.OpenSettings(SettingsTab.Steward))));
+        var side = Parts.Symbol(Icon.Panel, open ? L.Text("关上右边一栏") : L.Text("打开今天、跟进、简报和 Wiki"), () => store.Tab = open ? null : StewardTab.Today, open ? Theme.Ink : Theme.Dim);
+        AutomationProperties.SetItemStatus(side, open ? L.Text("已展开") : L.Text("已收起"));
+        return Sized(Parts.Row(10, 1, StewardParts.Face(), name, side, Parts.Symbol(Icon.Settings, L.Text("管家的设置"), () => store.Root.OpenSettings(SettingsTab.Steward))));
     }
 
     private static Grid Sized(Grid row)

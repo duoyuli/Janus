@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Steward;
 
-/// <summary>The conversation with the steward: what was said by day, what it is at now or why it stopped, and the box to write in. An answer takes as long as its work; the box stays open
+/// <summary>The conversation with the steward: what was said by day, the goals it drafted, what it is at now or why it stopped, and the box to write in. An answer takes as long as its work; the box stays open
 /// meanwhile, and what is sent then goes into that work.</summary>
 internal sealed partial class StewardTalk : View
 {
@@ -57,6 +57,8 @@ internal sealed partial class StewardTalk : View
             written = store.Written;
             composer.TakeFocus();
         }, nameof(StewardStore.Written));
+        // A draft the person was taken to comes into view, wherever it is.
+        Watch(store, () => { if (store.Sought is not null) atEnd = false; }, nameof(StewardStore.Sought));
         composer.Loaded += (_, _) => composer.TakeFocus();
     }
 
@@ -66,8 +68,9 @@ internal sealed partial class StewardTalk : View
     {
         if (store.View is not { } view) return;
         // Something said, by either: it is at the end.
-        if (messages != view.Messages.Count) atEnd = true;
-        messages = view.Messages.Count;
+        var said = view.Messages.Count + view.Handoffs.Drafts.Count;
+        if (messages != said) atEnd = true;
+        messages = said;
         rows.Show(Rows(view));
         examples.Visibility = view.Messages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var working = view.Working is not null;
@@ -90,6 +93,7 @@ internal sealed partial class StewardTalk : View
             if (m.Day != day) yield return new("day " + m.Id, day = m.Day, () => Across(m.Day));
             yield return new(m.Id, (m, view.Name), () => paint.Of(m));
         }
+        foreach (var d in view.Handoffs.Drafts) yield return new("draft " + d.Id, null, () => new DraftCard(store, d));
         if (view.Working is { } work)
             yield return new("working", work, () => Parts.Line(8, StewardParts.Face(), Parts.Ticking(() => work.Line(Format.NowMs()), Face.Note, Theme.Dim), new ProgressRing { Width = 14, Height = 14, MinWidth = 0, MinHeight = 0 }));
         else if (view.Failure is { } failure) yield return new("failure", failure, () => ProblemView.Note(failure, store.Root));

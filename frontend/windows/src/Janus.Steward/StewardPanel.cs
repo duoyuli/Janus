@@ -1,60 +1,50 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.State;
-using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Steward;
 
-/// <summary>The panel beside the conversation: 记录, everything the steward did, by day, the newest first, each to undo where that can be.</summary>
+/// <summary>The panel beside the conversation: its tabs, a way to give it the page or close it, and the tab shown.</summary>
 internal sealed partial class StewardPanel : View
 {
     private readonly StewardStore store;
-    private readonly KeyedPanel head = new() { Padding = new(16, 8, 8, 8), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, days = new();
+    private readonly Segmented<StewardTab> tabs;
+    private readonly KeyedPanel full = new();
+    private readonly Border page = new();
+    private StewardTab? shown;
 
     public StewardPanel(StewardStore store)
     {
         this.store = store;
-        var column = Parts.Column(0, Parts.Intro(L.Text("管家做的每件事都记在这里，能撤销的在这里撤销。")), days);
-        (column.MaxWidth, column.Padding) = (PanelRoom.Text + 32, new(16, 11, 16, 24));
-        var scroll = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(scroll, 1);
-        Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, scroll } };
-        Watch(store, DrawHead, nameof(StewardStore.Full));
-        Watch(store, Draw, nameof(StewardStore.Read));
+        tabs = new(L.Text("管家"), [(StewardTab.Today, L.Text("今天")), (StewardTab.FollowUps, L.Text("跟进")), (StewardTab.Activity, L.Text("记录"))], StewardTab.Today, tab => store.Tab = tab);
+        // More of them than a narrow panel has room for, they scroll.
+        var across = new Sideways(tabs).View;
+        var bar = Parts.Row(4, 0, across, full, Parts.Symbol(Icon.Close, L.Text("关上右边一栏"), () => store.Tab = null));
+        bar.Padding = new(8, 6, 8, 6);
+        var head = new Border { Child = bar, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
+        Grid.SetRow(page, 1);
+        Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, page } };
+        Watch(store, Draw, nameof(StewardStore.Tab), nameof(StewardStore.Full));
     }
-
-    private void DrawHead() => head.Show([new("head", store.Full, () => Parts.Row(4, 0, Parts.Heading(Parts.Text(L.Text("记录"), Face.Strong)),
-        PanelBeside.FullButton(store.Full, full => store.Full = full), Parts.Symbol(Icon.Close, L.Text("关上右边一栏"), () => store.Tab = null)))]);
 
     private void Draw()
     {
-        if (store.View is not { } view) return;
-        days.Show(view.Activity.Count == 0 ? [new("none", null, () => Parts.Empty(L.Text("还没有。")))] : view.Activity.Select(d => new Keyed(d.Day, d, () => Day(d))));
+        if (store.Tab is not { } tab) return;
+        tabs.Show(tab);
+        full.Show([new("full", store.Full, () => PanelBeside.FullButton(store.Full, whole => store.Full = whole))]);
+        if (shown == tab) return;
+        shown = tab;
+        // Each tab starts at its own top.
+        var column = new Border { Child = Page(tab), MaxWidth = PanelRoom.Text + 32, Padding = new(16, 14, 16, 24) };
+        page.Child = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     }
 
-    private StackPanel Day(StewardDay day)
+    private UIElement Page(StewardTab tab) => tab switch
     {
-        var column = Parts.Column(0, [Lines.Title(day.Day), .. day.Rows.Select(Row)]);
-        column.Margin = new(0, 8, 0, 14);
-        return column;
-    }
-
-    private FrameworkElement Row(StewardAct act)
-    {
-        var line = StewardParts.Readable(act.Line);
-        UIElement? end = null;
-        if (act.Undone)
-        {
-            StewardParts.Struck(line);
-            end = Parts.Text(act.Undo.Done, Face.Note, Theme.Faint);
-        }
-        else if (act.Undoes is { } id) end = StewardParts.Link(act.Undo.Do, L.Text($"{act.Undo.Do}：{act.Line}"), () => store.Undo(id));
-        var at = Parts.Text(act.At, Face.MonoText, Theme.Faint);
-        at.VerticalAlignment = VerticalAlignment.Top;
-        var row = Lines.Line(at, Parts.Column(1, line, Parts.Text(act.Kind, Face.Note, Theme.Faint)), end);
-        if (act.Detail.Length > 0) ToolTipService.SetToolTip(row, act.Detail);
-        return row;
-    }
+        StewardTab.Today => new StewardToday(store),
+        StewardTab.FollowUps => new StewardFollowUps(store),
+        _ => new StewardActivity(store),
+    };
 }
