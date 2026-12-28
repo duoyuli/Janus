@@ -1,6 +1,6 @@
 # Janus 仓库说明
 
-本地优先的多 Agent 协作工作空间：Rust 编排器在 `backend/`，macOS 应用在 `frontend/macos/`，Windows 应用在 `frontend/windows/`（还没有发布）。仓库只放代码，运行数据、适配器、配置和日志都在 Janus home（`~/.janus`）。命令在仓库根目录用 `just` 执行，不带参数时列出全部。
+本地优先的多 Agent 协作工作空间：Rust 编排器在 `backend/`，macOS 应用在 `frontend/macos/`，Windows 应用在 `frontend/windows/`。仓库只放代码，运行数据、适配器、配置和日志都在 Janus home（`~/.janus`）。命令在仓库根目录用 `just` 执行，不带参数时列出全部。
 
 本文件只写每个任务都要守的原则，术语、架构、接口、运维和具体做法都在文档库里。
 

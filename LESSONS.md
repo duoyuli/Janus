@@ -9,7 +9,7 @@
 
 发现了但没有在当次处理的问题。处理后从本节删除。
 
-- **2027 年 1 月中旬前，决定要不要支持 MCP `2026-07-28`。** 路由和客户端最高到 `2025-11-25`（[`VERSIONS`](backend/crates/janus-library/src/mcp/client.rs)），`2026-07-28` 没有 `initialize` 和会话，支持它要改写两端。规范半年发布一次，下一版定在 2027-03-30，1 月中旬软冻结；也可以决定等那一版一起评估。
+- **Agent 连 Janus 的一端还只会旧版 MCP，等 2027-03-30 的规范一起做。** Janus 连服务器的一端新旧都会（[`era.rs`](backend/crates/janus-library/src/mcp/era.rs)）。这一端也还差两处：远程服务器的 OAuth 注册信息没有按签发方分开存；对方换了版本却只回 5xx 时，不会重新判断它用哪一版。
 
 <a id="checklist"></a>
 ## 规则与教训的对应
@@ -46,7 +46,7 @@
 | 客户端只展示；用事件流不轮询 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47) | [状态和文字只在服务端算](docs/decisions/20261223-data_and_state.md#derived_state)、[客户端怎样跟进变化](docs/interfaces/20261031-http_api.md#global_stream) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35)、[L-63](#l63) | [界面文案](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
 | 指令只有一份 | [L-14](#l14)、[L-71](#l71) | |
-| 外部贡献者的工作流不放行 | [L-41](#l41) | [维护者的本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
+| 外部贡献者的工作流不放行 | [L-41](#l41) | [维护者的 Mac 不接工作流的任务](docs/operations/20261213-security_sources.md#local_runner) |
 | 开发和生产分开 | [L-55](#l55) | [和服务的关系](docs/architecture/20261031-frontend.md#server_process) |
 
 不写进 `AGENTS.md`、由文档或[架构测试](docs/architecture/20261116-modules.md#enforced_rules)守住的约定的来由：
@@ -265,7 +265,7 @@ Run 从两种加到四种，判断散在 17 个文件 77 处。给已有概念�
 <a id="l41"></a>
 ### L-41：发布卡在别人的机器排不到
 
-GitHub 托管的 macOS 机器连续排不到，发布卡住。发布依赖的外部容量要有自己能兜底的路，代价和边界见[只用维护者的本机运行器](docs/decisions/20261223-releases.md#local_runner)。
+GitHub 托管的 macOS 机器连续排不到，发布卡住。发布依赖的外部容量要有自己能兜底的路，现在的退路见[发布都在 GitHub 托管的机器上做](docs/decisions/20261228-release_machines.md#hosted_release)。
 
 <a id="l42"></a>
 ### L-42：协作说明里混进了编码的做法
