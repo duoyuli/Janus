@@ -142,8 +142,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             var ink = failed ? Theme.You : tool.Runs ? Theme.Ink : Theme.Dim;
             var ended = tool.Asks.Length > 0 ? Parts.Text(tool.Asks, Face.Note, Theme.You)
                 : tool.Badge is { } badge ? Parts.Text(badge.Text, Face.Note, badge.Tone == Tone.Red ? Theme.You : Theme.Faint) : null;
-            return Parts.Line(6, tool.Board || tool.Verb.Length == 0 ? null : Parts.Text(tool.Verb, Face.Note, failed ? Theme.You : Theme.Faint), Narrow(Parts.Text(tool.What, tool.Mono ? Face.MonoText : Face.Note, ink)), ended,
+            var line = Parts.Line(6, tool.Board || tool.Verb.Length == 0 ? null : Parts.Text(tool.Verb, Face.Note, failed ? Theme.You : Theme.Faint), Narrow(Parts.Text(tool.What, tool.Mono ? Face.MonoText : Face.Note, ink)), ended,
                 tool.More.Length == 0 ? null : Parts.Text(tool.More, Face.Note, Theme.Faint));
+            return tool.Board ? line : Told(line, live["input"].Str is { Length: > 0 } typed ? typed : data["input"].Truthy ? data["input"].Str : call.Event.Text);
         }
         var fold = Fold($"call {call.Event.Seq}", Words, tool.Words, () =>
         {
@@ -151,11 +152,25 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             var input = tool.Board ? Pretty(data["args"].IsNull ? data["input"] : data["args"]) : live["input"].Str is { Length: > 0 } typed ? typed
                 : data["full"]["input"].String ?? (data["input"].Truthy ? data["input"].Str : call.Event.Text);
             var output = live["output"].String ?? data["full"]["output"].String ?? data["output"].Str;
-            return Parts.Column(4, [new CodeBox(effects, output.Length == 0 ? input : $"{input}\n\n→ {output}"), .. tool.Cut.Select(c => Parts.Text(c, Face.Fine, Theme.Faint, wrap: true))]);
+            return Parts.Column(4, [new CodeBox(effects, output.Length == 0 ? input : $"{input}\n\n→ {output}"), .. tool.Cut.Select(c => Parts.Text(c, Face.Fine, Theme.Faint, wrap: true)),
+                tool.Files.Count == 0 ? null : Named(tool.Files), .. View.Diffs(call.Event.Seq).Select(d => Code.Diff(d, View.Workdir))]);
         });
         var so = tool.Runs ? live["output"].String ?? data["output"].Str : "";
         if (so.Length > 0) fold.Children.Add(Tail(so));
         return fold;
+    }
+
+    /// <summary>The files a call named, each a click from being read.</summary>
+    private Flow Named(Many<Line.Tool.File> files)
+    {
+        var named = new Flow();
+        foreach (var file in files)
+        {
+            var link = Parts.Link(file.Label, () => { if (DocLink.To(View.Workdir, file.Path) is { } to) beside.Follow(to); });
+            ToolTipService.SetToolTip(link, Format.Tilde(file.Path));
+            named.Children.Add(link);
+        }
+        return named;
     }
 
     /// <summary>The last lines a running command wrote, as its terminal ends.</summary>
@@ -276,7 +291,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     private StackPanel Edits(Row.Edits edits)
     {
-        var head = Parts.Row(8, -1, Parts.Text(L.Text($"改了 {edits.Files.Count} 个文件"), Face.Note, Theme.Dim), Counts(edits.Files.Sum(f => f.Added), edits.Files.Sum(f => f.Removed)),
+        var head = Parts.Row(8, -1, Parts.Text(L.Text($"改了 {edits.Files.Count} 个文件"), Face.Note, Theme.Dim), FileLine.Counts(edits.Files.Sum(f => f.Added), edits.Files.Sum(f => f.Removed)),
             // The page of a consolidation has no panel.
             View.Consolidation is null ? Parts.Link(L.Text("看改动"), () => run.ShowChanges()) : null);
         head.Padding = new(0, 4, 0, 6);
@@ -287,11 +302,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             var all = opened.Contains($"files {edits.Id}");
             foreach (var file in all ? edits.Files : edits.Files.Take(Files))
             {
-                var path = Parts.Text(Inside(file.Path), Face.MonoText);
-                ToolTipService.SetToolTip(path, Format.Tilde(file.Path));
-                var line = Parts.Row(8, 0, path, Counts(file.Added, file.Removed));
-                (line.Padding, line.BorderBrush, line.BorderThickness) = (new(0, 6, 0, 6), Theme.Line, new(0, 1, 0, 0));
-                list.Children.Add(line);
+                var path = Inside(file.Path);
+                var line = Fold($"file {edits.Id} {file.Path}", () => Told(FileLine.Of(path, file.Added, file.Removed), Format.Tilde(file.Path)), FileLine.Said(path, file.Added, file.Removed), () => Parts.Column(6, [.. file.Edits.Select(e => Code.Lines(e))]));
+                list.Children.Add(new Border { Child = line, Padding = new(0, 4, 0, 4), BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0) });
             }
             if (!all && edits.Files.Count > Files)
                 list.Children.Add(Parts.Link(L.Text($"还有 {edits.Files.Count - Files} 个"), () => { opened.Add($"files {edits.Id}"); Fill(); }));
@@ -301,8 +314,12 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>A path as from the folder the work is in.</summary>
-    private string Inside(string path) => View.Workdir is { Length: > 0 } home && path.StartsWith(home, StringComparison.OrdinalIgnoreCase) && path[home.Length..] is ['\\' or '/', .. var rest] ? rest : Format.Tilde(path);
+    private string Inside(string path) => Format.Tilde(CallDiff.In(path, View.Workdir));
 
-    /// <summary>`+42 −10`, in the colors of a change.</summary>
-    private static StackPanel Counts(int added, int removed) => Parts.Line(5, Parts.Text($"+{added}", Face.MonoText, Theme.Add), Parts.Text($"−{removed}", Face.MonoText, Theme.Del));
+    /// <summary><paramref name="line"/>, with the whole of what it cuts short in a tip.</summary>
+    private static T Told<T>(T line, string whole) where T : FrameworkElement
+    {
+        ToolTipService.SetToolTip(line, whole);
+        return line;
+    }
 }

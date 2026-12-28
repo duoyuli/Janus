@@ -156,7 +156,10 @@ public sealed class RecordView(Json j) : Served(j)
     public string? Subtitle { get; } = j["page"]["subtitle"].String;
 
     /// <summary>The edits <paramref name="card"/> asks about.</summary>
-    public Many<CallDiff> Diffs(AskCard card) => [.. Json["diffs"][card.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture)].Array.Select(CallDiff.Of)];
+    public Many<CallDiff> Diffs(AskCard card) => Diffs(card.Seq);
+
+    /// <summary>The edits event <paramref name="seq"/> made.</summary>
+    public Many<CallDiff> Diffs(int seq) => [.. Json["diffs"][seq.ToString(System.Globalization.CultureInfo.InvariantCulture)].Array.Select(CallDiff.Of)];
 
     /// <summary>Whether <paramref name="action"/> can be done to it now, and why not.</summary>
     public Allowed May(string action) => new(Json["actions"][action]["ok"].Truthy, Json["actions"][action]["why"].Str);

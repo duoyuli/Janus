@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Review;
 
 /// <summary>A command, and an edit's lines, as an agent asks about them.</summary>
-internal static class Code
+public static class Code
 {
     /// <summary>One taller than <paramref name="tallest"/> scrolls in its place.</summary>
     public static Border Block(string text, double tallest)

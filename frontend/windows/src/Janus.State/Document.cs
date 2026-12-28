@@ -52,6 +52,9 @@ public abstract record DocLink
         return heading.Length > 0 && whole.Equals(doc, StringComparison.OrdinalIgnoreCase) ? new Heading(heading) : IsMarkdown(whole) ? new Doc(whole) : new File(whole);
     }
 
+    /// <summary><paramref name="path"/>, seen from <paramref name="folder"/>, as the link to it that <see cref="Of"/> reads: a name can hold `#` and `%`. Null for what is no path.</summary>
+    public static string? To(string folder, string path) => Uri.TryCreate(System.IO.Path.Combine(folder, path), UriKind.Absolute, out var file) ? file.AbsoluteUri : null;
+
     public static bool IsMarkdown(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() is ".md" or ".markdown";
 }
 

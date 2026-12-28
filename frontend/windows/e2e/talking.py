@@ -461,4 +461,35 @@ def quota(ctx, c):
     app.until(lambda s: "从中断处继续" not in s["clickable"] and s["run"]["live"], "点了继续，对话又开着")
     app.do("draft member:lead 接着对账", "press return")
     st = app.until(lambda s: replies(s)[-1:] == ["回复：接着对账"], "接着聊，有回复")
+
+
+@scenario("chat-edits")
+def chat_edits(ctx, c):
+    """对话里改了的文件：回复下列出每个文件和行数，点开就看到改了哪几行；工作过程里的调用点开也有，还能打开它提到的文件"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "project": project, "text": "记一笔 [change 账目.md,b.txt,c.txt,d.txt,e.txt]"})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    st = app.until(lambda s: "改了 5 个文件" in s["texts"], "回复下写着改了几个文件", show=lead)
+    c({"账目.md +2 −0", "d.txt +2 −0", "还有 1 个", "看改动"} <= set(st["clickable"]) and "e.txt +2 −0" not in st["clickable"], "先列四个，每个写着加减的行数")
+    st = app.do("click 还有 1 个")
+    c("e.txt +2 −0" in st["clickable"] and "+第一行\n+第二行" not in st["texts"], "点开剩下的一个，改的行还收着")
+    st = app.do("click 账目.md +2 −0", "shot edits")
+    c("+第一行\n+第二行" in st["texts"], "点开文件，看到加的两行")
+    app.do("appearance dark", "shot edits-dark", "appearance light")
+    c(drawn(app.picture("edits")) and drawn(app.picture("edits-dark")), "改了的文件，浅色和深色（edits.png、edits-dark.png）")
+    fits(app, c, "改了的文件")
+    app.do("click 账目.md +2 −0", "click 展开这一轮的工作过程")
+    app.until(lambda s: "改 账目.md" in s["clickable"], "展开这一轮，看到改文件的调用", show=lambda s: s["clickable"])
+    st = app.do("click 改 账目.md", "shot edit-call")
+    c("+第一行\n+第二行" in st["texts"] and "账目.md:1" in st["clickable"], "点开调用，有改的行，也有它提到的文件")
+    app.do("click 账目.md:1")
+    st = app.until(lambda s: s["windows"], "点文件名，在单独的窗口里打开")
+    c(any("账目.md" in w for w in st["windows"]), f"打开的是这个文件（{len(st['windows'])} 个窗口）")
+    c(drawn(app.picture("edit-call")), "调用里的改动（edit-call.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

@@ -12,6 +12,18 @@ public sealed class DocumentTests
     private static readonly string Doc = Path.Combine(Folder, "计划.md");
 
     /// <summary>What an agent says in a conversation is in no document: it is seen from the folder it works in.</summary>
+    /// <summary>A name can hold what a link reads as its end or as a code.</summary>
+    [Theory]
+    [InlineData("a#1 100%25.md")]
+    [InlineData("第 1 节/b c.md")]
+    public void A_file_a_call_named_is_led_to(string name)
+    {
+        var folder = Path.GetFullPath("/work/books");
+        var path = Path.GetFullPath(Path.Combine(folder, name));
+        Assert.Equal(new DocLink.Doc(path), DocLink.Of(folder + "/", DocLink.To(folder, name)!));
+        Assert.Equal(new DocLink.Doc(path), DocLink.Of(folder + "/", DocLink.To("", path)!));
+    }
+
     [Fact]
     public void A_link_in_a_reply_is_seen_from_the_folder() => Assert.Equal(new DocLink.Doc(Path.GetFullPath("/work/books/a.md")), DocLink.Of("/work/books/", "a.md"));
 

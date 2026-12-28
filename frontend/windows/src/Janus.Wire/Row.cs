@@ -29,12 +29,12 @@ public abstract record Row(int Id, Gap Gap)
     /// <summary>News of the team in the lead's conversation. <paramref name="Whole"/> as for <see cref="Text"/>.</summary>
     public sealed record Post(int Id, Gap Gap, Wire.Post News, bool? Whole) : Row(Id, Gap);
 
-    /// <summary>The rows <paramref name="served"/>, with what the person opened and folded by hand (<paramref name="hand"/>, by row). One of a kind
+    /// <summary>The rows <paramref name="served"/> of <paramref name="view"/>, with what the person opened and folded by hand (<paramref name="hand"/>, by row). One of a kind
     /// this app does not know is left out.</summary>
-    public static IReadOnlyList<Row> All(Json served, Func<int, Piece?> piece, IReadOnlyDictionary<int, bool> hand)
+    public static IReadOnlyList<Row> All(Json served, RecordView view, IReadOnlyDictionary<int, bool> hand)
     {
         bool? Open(Json r) => r["open"].Bool is { } start ? hand.TryGetValue(r["id"].Int ?? 0, out var set) ? set : start : null;
-        Many<Piece> Pieces(Json seqs) => [.. seqs.Array.Select(s => s.Int is { } seq ? piece(seq) : null).OfType<Piece>()];
+        Many<Piece> Pieces(Json seqs) => [.. seqs.Array.Select(s => s.Int is { } seq ? view.Piece(seq) : null).OfType<Piece>()];
 
         var folded = served.Array.Where(r => r["kind"].Str == "head" && Open(r) == false).Select(r => r["turn"].Int).ToHashSet();
         var rows = new List<Row>();
@@ -43,16 +43,16 @@ public abstract record Row(int Id, Gap Gap)
             if (r["fold"].Truthy && folded.Contains(r["turn"].Int)) continue;
             var id = r["id"].Int ?? 0;
             var gap = r["gap"].Named(Gap.None);
-            var one = r["seq"].Int is { } seq ? piece(seq) : null;
+            var one = r["seq"].Int is { } seq ? view.Piece(seq) : null;
             Row? row = r["kind"].Str switch
             {
                 "section" when one is not null => new Section(id, gap, one, Pieces(r["injected"])),
                 "item" when one is not null => new Item(id, gap, one),
                 "head" => new Head(id, gap, r["member"].Str, r["running"].Truthy, r["start"].Double ?? 0, r["stats"].Str, r["summary"].Str,
-                    r["step"].Int is { } step ? piece(step) : null, Open(r)),
+                    r["step"].Int is { } step ? view.Piece(step) : null, Open(r)),
                 "activity" when r["events"].Array.Count > 0 => new Activity(id, gap, Pieces(r["events"]), r["summary"].Str, Open(r)),
                 "text" when Pieces(r["events"]) is { Count: > 0 } said => Said(id, gap, said, r, Open(r)),
-                "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => EditedFile.Of(f, Json.Null))]),
+                "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => EditedFile.Of(f, view.Json["diffs"]))]),
                 "post" => new Post(id, gap, new(r["post"]), Open(r)),
                 _ => null,
             };

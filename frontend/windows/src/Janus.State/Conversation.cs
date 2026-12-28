@@ -194,7 +194,7 @@ public sealed class Conversation(SessionTarget target) : Observable
 
     private void Lay()
     {
-        Rows = Row.All(Session.Rows, view.Piece, hand);
+        Rows = Row.All(Session.Rows, view, hand);
         Tell(nameof(Rows));
     }
 }

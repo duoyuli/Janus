@@ -67,9 +67,20 @@ public sealed class RepliesTests
     {
         var view = new RecordView(Replies["task"]);
         Assert.Equal((false, "delivered", "测试"), (view.Chat, view.Status, view.Goal));
-        var rows = Row.All(view.Session(SessionTarget.Lead).Rows, view.Piece, new Dictionary<int, bool>());
+        var rows = Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>());
         Assert.Contains(rows, r => r is Row.Post { News: { By: "m1", Title: "交了结果" } });
         Assert.NotEqual(Hue.Grey, view.Hue("m1"));
+    }
+
+    [Fact]
+    public void What_a_turn_changed_comes_with_its_lines()
+    {
+        var view = new RecordView(Json.Parse("""{"diffs":{"4":[{"path":"/w/a.md","lines":[{"mark":"+","text":"一"}]},{"path":"/w/b.md","lines":[{"mark":"-","text":"二"}]}]},"sessions":{"member:lead":{"rows":[{"kind":"edits","id":9,"files":[{"path":"/w/b.md","added":0,"removed":1,"changes":[{"seq":4,"index":1},{"seq":8,"index":0}]}]}]}}} """));
+        var edits = Assert.IsType<Row.Edits>(Assert.Single(Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>())));
+        Assert.Equal([("-", "二")], Assert.Single(Assert.Single(edits.Files).Edits).Lines);
+        Assert.Equal(["/w/a.md", "/w/b.md"], view.Diffs(4).Select(d => d.Path));
+        var call = new Line.Tool(Json.Parse("""{"open":[{"path":"/w/a.md","name":"a.md","line":3},{"path":"/w/b.md","name":"b.md"}]}"""));
+        Assert.Equal(["a.md:3", "b.md"], call.Files.Select(f => f.Label));
     }
 
     [Fact]
@@ -128,7 +139,7 @@ public sealed class RepliesTests
             told.Add($"{view.Title} {view.Label} {view.Live} {view.LastSaid}");
             var session = view.Session(SessionTarget.Lead);
             told.Add($"{session.Mode.State} {session.Mode.Tone} {string.Join(',', session.Mode.Buttons)} {session.Mode.Placeholder} {session.Pending.Count} {session.ControlsState}");
-            foreach (var row in Row.All(session.Rows, view.Piece, new Dictionary<int, bool>()))
+            foreach (var row in Row.All(session.Rows, view, new Dictionary<int, bool>()))
                 told.Add($"{row.Id} {row.Gap} " + row switch
                 {
                     Row.Item i => $"{i.Piece.Line?.GetType().Name}",

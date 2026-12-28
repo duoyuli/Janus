@@ -86,7 +86,7 @@ prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is canc
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
-"[edit <file>]" writes that file and reports what changed in it, as an agent's edit tool does; "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
+"[change <file>,<file>]" first edits those files in its directory and reports each edit with its lines; "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
 Codex reports it: answered, turned down by macOS, or not started at all; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
@@ -385,6 +385,19 @@ def edit(sid, name, line):
     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
         "sessionUpdate": "tool_call", "toolCallId": f"edit-{name}-{time.time()}", "title": f"Edit {name}", "kind": "edit",
         "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), name)}], "rawInput": {"file_path": name}}}})
+
+
+def change(sid, names):
+    """Writes two lines to each file of `names` that is not there and adds one to each that is, reported as edits with their lines."""
+    for i, name in enumerate(names):
+        path = os.path.join(os.getcwd(), name)
+        old = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        new = old + "\n新加的一行" if old else "第一行\n第二行"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(new)
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "tool_call", "toolCallId": f"change-{i}-{time.time()}", "title": f"Edit {name}", "kind": "edit", "status": "completed",
+            "locations": [{"path": path, "line": 1}], "rawInput": {"file_path": name}, "content": [{"type": "diff", "path": path, "oldText": old, "newText": new}]}}})
 
 
 def next_outcome(subtask):
@@ -965,14 +978,6 @@ def prompt(msg):
         computer = re.search(r"\[computer:(\w+)\]", text)
         if computer:
             operate_computer(sid, computer.group(1))
-        changed = re.search(r"\[edit (\S+)\]", text)
-        if changed:
-            path, body = os.path.join(os.getcwd(), changed.group(1)), "第一行\n第二行\n"
-            with open(path, "w", encoding="utf-8", newline="\n") as f:
-                f.write(body)
-            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-                "sessionUpdate": "tool_call", "toolCallId": f"edit-{changed.group(1)}", "title": f"Edit {changed.group(1)}", "kind": "edit", "status": "completed",
-                "locations": [{"path": path}], "content": [{"type": "diff", "path": path, "oldText": "", "newText": body}]}}})
         if "[ask-diff]" in text:
             path = os.path.join(os.getcwd(), "team.md")
             body = "".join(f"第 {i + 1} 行：一位数字员工的说明，写得很长很长。\n" for i in range(300))
@@ -989,6 +994,9 @@ def prompt(msg):
         w = re.search(r"\[write (\S+)\]", text)
         if w:
             edit(sid, w.group(1), "chat")
+        changed = re.search(r"\[change (\S+)\]", text)
+        if changed:
+            change(sid, changed.group(1).split(","))
         if "[artifact]" in text:
             publish_artifact(sid)
         if "[fail]" in text:

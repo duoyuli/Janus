@@ -58,11 +58,19 @@ public abstract record Line
         public string Asks { get; } = Said["asks"].Str;
         /// <summary>What it touched, how long it took, what it is for and what came of it.</summary>
         public string More { get; } = string.Join(" · ", new[] { "files", "took", "about", "summary" }.Select(k => Said[k].Str).Where(s => s.Length > 0));
+        /// <summary>The files it named.</summary>
+        public Many<File> Files { get; } = [.. Said["open"].Array.Select(f => new File(f["path"].Str, f["name"].Str, f["line"].Int))];
         /// <summary>What the opened call leaves out.</summary>
         public Many<string> Cut { get; } = [.. Said["cut"].Strings];
         public bool Runs => State is States.Waiting or States.Running;
         /// <summary>The call in a few words: `正在运行 git log`.</summary>
         public string Words => Board ? What : string.Join(' ', new[] { Verb, What }.Where(s => s.Length > 0));
+
+        /// <param name="Name">From the folder the work is in.</param>
+        public sealed record File(string Path, string Name, int? Line)
+        {
+            public string Label => Line is { } line ? $"{Name}:{line}" : Name;
+        }
     }
 
     /// <param name="Via">What became of it, or how it came: that it was taken back.</param>
