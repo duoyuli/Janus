@@ -827,7 +827,7 @@ impl Run {
     }
 
     /// The lead has its own `sleep` tool running (`Holder::sleeps_in`).
-    fn lead_sleeps(&self) -> bool {
+    pub(crate) fn lead_sleeps(&self) -> bool {
         self.hub.with_watch(&SessionKey::Lead, 0, |w| w.calls_out == CallsOut::Sleep).unwrap_or(false)
     }
 

@@ -32,6 +32,9 @@ const HALF_DAY: u64 = 43_200_000;
 async fn lead_sleeps(h: &Harness, run: &str, ms: u64) {
     let title = if ms.is_multiple_of(1000) { format!("Sleep {}s", ms / 1000) } else { format!("Sleep {ms}ms") };
     lead_calls(h, run, json!({ "sleep": ms }), &title).await;
+    // The call is on record a moment before Janus knows the lead to be asleep.
+    let asleep = || h.runs.run(run).is_some_and(|r| r.lead_sleeps());
+    assert!(ms < 1000 || settle(&h.runs, Duration::from_secs(60), asleep).await, "never asleep");
 }
 
 /// The lead makes `call`, titled `title`, which is out once this returns.
