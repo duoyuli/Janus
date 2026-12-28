@@ -110,7 +110,7 @@ def delivery(ctx, c):
     app.do(f"part delivery run:{run.id} member:lead", "size 720x480")
     app.until(lambda s: card(s).get("n"), "英文")
     st = app.do("shot delivery-english")
-    c(drawn(app.picture("delivery-english")) and "Open on another device" in st["clickable"] and not st["unknown"], "英文，720×480（delivery-english.png）")
+    c(drawn(app.picture("delivery-english")) and "Open" in st["clickable"] and "Open on another device" not in st["clickable"] and not st["unknown"], "英文，720×480（delivery-english.png）")
 
 
 @scenario("documents")
