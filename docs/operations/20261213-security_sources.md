@@ -84,7 +84,7 @@ Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户�
 <a id="nuget"></a>
 ## Windows 应用的 NuGet 包
 
-编进应用的只有 .NET 和 Windows App SDK，都来自微软；测试用 xUnit。
+编进应用的有 .NET 和 Windows App SDK（都来自微软），以及读 Markdown 的 Markdig，它没有别的依赖；测试用 xUnit。
 
 - 只从 `nuget.org` 取（[`nuget.config`](../../frontend/windows/nuget.config)），版本写在 [`Directory.Packages.props`](../../frontend/windows/Directory.Packages.props)，选发布满两周的。每个项目的锁定文件记着直接和间接依赖的哈希，CI 里对不上就停。
 - **明确接受**：包能在构建时运行自己的程序，被篡改的版本会在编译它的机器上执行。编译应用的是没有密钥的托管机器和开发者自己的机器，和 Cargo、npm 的依赖一样信任。

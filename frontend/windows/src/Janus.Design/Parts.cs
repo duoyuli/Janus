@@ -12,7 +12,7 @@ namespace Janus.Design;
 public enum Icon
 {
     Plus = 0xE710, Close = 0xE711, More = 0xE712, Settings = 0xE713, Send = 0xE74A, Stop = 0xE71A, Inbox = 0xE715, Clock = 0xE823, Filter = 0xE71C, Folder = 0xE8B7,
-    ChevronDown = 0xE70D, ChevronRight = 0xE76C, ChevronUp = 0xE70E, Warning = 0xE7BA, Copy = 0xE8C8, Check = 0xE73E, Steward = 0xE7EE, Person = 0xE77B,
+    ChevronDown = 0xE70D, ChevronRight = 0xE76C, ChevronUp = 0xE70E, Warning = 0xE7BA, Copy = 0xE8C8, Check = 0xE73E, Steward = 0xE7EE, Person = 0xE77B, ArrowDown = 0xE74B,
 }
 
 /// <summary>The small things pages are made of, each with the look and the name for assistive technology that it has everywhere.</summary>
@@ -148,5 +148,74 @@ public static class Parts
         squares.Children.Add(block);
         AutomationProperties.SetAccessibilityView(squares, AccessibilityView.Raw);
         return squares;
+    }
+
+    /// <summary>A choice: what is chosen, and a menu of the others.</summary>
+    public static DropDownButton Choice(string shown, string label, IEnumerable<MenuFlyoutItemBase> menu, Face? face = null)
+    {
+        var flyout = new MenuFlyout();
+        foreach (var item in menu) flyout.Items.Add(item);
+        var words = Text(shown, face ?? Face.Note);
+        words.MaxWidth = 320;
+        return Named(new DropDownButton { Content = words, Flyout = flyout, Padding = new(8, 3, 8, 4), CornerRadius = Radius.Control, Background = Theme.Clear, BorderBrush = Theme.Line2 }, label);
+    }
+
+    public static MenuFlyoutItem Pick(string words, bool on, Action pick)
+    {
+        var item = new RadioMenuFlyoutItem { Text = words, IsChecked = on };
+        item.Click += (_, _) => pick();
+        return item;
+    }
+
+    /// <summary>One line that opens and folds something: an arrow, then <paramref name="line"/>.</summary>
+    public static Button FoldLine(FrameworkElement line, string label, bool open, Action click)
+    {
+        var row = Row(6, 1, Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, 9, Theme.Faint), line);
+        row.Padding = new(0, 2, 6, 2);
+        var button = Bare(row, label, click);
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        AutomationProperties.SetItemStatus(button, open ? L.Text("已展开") : L.Text("已收起"));
+        return button;
+    }
+
+    /// <summary>A <see cref="FoldLine"/> over what it folds (<paramref name="inside"/>, made when it opens).</summary>
+    public static StackPanel Fold(Func<FrameworkElement> line, string label, bool open, Action<bool> turned, Func<UIElement> inside)
+    {
+        var column = Column(4);
+        void Lay(bool focus)
+        {
+            column.Children.Clear();
+            var button = FoldLine(line(), label, open, () =>
+            {
+                open = !open;
+                turned(open);
+                Lay(focus: true);
+            });
+            column.Children.Add(button);
+            if (open) column.Children.Add(new Border { Child = inside(), Padding = new(15, 0, 0, 4) });
+            if (focus) button.Focus(FocusState.Programmatic);
+        }
+        Lay(focus: false);
+        return column;
+    }
+
+    /// <summary>A click in the text itself: 「显示全文」.</summary>
+    public static Button Link(string label, Action click)
+    {
+        var button = Bare(Text(label, Face.Note, Theme.Dim), label, click);
+        (button.Padding, button.HorizontalAlignment) = (new(4, 1, 4, 2), HorizontalAlignment.Left);
+        return button;
+    }
+
+    /// <summary>Words that say how long something has gone on: read again every second while they are on screen.</summary>
+    public static TextBlock Ticking(Func<string> words, Face face, Brush color)
+    {
+        var text = Text(words(), face, color);
+        var clock = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        clock.Interval = TimeSpan.FromSeconds(1);
+        clock.Tick += (_, _) => text.Text = words();
+        text.Loaded += (_, _) => clock.Start();
+        text.Unloaded += (_, _) => clock.Stop();
+        return text;
     }
 }

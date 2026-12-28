@@ -11,8 +11,8 @@ public sealed partial class LayerTests
     private static readonly string[][] Layers =
     [
         ["Janus.Base"],
-        ["Janus.Wire", "Janus.Platform", "Janus.Design"],
-        ["Janus.State"],
+        ["Janus.Wire", "Janus.Platform", "Janus.Markdown"],
+        ["Janus.State", "Janus.Design"],
         ["Janus.Session"],
         ["Janus.Projects", "Janus.Chats"],
         ["Janus.Shell"],
@@ -22,7 +22,7 @@ public sealed partial class LayerTests
 
     private static readonly Dictionary<string, string[]> Tests = new()
     {
-        ["Janus.Tests"] = ["Janus.Base", "Janus.Wire", "Janus.Platform", "Janus.State"],
+        ["Janus.Tests"] = ["Janus.Base", "Janus.Wire", "Janus.Markdown", "Janus.Platform", "Janus.State"],
         ["Janus.SourceTests"] = ["Janus.Base"],
     };
 
@@ -74,7 +74,7 @@ public sealed partial class LayerTests
     [Fact]
     public void What_draws_nothing_does_not_know_the_windows_controls()
     {
-        string[] plain = ["Janus.Base", "Janus.Wire", "Janus.Platform", "Janus.State"];
+        string[] plain = ["Janus.Base", "Janus.Wire", "Janus.Markdown", "Janus.Platform", "Janus.State"];
         Assert.All(plain, name => Assert.All(Sources.Files($"src/{name}", ".cs"), f => Assert.DoesNotContain("Microsoft.UI", f.Text, StringComparison.Ordinal)));
         Assert.All(plain, name => Assert.All(Sources.Files($"src/{name}", ".csproj"), f => Assert.DoesNotContain("Draws.props", f.Text, StringComparison.Ordinal)));
     }

@@ -4,6 +4,8 @@ using Janus.Platform;
 using Janus.Shell;
 using Janus.State;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Driver;
 
@@ -15,6 +17,7 @@ namespace Janus.Driver;
 ///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | state &lt;name&gt; | stop-running
+///     pick-folder &lt;path&gt; (what the folder picker answers) | fill &lt;field&gt; &lt;text&gt; (a field by its name)
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -89,6 +92,8 @@ public sealed partial class Snapshots
             case "size": Size(arg); return;
             case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
             case "answer": Effects.Answer = arg == "yes"; return;
+            case "pick-folder": Effects.Folder = arg; return;
+            case "fill": Fill(arg); return;
             case "click": await Buttons.Click(window, arg); return;
             case "quit": _ = window.Quit(); return;
         }
@@ -104,6 +109,13 @@ public sealed partial class Snapshots
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
             default: unknown.Add(line); break;
         }
+    }
+
+    private void Fill(string arg)
+    {
+        var (name, text) = Cut(arg, ' ');
+        var field = Buttons.Everything(window).OfType<TextBox>().FirstOrDefault(t => AutomationProperties.GetName(t) == name);
+        (field ?? throw new InvalidOperationException($"no field 「{name}」 on screen")).Text = text;
     }
 
     private void Open(AppStore root, string where)

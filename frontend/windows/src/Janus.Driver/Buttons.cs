@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 
@@ -16,6 +17,8 @@ internal static class Buttons
     public static IEnumerable<DependencyObject> Everything(MainWindow window) =>
         VisualTreeHelper.GetOpenPopupsForXamlRoot(window.Page.XamlRoot).SelectMany(p => Under(p.Child)).Concat(Under(window.Page));
 
+    public static IEnumerable<DependencyObject> Everything(DependencyObject inside) => Under(inside);
+
     private static IEnumerable<DependencyObject> Under(DependencyObject? of)
     {
         if (of is null or UIElement { Visibility: Visibility.Collapsed }) yield break;
@@ -24,10 +27,11 @@ internal static class Buttons
             foreach (var inside in Under(VisualTreeHelper.GetChild(of, i))) yield return inside;
     }
 
-    private static IEnumerable<(string Name, ButtonBase Button)> All(MainWindow window) =>
-        Everything(window).OfType<ButtonBase>().Where(b => b.IsEnabled).Select(b => (Name(b), b)).Where(b => b.Item1.Length > 0);
+    /// <summary>Buttons, and the rows of an open menu.</summary>
+    private static IEnumerable<(string Name, Control Button)> All(MainWindow window) =>
+        Everything(window).OfType<Control>().Where(b => b is ButtonBase or MenuFlyoutItem && b.IsEnabled).Select(b => (Name(b), b)).Where(b => b.Item1.Length > 0);
 
-    private static string Name(ButtonBase b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b.Content as string ?? "";
+    private static string Name(Control b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b is MenuFlyoutItem item ? item.Text : (b as ButtonBase)?.Content as string ?? "";
 
     public static IEnumerable<string> Labels(MainWindow window) => All(window).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
 
@@ -38,12 +42,12 @@ internal static class Buttons
         {
             if (All(window).FirstOrDefault(b => b.Name == label).Button is { } button)
             {
-                switch (FrameworkElementAutomationPeer.CreatePeerForElement(button))
-                {
-                    case IInvokeProvider invoke: invoke.Invoke(); break;
-                    case IToggleProvider toggle: toggle.Toggle(); break;
-                    case var peer: throw new InvalidOperationException($"「{label}」 cannot be clicked: {peer?.GetType().Name}");
-                }
+                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+                if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke) invoke.Invoke();
+                else if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider choice) choice.Select();
+                else if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle) toggle.Toggle();
+                else if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider menu) menu.Expand();
+                else throw new InvalidOperationException($"「{label}」 cannot be clicked: {peer.GetType().Name}");
                 return;
             }
             await Task.Delay(100);

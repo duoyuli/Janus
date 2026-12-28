@@ -5,6 +5,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="Markdig" Version="1.6.0" />
     <PackageVersion Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>

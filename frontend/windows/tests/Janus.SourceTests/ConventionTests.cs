@@ -20,6 +20,12 @@ public sealed class ConventionTests
     [Fact]
     public void Nothing_is_listed_with_an_items_repeater() => Assert.Empty(Naming("ItemsRepeater"));
 
+    /// <summary>A `ScrollViewer` that goes sideways keeps the wheel for itself: with the pointer on it the page stands still. What is wider than the page goes in
+    /// `Sideways`.</summary>
+    [Fact]
+    public void No_scroll_viewer_goes_sideways() =>
+        Assert.Empty(Naming("HorizontalScrollBarVisibility = ").Where(l => !l.Contains("HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled", StringComparison.Ordinal)).Concat(Naming("SetHorizontalScrollBarVisibility")));
+
     /// <summary>The XAML compiler runs on Windows alone: a page in C# is checked wherever it is written.</summary>
     [Fact]
     public void Pages_are_written_in_csharp() => Assert.Equal(["src/Janus/App.xaml"], Sources.Files("src", ".xaml").Select(f => f.Name));
@@ -37,5 +43,5 @@ public sealed class ConventionTests
         from file in Sources.Files("src", ".cs")
         from line in Sources.Code(file.Text)
         where line.Text.Contains(what, StringComparison.Ordinal)
-        select $"{file.Name}:{line.Number} {what}";
+        select $"{file.Name}:{line.Number} {line.Text.Trim()}";
 }

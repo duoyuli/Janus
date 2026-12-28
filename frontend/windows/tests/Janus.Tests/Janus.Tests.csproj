@@ -6,6 +6,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <ProjectReference Include="../../src/Janus.Base/Janus.Base.csproj" />
+    <ProjectReference Include="../../src/Janus.Markdown/Janus.Markdown.csproj" />
     <ProjectReference Include="../../src/Janus.Platform/Janus.Platform.csproj" />
     <ProjectReference Include="../../src/Janus.State/Janus.State.csproj" />
     <ProjectReference Include="../../src/Janus.Wire/Janus.Wire.csproj" />

@@ -12,11 +12,11 @@
 | 层 | 项目 | 放什么 |
 | --- | --- | --- |
 | 0 | `Janus.Base` | 各处都用的值：JSON、文字、`Problem`、应用自己的设置 |
-| 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Design` | 接口和服务端发来的东西；服务进程和系统；颜色、字体和组件 |
-| 2 | `Janus.State` | 全部 store，按功能分文件 |
+| 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Markdown` | 接口和服务端发来的东西；服务进程和系统；把 Markdown 读成块 |
+| 2 | `Janus.State`、`Janus.Design` | 全部 store，按功能分文件；颜色、字体和组件 |
 | 3 起 | 功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |
 
-- **`Base`、`Wire`、`Platform`、`State` 不碰 WinUI**，所以在 Mac 上也能编译和测试。要判断的事都放在这几层，画界面的项目只剩怎样画。Mac 应用把功能的 store 放在功能自己的模块里，这里合在 `Janus.State`，为的就是这一点。
+- **`Base`、`Wire`、`Platform`、`Markdown`、`State` 不碰 WinUI**，所以在 Mac 上也能编译和测试。要判断的事都放在这几层，画界面的项目只剩怎样画。Mac 应用把功能的 store 放在功能自己的模块里，这里合在 `Janus.State`，为的就是这一点。
 - 依赖表在 [`LayerTests`](../../frontend/windows/tests/Janus.SourceTests/LayerTests.cs)，加项目时在表里给它一个位置，再加进 `Janus.slnx`。
 - **英文译文只有一份**，是 Mac 应用的 `Localizable.strings`，编进程序。句子都经 [`L`](../../frontend/windows/src/Janus.Base/Localization.cs) 的 `Text`，带值的生成和 Swift 相同的键。新的句子要在那个文件里补英文。
 
@@ -42,3 +42,5 @@
 
 - 清单要声明支持 Windows 10（`supportedOS`）。漏掉时，微软拼音打不进中文。
 - 不用 `ItemsRepeater`：会话各行的高度相差几百倍，它估不准，滚动时会跳。
+- 输入法组合时不把草稿写回输入框，也不把 Enter 当作发送。输入框都用 [`Composer`](../../frontend/windows/src/Janus.Design/Composer.cs)，判断在 [`Typing`](../../frontend/windows/src/Janus.Base/Typing.cs)。
+- 代码块和表格不用横向的 `ScrollViewer`：它会吃掉滚轮，指针停在上面就翻不动页面。
