@@ -6,6 +6,7 @@ pub mod process;
 mod signature;
 mod spelling;
 mod text;
+mod trash;
 
 pub use process::running_programs;
 pub use signature::signature;
@@ -14,7 +15,10 @@ pub use text::decoded;
 
 pub use access::{create_private, owner_only};
 pub use in_use::{is_in_use, remove_dir_all, remove_file, rename, wait_until_free};
+pub use trash::{put_back, trash};
 
+use super::Words;
+use crate::lang::Lang;
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::net::IpAddr;
@@ -101,6 +105,16 @@ pub fn npm(node: &str) -> std::process::Command {
     }
     // Not there: starting it says so.
     std::process::Command::new("npm")
+}
+
+pub fn words(l: Lang) -> Words {
+    Words {
+        here: l.pick("在这台电脑上", "on this computer"),
+        trash: l.pick("回收站", "Recycle Bin"),
+        put_back: l.pick("在回收站里右键「还原」", "use Restore in the Recycle Bin"),
+        restorable: l.pick("能在回收站里还原", "can be restored from there"),
+        installers: l.pick(".exe、.msi", ".exe, .msi"),
+    }
 }
 
 pub fn same_var(a: &str, b: &str) -> bool {
@@ -251,10 +265,6 @@ pub fn copy_program(from: &Path, to: &Path) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-pub fn trash(_: &Path) -> anyhow::Result<PathBuf> {
-    anyhow::bail!("Windows 上还不能移到回收站")
 }
 
 pub fn network_addresses() -> Vec<(String, IpAddr)> {

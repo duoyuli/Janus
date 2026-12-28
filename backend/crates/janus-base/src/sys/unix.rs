@@ -1,5 +1,7 @@
 //! `sys` on macOS, and on Linux as far as it is the same.
 
+use super::Words;
+use crate::lang::Lang;
 use crate::paths::Written;
 use std::fs::{File, Metadata, Permissions};
 use std::io;
@@ -36,6 +38,16 @@ pub fn npm(_: &str) -> std::process::Command {
 
 pub fn is_in_use(_: &io::Error) -> bool {
     false
+}
+
+pub fn words(l: Lang) -> Words {
+    Words {
+        here: l.pick("在这台 Mac 上", "on this Mac"),
+        trash: l.pick("废纸篓", "Trash"),
+        put_back: l.pick("在 Finder 的废纸篓里右键「放回原处」", "use Put Back in the Finder's Trash"),
+        restorable: l.pick("能在 Finder 里放回", "can be put back from the Finder"),
+        installers: l.pick(".dmg、.pkg", ".dmg, .pkg"),
+    }
 }
 
 pub fn same_var(a: &str, b: &str) -> bool {
@@ -183,6 +195,11 @@ pub fn trash(path: &Path) -> anyhow::Result<PathBuf> {
 #[cfg(not(target_os = "macos"))]
 pub fn trash(_: &Path) -> anyhow::Result<PathBuf> {
     anyhow::bail!("只有 macOS 上能移到废纸篓")
+}
+
+/// The Finder keeps no note of its own beside it.
+pub fn put_back(went: &Path, to: &Path) -> io::Result<()> {
+    std::fs::rename(went, to)
 }
 
 pub fn network_addresses() -> Vec<(String, IpAddr)> {

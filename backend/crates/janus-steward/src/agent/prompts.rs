@@ -4,6 +4,7 @@
 use crate::Reads;
 use crate::Source;
 use janus_base::lang::Lang;
+use janus_base::sys::Words;
 use janus_base::tr;
 
 /// The system prompt of every wake: with the time (`now`) in one of its own; the conversation's gets
@@ -261,17 +262,18 @@ pub fn tidy(l: Lang, name: &str, id: &str, path: &str, listing: &str, waiting: O
         ),
         None => String::new(),
     };
+    let Words { trash: bin, installers, .. } = janus_base::sys::words(l);
     tr!(
         l,
         "\n\n到期收拾的文件夹「{name}」（信息源 id {id}，{path}）。下面是它最上层的内容；需要时用 list_folder 看子文件夹，然后用 propose_tidy 提一份收拾方案，由用户确认后执行。没有值得收拾的就不提。\n\
-         - 只能做三种改动：新建文件夹（mkdir）、移动或改名（move）、移到废纸篓（trash）。不能永久删除、覆盖或改文件内容，也不能移出这个文件夹。\n\
-         - 移到废纸篓只给明显用不着的：装过的安装包（.dmg、.pkg）、旁边已有同名文件夹的压缩包、名字带「(1)」「副本」「copy」的重复下载、没下完的临时文件（.crdownload、.part、.download）。最近 7 天改过的不能移到废纸篓。拿不准的不动。\n\
+         - 只能做三种改动：新建文件夹（mkdir）、移动或改名（move）、移到{bin}（trash）。不能永久删除、覆盖或改文件内容，也不能移出这个文件夹。\n\
+         - 移到{bin}只给明显用不着的：装过的安装包（{installers}）、旁边已有同名文件夹的压缩包、名字带「(1)」「副本」「copy」的重复下载、没下完的临时文件（.crdownload、.part、.download）。最近 7 天改过的不能移到{bin}。拿不准的不动。\n\
          - 其余的按用途归类：同一类的放进一个文件夹（例如「安装包」「截图」「发票」「文档」），文件夹名用用户的语言；已有合适的文件夹就放进去，不要为一两个文件新建文件夹。\n\
          - 每一项写 group：它属于哪一类（例如「装过的安装包」「截图」），用户按它分组看。\n\
          - 一份方案最多 200 项；东西很多时先提最值得做的。{waiting}\n\n{listing}",
         "\n\nThe folder due to be tidied, \"{name}\" (source id {id}, {path}). Its top level is below; look into its folders with list_folder where needed, then propose one plan with propose_tidy, which the person runs once they agree. If nothing is worth tidying, propose nothing.\n\
-         - Only three changes: a new folder (mkdir), a move or rename (move), a move to the Trash (trash). Nothing is deleted for good, overwritten or edited, and nothing leaves this folder.\n\
-         - Move to the Trash only what is plainly of no more use: installers already installed (.dmg, .pkg), archives with a folder of the same name beside them, duplicate downloads named with \"(1)\" or \"copy\", downloads that never finished (.crdownload, .part, .download). Nothing changed in the last 7 days goes to the Trash. When unsure, leave it.\n\
+         - Only three changes: a new folder (mkdir), a move or rename (move), a move to the {bin} (trash). Nothing is deleted for good, overwritten or edited, and nothing leaves this folder.\n\
+         - Move to the {bin} only what is plainly of no more use: installers already installed ({installers}), archives with a folder of the same name beside them, duplicate downloads named with \"(1)\" or \"copy\", downloads that never finished (.crdownload, .part, .download). Nothing changed in the last 7 days goes to the {bin}. When unsure, leave it.\n\
          - Sort the rest by what it is for: one kind in one folder (such as Installers, Screenshots, Invoices, Documents), named in the person's language; use a fitting folder that is there, and make no folder for one or two files.\n\
          - Give each change a `group`: the kind of thing it is (such as \"installers already installed\", \"screenshots\"); the person sees the plan grouped by it.\n\
          - At most 200 changes a plan; with many things, propose what is most worth doing first.{waiting}\n\n{listing}"

@@ -55,3 +55,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
+# The Recycle Bin is moved to through COM objects, which `windows-sys` has none of. `windows-core` is what
+# `windows::core::implement` writes its code against; already in the tree, in this version.
+windows-core = "0.62"
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }

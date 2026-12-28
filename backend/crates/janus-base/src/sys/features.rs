@@ -31,7 +31,7 @@ impl Features {
     /// What the system this Janus was built for has.
     pub const HERE: Features = match Os::HERE {
         Os::Macos => Features { apple_apps: true, computer_use: true, keychain: true, trash: true },
-        Os::Windows => Features { apple_apps: false, computer_use: true, keychain: false, trash: false },
+        Os::Windows => Features { apple_apps: false, computer_use: true, keychain: false, trash: true },
     };
 }
 

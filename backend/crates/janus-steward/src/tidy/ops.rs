@@ -8,7 +8,7 @@ use crate::store::tidy::{TidyChange, TidyOp};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
-use janus_base::sys::RealPath;
+use janus_base::sys::{RealPath, Words, words};
 use janus_base::tr;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -176,12 +176,13 @@ impl Sim {
                 }
             }
             TidyOp::Trash { path } => {
+                let bin = words(Lang::Zh).trash;
                 let a = self.there(root, path)?;
                 if self.added.contains(&a) {
-                    bail!("「{path}」是这份方案里新建或移来的，不能再移到废纸篓");
+                    bail!("「{path}」是这份方案里新建或移来的，不能再移到{bin}");
                 }
                 if now - newest(&a, now) < RECENT_MS {
-                    bail!("「{path}」最近 7 天改过，不能移到废纸篓");
+                    bail!("「{path}」最近 7 天改过，不能移到{bin}");
                 }
                 self.take_away(&a);
             }
@@ -229,6 +230,7 @@ pub fn make(root: &Path, c: &TidyChange, bin: &dyn Bin, now: i64, l: Lang) -> Re
         }
         _ => Ok(()),
     };
+    let trash = words(l).trash;
     let sim = Sim::default();
     let done = |trashed: Option<String>| TidyDone { op: c.op.clone(), trashed };
     match &c.op {
@@ -264,7 +266,7 @@ pub fn make(root: &Path, c: &TidyChange, bin: &dyn Bin, now: i64, l: Lang) -> Re
             }
             let went = bin
                 .put(&a)
-                .map_err(|e| tr!(l, "「{path}」移不到废纸篓：{e:#}", "\"{path}\" cannot go to the Trash: {e:#}"))?;
+                .map_err(|e| tr!(l, "「{path}」移不到{trash}：{e:#}", "\"{path}\" cannot go to the {trash}: {e:#}"))?;
             Ok(done(Some(went.written())))
         }
     }
@@ -274,6 +276,7 @@ pub fn make(root: &Path, c: &TidyChange, bin: &dyn Bin, now: i64, l: Lang) -> Re
 /// file back and remove each folder made (only while it is empty). What cannot be undone is left
 /// and named in the result, in words.
 pub fn undo(root: &Path, done: &[TidyDone], l: Lang) -> Vec<(TidyDone, String)> {
+    let Words { trash, put_back: by_hand, .. } = words(l);
     let mut left = vec![];
     for d in done.iter().rev() {
         let r: Result<(), String> = match &d.op {
@@ -299,21 +302,21 @@ pub fn undo(root: &Path, done: &[TidyDone], l: Lang) -> Vec<(TidyDone, String)> 
             },
             TidyOp::Trash { path } => match (inside(root, path), &d.trashed) {
                 (Ok(a), Some(went)) => {
-                    let finder = tr!(
+                    let stuck = tr!(
                         l,
-                        "「{path}」从废纸篓放不回来，在 Finder 的废纸篓里右键「放回原处」",
-                        "\"{path}\" could not come back from the Trash; use Put Back in the Finder's Trash"
+                        "「{path}」从{trash}放不回来，{by_hand}",
+                        "\"{path}\" could not come back from the {trash}; {by_hand}"
                     );
                     if std::fs::symlink_metadata(&a).is_ok() {
                         Err(tr!(
                             l,
-                            "「{path}」那里已经有了别的，它留在废纸篓里",
-                            "\"{path}\" is taken; it stays in the Trash"
+                            "「{path}」那里已经有了别的，它留在{trash}里",
+                            "\"{path}\" is taken; it stays in the {trash}"
                         ))
                     } else if std::fs::symlink_metadata(went).is_err() {
-                        Err(tr!(l, "「{path}」已经不在废纸篓里了", "\"{path}\" is no longer in the Trash"))
+                        Err(tr!(l, "「{path}」已经不在{trash}里了", "\"{path}\" is no longer in the {trash}"))
                     } else {
-                        janus_base::sys::rename(went, &a).map_err(|_| finder)
+                        janus_base::sys::put_back(Path::new(went), &a).map_err(|_| stuck)
                     }
                 }
                 _ => Ok(()),
@@ -374,6 +377,7 @@ pub fn list(root: &Path, rel: &str, limit: usize, when: &dyn Fn(i64) -> String, 
 
 /// A change in words, as the plan's card and the activity say it.
 pub fn line(op: &TidyOp, l: Lang) -> String {
+    let trash = words(l).trash;
     match op {
         TidyOp::Mkdir { path } => tr!(l, "新建文件夹 {path}/", "New folder {path}/"),
         TidyOp::Move { from, to } => {
@@ -385,7 +389,7 @@ pub fn line(op: &TidyOp, l: Lang) -> String {
                 format!("{from} → {to}")
             }
         }
-        TidyOp::Trash { path } => tr!(l, "{path} 移到废纸篓", "{path} to the Trash"),
+        TidyOp::Trash { path } => tr!(l, "{path} 移到{trash}", "{path} to the {trash}"),
     }
 }
 

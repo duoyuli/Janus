@@ -21,6 +21,7 @@ use crate::store::tidy::{PlanState, TidyOp, TidyPlan};
 use crate::{Source, SourceKind, TidyEvery};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
+use janus_base::sys::{Words, words};
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
@@ -49,6 +50,7 @@ pub struct RunTidyPlan {
 /// The tools of a look at a folder, as the model reads them.
 pub(super) fn definitions(l: Lang) -> Vec<Value> {
     use crate::agent::tools::tool;
+    let bin = words(l).trash;
     vec![
         tool(
             Tool::ListFolder,
@@ -64,8 +66,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::ProposeTidy,
             tr!(
                 l,
-                "提一份收拾文件夹的方案，用户确认后由 Janus 执行：新建文件夹（mkdir，写 path）、移动或改名（move，写 from 和 to）、移到废纸篓（trash，写 path）。路径相对于信息源的文件夹，按顺序执行，所以要先建文件夹再往里移。每项写 group（属于哪一类）。不能永久删除或覆盖文件；最近 7 天改过的不能移到废纸篓。只在用户允许收拾的文件夹上能用，一次唤醒提一份。",
-                "Propose a plan to tidy a folder, which Janus makes once the person agrees: a new folder (`mkdir` with `path`), a move or rename (`move` with `from` and `to`), a move to the Trash (`trash` with `path`). Paths are relative to the source's folder and run in order, so make a folder before moving into it. Give each a `group` (the kind of thing it is). Nothing is deleted for good or overwritten; nothing changed in the last 7 days goes to the Trash. Only on folders the person lets you tidy, one plan a wake."
+                "提一份收拾文件夹的方案，用户确认后由 Janus 执行：新建文件夹（mkdir，写 path）、移动或改名（move，写 from 和 to）、移到{bin}（trash，写 path）。路径相对于信息源的文件夹，按顺序执行，所以要先建文件夹再往里移。每项写 group（属于哪一类）。不能永久删除或覆盖文件；最近 7 天改过的不能移到{bin}。只在用户允许收拾的文件夹上能用，一次唤醒提一份。",
+                "Propose a plan to tidy a folder, which Janus makes once the person agrees: a new folder (`mkdir` with `path`), a move or rename (`move` with `from` and `to`), a move to the {bin} (`trash` with `path`). Paths are relative to the source's folder and run in order, so make a folder before moving into it. Give each a `group` (the kind of thing it is). Nothing is deleted for good or overwritten; nothing changed in the last 7 days goes to the {bin}. Only on folders the person lets you tidy, one plan a wake."
             ),
             json!({
                 "source": { "type": "string" },
@@ -125,19 +127,12 @@ fn group_line(changes: &[(usize, &crate::store::tidy::TidyChange)], l: Lang) -> 
         count(|o| matches!(o, TidyOp::Trash { .. })),
     );
     let bytes: u64 = changes.iter().filter(|(_, c)| matches!(c.op, TidyOp::Trash { .. })).map(|(_, c)| c.bytes).sum();
+    let (bin, size) = (words(l).trash, janus_base::text::file_size(bytes));
     crate::view::joined(
         vec![
             (made, tr!(l, "新建 {made} 个文件夹", "{made} new folders")),
             (moved, tr!(l, "移动 {moved} 项", "{moved} moved")),
-            (
-                trashed,
-                tr!(
-                    l,
-                    "{trashed} 项移到废纸篓（{}）",
-                    "{trashed} to the Trash ({})",
-                    janus_base::text::file_size(bytes)
-                ),
-            ),
+            (trashed, tr!(l, "{trashed} 项移到{bin}（{size}）", "{trashed} to the {bin} ({size})")),
         ],
         l,
     )
@@ -409,6 +404,7 @@ impl Steward {
                         })
                     })
                     .collect();
+                let Words { trash: bin, restorable, .. } = words(l);
                 let all: Vec<(usize, &crate::store::tidy::TidyChange)> = p.changes.iter().enumerate().collect();
                 json!({
                     "id": p.id,
@@ -421,7 +417,7 @@ impl Steward {
                     "line": group_line(&all, l),
                     "groups": groups,
                     "keeps": [
-                        tr!(l, "不永久删除：移到废纸篓的能在 Finder 里放回", "Nothing is deleted for good: what goes to the Trash can be put back from the Finder"),
+                        tr!(l, "不永久删除：移到{bin}的{restorable}", "Nothing is deleted for good: what goes to the {bin} {restorable}"),
                         tr!(l, "不覆盖已有的文件，不改文件的内容", "Nothing is overwritten, no file's content changes"),
                         tr!(l, "执行前按文件夹现在的样子再查一遍，变了的跳过", "Checked again against the folder as it is; what changed is left alone"),
                         tr!(l, "做完可以在「操作记录」里整份撤销", "It can all be undone from Activity afterwards"),
@@ -451,6 +447,7 @@ impl Steward {
             (_, false, Some(at)) => tr!(l, "上次 {} 看过", "Last looked at {}", c.date_time(at, l)),
             (_, false, None) => tr!(l, "很快会看一次", "It will look at it soon"),
         };
+        let bin = words(l).trash;
         Ok(json!({
             "every": s.tidy(),
             "choices": TidyEvery::ALL.iter().map(|&e| json!({ "every": e, "label": every_label(e, l) })).collect::<Vec<_>>(),
@@ -459,8 +456,8 @@ impl Steward {
             "busy": self.state.doing.lock().unwrap().back.is_some(),
             "note": tr!(
                 l,
-                "管家按这个频率看一次文件夹，提一份收拾方案：新建文件夹、移动、把用不着的移到废纸篓。你确认之后才执行，可以撤销。",
-                "At this pace the steward looks at the folder and proposes a plan: new folders, moves, what is of no more use to the Trash. Nothing runs until you say so, and it can be undone."
+                "管家按这个频率看一次文件夹，提一份收拾方案：新建文件夹、移动、把用不着的移到{bin}。你确认之后才执行，可以撤销。",
+                "At this pace the steward looks at the folder and proposes a plan: new folders, moves, what is of no more use to the {bin}. Nothing runs until you say so, and it can be undone."
             ),
         }))
     }

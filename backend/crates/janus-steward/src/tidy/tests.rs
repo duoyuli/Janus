@@ -11,6 +11,7 @@ use crate::tests::{folder, ready, say};
 use crate::tidy::ops;
 use crate::*;
 use janus_base::lang::Lang;
+use janus_base::sys::words;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -18,8 +19,7 @@ use std::time::{Duration, SystemTime};
 /// Make `path` look last changed `days` ago.
 fn age(path: &Path, days: u64) {
     let at = SystemTime::now() - Duration::from_secs(days * 24 * 3600);
-    // Read only: a folder cannot be opened to write, and its time is set all the same.
-    std::fs::File::open(path).unwrap().set_modified(at).unwrap();
+    janus_base::testkit::system::set_modified(path, at);
 }
 
 /// A folder of downloads: an installer from a month ago, a screenshot, a note.
@@ -69,7 +69,7 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
     assert_eq!(plan["source"], "Downloads");
     let groups: Vec<&str> = plan["groups"].as_array().unwrap().iter().map(|g| g["name"].as_str().unwrap()).collect();
     assert_eq!(groups, ["装过的安装包", "截图"]);
-    assert_eq!(plan["groups"][0]["line"], "1 项移到废纸篓（9 B）");
+    assert_eq!(plan["groups"][0]["line"], format!("1 项移到{}（9 B）", words(Lang::Zh).trash));
     assert_eq!(plan["groups"][1]["line"], "新建 1 个文件夹、移动 1 项");
     assert_eq!(card(&app, &id)["line"], "有一份收拾方案等你看");
     let rows: Vec<String> =
@@ -217,7 +217,7 @@ async fn undo_names_what_it_could_not_put_back() {
     let tidied =
         app.k.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
     let undone = app.undo_steward(&tidied.id).await.unwrap();
-    assert_eq!(undone["left"], json!(["「app.dmg」那里已经有了别的，它留在废纸篓里"]));
+    assert_eq!(undone["left"], json!([format!("「app.dmg」那里已经有了别的，它留在{}里", words(Lang::Zh).trash)]));
     assert!(dl.join("shot.png").exists(), "the rest came back");
     // What is left stays on the row, to be tried again once its place is free.
     let row = app.k.db.activity_entry(&tidied.id).unwrap().unwrap();

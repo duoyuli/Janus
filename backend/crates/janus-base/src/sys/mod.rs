@@ -22,6 +22,7 @@ pub(crate) use imp::process;
 
 pub use features::{Features, Os};
 
+use crate::lang::Lang;
 use std::fs::{File, Metadata};
 use std::io;
 use std::net::IpAddr;
@@ -289,9 +290,33 @@ pub fn copy_program(from: &Path, to: &Path) -> io::Result<()> {
     imp::copy_program(from, to)
 }
 
-/// Move a file or folder to the person's Trash; where it went.
+/// Move a file or folder to the person's Trash, on Windows the Recycle Bin; where it went. Nothing is ever
+/// deleted for good instead: what the bin does not take stays, with an error.
 pub fn trash(path: &Path) -> anyhow::Result<PathBuf> {
     imp::trash(path)
+}
+
+/// Put what `trash` moved to `went` at `to`, where nothing is.
+pub fn put_back(went: &Path, to: &Path) -> io::Result<()> {
+    imp::put_back(went, to)
+}
+
+/// What this system calls things, for text that names them to the person or to a model.
+pub struct Words {
+    /// 「在这台 Mac 上」.
+    pub here: &'static str,
+    /// The Trash, or the Recycle Bin.
+    pub trash: &'static str,
+    /// How the person takes something out of it themselves.
+    pub put_back: &'static str,
+    /// That they can, said of what went there.
+    pub restorable: &'static str,
+    /// How the installers a person downloads end.
+    pub installers: &'static str,
+}
+
+pub fn words(l: Lang) -> Words {
+    imp::words(l)
 }
 
 /// This machine's network addresses, each with the name of the interface it is on, of those that are up.

@@ -154,6 +154,21 @@ impl Drop for Pin {
     }
 }
 
+/// Make `path`, a file or a folder, look last changed at `at`.
+pub fn set_modified(path: &Path, at: std::time::SystemTime) {
+    // Opened to read alone where that is enough: a folder cannot be opened to write.
+    let mut open = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    open.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_WRITE_ATTRIBUTES};
+        open.access_mode(FILE_WRITE_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    open.open(path).unwrap().set_modified(at).unwrap();
+}
+
 /// Let `file` be read, or not.
 pub fn set_readable(file: &Path, readable: bool) {
     set(file, readable, 0o000, &["(R)"]);

@@ -10,15 +10,3 @@ tests = [
   "janus_steward::agent::shell_tests::a_command_runs_in_the_persons_home_and_is_logged_under_the_reply",
   "janus_steward::agent::shell_tests::a_command_stops_at_its_time_and_with_the_conversation",
 ]
-
-[[group]]
-name = "没有回收站"
-why = "`sys::trash` 在 Windows 上还没做，收拾文件夹因此不提供；这些测试改文件时间的写法（只读打开）在那里也不行。"
-tests = [
-  "janus_steward::tidy::tests::a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes",
-  "janus_steward::tidy::tests::a_plan_stays_in_its_folder_and_keeps_what_is_recent",
-  "janus_steward::tidy::tests::an_answer_may_list_a_folder_it_may_tidy",
-  "janus_steward::tidy::tests::one_plan_waits_per_folder_and_a_look_reaches_only_its_own",
-  "janus_steward::tidy::tests::running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left_out",
-  "janus_steward::tidy::tests::undo_names_what_it_could_not_put_back",
-]
