@@ -113,9 +113,15 @@ public sealed class MemoryTests
         Assert.Equal("site", memory.ProjectOf("s1"));
         var change = memory.Changes("s1")!.All.Single();
         Assert.Equal(("合并", ("旧", "b"), true), (change.Why, change.Before, change.After is null));
-        // Another client's change to the memory is read, too.
+        // Another client's change to the memory is read, too, while the consolidation is on screen: elsewhere it may be deleted by now.
         await memory.Heard(new StreamNotice.Memory("site"));
-        Assert.Equal(2, service.Count("GET /api/memories/consolidations/s1"));
+        await memory.Heard(new StreamNotice.Run("s1"));
+        await memory.ReadAll();
+        Assert.Equal(1, service.Count("GET /api/memories/consolidations/s1"));
+        store.Open(new Screen.Record("s1", Owner.Solo));
+        await memory.Heard(new StreamNotice.Memory("site"));
+        await memory.ReadAll();
+        Assert.Equal(3, service.Count("GET /api/memories/consolidations/s1"));
         service.Effects.Yes = false;
         await memory.Undo("s1");
         Assert.Equal(0, service.Count("POST /api/memories/consolidations/s1/undo"));
