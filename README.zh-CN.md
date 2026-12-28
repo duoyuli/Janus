@@ -170,7 +170,7 @@ Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-zh-dark.png">
-    <img src="docs/assets/screenshots/steward-zh-light.png" width="880" alt="Janus 的管家：中间是和它的对话，每次回复下面列着这次记下或关掉的跟进和 Wiki 的修改，都能撤销，末尾是等你确认的草稿；右边一栏是今天、跟进、简报、Wiki、信息源和记录">
+    <img src="docs/assets/screenshots/steward-zh-light.png" width="880" alt="Janus 的管家：中间是和它的对话，每次回复下面列着这次记下或关掉的跟进和 Wiki 的修改，都能撤销，末尾是等你确认的草稿；右边一栏是今天、跟进、例行、简报、Wiki、信息源和记录">
   </picture>
 </p>
 

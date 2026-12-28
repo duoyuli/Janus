@@ -170,7 +170,7 @@ The invoice export could just as well have started as small talk. Tell the Stewa
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-en-dark.png">
-    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Steward in Janus: the conversation is in the middle, and under each reply are the follow-ups it noted or closed and its changes to the wiki, all of which can be undone; at the end is a draft waiting for your go; the panel on the right has Today, Follow-ups, Briefs, Wiki, Sources and Activity">
+    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Steward in Janus: the conversation is in the middle, and under each reply are the follow-ups it noted or closed and its changes to the wiki, all of which can be undone; at the end is a draft waiting for your go; the panel on the right has Today, Follow-ups, Routines, Briefs, Wiki, Sources and Activity">
   </picture>
 </p>
 
