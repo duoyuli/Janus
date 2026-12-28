@@ -279,6 +279,8 @@ public sealed partial class RecordModel : Observable, IRecord
         }
         // Two reads that overlapped: what is newer stays.
         if (view.Seq < View.Seq) return;
+        // Before the view, whose page draws them.
+        OutOfQuota = Waits(view);
         View = view;
         Asks.Show(view.Cards, view.Seq);
         Delivery.Show(Wire.Delivery.Of(view.Json));

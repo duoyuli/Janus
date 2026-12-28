@@ -130,6 +130,14 @@ public sealed class RecordView(Json j) : Served(j)
     public string Workdir { get; } = j["run"]["workdir"].Str;
     /// <summary>What stopped it and what to do.</summary>
     public Problem? Problem { get; } = Problem.Of(j["run"]["problem"]);
+    /// <summary>Why Janus paused it, and what to do.</summary>
+    public Problem? PauseNote { get; } = Problem.Of(j["pauseNote"]);
+    /// <summary>It stopped short and can go on: from where.</summary>
+    public string? ResumeNote { get; } = j["resumeNote"].String;
+    /// <summary>How much it used beside what was thought.</summary>
+    public string? TokenNote { get; } = j["tokenNote"].String;
+    /// <summary>The Agents out of quota someone waits on.</summary>
+    public Many<QuotaWait> Quota { get; } = QuotaWait.All(j["board"]["pending"]);
     /// <summary>How it stands, in a word.</summary>
     public Pill Label { get; } = Pill.Of(j["capsule"]);
     /// <summary>How it stands where its title is. A chat that waits for nothing but the next message says nothing; the server words a chat as it does a team's task.</summary>

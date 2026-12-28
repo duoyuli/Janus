@@ -388,3 +388,73 @@ def hiring(ctx, c):
     st = app.until(lambda s: "不用了" not in s["clickable"] and "没有创建这一批" in s["texts"], "说不用以后，卡片写着没有创建")
     c("主播" not in [e["name"] for e in ctx.api("GET", "/api/setup")["employees"]], "服务端也没有创建")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("quota")
+def quota(ctx, c):
+    """额度用完：对话里是一张卡片，处理好了接着用原来的，或换成别的 Agent，以后都这样换；服务重启打断的对话能从中断处继续"""
+    ctx.serve()
+    ctx.hire()
+    for id_, name in (("spare", "备用"), ("third", "第三个")):
+        ctx.api("POST", "/api/setup/agents", {"id": id_, "name": name, "kind": "claude", "auth": "apikey",
+                                              "envText": f"FAKE_DIR={ctx.fake.dir}\nFAKE_ACCOUNT={id_}\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"})
+        ctx.api("POST", f"/api/agents/{id_}/check")
+    ctx.checked()
+    wait(lambda: all(a["phase"] == "ok" for a in ctx.api("GET", "/api/setup")["agents"]), "三个 Agent 检查通过", 90)
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "你好"})["id"]
+    instead = lambda: next(a for a in ctx.api("GET", "/api/setup")["agents"] if a["id"] == "claude-e2e").get("standIn")  # noqa: E731
+    asked = lambda: [p["quota"] for p in ctx.api("GET", f"{ctx.at(talk)}/view?lang=zh")["board"]["pending"] if p["kind"] == "quota"]  # noqa: E731
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    app.until(lambda s: replies(s) == ["回复：你好"], "对话打开了")
+
+    ctx.fake.touch("quota-fake")
+    app.do("draft member:lead 记一笔", "press return")
+    swap, stay, always = "换成 备用 接着做", "还用 Claude Code 接着做", "以后 Claude Code 额度用完都这样换，不再问我"
+    st = app.until(lambda s: swap in s["clickable"], "卡片出现在输入框上方", show=lambda s: s["run"])
+    card = asked()[0]
+    c(card["choices"][0]["goOn"] == swap and {"Claude Code 的额度用完了", card["choices"][0]["line"], card["note"]} <= set(st["texts"]),
+      f"卡片写着谁的额度用完、换成谁、两种走法各是什么（{card['choices'][0]['line']}；{card['note']}）")
+    c("从中断处继续" not in st["clickable"] and always in st["clickable"], "怎么接着做只问这一处，不另外给「从中断处继续」")
+    app.do("shot quota", "appearance dark", "shot quota-dark", "appearance light")
+    c(drawn(app.picture("quota")) and drawn(app.picture("quota-dark")), "卡片，浅色和深色（quota.png、quota-dark.png）")
+    fits(app, c, "额度用完的卡片")
+
+    app.do("click 我处理好了，还用 Claude Code")
+    st = app.until(lambda s: stay in s["clickable"], "改成还用原来的，按钮跟着变")
+    c(always not in st["clickable"] and swap not in st["clickable"], "不换时没有「以后都这样换」")
+    app.do("shot quota-stay")
+    os.remove(os.path.join(ctx.fake.dir, "quota-fake"))
+    app.do(f"click {stay}")
+    st = app.until(lambda s: not s["run"]["quota"] and len(replies(s)) == 2, "原来的 Agent 接着做，回复来了")
+    c(not asked() and not instead() and not st["problems"], "服务端没有换人，也没有记下以后换谁")
+
+    ctx.fake.touch("quota-fake")
+    ctx.fake.touch("quota-spare")
+    app.do("draft member:lead 再记一笔", "press return")
+    app.until(lambda s: swap in s["clickable"], "又用完了")
+    app.do(f"click {swap}")
+    st = app.until(lambda s: "换成 第三个 接着做" in s["clickable"] and "备用 的额度用完了" in s["texts"], "换成的备用也用完了，再问一次，不再提它", show=lambda s: s["run"])
+    c([x["name"] for x in asked()[0]["choices"]] == ["第三个"], "服务端也只列还有额度的")
+    os.remove(os.path.join(ctx.fake.dir, "quota-spare"))
+    app.do("click 以后 备用 额度用完都这样换，不再问我")
+    c(app.do()["run"]["quota"][0]["always"], "勾上了以后都这样换")
+    app.do("click 换成 第三个 接着做")
+    app.until(lambda s: not s["run"]["quota"] and len(replies(s)) == 3, "第三个接着做，回复来了")
+    kept = {a["id"]: a.get("standIn") for a in ctx.api("GET", "/api/setup")["agents"]}
+    c(kept["spare"] == "third" and not kept["claude-e2e"], f"只记下备用以后换成第三个（{kept}）")
+
+    app.do("draft member:lead [hold] 对账", "press return")
+    wait(lambda: any("[hold] 对账" in json.dumps(e["data"], ensure_ascii=False) for e in ctx.api("GET", ctx.at(talk))["events"]), "这一轮开始了")
+    ctx.server.stop()
+    ctx.serve()
+    st = app.until(lambda s: "从中断处继续" in s["clickable"], "服务重启，对话写着中断了", show=lambda s: s["run"])
+    note = ctx.api("GET", f"{ctx.at(talk)}/view?lang=zh")["resumeNote"]
+    c(note in st["texts"], f"原因照服务端写的（{note}）")
+    app.do("shot interrupted", "click 从中断处继续")
+    c(drawn(app.picture("interrupted")), "中断的对话（interrupted.png）")
+    app.until(lambda s: "从中断处继续" not in s["clickable"] and s["run"]["live"], "点了继续，对话又开着")
+    app.do("draft member:lead 接着对账", "press return")
+    st = app.until(lambda s: replies(s)[-1:] == ["回复：接着对账"], "接着聊，有回复")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

@@ -118,6 +118,17 @@ public static partial class Parts
         return button;
     }
 
+    /// <summary><paramref name="help"/> shows over <paramref name="control"/> and is read out with it. A control that is off shows no tip of its own, so the tip is on
+    /// what holds it.</summary>
+    public static UIElement Helped(Control control, string help)
+    {
+        if (help.Length == 0) return control;
+        AutomationProperties.SetHelpText(control, help);
+        var holder = new Border { Child = control, Background = Theme.Clear };
+        ToolTipService.SetToolTip(holder, help);
+        return holder;
+    }
+
     /// <summary>The main action of a page.</summary>
     public static Button Primary(string label, Action click)
     {

@@ -34,7 +34,7 @@ public sealed partial class ComposerArea : View
         (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
         Content = column;
         Watch(talk, Draw, nameof(Conversation.Rows), nameof(Conversation.Waiting));
-        Watch(run, Draw, nameof(RecordModel.Live));
+        Watch(run, Draw, nameof(RecordModel.Live), nameof(RecordModel.View));
         Watch(talk, DrawDraft, nameof(Conversation.Draft), nameof(Conversation.Images));
         Watch(talk.Suggestions, DrawDraft);
         Watch(talk, ShowAsked, nameof(Conversation.Asked));
@@ -50,7 +50,7 @@ public sealed partial class ComposerArea : View
     private void Draw()
     {
         asked.Show([
-            .. run.View is { Status: "failed", Problem: { } problem } ? [new Keyed("problem", problem, () => ProblemView.Note(run.Owner == Owner.Solo ? problem with { Context = L.Text("会话已结束") } : problem, run.Root))] : Array.Empty<Keyed>(),
+            .. talk == run.Lead ? Stops.Of(run) : [],
             .. run.Live ? Requests() : [],
         ]);
         dock.Visibility = asked.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

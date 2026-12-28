@@ -91,17 +91,6 @@ public sealed partial class RequestCard : View
         return control;
     }
 
-    /// <summary><paramref name="help"/> shows over <paramref name="control"/> and is read out with it. A control that is off shows no tip of its own, so the tip is on
-    /// what holds it.</summary>
-    private static UIElement Helped(Control control, string help)
-    {
-        if (help.Length == 0) return control;
-        AutomationProperties.SetHelpText(control, help);
-        var holder = new Border { Child = control, Background = Theme.Clear };
-        ToolTipService.SetToolTip(holder, help);
-        return holder;
-    }
-
     // MARK: A question, a decision
 
     /// <summary>An option answers at once, with what is written as a note to it; without one, what is written is the answer.</summary>
@@ -151,12 +140,12 @@ public sealed partial class RequestCard : View
             void Choose() => _ = asks.Choose(card, action);
             var button = action.Prominent ? Parts.Primary(action.Label, Choose) : Parts.Plain(action.Label, Choose);
             var key = !docked ? "" : action.Prominent ? L.Text("输入框空着时按 Ctrl+Enter") : action.Deny ? L.Text("输入框空着时按 Ctrl+Backspace") : "";
-            answers.Children.Add(Helped(Live(button, () => !action.Disabled), string.Join(L.Text("；"), new[] { action.Help, key }.Where(s => s.Length > 0))));
+            answers.Children.Add(Parts.Helped(Live(button, () => !action.Disabled), string.Join(L.Text("；"), new[] { action.Help, key }.Where(s => s.Length > 0))));
         }
         if (showAsked is not null)
         {
             var look = Parts.Link(L.Text("在对话里看"), showAsked);
-            answers.Children.Add(Helped(look, L.Text("滚到对话里它要批准的那一步")));
+            answers.Children.Add(Parts.Helped(look, L.Text("滚到对话里它要批准的那一步")));
         }
         controls.Children.Add(answers);
         Add(controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
@@ -189,8 +178,8 @@ public sealed partial class RequestCard : View
         var cancel = Live(Parts.Plain(L.Text("取消请求"), () => _ = asks.Refuse(card, "cancel")));
         var buttons = new Flow { Down = 8 };
         buttons.Children.Add(send);
-        buttons.Children.Add(Helped(skip, L.Text("跳过，让 Agent 接着干")));
-        buttons.Children.Add(Helped(cancel, L.Text("告诉 Agent 取消这次请求")));
+        buttons.Children.Add(Parts.Helped(skip, L.Text("跳过，让 Agent 接着干")));
+        buttons.Children.Add(Parts.Helped(cancel, L.Text("告诉 Agent 取消这次请求")));
         controls.Children.Add(buttons);
         var foot = Said("", Face.Note);
         settle.Add(() =>
