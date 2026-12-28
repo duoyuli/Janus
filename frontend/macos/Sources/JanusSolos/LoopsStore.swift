@@ -161,7 +161,7 @@ enum LoopSchedule: Equatable {
     case cron(String)
 
     /// The form's shapes of a schedule: the `kind` of the server's `scheduleShape` (`Shape` in
-    /// `backend/crates/janus-solos/src/loops/words.rs`).
+    /// `backend/crates/janus-model/src/schedule/words.rs`).
     enum Kind: String, CaseIterable {
         case minutes, hours, daily, weekdays, weekly, monthly, cron
     }
@@ -208,7 +208,7 @@ enum WakeState: String, CaseIterable {
 }
 
 /// What the app says about a Loop, as the server words it (`GET /api/loops`,
-/// `backend/crates/janus-solos/src/loops/words.rs`). Its times are written there in Janus's time
+/// `backend/crates/janus-model/src/schedule/words.rs`). Its times are written there in Janus's time
 /// zone; the app converts none of them through this Mac's.
 package enum LoopText {
     /// When it looks, and when it does next, or what it is doing instead: 「每小时，今天 05:00 开工」, 「每小时，已暂停」.

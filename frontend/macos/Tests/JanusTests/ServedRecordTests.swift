@@ -225,7 +225,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 }
 
 /// The form writes its common schedules as cron expressions (the server reads them back into the
-/// same shape, `loops/words.rs`).
+/// same shape, `schedule/words.rs`).
 @Test func aLoopsFormWritesItsScheduleAsCron() {
     #expect(LoopSchedule.minutes(15).cron == "*/15 * * * *")
     #expect(LoopSchedule.hours(1).cron == "0 * * * *" && LoopSchedule.hours(6).cron == "0 */6 * * *")
