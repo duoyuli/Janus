@@ -25,6 +25,8 @@
         },
         "standIn": "",
         "outOfQuotaAt": null,
+        "signedOutAt": null,
+        "checkedByJanus": false,
         "secretsSet": [],
         "home": "/work/data/agents/fake/config",
         "phase": "ok",
