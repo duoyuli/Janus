@@ -41,6 +41,13 @@ public sealed class Asks(IRecord record) : Observable
 
     // MARK: What is written
 
+    internal void TakeDrafts(Asks was)
+    {
+        foreach (var (key, note) in was.notes) notes[key] = note;
+        foreach (var (key, form) in was.forms) forms[key] = form;
+        Tell(Drafts);
+    }
+
     public string Note(AskCard card) => notes.GetValueOrDefault(card.Key, "");
 
     public bool Written(AskCard card) => !string.IsNullOrWhiteSpace(Note(card));

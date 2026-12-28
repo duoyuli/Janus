@@ -496,6 +496,9 @@ public sealed class RecordTests
         root.Open(new Screen.Record("s1", Owner.Solo));
         await OneThread.Until(() => records.Shown!.Loaded, "the chat");
         records.Shown!.Lead.Draft = "还没发的";
+        var (asked, form) = (new AskCard(Json.Parse("""{"kind":"question","key":"q"}""")), new AskCard(Json.Parse("""{"kind":"form","key":"f"}""")));
+        records.Shown.Asks.Note(asked, "写了一半");
+        records.Shown.Asks.Value(form, "name", "名字");
         service.Says(Path + "/actions", """{"message":"先放进项目"}""", HttpStatusCode.BadRequest);
         Assert.False(await records.Shown.Bring(Crew.Empty));
         Assert.Equal(new Screen.Record("s1", Owner.Solo), root.Screen);
@@ -504,6 +507,7 @@ public sealed class RecordTests
         Assert.True(await records.Shown.Bring(Crew.Empty));
         var task = new Screen.Record("s1", Owner.Run);
         Assert.Equal((task, "还没发的"), (root.Screen, records.Shown.Lead.Draft));
+        Assert.Equal(("写了一半", "名字"), (records.Shown.Asks.Note(asked), records.Shown.Asks.Value(form, "name").Str));
         Assert.Equal([task, new Screen.Inbox()], root.BackStack);
         await OneThread.Until(() => records.Shown.Loaded, "the task");
         records.Close();
