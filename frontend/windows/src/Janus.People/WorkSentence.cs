@@ -27,11 +27,12 @@ public static class WorkSentence
     public static DropDownButton Place(string name, Face face, IEnumerable<MenuFlyoutItemBase> places) => Token(name, L.Text($"在哪里：{name}"), face, places);
 
     /// <summary>Who does it, and everyone who may; one person alone unless <paramref name="teams"/>.</summary>
-    public static DropDownButton Doer(AppStore store, string name, Face face, Who? who, bool teams, Action<Who> pick)
+    /// <param name="gather">Starts a team put together for this once; null where that is not offered.</param>
+    public static DropDownButton Doer(AppStore store, string name, Face face, Who? who, bool teams, Action<Who> pick, Action? gather = null)
     {
         var token = Token(name, L.Text($"谁来做：{name}"), face, []);
         token.Flyout = null;
-        token.Click += (_, _) => WhoPicker.Open(store, token, who, teams, to => { if (to is not null) pick(to); });
+        token.Click += (_, _) => WhoPicker.Open(store, token, who, teams, to => { if (to is not null) pick(to); }, gather);
         return token;
     }
 

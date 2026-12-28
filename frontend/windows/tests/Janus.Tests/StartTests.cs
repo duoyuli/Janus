@@ -223,4 +223,153 @@ public sealed class StartTests
         Assert.Equal(new Who.Team(new(codex, [new(codex), new(made)])), start.Who);
         records.Close();
     });
+
+    private static readonly One Zhou = new(One.Kind.Employee, "zhou"), Han = new(One.Kind.Employee, "han"), Lin = new(One.Kind.Employee, "lin"), Agent = new(One.Kind.Agent, "codex");
+
+    /// <summary>小周 and 韩松 cannot lead; 林舟 and Codex can. 两人组 is 林舟 and Codex, and 官网 goes to it.</summary>
+    private static async Task<(FakeService, AppStore, StartStore)> Several()
+    {
+        var (service, root) = await Service();
+        service.Says("/api/setup", Saved("查资料"));
+        await root.LoadSetup();
+        return (service, root, new(root, new(root)) { Text = "做个网店", Images = [Attachment.Of([0x89, 0x50, 0x4E, 0x47], "a.png")!] });
+    }
+
+    private static string Saved(string job) => $$$"""
+        {"agents":[{"id":"codex","name":"Codex"}],"employees":[{"id":"zhou","name":"小周"},{"id":"han","name":"韩松"},{"id":"lin","name":"林舟"}],"leads":[{"employee":"lin"},{"agent":"codex"}],"limits":{"clones":3},
+         "presets":[{"id":"duo","name":"两人组","lead":{"employee":"lin"},"seats":[{"employee":"lin"},{"agent":"codex","job":"{{{job}}}"}]}],
+         "projects":[{"id":"ledger","name":"账本","who":{"employee":"zhou"}},{"id":"site","name":"官网","who":{"preset":"duo"}}]}
+        """;
+
+    private static Crew Crew(StartStore start) => Assert.IsType<Who.Team>(start.Who).Crew;
+
+    [Fact]
+    public void A_team_is_put_together_from_whoever_is_picked() => OneThread.Run(async () =>
+    {
+        var (_, _, start) = await Several();
+        start.Enter(new("ledger"));
+        // Closing the list with nobody picked leaves the one there was.
+        start.Gather();
+        start.Team.Toggle(Zhou);
+        Assert.Equal((Employee("zhou"), null, false), (start.Who, start.Hindrance, start.Keepable));
+        start.Team.Toggle(Han);
+        Assert.Equal((null, 2, "队伍里要有一位能当负责人的", false), (Crew(start).Lead, Crew(start).Seats.Count, start.Hindrance, start.Keepable));
+        await start.Start();
+        Assert.Equal("做个网店", start.Text);
+        start.Team.Toggle(Agent);
+        start.Team.Toggle(Lin);
+        Assert.Equal((Agent, null), (Crew(start).Lead, start.Hindrance));
+        start.Team.Lead(Zhou);
+        Assert.Equal(Agent, Crew(start).Lead);
+        start.Team.Lead(Lin);
+        start.Team.Job(Agent, "对账");
+        start.Team.Clones(Han, 2);
+        Assert.Equal(Lin, Crew(start).Lead);
+        // Elsewhere and back: what was written, the picture and the team stay.
+        start.Enter(new("ledger"));
+        Assert.Equal((4, "做个网店", 1), (Crew(start).Seats.Count, start.Text, start.Images.Count));
+        start.Team.Toggle(Lin);
+        Assert.Equal(Agent, Crew(start).Lead);
+        start.Team.Toggle(Agent);
+        start.Team.Toggle(Han);
+        Assert.Equal(Employee("zhou"), start.Who);
+        // Another project follows its own; a loose chat is with one person.
+        start.Team.Toggle(Lin);
+        start.PickProject("site");
+        Assert.Equal((new Who.Preset("duo"), "做个网店", 1), (start.Who, start.Text, start.Images.Count));
+        start.PickProject(null);
+        Assert.False(start.Who is Who.Team or Who.Preset);
+    });
+
+    [Fact]
+    public void The_team_is_sent_as_it_was_put_together() => OneThread.Run(async () =>
+    {
+        var (service, _, start) = await Several();
+        service.Says("/api/start", """{"id":"r1","owner":"run"}""");
+        start.Enter(new("ledger"));
+        start.Team.Toggle(Lin);
+        start.Team.Clones(Zhou, 2);
+        await start.Start();
+        Assert.Equal(Json.Parse("""{"team":{"lead":{"employee":"lin"},"seats":[{"employee":"zhou","clones":2},{"employee":"lin"}]}}"""), service.Sent.Last(s => s.Path == "/api/start").Body["who"]);
+        Assert.Equal(("", Employee("zhou")), (start.Text, start.Who));
+    });
+
+    [Fact]
+    public void What_the_server_says_is_asked_once_the_person_stops_for_a_moment() => OneThread.Run(async () =>
+    {
+        var (service, _, start) = await Several();
+        start.Enter(new("site"));
+        await OneThread.Until(() => start.Draft is not null, "what the server says");
+        var before = service.Count("POST /api/start/draft");
+        start.Team.Job(Agent, "对");
+        start.Team.Job(Agent, "对账");
+        start.Team.Job(Agent, "对账单");
+        await OneThread.Until(() => service.Count("POST /api/start/draft") > before, "the next");
+        Assert.Equal((before + 1, "对账单"), (service.Count("POST /api/start/draft"), service.Sent.Last().Body["who"]["team"]["seats"][1]["job"].Str));
+    });
+
+    [Fact]
+    public void Staying_on_an_Agent_out_of_quota_outlasts_a_word_in_the_team_but_not_another_person() => OneThread.Run(async () =>
+    {
+        var (service, _, start) = await Several();
+        service.Says("/api/start/draft", """{"quota":[{"agent":{"id":"codex","name":"Codex"},"instead":{"agent":"claude","name":"Claude"}}],"swap":{"codex":"claude"}}""");
+        start.Enter(new("site"));
+        await start.ReadDraft();
+        start.TurnSwap(start.Draft!.Quota.Single());
+        start.Team.Job(Agent, "对账");
+        await start.ReadDraft();
+        Assert.Equal(Json.Of(), service.Sent.Last().Body["swap"]);
+        start.Team.Toggle(Han);
+        await start.ReadDraft();
+        Assert.True(service.Sent.Last().Body["swap"].IsNull);
+    });
+
+    [Fact]
+    public void A_preset_changed_for_this_once_goes_back_or_is_saved() => OneThread.Run(async () =>
+    {
+        var (service, root, start) = await Several();
+        start.Enter(new("site"));
+        Assert.Equal(("两人组", false), (start.From?.Name, start.Altered));
+        start.Team.Job(Agent, "对账");
+        Assert.Equal(("duo", true), (Crew(start).Preset, start.Altered));
+        start.Undo();
+        Assert.Equal((new Who.Preset("duo"), "查资料"), (start.Who, start.Team.Crew.Seats[1].Job));
+
+        // Refused, the change stays.
+        start.Team.Job(Agent, "对账");
+        service.Says("/api/setup/presets", """{"message":"磁盘满了"}""", HttpStatusCode.BadRequest);
+        await start.UpdatePreset();
+        Assert.Equal((true, "对账"), (start.Altered, Crew(start).Seats[1].Job));
+        Assert.Single(root.Problems);
+        service.Says("/api/setup/presets", """{"id":"duo"}""");
+        service.Says("/api/setup", Saved("对账"));
+        await start.UpdatePreset();
+        Assert.Equal((new Who.Preset("duo"), false), (start.Who, start.Altered));
+
+        // As a team of its own it is no preset, though the people are the same; kept as one, work goes to that.
+        start.Gather();
+        Assert.Equal((null, false, true), (start.From, start.Altered, start.Keepable));
+        start.Keep();
+        var sheet = Assert.IsType<PresetSheet>(root.Sheet);
+        Assert.Equal(("", Crew(start)), (sheet.PresetId, sheet.Crew));
+        sheet.Saved!("duo");
+        Assert.Equal(new Who.Preset("duo"), start.Who);
+        start.Gather();
+        start.Team.Toggle(Han);
+        sheet.Saved!("duo");
+        Assert.Equal(3, Crew(start).Seats.Count);
+    });
+
+    [Fact]
+    public void What_is_in_the_way_opens_where_it_is_put_right() => OneThread.Run(async () =>
+    {
+        var (_, root) = await Service();
+        root.SettingsPeople = AppStore.PeoplePane.Presets;
+        root.WayTo(new("Codex 还没登录", "去检查", "agents"))!();
+        Assert.Equal((true, SettingsTab.Agents, AppStore.PeoplePane.Presets), (root.ShowingSettings, root.SettingsTab, root.SettingsPeople));
+        root.WayTo(new("还没绑 Agent：小周", "打开数字员工设置", "employees"))!();
+        Assert.Equal((SettingsTab.Employees, AppStore.PeoplePane.Employees), (root.SettingsTab, root.SettingsPeople));
+        Assert.Null(root.WayTo(new("以后的服务说的", "去看看", "elsewhere")));
+        Assert.Null(root.WayTo(new("没有去处", null, null)));
+    });
 }

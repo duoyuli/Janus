@@ -45,13 +45,7 @@ internal sealed partial class PresetList : View
 
         var problems = Parts.Column(4);
         problems.Margin = new(160, 0, 0, p.Problems.Count > 0 ? 12 : 0);
-        foreach (var fix in p.Problems)
-        {
-            Button? go = fix.Action is { } action && Enum.TryParse<SettingsTab>(fix.Tab, ignoreCase: true, out var tab) ? Parts.Link(action, () => root.OpenSettings(tab)) : null;
-            var said = new Flow { Children = { Parts.Text(fix.Text, Face.Note, Theme.You, wrap: true) } };
-            if (go is not null) said.Children.Add(go);
-            problems.Children.Add(said);
-        }
+        foreach (var fix in p.Problems) problems.Children.Add(FixLine.Of(root, fix));
         return new() { Child = Parts.Column(0, row, problems), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
     }
 
