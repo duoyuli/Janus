@@ -28,7 +28,7 @@ namespace Janus.Driver;
 ///     page talk|plan|changes|files|audit|subtask:&lt;id&gt;|member:&lt;id&gt;|full (what shows beside the conversation)
 ///     draft member:lead|subtask:&lt;id&gt; &lt;text&gt; | focus member:lead|subtask:&lt;id&gt; (where to write in that conversation) | type &lt;text&gt; | press return|shift-return|command-return|command-backspace|escape|command-return-held|command-backspace-held [session] (real keys, in the composer) | paste &lt;path&gt; (the file, copied and pasted there) | point &lt;words&gt; (the pointer rests on them, in the conversation) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
 ///     part requests run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; (what waits on the person in it, over the window's page) | part close | bring &lt;name&gt; (scroll a control into view) | dock-answer allow|deny
-///     steward-tab today|followUps|briefs|sources|activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt;
+///     steward-tab today|followUps|briefs|wiki|sources|activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt; | obsidian yes|no (whether the machine has it)
 ///     part changes run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; | row &lt;key&gt; (press a row of the diff) | shot-review &lt;name&gt; (the diff's own window)
 ///     undrawable (put a part in the window that fails as it is drawn again)
 ///     part delivery run:&lt;id&gt; &lt;session&gt; | doc &lt;path&gt; (a document of the record on screen, in its window) | doc-link &lt;target&gt; | doc-click &lt;label&gt; | shot-doc &lt;name&gt;
@@ -129,6 +129,7 @@ public sealed partial class Snapshots
             case "size": Size(arg); return;
             case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
             case "answer": Effects.Answer = arg == "yes"; return;
+            case "obsidian": Effects.Obsidian = arg == "yes"; return;
             case "pick-folder": Effects.Folder = arg; return;
             case "pick-file": Effects.File = arg; return;
             case "fill": Fill(arg); return;

@@ -22,6 +22,16 @@ public sealed class WindowsEffects : ISystemEffects
         using var _ = Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true });
     }
 
+    public bool OpenInObsidian(Uri address)
+    {
+        // What it registers for its addresses as it is installed: without it Windows would offer the store.
+        using var command = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"obsidian\shell\open\command");
+        if (address.Scheme != "obsidian" || command is null) return false;
+        // As it was written: a `Uri` puts a slash after `open`.
+        using var _ = Process.Start(new ProcessStartInfo(address.OriginalString) { UseShellExecute = true });
+        return true;
+    }
+
     public void Reveal(string path)
     {
         var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };

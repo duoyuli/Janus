@@ -52,7 +52,7 @@ public sealed class StewardTests
         Assert.Equal(("微信", new StewardDelivery("没送到", false), "/api/steward/images/1"), (mine.Via, mine.Delivery, mine.Images[0]));
         Assert.Equal(("跟进 · 发报表", true, "撤销", null), (reply.Kept[0].Line, reply.Kept[0].CanUndo, reply.Kept[0].Undo.Do, reply.Kept[0].To));
         Assert.Equal(new HandedOff("s1", Owner.Solo, "打开对话"), reply.Kept[1].To);
-        Assert.Equal("张三", Assert.Single(reply.Pages!.Value.Names));
+        Assert.Equal("张三", Assert.Single(reply.Pages!.Value.Of).Title);
         Assert.Equal((new HandedOff("r2", Owner.Run, "打开任务"), "选哪个"), (news.News?.To, news.News?.Words));
         // A brief's parts are no news, and a kind a newer server has shows as a reply.
         Assert.Equal((StewardMessageKind.Brief, null, StewardMessageKind.Reply), (view.Messages[3].Kind, view.Messages[3].News, view.Messages[4].Kind));
@@ -269,7 +269,7 @@ public sealed class StewardTests
         Assert.Equal([(("s1", Owner.Solo), Tone.Green), (("r1", Owner.Run), Tone.Gray)], view.Handoffs.Dispatched.Select(d => (d.Record, d.Tone)));
         Assert.Equal("3", view.Handoffs.Drafts[0].Code);
         var (due, plain, gone) = (view.FollowUps.Open[0], view.FollowUps.Open[1], view.FollowUps.Open[2]);
-        Assert.Equal(["官网", "项目记忆整理", "王总"], due.About);
+        Assert.Equal(["官网", "项目记忆整理"], due.About);
         Assert.Equal((new Handoff("替我发报表", "site", Zhou), new Handoff("回邮件", null, null)), (due.Suggested, plain.Suggested));
         Assert.Null(plain.Sent);
         Assert.Equal(("和 小周 的对话", "进行中", new HandedOff("s2", Owner.Solo, "看对话")), gone.Sent);

@@ -12,6 +12,10 @@ public enum SettingsSection
     Feedback,
     /// <summary>Agent › 不带给 Agent 的路径: what of the person's folder agents do not see.</summary>
     HostEnv,
+    /// <summary>管家 › Wiki: how often it is looked over.</summary>
+    StewardWiki,
+    /// <summary>管家 › 隐私: whether chats and tasks are told about the person.</summary>
+    StewardPrivacy,
 }
 
 public sealed partial class AppStore
@@ -43,7 +47,12 @@ public sealed partial class AppStore
     public void OpenSettings(SettingsSection section)
     {
         SettingsSection = section;
-        OpenSettings(section == State.SettingsSection.Feedback ? SettingsTab.About : SettingsTab.Agents);
+        OpenSettings(section switch
+        {
+            State.SettingsSection.Feedback => SettingsTab.About,
+            State.SettingsSection.HostEnv => SettingsTab.Agents,
+            _ => SettingsTab.Steward,
+        });
     }
 
     /// <summary>The part asked for, if any, once: the person scrolls freely after.</summary>

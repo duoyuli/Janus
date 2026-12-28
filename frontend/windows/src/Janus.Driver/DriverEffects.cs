@@ -23,6 +23,15 @@ public sealed class DriverEffects : ISystemEffects
     }
 
     public void Open(Uri address) => Opened.Add(address);
+    /// <summary>Whether this machine is taken to have Obsidian (`obsidian yes`).</summary>
+    public bool Obsidian { get; set; }
+
+    public bool OpenInObsidian(Uri address)
+    {
+        if (Obsidian) Opened.Add(address);
+        return Obsidian;
+    }
+
     public void Reveal(string path) => Revealed.Add(path);
     public void Copy(string text) => Copied = text;
     public Task<string?> PickFolder() => Task.FromResult(Folder);

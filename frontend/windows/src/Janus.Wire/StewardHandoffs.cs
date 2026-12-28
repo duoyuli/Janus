@@ -82,8 +82,10 @@ public sealed class FollowUp(Json j) : Served(j)
     public string? Closed { get; } = j["closed"].String;
     public string? Due { get; } = j["due"].String;
     public bool Overdue { get; } = j["overdue"].Truthy;
-    /// <summary>What it hangs on: the project it is for, who noted it, the wiki page.</summary>
-    public Many<string> About { get; } = [.. new[] { j["project"]["name"].String, j["sourceLabel"].String, j["page"].String }.OfType<string>()];
+    /// <summary>What it hangs on: the project it is for, who noted it.</summary>
+    public Many<string> About { get; } = [.. new[] { j["project"]["name"].String, j["sourceLabel"].String }.OfType<string>()];
+    /// <summary>The page of the wiki it is about, by its title.</summary>
+    public string? Page { get; } = j["page"].String is { Length: > 0 } page ? page : null;
     /// <summary>What it went out as, and how that stands.</summary>
     public (string To, string Line, HandedOff Record)? Sent { get; } = HandedOff.Of(j["sent"]) is { } record ? (j["sent"]["to"].Str, j["sent"]["line"].Str, record) : null;
     /// <summary>It can be passed on.</summary>

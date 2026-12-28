@@ -84,9 +84,16 @@ internal sealed partial class StewardBriefs : View
         if (b.Review.Count > 0) yield return new("review", b.Review.Count, () => Part(L.Text("要你看一眼的"), b.Review.Count));
         foreach (var s in b.Review) yield return new("suggestion " + s.Id, s, () => new SuggestionCard(store, s));
         if (b.Changes.Count > 0) yield return new("changes", null, () => Part(L.Text("Wiki 的变化")));
-        foreach (var c in b.Changes) yield return new("change " + c.Commit, c, () => Lines.Line(null, Lines.Two(c.Line, $"{c.Who} · {c.At}")));
+        foreach (var c in b.Changes) yield return new("change " + c.Commit, c, () => Lines.Line(null, Lines.Two(c.Line, $"{c.Who} · {c.At}"), c.Page is { } page ? See(page, c.Line) : null));
         yield return new("after", null, () => Part(L.Text("那天之后")));
         yield return new("since", b.After, () => b.After.Count == 0 ? Parts.Empty(L.Text("之后还没有别的动静。")) : Parts.Column(6, [.. b.After.Select(line => Parts.Text(line, color: Theme.Dim, wrap: true))]));
+    }
+
+    private Button See(string page, string line)
+    {
+        var see = StewardParts.Link(L.Text("看"), L.Text($"看：{line}"), () => store.Wiki.Open(page));
+        ToolTipService.SetToolTip(see, L.Text("打开 Wiki 里的这一页"));
+        return see;
     }
 
     private Button Write()

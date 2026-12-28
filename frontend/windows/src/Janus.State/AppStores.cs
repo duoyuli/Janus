@@ -22,7 +22,7 @@ public sealed class AppStores
         HostEnv = new(Root);
         Usage = new(Root);
         Preferences = new(Root);
-        Root.Listen(Employees, Records, Library, Loops, Memory, Agents, Preferences, Steward);
+        Root.Listen(Employees, Records, Library, Loops, Memory, Agents, Preferences, Steward, Steward.Wiki);
     }
 
     public AppStore Root { get; }

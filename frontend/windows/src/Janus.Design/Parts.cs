@@ -16,7 +16,7 @@ public enum Icon
     ChevronLeft = 0xE76B, Info = 0xE946, Terminal = 0xE756, People = 0xE716, Library = 0xE8F1, Chart = 0xE9D9, Blocked = 0xEA39, Help = 0xE897, Attach = 0xE723,
     Fill = 0xE740, Restore = 0xE73F, Changes = 0xE8AB, Plan = 0xE9D5, Files = 0xE8A5, Pause = 0xE769, Play = 0xE768, Again = 0xE72C, Write = 0xE70F, Tool = 0xE90F,
     Into = 0xE751, NewWindow = 0xE8A7, Phone = 0xE8EA, Panel = 0xE90D,
-    Link = 0xE71B, NewFolder = 0xE8F4, MoveTo = 0xE8DE, Trash = 0xE74D,
+    Link = 0xE71B, NewFolder = 0xE8F4, MoveTo = 0xE8DE, Trash = 0xE74D, Lock = 0xE72E,
 }
 
 /// <summary>The small things pages are made of, each with the look and the name for assistive technology that it has everywhere.</summary>

@@ -29,6 +29,7 @@ public sealed class StewardView(Json j) : Served(j)
     /// <summary>What is said where there is no brief.</summary>
     public string NoBrief { get; } = j["noBrief"].Str;
     public StewardWechat Wechat { get; } = new(j["wechat"]);
+    public WikiView Wiki { get; } = new(j["wiki"]);
     public Many<StewardSource> Sources { get; } = [.. j["sources"].Array.Select(s => new StewardSource(s))];
     public Many<StewardSourcePart> Parts { get; } = [.. j["setup"]["parts"].Array.Select(p => new StewardSourcePart(p))];
     public Many<StewardPreset> Presets { get; } = [.. j["setup"]["presets"].Array.Select(p => new StewardPreset(p))];
@@ -113,8 +114,8 @@ public sealed class StewardMessage(Json j) : Served(j)
     /// <summary>Where it looked: 「查了 GitHub 2 次」.</summary>
     public Many<string> Looked { get; } = [.. j["looked"].Array.Select(l => l["line"].Str)];
     /// <summary>The pages of the wiki it was given, after what that means; null for none.</summary>
-    public (string Line, string Help, Many<string> Names)? Pages { get; } =
-        j["pages"]["pages"].Array is { Count: > 0 } pages ? (j["pages"]["line"].Str, j["pages"]["help"].Str, [.. pages.Select(p => p["page"].Str)]) : null;
+    public (string Line, string Help, Many<WikiLink> Of)? Pages { get; } =
+        j["pages"]["pages"].Array is { Count: > 0 } pages ? (j["pages"]["line"].Str, j["pages"]["help"].Str, [.. pages.Select(p => new WikiLink(p["page"].Str, p["title"].String ?? p["page"].Str))]) : null;
     /// <summary>What a task or a chat it handed off said, where Janus wrote this.</summary>
     public StewardNews? News { get; } = j["kind"].Str == "team" && !j["parts"].IsNull ? new(j["parts"]) : null;
     /// <summary>The brief this line is of, and what the button that shows it says.</summary>

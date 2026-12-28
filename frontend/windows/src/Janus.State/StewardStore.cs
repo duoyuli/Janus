@@ -4,7 +4,7 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>What the panel beside the conversation with the steward shows, in the order of its tabs.</summary>
-public enum StewardTab { Today, FollowUps, Briefs, Sources, Activity }
+public enum StewardTab { Today, FollowUps, Briefs, Wiki, Sources, Activity }
 
 /// <summary>How trying the model went.</summary>
 public sealed record StewardTried(bool Ok, string Text);
@@ -22,6 +22,9 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
 
     public Loadable<StewardView> Read { get; private set => Set(ref field, value); } = new Loadable<StewardView>.Idle();
     public StewardView? View => Read.Value;
+
+    /// <summary>The page of its wiki that is open, and what is done to pages.</summary>
+    public WikiStore Wiki => field ??= new(this);
 
     /// <summary>What it is called; 管家 until that is read.</summary>
     public string Name => View?.Name ?? L.Text("管家");
@@ -147,6 +150,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
+        Wiki.Close();
     }
 
     private Task<Json?> Change(Func<Api, Task<Json>> ask, string failed) => Root.Mutate(ask, failed, Load);

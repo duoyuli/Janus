@@ -41,7 +41,7 @@ public sealed partial class AppStore
         "library" => () => OpenSettings(SettingsTab.Library),
         "steward" => () => OpenSettings(SettingsTab.Steward),
         "stewardSources" => () => OpenSteward(StewardTab.Sources),
-        "stewardWiki" => () => Open(new Screen.Steward()),
+        "stewardWiki" => () => OpenSteward(StewardTab.Wiki),
         "preset" => OpenPresets,
         "project" when item is not null && Project(item) is not null => () => Open(new Screen.Project(item)),
         "loops" when item is { Length: > 0 } => () => Open(new Screen.Loops(item)),

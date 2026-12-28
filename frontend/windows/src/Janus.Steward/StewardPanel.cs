@@ -18,7 +18,7 @@ internal sealed partial class StewardPanel : View
     public StewardPanel(StewardStore store)
     {
         this.store = store;
-        tabs = new(L.Text("管家"), [(StewardTab.Today, L.Text("今天")), (StewardTab.FollowUps, L.Text("跟进")), (StewardTab.Briefs, L.Text("简报")), (StewardTab.Sources, L.Text("信息源")), (StewardTab.Activity, L.Text("记录"))], StewardTab.Today, tab => store.Tab = tab);
+        tabs = new(L.Text("管家"), [(StewardTab.Today, L.Text("今天")), (StewardTab.FollowUps, L.Text("跟进")), (StewardTab.Briefs, L.Text("简报")), (StewardTab.Wiki, "Wiki"), (StewardTab.Sources, L.Text("信息源")), (StewardTab.Activity, L.Text("记录"))], StewardTab.Today, tab => store.Tab = tab);
         // More of them than a narrow panel has room for, they scroll.
         var across = new Sideways(tabs).View;
         var bar = Parts.Row(4, 0, across, full, Parts.Symbol(Icon.Close, L.Text("关上右边一栏"), () => store.Tab = null));
@@ -49,6 +49,7 @@ internal sealed partial class StewardPanel : View
         StewardTab.Today => new StewardToday(store),
         StewardTab.FollowUps => new StewardFollowUps(store),
         StewardTab.Briefs => new StewardBriefs(store),
+        StewardTab.Wiki => new StewardWiki(store),
         StewardTab.Sources => new StewardSources(store),
         _ => new StewardActivity(store),
     };

@@ -57,7 +57,8 @@ public sealed record WikiSuggestion(string Id, string Page, string Line, string 
 }
 
 /// <summary>A change of the wiki: what it was, who made it and when.</summary>
-public sealed record WikiChange(string Commit, string Line, string Who, string At)
+/// <param name="Page">The page it changed, while that is there.</param>
+public sealed record WikiChange(string Commit, string? Page, string Line, string Who, string At)
 {
-    public static WikiChange Of(Json j) => new(j["commit"].Str, j["line"].Str, j["who"].Str, j["at"].Str);
+    public static WikiChange Of(Json j) => new(j["commit"].Str, j["page"].String, j["line"].Str, j["who"].Str, j["at"].Str);
 }

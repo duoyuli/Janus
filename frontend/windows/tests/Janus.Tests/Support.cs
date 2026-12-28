@@ -164,6 +164,14 @@ internal sealed class NoEffects : ISystemEffects
     public List<Uri> Opened { get; } = [];
     public string? Copied { get; private set; }
     public void Open(Uri address) => Opened.Add(address);
+    public bool HasObsidian { get; set; }
+
+    public bool OpenInObsidian(Uri address)
+    {
+        if (HasObsidian) Opened.Add(address);
+        return HasObsidian;
+    }
+
     public string? Revealed { get; private set; }
     public void Reveal(string path) => Revealed = path;
     public void Copy(string text) => Copied = text;

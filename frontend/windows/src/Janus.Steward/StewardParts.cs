@@ -1,5 +1,7 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.State;
+using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -44,6 +46,15 @@ internal static class StewardParts
         button = Parts.Named(Parts.Link(words, () => _ = Once(button, run)), name);
         button.VerticalAlignment = VerticalAlignment.Center;
         return button;
+    }
+
+    /// <summary>A page of the wiki named somewhere, which opens it.</summary>
+    public static Button Page(WikiStore wiki, WikiLink page)
+    {
+        var link = Parts.Link(page.Title, () => _ = wiki.Open(page.Page));
+        link.VerticalAlignment = VerticalAlignment.Center;
+        ToolTipService.SetToolTip(link, L.Text("打开 Wiki 里的这一页"));
+        return link;
     }
 
     /// <summary>A box to tick, beside what <paramref name="name"/> says; <paramref name="turned"/> is told each time the person turns it, and answers whether that was taken: else it goes back.</summary>

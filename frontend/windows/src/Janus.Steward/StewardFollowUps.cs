@@ -62,16 +62,17 @@ internal sealed partial class StewardFollowUps : View
         var end = Parts.Line(4, sent, send);
         foreach (var part in new[] { sent, send })
             if (part is not null) part.VerticalAlignment = VerticalAlignment.Center;
-        return Menus.Row(Lines.Line(box, Parts.Column(2, words, About(f)), end), L.Text($"{f.Text} 的更多操作"), () => Menu(store, f));
+        return Menus.Row(Lines.Line(box, Parts.Column(2, words, About(store, f)), end), L.Text($"{f.Text} 的更多操作"), () => Menu(store, f));
     });
 
-    private static UIElement? About(FollowUp f)
+    private static UIElement? About(StewardStore store, FollowUp f)
     {
         if (f.Closed is { } closed) return Parts.Text(closed, Face.Note, Theme.Faint, wrap: true);
-        if (f.Due is null && f.About.Count == 0) return null;
+        if (f.Due is null && f.About.Count == 0 && f.Page is null) return null;
         var facts = new Flow { Down = 2 };
         if (f.Due is { } due) facts.Children.Add(Parts.Text(due, Face.Note, f.Overdue ? Theme.You : Theme.Faint));
         foreach (var fact in f.About) facts.Children.Add(Parts.Text(fact, Face.Note, Theme.Faint));
+        if (f.Page is { } page) facts.Children.Add(StewardParts.Page(store.Wiki, new(page, page)));
         return facts;
     }
 

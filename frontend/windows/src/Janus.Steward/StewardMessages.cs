@@ -62,7 +62,12 @@ internal sealed class StewardMessages(StewardStore store)
         var marks = new Flow { Across = 6 };
         foreach (var kept in m.Kept) marks.Children.Add(Kept(kept));
         foreach (var looked in m.Looked) marks.Children.Add(StewardParts.Mark(Parts.Text(looked, Face.Note, Theme.Dim)));
-        if (m.Pages is var (line, help, names)) marks.Children.Add(StewardParts.Mark(Parts.Text($"{line} {string.Join(L.Text("、"), names)}", Face.Note, Theme.Dim, wrap: true), help));
+        if (m.Pages is var (line, help, pages))
+        {
+            var named = new Flow { Across = 2, Down = 0, Children = { Parts.Text(line, Face.Note, Theme.Dim) } };
+            foreach (var page in pages) named.Children.Add(StewardParts.Page(store.Wiki, page));
+            marks.Children.Add(StewardParts.Mark(named, help));
+        }
         return Parts.Column(8, Parts.Line(8, StewardParts.Face(), Parts.Text(store.Name, Face.Note, Theme.Dim)), Pictures(m), words, marks.Children.Count == 0 ? null : marks, Delivery(m.Delivery));
     }
 

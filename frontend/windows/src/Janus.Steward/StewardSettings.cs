@@ -24,7 +24,17 @@ public sealed partial class StewardSettings : View
         Watch(store, Draw, nameof(StewardStore.Read));
         Watch(store, Seek, nameof(StewardStore.WechatSought), nameof(StewardStore.Read));
         Loaded += (_, _) => Seek();
+        Watch(store.Root, Section, nameof(AppStore.SettingsSection));
         _ = store.Load();
+    }
+
+    /// <summary>Bring the part asked for on screen, once it is there.</summary>
+    private void Section()
+    {
+        var part = store.Root.SettingsSection switch { SettingsSection.StewardWiki => "wiki", SettingsSection.StewardPrivacy => "privacy", _ => null };
+        if (part is null || !IsLoaded || store.View is null) return;
+        store.Root.TakeSection();
+        body.Of(part)?.StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
     }
 
     private void Draw()
@@ -56,6 +66,7 @@ public sealed partial class StewardSettings : View
             new("consent", (setup.Consented, setup.WithdrawNote, setup.ActsNote), () => Consent(setup)),
             new("forget", null, () => Parts.Setting(L.Text("全部删除"), L.Text("模型设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录都删掉，找不回来。"), Parts.Danger(L.Text("全部删除…"), () => _ = store.Forget()))),
         ]);
+        Section();
     }
 
     /// <summary>The person came for WeChat: it goes to the top of what is seen.</summary>
