@@ -4,9 +4,11 @@
 //! Clients only lay these out; whether the person already saw an automatic update is theirs.
 
 use super::jobs::{JobAction, JobState};
-use super::{RuntimeView, SourceView};
+use super::{RuntimeView, Source, SourceView};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
+use janus_base::problem::install::{Fault, not_on_windows, problem};
+use janus_base::sys::Os;
 use janus_base::tr;
 use serde::Serialize;
 
@@ -50,6 +52,11 @@ janus_base::wire_enum! {
         NotInstalled = "notInstalled",
         InstallFailed = "installFailed",
     }
+}
+
+/// Whether it is not here and cannot be: its maker's programs for `os` have no signature to check.
+fn refused(a: &RuntimeView, os: Os) -> bool {
+    !has_current(a) && matches!(&a.id.profile().runtime.source, Source::NpmPacked(p) if !p.signed_on(os))
 }
 
 /// Whether the job is, or was, the current version installed again: an install, not an update.
@@ -133,12 +140,12 @@ pub(crate) struct Line {
     running: bool,
     /// An action can be offered: install when nothing is, or the menu when it has something.
     install: bool,
-    /// What trying again does after a failure.
+    /// What trying again does after a failure; none where it would only fail again.
     retry: Option<MenuAction>,
     menu: Vec<MenuItem>,
     notes: Vec<String>,
     detail: String,
-    hover: &'static str,
+    hover: String,
     /// Which automatic update this is and until when its word shows: a client that already
     /// showed it once leaves it out.
     #[serde(rename = "autoUpdated")]
@@ -147,7 +154,12 @@ pub(crate) struct Line {
 
 /// The runtime line of one runtime.
 pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
-    let state = state(a, now);
+    line_on(Os::HERE, a, now, lang)
+}
+
+fn line_on(os: Os, a: &RuntimeView, now: i64, lang: Lang) -> Line {
+    let refused = refused(a, os);
+    let state = if refused { CardState::InstallFailed } else { state(a, now) };
     let word = match state {
         CardState::Updating => Some(lang.pick("更新中…", "Updating…")),
         CardState::Installing => Some(lang.pick("安装中…", "Installing…")),
@@ -157,6 +169,7 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
     };
     let failure = match state {
         CardState::Failed => Some(lang.pick("更新没成功", "Update Didn't Finish")),
+        CardState::InstallFailed if refused => Some(lang.pick("装不了", "Can't Be Installed")),
         CardState::InstallFailed => Some(lang.pick("安装没成功", "Installation Didn't Finish")),
         _ => None,
     };
@@ -200,8 +213,9 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
     };
     let raw = a.job.as_ref().map(|j| j.detail.as_str()).unwrap_or_default();
     // What went wrong and what to do, from what the failure came down to when it happened.
-    let problem = failure.zip(a.job.as_ref().and_then(|j| j.fault)).map(|(title, fault)| {
-        janus_base::problem::install::problem(fault, raw, &a.log, a.name, title, lang)
+    let fault = if refused { Some(Fault::NotOnWindows) } else { a.job.as_ref().and_then(|j| j.fault) };
+    let problem = failure.zip(fault).map(|(title, fault)| {
+        problem(fault, raw, &a.log, a.name, title, lang)
             .logs(janus_base::problem::Logs::Runtime { id: a.id.as_str().to_string() })
     });
     Line {
@@ -210,8 +224,8 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
         failure,
         problem,
         running: running(a),
-        install: !has_current(a) && !running(a) && menu.is_empty(),
-        retry: failure.map(|_| if again(a) { MenuAction::Reinstall } else { MenuAction::Install }),
+        install: !refused && !has_current(a) && !running(a) && menu.is_empty(),
+        retry: failure.filter(|_| !refused).map(|_| if again(a) { MenuAction::Reinstall } else { MenuAction::Install }),
         menu,
         notes: recent_notes(&a.log, 4),
         detail: if raw.is_empty() {
@@ -219,7 +233,7 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
         } else {
             raw.to_string()
         },
-        hover,
+        hover: if refused { not_on_windows(a.name, lang) } else { hover.to_string() },
         auto_updated: auto_updated(a).map(|(ended, until)| AutoUpdated { key: format!("{}@{ended}", a.id), until }),
     }
 }
@@ -244,7 +258,6 @@ mod tests {
     use super::*;
     use crate::kinds::AgentKind;
     use janus_base::lang::Lang::{En, Zh};
-    use janus_base::problem::install::Fault;
 
     fn job(state: JobState, action: JobAction, ended: Option<i64>) -> Option<JobView> {
         let fault = (state == JobState::Error).then_some(Fault::Unknown);
@@ -334,6 +347,20 @@ mod tests {
         failed.as_mut().unwrap().detail = "安装命令失败".into();
         let p = line(&missing(failed), 0, Zh).problem.unwrap();
         assert_eq!(p.title, "Node 版本太旧了");
+    }
+
+    /// What cannot be installed here says so before anyone tries, and offers no try.
+    #[test]
+    fn a_runtime_that_cannot_be_installed_offers_no_install() {
+        let mut grok = missing(None);
+        (grok.id, grok.name) = (AgentKind::Grok, "Grok");
+        let l = line_on(Os::Windows, &grok, 0, Zh);
+        assert_eq!((l.state, l.failure, l.install, l.retry), (CardState::InstallFailed, Some("装不了"), false, None));
+        assert!(l.problem.unwrap().title.contains("Grok 在 Windows 上装不了"));
+        assert!(l.hover.starts_with("Grok 在 Windows 上装不了"), "{}", l.hover);
+        let l = line_on(Os::Macos, &grok, 0, Zh);
+        assert_eq!((l.state, l.install), (CardState::NotInstalled, true));
+        assert!(line_on(Os::Windows, &missing(None), 0, Zh).install, "Codex is signed");
     }
 
     /// The current version installed again reads as an install, never as an update.

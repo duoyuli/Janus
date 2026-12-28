@@ -46,16 +46,17 @@ internal sealed partial class RuntimeFact : UserControl
     {
         var line = runtime["line"];
         var recent = line["notes"].Strings;
-        var again = Parts.Primary(InstallFailed ? L.Text("安装") : L.Text("重试更新"), () =>
+        // None where it would only fail again.
+        var again = line["retry"].IsNull ? null : Parts.Primary(InstallFailed ? L.Text("安装") : L.Text("重试更新"), () =>
         {
             close();
             _ = agents.Run(Id, line["retry"].Named(RuntimeAction.Install));
         });
-        again.IsEnabled = !line["running"].Truthy;
+        again?.IsEnabled = !line["running"].Truthy;
         var all = Parts.Column(10,
             Problem.Of(line["problem"]) is { } problem ? new ProblemView(problem, root) : Parts.Text(line["detail"].Str, Face.Note, wrap: true),
             recent.Count == 0 ? null : Parts.Fold(() => Parts.Text(L.Text("最近日志"), Face.Note), L.Text("最近日志"), false, _ => { }, () => Parts.Inset(Parts.Text(string.Join('\n', recent), Face.MonoText, Theme.Dim, wrap: true))),
-            Parts.Line(8, again, Parts.Link(L.Text("查看日志"), () =>
+            again is null ? null : Parts.Line(8, again, Parts.Link(L.Text("查看日志"), () =>
             {
                 close();
                 root.Show(new LogSheet(Id, L.Text("运行组件日志")));

@@ -187,15 +187,12 @@ def runtimes(ctx, c):
     st = app.until(lambda s: f"已重新安装 {NEW}" in (s["toast"] or ""), "装完说一声")
     c(True, f"切回、恢复、重新安装都成了（{st['toast']}）")
 
-    r = row("还没装的写明没有装", "grok", lambda r: r.get("state") == "notInstalled")
-    app.do("click 安装")
     r = row("Grok 装不了", "grok", lambda r: r.get("state") == "installFailed")
-    c("签名" in r["reason"], f"Grok 在 Windows 上装不了，写明为什么（{r['reason']}）")
+    c("签名" in r["reason"] and "安装" not in app.do()["clickable"], f"Grok 在 Windows 上装不了，不用试就写明为什么，也不给「安装」（{r['reason']}）")
     st = app.do("click 安装没成功，查看原因", "shot-frame runtimes-grok")
     c("发布方没有给 Windows 版签名，Janus 没法确认程序的来源。换一种 Agent 来用。" in texts(st) and drawn(app.picture("runtimes-grok")), "点开就看到原因（runtimes-grok.png）")
-    st = app.do("click 查看日志")
-    c(st["sheet"] == "log grok", "能打开日志")
-    app.do("shot runtimes-log", "close-sheet")
+    c(not {"安装", "重试更新"} & set(st["clickable"]), "里面也没有再装一次的按钮")
+    app.do("key escape")
 
     reg.close()
     ctx.api("POST", "/api/runtimes/claude/install", {"version": "9.11.0"})
@@ -203,6 +200,9 @@ def runtimes(ctx, c):
     c(r["current"] == NEW and "npm" not in r["reason"].lower(), f"失败不影响现在的版本，原因用 Janus 的话说（{r['reason']}）")
     st = app.do("click 更新没成功，查看原因", "shot-frame runtimes-failed")
     c("重试更新" in st["clickable"] and drawn(app.picture("runtimes-failed")), "写明原因，能重试（runtimes-failed.png）")
+    st = app.do("click 查看日志")
+    c(st["sheet"] == "log claude", "能打开日志")
+    app.do("shot runtimes-log", "close-sheet")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
 
 
