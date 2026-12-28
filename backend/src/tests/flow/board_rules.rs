@@ -25,7 +25,8 @@ async fn a_retry_without_progress_pauses_the_run() {
             c.runs.retry_after = Duration::from_millis(300)
         });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+    // The pause is said before the failure it is for.
+    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused") && after_failures(e, "T1").len() == 2).await;
     let evs = events(&h.app, &run);
     assert_eq!(after_failures(&evs, "T1"), ["retry", "paused"]);
     assert!(!has(&evs, "subtask.failed"), "the subtask does not fail");
