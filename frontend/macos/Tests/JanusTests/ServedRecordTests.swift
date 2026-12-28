@@ -218,14 +218,14 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 }
 
 /// The form writes its common schedules as cron expressions (the server reads them back into the
-/// same shape, `loops/words.rs`).
-@Test func aLoopsFormWritesItsScheduleAsCron() {
-    #expect(LoopSchedule.minutes(15).cron == "*/15 * * * *")
-    #expect(LoopSchedule.hours(1).cron == "0 * * * *" && LoopSchedule.hours(6).cron == "0 */6 * * *")
-    #expect(LoopSchedule.daily(hour: 9, minute: 0).cron == "0 9 * * *")
-    #expect(LoopSchedule.weekdays(hour: 9, minute: 0).cron == "0 9 * * 1-5")
-    #expect(LoopSchedule.weekly(day: 0, hour: 20, minute: 5).cron == "5 20 * * 0")
-    #expect(LoopSchedule.monthly(day: 1, hour: 8, minute: 0).cron == "0 8 1 * *")
+/// same shape, `schedule/words.rs`).
+@Test func aScheduleFormWritesCron() {
+    #expect(ClockSchedule.minutes(15).cron == "*/15 * * * *")
+    #expect(ClockSchedule.hours(1).cron == "0 * * * *" && ClockSchedule.hours(6).cron == "0 */6 * * *")
+    #expect(ClockSchedule.daily(hour: 9, minute: 0).cron == "0 9 * * *")
+    #expect(ClockSchedule.weekdays(hour: 9, minute: 0).cron == "0 9 * * 1-5")
+    #expect(ClockSchedule.weekly(day: 0, hour: 20, minute: 5).cron == "5 20 * * 0")
+    #expect(ClockSchedule.monthly(day: 1, hour: 8, minute: 0).cron == "0 8 1 * *")
     // The time fields offer every five minutes and keep a minute a Loop already has.
     #expect(TimeFields.minutes(keeping: 0) == Array(stride(from: 0, to: 60, by: 5)))
     #expect(TimeFields.minutes(keeping: 7) == [0, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])

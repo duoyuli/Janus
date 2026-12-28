@@ -2,7 +2,7 @@
 //! once: the conversation's agent, which stays and answers the person and the daily ask for a
 //! brief (`conversation`), and the background, one short session of the agent at a time: a look
 //! over what came in (with a folder due to be tidied), the nightly revisit of the wiki, a
-//! collection from the connected accounts (`collect`), or settling the wiki's conflicts. Neither
+//! collection from the connected accounts (`collect`), a routine of the person's (`routines`), or settling the wiki's conflicts. Neither
 //! lane waits for the other.
 //!
 //! Notifications are collected every minute (macOS keeps them only a while), the other local
@@ -71,6 +71,10 @@ pub enum Job {
     /// Settling where the wiki and the person's Git repository changed the same lines
     /// (`wiki::merge`): reading the wiki and picking a side, nothing else.
     Merge,
+    /// Doing a routine the person agreed to (`routines`), when it is due or they ask: reading, and a
+    /// draft. They are mostly not there and what it reads is others' words, so it has no tool that
+    /// acts.
+    Routine,
 }
 
 impl Job {
@@ -80,13 +84,14 @@ impl Job {
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {
-            Job::Reply | Job::Brief => !matches!(p, Skip | Merge),
-            Job::Organize => !matches!(p, Conversation | Project | Merge | Library | Shell),
+            Job::Reply | Job::Brief => !matches!(p, Skip | Merge | Draft),
+            Job::Organize => matches!(p, Read | Wiki | Skip | FollowUp | Keep | Look | Folder),
             Job::Revisit => matches!(p, Read | Wiki | Keep),
             // Only its own tools (`connectors::collect::CollectTool`): its accounts' read-only
             // tools and keeping what they return.
             Job::Collect => false,
             Job::Merge => matches!(p, Read | Merge),
+            Job::Routine => matches!(p, Read | Look | Standing | FollowUp | Draft),
         }
     }
 }
@@ -98,7 +103,8 @@ impl Job {
             Job::Organize => Some(Timed::Organize),
             Job::Brief => Some(Timed::Brief),
             Job::Revisit => Some(Timed::Revisit),
-            Job::Reply | Job::Collect | Job::Merge => None,
+            // A routine's times are on its own record (`steward_routine_runs`).
+            Job::Reply | Job::Collect | Job::Merge | Job::Routine => None,
         }
     }
 }
@@ -203,6 +209,8 @@ pub(crate) enum Task {
     Collect(crate::connectors::collect::Collecting),
     /// The conflicts a merge settles, and what it picked so far.
     Merge(crate::wiki::merge::Merging),
+    /// What a routine's wake handed in so far.
+    Routine(crate::routines::Drafting),
 }
 
 impl Task {
@@ -215,6 +223,7 @@ impl Task {
             Job::Brief => Task::Brief,
             Job::Organize => Task::Organize { first_look: false },
             Job::Revisit => Task::Revisit,
+            Job::Routine => Task::Routine(Default::default()),
             Job::Collect | Job::Merge => panic!("{job:?} carries what it reads"),
         }
     }
@@ -227,6 +236,7 @@ impl Task {
             Task::Revisit => Job::Revisit,
             Task::Collect(_) => Job::Collect,
             Task::Merge(_) => Job::Merge,
+            Task::Routine(_) => Job::Routine,
         }
     }
 }
@@ -317,7 +327,10 @@ impl Steward {
         if self.back_stopped(era) {
             result = Err(anyhow::anyhow!("已停止：管家的同意撤回了，或数据删除了"));
         }
-        self.note_failure(job, result.as_ref().err());
+        // A routine says how each time went in its own history.
+        if job != Job::Routine {
+            self.note_failure(job, result.as_ref().err());
+        }
         result
     }
 
@@ -332,9 +345,21 @@ impl Steward {
         let key = self.steward_key(&settings)?;
         let app = self.clone();
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(by)).await??;
+        let routine = match &wake.task {
+            Task::Routine(d) => Some(d.era),
+            _ => None,
+        };
         let stop = async {
             match by {
-                NeededBy::Background => self.state.back.stops.wait(era).await,
+                NeededBy::Background => tokio::select! {
+                    () = self.state.back.stops.wait(era) => {}
+                    () = async {
+                        match routine {
+                            Some(began) => self.state.routine_stops.wait(began).await,
+                            None => std::future::pending().await,
+                        }
+                    } => {}
+                },
                 NeededBy::Person => std::future::pending().await,
             }
         };
@@ -407,6 +432,9 @@ impl Steward {
             system.push_str("\n\n");
             system.push_str(&self.projects_prompt(settings, l)?);
         }
+        if job.may_use(tools::Purpose::Routine) {
+            system.push_str(&crate::routines::conversation_prompt(l));
+        }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
         if job.may_use(tools::Purpose::Keep) {
             system.push_str(&prompts::follow_ups(l));
@@ -432,10 +460,11 @@ impl Steward {
 
     /// How things stand as a run of the conversation begins, for its agent (`prompts::now`): the
     /// time, where what it dispatched and the chats it started stand, so it knows without a tool, the
-    /// follow-ups and the wiki pages the person's `words` name; and those pages' paths.
+    /// follow-ups, the routines and the wiki pages the person's `words` name; and those pages' paths.
     pub(super) fn conversation_now(&self, words: &str, l: janus_base::lang::Lang) -> Result<(String, Vec<String>)> {
         let mut stands = self.projects_now(l)?;
         stands.push_str(&self.follow_ups_text(l)?);
+        stands.push_str(&self.routines_text(l)?);
         let (named, pages) = self.named_pages(words, l).unwrap_or_else(|e| {
             janus_base::config::log(format!("管家没能按名字找 Wiki 的页：{e:#}"));
             Default::default()
@@ -470,7 +499,7 @@ impl Steward {
     }
 
     /// Clear the conversation: its messages are deleted and no later answer is given them as
-    /// history. What the steward kept from it (the wiki, follow-ups) and the briefs stay. Not while it
+    /// history. What the steward kept from it (the wiki, follow-ups, routines and their drafts) and the briefs stay. Not while it
     /// is answering, or the answer would come back to a cleared conversation.
     pub fn clear_steward_messages(&self) -> Result<Value> {
         {
@@ -582,7 +611,7 @@ impl Steward {
     /// due, and queue what the background is to do (`back`), never waiting for it: settle the
     /// conflicts with the person's Git repository when some wait and nothing else is queued; fold
     /// back the copies named with their kind once after the service starts; today's brief once it
-    /// is due (a look over what came in, then the ask); else, with nothing queued, revisit the wiki
+    /// is due (a look over what came in, then the ask); else the routines due (`routines`) and, with nothing queued, revisit the wiki
     /// once a night, or look over what came in once the person's interval has passed. Each is due by
     /// what is on record (`janus_kernel::when`), so a restart begins none of them over.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
@@ -606,6 +635,9 @@ impl Steward {
         if self.brief_due(&s)?.is_some() {
             self.queue_back(BackJob::Brief);
             return Ok(());
+        }
+        for n in self.routines_due()? {
+            self.queue_back(BackJob::Routine { n });
         }
         if !idle {
             return Ok(());

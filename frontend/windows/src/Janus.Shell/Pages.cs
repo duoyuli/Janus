@@ -66,6 +66,7 @@ internal static class Pages
         SharedContextSheet to => new SharedContextEditor(stores.Root, to),
         ConnectSheet(var connect) => new ConnectForm(stores.Steward, connect),
         WikiSheet(var page) => new WikiEditor(stores.Steward, page),
+        RoutineSheet(var edit) => new RoutineForm(stores.Steward, edit),
         FollowUpSheet(var send) => new FollowUpForm(stores.Steward, send),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };

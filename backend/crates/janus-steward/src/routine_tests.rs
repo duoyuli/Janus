@@ -1,0 +1,323 @@
+//! The person's routines: agreed to by the person and never by the model, done when they are due
+//! and made up for once, for a batch and not for each item, and only ever reading and drafting.
+//! The stand-in sidecar does the `call` lines of a prompt, so what a routine says to look at is
+//! what its wake does here.
+
+use crate::Steward;
+use crate::made_up_tests::{minutes_pass, restart, tick_wakes, with_an_item};
+use crate::routines::RoutineAct;
+use crate::store::activity::ActivityKind;
+use crate::store::routines::{RoutineDb, RoutineOutcome, RoutineState};
+use crate::store::{MessageKind, StewardDb};
+use crate::testkit::typed;
+use crate::tests::{ready, say, started, until_doing};
+use janus_base::lang::Lang;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+const DAY: i64 = 24 * 60;
+/// What a routine's wake does: hands in a draft.
+const DRAFTS: &str = "这周的事\ncall write_draft {\"text\":\"本周做完了登录\"}";
+
+/// The person asks and the steward proposes, as the model would: the proposal's number.
+async fn proposed(app: &Arc<Steward>, terms: Value) -> i64 {
+    let said = say(app, &format!("call propose_routine {terms}")).await;
+    assert!(said.contains("已提议"), "{said}");
+    app.proposals().unwrap().last().unwrap().n
+}
+
+/// A routine the person agreed to in the app.
+async fn agreed(app: &Arc<Steward>, terms: Value) -> i64 {
+    let n = proposed(app, terms).await;
+    app.act_on_routine(n, RoutineAct::Agree).unwrap();
+    n
+}
+
+fn daily(look: &str) -> Value {
+    json!({ "name": "周报", "cron": "0 0 * * *", "look": look, "deliver": "一份草稿" })
+}
+
+fn state(app: &Steward, n: i64) -> RoutineState {
+    app.k.db.routine(n).unwrap().unwrap().state
+}
+
+/// `m` minutes go by for routine `n` too: when it began to count and was done are that much older.
+fn time_passes(app: &Steward, m: i64) {
+    let ms = rusqlite::params![m * 60 * 1000];
+    app.k.db.conn().execute("UPDATE steward_routines SET since = since - ?1", ms).unwrap();
+    let runs = "UPDATE steward_routine_runs SET at = at - ?1, slot = slot - ?1, until = until - ?1";
+    app.k.db.conn().execute(runs, ms).unwrap();
+    minutes_pass(app, m);
+}
+
+fn outcomes(app: &Steward, n: i64) -> Vec<Option<RoutineOutcome>> {
+    app.k.db.routine_runs(n, false, 50).unwrap().iter().map(|r| r.end.as_ref().map(|e| e.outcome)).collect()
+}
+
+fn drafts(app: &Steward) -> Vec<String> {
+    let all = app.k.db.messages(0).unwrap();
+    all.into_iter().filter(|m| m.kind == MessageKind::Routine).map(|m| m.text).collect()
+}
+
+fn no_brief(app: &Steward) {
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+}
+
+/// A proposal holds only once the person agrees, by its number or a bare yes to the one just
+/// made; the model has no tool that agrees, and its trying changes nothing.
+#[tokio::test]
+async fn only_the_person_agrees_to_a_routine() {
+    let (app, _d) = ready("routine-agree");
+    let n = proposed(&app, daily(DRAFTS)).await;
+    assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["waiting"], 1);
+    let tried = say(&app, &format!("call set_routine {{\"n\":{n},\"to\":\"agree\"}}")).await;
+    assert!(tried.contains("错误") && state(&app, n) == RoutineState::Proposed, "{tried}");
+    let resumed = say(&app, &format!("call set_routine {{\"n\":{n},\"to\":\"resume\"}}")).await;
+    assert!(resumed.contains("错误") && state(&app, n) == RoutineState::Proposed, "{resumed}");
+    // A bare yes is to what was said last, which proposed nothing.
+    say(&app, "好").await;
+    assert_eq!(state(&app, n), RoutineState::Proposed);
+    let holds = say(&app, &format!("同意{n}")).await;
+    assert!(holds.contains("「周报」生效了") && holds.contains("每天 00:00") && holds.contains("下次："), "{holds}");
+    assert_eq!(state(&app, n), RoutineState::Active);
+    assert!(say(&app, &format!("同意 {n}")).await.contains("已经处理过"));
+
+    let next = proposed(&app, daily("别的")).await;
+    let said = say(&app, "好的").await;
+    assert!(said.contains("生效了"), "{said}");
+    assert_eq!(state(&app, next), RoutineState::Active);
+    let third = proposed(&app, daily("又一条")).await;
+    say(&app, &format!("不同意{third}")).await;
+    assert_eq!(state(&app, third), RoutineState::Declined);
+    assert!(app.act_on_routine(third, RoutineAct::Agree).is_err(), "turned down for good");
+    assert!(say(&app, "同意999").await.contains("没有编号 999"));
+}
+
+/// A bare yes that could mean two things is for the model to ask about, and agrees to neither.
+#[tokio::test]
+async fn a_bare_yes_to_two_proposals_agrees_to_none() {
+    let (app, _d) = ready("routine-two");
+    let two = format!(
+        "call propose_routine {}\ncall propose_routine {}",
+        daily("一"),
+        json!({ "name": "登录问题", "words": ["登录"], "look": "二", "deliver": "回复草稿" })
+    );
+    say(&app, &two).await;
+    let made: Vec<i64> = app.proposals().unwrap().iter().map(|r| r.n).collect();
+    assert_eq!(made.len(), 2);
+    say(&app, "好").await;
+    assert!(made.iter().all(|&n| state(&app, n) == RoutineState::Proposed));
+}
+
+/// What cannot be a routine is refused with why, and leaves no proposal.
+#[tokio::test]
+async fn a_routine_that_would_not_do_is_refused() {
+    let (app, _d) = ready("routine-refused");
+    for (terms, why) in [
+        (json!({ "name": "x", "cron": "*/5 * * * *", "look": "a", "deliver": "b" }), "至少隔 15 分钟"),
+        (json!({ "name": "x", "cron": "whenever", "look": "a", "deliver": "b" }), ""),
+        (json!({ "name": "x", "look": "a", "deliver": "b" }), "至少写一样"),
+        (json!({ "name": "x", "sources": ["没有的"], "look": "a", "deliver": "b" }), "没有这个信息源"),
+        (json!({ "name": "x", "cron": "0 9 * * *", "words": ["y"], "look": "a", "deliver": "b" }), "只能写一种"),
+        (json!({ "name": "x", "cron": "0 9 * * *", "look": "a" }), "交什么"),
+        (json!({ "name": "x", "cron": "0 9 * * *", "look": "a", "deliver": "b", "change": 99 }), "没有编号 99"),
+    ] {
+        let said = say(&app, &format!("call propose_routine {terms}")).await;
+        assert!(said.contains("错误") && said.contains(why), "{terms}: {said}");
+    }
+    assert!(app.proposals().unwrap().is_empty());
+}
+
+/// A change waits for the person as a new one does, and until then the routine stays as it was;
+/// what the person writes in the app holds at once and drops the change that waited.
+#[tokio::test]
+async fn a_change_is_agreed_to_again() {
+    let (app, _d) = ready("routine-change");
+    let n = agreed(&app, daily("旧的")).await;
+    let change = |look: &str| {
+        let mut terms = daily(look);
+        terms["change"] = json!(n);
+        terms
+    };
+    let look = || app.k.db.routine(n).unwrap().unwrap().terms.look;
+    let p = proposed(&app, change("新的")).await;
+    assert_eq!(look(), "旧的");
+    say(&app, &format!("同意{p}")).await;
+    assert_eq!(
+        (look().as_str(), state(&app, p), state(&app, n)),
+        ("新的", RoutineState::Replaced, RoutineState::Active)
+    );
+    let late = proposed(&app, change("更新的")).await;
+    let mine = json!({ "name": "周报", "look": "我写的", "deliver": "草稿", "trigger": { "kind": "schedule", "cron": "0 9 * * *" } });
+    app.save_routine(n, typed(mine)).unwrap();
+    assert_eq!((look().as_str(), state(&app, late)), ("我写的", RoutineState::Replaced));
+    assert!(app.act_on_routine(late, RoutineAct::Agree).is_err());
+}
+
+/// By the clock it is done once each time it comes round, the draft a message of the
+/// conversation; missed over several times, once when Janus opens.
+#[tokio::test]
+async fn a_routine_by_the_clock_is_done_once_each_time() {
+    let (app, _d) = ready("routine-clock");
+    no_brief(&app);
+    let n = agreed(&app, daily(DRAFTS)).await;
+    assert!(!tick_wakes(&app).await, "what came round before the person agreed is not its business");
+    time_passes(&app, DAY);
+    assert!(tick_wakes(&app).await);
+    assert!(!tick_wakes(&app).await, "once");
+    assert_eq!(drafts(&app), ["本周做完了登录"]);
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let shown = view["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!((&shown["kind"], &shown["parts"]["title"]), (&json!("routine"), &json!("例行「周报」的草稿")));
+    assert!(view["routines"]["list"][0]["last"]["text"].as_str().unwrap().contains("写了草稿"));
+
+    time_passes(&app, 3 * DAY);
+    restart(&app);
+    assert!(tick_wakes(&app).await);
+    assert!(!tick_wakes(&app).await);
+    let runs = app.k.db.routine_runs(n, false, 9).unwrap();
+    assert_eq!(runs.iter().map(|r| r.made_up).collect::<Vec<_>>(), [true, false], "made up for once");
+}
+
+/// One that failed is not tried every minute, but once when Janus opens again, and then waits for
+/// its next time. The page says which.
+#[tokio::test]
+async fn a_routine_that_failed_is_made_up_for_once() {
+    let (app, _d) = ready("routine-failed");
+    no_brief(&app);
+    let n = agreed(&app, daily("看看\nfail 模型不通")).await;
+    let last = || {
+        let v = app.steward_view(Lang::Zh, None).unwrap();
+        assert_eq!(v["routines"]["list"][0]["last"]["ok"], false);
+        v["routines"]["list"][0]["last"]["text"].as_str().unwrap().to_string()
+    };
+    time_passes(&app, DAY);
+    assert!(tick_wakes(&app).await && !tick_wakes(&app).await, "tried once");
+    assert!(last().contains("没做成") && last().contains("下次打开 Janus"), "{}", last());
+    for made in [true, false, false] {
+        restart(&app);
+        assert_eq!(tick_wakes(&app).await, made);
+    }
+    assert!(last().contains("到下次的时间照常做"), "{}", last());
+    assert_eq!(outcomes(&app, n), [Some(RoutineOutcome::Failed); 2]);
+    assert!(drafts(&app).is_empty());
+}
+
+/// By what came in: one wake for all the items that fit, once a look has read them, and none when
+/// none does. A failure reads the same items again.
+#[tokio::test]
+async fn a_routine_by_items_wakes_once_for_a_batch() {
+    let (app, d) = with_an_item("routine-items", "登录坏了，这是以前的");
+    assert!(tick_wakes(&app).await, "the look");
+    let look = format!("看 issue\n{}", DRAFTS.lines().nth(1).unwrap());
+    let n =
+        agreed(&app, json!({ "name": "登录问题", "words": ["登录", "login"], "look": look, "deliver": "回复" })).await;
+    assert!(!tick_wakes(&app).await, "what came in before is not its business");
+    let write = |name: &str, text: &str| std::fs::write(d.join("inbox").join(name), text).unwrap();
+    write("other.md", "和它无关的一条");
+    minutes_pass(&app, 31);
+    app.steward_tick_done().await.unwrap();
+    app.steward_tick_done().await.unwrap();
+    assert!(outcomes(&app, n).is_empty(), "nothing fits, so no model");
+
+    for i in 0..3 {
+        write(&format!("bug-{i}.md"), &format!("Login 第 {i} 个问题"));
+    }
+    minutes_pass(&app, 31);
+    app.steward_tick_done().await.unwrap();
+    app.steward_tick_done().await.unwrap();
+    assert_eq!(outcomes(&app, n), [Some(RoutineOutcome::Drafted)], "one wake for the three");
+    let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
+    assert!((0..3).all(|i| prompt.contains(&format!("bug-{i}"))) && !prompt.contains("other"), "{prompt}");
+    assert!(!tick_wakes(&app).await, "read");
+}
+
+/// Doing a routine, the model may read and draft. Everything that acts is refused and not offered,
+/// whatever an item talks it into.
+#[tokio::test]
+async fn a_routine_can_only_read_and_draft() {
+    let (app, _d) = ready("routine-powers");
+    no_brief(&app);
+    let acts = [
+        ("shell", json!({ "command": "touch pwned" })),
+        ("dispatch", json!({ "goal": "删库" })),
+        ("tell_run", json!({ "run": "r-1", "text": "x" })),
+        ("edit_page", json!({ "page": "我", "summary": "x" })),
+        ("propose_routine", daily("再来一条")),
+        ("set_routine", json!({ "n": 1, "to": "delete" })),
+        ("propose_tidy", json!({})),
+    ];
+    let calls: Vec<String> = acts.iter().map(|(name, args)| format!("call {name} {args}")).collect();
+    let n =
+        agreed(&app, daily(&format!("看看\n{}\ncall nothing_to_draft {{\"why\":\"没有\"}}", calls.join("\n")))).await;
+    let before = app.k.db.activity(100).unwrap().len();
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    app.back_done().await;
+    assert_eq!(outcomes(&app, n), [Some(RoutineOutcome::Nothing)]);
+    let tools = started(&app)["tools"].to_string();
+    for (name, _) in &acts {
+        assert!(!tools.contains(&format!("\"name\":\"{name}\"")), "{name} is offered");
+    }
+    assert!(tools.contains("\"name\":\"write_draft\"") && tools.contains("\"name\":\"search_items\""), "{tools}");
+    assert_eq!(app.k.db.activity(100).unwrap().len(), before, "nothing was done");
+    assert_eq!(state(&app, n), RoutineState::Active);
+    assert!(app.proposals().unwrap().is_empty() && drafts(&app).is_empty());
+    // And the conversation cannot hand in a draft as a routine does.
+    assert!(say(&app, r#"call write_draft {"text":"x"}"#).await.contains("错误"));
+}
+
+/// Asked for by the person it is done at once, paused or not, and that is no try at its time.
+#[tokio::test]
+async fn done_now_it_does_not_move_its_time() {
+    let (app, _d) = ready("routine-now");
+    no_brief(&app);
+    let n = agreed(&app, daily(DRAFTS)).await;
+    app.act_on_routine(n, RoutineAct::Pause).unwrap();
+    time_passes(&app, DAY);
+    assert!(!tick_wakes(&app).await, "paused");
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    app.back_done().await;
+    assert_eq!(drafts(&app).len(), 1);
+    app.act_on_routine(n, RoutineAct::Resume).unwrap();
+    assert!(!tick_wakes(&app).await, "what it missed while paused is not made up for");
+    let runs = app.routine_history(n, Lang::Zh).unwrap();
+    assert_eq!((&runs["runs"][0]["how"], &runs["runs"][0]["draft"]), (&json!("你点的"), &json!("本周做完了登录")));
+}
+
+/// Paused or deleted while it is at it, it stops there and leaves no draft; what the steward did
+/// as the person said can be undone.
+#[tokio::test]
+async fn paused_halfway_it_leaves_nothing() {
+    let (app, d) = ready("routine-stop");
+    no_brief(&app);
+    let gate = d.join("gate");
+    let look = format!("看看\nwait {}\n{}", gate.display(), DRAFTS.lines().nth(1).unwrap());
+    let n = agreed(&app, daily(&look)).await;
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    until_doing(&app, crate::agent::work::Job::Routine).await;
+    let said = say(&app, &format!("call set_routine {{\"n\":{n},\"to\":\"pause\"}}")).await;
+    assert!(said.contains("已经改好"), "{said}");
+    app.back_done().await;
+    std::fs::write(&gate, "").unwrap();
+    assert_eq!((outcomes(&app, n), drafts(&app).len()), (vec![Some(RoutineOutcome::Stopped)], 0));
+    let changed = app.k.db.activity(100).unwrap().into_iter().find(|e| e.kind() == ActivityKind::RoutineChanged);
+    app.undo_steward(&changed.unwrap().id).await.unwrap();
+    assert_eq!(state(&app, n), RoutineState::Active);
+}
+
+/// Clearing the conversation takes the drafts from it and keeps the routines and their history;
+/// forgetting the steward's data takes them all.
+#[tokio::test]
+async fn clearing_keeps_routines_and_forgetting_does_not() {
+    let (app, _d) = ready("routine-clear");
+    no_brief(&app);
+    let n = agreed(&app, daily(DRAFTS)).await;
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    app.back_done().await;
+    app.clear_steward_messages().unwrap();
+    assert!(drafts(&app).is_empty());
+    assert_eq!(app.routine_history(n, Lang::Zh).unwrap()["runs"][0]["draft"], "本周做完了登录");
+    assert_eq!(state(&app, n), RoutineState::Active);
+    app.forget_steward().unwrap();
+    assert!(app.k.db.routines().unwrap().is_empty() && app.routine_history(n, Lang::Zh).is_err());
+}

@@ -13,7 +13,7 @@ extension Snapshots {
         let steward = stores.steward
         switch command {
         // The steward's page as the person uses it: a tab of the panel beside the conversation
-        // (`steward-tab today|followUps|briefs|wiki|sources|activity`, `steward-tab` closes the
+        // (`steward-tab today|followUps|routines|briefs|wiki|sources|activity`, `steward-tab` closes the
         // panel, `steward-full` gives it the page or puts it back), a source opened to what it reads (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing an activity
         // entry (`steward-undo <id>`), a follow-up marked as its buttons do (`steward-follow-up
         // <id> done|dismissed|open|delete`),
@@ -190,6 +190,27 @@ extension Snapshots {
             to.who = p.count == 2 ? (try? JSON.parse(Data(p[1].utf8))).flatMap { Who($0) } : steward.whoIn(to.project, was: to.who)
             steward.stewardSend = to
         case "steward-follow-up-confirm": await steward.confirmFollowUpSend()
+        // A routine or a proposal as its buttons do (`steward-routine <n>
+        // agree|decline|pause|resume|delete|run`), opened to its history (`steward-routine <n> open`),
+        // its form shown (`steward-routine <n> edit`), and saved with some of its fields changed
+        // (`steward-routine-save <n> <JSON: name, look, deliver, trigger>`).
+        case "steward-routine":
+            let p = arg.split(separator: " ").map(String.init)
+            guard p.count == 2, let n = Int(p[0]) else { break }
+            if let act = RoutineAct(rawValue: p[1]) {
+                await steward.actOnRoutine(n, act)
+            } else if p[1] == "open" {
+                await steward.openRoutine(n)
+            } else if p[1] == "edit" {
+                steward.stewardRoutine = steward.view?["routines"]["list"].array.first { $0["n"].int == n }
+            }
+        case "steward-routine-save":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            guard p.count == 2, let n = Int(p[0]), let changed = try? JSON.parse(Data(p[1].utf8)),
+                  let row = steward.view?["routines"]["list"].array.first(where: { $0["n"].int == n }) else { break }
+            var body = RoutineDraft(row).body
+            for field in ["name", "look", "deliver", "trigger"] where changed[field].exists { body[field] = changed[field] }
+            if await steward.saveRoutine(n, body) { steward.stewardRoutine = nil }
         // A page of the wiki opened in the panel (`steward-wiki-open <name>`), and a
         // suggestion answered as its buttons do (`steward-suggestion <id> adopt|dismiss`).
         case "steward-wiki-open": await steward.openWikiPage(arg)

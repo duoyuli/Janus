@@ -64,13 +64,6 @@ public sealed class LoopsStore(AppStore root) : Observable, IStreamListener
         if (following == id) Log = new(id, limit, [.. j.Array.Select(w => new LoopWake(w))]);
     });
 
-    /// <summary>When schedule <paramref name="cron"/> comes round next, as the server reads and words it (「接下来：今天 09:00 · …」), or why it is not a schedule.</summary>
-    public async Task<(string Next, string? Wrong)> Preview(string cron)
-    {
-        try { return ((await root.Api.Get($"/api/loops/schedule?cron={Api.Q(cron)}"))["upcoming"].Str, null); }
-        catch (ApiException e) { return ("", e.Status > 0 ? e.Message : Problem.Of(e).Title); }
-    }
-
     /// <summary>Make a Loop in project <paramref name="project"/> and go to it, or change <paramref name="was"/>. Whether the server took it.</summary>
     public async Task<bool> Save(string project, Loop? was, Json body)
     {

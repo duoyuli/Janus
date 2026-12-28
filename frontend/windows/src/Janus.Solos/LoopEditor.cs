@@ -18,17 +18,11 @@ public sealed partial class LoopEditor : SheetFrame
         public LoopDraft Now { get; set; } = draft;
     }
 
-    private static readonly LoopDraft.Often[] Often = Enum.GetValues<LoopDraft.Often>();
-
     private readonly AppStores stores;
     private readonly Loop? loop;
     private readonly Held form;
-    private readonly KeyedPanel when = new() { Spacing = 8 }, by = new(), to = new() { Spacing = 8 };
-    private readonly TextBlock comes = Parts.Text("", Face.Note, Theme.Dim, wrap: true);
-    /// <summary>「接下来：…」, as the server writes when the schedule comes round; empty while unknown. Why it is none.</summary>
-    private (string Next, string? Wrong) upcoming = ("", null);
-    private int checks;
-    private string? asked;
+    private readonly ScheduleFields when;
+    private readonly KeyedPanel hint = new(), by = new(), to = new() { Spacing = 8 };
 
     private AppStore Store => stores.Root;
 
@@ -57,13 +51,13 @@ public sealed partial class LoopEditor : SheetFrame
             ToolTipService.SetToolTip(example, text);
             examples.Children.Add(example);
         }
+        when = new(stores.Root, now.When, [.. Enum.GetValues<ScheduleDraft.Often>()], ScheduleDraft.MinuteChoices, () => Put(d => d with { When = when!.Now }));
         Form = Parts.Column(18,
             Parts.FormField(L.Text("名字"), new TextField(L.Text("名字"), now.Name, text => Put(d => d with { Name = text }), L.Text("比如：看 CI。不写就用下面的第一行"))),
-            Parts.FormField(L.Text("看什么，遇到什么情况怎么办"), Parts.Column(6, prompt, examples)), when, by, to);
+            Parts.FormField(L.Text("看什么，遇到什么情况怎么办"), Parts.Column(6, prompt, examples)), Parts.Column(8, Parts.FormField(L.Text("什么时候"), when), hint), by, to);
         // A new one can also be made without starting it.
         if (loop is null) Second(L.Text("只创建"), () => Save(stores, sheet, form, wakeNow: false));
         Watch(stores.Loops, Lay, nameof(LoopsStore.Zone));
-        Check(TimeSpan.Zero);
     }
 
     private static async Task Save(AppStores stores, LoopSheet sheet, Held form, bool? wakeNow)
@@ -91,21 +85,16 @@ public sealed partial class LoopEditor : SheetFrame
     {
         form.Now = change(form.Now);
         Lay();
-        Check(TimeSpan.FromMilliseconds(250));
     }
 
     private void Lay()
     {
         var now = form.Now;
         Dirty = now != form.Was;
-        Blocked = now.Missing ?? (now.Schedule is null || upcoming is { Next.Length: > 0, Wrong: null } ? null : upcoming.Wrong ?? L.Text("正在核对时间"));
-        (comes.Text, comes.Foreground) = (upcoming.Wrong ?? upcoming.Next, upcoming.Wrong is null ? Theme.Dim : Theme.Del);
-        // The parts of the time stay as they are while they are picked in; another shape brings its own.
-        when.Show([
-            new("often", null, () => Parts.FormField(L.Text("什么时候"), new ChoiceField(L.Text("什么时候"), [.. Often.Select(o => new Option(o.ToString(), Called(o)))], now.When.ToString(),
-                o => Put(d => d.In(Enum.Parse<LoopDraft.Often>(o)))))),
-            .. now.When == LoopDraft.Often.Called ? [] : new[] { new Keyed("finer", now.When, () => Parts.Row(10, 1, Finer(now), Detached(comes))) },
-            new("hint", (now.When == LoopDraft.Often.Called, stores.Loops.Zone), () => Parts.Text(now.When == LoopDraft.Often.Called ? L.Text("你点「现在看一次」或和它说话时才看。它也能自己约一次。")
+        Blocked = now.Missing ?? when.Blocked;
+        var called = now.When.When == ScheduleDraft.Often.Called;
+        hint.Show([
+            new("hint", (called, stores.Loops.Zone), () => Parts.Text(called ? L.Text("你点「现在看一次」或和它说话时才看。它也能自己约一次。")
                 : L.Text($"按 {stores.Loops.Zone} 的时间，在设置 › 通用里改。上次没看完就顺延；电脑睡着错过的，醒来补一次。它也能自己另约时间。"), Face.Fine, Theme.Dim, wrap: true)),
         ]);
         var other = loop is not null && now.By != form.Was.By;
@@ -118,60 +107,5 @@ public sealed partial class LoopEditor : SheetFrame
                 [(LoopDraft.Finds.Told, L.Text("只告诉我")), (LoopDraft.Finds.Own, L.Text("值班的人自己开一个")), (LoopDraft.Finds.Other, L.Text("另选人或团队"))], now.To, f => Put(d => d with { To = f })))),
             .. now.To == LoopDraft.Finds.Other ? new[] { new Keyed("other", null, () => new WhoField(Store, L.Text("发现要改的，交给"), now.Other, who => Put(d => d with { Other = who }))) } : [],
         ]);
-    }
-
-    private static T Detached<T>(T element) where T : FrameworkElement
-    {
-        if (element.Parent is Panel old) old.Children.Remove(element);
-        return element;
-    }
-
-    private static string Called(LoopDraft.Often often) => often switch
-    {
-        LoopDraft.Often.Minutes => L.Text("每几分钟"), LoopDraft.Often.Hours => L.Text("每几小时"), LoopDraft.Often.Daily => L.Text("每天"), LoopDraft.Often.Weekdays => L.Text("工作日"),
-        LoopDraft.Often.Weekly => L.Text("每周"), LoopDraft.Often.Monthly => L.Text("每月"), LoopDraft.Often.Called => L.Text("只在叫它时"), _ => L.Text("自定义"),
-    };
-
-    /// <summary>What the chosen shape still leaves to say: how many minutes or hours, which day, what time, or the expression itself.</summary>
-    private FrameworkElement Finer(LoopDraft now)
-    {
-        StackPanel Time() => TimeFields.Of(now.Hour, now.Minute, (h, m) => Put(d => d with { Hour = h, Minute = m }));
-        return now.When switch
-        {
-            LoopDraft.Often.Minutes => One(L.Text("分钟"), LoopDraft.MinuteChoices, now.Minutes, n => L.Text($"每 {n} 分钟"), n => Put(d => d with { Minutes = n })),
-            LoopDraft.Often.Hours => One(L.Text("小时"), LoopDraft.HourChoices, now.Hours, n => n == 1 ? L.Text("每小时") : L.Text($"每 {n} 小时"), n => Put(d => d with { Hours = n })),
-            LoopDraft.Often.Weekly => Parts.Line(8, One(L.Text("星期"), [1, 2, 3, 4, 5, 6, 0], now.Weekday, LoopDraft.DayName, n => Put(d => d with { Weekday = n })), Time()),
-            LoopDraft.Often.Monthly => Parts.Line(8, One(L.Text("日"), [.. Enumerable.Range(1, 31)], now.MonthDay, n => L.Text($"{n} 日"), n => Put(d => d with { MonthDay = n })), Time()),
-            LoopDraft.Often.Cron => new TextField(L.Text("cron 表达式"), now.Cron, text => Put(d => d with { Cron = text }), L.Text("分 时 日 月 星期"), mono: true) { Width = 200 },
-            _ => Time(),
-        };
-    }
-
-    private static ComboBox One(string label, Many<int> all, int now, Func<int, string> name, Action<int> pick)
-    {
-        var box = Parts.Named(new ComboBox { ItemsSource = all.Select(name).ToList(), SelectedIndex = all.ToList().IndexOf(now) }, label);
-        box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) pick(all[box.SelectedIndex]); };
-        return box;
-    }
-
-    /// <summary>Ask the server when the schedule comes round, a moment after the person stops changing it.</summary>
-    private async void Check(TimeSpan after)
-    {
-        var cron = form.Now.Schedule;
-        if (cron == asked) return;
-        asked = cron;
-        var mine = ++checks;
-        upcoming = ("", null);
-        if (cron is { Length: > 0 })
-        {
-            Lay();
-            await Task.Delay(after);
-            if (mine != checks) return;
-            var came = await stores.Loops.Preview(cron);
-            if (mine != checks) return;
-            upcoming = came;
-        }
-        else if (cron is not null) upcoming = ("", L.Text("写一条 5 段的 cron 表达式：分 时 日 月 星期"));
-        Lay();
     }
 }

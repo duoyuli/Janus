@@ -12,6 +12,8 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 新功能：管家能查你以前和 Agent 的会话。问它「上次那个登录问题怎么修的」，它先找到是哪个会话，再看当时你说了什么、每轮做成了什么，需要时翻到某一条的全文。范围是你在「Agent 会话」信息源里选的目录和 Janus 自己的对话、任务。
 - 改进：「Agent 会话」现在读整个会话，以前只读你说的话。Agent 的回答、调用过的工具和失败的结果都存在这台电脑上，里面的密钥不遮；管家查到的内容会发给你为它选的模型。更新后会自动读一遍，不想让它读的，在信息源里去掉那个目录，或者移除「Agent 会话」。归纳成跟进和 Wiki 的，仍然只有你自己说的话。
 - 新功能：在信息源的「Agent 会话」里能看到存下了哪些会话，可以搜索，也可以逐个删除。删掉的不会再读回来，Agent 自己的会话文件不受影响。
+- 新功能：管家能记住例行的事。对它说一次「每周五帮我写一份周报草稿」「有新的 GitHub issue 提到登录就起草一份回复」，它先说清什么时候做、看什么、交什么，你同意后一直有效。到时间或收进符合的内容时，它写好草稿放进对话，从微信交代的也发到微信。它只写草稿，不发送，也不派活；没有值得写的就不打扰你。
+- 新功能：管家页多了「例行」，列着每一条下次什么时候做、上次做出了什么，能看以前的草稿，也能修改、暂停、删除，或者现在做一次。
 
 - New: the Steward knows how Janus itself is. Ask "Is Janus all right?", "Why doesn't Codex work?" or "How much quota is left?", and it tells you how each agent, source, wiki sync and WeChat stand, and where to fix what is wrong.
 - New: when an agent's sign-in expires, a source can't be reached, wiki sync stops, or an agent's quota is almost or all used up, Janus tells you in the Steward's conversation, and in WeChat while it is connected. Each is said once.
@@ -19,6 +21,8 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - New: the Steward can look up your earlier sessions with agents. Ask it how that login problem was fixed last time, and it finds the session, reads what you said and what each turn came to, and opens an entry in full when it needs to. It covers the folders you picked in the Agent sessions source, and Janus's own chats and tasks.
 - Improved: Agent sessions now reads whole sessions, where it used to read only what you said. Agents' answers, the tools they called and what failed are kept on this computer, with keys in them not masked, and what the Steward finds goes to the model you chose for it. After the update it reads them all once by itself; to keep it from a folder, take the folder out of the source, or remove Agent sessions. What goes into follow-ups and the Wiki is still only what you said.
 - New: the Agent sessions source shows which sessions are kept. You can search them and delete them one by one. A deleted one is not read again, and the agent's own file is not touched.
+- New: the Steward keeps routines. Tell it once, "every Friday, draft my weekly report" or "when a new GitHub issue mentions signing in, draft a reply", and it says back when it will do it, what it looks at and what it writes. Once you agree, that holds from then on. When the time comes, or something that fits comes in, it puts a draft into the conversation, and into WeChat for one you asked for there. It only drafts: it sends nothing and dispatches nothing, and with nothing worth writing it leaves you alone.
+- New: the Steward's page has Routines, with when each is done next and what came of the last time. You can read its earlier drafts, change, pause or delete it, or have it done now.
 
 ## 2026.12.28
 

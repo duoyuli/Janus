@@ -1,6 +1,8 @@
-//! A Loop's schedule: a standard five-field cron expression (minute, hour, day of month, month,
+//! When a Loop wakes and a routine of the steward's is done: a standard five-field cron expression (minute, hour, day of month, month,
 //! day of week) read in Janus's time zone. Times are wall-clock times in that zone, so `0 9 * * 1-5`
 //! is nine in the morning on weekdays there, also across a change of daylight saving time.
+
+pub mod words;
 
 use anyhow::{Context, Result, bail};
 use jiff::civil::Date;
@@ -8,8 +10,8 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
-/// When a Loop wakes by itself, as stored with it. It is read in Janus's time zone
-/// (`Kernel::time_zone`), so changing that zone moves every Loop's clock with it.
+/// When a Loop wakes by itself, or a routine is done, as stored with it. It is read in Janus's time zone
+/// (`Kernel::time_zone`), so changing that zone moves its clock with it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {
     pub cron: String,
@@ -47,6 +49,15 @@ impl Schedule {
             at = t;
         }
         out
+    }
+
+    /// The last time it came round after `after_ms`, up to and with `until_ms`, in `zone`: what is
+    /// due by then, however many times it came round in between.
+    pub fn last_between(&self, after_ms: i64, until_ms: i64, zone: &TimeZone) -> Option<i64> {
+        let fields = self.fields().ok()?;
+        let after = Timestamp::from_millisecond(after_ms).ok()?;
+        let until = Timestamp::from_millisecond(until_ms).ok()?;
+        last(&fields, zone, after, until).map(|t| t.as_millisecond())
     }
 
     fn fields(&self) -> Result<Fields> {
@@ -170,6 +181,31 @@ fn next(f: &Fields, zone: &TimeZone, after: Timestamp) -> Option<Timestamp> {
     None
 }
 
+/// The last wall-clock minute after `after` and up to `until` in `zone` that the fields allow, read
+/// back a day at a time. The times of a day are all looked at: a change of daylight saving time can
+/// put one behind an earlier one.
+fn last(f: &Fields, zone: &TimeZone, after: Timestamp, until: Timestamp) -> Option<Timestamp> {
+    let first = after.to_zoned_datetime(zone.clone()).date();
+    let mut day = until.to_zoned_datetime(zone.clone()).date();
+    while day >= first {
+        if f.months & (1 << day.month()) != 0 && f.day_matches(day) {
+            let times = (0..24).filter(|h| f.hours & (1 << h) != 0).flat_map(|h| {
+                (0..60).filter(|m| f.minutes & (1 << m) != 0).map(move |m| day.at(h as i8, m as i8, 0, 0))
+            });
+            let came = times
+                .filter_map(|t| t.to_zoned_datetime(zone.clone()).ok())
+                .map(|t| t.timestamp())
+                .filter(|t| *t > after && *t <= until)
+                .max();
+            if came.is_some() {
+                return came;
+            }
+        }
+        day = day.checked_sub(1.day()).ok()?;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,6 +260,26 @@ mod tests {
         );
         let nine = Schedule::new("0 9 * * *", &zone).unwrap();
         assert_eq!(nine.next_after(before, &zone), Some(at("2026-03-08T09:00:00-04:00[America/New_York]")));
+    }
+
+    /// However many times were missed, the last one is what is due; the bounds are after the first,
+    /// with the second.
+    #[test]
+    fn the_last_time_it_came_round_is_the_one_due() {
+        let zone = shanghai();
+        let friday = |d: u32| at(&format!("2026-12-{d:02}T17:00:00+08:00[Asia/Shanghai]"));
+        let weekly = sh("0 17 * * 5");
+        // 2026-12-04, -11 and -18 are Fridays.
+        assert_eq!(weekly.last_between(friday(4), friday(18) + 3_600_000, &zone), Some(friday(18)));
+        assert_eq!(weekly.last_between(friday(4), friday(18), &zone), Some(friday(18)), "at the time itself");
+        assert_eq!(weekly.last_between(friday(4), friday(18) - 1, &zone), Some(friday(11)));
+        assert_eq!(weekly.last_between(friday(11), friday(18) - 1, &zone), None, "not the one counted from");
+        // The clock goes forward past 02:30 that night: it comes at 03:30, after 03:00.
+        let ny = TimeZone::get("America/New_York").unwrap();
+        let both = Schedule::new("0,30 2,3 * * *", &ny).unwrap();
+        let (from, noon) =
+            (at("2026-03-08T00:00:00-05:00[America/New_York]"), at("2026-03-08T12:00:00-04:00[America/New_York]"));
+        assert_eq!(both.last_between(from, noon, &ny), Some(at("2026-03-08T03:30:00-04:00[America/New_York]")));
     }
 
     #[test]

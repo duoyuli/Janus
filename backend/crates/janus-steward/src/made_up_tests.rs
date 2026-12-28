@@ -148,7 +148,7 @@ pub(crate) fn minutes_pass(app: &Steward, m: i64) {
 
 /// Janus starts again, as far as what is due goes: what is on record stays. A moment later, as a
 /// real one is.
-fn restart(app: &Steward) {
+pub(crate) fn restart(app: &Steward) {
     std::thread::sleep(std::time::Duration::from_millis(3));
     app.k.opened();
 }
@@ -160,7 +160,7 @@ fn next_in(app: &Steward) -> Option<i64> {
 }
 
 /// The minute's check and what it queued, done: whether it woke the model.
-async fn tick_wakes(app: &Arc<Steward>) -> bool {
+pub(crate) async fn tick_wakes(app: &Arc<Steward>) -> bool {
     let start = app.k.cfg.layout.steward_tmp().join("start.json");
     let _ = std::fs::remove_file(&start);
     app.steward_tick_done().await.unwrap();

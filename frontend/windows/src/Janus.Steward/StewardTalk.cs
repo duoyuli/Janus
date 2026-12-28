@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Steward;
 
-/// <summary>The conversation with the steward: what was said by day, the goals it drafted, what it is at now or why it stopped, and the box to write in. An answer takes as long as its work; the box stays open
+/// <summary>The conversation with the steward: what was said by day, the goals it drafted and the routines it proposed, what it is at now or why it stopped, and the box to write in. An answer takes as long as its work; the box stays open
 /// meanwhile, and what is sent then goes into that work.</summary>
 internal sealed partial class StewardTalk : View
 {
@@ -41,7 +41,7 @@ internal sealed partial class StewardTalk : View
         scroll.SizeChanged += (_, _) => Settle();
         scroll.ViewChanged += (_, _) => { if (laid == (scroll.ExtentHeight, scroll.ViewportHeight)) atEnd = scroll.ScrollableHeight - scroll.VerticalOffset < Slack; };
 
-        foreach (var example in new[] { L.Text("这周我答应过谁什么？"), L.Text("有什么在等我处理？"), L.Text("记一下：周五下午不安排会") })
+        foreach (var example in new[] { L.Text("这周我答应过谁什么？"), L.Text("有什么在等我处理？"), L.Text("记一下：周五下午不安排会"), L.Text("以后每周五帮我写一份周报草稿") })
             examples.Children.Add(Parts.Plain(example, () => store.Write(example)));
         send = Parts.Primary(L.Text("发送"), Send);
         composer = new(Parts.Row(8, 1, left, null, send), 42, store.Root.Services.Effects, t => store.Draft = t, images => store.Images = images, Send, () => store.Root.Services.SendKey) { Hint = L.Text("问它知道的事，或说一件要做的事") };
@@ -68,7 +68,7 @@ internal sealed partial class StewardTalk : View
     {
         if (store.View is not { } view) return;
         // Something said, by either: it is at the end.
-        var said = view.Messages.Count + view.Handoffs.Drafts.Count;
+        var said = view.Messages.Count + view.Handoffs.Drafts.Count + view.Routines.Proposals.Count;
         if (messages != said) atEnd = true;
         messages = said;
         rows.Show(Rows(view));
@@ -96,6 +96,7 @@ internal sealed partial class StewardTalk : View
             yield return new(m.Id, (m, view.Name), () => paint.Of(m));
         }
         foreach (var d in view.Handoffs.Drafts) yield return new("draft " + d.Id, null, () => new DraftCard(store, d));
+        foreach (var p in view.Routines.Proposals) yield return RoutineParts.Proposal(store, p);
         if (view.Working is { } work)
             yield return new("working", work, () => Parts.Line(8, StewardParts.Face(), Parts.Ticking(() => work.Line(Format.NowMs()), Face.Note, Theme.Dim), new ProgressRing { Width = 14, Height = 14, MinWidth = 0, MinHeight = 0 }));
         else if (view.Failure is { } failure) yield return new("failure", failure, () => ProblemView.Note(failure, store.Root));

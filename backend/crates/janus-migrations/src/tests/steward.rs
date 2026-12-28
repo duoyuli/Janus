@@ -410,3 +410,24 @@ fn no_trouble_was_seen_before_the_upgrade() {
     }
     assert_eq!(kept(&tx), 1);
 }
+
+/// Version 160: the tables of the routines come, empty; what the steward had stays as it was.
+#[test]
+fn routines_begin_empty() {
+    let path = temp_path("routines");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "DROP TABLE steward_routines; DROP TABLE steward_routine_runs;
+         INSERT INTO steward_messages (id, kind, text, at) VALUES ('u1', 'user', '你好', 200);",
+    )
+    .unwrap();
+    rewind(&conn, 159);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let count =
+        |table: &str| -> i64 { conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap() };
+    let had = [count("steward_routines"), count("steward_routine_runs"), count("steward_messages")];
+    assert_eq!(had, [0, 0, 1]);
+}

@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Steward;
 
-/// <summary>How a message looks: the person's in a bubble at the right; a reply under the steward's name with what it did, to take back right there; what a task or a chat said back; a line of
+/// <summary>How a message looks: the person's in a bubble at the right; a reply under the steward's name with what it did, to take back right there; what a task or a chat said back; a draft a routine wrote; a line of
 /// Janus's own; the older conversation folded into one.</summary>
 internal sealed class StewardMessages(StewardStore store, Beside beside)
 {
@@ -21,6 +21,7 @@ internal sealed class StewardMessages(StewardStore store, Beside beside)
             { Kind: StewardMessageKind.Summary } => Summary(m),
             { News: { } news } => News(news),
             { Kind: StewardMessageKind.Brief or StewardMessageKind.Due or StewardMessageKind.Trouble } => Notice(m),
+            { Kind: StewardMessageKind.Routine, Routine: var (n, title) } => Parts.Column(6, Parts.Line(8, StewardParts.Face(), StewardParts.Link(title, title, () => store.SeeRoutine(n))), RoutineParts.Draft(store, m.Text)),
             { Kind: StewardMessageKind.User } => Mine(m),
             _ => Reply(m),
         };

@@ -63,9 +63,11 @@ use std::sync::Arc;
 const DAY: i64 = 24 * 3600 * 1000;
 /// How long a draft waits for the person's go.
 pub const DRAFT_LIFE: i64 = DAY;
-/// How much of a project's shared context `list_projects` shows, and how many of its latest goals.
+/// How much of a project's shared context `list_projects` shows, and how many of its latest goals
+/// unless asked for more, up to `GOALS_MAX`.
 const SHARED_CONTEXT_MAX: usize = 600;
 const RECENT_GOALS: usize = 5;
+const GOALS_MAX: usize = 50;
 /// The longest goal and background the steward may write.
 const GOAL_MAX: usize = 2000;
 const CONTEXT_MAX: usize = 3000;
@@ -96,10 +98,10 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::ListProjects,
             tr!(
                 l,
-                "列出用户的所有项目：名字、文件夹、派活要不要用户确认、活默认交给谁、共享资料的开头、值班，以及最近的目标。",
-                "List all the person's projects: name, folder, whether work handed off there waits for the person's go, who its work goes to by default, the start of its shared context, Loops, and latest goals."
+                "列出用户的所有项目：名字、文件夹、派活要不要用户确认、活默认交给谁、共享资料的开头、值班，以及最近的目标和提出的日期。goals 写每个项目看几个目标，不写是 5 个。",
+                "List all the person's projects: name, folder, whether work handed off there waits for the person's go, who its work goes to by default, the start of its shared context, Loops, and latest goals with the day each was asked. `goals` is how many of them to list for each project, 5 when left out."
             ),
-            json!({}),
+            json!({ "goals": { "type": "integer" } }),
             &[],
         ),
         tool(
@@ -249,7 +251,10 @@ impl Steward {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         match tool {
             Tool::Overview => self.overview(l),
-            Tool::ListProjects => self.list_projects(&self.steward_settings()?, l),
+            Tool::ListProjects => {
+                let goals = args["goals"].as_u64().map_or(RECENT_GOALS, |n| (n as usize).clamp(1, GOALS_MAX));
+                self.list_projects(&self.steward_settings()?, goals, l)
+            }
             Tool::ListPeople => self.list_people(l),
             Tool::RunStatus => self.run_status(&self.held(&s("run"))?, l),
             Tool::Dispatch => {
@@ -275,13 +280,14 @@ impl Steward {
     }
 
     /// Every project of the person's: its folder, whether work goes there without the person's go, who its
-    /// work goes to, its shared context, Loops and latest goals.
-    fn list_projects(&self, s: &Settings, l: Lang) -> Result<String> {
+    /// work goes to, its shared context, Loops and latest `goals`, each with the day it was asked.
+    fn list_projects(&self, s: &Settings, goals: usize, l: Lang) -> Result<String> {
         let projects = self.library.projects()?;
         if projects.is_empty() {
             return Ok(tr!(l, "用户还没有项目。", "The person has no project yet."));
         }
         let loops = self.ports.solos.loops()?;
+        let c = self.k.clock();
         let mut out = vec![];
         for p in &projects {
             let folder = std::path::Path::new(&p.path).file_name().map(|f| f.to_string_lossy().to_string());
@@ -307,7 +313,7 @@ impl Steward {
                 statuses: None,
                 loop_id: None,
                 before: None,
-                limit: RECENT_GOALS,
+                limit: goals,
             };
             let recent: Vec<String> = self
                 .k
@@ -315,7 +321,10 @@ impl Steward {
                 .records_page(&page)?
                 .0
                 .iter()
-                .map(|r| format!("  - {} · {} · {}", r.id, row_title(r, l), self.state_line(r, l)))
+                .map(|r| {
+                    let day = c.format(r.created_at, "%Y-%m-%d");
+                    format!("  - {} · {day} · {} · {}", r.id, row_title(r, l), self.state_line(r, l))
+                })
                 .collect();
             let shared_context = clip(p.shared_context.trim(), SHARED_CONTEXT_MAX);
             out.push(tr!(
@@ -747,7 +756,7 @@ mod tests {
         app.library.save_project(&janus_base::testkit::input(again)).unwrap();
         assert!(on(&quick.id) && !on(&seen.id), "kept as the project is saved again");
 
-        let listed = app.list_projects(&app.steward_settings().unwrap(), Lang::En).unwrap();
+        let listed = app.list_projects(&app.steward_settings().unwrap(), super::RECENT_GOALS, Lang::En).unwrap();
         assert_eq!(
             listed,
             format!(

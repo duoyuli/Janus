@@ -5,7 +5,7 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// 今天: what waits for the person's go (drafts, plans to tidy a folder), the follow-ups due first,
+/// 今天: what waits for the person's go (drafts, routines proposed, plans to tidy a folder), the follow-ups due first,
 /// and what was handed off lately with how it stands.
 struct StewardToday: View {
     let store: AppStore
@@ -15,10 +15,12 @@ struct StewardToday: View {
     var body: some View {
         let projects = view["projects"], followUps = view["followUps"]
         let drafts = projects["drafts"].array, plans = view["today"]["tidyPlans"].array
+        let routines = view["routines"]["proposals"].array
         let open = followUps["open"].array, dispatched = projects["dispatched"].array
-        if !drafts.isEmpty || !plans.isEmpty {
+        if !drafts.isEmpty || !plans.isEmpty || !routines.isEmpty {
             BlockTitle(L.text("等你确认"), waiting: view["waiting"].int ?? 0).padding(.bottom, 6)
             ForEach(drafts, id: \.["id"].str, content: draft)
+            ForEach(routines, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0).padding(.vertical, 6) }
             ForEach(plans, id: \.["id"].str) { TidyPlan(steward: steward, plan: $0) }
             Color.clear.frame(height: 26)
         }

@@ -1,6 +1,6 @@
 //! Undoing what the steward did, row by row of its activity (操作记录): a page of the wiki put
 //! back, a follow-up taken back, put back as it was or opened again, a run dispatched to a project
-//! stopped, a folder's plan put back. Each kind of row that can be undone is an `Undo`, which
+//! stopped, a routine put back as it stood, a folder's plan put back. Each kind of row that can be undone is an `Undo`, which
 //! says why it cannot be undone now and does it; the page offers undo only when it can, and the
 //! route checks the same. A row is claimed before it is undone, so undoing it twice at once does
 //! it once; one whose undo failed is undone no more and can be tried again, and a plan put back
@@ -8,7 +8,7 @@
 
 use crate::Steward;
 use crate::store::StewardDb;
-use crate::store::activity::{Activity, ActivityData, DispatchedLog, PassedTo, TidiedLog};
+use crate::store::activity::{Activity, ActivityData, DispatchedLog, PassedTo, RoutineChangedLog, TidiedLog};
 use crate::store::projects::DispatchTarget;
 use anyhow::{Context, Result, bail};
 use janus_base::util::now_ms;
@@ -32,6 +32,8 @@ enum Undo<'a> {
     Noted(&'a str),
     /// Put back what the steward changed of a follow-up, or open one it closed (`did`).
     FollowUp { id: &'a str, did: &'a ActivityData },
+    /// Put a routine it paused, resumed or deleted back as it stood.
+    Routine(&'a RoutineChangedLog),
     /// Stop a run dispatched to a project before it delivers.
     Dispatched(&'a DispatchedLog),
     /// Put back what a folder's plan changed.
@@ -57,6 +59,7 @@ impl<'a> Undo<'a> {
             ActivityData::FollowUp(f) => Undo::Noted(&f.follow_up),
             ActivityData::FollowUpChanged(c) => Undo::FollowUp { id: &c.follow_up, did: data },
             ActivityData::FollowUpClosed(c) => Undo::FollowUp { id: &c.follow_up, did: data },
+            ActivityData::RoutineChanged(r) => Undo::Routine(r),
             ActivityData::Dispatched(d) => Undo::Dispatched(d),
             ActivityData::Tidied(t) => Undo::Tidied(t),
             ActivityData::Suggested(_)
@@ -68,6 +71,7 @@ impl<'a> Undo<'a> {
             | ActivityData::Revisited(_)
             | ActivityData::Collected(_)
             | ActivityData::Drafted(_)
+            | ActivityData::RoutineDrafted(_)
             | ActivityData::Relayed(_)
             | ActivityData::Answered(_)
             | ActivityData::Stopped(_)
@@ -87,6 +91,7 @@ impl<'a> Undo<'a> {
             }
             Undo::Noted(id) => app.take_back_blocked(id)?,
             Undo::FollowUp { id, did } => app.follow_up_undo_blocked(id, did)?,
+            Undo::Routine(r) => app.routine_undo_blocked(r.routine, r.to)?,
             Undo::Dispatched(d) => match (&d.to, app.k.db.record(&d.run)?) {
                 (PassedTo::Chat { .. }, _) => Some("对话不能撤销：要停下这一轮就在对话里停".into()),
                 (PassedTo::Team { .. }, None) => Some("这个任务已经删了".into()),
@@ -101,6 +106,7 @@ impl<'a> Undo<'a> {
             Undo::Page { page, commit } => app.restore_wiki(page, commit)?,
             Undo::Noted(id) => app.take_back_follow_up(id)?,
             Undo::FollowUp { id, did } => app.undo_follow_up(id, did)?,
+            Undo::Routine(r) => app.undo_routine_change(r.routine, r.from, r.to)?,
             Undo::Dispatched(d) => {
                 let row = app.k.db.record(&d.run)?.context("这个任务已经删了")?;
                 app.stop_run_or_turn(DispatchTarget::Team, &row).await?;

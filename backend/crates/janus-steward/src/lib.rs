@@ -14,6 +14,8 @@
 //!   and undone by putting the page back), but what the person wrote there it only suggests
 //!   changing;
 //! - a follow-up it notes, changes or closes is done then reported, and can be taken back;
+//! - a routine it only proposes, and the person agrees; done on its own, it reads and drafts
+//!   (`routines`);
 //! - a folder it may tidy it only proposes a plan for: Janus makes the plan once the person runs
 //!   it from the app, and it can be undone. Nothing the steward reads can run a plan.
 //!
@@ -54,6 +56,9 @@ pub(crate) mod held;
 #[cfg(test)]
 mod made_up_tests;
 mod projects;
+#[cfg(test)]
+mod routine_tests;
+pub mod routines;
 pub mod store;
 pub use follow_ups::{FollowUpMark, FollowUpSend};
 mod sessions;
@@ -637,6 +642,11 @@ pub struct StewardState {
     pub(crate) dispatching: Mutex<()>,
     /// The night (its revisit time) found to have nothing to revisit: git is not asked again.
     pub(crate) revisit_needless: Mutex<Option<i64>>,
+    /// Up to when what came in was found to hold nothing for each routine by items, by its number:
+    /// the minute's check does not read it again. Worked out anew after a restart.
+    pub(crate) routines_needless: Mutex<HashMap<i64, i64>>,
+    /// Each ends the routine under way: it was paused or deleted.
+    pub(crate) routine_stops: agent::stops::Stops,
     /// The connectors' sign-ins under way and what they keep between their requests.
     pub(crate) connectors: connectors::ConnectorState,
     /// Held while a plan is run or undone: one change of the person's folders at a time.
@@ -1029,7 +1039,7 @@ impl Steward {
     }
 
     /// Remove everything the steward keeps: settings, key, sources, items, agent sessions, the wiki
-    /// (its files and history), follow-ups, plans to tidy folders, messages and log, and the WeChat
+    /// (its files and history), follow-ups, routines, plans to tidy folders, messages and log, and the WeChat
     /// connection (disconnected first). What a plan moved stays where it is. Its sidecar stays
     /// installed (it is cache). Not touched: `logs/steward.log`, and the backups made before an
     /// upgrade (`janus-migrations`), whole copies of the database that still hold all of it until
@@ -1064,6 +1074,7 @@ impl Steward {
         self.state.wiki_sync.forget();
         // Set up again, it starts afresh: the first look a month back, tonight's revisit.
         *self.state.revisit_needless.lock().unwrap() = None;
+        self.state.routines_needless.lock().unwrap().clear();
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }

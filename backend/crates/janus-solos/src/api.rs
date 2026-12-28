@@ -4,7 +4,7 @@
 //! knows both. Agents reach the memories through the `janus` MCP tools, never here.
 
 use crate::Solos;
-use crate::loops::{LoopInput, words};
+use crate::loops::LoopInput;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::routing::{get, post, put};
@@ -13,7 +13,7 @@ use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, ok, reply};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
-use janus_model::schedule::Schedule;
+use janus_model::schedule::{Schedule, words};
 use janus_session::action::Refused;
 use janus_session::serve;
 use serde::Deserialize;

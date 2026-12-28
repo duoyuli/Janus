@@ -41,6 +41,7 @@ struct SheetRouter: View {
             McpEditor(store: store, library: library, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { library.remove(i) } })
         case .proposal: ProposalSheetView(store: store)
         case .followUpSend: StewardFollowUpSendSheet(store: store, steward: steward)
+        case .routine(let r): StewardRoutineSheet(store: store, steward: steward, original: r)
         case .wikiPage(let p): StewardWikiEditor(steward: steward, page: p)
         case .connect: StewardConnectSheet(store: store, steward: steward)
         case .goal(let run): GoalSheet(run: run)

@@ -5,7 +5,7 @@ import JanusWire
 import SwiftUI
 
 /// The steward's page: the conversation with it, and beside it a panel with what came of that (the
-/// day, follow-ups, briefs, wiki) and where it comes from (sources, what it did). In a narrow window
+/// day, follow-ups, routines, briefs, wiki) and where it comes from (sources, what it did). In a narrow window
 /// the panel lies over the conversation. Until it has a model and the person's consent, the start
 /// page is there instead. Everything shown is the server's view (`GET /api/steward`); the page only
 /// lays it out and sends what the person does.
@@ -52,7 +52,7 @@ package struct StewardView: View {
                 }
                 .buttonStyle(.option)
                 .foregroundStyle(WechatState.of(wechat) == .lapsed ? Color.you : .dim)
-                IconButton(symbol: "sidebar.right", label: store.stewardTab == nil ? L.text("打开今天、跟进、简报和 Wiki") : L.text("关上右边一栏"),
+                IconButton(symbol: "sidebar.right", label: store.stewardTab == nil ? L.text("打开今天、跟进、例行、简报和 Wiki") : L.text("关上右边一栏"),
                            color: store.stewardTab == nil ? .dim : .ink) {
                     store.stewardTab = store.stewardTab == nil ? .today : nil
                 }
@@ -139,6 +139,7 @@ private struct StewardPanel: View {
         switch tab {
         case .today: StewardToday(store: store, steward: steward, view: view)
         case .followUps: StewardFollowUps(store: store, steward: steward, followUps: view["followUps"])
+        case .routines: StewardRoutines(store: store, steward: steward, routines: view["routines"])
         case .briefs: StewardBriefs(store: store, steward: steward, view: view)
         case .wiki: StewardWiki(store: store, steward: steward, view: view)
         case .sources: StewardSources(store: store, steward: steward, view: view)

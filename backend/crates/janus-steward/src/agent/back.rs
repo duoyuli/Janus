@@ -38,6 +38,8 @@ pub(crate) enum BackJob {
     /// Look over what came in since the last look, with folder source `folder`'s tidy plan
     /// (none: the first folder due).
     Organize { folder: Option<String> },
+    /// Do routine `n` (`routines`).
+    Routine { n: i64 },
 }
 
 impl BackJob {
@@ -49,6 +51,7 @@ impl BackJob {
             BackJob::Brief => Some(Work::Brief),
             BackJob::Revisit => Some(Work::Revisit),
             BackJob::Organize { .. } => Some(Work::Organize),
+            BackJob::Routine { n } => Some(Work::Routine { n: *n }),
         }
     }
 }
@@ -227,6 +230,7 @@ impl Steward {
                 }
                 self.organize_since_last(folder).await
             }
+            BackJob::Routine { n } => self.do_routine(n, place.is_none()).await,
         }
     }
 
@@ -243,6 +247,31 @@ impl Steward {
         self.k.auto.withdraw(|w| w.side() == Side::Steward);
         back.changed.notify_waiters();
         back.stops.stop();
+    }
+
+    /// Routine `n` was paused or deleted: what is queued of it goes, and what is under way ends.
+    pub(crate) fn stop_routine(&self, n: i64) {
+        let back = &self.state.back;
+        let job = BackJob::Routine { n };
+        back.queue.lock().unwrap().retain(|q| q.job != job);
+        self.k.auto.withdraw(|w| *w == Work::Routine { n });
+        back.changed.notify_waiters();
+        // Under the lock the next job begins under: the stop ends this one and no other.
+        let current = back.current.lock().unwrap();
+        if current.as_ref() == Some(&job) {
+            self.state.routine_stops.stop();
+        }
+    }
+
+    /// Whether routine `n` waits its turn or is under way: which.
+    pub(crate) fn routine_queued(&self, n: i64) -> Option<bool> {
+        let job = BackJob::Routine { n };
+        let queue = self.state.back.queue.lock().unwrap();
+        let current = self.state.back.current.lock().unwrap();
+        match current.as_ref() == Some(&job) {
+            true => Some(true),
+            false => queue.iter().any(|q| q.job == job).then_some(false),
+        }
     }
 
     /// How many times the background was stopped: what a job compares once its wake is done.

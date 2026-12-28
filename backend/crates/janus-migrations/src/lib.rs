@@ -978,6 +978,11 @@ pub const MIGRATIONS: &[Migration] = &[
         ],
     },
     Migration {
+        version: 160,
+        name: "管家的例行：用户交代一次、以后一直有效的事（steward_routines），和每一次做的结果（steward_routine_runs）；以前没有，两张表是空的",
+        steps: &[Step::Sql(steps::steward::ROUTINES_TABLES)],
+    },
+    Migration {
         version: 161,
         name: "新用户有一份「开始使用」清单：已经接入过 Agent、有项目，或者做过任务和对话的，不再显示它（get_started），从帮助里能打开",
         steps: &[Step::Sql(steps::settings::WHO_HAS_STARTED_IS_SHOWN_NO_FIRST_STEPS)],

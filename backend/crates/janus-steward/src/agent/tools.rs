@@ -13,6 +13,9 @@
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
 //! | handoffs | `overview`, `list_projects`, `list_people`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, who can do work, where one run or chat stands |
+//! | routines | `propose_routine` | approved first | propose what the person asks from now on, or a change of it; it holds once they agree, never by the model (`routines`) |
+//! | routines | `set_routine` | done then reported | pause, resume or delete a routine, or do it once now, as the person said this turn; all but the last can be undone |
+//! | routines | `write_draft`, `nothing_to_draft` | read | a routine's wake hands in its draft, which goes into the conversation and nowhere else, or says there was nothing to write |
 //! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a project's team or a chat, which goes once they say so; at once in a project they let it (`projects`) |
 //! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a project's run or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
@@ -29,7 +32,7 @@
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
-//! the accounts' read-only tools and its own, and only the conversation reaches its own earlier
+//! the accounts' read-only tools and its own, a routine only reads, drafts and notes follow-ups, and only the conversation reaches its own earlier
 //! messages, the projects and chats, the library and the shell.
 
 use crate::Steward;
@@ -65,9 +68,15 @@ pub enum Purpose {
     FollowUp,
     /// Keeping the follow-ups already noted true: changing or closing them as what came in says.
     Keep,
-    /// Seeing the person's projects, runs and chats, handing work off to them and moving their runs
-    /// on: only the conversation does.
+    /// Handing work off to the person's projects and chats and moving their runs on: only the
+    /// conversation does.
     Project,
+    /// Seeing how the person's projects, runs and chats stand, and moving nothing.
+    Standing,
+    /// Proposing the person's routines and changing them as they say: only the conversation does.
+    Routine,
+    /// Handing in what a routine wrote: only in a wake for one (`routines`).
+    Draft,
     /// Reading what was said earlier in the conversation, or in the person's sessions with their agents: only the
     /// conversation's own agent does (`earlier`, `sessions::lookup`).
     Conversation,
@@ -109,6 +118,10 @@ wire_enum! {
         Overview = "overview",
         RetryRun = "retry_run",
         WakeLoop = "wake_loop",
+        ProposeRoutine = "propose_routine",
+        SetRoutine = "set_routine",
+        WriteDraft = "write_draft",
+        NothingToDraft = "nothing_to_draft",
         SourceTools = "source_tools",
         UseSource = "use_source_tool",
         ListFolder = "list_folder",
@@ -135,8 +148,10 @@ impl Tool {
             SkipPage => Purpose::Skip,
             AddFollowUp => Purpose::FollowUp,
             UpdateFollowUp | CloseFollowUp => Purpose::Keep,
-            Overview | ListProjects | ListPeople | RunStatus | Dispatch | TellRun | AnswerRun | StopRun | RetryRun
-            | WakeLoop => Purpose::Project,
+            Overview | ListProjects | RunStatus => Purpose::Standing,
+            ListPeople | Dispatch | TellRun | AnswerRun | StopRun | RetryRun | WakeLoop => Purpose::Project,
+            ProposeRoutine | SetRoutine => Purpose::Routine,
+            WriteDraft | NothingToDraft => Purpose::Draft,
             SourceTools | UseSource => Purpose::Look,
             ListFolder | ProposeTidy => Purpose::Folder,
             ResolveConflicts => Purpose::Merge,
@@ -314,6 +329,7 @@ fn all_definitions(l: Lang) -> Value {
     if let Some(all) = all.as_array_mut() {
         all.push(crate::agent::earlier::definition(l));
         all.extend(projects::definitions(l));
+        all.extend(crate::routines::definitions(l));
         all.extend(crate::connectors::lookup::definitions(l));
         all.extend(crate::tidy::definitions(l));
         all.extend(crate::wiki::merge::definitions(l));
@@ -367,16 +383,11 @@ fn thread_lines(thread: &[&Item], sources: &[Source], c: &Clock, l: Lang) -> Str
     lines.join("\n")
 }
 
-/// The items a look reads, for its prompt: what came in or changed since the last look,
-/// whenever it happened, oldest first; `more` came in after them and waits for the next look.
-/// A notifications source's items of one title (one chat, one sender) come together, where the
-/// first of them is: one line each, several people's private chats at the same hour read as one
-/// group chat, and a chat spread over thirty lines among the rest was passed over.
-/// Empty when there are none.
-pub(crate) fn items_text(app: &Steward, items: &[Item], more: usize, l: Lang) -> Result<String> {
-    if items.is_empty() {
-        return Ok(String::new());
-    }
+/// `items` a line each, for a prompt. A notifications source's items of one title (one chat, one
+/// sender) come together, where the first of them is: one line each, several people's private chats
+/// at the same hour read as one group chat, and a chat spread over thirty lines among the rest was
+/// passed over.
+pub(crate) fn item_lines(app: &Steward, items: &[Item], l: Lang) -> Result<String> {
     let sources = app.k.db.list::<Source>()?;
     let c = app.k.clock();
     let notified = |it: &Item| sources.iter().any(|s| s.id == it.source && s.kind() == SourceKind::Notifications);
@@ -406,6 +417,16 @@ pub(crate) fn items_text(app: &Steward, items: &[Item], more: usize, l: Lang) ->
             }
         })
         .collect();
+    Ok(lines.join("\n"))
+}
+
+/// The items a look reads, for its prompt: what came in or changed since the last look,
+/// whenever it happened, oldest first (`item_lines`); `more` came in after them and waits for the
+/// next look. Empty when there are none.
+pub(crate) fn items_text(app: &Steward, items: &[Item], more: usize, l: Lang) -> Result<String> {
+    if items.is_empty() {
+        return Ok(String::new());
+    }
     let n = items.len();
     let more = match more {
         0 => String::new(),
@@ -415,7 +436,7 @@ pub(crate) fn items_text(app: &Steward, items: &[Item], more: usize, l: Lang) ->
         l,
         "\n\n上次归纳以来收进或改过的条目 {n} 条{more}（时间是事情发生的时间，用 read_item 读全文）：\n{}",
         "\n\nItems that came in or changed since the last look: {n}{more} (the time is when it happened; read one in full with read_item):\n{}",
-        lines.join("\n")
+        item_lines(app, items, l)?
     ))
 }
 
@@ -486,8 +507,8 @@ impl Steward {
         let done = match p {
             // What it does to a run is the project's, not the steward's data a withdrawal clears:
             // checked as it begins, not held through (it waits on the run).
-            Purpose::Project if !ready() => return withdrawn(l),
-            Purpose::Project => self.steward_project_tool(wake, tool, args, l).await,
+            Purpose::Project | Purpose::Standing if !ready() => return withdrawn(l),
+            Purpose::Project | Purpose::Standing => self.steward_project_tool(wake, tool, args, l).await,
             // The library's servers act out there, and a command acts as the person: the consent is
             // checked as a call begins; the activity it logs, as a tool's, only while it holds.
             Purpose::Library | Purpose::Shell if !ready() => return withdrawn(l),
@@ -553,7 +574,18 @@ impl Steward {
             Tool::WikiSearch => Ok(self.wiki_search_text(&s("words"), l)),
             Tool::EditPage => self.edit_page(args, wake, l),
             Tool::SkipPage => crate::wiki::skip_page(args, wake, l),
-            Tool::AddFollowUp => self.add_follow_up(args, wake, l),
+            Tool::AddFollowUp => {
+                let said = self.add_follow_up(args, wake, l)?;
+                if let Task::Routine(d) = &mut wake.task {
+                    d.noted(args["text"].as_str().unwrap_or_default());
+                }
+                Ok(said)
+            }
+            Tool::ProposeRoutine | Tool::SetRoutine => self.routine_tool(wake, tool, args, l),
+            Tool::WriteDraft | Tool::NothingToDraft => match &mut wake.task {
+                Task::Routine(d) => d.take(tool, args, l),
+                _ => bail!("这次唤醒不是在做例行"),
+            },
             Tool::UpdateFollowUp => self.update_follow_up(args, wake, l),
             Tool::CloseFollowUp => self.close_follow_up(args, wake, l),
             Tool::ListFolder | Tool::ProposeTidy => self.tidy_tool(wake, tool, args, l),

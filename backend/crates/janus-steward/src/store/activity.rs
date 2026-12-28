@@ -34,6 +34,8 @@ wire_enum! {
         Tidied = "tidied",
         Used = "used",
         Ran = "ran",
+        RoutineChanged = "routine_changed",
+        RoutineDrafted = "routine_drafted",
     }
 }
 
@@ -366,6 +368,25 @@ pub enum RanEnd {
     Stopped,
 }
 
+/// The steward paused, resumed or deleted a routine, as the person asked in the conversation; undoing
+/// it puts the routine back as it stood, while nothing changed that since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RoutineChangedLog {
+    pub routine: i64,
+    /// The routine's name then.
+    pub name: String,
+    pub from: super::routines::RoutineState,
+    pub to: super::routines::RoutineState,
+}
+
+/// A routine wrote a draft; the draft is in its history.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RoutineDraftedLog {
+    pub routine: i64,
+    /// The routine's name then.
+    pub name: String,
+}
+
 /// Declare `ActivityData` with one variant for each `ActivityKind`, of the same name, and the way between
 /// a variant and the row's kind and JSON.
 macro_rules! activity_data {
@@ -423,6 +444,8 @@ activity_data! {
     Tidied(TidiedLog),
     Used(UsedLog),
     Ran(RanLog),
+    RoutineChanged(RoutineChangedLog),
+    RoutineDrafted(RoutineDraftedLog),
 }
 
 /// One row of the activity.

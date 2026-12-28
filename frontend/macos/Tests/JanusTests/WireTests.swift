@@ -74,6 +74,10 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
     #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
+    #expect(Set(RoutineAct.allCases.map(\.rawValue)) == (try backendEnum("RoutineAct")))
+    let routines = "crates/janus-steward/src/store/routines.rs"
+    #expect(Set(RoutineTrigger.allCases.map(\.rawValue)) == (try backendVariants(routines, "Trigger")))
+    #expect(Set([RoutineState.active, .paused].map(\.rawValue)).isSubset(of: try backendEnum("RoutineState", in: routines)))
     #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "crates/janus-steward/src/wechat/mod.rs")))
 }
 
@@ -102,7 +106,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let entries = try String(contentsOf: backend.appendingPathComponent("crates/janus-model/src/inbox.rs"), encoding: .utf8)
     let own = Set(entries.matches(of: try Regex(#"InboxKind::\w+(?: \{ \.\. \})? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(InboxKind.allCases.map(\.rawValue)) == (try backendEnum("PendingKind")).union(own))
-    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-solos/src/loops/words.rs", "Shape")))
+    #expect(Set(ClockSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-model/src/schedule/words.rs", "Shape")))
 }
 
 /// Why a path is hidden from agents: by default, or the person's own.

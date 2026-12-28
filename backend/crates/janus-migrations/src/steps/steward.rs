@@ -164,6 +164,19 @@ pub const TIDY_PLANS_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_tidy_plan
                    created_at INTEGER NOT NULL, decided_at INTEGER);
                  CREATE INDEX IF NOT EXISTS steward_tidy_plans_open ON steward_tidy_plans (state, created_at);";
 
+/// Data version 160. A routine's number is its own for good (`AUTOINCREMENT`): the person answers a
+/// proposal by it.
+pub const ROUTINES_TABLES: &str = "CREATE TABLE IF NOT EXISTS steward_routines (
+                   n INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, trigger TEXT NOT NULL,
+                   look TEXT NOT NULL, deliver TEXT NOT NULL, state TEXT NOT NULL, replaces INTEGER,
+                   said TEXT NOT NULL, via TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER,
+                   since INTEGER NOT NULL);
+                 CREATE TABLE IF NOT EXISTS steward_routine_runs (
+                   id TEXT PRIMARY KEY, routine INTEGER NOT NULL, slot INTEGER, at INTEGER NOT NULL,
+                   made_up INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, words TEXT NOT NULL DEFAULT '',
+                   until INTEGER);
+                 CREATE INDEX IF NOT EXISTS steward_routine_runs_at ON steward_routine_runs (routine, at);";
+
 /// Data version 74. The conversation began with its oldest message still there (a clear deletes
 /// the ones before), or now when it has none: the briefs from before stay out of it.
 pub const CONVERSATION_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_context (

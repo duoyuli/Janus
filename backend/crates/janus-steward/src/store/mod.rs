@@ -5,6 +5,7 @@
 pub mod activity;
 pub mod notifications;
 pub mod projects;
+pub mod routines;
 pub mod tidy;
 pub mod troubles;
 pub mod wechat;
@@ -177,6 +178,8 @@ wire_enum! {
         /// Something of Janus itself went wrong or is about to (`crate::health`), told by Janus
         /// without the model.
         Trouble = "trouble",
+        /// The draft a routine wrote on its own (`routines`), put in by Janus.
+        Routine = "routine",
     }
 }
 
@@ -438,7 +441,8 @@ pub trait StewardDb {
     fn drop_brief(&self, id: &str) -> Result<bool>;
 
     /// Delete the conversation, not the briefs: the person's messages, the replies (with what
-    /// became of the WeChat ones), the runs' notes and the follow-ups said due. Which WeChat
+    /// became of the WeChat ones), the runs' notes, the follow-ups said due and the routines' drafts (each
+    /// stays in its routine's history). Which WeChat
     /// messages were seen stays (a replay stays out); so do the runs' notes' rows, without their
     /// messages and, like the follow-ups said due, no longer to go to WeChat, so a run's event is not noted again and their numbers go on. The
     /// conversation begins now, without its summary: the briefs from before are no longer part
@@ -987,13 +991,14 @@ impl StewardDb for Db {
             params![crate::store::wechat::OutboxKind::Answer.as_str()],
         )?;
         tx.execute(
-            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3, ?5) AND outcome = ?4",
+            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3, ?4, ?5) AND outcome = ?6",
             params![
                 crate::store::wechat::WechatDelivery::Expired.as_str(),
                 crate::store::wechat::OutboxKind::Team.as_str(),
                 crate::store::wechat::OutboxKind::Due.as_str(),
-                crate::store::wechat::WechatDelivery::Pending.as_str(),
-                crate::store::wechat::OutboxKind::Trouble.as_str()
+                crate::store::wechat::OutboxKind::Trouble.as_str(),
+                crate::store::wechat::OutboxKind::Routine.as_str(),
+                crate::store::wechat::WechatDelivery::Pending.as_str()
             ],
         )?;
         tx.commit()?;
@@ -1110,7 +1115,8 @@ impl StewardDb for Db {
              DELETE FROM steward_notification_cursors;
              DELETE FROM steward_wechat; DELETE FROM steward_wechat_seen; DELETE FROM steward_wechat_outbox;
              DELETE FROM steward_dispatches; DELETE FROM steward_team_messages; DELETE FROM steward_skips;
-             DELETE FROM steward_tidy_plans; DELETE FROM steward_troubles; DELETE FROM steward_conversation;",
+             DELETE FROM steward_tidy_plans; DELETE FROM steward_troubles; DELETE FROM steward_conversation;
+             DELETE FROM steward_routine_runs; DELETE FROM steward_routines;",
         )?;
         tx.commit()?;
         Ok(())

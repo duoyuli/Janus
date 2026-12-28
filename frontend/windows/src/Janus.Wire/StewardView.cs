@@ -22,6 +22,7 @@ public sealed class StewardView(Json j) : Served(j)
     /// <summary>What it hands off: the goals waiting for the person's go, and what went out lately.</summary>
     public StewardHandoffs Handoffs { get; } = new(j["projects"]);
     public FollowUps FollowUps { get; } = new(j["followUps"]);
+    public RoutinesView Routines { get; } = new(j["routines"]);
     /// <summary>Every brief kept, the newest first.</summary>
     public Many<BriefDay> Briefs { get; } = [.. j["briefs"].Array.Select(BriefDay.Of)];
     /// <summary>The one asked for, or the latest; null while there is none.</summary>
@@ -94,7 +95,7 @@ public sealed class StewardSetup(Json j) : Served(j)
 }
 
 /// <summary>A row of the conversation with it (`MessageKind`); `Summary` is where the older part was folded into one.</summary>
-public enum StewardMessageKind { User, Reply, Brief, Team, Due, Trouble, Summary }
+public enum StewardMessageKind { User, Reply, Brief, Team, Due, Trouble, Routine, Summary }
 
 public sealed class StewardMessage(Json j) : Served(j)
 {
@@ -120,6 +121,8 @@ public sealed class StewardMessage(Json j) : Served(j)
     public StewardNews? News { get; } = j["kind"].Str == "team" && !j["parts"].IsNull ? new(j["parts"]) : null;
     /// <summary>The brief this line is of, and what the button that shows it says.</summary>
     public (string Id, string Open)? Brief { get; } = j["parts"]["brief"].String is { } brief && j["parts"]["open"].String is { } open ? (brief, open) : null;
+    /// <summary>The routine this is a draft of, and what it says of that.</summary>
+    public (int N, string Title)? Routine { get; } = j["parts"]["routine"].Int is { } n ? (n, j["parts"]["title"].Str) : null;
     /// <summary>Of a summary: its line, and what is said about it.</summary>
     public string Line { get; } = j["line"].Str;
     public string Detail { get; } = j["detail"].Str;

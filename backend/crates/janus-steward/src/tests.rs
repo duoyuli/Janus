@@ -56,6 +56,12 @@ async fn a_body_of_the_wrong_shape_is_refused() {
         (M::PUT, "/api/steward/sources/s1", json!({ "every": "10m" })),
         (M::POST, "/api/steward/dispatches/d1/send", json!({ "goal": 1 })),
         (M::PUT, "/api/steward/wiki/page", json!({ "text": "x" })),
+        (M::PUT, "/api/steward/routines/1", json!({ "name": "周报" })),
+        (
+            M::PUT,
+            "/api/steward/routines/1",
+            json!({ "name": "周报", "look": "x", "deliver": "x", "trigger": { "kind": "always" } }),
+        ),
         (M::POST, "/api/steward/wiki/page/restore", json!({ "name": "我" })),
         (M::PUT, &tick, json!({})),
         (M::POST, &pass, json!({ "who": { "employee": "ada" } })),
