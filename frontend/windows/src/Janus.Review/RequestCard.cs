@@ -26,8 +26,17 @@ public sealed partial class RequestCard : View
     private readonly List<Action> settle = [];
 
     private readonly StackPanel about, controls;
+    /// <summary>Who asks, over the title: the first to go where there is no room.</summary>
+    private readonly Grid head;
+    private readonly TextBlock title;
+    /// <summary>What <see cref="head"/> takes while it is there.</summary>
+    private double headed;
+    /// <summary>The lines from the title on, as last laid out.</summary>
+    private List<(double Top, double Bottom)> lines = [];
     /// <summary>Scrolls what is asked, over the answers that stay in view.</summary>
     private readonly ScrollViewer? said;
+    /// <summary>Under what is cut: that there is more, and the way on.</summary>
+    private readonly Button? more;
 
     /// <param name="docked">Over the composer: it is answered from the keyboard too, and what it says scrolls over its answers once <see cref="Most"/> leaves less room.</param>
     /// <param name="showAsked">Brings the conversation's row it is about into view; null where there is none, or the card is in the conversation itself.</param>
@@ -35,7 +44,7 @@ public sealed partial class RequestCard : View
     public RequestCard(Asks asks, AskCard card, bool docked = false, Action? showAsked = null, IReadOnlyList<CallDiff>? diffs = null)
     {
         (this.asks, this.card, this.docked) = (asks, card, docked);
-        about = Parts.Column(10, Head(), Said(card.Title, Face.Strong));
+        about = Parts.Column(Gap, head = Head(), title = Said(card.Title, Face.Strong));
         controls = Parts.Column(10);
         switch (card.Kind)
         {
@@ -47,25 +56,70 @@ public sealed partial class RequestCard : View
         }
         foreach (var (label, value) in card.Facts) about.Children.Add(Said(L.Text($"{label}：{value}"), Face.Note, Theme.Dim));
         controls.Children.Add(OnItsWay());
-        if (docked) said = new() { Content = about, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Content = Frame(said is null ? about : said, controls);
+        if (docked)
+        {
+            said = new() { Content = about, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            more = Parts.Link("", () => said.ChangeView(null, Ended ? 0 : said.VerticalOffset + Math.Max(40, said.ViewportHeight - 20), null));
+            (more.Height, more.Margin, more.Visibility) = (More - 2, new(-4, 2, 0, 0), Visibility.Collapsed);
+            said.ViewChanged += (_, _) => SayMore();
+            about.SizeChanged += (_, _) => Reflowed?.Invoke();
+        }
+        Content = Frame(said is null ? about : Parts.Column(0, said, more), controls);
         Parts.Named(this, card.Title);
         Watch(asks, () => settle.ForEach(part => part()), Asks.Drafts, Asks.Sending);
     }
 
+    private const double Gap = 10;
     /// <summary>A frame, and the gap over the answers.</summary>
     private const double Around = 40;
+    /// <summary>The row that says there is more.</summary>
+    private const double More = 22;
+    /// <summary>How many lines under the title are seen without scrolling: enough to know what is asked for.</summary>
+    private const int Read = 3;
 
-    /// <summary>How tall it is with all its answers and a few lines of what it says.</summary>
-    public double Least => Around + controls.ActualHeight + Math.Min(about.ActualHeight, 72);
+    public bool Docked => docked;
+    /// <summary>What scrolls, and the title in it.</summary>
+    public (UIElement Said, UIElement Title) Words => (about, title);
+    /// <summary>What it says is laid out another way: how tall it is to be is asked again.</summary>
+    public Action? Reflowed { get; init; }
 
-    /// <summary>How tall it may be, docked.</summary>
-    public double Most
+    private bool Ended => said is null || said.VerticalOffset >= said.ScrollableHeight - 1;
+
+    /// <summary>What it says takes under who asks, all of it.</summary>
+    private double All => about.ActualHeight - (head.Visibility == Visibility.Visible ? headed : 0);
+
+    /// <summary>The title and the first lines under it.</summary>
+    private double First => Math.Min(All, WholeLines.Of(lines, lines.Count(l => l.Top < title.ActualHeight - 1) + Read));
+
+    /// <summary>How tall it is, docked, with all its answers and the first lines of what it says, in a conversation <paramref name="room"/> tall.</summary>
+    public double Least(double room)
     {
-        set
-        {
-            if (said is not null) said.MaxHeight = Math.Max(0, value - Around - controls.ActualHeight);
-        }
+        if (head.ActualHeight > 0) headed = head.ActualHeight + Gap;
+        lines = TextLines.In(about, title, room).FindAll(l => l.Top >= 0);
+        return Around + controls.ActualHeight + headed + First + (First < All ? More : 0);
+    }
+
+    /// <summary>Makes it no taller than <paramref name="most"/>, docked: what it says is cut under a line, and who asks goes before its first lines do.</summary>
+    public void Fit(double most)
+    {
+        if (said is null || more is null) return;
+        var room = most - Around - controls.ActualHeight;
+        var whole = room >= headed + All - 1;
+        if (!whole) room -= More;
+        var heads = whole || room >= headed + First;
+        var over = heads ? headed : 0;
+        head.Visibility = heads ? Visibility.Visible : Visibility.Collapsed;
+        said.MaxHeight = whole ? double.PositiveInfinity : over + Math.Max(WholeLines.Cut(lines, room - over), WholeLines.Of(lines, 1));
+        more.Visibility = whole ? Visibility.Collapsed : Visibility.Visible;
+        SayMore();
+    }
+
+    private void SayMore()
+    {
+        if (more is null) return;
+        var says = Ended ? L.Text("看完了，回到开头") : L.Text("还有内容，往下看");
+        ((TextBlock)more.Content).Text = says;
+        AutomationProperties.SetName(more, says);
     }
 
     private static Border Frame(FrameworkElement about, StackPanel controls) =>
@@ -165,7 +219,8 @@ public sealed partial class RequestCard : View
             answers.Children.Add(Parts.Helped(look, L.Text("滚到对话里它要批准的那一步")));
         }
         controls.Children.Add(answers);
-        Add(controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
+        // Docked it makes room for what is asked.
+        Add(docked ? about : controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
     }
 
     // MARK: A link, a form

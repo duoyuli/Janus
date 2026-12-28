@@ -3,6 +3,7 @@
 from accessible import contrast_theme
 from app import drawn
 from lib import subtask
+from reviewing import readable
 from scenarios import scenario, tab_to
 from teaming import served, team
 
@@ -28,6 +29,10 @@ def allowing(ctx, run, asked):
     return next(a["label"] for a in card["actions"] if a["prominent"])
 
 
+def answers(ctx, run, asked):
+    return {a["label"] for x in served(ctx, run.id)["cards"] if x["key"] == asked for a in x["actions"]}
+
+
 def deliver(app, run):
     run.wait_event("subtask.succeeded", subtask="T1")
     run.finish("## 结论\n账本能用了，能导出。")
@@ -42,16 +47,22 @@ def reach_task(ctx, c):
     allow = allowing(ctx, run, asked)
     app.until(lambda s: allow in s["clickable"], "等审批的卡片", show=lambda s: s["clickable"])
 
+    offered = answers(ctx, run, asked)
+
     def look(pages):
         for size, name in (("1280x720", "150"), ("960x540", "200")):
             app.do(f"size {size}")
             for page, opens in pages.items():
                 st = app.do(*opens, f"shot reach-{name}-{page}")
+                if page == "subtask":
+                    readable(c, st, offered, f"子任务会话，{name}%")
                 c(not st["beyond"] and drawn(app.picture(f"reach-{name}-{page}")), f"{page} 没有被切掉的字和按钮（reach-{name}-{page}.png）" + (f"（切掉了 {st['beyond'][:8]}）" if st["beyond"] else ""))
         app.do("size 1280x720")
         with contrast_theme("High Contrast Black"):
             for page, opens in pages.items():
                 st = app.do(*opens, f"shot reach-contrast-{page}")
+                if page == "subtask":
+                    readable(c, st, offered, "子任务会话，对比度主题")
                 c(not st["beyond"] and drawn(app.picture(f"reach-contrast-{page}")), f"对比度主题下的 {page}（reach-contrast-{page}.png，切掉了 {st['beyond'][:8]}）")
         app.do("page talk")
 

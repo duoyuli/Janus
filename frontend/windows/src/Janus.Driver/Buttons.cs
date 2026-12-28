@@ -1,3 +1,6 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.Review;
 using Janus.Shell;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -70,6 +73,29 @@ internal static class Buttons
         {
             var r = control.TransformToVisual(place).TransformBounds(new(0, 0, control.ActualWidth, control.ActualHeight));
             return r.Top >= -1 && r.Bottom <= place.ActualHeight + 1;
+        }
+    }
+
+    /// <summary>What each request over a composer shows of its words without scrolling: its title, how many of the lines under it, how many there are, and how many are cut through; and its buttons that show whole.</summary>
+    public static IEnumerable<Json> Asking(FrameworkElement page)
+    {
+        foreach (var card in Everything(page).OfType<RequestCard>().Where(c => c.Docked))
+        {
+            var (said, title) = card.Words;
+            var (top, bottom) = (0.0, page.ActualHeight);
+            for (var at = VisualTreeHelper.GetParent(said); at is not null && at != page; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is not ScrollViewer view) continue;
+                var y = view.TransformToVisual(page).TransformPoint(default).Y;
+                (top, bottom) = (Math.Max(top, y), Math.Min(bottom, y + view.ActualHeight));
+            }
+            var under = title.TransformToVisual(page).TransformPoint(new(0, title.ActualSize.Y)).Y;
+            var lines = TextLines.In(said, page, double.PositiveInfinity);
+            bool Seen((double Top, double Bottom) l) => l.Top >= top - 1 && l.Bottom <= bottom + 1;
+            var (titled, rest) = (lines.Where(l => l.Bottom <= under + 1 && l.Bottom > under - title.ActualSize.Y + 1).ToList(), lines.Where(l => l.Top >= under - 1).ToList());
+            yield return Json.Of(("title", titled.Count > 0 && titled.All(Seen)), ("lines", rest.Count(Seen)), ("of", rest.Count),
+                ("cut", lines.Count(l => !Seen(l) && l.Bottom > top + 1 && l.Top < bottom - 1)),
+                ("whole", Json.List(Everything(card).OfType<ButtonBase>().Where(b => Fits(b, page)).Select(b => (Json)Name(b)))));
         }
     }
 

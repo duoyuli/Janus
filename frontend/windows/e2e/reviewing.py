@@ -97,6 +97,15 @@ def requests(ctx, c):
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
 
 
+def readable(c, st, answers, where, lines=3):
+    """What waits over a composer can be read without scrolling: its title and the first lines under it, none of them cut through, and every answer to it."""
+    asking = st["asking"]
+    c(len(asking) == 1 and asking[0]["title"] and asking[0]["lines"] >= min(lines, asking[0]["of"]) and not asking[0]["cut"],
+      f"{where}：不滚动就看得到标题和下面至少 {lines} 行，没有切到半行（{asking}）")
+    c(set(answers) <= set(asking[0]["whole"]), f"{where}：每个选项也都看得见（缺 {set(answers) - set(asking[0]['whole'])}）")
+    c(asking[0]["lines"] == asking[0]["of"] or "还有内容，往下看" in asking[0]["whole"], f"{where}：没显示完时写着还有内容")
+
+
 @scenario("answering")
 def answering(ctx, c):
     """在真实对话里答审批：卡片在输入框上方，长的在原地滚动；没写字时 Ctrl+Enter 批准、Ctrl+Backspace 拒绝，正写着字时不会误答"""
@@ -121,7 +130,7 @@ def answering(ctx, c):
     key = waits(st)[0]
     served = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x["key"] == key)
     c(served["title"] in st["texts"] and {a["label"] for a in served["actions"]} <= set(st["clickable"]), f"卡片和选项与服务端一致（{served['title']}）")
-    app.do("shot answering")
+    readable(c, app.do("shot answering"), {a["label"] for a in served["actions"]}, "1024×768，浅色")
     c(drawn(app.picture("answering")), "浅色，1024×768（answering.png）")
 
     # With something written the two keys are the draft's.
@@ -145,9 +154,13 @@ def answering(ctx, c):
     key = waits(st)[0]
     st = app.do("appearance dark", "size 720x480", "shot answering-dark")
     offered = {a["label"] for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x["key"] == key for a in x["actions"]}
-    c(offered <= set(st["whole"]), f"最小的窗口里不用滚动也看得见每个选项（缺 {offered - set(st['whole'])}）")
+    readable(c, st, offered, "720×480，深色")
     c(drawn(app.picture("answering-dark")), "深色，720×480（answering-dark.png）")
-    st = app.do("click 在对话里看", "shot answering-asked", "press command-backspace")
+    st = app.do("click 在对话里看", "shot answering-asked")
+    readable(c, st, offered, "720×480，对话滚到那一步")
+    st = app.do("click 还有内容，往下看", "shot answering-more")
+    c(st["asking"][0]["lines"] > 0 and offered <= set(st["asking"][0]["whole"]), f"点了往下翻，选项还在（answering-more.png，{st['asking']}）")
+    app.do("press command-backspace")
     app.until(lambda s: not waits(s), "空着时 Ctrl+Backspace 答了审批")
     c(wait(lambda: [a for a in answers() if a[1] == key], "第二个审批有了结果") == [("approval.denied", key)], "服务端记下的是拒绝")
     st = app.do()

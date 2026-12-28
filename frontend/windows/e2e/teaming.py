@@ -6,6 +6,7 @@ import uuid
 
 from app import drawn
 from lib import subtask, wait
+from reviewing import readable
 from scenarios import fits, leave, scenario
 
 PEOPLE = {"lead": ("林舟", "拆任务、管进度"), "han": ("韩松", "写后端代码"), "su": ("苏禾", "写界面")}
@@ -365,7 +366,8 @@ def team_asks(ctx, c):
 
     app.do("size 1024x768", "appearance dark", f"page subtask:{second}")
     st = app.until(lambda s: [r["key"] for r in s["run"]["conversations"].get(f"subtask:{second}", {}).get("requests", [])] == [keys[second]], f"{second} 的会话里，输入框上方是它的审批")
-    app.do("shot asks-subtask")
+    st = app.do("shot asks-subtask")
+    readable(c, st, {a["label"] for x in served(ctx, run.id)["cards"] if x["key"] == keys[second] for a in x["actions"]}, "子任务会话，1024×768，深色")
     c(drawn(app.picture("asks-subtask")), "子任务会话里的审批，深色，1024×768（asks-subtask.png）")
     app.do(f"press command-backspace subtask:{second}")
     app.until(lambda s: len(s["run"]["mentions"]) == 1, "拒绝以后少一件")

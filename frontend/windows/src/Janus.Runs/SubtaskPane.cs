@@ -38,8 +38,15 @@ public sealed partial class SubtaskPane : View
         Grid.SetRow(shows, 1);
         Content = page;
         Watch(run, Draw, nameof(RecordModel.View));
-        Watch(talk, Draw, nameof(Conversation.Rows));
+        Watch(talk, Draw, nameof(Conversation.Rows), nameof(Conversation.Waiting));
+        SizeChanged += (_, e) =>
+        {
+            if (Low(e.NewSize.Height) != Low(e.PreviousSize.Height)) Draw();
+        };
     }
+
+    /// <summary>Too low for whose it is, what is asked there and where to write, all at once.</summary>
+    private static bool Low(double height) => height < 480;
 
     private void Draw()
     {
@@ -53,9 +60,11 @@ public sealed partial class SubtaskPane : View
         }
         var part = picked ?? (talk.Rows.Count > 0 ? Part.Session : Part.Brief);
         var line = team.Line(task.Member);
+        // What waits on the person goes before whose it is, which the tab says too.
+        var gives = part == Part.Session && run.Live && talk.Waiting.Count > 0 && Low(ActualHeight);
         head.Show([
-            new("who", (run.Who(task.Member), line?.Setup, line?.Version, task.Standing, task.Pill.Tone), () => Bits.Who(run, task.Member, line, Bits.Standing(task.Standing, task.Pill.Tone))),
-            new("title", task.Title, () => Bits.Read(task.Title, Face.Strong, Theme.Ink)),
+            .. gives ? Array.Empty<Keyed>() : [new("who", (run.Who(task.Member), line?.Setup, line?.Version, task.Standing, task.Pill.Tone), () => Bits.Who(run, task.Member, line, Bits.Standing(task.Standing, task.Pill.Tone))),
+            new("title", task.Title, () => Bits.Read(task.Title, Face.Strong, Theme.Ink))],
             // It follows by itself only until the person picks one.
             new("part", picked is null ? part : null, () => new Segmented<Part>(L.Text("看这个子任务的什么"), [(Part.Session, L.Text("会话")), (Part.Brief, L.Text("要求")), (Part.Result, L.Text("结果")), (Part.Course, L.Text("经过"))], part, p =>
             {

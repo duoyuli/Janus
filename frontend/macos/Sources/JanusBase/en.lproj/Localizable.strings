@@ -179,6 +179,8 @@
 "告诉 Agent 取消这次请求" = "Tell the Agent to cancel this request";
 "命令" = "Command";
 "回到实时" = "Return to Live";
+"还有内容，往下看" = "There is more below";
+"看完了，回到开头" = "Back to the start";
 "回到最新" = "Back to Latest";
 "回到最新的消息，之后的新消息会继续显示在底部" = "Jump to the latest message and follow new messages";
 "回放位置" = "Replay Position";

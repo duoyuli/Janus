@@ -82,9 +82,9 @@ public sealed partial class ComposerArea : View
     private void FitDock()
     {
         var card = asked.Children.OfType<RequestCard>().FirstOrDefault();
-        var room = DockRoom.Of(Room, card?.Least ?? 0, asked.ActualHeight - (card?.ActualHeight ?? 0));
+        var room = DockRoom.Of(Room, card?.Least(Room) ?? 0, asked.ActualHeight - (card?.ActualHeight ?? 0));
         dock.MaxHeight = room.Dock;
-        if (card is not null) card.Most = room.Card;
+        card?.Fit(room.Card);
     }
 
     private void Draw()
@@ -172,7 +172,7 @@ public sealed partial class ComposerArea : View
             });
         var (card, row) = all[at];
         var diffs = run.View.Diffs(card);
-        yield return new($"ask {card.Key}", (card, row, diffs), () => new RequestCard(run.Asks, card, docked: true, row is { } id ? () => talk.Show(id) : null, diffs));
+        yield return new($"ask {card.Key}", (card, row, diffs), () => new RequestCard(run.Asks, card, docked: true, row is { } id ? () => talk.Show(id) : null, diffs) { Reflowed = FitDock });
     }
 
     private void DrawDraft()
