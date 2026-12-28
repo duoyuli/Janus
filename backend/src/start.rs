@@ -240,6 +240,17 @@ pub async fn main() -> Result<()> {
         janus_steward::agent::work::COLLECT_EVERY,
         |app| async move { app.steward.steward_collect_tick(janus_steward::agent::work::OTHER_SOURCES).await },
     );
+    // Apart from collecting: the first read, of every session there is, takes long.
+    periodic(
+        &app,
+        "agent sessions not kept",
+        Duration::from_secs(150),
+        janus_steward::agent::work::COLLECT_EVERY,
+        |app| async move {
+            app.steward.read_sessions().await;
+            Ok(())
+        },
+    );
     // Goal runs that have waited long on the queue: looked over every minute (more often when a
     // test shortens the wait), each told once.
     let queue_every = Duration::from_secs(60).min(app.sessions.cfg.wait_notice_after);

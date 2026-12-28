@@ -378,13 +378,13 @@ pub trait RecordsDb {
     /// Record `record_id`'s events of kinds `kinds` written at `since` (ms) or later, oldest first.
     fn events_of_kinds_since(&self, record_id: &str, kinds: &[EventKind], since: i64) -> Result<Vec<Event>>;
 
-    /// The first `limit` of record `record_id`'s events of kinds `kinds` after `after` and up to `until`
-    /// (sequence numbers), oldest first: a long log is read a part at a time.
+    /// The first `limit` of record `record_id`'s events of kinds `kinds` after `within.0` and up to
+    /// `within.1` (sequence numbers), oldest first: a long log is read a part at a time.
     fn events_of_kinds_within(
         &self,
         record_id: &str,
         kinds: &[EventKind],
-        (after, until): (i64, i64),
+        within: (i64, i64),
         limit: usize,
     ) -> Result<Vec<Event>>;
 

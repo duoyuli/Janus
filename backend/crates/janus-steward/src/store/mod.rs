@@ -113,7 +113,7 @@ wire_enum! {
 
 impl Place {
     /// Its two columns: the kind and what it names.
-    fn columns(&self) -> (&'static str, &str) {
+    pub(crate) fn columns(&self) -> (&'static str, &str) {
         match self {
             Place::Whole => (PlaceKind::Whole.as_str(), ""),
             Place::Janus(r) => (PlaceKind::Janus.as_str(), r.as_str()),
@@ -122,7 +122,7 @@ impl Place {
     }
 
     /// Read back from columns `i` (the kind) and `i + 1`.
-    fn of(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Place> {
+    pub(crate) fn of(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Place> {
         Ok(match wire(r, i, PlaceKind::parse)? {
             PlaceKind::Whole => Place::Whole,
             PlaceKind::Janus => Place::Janus(wire(r, i + 1, crate::JanusRecords::parse)?),

@@ -6,7 +6,9 @@
 //! it. Common words are not taken out, ranking weighs them down. `testdata/search_eval.json` holds
 //! queries with the record each must find among the first three: add to it before changing a rule
 //! here. The steward's items keep their terms in a table (`steward_items_terms`), so a change to
-//! how text is split needs a migration that empties it; the next search fills it again.
+//! how text is split needs a migration that empties it; the next search fills it again. The sessions
+//! it keeps have an index of their own, in their own database: a step there (`janus-steward`'s
+//! `sessions::db::STEPS`) makes that anew.
 
 use unicode_normalization::UnicodeNormalization;
 

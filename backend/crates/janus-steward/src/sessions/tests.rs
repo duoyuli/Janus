@@ -1,0 +1,420 @@
+//! The sessions kept whole: what of them is, that a read goes on where it stopped, whose leave it needs, and how
+//! the conversation's agent reads them.
+
+use super::{Went, db, files, janus_session};
+use crate::agent::work::{Job, Task, Wake};
+use crate::store::StewardDb;
+use crate::testkit::typed;
+use crate::tests::ready;
+use crate::{Source, SourceKind, Steward};
+use janus_base::lang::Lang;
+use janus_base::paths::Written;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::testkit::TestRecords;
+use janus_model::record::log::Event;
+use janus_model::record::{LogOwner, RecordKind};
+use serde_json::{Value, json};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+fn said(at: &str, text: &str) -> Value {
+    json!({ "type": "user", "cwd": "/work/shop", "timestamp": at, "message": { "role": "user", "content": text } })
+}
+
+fn replied(at: &str, part: Value) -> Value {
+    json!({ "type": "assistant", "timestamp": at, "message": { "content": [part] } })
+}
+
+fn text(t: &str) -> Value {
+    json!({ "type": "text", "text": t })
+}
+
+fn back(at: &str, id: &str, text: &str, wrong: bool) -> Value {
+    let content = json!([{ "type": "tool_result", "tool_use_id": id, "content": text, "is_error": wrong }]);
+    json!({ "type": "user", "timestamp": at, "message": { "role": "user", "content": content } })
+}
+
+/// A session in which a login that failed was looked into: two turns, a call that worked and one that did not.
+fn login() -> Vec<Value> {
+    let call =
+        |id: &str, cmd: &str| json!({ "type": "tool_use", "id": id, "name": "Bash", "input": { "command": cmd } });
+    vec![
+        said("2026-12-01T08:00:00.000Z", "登录一直返回 401，查一下"),
+        replied("2026-12-01T08:00:10.000Z", text("先看日志")),
+        replied("2026-12-01T08:00:20.000Z", call("t1", "cat auth.log")),
+        back("2026-12-01T08:00:21.000Z", "t1", "token expired 校验口令 sk-in-the-log", false),
+        replied("2026-12-01T08:00:30.000Z", call("t2", "cargo test auth")),
+        back("2026-12-01T08:00:50.000Z", "t2", "assertion failed: clock skew", true),
+        replied("2026-12-01T08:01:00.000Z", text("服务器时钟快了五分钟，已经改成用 NTP 校准")),
+        said("2026-12-01T08:02:00.000Z", "好，顺便写进运维文档"),
+        replied("2026-12-01T08:03:00.000Z", text("写好了，在 docs/ops.md")),
+    ]
+}
+
+fn write(path: &Path, lines: &[Value]) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, lines.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+}
+
+fn append(path: &Path, text: &str) {
+    std::fs::OpenOptions::new().append(true).open(path).unwrap().write_all(text.as_bytes()).unwrap();
+}
+
+/// A steward with a sessions source over one folder of sessions and Janus's own; the folder and the source's id.
+fn reading(name: &str) -> (Arc<Steward>, PathBuf, String) {
+    let (app, d) = ready(name);
+    let folder = d.join("claude/projects");
+    std::fs::create_dir_all(&folder).unwrap();
+    let records = json!([{ "of": "claude", "path": folder }]);
+    let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": records }))).unwrap();
+    (app, folder.join("-work-shop"), v["id"].as_str().unwrap().to_string())
+}
+
+/// Read whatever is new, to the end.
+fn read(app: &Arc<Steward>) {
+    for mut r in app.sessions_to_read().unwrap() {
+        while app.read_part(&mut r).unwrap() == Went::More {}
+    }
+}
+
+fn kept(app: &Steward) -> Vec<db::Session> {
+    app.sessions_db(|c| db::latest(c, (0, i64::MAX), 100)).unwrap().unwrap_or_default()
+}
+
+/// Everything kept of session `n`, a line an entry.
+fn entries(app: &Steward, n: i64) -> Vec<String> {
+    let of = |c: &mut rusqlite::Connection| {
+        db::heads(c, n)?.iter().map(|h| Ok(format!("{} {}", h.kind.as_str(), db::words(c, h.n)?.text))).collect()
+    };
+    app.sessions_db(of).unwrap().unwrap()
+}
+
+async fn call(app: &Arc<Steward>, job: Job, args: Value) -> (String, bool) {
+    app.steward_tool(&mut Wake::new(Task::of(job), None, None), "search_conversation", &args, Lang::Zh).await
+}
+
+async fn found(app: &Arc<Steward>, args: Value) -> String {
+    let (text, wrong) = call(app, Job::Reply, args.clone()).await;
+    assert!(!wrong, "{args}: {text}");
+    text
+}
+
+/// The number of the entry whose line has `what`.
+fn number(text: &str, what: &str) -> i64 {
+    let mut head = "";
+    for line in text.lines() {
+        head = if line.trim_start().starts_with('#') { line.trim_start() } else { head };
+        if line.contains(what) {
+            return head[1..].split(' ').next().unwrap().parse().unwrap();
+        }
+    }
+    panic!("no {what} in {text}")
+}
+
+#[test]
+fn a_session_is_kept_whole_and_read_on_from_where_it_stopped() {
+    let (app, dir, _) = reading("whole");
+    let file = dir.join("s1.jsonl");
+    write(&file, &login());
+    read(&app);
+    let all = kept(&app);
+    assert_eq!(all.len(), 1);
+    let s = &all[0];
+    assert_eq!((s.title.as_str(), s.project.as_str(), s.turns), ("登录一直返回 401，查一下", "/work/shop", 2));
+    let before = entries(&app, s.n);
+    assert_eq!(before.len(), 9, "{before:?}");
+    assert!(before.contains(&"went_wrong assertion failed: clock skew".to_string()), "{before:?}");
+    // What a call gave back is only noted: it is read again when asked for.
+    assert!(before.contains(&"came_back ".to_string()), "{before:?}");
+
+    read(&app);
+    assert_eq!(entries(&app, s.n), before, "nothing new, nothing kept twice");
+
+    // Half a line is left for the next read; the call it answers was in the read before.
+    let call = json!({ "type": "tool_use", "id": "t9", "name": "Bash", "input": { "command": "just lint" } });
+    append(&file, &format!("{}\n", replied("2026-12-01T08:04:00.000Z", call)));
+    read(&app);
+    let line = back("2026-12-01T08:04:09.000Z", "t9", "一处格式不对", true).to_string();
+    let half = line.char_indices().nth(40).unwrap().0;
+    append(&file, &line[..half]);
+    read(&app);
+    assert_eq!(entries(&app, s.n).len(), 10);
+    append(&file, &format!("{}\n", &line[half..]));
+    read(&app);
+    let after = entries(&app, s.n);
+    assert_eq!((after.len(), after.last().unwrap().as_str()), (11, "went_wrong 一处格式不对"));
+    let tools = app
+        .sessions_db(|c| {
+            let last = db::heads(c, s.n)?.last().unwrap().n;
+            Ok(db::words(c, last)?.tool)
+        })
+        .unwrap();
+    assert_eq!(tools.as_deref(), Some("Bash"), "whose it is was in an earlier read");
+}
+
+#[test]
+fn a_long_session_cut_short_goes_on_without_a_gap_or_a_double() {
+    let (app, dir, _) = reading("cut-short");
+    let filler = "日志".repeat(20_000);
+    let lines: Vec<Value> =
+        (0..30).map(|i| said("2026-12-01T08:00:00.000Z", &format!("第 {i:02} 句 {filler}"))).collect();
+    write(&dir.join("long.jsonl"), &lines);
+    let mut all = app.sessions_to_read().unwrap();
+    assert!(app.read_part(&mut all[0]).unwrap() == Went::More, "more than one part");
+    drop(all);
+    let n = kept(&app)[0].n;
+    assert!(entries(&app, n).len() < 30);
+    // Janus stopped there and is started again.
+    read(&app);
+    let got = entries(&app, n);
+    assert_eq!(got.len(), 30);
+    for (i, e) in got.iter().enumerate() {
+        assert!(e.starts_with(&format!("said 第 {i:02} 句")), "{i}: {}", &e[..40]);
+    }
+}
+
+#[test]
+fn a_file_written_anew_is_read_again_and_one_that_is_gone_leaves_what_was_kept() {
+    let (app, dir, _) = reading("anew");
+    let file = dir.join("s1.jsonl");
+    write(&file, &login());
+    read(&app);
+    let n = kept(&app)[0].n;
+    // As long as before or longer, but another text; then shorter.
+    let mut other = login();
+    other[0] = said("2026-12-01T08:00:00.000Z", "登录一直返回 403，查一下");
+    other.push(said("2026-12-01T09:00:00.000Z", "再看一眼"));
+    write(&file, &other);
+    read(&app);
+    assert_eq!(kept(&app)[0].n, n, "its number stays");
+    assert_eq!((entries(&app, n).len(), kept(&app)[0].title.as_str()), (10, "登录一直返回 403，查一下"));
+    write(&file, &[said("2026-12-01T08:00:00.000Z", "只剩这一句")]);
+    read(&app);
+    assert_eq!(entries(&app, n), ["said 只剩这一句"]);
+    std::fs::remove_file(&file).unwrap();
+    read(&app);
+    assert_eq!(entries(&app, n), ["said 只剩这一句"]);
+    // A line that does not read is passed over.
+    write(&dir.join("s2.jsonl"), &[said("2026-12-02T08:00:00.000Z", "第二个")]);
+    append(&dir.join("s2.jsonl"), "{broken\n");
+    append(&dir.join("s2.jsonl"), &format!("{}\n", said("2026-12-02T08:01:00.000Z", "后面的")));
+    read(&app);
+    assert_eq!(kept(&app)[0].turns, 2);
+}
+
+#[test]
+fn nothing_is_read_without_consent_or_outside_the_source() {
+    let (app, dir, id) = reading("scope");
+    write(&dir.join("s1.jsonl"), &login());
+    write(&dir.parent().unwrap().parent().unwrap().join("elsewhere/s2.jsonl"), &login());
+    // Consent withdrawn while a read is under way: the part in hand is not written.
+    let mut all = app.sessions_to_read().unwrap();
+    assert_eq!(all.len(), 1, "only the folder picked");
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
+    assert!(app.read_part(&mut all[0]).unwrap() == Went::Stop);
+    assert!(kept(&app).is_empty() && app.sessions_to_read().unwrap().is_empty());
+    app.steward_consent(typed(json!({ "agree": true }))).unwrap();
+    // Paused, the same; what is kept stays.
+    read(&app);
+    app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
+    append(&dir.join("s1.jsonl"), &format!("{}\n", said("2026-12-01T09:00:00.000Z", "暂停以后说的")));
+    read(&app);
+    assert_eq!(kept(&app)[0].turns, 2);
+    app.update_steward_source(&id, typed(json!({ "enabled": true }))).unwrap();
+    read(&app);
+    assert_eq!(kept(&app)[0].turns, 3);
+    // The folder taken out while a read is under way: what was kept goes, and the read adds nothing.
+    append(&dir.join("s1.jsonl"), &format!("{}\n", said("2026-12-01T09:01:00.000Z", "目录去掉以后")));
+    let mut all = app.sessions_to_read().unwrap();
+    app.update_steward_source(&id, typed(json!({ "records": [] }))).unwrap();
+    assert!(app.read_part(&mut all[0]).unwrap() == Went::Done);
+    assert!(kept(&app).is_empty());
+}
+
+#[tokio::test]
+async fn a_deleted_session_is_not_read_again_and_its_item_goes() {
+    let (app, dir, id) = reading("dropped");
+    let file = dir.join("s1.jsonl");
+    write(&file, &login());
+    read(&app);
+    app.collect_steward(&[SourceKind::Sessions], crate::sources::Pace::Now).await.unwrap();
+    assert_eq!(app.k.db.find_items("", None, 10).unwrap().len(), 1);
+    let n = kept(&app)[0].n;
+    let mut going = {
+        append(&file, &format!("{}\n", said("2026-12-01T09:00:00.000Z", "删掉以后说的")));
+        app.sessions_to_read().unwrap()
+    };
+    assert!(app.drop_session(n).unwrap());
+    assert!(!app.drop_session(n).unwrap(), "gone already");
+    assert!(app.read_part(&mut going[0]).unwrap() == Went::Done, "the read under way keeps nothing");
+    read(&app);
+    app.collect_steward(&[SourceKind::Sessions], crate::sources::Pace::Now).await.unwrap();
+    assert!(kept(&app).is_empty() && app.k.db.find_items("", None, 10).unwrap().is_empty());
+    assert!(file.exists(), "the agent's own file is not touched");
+    let (text, wrong) = call(&app, Job::Reply, json!({ "session": n })).await;
+    assert!(wrong && !text.contains("401"), "{text}");
+    // Taken out and added again, the source still leaves it out.
+    app.remove_steward_source(&id).unwrap();
+    let records = json!([{ "of": "claude", "path": dir.parent().unwrap() }]);
+    app.add_steward_source(typed(json!({ "kind": "sessions", "records": records }))).unwrap();
+    read(&app);
+    assert!(kept(&app).is_empty());
+}
+
+#[test]
+fn forgetting_the_steward_takes_the_sessions_and_only_the_person_reads_the_file() {
+    let (app, dir, _) = reading("forget");
+    write(&dir.join("s1.jsonl"), &login());
+    read(&app);
+    let path = app.k.cfg.layout.steward_sessions();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for end in ["", "-wal", "-shm"] {
+            let file = PathBuf::from(format!("{}{end}", path.written()));
+            if file.exists() {
+                assert_eq!(file.metadata().unwrap().permissions().mode() & 0o077, 0, "{end}");
+            }
+        }
+    }
+    let mut going = {
+        append(&dir.join("s1.jsonl"), &format!("{}\n", said("2026-12-01T09:00:00.000Z", "还在读")));
+        app.sessions_to_read().unwrap()
+    };
+    app.forget_steward().unwrap();
+    assert!(!path.exists());
+    assert!(app.read_part(&mut going[0]).unwrap() == Went::Stop);
+    assert!(!path.exists(), "a read under way does not make it again");
+}
+
+fn event(app: &Steward, id: &str, seq: i64, actor: &str, kind: &str, data: Value) {
+    let e = Event {
+        owner: LogOwner::Run,
+        record_id: id.into(),
+        seq,
+        ts: 1_764_576_000_000 + seq * 1000,
+        kind: kind.into(),
+        actor: actor.into(),
+        to: None,
+        subtask: None,
+        attempt: None,
+        text: String::new(),
+        data: Some(data),
+    };
+    app.k.db.insert_event(&e).unwrap();
+}
+
+#[tokio::test]
+async fn januss_own_records_are_kept_from_their_logs() {
+    let (app, _, _) = reading("own");
+    app.k.db.insert_record("g1", RecordKind::Goal, "把结账页改成两步", "/work/site", &json!({}), 800).unwrap();
+    event(&app, "g1", 1, "user", "user.message", json!({ "id": "m1", "text": "/goal 把结账页改成两步（包装）" }));
+    event(&app, "g1", 2, "janus", "user.message", json!({ "id": "m2", "text": "给负责人的说明" }));
+    event(&app, "g1", 3, "lead", "member.message", json!({ "text": "先改表单" }));
+    event(&app, "g1", 4, "user", "user.message", json!({ "id": "m3", "text": "撤回的话" }));
+    event(&app, "g1", 5, "user", "user.message", json!({ "id": "m4", "text": "周五前上线" }));
+    read(&app);
+    let n = kept(&app)[0].n;
+    assert_eq!(entries(&app, n), ["said 把结账页改成两步", "replied 先改表单", "said 撤回的话", "said 周五前上线"]);
+    // Taken back after it was kept, it goes; the rest reads on.
+    event(&app, "g1", 6, "user", "message.retracted", json!({ "id": "m3" }));
+    event(&app, "g1", 7, "lead", "member.message", json!({ "text": "上线了" }));
+    read(&app);
+    assert_eq!(entries(&app, n), ["said 把结账页改成两步", "replied 先改表单", "said 周五前上线", "replied 上线了"]);
+    assert!(!found(&app, json!({ "sessions": true, "words": "撤回的话" })).await.contains(&format!("会话 {n}")));
+    // The record deleted, what was kept of it goes.
+    app.forget_janus_session("g1").unwrap();
+    assert!(kept(&app).is_empty());
+    assert_eq!(janus_session("g1"), "janus:g1");
+}
+
+/// List, outline, everything, one in full: what a call gave back is read again from the file.
+#[tokio::test]
+async fn the_agent_reads_from_the_list_down_to_an_entry() {
+    let (app, dir, _) = reading("lookup");
+    let file = dir.join("s1.jsonl");
+    write(&file, &login());
+    write(&dir.join("s2.jsonl"), &[said("2026-12-03T08:00:00.000Z", "给首页换一张图")]);
+    read(&app);
+    let list = found(&app, json!({ "sessions": true })).await;
+    let place = |what: &str| list.find(what).unwrap_or_else(|| panic!("no {what} in {list}"));
+    assert!(place("给首页换一张图") < place("登录一直返回 401"), "the latest first: {list}");
+    assert!(list.contains("shop") && list.contains("Claude Code") && list.contains("不是用户现在的要求"), "{list}");
+    let n = kept(&app).iter().find(|s| s.turns == 2).unwrap().n;
+
+    let hit = found(&app, json!({ "sessions": true, "words": "时钟 NTP" })).await;
+    assert!(hit.contains(&format!("会话 {n}")) && hit.contains("五分钟") && !hit.contains("给首页"), "{hit}");
+    let day = |from: &str, to: &str| json!({ "sessions": true, "from": from, "to": to });
+    let on = found(&app, day("2026-12-02", "2026-12-04")).await;
+    assert!(on.contains("给首页") && !on.contains("401"), "{on}");
+    let (text, wrong) = call(&app, Job::Reply, day("上周", "")).await;
+    assert!(wrong && text.contains("2026-12-01"), "{text}");
+
+    let outline = found(&app, json!({ "session": n })).await;
+    for there in ["登录一直返回 401", "时钟快了五分钟", "2 次调用，1 次失败", "写进运维文档", "docs/ops.md"]
+    {
+        assert!(outline.contains(there), "{there}: {outline}");
+    }
+    for not in ["先看日志", "cat auth.log", "clock skew"] {
+        assert!(!outline.contains(not), "{not} is no part of an outline: {outline}");
+    }
+    let every = found(&app, json!({ "session": n, "every": true })).await;
+    assert!(every.contains("cat auth.log") && every.contains("clock skew") && every.contains("先看日志"), "{every}");
+    assert!(!every.contains("sk-in-the-log"), "what came back is only noted: {every}");
+    let output = number(&every, "返回 Bash");
+    let whole = found(&app, json!({ "entry": output, "session": n })).await;
+    assert!(whole.contains("token expired 校验口令 sk-in-the-log"), "keys are not masked: {whole}");
+    let later = found(&app, json!({ "session": n, "after": number(&outline, "五分钟") })).await;
+    assert!(later.contains("写进运维文档") && !later.contains("返回 401，查一下\n"), "{later}");
+
+    // Gone, or another text in its place: said so, and nothing else is shown for it.
+    let mut other = login();
+    other[3] = back("2026-12-01T08:00:21.000Z", "t1", "别的内容", false);
+    write(&file, &other);
+    let gone = found(&app, json!({ "session": n, "entry": output })).await;
+    assert!(gone.contains("读不到了") && !gone.contains("别的内容"), "{gone}");
+    std::fs::remove_file(&file).unwrap();
+    assert!(found(&app, json!({ "session": n, "entry": output })).await.contains("读不到了"));
+}
+
+/// Background wakes read words from outside: they are not let into the sessions.
+#[tokio::test]
+async fn a_background_wake_does_not_reach_the_sessions() {
+    let (app, dir, _) = reading("background");
+    write(&dir.join("s1.jsonl"), &login());
+    read(&app);
+    for job in [Job::Organize, Job::Revisit] {
+        let (text, wrong) = call(&app, job, json!({ "sessions": true, "words": "401" })).await;
+        assert!(wrong && !text.contains("登录"), "{job:?}: {text}");
+    }
+    assert!(found(&app, json!({ "sessions": true, "words": "401" })).await.contains("登录"));
+}
+
+#[tokio::test]
+async fn without_the_source_the_agent_is_told_there_is_none() {
+    let (app, _) = ready("no-source");
+    assert!(app.k.db.list::<Source>().unwrap().is_empty());
+    let (text, wrong) = call(&app, Job::Reply, json!({ "sessions": true })).await;
+    assert!(wrong && text.contains("没有加「Agent 会话」"), "{text}");
+}
+
+#[test]
+fn the_card_lists_and_searches_what_is_kept() {
+    let (app, dir, _) = reading("card");
+    let view = || app.steward_view(Lang::Zh, None).unwrap()["sources"][0]["sessions"].clone();
+    assert_eq!(view()["line"], "还没有存下会话");
+    write(&dir.join("s1.jsonl"), &login());
+    write(&dir.join("s2.jsonl"), &[said("2026-12-03T08:00:00.000Z", "给首页换一张图")]);
+    read(&app);
+    assert_eq!(view()["line"], "存了 2 个会话");
+    let titles = |words: &str, skip: usize| -> Vec<String> {
+        let page = app.sessions_page(words, skip, Lang::Zh).unwrap();
+        page["rows"].as_array().unwrap().iter().map(|r| r["title"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(titles("", 0), ["给首页换一张图", "登录一直返回 401，查一下"]);
+    assert_eq!(titles("", 1), ["登录一直返回 401，查一下"]);
+    assert_eq!(titles("NTP", 0), ["登录一直返回 401，查一下"], "by what was said in it");
+    assert_eq!(app.sessions_page("量子", 0, Lang::Zh).unwrap()["empty"], "没有找到");
+    assert!(files::lines(&dir.join("none.jsonl"), 0).is_err());
+}

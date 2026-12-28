@@ -1,5 +1,5 @@
 //! The steward: one agent of the person's own, apart from projects and chats. Sources the
-//! person turns on (a folder, what they said in their agent sessions, the notifications of chosen
+//! person turns on (a folder, their agent sessions, the notifications of chosen
 //! apps, Calendar and the like on this Mac, their accounts) are collected into items in Janus's database; the steward reads
 //! them through its tools, keeps what it learns about the person in their wiki (`wiki`: Markdown
 //! files they can change themselves), writes a daily brief, answers in its conversation and keeps
@@ -55,6 +55,7 @@ mod made_up_tests;
 mod projects;
 pub mod store;
 pub use follow_ups::{FollowUpMark, FollowUpSend};
+mod sessions;
 pub mod sidecar;
 mod sources;
 pub use projects::DraftSend;
@@ -169,8 +170,8 @@ wire_enum! {
     pub enum SourceKind {
         /// A folder the person chose: its files.
         Folder = "folder",
-        /// What the person said in Janus's own chats and goal runs, and in the records Claude
-        /// Code, Codex and Pi keep of their sessions.
+        /// Janus's own chats and goal runs, and the records Claude Code, Codex and Pi keep of their
+        /// sessions: what the person said, as items; all of each, to be looked up (`sessions`).
         Sessions = "sessions",
         /// The notifications macOS delivered, of the apps the person picked.
         Notifications = "notifications",
@@ -212,12 +213,11 @@ impl TidyEvery {
 }
 
 wire_enum! {
-    /// Which of Janus's own conversations a sessions source reads: what the person said there,
-    /// from Janus's records rather than the agents' (those hold what Janus told the agents).
+    /// Which of Janus's own conversations a sessions source reads, from Janus's records rather than the agents' (those hold what Janus told the agents).
     pub enum JanusRecords {
-        /// The chats (对话): the person's messages.
+        /// The chats (对话).
         Chats = "chats",
-        /// The goal runs (任务): each goal, and the person's messages after it.
+        /// The goal runs (任务).
         Runs = "runs",
     }
 }
@@ -242,9 +242,11 @@ impl JanusRecords {
     /// What of it is read, as its row says beside where it is kept.
     pub fn reads(self, l: janus_base::lang::Lang) -> String {
         match self {
-            JanusRecords::Chats => janus_base::tr!(l, "你在对话里发的消息", "What you sent in chats"),
+            JanusRecords::Chats => {
+                janus_base::tr!(l, "整个对话，包括 Agent 的回答", "Whole chats, agents' answers included")
+            }
             JanusRecords::Runs => {
-                janus_base::tr!(l, "任务的目标和你之后发的消息", "Run goals and what you sent after")
+                janus_base::tr!(l, "整个任务，包括成员做了什么", "Whole runs, what the members did included")
             }
         }
     }
@@ -614,6 +616,8 @@ pub struct StewardState {
     /// connected account's collection never read the same source at once, and a change of a
     /// source waits for the collection under way.
     pub(crate) sources: held::SourceLock,
+    /// The agent sessions kept whole, and the read of them under way (`sessions`).
+    pub(crate) sessions: sessions::Sessions,
     /// Held while a tool the agent called does its work (`tools`), and while the settings or a
     /// source are read, changed and written back (saving, consenting, forgetting): a tool writes
     /// all it writes (the thing and its log line) before a withdrawal, or finds the consent gone
@@ -802,7 +806,10 @@ impl Listener for Steward {
             Happened::Status { id, owner: LogOwner::Run, .. } => {
                 app.k.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
-            Happened::Gone(row) => row.origin == RunOrigin::Steward,
+            Happened::Gone(row) => {
+                janus_base::config::logged(app.forget_janus_session(&row.id), "forgetting a deleted record's session");
+                row.origin == RunOrigin::Steward
+            }
             // Its view names every project: one made, renamed or removed shows there.
             Happened::ProjectSaved(_) => true,
             Happened::ProjectGone(id) => {
@@ -1020,8 +1027,8 @@ impl Steward {
         let _ = self.k.changes.send(Change::Steward);
     }
 
-    /// Remove everything the steward keeps: settings, key, sources, items, the wiki (its files
-    /// and history), follow-ups, plans to tidy folders, messages and log, and the WeChat
+    /// Remove everything the steward keeps: settings, key, sources, items, agent sessions, the wiki
+    /// (its files and history), follow-ups, plans to tidy folders, messages and log, and the WeChat
     /// connection (disconnected first). What a plan moved stays where it is. Its sidecar stays
     /// installed (it is cache). Not touched: `logs/steward.log`, and the backups made before an
     /// upgrade (`janus-migrations`), whole copies of the database that still hold all of it until
@@ -1047,6 +1054,7 @@ impl Steward {
             remove_kept(&self.k.cfg.layout.steward_key())?;
             remove_kept(&self.k.cfg.layout.steward_sources_secrets())?;
             remove_kept(&self.k.cfg.layout.steward_images())?;
+            self.forget_sessions()?;
             let _wiki = self.state.wiki.lock().unwrap();
             remove_kept(&self.k.cfg.layout.steward_wiki())?;
         }

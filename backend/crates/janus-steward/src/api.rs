@@ -34,6 +34,8 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/sources/{id}/collect-kind", post(collect_kind))
         .route("/api/steward/sources/{id}/sign-out", post(sign_out))
         .route("/api/steward/sources/{id}/tidy", post(tidy_now))
+        .route("/api/steward/sessions", get(sessions))
+        .route("/api/steward/sessions/{n}", delete(drop_session))
         .route("/api/steward/tidy-plans/{id}/run", post(run_tidy_plan))
         .route("/api/steward/tidy-plans/{id}/dismiss", post(dismiss_tidy_plan))
         .route("/api/steward/privacy", put(privacy))
@@ -128,6 +130,34 @@ async fn drop_brief(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String
 
 async fn add_source(State(app): State<Arc<Steward>>, Body(ask): Body<crate::NewSource>) -> ApiResult {
     reply(app.add_steward_source(ask)?)
+}
+
+/// Which of the sessions kept the app lists: those that match `words`, after the first `skip`.
+#[derive(Deserialize)]
+struct SessionsQuery {
+    #[serde(default)]
+    words: String,
+    #[serde(default)]
+    skip: usize,
+}
+
+async fn sessions(
+    State(app): State<Arc<Steward>>,
+    Params(q): Params<SessionsQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    reply(
+        tokio::task::spawn_blocking(move || app.sessions_page(&q.words, q.skip, lang))
+            .await
+            .map_err(anyhow::Error::from)??,
+    )
+}
+
+async fn drop_session(State(app): State<Arc<Steward>>, UrlPath(n): UrlPath<i64>) -> ApiResult {
+    match tokio::task::spawn_blocking(move || app.drop_session(n)).await.map_err(anyhow::Error::from)?? {
+        true => ok(),
+        false => Err(ApiError::not_found("没有这个会话，可能已经删掉了")),
+    }
 }
 
 async fn update_source(
