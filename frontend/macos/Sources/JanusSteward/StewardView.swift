@@ -102,8 +102,13 @@ private struct StewardPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 2) { ForEach(StewardTab.allCases) { label($0) } }
+                // Longer words may not all fit: the tab shown is then brought into view.
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 2) { ForEach(StewardTab.allCases) { label($0) } }
+                    }
+                    .onAppear { proxy.scrollTo(tab.id) }
+                    .onChange(of: tab) { proxy.scrollTo(tab.id) }
                 }
                 PanelFullButton(full: Bindable(store).stewardPanelFull)
                 IconButton(symbol: "xmark", label: L.text("关上右边一栏"), size: .regular, color: .dim) { store.stewardTab = nil }

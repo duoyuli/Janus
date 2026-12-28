@@ -38,11 +38,13 @@ package struct PanelBeside<Main: View, Panel: View>: View {
 package enum PanelRoom {
     /// With less room than this, the panel goes over the conversation.
     static let least: CGFloat = 820
+    /// With less than this beside the conversation, the seven tabs of the steward's do not all show.
+    private static let tabs: CGFloat = 412
     /// The longest lines of what a panel shows as text, however wide it is made.
     package static let text: CGFloat = 880
 
     package static func narrow(_ page: CGFloat) -> Bool { page < least }
-    static func side(_ page: CGFloat) -> CGFloat { narrow(page) ? min(480, page) : min(page * 0.44, 520) }
+    static func side(_ page: CGFloat) -> CGFloat { narrow(page) ? min(480, page) : min(max(page * 0.44, tabs), 520) }
 }
 
 /// Makes the panel take the page, or puts it back beside the conversation.

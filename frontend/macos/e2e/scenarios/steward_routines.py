@@ -81,6 +81,11 @@ def run(ctx, c):
     st = same_view(ctx, "应用的「例行」页和服务端一致", lambda a: a["routines"], "open steward", f"steward-routine {n} open")
     c("上次" in next(r for r in st["steward"]["routines"]["list"] if r["n"] == n)["last"]["text"], "页面写着上次什么时候做、做出了什么")
     shot(ctx, c, "steward-routine-open", "应用：展开一条例行，看什么、交什么和做过的都在（steward-routine-open.png）")
+    # A narrow window: every tab shows, and in longer words the one open at least.
+    for language, end in (("zh-Hans", ""), ("en", "-en")):
+        name = f"steward-tabs-narrow{end}"
+        shot(ctx, c, name, f"应用：窄窗口里看得到打开的页签（{name}.png）", f"guide-language {language}", "steward-tab today", "size 1100x720", "steward-tab activity")
+    press(ctx, ["guide-language zh-Hans", "size 1320x860", "steward-tab routines"], "GET", "/api/steward")
 
     # Paused, nothing is done; doing it now still works.
     press(ctx, f"steward-routine {n} pause", "POST", f"/api/steward/routines/{n}/pause")
