@@ -1094,7 +1094,9 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         .iter()
         .map(|f| {
             let path = text(&f["path"]);
-            let inside = Path::new(&path).name_from(Path::new(workdir)).filter(|_| !workdir.is_empty());
+            let inside = Path::new(&path).name_from(Path::new(workdir));
+            // The working directory itself has no name in it: it reads by its place.
+            let inside = inside.filter(|name| !workdir.is_empty() && !name.is_empty());
             let name = inside.unwrap_or_else(|| super::docs::tilde(&path));
             CallFile { path, name, line: f["line"].as_u64() }
         })

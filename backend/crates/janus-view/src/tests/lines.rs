@@ -95,6 +95,21 @@ fn tool_calls_read_as_a_verb_and_their_object() {
     }
 }
 
+/// A file a call named reads by its name in the working directory, else by its place; so does the
+/// working directory itself, which has no name in it.
+#[test]
+fn a_place_a_call_named_always_reads_as_something() {
+    let mut log = goal_run();
+    log.add(ev("tool.call").actor("lead").data(json!({
+        "tool": "search", "input": "TODO", "callId": "c1",
+        "files": [{ "path": "/tmp/x" }, { "path": "/tmp/x/src/lib.rs", "line": 3 }, { "path": "/tmp/xy" }],
+    })));
+    let v = log.view();
+    let Line::Tool(t) = &v.lines[&5] else { panic!("{:?}", v.lines[&5]) };
+    let names: Vec<&str> = t.open.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["/tmp/x", "src/lib.rs", "/tmp/xy"]);
+}
+
 /// A call's state, and its badge in a word: waiting for its first frame, failed, cancelled.
 #[test]
 fn a_call_says_how_it_ended() {
