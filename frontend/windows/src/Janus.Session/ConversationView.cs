@@ -11,7 +11,7 @@ public sealed partial class ConversationView : UserControl
     /// <param name="focus">The person writes in it as soon as it shows.</param>
     public ConversationView(RecordModel run, Conversation talk, AppServices services, bool focus = false)
     {
-        IsTabStop = false;
+        (Talk, IsTabStop) = (talk, false);
         Transcript = new(run, talk, services.Effects);
         var composer = new ComposerArea(run, talk, services, focus);
         SizeChanged += (_, e) => composer.Room = e.NewSize.Height;
@@ -19,6 +19,8 @@ public sealed partial class ConversationView : UserControl
         Content = new Grid { RowDefinitions = { new(), new() { Height = GridLength.Auto } }, Children = { Transcript, composer } };
         Parts.Named(this, run.Who(talk.Target.What == Wire.SessionTarget.Kind.Member ? talk.Target.Id : talk.Target.Key).Name);
     }
+
+    public Conversation Talk { get; }
 
     public Transcript Transcript { get; }
 }

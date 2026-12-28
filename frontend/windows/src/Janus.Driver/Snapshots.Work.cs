@@ -14,6 +14,9 @@ namespace Janus.Driver;
 /// <summary>The commands and the state of what is worked on: something started, a project made, a conversation.</summary>
 public sealed partial class Snapshots
 {
+    /// <summary>What can be done to a whole task.</summary>
+    private static readonly string[] Allowed = ["pause", "resume", "cancel", "start"];
+
     /// <summary>Whether <paramref name="name"/> is one of them; done if so.</summary>
     private async Task<bool> Work(AppStores stores, string name, string arg)
     {
@@ -29,6 +32,8 @@ public sealed partial class Snapshots
             case "start-go": await start.Start(); break;
             case "new-project": root.Show(new NewProjectSheet()); break;
             case "draft": if (stores.Records.Shown?.Shown.FirstOrDefault(t => t.Target.Key == first) is { } to) to.Draft = rest; break;
+            case "page": if (stores.Records.Shown is { } run) Page(run, arg); break;
+            case "focus": Buttons.Everything(ViewOf(arg)).OfType<TextBox>().First().Focus(FocusState.Keyboard); await Task.Delay(50); break;
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
             case "press": await Press(arg); break;
             case "paste": await Paste(arg); break;
@@ -37,6 +42,39 @@ public sealed partial class Snapshots
         }
         return true;
     }
+
+    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`; `full` gives it the page or puts it back; anything
+    /// else closes it.</summary>
+    private static void Page(RecordModel run, string arg)
+    {
+        var (what, id) = Cut(arg, ':');
+        PanelTab? tab = what switch
+        {
+            "subtask" => new PanelTab.Subtask(id),
+            "member" => new PanelTab.Member(id),
+            "changes" => new PanelTab.Changes(),
+            "plan" => new PanelTab.Plan(),
+            "files" => new PanelTab.Files(),
+            "audit" => new PanelTab.Audit(),
+            _ => null,
+        };
+        if (what == "full") run.Panel.Full = !run.Panel.Full;
+        else if (tab is null) run.Panel.Close();
+        else run.Panel.Show(tab);
+    }
+
+    /// <summary>The panel's part as `page` names it.</summary>
+    private static string? Name(PanelTab? tab) => tab switch
+    {
+        PanelTab.Subtask(var id) => $"subtask:{id}",
+        PanelTab.Member(var id) => $"member:{id}",
+        PanelTab other => other.GetType().Name.ToLowerInvariant(),
+        null => null,
+    };
+
+    /// <summary>The conversation on screen with <paramref name="target"/> (`member:lead`, `subtask:T1`).</summary>
+    private ConversationView ViewOf(string target) =>
+        Buttons.Everything(window).OfType<ConversationView>().FirstOrDefault(v => v.Talk.Target.Key == target) ?? throw new InvalidOperationException($"no conversation {target} on screen");
 
     private T Seen<T>() where T : FrameworkElement => Buttons.Everything(window).OfType<T>().FirstOrDefault() ?? throw new InvalidOperationException($"no {typeof(T).Name} on screen");
 
@@ -88,8 +126,13 @@ public sealed partial class Snapshots
         if (run is null) return Json.Null;
         var view = run.View;
         var talk = Buttons.Everything(window).OfType<Transcript>().FirstOrDefault();
+        var team = TeamView.Of(view);
         return Json.Of(
             ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
+            ("panel", Name(run.Panel.Open)), ("panelFull", run.Panel.Full), ("onScreen", Strings(Buttons.Everything(window).OfType<ConversationView>().Select(v => v.Talk.Target.Key))),
+            ("paused", team.Paused), ("allowed", Json.Of([.. Allowed.Select(a => (a, (Json)team.May(a)))])),
+            ("members", Json.List(team.Members.Select(m => Json.Of(("id", m.Id), ("pill", m.Pill.Text), ("line", m.Line), ("stats", m.Stats))))),
+            ("subtasks", Json.List(team.Subtasks.Select(t => Json.Of(("id", t.Id), ("pill", t.Pill.Text), ("member", t.Member), ("attempts", t.Tries.Count), ("attemptLabel", t.AttemptLabel))))),
             ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made))));
