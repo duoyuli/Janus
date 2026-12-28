@@ -10,9 +10,7 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -22,6 +20,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import system  # noqa: E402
 from shell_env import undo_xcrun  # noqa: E402
 
 # Everything the scripts start sees the environment of the terminal they were typed in, not the
@@ -48,9 +47,9 @@ STAND_IN_VERSION = "9.9.9"
 FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j3")}
 # Runtimes that are the agent's own program, from npm (`Source::NpmProgram`, `Source::NpmPacked`): the package, and
 # where in the version directory the program sits (`program_in`: the package for this platform, or for a packed
-# program where Janus unpacked it; e2e runs on Apple silicon only).
-PROGRAM_RUNTIMES = {"opencode": ("@opencode/cli", "node_modules/@opencode/cli-darwin-arm64/bin/opencode"),
-                    "grok": ("@xai-official/grok", "grok")}
+# program where Janus unpacked it).
+PROGRAM_RUNTIMES = {"opencode": ("@opencode/cli", f"node_modules/@opencode/cli-{system.NPM_PLATFORM}/bin/{system.program('opencode')}"),
+                    "grok": ("@xai-official/grok", system.program("grok"))}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/crates/janus-base/src/layout/mod.rs.
 HOME_TOP = {"README.md", "config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
 
@@ -109,16 +108,15 @@ def run(cmd, **kw):
 
 # @project-doc docs/operations/20261031-testing.md#e2e_lock
 # One end-to-end run at a time on this machine:
-# runs from several worktrees at once slowed each other until scenarios timed out. A fixed path,
-# not the temporary directory: TMPDIR may differ between the sessions that start runs.
-E2E_LOCK = os.path.join("/tmp", f"janus-e2e-{os.getuid()}.lock")
+# runs from several worktrees at once slowed each other until scenarios timed out.
+E2E_LOCK = system.lock_file("janus-e2e")
 # Set while a run holds the lock, so the steps `just e2e` starts (themselves e2e entry points) run
 # under their parent's lock instead of waiting for it.
 E2E_LOCK_HELD = "JANUS_E2E_LOCK_HELD"
 # One full `cargo test` at a time (`just test`, also step 2 of `just e2e`). A lock of its own: a
 # full run inside `just e2e` waits for it while holding the e2e lock, and a `just test` run on its
 # own never asks for the e2e lock, so neither can wait on the other for good.
-TEST_LOCK = os.path.join("/tmp", f"janus-cargo-test-{os.getuid()}.lock")
+TEST_LOCK = system.lock_file("janus-cargo-test")
 TEST_LOCK_HELD = "JANUS_TEST_LOCK_HELD"
 _held_lock = []
 
@@ -130,16 +128,16 @@ def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"
     `held` is set for the processes this one starts, which then run under it instead of waiting."""
     if os.environ.get(held):
         return
-    import fcntl
-    f = open(path, "a+")
-    try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    # Not opened to append: on Windows such a file cannot be emptied.
+    with open(path, "a"):
+        pass
+    f = open(path, "r+")
+    if not system.lock(f, wait=False):
         f.seek(0)
         who = "" if os.environ.get("CI") else f"（{f.read().strip() or '没有写明是谁'}）"
         say(f"另一套{kind}正在运行{who}，排队等它结束……")
         start = time.time()
-        fcntl.flock(f, fcntl.LOCK_EX)
+        system.lock(f, wait=True)
         say(f"轮到这一套了，排队 {time.time() - start:.0f} 秒")
     f.seek(0)
     f.truncate()
@@ -194,7 +192,7 @@ def lower_priority():
     """Run this process and everything it starts at a lower priority (nice 10), so the person
     can keep using the Mac while the tests run: the tests still get every core the person leaves
     idle. Not `taskpolicy -b`: on Apple silicon that keeps a process to the efficiency cores."""
-    os.setpriority(os.PRIO_PROCESS, 0, max(10, os.getpriority(os.PRIO_PROCESS, 0)))
+    system.lower_priority()
 
 
 # Set by `just e2e` (backend/e2e/all.py) to the service it built before its steps: a test that
@@ -215,7 +213,7 @@ def build_server(**kw):
     run(["cargo", "build", "--locked", "-q"], cwd=backend, **kw)
     meta = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=backend,
                           capture_output=True, text=True, check=True).stdout
-    return os.path.join(json.loads(meta)["target_directory"], "debug", "janus")
+    return os.path.join(json.loads(meta)["target_directory"], "debug", system.program("janus"))
 
 
 def server_files(binary):
@@ -458,7 +456,7 @@ class Server:
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
-            self.proc.send_signal(signal.SIGTERM)
+            system.ask_to_end(self.proc)
             try:
                 self.proc.wait(15)
             except subprocess.TimeoutExpired:
@@ -575,14 +573,14 @@ def stand_in_runtimes(home, python):
     Janus starts a built-in runtime as `node <bin of the npm package>` from
     `<home>/cache/runtimes/<id>/current`; here that script hands stdio to fake_acp.py, so the release
     build's own launch path (runtime lookup, Node, isolation, lead rules) runs unchanged. OpenCode's is
-    its own program, which here is a shell script handing over the same way. Antigravity's is not among
+    its own program, which here hands over the same way. Antigravity's is not among
     them (`stand_in_antigravity`)."""
     stand_ins = {id_: (package, STAND_IN_VERSION) for id_, package in RUNTIME_PACKAGES.items()}
     programs = {id_: (package, STAND_IN_VERSION) for id_, (package, _) in PROGRAM_RUNTIMES.items()}
     for id_, (package, version) in {**stand_ins, **FIXED_RUNTIMES, **programs}.items():
         d = os.path.join(home, "cache", "runtimes", id_)
         if id_ in PROGRAM_RUNTIMES:
-            stand_in_program(os.path.join(d, version, PROGRAM_RUNTIMES[id_][1]), python)
+            system.python_program(os.path.join(d, version, PROGRAM_RUNTIMES[id_][1]), FAKE_AGENT, python)
         else:
             pkg = os.path.join(d, version, "node_modules", package)
             os.makedirs(pkg, exist_ok=True)
@@ -593,22 +591,14 @@ def stand_in_runtimes(home, python):
         installed(d, id_, version, package)
 
 
-def stand_in_program(program, python):
-    """`program` as a shell script that hands over to the scripted agent."""
-    os.makedirs(os.path.dirname(program), exist_ok=True)
-    with open(program, "w") as f:
-        f.write(f"#!/bin/sh\nexec {shlex.quote(python)} {shlex.quote(FAKE_AGENT)} \"$@\"\n")
-    os.chmod(program, 0o755)
-
-
 def installed(d, id_, version, package):
     """Mark `version` in runtime directory `d` as Janus does after a real install, and the one it starts: a
     version without the mark is not listed and cannot be switched to."""
     with open(os.path.join(d, version, ".janus-runtime.json"), "w") as f:
         json.dump({"id": id_, "version": version, "ref": version, "package": package, "installedAt": 1}, f)
     link = os.path.join(d, "current")
-    if not os.path.islink(link):
-        os.symlink(version, link)
+    if not system.is_link(link):
+        system.link_folder(version, link)
 
 
 def stand_in_antigravity(home, python):
@@ -616,7 +606,7 @@ def stand_in_antigravity(home, python):
     looked up at its maker's as the server starts, and Antigravity's is Google's release server, which no
     test may reach."""
     d = os.path.join(home, "cache", "runtimes", "antigravity")
-    stand_in_program(os.path.join(d, STAND_IN_VERSION, "agy"), python)
+    system.python_program(os.path.join(d, STAND_IN_VERSION, system.program("agy")), FAKE_AGENT, python)
     installed(d, "antigravity", STAND_IN_VERSION, None)
 
 

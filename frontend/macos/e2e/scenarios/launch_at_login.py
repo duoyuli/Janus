@@ -4,12 +4,9 @@ An app a test drives keeps the switch in memory, so this Mac's login items stay 
 from scenarios import scenario
 
 
-@scenario("launch-at-login")
+@scenario("launch-at-login", app=True)
 def launch_at_login(ctx, c):
     """开机时打开：设置 › 通用里有这个开关，默认关闭；打开、关上都跟着变，测试驱动的应用不碰这台 Mac 的登录项"""
-    if not ctx.app:
-        c(True, "没有应用，跳过")
-        return
     st = ctx.app.do("open settings:general")
     c(st["launchAtLogin"] == "off", f"应用：开机时打开默认关闭（{st['launchAtLogin']}）")
     st = ctx.app.do("launch-at-login on", "open settings:general")

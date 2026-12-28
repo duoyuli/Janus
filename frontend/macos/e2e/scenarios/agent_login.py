@@ -7,6 +7,7 @@ import re
 import sqlite3
 import sys
 
+import system
 from app import drawn
 from lib import FAKE_AGENT, Fake, stand_in_antigravity, wait
 from scenarios import scenario
@@ -29,10 +30,11 @@ def agent_login(ctx, c):
     """在应用里登录账号（登录程序都是替身）：Codex、Claude Code 和 Grok 点登录后写明在浏览器里完成、最多等多久，再点不会开第二个；取消、失败和服务中途退出各有说法，都能再试；登录好后自动检查通过，同类的另一个 Agent 仍是没登录；换成别的方式后清掉自己的登录，钥匙串里只动带目录标记的那一项；Antigravity 点登录前写明全机共用，没确认时应用和接口都不开始，确认后同类的一起变；日志、数据库和接口里没有登录程序输出的内容"""
     tools = ctx.path("agent-login", "tools")
     asked = os.path.join(tools, "asked")
-    with open(os.path.join(tools, "security"), "w") as f:
-        f.write(f"#!/bin/sh\necho \"$@\" >> '{asked}'\n")
-    os.chmod(os.path.join(tools, "security"), 0o755)
-    with ctx.private("agent-login", PATH=f"{tools}:{os.environ['PATH']}") as ctx:
+    security = os.path.join(tools, "security.py")
+    with open(security, "w") as f:
+        f.write(f"import sys\nwith open({asked!r}, 'a') as f:\n    f.write(' '.join(sys.argv[1:]) + '\\n')\n")
+    system.python_program(os.path.join(tools, system.program("security")), security, ctx.python)
+    with ctx.private("agent-login", PATH=os.pathsep.join([tools, os.environ["PATH"]])) as ctx:
         p = Page(ctx, c)
         for kind in ("codex", "claude", "grok"):
             own_account(p, kind)
@@ -73,12 +75,7 @@ class Page:
         with open(os.path.join(self.fakes[id_].dir, "login-child")) as f:
             pid = int(f.read())
 
-        def ended():
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                return True
-        wait(ended, what, 10)
+        wait(lambda: not system.alive(pid), what, 10)
         self.c(True, what)
 
     def login(self, id_, *does):
@@ -179,10 +176,14 @@ def restarted(p):
 def other_way(p, asked):
     """An Agent saved to sign in another way leaves none of its account's sign-in behind."""
     p.save("claude-one", "claude", "apikey", envText=f"FAKE_DIR={p.fakes['claude-one'].dir}\nexport ANTHROPIC_AUTH_TOKEN=e2e-token")
-    with open(asked) as f:
-        lines = f.read().splitlines()
+    lines = []
+    if os.path.exists(asked):
+        with open(asked) as f:
+            lines = f.read().splitlines()
+    # One line for each of its items; no other system has a keychain.
+    items = 3 if p.ctx.api("GET", "/api/meta")["system"]["features"]["keychain"] else 0
     own = r"delete-generic-password -s Claude Code-credentials-[0-9a-f]{8}(-overflow-[ab])?"
-    p.c(len(lines) == 3 and all(re.fullmatch(own, x) for x in lines), f"钥匙串里只删这个 Agent 自己的几项，不碰用户自己的（{lines}）")
+    p.c(len(lines) == items and all(re.fullmatch(own, x) for x in lines), f"钥匙串里只删这个 Agent 自己的几项，不碰用户自己的（{lines}）")
     p.says("claude-two", "同类的另一个还登录着", phase="ok")
     kept = os.path.join(p.ctx.home, "data", "agents", "grok-one", "config", "auth.json")
     p.c(os.path.exists(kept), "Grok 的登录在这个 Agent 自己的目录里")

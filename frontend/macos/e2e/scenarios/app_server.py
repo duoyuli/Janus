@@ -36,12 +36,9 @@ def own_app(ctx, name, home, addr):
     return App(ctx.app_bin, home, addr, os.path.join(ctx.report, name), os.path.join(ctx.report, f"{name}.log"), env)
 
 
-@scenario("app-server", own=True)
+@scenario("app-server", app=True, own=True)
 def app_server(ctx, c):
     """应用自己启动服务：没有服务在运行时，应用启动服务程序（打包版用内置的），退出时把它停掉；上次留下的 janus.pid 指向别的进程也不挡"""
-    if ctx.no_app:
-        c(True, "（--no-app：跳过）")
-        return
     home = ctx.path("app-server", "home")
     # The janus.pid a stopped Janus left behind, its pid now another live process's (as after a
     # restart of the Mac): nobody holds its lock, so it is no Janus and the app starts its own.
@@ -76,12 +73,9 @@ def app_server(ctx, c):
     c(True, "应用退出后，它启动的服务也停止了")
 
 
-@scenario("app-held", own=True, budget=60)
+@scenario("app-held", app=True, own=True, budget=60)
 def app_held(ctx, c):
     """另一个 Janus 占着 home 却不应答：应用先等它一会儿，等不到就提示，点「停止它并重试」后停掉它（不理 SIGTERM 的也停掉），启动自己的服务"""
-    if ctx.no_app:
-        c(True, "（--no-app：跳过）")
-        return
     home = ctx.path("app-held", "home")
     stuck = subprocess.Popen([sys.executable, "-I", "-c", STUCK, os.path.join(home, "janus.pid")], stdout=subprocess.PIPE, text=True)
     app = None

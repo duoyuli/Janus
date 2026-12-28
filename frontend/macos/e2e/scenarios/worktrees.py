@@ -2,10 +2,10 @@
 of a run still working there."""
 
 import os
-import shutil
 import subprocess
 from urllib.parse import quote
 
+import system
 from lib import read_file, subtask, wait
 from scenarios import scenario
 
@@ -53,17 +53,13 @@ def worktrees(ctx, c):
     stuck.wait_event("run.created")
     stuck.act("cancel")
     stuck.wait_status("cancelled")
-    held = os.path.join(ctx.home, "logs", "goals", stuck.id, "held")
-    os.makedirs(held)
-    open(os.path.join(held, "x.log"), "w").close()
-    os.chmod(held, 0o500)
-    code, said = ctx.api_error("DELETE", ctx.at(stuck.id))
-    c(code == 400 and ctx.api_error("GET", f"/api/runs/{stuck.id}")[0] == 200, f"日志删不掉的任务没删完，还在列表里（{said}）")
-    patch = os.path.join(ctx.home, "data", "deleted-runs", f"{stuck.id}.patch")
-    told = lambda: next((k for k in ctx.api("GET", "/api/sidebar?lang=zh")["kept"] if k["id"] == stuck.id), None)  # noqa: E731
-    c(told()["files"] == [patch] and "删除任务「没删完的任务」时" in told()["line"] and "half done" in read_file(patch),
-      f"没删完，侧栏写着它的改动存在哪（{told()['line']}）")
-    os.chmod(held, 0o700)
+    with system.undeletable(os.path.join(ctx.home, "logs", "goals", stuck.id, "held")):
+        code, said = ctx.api_error("DELETE", ctx.at(stuck.id))
+        c(code == 400 and ctx.api_error("GET", f"/api/runs/{stuck.id}")[0] == 200, f"日志删不掉的任务没删完，还在列表里（{said}）")
+        patch = os.path.join(ctx.home, "data", "deleted-runs", f"{stuck.id}.patch")
+        told = lambda: next((k for k in ctx.api("GET", "/api/sidebar?lang=zh")["kept"] if k["id"] == stuck.id), None)  # noqa: E731
+        c(told()["files"] == [patch] and "删除任务「没删完的任务」时" in told()["line"] and "half done" in read_file(patch),
+          f"没删完，侧栏写着它的改动存在哪（{told()['line']}）")
     ctx.api("DELETE", ctx.at(stuck.id))
     c(ctx.api_error("GET", f"/api/runs/{stuck.id}")[0] == 404 and told()["files"] == [patch], "再删一次删完了，侧栏仍写着，直到关掉")
     if ctx.app:
@@ -184,7 +180,7 @@ def worktrees(ctx, c):
 
     # Outside git there is no worktree: the person is reminded of a run still working there.
     plain = ctx.team("plain", members=("m1",), script={"P1": ["slow"]})
-    shutil.rmtree(os.path.join(plain.repo, ".git"))
+    system.remove_tree(os.path.join(plain.repo, ".git"))
     run = plain.run("非 Git 目录上的任务")
     run.orchestrate(subtask("P1", plain.member("m1")))
     run.wait_event("attempt.started", subtask="P1")
@@ -198,8 +194,8 @@ def worktrees(ctx, c):
 
 @scenario("file-names")
 def file_names(ctx, c):
-    """文件名是中文、带空格、引号或换行：子任务改了自己负责的文件不会被说成没改，交付、改动页和输入框的 @ 菜单里都是原名，你没提交的改动照样保留"""
-    odd = {"T1": "预算.py", "T2": "新 增.md", "T3": "引\"号.md", "T4": "换\n行.md"}
+    """文件名是中文、带空格、引号或换行（系统允许的话）：子任务改了自己负责的文件不会被说成没改，交付、改动页和输入框的 @ 菜单里都是原名，你没提交的改动照样保留"""
+    odd = {"T1": "预算.py", "T2": "新 增.md", **dict(zip(("T3", "T4"), system.ODD_NAMES))}
     t = ctx.team("file-names", members=("m1", "m2"), script={id_: [f"write:{name}"] for id_, name in odd.items()},
                  files={"README.md": "names\n", "预算.py": "".join(f"x{i} = {i}\n" for i in range(9))})
     run = t.run("改预算，再写三份说明")

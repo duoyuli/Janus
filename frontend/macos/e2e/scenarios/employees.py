@@ -291,12 +291,9 @@ def employees(ctx, c):
     c(ctx.api("GET", f"/api/chats/{other}/proposal") is None, "不能提议数字员工的对话交不出这一批")
 
 
-@scenario("employees-delete")
+@scenario("employees-delete", app=True)
 def employees_delete(ctx, c):
     """应用里从名单一行的菜单删除：没选中的数字员工删掉后选中不变；还在预设里的直接说明在哪里用；正被项目使用的预设能删"""
-    if not ctx.app:
-        c(True, "（--no-app：跳过）")
-        return
     t = ctx.team("employees-delete", members=("m1",))
     shown = t.member("m1")
     temp = employee(ctx, name="临时工", duty="帮几天忙", agent=t.member_agent["id"])["id"]

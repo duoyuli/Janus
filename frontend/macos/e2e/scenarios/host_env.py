@@ -2,6 +2,7 @@
 
 import os
 
+import system
 from app import drawn
 from scenarios import scenario
 
@@ -39,7 +40,7 @@ def host_env(ctx, c):
 
     def same(rel):
         p = os.path.join(home, rel)
-        return os.path.islink(p) and os.path.realpath(p) == os.path.realpath(os.path.join(host, rel))
+        return system.leads_to(p, os.path.join(host, rel))
 
     c(same(".aws") and same(".config/gh") and same(".lark-cli") and same("Library/Application Support/lark-cli") and same("Library/Keychains")
       and same(".zshrc") and not os.path.lexists(os.path.join(home, ".codex")) and not os.path.lexists(os.path.join(home, ".agents"))
@@ -55,10 +56,10 @@ def host_env(ctx, c):
     os.makedirs(own + ".janus-own")
     with open(os.path.join(own + ".janus-own", "auth.json"), "w") as f:
         f.write("own")
-    os.symlink(os.path.join(host, data), own)
+    system.link_folder(os.path.join(host, data), own)
     ctx.open_chat(oc.member("m1"), what="OpenCode 的会话打开")
     with open(os.path.join(own, "auth.json")) as f, open(os.path.join(host, data, "auth.json")) as g:
-        c(not os.path.islink(own) and f.read() == "own" and g.read() == "{}" and not os.path.lexists(own + ".janus-own"),
+        c(not system.is_link(own) and f.read() == "own" and g.read() == "{}" and not os.path.lexists(own + ".janus-own"),
           "OpenCode 自己的用户目录里收回了指向本机登录的链接，放回它自己的，本机的文件不动")
 
     if ctx.app:
@@ -81,7 +82,7 @@ def host_env(ctx, c):
     c(not os.path.lexists(os.path.join(home, ".config/gh")) and os.path.exists(os.path.join(host, ".config/gh/hosts.yml")),
       "加上后，正在用的会话的用户目录里立刻没有它，本机的文件不动")
 
-    tried = ctx.api("POST", "/api/host-env/try", {"command": "cat ~/.zshrc && cat ~/.aws/credentials && cat ~/.codex/config.toml"})
+    tried = ctx.api("POST", "/api/host-env/try", {"command": system.one_after_another("cat ~/.zshrc", "cat ~/.aws/credentials", "cat ~/.codex/config.toml")})
     c(tried["host"]["code"] == 0 and "secret" in tried["agent"]["output"] and tried["agent"]["code"] != 0,
       f"同一条命令，Agent 环境里读得到 ~/.aws，读不到 ~/.codex（{tried['host']['code']} / {tried['agent']['code']}）")
     if ctx.app:

@@ -4,12 +4,9 @@ from app import drawn
 from scenarios import scenario
 
 
-@scenario("navigation")
+@scenario("navigation", app=True)
 def navigation(ctx, c):
     """返回与前进：从收件箱到项目页再到一个任务，⌘[ 一步步退回来，⌘] 再前进；任务右边开着子任务时，返回直接离开任务；新的跳转清空前进的记录；任务的时间线能折叠、再展开，换一页回来还是折叠的"""
-    if not ctx.app:
-        c(True, "没有应用，跳过")
-        return
     t = ctx.team("navigation", members=("m1",))
     ws = t.project["id"]
     run = t.run("走一遍返回和前进")

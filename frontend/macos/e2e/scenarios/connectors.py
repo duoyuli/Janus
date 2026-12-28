@@ -10,7 +10,7 @@ import urllib.request
 
 from lib import ROOT, ApiError, wait
 from scenarios import scenario
-from scenarios.steward import press, same_view, shot, stand_in_sidecar
+from scenarios.steward import apple_apps, press, same_view, shot, stand_in_sidecar
 
 FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
 
@@ -157,8 +157,9 @@ def run(ctx, c, base, log):
 
     # GitHub in the browser with Janus's own app: what it reads first, the preview, then connected.
     presets = [p["preset"] for p in server()["setup"]["presets"]]
-    c(presets == ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"],
-      f"添加菜单里有 GitHub、Gmail、Notion、这台 Mac 上的日历、提醒事项、备忘录和自己的服务器（{presets}）")
+    apple = ["calendar", "reminders", "notes"] if apple_apps(ctx) else []
+    c(presets == ["github", "gmail", "notion", *apple, "custom"],
+      f"添加菜单里有 GitHub、Gmail、Notion、自己的服务器，在 Mac 上还有日历、提醒事项、备忘录（{presets}）")
     st = sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-tab sources", "steward-connect github")
     shot(ctx, c, "steward-connect-about", "应用：连接 GitHub 先说明会读什么（steward-connect-about.png）")
     st = sheet("到了 GitHub 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None, "steward-connect-next")
@@ -192,7 +193,7 @@ def run(ctx, c, base, log):
     gh = same_card("GitHub 改成每小时收一次", "GitHub", lambda k: k["every"]["every"] == "1h")
     card = gh["connector"]
     c(card["status"]["line"].endswith(" · 每小时收一次"), f"改了以后卡片上写着每小时收一次（{card['status']['line']}）")
-    accounts = server()["setup"]["parts"][2]
+    accounts = next(p for p in server()["setup"]["parts"] if gh["id"] in p["sources"])
     c(accounts["how"] == "GitHub 每小时看一遍；只请求读的权限", f"「账号」一行按卡片上选的写（{accounts['how']}）")
     if app:
         same_view(ctx, "应用的「账号」一行和服务端一致", lambda a: a["setup"]["parts"][2]["how"])
@@ -278,8 +279,10 @@ def run(ctx, c, base, log):
 
     # The app password went nowhere but Gmail's sign-in file.
     secrets = os.path.join(ctx.home, "data", "secrets")
+    # Programs only; one may have the alphabet in it.
+    programs = os.path.join(ctx.home, "cache", "runtimes")
     files = [os.path.join(ctx.report, n) for n in ("janus-connectors.log", "app-connectors.log")]
-    files += [os.path.join(dp, f) for dp, _, fs in os.walk(ctx.home) for f in fs if not dp.startswith(secrets)]
+    files += [os.path.join(dp, f) for dp, _, fs in os.walk(ctx.home) for f in fs if not dp.startswith((secrets, programs))]
     leaked = []
     for p in files:
         if os.path.isfile(p):

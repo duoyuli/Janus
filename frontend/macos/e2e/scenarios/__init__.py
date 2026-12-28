@@ -13,15 +13,16 @@ import copy
 import os
 
 import lib
+import system
 from app import App, drawn
 from lib import Server, free_addr, stand_in_runtimes
 
 
 class Scenario:
-    def __init__(self, fn, name, first, real, own, needs, budget, takes):
+    def __init__(self, fn, name, first, real, own, needs, budget, takes, app, mac):
         self.fn, self.name, self.first, self.real, self.own, self.needs = fn, name, first, real, own, needs
-        self.takes = takes
-        self.budget = budget
+        self.takes, self.app, self.mac = takes, app, mac
+        self.budget = budget and budget * system.SLOWER
         self.doc = (fn.__doc__ or "").strip().splitlines()[0]
 
 
@@ -30,20 +31,21 @@ SCENARIOS = []
 BUDGET = 30
 
 
-def scenario(name, first=False, real=False, own=False, needs=None, budget=BUDGET, takes=()):
+def scenario(name, first=False, real=False, own=False, needs=None, budget=BUDGET, takes=(), app=False, mac=False):
     """Register a scenario. `first` runs before all others (setup that others may rely on); `own`
     takes a slot beside the others without waiting for `first` (it brings its own server and app,
     `ctx.private`, and uses neither of the shared ones); `real` only with --real; `needs` names a
-    scenario whose data it reads, chosen along with it. `takes` names the real models it
+    scenario whose data it reads, chosen along with it; `app` is about the app alone and says nothing
+    without one; `mac` is about what only macOS has. `takes` names the real models it
     uses, by their files (`credentials.FILES`): only those go into the virtual machine.
 
-    `budget` is the seconds it may take on a machine running the whole test: at most `--jobs`
+    `budget` is the seconds it may take on a Mac running the whole test (`system.SLOWER` elsewhere): at most `--jobs`
     scenarios run at once, the largest budget first, so the longest never begins last; one that takes
     longer is named in the summary, and fails at twice as long (`app.OVER_BUDGET`). A scenario
     that grows slower says so here, where a review sees it. None is no budget: for the ones whose
     time is a real agent's or npm's."""
     def add(fn):
-        SCENARIOS.append(Scenario(fn, name, first, real, own, needs, budget, takes))
+        SCENARIOS.append(Scenario(fn, name, first, real, own, needs, budget, takes, app, mac))
         return fn
     return add
 

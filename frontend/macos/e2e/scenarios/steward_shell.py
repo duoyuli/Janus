@@ -5,6 +5,7 @@ sidecar (backend/testdata/fake_pi.py), on a server of its own."""
 import json
 import os
 
+import system
 from scenarios import scenario
 from scenarios.steward import ask, call, same_view, shot, stand_in_sidecar
 
@@ -40,8 +41,8 @@ def run(ctx, c):
 
     # The conversation runs two commands, one of them a script; the reply has their output, the
     # activity only the commands, each on one line, and the reply one chip for both.
-    command = f"echo {PROBE}; echo 去了标准错误 >&2"
-    script = "cat <<'EOF'\n脚本的第二行\nEOF"
+    command = f"echo {PROBE}; {system.say_error('去了标准错误')}"
+    script = system.LONG_COMMAND
     ask(ctx, call("shell", {"command": command}), call("shell", {"command": script}))
     c("shell" in tools_given(), "回答时管家拿到了 shell")
     view = server()
@@ -53,7 +54,7 @@ def run(ctx, c):
       f"两条命令在回答下面合成一行，不能撤销：{kept}")
     lines = [r["line"] for d in view["activity"] for r in d["rows"]]
     ran = [l for l in lines if l.startswith("运行了")]
-    c(len(ran) == 2 and ran[1].startswith(f"运行了 {command}（") and ran[0].startswith("运行了 cat <<'EOF' …（")
+    c(len(ran) == 2 and ran[1].startswith(f"运行了 {command}（") and ran[0].startswith(f"运行了 {script.splitlines()[0]} …（")
       and all("\n" not in l and "脚本的第二行" not in l for l in ran),
       f"操作记录里一条命令一行，只有命令的第一行、没有输出：{ran}")
     detail = reply["kept"][0]["detail"].split("\n")

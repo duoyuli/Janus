@@ -42,12 +42,9 @@ NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个�
 - Fixed: a library source interrupted halfway through an update could not be completed by updating again."""
 
 
-@scenario("updates", own=True, budget=60)
+@scenario("updates", app=True, own=True, budget=60)
 def updates(ctx, c):
     """应用内更新：点「更新内容」弹出一页，写着哪一版、按新功能、改进、修复分开，有新版本时先是新版本的，能换到现在这一版，关闭按钮和 Esc 都能关；发现新版本后点「下载更新」，下载中有一条合起来的真实进度；下载好后点「重启并更新」，有事在做时先确认；下载坏了写明原因、能重试；更新内容只有界面语言的那一份、不带安装说明；稳定版和测试版两个渠道互不相见，换渠道时丢掉另一个渠道下载好的。装好以后清掉装过的，只留上一版。发布源和装着的应用都是替身，不替换任何 Janus.app"""
-    if ctx.no_app:
-        c(True, "没有应用，跳过")
-        return
     source = Releases(ctx.path("updates", "releases"))
     installed = bundle(ctx.path("updates", "installed"), OLD, OLD_NOTES)
     source.publish(OLD, OLD_NOTES)

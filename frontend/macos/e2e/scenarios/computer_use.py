@@ -1,16 +1,14 @@
-"""Codex Agents operate this Mac. The program is a
+"""Codex Agents operate this computer. The program is a
 stand-in put in the Agent's folder, never started; that OpenAI's own is downloaded and checked is
 tried by hand, for a test here takes nothing from the network."""
 
 import json
 import os
-import platform
 
+import system
 from app import drawn
 from lib import wait
 from scenarios import scenario
-
-CLIENT = "Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient"
 
 
 def write(path):
@@ -58,11 +56,13 @@ def computer_use(ctx, c):
 
         # The program arrives: a stand-in for it, and for the codex it needs, which the stand-in
         # runtime lacks.
-        write(os.path.join(ctx.home, "data", "agents", codex, "config", "computer-use", CLIENT))
-        arm = platform.machine() == "arm64"
-        write(os.path.join(ctx.home, "cache", "runtimes", "codex", "current", "node_modules", "@openai",
-                           "codex-darwin-arm64" if arm else "codex-darwin-x64", "vendor",
-                           ("aarch64" if arm else "x86_64") + "-apple-darwin", "bin", "codex"))
+        write(os.path.join(ctx.home, "data", "agents", codex, "config", "computer-use", system.COMPUTER_USE))
+        write(os.path.join(ctx.home, "cache", "runtimes", "codex", "current", system.CODEX_BIN, system.program("codex")))
+        if ctx.api("GET", "/api/meta")["system"]["os"] == "windows":
+            # There Janus starts one version alone, known to the byte, and a stand-in is none. How it goes with the
+            # program is in the orchestrator's own tests (backend/src/tests/flow/computer_use.rs).
+            c(line()["state"] == "failed" and given("看看计算器") is False, "不是 Janus 核对过的那个程序：不算准备好，会话也拿不到")
+            return
         if ctx.app:
             shown("应用：点「重试」，准备好后这一行自己变过来（没有 reload）", lambda x: x["text"] == "能看和操作这台 Mac 上的应用",
                   "click 重试")

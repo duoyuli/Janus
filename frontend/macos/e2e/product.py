@@ -41,6 +41,7 @@ from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Checks, Failure, Regist
 import scenarios  # noqa: E402
 import credentials  # noqa: E402
 import vm  # noqa: E402
+import system  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
 
@@ -223,6 +224,11 @@ class Apps:
             app.collect_shots(os.path.join(self.report, "app"))
 
 
+def runs_here(s, no_app):
+    """Whether scenario `s` has anything to check on this system, and without the app if there is `no_app`."""
+    return not (s.app and no_app or s.mac and system.WINDOWS)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--packaged", action="store_true", help="test dist/Janus.app (built by just app) instead of the source build")
@@ -242,10 +248,12 @@ def main():
     names = set(a.only or [])
     # A scenario that reads what another one made brings that one along.
     names |= {s.needs for s in SCENARIOS if s.name in names and s.needs}
-    chosen = [s for s in SCENARIOS if (not s.real or a.real) and (not a.only or s.name in names)]
     unknown = set(a.only or []) - {s.name for s in SCENARIOS}
     if unknown:
         sys.exit(f"没有这些场景：{', '.join(sorted(unknown))}（--list 列出全部）")
+    chosen = [s for s in SCENARIOS if (not s.real or a.real) and (not a.only or s.name in names) and runs_here(s, a.no_app)]
+    if not chosen:
+        sys.exit("没有要跑的场景：选中的在这台机器上或没有应用时没有可查的")
 
     n_jobs = jobs(a.jobs)
     machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
@@ -376,6 +384,9 @@ def run_here(chosen, a, n_jobs, built, tmp):
     if shared:
         # Every scenario wrote into this one home; nothing landed outside the layout.
         results.append(_home_layout(home))
+    for r in results:
+        if not r.items and not r.error:
+            r.error = "一项也没有检查：不能算通过"
     if not a.keep:
         for name in os.listdir(tmp):
             if name != "report":

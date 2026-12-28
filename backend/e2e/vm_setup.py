@@ -30,6 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import system  # noqa: E402
 from lib import Failure, say  # noqa: E402
 
 # Outside the repository and any Janus home; `JANUS_E2E_VM_HOME` is the folder to put it in instead,
@@ -66,7 +67,7 @@ NEEDS_GB = 80
 
 # One machine of ours at a time on this Mac: the guard of a run (vm.guard) and the making of a base
 # hold it for as long as theirs exists.
-LOCK = os.path.join("/tmp", f"janus-e2e-vm-{os.getuid()}.lock")
+LOCK = system.lock_file("janus-e2e-vm")
 NEW = "janus-e2e-new"
 BASE = "janus-e2e-base-"
 REGISTRY_PORT = 5077

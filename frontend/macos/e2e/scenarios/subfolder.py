@@ -2,10 +2,10 @@
 as in a project at the repository's top."""
 
 import os
-import shutil
 import subprocess
 from urllib.parse import quote
 
+import system
 from app import drawn
 from lib import read_file, subtask, wait
 from scenarios import scenario
@@ -43,7 +43,8 @@ def _delivered(ctx, run):
 
 def _work(ctx, c, name, folder):
     """One run of `WORK` in a project at `folder` of its repository."""
-    at = lambda f: os.path.relpath(f, folder or ".")  # noqa: E731
+    # As Git and Janus write a file of the project, on every system.
+    at = lambda f: os.path.relpath(f, folder or ".").replace(os.sep, "/")  # noqa: E731
     t = ctx.team(name, members=("m1",), script={i: [f"{how}:{at(f)}"] for i, (how, f, _) in WORK.items()},
                  files={f: LINES for f in TRACKED})
     _inside(ctx, t, name, folder)
@@ -100,7 +101,7 @@ def _work(ctx, c, name, folder):
     c(all(ok for ok, _ in said), f"{name} 审阅意见：文件从 Agent 干活的文件夹写（{[t.splitlines()[-2:] for _, t in said]}）")
     copy = run.workdir()[: -len(folder) - 1] if folder else run.workdir()
     docs = _delivered(ctx, run)
-    notes = [f"{copy}/{SUB}/extra.md", f"{copy}/{SUB}/new.md"]
+    notes = [os.path.normpath(f"{copy}/{SUB}/{n}") for n in ("extra.md", "new.md")]
     c(sorted(docs) == notes, f"{name} 文档：交付的两份 Markdown 都在（{docs}）")
     texts = [ctx.api("GET", f"/api/runs/{run.id}/doc?path={quote(p)}", raw=True)[1].decode() for p in notes]
     c(texts == ["T5\n", "T2\n"], f"{name} 文档：两份都能打开（{texts}）")
@@ -209,11 +210,11 @@ def _memory(ctx, c, name, folder):
 
 
 def _through_a_link(ctx, c, name):
-    """The project's folder is a symlink to the one in the repository."""
+    """The project's folder is a link to the one in the repository."""
     t = ctx.team(f"{name}-link", members=("m1",), script={"L1": ["write:budget.py"], "L2": ["edit:../../lib/a.py"]},
                  files={f"{SUB}/budget.py": LINES, "lib/a.py": LINES})
     link = f"{t.repo}-link"
-    os.symlink(os.path.join(t.repo, SUB), link)
+    system.link_folder(os.path.join(t.repo, SUB), link)
     _inside(ctx, t, f"{name}-link", link)
     run = t.run("从链接进来")
     run.orchestrate(subtask("L1", t.member("m1"), owns=["budget.py"]), subtask("L2", t.member("m1"), deps=["L1"]))
@@ -227,14 +228,14 @@ def _through_a_link(ctx, c, name):
 def _outside_git(ctx, c, name):
     """The project's folder is in no repository: work in place, files from that folder."""
     t = ctx.team(f"{name}-plain", members=("m1",), script={"P1": ["edit:docs/plan.md"], "P2": ["write:note.md"]}, files={"docs/plan.md": LINES})
-    shutil.rmtree(os.path.join(t.repo, ".git"))
+    system.remove_tree(os.path.join(t.repo, ".git"))
     run = t.run("不在 Git 里")
     run.orchestrate(subtask("P1", t.member("m1"), owns=["docs"]), subtask("P2", t.member("m1"), deps=["P1"], owns=["docs"]))
     gaps = [run.wait_event("subtask.succeeded", subtask=i)["data"]["traceGaps"] for i in ("P1", "P2")]
     c(gaps[0] == [] and len(gaps[1]) == 1 and "没有看到改动这些文件的工具调用" in gaps[1][0], f"{name} 不是 Git：按工具调用核对（{gaps}）")
     d = run.finish()["data"]
     docs = _delivered(ctx, run)
-    c(d["changed"] == ["docs/plan.md"] and d["merge"]["state"] == "in_place" and docs == [f"{run.workdir()}/docs/plan.md"],
+    c(d["changed"] == ["docs/plan.md"] and d["merge"]["state"] == "in_place" and docs == [os.path.normpath(f"{run.workdir()}/docs/plan.md")],
       f"{name} 不是 Git：交付列出改过的文件和文档（{d['changed']}，{d['merge']['state']}，{docs}）")
 
 

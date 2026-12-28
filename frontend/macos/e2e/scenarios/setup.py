@@ -81,7 +81,7 @@ def setup(ctx, c):
     # The library: a Skill and an MCP server with a secret value, both for every digital employee.
     skill = ctx.api("POST", "/api/library/skills", {"name": "e2e-skill", "description": "端到端测试用",
                                                     "content": "---\nname: e2e-skill\ndescription: 端到端测试用\n---\n先读 README。\n"})
-    mcp = ctx.api("POST", "/api/library/mcp", {"name": "e2e-mcp", "description": "", "transport": "stdio", "command": "/usr/bin/true",
+    mcp = ctx.api("POST", "/api/library/mcp", {"name": "e2e-mcp", "description": "", "transport": "stdio", "command": f"{ctx.python} -c pass",
                                                "vars": [{"name": "E2E_TOKEN", "value": SECRET}]})
     lib = ctx.api("GET", "/api/library")
     item = next(i for i in lib["resources"] if i["id"] == mcp["id"])
@@ -241,12 +241,9 @@ def setup(ctx, c):
 # they only picture what setup made and check it against the server.
 
 
-@scenario("setup-settings", needs="setup", budget=40)
+@scenario("setup-settings", app=True, needs="setup", budget=40)
 def setup_settings(ctx, c):
     """首次配置在应用里：设置的各页和自动更新的开关"""
-    if not ctx.app:
-        c(True, "（--no-app：跳过）")
-        return
     st = ctx.app.until(lambda s: {x["id"]: x["phase"] for x in s["agents"]}.get("setup-codex") == "ok"
                        and "setup" in [p["id"] for p in s["projects"]], "应用读到 Agent、数字员工和项目", "reload", "open project:setup")
     pill = {x["id"]: x["pill"] for x in st["agents"]}.get("setup-codex")
@@ -306,12 +303,9 @@ def setup_settings(ctx, c):
     c(state["updateChannel"] == "stable", "应用：再改回稳定版")
 
 
-@scenario("setup-editors", needs="setup")
+@scenario("setup-editors", app=True, needs="setup")
 def setup_editors(ctx, c):
     """首次配置在应用里：Agent 和 MCP 的编辑器、数字员工的头像、数字员工、团队预设和共享资料的表单"""
-    if not ctx.app:
-        c(True, "（--no-app：跳过）")
-        return
     meta = ctx.api("GET", "/api/meta")
     template = next(k["auths"] for k in meta["kinds"] if k["id"] == "claude")[-1].get("template", "")
     cs = {x["id"]: x for x in ctx.api("GET", "/api/setup")["agents"]}
@@ -379,12 +373,9 @@ def setup_editors(ctx, c):
     ctx.app.do("close-sheet")
 
 
-@scenario("setup-run", needs="setup")
+@scenario("setup-run", app=True, needs="setup")
 def setup_run(ctx, c):
     """首次配置在应用里：setup 跑通的那个目标的各页、侧栏和项目页列出它的记录，开始页默认交给项目的队伍"""
-    if not ctx.app:
-        c(True, "（--no-app：跳过）")
-        return
     run_id = next(r["id"] for r in ctx.api("GET", "/api/records?project=setup")["records"] if r["goal"] == "写一个 hello.py")
     listed = ctx.api("GET", "/api/records?project=setup")["records"]
     c(listed and all(r["snapshot"]["project"]["id"] == "setup" for r in listed), "按项目读取它的记录")

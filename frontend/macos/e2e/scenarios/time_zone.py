@@ -1,8 +1,7 @@
 """Janus's time zone: chosen in Settings › General, it is what Loops wake by and what the app
 writes its dates in; empty follows the system."""
 
-from datetime import datetime
-from zoneinfo import ZoneInfo
+import system
 
 from app import drawn
 from scenarios import scenario
@@ -25,7 +24,7 @@ def time_zone(ctx, c):
         def wakes_at(zone):
             loops = ctx.api("GET", f"/api/loops?project={t.project['id']}")["loops"]
             at = next(l for l in loops if l["id"] == loop_id)["status"]["nextWakeAt"]
-            return datetime.fromtimestamp(at / 1000, ZoneInfo(zone)).strftime("%H:%M")
+            return system.local_time(at / 1000, zone).strftime("%H:%M")
 
         for zone in ("America/New_York", "Asia/Tokyo"):
             if app:
@@ -44,7 +43,7 @@ def time_zone(ctx, c):
                 c(labelled(app.until(labelled, "应用读到值班的开工时刻", "open settings:general")),
                   f"应用照服务端写的显示开工时刻（{shown['wakes']}），不按这台 Mac 的时区换算")
             usage = ctx.api("GET", "/api/usage?period=lastMonth")["usage"]
-            ends = [datetime.fromtimestamp(usage[k] / 1000, ZoneInfo(zone)).strftime("%d %H:%M") for k in ("from", "to")]
+            ends = [system.local_time(usage[k] / 1000, zone).strftime("%d %H:%M") for k in ("from", "to")]
             c(ends == ["01 00:00", "01 00:00"], f"上个月的用量从 {zone} 的月初午夜到这个月初的午夜（{ends}）")
         if app:
             panel(ctx, c)

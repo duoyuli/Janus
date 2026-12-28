@@ -282,11 +282,9 @@ def chats(ctx, c):
     c(code == 404, f"删除后对话不存在（{code}）")
 
 
-@scenario("long-chats", budget=45)
+@scenario("long-chats", app=True, budget=45)
 def long_chats(ctx, c):
     """长对话：只建最新一批行，每行都量过真实高度，更早的点「显示更早的」一批批加上；Agent 跑一个持续输出的命令时，会话总高度只往上长，跟随时视图只往下走"""
-    if not ctx.app:
-        return
     t = ctx.team("long-chats", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id

@@ -6,12 +6,9 @@ from app import drawn
 from scenarios import scenario
 
 
-@scenario("guide", own=True)
+@scenario("guide", app=True, own=True)
 def guide(ctx, c):
     """新手引导：新装的 Janus 第一次打开就弹出引导，只有一页：找一个本机的 Agent，把服务端写好的那句话（带这个 Janus 的完整路径）发给它；引导里能直接切换中英文，那句话跟着换；关上后记下看过，设置 › 关于的「重新看一遍」再打开"""
-    if ctx.no_app:
-        c(True, "没有应用，跳过")
-        return
     with ctx.private("guide", settings={"janus.guideSeen": None}) as ctx:
         served = ctx.api("GET", "/api/setup?lang=zh")
         c(not any(s["done"] for s in served["getStarted"]), f"新装的 Janus 一步都还没做：{[(s['id'], s['done']) for s in served['getStarted']]}")

@@ -60,6 +60,11 @@ def stand_in_sidecar(home, python, lines=None):
         f.write("{}")
 
 
+def apple_apps(ctx):
+    """Whether the service has Apple's own as the steward's sources, which macOS alone has."""
+    return ctx.api("GET", "/api/meta")["system"]["features"]["appleApps"]
+
+
 def notification_db(path, rows, ago=300):
     """Notification Center's database as macOS keeps it (the tables and columns Janus reads; each
     notification a binary property list, with its own id): `rows` are (app, title, body), or
@@ -80,6 +85,43 @@ def notification_db(path, rows, ago=300):
         db.execute("INSERT INTO record (app_id, uuid, data, delivered_date) VALUES (?, ?, ?, ?)", (app_id, os.urandom(16), data, delivered))
     db.commit()
     db.close()
+
+
+def system_notifications(ctx, c):
+    """The system's notifications as a source, macOS's own: the card lists the apps Notification Center has
+    notifications of (never Janus itself, whose banners would come back); only the ticked one is collected."""
+    app = ctx.app
+    usernoted = os.path.join(ctx.host_home, "Library", "Group Containers", "group.com.apple.usernoted", "db2", "db")
+    notification_db(usernoted, [
+        ("com.tencent.xinwechat", "王总", "明天上午十点开会，带上季度报表"),
+        ("com.tencent.xinwechat", "小李", "接口文档收到了吗"),
+        ("com.apple.mobilesms", "银行", "验证码 123456"),
+        ("io.github.duoyuli.janus", "Janus", "Janus 有一件事告诉你"),
+    ])
+    note = ctx.api("POST", "/api/steward/sources", {"kind": "notifications"})
+    served = ctx.api("GET", f"/api/steward/sources/{note['id']}/apps")["apps"]
+    if app:
+        st = app.until(lambda s: (s.get("notificationApps") or {}).get(note["id"], {}).get("apps") is not None,
+                       "系统通知的卡片读出有通知的应用", "open steward", "steward-tab sources", f"steward-source-open {note['id']}")
+        c(st["notificationApps"][note["id"]]["apps"] == served, "应用：系统通知的卡片列出的应用和服务端一致")
+    c(served == [{"app": "com.tencent.xinwechat", "count": 2}, {"app": "com.apple.mobilesms", "count": 1}],
+      f"系统通知的卡片直接列出有通知的应用和条数，没有 Janus 自己：{served}")
+    press(ctx, ["open steward", f"steward-notification-app {note['id']} com.tencent.xinwechat on"],
+          "PUT", f"/api/steward/sources/{note['id']}", {"app": {"app": "com.tencent.xinwechat", "collect": True}})
+    wait(lambda: next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["id"] == note["id"])["apps"]
+         == ["com.tencent.xinwechat"], "勾上微信：收它的通知", 30)
+    ctx.api("POST", "/api/steward/collect", timeout=60)
+    view = ctx.api("GET", "/api/steward?lang=zh")
+    counts = {s["kind"]: s["count"] for s in view["sources"]}
+    ask(ctx, call("search_items", {"words": "季度报表"}), call("search_items", {"words": "验证码"}))
+    reply = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]["text"]
+    c(counts["notifications"] == 2 and "王总" in reply and "验证码" not in reply.split("\n")[1],
+      f"只收了勾上的微信的通知，没勾的信息和 Janus 自己的通知没收（{counts}）")
+    # Notifications are read on their own every minute of the steward's, without a look asked
+    # for; the shared server's minute is 2 seconds (`product.SHORT_WAITS`).
+    notification_db(usernoted, [("com.tencent.xinwechat", "王总", "改到下午三点")])
+    count = lambda: next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["kind"] == "notifications")["count"]
+    c(wait(lambda: count() == 3, "自动读一次系统通知", 30), "新来的一条微信通知自己收进来了，没有点「现在收一遍」")
 
 
 def ask(ctx, *lines):
@@ -327,57 +369,35 @@ def run(ctx, c):
     code, text = ctx.api_error("PUT", f"/api/steward/sources/{sessions['id']}", {"records": [{"path": folder}]})
     c(code == 400 and "认不出" in text and "Pi" in text, f"选了一个不是 Agent 的目录，服务端拒绝并说要选哪三个的目录（{code}：{text[:80]}）")
 
-    # System notifications: the card lists the apps Notification Center has notifications of (never
-    # Janus itself, whose banners would come back); only the ticked one is collected.
-    usernoted = os.path.join(ctx.host_home, "Library", "Group Containers", "group.com.apple.usernoted", "db2", "db")
-    notification_db(usernoted, [
-        ("com.tencent.xinwechat", "王总", "明天上午十点开会，带上季度报表"),
-        ("com.tencent.xinwechat", "小李", "接口文档收到了吗"),
-        ("com.apple.mobilesms", "银行", "验证码 123456"),
-        ("io.github.duoyuli.janus", "Janus", "Janus 有一件事告诉你"),
-    ])
-    note = ctx.api("POST", "/api/steward/sources", {"kind": "notifications"})
-    served = ctx.api("GET", f"/api/steward/sources/{note['id']}/apps")["apps"]
-    if app:
-        st = app.until(lambda s: (s.get("notificationApps") or {}).get(note["id"], {}).get("apps") is not None,
-                       "系统通知的卡片读出有通知的应用", "open steward", "steward-tab sources", f"steward-source-open {note['id']}")
-        c(st["notificationApps"][note["id"]]["apps"] == served, "应用：系统通知的卡片列出的应用和服务端一致")
-    c(served == [{"app": "com.tencent.xinwechat", "count": 2}, {"app": "com.apple.mobilesms", "count": 1}],
-      f"系统通知的卡片直接列出有通知的应用和条数，没有 Janus 自己：{served}")
-    press(ctx, ["open steward", f"steward-notification-app {note['id']} com.tencent.xinwechat on"],
-          "PUT", f"/api/steward/sources/{note['id']}", {"app": {"app": "com.tencent.xinwechat", "collect": True}})
-    wait(lambda: next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["id"] == note["id"])["apps"]
-         == ["com.tencent.xinwechat"], "勾上微信：收它的通知", 30)
     ctx.api("POST", "/api/steward/collect", timeout=60)
-    view = ctx.api("GET", "/api/steward?lang=zh")
-    counts = {s["kind"]: s["count"] for s in view["sources"]}
-    ask(ctx, call("search_items", {"words": "季度报表"}), call("search_items", {"words": "验证码"}), call("search_items", {"words": "接口文档"}))
+    counts = {s["kind"]: s["count"] for s in ctx.api("GET", "/api/steward?lang=zh")["sources"]}
+    ask(ctx, call("search_items", {"words": "接口文档"}))
     reply = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]["text"]
-    c(counts["notifications"] == 2 and counts["sessions"] == 4 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
-      f"只收了勾上的微信的通知，没勾的信息和 Janus 自己的通知没收；另两个目录的会话也收进来了（{counts}）")
-    # Notifications are read on their own every minute of the steward's, without a look asked
-    # for; the shared server's minute is 2 seconds (`product.SHORT_WAITS`).
-    notification_db(usernoted, [("com.tencent.xinwechat", "王总", "改到下午三点")])
-    count = lambda: next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["kind"] == "notifications")["count"]
-    c(wait(lambda: count() == 3, "自动读一次系统通知", 30), "新来的一条微信通知自己收进来了，没有点「现在收一遍」")
+    c(counts["sessions"] == 4 and "工作账号" in reply, f"另两个目录的会话也收进来了（{counts}）")
+    if apple_apps(ctx):
+        system_notifications(ctx, c)
+    else:
+        code, text = ctx.api_error("POST", "/api/steward/sources", {"kind": "notifications"})
+        c(code == 400 and "Mac" in text, f"系统通知只有 Mac 上能收，加的时候被拒绝（{code}：{text}）")
     st = same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["janus"], s["apps"]) for s in a["sources"]])
     janus = [(j["label"], j["on"]) for j in next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]]
     c(janus == [("Janus 对话", False), ("Janus 任务", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和任务，关掉的也列着，可以加回：{janus}")
     rows = next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]
     c([r["reads"] for r in rows] == ["你在对话里发的消息", "任务的目标和你之后发的消息"]
-      and all(r["tag"] == "Janus 数据库" and r["path"].endswith("/data/janus.db") for r in rows),
+      and all(r["tag"] == "Janus 数据库" and r["path"].endswith(os.path.join(os.sep, "data", "janus.db")) for r in rows),
       f"Janus 的对话和任务不是目录：标着「Janus 数据库」，写读其中的什么（{rows[0]['tag']} · {rows[0]['reads']}）")
     change(sessions["id"], {"janus": ["chats", "runs"]})
     same_view(ctx, "加回 Janus 的对话和任务", lambda a: [j["on"] for j in next(x for x in a["sources"] if x["kind"] == "sessions")["janus"]],
               "open steward", "steward-tab sources", want=all)
     st = same("应用的「添加」菜单、分组和选目录的说明和服务端一致", lambda a: (a["setup"]["parts"], a["sessions"]))
     parts = st["steward"]["setup"]["parts"]
-    mine, notifications = parts[0]["items"], parts[1]["items"][0]
+    mine = parts[0]["items"]
+    notifications = [(i["kind"], i["added"], i["sub"]) for p in parts for i in p["items"] if i["kind"] == "notifications"]
     c([(i["kind"], i["added"]) for i in mine] == [("folder", False), ("sessions", False)]
       and mine[1]["sub"] == "加另一个账号的目录…" and mine[1]["source"] == sessions["id"] and sessions["id"] in parts[0]["sources"]
-      and (notifications["kind"], notifications["added"], notifications["sub"]) == ("notifications", True, "已添加")
+      and notifications == ([("notifications", True, "已添加")] if apple_apps(ctx) else [])
       and all(n in st["steward"]["sessions"]["pick"] for n in ("Claude Code", "Codex", "Pi")),
-      f"「添加」菜单：Agent 会话加另一个账号的目录到已有的卡片上，系统通知置灰写着「已添加」，选目录的说明列出全部三个 Agent（{parts[:2]}）")
+      f"「添加」菜单：Agent 会话加另一个账号的目录到已有的卡片上，系统通知（只在 Mac 上有）置灰写着「已添加」，选目录的说明列出全部三个 Agent（{parts[:2]}）")
     if app:
         st = app.do("open steward", "steward-tab sources", f"steward-source-open {sessions['id']}", "shot steward-sources")
         c(drawn(app.picture("steward-sources")) and st["stewardTab"] == "sources"

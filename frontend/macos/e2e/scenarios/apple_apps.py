@@ -33,7 +33,7 @@ def data(now, notes_allowed):
     }
 
 
-@scenario("apple-apps", own=True, budget=40)
+@scenario("apple-apps", mac=True, own=True, budget=40)
 def apple_apps(ctx, c):
     """管家读这台 Mac 上的日历、提醒事项和备忘录：添加菜单里和系统通知放在一起；日历先说明会读什么、不读通讯录，「允许访问」这一步在点按钮之前不问 macOS、不能往下走，点了以后 macOS 允许，表单写「macOS 已允许」；按固定的规则读，预览收进 2（节假日不收，也不列成跳过），连上后卡片写今天收进的条数，没有「退出登录」，收回授权要去系统设置；备忘录 macOS 不允许时表单说去「自动化 › Janus」里打开，给出打开系统设置的按钮，在系统设置里打开后再检查一次就能往下走，收进改过的、空的不收；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("apple-apps")

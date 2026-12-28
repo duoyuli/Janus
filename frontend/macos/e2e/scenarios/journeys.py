@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import socket
 import time
 from urllib.parse import quote
@@ -27,7 +28,7 @@ def goal_codex(ctx, c):
     brief = json.dumps(system[:1], ensure_ascii=False)
     c(("你是 Janus 团队的负责人" in brief or "You are the lead of the Janus team" in brief) and "janus.orchestrate" not in brief,
       "负责人说明在系统层注入，先于 /goal；说明里不列工具，工具由看板服务器的 instructions 列出")
-    c("[Image 1]" in brief and "/attachments/" in brief, "随目标粘贴的图片以路径写进负责人说明")
+    c("[Image 1]" in brief and re.search(r"[/\\]attachments[/\\]", brief), "随目标粘贴的图片以路径写进负责人说明")
     c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "issues", "merge", "ask_user",
                        "settle_questions", "recall", "remember", "publish_artifact", "read_artifact"],
       "负责人有 11 个看板工具（含写明哪些问题不改的 issues、撤回已答问题的 settle_questions、按用户的要求合并的 merge）、项目记忆的读写和 Artifacts 的 2 个工具")

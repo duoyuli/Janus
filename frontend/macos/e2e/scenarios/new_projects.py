@@ -5,6 +5,7 @@ it), and deleted with everything done in it."""
 import json
 import os
 import sqlite3
+from pathlib import Path
 
 from app import drawn
 from lib import git_repo, home_db, wait
@@ -37,7 +38,7 @@ def run(ctx, c):
 
     # Cloned: answered at once, a project once the folder is there.
     remote = git_repo(ctx.path("new-projects", "remote", "calc"), {"calc.py": "print(1)\n"})
-    said = ctx.api(*make({"git": {"url": f"file://{remote}", "into": into}}))["cloning"]
+    said = ctx.api(*make({"git": {"url": Path(remote).as_uri(), "into": into}}))["cloning"]
     c((said["name"], said["state"]) == ("calc", "cloning"), f"从 Git 仓库克隆：马上返回，写着正在克隆（{said['name']} · {said['line']}）")
     cloned = wait(lambda: next((p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == said["id"]), None), "克隆完变成项目", 60)
     c(sorted(os.listdir(cloned["path"])) == [".git", "calc.py"] and [p["name"] for p in sidebar()["projects"] if p["id"] == said["id"]] == ["calc"]

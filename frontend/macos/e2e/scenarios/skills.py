@@ -125,7 +125,7 @@ def panel_over_composer(ctx, c, target, what, rows=1):
     return at
 
 
-@scenario("session-resources", own=True, budget=110)
+@scenario("session-resources", app=True, own=True, budget=110)
 def session_resources(ctx, c):
     """/janus:mcp 和 /janus:skills 的面板始终在输入框上方：第一次打开、再次打开、内容多、展开工具列表、窗口矮、不关就换成另一个面板、开着时改窗口高度都不盖住输入框，对话页、任务页和右侧面板里的输入框都一样"""
     with ctx.private("session-resources") as ctx:
@@ -143,8 +143,6 @@ def session_resources(ctx, c):
         run.orchestrate(subtask("T1", t.member("m1")))
         run.wait_event("subtask.succeeded", subtask="T1")
         chat = ctx.chat(t.member("m1"), "你好")
-        if not ctx.app:
-            return
         app = ctx.app
         # A panel set to open before its composer is there: the command was still being checked when the person left.
         early = "subtask:T1"
