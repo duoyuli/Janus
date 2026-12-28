@@ -524,6 +524,31 @@ async fn words_to_a_draft_wait_for_the_run_to_end() {
     assert!(texts[3].contains("没有编号 1 的草稿"), "then Janus's: {texts:?}");
 }
 
+/// A process that is gone when Janus writes to it: what it said last is still read and said, and
+/// without a word of it the run says that the process ended. Never that a pipe broke, which reads
+/// as trouble with the network. The stand-in closes its input before it calls a tool, so the
+/// answer to the call always finds it closed.
+#[tokio::test]
+async fn what_a_process_said_before_it_went_is_read_when_writing_to_it_fails() {
+    let (app, _d) = ready("context-gone");
+    let dir = app.k.cfg.layout.steward_sidecar().join(crate::sidecar::version(&app.k.assets.sidecar));
+    for (last, said) in [("print('{\"type\":\"unreadable\"}')", "没读懂 Janus 发给它的内容"), ("", "意外退出")]
+    {
+        let goes = format!(
+            "import os, sys\nif '\"levels\"' in sys.stdin.readline(): sys.exit()\nsys.stdin.readline()\nos.close(0)\n\
+             print('{{\"type\":\"tool\",\"id\":\"1\",\"name\":\"none\",\"args\":{{}}}}', flush=True)\n{last}\n"
+        );
+        std::fs::write(dir.join("sidecar.mjs"), goes).unwrap();
+        app.renew_steward_agent();
+        let asked = app.steward_message(typed(json!({ "text": "在吗" })));
+        let err = tokio::time::timeout(std::time::Duration::from_secs(60), asked).await.expect("at once").unwrap_err();
+        let err = format!("{err:#}");
+        assert!(err.contains(said), "{err}");
+        crate::testkit::stand_in_sidecar(&app);
+        say(&app, "再来一句").await;
+    }
+}
+
 /// A process that could not make out what Janus wrote ends the run at once, said as that and not as
 /// the model's failure, and the next message starts another process.
 #[tokio::test]

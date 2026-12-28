@@ -252,7 +252,7 @@ impl Steward {
     async fn pi_levels(&self, s: &Settings) -> Result<(Vec<ThinkingLevel>, bool)> {
         let line = json!({ "type": "levels", "api": s.api, "baseUrl": s.endpoint(), "model": s.model });
         let mut p = self.spawn_sidecar(&self.sidecar_dir())?;
-        p.send(&line).await?;
+        p.send(&line).await;
         while let Some(out) = p.lines.next_line().await? {
             let Ok(v) = serde_json::from_str::<Value>(&out) else { continue };
             if v["type"] != "levels" {

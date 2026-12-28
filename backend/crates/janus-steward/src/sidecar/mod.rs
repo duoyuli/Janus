@@ -243,7 +243,7 @@ impl Steward {
         let mut child = cmd.start().context("启动管家失败：找不到 Node")?;
         let stdin = child.stdin.take().context("管家没有输入")?;
         let lines = BufReader::new(child.stdout.take().context("管家没有输出")?).lines();
-        Ok(Process { child, stdin, lines })
+        Ok(Process { child, stdin, lines, deaf: false })
     }
 
     /// Run one wake of the agent in a process of its own: `start` goes in, each tool call is
@@ -261,7 +261,7 @@ impl Steward {
         l: janus_base::lang::Lang,
     ) -> Result<String> {
         let mut p = self.spawn_sidecar(dir)?;
-        p.send(start).await?;
+        p.send(start).await;
         let out = self.drive_sidecar(&mut p, talk, stop).await;
         let _ = p.child.start_kill();
         match out? {
@@ -295,7 +295,7 @@ impl Steward {
         loop {
             let next = tokio::select! {
                 line = p.lines.next_line() => Next::Line(line?),
-                out = talk.next() => Next::Out(out),
+                out = talk.next(), if !p.deaf => Next::Out(out),
                 () = tokio::time::sleep_until(deadline) => {
                     bail!("管家 {} 分钟没有动静（模型没有回应），已停止", QUIET_LIMIT.as_secs() / 60)
                 }
@@ -303,7 +303,7 @@ impl Steward {
             };
             let line = match next {
                 Next::Out(v) => {
-                    p.send(&v).await?;
+                    p.send(&v).await;
                     continue;
                 }
                 Next::Line(None) => bail!("管家的进程意外退出了，详见 {}", self.k.cfg.layout.steward_log().display()),
@@ -311,13 +311,15 @@ impl Steward {
             };
             let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
             match msg["type"].as_str() {
+                // Nobody is left to take the answer: the call is not made.
+                Some("tool") if p.deaf => {}
                 Some("tool") => {
                     let name = msg["name"].as_str().unwrap_or_default();
                     let (text, error) = talk.tool(name, &msg["args"]).await;
                     if talk.stuck() {
                         bail!("管家反复用同样的参数调用同一个工具，结果一直没变，已停止");
                     }
-                    p.send(&json!({ "type": "result", "id": msg["id"], "text": text, "error": error })).await?;
+                    p.send(&json!({ "type": "result", "id": msg["id"], "text": text, "error": error })).await;
                 }
                 Some("compacted") => {
                     if let Some(summary) = msg["summary"].as_str().filter(|s| !s.trim().is_empty()) {
@@ -326,7 +328,7 @@ impl Steward {
                 }
                 Some("reply") => {
                     let id = talk.reply(msg["to"].as_str(), msg["text"].as_str().unwrap_or_default()).await;
-                    p.send(&json!({ "type": "result", "id": msg["id"], "text": id, "error": false })).await?;
+                    p.send(&json!({ "type": "result", "id": msg["id"], "text": id, "error": false })).await;
                 }
                 Some("steered") => {
                     talk.steered(msg["id"].as_str().unwrap_or_default(), msg["ok"].as_bool() == Some(true));
@@ -352,18 +354,27 @@ pub(crate) struct Process {
     child: tokio::process::Child,
     stdin: tokio::process::ChildStdin,
     lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+    /// It takes nothing more: a write to it failed.
+    deaf: bool,
 }
 
 impl Process {
-    /// Write one line.
-    pub(crate) async fn send(&mut self, line: &Value) -> Result<()> {
-        self.stdin.write_all(format!("{line}\n").as_bytes()).await?;
-        Ok(())
+    /// Write one line. A process that takes it no more is gone, or going: that is logged and not
+    /// an error here, since what it said last, or its end, still waits among its lines and says
+    /// what happened. The broken pipe would only read as trouble with the network.
+    pub(crate) async fn send(&mut self, line: &Value) {
+        if self.deaf {
+            return;
+        }
+        if let Err(e) = self.stdin.write_all(format!("{line}\n").as_bytes()).await {
+            janus_base::config::log(format!("the steward's process takes nothing more: {e}"));
+            self.deaf = true;
+        }
     }
 
     /// Whether it is still running.
     pub(crate) fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+        !self.deaf && matches!(self.child.try_wait(), Ok(None))
     }
 }
 

@@ -501,7 +501,7 @@ impl Steward {
                         json!({ "conversation": true, "summary": summary, "compaction": compaction }),
                     )
                     .await;
-                process.send(&start).await?;
+                process.send(&start).await;
                 // As it was started: the levels are found once its runtime is installed, the
                 // first time.
                 let levels = self.levels_for(settings).await;
@@ -549,10 +549,8 @@ impl Steward {
         let ended = if session.era != self.state.talking.era.load(Ordering::SeqCst) {
             Err(anyhow!("已停止"))
         } else {
-            match session.process.send(&prompt).await {
-                Ok(()) => self.drive_sidecar(&mut session.process, talk, Some(stop)).await,
-                Err(e) => Err(e),
-            }
+            session.process.send(&prompt).await;
+            self.drive_sidecar(&mut session.process, talk, Some(stop)).await
         };
         session.known.extend(talk.given.iter().map(|a| a.said.id.clone()));
         session.known.extend(talk.replies.iter().cloned());
