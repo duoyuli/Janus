@@ -19,6 +19,7 @@ pub mod runtimes;
 pub mod sandbox;
 pub mod session_options;
 pub mod shape;
+pub mod sign_in;
 pub mod testkit;
 pub mod usage;
 
@@ -284,6 +285,12 @@ pub struct Agent {
     /// When it was found out of quota, until it answers again or the person says it is back
     /// (`quota`). Until when, if the Agent said so, is with its report (`quota::account::Refused`).
     pub out_of_quota_at: Option<i64>,
+    /// When a session on it was refused for its sign-in, until it answers again, a check passes or it
+    /// is signed in anew (`sign_in`): its credentials are still there, but no good any more.
+    pub signed_out_at: Option<i64>,
+    /// Janus started the latest check itself, after an upgrade (`check_outdated_agents`): nobody
+    /// was there to see how it ended.
+    pub checked_by_janus: bool,
 }
 
 impl Setting for Agent {
@@ -323,6 +330,8 @@ impl Agent {
             login: None,
             stand_in: String::new(),
             out_of_quota_at: None,
+            signed_out_at: None,
+            checked_by_janus: false,
         }
     }
 
@@ -359,6 +368,9 @@ impl Agent {
         if to_ok && self.out_of_quota_at < self.check_started_at {
             self.out_of_quota_at = None;
         }
+        if to_ok && self.signed_out_at < self.check_started_at {
+            self.signed_out_at = None;
+        }
     }
 
     /// Whether it passed a check an older Janus made, to be checked again (`CheckStatus::Outdated`).
@@ -383,6 +395,9 @@ impl Agent {
 
     /// Its login is over, `error` saying why when it failed.
     pub fn login_over(&mut self, to: LoginState, error: Option<String>) {
+        if to == LoginState::Done {
+            self.signed_out_at = None;
+        }
         self.login = Some(Login { state: to, at: now_ms(), error });
     }
 
@@ -988,7 +1003,7 @@ mod tests {
         // A record from before a check wrote its reason reads, the reason empty.
         let old = json!({ "id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
             "commandPath": "", "prompt": "", "env": {}, "status": "unchecked", "createdAt": 1,
-            "standIn": "", "outOfQuotaAt": null });
+            "standIn": "", "outOfQuotaAt": null, "signedOutAt": null, "checkedByJanus": false });
         let typed: Agent = serde_json::from_value(old).unwrap();
         let back = json!(typed);
         assert_eq!(

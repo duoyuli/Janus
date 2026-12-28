@@ -52,23 +52,57 @@ pub fn shown(s: &Standing, l: Lang) -> Option<Shown> {
 }
 
 fn line(w: &QuotaWindow, all: &[QuotaWindow], clock: &Clock, l: Lang) -> Line {
-    let gone = w.state == Some(WindowState::Exceeded) || w.used.is_some_and(|p| p >= 100);
+    let standing = w.standing();
+    let gone = standing == WindowState::Exceeded;
     let used = match (w.used, w.state) {
         _ if gone => l.pick("用完了", "Used up").into(),
         (Some(p), _) => tr!(l, "用了 {p}%", "{p}% used"),
         (None, Some(WindowState::Warning)) => l.pick("快用完了", "Almost used up").into(),
         (None, _) => l.pick("还有", "Some left").into(),
     };
-    let low = gone || w.state == Some(WindowState::Warning);
-    Line {
-        name: name(w, all, l),
-        used,
-        resets: w.resets_at.map_or_else(String::new, |at| {
-            let when = clock.date_time(at, l);
-            tr!(l, "{when} 重置", "Resets: {when}")
-        }),
-        tone: if low { Tone::Amber } else { Tone::Gray },
-    }
+    let low = standing != WindowState::Ok;
+    Line { name: name(w, all, l), used, resets: resets(w, clock, l), tone: if low { Tone::Amber } else { Tone::Gray } }
+}
+
+/// When window `w` resets; empty when the runtime did not say.
+fn resets(w: &QuotaWindow, clock: &Clock, l: Lang) -> String {
+    w.resets_at.map_or_else(String::new, |at| {
+        let when = clock.date_time(at, l);
+        tr!(l, "{when} 重置", "Resets: {when}")
+    })
+}
+
+/// A window with little or nothing left, for telling the person of it once.
+#[derive(Clone, Debug)]
+pub struct Short {
+    pub window: QuotaWindow,
+    /// Nothing is left of it.
+    pub gone: bool,
+    /// Its name, what is left, and when it resets: 「每周还剩 8%，12月25日 14:02 重置」.
+    pub words: String,
+}
+
+/// The windows of report `s` not over yet with little or nothing left.
+pub fn short(s: &Standing, l: Lang) -> Vec<Short> {
+    let (all, clock) = (&s.quota.windows, &s.clock);
+    all.iter()
+        .filter(|w| !w.over(s.quota.read_at, clock.now) && w.standing() != WindowState::Ok)
+        .map(|w| {
+            let gone = w.standing() == WindowState::Exceeded;
+            let name = name(w, all, l);
+            let left = match w.used {
+                _ if gone => tr!(l, "{name}用完了", "{name}: used up"),
+                Some(p) => tr!(l, "{name}还剩 {}%", "{name}: {}% left", 100 - p),
+                None => tr!(l, "{name}快用完了", "{name}: almost used up"),
+            };
+            let resets = resets(w, clock, l);
+            let words = match resets.is_empty() {
+                true => left,
+                false => tr!(l, "{left}，{resets}", "{left} ({resets})"),
+            };
+            Short { window: w.clone(), gone, words }
+        })
+        .collect()
 }
 
 /// What window `w` is called: its length, after the model it is of. By the runtime's own name when

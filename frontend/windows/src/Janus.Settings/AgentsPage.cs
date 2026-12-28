@@ -117,7 +117,8 @@ public sealed partial class AgentsPage : View
                 a.LoginPage() is { } page ? Parts.Link(L.Text("浏览器没有打开？点这里"), () => root.Services.Effects.Open(page)) : null)),
             AgentPhase.LoggedOut => SettingsParts.Note(note, Parts.Primary(L.Text("登录"), () => _ = agents.Login(id))),
             AgentPhase.Checking => SettingsParts.Checks(a),
-            AgentPhase.Error when Problem.Of(a["problem"]) is { } problem => ProblemView.Note(problem, root, here: "agents"),
+            // Its check failed, or its sign-in was refused since it passed.
+            AgentPhase.Error or AgentPhase.Ok when Problem.Of(a["problem"]) is { } problem => ProblemView.Note(problem, root, here: "agents"),
             AgentPhase.Unchecked => Parts.Text(note, color: Theme.Dim, wrap: true),
             _ => null,
         };

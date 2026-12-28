@@ -187,6 +187,9 @@ CREATE TABLE "steward_messages" (
            looked TEXT NOT NULL DEFAULT '[]',
            pages TEXT NOT NULL DEFAULT '[]'
          );
+CREATE TABLE steward_troubles (
+                   kind TEXT NOT NULL, subject TEXT NOT NULL, part TEXT NOT NULL, since INTEGER NOT NULL,
+                   told_at INTEGER, message TEXT, until INTEGER, PRIMARY KEY (kind, subject, part));
 CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL;
 CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq);
 CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in);
@@ -222,5 +225,5 @@ INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 155;
+PRAGMA user_version = 158;
 COMMIT;

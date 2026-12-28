@@ -341,33 +341,32 @@ fn delete_note(id: &str, employees: &[impl AsRef<Employee>], lang: Lang) -> Opti
     ))
 }
 
-/// What a failed check means and what to do: read from the step that failed (`problem::agent`).
-fn check_problem(c: &Value, lang: Lang) -> Option<janus_base::problem::Problem> {
-    if s(&c["status"]) != "error" {
-        return None;
+/// What keeps an agent from working and what to do (`janus_agents::sign_in`): its check failed, or
+/// its sign-in was refused since it passed (`expired`).
+fn agent_problem(c: &Value, expired: bool, lang: Lang) -> Option<janus_base::problem::Problem> {
+    let who = janus_base::problem::agent::Who { name: s(&c["name"]), agent: Some(s(&c["id"])) };
+    if expired {
+        return Some(janus_agents::sign_in::refused(who, lang));
     }
-    let (name, error) = (s(&c["name"]), s(&c["error"]));
-    let who = janus_base::problem::agent::Who { name, agent: Some(s(&c["id"])) };
-    let p = janus_base::problem::agent::failed(error, who, lang)
-        .unwrap_or_else(|| janus_base::problem::Problem::failure(error, lang))
-        .logs(janus_base::problem::Logs::Agent { id: s(&c["id"]).to_string() });
-    Some(match s(&c["errorLog"]) {
-        "" => p,
-        log => {
-            let detail = format!("{}\n\n{log}", p.detail);
-            p.detail(&detail)
-        }
-    })
+    (s(&c["status"]) == "error")
+        .then(|| janus_agents::sign_in::check_failed(s(&c["error"]), s(&c["errorLog"]), who, lang))
 }
 
 /// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
     let phase = janus_agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(janus_agents::AgentPhase::Unchecked);
-    let out = phase == janus_agents::AgentPhase::Ok && !c["outOfQuotaAt"].is_null();
-    c["pill"] = json!(if out { janus_agents::quota::pill(lang) } else { phase.pill(lang) });
+    let ok = phase == janus_agents::AgentPhase::Ok;
+    let expired = ok && !c["signedOutAt"].is_null();
+    c["pill"] = json!(if expired {
+        janus_agents::sign_in::pill(lang)
+    } else if ok && !c["outOfQuotaAt"].is_null() {
+        janus_agents::quota::pill(lang)
+    } else {
+        phase.pill(lang)
+    });
     c["checkNote"] = json!(check_note(c, lang));
-    c["problem"] = json!(check_problem(c, lang));
+    c["problem"] = json!(agent_problem(c, expired, lang));
     c["summary"] = json!(agent_summary(c, kind, lang));
     c["checks"] = json!(check_steps(c, lang));
     c["envText"] = json!(janus_agents::env_text::env_text(&c["env"]));

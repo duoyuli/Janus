@@ -292,7 +292,9 @@ fn agents_and_runtimes_take_the_screens_words() {
             "env": {}, "status": "checking", "createdAt": 1, "checkStartedAt": 5,
             "check": [step("运行组件", json!(true)), step("启动命令", Value::Null)],
             // Version 133: nobody stands in for it, and its quota is not out.
-            "standIn": "", "outOfQuotaAt": null })
+            "standIn": "", "outOfQuotaAt": null,
+            // Version 158: no session was refused its sign-in, and the person started its check.
+            "signedOutAt": null, "checkedByJanus": false })
     );
     let snapshot: Value = serde_json::from_str(
         &conn.query_row("SELECT snapshot FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),

@@ -66,6 +66,7 @@ impl Runs {
     /// The lead's conversation after delivery, on Agent `agent`, broke off with `error`. Out of
     /// quota, that waits for the person like in a goal; with a stand-in it goes on by itself.
     pub fn conversation_broke_off(&self, run: &Run, agent: &str, error: &str) {
+        self.sessions.agents.broke_off(agent, error);
         if !janus_base::problem::agent::out_of_quota(error) {
             return;
         }

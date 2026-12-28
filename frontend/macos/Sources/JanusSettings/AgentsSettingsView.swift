@@ -117,11 +117,12 @@ struct AgentRow: View {
             }
         case .checking:
             CheckList(agent: agent)
-        case .error:
+        // Its check failed, or its sign-in was refused since it passed.
+        case .error, .ok:
             if let p = Problem(agent["problem"]) { ProblemNote(problem: p, store: store, here: .agents) }
         case .unchecked:
             Text(note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
-        case .ok, nil:
+        case nil:
             EmptyView()
         }
     }

@@ -1478,3 +1478,11 @@ pub fn team_messages_catch_up_as_one(tx: &Transaction) -> Result<usize> {
     )?;
     Ok(changed)
 }
+
+/// Data version 158: what is wrong with Janus itself that the steward saw, until it is right again:
+/// which kind of trouble, whose (`subject`: an Agent's or a source's id, empty where there is one)
+/// and which window of a quota (`part`, else empty), since when, when the person was told and by which
+/// message, and until when a quota's window runs (`until`), which is told of once.
+pub const TROUBLES: &str = "CREATE TABLE IF NOT EXISTS steward_troubles (
+                   kind TEXT NOT NULL, subject TEXT NOT NULL, part TEXT NOT NULL, since INTEGER NOT NULL,
+                   told_at INTEGER, message TEXT, until INTEGER, PRIMARY KEY (kind, subject, part));";

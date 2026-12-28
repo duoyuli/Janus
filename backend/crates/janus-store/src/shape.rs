@@ -72,6 +72,8 @@ pub const SHAPES: &[Shape] = &[
             "createdAt",
             "standIn",
             "outOfQuotaAt",
+            "signedOutAt",
+            "checkedByJanus",
         ],
         // Plus the plain (non-secret) fields of the kind's sign-in methods; see `agent_fields`.
         optional: &[

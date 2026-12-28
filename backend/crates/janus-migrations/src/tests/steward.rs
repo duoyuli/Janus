@@ -385,3 +385,28 @@ fn messages_there_are_numbered_as_they_came() {
     let twice = "INSERT INTO steward_messages (id, kind, text, at) VALUES ('u2', 'user', '在吗', 500)";
     assert!(conn.execute(twice, []).is_err(), "an id is one message's");
 }
+
+/// Version 158: nothing wrong with Janus itself was seen before, and nothing kept since is lost by a
+/// second run.
+#[test]
+fn no_trouble_was_seen_before_the_upgrade() {
+    let path = temp_path("steward-troubles");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch("DROP TABLE steward_troubles").unwrap();
+    rewind(&conn, 157);
+    drop(conn);
+    open_db(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let kept = |conn: &Connection| -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM steward_troubles", [], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(kept(&conn), 0);
+    conn.execute_batch("INSERT INTO steward_troubles (kind, subject, part, since) VALUES ('signed_out', 'cx', '', 1)")
+        .unwrap();
+    let tx = conn.transaction().unwrap();
+    for step in MIGRATIONS.iter().find(|m| m.version == 158).unwrap().steps {
+        assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
+    }
+    assert_eq!(kept(&tx), 1);
+}

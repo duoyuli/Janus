@@ -968,6 +968,15 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Janus home 里几个文件夹按放的东西改名：data/library 和 tmp 下的 servers 改为 mcp-servers，data、work、logs 下的 consolidations 改为 memory-consolidations，cache/computer-use 改为 cache/codex-computer-use，记过的路径跟着改；删掉已经记进数据库的 cache/runtimes/<id>/pinned",
         steps: &[Step::Home(relocate::folders_say_what_they_hold)],
     },
+    Migration {
+        version: 158,
+        name: "管家告诉用户 Janus 自身的问题：新表 steward_troubles 记下看到的每个问题（哪一类、是谁的、哪个额度窗口）、从什么时候开始、告诉过没有，同一件事只说一次，以前的都没有；Agent 多记两项，会话里登录被拒是什么时候（signedOutAt，以前的都没有）、最近一次检查是不是 Janus 自己做的（checkedByJanus，以前的都不是）",
+        steps: &[
+            Step::Sql(steps::steward::TROUBLES),
+            Step::Add { at: Target::Config("agent"), field: "signedOutAt", default: || serde_json::Value::Null },
+            Step::Add { at: Target::Config("agent"), field: "checkedByJanus", default: || serde_json::json!(false) },
+        ],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

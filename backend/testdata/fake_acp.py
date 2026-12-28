@@ -105,7 +105,8 @@ A consolidation of a project memory (its system layer says "consolidating this p
 logs "consolidation prompt <json>" and keeps its one turn going until FAKE_DIR/consolidation-go exists, then ends it with that file's
 text (and removes it), so a test can call the memory tools meanwhile.
 While FAKE_DIR/quota-<FAKE_ACCOUNT> exists (FAKE_ACCOUNT in its environment, "fake" without it), every prompt fails as an
-account with nothing left does, a turn waiting for a file too. With an `own-sessions` file a session loads only when the
+account with nothing left does, a turn waiting for a file too; while FAKE_DIR/signed-out-<FAKE_ACCOUNT> exists, as one whose
+sign-in expired. With an `own-sessions` file a session loads only when the
 agent's own config directory holds its transcript.
 With a `quota-status.json` in FAKE_DIR it reports its account's quota as the official runtimes do (it declares
 `agentCapabilities.quota`): the file holds, by account, `report` (what `quota/status` answers; "hang" never answers,
@@ -544,6 +545,7 @@ def ask_client(method, params):
 
 
 LIMIT = "Internal error: You've hit your usage limit. Try again later."
+EXPIRED = "API Error: 401 authentication_error: OAuth token has expired"
 
 
 class Refused(RuntimeError):
@@ -555,8 +557,12 @@ class Refused(RuntimeError):
         self.data = data
 
 
-def check_quota():
-    """Fail as an account with nothing left does, while FAKE_DIR/quota-<FAKE_ACCOUNT> exists."""
+def check_account():
+    """Fail as an account with nothing left does while FAKE_DIR/quota-<FAKE_ACCOUNT> exists, and as one
+    whose sign-in expired while FAKE_DIR/signed-out-<FAKE_ACCOUNT> does."""
+    if os.path.exists(os.path.join(DIR, "signed-out-" + ACCOUNT)):
+        log("signed out " + ACCOUNT)
+        raise RuntimeError(EXPIRED)
     if os.path.exists(os.path.join(DIR, "quota-" + ACCOUNT)):
         log("quota " + ACCOUNT)
         refused = quota_status().get("refused")
@@ -646,7 +652,7 @@ def wait_cancel(seconds):
     import time
     end = time.time() + seconds
     while time.time() < end:
-        check_quota()
+        check_account()
         if STDIN.ready(0.1):
             line = STDIN.readline()
             if not line:
@@ -890,7 +896,7 @@ def prompt(msg):
     sid = msg["params"]["sessionId"]
     text = msg["params"]["prompt"][0]["text"]
     keep_transcript(sid)
-    check_quota()
+    check_account()
     if os.path.exists(os.path.join(DIR, "verify-account")):
         play(sid, "antigravity-verify")
         return {"stopReason": "end_turn"}

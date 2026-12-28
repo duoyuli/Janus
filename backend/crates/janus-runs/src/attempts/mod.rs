@@ -129,6 +129,7 @@ impl Runs {
         let reason = if err.is::<NoResult>() { FailReason::NoResult } else { FailReason::Attempts };
         let again = reason == FailReason::Attempts;
         // Its Agent has no quota left: another try fails the same way until that is dealt with.
+        self.sessions.agents.broke_off(agent, &msg);
         let out_of_quota = again && !agent.is_empty() && janus_base::problem::agent::out_of_quota(&msg);
         // A retry Janus started itself that broke off again before the agent did anything: the
         // cause will not go away by itself (a quota, credentials, a gateway), so the person hears

@@ -29,6 +29,11 @@ impl Sessions {
     /// Start a configuration check in the background, so it finishes even if the app that asked
     /// goes away. Asking again while it runs returns the running check.
     pub fn start_check(self: &Arc<Self>, id: &str) -> Result<Agent> {
+        self.start_check_by(id, false)
+    }
+
+    /// `start_check`, begun by Janus itself or not (`Agent::checked_by_janus`).
+    fn start_check_by(self: &Arc<Self>, id: &str, janus: bool) -> Result<Agent> {
         let mut running = self.checks.0.lock().unwrap();
         let mut c = self.agents.agent(id)?;
         if let AgentCheck::Checking { started } = c.check_state()
@@ -39,6 +44,7 @@ impl Sessions {
         let started = now_ms();
         c.set_check(AgentCheck::Checking { started });
         c.check = Some(vec![]);
+        c.checked_by_janus = janus;
         self.agents.put_agent(&c)?;
         running.insert(id.to_string(), started);
         drop(running);
@@ -79,7 +85,7 @@ impl Sessions {
     /// has one. Each is checked again, once, in the background.
     pub fn check_outdated_agents(self: &Arc<Self>) -> Result<()> {
         for c in self.k.db.list::<Agent>()?.into_iter().filter(Agent::outdated) {
-            self.start_check(&c.id)?;
+            self.start_check_by(&c.id, true)?;
         }
         Ok(())
     }

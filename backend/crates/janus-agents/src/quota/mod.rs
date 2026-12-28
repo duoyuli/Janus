@@ -117,14 +117,16 @@ impl Agents {
     }
 
     /// A turn of Agent `id` that began at `started` came to its end with a reply: it has quota
-    /// again. One that began before it was found out says nothing of now.
+    /// again, and its sign-in is good. One that began before it was found out says nothing of now.
     pub fn answered(&self, id: &str, started: i64) -> Result<()> {
         // Read first: every turn of every session ends here, and nearly none has anything to say.
         self.drop_refusal(id, started)?;
-        match self.k.db.get::<Agent>(id)?.and_then(|a| a.out_of_quota_at) {
-            Some(at) if at < started => self.quota_back(id),
-            _ => Ok(()),
+        let Some(a) = self.k.db.get::<Agent>(id)? else { return Ok(()) };
+        let before = |at: Option<i64>| at.is_some_and(|at| at < started);
+        if before(a.signed_out_at) {
+            self.change(id, |a| before(a.signed_out_at) && a.signed_out_at.take().is_some())?;
         }
+        if before(a.out_of_quota_at) { self.quota_back(id) } else { Ok(()) }
     }
 
     /// From now on `to` stands in for Agent `id` once its quota is out, without asking.
@@ -162,7 +164,7 @@ impl Agents {
 
     /// Change Agent `id`'s record as it is stored now; `f` says whether it did. One deleted since
     /// has nothing to change.
-    fn change(&self, id: &str, f: impl FnOnce(&mut Agent) -> bool) -> Result<()> {
+    pub(crate) fn change(&self, id: &str, f: impl FnOnce(&mut Agent) -> bool) -> Result<()> {
         let _one_at_a_time = self.one_at_a_time();
         let Some(mut a) = self.k.db.get::<Agent>(id)? else { return Ok(()) };
         if f(&mut a) { self.put_agent(&a) } else { Ok(()) }

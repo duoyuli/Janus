@@ -131,6 +131,7 @@ impl Runs {
             if cancelled || r.hub.st.lock().unwrap().cancelled() {
                 return self.forget_ended(r).await;
             }
+            self.sessions.agents.broke_off(&agent, &error);
             let refused = outcome.as_ref().is_err_and(|err| err.downcast_ref::<GoalRefused>().is_some());
             let work = since.map(|seq| self.lead_work_since(r, seq));
             let worked = work.is_none_or(|w| streak.worked(w));
