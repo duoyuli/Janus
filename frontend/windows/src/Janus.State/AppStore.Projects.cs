@@ -85,10 +85,14 @@ public sealed partial class AppStore
 
     public int SharedContextLimit => Known.SharedContextLimit;
 
-    /// <summary>Open project <paramref name="id"/>'s shared context to write in, as the server has it now.</summary>
-    public async Task EditSharedContext(string id)
+    /// <summary>Open project <paramref name="id"/>'s shared context to write in, as the server has it now; with <paramref name="lines"/> (a memory) added at its end, unsaved, as the server
+    /// writes them.</summary>
+    public async Task EditSharedContext(string id, params string[] lines)
     {
         await LoadSetup();
-        if (Project(id) is { } project) Show(new SharedContextSheet(id, project.SharedContext));
+        if (Project(id) is not { } project) return;
+        if (lines.Length == 0) Show(new SharedContextSheet(id, project.SharedContext));
+        else if (await Mutate(api => api.Post($"/api/projects/{Api.Q(id)}/shared-context/draft", Json.Of(("lines", Json.List(lines.Select(l => (Json)l))))), L.Text("打开共享资料失败")) is { } draft)
+            Show(new SharedContextSheet(id, draft["text"].Str));
     }
 }

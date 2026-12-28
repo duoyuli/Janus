@@ -98,6 +98,8 @@ public sealed class RecordView(Json j) : Served(j)
     public bool Live { get; } = j["live"].Truthy;
     public string Title { get; } = j["title"].Str;
     public bool Chat { get; } = j["run"]["kind"].Str == "chat";
+    /// <summary>What it came to as a consolidation of a project's memory; null for any other.</summary>
+    public ConsolidationOutcome? Consolidation { get; } = j["run"]["kind"].Str == "consolidation" ? new(j) : null;
     public string Status { get; } = j["run"]["status"].Str;
     /// <summary>What was asked for, as the person said it.</summary>
     public string Goal { get; } = j["run"]["goal"].Str;
