@@ -258,10 +258,10 @@ def team_changes(ctx, c):
     t.fake.wait_call("goal 做一个账本，能导出，也能导入")
     c(True, "负责人的 Agent 收到了新目标")
 
-    st = app.do("click 加人或换人")
+    st = app.do("size 1000x700", "click 加人或换人")
     st = app.until(lambda s: "移除韩松" in s["clickable"], "弹层里是现在的队伍")
     c("就这样改" not in st["clickable"] and {"移除韩松", "移除苏禾"} <= set(st["clickable"]) and "移除林舟" not in st["clickable"], "队伍里现在的人都在，负责人不能换，没改时不能保存")
-    st = app.do("size 1000x700", "click 加人", "fill 找人 秦越", "click 秦越", "key escape", "shot-screen crew")
+    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "key escape", "shot-screen crew")
     c("移除秦越" in st["clickable"], "加了秦越（crew.png）")
     app.do("click 就这样改")
     app.until(lambda s: "移除秦越" not in s["clickable"] and any(m["id"].startswith("ledger-qin") for m in s["run"]["members"]), "秦越进了任务")
