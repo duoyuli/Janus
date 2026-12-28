@@ -15,7 +15,7 @@ import Testing
     /// Opened and saved untouched, it sends the routine as it is.
     @Test func aFormSendsWhatItOpenedWith() {
         for r in [weekly, issues] {
-            let d = RoutineDraft(r)
+            let d = RoutineDraft(r, offered: ["s1"])
             #expect(d.missing == nil)
             #expect(d.body["trigger"] == r["trigger"])
             for field in ["name", "look", "deliver"] { #expect(d.body[field] == r[field]) }
@@ -24,20 +24,37 @@ import Testing
 
     /// Words are parted by a comma of either width or a new line, and blank ones are none.
     @Test func wordsArePartedAsPeopleTypeThem() {
-        var d = RoutineDraft(issues)
+        var d = RoutineDraft(issues, offered: ["s1"])
         d.words = " 登录，sign in, ,\n密码 "
         #expect(d.body["trigger"]["words"].strings == ["登录", "sign in", "密码"])
     }
 
     /// One by items with neither a source nor a word would be done for everything: it is not saved.
     @Test func oneByItemsNeedsSomethingToGoBy() {
-        var d = RoutineDraft(issues)
+        var d = RoutineDraft(issues, offered: ["s1"])
         (d.sources, d.words) = ([], " ， ")
         #expect(d.missing != nil)
         d.sources = ["s1"]
         #expect(d.missing == nil)
         d.deliver = "  "
         #expect(d.missing != nil)
+    }
+
+    /// One whose sources are all gone is not saved for any source instead, whatever else is changed; one
+    /// that still has some goes on with those.
+    @Test func oneWhoseSourceIsGoneAsksForAnother() {
+        var d = RoutineDraft(issues, offered: ["s2"])
+        d.name = "登录问题"
+        #expect(d.missing == L.text("原来选的信息源不在了，先重新选一个"))
+        d.sources = ["s2"]
+        #expect(d.missing == nil)
+        d.trigger = .schedule
+        d.sources = []
+        #expect(d.missing == nil)
+        var two = issues
+        two["trigger"]["sources"] = ["s1", "s2"]
+        let left = RoutineDraft(two, offered: ["s2"])
+        #expect(left.missing == nil && left.sources == ["s2"])
     }
 
     /// Its sheet opens on the routine and closes with it.

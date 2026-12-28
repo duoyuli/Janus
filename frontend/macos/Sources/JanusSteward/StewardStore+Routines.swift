@@ -32,20 +32,25 @@ package struct RoutineDraft: Equatable {
     var when: ScheduleDraft
     /// The sources that count, by id; empty for any.
     var sources: Set<String>
+    /// It was for sources of which none is left: with none picked it would be for any instead.
+    private let sourcesGone: Bool
     /// The words an item holds one of, as typed: one a line or parted by commas.
     var words: String
     package var look: String
     package var deliver: String
 
-    /// The form of routine `r` (a row of `routines.list`).
-    package init(_ r: JSON) {
+    /// The form of routine `r` (a row of `routines.list`), which offers the sources `offered`: one taken
+    /// away, or only looked in, has no box to leave it out with.
+    package init(_ r: JSON, offered: [String]) {
         let t = r["trigger"]
         name = r["name"].str
         look = r["look"].str
         deliver = r["deliver"].str
         trigger = RoutineTrigger(rawValue: t["kind"].str) ?? .schedule
         when = trigger == .schedule ? ScheduleDraft(t["cron"].str, shape: r["shape"]) : ScheduleDraft()
-        sources = Set(t["sources"].strings)
+        let picked = t["sources"].strings
+        sources = Set(picked).intersection(offered)
+        sourcesGone = !picked.isEmpty && sources.isEmpty
         words = t["words"].strings.joined(separator: L.text("、"))
     }
 
@@ -66,6 +71,7 @@ package struct RoutineDraft: Equatable {
     var missing: String? {
         func empty(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if empty(name) { return L.text("先起个名字") }
+        if trigger == .items, sources.isEmpty, sourcesGone { return L.text("原来选的信息源不在了，先重新选一个") }
         if trigger == .items, sources.isEmpty, picks.isEmpty { return L.text("先选信息源，或写几个关键词") }
         if empty(look) { return L.text("先写看什么") }
         return empty(deliver) ? L.text("先写交什么") : nil

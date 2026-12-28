@@ -70,6 +70,16 @@ public sealed class StewardRoutineTests
     });
 
     [Fact]
+    public void One_whose_sources_are_gone_asks_for_another() => Run(async () =>
+    {
+        var (_, store) = await Opened();
+        var draft = RoutineDraft.Of(store.View!.Routines.List[1], ["s2"]) with { Name = "登录问题" };
+        Assert.Equal("原来选的信息源不在了，先重新选一个", draft.Missing);
+        Assert.Null(draft.With("s2", true).Missing);
+        Assert.Null((draft with { Trigger = RoutineTrigger.Schedule }).Missing);
+    });
+
+    [Fact]
     public void Deleting_one_asks_first_and_the_rest_is_done_at_once() => Run(async () =>
     {
         var (service, store) = await Opened();

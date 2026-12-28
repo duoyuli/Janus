@@ -208,7 +208,7 @@ extension Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             guard p.count == 2, let n = Int(p[0]), let changed = try? JSON.parse(Data(p[1].utf8)),
                   let row = steward.view?["routines"]["list"].array.first(where: { $0["n"].int == n }) else { break }
-            var body = RoutineDraft(row).body
+            var body = RoutineDraft(row, offered: row["trigger"]["sources"].strings).body
             for field in ["name", "look", "deliver", "trigger"] where changed[field].exists { body[field] = changed[field] }
             if await steward.saveRoutine(n, body) { steward.stewardRoutine = nil }
         // A page of the wiki opened in the panel (`steward-wiki-open <name>`), and a

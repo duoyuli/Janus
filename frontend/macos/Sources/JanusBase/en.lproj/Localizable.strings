@@ -2126,6 +2126,7 @@
 "按 %@ 的时间，在设置 › 通用里改。电脑睡着错过的，醒来补一次。" = "In %@ time; change it in Settings › General. One missed while the computer sleeps is done once when it wakes.";
 "按 %@ 的时间，在设置 › 通用里改。Mac 睡着错过的，醒来补一次。" = "In %@ time; change it in Settings › General. One missed while the Mac sleeps is done once when it wakes.";
 "管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。" = "Looked at once the steward has organized what came in, everything that fits together. With no source picked, any source counts.";
+"原来选的信息源不在了，先重新选一个" = "The source it was for is gone; pick another first";
 "先选信息源，或写几个关键词" = "Pick a source, or write some keywords";
 "先写交什么" = "Say what to write first";
 "没能生效" = "Couldn't Turn It On";

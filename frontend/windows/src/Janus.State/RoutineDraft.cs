@@ -13,6 +13,8 @@ public sealed record RoutineDraft
     public ScheduleDraft When { get; init; } = new();
     /// <summary>The sources that count, by id; none for any.</summary>
     public Many<string> Sources { get; init; } = [];
+    /// <summary>It was for sources of which none is left: with none picked it would be for any instead.</summary>
+    public bool SourcesGone { get; private init; }
     /// <summary>The words an item holds one of, as typed: parted by commas.</summary>
     public string Words { get; init; } = "";
     public string Look { get; init; } = "";
@@ -22,7 +24,7 @@ public sealed record RoutineDraft
     public static RoutineDraft Of(Routine r, IEnumerable<string> offered) => new()
     {
         Name = r.Name, Trigger = r.Trigger, Look = r.Look, Deliver = r.Deliver, When = r.Trigger == RoutineTrigger.Schedule ? ScheduleDraft.Of(r.Cron, r.Shape) : new(),
-        Sources = [.. r.Sources.Intersect(offered)], Words = string.Join(L.Text("、"), r.Words),
+        Sources = [.. r.Sources.Intersect(offered)], SourcesGone = r.Sources.Count > 0 && !r.Sources.Intersect(offered).Any(), Words = string.Join(L.Text("、"), r.Words),
     };
 
     /// <summary>Count the items of <paramref name="source"/>, or no longer.</summary>
@@ -38,7 +40,9 @@ public sealed record RoutineDraft
     }));
 
     /// <summary>What is still to fill in; null when only the schedule is left to check.</summary>
-    public string? Missing => string.IsNullOrWhiteSpace(Name) ? L.Text("先起个名字") : Trigger == RoutineTrigger.Items && Sources.Count == 0 && !Picks.Any() ? L.Text("先选信息源，或写几个关键词")
+    public string? Missing => string.IsNullOrWhiteSpace(Name) ? L.Text("先起个名字")
+        : Trigger == RoutineTrigger.Items && Sources.Count == 0 && SourcesGone ? L.Text("原来选的信息源不在了，先重新选一个")
+        : Trigger == RoutineTrigger.Items && Sources.Count == 0 && !Picks.Any() ? L.Text("先选信息源，或写几个关键词")
         : string.IsNullOrWhiteSpace(Look) ? L.Text("先写看什么") : string.IsNullOrWhiteSpace(Deliver) ? L.Text("先写交什么") : null;
 }
 

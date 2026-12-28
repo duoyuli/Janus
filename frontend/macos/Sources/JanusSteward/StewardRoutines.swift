@@ -199,10 +199,7 @@ package struct StewardRoutineSheet: View {
         self.store = store
         self.steward = steward
         self.original = original
-        var start = RoutineDraft(original)
-        // A source taken away, or one only looked in, has no box here to leave it out with.
-        let there = steward.view?["routines"]["sources"].array.map { $0["id"].str } ?? []
-        start.sources.formIntersection(there)
+        let start = RoutineDraft(original, offered: steward.view?["routines"]["sources"].array.map { $0["id"].str } ?? [])
         _draft = Local(wrappedValue: start)
         _initial = Local(wrappedValue: start)
     }
