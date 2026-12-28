@@ -8,6 +8,7 @@ import time
 import urllib.request
 
 from app import drawn
+from delivering import png
 from lib import ROOT, wait
 from scenarios import fits, scenario
 from stand_in_ilink import ILink, message
@@ -15,8 +16,6 @@ from stand_in_steward import stand_in_sidecar
 
 HINT = "问它知道的事，或说一件要做的事"
 KEY = "sk-e2e-windows-0123456789"
-# A 1×1 PNG: what a pasted screenshot looks like to Janus.
-PNG = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cf00000301010018dd8db40000000049454e44ae426082")
 
 
 def call(tool, args):
@@ -183,7 +182,7 @@ def steward(ctx, c):
     # A picture goes along.
     picture = os.path.join(ctx.path("pictures"), "截图.png")
     with open(picture, "wb") as f:
-        f.write(PNG)
+        f.write(png(300, 200))
     app.do(f"paste {picture}")
     st = app.until(lambda s: len(s["stewardImages"]) == 1, "粘贴了一张图片")
     app.do("click 发送")
@@ -722,7 +721,6 @@ def connecting(ctx, c, server, base):
     app.do(f"click 看跳过的 {name}")
     skipped = hub["connector"]["today"]["skipped"][0]
     app.until(lambda s: skipped["title"] in s["texts"], "列出跳过的和原因")
-    # A downloads folder: two installers from weeks ago, one from today, two screenshots and a contract.
     tall = next(f["height"] for f in app.do()["fields"] if f["name"] == "想收什么")
     c(90 <= tall <= 140, f"「想收什么」和里面的几行字一样高（{tall}）")
     app.do("shot steward-account", f"click {skipped['collectKind']} {skipped['title']}")
