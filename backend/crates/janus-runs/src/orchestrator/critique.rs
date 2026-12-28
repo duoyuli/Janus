@@ -958,10 +958,7 @@ fn ended_by_person(events: &[Event]) -> bool {
             && e.data.as_ref().is_some_and(|d| d["note"] == json!(StatusNote::GoalReopened))
     };
     let from = events.iter().rposition(anew).map_or(0, |i| i + 1);
-    let starts_turn = |e: &Event| {
-        let channel = e.data.as_ref().and_then(PromptChannel::of);
-        channel.is_some_and(|c| c != PromptChannel::Board && !c.in_system_layer())
-    };
+    let starts_turn = |e: &Event| e.data.as_ref().and_then(PromptChannel::of).is_some_and(PromptChannel::opens_turn);
     let mut ended = false;
     // Held since between two turns, with none run since: what `ended` was before.
     let mut looked_in = None;

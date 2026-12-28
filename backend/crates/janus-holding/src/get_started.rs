@@ -13,9 +13,12 @@ use janus_base::{tr, wire_enum};
 use janus_kernel::records::{RecordHead, RecordsDb};
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
+use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_store::{AppSetting, ConfigKind};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashSet;
 
 wire_enum! {
@@ -137,14 +140,21 @@ impl Holding {
             return Ok(None);
         }
         let work = given.iter().copied().map(|h| (h, progress(h, busy)));
-        let to_see = work.clone().find(|(_, p)| *p == Progress::ToSee);
-        let facts =
-            Facts { agents: &agents, project: projects.last().copied(), work: to_see.or(work.clone().next()), seen };
+        let mut work = work.clone().find(|(_, p)| *p == Progress::ToSee).or(work.clone().next());
+        // A chat runs on between its turns: one whose last turn the person stopped is not at work.
+        if let Some((h, how)) = &mut work
+            && h.owner == LogOwner::Solo
+            && !busy.contains(&h.id)
+            && self.chat_turns(&h.id)?.stopped
+        {
+            *how = Progress::Stopped;
+        }
+        let facts = Facts { agents: &agents, project: projects.last().copied(), work, seen };
         Ok(Some(facts.list(lang)))
     }
 
     /// Whether the person has seen the result of one of `given`: a delivery they looked at (its
-    /// inbox entry marked so), or a chat whose agent has answered.
+    /// inbox entry marked so), or a chat with a turn answered that they did not stop.
     fn result_seen(&self, given: &[&RecordHead], busy: &HashSet<String>) -> Result<bool> {
         let marks = self.k.db.inbox_marks()?;
         for h in given {
@@ -154,15 +164,23 @@ impl Holding {
                     marks.get(&janus_model::inbox::delivered_key(&h.id, n)) == Some(&InboxMark::Ignored)
                 }
                 LogOwner::Run => false,
-                LogOwner::Solo => {
-                    !busy.contains(&h.id) && self.k.db.latest_event(&h.id, EventKind::MemberMessage)?.is_some()
-                }
+                LogOwner::Solo => !busy.contains(&h.id) && self.chat_turns(&h.id)?.answered,
             };
             if seen {
                 return Ok(true);
             }
         }
         Ok(false)
+    }
+
+    fn chat_turns(&self, id: &str) -> Result<ChatTurns> {
+        let kinds = [
+            EventKind::SessionPrompt,
+            EventKind::MemberMessage,
+            EventKind::MessageRouted,
+            EventKind::SessionInterrupted,
+        ];
+        Ok(ChatTurns::of(&self.k.db.events_of_kinds(id, &kinds)?))
     }
 
     /// Close the list, or bring it back: with everything done already it stays until it is closed
@@ -180,6 +198,37 @@ impl Holding {
 
     fn show_get_started(&self, shown: Shown) -> Result<()> {
         self.k.db.put_app_setting(&Setting { shown }, janus_base::util::now_ms())
+    }
+}
+
+/// What the turns of a chat came to, its agent not at work.
+struct ChatTurns {
+    /// The agent answered a turn that the person did not stop.
+    answered: bool,
+    /// The person stopped the last turn.
+    stopped: bool,
+}
+
+impl ChatTurns {
+    /// From `events`, oldest first. What an agent had said when it was stopped may be written after
+    /// the stop, so a stop holds until the next prompt opens a turn.
+    fn of(events: &[Event]) -> ChatTurns {
+        let (mut answered, mut said, mut stopped) = (false, false, false);
+        for e in events {
+            let d = e.data.as_ref().unwrap_or(&Value::Null);
+            match e.kind() {
+                EventKind::SessionPrompt if PromptChannel::of(d).is_some_and(PromptChannel::opens_turn) => {
+                    answered |= said && !stopped;
+                    (said, stopped) = (false, false);
+                }
+                EventKind::MemberMessage => said = true,
+                EventKind::SessionInterrupted => stopped = true,
+                // Stopped for the person's next message to go in at once.
+                EventKind::MessageRouted if d["delivery"] == Delivery::Interrupt.as_str() => stopped = true,
+                _ => {}
+            }
+        }
+        ChatTurns { answered: answered || (said && !stopped), stopped }
     }
 }
 
@@ -296,6 +345,8 @@ impl Facts<'_> {
 mod tests {
     use super::*;
     use janus_agents::testkit::test_view;
+    use janus_model::record::Actor;
+    use janus_model::record::log::ev;
     use serde_json::json;
 
     fn head(id: &str, status: RecordStatus) -> RecordHead {
@@ -343,6 +394,30 @@ mod tests {
         let done = list(&claude(AgentPhase::Error), Some("p"), Some((&r, Progress::ToSee)), true);
         assert!(done.steps.iter().all(|s| s.done && s.go.is_none() && s.note.is_none() && !s.next), "{done:?}");
         assert_eq!(serde_json::to_value(Go::NewProject).unwrap(), json!({ "to": "newProject" }));
+    }
+
+    /// A turn the person stopped is no result, whatever its agent had said, before the stop or
+    /// written after it; one answered before or after is.
+    #[test]
+    fn a_turn_the_person_stopped_is_no_answer() {
+        let ev = |kind, data| ev(kind, Actor::Janus, "").data(data).into_event("c", LogOwner::Solo);
+        let prompt = || ev(EventKind::SessionPrompt, json!({ "channel": "followup" }));
+        let layer = || ev(EventKind::SessionPrompt, json!({ "channel": "about_you" }));
+        let says = || ev(EventKind::MemberMessage, json!({ "text": "好" }));
+        let stop = || ev(EventKind::SessionInterrupted, json!({ "finish": false }));
+        let routed = |how: Delivery| ev(EventKind::MessageRouted, json!({ "delivery": how.as_str() }));
+        let of = |events: &[Event]| {
+            let t = ChatTurns::of(events);
+            (t.answered, t.stopped)
+        };
+        assert_eq!(of(&[layer(), prompt()]), (false, false));
+        assert_eq!(of(&[layer(), prompt(), says()]), (true, false));
+        assert_eq!(of(&[prompt(), routed(Delivery::Steer), says()]), (true, false), "put into the turn");
+        assert_eq!(of(&[prompt(), says(), stop()]), (false, true));
+        assert_eq!(of(&[prompt(), stop(), says()]), (false, true), "written after the stop");
+        assert_eq!(of(&[prompt(), says(), routed(Delivery::Interrupt), prompt(), stop()]), (false, true));
+        assert_eq!(of(&[prompt(), says(), stop(), prompt(), says()]), (true, false));
+        assert_eq!(of(&[prompt(), says(), prompt(), says(), stop()]), (true, true), "the first was answered");
     }
 
     #[test]
