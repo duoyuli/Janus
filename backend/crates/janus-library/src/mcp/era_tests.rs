@@ -219,6 +219,7 @@ async fn other_failures_are_said_as_they_are() {
             let s = Stand::new(Over::Http, kind);
             let e = s.refuses(Some(known)).await;
             assert_eq!(e.downcast_ref::<Refused>().map(|r| r.status), Some(status), "{e:#}");
+            assert!(e.to_string().ends_with(&status.to_string()), "no colon with nothing after it: {e}");
             assert_eq!(s.logged(), ["start", first], "{kind}: asked once, in the way it was known to speak");
         }
     }

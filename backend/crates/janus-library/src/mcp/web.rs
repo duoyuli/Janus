@@ -157,8 +157,12 @@ impl Refused {
 
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let said = self.error.as_ref().map_or(self.body.as_str(), |e| e.message.as_str());
-        f.write_str(&tr!(self.lang, "服务器返回 HTTP {}：{said}", "The server answered HTTP {}: {said}", self.status))
+        let said = self.error.as_ref().map_or(self.body.as_str(), |e| e.message.as_str()).trim();
+        f.write_str(&tr!(self.lang, "服务器返回 HTTP {}", "The server answered HTTP {}", self.status))?;
+        match said {
+            "" => Ok(()),
+            _ => f.write_str(&tr!(self.lang, "：{said}", ": {said}")),
+        }
     }
 }
 
