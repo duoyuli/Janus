@@ -58,6 +58,17 @@ public sealed partial class RecordModel
 
     public Task Delete() => root.Delete(Id, Owner, View.Title, Project?.Name, View.May("delete") is { Ok: false } may ? may.Why : null);
 
+    /// <summary>The delivery to look over, on the clipboard as text.</summary>
+    public void CopySummary()
+    {
+        if (View.Summary is not { } summary) return;
+        root.Services.Effects.Copy(summary);
+        root.Show(L.Text("已复制交付摘要"));
+    }
+
+    /// <summary>Send the result to <paramref name="target"/> from now on.</summary>
+    public Task<bool> MergeInto(MergeTarget target) => target.Chosen ? Task.FromResult(true) : Act(target.Action);
+
     /// <summary>Its whole log, where the person says.</summary>
     public async Task Export()
     {

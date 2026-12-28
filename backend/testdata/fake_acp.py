@@ -82,7 +82,7 @@ One that names "[merge]" has Janus merge the result by that very message, in the
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
-lines, one chunk every 0.15 s, as an agent writing a long answer does; "[work]" first works in five steps of
+lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
 "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[computer:works|denied|down]" first calls the program that operates this Mac as
@@ -937,6 +937,11 @@ def prompt(msg):
                 say(sid, f"第 {i + 1} 行：一边写一边出现在会话里，视图跟着往下走。\n\n")
                 if wait_cancel(0.15):
                     return {"stopReason": "cancelled"}
+        if "[plan]" in text:
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "plan", "entries": [
+                {"content": "核对账本", "status": "completed", "priority": "high"}, {"content": "补上缺的几笔", "status": "in_progress", "priority": "high"},
+                {"content": "再算一遍", "status": "pending", "priority": "low"}]}}})
+            snapshot(sid, 52000, 200000)
         if "[work]" in text and work(sid):
             return {"stopReason": "cancelled"}
         if "[run-long]" in text and run_long(sid):

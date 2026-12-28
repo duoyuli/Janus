@@ -23,6 +23,7 @@ public sealed partial class ComposerArea : View
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Composer composer;
     private int called;
+    private bool planOpen;
 
     public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true)
     {
@@ -54,6 +55,11 @@ public sealed partial class ComposerArea : View
         ]);
         dock.Visibility = asked.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         over.Show([
+            .. Session.PlanLeft ? [new Keyed("plan", (Session.Plan, planOpen), () => PlanStrip.Make(Session.Plan, planOpen, () =>
+            {
+                planOpen = !planOpen;
+                Draw();
+            }))] : Array.Empty<Keyed>(),
             .. Session.Pending.Select(p => new Keyed($"sent {p.Id}", p, () => Parts.Row(8, 1, Parts.Text(p.Label, Face.Note, p.Tone.Brush()), Parts.Text(p.Text, Face.Note, Theme.Dim)))),
         ]);
         over.Visibility = over.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -64,6 +70,7 @@ public sealed partial class ComposerArea : View
         var state = mode.State == mode.Placeholder ? "" : mode.State;
         settings.Show([
             .. (Session.ControlsState == SessionView.Settings.Hidden ? [] : Session.Controls).Select(c => new Keyed($"control {c.Id}", (c, ready), () => ControlMenu.Make(c, ready, v => _ = run.Pick(talk, c, v)))),
+            .. Session.Context is { } context ? [new Keyed("context", context, () => ContextMeter.Make(context))] : Array.Empty<Keyed>(),
             .. state.Length > 0 ? [new Keyed("state", (state, mode.Tone), () => Parts.Text(state, Face.Note, mode.Tone is Tone.Red or Tone.Amber ? Theme.You : Theme.Faint))] : Array.Empty<Keyed>(),
         ]);
         buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Parts.Primary(b.Label, () => _ = run.Send(talk)) : Parts.Plain(b.Label, () => Do(b.Act)))));

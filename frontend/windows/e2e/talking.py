@@ -313,6 +313,29 @@ def bring_in(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
+@scenario("session-plan")
+def session_plan(ctx, c):
+    """输入框上方和里面：Agent 的计划收成一行，点开看每一步；上下文用了多少"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "对账 [plan]"})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    line = "计划 1/3 · 补上缺的几笔"
+    st = app.until(lambda s: line in s["clickable"] and replies(s), "计划收成一行，写着正在做哪一步")
+    use = ctx.api("GET", f"{ctx.at(talk)}/view?session=member:lead&lang=zh")["sessions"]["member:lead"]["usage"]
+    c(use["percent"] == 26 and use["meter"] in st["texts"] and "再算一遍" not in st["texts"], f"上下文用量照服务端写的（{use['meter']}），其余步骤收着")
+    st = app.do(f"click {line}", "shot plan-open")
+    c({"核对账本", "补上缺的几笔", "再算一遍"} <= set(st["texts"]) and "计划 1/3" in st["clickable"], "点开列出三步")
+    app.do("appearance dark", "shot plan-dark", "click 计划 1/3")
+    c(drawn(app.picture("plan-open")) and drawn(app.picture("plan-dark")), "计划，浅色和深色（plan-open.png、plan-dark.png）")
+    st = app.do()
+    c(line in st["clickable"] and "再算一遍" not in st["texts"], "再点收起来")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
 @scenario("hiring")
 def hiring(ctx, c):
     """缺人时找招聘顾问：开始页写的事带进对话；提议在对话里是一张卡片，查看后创建，新的人加进刚才要开始的队伍；不要的一批点「不用了」"""

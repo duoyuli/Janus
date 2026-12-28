@@ -68,6 +68,19 @@ public sealed record Quiet(double Since, double From, string Text, string Help)
     public string? At(double now) => now >= From ? $"{Text} · {Format.Dur(now - Since)}" : null;
 }
 
+/// <param name="Over">Nothing more comes of it.</param>
+public sealed record PlanStep(string Text, PlanStep.States State, bool Over)
+{
+    public enum States { Pending, InProgress, Completed, Skipped, Failed }
+
+    public static PlanStep Of(Json j) => new(j["content"].Str, j["status"].Str == "in_progress" ? States.InProgress : j["status"].Named(States.Pending), j["over"].Truthy);
+}
+
+/// <summary>How much of what it can hold a session has used, in the server's words.</summary>
+/// <param name="Percent">Null when the agent gives no size: <paramref name="Meter"/> is the last turn's tokens then.</param>
+/// <param name="Labels">The same for assistive technology.</param>
+public sealed record ContextUse(int? Percent, string Meter, string Labels, string Help, Tone Tone);
+
 /// <summary>One conversation as the server works it out (`SessionView`, `backend/crates/janus-view/src/sessions.rs`).</summary>
 public sealed class SessionView(Json j) : Served(j)
 {
@@ -83,6 +96,11 @@ public sealed class SessionView(Json j) : Served(j)
     public Many<Control> Controls { get; } = [.. j["controls"].Array.Select(Control.Of)];
     public Settings ControlsState { get; } = j["controlsState"].Named(Settings.Hidden);
     public Many<Pending> Pending { get; } = [.. j["pending"].Array.Select(p => new Pending(p["id"].Str, p["text"].Str, p["label"].Str, p["tone"].Named(Tone.Gray)))];
+    /// <summary>What the agent set out to do, step by step, and whether anything of it is left.</summary>
+    public Many<PlanStep> Plan { get; } = [.. j["plan"].Array.Select(s => PlanStep.Of(s))];
+    public bool PlanLeft { get; } = j["planLeft"].Truthy;
+    /// <summary>How full its context is; null while the agent does not say.</summary>
+    public ContextUse? Context { get; } = j["usage"] is { IsNull: false } u ? new(u["percent"].Int, u["meter"].Str, u["labels"].Str, u["help"].Str, u["tone"].Named(Tone.Gray)) : null;
     /// <summary>What Esc in the empty composer takes back.</summary>
     public Retract? Retract { get; } = Retract.Of(j["retract"]);
     /// <summary>Oldest first.</summary>

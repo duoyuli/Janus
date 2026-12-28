@@ -122,7 +122,7 @@ public sealed partial class SessionBar : View
         if (view.MergeTargets.Count > 1)
         {
             var into = new MenuFlyoutSubItem { Text = L.Text("结果合并到哪里") };
-            foreach (var target in view.MergeTargets) into.Items.Add(Parts.Pick(target.Label, target.Chosen, () => { if (!target.Chosen) _ = run.Act(target.Action); }));
+            foreach (var target in view.MergeTargets) into.Items.Add(Parts.Pick(target.Label, target.Chosen, () => _ = run.MergeInto(target)));
             yield return into;
         }
         if (run.Project is { } project && root.Project(project.Id) is not null)
@@ -132,14 +132,7 @@ public sealed partial class SessionBar : View
         var whole = new ToggleMenuFlyoutItem { Text = L.Text("显示全部过程"), IsChecked = root.WholeProcess };
         whole.Click += (_, _) => root.WholeProcess = !root.WholeProcess;
         yield return whole;
-        if (view.Summary is { } summary)
-        {
-            yield return Menus.Item(L.Text("复制交付摘要"), () =>
-            {
-                root.Services.Effects.Copy(summary);
-                root.Show(L.Text("已复制交付摘要"));
-            });
-        }
+        if (view.Summary is not null) yield return Menus.Item(L.Text("复制交付摘要"), run.CopySummary);
         yield return Menus.Item(L.Text("导出审计日志…"), () => _ = run.Export());
         yield return new MenuFlyoutSeparator();
         yield return Menus.Item(L.Text("删除…"), () => _ = run.Delete(), destroys: true, enabled: view.May("delete").Ok);

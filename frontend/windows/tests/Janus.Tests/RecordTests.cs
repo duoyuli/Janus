@@ -303,6 +303,49 @@ public sealed class RecordTests
         model.Close();
     });
 
+    [Fact]
+    public void The_delivery_is_copied_and_goes_to_the_branch_picked() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says(Path + "/view", """
+            {"seq":2,"live":true,"page":{"summary":"做好了","git":{"targets":[{"label":"main","chosen":true,"body":{"type":"merge_target","branch":"main"}},{"label":"dev","chosen":false,"body":{"type":"merge_target","branch":"dev"}}]}}}
+            """);
+        service.Says(Path + "/actions", "{}");
+        var model = Open(service, out var root);
+        await OneThread.Until(() => model.Loaded, "the task");
+        model.CopySummary();
+        Assert.Equal(("做好了", "已复制交付摘要"), (service.Effects.Copied, root.Toast));
+        await model.MergeInto(model.View.MergeTargets[0]);
+        Assert.DoesNotContain(service.Sent, s => s.Path == Path + "/actions");
+        await model.MergeInto(model.View.MergeTargets[1]);
+        Assert.Equal(("merge_target", "dev"), (service.Sent[^1].Body["type"].Str, service.Sent[^1].Body["branch"].Str));
+        model.Close();
+    });
+
+    [Fact]
+    public void A_session_says_its_plan_and_how_full_it_is()
+    {
+        var session = new SessionView(Json.Parse("""
+            {"plan":[{"content":"看","status":"completed","over":true},{"content":"改","status":"in_progress"},{"content":"测","status":"pending"},{"content":"发","status":"来自以后"}],"planLeft":true,
+             "usage":{"percent":26,"meter":"26% · 52K / 200K","tone":"amber","labels":"上下文 26%","help":"说明"}}
+            """));
+        Assert.Equal([PlanStep.States.Completed, PlanStep.States.InProgress, PlanStep.States.Pending, PlanStep.States.Pending], session.Plan.Select(s => s.State));
+        Assert.Equal((true, true, false), (session.PlanLeft, session.Plan[0].Over, session.Plan[1].Over));
+        Assert.Equal(new(26, "26% · 52K / 200K", "上下文 26%", "说明", Tone.Amber), session.Context);
+        Assert.Null(new SessionView(Json.Parse("""{"plan":[]}""")).Context);
+    }
+
+    [Fact]
+    public void A_proposal_says_who_and_what_became_of_them()
+    {
+        var line = Assert.IsType<Line.Proposal>(Line.Of(Json.Parse("""
+            {"kind":"proposal","proposal":7,"title":"提议了 2 位数字员工","status":"","state":"open","employees":[{"n":"1","name":"文案","duty":"写文案","hue":"grey","lead":true},{"n":"2","name":"林舟","change":true}]}
+            """)));
+        Assert.Equal((7, Line.Proposal.States.Open, "文案", true, false, true), (line.Number, line.State, line.Employees[0].Person.Name, line.Employees[0].Lead, line.Employees[0].Change, line.Employees[1].Change));
+        // One of a state this app does not know offers nothing to save.
+        Assert.Equal(Line.Proposal.States.Replaced, Assert.IsType<Line.Proposal>(Line.Of(Json.Parse("""{"kind":"proposal","state":"来自以后"}"""))).State);
+    }
+
     /// <summary>Two at the same work are one line of the team; one who was moved to another Agent is who they were; who left is not on it.</summary>
     [Fact]
     public void Who_is_on_it_is_a_team_to_change() => OneThread.Run(async () =>
