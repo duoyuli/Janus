@@ -21,11 +21,46 @@ public sealed class WikiView(Json j) : Served(j)
     public string Line { get; } = j["status"]["line"].Str;
     /// <summary>What the button that has it looked over now says, and that it has to wait; null while it cannot be.</summary>
     public (string Label, bool Busy)? Organize { get; } = j["status"]["action"].String is { } action ? (action, j["status"]["busy"].Truthy) : null;
+    /// <summary>How it is kept in sync with the person's Git repository; null while there is no wiki to say it of.</summary>
+    public WikiRemote? Remote { get; } = j["remote"].IsNull ? null : new(j["remote"]);
     /// <summary>Why the last look did not get done.</summary>
     public Problem? Failure { get; } = Problem.Of(j["status"]["failure"]);
 
     /// <summary>Whether <paramref name="row"/> is one the person looks for.</summary>
     public static bool Matches(WikiRow row, string query) => query.Trim() is var q && (q.Length == 0 || row.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase));
+}
+
+/// <summary>The wiki and the person's own Git repository (`wiki.remote`): not connected and how to be, or how the sync goes.</summary>
+public sealed class WikiRemote(Json j) : Served(j)
+{
+    /// <summary>What only the person can decide, and what they can answer.</summary>
+    public sealed record Question(string Line, Many<Answer> Choices);
+    public sealed record Answer(string Choice, string Label);
+
+    public bool Connected { get; } = j["connected"].Truthy;
+    public string Line { get; } = j["line"].Str;
+    /// <summary>When it last pushed and fetched, or what holds it up.</summary>
+    public string Detail { get; } = j["detail"].Str;
+    public Problem? Problem { get; } = Problem.Of(j["problem"]);
+    /// <summary>Nothing syncs until it is answered.</summary>
+    public Question? Ask { get; } = j["ask"].IsNull ? null : new(j["ask"]["line"].Str, [.. j["ask"]["choices"].Array.Select(c => new Answer(c["choice"].Str, c["label"].Str))]);
+    /// <summary>The pages both sides of which were kept, for the person to put in order.</summary>
+    public Many<string> Tidy { get; } = [.. j["tidy"].Strings];
+
+    // What the buttons, the field and the lines about them say.
+    public string Connect { get; } = j["action"].Str;
+    public string Note { get; } = j["note"].Str;
+    public string Hint { get; } = j["placeholder"].Str;
+    public string Test { get; } = j["test"].Str;
+    public string Sync { get; } = j["sync"].Str;
+    public string Disconnect { get; } = j["disconnect"].Str;
+    public string DisconnectNote { get; } = j["disconnectNote"].Str;
+}
+
+/// <summary>One line of the test of a repository's address.</summary>
+public sealed record WikiCheck(string Line, string Detail, Tone Tone)
+{
+    public static WikiCheck Of(Json j) => new(j["line"].Str, j["detail"].Str, j["tone"].Named(Tone.Gray));
 }
 
 /// <summary>A page in the list.</summary>

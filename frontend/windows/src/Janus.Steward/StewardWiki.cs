@@ -61,12 +61,15 @@ internal sealed partial class StewardWiki : View
         (empty.Text, empty.Visibility) = (view.Empty ?? "", view.Empty is null ? Visibility.Collapsed : Visibility.Visible);
         body.Visibility = view.Empty is null ? Visibility.Visible : Visibility.Collapsed;
         pages.Show(Pages(view));
-        foot.Show([new("foot", (view.Line, view.Path), () => Foot(view))]);
+        foot.Show([new("foot", (view.Line, view.Remote?.Line, view.Path), () => Foot(view))]);
     }
 
     private IEnumerable<Keyed> Notes(WikiView view)
     {
         if (view.Failure is { } failure) yield return new("failure", failure, () => Over(ProblemView.Note(failure, store.Root)));
+        // What only the person can settle about the sync is asked here too, where its pages are.
+        if (view.Remote is { } remote)
+            foreach (var note in WikiSync.Notes(remote, wiki)) yield return note with { Make = () => Over((FrameworkElement)note.Make()) };
         Many<WikiSuggestion> waiting = [.. view.Suggestions.Where(s => s.Page != wiki.Name)];
         if (waiting.Count == 0) yield break;
         yield return new("waiting", waiting, () =>
@@ -132,7 +135,9 @@ internal sealed partial class StewardWiki : View
     private StackPanel Foot(WikiView view)
     {
         var settings = Parts.Link(L.Text("在设置里改"), () => store.Root.OpenSettings(SettingsSection.StewardWiki));
-        return Parts.Column(4, view.Line.Length == 0 ? null : Parts.Text(view.Line, Face.Note, Theme.Faint, wrap: true), new Flow
+        ToolTipService.SetToolTip(settings, L.Text("多久归纳一次、几点回看、同步到哪个仓库"));
+        TextBlock? Said(string? line) => string.IsNullOrEmpty(line) ? null : Parts.Text(line, Face.Note, Theme.Faint, wrap: true);
+        return Parts.Column(4, Said(view.Line), Said(view.Remote?.Line), new Flow
         {
             Margin = new(-4, 0, 0, 0),
             Children = { Parts.Named(Parts.Link(L.Text("在文件资源管理器中显示"), () => store.Root.Services.Effects.Reveal(view.Path)), L.Text("在文件资源管理器中显示 Wiki 的文件夹")), settings },

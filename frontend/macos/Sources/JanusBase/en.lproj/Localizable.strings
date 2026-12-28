@@ -1047,6 +1047,8 @@
 "%@，管家改过，你还没看" = "%@, changed by the steward since you last looked";
 "%@，选了 %lld 项" = "%@, %lld chosen";
 "不再同步 Wiki？" = "Stop syncing the wiki?";
+"不再同步 Wiki" = "Stop syncing the wiki";
+"正在测试…" = "Testing…";
 "不再读" = "Stop Reading";
 "不放进任何项目" = "In no project";
 "不算跟进，以后不再记" = "Not a Follow-up, Don’t Note It Again";

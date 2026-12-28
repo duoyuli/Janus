@@ -6,6 +6,15 @@ namespace Janus.State;
 /// <summary>「改「…」」: the Markdown of a page, as it was when the person began.</summary>
 public sealed record WikiSheet(WikiPage Page) : Sheet("wiki-page");
 
+/// <summary>The address of a repository to sync the wiki to, kept while the person looks at other pages: what is typed, and how its test went.</summary>
+public sealed class WikiAddress : Observable
+{
+    public string Url { get; set => Set(ref field, value); } = "";
+    public bool Testing { get; internal set => Set(ref field, value); }
+    public Many<WikiCheck> Checks { get; internal set => Set(ref field, value); } = [];
+    public bool Ready => !Testing && !string.IsNullOrWhiteSpace(Url);
+}
+
 /// <summary>
 /// The steward's wiki: the page that is open, and what the person does to pages. The list of them comes with the steward's view (<see cref="StewardView.Wiki"/>).
 /// The files are what counts: the person changes them elsewhere too, so a page is saved over the text it was begun from, and the server refuses it when that is no longer what is there.
@@ -105,6 +114,44 @@ public sealed class WikiStore(StewardStore steward) : Observable, IStreamListene
     public Task Organize() => Root.Mutate(api => api.Post("/api/steward/organize", Json.Of()), L.Text("没开始归纳"), steward.Load);
 
     private Task<Json?> Change(Func<Api, Task<Json>> ask, string failed) => Root.Mutate(ask, failed, () => Task.WhenAll(steward.Load(), Load()));
+
+    // MARK: Syncing
+
+    /// <summary>As long as the service may take, with the time to sign in to Git in a window of its own.</summary>
+    private static readonly TimeSpan Connecting = TimeSpan.FromMinutes(7), Syncing = TimeSpan.FromMinutes(8);
+
+    private const string Remote = "/api/steward/wiki/remote";
+
+    /// <summary>The address being filled in; null while the person is at none.</summary>
+    public WikiAddress? Address { get; set => Set(ref field, value); }
+
+    /// <summary>Test the address filled in; the wiki syncs with it from then on when all of it passes.</summary>
+    public async Task Connect()
+    {
+        if (Address is not { Ready: true } address) return;
+        address.Testing = true;
+        Root.Services.Effects.LetInFront();
+        var said = await Root.Mutate(api => api.Post(Remote, Json.Of(("url", address.Url.Trim())), Connecting), L.Text("没测成"), steward.Load);
+        address.Testing = false;
+        if (said is null) return;
+        address.Checks = [.. said["checks"].Array.Select(WikiCheck.Of)];
+        if (said["connected"].Truthy && Address == address) Address = null;
+    }
+
+    public Task Sync()
+    {
+        Root.Services.Effects.LetInFront();
+        return Root.Mutate(api => api.Post(Remote + "/sync", Json.Of(), Syncing), L.Text("没同步成"), steward.Load);
+    }
+
+    /// <summary>Tell it what it asks (<see cref="WikiRemote.Ask"/>).</summary>
+    public Task Answer(string choice) => Root.Mutate(api => api.Post(Remote + "/answer", Json.Of(("choice", choice)), Syncing), L.Text("没同步成"), steward.Load);
+
+    /// <summary>Stop syncing once the person said so; what is in the repository stays.</summary>
+    public async Task Disconnect(WikiRemote remote)
+    {
+        if (await Root.Services.Effects.Ask(new(L.Text("不再同步 Wiki？"), remote.DisconnectNote, remote.Disconnect))) await Root.Mutate(api => api.Delete(Remote), L.Text("没断开"), steward.Load);
+    }
 
     // MARK: Elsewhere
 

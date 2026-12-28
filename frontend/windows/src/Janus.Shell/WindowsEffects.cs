@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Janus.Base;
 using Janus.Design;
 using Janus.Platform;
@@ -10,7 +11,7 @@ using Windows.Storage.Pickers;
 namespace Janus.Shell;
 
 /// <summary>What the app does outside its windows, done.</summary>
-public sealed class WindowsEffects : ISystemEffects
+public sealed partial class WindowsEffects : ISystemEffects
 {
     /// <summary>The window its dialogs are over, once there is one.</summary>
     public Window? Window { get; set; }
@@ -31,6 +32,15 @@ public sealed class WindowsEffects : ISystemEffects
         using var _ = Process.Start(new ProcessStartInfo(address.OriginalString) { UseShellExecute = true });
         return true;
     }
+
+    public void LetInFront() => AllowSetForegroundWindow(Anyone);
+
+    /// <summary>`ASFW_ANY`: which program it will be is Git's to say.</summary>
+    private const uint Anyone = uint.MaxValue;
+
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AllowSetForegroundWindow(uint process);
 
     public void Reveal(string path)
     {

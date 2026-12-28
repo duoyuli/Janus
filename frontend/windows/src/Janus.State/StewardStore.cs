@@ -151,6 +151,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
         Wiki.Close();
+        Wiki.Address = null;
     }
 
     private Task<Json?> Change(Func<Api, Task<Json>> ask, string failed) => Root.Mutate(ask, failed, Load);

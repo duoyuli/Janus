@@ -151,4 +151,67 @@ public sealed class WikiTests
         Assert.Equal(@"C:\wiki\人\张三.md", Uri.UnescapeDataString(at["obsidian://open?path=".Length..]));
         Assert.DoesNotContain('\\', at);
     });
+
+    private const string Off = """{"connected":false,"line":"Wiki 只在这台电脑上","action":"同步到 Git 仓库…","note":"填一个","placeholder":"git@h:x.git","test":"测试并连接"}""";
+
+    private static string With(string remote) => List.Replace("\"path\":\"C:\\\\wiki\",", $"\"path\":\"C:\\\\wiki\",\"remote\":{remote},", StringComparison.Ordinal);
+
+    [Fact]
+    public void How_the_sync_goes_is_the_servers_to_say()
+    {
+        WikiRemote? Of(string remote) => new StewardView(Json.Parse(With(remote))).Wiki.Remote;
+        Assert.Null(new StewardView(Json.Parse(List)).Wiki.Remote);
+        Assert.Equal((false, "同步到 Git 仓库…", "测试并连接", null), (Of(Off)!.Connected, Of(Off)!.Connect, Of(Off)!.Test, Of(Off)!.Ask));
+        var asks = Of("""{"connected":true,"line":"要你决定","detail":"你选之前先不同步。","ask":{"line":"以哪边为准？","choices":[{"choice":"theirs","label":"仓库"},{"choice":"ours","label":"这台电脑"}]},"tidy":["「张三」在两边都改了"],"problem":null}""")!;
+        Assert.Equal(["theirs", "ours"], asks.Ask!.Choices.Select(c => c.Choice));
+        Assert.Equal(("「张三」在两边都改了", null), (Assert.Single(asks.Tidy), asks.Problem));
+        Assert.Equal("没能登录", Of("""{"connected":true,"problem":{"title":"没能登录","owner":"user"}}""")!.Problem?.Title);
+    }
+
+    [Fact]
+    public void An_address_is_kept_with_how_its_test_went_until_it_passes() => Run(async () =>
+    {
+        const string Remote = "/api/steward/wiki/remote";
+        var (service, steward) = await Opened();
+        var wiki = steward.Wiki;
+        await wiki.Connect();
+        wiki.Address = new() { Url = "  " };
+        await wiki.Connect();
+        Assert.Equal((0, 0), (service.Count("POST " + Remote), service.Effects.InFront));
+
+        var address = wiki.Address = new() { Url = " git@h:x.git " };
+        service.Says(Remote, """{"connected":false,"checks":[{"line":"地址","tone":"green"},{"line":"能连上、能读","tone":"red","detail":"没登录"}]}""");
+        await wiki.Connect();
+        Assert.Equal("git@h:x.git", service.Sent[^1].Body["url"].Str);
+        Assert.Equal([new("地址", "", Tone.Green), new("能连上、能读", "没登录", Tone.Red)], wiki.Address!.Checks);
+        // A window Git signs in with may come in front of the app's.
+        Assert.Equal((1, false, true), (service.Effects.InFront, address.Testing, address.Ready));
+
+        service.Says(Remote, """{"message":"坏了"}""", HttpStatusCode.InternalServerError);
+        await wiki.Connect();
+        Assert.Equal((2, "没测成"), (wiki.Address!.Checks.Count, steward.Root.Problems[^1].Problem.Context));
+        service.Says(Remote, """{"connected":true,"checks":[]}""");
+        await wiki.Connect();
+        Assert.Null(wiki.Address);
+    });
+
+    [Fact]
+    public void Disconnecting_asks_first_and_an_answer_is_sent_as_chosen() => Run(async () =>
+    {
+        const string Remote = "/api/steward/wiki/remote";
+        var (service, steward) = await Opened();
+        service.Says(Remote, """{"ok":true}""");
+        service.Says(Remote + "/sync", """{"ok":true}""");
+        service.Says(Remote + "/answer", """{"ok":true}""");
+        var remote = new WikiRemote(Json.Parse("""{"connected":true,"disconnect":"断开","disconnectNote":"仓库里的不动。"}"""));
+        await steward.Wiki.Answer("ours");
+        Assert.Equal((Remote + "/answer", "ours"), (service.Sent[^1].Path, service.Sent[^1].Body["choice"].Str));
+        await steward.Wiki.Sync();
+        Assert.Equal((1, 1), (service.Count($"POST {Remote}/sync"), service.Effects.InFront));
+        await steward.Wiki.Disconnect(remote);
+        Assert.Equal(("仓库里的不动。", 0), (service.Effects.Asked?.Text, service.Count("DELETE " + Remote)));
+        service.Effects.Yes = true;
+        await steward.Wiki.Disconnect(remote);
+        Assert.Equal(1, service.Count("DELETE " + Remote));
+    });
 }

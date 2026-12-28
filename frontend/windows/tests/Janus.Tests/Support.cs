@@ -173,6 +173,9 @@ internal sealed class NoEffects : ISystemEffects
         return HasObsidian;
     }
 
+    public int InFront { get; private set; }
+    public void LetInFront() => InFront++;
+
     public string? Revealed { get; private set; }
     public void Reveal(string path) => Revealed = path;
     public void Copy(string text) => Copied = text;

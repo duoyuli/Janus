@@ -33,6 +33,7 @@ public sealed class DriverEffects : ISystemEffects
     }
 
     public void Reveal(string path) => Revealed.Add(path);
+    public void LetInFront() { }
     public void Copy(string text) => Copied = text;
     public Task<string?> PickFolder() => Task.FromResult(Folder);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult(File);

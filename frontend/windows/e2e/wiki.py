@@ -1,6 +1,7 @@
 """The steward's wiki: read and changed in the app, and in other editors as Windows has them."""
 
 import os
+import subprocess
 import time
 from urllib.parse import quote
 
@@ -11,6 +12,8 @@ from stewarding import begin, call, set_up
 
 MARKDOWN = "这一页的 Markdown"
 SITE = "项目/官网改版"
+# The steward's minute, so the merge comes in seconds.
+SHORT_WAITS = {"JANUS_STEWARD_TICK_MS": "2000"}
 
 
 class Wiki:
@@ -249,5 +252,168 @@ def wiki_files(ctx, c):
     app.do("click 保存")
     app.until(lambda s: s["sheet"] is None and "两边都要的。" in str(s["stewardWikiPage"]["summary"]), "松开后存上了", timeout=90)
     shots = ("steward-wiki-crlf", "steward-wiki-conflict", "steward-wiki-in-use")
+    c(all(drawn(app.picture(s)) for s in shots), f"{'、'.join(s + '.png' for s in shots)}")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=cwd, check=True, capture_output=True, encoding="utf-8").stdout.strip()
+
+
+class Phone:
+    """Another device of the person's: a clone of the repository."""
+
+    def __init__(self, ctx, repo):
+        self.dir = ctx.path("phone")
+        git(self.dir, "-c", "core.autocrlf=false", "clone", "-q", repo, ".")
+        for name, value in (("user.name", "手机"), ("user.email", "me@phone.example"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")):
+            git(self.dir, "config", name, value)
+
+    def write(self, name, text):
+        path = os.path.join(self.dir, *f"{name}.md".split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(text.encode())
+
+    def read(self, name):
+        with open(os.path.join(self.dir, *f"{name}.md".split("/")), "rb") as f:
+            return f.read().decode()
+
+    def pull(self):
+        git(self.dir, "pull", "-q", "--ff-only")
+
+    def push(self, what, *how):
+        git(self.dir, "commit", "-qm", what, *how)
+        git(self.dir, "push", "-q", "--force", "origin", "main")
+
+    def save(self, what, *how):
+        git(self.dir, "add", "-A")
+        self.push(what, *how)
+
+
+@scenario("wiki-sync")
+def wiki_sync(ctx, c):
+    """管家的 Wiki 同步到自己的 Git 仓库：地址逐项测试，没过的写明哪一步、什么都不存；连上后推上去；别的设备的改动点「立即同步」进来，换行符不同也不算冲突；同一行两边都改了由管家合并；仓库里有 Windows 不能用的文件名、文件被别的程序占着时说明怎么办，Wiki 不动；仓库的历史被改写时问以哪边为准；断开前先问，断开后仓库里的不动"""
+    server = begin(ctx, JANUS_LOCAL_REMOTES="1", **SHORT_WAITS)
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    page = "人/张三"
+    ctx.api("PUT", "/api/steward/wiki/page", {"name": "张三", "kind": "person"})
+    pages = Wiki(ctx, server)
+    save = lambda text: ctx.api("PUT", "/api/steward/wiki/page", {"name": page, "base": pages.page(page)["text"], "text": text})
+    save("# 张三\n\n产品负责人。\n\n## 是谁\n- 周会在周二 ^i1\n")
+    remote = lambda: server.view()["wiki"]["remote"]
+    shown = lambda s: s["steward"]["wiki"]["remote"]
+
+    # Not connected: the wiki says so, and the settings connect it.
+    app.until(lambda s: "Wiki" in s["clickable"], "管家页", "open steward")
+    st = app.do("appearance light", "click Wiki")
+    c(remote()["line"] in st["texts"] and "这台电脑" in remote()["line"], f"Wiki 页写着它只在这台电脑上（{remote()['line']}）")
+    app.do("click 在设置里改")
+    connect = remote()["action"]
+    app.until(lambda s: s["settingsTab"] == "steward" and connect in s["clickable"], "设置里能连接")
+    app.do(f"click {connect}")
+    st = app.until(lambda s: connect in [f["name"] for f in s["fields"]], "填地址")
+    c(remote()["note"] in st["texts"] and remote()["test"] not in st["clickable"], "写明填什么样的仓库，没填时不能测试")
+
+    # One that does not answer: which step failed, and nothing is kept.
+    slashes = lambda path: path.replace("\\", "/")
+    app.do(f"fill {connect} {slashes(ctx.path())}/nowhere.git", f"click {remote()['test']}")
+    st = app.until(lambda s: s["stewardWikiRemote"]["checks"] and not s["stewardWikiRemote"]["testing"], "测完了", timeout=60)
+    checks = st["stewardWikiRemote"]["checks"]
+    c([k["tone"] for k in checks] == ["Green", "Red"] and all(k["line"] in st["texts"] for k in checks) and checks[1]["detail"] in st["texts"], f"逐项写着，第二项没过和原因（{checks}）")
+    c(not remote()["connected"], "没通过时什么都不存")
+    app.do("shot steward-wiki-remote-failed", "appearance dark", "shot steward-wiki-remote-dark", "appearance light")
+
+    # An empty one: the wiki goes up with its history.
+    repo = slashes(ctx.path("wiki.git"))
+    git(repo, "init", "-q", "--bare", "-b", "main", ".")
+    head = lambda: git(pages.dir, "rev-parse", "HEAD")
+    pushed = lambda: subprocess.run(["git", "rev-parse", "-q", "--verify", "main"], cwd=repo, capture_output=True, encoding="utf-8").stdout.strip()
+    app.do(f"fill {connect} {repo}", f"click {remote()['test']}")
+    st = app.until(lambda s: s["stewardWikiRemote"] is None and shown(s)["connected"] and shown(s)["tone"] == "green" and "推送" in shown(s)["detail"], "都通过就连上，表单收起", timeout=90)
+    c(pushed() == head() and shown(st)["line"] in st["texts"] and shown(st)["detail"] in st["texts"], f"推到了仓库，写着推送的时间（{shown(st)['line']} · {shown(st)['detail']}）")
+    app.do("shot steward-wiki-synced")
+
+    def sync(done, what, **more):
+        app.do("click 立即同步")
+        return app.until(done, what, timeout=90, **more)
+
+    # Another device, whose editor ends lines as Windows does.
+    phone = Phone(ctx, repo)
+    phone.write("项目/Janus", "# Janus\n\n## 现状\n- 在做同步\n")
+    phone.write(page, phone.read(page).replace("- 周会在周二", "- 周会改到周三").replace("\n", "\r\n"))
+    phone.save("手机上改的")
+    save(pages.page(page)["text"].replace("产品负责人", "产品和设计负责人"))
+    sync(lambda s: os.path.exists(pages.file("项目/Janus")) and shown(s)["tone"] == "green", "手机上建的页进来了")
+    text = pages.page(page)["text"]
+    c(items(pages.page("项目/Janus")) == [("在做同步", True)] and "产品和设计负责人" in text and "周会改到周三" in text and "\r" not in text, f"两边改的都在，换行符不同不算冲突（{text!r}）")
+
+    # The same line on both sides: the steward settles it, and no page ever shows a merge half done.
+    wait(lambda: pushed() == head(), "推上去了", 60)
+    phone.pull()
+    phone.write(page, phone.read(page).replace("周会改到周三", "周会在周五，以仓库为准"))
+    phone.save("手机上又改")
+    save(pages.page(page)["text"].replace("周会改到周三", "周会改到周四"))
+    seen = []
+    app.do("click 立即同步")
+
+    def merged():
+        seen.append(pages.page(page)["text"])
+        return "以仓库为准" in seen[-1]
+
+    wait(merged, "管家合并了冲突", 90)
+    c("周四" not in seen[-1] and not any("<<<<" in t for t in seen), "管家选了仓库那边，合并期间页上没有冲突标记")
+    app.until(lambda s: shown(s)["tone"] == "green" and pushed() == head(), "合并后推上去了", timeout=60)
+
+    # A name Windows does not take: said, and nothing of it comes in until it has another.
+    phone.pull()
+    before = head()
+    blob = git(phone.dir, "rev-parse", f"HEAD:{page}.md")
+    git(phone.dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", f"100644,{blob},吃什么?.md")
+    phone.push("苹果电脑上建的")
+    st = sync(lambda s: shown(s)["problem"], "说明文件名不能用")
+    c("「吃什么?」" in shown(st)["problem"]["title"] and shown(st)["problem"]["title"] in st["texts"] and head() == before and not remote()["ask"], f"写着是哪一页、怎么办，Wiki 没动（{shown(st)['problem']['title']}）")
+    app.do("shot steward-wiki-sync-problem")
+    app.do("open steward", "steward-tab wiki")
+    st = app.until(lambda s: shown(s)["problem"]["title"] in s["texts"], "Wiki 页上也写着")
+    app.do("shot steward-wiki-sync-problem-page", "click 在设置里改")
+    git(phone.dir, "-c", "core.protectNTFS=false", "rm", "-q", "--cached", "吃什么?.md")
+    phone.push("改名")
+    sync(lambda s: shown(s)["tone"] == "green" and pushed() == head(), "改好后接着同步")
+
+    # A file another program holds: the others are not half brought in.
+    phone.pull()
+    phone.write(page, phone.read(page).replace("周五", "周一"))
+    phone.write("项目/Janus", phone.read("项目/Janus").replace("在做同步", "同步做好了"))
+    phone.save("改两页")
+    before = head()
+    with open(pages.file(page), "rb"):
+        st = sync(lambda s: shown(s)["problem"], "文件被占着")
+        c("「张三」" in shown(st)["problem"]["title"] and head() == before and git(pages.dir, "status", "--porcelain") == "", f"写着是哪一页，已经写进去的退回原样（{shown(st)['problem']}）")
+    sync(lambda s: shown(s)["tone"] == "green" and "周一" in pages.page(page)["text"] and items(pages.page("项目/Janus")) == [("同步做好了", True)], "松开后都进来了")
+
+    # Its history rewritten: which side stands is asked, and nothing comes in before.
+    phone.pull()
+    phone.write(page, phone.read(page) + "- 改写历史时加的\n")
+    phone.save("改写过的", "--amend")
+    before = head()
+    st = sync(lambda s: shown(s)["ask"], "问以哪边为准")
+    ask = shown(st)["ask"]
+    c(ask["line"] in st["texts"] and {a["label"] for a in ask["choices"]} <= set(st["clickable"]) and "立即同步" not in st["clickable"] and head() == before, f"写着问题和两个选择，回答前不同步、Wiki 不动（{ask['line']}）")
+    fits(app, c, "管家的设置")
+    app.do("shot steward-wiki-sync-ask")
+    app.do("click " + next(a["label"] for a in ask["choices"] if a["choice"] == "ours"))
+    app.until(lambda s: not shown(s)["ask"] and pushed() == before, "以这台电脑为准，仓库和它一样了", timeout=60)
+    c("改写历史" not in pages.page(page)["text"] and head() == before, "这台电脑上的没变")
+
+    # Disconnected once it was asked: what is in the repository stays.
+    app.do("answer no", "click 不再同步 Wiki")
+    c(app.do()["asked"]["text"] == remote()["disconnectNote"] and remote()["connected"], "断开之前先问，不同意就不断")
+    app.do("answer yes", "click 不再同步 Wiki")
+    app.until(lambda s: not shown(s)["connected"] and connect in s["clickable"], "断开了")
+    c(pushed() == before and os.path.exists(pages.file(page)), "仓库里的和这台电脑上的都还在")
+    shots = ("steward-wiki-remote-failed", "steward-wiki-remote-dark", "steward-wiki-synced", "steward-wiki-sync-problem", "steward-wiki-sync-problem-page", "steward-wiki-sync-ask")
     c(all(drawn(app.picture(s)) for s in shots), f"{'、'.join(s + '.png' for s in shots)}")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")

@@ -8,6 +8,8 @@ public interface ISystemEffects
     void Open(Uri address);
     /// <summary>Open a file in Obsidian, by the address it takes one with; false where it is not installed.</summary>
     bool OpenInObsidian(Uri address);
+    /// <summary>Let a window another program opens for what the person just clicked come in front of the app's.</summary>
+    void LetInFront();
     /// <summary>Show a file or a folder in File Explorer.</summary>
     void Reveal(string path);
     /// <summary>Put text on the clipboard.</summary>
