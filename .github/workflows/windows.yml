@@ -1,9 +1,9 @@
-# The orchestrator on Windows: its lints, whether it starts and keeps its home to itself, and its tests against
-# the list of those that do not pass there yet (backend/e2e/windows/known_failures.toml). It runs on GitHub's own
-# machines, as windows-app.yml does, on every push to main and to a win/ branch; pull requests run nothing. It reads the
-# repository and is given no secret, and nothing waits for it: a release goes by the Mac's CI alone. A push of
-# nothing but the apps' sources and the documents runs nothing: only the tests that check the repository's own
-# files read them, and what those say on the Mac holds here.
+# The orchestrator on Windows: its lints, whether it starts and keeps its home to itself, its tests and the
+# product's scenarios that need no app, each against the list of what does not pass there yet (in
+# backend/e2e/windows/). It runs on GitHub's own machines, as windows-app.yml does, on every push to main and to a
+# win/ branch; pull requests run nothing. It reads the repository and is given no secret, and nothing waits for it:
+# a release goes by the Mac's CI alone. A push of nothing but the apps' sources and the documents runs nothing: only
+# the tests that check the repository's own files read them, and what those say on the Mac holds here.
 # @project-doc docs/operations/20261227-windows.md#ci
 # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
 name: Windows
@@ -140,3 +140,35 @@ jobs:
           python backend/e2e/windows/tests.py --only-prepare-python
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python backend/e2e/windows/agents.py backend/target/debug
+
+  # The product's scenarios that need no app, on the same build: the real service, stand-in agents, checked
+  # against a list of its own (backend/e2e/windows/known_scenarios.toml).
+  scenarios:
+    name: Scenarios
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tests
+          path: backend/target
+      - name: Scenarios
+        run: |
+          python backend/e2e/windows/tests.py --only-prepare-python
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 backend/e2e/windows/run_scenarios.py backend/target/debug --report $env:RUNNER_TEMP/scenarios
+      - name: Upgrade the data of an older release
+        if: ${{ !cancelled() }}
+        env:
+          JANUS_SERVER_BUILT: ${{ github.workspace }}/backend/target/debug/janus.exe
+        run: python -X utf8 backend/e2e/upgrade.py --packed backend/testdata/upgrade/v152.json
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: scenarios
+          path: ${{ runner.temp }}/scenarios/report
+          retention-days: 3

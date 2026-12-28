@@ -1,0 +1,7 @@
+# What does not hold yet on Windows in the product's end-to-end scenarios, by why (run by run_scenarios.py beside
+# this file). For each scenario, words of each check that fails, or of what ends it early. The workflow is red
+# when one of them holds, and when any other check fails; those of a group with `sometimes = true` may hold, for
+# they do at times. Nothing is added without its reason looked into.
+#
+# Not here: scenarios about the app alone (`app=True` in frontend/macos/e2e/scenarios) and about what only
+# macOS has (`mac=True`). They are not run.
