@@ -11,6 +11,7 @@ from releases import Releases
 from scenarios import scenario
 
 OLD, NEW, CANDIDATE = "2026.12.22.2", "2026.12.23", "2026.12.24-rc.1"
+PAGE = f"https://github.com/duoyuli/Janus/releases/tag/v{NEW}"
 SIZE = 400_000
 OLD_NOTES = """- 改进：默认数字员工有了英文名，界面是英文时显示英文名。
 - 修复：侧栏里同一个任务的人颜色一样，分不清谁是谁。
@@ -121,6 +122,8 @@ def walk(ctx, c, source, env):
     st = until(lambda u: u["action"] == "重试", "坏了的下载不装", "click 下载更新")
     c(st["update"]["title"] == f"没能更新到 {NEW}" and st["update"]["installed"] is None and "打开发布页" in st["clickable"], f"写明为什么没成功，能去发布页（{st['update']['problem']['title']}）")
     shot("updates-failed")
+    st = app.do("click 打开发布页")
+    c(st["opened"][-1:] == [PAGE], f"「打开发布页」打开这一版的发布页（{st['opened'][-1:]}）")
     st = app.do("open inbox", "shot updates-failed-sidebar")
     c("重试" in st["clickable"] and f"没能更新到 {NEW}" in st["texts"], "侧栏也说没更新成，能重试")
     source.broken = False
@@ -171,10 +174,15 @@ def walk(ctx, c, source, env):
     c(True, "答应了就退出去换")
 
     # The version before opens again: it was not replaced.
-    app = ctx.open(env=env, **{"janus.autoUpdate": "off", "janus.updatingTo": NEW, "janus.language": "en"})
+    app = ctx.open(env=env, **{"janus.autoUpdate": "off", "janus.updatingTo": {"version": NEW, "page": PAGE}, "janus.language": "en"})
     app.ready()
     st = app.do("open updates", "shot updates-refused-en")
     c(st["update"]["problem"] and st["update"]["action"] == "Retry" and "Retry" in st["clickable"], f"上次没换上：说明还在用原来的版本，能重试（{st['update']['title']}：{st['update']['problem']['title']}）")
+    st = app.do("click Open the Release Page")
+    c(st["opened"] == [PAGE], f"还没查过新版本，就能打开那一版的发布页（{st['opened']}）")
+    until(lambda u: u["latest"] == NEW and u["action"] == "Retry", "查到的还是没换上的那一版", "check-updates")
+    st = app.do("click Open the Release Page")
+    c(st["opened"] == [PAGE] * 2, f"查过以后，按钮还在（{st['opened']}）")
     st = app.do("click What's New", "shot updates-notes-en")
     c({"Improved", "Fixed"} <= set(st["texts"]) and "改进" not in st["texts"], "英文界面只显示英文的更新内容")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")

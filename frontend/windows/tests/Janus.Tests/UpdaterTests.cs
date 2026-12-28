@@ -123,13 +123,19 @@ public sealed class UpdaterTests
         (installer, var after) = (new(), github.Updater(Now, defaults, new Installer()));
         after.IsBusy = () => Task.FromResult(false);
         Assert.Equal("没能更新到 2026.12.08", after.Status.Title);
+        OpensPage(after);
         await after.Check();
+        OpensPage(after);
         Assert.Equal(("没能更新到 2026.12.08", UpdateAction.Retry), (after.Status.Title, after.Status.Action));
         await after.Retry();
         Assert.IsType<Updater.Phase.Ready>(after.Now);
         // The new one says nothing of it.
-        defaults.Set("janus.updatingTo", "2026.12.08");
+        defaults.Set("janus.updatingTo", Json.Of(("version", "2026.12.08"), ("page", "https://github.test/2026.12.08")));
         Assert.IsType<Updater.Phase.Idle>(github.Updater("2026.12.08", defaults, installer).Now);
+
+        // What it says to do by hand has its button.
+        static void OpensPage(Updater updater) =>
+            Assert.Equal(new Problem.Button("打开发布页", new Problem.Target.Link(new("https://github.test/2026.12.08"))), Assert.Single(updater.Status.Problem!.Actions));
     });
 
     [Fact]

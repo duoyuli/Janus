@@ -47,7 +47,7 @@ public sealed partial class Updater : Observable
     private readonly Waits waits;
     private readonly string notes;
     /// <summary>The version the last launch ended to install, when this is still the one before: it is not installed again by itself.</summary>
-    private (string Version, Problem Why)? refused;
+    private string? refused;
     private long size;
     private bool started;
     private Task flow = Task.CompletedTask;
@@ -64,11 +64,11 @@ public sealed partial class Updater : Observable
         (Current, this.defaults, this.releases, this.installer, this.waits) = (version, defaults, releases, installer, waits ?? new());
         try { notes = File.ReadAllText(Path.Combine(folder, "release-notes.md")); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { notes = ""; }
-        if (defaults.String(TryingKey) is not { Length: > 0 } tried) return;
-        defaults.Set(TryingKey, "");
-        if (!Enabled || !Versions.IsNewer(tried, version)) return;
-        refused = (tried, new(L.Text("新版本没能换上，还在用原来的版本"), L.Text("点「重试」。一直不行的话，在浏览器中打开发布页，下载安装包手动装。")));
-        phase = new Phase.Failed(true, refused.Value.Why);
+        var tried = defaults[TryingKey];
+        defaults.Set(TryingKey, Json.Null);
+        if (!Enabled || !Versions.IsNewer(tried["version"].Str, version)) return;
+        refused = tried["version"].Str;
+        phase = NotReplaced(Uri.TryCreate(tried["page"].Str, UriKind.Absolute, out var page) ? page : null);
     }
 
     /// <summary>Whether this app updates itself at all.</summary>
@@ -163,12 +163,13 @@ public sealed partial class Updater : Observable
         Now = new Phase.Relaunching();
         try
         {
-            defaults.Set(TryingKey, release.Version);
+            // Its page too: the version that opens again may not reach GitHub to ask for it.
+            defaults.Set(TryingKey, Json.Of(("version", release.Version), ("page", release.Page?.AbsoluteUri)));
             installer!.Replace(release);
         }
         catch (Exception e)
         {
-            defaults.Set(TryingKey, "");
+            defaults.Set(TryingKey, Json.Null);
             Fail(e, release);
             return;
         }
@@ -229,7 +230,7 @@ public sealed partial class Updater : Observable
             }
             size = installer!.Size(release);
             // It was tried and the old version came back: over and over, it would never let the person work.
-            Now = refused is { } before && before.Version == release.Version ? new Phase.Failed(true, before.Why) : new Phase.Available();
+            Now = refused == release.Version ? NotReplaced(release.Page) : new Phase.Available();
         }
         catch (Exception e) when (!stop.IsCancellationRequested)
         {
@@ -268,9 +269,16 @@ public sealed partial class Updater : Observable
         var title = e is HttpRequestException or IOException or OperationCanceledException ? L.Text("下载没有完成") : e.Message;
         Now = new Phase.Failed(true, new(title, L.Text("再试一次。一直不行的话，在浏览器中打开发布页，下载安装包手动装。"), e.Message)
         {
-            Actions = release.Page is { } page ? [new(L.Text("打开发布页"), new Problem.Target.Link(page))] : [],
+            Actions = ByHand(release.Page),
         });
     }
+
+    /// <summary>The app ended to be replaced, and it is the old one that opened again.</summary>
+    private static Phase.Failed NotReplaced(Uri? page) =>
+        new(true, new(L.Text("新版本没能换上，还在用原来的版本"), L.Text("点「重试」。一直不行的话，在浏览器中打开发布页，下载安装包手动装。")) { Actions = ByHand(page) });
+
+    /// <summary>Where to get a version that does not install itself.</summary>
+    private static Many<Problem.Button> ByHand(Uri? page) => page is null ? [] : [new(L.Text("打开发布页"), new Problem.Target.Link(page))];
 
     /// <summary>Wait for a while without news of any run, then ask whether anything is at work; while something is, wait for the next news and start again.</summary>
     private async Task ReplaceWhenQuiet()

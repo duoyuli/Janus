@@ -30,7 +30,7 @@ public sealed partial class Updater
         get
         {
             if (!Enabled) return new(L.Text("这个 Janus 不会自己更新"), L.Text("从 GitHub 下载安装的 Janus 才检查更新"));
-            var next = Versions.Label(Latest?.Version ?? refused?.Version ?? "");
+            var next = Versions.Label(Latest?.Version ?? refused ?? "");
             return Now switch
             {
                 Phase.Checking => new(L.Text("正在检查更新…"), Busy: true),
