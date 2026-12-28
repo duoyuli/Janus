@@ -468,7 +468,8 @@ def steward_health(ctx, c):
 
     def quota(percent):
         resets = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3 * 3600))
-        meter = {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": percent, "window": "PT5H", "resetsAt": resets, "status": "ok"}
+        meter = {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": percent, "window": "PT5H", "resetsAt": resets,
+                 "status": "warning" if percent >= 90 else "ok"}  # Claude Code's own word goes before the percent.
         ctx.fake.touch("quota-status.json", json.dumps({"fake": {"report": {"pools": [{"poolId": "plan", "label": "Plan usage", "state": "available", "meters": [meter]}]}}}))
 
     quota(40)
