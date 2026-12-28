@@ -196,8 +196,8 @@ fn needs(method: &str, params: &Value, lang: Lang) -> String {
         ),
         "elicitation/create" => tr!(
             lang,
-            "工具没有完成：服务器要用户先填写信息，Janus 不能代为转达",
-            "The tool did not finish: the server wants the person to fill something in first, which Janus cannot pass on"
+            "工具没有完成：服务器要用户在调用中途填写信息，Janus 里没有填的地方，再调用一次也一样。告诉用户，这个工具在 Janus 里用不了",
+            "The tool did not finish: the server wants the person to fill something in during the call, and Janus has no place for that; calling it again changes nothing. Tell the person this tool does not work in Janus"
         ),
         "sampling/createMessage" => tr!(
             lang,
@@ -427,6 +427,27 @@ mod tests {
         assert!(prop(json!({ "anyOf": [{ "type": "string", "x-mcp-header": "A" }] })).is_err());
         let twice = json!({ "properties": { "a": { "type": "string", "x-mcp-header": "Id" }, "b": { "type": "string", "x-mcp-header": "id" } } });
         assert!(marked(&twice).is_err());
+    }
+
+    /// The official SDK's servers refuse at once what Janus did not say it can do, without the
+    /// question: a real agent told only that sent the person to fill it in in Janus, and tried again.
+    #[test]
+    fn a_tool_that_needs_what_janus_lacks_says_that_nothing_here_helps() {
+        let refused = |wants: Value| {
+            RpcError {
+            code: MISSING_CAPABILITY,
+            message: "Cannot request input 'who' (elicitation/create): the request's client capabilities do not declare the required capability".into(),
+            data: json!({ "requiredCapabilities": wants }),
+        }
+        };
+        let form = || refused(json!({ "elicitation": { "form": {} } }));
+        let zh = plainly(form(), Lang::Zh);
+        assert_eq!(zh.code, MISSING_CAPABILITY);
+        assert!(zh.message.contains("Janus 里没有填的地方") && zh.message.contains("告诉用户"), "{zh}");
+        let en = plainly(form(), Lang::En).message;
+        assert!(en.contains("Janus has no place for that") && en.contains("Tell the person"), "{en}");
+        assert!(plainly(refused(json!({ "sampling": {} })), Lang::Zh).message.contains("调用模型"));
+        assert_eq!(plainly(refused(Value::Null), Lang::Zh).message, form().message, "its own words when it names none");
     }
 
     /// The working directory is given; what only the person or a model can answer is said.
