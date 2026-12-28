@@ -28,6 +28,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：在资源库重复点导入，不再多出一份同样的 Skill。
 - 修复：窄窗口里刚进管家页就打开「今天」，面板不再自己关上。
 - 修复：删除 Pi 和 Grok 的对话后，不再留下空文件夹和会话文件。
+- 修复：删除对话、任务或项目后，管家不再搜得到你在里面说过的话。以前删掉的还能搜到；更新前已经删掉的，不会补着清理。管家已经写进 Wiki、跟进和简报的内容不变，出处照样能看。
 - 数据升级：数据版本升到 159。升级前照常自动备份。
 
 **Windows**
@@ -77,6 +78,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: clicking import again in the library no longer adds a second copy of the same Skill.
 - Fixed: opening Today right after entering the Steward's page in a narrow window no longer closes by itself.
 - Fixed: deleting a chat with Pi or Grok no longer leaves empty folders and session files behind.
+- Fixed: once you delete a chat, task or project, the Steward no longer finds what you said in it. It used to; what was deleted before this update is not cleaned up. What the Steward already wrote in the wiki, follow-ups and briefs stays, and its sources can still be read.
 - Data upgrade: the data version is now 159. A backup is made before upgrading, as always.
 
 **Windows**

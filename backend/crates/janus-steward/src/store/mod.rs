@@ -315,6 +315,10 @@ pub trait StewardDb {
     /// items are new or changed. An unchanged item is left alone.
     fn keep_items(&self, source: &str, items: &[Item], skipped: &[Skipped]) -> Result<usize>;
 
+    /// Keep `items`, each with the record of Janus it was collected of (its id), as `keep_items`
+    /// does; one whose record was deleted since it was read is left out.
+    fn keep_record_items(&self, source: &str, items: &[(String, Item)]) -> Result<usize>;
+
     /// What a source left aside since `since`, newest first, at most `limit`.
     fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>>;
 
@@ -339,7 +343,8 @@ pub trait StewardDb {
         records: &[crate::Records],
     ) -> Result<usize>;
 
-    /// Drop a source's items under `keys` (files gone from its folder).
+    /// Drop a source's items under `keys` (files gone from its folder, sessions the person
+    /// deleted), with their words in the full-text index.
     fn drop_items(&self, source: &str, keys: &[String]) -> Result<()>;
 
     /// How many items of each source came in or changed between `from` and `to`, by source id.
@@ -561,6 +566,24 @@ impl StewardDb for Db {
         Ok(new)
     }
 
+    fn keep_record_items(&self, source: &str, items: &[(String, Item)]) -> Result<usize> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        if !source_kept(&tx, source)? {
+            return Ok(0);
+        }
+        let mut new = 0;
+        {
+            let mut there =
+                tx.prepare("SELECT 1 FROM runs WHERE id = ?1 UNION ALL SELECT 1 FROM solos WHERE id = ?1")?;
+            for (record, it) in items {
+                new += usize::from(there.exists(params![record])? && put_item_in(&tx, it)?);
+            }
+        }
+        tx.commit()?;
+        Ok(new)
+    }
+
     fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>> {
         self.rows(
             "SELECT key, title, reason, at FROM steward_skips WHERE source = ?1 AND at >= ?2
@@ -626,10 +649,16 @@ impl StewardDb for Db {
     }
 
     fn drop_items(&self, source: &str, keys: &[String]) -> Result<()> {
-        let conn = self.conn();
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut gone = 0;
         for k in keys {
-            conn.execute("DELETE FROM steward_items WHERE source = ?1 AND key = ?2", params![source, k])?;
+            gone += tx.execute("DELETE FROM steward_items WHERE source = ?1 AND key = ?2", params![source, k])?;
         }
+        if gone > 0 {
+            tx.execute("DELETE FROM steward_items_terms WHERE id NOT IN (SELECT id FROM steward_items)", [])?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -1167,7 +1196,7 @@ pub(crate) fn source_kept(conn: &rusqlite::Connection, source: &str) -> Result<b
 /// its id and when it last came in or changed (`seen_at`), so an index row whose item is gone or
 /// has changed since is dropped, and each item without a row is indexed by its terms. Keeping the
 /// index here, not where items are written, leaves the many ways items come and go (sources
-/// collecting, removed, cleared) alone.
+/// collecting, removed, cleared) alone; what the person deleted leaves it at once (`drop_items`).
 fn index_items(conn: &mut rusqlite::Connection) -> Result<()> {
     use janus_base::search::indexed;
     let tx = conn.transaction()?;

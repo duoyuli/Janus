@@ -5,7 +5,9 @@ sidecar: each line of a message is one tool call."""
 
 import json
 import os
+import re
 import stat
+import urllib.parse
 
 from app import drawn
 from lib import wait
@@ -127,3 +129,77 @@ def run(ctx, c):
     wait(lambda: not held(), "删掉的内容在文件里也没有了，全文索引和日志里都没有", 20)
     ctx.api("DELETE", "/api/steward")
     c(not os.path.exists(kept), "删除管家的全部数据后，存会话的文件不在了")
+
+
+@scenario("steward-forgets", own=True, budget=60)
+def steward_forgets(ctx, c):
+    """删掉的对话、任务和项目，管家也查不到：删一个对话、再删整个项目（里面有对话和任务）后，搜条目找不到用户在里面说的话，再收一遍也不回来；别的对话和文件里提到同一个词的还在；已经写进 Wiki 的不变，出处仍显示标题和原话，跟进还在"""
+    with ctx.private("steward-forgets") as ctx:
+        forgets(ctx, c)
+
+
+def forgets(ctx, c):
+    stand_in_sidecar(ctx.home, ctx.python)
+    server = lambda: ctx.api("GET", "/api/steward?lang=zh")
+    said = lambda *lines: (ask(ctx, *lines), server()["messages"][-1]["text"])[1]
+    found = lambda word="koalaword": said(call("search_items", {"words": word}))
+    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+                                               "key": "sk-e2e-forgets-0123456789"})
+    ctx.api("POST", "/api/steward/consent", {"agree": True})
+    notes = ctx.path("steward-forgets", "notes")
+    with open(os.path.join(notes, "a.md"), "w") as f:
+        f.write("文件里也提到 koalaword")
+    ctx.api("POST", "/api/steward/sources", {"kind": "folder", "path": notes})
+    ctx.api("POST", "/api/steward/sources", {"kind": "sessions", "records": []})
+
+    t = ctx.team("steward-forgets-shop")
+    def chat(text, project=None):
+        body = {"who": {"employee": f"{t.name}-lead"}, **({"project": project} if project else {})}
+        made = ctx.api("POST", "/api/start", body)["id"]
+        ctx.wait_open(made)
+        ctx.run(made).act("message", member="lead", text=text)
+        wait(lambda: ctx.run(made).has("user.message", actor="user"), f"说了「{text}」", 30)
+        return made
+    alone = chat("koalaword 单独的对话")
+    chat("koalaword 留着的对话")
+    chat("koalaword 项目里的对话", t.project["id"])
+    run = t.run("koalaword 项目里的任务")
+    ctx.api("POST", "/api/steward/collect", timeout=60)
+    items = found()
+    c(all(w in items for w in ("单独的对话", "留着的对话", "项目里的对话", "项目里的任务", "a.md")), f"四处说的话和文件都收进来了（{items[:400]}）")
+
+    # Written before the chat goes: a page that cites it, and a follow-up.
+    item = re.search(r"\[(\S+)\][^\n]*单独的对话", items).group(1)
+    ask(ctx, call("edit_page", {"page": "考拉", "kind": "topic", "add": [
+        {"section": "概述", "text": "有一个考拉的对话", "refs": [{"item": item, "quote": "koalaword 单独的对话"}]}]}),
+        call("add_follow_up", {"text": "回复考拉的事"}))
+    refs = lambda page: [r for sec in page["sections"] for i in sec["items"] for r in i["refs"]]
+    page = lambda: ctx.api("GET", f"/api/steward/wiki/page?lang=zh&name={urllib.parse.quote('考拉')}")
+    was = refs(page())
+    c(len(was) == 1 and "单独的对话" in was[0]["quote"], f"页上引用了这个对话（{was}）")
+
+    # By its request: the app asks before a chat goes, in a box its driver cannot answer.
+    ctx.api("DELETE", ctx.at(alone))
+    wait(lambda: ctx.api_error("GET", ctx.at(alone))[0] == 404, "对话删掉了", 30)
+    items = found()
+    c("单独的对话" not in items and all(w in items for w in ("留着的对话", "项目里的对话", "项目里的任务", "a.md")), f"删掉一个对话，管家马上搜不到它，别的都在（{items[:400]}）")
+    c("没有这个条目" in said(call("read_item", {"id": item})), "按编号也读不到了")
+
+    if ctx.app:
+        ctx.app.do("answer yes", f"delete-project {t.name}", timeout=90)
+    else:
+        ctx.api("DELETE", f"/api/setup/projects/{t.name}", timeout=90)
+    wait(lambda: ctx.api_error("GET", ctx.at(run.id))[0] == 404, "项目里的都删掉了", 30)
+    ctx.api("POST", "/api/steward/collect", timeout=60)
+    items = found()
+    c("项目里的" not in items and "留着的对话" in items and "a.md" in items, f"删掉项目，里面的对话和任务也搜不到，再收一遍没有回来（{items[:400]}）")
+
+    # What was written stays, and what it rests on is shown as before.
+    c(refs(page()) == was, "Wiki 上的出处不变，仍有标题、原话、来源和时间")
+    c("回复考拉的事" in json.dumps(server()["followUps"], ensure_ascii=False), "跟进还在")
+    if ctx.app:
+        st = ctx.app.until(lambda s: s.get("stewardWikiName") == "考拉" and s.get("stewardWikiPage") is not None, "应用打开了这一页",
+                           "open steward", "steward-tab wiki", "steward-wiki-open 考拉")
+        c(refs(st["stewardWikiPage"]) == was, "应用里这一页的出处和删除前一样")
+        ctx.app.do("shot steward-forgets-wiki")
+        c(drawn(ctx.app.picture("steward-forgets-wiki")), "应用：引用了已删对话的一页画出来了（steward-forgets-wiki.png）")

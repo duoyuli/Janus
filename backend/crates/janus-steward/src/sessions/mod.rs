@@ -487,10 +487,25 @@ impl Steward {
         Ok(())
     }
 
-    /// Janus's record `id` was deleted, its rows already: what was kept of it goes, and a read of it
-    /// under way keeps nothing more (`read_part`).
+    /// The sessions source, on or off: there is one at most.
+    fn sessions_source(&self) -> Result<Option<Source>> {
+        Ok(self.k.db.list::<Source>()?.into_iter().find(|s| matches!(s.reads, Reads::Sessions { .. })))
+    }
+
+    /// The item collected of kept session `key` goes, whether or not the session itself was kept.
+    /// What the steward wrote from it stays: a citation has the words it rests on (`Citation`).
+    fn drop_session_items(&self, source: &Source, key: &str) -> Result<()> {
+        self.k.db.drop_items(&source.id, &crate::sources::item_keys_of(key))
+    }
+
+    /// Janus's record `id` was deleted, its rows already: what was kept and collected of it goes. A
+    /// read or a collection of it under way keeps nothing more (`read_part`, `keep_record_items`),
+    /// and a background wake that has it in hand writes nothing more (`Wake::lost`).
     pub(crate) fn forget_janus_session(&self, id: &str) -> Result<()> {
         let gone = janus_session(id);
+        if let Some(source) = self.sessions_source()? {
+            self.drop_session_items(&source, &gone)?;
+        }
         if self.sessions_db(|conn| db::delete(conn, true, |key, _| key == gone))?.is_some_and(|n| n > 0) {
             self.read_sessions_soon();
         }
@@ -508,12 +523,12 @@ impl Steward {
     /// record, stays. False when there is none.
     pub fn drop_session(&self, n: i64) -> Result<bool> {
         let _acting = self.state.acting.lock().unwrap();
-        let source = self.k.db.list::<Source>()?.into_iter().find(|s| matches!(s.reads, Reads::Sessions { .. }));
+        let source = self.sessions_source()?;
         // After the collection under way, which may have the session in hand.
         let _collecting = source.as_ref().map(|s| self.state.sources.hold(&s.id));
         let Some(key) = self.sessions_db(|conn| db::drop_one(conn, n))?.flatten() else { return Ok(false) };
         if let Some(source) = &source {
-            self.k.db.drop_items(&source.id, &crate::sources::item_keys_of(&key))?;
+            self.drop_session_items(source, &key)?;
         }
         self.read_sessions_soon();
         self.steward_changed();
