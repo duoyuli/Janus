@@ -83,7 +83,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     private StackPanel Head(Row.Head head)
     {
-        FrameworkElement Line() => head.Running ? Parts.Ticking(() => Running(head), Face.Note, Theme.Dim) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
+        FrameworkElement Line() => head.Running ? Shimmer.Over(Parts.Ticking(() => Running(head), Face.Note, Theme.Dim)) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
         return Parts.Column(6, SpeakerLine.Of(run.Root, Whose(head)),
             head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running ? Line() : null);
     }
