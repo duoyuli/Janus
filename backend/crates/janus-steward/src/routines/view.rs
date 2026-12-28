@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::store::routines::{RoutineOutcome, RoutineRun, RoutineRuns};
+use janus_base::here;
 use janus_base::problem::Problem;
 use janus_base::text::Clock;
 
@@ -168,7 +169,7 @@ impl Steward {
             Trigger::Items { .. } => None,
         };
         Some(match (self.k.opening.would_be_due(slot, done, stands.failed.as_ref()), &r.terms.trigger) {
-            (true, _) => tr!(
+            (true, _) => here!(
                 l,
                 "下次打开 Janus，或 Mac 从睡眠中醒来时，会补做一次。",
                 "It is done once more the next time you open Janus or the Mac wakes."
