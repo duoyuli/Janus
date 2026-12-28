@@ -33,12 +33,15 @@ internal sealed partial class StewardPanel : View
     {
         if (store.Tab is not { } tab) return;
         tabs.Show(tab);
+        // The one pressed keeps the keyboard, under its new name.
+        var pressed = full.Of("full") is Button { FocusState: not FocusState.Unfocused };
         full.Show([new("full", store.Full, () => PanelBeside.FullButton(store.Full, whole => store.Full = whole))]);
+        if (pressed) (full.Of("full") as Button)?.Focus(FocusState.Programmatic);
         if (shown == tab) return;
         shown = tab;
         // Each tab starts at its own top.
-        var column = new Border { Child = Page(tab), MaxWidth = PanelRoom.Text + 32, Padding = new(16, 14, 16, 24) };
-        page.Child = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var column = new Border { Child = Page(tab), Padding = new(16, 14, 16, 24) };
+        page.Child = new ScrollViewer { Content = Parts.Middle(column, PanelRoom.Text + 32), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     }
 
     private UIElement Page(StewardTab tab) => tab switch

@@ -34,8 +34,8 @@ internal sealed partial class StewardTalk : View
         (this.store, written) = (store, store.Written);
         paint = new(store);
         var column = Parts.Column(0, rows);
-        (column.MaxWidth, column.Padding) = (Wide + 48, new(24, 22, 24, 14));
-        scroll = new() { Content = column, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        column.Padding = new(24, 22, 24, 14);
+        scroll = new() { Content = Parts.Middle(column, Wide + 48), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Parts.Named(scroll, L.Text("对话"));
         column.SizeChanged += (_, _) => Settle();
         scroll.SizeChanged += (_, _) => Settle();

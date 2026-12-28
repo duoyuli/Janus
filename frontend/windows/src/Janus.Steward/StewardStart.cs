@@ -18,9 +18,9 @@ internal sealed partial class StewardStart : View
     {
         this.store = store;
         var column = Parts.Column(0, Parts.Heading(Parts.Text(L.Text("让管家替你留意"), Face.Display, wrap: true)), Said(L.Text("它看你打开的信息源，记下要跟进的事，写每天的简报，也能替你把活派到项目里。")), steps);
-        (column.MaxWidth, column.Padding) = (740 + 40, new(20, 60, 20, 30));
+        column.Padding = new(20, 60, 20, 30);
         ((FrameworkElement)column.Children[1]).Margin = new(0, 14, 0, 22);
-        Content = new ScrollViewer { Content = column, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Content = new ScrollViewer { Content = Parts.Middle(column, 740 + 40), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Watch(store, Draw, nameof(StewardStore.Read));
     }
 

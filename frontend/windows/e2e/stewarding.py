@@ -9,7 +9,7 @@ import urllib.request
 
 from app import drawn
 from lib import ROOT, wait
-from scenarios import scenario
+from scenarios import fits, scenario
 from stand_in_steward import stand_in_sidecar
 
 HINT = "问它知道的事，或说一件要做的事"
@@ -105,6 +105,7 @@ def steward(ctx, c):
     c(acts in st["texts"], f"同意之前写明它会替你做什么（{acts}）")
     app.do("appearance light", "shot steward-start")
     c(drawn(app.picture("steward-start")), "起始页（steward-start.png）")
+    fits(app, c, "管家的起始页")
     app.do("click 去填")
     st = app.until(lambda s: s["settingsTab"] == "steward" and "接口类型" in s["texts"], "「去填」打开「设置 › 管家」")
     c("保存" not in st["clickable"] and "试连" not in st["clickable"], "什么都没填时不能保存，也不能试连")
@@ -138,6 +139,7 @@ def steward(ctx, c):
     c(kept == server.view()["messages"][-1]["kept"] and all(f"{k['label']} · {k['text']}" in st["texts"] for k in kept) and len(kept) == 2, f"回答下面列出它做了什么，和服务端一致（{[(k['label'], k['text']) for k in kept]}）")
     app.do("shot steward-kept")
     c(drawn(app.picture("steward-kept")), "带着标记的回答（steward-kept.png）")
+    fits(app, c, "和管家的对话")
 
     # Undoing, under the reply.
     k = under(st, "跟进")
@@ -276,6 +278,9 @@ def steward_settings(ctx, c):
     c(st["stewardTab"] == "activity" and not st["stewardPanelFull"] and HINT in [f["name"] for f in st["fields"]], "Esc 先从铺满回到对话上面")
     st = app.do("key escape")
     c(st["stewardTab"] is None and st["screen"] == "steward", "再按 Esc 关上「记录」，还在管家页")
+    app.do("click 打开今天、跟进、简报和 Wiki", "click 铺满页面，收起对话")
+    fits(app, c, "铺满页面的「今天」")
+    app.do("key escape", "size 1024x768", "key escape")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
     app.quit()
 

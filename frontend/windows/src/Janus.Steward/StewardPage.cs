@@ -26,7 +26,11 @@ public sealed partial class StewardPage : View
         (this.store, written) = (store, store.Written);
         Grid.SetRow(middle, 1);
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { bar, middle } };
-        KeyDown += (_, e) => e.Handled = e.Key == VirtualKey.Escape && StepBack();
+        // Wherever the keyboard is: what had it may have gone out of sight under the panel.
+        var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
+        leave.Invoked += (_, e) => e.Handled = StepBack();
+        KeyboardAccelerators.Add(leave);
+        KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Sought));
         Watch(store.Root, Taken, nameof(AppStore.StewardAt));
         _ = store.Load();
