@@ -122,7 +122,7 @@ qemu-img create -q -f qcow2 -F qcow2 \
 
 ## 信任边界
 
-按[威胁模型](../docs/operations/20261031-security.md#threat_model)和[测试工具的来源](../docs/operations/20261213-security_sources.md#test_tools)评审。落地前先写 ADR，单独提交下载来源、第三方执行、监听、用户目录和凭据处理的变化，并更新安全边界文档。
+按[威胁模型](../docs/operations/20261031-security.md#threat_model)和[测试工具的来源](../docs/operations/20261228-security_dev_tools.md#test_tools)评审。落地前先写 ADR，单独提交下载来源、第三方执行、监听、用户目录和凭据处理的变化，并更新安全边界文档。
 
 - **测试默认离线**。安装依赖和系统更新单独进行。日常回归限制 QEMU 用户网络，只保留绑定回环地址的必要 SSH 转发。关闭 VNC，调试时显式开启并鉴权。用受控测试服务核对来宾无法访问宿主机其他服务、局域网和外网，同时验证 SSH 仍通。
 - **宿主机与来宾分开**。不挂载仓库和用户 home，不修改用户的 Agent 配置。仅在临时来宾内设置测试工具，凭据不得进入命令行、镜像清单或日志。普通场景不使用管理员账户。
