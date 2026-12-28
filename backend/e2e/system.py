@@ -52,6 +52,13 @@ def say_error(text):
     return f"[Console]::Error.WriteLine('{text}')" if WINDOWS else f"echo {text} >&2"
 
 
+def go_on(note):
+    """A command in that shell that writes its process id to the file `note` and goes on for ten minutes."""
+    if WINDOWS:
+        return f"Set-Content -Encoding ascii -LiteralPath '{note}' -Value $PID; Start-Sleep 600"
+    return f"echo $$ > '{note}'; sleep 600; true"
+
+
 def one_after_another(*commands):
     """`commands` in that shell, each run only when the one before went well."""
     if not WINDOWS:

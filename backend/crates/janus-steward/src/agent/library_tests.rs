@@ -106,14 +106,12 @@ async fn a_library_tool_runs_at_once_and_is_logged_under_the_reply() {
 
     // Clearing the conversation stops them too.
     app.end_steward_conversation();
-    let (_, error) = app
-        .steward_tool(
-            &mut w,
-            "call_tool",
-            &json!({ "name": "probe__echo", "arguments": { "text": "清空后" } }),
-            Lang::Zh,
-        )
-        .await;
+    let again = json!({ "name": "probe__echo", "arguments": { "text": "清空后" } });
+    let (text, error) = app.steward_tool(&mut w, "call_tool", &again, Lang::Zh).await;
+    assert!(error && text.contains("没有运行"), "a run of before calls nothing more: {text}");
+    assert_eq!(starts_in(&starts), 1);
+    w.era = app.state.talking.stops.times();
+    let (_, error) = app.steward_tool(&mut w, "call_tool", &again, Lang::Zh).await;
     assert!(!error);
     assert_eq!(starts_in(&starts), 2);
 }

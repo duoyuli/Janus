@@ -11,7 +11,7 @@ use janus_base::lang::Lang;
 use janus_base::sys::{Os, RealPath};
 use serde_json::json;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// What the tests run, in the shell of this system.
 struct Commands {
@@ -20,7 +20,7 @@ struct Commands {
     env: &'static str,
     fails: &'static str,
     long: &'static str,
-    /// In a process of its own.
+    /// Leave the file `began` in the home folder, then go on for ten minutes in a process of its own.
     waits: &'static str,
 }
 
@@ -30,14 +30,14 @@ const RUN: Commands = match Os::HERE {
         env: "env",
         fails: "sh -c 'exit 3'",
         long: "echo 开头; seq 1 20000; echo 结尾",
-        waits: "sleep 30",
+        waits: "touch began; sleep 600",
     },
     Os::Windows => Commands {
         where_it_is: "\"$HOME\"; \"in $((Get-Location).Path)\"; [Console]::Error.WriteLine('出错了')",
         env: "Get-ChildItem env: | % { \"$($_.Name)=$($_.Value)\" }",
         fails: "cmd /c 'exit 3'",
         long: "'开头'; 1..20000; '结尾'",
-        waits: "ping -n 30 127.0.0.1",
+        waits: "New-Item began | Out-Null; ping -n 600 127.0.0.1",
     },
 };
 
@@ -153,36 +153,61 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     assert!(text.contains("开头") && text.contains("结尾") && text.contains("中间省略"), "{}", text.len());
 }
 
+/// Long enough for a stop on a busy machine, and far from the ten minutes of what is stopped.
+const STOPPED_WITHIN: Duration = Duration::from_secs(60);
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_command_stops_at_its_time_and_with_the_conversation() {
     let (app, _d) = ready("shell-stop");
-    std::fs::create_dir_all(&app.k.cfg.host_home).unwrap();
+    let home = app.k.cfg.host_home.clone();
+    std::fs::create_dir_all(&home).unwrap();
     let mut w = Wake::new(Task::Reply, None, None);
-    let started = Instant::now();
-    let (text, error) =
-        app.steward_tool(&mut w, "shell", &json!({ "command": RUN.waits, "timeout_secs": 1 }), Lang::Zh).await;
+    let args = json!({ "command": RUN.waits, "timeout_secs": 1 });
+    let ran_out = tokio::time::timeout(STOPPED_WITHIN, app.steward_tool(&mut w, "shell", &args, Lang::Zh));
+    let (text, error) = ran_out.await.expect("ended at its time");
     assert!(error && text.contains("超过 1 秒"), "{text}");
-    assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
 
     // One under way when the conversation is cleared, and when the consent is withdrawn.
     for stop in ["cleared", "withdrawn"] {
+        let _ = std::fs::remove_file(home.join("began"));
         let running = {
             let app = app.clone();
             tokio::spawn(async move {
                 let mut w = Wake::new(Task::Reply, None, None);
+                w.era = app.state.talking.stops.times();
                 app.steward_tool(&mut w, "shell", &json!({ "command": RUN.waits }), Lang::Zh).await
             })
         };
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        let began = async {
+            while !home.join("began").exists() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(STOPPED_WITHIN, began).await.expect("the command began");
         if stop == "cleared" {
             app.clear_steward_messages().unwrap();
         } else {
             app.steward_consent(ConsentAsk { agree: false }).unwrap();
         }
-        let (text, error) = tokio::time::timeout(Duration::from_secs(15), running).await.unwrap().unwrap();
+        let (text, error) = tokio::time::timeout(STOPPED_WITHIN, running).await.expect("stopped").unwrap();
         assert!(error && text.contains("停掉了"), "{stop}: {text}");
     }
     // The one the withdrawal stopped is not logged: nothing is kept once the consent is gone.
     let ends: Vec<RanEnd> = ran(&app).into_iter().map(|(_, r)| r.end).collect();
     assert_eq!(ends, [RanEnd::TimedOut, RanEnd::Stopped]);
+}
+
+/// A stop that came before the command listens for it is not missed: the command does not run.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_of_a_run_stopped_before_it_starts_does_not_run() {
+    let (app, _d) = ready("shell-stopped-first");
+    let home = app.k.cfg.host_home.clone();
+    std::fs::create_dir_all(&home).unwrap();
+    let mut w = Wake::new(Task::Reply, None, None);
+    w.era = app.state.talking.stops.times();
+    app.end_steward_conversation();
+    let args = json!({ "command": RUN.waits, "timeout_secs": 5 });
+    let (text, error) = app.steward_tool(&mut w, "shell", &args, Lang::Zh).await;
+    assert!(error && text.contains("没有运行"), "{text}");
+    assert!(!home.join("began").exists());
 }

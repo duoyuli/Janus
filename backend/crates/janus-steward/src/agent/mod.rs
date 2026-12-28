@@ -12,6 +12,7 @@ pub(crate) mod loops;
 pub(crate) mod model_error;
 pub(crate) mod prompts;
 pub(crate) mod shell;
+pub(crate) mod stops;
 pub(crate) mod tools;
 pub mod work;
 

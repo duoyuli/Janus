@@ -12,6 +12,7 @@
 
 use crate::Steward;
 use crate::agent::prompts;
+use crate::agent::stops::Stops;
 use crate::agent::work::{Job, Task, Wake};
 use crate::held::{Flag, Raised};
 use crate::sidecar::{Ended, Process, Talk};
@@ -23,7 +24,6 @@ use janus_base::lang::Lang;
 use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::{HashSet, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{Notify, oneshot};
 
@@ -84,11 +84,9 @@ pub(crate) struct Talking {
     came: Notify,
     /// The agent between its runs; taken out while one goes.
     session: Mutex<Option<Session>>,
-    /// Raised whenever the agent must end (`end_steward_conversation`): one started before is
-    /// not used again.
-    era: AtomicU64,
-    /// Told then too: a run under way stops at once.
-    pub(crate) stop: Notify,
+    /// Each time the agent must end (`end_steward_conversation`): a run under way stops at once, and
+    /// an agent started before is not used again.
+    pub(crate) stops: Stops,
 }
 
 impl Talking {
@@ -377,6 +375,8 @@ impl Steward {
                 a.settle(Err(anyhow!("{why}")));
             }
         };
+        // Before the consent is read: one withdrawn after that stops this run.
+        let era = self.state.talking.stops.times();
         let settings = match self.steward_set_up() {
             Ok(s) => s,
             Err(e) => {
@@ -403,15 +403,9 @@ impl Steward {
         let _done = self.awake(true);
         let l = self.k.language();
         let said = batch.iter().rev().find(|a| !a.is_brief()).map(|a| a.said.clone());
-        let mut talk = RunTalk {
-            app: self,
-            wake: Wake::new(task_of(&batch), Some(new_id("a")), said),
-            l,
-            given: batch,
-            sent: vec![],
-            late: vec![],
-            replies: vec![],
-        };
+        let mut wake = Wake::new(task_of(&batch), Some(new_id("a")), said);
+        wake.era = era;
+        let mut talk = RunTalk { app: self, wake, l, given: batch, sent: vec![], late: vec![], replies: vec![] };
         let ended = self.conversation_turn(&settings, l, &mut talk).await;
         let mut back: Vec<Asking> = talk.sent.drain(..).chain(talk.late.drain(..)).collect();
         let outcome = match ended {
@@ -477,8 +471,7 @@ impl Steward {
         talk: &mut RunTalk<'_>,
     ) -> Result<Ended> {
         let key = self.steward_key(settings)?;
-        // Before anything is awaited: a conversation ended meanwhile is seen below, not missed.
-        let era = self.state.talking.era.load(Ordering::SeqCst);
+        let era = talk.wake.era;
         let levels = self.levels_for(settings).await;
         let kept = self.state.talking.session.lock().unwrap().take();
         let kept =
@@ -545,12 +538,12 @@ impl Steward {
         let messages: Vec<Value> = talk.given.iter().map(|a| self.said_line(&a.said, l)).collect();
         session.known.extend(given);
         let prompt = json!({ "type": "prompt", "system": system, "tools": tools, "before": before, "now": now, "messages": messages });
-        let stop = &self.state.talking.stop;
-        let ended = if session.era != self.state.talking.era.load(Ordering::SeqCst) {
+        let stops = &self.state.talking.stops;
+        let ended = if stops.stopped(era) {
             Err(anyhow!("已停止"))
         } else {
             session.process.send(&prompt).await;
-            self.drive_sidecar(&mut session.process, talk, Some(stop)).await
+            self.drive_sidecar(&mut session.process, talk, stops.wait(era)).await
         };
         session.known.extend(talk.given.iter().map(|a| a.said.id.clone()));
         session.known.extend(talk.replies.iter().cloned());
@@ -569,7 +562,7 @@ impl Steward {
     /// lock: a save meanwhile is seen here, or finds the agent there (`renew_steward_agent`).
     fn keep_steward_agent(&self, session: Session) {
         let mut waiting = self.state.talking.session.lock().unwrap();
-        if session.era == self.state.talking.era.load(Ordering::SeqCst)
+        if !self.state.talking.stops.stopped(session.era)
             && self.steward_set_up().is_ok_and(|s| s.model_asked() == session.model)
         {
             *waiting = Some(session);
@@ -601,8 +594,7 @@ impl Steward {
     /// End the conversation's agent: the conversation was cleared or forgotten, or the consent
     /// withdrawn. A run under way stops, and keeps nothing more.
     pub(crate) fn end_steward_conversation(&self) {
-        self.state.talking.era.fetch_add(1, Ordering::SeqCst);
-        self.state.talking.stop.notify_waiters();
+        self.state.talking.stops.stop();
         drop(self.state.talking.session.lock().unwrap().take());
         // The library's servers it started stop with it; a next conversation starts them again.
         self.state.router.stop_all();

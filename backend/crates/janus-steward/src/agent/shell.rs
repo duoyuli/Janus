@@ -85,6 +85,10 @@ impl Steward {
         if command.is_empty() {
             bail!(tr!(l, "command 不能是空的", "command cannot be empty"));
         }
+        let stops = &self.state.talking.stops;
+        if stops.stopped(wake.era) {
+            bail!(tr!(l, "对话已经结束，没有运行", "The conversation has ended; it did not run"));
+        }
         let secs = args["timeout_secs"].as_u64().unwrap_or(TIMEOUT_DEFAULT).clamp(1, TIMEOUT_MAX);
         let home = &self.k.cfg.host_home;
         let cannot = || {
@@ -97,14 +101,13 @@ impl Steward {
         let (mut child, family) = cmd.start_family().with_context(cannot)?;
         let out = tokio::spawn(read_stream(child.stdout.take().context("no stdout")?));
         let err = tokio::spawn(read_stream(child.stderr.take().context("no stderr")?));
-        let ended = self.state.talking.stop.notified();
         let end = tokio::select! {
             status = child.wait() => match status?.code() {
                 Some(code) => RanEnd::Exited { code },
                 None => RanEnd::Signaled,
             },
             () = tokio::time::sleep(Duration::from_secs(secs)) => RanEnd::TimedOut,
-            () = ended => RanEnd::Stopped,
+            () = stops.wait(wake.era) => RanEnd::Stopped,
         };
         if matches!(end, RanEnd::Exited { .. } | RanEnd::Signaled) {
             family.let_go();

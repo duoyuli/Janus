@@ -164,6 +164,9 @@ pub(crate) struct Wake {
     /// The person's newest message it answers: what it hands off carries their words
     /// (`projects`).
     pub said: Option<Message>,
+    /// How often the conversation had been stopped when its run began (`Talking::stops`): its
+    /// commands and calls end with the next. The conversation's alone.
+    pub era: u64,
     /// The person's messages (ids) that still wait for an answer as it calls a tool, given to it or
     /// not yet: `search_conversation` leaves them out.
     pub unanswered: std::collections::HashSet<String>,
@@ -234,6 +237,7 @@ impl Wake {
             task,
             by,
             said,
+            era: 0,
             unanswered: Default::default(),
             read: Default::default(),
             repeats: Default::default(),
@@ -321,12 +325,19 @@ impl Steward {
     /// (stopping the background ends it), and a preview of a collection, for the person. Its last
     /// words come back.
     pub(crate) async fn run_wake(self: &Arc<Self>, wake: &mut Wake, prompt: String, by: NeededBy) -> Result<String> {
-        // Read once the wake begins: the person may have withdrawn consent meanwhile.
+        let era = self.back_era();
+        // Read once the wake begins: the person may have withdrawn consent meanwhile. One
+        // withdrawn after this stops it.
         let settings = self.steward_set_up()?;
         let key = self.steward_key(&settings)?;
         let app = self.clone();
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(by)).await??;
-        let stop = (by == NeededBy::Background).then_some(&self.state.back.stop);
+        let stop = async {
+            match by {
+                NeededBy::Background => self.state.back.stops.wait(era).await,
+                NeededBy::Person => std::future::pending().await,
+            }
+        };
         let l = self.k.language();
         let (system, tools) = match &wake.task {
             Task::Collect(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
@@ -562,7 +573,7 @@ impl Steward {
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(NeededBy::Person)).await??;
         let line =
             self.sidecar_start(&settings, &key, json!({ "system": "", "prompt": prompts::test(l), "tools": [] })).await;
-        let text = self.run_sidecar(&dir, &line, &mut NoTools, None, &settings, l).await?;
+        let text = self.run_sidecar(&dir, &line, &mut NoTools, std::future::pending(), &settings, l).await?;
         let secs = start.elapsed().as_secs_f64();
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }

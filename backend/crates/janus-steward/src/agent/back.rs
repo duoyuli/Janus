@@ -12,6 +12,7 @@
 //! the wake under way is stopped, and a job that ends after it writes nothing more.
 
 use crate::Steward;
+use crate::agent::stops::Stops;
 use crate::agent::work::{Task, Wake};
 use crate::held::{Flag, Raised};
 use crate::store::StewardDb;
@@ -20,7 +21,6 @@ use anyhow::Result;
 use janus_kernel::auto::{Place, Side, Work};
 use janus_kernel::when::Try;
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
 /// What the background does on its own.
@@ -75,10 +75,8 @@ pub(crate) struct Back {
     current: Mutex<Option<BackJob>>,
     /// Raised while a task does the queue.
     running: Flag,
-    /// Raised by each stop: a job begun before it writes nothing after it.
-    era: AtomicU64,
-    /// Told on each stop: the wake under way ends at once.
-    pub(crate) stop: tokio::sync::Notify,
+    /// Each ends the wake under way at once, and a job begun before it writes nothing after it.
+    pub(crate) stops: Stops,
 }
 
 impl Back {
@@ -244,18 +242,17 @@ impl Steward {
         back.queue.lock().unwrap().clear();
         self.k.auto.withdraw(|w| w.side() == Side::Steward);
         back.changed.notify_waiters();
-        back.era.fetch_add(1, SeqCst);
-        back.stop.notify_waiters();
+        back.stops.stop();
     }
 
     /// How many times the background was stopped: what a job compares once its wake is done.
     pub(crate) fn back_era(&self) -> u64 {
-        self.state.back.era.load(SeqCst)
+        self.state.back.stops.times()
     }
 
     /// Whether the background was stopped since `era`.
     pub(crate) fn back_stopped(&self, era: u64) -> bool {
-        self.back_era() != era
+        self.state.back.stops.stopped(era)
     }
 
     /// The minute's check, and the background's jobs it queued done: what a test waits for.

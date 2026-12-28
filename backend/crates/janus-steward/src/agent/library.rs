@@ -189,6 +189,10 @@ impl Steward {
             Tool::ReadSkill => return Ok((self.read_skill(args, l)?, false)),
             _ => {}
         }
+        let stops = &self.state.talking.stops;
+        if stops.stopped(wake.era) {
+            bail!(tr!(l, "对话已经结束，没有运行", "The conversation has ended; it did not run"));
+        }
         let who = self.steward_reach(l)?;
         let stop = CancellationToken::new();
         let work = async {
@@ -200,7 +204,7 @@ impl Steward {
             }
         };
         tokio::pin!(work);
-        let ended = self.state.talking.stop.notified();
+        let ended = stops.wait(wake.era);
         tokio::pin!(ended);
         let answer = loop {
             tokio::select! {

@@ -248,15 +248,15 @@ impl Steward {
 
     /// Run one wake of the agent in a process of its own: `start` goes in, each tool call is
     /// answered by `talk`, and the agent's last words come back, or what went wrong (a failed
-    /// model call said against `settings`, `Settings::model_error`). `stop`, when notified, ends
-    /// the process at once.
+    /// model call said against `settings`, `Settings::model_error`). Once `stop` is
+    /// over the process ends at once.
     // @project-doc docs/domains/20261202-steward.md#sidecar
     pub(crate) async fn run_sidecar(
         &self,
         dir: &Path,
         start: &Value,
         talk: &mut impl Talk,
-        stop: Option<&tokio::sync::Notify>,
+        stop: impl Future<Output = ()>,
         settings: &crate::Settings,
         l: janus_base::lang::Lang,
     ) -> Result<String> {
@@ -273,24 +273,18 @@ impl Steward {
     /// Answer `p`'s lines through `talk` until its run ends (`done` or `error`), writing what
     /// `talk` has for it meanwhile (a message put into the run). An error when the process is
     /// gone, could not make out a line, goes quiet (`QUIET_LIMIT`), goes round in circles
-    /// (`Talk::stuck`), or `stop` is notified.
+    /// (`Talk::stuck`), or `stop` is over.
     pub(crate) async fn drive_sidecar(
         &self,
         p: &mut Process,
         talk: &mut impl Talk,
-        stop: Option<&tokio::sync::Notify>,
+        stop: impl Future<Output = ()>,
     ) -> Result<Ended> {
         enum Next {
             Line(Option<String>),
             Out(Value),
         }
-        let stopped = async {
-            match stop {
-                Some(n) => n.notified().await,
-                None => std::future::pending().await,
-            }
-        };
-        tokio::pin!(stopped);
+        tokio::pin!(stop);
         let mut deadline = tokio::time::Instant::now() + QUIET_LIMIT;
         loop {
             let next = tokio::select! {
@@ -299,7 +293,7 @@ impl Steward {
                 () = tokio::time::sleep_until(deadline) => {
                     bail!("管家 {} 分钟没有动静（模型没有回应），已停止", QUIET_LIMIT.as_secs() / 60)
                 }
-                () = &mut stopped => bail!("已停止"),
+                () = &mut stop => bail!("已停止"),
             };
             let line = match next {
                 Next::Out(v) => {
