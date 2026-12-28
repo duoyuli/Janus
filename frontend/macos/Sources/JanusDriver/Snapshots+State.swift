@@ -146,6 +146,9 @@ extension Snapshots {
                  "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": store.sheetProblems.last?.json ?? .null]
             } ?? .null,
             "stewardSkippedOpen": JSON.array(steward.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
+            "serviceLost": .bool(store.serviceLostAt != nil),
+            // The routines opened to their history, as read: each one's by its number.
+            "stewardRoutinesOpen": .object(Dictionary(uniqueKeysWithValues: steward.stewardPanels.routinesOpen.map { ("\($0)", steward.routineRuns[$0]?["runs"] ?? .null) })),
             "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
             "stewardKeptSessions": steward.keptSessions.value ?? .null,
             // The drafts as they go when sent, with what the person changed, and the plans open.

@@ -81,6 +81,14 @@ def run(ctx, c):
     st = same_view(ctx, "应用的「例行」页和服务端一致", lambda a: a["routines"], "open steward", f"steward-routine {n} open")
     c("上次" in next(r for r in st["steward"]["routines"]["list"] if r["n"] == n)["last"]["text"], "页面写着上次什么时候做、做出了什么")
     shot(ctx, c, "steward-routine-open", "应用：展开一条例行，看什么、交什么和做过的都在（steward-routine-open.png）")
+    # The service goes away and comes back: the routine stays open with its history.
+    kept = lambda s: [r["id"] for r in s["stewardRoutinesOpen"].get(str(n)) or []] == [r["id"] for r in runs]  # noqa: E731
+    ctx.server.stop()
+    st = ctx.app.until(lambda s: s["serviceLost"], "应用知道服务断开了", timeout=30)
+    c(kept(st), f"应用：服务停着时，展开的例行没有收起，历史还在（{st['stewardRoutinesOpen']}）")
+    ctx.server.start()
+    st = ctx.app.until(lambda s: not s["serviceLost"] and kept(s), "服务回来后，展开的例行和历史还在", timeout=60)
+    c(st["stewardTab"] == "routines" and st["problems"] == [], f"应用：服务重启后还在「例行」页，没有报错（{st['problems']}）")
     # A narrow window: every tab shows, and in longer words the one open at least.
     for language, end in (("zh-Hans", ""), ("en", "-en")):
         name = f"steward-tabs-narrow{end}"
