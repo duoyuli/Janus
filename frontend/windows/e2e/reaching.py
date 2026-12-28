@@ -3,7 +3,7 @@
 from accessible import contrast_theme
 from app import drawn
 from lib import subtask
-from reviewing import readable
+from reviewing import readable, reasoned
 from scenarios import scenario, tab_to
 from teaming import served, team
 
@@ -56,6 +56,7 @@ def reach_task(ctx, c):
                 st = app.do(*opens, f"shot reach-{name}-{page}")
                 if page == "subtask":
                     readable(c, st, offered, f"子任务会话，{name}%")
+                    reasoned(c, st, f"子任务会话，{name}%")
                 c(not st["beyond"] and drawn(app.picture(f"reach-{name}-{page}")), f"{page} 没有被切掉的字和按钮（reach-{name}-{page}.png）" + (f"（切掉了 {st['beyond'][:8]}）" if st["beyond"] else ""))
         app.do("size 1280x720")
         with contrast_theme("High Contrast Black"):
@@ -63,6 +64,7 @@ def reach_task(ctx, c):
                 st = app.do(*opens, f"shot reach-contrast-{page}")
                 if page == "subtask":
                     readable(c, st, offered, "子任务会话，对比度主题")
+                    reasoned(c, st, "子任务会话，对比度主题")
                 c(not st["beyond"] and drawn(app.picture(f"reach-contrast-{page}")), f"对比度主题下的 {page}（reach-contrast-{page}.png，切掉了 {st['beyond'][:8]}）")
         app.do("page talk")
 

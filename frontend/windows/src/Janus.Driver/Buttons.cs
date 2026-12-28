@@ -76,7 +76,7 @@ internal static class Buttons
         }
     }
 
-    /// <summary>What each request over a composer shows of its words without scrolling: its title, how many of the lines under it, how many there are, and how many are cut through; and its buttons that show whole.</summary>
+    /// <summary>What each request over a composer shows of its words without scrolling: its title, how many of the lines under it, how many there are, how many are cut through, and what is read whole; and its buttons that show whole.</summary>
     public static IEnumerable<Json> Asking(FrameworkElement page)
     {
         foreach (var card in Everything(page).OfType<RequestCard>().Where(c => c.Docked))
@@ -95,6 +95,7 @@ internal static class Buttons
             var (titled, rest) = (lines.Where(l => l.Bottom <= under + 1 && l.Bottom > under - title.ActualSize.Y + 1).ToList(), lines.Where(l => l.Top >= under - 1).ToList());
             yield return Json.Of(("title", titled.Count > 0 && titled.All(Seen)), ("lines", rest.Count(Seen)), ("of", rest.Count),
                 ("cut", lines.Count(l => !Seen(l) && l.Bottom > top + 1 && l.Top < bottom - 1)),
+                ("read", Json.List(Everything(said).OfType<TextBlock>().Where(t => t.ActualHeight > 0 && TextLines.In(t, page, double.PositiveInfinity).TrueForAll(Seen)).Select(t => (Json)t.Text))),
                 ("whole", Json.List(Everything(card).OfType<ButtonBase>().Where(b => Fits(b, page)).Select(b => (Json)Name(b)))));
         }
     }

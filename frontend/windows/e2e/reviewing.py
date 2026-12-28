@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from urllib.parse import quote
 
 from app import drawn
@@ -106,6 +107,12 @@ def readable(c, st, answers, where, lines=3):
     c(asking[0]["lines"] == asking[0]["of"] or "还有内容，往下看" in asking[0]["whole"], f"{where}：没显示完时写着还有内容")
 
 
+def reasoned(c, st, where):
+    """Why it asks is read without scrolling too: what the options mean comes after it."""
+    read = [t for asking in st["asking"] for t in asking["read"]]
+    c(any(t.startswith("来自：") for t in read) and any(t.startswith("原因：") for t in read), f"{where}：不滚动就看得到来自谁、为什么问（{read}）")
+
+
 @scenario("answering")
 def answering(ctx, c):
     """在真实对话里答审批：卡片在输入框上方，长的在原地滚动；没写字时 Ctrl+Enter 批准、Ctrl+Backspace 拒绝，正写着字时不会误答"""
@@ -130,7 +137,7 @@ def answering(ctx, c):
     key = waits(st)[0]
     served = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x["key"] == key)
     c(served["title"] in st["texts"] and {a["label"] for a in served["actions"]} <= set(st["clickable"]), f"卡片和选项与服务端一致（{served['title']}）")
-    readable(c, app.do("shot answering"), {a["label"] for a in served["actions"]}, "1024×768，浅色")
+    readable(c, app.do("shot answering"), {a["label"] for a in served["actions"]}, "1024×768，浅色", lines=8)
     c(drawn(app.picture("answering")), "浅色，1024×768（answering.png）")
 
     # With something written the two keys are the draft's.
@@ -158,8 +165,25 @@ def answering(ctx, c):
     c(drawn(app.picture("answering-dark")), "深色，720×480（answering-dark.png）")
     st = app.do("click 在对话里看", "shot answering-asked")
     readable(c, st, offered, "720×480，对话滚到那一步")
-    st = app.do("click 还有内容，往下看", "shot answering-more")
-    c(st["asking"][0]["lines"] > 0 and offered <= set(st["asking"][0]["whole"]), f"点了往下翻，选项还在（answering-more.png，{st['asking']}）")
+    seen = st["asking"][0]["lines"]
+
+    def turn(label, shot=""):
+        app.do(f"click {label}")
+        # It scrolls there.
+        time.sleep(0.6)
+        return app.do(*[f"shot {shot}"] if shot else [])
+
+    st = turn("还有内容，往下看", "answering-more")
+    now = st["asking"][0]
+    c(now["lines"] >= 3 and not now["cut"] and offered <= set(now["whole"]), f"点了往下翻，看到的都是整行，选项还在（answering-more.png，{st['asking']}）")
+    # In a larger window, page after page to the end and back to the first.
+    pages = [app.do("size 1024x768")["asking"][0]]
+    while len(pages) < 60 and "看完了，回到开头" not in pages[-1]["whole"]:
+        pages.append(turn("还有内容，往下看")["asking"][0])
+    app.do("shot answering-end")
+    c("看完了，回到开头" in pages[-1]["whole"] and all(p["lines"] >= 8 and not p["cut"] for p in pages[1:]), f"一页页翻到最后，每页都是整行（{[(p['lines'], p['cut']) for p in pages]}，answering-end.png）")
+    c(seen + sum(p["lines"] for p in pages) >= now["of"], f"没有漏掉的行（共 {now['of']} 行）")
+    readable(c, turn("看完了，回到开头", "answering-top"), offered, "回到开头，1024×768", lines=8)
     app.do("press command-backspace")
     app.until(lambda s: not waits(s), "空着时 Ctrl+Backspace 答了审批")
     c(wait(lambda: [a for a in answers() if a[1] == key], "第二个审批有了结果") == [("approval.denied", key)], "服务端记下的是拒绝")

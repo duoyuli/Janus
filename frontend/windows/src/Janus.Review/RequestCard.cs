@@ -37,8 +37,10 @@ public sealed partial class RequestCard : View
     private readonly ScrollViewer? said;
     /// <summary>Under what is cut: that there is more, and the way on.</summary>
     private readonly Button? more;
+    /// <summary>How tall the first of what it says is seen, and how much of that who asks takes.</summary>
+    private double page = double.PositiveInfinity, over;
 
-    /// <param name="docked">Over the composer: it is answered from the keyboard too, and what it says scrolls over its answers once <see cref="Most"/> leaves less room.</param>
+    /// <param name="docked">Over the composer: it is answered from the keyboard too, and what it says scrolls over its answers once <see cref="Fit"/> leaves less room.</param>
     /// <param name="showAsked">Brings the conversation's row it is about into view; null where there is none, or the card is in the conversation itself.</param>
     /// <param name="diffs">The edits it asks about, which the record's view keeps by the card's `Seq`.</param>
     public RequestCard(Asks asks, AskCard card, bool docked = false, Action? showAsked = null, IReadOnlyList<CallDiff>? diffs = null)
@@ -55,13 +57,19 @@ public sealed partial class RequestCard : View
             default: Session(about, controls); break;
         }
         foreach (var (label, value) in card.Facts) about.Children.Add(Said(L.Text($"{label}：{value}"), Face.Note, Theme.Dim));
+        // Docked, what the options mean makes room for what is asked, by whom and why.
+        if (card.Kind == AskCard.Kinds.Approval) Add(docked ? about : controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
         controls.Children.Add(OnItsWay());
         if (docked)
         {
             said = new() { Content = about, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            more = Parts.Link("", () => said.ChangeView(null, Ended ? 0 : said.VerticalOffset + Math.Max(40, said.ViewportHeight - 20), null));
-            (more.Height, more.Margin, more.Visibility) = (More - 2, new(-4, 2, 0, 0), Visibility.Collapsed);
-            said.ViewChanged += (_, _) => SayMore();
+            more = Parts.Link("", ReadOn);
+            (more.Height, more.Visibility) = (More - 2, Visibility.Collapsed);
+            said.ViewChanged += (_, e) =>
+            {
+                if (!e.IsIntermediate && said.VerticalOffset == 0) Show(page);
+                SayMore();
+            };
             about.SizeChanged += (_, _) => Reflowed?.Invoke();
         }
         Content = Frame(said is null ? about : Parts.Column(0, said, more), controls);
@@ -107,11 +115,39 @@ public sealed partial class RequestCard : View
         var whole = room >= headed + All - 1;
         if (!whole) room -= More;
         var heads = whole || room >= headed + First;
-        var over = heads ? headed : 0;
+        over = heads ? headed : 0;
         head.Visibility = heads ? Visibility.Visible : Visibility.Collapsed;
-        said.MaxHeight = whole ? double.PositiveInfinity : over + Math.Max(WholeLines.Cut(lines, room - over), WholeLines.Of(lines, 1));
+        var first = whole ? double.PositiveInfinity : over + Math.Max(WholeLines.Cut(lines, room - over), WholeLines.Of(lines, 1));
+        // Asked again as it is as tall as it was, it stays at the page being read.
+        if (first != page) Show(page = first);
         more.Visibility = whole ? Visibility.Collapsed : Visibility.Visible;
         SayMore();
+    }
+
+    /// <summary>What is seen of what it says is <paramref name="height"/> tall, no more than the first of it is. The row under it takes up the rest: the card stays as tall as it is.</summary>
+    private void Show(double height)
+    {
+        if (said is null || more is null) return;
+        said.MaxHeight = height;
+        more.Margin = new(-4, 2 + (height < page ? page - height : 0), 0, 0);
+    }
+
+    /// <summary>On to the lines after those seen, or from the last back to the first.</summary>
+    private void ReadOn()
+    {
+        if (said is null) return;
+        if (Ended)
+        {
+            said.ChangeView(null, 0, null);
+            return;
+        }
+        var top = said.VerticalOffset - over;
+        var seen = top + said.ViewportHeight;
+        var (from, height) = WholeLines.Next(TextLines.In(about, title, seen + 2 * page).FindAll(l => l.Top >= 0), top, seen, All, page);
+        Show(height);
+        // How far it scrolls is as far as its height lets it.
+        said.UpdateLayout();
+        said.ChangeView(null, from + over, null);
     }
 
     private void SayMore()
@@ -219,8 +255,6 @@ public sealed partial class RequestCard : View
             answers.Children.Add(Parts.Helped(look, L.Text("滚到对话里它要批准的那一步")));
         }
         controls.Children.Add(answers);
-        // Docked it makes room for what is asked.
-        Add(docked ? about : controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
     }
 
     // MARK: A link, a form

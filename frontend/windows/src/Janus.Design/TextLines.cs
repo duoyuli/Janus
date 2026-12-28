@@ -1,3 +1,4 @@
+using Janus.Base;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -50,6 +51,6 @@ public static class TextLines
             if (lines.Count == 0 || r.Top > lines[^1].Bottom - r.Height / 2) lines.Add((r.Top, r.Bottom));
             else lines[^1] = (Math.Min(lines[^1].Top, r.Top), Math.Max(lines[^1].Bottom, r.Bottom));
         }
-        return lines;
+        return WholeLines.Apart(lines);
     }
 }
