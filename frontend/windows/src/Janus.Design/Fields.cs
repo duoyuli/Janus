@@ -95,6 +95,14 @@ public sealed partial class TextField : UserControl
             (input.AcceptsReturn, input.TextWrapping, input.MinHeight, input.MaxHeight) = (true, TextWrapping.Wrap, height, Math.Max(height, 360));
             ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
         }
+        else if (mono)
+        {
+            // Its line is lower than the other font's, and what is left over goes under it.
+            var line = new TextBlock { Text = "0", FontFamily = Face.Code, FontSize = input.FontSize };
+            line.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            var above = Math.Max(input.Padding.Top, Math.Round((input.MinHeight - input.BorderThickness.Top - input.BorderThickness.Bottom - line.DesiredSize.Height) / 2));
+            input.Padding = input.Padding with { Top = above };
+        }
         written = new(input, typed);
         written.Show(text);
         if (enter is not null) written.Sends(() => SendKey.Enter, enter);
