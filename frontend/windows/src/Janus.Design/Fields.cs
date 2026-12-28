@@ -27,6 +27,15 @@ internal sealed class Written
             if (now != before) typed(now);
         };
         input.TextChanged += (_, _) => { if (typing.Typed(Shown)) typed(typing.Draft); };
+        // The words are measured at the width they had before: with another one the box is as tall as they were there, until all in it is measured once more, now that it has the new one.
+        if (input.TextWrapping != TextWrapping.NoWrap)
+            input.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) input.DispatcherQueue.TryEnqueue(() => Anew(input)); };
+    }
+
+    private static void Anew(DependencyObject part)
+    {
+        (part as UIElement)?.InvalidateMeasure();
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(part); i++) Anew(VisualTreeHelper.GetChild(part, i));
     }
 
     private string Shown => input.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -85,8 +94,6 @@ public sealed partial class TextField : UserControl
         {
             (input.AcceptsReturn, input.TextWrapping, input.MinHeight, input.MaxHeight) = (true, TextWrapping.Wrap, height, Math.Max(height, 360));
             ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
-            // It can stay as tall as its text was before it had its width. Not the method of the box itself for the queue: WinRT takes a delegate on one of its own objects for that object.
-            input.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) input.DispatcherQueue.TryEnqueue(() => input.InvalidateMeasure()); };
         }
         written = new(input, typed);
         written.Show(text);
