@@ -355,6 +355,7 @@ def bring_in(ctx, c):
     # Both can lead: without anyone who can, there is no team to start.
     ctx.api("POST", "/api/setup/employees", {"id": ctx.employee, "name": "小周", "duty": "记账", "agent": "claude-e2e", "lead": True})
     ctx.api("POST", "/api/setup/employees", {"id": "li", "name": "小李", "duty": "核对", "agent": "claude-e2e", "lead": True})
+    ctx.api("POST", "/api/setup/employees", {"id": "wang", "name": "小王", "duty": "归档", "agent": "claude-e2e"})
     # In a folder called `chats`, where the scripted agent answers as in a chat.
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": git_repo(os.path.join(ctx.path("chats"), "账本")), "who": {"employee": ctx.employee}})["id"]
     loose = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "随便聊聊"})["id"]
@@ -384,6 +385,19 @@ def bring_in(ctx, c):
     st = app.do("shot bring-in-task", "click 加人或换人")
     st = app.until(lambda s: "移除小李" in s["clickable"], "弹层里是现在的队伍")
     c("设为负责人" not in st["clickable"] and "移除小周" not in st["clickable"], "负责人不能换，也不能移除")
+    # What stands beside the button changes meanwhile, and then who is on it.
+    act = lambda **body: ctx.api("POST", f"/api/runs/{talk}/actions", {**body, "commandId": str(uuid.uuid4())})  # noqa: E731
+    act(type="pause")
+    st = app.until(lambda s: s["run"]["paused"] and "已暂停" in s["texts"], "任务在别处暂停了", show=lambda s: s["texts"])
+    c("移除小李" in st["clickable"], "任务的状态变了，弹层还开着")
+    act(type="crew", team={"lead": {"employee": ctx.employee}, "seats": [{"employee": x} for x in (ctx.employee, "li", "wang")]})
+    st = app.until(lambda s: len(s["run"]["members"]) == 3, "小王在别处加进来了", show=lambda s: s["run"]["members"])
+    c("移除小李" in st["clickable"], "有人加入了，弹层还开着")
+    app.do("key escape")
+    app.until(lambda s: "移除小李" not in s["clickable"], "弹层关上")
+    app.do("click 加人或换人")
+    st = app.until(lambda s: "移除小王" in s["clickable"], "再打开，里面有小王", show=lambda s: s["clickable"])
+    act(type="resume")
     c(drawn(app.picture("bring-in-task")), "变成任务以后（bring-in-task.png）")
     app.do("key escape")
     st = app.do()

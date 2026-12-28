@@ -12,7 +12,9 @@ namespace Janus.Session;
 public sealed partial class SessionBar : View
 {
     private readonly RecordModel run;
-    private readonly KeyedPanel line = new();
+    private readonly KeyedPanel crumb = Part(), title = Part(), standing = Part(), into = Part(), faces = Part(), more = Part();
+    /// <summary>Something is open under one of its buttons.</summary>
+    private bool opened;
     /// <summary>The title is being changed here. The lists have a field of their own for it (`AppStore.Renaming`).</summary>
     private bool renaming;
 
@@ -26,9 +28,11 @@ public sealed partial class SessionBar : View
     {
         (this.run, this.tools) = (run, tools);
         SizeChanged += (_, e) => Fit(e.NewSize.Width);
-        Content = Menus.On(new Border { Child = Parts.Row(8, 0, line, tools, toggles), Padding = new(24, 6, 14, 6), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
+        Content = Menus.On(new Border { Child = Parts.Row(8, 0, Parts.Row(0, 1, crumb, title, standing, into, faces, more), tools, toggles), Padding = new(24, 6, 14, 6), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
         Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Live), nameof(RecordModel.Project), nameof(RecordModel.Replay));
     }
+
+    private static KeyedPanel Part() => new() { VerticalAlignment = VerticalAlignment.Center };
 
     private void Fit(double width)
     {
@@ -38,19 +42,47 @@ public sealed partial class SessionBar : View
         Draw();
     }
 
+    /// <summary>Each part is made again only when it says something else: what is open under another one stays open.</summary>
     private void Draw()
     {
-        var (view, project, people) = (run.View, run.Project, run.People);
+        var (view, project, people, live) = (run.View, run.Project, run.People, run.Replay is null);
         var (place, crew) = (view.May("project"), view.May("crew"));
+        Put(crumb, narrow ? null : project, () => Parts.Crumb(project!.Value.Name, () => run.Root.Open(new Screen.Project(project.Value.Id))));
         // What is typed in the field stays while the record goes on.
-        var shows = renaming ? (object)"renaming" : (narrow, view.Title, view.Standing, view.Subtitle, view.Mentions.Count > 0, run.Ticks, project, place, crew, view.Chat, run.Replay is null, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
-        line.Show([new("bar", shows, () => Parts.Row(8, 1,
-            !narrow && project is { } at ? Parts.Crumb(at.Name, () => run.Root.Open(new Screen.Project(at.Id))) : null,
-            renaming ? Field() : Title(view.Title),
-            run.Replay is not null ? Parts.Text(L.Text("回放"), Face.Note, Theme.Dim) : view.Standing is { } standing ? Standing(standing) : null,
-            run.Loaded && project is null && view.Chat && run.Replay is null ? Place(place) : null,
-            run.Loaded && people.Count > 0 ? People(people, project is not null, crew) : null,
-            run.Loaded ? Menus.More(L.Text("更多"), Items) : null))]);
+        Put(title, renaming ? "renaming" : (view.Title, run.Loaded, live), () => renaming ? Field() : Title(view.Title));
+        if (live) Put(standing, view.Standing is { } now ? (now, view.Subtitle, view.Mentions.Count > 0, run.Ticks, view.Team.Start) : null, () => Standing(view.Standing!));
+        else Put(standing, "replay", () => Parts.Text(L.Text("回放"), Face.Note, Theme.Dim));
+        // The button something is open under is made again once that is closed: it would go with it.
+        if (!opened)
+        {
+            Put(into, run.Loaded && project is null && view.Chat && live ? place : null, () => Place(place));
+            Put(faces, run.Loaded && people.Count > 0 ? (new Many<Person>([.. people]), project is not null, crew, view.Chat) : null, () => People(people, project is not null, crew));
+        }
+        Put(more, run.Loaded ? "more" : null, () => Menus.More(L.Text("更多"), Items));
+        var first = true;
+        foreach (var part in new[] { crumb, title, standing, into, faces, more })
+        {
+            part.Margin = new(first || part.Children.Count == 0 ? 0 : 8, 0, 0, 0);
+            first &= part.Children.Count == 0;
+        }
+    }
+
+    /// <summary><paramref name="content"/> is what it shows; null for nothing.</summary>
+    private static void Put(KeyedPanel part, object? content, Func<UIElement> make) => part.Show(content is null ? [] : [new Keyed("part", content, make)]);
+
+    /// <summary><paramref name="content"/> opens under <paramref name="button"/>, which stays until that is closed.</summary>
+    private Button Opens(Button button, double width, Func<Action, UIElement> content)
+    {
+        button.Click += (_, _) =>
+        {
+            opened = true;
+            Popover.Open(button, width, content, closed: () =>
+            {
+                opened = false;
+                Draw();
+            });
+        };
+        return button;
     }
 
     /// <summary>What waits on the person, which a click goes to; else the clock while it works; else how it stands.</summary>
@@ -124,7 +156,7 @@ public sealed partial class SessionBar : View
         var label = chat ? L.Text("拉人一起做") : L.Text("加人或换人");
         var button = Parts.Bare(Parts.Line(6, faces, chat ? Parts.Text(L.Text("拉人"), Face.Note, Theme.Dim) : null, Parts.Symbol(Icon.Plus, 11, Theme.Dim)), label, () => { });
         ToolTipService.SetToolTip(button, label);
-        return Popover.Under(button, 560, close => new CrewPicker(run, close));
+        return Opens(button, 560, close => new CrewPicker(run, close));
     }
 
     // MARK: Into a project
@@ -132,7 +164,7 @@ public sealed partial class SessionBar : View
     /// <summary>A loose chat goes into a project; while it cannot, the reason is under the pointer.</summary>
     private Grid Place(Allowed may)
     {
-        var button = Popover.Under(Parts.Bare(Parts.Line(6, Parts.Symbol(Icon.Folder, 13, Theme.Dim), Parts.Text(L.Text("放进项目"), Face.Note, Theme.Dim)), L.Text("放进项目"), () => { }), 290, Projects);
+        var button = Opens(Parts.Bare(Parts.Line(6, Parts.Symbol(Icon.Folder, 13, Theme.Dim), Parts.Text(L.Text("放进项目"), Face.Note, Theme.Dim)), L.Text("放进项目"), () => { }), 290, Projects);
         button.IsEnabled = may.Ok;
         // A button that is off has no tip of its own.
         var held = new Grid { Background = Theme.Clear, Children = { button } };
