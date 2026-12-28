@@ -539,7 +539,7 @@ public sealed class RecordTests
     }
 
     [Fact]
-    public void An_approval_is_answered_from_the_keyboard_only_while_nothing_is_written() => OneThread.Run(async () =>
+    public void An_approval_is_answered_from_the_keyboard_only_while_nothing_is_there_to_send() => OneThread.Run(async () =>
     {
         var service = Service(4);
         service.Says(Path + "/view", Asking(4, "a", "b"));
@@ -549,6 +549,10 @@ public sealed class RecordTests
         model.Lead.Draft = "先";
         Assert.False(model.AnswerDocked(model.Lead, deny: true));
         model.Lead.Draft = "";
+        // The same keys send a picture that stands there alone: that is no yes.
+        model.Lead.Images = [Attachment.Of(Png, "图.png")!];
+        Assert.False(model.AnswerDocked(model.Lead, deny: false));
+        model.Lead.Images = [];
         Assert.Equal(0, service.Count("POST " + Path + "/actions"));
         model.Lead.Turn(1);
         Assert.True(model.AnswerDocked(model.Lead, deny: true));
