@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+# A push to a win/ branch ends that branch's earlier run: GitHub runs only so many jobs at once. Every push to
+# main is checked to the end, in a group of its own, for in a shared one a newer run also takes a waiting one's place.
+concurrency:
+  group: windows-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
