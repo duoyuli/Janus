@@ -998,7 +998,7 @@ fn woke_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
 /// A Loop's wake ending, and when the next one is; `woke` is when it started.
 fn slept_line(c: &Ctx<'_>, e: &Event, d: &Value, woke: Option<i64>) -> Option<Line> {
     let l = c.words.lang;
-    let when = |ms: i64| c.clock.date_time(ms, l);
+    let when = |ms: i64| c.clock.date_time_within(ms, l);
     let next = match d["until"].as_i64() {
         Some(t) => {
             let at = when(t);

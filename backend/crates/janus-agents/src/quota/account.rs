@@ -488,6 +488,9 @@ mod tests {
         refuse();
         assert_eq!(line(NOW), "Claude 给的重置时间：今天 15:02。");
         assert_eq!(line(NOW + 2 * HOUR), "Claude 给的重置时间（今天 15:02）已经过了。");
+        let en = |now| resets_line(&app.k, "cc", "Claude", &clock(now), Lang::En).unwrap();
+        assert_eq!(en(NOW), "Claude says its quota resets today at 15:02.");
+        assert_eq!(en(NOW + 2 * HOUR), "The reset time Claude gave, today at 15:02, has passed.");
         app.answered("cc", 1).unwrap();
         assert_ne!(line(NOW), "", "a turn from before says nothing");
         app.answered("cc", now_ms() + 1).unwrap();

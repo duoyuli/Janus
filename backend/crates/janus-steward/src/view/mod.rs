@@ -52,7 +52,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&crate::sources::Collec
         _ => {}
     }
     match collected {
-        Some(got) => tr!(l, "{count} 条 · {} 收集", "{count} items · collected {}", c.date_time(got.at, l)),
+        Some(got) => tr!(l, "{count} 条 · {} 收集", "{count} items · collected {}", c.date_time_within(got.at, l)),
         None => tr!(l, "{count} 条", "{count} items"),
     }
 }
@@ -209,8 +209,8 @@ impl Steward {
                 "detail": tr!(
                     l,
                     "{} 写成。对话长了，管家把较早的部分写成这份摘要，之后回答时看它和下面的对话；清空对话时一起清掉。",
-                    "Folded at {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
-                    c.date_time(sum.at, l)
+                    "Folded {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
+                    c.date_time_within(sum.at, l)
                 ),
                 "kept": [], "images": [], "looked": [], "pages": null, "parts": null,
             });
@@ -331,7 +331,7 @@ impl Steward {
                 "thinkings": thinking.levels.iter().map(|&t| json!({ "id": t, "label": t.label(l) })).collect::<Vec<_>>(),
                 "thinkingNote": thinking.note,
                 "keySet": key_set,
-                "consented": s.consented_at.map(|t| c.date_time(t, l)),
+                "consented": s.consented_at.map(|t| c.date_time_within(t, l)),
                 // `HH:MM`, empty for no brief.
                 "briefAt": brief_at.clone().unwrap_or_default(),
                 // The time the daily brief takes when it is turned back on.
@@ -448,7 +448,7 @@ impl Steward {
             Job::Routine => tr!(l, "做例行", "Doing a routine"),
             Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
         };
-        let when = c.date_time(f.at, l);
+        let when = c.date_time_within(f.at, l);
         let p = Problem::of_error(&f.error, l);
         let why = &p.title;
         let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
@@ -472,7 +472,7 @@ impl Steward {
         let next = |at: crate::DayMinute| {
             let (midnight, minute) = c.today();
             let day = if minute < at.get() { 0 } else { 24 * 3600 * 1000 };
-            c.date_time(midnight + day + at.get() * 60 * 1000, l)
+            c.date_time_within(midnight + day + at.get() * 60 * 1000, l)
         };
         Some(match (what, once_more) {
             (Timed::Brief, true) => here!(

@@ -1633,7 +1633,7 @@
 "%lld 件事等你" = "Waiting for you: %lld";
 "要你批准、回答的，和刚交付的，都会出现在这里。" = "Whatever needs your approval or answer, and what was just delivered, shows up here.";
 "已推迟" = "Snoozed";
-"到 %@ 再提醒" = "Comes back %@";
+"到 %@ 再提醒" = "Comes back: %@";
 "需要你时会出现在上面。" = "They move up when they need you.";
 "先放一放，到点再提醒。没人在等，推迟不会卡住任务" = "Set it aside until a time. No one is waiting on it, so nothing gets stuck";
 "不再提醒，它保持原样，在它的页面里还能找到" = "No more reminders. It stays as it is, on its own page";

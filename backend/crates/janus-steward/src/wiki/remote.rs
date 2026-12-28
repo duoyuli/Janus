@@ -788,7 +788,7 @@ impl Steward {
             let detail = tr!(l, "你选之前先不同步。", "Nothing syncs until you choose.");
             ("amber", tr!(l, "要你决定", "Needs you"), detail)
         } else if let Some((at, why)) = &s.failure {
-            let when = c.date_time(*at, l);
+            let when = c.date_time_within(*at, l);
             let line = tr!(l, "{when} 没能同步", "Not synced ({when})");
             let detail = here!(
                 l,
@@ -801,10 +801,10 @@ impl Steward {
         } else {
             let mut parts = vec![];
             if let Some(t) = s.pushed_at {
-                parts.push(tr!(l, "{} 推送", "pushed {}", c.date_time(t, l)));
+                parts.push(tr!(l, "{} 推送", "pushed {}", c.date_time_within(t, l)));
             }
             if let Some(t) = s.fetched_at {
-                parts.push(tr!(l, "{} 拉取", "fetched {}", c.date_time(t, l)));
+                parts.push(tr!(l, "{} 拉取", "fetched {}", c.date_time_within(t, l)));
             }
             ("green", tr!(l, "已同步到 {url}", "In sync with {url}"), parts.join(" · "))
         };

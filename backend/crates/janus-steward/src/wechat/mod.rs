@@ -715,7 +715,7 @@ impl Steward {
             Some(link) => {
                 let deadline = match link.last_in {
                     Some(at) if at + REPLY_WINDOW > c.now => {
-                        tr!(l, "{} 起 24 小时内能回你", "Can reply for 24 hours from {}", c.date_time(at, l))
+                        tr!(l, "{} 起 24 小时内能回你", "Can reply for 24 hours from {}", c.date_time_within(at, l))
                     }
                     Some(_) => {
                         tr!(l, "已过 24 小时，等你在微信里再发一句", "Past 24 hours: write to it in WeChat again")

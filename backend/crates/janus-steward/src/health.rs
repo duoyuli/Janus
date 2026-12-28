@@ -490,7 +490,7 @@ impl Steward {
                 (None, Some(got)) if got.came_to_nothing() => {
                     tr!(l, "上次没收成，会再试", "the last collection came to nothing; it is tried again")
                 }
-                (None, Some(got)) => tr!(l, "正常，{} 收过", "fine, collected {}", clock.date_time(got.at, l)),
+                (None, Some(got)) => tr!(l, "正常，{} 收过", "fine, collected {}", clock.date_time_within(got.at, l)),
             };
             out.push(tr!(l, "- 信息源 {} · {stands}", "- Source {} · {stands}", s.label(l)));
         }

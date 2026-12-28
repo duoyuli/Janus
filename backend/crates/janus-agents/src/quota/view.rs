@@ -132,11 +132,11 @@ fn name(w: &QuotaWindow, all: &[QuotaWindow], l: Lang) -> String {
 pub fn resets_line(k: &Kernel, id: &str, name: &str, clock: &Clock, l: Lang) -> Result<String> {
     let refused = k.db.get::<AgentQuota>(id)?.and_then(|q| q.refused);
     Ok(refused.map_or_else(String::new, |r| {
-        let when = clock.date_time(r.resets_at, l);
+        let when = clock.date_time_within(r.resets_at, l);
         if r.resets_at > clock.now {
-            tr!(l, "{name} 给的重置时间：{when}。", "{name} says its quota resets: {when}.")
+            tr!(l, "{name} 给的重置时间：{when}。", "{name} says its quota resets {when}.")
         } else {
-            tr!(l, "{name} 给的重置时间（{when}）已经过了。", "The reset time {name} gave has passed: {when}.")
+            tr!(l, "{name} 给的重置时间（{when}）已经过了。", "The reset time {name} gave, {when}, has passed.")
         }
     }))
 }

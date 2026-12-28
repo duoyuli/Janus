@@ -161,13 +161,24 @@ impl Clock {
     }
 
     /// A day as the person reads it: 「今天」, 「昨天」, 「明天」, else the date (with the year when
-    /// it is not this year).
+    /// it is not this year). It starts a line or is a value of its own; inside a phrase it is
+    /// `day_within`.
     pub fn day(&self, ms: i64, lang: Lang) -> String {
+        self.day_named(ms, lang, ["Today", "Yesterday", "Tomorrow"])
+    }
+
+    /// `day` inside a phrase: "the brief of yesterday".
+    pub fn day_within(&self, ms: i64, lang: Lang) -> String {
+        self.day_named(ms, lang, ["today", "yesterday", "tomorrow"])
+    }
+
+    /// The day, those next to now by their English names in `near`.
+    fn day_named(&self, ms: i64, lang: Lang, near: [&'static str; 3]) -> String {
         let Some((at, now, days)) = self.local(ms) else { return String::new() };
         match days {
-            0 => return lang.pick("今天", "Today").into(),
-            -1 => return lang.pick("昨天", "Yesterday").into(),
-            1 => return lang.pick("明天", "Tomorrow").into(),
+            0 => return lang.pick("今天", near[0]).into(),
+            -1 => return lang.pick("昨天", near[1]).into(),
+            1 => return lang.pick("明天", near[2]).into(),
             _ => {}
         }
         let (y, m, d) = (at.year(), at.month(), at.day());
@@ -212,10 +223,21 @@ impl Clock {
     }
 
     /// A moment as the person reads it: 「今天 20:16」, 「昨天 …」, 「明天 …」, else the day (with the
-    /// year when it is not this year), as the app wrote it (`L.dateTime`).
+    /// year when it is not this year), as the app wrote it (`L.dateTime`). It starts a line or is a
+    /// value of its own ("Next: Tomorrow at 09:00"); inside a phrase it is `date_time_within`.
     pub fn date_time(&self, ms: i64, lang: Lang) -> String {
+        self.with_time(ms, lang, self.day(ms, lang))
+    }
+
+    /// `date_time` inside a phrase: "wakes tomorrow at 09:00".
+    pub fn date_time_within(&self, ms: i64, lang: Lang) -> String {
+        self.with_time(ms, lang, self.day_within(ms, lang))
+    }
+
+    /// `day`, the day of moment `ms`, with its time.
+    fn with_time(&self, ms: i64, lang: Lang, day: String) -> String {
         let Some((_, _, days)) = self.local(ms) else { return String::new() };
-        let (day, time) = (self.day(ms, lang), self.time(ms));
+        let time = self.time(ms);
         match (lang, days) {
             (Lang::Zh, _) => format!("{day} {time}"),
             (_, -1..=1) => format!("{day} at {time}"),
@@ -531,6 +553,11 @@ mod tests {
         let c = Clock { now, zone: jiff::tz::TimeZone::system() };
         assert!(c.date_time(now, Lang::Zh).starts_with("今天 "));
         assert!(c.date_time(now - 86_400_000, Lang::En).starts_with("Yesterday at "));
+        assert!(c.date_time_within(now - 86_400_000, Lang::En).starts_with("yesterday at "));
+        assert_eq!(c.day_within(now + 86_400_000, Lang::En), "tomorrow");
+        let (far, next) = (now - 20 * 86_400_000, now + 86_400_000);
+        assert_eq!(c.date_time_within(far, Lang::En), c.date_time(far, Lang::En), "a month keeps its capital");
+        assert_eq!(c.date_time_within(next, Lang::Zh), c.date_time(next, Lang::Zh));
         // The same moment in two zones: Shanghai is eight hours ahead of UTC.
         let noon = "2026-12-02T12:00:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond();
         let utc = Clock { now: noon, zone: jiff::tz::TimeZone::UTC };
