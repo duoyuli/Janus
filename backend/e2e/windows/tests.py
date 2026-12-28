@@ -9,7 +9,9 @@ First every test off the list runs, a program's own tests side by side as `cargo
 one on the list runs in a process of its own, with a time limit: some of them hang, and none may
 hold up or fail another.
 
-Usage: python tests.py [--prepare-python] [--part K/N] [--list FILE]
+Usage: python tests.py [--build | --built] [--prepare-python] [--part K/N] [--list FILE]
+`--build` builds the test programs and writes down which they are (`backend/target/tests.json`); `--built`
+runs those instead of building, on this machine or on one with the repository in the same folder.
 """
 # @project-doc docs/operations/20261227-windows.md#known_failures
 
@@ -24,17 +26,20 @@ import sys
 import threading
 import time
 import tomllib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BACKEND = os.path.dirname(os.path.dirname(HERE))
 KNOWN = os.path.join(HERE, "known_failures.toml")
+BUILT = os.path.join(BACKEND, "target", "tests.json")
 
 # How long a test program may go on without a test ending, and a test on the list by itself.
 STUCK_AFTER = 180
 ALONE = 60
-# How many tests run at once. Most wait for a stand-in, so it is more than the machine has processors.
+# How many tests run at once: most wait for a stand-in, so it is more than the machine has processors. Those
+# on the list mostly wait for what does not come.
 AT_ONCE = 8
+LISTED_AT_ONCE = 16
 # Windows takes 32767 characters in a command line.
 COMMAND_LINE = 30000
 # A test on the list counts as fixed when it passes this often in a row: some fail only now and then.
@@ -116,7 +121,8 @@ def judge(failed, known, still, tests):
 
 
 def build():
-    """Build every test program, as `cargo test` does; which they are."""
+    """Build every test program, as `cargo test` does; which they are, also written to `BUILT`."""
+    began = time.monotonic()
     cmd = ["cargo", "test", "--locked", "--no-run", "--message-format=json-render-diagnostics"]
     out = subprocess.run(cmd, cwd=BACKEND, stdout=subprocess.PIPE, check=True).stdout
     programs = []
@@ -124,7 +130,16 @@ def build():
         m = json.loads(line)
         if m.get("reason") == "compiler-artifact" and m.get("executable") and m["profile"]["test"]:
             programs.append(Program(m["target"]["name"], m["executable"], os.path.dirname(m["manifest_path"])))
+    with open(BUILT, "w", encoding="utf-8") as f:
+        json.dump([asdict(p) for p in programs], f)
+    print(f"编译用了 {time.monotonic() - began:.0f} 秒", flush=True)
     return programs
+
+
+def built():
+    """The test programs `build` wrote down."""
+    with open(BUILT, encoding="utf-8") as f:
+        return [Program(**p) for p in json.load(f)]
 
 
 def tests_of(p):
@@ -191,19 +206,23 @@ def short(said):
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    how = ap.add_mutually_exclusive_group()
+    how.add_argument("--build", action="store_true", help="build the test programs and run none")
+    how.add_argument("--built", action="store_true", help="run the test programs built before")
     ap.add_argument("--prepare-python", action="store_true", help="first make this machine's Python run the stand-ins")
     ap.add_argument("--part", metavar="K/N", help="check the Kth of N equal parts of the tests alone")
     ap.add_argument("--list", default=KNOWN, help="the list of what does not pass yet")
     args = ap.parse_args()
+    if args.build:
+        build()
+        return 0
     if args.prepare_python:
         prepare_python()
     os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"]
     with open(args.list, encoding="utf-8") as f:
         groups, wrong = read_known(f.read())
 
-    began = time.monotonic()
-    programs = build()
-    print(f"编译用了 {time.monotonic() - began:.0f} 秒", flush=True)
+    programs = built() if args.built else build()
     where = {f"{p.name}::{t}": (p, t) for p in programs for t in tests_of(p)}
     listed = {t for g in groups for t in g.tests}
     # The two shared out apart: those on the list take longest. A name of no test is every part's to say.
@@ -240,7 +259,7 @@ def main():
                 return full, bad[t]
         return full, None
 
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(LISTED_AT_ONCE) as pool:
         alone = dict(pool.map(still_fails, sorted(t for t in known if t in where)))
     still = {t: why for t, why in alone.items() if why is not None}
     print(f"清单里的：还过不了 {len(still)}，已经通过 {len(alone) - len(still)}，用了 {time.monotonic() - began:.0f} 秒", flush=True)

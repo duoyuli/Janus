@@ -39,15 +39,11 @@ jobs:
         working-directory: backend
         run: cargo clippy --all-targets --locked -- -D warnings
 
-  # In four parts, side by side.
-  test:
-    name: Test (${{ matrix.part }} of 4)
+  # Built once, for the parts below.
+  build:
+    name: Build
     runs-on: windows-2025
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4]
     steps:
       # The machine's git changes line endings on checkout; the tests compare files as they are.
       - name: Keep line endings
@@ -58,9 +54,40 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Build
         working-directory: backend
-        run: cargo build --locked --bins
+        run: |
+          cargo build --locked --bins
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python e2e/windows/tests.py --build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tests
+          path: |
+            backend/target/tests.json
+            backend/target/debug/*.exe
+            backend/target/debug/build/janus*/**/*.exe
+          compression-level: 1
+          retention-days: 1
+
+  # In four parts, side by side.
+  test:
+    name: Test (${{ matrix.part }} of 4)
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tests
+          path: backend/target
       - name: Start and ask /api/meta
         if: matrix.part == 1
         run: python backend/e2e/windows/start.py backend/target/debug
       - name: Test
-        run: python backend/e2e/windows/tests.py --prepare-python --part ${{ matrix.part }}/4
+        run: python backend/e2e/windows/tests.py --built --prepare-python --part ${{ matrix.part }}/4
