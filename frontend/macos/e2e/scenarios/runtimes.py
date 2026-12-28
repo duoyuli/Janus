@@ -165,7 +165,7 @@ def runtime_updates(ctx, c):
         if ctx.app:
             ctx.app.do("runtime-menu claude reinstall")
         else:
-            ctx.api("POST", "/api/runtimes/claude/reinstall")
+            ctx.api("POST", "/api/runtimes/claude/reinstall", {})
         a = wait(lambda: (lambda x: x if x["job"]["action"] == "reinstall" and x["job"]["state"] != "running" else None)(claude()),
                  "重新安装当前版本", 60)
         c(a["job"]["state"] == "ok" and a["current"] == NEW and not a["pinned"], f"重新安装当前版本成功（{a['job']}）")
