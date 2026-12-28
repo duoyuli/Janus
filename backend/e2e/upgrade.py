@@ -519,11 +519,38 @@ def check_old_settings(home, seeded, lead, project, folder):
               f"值班归这个项目，还是原来的负责人来做，发现要改的交给原来的团队（{loop.get('byName')} → {loop.get('toName')}）")
 
 
+def write_session(fake):
+    """A conversation in an agent's own folder, as Claude Code keeps it: made here, never the person's own."""
+    folder = os.path.join(fake.dir, "sessions")
+    os.makedirs(os.path.join(folder, "-work-shop"))
+    lines = [{"type": "user", "cwd": "/work/shop", "timestamp": "2026-12-01T08:00:00.000Z", "message": {"role": "user", "content": "登录一直返回 401"}},
+             {"type": "assistant", "cwd": "/work/shop", "timestamp": "2026-12-01T08:01:00.000Z",
+              "message": {"role": "assistant", "content": [{"type": "text", "text": "服务器时钟快了五分钟"}]}}]
+    with open(os.path.join(folder, "-work-shop", "s1.jsonl"), "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(x, ensure_ascii=False) + "\n" for x in lines)
+    return folder
+
+
+def check_told_of_sessions(home):
+    """The steward read of the agents' sessions what the person said alone. Who agreed to that is told
+    in its conversation, once, before a whole session is kept."""
+    kept = os.path.join(home, "data", "steward", "sessions.db")
+    told = lambda: [m["text"] for m in api("GET", "/api/steward?lang=zh")["messages"] if m["kind"] == "upgrade"]  # noqa: E731
+    titles = lambda: [r["title"] for r in api("GET", "/api/steward/sessions?lang=zh&words=")["rows"]]  # noqa: E731
+    check(not os.path.exists(kept) and told() == [], "升级后还没有存下整个会话，也还没到说的时候")
+    api("POST", "/api/steward/collect")
+    wait(titles, "存下信息源里的会话", 30)
+    said = told()
+    check(len(said) == 1 and "Agent 的回答和工具记录" in said[0] and titles() == ["登录一直返回 401"], f"开始存整个会话时，在管家的对话里说了一次：{said}")
+    api("POST", "/api/steward/collect")
+    check(told() == said, "再收一遍不重复说")
+
+
 def write_projects(ws, fake):
     """Data of a release that has projects, written through its API the way the app writes it: an
     agent, an edited default digital employee and one of the person's own, two presets, a project
     (closed to the steward where the release has that switch, else dispatched to without asking), a
-    chat in it and a loose one, and a Loop. How that release serves it (`projects_kept`), and what
+    chat in it and a loose one, a Loop, and the steward agreed to and reading an agent's sessions. How that release serves it (`projects_kept`), and what
     `check_steward_projects` is told of the project."""
     api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
                                       "envText": f"ANTHROPIC_API_KEY=sk-ant-e2e\nFAKE_DIR={fake.dir}"})
@@ -542,6 +569,12 @@ def write_projects(ws, fake):
         api("PUT", "/api/steward/settings", {"autoDispatch": {"e2e": True}})
     api("POST", "/api/projects/e2e/loops", {"name": "早报", "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "by": lead,
                                             "to": {"preset": "p-e2e"}, "wakeNow": False})
+    api("PUT", "/api/steward/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": ""})
+    api("POST", "/api/steward/consent", {"agree": True})
+    api("POST", "/api/steward/sources", {"kind": "sessions", "records": [{"of": "claude", "path": write_session(fake)}]})
+    reads = api("GET", "/api/steward")["sources"]
+    if len(reads) != 1:
+        raise Failure(f"管家只读这里写的会话，不读用户自己的：{reads}")
     return projects_kept(), {"closed": "e2e" if closed else None, "auto": None if closed else "e2e"}
 
 
@@ -594,6 +627,7 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, stewa
         for what, was in renamed_since(wrote).items():
             check(kept[what] == was, f"{what}升级后不变" + ("" if kept[what] == was else f"：\n{was}\n{kept[what]}"))
         check_steward_projects(home, **steward)
+        check_told_of_sessions(home)
     finally:
         new.stop()
     check_settled(tag, os.path.dirname(home), home, new, new_bin, old_version, latest)
@@ -714,6 +748,7 @@ def upgrade_packed(path, tmp, new_bin, latest, current_seeds):
     os.makedirs(tmp)
     ws, fake = git_repo(os.path.join(tmp, "ws")), Fake(os.path.join(tmp, "fake"))
     wrote = unpack(packed, home, ws, fake.dir)
+    write_session(fake)
     check(packed["dataVersion"] < latest, f"打包的数据版本 {packed['dataVersion']} 比现在的 {latest} 旧，真的要升级")
     stand_in_runtimes(home, sys.executable)
     log = os.path.join(tmp, "janus.log")
