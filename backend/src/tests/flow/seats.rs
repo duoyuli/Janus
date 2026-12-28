@@ -2,6 +2,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::testkit::system::ASKED_TO_END;
 use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_session::action::ActionReply;
@@ -152,7 +153,8 @@ fn page(h: &Harness, id: &str) -> (bool, bool) {
 /// A chat that stopped, closed for a seat or cancelled, stays in memory from its last event and
 /// status until its agent has exited; the global stream tells of it again once it left, so the
 /// clients read it as it is then: a closed chat can be continued only from then on. A cancelled
-/// one takes no message from the moment it is cancelled.
+/// one takes no message from the moment it is cancelled. Where agents are ended at once there is no
+/// while to look at in between, only what is told before and after it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_chat_is_told_again_once_it_leaves_memory() {
     let h = harness_with("seats-relisted", &[("lead", false), ("m1", true)], json!({}), |c| {
@@ -164,7 +166,9 @@ async fn a_stopped_chat_is_told_again_once_it_leaves_memory() {
     let b = chat(&h, "二").await;
     told(&h.app, &mut notices, &a, 1, "a closed for b").await;
     assert!(parked(&events(&h.app, &a), "chats") && status(&h.app, &a) == "interrupted");
-    assert!(h.app.holding.live(&a) && !page(&h, &a).1, "its agent still exiting, a cannot be continued yet");
+    if ASKED_TO_END {
+        assert!(h.app.holding.live(&a) && !page(&h, &a).1, "its agent still exiting, a cannot be continued yet");
+    }
     hold_exit(&h, false);
     told(&h.app, &mut notices, &a, 2, "a out of memory").await;
     assert!(!h.app.holding.live(&a) && page(&h, &a).1, "told once it left: a can be continued");
@@ -174,7 +178,8 @@ async fn a_stopped_chat_is_told_again_once_it_leaves_memory() {
     act(&h, &b, json!({ "type": "cancel" }));
     told(&h.app, &mut notices, &b, before + 1, "b cancelled").await;
     assert_eq!(status(&h.app, &b), "cancelled");
-    assert!(h.app.holding.live(&b) && page(&h, &b) == (false, false), "its agent still exiting, b is stopped");
+    assert!(h.app.holding.live(&b) || !ASKED_TO_END, "its agent still exiting");
+    assert_eq!(page(&h, &b), (false, false), "b is stopped, its agent exiting or gone");
     hold_exit(&h, false);
     told(&h.app, &mut notices, &b, before + 2, "b out of memory").await;
     assert!(!h.app.holding.live(&b) && page(&h, &b) == (false, false), "told once it left: b stays stopped");
