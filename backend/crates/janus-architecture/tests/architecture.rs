@@ -386,6 +386,62 @@ fn only_git_rs_runs_git() {
     only_one_file_runs("git", "backend/crates/janus-base/src/git/mod.rs", "run git through janus_base::git");
 }
 
+/// A list of file names from git is read with `git::files`, or asked for with `-z`: read by lines,
+/// a name with a quote or a line break comes quoted and escaped, and names no file. The arguments
+/// are looked for where they are written out, in one `[…]`.
+#[test]
+fn lists_of_files_from_git_are_not_read_by_lines() {
+    let mut found = Vec::new();
+    for path in service_sources() {
+        let code = production(&path, &fs::read_to_string(&path).unwrap());
+        found.extend(listed_by_lines(&code).into_iter().map(|line| format!("{}:{line}", rel(&path))));
+    }
+    assert!(found.is_empty(), "read the names with janus_base::git::files:\n{}", found.join("\n"));
+}
+
+/// The lines of `code` with arguments that have git list files, without `-z` among them and not
+/// given to `files` or `scoped_files`.
+fn listed_by_lines(code: &str) -> Vec<usize> {
+    const LISTS: [&str; 8] = [
+        "\"--name-only\"",
+        "\"--name-status\"",
+        "\"--numstat\"",
+        "\"ls-files\"",
+        "\"ls-tree\"",
+        "\"check-ignore\"",
+        "\"status\", \"--porcelain\"",
+        "\"status\", \"--short\"",
+    ];
+    let mut lines: Vec<usize> = LISTS
+        .iter()
+        .flat_map(|word| code.match_indices(word))
+        .filter(|(at, _)| {
+            let start = code[..*at].rfind('[').unwrap_or(0);
+            let end = code[*at..].find(']').map_or(code.len(), |i| at + i);
+            let call = code[..start].rfind([';', '{', '}']).map_or(0, |i| i + 1);
+            !code[start..end].contains("\"-z\"") && !code[call..start].contains("files(")
+        })
+        .map(|(at, _)| code[..at].lines().count())
+        .collect();
+    lines.sort_unstable();
+    lines.dedup();
+    lines
+}
+
+#[test]
+fn a_list_read_by_lines_is_told_from_one_read_whole() {
+    let code = r#"let a = git::output(dir, &["ls-files", "--others"]);
+let b = git::files(dir, &["ls-files", "--others"]);
+let c = git::read(
+    dir,
+    &["diff", "--name-only", "-z", base],
+);
+let d = git::files(dir, &[&["diff", "--name-only"], &only[..]].concat());
+let e = git::read(dir, &["status", "--porcelain"]);
+let f = git::read(dir, &["worktree", "list", "--porcelain"]);"#;
+    assert_eq!(listed_by_lines(code), [1, 8]);
+}
+
 /// npm installs never run a package's install scripts: every install goes through
 /// `runtimes::npm_install`, which adds `--ignore-scripts`.
 #[test]

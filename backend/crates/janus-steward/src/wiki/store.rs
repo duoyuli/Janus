@@ -241,16 +241,18 @@ impl Store {
         let mut add = vec!["add", "-A"];
         add.extend(&only);
         janus_base::git::write(&self.dir, &add)?;
-        let mut diff = vec!["-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-only"];
-        diff.extend(&only);
-        let staged = janus_base::git::read(&self.dir, &diff).unwrap_or_default();
-        if staged.trim().is_empty() {
+        let staged = janus_base::git::files(
+            &self.dir,
+            &[&["diff", "--cached", "--no-renames", "--name-only"], &only[..]].concat(),
+        )
+        .unwrap_or_default();
+        if staged.is_empty() {
             return Ok(None);
         }
         let name = author.commit_name();
         // Only the staged paths among them: a path with nothing to commit would stop git.
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
-        commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
+        commit.extend(staged.iter().map(String::as_str));
         janus_base::git::write_as(&self.dir, &commit, name, author.as_str())?;
         Ok(janus_base::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
     }
@@ -259,11 +261,8 @@ impl Store {
     /// changed (none for one removed). An error when git cannot tell: taken for none, the
     /// person's edits would be written over.
     pub fn pending(&self) -> Result<Vec<(String, Option<i64>)>> {
-        let out = janus_base::git::query_here(
-            &self.dir,
-            &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"],
-        )
-        .context("Wiki 里有没有没记下的修改，git 读不出来")?;
+        let out = janus_base::git::query_here(&self.dir, &["status", "--porcelain", "-z", "-uall"])
+            .context("Wiki 里有没有没记下的修改，git 读不出来")?;
         Ok(out
             .split('\0')
             .filter(|e| e.len() > 3)
@@ -347,9 +346,8 @@ impl Store {
         let out = janus_base::git::output(
             &self.dir,
             &[
-                "-c",
-                "core.quotepath=false",
                 "log",
+                "-z",
                 "--first-parent",
                 "--diff-merges=first-parent",
                 "--no-renames",
@@ -359,9 +357,8 @@ impl Store {
         );
         let mut latest = std::collections::HashMap::new();
         for block in out.split('\u{1e}') {
-            let mut lines = block.lines();
-            let Some(sha) = lines.next().map(str::trim).filter(|s| !s.is_empty()) else { continue };
-            for page in lines.filter_map(|l| l.trim().strip_suffix(".md")) {
+            let (sha, files) = janus_base::git::log_entry(block);
+            for page in files.iter().filter_map(|f| f.strip_suffix(".md")) {
                 latest.entry(page.to_string()).or_insert_with(|| sha.to_string());
             }
         }
@@ -370,21 +367,14 @@ impl Store {
 
     /// The pages commit `sha` changed, by path.
     pub fn pages_of(&self, sha: &str) -> Vec<String> {
-        let out = janus_base::git::output(
+        let files = janus_base::git::files(
             &self.dir,
-            &[
-                "-c",
-                "core.quotepath=false",
-                "show",
-                "--diff-merges=first-parent",
-                "--no-renames",
-                "--name-only",
-                "--format=",
-                sha,
-            ],
+            &["show", "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=", sha],
         );
-        out.lines()
-            .filter_map(|l| l.trim().strip_suffix(".md"))
+        files
+            .iter()
+            .flatten()
+            .filter_map(|f| f.strip_suffix(".md"))
             .filter(|p| !page::RESERVED.contains(p))
             .map(str::to_string)
             .collect()
@@ -405,22 +395,14 @@ impl Store {
         let until = format!("--until=@{}", to / 1000);
         let out = janus_base::git::output(
             &self.dir,
-            &[
-                "-c",
-                "core.quotepath=false",
-                "log",
-                &since,
-                &until,
-                "--format=%x1e%H%x1f%ae%x1f%at%x1f%s",
-                "--name-only",
-            ],
+            &["log", "-z", &since, &until, "--format=%x1e%H%x1f%ae%x1f%at%x1f%s", "--name-only"],
         );
         out.split('\u{1e}')
             .filter_map(|block| {
-                let mut lines = block.lines();
-                let head = lines.next()?;
-                let pages: Vec<String> = lines
-                    .filter_map(|l| l.trim().strip_suffix(".md").map(str::to_string))
+                let (head, files) = janus_base::git::log_entry(block);
+                let pages: Vec<String> = files
+                    .iter()
+                    .filter_map(|f| f.strip_suffix(".md").map(str::to_string))
                     .filter(|p| !page::RESERVED.contains(&p.as_str()))
                     .collect();
                 commit_line(head, pages)

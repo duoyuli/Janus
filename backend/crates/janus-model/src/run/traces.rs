@@ -284,10 +284,12 @@ pub fn diff_summary(shortstat: &str, new_files: usize) -> String {
     out.join(" · ")
 }
 
-/// The files the working tree changed against HEAD: the output of
-/// `git diff-index --name-only HEAD` and of `git ls-files --others --exclude-standard`.
-pub fn changed_files(name_only: &str, untracked: &str) -> BTreeSet<String> {
-    name_only.lines().chain(untracked.lines()).map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()
+/// The files the working tree at `dir` changed against commit `against`, new ones not tracked yet
+/// included.
+pub fn changed_files(dir: &Path, against: &str) -> BTreeSet<String> {
+    let tracked = janus_base::git::files(dir, &["diff-index", "--name-only", against]);
+    let untracked = janus_base::git::files(dir, &["ls-files", "--others", "--exclude-standard"]);
+    tracked.into_iter().chain(untracked).flatten().collect()
 }
 
 /// What a finished subtask's traces show that is worth knowing but no mismatch (`traceNotes`):
@@ -482,7 +484,6 @@ mod tests {
     fn a_diff_covers_the_subtasks_own_files() {
         assert_eq!(scope(&def(&["src"]), &set(&["src/a.rs", "README.md"])), vec!["src", "README.md"]);
         assert!(scope(&def(&[]), &set(&[])).is_empty(), "no record: the whole tree");
-        assert_eq!(changed_files(" a.rs\n\nb.rs\n", "new.txt\n"), set(&["a.rs", "b.rs", "new.txt"]));
         assert_eq!(
             diff_summary(" 2 files changed, 10 insertions(+), 3 deletions(-)\n", 1),
             "2 个文件 · +10 −3 · 1 个新文件"

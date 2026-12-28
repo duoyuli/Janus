@@ -473,12 +473,7 @@ impl Runs {
     pub(super) fn unmerged_files(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> Vec<String> {
         let dir = self.worktree_root(run_id);
         let from = self.changes_from(run_id, w, base_ref);
-        janus_model::run::traces::changed_files(
-            &janus_base::git::output(&dir, &["diff-index", "--name-only", &from]),
-            &janus_base::git::output(&dir, &["ls-files", "--others", "--exclude-standard"]),
-        )
-        .into_iter()
-        .collect()
+        janus_model::run::traces::changed_files(&dir, &from).into_iter().collect()
     }
 }
 

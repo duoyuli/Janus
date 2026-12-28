@@ -376,10 +376,12 @@ impl FileIndex {
                 return files.clone();
             }
         }
-        let Some(text) = janus_base::git::read(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"]) else {
+        let Some(listed) = janus_base::git::files(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"])
+        else {
             return Listing::default();
         };
-        let files: Listing = std::sync::Arc::new(text.lines().map(|l| (l.to_owned(), l.to_lowercase())).collect());
+        let files: Listing =
+            std::sync::Arc::new(listed.into_iter().map(|p| (p.to_lowercase(), p)).map(|(low, p)| (p, low)).collect());
         self.0.lock().unwrap().insert(cwd.to_path_buf(), (std::time::Instant::now(), files.clone()));
         files
     }
@@ -411,6 +413,19 @@ mod tests {
         assert_eq!(search(&files, "LEDGER", 10), ["ledger.md", "src/Ledger/models.py", "docs/old/ledger/notes.md"]);
         assert_eq!(search(&files, "ledger", 1), ["ledger.md"]);
         assert!(search(&files, "nothing", 10).is_empty());
+    }
+
+    /// It lists each file under its own name, whatever is in it.
+    #[test]
+    fn the_at_menu_names_files_as_they_are() {
+        let dir = janus_base::testkit::scratch::dir("at-menu-names");
+        janus_base::testkit::git(&dir, &["init", "-q"]);
+        for name in ["预算.py", "预 算.md", "预\"算.md"] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        let index = FileIndex::default();
+        assert_eq!(index.search(&dir, "预", 10), ["预算.py", "预 算.md", "预\"算.md"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

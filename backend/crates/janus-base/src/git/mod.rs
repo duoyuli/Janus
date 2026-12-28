@@ -10,7 +10,7 @@ use std::path::Path;
 
 mod new_files;
 mod remote;
-pub use new_files::new_file_diffs;
+pub use new_files::{new_file_diffs, quoted, unquoted};
 pub use remote::{Address, CloneError, Reach, address, clone, remote, repo_name};
 use std::process::Command;
 use std::time::Duration;
@@ -52,13 +52,43 @@ pub fn output(cwd: &Path, args: &[&str]) -> String {
 /// A read-only query limited to `scope` (paths taken literally, not as patterns); all of the
 /// working tree when `scope` is empty.
 pub fn scoped_output(cwd: &Path, args: &[&str], scope: &[String]) -> String {
+    output(cwd, &scoped(args, scope))
+}
+
+fn scoped<'a>(args: &[&'a str], scope: &'a [String]) -> Vec<&'a str> {
     let mut all: Vec<&str> = vec!["--literal-pathspecs"];
     all.extend(args);
     if !scope.is_empty() {
         all.push("--");
         all.extend(scope.iter().map(String::as_str));
     }
-    output(cwd, &all)
+    all
+}
+
+/// The files a read-only query lists (`ls-files`, `diff --name-only`), each name as it is; `None`
+/// when git fails. Read by lines, a name with a quote or a line break comes quoted and escaped,
+/// and names no file: git is asked to end each with a NUL instead (`-z`).
+pub fn files(cwd: &Path, args: &[&str]) -> Option<Vec<String>> {
+    let mut all = args.to_vec();
+    // After git's command, past the options before it (`--literal-pathspecs`).
+    let command = all.iter().position(|a| !a.starts_with('-'))?;
+    all.insert(command + 1, "-z");
+    read(cwd, &all).map(|out| names(&out))
+}
+
+/// `files` limited to `scope`, as `scoped_output`.
+pub fn scoped_files(cwd: &Path, args: &[&str], scope: &[String]) -> Option<Vec<String>> {
+    files(cwd, &scoped(args, scope))
+}
+
+/// One commit of `git log -z --name-only`: what its `--format` printed, and the files after it.
+pub fn log_entry(entry: &str) -> (&str, Vec<String>) {
+    let (said, listed) = entry.split_once('\0').unwrap_or((entry, ""));
+    (said, names(listed.strip_prefix('\n').unwrap_or(listed)))
+}
+
+fn names(out: &str) -> Vec<String> {
+    out.split('\0').filter(|f| !f.is_empty()).map(str::to_owned).collect()
 }
 
 /// A read-only query that has to succeed to mean anything; `None` when git fails.
@@ -168,7 +198,7 @@ pub(crate) const NO_UPKEEP: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "
 pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<String> {
     let out = command(dir)
         .args(IN_HOME)
-        .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "core.quotepath=false"])
+        .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"])
         .args(args)
         .env("GIT_AUTHOR_NAME", name)
         .env("GIT_AUTHOR_EMAIL", email)
@@ -224,14 +254,16 @@ const INHERITED: [&str; 10] = [
 
 /// `git` on a directory the person or an agent owns (`cwd`), apart from the environment Janus was
 /// started in: variables that point it elsewhere are dropped, it never waits for an answer on a
-/// terminal, and the repository's file-system monitor, a program it would run, stays off.
+/// terminal, and the repository's file-system monitor, a program it would run, stays off. Names
+/// outside ASCII (`预算.py`) are written as they are, not escaped (`"\351\242…"`); a list of names
+/// is read with `files`.
 // @project-doc docs/operations/20261031-security.md#workdir_access
 pub fn command(cwd: &Path) -> Command {
     let mut cmd = Command::new("git");
     for name in INHERITED {
         cmd.env_remove(name);
     }
-    cmd.args(["-c", "core.fsmonitor=false"])
+    cmd.args(["-c", "core.fsmonitor=false", "-c", "core.quotePath=false"])
         .current_dir(cwd)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(std::process::Stdio::null());
@@ -328,6 +360,33 @@ mod tests {
         let dir = repo("show");
         assert_eq!(read_bytes(&dir, &["show", "HEAD:a.txt"]).as_deref(), Some(&b"a\n"[..]));
         assert_eq!(read_bytes(&dir, &["show", "HEAD:missing.txt"]), None);
+    }
+
+    /// Names come as they are, whatever is in them, from a list and from a log.
+    #[test]
+    fn listed_names_are_not_quoted() {
+        let dir = repo("names");
+        let odd = ["a b.txt", "q\"t.txt", "back\\slash.txt", "new\nline.txt", "\nfirst.txt", "tab\t.txt", "预算.py"];
+        for name in odd {
+            std::fs::write(dir.join(name), "x\n").unwrap();
+        }
+        let sorted = |mut v: Vec<String>| {
+            v.sort();
+            v
+        };
+        let all = sorted(odd.map(str::to_owned).to_vec());
+        let untracked = ["ls-files", "--others", "--exclude-standard"];
+        assert_eq!(files(&dir, &untracked).map(sorted), Some(all.clone()));
+        assert_eq!(scoped_files(&dir, &untracked, &["预算.py".into()]), Some(vec!["预算.py".to_string()]));
+        assert_eq!(files(&dir, &["ls-files", "--no-such-option"]), None);
+
+        crate::testkit::git(&dir, &["add", "-A"]);
+        crate::testkit::git(&dir, &["commit", "-q", "-m", "odd"]);
+        crate::testkit::git(&dir, &["commit", "-q", "--allow-empty", "-m", "empty"]);
+        let log = output(&dir, &["log", "-z", "--name-only", "--format=%x1e%s"]);
+        let entries: Vec<_> = log.split('\x1e').skip(1).map(log_entry).map(|(s, f)| (s, sorted(f))).collect();
+        assert_eq!(entries, [("empty", vec![]), ("odd", all), ("init", vec!["a.txt".to_string()])]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// An input longer than both pipes hold is taken while the answer is read (AT-01): with

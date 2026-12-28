@@ -339,7 +339,7 @@ impl Steward {
         let dir = &work.dir;
         let out = janus_base::git::command(dir)
             .args(janus_base::git::IN_HOME)
-            .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.conflictStyle=diff3", "-c", "core.quotepath=false"])
+            .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.conflictStyle=diff3"])
             .args(["merge", "-q", "--no-ff", "--no-commit", "--allow-unrelated-histories", sides.theirs])
             // Git asks who merges even before the commit: the sync, never the Mac's own settings
             // (there may be none).
@@ -370,15 +370,14 @@ impl Steward {
         let Sides { base, head, theirs } = *sides;
         let l = self.k.language();
         let dir = &store.dir;
-        let unmerged =
-            janus_base::git::output(dir, &["-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=U"]);
+        let unmerged = janus_base::git::files(dir, &["diff", "--name-only", "--diff-filter=U"]).unwrap_or_default();
         let mut ask: Vec<PageConflict> = vec![];
         // What the log says of each page settled here: the steward's picks, or both kept.
         let mut picked: Vec<(String, String)> = vec![];
         let mut both: Vec<String> = vec![];
-        for path in unmerged.lines().map(str::trim).filter(|p| !p.is_empty()) {
-            let stages = janus_base::git::output(dir, &["ls-files", "-u", "--", path]);
-            let has = |n: &str| stages.lines().any(|l| l.split_whitespace().nth(2) == Some(n));
+        for path in unmerged.iter().map(String::as_str) {
+            let stages = janus_base::git::files(dir, &["ls-files", "-u", "--", path]).unwrap_or_default();
+            let has = |n: &str| stages.iter().any(|l| l.split_whitespace().nth(2) == Some(n));
             let name = path.strip_suffix(".md").filter(|n| page::valid_path(n) && !page::RESERVED.contains(n));
             if path == INDEX {
                 // Written again from the pages before the commit.
@@ -482,14 +481,15 @@ impl Steward {
     /// never shared a commit) that this Mac still has.
     fn removed_pages(&self, store: &Store, base: Option<&str>, head: &str, theirs: &str) -> Vec<String> {
         let gone = match base {
-            Some(base) => janus_base::git::output(
+            Some(base) => janus_base::git::files(
                 &store.dir,
-                &["-c", "core.quotepath=false", "diff", "--no-renames", "--name-only", "--diff-filter=D", base, theirs],
+                &["diff", "--no-renames", "--name-only", "--diff-filter=D", base, theirs],
             ),
-            None => String::new(),
+            None => None,
         };
-        gone.lines()
-            .filter_map(|p| p.trim().strip_suffix(".md"))
+        gone.iter()
+            .flatten()
+            .filter_map(|p| p.strip_suffix(".md"))
             .filter(|n| page::valid_path(n) && !page::RESERVED.contains(n))
             .filter(|n| janus_base::git::read(&store.dir, &["cat-file", "-e", &format!("{head}:{n}.md")]).is_some())
             .map(str::to_string)
@@ -614,9 +614,10 @@ fn side_has_person(dir: &std::path::Path, base: Option<&str>, side: &str, path: 
 
 /// The pages that differ between `from` and `to`.
 fn changed_pages(dir: &std::path::Path, from: &str, to: &str) -> Vec<String> {
-    janus_base::git::output(dir, &["-c", "core.quotepath=false", "diff", "--no-renames", "--name-only", from, to])
-        .lines()
-        .filter_map(|p| p.trim().strip_suffix(".md"))
+    janus_base::git::files(dir, &["diff", "--no-renames", "--name-only", from, to])
+        .iter()
+        .flatten()
+        .filter_map(|p| p.strip_suffix(".md"))
         .filter(|n| page::valid_path(n) && !page::RESERVED.contains(n))
         .map(str::to_string)
         .collect()

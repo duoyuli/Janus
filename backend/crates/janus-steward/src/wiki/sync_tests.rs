@@ -54,6 +54,27 @@ fn push_from(dir: &Path, email: &str, what: &str) {
     git(dir, &["push", "-q", "origin", "main"]);
 }
 
+/// A page whose name git would quote is committed, told in the history and synced like any other.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_with_a_quote_in_its_name_is_kept_and_synced() {
+    let (app, d, _, other) = synced("quote").await;
+    let name = "他说的\"预 算\"";
+    write(&app, name, "# 预算\n\n- 一百万\n", Author::Person);
+    let store = app.wiki();
+    assert_eq!(store.pending().unwrap(), []);
+    let sha = store.latest_commits().get(name).cloned().expect("its commit");
+    assert_eq!(store.pages_of(&sha), [name]);
+    assert!(store.log_between(0, i64::MAX).iter().any(|c| c.pages == [name]));
+
+    app.sync_wiki_now().await.unwrap();
+    git(&other, &["pull", "-q"]);
+    std::fs::write(other.join(format!("{name}.md")), "# 预算\n\n- 两百万\n").unwrap();
+    push_from(&other, "device@example.com", "edit");
+    app.sync_wiki_now().await.unwrap();
+    assert!(page(&app, name).contains("两百万"), "{}", page(&app, name));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Page `name` written and committed on this Mac as `author`.
 fn write(app: &Steward, name: &str, text: &str, author: Author) {
     let store = app.wiki();

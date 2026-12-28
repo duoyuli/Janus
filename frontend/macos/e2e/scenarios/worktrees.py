@@ -4,6 +4,7 @@ of a run still working there."""
 import os
 import shutil
 import subprocess
+from urllib.parse import quote
 
 from lib import read_file, subtask, wait
 from scenarios import scenario
@@ -193,3 +194,32 @@ def worktrees(ctx, c):
       f"非 Git 目录上有任务在跑时，开始之前提醒（{pre['warnings']}）")
     run.act("cancel")
     wait(lambda: run.status() == "cancelled", "非 Git 目录上的任务取消", 30)
+
+
+@scenario("file-names")
+def file_names(ctx, c):
+    """文件名是中文、带空格、引号或换行：子任务改了自己负责的文件不会被说成没改，交付、改动页和输入框的 @ 菜单里都是原名，你没提交的改动照样保留"""
+    odd = {"T1": "预算.py", "T2": "新 增.md", "T3": "引\"号.md", "T4": "换\n行.md"}
+    t = ctx.team("file-names", members=("m1", "m2"), script={id_: [f"write:{name}"] for id_, name in odd.items()},
+                 files={"README.md": "names\n", "预算.py": "".join(f"x{i} = {i}\n" for i in range(9))})
+    run = t.run("改预算，再写三份说明")
+    # The person edits the same file's first line meanwhile, and does not commit it.
+    text = read_file(f"{t.repo}/预算.py")
+    with open(f"{t.repo}/预算.py", "w") as f:
+        f.write(text.replace("x0 = 0", "x0 = 100"))
+    run.orchestrate(*[subtask(id_, t.member("m1" if i % 2 else "m2"), owns=[name]) for i, (id_, name) in enumerate(odd.items())])
+    done = {id_: run.wait_event("subtask.succeeded", subtask=id_)["data"] for id_ in odd}
+    c(all(d["traceGaps"] == [] for d in done.values()), f"每个子任务都改了自己负责的文件，没有对不上的提醒（{[d['traceGaps'] for d in done.values()]}）")
+    listed = [r["completion"] for r in ctx.api("GET", f"/api/runs/{run.id}/suggest?key=subtask:T1&draft={quote('@预')}")["rows"]]
+    c(len(listed) == 1 and "预算.py" in listed[0], f"输入框的 @ 菜单找得到中文名的文件（{listed}）")
+    board = run.read_board(lambda b: all(f"[完成] {id_}" in b for id_ in odd))
+    c("没有改动" not in board, "负责人读到的看板上没有「这些文件没有改动」")
+    d = run.finish("都写好了")["data"]
+    c(d["changed"] == sorted(odd.values()), f"交付记录列的是原名：{d['changed']}")
+    c(d["merge"]["state"] == "merged" and read_file(f"{t.repo}/预算.py") == text.replace("x0 = 0", "x0 = 100") + "T1\n",
+      f"结果合并回来，你没提交的那一行还在（{d['merge']['note']}）")
+    saved = [e["data"]["path"] for e in run.has("output.created") if e["data"]["kind"] == "run_changes"][-1]
+    files = ctx.api("GET", f"/api/runs/{run.id}/diff?path={quote(saved)}")["files"]
+    c(sorted((f["path"], f["untracked"]) for f in files) == sorted((name, id_ != "T1") for id_, name in odd.items()),
+      f"改动页每个文件只列一次，都是原名（{[f['path'] for f in files]}）")
+    ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("changed") == d["changed"], "交付卡片列的文件和服务端一致，都是原名", pages=("talk",))

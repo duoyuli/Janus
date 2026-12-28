@@ -23,10 +23,7 @@ pub fn new_file_diffs(cwd: &Path, paths: &[&str]) -> String {
     for p in paths {
         match ids.get(*p).and_then(|id| file_diff(cwd, p, id)) {
             Some(d) => out.extend(d),
-            None => out.extend(
-                super::output(cwd, &[&["-c", "core.quotePath=false"], &NO_INDEX[..], &["--", "/dev/null", p]].concat())
-                    .into_bytes(),
-            ),
+            None => out.extend(super::output(cwd, &[&NO_INDEX[..], &["--", "/dev/null", p]].concat()).into_bytes()),
         }
     }
     String::from_utf8_lossy(&out).into_owned()
@@ -94,7 +91,7 @@ fn file_diff(cwd: &Path, path: &str, id: &str) -> Option<Vec<u8>> {
 /// A name as git writes it in a diff's header: in double quotes with C escapes when it holds a
 /// quote, a backslash or a control character; as it is otherwise (`core.quotePath=false` leaves
 /// non-ASCII letters alone).
-fn quoted(name: &str) -> String {
+pub fn quoted(name: &str) -> String {
     if !name.bytes().any(|c| c == b'"' || c == b'\\' || c < 0x20 || c == 0x7f) {
         return name.to_string();
     }
@@ -118,9 +115,58 @@ fn quoted(name: &str) -> String {
     out
 }
 
+/// The name git wrote as `text`: `quoted` read back, octal escapes included (what git writes for
+/// letters outside ASCII under its default `core.quotePath`). As it is when it is not quoted.
+pub fn unquoted(text: &str) -> String {
+    let inner = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
+    inner.and_then(unescaped).unwrap_or_else(|| text.to_string())
+}
+
+/// `text` with its C escapes read; `None` when one of them is none git writes.
+fn unescaped(text: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut bytes = text.bytes();
+    while let Some(b) = bytes.next() {
+        if b != b'\\' {
+            out.push(b);
+            continue;
+        }
+        out.push(match bytes.next()? {
+            c @ (b'"' | b'\\') => c,
+            b'a' => 0x07,
+            b'b' => 0x08,
+            b't' => b'\t',
+            b'n' => b'\n',
+            b'v' => 0x0b,
+            b'f' => 0x0c,
+            b'r' => b'\r',
+            first @ b'0'..=b'3' => {
+                let mut digit = || bytes.next().filter(|d| (b'0'..=b'7').contains(d)).map(|d| d - b'0');
+                (first - b'0') << 6 | digit()? << 3 | digit()?
+            }
+            _ => return None,
+        });
+    }
+    String::from_utf8(out).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A quoted name reads back as it was, as does one git escaped letter by letter; text that is
+    /// not a quoted name stays.
+    #[test]
+    fn a_quoted_name_reads_back() {
+        for name in ["预算.py", "a b.txt", "q\"t\\.txt", "new\nline\t\r.txt", "\x07\x08\x0b\x0c\x01\x7f", "\"whole\""]
+        {
+            assert_eq!(unquoted(&quoted(name)), name);
+        }
+        assert_eq!(unquoted(r#""\351\242\204\347\256\227.py""#), "预算.py");
+        for text in ["\"", "\"half", r#""\q""#, r#""\35""#, r#""\351""#] {
+            assert_eq!(unquoted(text), text);
+        }
+    }
 
     /// Every kind of new file comes out byte for byte as `git diff --no-index /dev/null` prints it:
     /// text with and without a last newline, empty, binary, executable, a name with spaces, quotes,
@@ -158,12 +204,7 @@ mod tests {
         let names: Vec<&str> = files.iter().map(|(n, _)| *n).chain(["run.sh", "link"]).collect();
         let theirs: String = names
             .iter()
-            .map(|p| {
-                super::super::output(
-                    &dir,
-                    &[&["-c", "core.quotePath=false"], &NO_INDEX[..], &["--", "/dev/null", p]].concat(),
-                )
-            })
+            .map(|p| super::super::output(&dir, &[&NO_INDEX[..], &["--", "/dev/null", p]].concat()))
             .collect();
         assert_eq!(new_file_diffs(&dir, &names), theirs);
         let _ = std::fs::remove_dir_all(&dir);

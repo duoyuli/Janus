@@ -281,9 +281,9 @@ impl Source {
         if !differ.is_empty() {
             return Err(Stop::Untracked { dir: dir.clone(), files: differ }.into());
         }
-        let touched = read(dir, &["diff", "--name-only", &self.tip, head]).unwrap_or_default();
+        let touched = janus_base::git::files(dir, &["diff", "--name-only", &self.tip, head]).unwrap_or_default();
         let overlap: Vec<String> =
-            uncommitted(dir).into_iter().filter(|f| touched.lines().any(|t| t == f) && !same.contains(f)).collect();
+            uncommitted(dir).into_iter().filter(|f| touched.contains(f) && !same.contains(f)).collect();
         let saved = if overlap.is_empty() { None } else { set_aside(dir, head, overlap)? };
         let moved = fast_forward(dir, head, &same);
         // Whatever came of it, what was set aside goes back; what could not stays in the stash
@@ -364,7 +364,7 @@ fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String
         return Ok(None);
     }
     let conflicts = janus_base::git::command(dir)
-        .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", head])
+        .args(["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", head])
         .arg(&saved)
         .start_output()
         .context("运行 git 失败")?;
@@ -373,7 +373,7 @@ fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String
         Some(1) => {
             // The tree, then the files in conflict.
             let out = String::from_utf8_lossy(&conflicts.stdout);
-            let mut lines = out.lines().skip(1).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+            let mut lines = out.split('\0').skip(1).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
             lines.dedup();
             return Err(
                 Stop::Uncommitted { dir: dir.into(), files: if lines.is_empty() { files } else { lines } }.into()
@@ -866,6 +866,7 @@ fn ignored_of(repo: &Path, paths: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
     use std::process::Command;
 
     fn repo(name: &str) -> PathBuf {
@@ -1191,6 +1192,35 @@ mod tests {
         assert_eq!(read(&r, &["diff", "--name-only"]).unwrap().trim(), "notes.txt", "still not committed");
         assert_eq!(file(&r, "same.txt").as_deref(), Some("same\n"));
         assert!(read(&r, &["stash", "list"]).unwrap().trim().is_empty(), "nothing left in the stash list");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The same with names git would quote: the changes that merge cleanly come through, and those
+    /// that do not are named as they are.
+    #[test]
+    fn uncommitted_changes_are_told_by_names_as_they_are() {
+        let dir = repo("odd-names");
+        let (r, w) = (dir.join("repo"), dir.join("home/work/goals/n"));
+        let odd = ["预算.py", "a b.txt", "q\"t.txt", "new\nline.txt"];
+        for name in odd {
+            std::fs::write(r.join(name), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+        }
+        git(&r, &["add", "-A"]);
+        git(&r, &["commit", "-q", "-m", "odd"]);
+        let base = head(&r);
+        let branch = current_branch(&r).unwrap();
+        create(&r, &w, &base, "n").unwrap();
+        std::fs::write(w.join("预算.py"), "one\ntwo\nthree\nfour\nFIVE\n").unwrap();
+        std::fs::write(r.join("预算.py"), "ONE\ntwo\nthree\nfour\nfive\n").unwrap();
+        let done = bring_back(&r, &w, &branch, &base, "n").unwrap();
+        assert_eq!(file(&r, "预算.py").as_deref(), Some("ONE\ntwo\nthree\nfour\nFIVE\n"), "both edits");
+        for name in odd {
+            std::fs::write(w.join(name), "one\ntwo\nthree\nfour\nagain\n").unwrap();
+            std::fs::write(r.join(name), "one\ntwo\nthree\nfour\nmine\n").unwrap();
+        }
+        let err = bring_back(&r, &w, &branch, &done.result, "n").unwrap_err();
+        let Some(Stop::Uncommitted { files, .. }) = err.downcast_ref::<Stop>() else { panic!("{err:#}") };
+        assert_eq!(files.iter().map(String::as_str).collect::<BTreeSet<_>>(), BTreeSet::from(odd));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

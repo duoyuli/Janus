@@ -416,8 +416,7 @@ impl OldWiki {
 
     /// The page files changed and not committed.
     fn pending(&self) -> Vec<String> {
-        let out =
-            janus_base::git::output(&self.dir, &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"]);
+        let out = janus_base::git::output(&self.dir, &["status", "--porcelain", "-z", "-uall"]);
         out.split('\0')
             .filter(|e| e.len() > 3)
             .filter(|e| e[3..].strip_suffix(".md").is_some_and(|n| !Self::RESERVED.contains(&n)))
@@ -436,14 +435,16 @@ impl OldWiki {
         let mut add = vec!["add", "-A"];
         add.extend(&only);
         janus_base::git::write(&self.dir, &add)?;
-        let mut diff = vec!["-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-only"];
-        diff.extend(&only);
-        let staged = janus_base::git::read(&self.dir, &diff).unwrap_or_default();
-        if staged.trim().is_empty() {
+        let staged = janus_base::git::files(
+            &self.dir,
+            &[&["diff", "--cached", "--no-renames", "--name-only"], &only[..]].concat(),
+        )
+        .unwrap_or_default();
+        if staged.is_empty() {
             return Ok(());
         }
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
-        commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
+        commit.extend(staged.iter().map(String::as_str));
         janus_base::git::write_as(&self.dir, &commit, author.0, author.1)?;
         Ok(())
     }

@@ -52,13 +52,7 @@ impl Runs {
             Scope::Own(own) => (own, Covers::Own),
             Scope::Unrecorded { .. } if unchanged => return Ok(()),
             Scope::Unrecorded { others_edited, others_own } => {
-                // Names as they are (not quoted and escaped), so they work as literal pathspecs.
-                let list =
-                    |args: &[&str]| janus_base::git::output(workdir, &[&["-c", "core.quotePath=false"], args].concat());
-                let changed = janus_model::run::traces::changed_files(
-                    &list(&["diff-index", "--name-only", "HEAD"]),
-                    &list(&["ls-files", "--others", "--exclude-standard"]),
-                );
+                let changed = janus_model::run::traces::changed_files(workdir, "HEAD");
                 let unclaimed = janus_model::run::traces::unclaimed(&changed, &others_edited, &others_own);
                 match unclaimed.len() {
                     0 => return Ok(()),
@@ -74,10 +68,7 @@ impl Runs {
             return Ok(());
         }
         let stat = janus_base::git::scoped_output(workdir, &["diff-index", "--shortstat", "HEAD"], &scope);
-        let new_files =
-            janus_base::git::scoped_output(workdir, &["ls-files", "--others", "--exclude-standard"], &scope)
-                .lines()
-                .count();
+        let new_files = untracked(workdir, &scope).len();
         let desc = [
             Some(janus_model::run::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
             Some(match covers {
@@ -140,10 +131,7 @@ impl Runs {
             return Ok(());
         }
         let stat = janus_base::git::output(&run.hub.workdir, &["diff-index", "--shortstat", &from]);
-        let new_files = janus_base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"])
-            .lines()
-            .filter(|l| !l.is_empty())
-            .count();
+        let new_files = untracked(&run.hub.workdir, &[]).len();
         let desc = [
             janus_model::run::traces::diff_summary(&stat, new_files),
             "这个任务上次合并之后的改动，合并回分支的就是这些".into(),
@@ -221,13 +209,19 @@ pub fn working_diff(cwd: &Path, against: &str, scope: &[String]) -> String {
     let mut diff = janus_base::git::scoped_output(cwd, &["diff-index", "-p", against], scope);
     // Untracked files have no `diff-index` entry. Each is a diff against an empty file so the
     // output carries its content, then they are listed so a review can mark them as new files.
-    let untracked = janus_base::git::scoped_output(cwd, &["ls-files", "--others", "--exclude-standard", "-z"], scope);
-    let paths: Vec<&str> = untracked.split('\0').filter(|p| !p.is_empty()).collect();
-    diff.push_str(&janus_base::git::new_file_diffs(cwd, &paths));
-    if !untracked.trim().is_empty() {
-        diff.push_str(&format!("\n# 未跟踪的新文件\n{}", untracked.replace('\0', "\n")));
+    let new = untracked(cwd, scope);
+    diff.push_str(&janus_base::git::new_file_diffs(cwd, &new.iter().map(String::as_str).collect::<Vec<_>>()));
+    if !new.is_empty() {
+        // One a line, quoted as in the headers above where a name needs it.
+        let lines: String = new.iter().map(|p| janus_base::git::quoted(p) + "\n").collect();
+        diff.push_str(&format!("\n# 未跟踪的新文件\n{lines}"));
     }
     diff
+}
+
+/// The files in `cwd` within `scope` that git does not track yet, ignored ones left out.
+fn untracked(cwd: &Path, scope: &[String]) -> Vec<String> {
+    janus_base::git::scoped_files(cwd, &["ls-files", "--others", "--exclude-standard"], scope).unwrap_or_default()
 }
 
 /// The name a diff of the whole run with hash `hash` is saved under, and listed with a delivery.

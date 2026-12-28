@@ -74,6 +74,31 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Files changed and added under names git would quote are delivered under those names, and a
+/// subtask that changed the one it owns is not told it did not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivery_names_files_as_they_are() {
+    let script = json!({ "T1": ["write:预算.py"], "T2": ["write:新 增.md"], "T3": ["write:q\"t.md"] });
+    let h = harness("worktree-names", &[("lead", false), ("m1", true)], script);
+    std::fs::write(h.repo.join("预算.py"), "x = 1\n").unwrap();
+    sh(&h.repo, &["add", "-A"]);
+    sh(&h.repo, &["commit", "-q", "-m", "budget"]);
+    let owns = [("T1", "预算.py"), ("T2", "新 增.md"), ("T3", "q\"t.md")];
+    let run = start(&h, json!(owns.map(|(id, file)| subtask(id, "m1", json!({ "owns": [file] }))))).await;
+    wait_until(&h.runs, &run, "all done", |e| owns.iter().all(|(id, _)| subtask_event(e, "subtask.succeeded", id)))
+        .await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    for (id, _) in owns {
+        let done = evs.iter().find(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some(id)).unwrap();
+        assert_eq!(done.data.as_ref().unwrap()["traceGaps"], json!([]), "{id}");
+    }
+    let delivery = data_of(&evs, "run.delivered").pop().unwrap();
+    assert_eq!(delivery["changed"], json!(["q\"t.md", "新 增.md", "预算.py"]), "{delivery}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Bringing the result back never overwrites the person's files: a file the run created that is
 /// in their checkout untracked stops it, and the lead is told to ask them; its turn ending without
 /// that changing is not handed over again. Once the person moved it away and told the lead, the
