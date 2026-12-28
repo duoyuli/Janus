@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Janus.Base;
 using Janus.Wire;
 
@@ -24,15 +25,15 @@ public sealed class NewProject : Observable
         _ = Look();
     }
 
-    public Source From { get; set { if (Set(ref field, value)) _ = Look(); } }
+    public Source From { get; set { if (Fill(ref field, value)) _ = Look(); } }
     /// <summary>The folder it is.</summary>
-    public string Path { get; set { if (Set(ref field, value)) _ = Look(); } } = "";
+    public string Path { get; set { if (Fill(ref field, value)) _ = Look(); } } = "";
     /// <summary>The folder a clone or a new one goes into.</summary>
-    public string Into { get; set { if (Set(ref field, value)) _ = Look(); } } = "~";
-    public string Url { get; set => Set(ref field, value); } = "";
-    public string Name { get; set => Set(ref field, value); } = "";
+    public string Into { get; set { if (Fill(ref field, value)) _ = Look(); } } = "~";
+    public string Url { get; set => Fill(ref field, value); } = "";
+    public string Name { get; set => Fill(ref field, value); } = "";
     /// <summary>Who its work goes to by default.</summary>
-    public Who? Who { get; set => Set(ref field, value); }
+    public Who? Who { get; set => Fill(ref field, value); }
     /// <summary>What is at the folder named; null while that is not known.</summary>
     public FolderFacts? Found { get; private set => Set(ref field, value); }
 
@@ -44,6 +45,14 @@ public sealed class NewProject : Observable
         Source.Empty when string.IsNullOrWhiteSpace(Name) => L.Text("先起个名字"),
         _ => Found is { Exists: false } ? L.Text("这个文件夹不存在") : null,
     };
+
+    /// <summary>What the person fills in. Why it could not be made was said of what stood there before.</summary>
+    private bool Fill<T>(ref T field, T value, [CallerMemberName] string name = "")
+    {
+        if (!Set(ref field, value, name)) return false;
+        root.ClearSheetProblems();
+        return true;
+    }
 
     /// <summary>Ask what is at the folder named, a moment after the person stops typing.</summary>
     private async Task Look()

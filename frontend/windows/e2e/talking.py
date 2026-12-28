@@ -49,6 +49,7 @@ def first_path(ctx, c):
     c(drawn(app.picture("who-dark")), "选人，深色（who-dark.png）")
     app.do("click 小周")
     st = app.until(lambda s: s["sheet"] == "new-project" and "小周" in s["texts"], "选了小周")
+    c(not any("选一下默认交给谁" in t for t in st["texts"]), "选了以后，没建成的原因不再留着")
     app.do("shot-frame new-project")
     app.do("click 创建")
     st = app.until(lambda s: names(s) == ["账本"] and s["sheet"] is None, "项目建好了，出现在侧栏")

@@ -121,6 +121,10 @@ public sealed class StartTests
         root.Show(new NewProjectSheet());
         await made.Save();
         Assert.Equal(("选一下默认交给谁", "new-project", "new-project"), (Assert.Single(root.Problems).Problem.Title, root.Problems[0].Sheet, root.Sheet?.Id));
+        made.Who = made.Who;
+        Assert.Single(root.Problems);
+        made.Who = null;
+        Assert.Empty(root.Problems);
     });
 
     [Fact]
