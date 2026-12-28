@@ -18,7 +18,8 @@ use janus_base::process::Start;
 use janus_base::tr;
 use janus_base::wire_enum;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
 
 /// More pages than this taken out by the repository at once wait for the person to say so.
 pub const REMOVES_ASK: usize = 3;
@@ -279,14 +280,10 @@ impl Steward {
         if removed.len() > REMOVES_ASK && a.removes.is_none() {
             return Ok(Merged::Removes(removed));
         }
+        fits_here(dir, base.as_deref(), &head, theirs)?;
         let keep_removed = a.removes == Some(true);
         if is_ancestor(&head, theirs) && !(keep_removed && !removed.is_empty()) {
-            janus_base::git::write_as(
-                dir,
-                &["merge", "-q", "--ff-only", theirs],
-                Author::Sync.commit_name(),
-                Author::Sync.as_str(),
-            )?;
+            move_files(dir, &["merge", "-q", "--ff-only"], &head, theirs)?;
             let changed = changed_pages(dir, &head, theirs);
             self.number_pages(store, &changed)?;
             let paths: Vec<String> = changed.iter().map(|p| format!("{p}.md")).collect();
@@ -314,12 +311,7 @@ impl Steward {
         match made? {
             Err(ask) => Ok(Merged::Ask(ask)),
             Ok(merge) => {
-                janus_base::git::write_as(
-                    dir,
-                    &["merge", "-q", "--ff-only", &merge],
-                    Author::Sync.commit_name(),
-                    Author::Sync.as_str(),
-                )?;
+                move_files(dir, &["merge", "-q", "--ff-only"], &head, &merge)?;
                 if !keep_removed {
                     self.pages_went(store, &removed)?;
                 }
@@ -342,7 +334,9 @@ impl Steward {
         let out = janus_base::git::command(dir)
             .args(janus_base::git::IN_HOME)
             .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.conflictStyle=diff3"])
-            .args(["merge", "-q", "--no-ff", "--no-commit", "--allow-unrelated-histories", sides.theirs])
+            // Lines that only end otherwise (an editor on Windows ends them all so) are the same.
+            .args(["merge", "-q", "--no-ff", "--no-commit", "--allow-unrelated-histories", "-Xignore-cr-at-eol"])
+            .arg(sides.theirs)
             // Git asks who merges even before the commit: the sync, never the Mac's own settings
             // (there may be none).
             .envs([("GIT_AUTHOR_NAME", Author::Sync.commit_name()), ("GIT_COMMITTER_NAME", Author::Sync.commit_name())])
@@ -602,7 +596,7 @@ fn keep_label(k: Keep, l: Lang) -> String {
 /// Whether any commit on one side since the sides parted (`base`; all of the side's when they
 /// never shared one) that changed `path` is the person's: not the steward's. A merge's own lines
 /// are left out; what it brought in is counted on its side.
-fn side_has_person(dir: &std::path::Path, base: Option<&str>, side: &str, path: &str) -> bool {
+fn side_has_person(dir: &Path, base: Option<&str>, side: &str, path: &str) -> bool {
     let range = match base {
         Some(base) => format!("{base}..{side}"),
         None => side.to_string(),
@@ -614,8 +608,120 @@ fn side_has_person(dir: &std::path::Path, base: Option<&str>, side: &str, path: 
         .any(|m| Author::parse(m).is_none_or(Author::persons))
 }
 
+/// Why what the repository holds cannot be this computer's files: the person renames a page where
+/// it can be, and the sync goes on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum BadNames {
+    /// Files whose names the system does not take, `吃什么?.md` on Windows.
+    NotTaken(Vec<String>),
+    /// Two files whose names differ in case alone: one file here.
+    SameHere(String, String),
+}
+
+impl BadNames {
+    /// What is wrong, and what to do.
+    pub(super) fn said(&self, l: Lang) -> (String, String) {
+        let name = |p: &str| p.strip_suffix(".md").unwrap_or(p).to_string();
+        match self {
+            BadNames::NotTaken(files) => {
+                let names = files.iter().map(|f| format!("「{}」", name(f))).collect::<Vec<_>>().join("、");
+                (
+                    here!(
+                        l,
+                        "仓库里有这台 Mac 不能用的文件名：{}",
+                        "The repository has file names this Mac does not take: {}",
+                        names
+                    ),
+                    tr!(
+                        l,
+                        "在建这些页的电脑上给它们改个名字，不用 {}，也不用 con、aux 这样的系统保留名，改好会自动同步。",
+                        "Rename them on the computer they were made on, without {} or names the system keeps for itself such as con and aux; it then syncs by itself.",
+                        janus_base::paths::NOT_IN_A_NAME
+                    ),
+                )
+            }
+            BadNames::SameHere(a, b) => (
+                here!(
+                    l,
+                    "「{}」和「{}」的文件名只差大小写，在这台 Mac 上是同一个文件",
+                    "{} and {} differ in case alone, and are one file on this Mac",
+                    name(a),
+                    name(b)
+                ),
+                tr!(
+                    l,
+                    "给其中一页改个名字，或把两页并成一页，改好会自动同步。",
+                    "Rename one of the two, or bring them into one page; it then syncs by itself."
+                ),
+            ),
+        }
+    }
+}
+
+impl std::fmt::Display for BadNames {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (what, fix) = self.said(Lang::Zh);
+        write!(f, "{what}。{fix}")
+    }
+}
+
+impl std::error::Error for BadNames {}
+
+/// Whether the files of `head` and `theirs` brought together since `base` can all be files here
+/// (`BadNames` when not). Asked before anything is written: Git stops half way, or writes one of
+/// two such files over the other.
+pub(super) fn fits_here(dir: &Path, base: Option<&str>, head: &str, theirs: &str) -> Result<()> {
+    let files = |rev: &str| -> Result<BTreeSet<String>> {
+        let list = janus_base::git::files(dir, &["ls-tree", "-r", "--name-only", rev]);
+        Ok(list.context("读不出仓库里有哪些文件")?.into_iter().collect())
+    };
+    let (ours, theirs) = (files(head)?, files(theirs)?);
+    let base = base.map(files).transpose()?.unwrap_or_default();
+    // A control character, which Git takes on macOS, is for Git to say.
+    let taken = |part: &str| janus_base::paths::is_file_name(part) || part.contains(char::is_control);
+    let not_taken: Vec<String> = theirs.iter().filter(|f| !f.split('/').all(taken)).cloned().collect();
+    if !not_taken.is_empty() {
+        return Err(BadNames::NotTaken(not_taken).into());
+    }
+    let mut seen: HashMap<String, &String> = HashMap::new();
+    // One that a side took out since they parted is out.
+    for f in ours.union(&theirs).filter(|f| !base.contains(*f) || (ours.contains(*f) && theirs.contains(*f))) {
+        if let Some(other) = seen.insert(f.to_lowercase(), f) {
+            return Err(BadNames::SameHere(other.clone(), f.clone()).into());
+        }
+    }
+    Ok(())
+}
+
+/// Move the wiki's files, all as `from` has them, to commit `to` with `args` (a fast-forward, a
+/// reset). A file another program holds open stops Git with the others written: those go back, or
+/// they would be taken for what the person wrote and every line in them theirs.
+pub(super) fn move_files(dir: &Path, args: &[&str], from: &str, to: &str) -> Result<()> {
+    let sync = Author::Sync;
+    let moved = janus_base::git::write_as(dir, &[args, &[to]].concat(), sync.commit_name(), sync.as_str());
+    let Err(why) = moved else { return Ok(()) };
+    let object = |rev: &str, file: &str| {
+        janus_base::git::read(dir, &["rev-parse", "-q", "--verify", &format!("{rev}:{file}")])
+            .map(|s| s.trim().to_string())
+    };
+    let changed = janus_base::git::files(dir, &["diff", "--no-renames", "--name-only", from, to]).unwrap_or_default();
+    for file in &changed {
+        let at = dir.join(file);
+        let is = at.exists().then(|| janus_base::git::read(dir, &["hash-object", "--", file])).flatten();
+        if is.map(|s| s.trim().to_string()) != object(to, file) {
+            continue;
+        }
+        let back = match object(from, file) {
+            Some(_) => janus_base::git::write(dir, &["checkout", from, "--", file]).map(|_| ()),
+            None => janus_base::sys::remove_file(&at).map_err(Into::into),
+        };
+        janus_base::config::logged(back, "wiki file not put back");
+    }
+    Err(why)
+}
+
 /// The pages that differ between `from` and `to`.
-fn changed_pages(dir: &std::path::Path, from: &str, to: &str) -> Vec<String> {
+fn changed_pages(dir: &Path, from: &str, to: &str) -> Vec<String> {
     janus_base::git::files(dir, &["diff", "--no-renames", "--name-only", from, to])
         .iter()
         .flatten()

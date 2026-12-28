@@ -335,6 +335,124 @@ async fn a_private_page_keeps_both_sides() {
     }
 }
 
+/// Another device's editor ended every line as Windows does: only the words it changed meet the
+/// ones changed here, and the rest stays whose it was.
+#[tokio::test]
+async fn other_line_endings_are_no_change() {
+    let (app, _d, _url, phone) = synced("wiki-remote-crlf").await;
+    std::fs::write(phone.join("人/张三.md"), ZHANG.replace("周会在周二", "周会改到周三").replace('\n', "\r\n"))
+        .unwrap();
+    push_from(&phone, "me@phone.example", "记事本里改的");
+    write(&app, "人/张三", &ZHANG.replace("产品负责人", "产品和设计负责人"), Author::Steward);
+    app.wiki_sync(true).await.unwrap();
+    assert!(!app.merge_due(), "no conflict");
+    let store = app.wiki();
+    let p = store.read("人/张三").unwrap().unwrap();
+    assert!(p.text.contains("产品和设计负责人") && p.text.contains("周会改到周三 ^i2"), "{}", p.text);
+    let who = store.blame("人/张三");
+    let of = |id: &str| who[p.parsed.item(id).unwrap().line];
+    assert_eq!((who[2], of("i1")), (Some(Author::Steward), Some(Author::Steward)));
+    assert!(of("i2").is_none_or(Author::persons));
+}
+
+/// The repository has two pages whose names differ in case alone, one from here: one file on
+/// this computer. The sync says so and writes nothing, until one goes by another name.
+#[tokio::test]
+async fn names_that_are_one_file_here_are_said() {
+    let (app, _d, _url, phone) = synced("wiki-remote-twins").await;
+    std::fs::create_dir_all(phone.join("主题")).unwrap();
+    std::fs::write(phone.join("主题/rust.md"), "# rust\n\n手机上的。\n").unwrap();
+    push_from(&phone, "me@phone.example", "手机上建的");
+    write(&app, "主题/Rust", "# Rust\n\n这边的。\n", Author::Steward);
+    let before = git(&app.wiki().dir, &["rev-parse", "HEAD"]);
+    app.wiki_sync(true).await.unwrap();
+    let view = remote_view(&app);
+    let title = view["problem"]["title"].as_str().unwrap();
+    assert!(title.contains("「主题/Rust」和「主题/rust」") && title.contains("只差大小写"), "{view}");
+    assert!(page(&app, "主题/Rust").contains("这边的"));
+    assert_eq!(git(&app.wiki().dir, &["rev-parse", "HEAD"]), before);
+    git(&phone, &["mv", "主题/rust.md", "主题/Rust 语言.md"]);
+    push_from(&phone, "me@phone.example", "改名");
+    app.wiki_sync(true).await.unwrap();
+    assert_eq!(remote_view(&app)["tone"], "green");
+    assert!(page(&app, "主题/Rust 语言").contains("手机上的") && page(&app, "主题/Rust").contains("这边的"));
+}
+
+/// A page another device named in other letters comes in under that name, its words changed here
+/// meanwhile or not.
+#[tokio::test]
+async fn a_page_renamed_in_case_elsewhere_follows() {
+    for changed in [false, true] {
+        let (app, d, url, phone) = synced(if changed { "wiki-remote-case-both" } else { "wiki-remote-case" }).await;
+        let text = "# Rust\n\n一门语言。\n\n## 概述\n- 编译慢 ^i1\n- 类型严格 ^i2\n";
+        write(&app, "主题/Rust", text, Author::Steward);
+        app.wiki_sync(true).await.unwrap();
+        git(&phone, &["pull", "-q", "--ff-only"]);
+        git(&phone, &["mv", "主题/Rust.md", "主题/rust.md"]);
+        push_from(&phone, "me@phone.example", "改名");
+        if changed {
+            write(&app, "主题/Rust", &text.replace("编译慢", "编译快了"), Author::Steward);
+        }
+        app.wiki_sync(true).await.unwrap();
+        let store = app.wiki();
+        assert_eq!(remote_view(&app)["tone"], "green", "{}", remote_view(&app));
+        assert_eq!(store.names(), ["主题/rust", "人/张三"]);
+        assert!(store.recased().is_empty() && store.pending().unwrap().is_empty());
+        assert_eq!(page(&app, "主题/rust").contains("编译快了"), changed);
+        assert_eq!(git(&d, &["--git-dir", &url, "rev-parse", "main"]), git(&store.dir, &["rev-parse", "HEAD"]));
+    }
+}
+
+/// A file Windows does not take stops the sync with what to do; elsewhere it comes in.
+#[tokio::test]
+async fn a_name_the_system_does_not_take_is_said() {
+    let (app, _d, _url, phone) = synced("wiki-remote-names").await;
+    // Put in the repository without a file of that name, which Windows would not make either.
+    let blob = git(&phone, &["rev-parse", "HEAD:人/张三.md"]);
+    git(
+        &phone,
+        &["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", &format!("100644,{blob},吃什么?.md")],
+    );
+    git(&phone, &["commit", "-qm", "手机上建的"]);
+    git(&phone, &["push", "-q", "origin", "main"]);
+    app.wiki_sync(true).await.unwrap();
+    let view = remote_view(&app);
+    if cfg!(windows) {
+        assert!(view["problem"]["title"].as_str().unwrap().contains("「吃什么?」"), "{view}");
+        assert!(app.wiki().pending().unwrap().is_empty());
+    } else {
+        assert_eq!(view["tone"], "green", "{view}");
+    }
+}
+
+/// A file that cannot be changed now (another program holds it on Windows) leaves the wiki as it was:
+/// what else came in is not taken for the person's, and all of it comes in once it can.
+#[tokio::test]
+async fn a_file_held_open_leaves_the_wiki_as_it_was() {
+    let (app, _d, _url, phone) = synced("wiki-remote-held").await;
+    write(&app, "主题/Rust", "# Rust\n\n一门语言。\n", Author::Steward);
+    app.wiki_sync(true).await.unwrap();
+    git(&phone, &["pull", "-q", "--ff-only"]);
+    std::fs::write(phone.join("主题/Rust.md"), "# Rust\n\n系统语言。\n").unwrap();
+    std::fs::write(phone.join("人/张三.md"), ZHANG.replace("周二", "周三")).unwrap();
+    std::fs::write(phone.join("主题/新页.md"), "# 新页\n").unwrap();
+    push_from(&phone, "steward@janus.local", "另一台 Mac 的管家");
+    let store = app.wiki();
+    let before = git(&store.dir, &["rev-parse", "HEAD"]);
+    let free = janus_base::testkit::system::hold(&store.dir.join("人/张三.md"));
+    app.wiki_sync(true).await.unwrap();
+    let view = remote_view(&app);
+    assert!(view["problem"]["title"].as_str().unwrap().contains("「张三」的文件改不了"), "{view}");
+    assert!(store.pending().unwrap().is_empty(), "{:?}", store.pending());
+    assert_eq!(git(&store.dir, &["rev-parse", "HEAD"]), before);
+    assert_eq!(store.names(), ["主题/Rust", "人/张三"]);
+    drop(free);
+    app.wiki_sync(false).await.unwrap();
+    assert_eq!(remote_view(&app)["tone"], "green");
+    assert_eq!(store.names(), ["主题/Rust", "主题/新页", "人/张三"]);
+    assert!(store.blame("主题/Rust").iter().all(|a| *a == Some(Author::Steward)));
+}
+
 /// More than a few pages taken out in the repository wait for the person: kept, they go back up.
 #[tokio::test]
 async fn many_pages_taken_out_wait_for_the_person() {

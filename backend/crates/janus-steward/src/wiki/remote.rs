@@ -6,7 +6,7 @@
 //! is brought in by `merge`; the conflicts the code cannot settle go to the steward; what the
 //! person must say (many pages taken out, a history rewritten) waits for them.
 
-use super::merge::{Answers, MERGE_TRIES, Merged, Merging, PageConflict};
+use super::merge::{Answers, BadNames, MERGE_TRIES, Merged, Merging, PageConflict, fits_here, move_files};
 use super::store::{Store, title};
 use crate::Steward;
 use crate::agent::work::Job;
@@ -90,7 +90,7 @@ pub(crate) struct SyncState {
     fetched_at: Option<i64>,
     pushed_at: Option<i64>,
     /// What last went wrong, until a sync goes well.
-    failure: Option<(i64, String)>,
+    failure: Option<(i64, Failure)>,
     /// A push was refused: fetch before the next.
     fetch_soon: bool,
     /// Conflicts waiting for the steward.
@@ -99,6 +99,20 @@ pub(crate) struct SyncState {
     ask: Option<Ask>,
     /// Their word on the pages commit `.0` took out: keep them (`true`) or let them go.
     removes: Option<(String, bool)>,
+}
+
+/// Why a sync did not go well.
+enum Failure {
+    /// What Git, or anything else on the way, said.
+    Said(String),
+    Names(BadNames),
+}
+
+/// The page whose file Git could not change, from what it said: another program holds it open.
+fn held(why: &str) -> Option<&str> {
+    let (_, rest) = why.split_once("unable to unlink old '")?;
+    let (file, _) = rest.split_once('\'')?;
+    file.strip_suffix(".md")
 }
 
 /// Conflicts with commit `theirs` the steward is to pick for, how many wakes tried, and the
@@ -302,8 +316,13 @@ impl Steward {
         {
             // A Mac with no page yet takes the repository's wiki as it is, history and all.
             let _wiki = self.state.wiki.lock().unwrap();
-            if main && store.names().is_empty() && store.pending()?.is_empty() {
-                janus_base::git::write(&store.dir, &["reset", "-q", "--hard", SYNCED])?;
+            // One that cannot be its files is left to the sync, which says why.
+            if main
+                && store.names().is_empty()
+                && store.pending()?.is_empty()
+                && fits_here(&store.dir, Some(SYNCED), SYNCED, SYNCED).is_ok()
+            {
+                move_files(&store.dir, &["reset", "-q", "--hard"], "HEAD", SYNCED)?;
             }
         }
         drop(_one);
@@ -357,8 +376,9 @@ impl Steward {
                     if !store.pending()?.is_empty() {
                         bail!("Wiki 里有还没记下的修改：等半分钟再选");
                     }
+                    fits_here(&store.dir, Some(&theirs), &theirs, &theirs)?;
                     let before = store.names();
-                    janus_base::git::write(&store.dir, &["reset", "-q", "--hard", &theirs])?;
+                    move_files(&store.dir, &["reset", "-q", "--hard"], "HEAD", &theirs)?;
                     janus_base::git::write(&store.dir, &["update-ref", SYNCED, &theirs])?;
                     for p in before {
                         if !store.has(&p) {
@@ -523,7 +543,8 @@ impl Steward {
     /// Keep what went wrong in the sync begun at `era`.
     fn sync_failed(&self, era: u64, e: anyhow::Error) -> Result<()> {
         if let Some(mut s) = self.state.wiki_sync.state_since(era) {
-            s.failure = Some((now_ms(), format!("{e:#}")));
+            let why = e.downcast::<BadNames>().map_or_else(|e| Failure::Said(format!("{e:#}")), Failure::Names);
+            s.failure = Some((now_ms(), why));
         }
         self.steward_changed();
         Ok(())
@@ -673,12 +694,29 @@ impl Steward {
                 "这台 Mac 照常记录，修好之后会自动同步。检查这台 Mac 上的 Git 能不能推送到这个仓库。",
                 "This Mac keeps recording; once fixed it syncs by itself. Check that this Mac's Git can push to the repository."
             );
+            use janus_base::problem::{Owner, Problem};
             // What git said, read for what to do: the line says it is the sync that failed.
-            let p = janus_base::problem::git::failed(why, l).unwrap_or_else(|| {
-                let first = why.lines().next().unwrap_or_default();
-                janus_base::problem::Problem::new(janus_base::problem::Owner::Unknown, first, detail.clone())
-                    .detail(why)
-            });
+            let p = match why {
+                Failure::Names(names) => {
+                    let (what, fix) = names.said(l);
+                    Problem::user(what, fix)
+                }
+                Failure::Said(why) => match held(why) {
+                    Some(page) => Problem::user(
+                        tr!(l, "「{}」的文件改不了", "The file of {} cannot be changed", title(page)),
+                        tr!(
+                            l,
+                            "可能有别的程序正打开着它：在那个程序里关掉。Janus 每分钟会再试。",
+                            "Another program may have it open: close it there. Janus tries again every minute."
+                        ),
+                    )
+                    .detail(why),
+                    None => janus_base::problem::git::failed(why, l).unwrap_or_else(|| {
+                        let first = why.lines().next().unwrap_or_default();
+                        Problem::new(Owner::Unknown, first, detail.clone()).detail(why)
+                    }),
+                },
+            };
             problem = Some(p.action(tr!(l, "立即同步", "Sync now"), janus_base::problem::Target::Retry));
             ("red", line, detail)
         } else {

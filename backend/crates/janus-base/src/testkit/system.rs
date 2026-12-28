@@ -154,6 +154,24 @@ impl Drop for Pin {
     }
 }
 
+/// Keep `file` as it is, until what this gives is dropped: it can be read, but neither changed nor replaced.
+/// On macOS its folder takes no change; on Windows it is open in a program that lets others read it alone.
+#[cfg(unix)]
+pub fn hold(file: &Path) -> impl Drop + use<> {
+    Pin::new(file.parent().unwrap())
+}
+
+#[cfg(windows)]
+pub fn hold(file: &Path) -> impl Drop + use<> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+    struct Open(#[expect(dead_code, reason = "open for as long as it is kept")] File);
+    impl Drop for Open {
+        fn drop(&mut self) {}
+    }
+    Open(std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(file).unwrap())
+}
+
 /// Make `path`, a file or a folder, look last changed at `at`.
 pub fn set_modified(path: &Path, at: std::time::SystemTime) {
     // Opened to read alone where that is enough: a folder cannot be opened to write.
