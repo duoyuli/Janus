@@ -123,13 +123,15 @@ public sealed partial class Snapshots
         await Task.Delay(700);
     }
 
-    /// <summary>`point &lt;words&gt;`: the pointer rests on those words in the conversation until what is said of them shows. A row drawn anew meanwhile is only noticed once the pointer
-    /// moves, as a hand does.</summary>
+    /// <summary>`point &lt;words&gt;`: the pointer rests on those words in the conversation until what is said of them shows. It presses there too, which does nothing to
+    /// words: on the machines that run the tests no window is told that a pointer moved, only that it was pressed (run 52255753127).</summary>
     private async Task Rest(string words)
     {
         var felt = false;
+        // Where a picture of the screen puts it: moved later, what is said would go.
+        window.AppWindow.Move(new(0, 0));
         var talk = Seen<Transcript>();
-        // The list keeps rows it does not show.
+        // Not one scrolled out of view.
         bool Shows(FrameworkElement e)
         {
             var at = e.TransformToVisual(talk).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight));
@@ -139,7 +141,7 @@ public sealed partial class Snapshots
         {
             var on = Buttons.Everything(talk).OfType<TextBlock>().LastOrDefault(t => t.Text == words && Shows(t)) ?? throw new InvalidOperationException($"no words 「{words}」 in the conversation");
             on.PointerEntered += (_, _) => felt = true;
-            await Hand.Point(window, on, turn % 2);
+            await Hand.Click(window, on);
             for (var waited = 0; waited < 20; waited++)
             {
                 await Task.Delay(100);
