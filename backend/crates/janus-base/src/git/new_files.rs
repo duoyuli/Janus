@@ -2,8 +2,10 @@
 //! prints them, without a `git` process per file: a subtask that wrote five hundred files spent four
 //! seconds starting them. Their object ids come from one `git hash-object`; the rest is the fixed
 //! shape of a new file's diff. What that shape does not cover (a symlink, a name `hash-object`
-//! cannot read off a line) still goes through `git diff --no-index`.
+//! cannot read off a line) still goes through `git diff --no-index`. Line endings are those git would
+//! store, which with `core.autocrlf` (on in Git for Windows as it is installed) are not the file's.
 
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 
@@ -17,10 +19,15 @@ pub fn new_file_diffs(cwd: &Path, paths: &[&str]) -> String {
         .copied()
         .filter(|p| !p.contains('\n') && std::fs::symlink_metadata(cwd.join(p)).is_ok_and(|m| m.is_file()))
         .collect();
-    let ids = hashes(cwd, &regular);
+    let ids = hashes(cwd, &regular, &["--no-filters"]);
+    let stored = stored_with_lf(cwd, &regular, &ids);
     let mut out = Vec::new();
     for p in paths {
-        match ids.get(*p).and_then(|id| file_diff(cwd, p, id)) {
+        let diff = match stored.get(*p) {
+            Some(id) => file_diff(cwd, p, id, true),
+            None => ids.get(*p).and_then(|id| file_diff(cwd, p, id, false)),
+        };
+        match diff {
             Some(d) => out.extend(d),
             None => out.extend(super::output(cwd, &[&NO_INDEX[..], &["--", "/dev/null", p]].concat()).into_bytes()),
         }
@@ -31,13 +38,45 @@ pub fn new_file_diffs(cwd: &Path, paths: &[&str]) -> String {
 /// `git diff --no-index` as Janus runs it: plain text, no external diff or conversion.
 const NO_INDEX: [&str; 5] = ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv"];
 
-/// The blob ids of the files `paths`, as git stores them, by path; none when git fails.
-fn hashes<'a>(cwd: &Path, paths: &[&'a str]) -> std::collections::HashMap<&'a str, String> {
+type Ids<'a> = HashMap<&'a str, String>;
+
+/// Those of `paths` git would store with `\n` where the file has `\r\n`, with the id they get then; `raw`
+/// are their ids as they are. A file with a program of its own to go through (`filter=lfs`), or another
+/// encoding, is left as it is: reading a diff runs no program of the repository's.
+fn stored_with_lf<'a>(cwd: &Path, paths: &[&'a str], raw: &Ids<'a>) -> Ids<'a> {
+    let text =
+        |p: &&&str| std::fs::read(cwd.join(p)).is_ok_and(|b| !is_binary(&b) && b.windows(2).any(|w| w == b"\r\n"));
+    let mut crlf: Vec<&str> = paths.iter().filter(text).copied().collect();
+    if crlf.is_empty() {
+        return Ids::new();
+    }
+    let mut args = vec!["check-attr", "-z", "filter", "ident", "working-tree-encoding", "--"];
+    args.extend(&crlf);
+    let Some(attrs) = super::read(cwd, &args) else { return Ids::new() };
+    // Path, attribute and value, in turn.
+    let fields: Vec<&str> = attrs.split('\0').collect();
+    let changed: HashSet<&str> =
+        fields.as_chunks::<3>().0.iter().filter(|f| !matches!(f[2], "unspecified" | "unset")).map(|f| f[0]).collect();
+    crlf.retain(|p| !changed.contains(p));
+    let mut ids = hashes(cwd, &crlf, &[]);
+    ids.retain(|p, id| raw.get(p).is_some_and(|r| r != id));
+    ids
+}
+
+fn is_binary(body: &[u8]) -> bool {
+    body[..body.len().min(SNIFF)].contains(&0)
+}
+
+/// The blob ids of the files `paths`, by path, as `git hash-object` gives them with `how`; none when git
+/// fails.
+fn hashes<'a>(cwd: &Path, paths: &[&'a str], how: &[&str]) -> Ids<'a> {
     if paths.is_empty() {
         return Default::default();
     }
     let list = paths.join("\n") + "\n";
-    let out = super::read_with_input(cwd, &["hash-object", "--no-filters", "--stdin-paths"], list.into_bytes());
+    // `core.safecrlf` could refuse what a commit would only warn about.
+    let args = [&["-c", "core.safecrlf=false", "hash-object", "--stdin-paths"], how].concat();
+    let out = super::read_with_input(cwd, &args, list.into_bytes());
     let Some(out) = out.filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()) else {
         return Default::default();
     };
@@ -48,10 +87,14 @@ fn hashes<'a>(cwd: &Path, paths: &[&'a str]) -> std::collections::HashMap<&'a st
     paths.iter().copied().zip(ids.into_iter().map(str::to_owned)).collect()
 }
 
-/// One regular file's diff as a new file with blob `id`; `None` when it cannot be read.
-fn file_diff(cwd: &Path, path: &str, id: &str) -> Option<Vec<u8>> {
+/// One regular file's diff as a new file with blob `id`, its `\r\n` as `\n` with `lf`; `None` when it cannot
+/// be read.
+fn file_diff(cwd: &Path, path: &str, id: &str, lf: bool) -> Option<Vec<u8>> {
     let full = cwd.join(path);
-    let body = std::fs::read(&full).ok()?;
+    let mut body = std::fs::read(&full).ok()?;
+    if lf {
+        body = super::with_lf(&body);
+    }
     let exec = crate::sys::is_executable(&std::fs::metadata(&full).ok()?);
     let (a, b) = (quoted(&format!("a/{path}")), quoted(&format!("b/{path}")));
     let mut out = Vec::with_capacity(body.len() + body.len() / 8 + 200);
@@ -65,7 +108,7 @@ fn file_diff(cwd: &Path, path: &str, id: &str) -> Option<Vec<u8>> {
     if body.is_empty() {
         return Some(out);
     }
-    if body[..body.len().min(SNIFF)].contains(&0) {
+    if is_binary(&body) {
         writeln!(out, "Binary files /dev/null and {b} differ").ok()?;
         return Some(out);
     }
@@ -208,6 +251,41 @@ mod tests {
             .map(|p| super::super::output(&dir, &[&NO_INDEX[..], &["--", "/dev/null", p]].concat()))
             .collect();
         assert_eq!(new_file_diffs(&dir, &names), theirs);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Where git changes line endings (`core.autocrlf`, or the repository's attributes), a new file reads as
+    /// git would store it, as `git diff --no-index` prints it; one not to be changed, or with a program of
+    /// its own to go through, as it is.
+    #[test]
+    fn new_files_read_with_the_line_endings_git_stores() {
+        let dir = crate::testkit::scratch::dir("new-files-crlf");
+        let git = |args: &[&str]| crate::testkit::git(&dir, args);
+        git(&["init", "-q"]);
+        for (name, body) in [
+            ("预 算.md", &b"a\r\nb\r\n"[..]),
+            ("mixed.txt", b"a\nb\r\n\r\nlast"),
+            ("lf.txt", b"a\nb\n"),
+            ("cr.txt", b"a\rb\n"),
+            ("b.bin", b"a\0\r\n"),
+            ("kept.bat", b"a\r\n"),
+            ("big.psd", b"a\r\n"),
+        ] {
+            std::fs::write(dir.join(name), body).unwrap();
+        }
+        std::fs::write(dir.join(".gitattributes"), "*.bat -text\n*.psd filter=made-up\n").unwrap();
+        let names = ["预 算.md", "mixed.txt", "lf.txt", "cr.txt", "b.bin", "kept.bat"];
+        let theirs = || -> String {
+            let one = |p| super::super::output(&dir, &[&NO_INDEX[..], &["--", "/dev/null", p]].concat());
+            names.map(one).concat()
+        };
+        for (setting, ends) in [("false", 5), ("true", 1), ("input", 1)] {
+            git(&["config", "core.autocrlf", setting]);
+            let ours = new_file_diffs(&dir, &names);
+            assert_eq!(ours, theirs(), "autocrlf={setting}");
+            assert_eq!(ours.matches("\r\n").count(), ends, "autocrlf={setting}: {ours:?}");
+            assert!(new_file_diffs(&dir, &["big.psd"]).ends_with("+a\r\n"), "autocrlf={setting}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

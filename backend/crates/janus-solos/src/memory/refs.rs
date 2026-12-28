@@ -25,7 +25,12 @@ fn inside(rel: &str) -> bool {
 /// leaves `root`. What it holds, not a commit or a time: that works outside git too, counts changes
 /// not committed, and is the same in every worktree.
 fn hash_now(root: &Path, rel: &str) -> Option<String> {
-    inside(rel).then(|| root.join(rel)).filter(|p| p.is_file()).and_then(|p| janus_base::git::file_hash(&p))
+    file_at(root, rel).and_then(|p| janus_base::git::file_hash(&p))
+}
+
+/// The file `rel` under `root`, when it is one and in there.
+fn file_at(root: &Path, rel: &str) -> Option<PathBuf> {
+    inside(rel).then(|| root.join(rel)).filter(|p| p.is_file())
 }
 
 /// The files `paths` names, as found under `root` now; or why one cannot be named.
@@ -61,10 +66,10 @@ pub(super) fn fresh(root: &Path, refs: &[MemoryRef]) -> Vec<MemoryRef> {
 pub(super) fn states(root: &Path, refs: &[MemoryRef]) -> Vec<(String, RefState)> {
     refs.iter()
         .map(|r| {
-            let state = match hash_now(root, &r.path) {
+            let state = match file_at(root, &r.path).and_then(|p| janus_base::git::holds(&p, &r.hash)) {
                 None => RefState::Gone,
-                Some(h) if h == r.hash => RefState::Same,
-                Some(_) => RefState::Changed,
+                Some(true) => RefState::Same,
+                Some(false) => RefState::Changed,
             };
             (r.path.clone(), state)
         })
@@ -109,6 +114,17 @@ mod tests {
         std::fs::write(root.join("b.md"), "# b").unwrap();
         let refs = take(&root, &["./src/a.rs".into(), "b.md".into(), "src/a.rs".into()], Lang::Zh).unwrap();
         assert_eq!(refs.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(), ["src/a.rs", "b.md"], "once each");
+        // Checked out with the line endings of Windows, or written again without, it is the same file.
+        for (then, now, state) in [
+            ("a\nb\n", "a\r\nb\r\n", RefState::Same),
+            ("a\r\nb\r\n", "a\nb\n", RefState::Same),
+            ("a\nb\n", "a\r\nc\r\n", RefState::Changed),
+        ] {
+            std::fs::write(root.join("ends.md"), then).unwrap();
+            let ends = take(&root, &["ends.md".into()], Lang::Zh).unwrap();
+            std::fs::write(root.join("ends.md"), now).unwrap();
+            assert_eq!(states(&root, &ends), [("ends.md".to_string(), state)], "{then:?} {now:?}");
+        }
         for bad in ["../outside", "/etc/hosts", "src", "missing.rs", ""] {
             assert!(take(&root, &[bad.into()], Lang::Zh).is_err(), "{bad}");
         }

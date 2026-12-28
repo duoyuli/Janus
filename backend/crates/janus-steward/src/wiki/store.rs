@@ -121,6 +121,9 @@ impl Store {
         }
         std::fs::create_dir_all(&self.dir)?;
         janus_base::git::write(&self.dir, &["init", "-q", "-b", "main"])?;
+        for (name, value) in janus_base::git::AS_STORED.iter().filter_map(|s| s.split_once('=')) {
+            janus_base::git::write(&self.dir, &["config", name, value])?;
+        }
         std::fs::write(self.dir.join(".gitignore"), IGNORE)?;
         self.commit(&[".gitignore"], Author::Steward, &tr!(l, "开始记录", "Start the wiki"))?;
         Ok(())

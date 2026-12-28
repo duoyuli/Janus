@@ -177,6 +177,7 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
     if !git_ref.is_empty() {
         args.extend(["--branch", git_ref]);
     }
+    args.extend(janus_base::git::AS_STORED.iter().flat_map(|s| ["-c", s]));
     args.extend(["--", clone_url, fresh_s.as_str()]);
     if let Err(e) = janus_base::git::fetch(dir, &args, CLONE_TIMEOUT).await.context("拉取仓库失败") {
         let _ = std::fs::remove_dir_all(&fresh);

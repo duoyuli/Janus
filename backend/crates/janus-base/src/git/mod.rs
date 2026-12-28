@@ -235,9 +235,35 @@ async fn talk(cmd: Command, args: &[&str], limit: Duration) -> Result<std::proce
 
 /// A hash of what file `path` holds; `None` when it cannot be read.
 pub fn file_hash(path: &Path) -> Option<String> {
-    use sha2::{Digest, Sha256};
-    std::fs::read(path).ok().map(|bytes| crate::util::hex(&Sha256::digest(&bytes)))
+    std::fs::read(path).ok().map(|bytes| hash(&bytes))
 }
+
+/// Whether file `path` holds what `file_hash` gave `was` for, whichever line endings each has: git writes
+/// the same file with `\r\n` in one checkout and an agent with `\n` in another. `None` when it cannot be read.
+pub fn holds(path: &Path, was: &str) -> Option<bool> {
+    let bytes = std::fs::read(path).ok()?;
+    let lf = with_lf(&bytes);
+    let crlf = lf.split_inclusive(|b| *b == b'\n').flat_map(|line| match line.strip_suffix(b"\n") {
+        Some(l) => [l, b"\r\n"],
+        None => [line, b""],
+    });
+    Some(hash(&bytes) == was || hash(&lf) == was || hash(&crlf.collect::<Vec<_>>().concat()) == was)
+}
+
+fn hash(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    crate::util::hex(&Sha256::digest(bytes))
+}
+
+/// `body` with each `\r\n` as `\n`.
+fn with_lf(body: &[u8]) -> Vec<u8> {
+    let kept = |(i, b): (usize, &u8)| (*b != b'\r' || body.get(i + 1) != Some(&b'\n')).then_some(*b);
+    body.iter().enumerate().filter_map(kept).collect()
+}
+
+/// Settings of a repository in Janus home, where Janus and agents read files as they are stored: git
+/// writes them with the line endings they have in it, whatever the person set for their own.
+pub const AS_STORED: [&str; 2] = ["core.autocrlf=false", "core.eol=lf"];
 
 /// What could point git at another repository than `cwd`, or add settings to it, when Janus was
 /// itself started from git (a hook, an editor's terminal): never passed on.

@@ -307,7 +307,8 @@ impl Source {
 
 /// Fast-forward the checkout `dir` to `head`. `same` are untracked files there with the result's
 /// content: they go first, for the fast-forward to write them again; when it does not come to
-/// that, those that went are written back from `head`.
+/// that, those that went are written back from `head`, as Git
+/// writes a file there (its line endings, for one).
 fn fast_forward(dir: &Path, head: &str, same: &[String]) -> Result<()> {
     let mut gone = vec![];
     let mut moved = || -> Result<()> {
@@ -320,7 +321,7 @@ fn fast_forward(dir: &Path, head: &str, same: &[String]) -> Result<()> {
     let moved = moved();
     if moved.is_err() {
         for f in gone {
-            let shown = janus_base::git::read_bytes(dir, &["show", &format!("{head}:{f}")]);
+            let shown = janus_base::git::read_bytes(dir, &["cat-file", "--filters", &format!("{head}:{f}")]);
             let put = shown
                 .ok_or_else(|| "git show failed".to_string())
                 .and_then(|bytes| std::fs::write(dir.join(f), bytes).map_err(|e| e.to_string()));

@@ -118,8 +118,11 @@ impl Tree {
     pub fn changed(&self, against: &str) -> BTreeSet<TreePath> {
         // `--relative`: work in place may be in a folder of a repository too, where git would list
         // these from the repository's top and the new ones from here.
-        let tracked = janus_base::git::files(&self.root, &["diff-index", "--name-only", "--relative", against]);
-        tracked.into_iter().flatten().map(TreePath).chain(self.untracked(&[])).collect()
+        // `--numstat`, not `--name-only`: that one also names a file written again as it was, or with the other
+        // line endings, whose diff is empty.
+        let counted = janus_base::git::files(&self.root, &["diff-index", "--numstat", "--relative", against]);
+        let named = |line: String| line.splitn(3, '\t').nth(2).map(|p| TreePath(p.to_owned()));
+        counted.into_iter().flatten().filter_map(named).chain(self.untracked(&[])).collect()
     }
 
     /// The files within `scope` (everything when empty) git does not track yet, ignored ones left out.
@@ -220,6 +223,35 @@ mod tests {
 
     fn strs<'a>(paths: impl IntoIterator<Item = &'a TreePath>) -> Vec<&'a str> {
         paths.into_iter().map(TreePath::as_str).collect()
+    }
+
+    /// Where git writes files with `\r\n` (`core.autocrlf`, as Git for Windows is installed), only what somebody
+    /// changed is a change: not the line endings of a file written again, nor those of a new one.
+    #[test]
+    fn line_endings_git_changes_are_no_change() {
+        let dir = repo("autocrlf", &["same.txt", "edited.txt", "touched.txt", "gone.txt"]);
+        janus_base::testkit::git(&dir, &["config", "core.autocrlf", "true"]);
+        for f in ["same.txt", "edited.txt", "touched.txt", "gone.txt"] {
+            write(&dir, f, "1\n2\n3\n");
+        }
+        janus_base::testkit::git(&dir, &["commit", "-q", "-m", "three lines", "."]);
+        for f in ["same.txt", "edited.txt", "touched.txt", "gone.txt"] {
+            std::fs::remove_file(dir.join(f)).unwrap();
+        }
+        janus_base::testkit::git(&dir, &["checkout", "-q", "--", "."]);
+        assert_eq!(std::fs::read(dir.join("same.txt")).unwrap(), b"1\r\n2\r\n3\r\n", "checked out as on Windows");
+        let tree = Tree::of(&dir, None);
+        assert!(tree.changed("HEAD").is_empty());
+
+        write(&dir, "same.txt", "1\n2\n3\n");
+        write(&dir, "touched.txt", "1\r\n2\r\n3\r\n");
+        write(&dir, "edited.txt", "1\n2 改\n3\n");
+        write(&dir, "新 增.md", "a\r\nb\r\n");
+        std::fs::remove_file(dir.join("gone.txt")).unwrap();
+        assert_eq!(strs(&tree.changed("HEAD")), ["edited.txt", "gone.txt", "新 增.md"]);
+        let diff = tree.diff("HEAD", &[]);
+        assert!(!diff.contains('\r') && !diff.contains("same.txt") && !diff.contains("touched.txt"), "{diff:?}");
+        assert!(diff.contains(" 1\n-2\n+2 改\n 3\n") && diff.contains("+a\n+b\n"), "{diff}");
     }
 
     /// Untracked new files are part of a diff, content included, so a review can show them;
