@@ -635,3 +635,17 @@ async fn what_was_deleted_leaves_no_word_in_the_files() {
     app.remove_steward_source(&id).unwrap();
     until(false, &["staysword"]).await;
 }
+
+/// The file damaged, the card of its source says so, and the steward's page and its conversation go on.
+#[tokio::test]
+async fn sessions_that_cannot_be_opened_leave_the_page_there() {
+    let (app, _, _) = reading("damaged");
+    let path = app.k.cfg.layout.steward_sessions();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"not a database ".repeat(500)).unwrap();
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let line = view["sources"][0]["sessions"]["line"].as_str().unwrap().to_string();
+    assert!(line.contains("打不开"), "{line}");
+    let (text, wrong) = call(&app, Job::Reply, json!({ "sessions": true })).await;
+    assert!(wrong && text.contains("打不开"), "{text}");
+}
