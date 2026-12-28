@@ -1661,7 +1661,8 @@ for line in STDIN:
                     raise RuntimeError("Authentication required")
             chat = log_collaboration(msg["params"])
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
-            res = {"sessionId": "s-" + str(os.getpid()), "configOptions": config_options()}
+            # Not its pid: Windows soon gives that to another agent, which then took this one's session for its own.
+            res = {"sessionId": "s-" + os.urandom(6).hex(), "configOptions": config_options()}
             SYSTEM[res["sessionId"]] = system_layer(msg["params"])
             BUNDLE[res["sessionId"]] = bundles(msg["params"])
             remember_janus(res["sessionId"], msg["params"])
