@@ -13,6 +13,8 @@ public sealed partial class PathLine : Panel
     public PathLine(string path, Face? type = null, Brush? color = null)
     {
         type ??= Face.MonoText;
+        // Between its letters too, the mouse is on it.
+        Background = Theme.Clear;
         // A folder may end in a separator, which is no name.
         var at = path.TrimEnd('/', '\\').LastIndexOfAny(['/', '\\']) + 1;
         (folder, name) = (Parts.Text(path[..at], type, color ?? Theme.Faint), Parts.Text(path[at..], type, color));

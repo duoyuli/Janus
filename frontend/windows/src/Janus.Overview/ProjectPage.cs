@@ -91,7 +91,7 @@ public sealed partial class ProjectPage : View
     private Flow Where(string path)
     {
         var where = new Flow { Across = 14, Margin = new(0, 6, 0, 0) };
-        where.Children.Add(PathLine.Of(Format.Path(path), color: Theme.Dim));
+        where.Children.Add(Menus.On(PathLine.Of(Format.Path(path), color: Theme.Dim), () => [ProjectMenu.CopyPath(Store, path)]));
         if (folder?.Branch is { } branch) where.Children.Add(Parts.Line(4, Parts.Branch(), Parts.Text(branch, Face.MonoText, Theme.Dim)));
         else if (folder is { Exists: true, Git: false }) where.Children.Add(Parts.Text(L.Text("不是 Git 仓库"), color: Theme.Dim));
         if (folder is { Exists: false }) where.Children.Add(Parts.Text(L.Text("文件夹不见了"), color: Theme.Del));
