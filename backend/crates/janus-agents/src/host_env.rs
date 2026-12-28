@@ -191,13 +191,13 @@ fn clear_broken(sandbox: &Path, home: &Path, was: &SecondNames) -> Result<()> {
             continue;
         }
         if file_number(&at)? == *number {
-            std::fs::remove_file(&at)?;
+            janus_base::sys::remove_file(&at)?;
         } else {
-            std::fs::rename(&at, apart(&at))?;
+            janus_base::sys::rename(&at, apart(&at))?;
         }
         let kept = aside(&at);
         if present(&kept) {
-            std::fs::rename(&kept, &at)?;
+            janus_base::sys::rename(&kept, &at)?;
         }
     }
     Ok(())
@@ -227,7 +227,7 @@ fn link(sandbox: &Path, home: &Path, rel: &str, make: MakeLink) -> Result<()> {
             if m.is_dir() && present(&to) {
                 bail!("{} 已有自己的 {rel}，也已经存过一份，没有链接", sandbox.display());
             }
-            std::fs::rename(&at, &to)?;
+            janus_base::sys::rename(&at, &to)?;
         }
         Err(_) => {}
     }
@@ -252,7 +252,7 @@ fn unlink(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
         remove_link(&at)?;
         let kept = aside(&at);
         if present(&kept) {
-            std::fs::rename(&kept, &at)?;
+            janus_base::sys::rename(&kept, &at)?;
         }
     }
     Ok(())
@@ -265,7 +265,7 @@ fn real_dir(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
     match std::fs::symlink_metadata(&at) {
         Ok(m) if m.is_dir() => return Ok(()),
         Ok(_) if leads_to(&at, &home.join(rel)) => remove_link(&at)?,
-        Ok(_) => std::fs::rename(&at, aside(&at))?,
+        Ok(_) => janus_base::sys::rename(&at, aside(&at))?,
         Err(_) => {}
     }
     std::fs::create_dir_all(&at)?;

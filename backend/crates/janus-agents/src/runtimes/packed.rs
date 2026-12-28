@@ -40,10 +40,10 @@ pub fn unpack(p: &Packed, node: &str, staging: &Path, log: &Path) -> Result<()> 
     if let Err(err) =
         signed_by(&program, p.team, "", &[], log).map_err(|_| anyhow!("解出的程序没有发布方的签名，没有安装"))
     {
-        let _ = std::fs::remove_file(&program);
+        let _ = janus_base::sys::remove_file(&program);
         return Err(err);
     }
-    std::fs::remove_file(&from)?;
+    janus_base::sys::remove_file(&from)?;
     Ok(())
 }
 

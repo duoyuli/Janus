@@ -201,7 +201,7 @@ impl Steward {
             if dir.exists() {
                 janus_base::layout::remove(dir);
             }
-            janus_base::sys::once_free(|| std::fs::rename(&staging, dir))?;
+            janus_base::sys::rename(&staging, dir)?;
             Ok(())
         })();
         if result.is_err() {

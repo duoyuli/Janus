@@ -81,15 +81,15 @@ pub(crate) fn put(store: &Path, src: &Path) -> Result<String> {
     }
     std::fs::create_dir_all(store)?;
     let tmp = store.join(format!(".tmp-{hash}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = janus_base::sys::remove_dir_all(&tmp);
     for (rel, real) in &files {
         let to = tmp.join(rel);
         std::fs::create_dir_all(to.parent().unwrap_or(&tmp))?;
         std::fs::copy(real, &to)?;
     }
-    if std::fs::rename(&tmp, &dest).is_err() {
+    if janus_base::sys::rename(&tmp, &dest).is_err() {
         // Another store of the same content got there first.
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = janus_base::sys::remove_dir_all(&tmp);
         if !dest.is_dir() {
             bail!("保存 Skill 失败");
         }
@@ -101,14 +101,14 @@ pub(crate) fn put(store: &Path, src: &Path) -> Result<String> {
 pub(crate) fn put_text(store: &Path, files: &[(&str, &str)]) -> Result<String> {
     std::fs::create_dir_all(store)?;
     let tmp = store.join(format!(".new-{}-{}", std::process::id(), janus_base::util::now_ms()));
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = janus_base::sys::remove_dir_all(&tmp);
     for (rel, text) in files {
         let to = tmp.join(rel);
         std::fs::create_dir_all(to.parent().unwrap_or(&tmp))?;
         std::fs::write(to, text)?;
     }
     let out = put(store, &tmp);
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = janus_base::sys::remove_dir_all(&tmp);
     out
 }
 
@@ -134,7 +134,7 @@ pub(crate) fn sweep(store: &Path, keep: &HashSet<String>) {
     for e in std::fs::read_dir(store).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         if !name.starts_with('.') && !keep.contains(&name) {
-            let _ = std::fs::remove_dir_all(e.path());
+            let _ = janus_base::sys::remove_dir_all(e.path());
         }
     }
 }

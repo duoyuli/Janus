@@ -1180,7 +1180,7 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[Emplo
 /// nothing: the next start tries again.
 fn write_anew_if_owed(conn: &Connection, layout: Option<&Layout>) {
     let Some(owed) = layout.map(Layout::rewrite_owed).filter(|p| p.exists()) else { return };
-    let done = leave_nothing_deleted(conn).and_then(|()| Ok(std::fs::remove_file(&owed)?));
+    let done = leave_nothing_deleted(conn).and_then(|()| Ok(janus_base::sys::remove_file(&owed)?));
     janus_base::config::logged(done, "writing the database anew without its old values");
 }
 
@@ -1199,7 +1199,7 @@ fn leave_nothing_deleted(conn: &Connection) -> Result<()> {
 /// The upgrade under way reached this build's version: the next one starts from there.
 fn upgrade_done(layout: Option<&Layout>) {
     let Some(from) = layout.map(Layout::upgrade_from).filter(|p| p.exists()) else { return };
-    janus_base::config::logged(std::fs::remove_file(from).map_err(Into::into), "ending the upgrade's record");
+    janus_base::config::logged(janus_base::sys::remove_file(from).map_err(Into::into), "ending the upgrade's record");
 }
 
 /// Copy the database to `backups/janus-v<version>-<ms>.db` and keep the newest few, one a version:
@@ -1239,7 +1239,7 @@ fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
         if kept.len() < room && !kept.contains(&of) {
             kept.push(of);
         } else {
-            let _ = std::fs::remove_file(&p);
+            let _ = janus_base::sys::remove_file(&p);
         }
     }
     Ok(path)
@@ -1365,14 +1365,14 @@ pub fn dry_run(
         return Ok(format!("{} 不存在：第一次启动时直接建成数据版本 {}。\n", db.display(), latest()));
     }
     let copy = std::env::temp_dir().join(format!("janus-dry-run-{}.db", std::process::id()));
-    let _ = std::fs::remove_file(&copy);
+    let _ = janus_base::sys::remove_file(&copy);
     Connection::open(db)?.execute("VACUUM INTO ?1", params![copy.written()])?;
     let result = (|| {
         let mut conn = Connection::open(&copy)?;
         let report = upgrade(&mut conn, None, defaults)?;
         Ok::<_, anyhow::Error>((report, problems(&conn)?))
     })();
-    let _ = std::fs::remove_file(&copy);
+    let _ = janus_base::sys::remove_file(&copy);
     let (report, problems) = result?;
     let mut out = if report.applied.is_empty() {
         format!("数据版本 {}，已是最新。\n", report.from)

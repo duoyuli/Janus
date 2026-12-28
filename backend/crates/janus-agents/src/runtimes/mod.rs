@@ -698,7 +698,7 @@ impl Agents {
             Ok(v)
         })();
         // Gone already when it was put in place; else what failed, or the copy it replaced.
-        let _ = std::fs::remove_dir_all(&staging);
+        let _ = janus_base::sys::remove_dir_all(&staging);
         let v = placed.inspect_err(|err| self.runtime_note(kind, &format!("安装失败：{err:#}")))?;
         self.make_current(kind, &v)?;
         self.runtime_note(kind, &format!("已安装 {v} 并设为当前版本"));
@@ -710,7 +710,7 @@ impl Agents {
     /// was just ended is waited for.
     fn put_in_place(&self, d: &RuntimeDef, staging: &Path, target: &Path) -> Result<()> {
         if !target.exists() {
-            return Ok(once_free(|| std::fs::rename(staging, target))?);
+            return Ok(janus_base::sys::rename(staging, target)?);
         }
         // Asked anew each time: a session may start from it meanwhile.
         let swap = || self.runtime_state.unless_pinned(target, || janus_base::sys::swap(staging, target));
@@ -892,13 +892,13 @@ pub(crate) fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &R
                 let _ = janus_base::sys::remove_link(&e.path());
             }
         } else if stale_staging {
-            let _ = std::fs::remove_dir_all(e.path());
+            let _ = janus_base::sys::remove_dir_all(e.path());
         } else if e.path().join(".janus-runtime.json").is_file() {
             // Moved first: what cannot go yet (on Windows, a program still running) is then no version
             // with half its files, and the next time has it go.
             let gone = dir.join(format!(".staging-gone-{name}"));
-            if std::fs::rename(e.path(), &gone).is_ok() {
-                let _ = std::fs::remove_dir_all(gone);
+            if janus_base::sys::rename(e.path(), &gone).is_ok() {
+                let _ = janus_base::sys::remove_dir_all(gone);
             }
         }
     }

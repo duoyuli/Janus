@@ -313,7 +313,7 @@ fn fast_forward(dir: &Path, head: &str, same: &[String]) -> Result<()> {
     let mut gone = vec![];
     let mut moved = || -> Result<()> {
         for f in same {
-            std::fs::remove_file(dir.join(f)).with_context(|| format!("移走 {f} 失败"))?;
+            janus_base::sys::remove_file(dir.join(f)).with_context(|| format!("移走 {f} 失败"))?;
             gone.push(f);
         }
         write(dir, &["merge", "--ff-only", "-q", head]).map(|_| ())
@@ -699,7 +699,7 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str, from: &str) -
         }
         std::fs::create_dir_all(kept).context("创建保留目录失败，任务的副本保留，没有删除")?;
         let to = kept.join(run_id);
-        std::fs::rename(path, &to).context("移走任务的副本失败，副本保留，没有删除")?;
+        janus_base::sys::rename(path, &to).context("移走任务的副本失败，副本保留，没有删除")?;
         return Ok(Some(to));
     }
     if !path.exists() {
@@ -740,13 +740,17 @@ pub fn drop_versions(repo: &Path, run_id: &str) -> Result<()> {
 /// when either is still there afterwards.
 fn drop_worktree(repo: &Path, path: &Path) -> Result<()> {
     let p = path.written();
+    if path.is_dir() {
+        // Git would take what it can and leave the rest.
+        janus_base::sys::wait_until_free(path).context("删除任务的副本失败")?;
+    }
     if let Err(err) = write(repo, &["worktree", "remove", "--force", "--force", &p])
         && registered(repo, path)
     {
         return Err(err.context("删除任务的副本失败"));
     }
     if path.exists() {
-        std::fs::remove_dir_all(path).with_context(|| format!("删除 {} 失败", path.display()))?;
+        janus_base::sys::remove_dir_all(path).with_context(|| format!("删除 {} 失败", path.display()))?;
     }
     Ok(())
 }

@@ -52,7 +52,9 @@ pub fn write_whole(file: &Path, bytes: &[u8]) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let mut tmp = tempfile::Builder::new().make_in(dir, crate::sys::create_private)?;
     tmp.write_all(bytes)?;
-    tmp.persist(file)?;
+    // Closed first: Windows moves no open file over another. Not moved, it goes when `tmp` does.
+    let tmp = tmp.into_temp_path();
+    crate::sys::rename(&tmp, file)?;
     Ok(())
 }
 

@@ -558,7 +558,8 @@ impl Source {
 /// it is gone already is fine, that it could not be removed is an error, so the person is never
 /// told a secret is gone while it is still there.
 pub(crate) fn remove_kept(path: &std::path::Path) -> Result<()> {
-    let removed = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    let removed =
+        if path.is_dir() { janus_base::sys::remove_dir_all(path) } else { janus_base::sys::remove_file(path) };
     match removed {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err(e).with_context(|| format!("删不掉 {}，再试一次", path.display()))

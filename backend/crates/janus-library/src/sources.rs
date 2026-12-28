@@ -180,13 +180,13 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
     args.extend(janus_base::git::AS_STORED.iter().flat_map(|s| ["-c", s]));
     args.extend(["--", clone_url, fresh_s.as_str()]);
     if let Err(e) = janus_base::git::fetch(dir, &args, CLONE_TIMEOUT).await.context("拉取仓库失败") {
-        let _ = std::fs::remove_dir_all(&fresh);
+        let _ = janus_base::sys::remove_dir_all(&fresh);
         return Err(e);
     }
     let commit = janus_base::git::fetch(&fresh, &["rev-parse", "HEAD"], CLONE_TIMEOUT).await.unwrap_or_default();
     let repo = dir.join("repo");
-    let _ = std::fs::remove_dir_all(&repo);
-    std::fs::rename(&fresh, &repo)?;
+    let _ = janus_base::sys::remove_dir_all(&repo);
+    janus_base::sys::rename(&fresh, &repo)?;
     Ok(commit)
 }
 
@@ -293,7 +293,7 @@ impl Library {
         }
         .await;
         if added.is_err() {
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = janus_base::sys::remove_dir_all(&dir);
         }
         added
     }
@@ -455,7 +455,7 @@ impl Library {
             bail!("资源库中还有 {from} 项资源来自 {}，请先删除它们", s.url);
         }
         self.k.db.delete_config(ConfigKind::LibrarySource, id)?;
-        let _ = std::fs::remove_dir_all(self.source_dir(id)?);
+        let _ = janus_base::sys::remove_dir_all(self.source_dir(id)?);
         Ok(())
     }
 }

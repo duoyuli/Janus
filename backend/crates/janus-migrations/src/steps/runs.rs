@@ -261,7 +261,7 @@ pub fn artifacts_become_outputs(tx: &Transaction, home: Option<&Path>) -> Result
     // The files last: a failure above leaves every folder where the database still says it is.
     for (old, new) in moves {
         if old.is_dir() && !new.exists() {
-            std::fs::rename(&old, &new).with_context(|| format!("没能把 {} 改名为 outputs", old.display()))?;
+            janus_base::sys::rename(&old, &new).with_context(|| format!("没能把 {} 改名为 outputs", old.display()))?;
             changed += 1;
         }
     }
@@ -457,7 +457,7 @@ pub fn dreams_become_consolidations(tx: &Transaction, home: Option<&Path>) -> Re
         let logs = home.join("logs/consolidations").join(id);
         let (old, new) = (logs.join("dream.log"), logs.join("consolidation.log"));
         if old.is_file() && !new.exists() {
-            std::fs::rename(&old, &new)
+            janus_base::sys::rename(&old, &new)
                 .with_context(|| format!("没能把 {} 改名为 consolidation.log", old.display()))?;
             changed += 1;
         }
@@ -472,19 +472,20 @@ pub(super) fn move_folder(old: &Path, new: &Path) -> Result<usize> {
         return Ok(0);
     }
     if !new.exists() {
-        std::fs::rename(old, new).with_context(|| format!("没能把 {} 移到 {}", old.display(), new.display()))?;
+        janus_base::sys::rename(old, new)
+            .with_context(|| format!("没能把 {} 移到 {}", old.display(), new.display()))?;
         return Ok(1);
     }
     let mut moved = 0;
     for entry in std::fs::read_dir(old)?.flatten() {
         let to = new.join(entry.file_name());
         if !to.exists() {
-            std::fs::rename(entry.path(), &to)
+            janus_base::sys::rename(entry.path(), &to)
                 .with_context(|| format!("没能把 {} 移到 {}", entry.path().display(), to.display()))?;
             moved += 1;
         }
     }
-    let _ = std::fs::remove_file(old.join(".DS_Store"));
+    let _ = janus_base::sys::remove_file(old.join(".DS_Store"));
     let _ = std::fs::remove_dir(old);
     Ok(moved)
 }

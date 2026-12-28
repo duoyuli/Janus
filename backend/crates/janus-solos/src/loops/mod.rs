@@ -409,7 +409,12 @@ impl Solos {
         let def = self.loop_def(id)?;
         self.withdraw_wake(id, |_| true);
         self.loops.timers.lock().unwrap().remove(id);
-        self.drop_loop_worktree(&def).await?;
+        {
+            // The agent works in the worktree: it stops first, and nothing opens the session meanwhile.
+            let _solos = self.registry.revival(&def.solo).await;
+            self.sessions.stop_for_delete(&self.registry, &def.solo).await;
+            self.drop_loop_worktree(&def).await?;
+        }
         match self.delete_solo(&def.solo).await {
             Ok(()) | Err(Refused::NotFound) => {}
             Err(Refused::Conflict(m)) => bail!(m),

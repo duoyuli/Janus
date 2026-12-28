@@ -70,10 +70,10 @@ pub fn install(r: &Release, version: Option<&str>, staging: &Path, log: &Path) -
     let program = staging.join(janus_base::sys::program(r.program));
     if newest.url.split('?').next().unwrap_or_default().ends_with(".tar.gz") {
         logged(Command::new("tar").arg("-xzf").arg(&download).arg("-C").arg(staging).arg(r.member), log)?;
-        std::fs::rename(staging.join(r.member), &program)?;
-        std::fs::remove_file(&download)?;
+        janus_base::sys::rename(staging.join(r.member), &program)?;
+        janus_base::sys::remove_file(&download)?;
     } else {
-        std::fs::rename(&download, &program)?;
+        janus_base::sys::rename(&download, &program)?;
     }
     janus_base::sys::make_executable(&program)?;
     Ok(newest.version)

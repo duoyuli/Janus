@@ -269,7 +269,7 @@ impl Library {
     fn write_values(&self, id: &str, values: &McpValues) -> Result<()> {
         let path = self.values_path(id)?;
         if values.env.is_empty() && values.headers.is_empty() {
-            let _ = std::fs::remove_file(&path);
+            let _ = janus_base::sys::remove_file(&path);
             return Ok(());
         }
         janus_base::util::write_private(&path, serde_json::to_string_pretty(values)?.as_bytes())

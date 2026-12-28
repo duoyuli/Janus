@@ -301,14 +301,14 @@ impl Steward {
         // once it is whole.
         let at = self.k.cfg.layout.wiki_merge_tmp();
         let path = at.written();
-        let _ = std::fs::remove_dir_all(&at);
+        let _ = janus_base::sys::remove_dir_all(&at);
         janus_base::git::write(dir, &["worktree", "prune"])?;
         janus_base::git::write(dir, &["worktree", "add", "-q", "--detach", &path, &head])?;
         let work = Store { dir: at.clone(), lang: store.lang };
         let sides = Sides { base: base.as_deref(), head: &head, theirs };
         let made = self.merge_apart(&work, &sides, a, keep_removed, &removed);
         let _ = janus_base::git::write(dir, &["worktree", "remove", "-f", "-f", &path]);
-        let _ = std::fs::remove_dir_all(&at);
+        let _ = janus_base::sys::remove_dir_all(&at);
         let _ = janus_base::git::write(dir, &["worktree", "prune"]);
         match made? {
             Err(ask) => Ok(Merged::Ask(ask)),

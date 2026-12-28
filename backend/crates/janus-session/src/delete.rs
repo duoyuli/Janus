@@ -65,7 +65,7 @@ impl Sessions {
         self.agents.forget_sessions(&self.k.db.record_sessions(&row.id)?)?;
         let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
-            if let Err(err) = std::fs::remove_dir_all(path)
+            if let Err(err) = janus_base::sys::remove_dir_all(path)
                 && err.kind() != std::io::ErrorKind::NotFound
             {
                 return Err(anyhow!("删除 {} 失败：{err}", path.display()));

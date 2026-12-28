@@ -221,7 +221,7 @@ fn rename_roles(
             // Where version 16 kept pictures (`Layout::role`).
             let (from, to) = (home.join("data/roles").join(then), home.join("data/roles").join(now));
             if from.exists() && !to.exists() {
-                std::fs::rename(&from, &to)?;
+                janus_base::sys::rename(&from, &to)?;
             }
         }
         moved.push((then, now));

@@ -25,7 +25,7 @@ impl Bin for Trash {
                     .map(|n| if n == 1 { dir.join(&name) } else { dir.join(format!("{name} {n}")) })
                     .find(|p| std::fs::symlink_metadata(p).is_err())
                     .context("废纸篓里没有空的名字")?;
-                std::fs::rename(path, &to)?;
+                janus_base::sys::rename(path, &to)?;
                 Ok(to)
             }
         }

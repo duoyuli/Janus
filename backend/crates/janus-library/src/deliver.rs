@@ -64,7 +64,7 @@ fn remake(
     if before.is_dir() {
         // Janus stopped while one was made: the whole one is the one before.
         clear(dir)?;
-        std::fs::rename(&before, dir)?;
+        janus_base::sys::rename(&before, dir)?;
     }
     let routed: Vec<&Resource> = skills(items).collect();
     if routed.is_empty() {
@@ -73,13 +73,13 @@ fn remake(
     // Made where it stays: the catalog names each skill by its full path.
     let had = dir.is_dir();
     if had {
-        std::fs::rename(dir, &before)?;
+        janus_base::sys::rename(dir, &before)?;
     }
     let kept = same_items.then_some(&*before);
     if let Err(err) = fill((store, kept), kind, &routed, uses, dir, lang) {
         clear(dir)?;
         if had {
-            std::fs::rename(&before, dir)?;
+            janus_base::sys::rename(&before, dir)?;
         }
         return Err(err);
     }
@@ -88,7 +88,7 @@ fn remake(
 
 /// Remove folder `dir`, if it is there.
 fn clear(dir: &Path) -> Result<()> {
-    match std::fs::remove_dir_all(dir) {
+    match janus_base::sys::remove_dir_all(dir) {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
         _ => Ok(()),
     }

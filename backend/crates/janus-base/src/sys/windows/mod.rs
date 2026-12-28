@@ -1,6 +1,7 @@
 //! `sys` on Windows.
 
 mod access;
+mod in_use;
 pub mod process;
 mod signature;
 mod spelling;
@@ -12,6 +13,7 @@ pub use spelling::{other_spellings, spelled, takes_name};
 pub use text::decoded;
 
 pub use access::{create_private, owner_only};
+pub use in_use::{is_in_use, remove_dir_all, remove_file, rename, wait_until_free};
 
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
@@ -20,9 +22,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
-use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_DIR_NOT_EMPTY, ERROR_LOCK_VIOLATION, ERROR_PRIVILEGE_NOT_HELD, ERROR_SHARING_VIOLATION,
-};
+use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_PRIVILEGE_NOT_HELD};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
@@ -103,11 +103,6 @@ pub fn npm(node: &str) -> std::process::Command {
     std::process::Command::new("npm")
 }
 
-pub fn is_in_use(err: &io::Error) -> bool {
-    let held = [ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION, ERROR_DIR_NOT_EMPTY];
-    err.raw_os_error().is_some_and(|code| held.contains(&(code as u32)))
-}
-
 pub fn same_var(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
@@ -150,7 +145,7 @@ pub fn leads_to(at: &Path, target: &Path) -> bool {
 
 /// A link to a folder goes as a folder does.
 pub fn remove_link(at: &Path) -> io::Result<()> {
-    if is_folders_link(&std::fs::symlink_metadata(at)?) { std::fs::remove_dir(at) } else { std::fs::remove_file(at) }
+    if is_folders_link(&std::fs::symlink_metadata(at)?) { std::fs::remove_dir(at) } else { remove_file(at) }
 }
 
 fn is_folders_link(of: &Metadata) -> bool {
@@ -167,21 +162,22 @@ pub fn replace_link(new: &Path, at: &Path) -> io::Result<()> {
     if std::fs::symlink_metadata(at).is_ok() {
         remove_link(at)?;
     }
-    std::fs::rename(new, at)
+    rename(new, at)
 }
 
 pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
     let mut name = old.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".swap-{}", crate::util::now_ms()));
     let aside = old.with_file_name(name);
+    // At once or not at all: whoever calls holds sessions off meanwhile, and waits between the tries (`once_free`).
     std::fs::rename(old, &aside)?;
-    if let Err(err) = std::fs::rename(new, old) {
-        std::fs::rename(&aside, old)?;
+    if let Err(err) = rename(new, old) {
+        rename(&aside, old)?;
         return Err(err);
     }
-    if let Err(err) = std::fs::rename(&aside, new) {
-        std::fs::rename(old, new)?;
-        std::fs::rename(&aside, old)?;
+    if let Err(err) = rename(&aside, new) {
+        rename(old, new)?;
+        rename(&aside, old)?;
         return Err(err);
     }
     Ok(())

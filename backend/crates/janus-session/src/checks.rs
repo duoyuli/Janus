@@ -151,7 +151,7 @@ impl Sessions {
         let logs = self.k.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;
         let log = logs.join("check.log");
-        let _ = std::fs::remove_file(&log);
+        let _ = janus_base::sys::remove_file(&log);
         let mut check = Check { started, steps: vec![] };
         let c0 = self.agents.agent(id)?;
 

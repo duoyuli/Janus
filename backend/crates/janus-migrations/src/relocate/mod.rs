@@ -28,7 +28,7 @@ pub fn adopt_db(layout: &Layout) -> Result<()> {
     for suffix in ["-wal", "-shm", ""] {
         let from = layout.home().join(format!("janus.db{suffix}"));
         if from.exists() {
-            std::fs::rename(&from, new.with_file_name(format!("janus.db{suffix}")))?;
+            janus_base::sys::rename(&from, new.with_file_name(format!("janus.db{suffix}")))?;
         }
     }
     Ok(())
@@ -134,9 +134,9 @@ impl Relocation {
         }
         for d in &self.drops {
             if d.is_dir() {
-                std::fs::remove_dir_all(d).with_context(|| format!("删除 {} 失败", d.display()))?;
+                janus_base::sys::remove_dir_all(d).with_context(|| format!("删除 {} 失败", d.display()))?;
             } else if d.exists() {
-                std::fs::remove_file(d).with_context(|| format!("删除 {} 失败", d.display()))?;
+                janus_base::sys::remove_file(d).with_context(|| format!("删除 {} 失败", d.display()))?;
             }
         }
         for dir in &self.emptied {
@@ -334,7 +334,7 @@ fn rename(from: &Path, to: &Path) -> Result<bool> {
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::rename(from, to).with_context(|| format!("把 {} 移到 {} 失败", from.display(), to.display()))?;
+    janus_base::sys::rename(from, to).with_context(|| format!("把 {} 移到 {} 失败", from.display(), to.display()))?;
     Ok(true)
 }
 
@@ -346,7 +346,7 @@ fn prune_empty(dir: &Path) {
             prune_empty(&e.path());
         }
     }
-    let _ = std::fs::remove_file(dir.join(".DS_Store"));
+    let _ = janus_base::sys::remove_file(dir.join(".DS_Store"));
     let _ = std::fs::remove_dir(dir);
 }
 

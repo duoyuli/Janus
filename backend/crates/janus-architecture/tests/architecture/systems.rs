@@ -110,6 +110,27 @@ fn telling_systems_apart_is_seen_however_it_is_written() {
     assert!(!told_apart("use std::os::unix::fs::symlink;", "").is_empty());
 }
 
+/// The service moves and removes files by `janus_base::sys`, which waits for one in use on Windows; the
+/// standard library's own calls fail there at once.
+#[test]
+fn files_in_use_are_waited_for() {
+    let mut found = Vec::new();
+    for path in service_sources() {
+        let r = rel(&path);
+        if APART.iter().any(|a| r.starts_with(a)) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            let code = line.split("//").next().unwrap_or_default();
+            if ["fs::rename", "fs::remove_file", "fs::remove_dir_all"].iter().any(|own| code.contains(own)) {
+                found.push(format!("{r}:{}: {}", i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "use rename, remove_file and remove_dir_all of janus_base::sys:\n{}", found.join("\n"));
+}
+
 /// The crates over the systems' own calls are dependencies of `janus-base` alone.
 #[test]
 fn only_janus_base_depends_on_the_systems_crates() {

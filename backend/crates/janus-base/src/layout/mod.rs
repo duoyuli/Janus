@@ -408,7 +408,7 @@ impl Layout {
 
 /// Remove a file or a whole directory; one already gone is fine.
 pub fn remove(path: &Path) {
-    let _ = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    let _ = if path.is_dir() { crate::sys::remove_dir_all(path) } else { crate::sys::remove_file(path) };
 }
 
 /// The two places a sandboxed process (an agent's, or an MCP server's) gets: `HOME` with the XDG

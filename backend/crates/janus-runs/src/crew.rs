@@ -122,7 +122,10 @@ impl Runs {
         });
         let events = adopted.inspect_err(|_| {
             // The chat is still a chat: its files go back where it looks for them.
-            janus_base::config::logged(std::fs::rename(&moved.1, &moved.0).map_err(Into::into), "putting a chat back");
+            janus_base::config::logged(
+                janus_base::sys::rename(&moved.1, &moved.0).map_err(Into::into),
+                "putting a chat back",
+            );
         })?;
         self.k.tell(Happened::BecameGoal(&row.id));
         for e in events {
@@ -143,11 +146,14 @@ impl Runs {
             std::fs::create_dir_all(dir.parent().context("no parent")?)?;
         }
         std::fs::create_dir_all(&chat.data)?;
-        std::fs::rename(&chat.data, &goal.data)
+        janus_base::sys::rename(&chat.data, &goal.data)
             .with_context(|| format!("对话的文件没能移到 {}", goal.data.display()))?;
         for (from, to) in [(chat.logs, goal.logs), (chat.work, goal.data.join("chat-work"))] {
             if from.exists() {
-                janus_base::config::logged(std::fs::rename(&from, &to).map_err(Into::into), "moving a chat's files");
+                janus_base::config::logged(
+                    janus_base::sys::rename(&from, &to).map_err(Into::into),
+                    "moving a chat's files",
+                );
             }
         }
         Ok((chat.data, goal.data))

@@ -252,7 +252,8 @@ pub fn make(root: &Path, c: &TidyChange, bin: &dyn Bin, now: i64, l: Lang) -> Re
             if b.starts_with(&a) {
                 return Err(tr!(l, "「{from}」不能移进它自己里面", "\"{from}\" cannot move into itself"));
             }
-            std::fs::rename(&a, &b).map_err(|e| tr!(l, "「{from}」移不过去：{e}", "\"{from}\" cannot move: {e}"))?;
+            janus_base::sys::rename(&a, &b)
+                .map_err(|e| tr!(l, "「{from}」移不过去：{e}", "\"{from}\" cannot move: {e}"))?;
             Ok(done(None))
         }
         TidyOp::Trash { path } => {
@@ -291,7 +292,7 @@ pub fn undo(root: &Path, done: &[TidyDone], l: Lang) -> Vec<(TidyDone, String)> 
                             "\"{from}\" is taken; \"{to}\" stays where it is"
                         ))
                     } else {
-                        std::fs::rename(&b, &a).map_err(|_| tr!(l, "「{to}」已经不在了", "\"{to}\" is gone"))
+                        janus_base::sys::rename(&b, &a).map_err(|_| tr!(l, "「{to}」已经不在了", "\"{to}\" is gone"))
                     }
                 }
                 _ => Ok(()),
@@ -312,7 +313,7 @@ pub fn undo(root: &Path, done: &[TidyDone], l: Lang) -> Vec<(TidyDone, String)> 
                     } else if std::fs::symlink_metadata(went).is_err() {
                         Err(tr!(l, "「{path}」已经不在废纸篓里了", "\"{path}\" is no longer in the Trash"))
                     } else {
-                        std::fs::rename(went, &a).map_err(|_| finder)
+                        janus_base::sys::rename(went, &a).map_err(|_| finder)
                     }
                 }
                 _ => Ok(()),

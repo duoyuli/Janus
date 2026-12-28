@@ -465,7 +465,7 @@ fn place(dir: &Path, staging: &Path, record: &mut Version, base: Option<u32>) ->
     let n = base.unwrap_or_else(|| newest(dir)) + 1;
     record.version = n;
     std::fs::write(staging.join(RECORD), serde_json::to_vec(record)?)?;
-    match std::fs::rename(staging, dir.join(format!("v{n}"))) {
+    match janus_base::sys::rename(staging, dir.join(format!("v{n}"))) {
         Ok(()) => Ok(true),
         Err(_) if dir.join(format!("v{n}")).exists() => Ok(false),
         Err(e) => Err(e).context("保存版本失败"),

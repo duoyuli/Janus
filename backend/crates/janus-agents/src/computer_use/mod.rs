@@ -287,9 +287,9 @@ impl Agents {
         std::fs::write(staging.path().join(".janus-runtime.json"), serde_json::to_vec_pretty(&about)?)?;
         let target = dir.join(&newest.version);
         if target.exists() {
-            std::fs::remove_dir_all(&target)?;
+            janus_base::sys::remove_dir_all(&target)?;
         }
-        janus_base::sys::once_free(|| std::fs::rename(staging.path(), &target))?;
+        janus_base::sys::rename(staging.path(), &target)?;
         switch_current(&dir, &newest.version)?;
         prune(&dir, &newest.version, None, &self.runtime_state);
         note(log, &format!("已下载并核对 {}", newest.version));
@@ -323,7 +323,7 @@ impl Agents {
             janus_base::sys::copy_program(&from, &copy).context("没能复制一份")?;
             (self.cfg.computer_use.verify)(&copy, &log)?;
             janus_base::layout::remove(&next);
-            janus_base::sys::once_free(|| std::fs::rename(staging.path(), &next))?;
+            janus_base::sys::rename(staging.path(), &next)?;
         }
         self.swap_in_computer_use(&home)
     }
@@ -341,7 +341,7 @@ impl Agents {
             if to.exists() {
                 janus_base::sys::swap(&copy, &to).context("没能换上新的一份")
             } else {
-                Ok(janus_base::sys::once_free(|| std::fs::rename(&copy, &to))?)
+                Ok(janus_base::sys::rename(&copy, &to)?)
             }
         })?;
         if swapped {

@@ -78,6 +78,22 @@ pub fn replace_link(new: &Path, at: &Path) -> io::Result<()> {
     std::fs::rename(new, at)
 }
 
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    std::fs::rename(from, to)
+}
+
+pub fn remove_file(file: &Path) -> io::Result<()> {
+    std::fs::remove_file(file)
+}
+
+pub fn remove_dir_all(dir: &Path) -> io::Result<()> {
+    std::fs::remove_dir_all(dir)
+}
+
+pub fn wait_until_free(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     Ok(renameat_with(CWD, new, CWD, old, RenameFlags::EXCHANGE)?)

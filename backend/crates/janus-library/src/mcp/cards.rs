@@ -145,7 +145,7 @@ impl Library {
             .flatten()
             .filter(|e| e.path() != path && !e.file_name().to_string_lossy().starts_with('.'))
         {
-            let _ = std::fs::remove_file(old.path());
+            let _ = janus_base::sys::remove_file(old.path());
         }
     }
 }

@@ -12,17 +12,6 @@ tests = [
 ]
 
 [[group]]
-name = "正用着的文件删不掉"
-why = "Windows 不让删有程序开着的文件、有进程在里面工作的文件夹：删除值班时 Agent 还没退完，另两个测试删掉了数据库还开着的目录。"
-tests = [
-  "janus::tests::flow::loops::a_loop_wakes_dispatches_once_per_key_and_sleeps",
-  "janus_library::tests::folder_preview_distinguishes_a_full_page_from_a_truncated_scan",
-  "janus_library::tests::folder_selection_keeps_successes_when_one_copy_fails",
-  "janus_solos::flow_tests::loop_hands::a_loop_opens_one_chat_a_key_and_hears_its_reply",
-  "janus_solos::flow_tests::loops::wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand",
-]
-
-[[group]]
 name = "不许改的文件夹照样能移走"
 why = "Mac 上不能写的文件夹移不走；Windows 上只要上一层允许就行，对话放进项目时中途失败的情形在那里要换个办法造出来。"
 tests = [

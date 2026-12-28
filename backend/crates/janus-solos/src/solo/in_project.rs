@@ -116,7 +116,7 @@ impl Solos {
     fn recover_move(&self, id: &str, journal: PathBuf) -> Result<()> {
         let Some(brought) = Brought::written(journal.clone())? else {
             // Stopped before it was written: nothing had moved.
-            return Ok(std::fs::remove_file(journal)?);
+            return Ok(janus_base::sys::remove_file(journal)?);
         };
         // A folder on a volume that is not there now says nothing of what is in it.
         anyhow::ensure!(brought.folder.is_dir(), "{} is not there", brought.folder.display());
@@ -218,7 +218,7 @@ impl Brought {
             let called = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let mut file = BroughtFile { file: MovedFile { name: name.clone(), to: called, what }, copied: false };
             write_line(&mut journal, &file)?;
-            let mut done = std::fs::rename(&from, &to);
+            let mut done = janus_base::sys::rename(&from, &to);
             if done.as_ref().is_err_and(|err| err.kind() == ErrorKind::CrossesDevices) {
                 file.copied = true;
                 write_line(&mut journal, &file)?;
@@ -253,7 +253,7 @@ impl Brought {
             let (from, to) = (self.own.join(&f.file.name), self.folder.join(&f.file.to));
             match (f.copied, there(&from)) {
                 (true, true) => remove(&to),
-                (false, false) if there(&to) => std::fs::rename(&to, &from),
+                (false, false) if there(&to) => janus_base::sys::rename(&to, &from),
                 _ => Ok(()),
             }
         });
@@ -271,7 +271,7 @@ impl Brought {
     /// Nothing is moving any more. What could not be `done` is logged, and the next start tries it
     /// again.
     fn over(&self, done: std::io::Result<()>, what: &str) {
-        let done = done.and_then(|()| std::fs::remove_file(&self.journal));
+        let done = done.and_then(|()| janus_base::sys::remove_file(&self.journal));
         janus_base::config::logged(done.map_err(Into::into), what);
     }
 }
@@ -316,8 +316,8 @@ fn free_place(folder: &Path, name: &str, what: Entry) -> PathBuf {
 fn remove(path: &Path) -> std::io::Result<()> {
     let gone = match path {
         link if link.is_symlink() => janus_base::sys::remove_link(link),
-        folder if folder.is_dir() => std::fs::remove_dir_all(folder),
-        file => std::fs::remove_file(file),
+        folder if folder.is_dir() => janus_base::sys::remove_dir_all(folder),
+        file => janus_base::sys::remove_file(file),
     };
     gone.or_else(|err| if err.kind() == ErrorKind::NotFound { Ok(()) } else { Err(err) })
 }

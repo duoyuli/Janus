@@ -220,13 +220,13 @@ impl Store {
         }
         let tmp = file.with_extension("md.tmp");
         std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, &file)?;
+        janus_base::sys::rename(&tmp, &file)?;
         Ok(())
     }
 
     pub fn remove(&self, name: &str) -> Result<()> {
         let file = self.file(name)?;
-        std::fs::remove_file(&file).with_context(|| format!("没有「{name}」这一页"))
+        janus_base::sys::remove_file(&file).with_context(|| format!("没有「{name}」这一页"))
     }
 
     /// Commit what changed at `paths` (relative to the folder; all of it when empty) as `author`,
@@ -440,7 +440,7 @@ impl Store {
         }
         let tmp = path.with_extension("md.tmp");
         std::fs::write(&tmp, text)?;
-        std::fs::rename(&tmp, &path)?;
+        janus_base::sys::rename(&tmp, &path)?;
         Ok(())
     }
 

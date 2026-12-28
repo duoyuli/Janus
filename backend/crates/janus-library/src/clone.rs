@@ -232,11 +232,11 @@ impl Library {
             return Err(CloneFailure::Taken);
         }
         // Onto nothing or an empty folder; one with anything in it is refused by the system.
-        if let Err(err) = std::fs::rename(staging, folder) {
+        if let Err(err) = janus_base::sys::rename(staging, folder) {
             return Err(if folder.exists() { CloneFailure::Taken } else { CloneFailure::Said(err.to_string()) });
         }
         if let Err(err) = self.turn_into_project(&clone.project.id) {
-            let _ = std::fs::rename(folder, staging);
+            let _ = janus_base::sys::rename(folder, staging);
             return Err(CloneFailure::Said(format!("{err:#}")));
         }
         Ok(())
@@ -292,7 +292,7 @@ pub(crate) fn going_in(conn: &Connection) -> Result<Vec<ProjectClone>> {
 fn remove_staging(staging: &Path) {
     let mut left = None;
     for _ in 0..10 {
-        match std::fs::remove_dir_all(staging) {
+        match janus_base::sys::remove_dir_all(staging) {
             Ok(()) => return,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
             Err(err) => left = Some(err),

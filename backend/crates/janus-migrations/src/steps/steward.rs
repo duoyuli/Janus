@@ -367,7 +367,7 @@ pub fn wiki_into_folders(tx: &Transaction, home: Option<&Path>) -> Result<usize>
         }
         std::fs::write(&target, text)?;
         if target != file {
-            std::fs::remove_file(&file)?;
+            janus_base::sys::remove_file(&file)?;
         }
         changed += 1;
     }

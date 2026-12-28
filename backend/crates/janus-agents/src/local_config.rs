@@ -138,7 +138,8 @@ pub(crate) fn import_files(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
 /// setup it leaves.
 pub(crate) fn forget_import(kind: AgentKind, home: &Path) -> Result<()> {
     let copied = &kind.profile().copied;
-    let remove = |file: &Path| std::fs::remove_file(file).with_context(|| format!("删除 {} 失败", file.display()));
+    let remove =
+        |file: &Path| janus_base::sys::remove_file(file).with_context(|| format!("删除 {} 失败", file.display()));
     for (name, keys) in copied.settings {
         let file = home.join(name);
         if !file.is_file() {
@@ -168,7 +169,7 @@ fn sanitize_home(kind: AgentKind, home: &Path, person: &Path) -> Result<()> {
     }
     kind.driver().tidy_import(home, person)?;
     for global in ["AGENTS.md", "CLAUDE.md"] {
-        let _ = std::fs::remove_file(home.join(global));
+        let _ = janus_base::sys::remove_file(home.join(global));
     }
     Ok(())
 }

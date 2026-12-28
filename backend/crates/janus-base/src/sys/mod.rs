@@ -95,7 +95,7 @@ pub fn once_free<T>(mut change: impl FnMut() -> io::Result<T>) -> io::Result<T> 
 }
 
 /// How long `once_free` waits: a program that was ended is gone well within it.
-const FREE_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+const FREE_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whether two names are the same environment variable.
 pub fn same_var(a: &str, b: &str) -> bool {
@@ -178,8 +178,34 @@ pub fn lead_to(target: impl AsRef<Path>, at: &Path) -> io::Result<()> {
     })
 }
 
+/// Move the file or folder `from` to `to`, over a file that is there. What another program has open cannot be
+/// moved on Windows: there this waits for it (`once_free`), blocking the thread, and then
+/// says so, with everything as it was. So do `remove_file` and `remove_dir_all`; on macOS each is the
+/// standard library's. The service calls no other (`files_in_use_are_waited_for`).
+pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
+    imp::rename(from.as_ref(), to.as_ref())
+}
+
+/// Remove a file, as `rename` moves one.
+pub fn remove_file(file: impl AsRef<Path>) -> io::Result<()> {
+    imp::remove_file(file.as_ref())
+}
+
+/// Remove a folder with what is in it, as `rename` moves one: on Windows nothing in it goes while any of it is
+/// in use.
+pub fn remove_dir_all(dir: impl AsRef<Path>) -> io::Result<()> {
+    imp::remove_dir_all(dir.as_ref())
+}
+
+/// Before another program (git) removes `dir`: wait as `remove_dir_all` does, so that it does not stop halfway.
+/// Only for a folder of Janus's own that is to go: ended in the middle, it may leave it under another name.
+/// Nothing on macOS, where what is in use can go.
+pub fn wait_until_free(dir: &Path) -> io::Result<()> {
+    imp::wait_until_free(dir)
+}
+
 /// Put folder `new` where `old` is and `old` where `new` was: at once on macOS; on Windows in three
-/// renames, taken back when one fails, as they do while a file in either is in use.
+/// renames, taken back when one fails, as the first does at once while a file in `old` is in use.
 pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
     imp::swap(new, old)
 }
@@ -390,6 +416,53 @@ mod tests {
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
         assert!(swap(&d.join("missing"), &d.join("old")).is_err());
         assert_eq!(std::fs::read_to_string(d.join("old/which")).unwrap(), "new", "one that fails changes nothing");
+    }
+
+    /// What a program has open or works in goes once the program is done, and until then all of it stays.
+    #[test]
+    fn what_is_in_use_goes_once_it_is_let_go() {
+        use crate::process::Start;
+        let d = scratch::dir("sys_in_use");
+        let full = |name: &str| {
+            let dir = d.join(name);
+            std::fs::create_dir_all(dir.join("deep")).unwrap();
+            for at in ["a", "deep/b"] {
+                std::fs::write(dir.join(at), "kept").unwrap();
+            }
+            dir
+        };
+        let working_in = |dir: &Path, secs: &str| {
+            let mut other = std::process::Command::new("python3");
+            other.args(["-c", "import sys, time; print(1, flush=True); time.sleep(float(sys.argv[1]))", secs]);
+            let mut other = other.current_dir(dir).stdout(std::process::Stdio::piped()).start().unwrap();
+            let mut said = [0];
+            std::io::Read::read_exact(other.stdout.as_mut().unwrap(), &mut said).unwrap();
+            other
+        };
+        for act in [|dir: &Path| remove_dir_all(dir), |dir: &Path| rename(dir, dir.with_extension("moved"))] {
+            let dir = full("left");
+            let mut other = working_in(&dir.join("deep"), "1");
+            act(&dir).unwrap();
+            assert!(!dir.exists());
+            other.wait().unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(d.join("left.moved/deep/b")).unwrap(), "kept");
+        if Os::HERE == Os::Windows {
+            let dir = full("held");
+            let mut other = working_in(&dir.join("deep"), "60");
+            for failed in [remove_dir_all(&dir), rename(&dir, d.join("elsewhere"))] {
+                let why = failed.unwrap_err().to_string();
+                assert!(why.contains("正被别的程序使用"), "{why}");
+            }
+            assert!(dir.join("a").is_file() && dir.join("deep/b").is_file() && !d.join("elsewhere").exists());
+            other.kill().unwrap();
+            other.wait().unwrap();
+            remove_dir_all(&dir).unwrap();
+        }
+        let names: Vec<_> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, ["left.moved"], "nothing is left aside");
+        let gone = remove_dir_all(d.join("missing")).unwrap_err();
+        assert_eq!(gone.kind(), io::ErrorKind::NotFound);
     }
 
     /// Another file in the same place has another number; a second name of one is counted.

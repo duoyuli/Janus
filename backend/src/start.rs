@@ -110,7 +110,7 @@ pub async fn main() -> Result<()> {
     let _home_lock = lock_home(&layout)?;
     janus_base::config::log_into(layout.janus_log());
     // Nothing runs yet that could be using the scratch of the last run.
-    let _ = std::fs::remove_dir_all(layout.tmp());
+    let _ = janus_base::sys::remove_dir_all(layout.tmp());
     janus_migrations::adopt_db(&layout)?;
     let (db, upgrade) = janus_migrations::open(&layout, &crate::app::ASSETS.employees)?;
     // A data upgrade may rename a setting in `config.toml` (version 95): read them again after one.

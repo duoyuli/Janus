@@ -224,7 +224,7 @@ fn share_sign_in(home: &Path, signed_in: bool) -> Result<()> {
             std::fs::create_dir_all(&folder)?;
             std::fs::write(&marker, b"")?;
         }
-        (false, true) => std::fs::remove_file(&marker)?,
+        (false, true) => janus_base::sys::remove_file(&marker)?,
         _ => {}
     }
     Ok(())

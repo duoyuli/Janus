@@ -95,7 +95,7 @@ pub fn fetch(release: &Release, into: &Path, log: &Path) -> Result<()> {
     let (found, stretch) = stretch(&entries, release.entry, end.start)?;
     let data = range(release, stretch.clone(), &part, log)?;
     zip::unpack(&found, &data, stretch.start, into)?;
-    std::fs::remove_file(&part)?;
+    janus_base::sys::remove_file(&part)?;
     Ok(())
 }
 

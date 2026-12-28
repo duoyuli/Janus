@@ -55,7 +55,7 @@ pub fn phone_access_is_named_so(tx: &Transaction) -> Result<usize> {
 pub fn phone_access_is_gone(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
     let rows = tx.execute("DELETE FROM configs WHERE kind = 'phone_access'", [])?;
     let Some(devices) = home.map(|h| h.join("data/secrets/devices")).filter(|d| d.is_dir()) else { return Ok(rows) };
-    std::fs::remove_dir_all(&devices).with_context(|| format!("删不掉 {}", devices.display()))?;
+    janus_base::sys::remove_dir_all(&devices).with_context(|| format!("删不掉 {}", devices.display()))?;
     Ok(rows + 1)
 }
 

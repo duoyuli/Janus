@@ -110,7 +110,6 @@ fn folder_preview_distinguishes_a_full_page_from_a_truncated_scan() {
     skill_folder(&deep.join("a/b/c/d/e/f/g/h/i"), "deep", "test");
     assert!(scan(&deep)["warnings"][0].as_str().unwrap().contains("8"));
     assert_eq!(scan(&deep.join("a"))["offers"].as_array().unwrap().len(), 1);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[tokio::test]
@@ -189,7 +188,6 @@ async fn folder_selection_keeps_successes_when_one_copy_fails() {
     assert_eq!(retry["imported"][0], result["imported"][0]);
     assert_eq!(retry["imported"][1]["path"], "bad");
     assert_eq!(app.items().unwrap().len(), 2);
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Server values live in their own 0600 file, never in the item, the view or the database.

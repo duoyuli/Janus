@@ -422,7 +422,8 @@ pub fn runtimes_and_checks_take_their_names(_tx: &rusqlite::Transaction, home: O
     }
     let rename = |old: &Path, new: &Path| -> Result<usize> {
         if old.is_file() && !new.exists() {
-            std::fs::rename(old, new).with_context(|| format!("没能把 {} 改名为 {}", old.display(), new.display()))?;
+            janus_base::sys::rename(old, new)
+                .with_context(|| format!("没能把 {} 改名为 {}", old.display(), new.display()))?;
             return Ok(1);
         }
         Ok(0)
@@ -570,7 +571,7 @@ pub fn sign_ins_say_why_and_keep_no_log(tx: &rusqlite::Transaction, home: Option
     for agent in home.map(|h| dirs(&h.join("logs/agents"))).unwrap_or_default() {
         let log = agent.join("login.log");
         if log.is_file() {
-            std::fs::remove_file(&log).with_context(|| format!("没能删掉 {}", log.display()))?;
+            janus_base::sys::remove_file(&log).with_context(|| format!("没能删掉 {}", log.display()))?;
             changed += 1;
         }
     }

@@ -137,7 +137,7 @@ pub fn carry(kind: AgentKind, from: &Path, to: &Path, sid: &str) -> std::io::Res
         // Whole or not at all: an agent reads it as soon as it is there.
         let part = to.with_extension("janus-part");
         std::fs::copy(from, &part)?;
-        std::fs::rename(&part, to)
+        janus_base::sys::rename(&part, to)
     }
     /// What `dir` holds of the session (all of it once `inside` it), into the same place below `to`.
     fn walk(dir: &Path, to: &Path, sid: &str, depth: u8, inside: bool) -> std::io::Result<bool> {
