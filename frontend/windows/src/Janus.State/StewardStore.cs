@@ -4,7 +4,7 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>What the panel beside the conversation with the steward shows, in the order of its tabs.</summary>
-public enum StewardTab { Today, FollowUps, Briefs, Wiki, Sources, Activity }
+public enum StewardTab { Today, FollowUps, Routines, Briefs, Wiki, Sources, Activity }
 
 /// <summary>How trying the model went.</summary>
 public sealed record StewardTried(bool Ok, string Text);
@@ -63,8 +63,8 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
 
     public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing(StreamNotice.Things.Steward) ? ReadAll() : Task.CompletedTask;
 
-    /// <summary>A connection under way moved on too, when the browser came back from signing in.</summary>
-    public Task ReadAll() => Task.WhenAll(Read.Asked ? Load() : Task.CompletedTask, Connecting?.Reload() ?? Task.CompletedTask);
+    /// <summary>A connection under way moved on too, when the browser came back from signing in; so did what the opened routines did.</summary>
+    public Task ReadAll() => Task.WhenAll(Read.Asked ? Load() : Task.CompletedTask, Connecting?.Reload() ?? Task.CompletedTask, ReadHistories());
 
     // MARK: Talking
 
@@ -150,6 +150,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
+        (OpenRoutines, Histories) = ([], Histories.Clear());
         Wiki.Close();
         Wiki.Address = null;
     }

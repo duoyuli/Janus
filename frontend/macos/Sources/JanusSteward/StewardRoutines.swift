@@ -98,7 +98,7 @@ private struct RoutineRow: View {
             }
             MoreMenu {
                 Button(L.text("修改…")) { steward.stewardRoutine = routine }
-                Button(paused ? L.text("恢复") : L.text("暂停")) { Task { await steward.actOnRoutine(n, paused ? .resume : .pause) } }
+                Button(paused ? L.text("恢复例行") : L.text("暂停")) { Task { await steward.actOnRoutine(n, paused ? .resume : .pause) } }
                 Button(L.text("删除")) { delete() }
             }
         }

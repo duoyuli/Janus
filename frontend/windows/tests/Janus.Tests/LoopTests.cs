@@ -27,7 +27,7 @@ public sealed class LoopTests
     public void The_form_says_the_schedule_the_server_read(string shape, string cron)
     {
         var draft = LoopDraft.Of(Read($$"""{"id":"l1","schedule":{"cron":"{{cron}}"},"scheduleShape":{{shape}}}"""), null);
-        Assert.Equal(cron, draft.Schedule);
+        Assert.Equal(cron, draft.When.Schedule);
         Assert.Equal(cron, draft.Body["schedule"]["cron"].Str);
     }
 
@@ -35,9 +35,9 @@ public sealed class LoopTests
     public void One_that_looks_only_when_called_has_no_schedule()
     {
         var draft = LoopDraft.Of(Read("""{"id":"l1","schedule":null,"prompt":"看看"}"""), null);
-        Assert.Equal((LoopDraft.Often.Called, true), (draft.When, draft.Body["schedule"].IsNull));
+        Assert.Equal((ScheduleDraft.Often.Called, true), (draft.When.When, draft.Body["schedule"].IsNull));
         // Writing the expression starts from what the form said.
-        Assert.Equal("0 9 * * *", draft.In(LoopDraft.Often.Daily).In(LoopDraft.Often.Cron).Cron);
+        Assert.Equal("0 9 * * *", draft.When.In(ScheduleDraft.Often.Daily).In(ScheduleDraft.Often.Cron).Cron);
     }
 
     [Fact]
@@ -135,9 +135,9 @@ public sealed class LoopTests
     {
         var service = new FakeService();
         service.Says("/api/loops/schedule", """{"upcoming":"接下来：今天 09:00"}""");
-        var loops = new LoopsStore(service.Store());
-        Assert.Equal(("接下来：今天 09:00", null), await loops.Preview("0 9 * * *"));
+        var root = service.Store();
+        Assert.Equal(("接下来：今天 09:00", null), await root.Upcoming("0 9 * * *"));
         service.Says("/api/loops/schedule", """{"message":"要写 5 段"}""", HttpStatusCode.BadRequest);
-        Assert.Equal(("", "要写 5 段"), await loops.Preview("0 9"));
+        Assert.Equal(("", "要写 5 段"), await root.Upcoming("0 9"));
     });
 }
