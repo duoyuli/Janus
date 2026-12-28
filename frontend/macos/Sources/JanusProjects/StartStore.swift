@@ -80,7 +80,13 @@ package final class StartStore: StartsWork {
         }
     }
 
-    package var team: Crew? { who.flatMap(root.crew) }
+    /// The team it goes to; a preset's people say which they are from, so that a change made here for this
+    /// once is one of that preset.
+    package var team: Crew? {
+        var crew = who.flatMap(root.crew)
+        if case .preset(let id)? = who { crew?.preset = id }
+        return crew
+    }
 
     package func pick(_ who: Who) {
         if let one = who.one, project == nil { lastChat = one }
@@ -89,7 +95,14 @@ package final class StartStore: StartsWork {
         swap = nil
     }
 
-    package func pick(_ crew: Crew) { pick(root.who(crew)) }
+    /// The team was changed in place. Who stands in was settled for the Agents its people are on: another
+    /// lead, or a word on what someone is there for, changes none of that.
+    package func pick(_ crew: Crew) {
+        let before = team?.seats.map(\.who) ?? who?.one.map { [$0] } ?? []
+        let settled = Set(before) == Set(crew.seats.map(\.who)) ? swap : nil
+        pick(root.who(crew))
+        swap = settled
+    }
 
     /// Work in `id`, or in no project; who it goes to follows.
     package func pick(project id: String?) {

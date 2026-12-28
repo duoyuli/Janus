@@ -31,6 +31,35 @@ struct StartTests {
         #expect(start.who == .one(.agent("b")), "another project: its own again")
     }
 
+    /// A preset changed for this once is still that preset's, to save, keep apart or put back.
+    @Test func aChangedPresetSaysWhichItIsFrom() throws {
+        let start = self.stores().start
+        start.enter(.project("p1"))
+        var crew = try #require(start.team)
+        #expect(crew.preset == "dev")
+        crew.seats[1].job = "写测试"
+        start.pick(crew)
+        guard case .team(let changed)? = start.who else { Issue.record("still the preset"); return }
+        #expect(changed.preset == "dev" && changed.seats[1].job == "写测试")
+        crew.seats[1].job = ""
+        start.pick(crew)
+        #expect(start.who == .preset("dev"), "as it was: the preset again")
+    }
+
+    /// Staying on an Agent out of quota is asked again only of other people.
+    @Test func whoStandsInStaysSettledForTheSamePeople() throws {
+        let start = self.stores().start
+        start.enter(.project("p1"))
+        start.swap = [:]
+        var crew = try #require(start.team)
+        crew.seats[1].job = "写"
+        start.pick(crew)
+        #expect(start.swap == [:], "a word on what they are there for")
+        crew.seats[1] = Seat(who: .employee("new"))
+        start.pick(crew)
+        #expect(start.swap == nil, "other people: asked again")
+    }
+
     /// A temporary chat is with one person: a team picked before does not come along.
     @Test func aLooseChatIsWithOnePerson() {
         // The last chat is remembered between launches, and so between runs of these tests.
