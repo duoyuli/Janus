@@ -24,6 +24,7 @@ public sealed partial class SessionPage : View
             page.Children.Add(part);
         }
         Content = page;
+        SizeChanged += (_, e) => composer.Room = e.NewSize.Height;
         Watch(run, Draw, nameof(RecordModel.Loaded), nameof(RecordModel.Failure));
     }
 

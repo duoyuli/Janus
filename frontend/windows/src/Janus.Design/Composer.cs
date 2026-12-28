@@ -28,7 +28,8 @@ public sealed partial class Composer : UserControl
     /// <param name="send">The key that sends it was pressed.</param>
     /// <param name="key">Which key that is, asked each time: the settings change it.</param>
     /// <param name="keys">What is open over it takes a key first: whether it did.</param>
-    public Composer(UIElement foot, double height, ISystemEffects effects, Action<string> typed, Action<Many<Attachment>> pictured, Action send, Func<SendKey> key, Func<VirtualKey, bool>? keys = null)
+    /// <param name="answer">Ctrl+Enter (false) or Ctrl+Backspace (true) was pressed with nothing written; whether it answered something.</param>
+    public Composer(UIElement foot, double height, ISystemEffects effects, Action<string> typed, Action<Many<Attachment>> pictured, Action send, Func<SendKey> key, Func<VirtualKey, bool>? keys = null, Func<bool, bool>? answer = null)
     {
         (this.effects, this.pictured) = (effects, pictured);
         IsTabStop = false;
@@ -57,6 +58,7 @@ public sealed partial class Composer : UserControl
         written = new(input, typed);
         input.GotFocus += (_, _) => box.BorderBrush = Theme.LineOn;
         input.LostFocus += (_, _) => box.BorderBrush = Theme.Line2;
+        if (answer is not null) written.Answers(answer);
         written.Sends(key, send, pressed => keys?.Invoke(pressed) == true || pressed == VirtualKey.V && Held(VirtualKey.Control) && Paste());
         input.Paste += (_, e) => e.Handled = Paste();
         // The field answers for words by itself, and says it did.

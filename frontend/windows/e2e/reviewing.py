@@ -3,7 +3,7 @@
 import json
 
 from app import drawn
-from lib import subtask
+from lib import subtask, wait
 from scenarios import scenario, tab_to
 
 NOTE = "补充说明，或写别的回答"
@@ -85,5 +85,54 @@ def requests(ctx, c):
     app.do("letters 冬至版", "key enter")
     app.until(lambda s: key not in cards(s), "用文字答过的提问消失")
     c("冬至版" in json.dumps(run.wait_event("question.answered", data__key=key)["data"], ensure_ascii=False), "用键盘走到输入框，写完按回车就是回答")
+    st = app.do()
+    c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
+
+
+@scenario("answering")
+def answering(ctx, c):
+    """在真实对话里答审批：卡片在输入框上方，长的在原地滚动；没写字时 Ctrl+Enter 批准、Ctrl+Backspace 拒绝，正写着字时不会误答"""
+    ctx.serve()
+    ctx.hire()
+    chat = ctx.open_chat(ctx.employee)
+    app = ctx.open()
+    app.ready()
+
+    def lead(s):
+        return ((s.get("run") or {}).get("conversations") or {}).get("member:lead") or {}
+
+    def waits(s):
+        return [r["key"] for r in lead(s).get("requests", [])]
+
+    def answers():
+        return [(e["type"], e["data"]["key"]) for kind in ("approval.granted", "approval.denied") for e in chat.has(kind)]
+
+    app.do(f"open solo:{chat.id}", "appearance light", "size 1024x768")
+    chat.act("message", member="lead", text="[ask-diff] 写个长文件")
+    st = app.until(lambda s: waits(s), "审批出现在输入框上方")
+    key = waits(st)[0]
+    served = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x["key"] == key)
+    c(served["title"] in st["texts"] and {a["label"] for a in served["actions"]} <= set(st["clickable"]), f"卡片和选项与服务端一致（{served['title']}）")
+    c(any("在输入框上方" in t for t in st["texts"]), "对话里留一行，写明在输入框上方处理")
+    app.do("shot answering")
+    c(drawn(app.picture("answering")), "浅色，1024×768（answering.png）")
+
+    # With something written the two keys are the draft's.
+    st = app.do("type 等等", "press command-return")
+    app.until(lambda s: lead(s)["draft"] == "", "写着字时 Ctrl+Enter 发的是消息")
+    st = app.do("type word", "press command-backspace")
+    c(lead(st)["draft"] == "" and waits(st) == [key] and not answers(), "写着字时，这两个键只管文字，审批还在等")
+    app.do("press command-return")
+    app.until(lambda s: not waits(s), "空着时 Ctrl+Enter 答了审批")
+    c(wait(answers, "审批有了结果") == [("approval.granted", key)], "服务端记下的是批准")
+
+    chat.act("message", member="lead", text="[ask-diff] 再写一个")
+    st = app.until(lambda s: waits(s) and waits(s) != [key], "第二个审批")
+    key = waits(st)[0]
+    app.do("appearance dark", "size 720x480", "shot answering-dark")
+    c(drawn(app.picture("answering-dark")), "深色，720×480（answering-dark.png）")
+    st = app.do("click 在对话里看", "shot answering-asked", "press command-backspace")
+    app.until(lambda s: not waits(s), "空着时 Ctrl+Backspace 答了审批")
+    c(wait(lambda: [a for a in answers() if a[1] == key], "第二个审批有了结果") == [("approval.denied", key)], "服务端记下的是拒绝")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")

@@ -2,6 +2,7 @@ using Janus.Base;
 using Janus.Design;
 using Janus.People;
 using Janus.Platform;
+using Janus.Review;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -26,6 +27,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     private RecordView View => run.View;
 
+    /// <summary>The card of a request in the conversation.</summary>
+    private AskCard? Asked(Piece piece) => View.Cards.FirstOrDefault(c => c.Seq == piece.Event.Seq);
+
     /// <summary>The space the server puts above a row, in pixels.</summary>
     public static double Space(Gap gap) => gap switch
     {
@@ -46,6 +50,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             Row.Head head => (run.Who(head.Member), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
             Row.Post post => run.Who(post.By),
+            Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
             _ => null,
         };
         return new($"{row.Id}", (row, first, beside), () =>
@@ -203,7 +208,12 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 return Parts.Column(8, [.. items.Select(Bubble)]);
             case Line.Result(var title, var unresolved):
                 return Parts.Column(6, [Fold($"result {e.Seq}", title, () => Markdown(data["summary"].Str, Theme.Ink)), .. unresolved.Select(u => Note(u, null))]);
-            case Line.Request(_, _, var text, var tone):
+            // Over the composer it is answered; where there is none to write in, right here.
+            case Line.Request(_, true, _, _, var docked) when run.Live:
+                return Note(docked, Tone.Amber);
+            case Line.Request(_, true, _, _, _) when Asked(piece) is { } card:
+                return new RequestCard(run.Asks, card, diffs: View.Diffs(card));
+            case Line.Request(_, _, var text, var tone, _):
                 return Note(text, tone);
             case Line.Thought(var label):
                 return Fold($"thought {e.Seq}", label, () =>

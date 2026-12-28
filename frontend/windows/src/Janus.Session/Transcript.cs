@@ -40,12 +40,13 @@ public sealed partial class Transcript : View
     /// <summary>The newest event when the person left the end.</summary>
     private int seen;
     private int sent;
+    private int jumped;
     /// <summary>Older rows were asked for while the view still moved.</summary>
     private bool older;
 
     public Transcript(RecordModel run, Conversation talk, ISystemEffects effects)
     {
-        (this.run, this.talk, sent) = (run, talk, talk.Sent);
+        (this.run, this.talk, sent, jumped) = (run, talk, talk.Sent, talk.Jump?.Times ?? 0);
         paint = new(run, talk, effects);
         writing = new(effects) { Margin = new(0, RowPainter.Space(Wire.Gap.Loose), 0, 0) };
         thought.FontStyle = Windows.UI.Text.FontStyle.Italic;
@@ -65,6 +66,7 @@ public sealed partial class Transcript : View
         scroll.SizeChanged += (_, _) => { if (Following) ToEnd(); };
         Watch(talk, Draw, nameof(Conversation.Rows));
         Watch(talk, DrawLive, nameof(Conversation.Rows), nameof(Conversation.Preview));
+        Watch(talk, Bring, nameof(Conversation.Jump));
         Watch(talk, () => { if (sent != talk.Sent) Went(); }, nameof(Conversation.Sent));
     }
 
@@ -199,6 +201,18 @@ public sealed partial class Transcript : View
     {
         Lands(atEnd: true);
         ToEnd();
+    }
+
+    /// <summary>The row asked for, near the top of the view, and no longer following unless that is the end.</summary>
+    private void Bring()
+    {
+        if (talk.Jump is not var (id, times) || times == jumped) return;
+        jumped = times;
+        if (rows.Of($"{id}") is not FrameworkElement row) return;
+        scroll.UpdateLayout();
+        var to = Math.Clamp(scroll.VerticalOffset + Place(row) - Slack, 0, scroll.ScrollableHeight);
+        Lands(scroll.ScrollableHeight - to < Slack);
+        scroll.ChangeView(null, to, null, disableAnimation: true);
     }
 
     /// <summary>The person sent something: it is at the end.</summary>

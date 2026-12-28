@@ -58,7 +58,7 @@ public sealed class RepliesTests
         Assert.Equal(("回复：记一笔 [notice] [write todo.md]", true, Mode.Act.Message), (view.LastSaid, chat.Session.Mode.Enabled, chat.Session.Mode.Buttons.Single().Act));
 
         var waiting = new RecordView(Replies["chatWaiting"]).Session(SessionTarget.Lead);
-        Assert.Equal((1, true), (waiting.Requests, waiting.Busy));
+        Assert.Equal((1, true), (waiting.Requests.Count, waiting.Busy));
         Assert.Equal([Mode.Act.Interrupt, Mode.Act.Message], waiting.Mode.Buttons.Select(b => b.Act));
     }
 

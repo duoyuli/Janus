@@ -42,13 +42,13 @@ public sealed partial class Snapshots
 
     private TextBox Composing() => Buttons.Everything(Seen<Composer>()).OfType<TextBox>().First();
 
-    /// <summary>`press return|shift-return|command-return|escape` in the composer: `command` is Ctrl here.</summary>
+    /// <summary>`press return|shift-return|command-return|command-backspace|escape` in the composer: `command` is Ctrl here.</summary>
     private async Task Press(string key)
     {
-        const ushort enter = 0x0D, escape = 0x1B, shift = 0x10, control = 0x11;
+        const ushort enter = 0x0D, back = 0x08, escape = 0x1B, shift = 0x10, control = 0x11;
         Composing().Focus(FocusState.Programmatic);
         await Task.Delay(50);
-        Hand.Press(window, key == "escape" ? escape : enter, key == "shift-return" ? shift : key == "command-return" ? control : null);
+        Hand.Press(window, key == "escape" ? escape : key == "command-backspace" ? back : enter, key == "shift-return" ? shift : key.StartsWith("command-", StringComparison.Ordinal) ? control : null);
         await Task.Delay(200);
     }
 
@@ -90,16 +90,17 @@ public sealed partial class Snapshots
         var talk = Buttons.Everything(window).OfType<Transcript>().FirstOrDefault();
         return Json.Of(
             ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
-            ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(t)))])),
+            ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made))));
     }
 
-    private static Json Talk(Conversation talk)
+    private static Json Talk(RecordModel run, Conversation talk)
     {
         var (offered, resources) = (talk.Suggestions.Now, talk.Asked?.ToString().ToLowerInvariant());
         return Json.Of(
             ("rows", Json.List(talk.Rows.Select(Row))), ("working", talk.Session.Working), ("quiet", talk.Session.Quiet?.Text), ("draft", talk.Draft), ("images", Strings(talk.Images.Select(i => i.Name))), ("preview", talk.Preview?.Text),
+            ("requests", Json.List(talk.Waiting.Select(w => Json.Of(("key", w.Card.Key), ("kind", w.Card.Json["kind"]), ("title", w.Card.Title), ("open", run.Asks.Open(w.Card)))))),
             ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
             ("suggestions", Json.List(talk.Suggestions.Rows.Select(r => Json.Of(("label", r.Label), ("group", r.Group), ("from", r.From))))), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),

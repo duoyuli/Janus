@@ -16,8 +16,8 @@ public abstract record Line
     /// <summary>What the person said.</summary>
     public sealed record Bubbles(Many<Bubble> Items) : Line;
     public sealed record Result(string Title, Many<string> Unresolved) : Line;
-    /// <summary>Something the person was asked.</summary>
-    public sealed record Request(string Key, bool Open, string Text, Tone? Tone) : Line;
+    /// <summary>Something the person was asked. <paramref name="Docked"/> says it while its card is over the composer.</summary>
+    public sealed record Request(string Key, bool Open, string Text, Tone? Tone, string Docked) : Line;
     /// <summary>A thought folded to how long the agent thought.</summary>
     public sealed record Thought(string Label) : Line;
     /// <summary>Something with a page or a card of its own, by its name: a page the agent made, digital employees it proposed.</summary>
@@ -60,7 +60,7 @@ public abstract record Line
             "prompt" => new Prompt(j["label"].Str, j["hint"].Str),
             "bubbles" => new Bubbles([.. j["items"].Array.Select(b => new Bubble(b["text"].Str, [.. b["images"].Strings], b["via"].Str))]),
             "result" => new Result(j["title"].Str, [.. j["unresolved"].Strings]),
-            "request" => new Request(j["key"].Str, j["open"].Truthy, j["text"].Str, tone),
+            "request" => new Request(j["key"].Str, j["open"].Truthy, j["text"].Str, tone, j["docked"].Str),
             "thought" => new Thought(j["label"].Str),
             "tool" => new Tool(j),
             "proposal" or "artifact" => new Card(j["title"].Str, j["status"].Str),

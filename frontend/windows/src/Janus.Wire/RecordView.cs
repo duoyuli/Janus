@@ -58,6 +58,9 @@ public sealed record Control(string Id, string Name, string Via, string Current,
 /// <summary>A message on its way to the session, in the server's words.</summary>
 public sealed record Pending(string Id, string Text, string Label, Tone Tone);
 
+/// <summary>A request of the session that waits on the person: its card's key, and the row of the conversation it is about.</summary>
+public sealed record Waits(string Key, int? Row);
+
 /// <summary>What a running turn that has sent nothing for a while is said to be, from <paramref name="From"/> on (ms).</summary>
 public sealed record Quiet(double Since, double From, string Text, string Help)
 {
@@ -82,8 +85,8 @@ public sealed class SessionView(Json j) : Served(j)
     public Many<Pending> Pending { get; } = [.. j["pending"].Array.Select(p => new Pending(p["id"].Str, p["text"].Str, p["label"].Str, p["tone"].Named(Tone.Gray)))];
     /// <summary>What Esc in the empty composer takes back.</summary>
     public Retract? Retract { get; } = Retract.Of(j["retract"]);
-    /// <summary>How many approvals and forms wait on the person.</summary>
-    public int Requests { get; } = j["requests"].Array.Count;
+    /// <summary>Oldest first.</summary>
+    public Many<Waits> Requests { get; } = [.. j["requests"].Array.Select(r => new Waits(r["key"].Str, r["row"].Int))];
 }
 
 /// <summary>A record as the server works it out from its log (`GET {record}/view`), with the events the conversation asked for is drawn from.</summary>
@@ -111,7 +114,13 @@ public sealed class RecordView(Json j) : Served(j)
     public Pill Label { get; } = Pill.Of(j["capsule"]);
     /// <summary>How it stands where its title is. A chat that waits for nothing but the next message says nothing; the server words a chat as it does a team's task.</summary>
     public Pill? Standing => !Chat ? Label
-        : Label.Tone is Tone.Amber or Tone.Red && (Status == "failed" || Json["cards"].Array.Count + Json["board"]["pending"].Array.Count > 0) ? Label : null;
+        : Label.Tone is Tone.Amber or Tone.Red && (Status == "failed" || Cards.Count + Json["board"]["pending"].Array.Count > 0) ? Label : null;
+
+    /// <summary>What waits on the person anywhere in it.</summary>
+    public Many<AskCard> Cards { get; } = [.. j["cards"].Array.Select(c => new AskCard(c))];
+
+    /// <summary>The edits <paramref name="card"/> asks about.</summary>
+    public Many<CallDiff> Diffs(AskCard card) => [.. Json["diffs"][card.Seq.ToString(System.Globalization.CultureInfo.InvariantCulture)].Array.Select(CallDiff.Of)];
 
     /// <summary>Whether <paramref name="action"/> can be done to it now, and why not.</summary>
     public Allowed May(string action) => new(Json["actions"][action]["ok"].Truthy, Json["actions"][action]["why"].Str);

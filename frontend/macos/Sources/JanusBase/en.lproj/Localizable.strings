@@ -2039,8 +2039,6 @@
 "在用户目录里选不带给 Agent 的文件夹" = "Choose a folder in your home folder to keep from agents";
 "重试更新" = "Retry Update";
 "已选中" = "Selected";
-"有 %lld 个请求在等你" = "Requests waiting on you: %lld";
-"Windows 版还不能在这里处理请求。" = "The Windows app can't answer requests here yet.";
 "正在送出…" = "Sending…";
 "输入框空着时按 Ctrl+Enter" = "Ctrl+Enter while the message box is empty";
 "输入框空着时按 Ctrl+Backspace" = "Ctrl+Backspace while the message box is empty";

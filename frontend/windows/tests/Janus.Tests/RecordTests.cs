@@ -475,6 +475,59 @@ public sealed class RecordTests
         Assert.Equal(100, chat.Start);
     }
 
+    private static string Asking(int seq, params string[] keys) => Json.Of(("seq", seq), ("live", true), ("run", Json.Of(("kind", "chat"), ("status", "running"))),
+        ("cards", Json.List([Json.Of(("key", "elsewhere"), ("kind", "question")), .. keys.Select(k => Json.Of(("key", k), ("kind", "approval"), ("answerable", true),
+            ("actions", Json.List([Json.Of(("label", "允许一次"), ("prominent", true), ("body", Json.Of(("allow", k)))), Json.Of(("label", "拒绝"), ("deny", true), ("body", Json.Of(("deny", k))))]))))])),
+        ("sessions", Json.Of(("member:lead", Json.Of(("mode", Json.Of(("enabled", true))), ("requests", Json.List(keys.Select((k, i) => Json.Of(("key", k), ("row", i + 2)))))))))).ToString();
+
+    [Fact]
+    public void The_oldest_request_shows_until_another_is_turned_to()
+    {
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(new RecordView(Json.Parse(Asking(3, "a", "b", "c"))));
+        Assert.Equal(["a", "b", "c"], chat.Waiting.Select(w => w.Card.Key));
+        Assert.Equal(0, chat.Showing);
+        chat.Turn(1);
+        // Another one came, and the oldest was answered: what the person reads stays.
+        chat.Take(new RecordView(Json.Parse(Asking(4, "b", "c", "d"))));
+        Assert.Equal("b", chat.Waiting[chat.Showing].Card.Key);
+        chat.Take(new RecordView(Json.Parse(Asking(5, "c", "d"))));
+        Assert.Equal("c", chat.Waiting[chat.Showing].Card.Key);
+    }
+
+    [Fact]
+    public void An_approval_is_answered_from_the_keyboard_only_while_nothing_is_written() => OneThread.Run(async () =>
+    {
+        var service = Service(4);
+        service.Says(Path + "/view", Asking(4, "a", "b"));
+        service.Says(Path + "/actions", "{}");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Live, "the chat");
+        model.Lead.Draft = "先";
+        Assert.False(model.AnswerDocked(model.Lead, deny: true));
+        model.Lead.Draft = "";
+        Assert.Equal(0, service.Count("POST " + Path + "/actions"));
+        model.Lead.Turn(1);
+        Assert.True(model.AnswerDocked(model.Lead, deny: true));
+        // Pressed again before the page shows what came of it: nothing more goes.
+        Assert.False(model.AnswerDocked(model.Lead, deny: false));
+        await OneThread.Until(() => service.Count("POST " + Path + "/actions") == 1, "the refusal");
+        model.Close();
+    });
+
+    [Fact]
+    public void A_row_asked_for_is_made_before_it_is_brought_into_view()
+    {
+        var chat = new Conversation(SessionTarget.Lead);
+        chat.Take(new RecordView(Json.Parse(View(200, true, [.. Enumerable.Range(0, 150).Select(i => $"第 {i} 句")]))));
+        chat.Show(12);
+        Assert.Equal((10, (12, 1)), (chat.Start, chat.Jump));
+        chat.Show(12);
+        Assert.Equal((12, 2), chat.Jump);
+        chat.Show(9999);
+        Assert.Equal((12, 2), chat.Jump);
+    }
+
     [Fact]
     public void A_folded_turn_leaves_out_its_work_until_it_is_opened()
     {

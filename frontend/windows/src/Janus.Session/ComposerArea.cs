@@ -1,6 +1,7 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.Platform;
+using Janus.Review;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -15,32 +16,44 @@ public sealed partial class ComposerArea : View
     private readonly RecordModel run;
     private readonly Conversation talk;
     private readonly ISystemEffects effects;
+    /// <summary>What the agent waits on, right above where the person answers. A long one scrolls in its place and does not push the conversation out of the window.</summary>
+    private readonly KeyedPanel asked = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
+    private readonly ScrollViewer dock;
     private readonly KeyedPanel over = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Composer composer;
+    private int called;
 
     public ComposerArea(RecordModel run, Conversation talk, AppServices services)
     {
         (this.run, this.talk, this.effects) = (run, talk, services.Effects);
-        composer = new(Parts.Row(8, 0, settings, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), () => services.SendKey, Took);
-        var column = Parts.Column(8, over, new SuggestionsView(talk), composer);
+        composer = new(Parts.Row(8, 0, settings, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), () => services.SendKey, Took, deny => run.AnswerDocked(talk, deny));
+        dock = new() { Content = asked };
+        var column = Parts.Column(8, dock, over, new SuggestionsView(talk), composer);
         (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
         Content = column;
-        Watch(talk, Draw, nameof(Conversation.Rows));
+        Watch(talk, Draw, nameof(Conversation.Rows), nameof(Conversation.Waiting));
+        Watch(run, Draw, nameof(RecordModel.Live));
         Watch(talk, DrawDraft, nameof(Conversation.Draft), nameof(Conversation.Images));
         Watch(talk.Suggestions, DrawDraft);
         Watch(talk, ShowAsked, nameof(Conversation.Asked));
         composer.Loaded += (_, _) => composer.TakeFocus();
+        Watch(talk, () => { if (called != talk.Called) composer.TakeFocus(); called = talk.Called; }, nameof(Conversation.Called));
     }
 
     private SessionView Session => talk.Session;
 
+    /// <summary>How tall the page is: what is over the field leaves the conversation a part of it.</summary>
+    public double Room { set => dock.MaxHeight = Math.Max(80, value - 360); }
+
     private void Draw()
     {
-        var waiting = Session.Requests;
-        over.Show([
+        asked.Show([
             .. run.View is { Status: "failed", Problem: { } problem } ? [new Keyed("problem", problem, () => ProblemView.Note(run.Owner == Owner.Solo ? problem with { Context = L.Text("会话已结束") } : problem, run.Root))] : Array.Empty<Keyed>(),
-            .. waiting > 0 ? [new Keyed("requests", waiting, () => Slab(Parts.Text(L.Text($"有 {waiting} 个请求在等你"), Face.Strong, Theme.You, wrap: true), Parts.Text(L.Text("Windows 版还不能在这里处理请求。"), Face.Note, Theme.Dim, wrap: true)))] : Array.Empty<Keyed>(),
+            .. run.Live ? Requests() : [],
+        ]);
+        dock.Visibility = asked.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        over.Show([
             .. Session.Pending.Select(p => new Keyed($"sent {p.Id}", p, () => Parts.Row(8, 1, Parts.Text(p.Label, Face.Note, p.Tone.Brush()), Parts.Text(p.Text, Face.Note, Theme.Dim)))),
         ]);
         over.Visibility = over.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -55,6 +68,27 @@ public sealed partial class ComposerArea : View
         ]);
         buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Parts.Primary(b.Label, () => _ = run.Send(talk)) : Parts.Plain(b.Label, () => Do(b.Act)))));
         DrawDraft();
+    }
+
+    /// <summary>One at a time, with the way to the others.</summary>
+    private IEnumerable<Keyed> Requests()
+    {
+        var (all, at) = (talk.Waiting, talk.Showing);
+        if (all.Count == 0) yield break;
+        if (all.Count > 1)
+            yield return new("pager", (at, all.Count), () =>
+            {
+                Button Turn(Icon icon, string label, int to)
+                {
+                    var button = Parts.Symbol(icon, label, () => talk.Turn(to), size: 11);
+                    button.IsEnabled = to >= 0 && to < all.Count;
+                    return button;
+                }
+                return Parts.Line(4, Turn(Icon.ChevronLeft, L.Text("上一个请求"), at - 1), Parts.Text(L.Text($"{at + 1} / {all.Count} 个请求"), Face.Note, Theme.Dim), Turn(Icon.ChevronRight, L.Text("下一个请求"), at + 1));
+            });
+        var (card, row) = all[at];
+        var diffs = run.View.Diffs(card);
+        yield return new($"ask {card.Key}", (card, row, diffs), () => new RequestCard(run.Asks, card, docked: true, row is { } id ? () => talk.Show(id) : null, diffs));
     }
 
     private void DrawDraft()
@@ -97,7 +131,4 @@ public sealed partial class ComposerArea : View
         if (act == Mode.Act.Message) await run.Send(talk);
         else await run.Do(talk, act);
     }
-
-    private static Border Slab(params ReadOnlySpan<UIElement?> parts) =>
-        new() { Child = Parts.Column(4, parts), Background = Theme.Up, BorderBrush = Theme.Line2, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12) };
 }

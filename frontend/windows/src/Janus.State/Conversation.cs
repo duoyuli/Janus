@@ -55,6 +55,48 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>The newest message is there to take back, and nothing is written that it would come before.</summary>
     public bool CanTakeBack => Session.Retract is not null && Session.Mode.Enabled && Empty;
 
+    /// <summary>The requests over the composer, oldest first, each with the row it is about.</summary>
+    public IReadOnlyList<(AskCard Card, int? Row)> Waiting { get; private set; } = [];
+
+    private string? turned;
+
+    /// <summary>Which of <see cref="Waiting"/> shows: the one turned to while it waits, else the oldest.</summary>
+    public int Showing
+    {
+        get
+        {
+            for (var i = 0; i < Waiting.Count; i++)
+                if (Waiting[i].Card.Key == turned) return i;
+            return 0;
+        }
+    }
+
+    public void Turn(int to)
+    {
+        turned = Waiting[to].Card.Key;
+        Tell(nameof(Waiting));
+    }
+
+    /// <summary>The row to bring into view, counted: the same one can be asked for again.</summary>
+    public (int Row, int Times)? Jump { get; private set => Set(ref field, value); }
+
+    /// <summary>Bring row <paramref name="id"/> into view, made if it was not.</summary>
+    public void Show(int id)
+    {
+        for (var i = 0; i < Rows.Count; i++)
+        {
+            if (Rows[i].Id != id) continue;
+            if (from is null || i < Start) StartAt(Math.Min(i, Start));
+            Jump = (id, (Jump?.Times ?? 0) + 1);
+            return;
+        }
+    }
+
+    /// <summary>Counts the times something led the person here to write: each gives the field the focus.</summary>
+    public int Called { get; private set => Set(ref field, value); }
+
+    public void Write() => Called++;
+
     /// <summary>Counts the messages sent: each brings the page to the newest.</summary>
     public int Sent { get; private set => Set(ref field, value); }
 
@@ -111,6 +153,7 @@ public sealed class Conversation(SessionTarget target) : Observable
         if (read.Seq < view.Seq) return;
         (view, Loaded) = (read, true);
         Session = read.Session(Target);
+        Waiting = [.. Session.Requests.Select(r => (Card: read.Cards.FirstOrDefault(c => c.Key == r.Key), r.Row)).Where(w => w.Card is not null).Select(w => (w.Card!, w.Row))];
         // In one go with the preview whose words are on record in it: drawn together, a reply would show twice for a moment.
         ShowPreview();
         Lay();

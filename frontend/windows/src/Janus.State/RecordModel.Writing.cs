@@ -22,7 +22,7 @@ public sealed partial class RecordModel
     /// <summary>What is offered for <paramref name="draft"/>. Null when the service does not say.</summary>
     private async Task<Suggestions?> Offered(Conversation on, string draft)
     {
-        try { return Suggestions.Of(await root.Api.Get($"{path}/suggest?key={Api.Q(on.Target.Key)}&draft={Api.Q(draft)}", stop: closed.Token), draft); }
+        try { return Suggestions.Of(await root.Api.Get($"{Path}/suggest?key={Api.Q(on.Target.Key)}&draft={Api.Q(draft)}", stop: closed.Token), draft); }
         catch (Exception e) when (e is ApiException or OperationCanceledException) { return null; }
     }
 
@@ -84,14 +84,14 @@ public sealed partial class RecordModel
     /// <summary>Read what reached the session of <paramref name="on"/> from the resource library.</summary>
     public Task LoadResources(Conversation on)
     {
-        var from = $"{path}/resources?key={Api.Q(on.Target.Key)}";
+        var from = $"{Path}/resources?key={Api.Q(on.Target.Key)}";
         return root.Load(from, from, L.Text("读取会话的资源失败"), () => on.Resources, now => on.Resources = now, j => j);
     }
 
     /// <summary>The picture the service keeps at <paramref name="at"/>; null when it cannot be read.</summary>
     public async Task<byte[]?> Stored(string at)
     {
-        try { return await root.Api.Data($"{path}/image?path={Api.Q(at)}", closed.Token); }
+        try { return await root.Api.Data($"{Path}/image?path={Api.Q(at)}", closed.Token); }
         catch (Exception e) when (e is ApiException or OperationCanceledException) { return null; }
     }
 }

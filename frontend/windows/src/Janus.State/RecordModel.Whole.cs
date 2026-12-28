@@ -64,7 +64,7 @@ public sealed partial class RecordModel
         if (await root.Services.Effects.PickSave($"janus-{Id}.jsonl") is not { } path) return;
         try
         {
-            await File.WriteAllBytesAsync(path, await root.Api.Data($"{this.path}/export", closed.Token));
+            await File.WriteAllBytesAsync(path, await root.Api.Data($"{Path}/export", closed.Token));
             root.Show(L.Text($"已导出 {System.IO.Path.GetFileName(path)}"));
         }
         catch (Exception e) when (e is ApiException or IOException or UnauthorizedAccessException) { root.Fail(e, L.Text("导出失败")); }

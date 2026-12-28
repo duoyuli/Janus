@@ -50,6 +50,14 @@ internal sealed class Written
         send();
     };
 
+    /// <summary>Ctrl+Enter and Ctrl+Backspace do <paramref name="answer"/> (true for the second) while nothing is written, which says whether they did anything. Not a key held since there still was
+    /// something to delete.</summary>
+    public void Answers(Func<bool, bool> answer) => input.PreviewKeyDown += (_, e) =>
+    {
+        if (e.Key is not (VirtualKey.Enter or VirtualKey.Back) || !Held(VirtualKey.Control) || e.KeyStatus.WasKeyDown || typing.Composing || input.Text.Length > 0) return;
+        e.Handled = answer(e.Key == VirtualKey.Back);
+    };
+
     public static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     private void Put(string text)

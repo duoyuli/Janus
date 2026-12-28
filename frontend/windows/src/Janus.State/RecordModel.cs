@@ -4,11 +4,10 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>A task or a chat that is open: what the server works out of it, read again as its stream says it moved on, and what the person does in it.</summary>
-public sealed partial class RecordModel : Observable
+public sealed partial class RecordModel : Observable, IRecord
 {
     private readonly AppStore root;
     private readonly CancellationTokenSource closed = new();
-    private readonly string path;
     /// <summary>The members it was started with.</summary>
     private Json members = Json.Null;
     /// <summary>Who it was given to: the team its start makes, while nobody is on it yet.</summary>
@@ -36,13 +35,19 @@ public sealed partial class RecordModel : Observable
 
     public RecordModel(AppStore root, string id, Owner owner)
     {
-        (this.root, Id, Owner, path) = (root, id, owner, owner.Path(id));
+        (this.root, Id, Owner, Path) = (root, id, owner, owner.Path(id));
         Lead = Talk(SessionTarget.Lead);
+        Asks = new(this);
     }
 
     public AppStore Root => root;
     public string Id { get; }
     public Owner Owner { get; }
+    public string Path { get; }
+    public string Folder => View.Workdir;
+
+    /// <summary>What the person does with its requests.</summary>
+    public Asks Asks { get; }
 
     /// <summary>The conversation in the middle of the page.</summary>
     public Conversation Lead { get; }
@@ -117,7 +122,7 @@ public sealed partial class RecordModel : Observable
             var again = false;
             try
             {
-                var record = await root.Api.Get($"{path}?events=0", stop: stop);
+                var record = await root.Api.Get($"{Path}?events=0", stop: stop);
                 members = record["run"]["snapshot"]["members"];
                 given = Wire.Who.Of(record["run"]["snapshot"]["who"]);
                 var project = record["run"]["snapshot"]["project"];
@@ -152,7 +157,7 @@ public sealed partial class RecordModel : Observable
     /// <summary>Follow the record's stream until it ends; whether something was missed, so it has to be read again at once.</summary>
     private async Task<bool> Hear(CancellationToken stop)
     {
-        await foreach (var item in root.Api.Record(path, last, stop))
+        await foreach (var item in root.Api.Record(Path, last, stop))
         {
             if (item.Lagged) return true;
             if (item.Name == "live")
@@ -234,7 +239,7 @@ public sealed partial class RecordModel : Observable
     private async Task Load(Conversation talk, CancellationToken stop)
     {
         var opened = string.Join(',', talk.Opened);
-        var view = new RecordView(await root.Api.Get($"{path}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop));
+        var view = new RecordView(await root.Api.Get($"{Path}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop));
         if (talk != Lead)
         {
             talk.Take(view);
@@ -243,6 +248,7 @@ public sealed partial class RecordModel : Observable
         // Two reads that overlapped: what is newer stays.
         if (view.Seq < View.Seq) return;
         View = view;
+        Asks.Show(view.Cards, view.Seq);
         Lead.Take(view);
         // The service took it up again (it left the queue, its session opened), or let it go.
         if (Loaded && view.Live && !Live) _ = Reread();
@@ -258,16 +264,16 @@ public sealed partial class RecordModel : Observable
 
     // MARK: What the person does
 
-    /// <summary>Do <paramref name="action"/>: once, however often it is sent (`commandId`), and only on what the person saw (`expectedSequence`). When the record moved on meanwhile, it is
+    /// <summary>Do <paramref name="body"/>: once, however often it is sent (`commandId`), and only on what the person saw (`expectedSequence`). When the record moved on meanwhile, it is
     /// read again and the action sent once more. Whether it was done; if not, why is said.</summary>
-    public async Task<bool> Act(Json action)
+    public async Task<bool> Act(Json body)
     {
-        action = action.With("commandId", Guid.NewGuid().ToString());
+        body = body.With("commandId", Guid.NewGuid().ToString());
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                var answer = await root.Api.Post($"{path}/actions", action.With("expectedSequence", last), stop: closed.Token);
+                var answer = await root.Api.Post($"{Path}/actions", body.With("expectedSequence", last), stop: closed.Token);
                 // Settled elsewhere meanwhile: the server says so.
                 if (answer["note"].String is { } note) root.Show(note);
                 // It goes on from here: follow it.
@@ -301,6 +307,15 @@ public sealed partial class RecordModel : Observable
 
     public Task<bool> Pick(Conversation on, Control control, string value) =>
         Act(on.Target.Action("control").With("id", control.Id).With("value", value).With("via", control.Via));
+
+    /// <summary>The approval over <paramref name="on"/>'s composer, answered from the keyboard while nothing is written there and no picture waits to go. Whether there was one to answer.</summary>
+    public bool AnswerDocked(Conversation on, bool deny) =>
+        Live && on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && Asks.AnswerDocked(on.Waiting[on.Showing].Card, deny);
+
+    Speaker IRecord.Who(string member) => new(Who(member), members.Array.Any(m => m["id"].Str == member && m["lead"].Truthy));
+
+    /// <summary>The lead's is the only one with a page so far, and it is the one shown.</summary>
+    void IRecord.OpenSession(string session) => Lead.Write();
 
     /// <summary>Who <paramref name="member"/> is: someone in it, the person, or Janus.</summary>
     public Person Who(string member)
