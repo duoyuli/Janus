@@ -56,8 +56,7 @@ package final class AppModel {
         }
     }
 
-    /// `Backend.start` stops the server this app started before looking again; leaving `.ready`
-    /// drops the store.
+    /// `Backend.start` goes on waiting for a server that still starts; leaving `.ready` drops the store.
     func retry() async {
         await start()
     }

@@ -9,7 +9,8 @@ import Observation
 /// holding the lock on `<home>/janus.pid` logged. If there is one (the launchd service, or
 /// `just dev`), the app uses it. Otherwise it starts the `janus-server` binary bundled in
 /// Janus.app, on the configured port or, when another program holds it, the next free one, and
-/// stops it again when the app quits. Either way the data stays in Janus home.
+/// stops it again when the app quits; one that an app before it started and left behind (it crashed)
+/// is taken as its own. Either way the data stays in Janus home.
 ///
 /// A running Janus of another release is not used: data upgrades run when a service starts, so an
 /// installed app on an older service would show data the new release has not upgraded. The app
@@ -26,14 +27,16 @@ package final class Backend {
     /// How long a Janus holding this home may take to answer before the app offers to stop it: it
     /// may be upgrading the data, or launchd may have just started it.
     nonisolated static let ownerWait: TimeInterval = 15
+    /// How long the service the app started may take before the page says it does not answer. A test waits less.
+    private let startWait: TimeInterval
 
     package private(set) var phase: Phase = .starting(L.text("正在启动 Janus 服务…")) {
         didSet { if phase != oldValue { onPhase?(phase) } }
     }
     /// Told every new phase, the server exiting after start-up included (`AppModel.kept`).
     @ObservationIgnored package var onPhase: ((Phase) -> Void)?
-    /// Whether the app started the server it uses (and so owns its lifetime): it holds the process.
-    package var owned: Bool { process != nil }
+    /// Whether the server it uses is the app's own, and so stops with it.
+    package var owned: Bool { service != nil }
     package let home: JanusHome
     /// The address Janus is configured for.
     let configured: String
@@ -44,11 +47,15 @@ package final class Backend {
     package var base: URL { URL(string: "http://\(addr)")! }
     var logFile: URL { home.serviceLog }
 
-    private var process: Process?
-    private var stopping = false
+    private(set) var service: OwnService?
+    /// Open and locked while the app has a service of its own, which it names: the system lets it go with the
+    /// app, however that ends, so another app can take the service over only then.
+    @ObservationIgnored private var claim: FileHandle?
+    private let env: [String: String]
 
-    package init() {
-        let env = ProcessInfo.processInfo.environment
+    package init(env: [String: String] = ProcessInfo.processInfo.environment, startWait: TimeInterval = 30) {
+        self.env = env
+        self.startWait = startWait
         let home = JanusHome.current(env)
         self.home = home
         // Same rule as the server's config.rs and the justfile's `_addr`.
@@ -75,9 +82,14 @@ package final class Backend {
         return FileManager.default.isExecutableFile(atPath: node.path) ? node : nil
     }
 
-    /// Connect to a Janus serving this home, or start one. A server this app started earlier is
-    /// stopped first: found again on its port it would pass for one the app does not own.
+    /// Connect to a Janus serving this home, or start one. One this app started that has not answered
+    /// yet is waited for again: it may be upgrading the data. Any other of its own is stopped first:
+    /// found again on its port it would pass for one the app does not own.
     package func start() async {
+        if case .failed = phase, let started = service, started.running {
+            phase = .starting(L.text("Janus 服务还在启动，接着等它应答…"))
+            if await settled(started) { return }
+        }
         stop()
         phase = .starting(L.text("正在连接 Janus 服务…"))
         addr = configured
@@ -102,7 +114,7 @@ package final class Backend {
             }
             // It exited while the app waited: start one.
         }
-        guard let bin = Self.serverBinary() else {
+        guard let bin = Self.serverBinary(env) else {
             phase = .failed(Self.missingServer(fromSource: Self.fromSource))
             return
         }
@@ -117,26 +129,48 @@ package final class Backend {
             addr = "\(host):\(free)"
             notice = free == port ? nil : L.text("端口 \(String(port)) 被其他程序占用，改用 \(String(free))")
             phase = .starting(notice.map { L.text("\($0)，正在启动 Janus 服务…") } ?? L.text("正在启动 Janus 服务…"))
-            do { try launch(bin) } catch {
+            let started: OwnService
+            do { started = try launch(bin) } catch {
                 phase = .failed(Problem(title: L.text("Janus 服务程序没能运行"),
                                        fix: L.text("点「重试」。还不行的话重新下载安装 Janus，并把详细信息反馈给我们。"),
                                        detail: error.localizedDescription))
                 return
             }
-            for _ in 0..<100 {
-                if case .failed = phase { break }
-                if await servesThisHome(addr) { phase = .ready; return }
-                try? await Task.sleep(nanoseconds: 300_000_000)
-            }
-            guard case .failed = phase else {
-                phase = .failed(Problem(title: L.text("Janus 服务 30 秒内没有响应"),
-                                       fix: L.text("Mac 很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。"),
-                                       owner: .wait, detail: logTail()))
-                return
-            }
-            // Lost the race for the port: try the next one; any other failure stands.
-            if !logTail(lines: 6).contains("Address already in use") { return }
+            if await settled(started) { return }
         }
+    }
+
+    /// Wait for a service the app started to answer. Whether the phase now says how that went; false when it
+    /// lost the race for its port, and is to be started on another.
+    private func settled(_ started: OwnService) async -> Bool {
+        let deadline = Date().addingTimeInterval(startWait)
+        while service === started && started.running {
+            if await servesThisHome(addr) {
+                if service === started { phase = .ready }
+                return true
+            }
+            if Date() >= deadline {
+                guard service === started else { return true }
+                // It goes on: it is not known to be stuck, and ended while it upgrades the data it would only begin again.
+                phase = .failed(Problem(title: L.text("Janus 服务 30 秒内没有响应"),
+                                       fix: L.text("Mac 很忙或数据很多时会这样。服务还在启动，点「重试」接着等，不会打断它。一直这样的话，退出 Janus 再打开；原因多半在日志的最后几行（详细信息里）。"),
+                                       owner: .wait, detail: logTail()))
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        ended(started)
+        // Stopped by the person meanwhile: they quit.
+        guard case .failed = phase else { return true }
+        return !logTail(lines: 6).contains("Address already in use")
+    }
+
+    /// The service stopped on its own, while it starts or later. Said once, whoever sees it first.
+    private func ended(_ started: OwnService) {
+        guard service === started else { return }
+        service = nil
+        letGo()
+        phase = .failed(Self.exited(started.exitCode, log: logTail()))
     }
 
     /// Use a Janus found running, unless it is another release than this app.
@@ -147,7 +181,47 @@ package final class Backend {
             phase = .stale(L.text("正在运行的是另一个版本的 Janus 服务（\(server)），应用是 \(app)。停掉它，应用就启动这个版本自带的服务。"))
             return
         }
+        takeOver()
         phase = .ready
+    }
+
+    /// The service that answers was started by an app that is gone: it is this one's now, and stops with it.
+    /// One started in another way is not in the file, and is left alone.
+    func takeOver() {
+        guard service == nil, let left = claimed() else { return }
+        claim = left
+        let said = String(decoding: left.readDataToEndOfFile(), as: UTF8.self).split(separator: " ")
+        guard said.count == 2, let pid = Int32(said[0]), let since = Int64(said[1]),
+              Self.lockHolder(home.pidFile) == pid, OwnService.began(pid) == since else { return letGo() }
+        own(OwnService(pid: pid, since: since))
+    }
+
+    private func own(_ started: OwnService) {
+        service = started
+        if claim == nil { claim = claimed() }
+        if let claim, let since = started.since {
+            try? claim.truncate(atOffset: 0)
+            try? claim.write(contentsOf: Data("\(started.pid) \(since)".utf8))
+        }
+        started.watch { [weak self] in self?.ended($0) }
+    }
+
+    /// The file that says whose the service is; nil while another app has it, or it cannot be written.
+    private func claimed() -> FileHandle? {
+        try? FileManager.default.createDirectory(at: home.ownService.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = open(home.ownService.path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return nil }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            return nil
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    private func letGo() {
+        try? claim?.truncate(atOffset: 0)
+        try? claim?.close()
+        claim = nil
     }
 
     /// This app's release; "0" when it runs from source (`just mac`).
@@ -168,8 +242,8 @@ package final class Backend {
     }
 
     /// The service stopped on its own: its log's last lines usually say why.
-    static func exited(_ status: Int32, log: String) -> Problem {
-        Problem(title: L.text("Janus 服务退出了（退出码 \(status)）"),
+    static func exited(_ status: Int32?, log: String) -> Problem {
+        Problem(title: status.map { L.text("Janus 服务退出了（退出码 \($0)）") } ?? L.text("Janus 服务退出了"),
                 fix: L.text("点「重试」重新启动。又退出的话，原因多半在日志的最后几行（详细信息里），把它反馈给我们。"),
                 detail: log)
     }
@@ -185,22 +259,17 @@ package final class Backend {
     /// never a process the pid in a file left behind now names.
     package func stopRunning() async {
         for sig in [SIGTERM, SIGKILL] {
-            guard let pid = Self.lockHolder(home.pidFile), pid != process?.processIdentifier, kill(pid, sig) == 0 else { return }
+            guard let pid = Self.lockHolder(home.pidFile), pid != service?.pid, kill(pid, sig) == 0 else { return }
             for _ in 0..<50 where Self.lockHolder(home.pidFile) != nil { try? await Task.sleep(nanoseconds: 100_000_000) }
         }
     }
 
-    /// Stops the server the app started (SIGTERM). A server it found running is left alone. One
-    /// that already exited is let go too, so the app no longer counts as owning a server.
+    /// Stops the app's own server. One it found running is left alone.
     package func stop() {
-        guard let p = process else { return }
-        guard p.isRunning else { process = nil; return }
-        stopping = true
-        p.terminate()
-        let deadline = Date().addingTimeInterval(3)
-        while p.isRunning && Date() < deadline { usleep(50_000) }
-        if p.isRunning { kill(p.processIdentifier, SIGKILL) }
-        process = nil
+        guard let started = service else { return }
+        service = nil
+        started.end()
+        letGo()
     }
 
     /// Whether a Janus answers at `addr` with this Janus home's data. Something else on the port
@@ -245,7 +314,7 @@ package final class Backend {
     /// The address of the Janus holding `<home>/janus.pid`: the last
     /// "http://<addr>  ·  home <home>" line it wrote to janus.log.
     private func runningOwnerAddr() -> String? {
-        guard let pid = Self.lockHolder(home.pidFile), pid != process?.processIdentifier else { return nil }
+        guard let pid = Self.lockHolder(home.pidFile), pid != service?.pid else { return nil }
         guard let log = try? String(contentsOf: home.janusLog, encoding: .utf8) else { return configured }
         for line in log.split(separator: "\n").reversed() {
             guard let r = line.range(of: #"http://(\S+)\s+·\s+home (.+)$"#, options: .regularExpression) else { continue }
@@ -292,16 +361,16 @@ package final class Backend {
 
     /// The bundled server (Janus.app/Contents/MacOS/janus-server), else one named by
     /// `JANUS_SERVER_BIN`, else the one `just install` puts in Janus home.
-    static func serverBinary() -> URL? {
+    static func serverBinary(_ env: [String: String]) -> URL? {
         let fm = FileManager.default
         var candidates: [URL] = []
         if let u = Bundle.main.url(forAuxiliaryExecutable: "janus-server") { candidates.append(u) }
-        if let p = ProcessInfo.processInfo.environment["JANUS_SERVER_BIN"], !p.isEmpty { candidates.append(URL(fileURLWithPath: p)) }
-        candidates.append(JanusHome.current().server)
+        if let p = env["JANUS_SERVER_BIN"], !p.isEmpty { candidates.append(URL(fileURLWithPath: p)) }
+        candidates.append(JanusHome.current(env).server)
         return candidates.first { fm.isExecutableFile(atPath: $0.path) }
     }
 
-    private func launch(_ bin: URL) throws {
+    private func launch(_ bin: URL) throws -> OwnService {
         let fm = FileManager.default
         try fm.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !fm.fileExists(atPath: logFile.path) { fm.createFile(atPath: logFile.path, contents: nil) }
@@ -310,7 +379,7 @@ package final class Backend {
 
         let p = Process()
         p.executableURL = bin
-        var env = ProcessInfo.processInfo.environment
+        var env = self.env
         // Apps opened from Finder get a minimal PATH; agents need node, git and their own CLIs.
         env["PATH"] = Self.userPath()
         // The bundled Node.js runs the runtimes and their npm installs, so the Mac needs no
@@ -325,16 +394,10 @@ package final class Backend {
         p.standardOutput = log
         p.standardError = log
         p.standardInput = FileHandle.nullDevice
-        p.terminationHandler = { [weak self] proc in
-            Task { @MainActor in
-                guard let self else { return }
-                let expected = self.stopping
-                self.stopping = false
-                if !expected { self.phase = .failed(Self.exited(proc.terminationStatus, log: self.logTail())) }
-            }
-        }
         try p.run()
-        process = p
+        let started = OwnService(p)
+        own(started)
+        return started
     }
 
     func logTail(lines: Int = 12) -> String {

@@ -303,6 +303,38 @@ public sealed class BackendTests
         Assert.False(backend.Owned);
     });
 
+    /// <summary>It may be upgrading the data: trying again waits for the same one, and starts no second.</summary>
+    [Fact]
+    public void One_that_is_slow_to_start_is_waited_for_again_and_not_ended() => Run(async () =>
+    {
+        using var m = new Machine();
+        var backend = m.Backend();
+        await backend.Start();
+        Assert.IsType<Backend.Phase.Failed>(backend.Now);
+        var again = backend.Start();
+        Assert.IsType<Backend.Phase.Starting>(backend.Now);
+        m.Answering[m.Started[0].Address] = (m.Home.Path, "1.0");
+        await again;
+        Assert.IsType<Backend.Phase.Ready>(backend.Now);
+        Assert.False(m.Started.Single().Ended);
+        Assert.True(backend.Owned);
+    });
+
+    [Fact]
+    public void A_slow_one_that_ends_after_all_is_started_again() => Run(async () =>
+    {
+        using var m = new Machine();
+        var backend = m.Backend();
+        await backend.Start();
+        m.Started[0].Fail("数据库打不开");
+        await Until(() => !backend.Owned, "its end");
+        Assert.Equal("Janus 服务退出了（退出码 1）", ((Backend.Phase.Failed)backend.Now).Problem.Title);
+        m.OnStart = s => m.Answering[s.Address] = (m.Home.Path, "1.0");
+        await backend.Start();
+        Assert.IsType<Backend.Phase.Ready>(backend.Now);
+        Assert.Equal(2, m.Started.Count);
+    });
+
     [Fact]
     public void One_that_never_answers_is_said_and_no_developer_words_are_used_when_installed() => Run(async () =>
     {

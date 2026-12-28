@@ -101,10 +101,15 @@ public sealed partial class Backend : Observable
         return null;
     }
 
-    /// <summary>Connect to a Janus serving this home, or start one. One this app started is ended first: found again on its port it would pass
-    /// for one the app does not own.</summary>
+    /// <summary>Connect to a Janus serving this home, or start one. One this app started that has not answered yet is waited for again: it may be
+    /// upgrading the data. Any other of its own is ended first: found again on its port it would pass for one the app does not own.</summary>
     public async Task Start()
     {
+        if (Now is Phase.Failed && running is { Ended: false } still)
+        {
+            Now = new Phase.Starting(L.Text("Janus 服务还在启动，接着等它应答…"));
+            if (await Settled(still)) return;
+        }
         Stop();
         Now = new Phase.Starting(L.Text("正在连接 Janus 服务…"));
         (Address, Notice) = (configured, null);
@@ -186,27 +191,35 @@ public sealed partial class Backend : Observable
                 return;
             }
             Own(started);
-            var until = DateTime.UtcNow + waits.Start;
-            while (running == started && !started.Ended && DateTime.UtcNow < until)
-            {
-                if (await Meta(Address) is not null)
-                {
-                    if (running == started) Now = new Phase.Ready();
-                    return;
-                }
-                await Task.Delay(waits.Between);
-            }
-            // Ended by the person meanwhile (they quit, or it is started again).
-            if (running != started && Now is not Phase.Failed) return;
-            if (!started.Ended)
-            {
-                Now = new Phase.Failed(new(L.Text("Janus 服务 30 秒内没有响应"), L.Text("电脑很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。"),
-                    LogTail()) { Owner = Problem.Party.Wait });
-                return;
-            }
-            // Lost the race for the port: try the next one; any other end stands, as `Watch` says it.
-            if (!PortTaken(LogTail(6))) return;
+            if (await Settled(started)) return;
         }
+    }
+
+    /// <summary>Wait for a service the app started to answer. Whether the page now says how that went; false when it lost the race for its port,
+    /// and is to be started on another.</summary>
+    private async Task<bool> Settled(IRunning started)
+    {
+        var until = DateTime.UtcNow + waits.Start;
+        while (running == started && !started.Ended && DateTime.UtcNow < until)
+        {
+            if (await Meta(Address) is not null)
+            {
+                if (running == started) Now = new Phase.Ready();
+                return true;
+            }
+            await Task.Delay(waits.Between);
+        }
+        // Ended by the person meanwhile (they quit, or it is started again).
+        if (running != started && Now is not Phase.Failed) return true;
+        if (!started.Ended)
+        {
+            // It goes on: it is not known to be stuck, and ended while it upgrades the data it would only begin again.
+            Now = new Phase.Failed(new(L.Text("Janus 服务 30 秒内没有响应"), L.Text("电脑很忙或数据很多时会这样。服务还在启动，点「重试」接着等，不会打断它。一直这样的话，退出 Janus 再打开；原因多半在日志的最后几行（详细信息里）。"),
+                LogTail()) { Owner = Problem.Party.Wait });
+            return true;
+        }
+        // Lost the race for the port: another is to be tried; any other end stands, as `Watch` says it.
+        return !PortTaken(LogTail(6));
     }
 
     /// <summary>Says so when the service ends on its own, while it starts or later.</summary>
