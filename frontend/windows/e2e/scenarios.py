@@ -174,3 +174,23 @@ def window(ctx, c):
     c({"New", "Inbox", "Steward", "Settings"} <= set(st["clickable"]) and st["language"] == "en", f"英文界面（{st['clickable'][:6]}）")
     app.do("shot window-english")
     c(drawn(app.picture("window-english")), "英文（window-english.png）")
+
+
+@scenario("settings")
+def settings(ctx, c):
+    """设置：占满窗口，左侧分类切换页面，回到打开它之前的页面，下次打开还在上次的分类"""
+    ctx.serve()
+    ctx.hire()
+    ctx.project("ledger", "账本")
+    app = ctx.open()
+    app.ready()
+    st = app.do("open project:ledger", "click 设置", "shot settings")
+    kinds = {"通用", "关于", "Agent", "数字员工和团队", "管家", "资源库", "用量"}
+    c(st["settings"] and st["settingsTab"] == "general" and kinds <= set(st["clickable"]) and "账本" not in st["clickable"], "设置占满窗口，左侧是七个分类，侧栏让开")
+    c({"应用", "谁来做", "共用"} <= set(st["texts"]), "分类按「应用」「谁来做」「共用」分组")
+    c(drawn(app.picture("settings")), "设置（settings.png）")
+    st = app.do("click 用量", "back")
+    c(not st["settings"] and st["screen"] == "project:ledger", "返回回到打开设置之前的页面")
+    st = app.do("open settings")
+    c(st["settingsTab"] == "usage", "再打开设置，还在上次的分类")
+    c(not st["unknown"], "没有不认的命令，执行中没有出错")

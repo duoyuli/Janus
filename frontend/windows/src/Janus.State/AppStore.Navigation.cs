@@ -13,13 +13,10 @@ public sealed partial class AppStore
     /// <summary>The page the window shows.</summary>
     public Screen? Screen { get; private set => Set(ref field, value); }
 
-    /// <summary>The settings fill the window; 返回 shows the page they were opened from again.</summary>
-    public bool ShowingSettings { get; private set => Set(ref field, value); }
-
     public IReadOnlyList<Screen> BackStack => back;
     public IReadOnlyList<Screen> ForwardStack => forward;
-    public bool CanGoBack => ShowingSettings || back.Count > 0;
-    public bool CanGoForward => !ShowingSettings && forward.Count > 0;
+    public bool CanGoBack => Sheet is null && (ShowingSettings || back.Count > 0);
+    public bool CanGoForward => Sheet is null && !ShowingSettings && forward.Count > 0;
 
     /// <summary>The one way to a page: every jump is a step 返回 can take back.</summary>
     public void Open(Screen to)
@@ -33,8 +30,6 @@ public sealed partial class AppStore
         ShowingSettings = false;
         Present(to);
     }
-
-    public void OpenSettings() => ShowingSettings = true;
 
     /// <summary>One step back through the pages; out of the settings, to the page they were opened from.</summary>
     public void GoBack()

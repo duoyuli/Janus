@@ -34,7 +34,7 @@ public sealed partial class App : Application
         var real = driver is null ? new WindowsEffects() : null;
         var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
         var backend = new Backend(home, env, new WindowsServices(), Ask, version, AppContext.BaseDirectory);
-        var model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults), address => new Api(address, home.Token));
+        var model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version), address => new Api(address, home.Token));
         window = new(model);
         if (real is not null) real.Window = window;
         window.Activate();

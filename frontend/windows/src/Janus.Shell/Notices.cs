@@ -9,25 +9,33 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Shell;
 
 /// <summary>What the app tells the person over the page: a word on something done, for a moment; what went wrong, with what to do, until it is closed; the service
-/// gone for a while.</summary>
+/// gone for a while. While an editor covers the window it is told there.</summary>
 internal sealed partial class Notices : View
 {
     /// <summary>How long the service may be gone before it is said: a moment of it is a restart.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(6);
 
     private readonly AppStore store;
+    private readonly string? sheet;
     private readonly KeyedPanel cards = new() { Spacing = 8, MaxWidth = 380 };
 
-    public Notices(AppStore store)
+    /// <param name="sheet">The editor it is in; null for the window's.</param>
+    public Notices(AppStore store, string? sheet = null)
     {
-        this.store = store;
+        (this.store, this.sheet) = (store, sheet);
+        if (sheet is not null) cards.MaxWidth = double.PositiveInfinity;
         Content = cards;
-        Watch(store, Draw, nameof(AppStore.Toast), nameof(AppStore.Problems), nameof(AppStore.ServiceLostAt));
+        Watch(store, Draw, nameof(AppStore.Toast), nameof(AppStore.Problems), nameof(AppStore.ServiceLostAt), nameof(AppStore.Sheet));
     }
 
     private void Draw()
     {
         var all = new List<Keyed>();
+        if (store.Sheet?.Id != sheet)
+        {
+            cards.Show(all);
+            return;
+        }
         if (store.Toast is { } toast) all.Add(new("toast", toast, () => Told(Card(Parts.Text(toast, wrap: true)), toast)));
         if (store.ServiceLostAt is { } since)
         {
@@ -48,16 +56,9 @@ internal sealed partial class Notices : View
 
     private Border Trouble(Raised raised)
     {
-        var p = raised.Problem;
-        var head = Parts.Row(8, 0, Parts.Text(p.Context ?? p.Title, Face.Strong, wrap: true), Parts.Symbol(Icon.Close, L.Text("关闭"), () => store.Dismiss(raised), Theme.Faint, 10));
-        var card = Parts.Column(4, head, p.Context is null ? null : Parts.Text(p.Title, wrap: true), p.Fix.Length == 0 ? null : Parts.Text(p.Fix, Face.Note, Theme.Dim, wrap: true));
-        if (raised.Retry is { } retry)
-        {
-            var again = Parts.Plain(L.Text("重试"), () => _ = retry());
-            again.Margin = new(0, 6, 0, 0);
-            card.Children.Add(again);
-        }
-        return Card(card);
+        var close = Parts.Symbol(Icon.Close, L.Text("关闭"), () => store.Dismiss(raised), Theme.Faint, 10);
+        close.VerticalAlignment = VerticalAlignment.Top;
+        return Card(Parts.Row(6, 0, new ProblemView(raised.Problem, store, raised.Retry), close));
     }
 
     private static Border Card(UIElement content) =>

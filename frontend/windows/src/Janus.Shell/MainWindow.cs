@@ -44,7 +44,7 @@ public sealed class MainWindow : Window
         AppWindow.Resize(new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)));
         if (AppWindow.Presenter is OverlappedPresenter presenter) (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)(720 * Scale), (int)(480 * Scale));
         bar.BackRequested += (_, _) => model.Stores?.Root.GoBack();
-        bar.PaneToggleRequested += (_, _) => { if (model.Stores?.Sidebar is { } side) side.Open = !side.Open; };
+        bar.PaneToggleRequested += (_, _) => { if (model.Stores is { Root.Sheet: null, Sidebar: var side }) side.Open = !side.Open; };
         AddKeys();
         model.Changed += _ => Show();
         AppWindow.Closing += OnClosing;
@@ -53,6 +53,9 @@ public sealed class MainWindow : Window
 
     /// <summary>The window's page, whose theme and layer of dialogs are the window's.</summary>
     public FrameworkElement Page => root;
+
+    /// <summary>What takes the person's clicks: the editor over the page while there is one, else the page.</summary>
+    public UIElement Front => (content.Child as MainPage)?.Front is { } front and not MainPage ? front : root;
 
     /// <summary>Physical pixels to one of the page's, before there is a page to ask.</summary>
     private double Scale => root.XamlRoot?.RasterizationScale ?? NativeWindow.Scale(this);
@@ -79,7 +82,9 @@ public sealed class MainWindow : Window
     private void OnRoot(string _)
     {
         bar.IsBackButtonEnabled = shown?.Root.CanGoBack == true;
-        bar.IsPaneToggleButtonVisible = shown is not null;
+        bar.IsPaneToggleButtonVisible = shown is { Root.ShowingSettings: false };
+        // Under an editor nothing else is done until it is closed.
+        menu.IsEnabled = shown?.Root.Sheet is null;
     }
 
     private void AddKeys()
@@ -89,7 +94,7 @@ public sealed class MainWindow : Window
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = with };
             accelerator.Invoked += (_, e) =>
             {
-                if (model.Stores is not { } stores) return;
+                if (model.Stores is not { Root.Sheet: null } stores) return;
                 e.Handled = true;
                 run(stores);
             };

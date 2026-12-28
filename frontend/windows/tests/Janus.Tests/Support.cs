@@ -119,8 +119,10 @@ internal sealed class FakeService : HttpMessageHandler
         return new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
+    public NoEffects Effects { get; } = new();
+
     public AppStore Store(Defaults? defaults = null) =>
-        new(new Api(new("http://127.0.0.1:1"), () => "token", this), new(new NoEffects(), defaults ?? new())) { Reconnect = TimeSpan.FromMilliseconds(20), Gather = TimeSpan.FromMilliseconds(20) };
+        new(new Api(new("http://127.0.0.1:1"), () => "token", this), new(Effects, defaults ?? new())) { Reconnect = TimeSpan.FromMilliseconds(20), Gather = TimeSpan.FromMilliseconds(20) };
 }
 
 /// <summary>An event stream a test writes to and ends.</summary>
@@ -137,9 +139,11 @@ internal sealed class NoEffects : ISystemEffects
 {
     public bool Yes { get; set; }
     public Question? Asked { get; private set; }
-    public void Open(Uri address) { }
+    public List<Uri> Opened { get; } = [];
+    public string? Copied { get; private set; }
+    public void Open(Uri address) => Opened.Add(address);
     public void Reveal(string path) { }
-    public void Copy(string text) { }
+    public void Copy(string text) => Copied = text;
     public Task<string?> PickFolder() => Task.FromResult<string?>(null);
 
     public Task<bool> Ask(Question question)

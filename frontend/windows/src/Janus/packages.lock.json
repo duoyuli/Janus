@@ -91,12 +91,24 @@
           "Janus.Base": "[1.0.0, )"
         }
       },
+      "janus.settings": {
+        "type": "Project",
+        "dependencies": {
+          "Janus.Base": "[1.0.0, )",
+          "Janus.Design": "[1.0.0, )",
+          "Janus.Platform": "[1.0.0, )",
+          "Janus.State": "[1.0.0, )",
+          "Janus.Wire": "[1.0.0, )",
+          "Microsoft.WindowsAppSDK.WinUI": "[2.7.2, )"
+        }
+      },
       "janus.shell": {
         "type": "Project",
         "dependencies": {
           "Janus.Base": "[1.0.0, )",
           "Janus.Design": "[1.0.0, )",
           "Janus.Platform": "[1.0.0, )",
+          "Janus.Settings": "[1.0.0, )",
           "Janus.State": "[1.0.0, )",
           "Janus.Wire": "[1.0.0, )",
           "Microsoft.WindowsAppSDK.WinUI": "[2.7.2, )"

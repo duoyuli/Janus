@@ -1,0 +1,56 @@
+using Janus.Base;
+
+namespace Janus.State;
+
+/// <summary>The pages of the settings, in their order: the app's; who does the work; what they share.</summary>
+public enum SettingsTab { General, About, Agents, Employees, Steward, Library, Usage }
+
+/// <summary>A part of a page of the settings that other places open.</summary>
+public enum SettingsSection
+{
+    /// <summary>关于 › 反馈问题.</summary>
+    Feedback,
+    /// <summary>Agent › 不带给 Agent 的路径: what of the person's folder agents do not see.</summary>
+    HostEnv,
+}
+
+public sealed partial class AppStore
+{
+    private const string TabKey = "janus.settingsTab";
+
+    /// <summary>The settings fill the window; 返回 shows the page they were opened from again.</summary>
+    public bool ShowingSettings { get; private set => Set(ref field, value); }
+
+    /// <summary>The page of the settings. The last one opened comes back.</summary>
+    public SettingsTab SettingsTab { get; private set => Set(ref field, value); } = ((Json)services.Defaults.String(TabKey)).Named(SettingsTab.General);
+
+    /// <summary>The part to bring on screen once its page shows; the page takes it (`TakeSection`).</summary>
+    public SettingsSection? SettingsSection { get; private set => Set(ref field, value); }
+
+    /// <summary>The Agents that cannot work until the person does something, as the server says of each.</summary>
+    public int AgentsWaiting => Known.Agents.Count(a => !a["unavailable"].IsNull);
+
+    /// <summary>At the page last looked at.</summary>
+    public void OpenSettings() => ShowingSettings = true;
+
+    public void OpenSettings(SettingsTab tab)
+    {
+        SettingsTab = tab;
+        Services.Defaults.Set(TabKey, tab.ToString().ToLowerInvariant());
+        ShowingSettings = true;
+    }
+
+    public void OpenSettings(SettingsSection section)
+    {
+        SettingsSection = section;
+        OpenSettings(section == State.SettingsSection.Feedback ? SettingsTab.About : SettingsTab.Agents);
+    }
+
+    /// <summary>The part asked for, if any, once: the person scrolls freely after.</summary>
+    public SettingsSection? TakeSection()
+    {
+        var asked = SettingsSection;
+        SettingsSection = null;
+        return asked;
+    }
+}

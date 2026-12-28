@@ -31,7 +31,7 @@ public sealed partial class Snapshots
         var root = stores.Root;
         return Json.Of(
             ("backend", Phase(model.Backend.Now)), ("owned", model.Backend.Owned), ("connected", root.ServiceLostAt is null),
-            ("screen", Name(root.Screen)), ("settings", root.ShowingSettings), ("language", L.ServerLanguage),
+            ("screen", Name(root.Screen)), ("settings", root.ShowingSettings), ("settingsTab", root.SettingsTab.ToString().ToLowerInvariant()), ("sheet", root.Sheet?.Id), ("language", L.ServerLanguage),
             ("history", Json.Of(("back", Strings(root.BackStack.Select(s => Name(s)!))), ("forward", Strings(root.ForwardStack.Select(s => Name(s)!))), ("canGoBack", root.CanGoBack))),
             ("toast", toasts.LastOrDefault()), ("toasts", Strings(toasts)),
             ("asked", Effects.Asked is { } q ? Json.Of(("title", q.Title), ("text", q.Text), ("ok", q.Yes)) : Json.Null),
@@ -44,7 +44,7 @@ public sealed partial class Snapshots
             ("projects", Json.List(setup.Projects.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("path", p.Path), ("who", p.Who?.Json ?? Json.Null), ("whoName", p.WhoName),
                 ("problems", Strings(p.Problems.Select(x => x.Text))))))),
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
-            ("inboxWaiting", root.Pending), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("unknown", Strings(unknown)));
+            ("inboxWaiting", root.Pending), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
     }
 
     private static Json Sidebar(AppStores stores)

@@ -3,7 +3,6 @@ using Janus.Design;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -125,12 +124,8 @@ internal sealed partial class Sidebar : View
             : new Grid { Width = 16, Children = { item.Mark is { } icon ? Parts.Symbol(icon, 14, item.On ? Theme.Accent : Theme.Dim) : new Border() } };
         var line = Parts.Row(9, 1, mark, Parts.Text(item.Title, color: item.Faint ? quiet : item.On || item.Lit ? Theme.Ink : Theme.Dim),
             item.Trail.Length == 0 ? null : Parts.Text(item.Trail, item.TrailWaits ? Face.FineStrong : Face.Fine, item.TrailWaits ? Theme.You : quiet),
-            item.Waiting == 0 ? null : Parts.Named(Parts.Text($"{item.Waiting}", Face.FineStrong, Theme.You), L.Text($"{item.Waiting} 件待处理")));
-        (line.Padding, line.MinHeight, line.CornerRadius) = (new(item.Inside ? 9 + Inset : 9, 0, 8, 0), 32, Radius.Control);
-        if (item.On) line.Background = Theme.Picked;
-        var button = Parts.Bare(line, item.Title, click);
-        button.HorizontalAlignment = HorizontalAlignment.Stretch;
-        if (item.On) AutomationProperties.SetItemStatus(button, L.Text("当前页面"));
+            Parts.Waiting(item.Waiting));
+        var button = Parts.Entry(line, item.Title, item.On, click, item.Inside ? Inset : 0);
         if (item.Help.Length > 0) ToolTipService.SetToolTip(button, item.Help);
         return button;
     });

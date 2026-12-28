@@ -2,8 +2,9 @@ using Janus.Base;
 
 namespace Janus.State;
 
-/// <summary>A problem shown until it is closed: what it was the read of (<paramref name="Key"/>; null for something the person asked for), and what its 「重试」 does.</summary>
-public sealed record Raised(Problem Problem, string? Key, Func<Task>? Retry);
+/// <summary>A problem shown until it is closed: what it was the read of (<paramref name="Key"/>; null for something the person asked for), what its 「重试」 does, and
+/// the sheet that was over the window (<paramref name="Sheet"/>), which shows it.</summary>
+public sealed record Raised(Problem Problem, string? Key, Func<Task>? Retry, string? Sheet = null);
 
 /// <summary>What went wrong, each shown with what to do until it is closed.</summary>
 public sealed partial class AppStore
@@ -27,11 +28,20 @@ public sealed partial class AppStore
     public void Fail(Problem problem, string? key = null, Func<Task>? retry = null)
     {
         if (key is not null && closedReads.GetValueOrDefault(key) == problem) return;
-        var raised = new Raised(problem, key, retry);
+        var raised = new Raised(problem, key, retry, Sheet?.Id);
         // The same again leaves the one shown where it is: made anew under the pointer, its × would miss the click.
         if (Problems.Any(p => p.Problem == problem)) Problems = [.. Problems.Select(p => p.Problem == problem ? raised : p)];
         else Problems = [.. Problems.Where(p => key is null || p.Key != key).Append(raised).TakeLast(MostShown)];
     }
+
+    /// <summary>A sheet closed: what was done in it and failed goes with it; a read that failed meanwhile shows in the window.</summary>
+    private void SheetLeft()
+    {
+        if (Problems.Any(p => p.Sheet is not null)) Problems = [.. Problems.Where(p => p.Sheet is null || p.Key is not null).Select(p => p with { Sheet = null })];
+    }
+
+    /// <summary>The sheet's work goes on: what it said went wrong before is past.</summary>
+    public void ClearSheetProblems() => Drop(p => p.Sheet is not null && p.Key is null);
 
     /// <summary>The person closed it.</summary>
     public void Dismiss(Raised raised)

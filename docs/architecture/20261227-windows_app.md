@@ -35,6 +35,8 @@
 - **颜色和字体只从 [`Theme`](../../frontend/windows/src/Janus.Design/Theme.cs) 取**，深浅色切换时由它换掉画刷的颜色，页面不用重画。高对比主题用系统的颜色。
 - **跟着变的部分继承 [`View`](../../frontend/windows/src/Janus.Design/View.cs)，用它的 `Watch`**，写明看哪几个属性；会增减的列表用 [`KeyedPanel`](../../frontend/windows/src/Janus.Design/KeyedPanel.cs)，内容没变的行保留原来的控件，不丢焦点和滚动位置。
 - **按钮都要有名字**，用 [`Parts`](../../frontend/windows/src/Janus.Design/Parts.cs) 造：读屏软件念的、端到端测试点的都是它。
+- **编辑一样东西的面板继承 [`SheetFrame`](../../frontend/windows/src/Janus.Design/SheetFrame.cs)**，盖在窗口上，同一时刻只有一个。功能派生一条 [`Sheet`](../../frontend/windows/src/Janus.State/Sheet.cs) 记录，用 `AppStore.Show` 打开，`Pages.Sheet` 里写它由谁画。不用 WinUI 的 `ContentDialog`：它同一时刻只能开一个，面板里就没法再问「放弃未保存的更改？」。面板开着时出的错在面板里说。
+- **出错都用 [`ProblemView`](../../frontend/windows/src/Janus.Design/ProblemView.cs) 显示**，只写服务端给的原因、办法和按钮。Windows 上没有的去处（例如 macOS 的权限）不出按钮，判断在 `AppStore.Can`。
 - **哪个位置显示哪一页只写在 [`Pages`](../../frontend/windows/src/Janus.Shell/Pages.cs)**，做好一页换掉一行。
 - **加一页的顺序**：`Janus.Wire` 读服务端给的内容；`Janus.State` 加 store，在 `AppStores` 里构造，要跟全局事件流的实现 `IStreamListener`；功能自己的项目画页面；驱动补命令和状态，端到端场景走一遍。
 
@@ -42,5 +44,5 @@
 
 - 清单要声明支持 Windows 10（`supportedOS`）。漏掉时，微软拼音打不进中文。
 - 不用 `ItemsRepeater`：会话各行的高度相差几百倍，它估不准，滚动时会跳。
-- 输入法组合时不把草稿写回输入框，也不把 Enter 当作发送。输入框都用 [`Composer`](../../frontend/windows/src/Janus.Design/Composer.cs)，判断在 [`Typing`](../../frontend/windows/src/Janus.Base/Typing.cs)。
+- 输入法组合时不把草稿写回输入框，也不把 Enter 当作发送。输入框都用 [`Composer`](../../frontend/windows/src/Janus.Design/Composer.cs) 或 [`TextField`](../../frontend/windows/src/Janus.Design/Fields.cs)，判断在 [`Typing`](../../frontend/windows/src/Janus.Base/Typing.cs)。
 - 代码块和表格不用横向的 `ScrollViewer`：它会吃掉滚轮，指针停在上面就翻不动页面。

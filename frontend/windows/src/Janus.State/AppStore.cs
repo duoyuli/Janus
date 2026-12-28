@@ -5,7 +5,7 @@ namespace Janus.State;
 
 /// <summary>What every page shares: the setup objects, the sidebar's records, the page shown, what went wrong. Everything is read from
 /// the orchestrator; nothing here is the source of truth. Used on the window's thread only: what is awaited here goes on there.</summary>
-public sealed partial class AppStore(Api api, AppServices services) : Observable
+public sealed partial class AppStore(Api api, AppServices services) : Observable, IProblemHost, ISheetHost
 {
     private readonly ReadOrder order = new();
     private readonly CancellationTokenSource closed = new();

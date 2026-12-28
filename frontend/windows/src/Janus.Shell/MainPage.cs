@@ -1,11 +1,14 @@
 using Janus.Design;
+using Janus.Settings;
 using Janus.State;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace Janus.Shell;
 
-/// <summary>The sidebar, and beside it the page it opened, in a pane of its own. What went wrong and what was done show over the page's top right corner.</summary>
+/// <summary>The sidebar, and beside it the page it opened, in a pane of its own; the settings, while they are open, over both; an editor over everything. What went wrong
+/// and what was done show over the top right corner, or in the editor.</summary>
 internal sealed partial class MainPage : View
 {
     /// <summary>How wide the sidebar is.</summary>
@@ -13,9 +16,13 @@ internal sealed partial class MainPage : View
 
     private readonly AppStores stores;
     private readonly Grid grid = new();
-    private readonly Border page = new() { Background = Theme.Pane, CornerRadius = Radius.Pane, Margin = new(0, 0, 8, 8), BorderBrush = Theme.Line, BorderThickness = new(1) };
+    private readonly Border page = Parts.Pane(), settings = new();
+    private readonly Grid under = new(), cover = new() { Background = Theme.Veil, Visibility = Visibility.Collapsed };
     private readonly Sidebar sidebar;
-    private object? on;
+    private Screen? on;
+    private string? open;
+    /// <summary>What had the keyboard when the editor opened, and has it again after.</summary>
+    private Control? before;
 
     public MainPage(AppStores stores)
     {
@@ -23,31 +30,56 @@ internal sealed partial class MainPage : View
         sidebar = new(stores);
         grid.ColumnDefinitions.Add(new());
         grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        var notices = new Notices(stores.Root) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(20) };
-        foreach (var part in new FrameworkElement[] { page, notices })
-        {
-            Grid.SetColumn(part, 1);
-            grid.Children.Add(part);
-        }
-        grid.Children.Insert(0, sidebar);
-        Content = grid;
+        Grid.SetColumn(page, 1);
+        grid.Children.Add(sidebar);
+        grid.Children.Add(page);
+        under.Children.Add(grid);
+        under.Children.Add(settings);
+        under.Children.Add(new Notices(stores.Root) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(20) });
+        Content = new Grid { Children = { under, cover } };
         Watch(stores.Sidebar, Fold, nameof(SidebarModel.Open));
         Watch(stores.Root, Turn, nameof(AppStore.Screen), nameof(AppStore.ShowingSettings));
+        Watch(stores.Root, Cover, nameof(AppStore.Sheet));
     }
+
+    /// <summary>What takes the person's clicks: the editor while there is one.</summary>
+    public UIElement Front => open is null ? this : cover;
 
     private void Fold()
     {
-        var open = stores.Sidebar.Open;
-        grid.ColumnDefinitions[0].Width = new(open ? SidebarWidth : 8);
-        sidebar.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        var shown = stores.Sidebar.Open;
+        grid.ColumnDefinitions[0].Width = new(shown ? SidebarWidth : 8);
+        sidebar.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>The page the window is on, made when it is opened.</summary>
+    /// <summary>The page the window is on, made when it is opened; it stays as it is under the settings.</summary>
     private void Turn()
     {
-        object? to = stores.Root.ShowingSettings ? typeof(AppStore) : stores.Root.Screen;
-        if (Equals(on, to)) return;
-        on = to;
+        var inSettings = stores.Root.ShowingSettings;
+        if (inSettings != settings.Child is not null) settings.Child = inSettings ? new SettingsView(stores, tab => Pages.Settings(stores, tab), SidebarWidth) : null;
+        grid.Visibility = inSettings ? Visibility.Collapsed : Visibility.Visible;
+        if (Equals(on, stores.Root.Screen)) return;
+        on = stores.Root.Screen;
         page.Child = Pages.Of(stores);
+    }
+
+    private void Cover()
+    {
+        var sheet = stores.Root.Sheet;
+        if (sheet?.Id == open) return;
+        if (open is null) before = FocusManager.GetFocusedElement(XamlRoot) as Control;
+        open = sheet?.Id;
+        cover.Children.Clear();
+        cover.Visibility = sheet is null ? Visibility.Collapsed : Visibility.Visible;
+        if (sheet is null)
+        {
+            // Gone with what the editor changed, the keyboard goes to the page.
+            if (before is not { IsLoaded: true } || !before.Focus(FocusState.Programmatic)) (FocusManager.FindFirstFocusableElement(under) as Control)?.Focus(FocusState.Programmatic);
+            before = null;
+            return;
+        }
+        var frame = Pages.Sheet(stores, sheet);
+        frame.Told = new Notices(stores.Root, sheet.Id);
+        cover.Children.Add(frame);
     }
 }

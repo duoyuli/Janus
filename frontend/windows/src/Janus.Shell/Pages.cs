@@ -8,7 +8,7 @@ namespace Janus.Shell;
 /// <summary>Which page shows for where the window is: the one place that knows them all. A feature's page is put here once it is made.</summary>
 internal static class Pages
 {
-    public static UIElement? Of(AppStores stores) => stores.Root.ShowingSettings ? NotYet(L.Text("设置")) : stores.Root.Screen switch
+    public static UIElement? Of(AppStores stores) => stores.Root.Screen switch
     {
         Screen.Start => NotYet(L.Text("新建")),
         Screen.Inbox => NotYet(L.Text("收件箱")),
@@ -19,6 +19,25 @@ internal static class Pages
         Screen.Record(_, Owner.Run) => NotYet(L.Text("任务")),
         Screen.Record => NotYet(L.Text("对话")),
         _ => null,
+    };
+
+    /// <summary>A page of the settings.</summary>
+    public static UIElement? Settings(AppStores stores, SettingsTab tab) => tab switch
+    {
+        SettingsTab.General => NotYet(L.Text("通用")),
+        SettingsTab.About => NotYet(L.Text("关于")),
+        SettingsTab.Agents => NotYet(L.Text("Agent")),
+        SettingsTab.Employees => NotYet(L.Text("数字员工和团队")),
+        SettingsTab.Steward => NotYet(L.Text("管家")),
+        SettingsTab.Library => NotYet(L.Text("资源库")),
+        SettingsTab.Usage => NotYet(L.Text("用量")),
+        _ => null,
+    };
+
+    /// <summary>The editor for what is open over the window: each feature's sheets, by their records.</summary>
+    public static SheetFrame Sheet(AppStores stores, Sheet sheet) => sheet switch
+    {
+        _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };
 
     /// <summary>A page the Mac app has and this one does not have yet.</summary>

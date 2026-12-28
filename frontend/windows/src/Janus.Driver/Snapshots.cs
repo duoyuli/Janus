@@ -14,10 +14,10 @@ namespace Janus.Driver;
 /// `&lt;name&gt;.png`: the protocol of the Mac app's driver (`JanusDriver/Snapshots.swift`), so the same scripts drive both. A command means what it means there; one
 /// this app does not have yet stops the batch, and `state` says which (`unknown`).
 ///
-///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;
+///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;|host-env|feedback
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | state &lt;name&gt; | stop-running
-///     pick-folder &lt;path&gt; (what the folder picker answers) | fill &lt;field&gt; &lt;text&gt; (a field by its name)
+///     pick-folder &lt;path&gt; (what the folder picker answers) | fill &lt;field&gt; &lt;text&gt; (a field by its name) | close-sheet
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -103,6 +103,7 @@ public sealed partial class Snapshots
         switch (name)
         {
             case "open": Open(root, arg); break;
+            case "close-sheet": root.CloseSheet(); break;
             case "back": root.GoBack(); break;
             case "forward": root.GoForward(); break;
             case "reload": await root.ReadAll(); break;
@@ -114,14 +115,23 @@ public sealed partial class Snapshots
     private void Fill(string arg)
     {
         var (name, text) = Cut(arg, ' ');
-        var field = Buttons.Everything(window).OfType<TextBox>().FirstOrDefault(t => AutomationProperties.GetName(t) == name);
-        (field ?? throw new InvalidOperationException($"no field 「{name}」 on screen")).Text = text;
+        // `\n` in it is a new line: a command is one.
+        text = text.Replace("\\n", "\r", StringComparison.Ordinal);
+        switch (Buttons.Everything(window).FirstOrDefault(t => t is TextBox or PasswordBox && AutomationProperties.GetName(t) == name))
+        {
+            case TextBox field: field.Text = text; break;
+            case PasswordBox field: field.Password = text; break;
+            default: throw new InvalidOperationException($"no field 「{name}」 on screen");
+        }
     }
 
     private void Open(AppStore root, string where)
     {
         var (what, id) = Cut(where, ':');
-        if (what == "settings") root.OpenSettings();
+        if (what == "settings" && id.Length == 0) root.OpenSettings();
+        else if (what == "settings" && Enum.TryParse<SettingsTab>(id, ignoreCase: true, out var tab)) root.OpenSettings(tab);
+        else if (what == "host-env") root.OpenSettings(SettingsSection.HostEnv);
+        else if (what == "feedback") root.OpenSettings(SettingsSection.Feedback);
         else if (To(what, id) is { } to) root.Open(to);
         else unknown.Add("open " + where);
     }
