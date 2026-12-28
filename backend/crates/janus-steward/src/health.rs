@@ -214,7 +214,7 @@ impl Checkup {
         // The person is at it: nothing to tell, and nothing right again yet.
         if matches!(a.phase, AgentPhase::LoggingIn | AgentPhase::Checking) {
             use TroubleKind::*;
-            self.unsettled.extend([SignedOut, CheckFailed, OutOfQuota].map(|k| (k, id.to_string())));
+            self.unsettled.extend([SignedOut, CheckFailed, OutOfQuota, LowQuota].map(|k| (k, id.to_string())));
         }
         let gave_up =
             matches!(agent.login_state(), Some(LoginState::Failed | LoginState::Timeout | LoginState::Cancelled));

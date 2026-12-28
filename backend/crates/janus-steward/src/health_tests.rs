@@ -145,6 +145,11 @@ async fn a_quota_is_told_almost_used_up_and_used_up_once_a_window() {
     assert_eq!(told(&app).len(), 1);
     reports(&app, vec![window(300, 97, 2 * HOUR), window(7 * 24 * 60, 96, 50 * HOUR)], None);
     assert_eq!(told(&app).len(), 1);
+    // While it is checked again its quota is not read: neither right again nor news after.
+    agent(&app, json!({ "status": "checking", "checkStartedAt": 1 }));
+    assert_eq!(told(&app).len(), 1);
+    agent(&app, json!({}));
+    assert_eq!(told(&app).len(), 1);
     // Used up: once, whether the report or a refused turn says so first.
     reports(&app, vec![window(300, 100, 2 * HOUR), window(7 * 24 * 60, 96, 50 * HOUR)], None);
     let all = told(&app);
