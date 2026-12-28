@@ -18,7 +18,7 @@ struct LoopDraftTests {
         #expect(ofOne.by == .agent("claude") && ofOne.finds == .own && ofOne.to == .one(.agent("claude")))
         let ofNobody = LoopDraft(["id": ""], project: Project(["id": "p3"]), lead: nil)
         #expect(ofNobody.by == nil && ofNobody.finds == .told && ofNobody.to == nil)
-        #expect(ofTeam.often == .daily && ofTeam.schedule?.cron == "0 9 * * *")
+        #expect(ofTeam.when.often == .daily && ofTeam.when.schedule?.cron == "0 9 * * *")
     }
 
     /// The server refuses a Loop that leaves `to` out, so that none quietly stops handing work out.
@@ -39,12 +39,12 @@ struct LoopDraftTests {
         let loop: JSON = ["id": "l1", "name": "看 CI", "prompt": "看主分支", "by": ["agent": "claude"], "to": ["agent": "claude"],
                           "schedule": ["cron": "5 20 * * 0"], "scheduleShape": ["kind": "weekly", "day": 0, "hour": 20, "minute": 5]]
         let draft = LoopDraft(loop, project: project, lead: lead)
-        #expect(draft.finds == .own && draft.often == .weekly && draft.weekday == 0)
+        #expect(draft.finds == .own && draft.when.often == .weekly && draft.when.weekday == 0)
         for key in ["name", "prompt", "by", "to", "schedule"] { #expect(draft.body[key] == loop[key], "\(key) goes back as it came") }
-        #expect(LoopDraft(["id": "l2", "schedule": .null], project: project, lead: lead).schedule == nil, "one that looks only when called")
+        #expect(LoopDraft(["id": "l2", "schedule": .null], project: project, lead: lead).when.schedule == nil, "one that looks only when called")
         // An expression of no common shape is kept as it was written.
         let odd = LoopDraft(["id": "l3", "schedule": ["cron": "0 9,17 * * *"], "scheduleShape": ["kind": "cron", "cron": "0 9,17 * * *"]], project: project, lead: lead)
-        #expect(odd.often == .cron && odd.schedule?.cron == "0 9,17 * * *")
+        #expect(odd.when.often == .cron && odd.when.schedule?.cron == "0 9,17 * * *")
     }
 
     @Test func itSaysWhatIsStillToFillIn() {

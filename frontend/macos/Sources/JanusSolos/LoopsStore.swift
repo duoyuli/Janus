@@ -49,19 +49,6 @@ package final class LoopsStore {
         editingLoop = ["id": "", "project": JSON(project)]
     }
 
-    /// When a schedule comes round next, as the server reads it in Janus's time zone and words it
-    /// (「接下来：今天 09:00 · …」); `error` says why it is not a schedule.
-    func preview(cron: String) async -> (next: String, error: String?) {
-        do {
-            let r = try await api.get("/api/loops/schedule?cron=\(API.q(cron))")
-            return (r["upcoming"].str, nil)
-        } catch let e as APIError {
-            return ("", e.message)
-        } catch {
-            return ("", Problem.of(error).line)
-        }
-    }
-
     /// Every Loop, in the order the server lists them (what needs the person first). Read again
     /// whenever the global stream names one: a change of what it is doing can move it in that
     /// order, and a Loop gone from the server goes here too.
@@ -141,50 +128,6 @@ extension LoopsStore: StreamListener {
     package func readAll() async {
         await loadLoops()
         if let log, loops.contains(where: { $0["id"].str == log.loop }) { await loadLog(log.loop, limit: log.limit) }
-    }
-}
-
-/// A Loop's schedule as the form writes it: one of the common shapes it offers, or any other
-/// five-field cron expression. The server reads an expression back into its shape and words
-/// (`scheduleShape`, `scheduleText`), checks it and says when it comes round.
-enum LoopSchedule: Equatable {
-    /// Every `m` minutes, on the clock.
-    case minutes(Int)
-    /// Every `h` hours, on the hour.
-    case hours(Int)
-    case daily(hour: Int, minute: Int)
-    case weekdays(hour: Int, minute: Int)
-    /// On one day of the week, 0 Sunday.
-    case weekly(day: Int, hour: Int, minute: Int)
-    /// On one day of the month.
-    case monthly(day: Int, hour: Int, minute: Int)
-    case cron(String)
-
-    /// The form's shapes of a schedule: the `kind` of the server's `scheduleShape` (`Shape` in
-    /// `backend/crates/janus-model/src/schedule/words.rs`).
-    enum Kind: String, CaseIterable {
-        case minutes, hours, daily, weekdays, weekly, monthly, cron
-    }
-
-    static let minuteChoices = [5, 10, 15, 20, 30]
-    static let hourChoices = [1, 2, 3, 4, 6, 8, 12]
-
-    var cron: String {
-        switch self {
-        case .minutes(let m): "*/\(m) * * * *"
-        case .hours(1): "0 * * * *"
-        case .hours(let h): "0 */\(h) * * *"
-        case .daily(let h, let m): "\(m) \(h) * * *"
-        case .weekdays(let h, let m): "\(m) \(h) * * 1-5"
-        case .weekly(let d, let h, let m): "\(m) \(h) * * \(d)"
-        case .monthly(let d, let h, let m): "\(m) \(h) \(d) * *"
-        case .cron(let c): c
-        }
-    }
-
-    /// A day of the week, 0 Sunday.
-    static func weekday(_ d: Int) -> String {
-        [L.text("周日"), L.text("周一"), L.text("周二"), L.text("周三"), L.text("周四"), L.text("周五"), L.text("周六")][d % 7]
     }
 }
 
