@@ -53,7 +53,7 @@ public sealed partial class Snapshots
             ("launchAtLogin", stores.Preferences.AtLogin?.ToString().ToLowerInvariant()), ("feedback", root.FeedbackText), ("usage", stores.Usage.Summary.Value?.Text),
             ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)),
             ("pending", Entries(root.Inbox.View.Pending)), ("later", Entries(root.Inbox.View.Later)), ("working", Strings(root.Sidebar.AtWork.Select(r => r.Id))),
-            ("loops", Loops(stores)), ("loopLog", stores.Loops.Log is { } log ? Json.Of(("loop", log.Loop), ("wakes", Json.List(log.Wakes.Select(w => w.Json)))) : Json.Null), ("renaming", root.Renaming?.Id),
+            ("loops", Loops(stores)), ("loopLog", stores.Loops.Log is { } log ? Json.Of(("loop", log.Loop), ("wakes", Json.List(log.Wakes.Select(w => w.Json)))) : Json.Null), ("memory", Memory(stores)), ("renaming", root.Renaming?.Id),
             ("inboxWaiting", root.Pending), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
     }
 

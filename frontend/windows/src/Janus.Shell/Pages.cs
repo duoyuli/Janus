@@ -4,7 +4,6 @@ using Janus.Employees;
 using Janus.Library;
 using Janus.Overview;
 using Janus.Projects;
-using Janus.Session;
 using Janus.Settings;
 using Janus.Solos;
 using Janus.State;
@@ -22,9 +21,9 @@ internal static class Pages
         Screen.Steward => NotYet(L.Text("管家")),
         Screen.Project(var id) => new ProjectPage(stores, id),
         Screen.Loops(var id) => new LoopsPage(stores, id),
-        Screen.Memory => NotYet(L.Text("项目记忆")),
+        Screen.Memory(var id) => new MemoryPage(stores, id),
         // The record store follows the page shown: the record is there before its page is.
-        Screen.Record => stores.Records.Shown is { } record ? new SessionPage(record, stores.Root.Services) : null,
+        Screen.Record => stores.Records.Shown is { } record ? new RecordPage(stores, record) : null,
         _ => null,
     };
 
@@ -56,6 +55,7 @@ internal static class Pages
         McpSheet(var editing) => new McpEditor(stores.Root, stores.Library, editing),
         ProjectSheet(var project) => new ProjectSettings(stores.Root, project),
         LoopSheet to => new LoopEditor(stores, to),
+        MemorySheet to => new MemoryEditor(stores, to),
         SharedContextSheet to => new SharedContextEditor(stores.Root, to),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };

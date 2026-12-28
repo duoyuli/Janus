@@ -13,6 +13,7 @@ namespace Janus.Driver;
 ///     inbox-act &lt;entry key&gt;:&lt;n&gt; (its nth answer) | snooze &lt;entry key&gt; (its 「1 小时后」) | wake &lt;entry key&gt; | ignore &lt;entry key&gt;
 ///     project &lt;id&gt; (its settings) | shared-context &lt;id&gt; [text] | delete-project &lt;id&gt; | rename &lt;record&gt; (its field in the sidebar)
 ///     loop &lt;id&gt; (its project's page, on it) | loop-new &lt;project&gt; | loop-edit &lt;id&gt;
+///     memory &lt;id&gt; (its form) | memory-filter all|attention|&lt;kind&gt; [words] | consolidate &lt;project&gt;
 ///     menu &lt;name&gt; (what a right click on it opens)
 /// </summary>
 public sealed partial class Snapshots
@@ -45,6 +46,12 @@ public sealed partial class Snapshots
                 var loop = stores.Loops.All.First(l => l.Id == arg);
                 root.Show(new LoopSheet(loop.Project, loop));
                 return true;
+            case "memory": root.Show(new MemorySheet(Remembered(stores)!.All.First(m => m.Id == arg))); return true;
+            case "memory-filter":
+                var (part, words) = Cut(arg, ' ');
+                stores.Memory.Filter = new(part switch { "all" => MemoryFilter.Part.All, "attention" => MemoryFilter.Part.ToCheck, _ => new(part) }, words);
+                return true;
+            case "consolidate": await stores.Memory.Consolidate(arg); return true;
             case "menu": await Menu(arg); return true;
             default: return false;
         }
@@ -67,6 +74,13 @@ public sealed partial class Snapshots
 
     private static Json Entries(IEnumerable<InboxEntry> entries) => Json.List(entries.Select(e => Json.Of(("key", e.Key), ("run", e.Record), ("title", e.Title), ("runTitle", e.RecordTitle),
         ("project", e.ProjectName), ("text", e.Text), ("sub", e.Sub), ("canWait", e.CanWait), ("actions", Strings(e.Actions.Select(a => a.Label))))));
+
+    /// <summary>What is remembered of the project whose memory shows.</summary>
+    private static ProjectMemory? Remembered(AppStores stores) => stores.Root.Screen is Screen.Memory(var id) ? stores.Memory.Of(id) : null;
+
+    private static Json Memory(AppStores stores) => Remembered(stores) is not { } m ? Json.Null : Json.Of(
+        ("memories", Json.List(m.All.Select(x => Json.Of(("id", x.Id), ("title", x.Title), ("hook", x.Hook), ("kind", x.Kind), ("source", x.Source), ("facts", Strings(x.Facts)), ("attention", x.Attention ?? ""))))),
+        ("listed", Strings(stores.Memory.Filter.Listed(m).Select(x => x.Id))), ("takenOut", Strings(m.TakenOut.Select(x => x.Id))), ("running", m.Running), ("last", m.Last?.Solo), ("canStart", m.CanStart));
 
     private static Json Loops(AppStores stores) =>
         Json.List(stores.Loops.All.Select(l => Json.Of(("id", l.Id), ("project", l.Project), ("title", l.Title), ("label", l.Pill.Text), ("when", l.When), ("to", l.Gives), ("asked", l.Asked))));

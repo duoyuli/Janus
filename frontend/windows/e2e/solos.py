@@ -90,3 +90,116 @@ def loops(ctx, c):
     app.until(lambda s: not s["loops"], "答应后删掉")
     c(served() == [] and all(drawn(app.picture(x)) for x in ("loops-english", "loop-edit-english")), "英文（loops-english.png、loop-edit-english.png）；删掉的值班在服务端也没了")
     c(len(ctx.api("GET", "/api/records?project=ledger")["records"]) == 1, "派出去的任务留着")
+
+
+@scenario("memory")
+def memory(ctx, c):
+    """项目记忆：列表、分类和搜索与服务端一致；修改、历史版本、恢复、删除、加进共享资料都到服务端；谁来整理能选；整理一次，逐条看改了什么，整次撤销；深浅色、英文、小窗口"""
+    ctx.serve()
+    t = ctx.team("ledger", lead="claude", members=("m1",))
+    where = "/api/projects/ledger/memories?lang=zh"
+
+    def served():
+        return ctx.api("GET", where)["memories"]
+
+    def ids(memories):
+        return [m["id"] for m in memories]
+
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: "还没有记忆。" in texts(s), "还没有记忆", "open memory:ledger")
+    c("现在整理" not in st["clickable"] and "由谁整理" in st["clickable"], "没有新的事时不能整理，能选由谁整理")
+    app.do("appearance light", "shot memory-empty")
+
+    run = t.run("整理测试命令")
+    lead = run.lead()
+    for kind, title, hook, body in (("howto", "怎么跑测试", "先装依赖再跑测试", "先装依赖，再跑 just test。"), ("pitfall", "端口被占用", "别用 7878", "7878 常被占用，换一个。"),
+                                    ("fact", "金额的单位", "都用分存", "数据库里的金额都用分存。")):
+        _, err = lead.call("remember", {"kind": kind, "basis": "checked", "title": title, "hook": hook, "body": body, "refs": ["README.md"] if kind == "howto" else []})
+        c(not err, f"记下「{title}」")
+    run.finish("整理好了")
+    server = served()
+    howto, pitfall, fact = (next(m for m in server if m["title"] == x) for x in ("怎么跑测试", "端口被占用", "金额的单位"))
+    st = app.until(lambda s: s["memory"]["listed"] == ids(served()) and len(s["memory"]["listed"]) == 3, "页面自己跟上新的记忆")
+    shown = texts(st)
+    c(all(m[k] in shown for m in server for k in ("title", "hook", "kindLabel")) and f"{howto['basisLabel']}，来自" in shown and "整理测试命令" in st["clickable"], "每条写着种类、摘要和从哪件事来，能点过去")
+    app.do("shot memory-light", "size 1024x768", "shot memory-small", "appearance dark", "shot memory-dark", "appearance light", "size 1100x720", "click 项目记忆怎么工作", "shot-frame memory-how", "key escape")
+    c(all(drawn(app.picture(f"memory-{x}")) for x in ("light", "small", "dark", "how")), "浅色、1024×768、深色，「怎么工作」（memory-light/small/dark/how.png）")
+
+    st = app.do(f"click {pitfall['kindLabel']}")
+    c(st["memory"]["listed"] == [pitfall["id"]] and "怎么跑测试" not in st["texts"], "只看一类")
+    st = app.do("click 全部 3", "fill 找记忆 金额 分存")
+    c(st["memory"]["listed"] == [fact["id"]], "按几个词找")
+    st = app.do("fill 找记忆 没有的词")
+    c("没有这样的记忆。" in st["texts"], "找不到时写着没有")
+    app.do("fill 找记忆 ")
+
+    # Changed by the person; its earlier version comes back.
+    st = app.do(f"memory {pitfall['id']}", "shot memory-edit")
+    c(st["sheet"] == f"memory:{pitfall['id']}" and "保存" not in st["clickable"], "没改时不能保存")
+    st = app.do("fill 标题 ")
+    c("保存" not in st["clickable"] and "加进共享资料…" not in st["clickable"], "标题空着不能保存")
+    app.do("fill 标题 端口被占用", "fill 一句话摘要 测试别用 7878", "click 保存")
+    app.until(lambda s: s["sheet"] is None and "测试别用 7878" in texts(s), "保存后关上，列表换成新的")
+    c(next(m for m in served() if m["id"] == pitfall["id"])["hook"] == "测试别用 7878", "改的到了服务端")
+    app.do(f"memory {pitfall['id']}", "click 历史版本…")
+    st = app.until(lambda s: "历史版本" in s["texts"] and "恢复" in s["clickable"], "历史版本读到了")
+    app.do("shot memory-history", "click 恢复")
+    app.until(lambda s: s["sheet"] is None, "恢复后关上")
+    c(next(m for m in served() if m["id"] == pitfall["id"])["hook"] == "别用 7878", "恢复到了以前的那一版")
+
+    st = app.do(f"memory {howto['id']}", "click 加进共享资料…")
+    st = app.until(lambda s: s["sheet"] == "shared-context:ledger" and "保存" in s["clickable"], "接着打开共享资料，多了这一行")
+    app.do("shot memory-shared", "click 保存")
+    app.until(lambda s: s["sheet"] is None, "保存共享资料")
+    line = next(m for m in served() if m["id"] == howto["id"])["sharedContextLine"]
+    c(line in next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == "ledger")["sharedContext"], "这一行到了共享资料")
+
+    app.do("answer no", f"memory {fact['id']}", "click 删除…")
+    st = app.until(lambda s: s["asked"], "删除先问")
+    c(st["asked"]["title"] == "删除记忆「金额的单位」？" and len(served()) == 3, "删除先问，答「取消」不删")
+    app.do("answer yes", "click 删除…")
+    app.until(lambda s: s["sheet"] is None and s["memory"]["listed"] == ids(served()) and len(served()) == 2, "答应后删掉")
+    c(True, "删掉的离开列表，服务端也没有了")
+
+    # One whose Agent is not checked yet cannot be picked.
+    ctx.api("POST", f"/api/agents/{t.member_agent['id']}/check")
+    wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(t.member_agent["id"]) == "ok", "成员的 Agent 检查通过", 90)
+    app.do("reload", "click 由谁整理", "shot-frame memory-keeper", "click ledger m1")
+    wait(lambda: next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == "ledger").get("keeper") == {"employee": t.member("m1")}, "由谁整理到了服务端")
+    c(True, "由谁整理到了服务端")
+
+    # A consolidation, looked at and undone.
+    app.until(lambda s: "现在整理" in s["clickable"], "能整理了")
+    app.do("click 现在整理")
+    solo = wait(lambda: ctx.api("GET", where)["consolidation"]["running"], "整理开始", 30)
+    st = app.until(lambda s: "正在整理" in s["texts"] and "打开看看" in s["clickable"], "页面写着正在整理")
+    c("现在整理" not in st["clickable"], "整理时不能再开始一次")
+    app.do("shot memory-running", "click 打开看看")
+    app.until(lambda s: "正在整理。改了什么会列在这里。" in s["texts"], "整理的页面")
+    keeper = t.fake.board(solo, "lead")
+    _, err = keeper.call("remember", {"id": howto["id"], "kind": "howto", "title": "怎么跑测试（合并后）", "hook": "先装依赖再跑测试", "body": "运行 just setup，再运行 just test。"})
+    c(not err, "整理改写一条")
+    _, err = keeper.call("forget", {"id": pitfall["id"], "reason": "已写进测试脚本"})
+    t.fake.wait_call("consolidation prompt")
+    t.fake.touch("consolidation-go", "改写 1 条")
+    wait(lambda: ctx.api("GET", where)["consolidation"]["running"] is None, "整理结束", 60)
+    changes = ctx.api("GET", f"/api/memories/consolidations/{solo}?lang=zh")
+    st = app.until(lambda s: "改写 1 条" in s["texts"] and f"改了 {len(changes['changes'])} 条" in s["texts"], "页面写着做成了什么")
+    c(st["screen"] == f"solo:{solo}" and all(x["did"] in s for s in [st["texts"]] for x in changes["changes"]) and "撤销这次整理…" in st["clickable"], "逐条列出改了什么，和服务端一致，能撤销")
+    st = app.do("click 怎么跑测试（合并后）" if "怎么跑测试（合并后）" in st["clickable"] else f"click {changes['changes'][0]['title']}", "shot consolidation", "size 1024x768", "shot consolidation-small", "size 1100x720")
+    c("之前" in st["texts"] and "先装依赖，再跑 just test。" in st["texts"] and "运行 just setup，再运行 just test。" in st["texts"], "展开后看得到改之前和之后")
+    app.do("click 撤销这次整理…")
+    st = app.until(lambda s: "撤销这次整理…" not in s["clickable"], "撤销后不能再撤销")
+    c(next(m for m in served() if m["id"] == howto["id"])["title"] == "怎么跑测试" and st["asked"]["title"] == "撤销这次整理？", "撤销先问，之后记忆回到整理之前")
+    app.do("shot consolidation-undone", "click 项目记忆")
+    st = app.until(lambda s: s["screen"] == "memory:ledger" and "看改了什么" in s["clickable"], "记忆页写着上一次整理")
+    app.do("shot memory-last")
+    c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
+    leave(app)
+
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready("英文界面连上服务")
+    app.until(lambda s: "Project Memory" in s["texts"] and s["memory"], "英文的记忆页", "open memory:ledger")
+    app.do("shot memory-english", f"memory {howto['id']}", "shot memory-edit-english")
+    c(all(drawn(app.picture(x)) for x in ("memory-english", "memory-edit-english")), "英文（memory-english.png、memory-edit-english.png）")
