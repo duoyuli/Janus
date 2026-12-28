@@ -1,0 +1,60 @@
+# The orchestrator on Windows: its lints, whether it starts, and its tests against the list of those that do
+# not pass there yet (backend/e2e/windows/known_failures.toml). It runs on GitHub's own machines, the only
+# workflow that does, on every push to main and to a win/ branch; pull requests run nothing. It reads the
+# repository and is given no secret, and nothing waits for it: a release goes by the Mac's CI alone.
+# @project-doc docs/operations/20261227-windows.md#ci
+# @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+name: Windows
+
+on:
+  push:
+    branches: [main, "win/**"]
+    paths-ignore: [".claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  lint:
+    name: Clippy
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust (backend/rust-toolchain.toml)
+        working-directory: backend
+        run: rustup toolchain install --no-self-update
+      - name: Clippy
+        working-directory: backend
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+  # In four parts, side by side.
+  test:
+    name: Test (${{ matrix.part }} of 4)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      # The machine's git changes line endings on checkout; the tests compare files as they are.
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Rust (backend/rust-toolchain.toml)
+        working-directory: backend
+        run: rustup toolchain install --no-self-update
+      - name: Build
+        working-directory: backend
+        run: cargo build --locked --bins
+      - name: Start and ask /api/meta
+        if: matrix.part == 1
+        run: python backend/e2e/windows/start.py backend/target/debug
+      - name: Test
+        run: python backend/e2e/windows/tests.py --prepare-python --part ${{ matrix.part }}/4

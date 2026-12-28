@@ -1,6 +1,6 @@
 # CI 与发布
 
-推送怎样被检查，怎样发一个稳定版或测试版。两条工作流都只在维护者 Mac 上的[本机运行器](#local_runner)上跑；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
+推送怎样被检查，怎样发一个稳定版或测试版。Mac 的 CI 和发布只在维护者 Mac 上的[本机运行器](#local_runner)上跑，[Windows 的检查](20261227-windows.md#ci)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
 
 <a id="ci"></a>
 ## 持续集成

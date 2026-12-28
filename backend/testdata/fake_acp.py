@@ -1614,7 +1614,7 @@ def log_collaboration(params):
     system = ((params.get("_meta") or {}).get("systemPrompt") or {}).get("append", "")
     if lead_session(params):
         log("collaboration ok" + (" resumed" if "从中断处继续：" in system or "Resuming after an interruption:" in system else ""))
-    if "/chats/" in params.get("cwd", ""):
+    if "/chats/" in params.get("cwd", "").replace(os.sep, "/"):
         # A chat: Janus adds no instructions of its own; the employee's, if any, follow.
         log("chat session " + params.get("cwd", "") + (" janus-collaboration" if "There is no team" in system else ""))
         return True

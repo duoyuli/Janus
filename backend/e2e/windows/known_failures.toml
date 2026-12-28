@@ -1,0 +1,191 @@
+# The tests of the orchestrator that do not pass on Windows yet, by why. The Windows workflow is red when one
+# of them passes: whoever fixes it takes it off here. Nothing is added without its reason looked into.
+# How it is run: tests.py beside this file. A test for macOS alone is not listed: it is not built there.
+
+[[group]]
+name = "操作电脑还没有"
+why = "Codex 操作电脑在 Windows 上还没做，`computer_use::HERE` 如实说没有；做出来时一起过。"
+tests = [
+  "janus::tests::flow::computer_use::a_codex_chat_operates_the_mac_and_shows_how_that_goes",
+  "janus::tests::flow::computer_use::a_runs_and_a_loops_sessions_have_it_and_a_consolidation_does_not",
+  "janus::tests::flow::computer_use::a_session_opens_without_it_when_there_is_none",
+  "janus::tests::flow::computer_use::the_librarys_copy_is_not_given_beside_the_agents_own",
+  "janus_agents::computer_use::tests::a_copy_in_use_is_not_replaced",
+  "janus_agents::computer_use::tests::a_copy_left_halfway_is_made_anew",
+  "janus_agents::computer_use::tests::a_download_that_fails_leaves_nothing_and_takes_nothing_away",
+  "janus_agents::computer_use::tests::a_running_copy_outlives_its_agent",
+  "janus_agents::computer_use::tests::an_agent_saved_during_the_download_gets_its_copy_too",
+  "janus_agents::computer_use::tests::every_codex_agent_gets_its_own_copy_and_keeps_up",
+  "janus_agents::computer_use::tests::what_a_session_showed_stands_until_the_next_shows_otherwise",
+  "janus_agents::computer_use::zip::tests::what_was_packed_comes_out",
+]
+
+[[group]]
+name = "路径的写法"
+why = "代码或测试按 `/` 比较、拼接和截取路径，或以为绝对路径从 `/` 开头；Windows 上是 `\\`、盘符和短名（`RUNNER~1`）。"
+tests = [
+  "janus::tests::flow::crew::a_chat_goes_on_as_a_goal_run_its_agent_leads",
+  "janus::tests::flow::files::a_run_serves_its_conversations_and_only_its_files",
+  "janus::tests::flow::library_router::a_session_shows_the_resources_it_was_given",
+  "janus::tests::flow::library_router::command_servers_are_served_by_the_runs_router",
+  "janus::tests::flow::project_deletion::a_patch_written_just_before_janus_stopped_is_said_too",
+  "janus::tests::flow::project_deletion::where_changes_were_kept_is_said_until_seen_however_the_deletion_went",
+  "janus::tests::flow::steward_chats::a_draft_names_a_project_or_a_temporary_chat",
+  "janus_agents::agent_records::tests::a_session_is_carried_to_another_account",
+  "janus_agents::host_env::tests::janus_data_is_always_hidden",
+  "janus_agents::host_env::tests::the_hidden_list_starts_as_the_defaults_and_applies_everywhere",
+  "janus_agents::tests::a_new_way_to_sign_in_takes_the_place_of_a_copied_setup",
+  "janus_base::files::tests::a_plain_folder_is_told_by_its_files",
+  "janus_library::deliver::tests::skills_go_through_janus_skills",
+  "janus_library::tests::folder_selection_imports_only_picked_skills",
+  "janus_library::tests::git_sources_offer_import_and_update",
+  "janus_library::tests::sources_with_news_update_on_their_own",
+  "janus_migrations::relocate::tests::version_14_moves_the_first_layout_into_categories",
+  "janus_migrations::relocate::tests::version_155_cut_short_is_finished_the_next_time",
+  "janus_migrations::relocate::tests::version_155_joins_a_folder_already_there",
+  "janus_migrations::relocate::tests::version_155_keeps_both_copies_of_what_is_there_twice",
+  "janus_migrations::relocate::tests::version_155_names_folders_after_what_they_hold",
+  "janus_migrations::tests::a_fresh_database_is_the_written_out_schema",
+  "janus_migrations::tests::runs::artifacts_of_attempts_become_outputs",
+  "janus_migrations::tests::runs::dreams_become_consolidations",
+  "janus_migrations::tests::the_copy_from_before_an_upgrade_outlives_its_failures",
+  "janus_model::attachments::tests::images_are_stored_named_and_sent_only_from_attachments",
+  "janus_model::run::traces::tests::edits_outside_the_working_directory_are_kept_apart",
+  "janus_runs::flow_tests::collaboration::the_lead_only_manages_once_it_delegates",
+  "janus_runs::flow_tests::messages::pasted_images_reach_the_agent",
+  "janus_runs::flow_tests::skill_router::a_skill_found_in_the_catalog_is_read_recorded_and_counted",
+  "janus_runs::flow_tests::worktrees::subtasks_work_in_the_runs_own_worktree",
+  "janus_runs::orchestrator::tests::edited_paths_resolve_the_working_directory",
+  "janus_session::acp::updates::tests::diffs_and_mentions",
+  "janus_session::calls::tests::files_descriptions_and_mcp_tools",
+  "janus_steward::tests::a_folder_is_collected_file_by_file_and_follows_changes",
+  "janus_steward::tests::a_picked_folder_finds_whose_sessions_it_holds",
+  "janus_steward::tests::session_folders_can_be_another_profiles_and_a_removed_one_takes_its_items",
+  "janus_steward::tests::sessions_keep_only_what_the_person_said",
+  "janus_steward::wiki::sync_tests::an_address_is_tested_before_the_wiki_syncs_with_it",
+  "janus_view::tests::aside::a_name_read_off_a_longer_path_does_not_pick_an_older_file",
+  "janus_view::tests::aside::documents_of_a_chat_put_in_a_project_are_read_where_they_went",
+  "janus_view::tests::aside::documents_of_a_gone_worktree_are_read_in_the_repository",
+  "janus_view::tests::aside::run_documents_come_from_deliverables_outputs_and_mentions",
+  "janus_view::tests::aside::the_files_a_delivery_changed_are_its_deliverables",
+]
+
+[[group]]
+name = "替身是带 #! 的脚本"
+why = "Windows 不认 `#!`，启动这些替身报「不是有效的 Win32 程序」：`testkit::stand_in_runtimes` 给 Codex 登录、Grok、OpenCode 和 Antigravity 写的程序要换成 Windows 能启动的。"
+tests = [
+  "janus::tests::flow::agent_env::a_key_in_an_agents_environment_is_nowhere_but_in_its_secrets_file",
+  "janus_runs::flow_tests::own_programs::a_grok_collaborator_gets_its_rules_and_its_plugin",
+  "janus_runs::flow_tests::own_programs::a_grok_lead_reports_its_goal_in_its_own_notification",
+  "janus_runs::flow_tests::own_programs::a_grok_session_opens_in_its_employees_permission_mode",
+  "janus_runs::flow_tests::own_programs::a_message_ends_a_grok_leads_long_wait",
+  "janus_runs::flow_tests::own_programs::an_antigravity_collaborator_asks_exactly_when_its_employee_chose_a_mode",
+  "janus_runs::flow_tests::own_programs::an_antigravity_collaborator_gets_its_opening_and_its_folder",
+  "janus_runs::flow_tests::own_programs::an_opencode_collaborator_gets_its_opening_at_launch",
+  "janus_runs::flow_tests::own_programs::an_opencode_that_asks_does_not_ask_about_janus_own_tools",
+  "janus_session::checks::tests::an_account_to_verify_does_not_pass",
+  "janus_session::login::tests::a_login_follows_what_becomes_of_its_agent",
+  "janus_session::login::tests::a_login_gives_the_makers_page_and_ends_with_a_check",
+  "janus_session::login::tests::a_login_that_comes_to_nothing_says_so_and_can_be_tried_again",
+  "janus_session::login::tests::a_login_through_before_it_is_stopped_is_done",
+  "janus_session::login::tests::an_account_the_mac_shares_changes_for_all_once_confirmed",
+  "janus_session::login::tests::claude_and_grok_sign_in_to_accounts_of_their_own",
+  "janus_session::login::tests::two_agents_of_a_kind_sign_in_apart",
+  "janus_solos::flow_tests::loop_settings::a_loaded_session_goes_on_with_another_model",
+  "janus_solos::flow_tests::loop_settings::an_antigravity_chat_keeps_to_whether_it_asks",
+  "janus_solos::flow_tests::loop_settings::an_antigravity_session_never_stays_in_a_plan_mode",
+  "janus_solos::flow_tests::loop_settings::an_antigravity_watcher_asks_from_when_they_chose_a_mode",
+  "janus_solos::flow_tests::project_chats::a_chat_whose_agent_stays_in_its_folder_starts_anew_in_the_project",
+  "janus_solos::flow_tests::signals::an_account_to_verify_is_no_reply",
+  "janus_solos::flow_tests::signals::an_opencode_script_of_janus_tools_is_no_loop",
+  "janus_solos::flow_tests::signals::antigravitys_steps_are_its_plan",
+]
+
+[[group]]
+name = "命令经过 /bin/sh 或 /bin/zsh"
+why = "管家的 Shell 和「命令行环境」里试运行的命令，在 Windows 上用哪个 shell 还没定。"
+tests = [
+  "janus_agents::host_env::tests::a_command_runs_as_the_person_and_as_an_agent",
+  "janus_steward::agent::shell_tests::a_command_runs_in_the_persons_home_and_is_logged_under_the_reply",
+  "janus_steward::agent::shell_tests::a_command_stops_at_its_time_and_with_the_conversation",
+]
+
+[[group]]
+name = "凭据文件还没有只限本人"
+why = "`sys::owner_only` 在 Windows 上什么都不做，凭据文件只继承文件夹的权限。"
+tests = [
+  "janus::api::access_tests::only_the_local_token_lets_a_program_in",
+  "janus::tests::upgrade::steward_v62::a_key_saved_before_versions_gets_one",
+  "janus_base::util::tests::written_files_are_the_owners_only",
+  "janus_library::tests::mcp_values_stay_out_of_records",
+  "janus_session::launch::tests::claude_exports_reach_the_runtime_and_private_values_round_trip_by_name",
+  "janus_steward::connectors::connect_tests::github_signs_in_in_the_browser_and_collects_what_concerns_the_person",
+  "janus_steward::tests::setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret",
+  "janus_steward::wechat::tests::binding_shows_the_code_then_keeps_the_token_secret_and_receives",
+]
+
+[[group]]
+name = "文件名 Windows 不允许"
+why = "测试建的文件名里有引号、换行或 `\\`，在 Windows 上建不出来，要换成那里也难处理的名字。"
+tests = [
+  "janus_base::git::new_files::tests::new_files_read_as_git_prints_them",
+  "janus_base::git::tests::listed_names_are_not_quoted",
+  "janus_model::worktrees::tests::uncommitted_changes_are_told_by_names_as_they_are",
+  "janus_runs::flow_tests::worktrees::a_delivery_names_files_as_they_are",
+  "janus_session::acp::updates::tests::the_at_menu_names_files_as_they_are",
+  "janus_solos::memory::commits::tests::a_commits_files_are_named_as_they_are",
+  "janus_steward::wiki::sync_tests::a_page_with_a_quote_in_its_name_is_kept_and_synced",
+]
+
+[[group]]
+name = "正用着的文件删不掉"
+why = "Windows 不让删有程序开着的文件、有进程在里面工作的文件夹：删除值班时 Agent 还没退完，另两个测试删掉了数据库还开着的目录。"
+tests = [
+  "janus::tests::flow::loops::a_loop_wakes_dispatches_once_per_key_and_sleeps",
+  "janus_library::tests::folder_preview_distinguishes_a_full_page_from_a_truncated_scan",
+  "janus_library::tests::folder_selection_keeps_successes_when_one_copy_fails",
+  "janus_solos::flow_tests::loop_hands::a_loop_opens_one_chat_a_key_and_hears_its_reply",
+  "janus_solos::flow_tests::loops::wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand",
+]
+
+[[group]]
+name = "不许改的文件夹照样能移走"
+why = "Mac 上不能写的文件夹移不走；Windows 上只要上一层允许就行，对话放进项目时中途失败的情形在那里要换个办法造出来。"
+tests = [
+  "janus_solos::solo::in_project::tests::a_move_that_fails_puts_everything_back",
+]
+
+[[group]]
+name = "没有回收站"
+why = "`sys::trash` 在 Windows 上还没做，收拾文件夹因此不提供；这些测试改文件时间的写法（只读打开）在那里也不行。"
+tests = [
+  "janus_steward::tidy::tests::a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes",
+  "janus_steward::tidy::tests::a_plan_stays_in_its_folder_and_keeps_what_is_recent",
+  "janus_steward::tidy::tests::an_answer_may_list_a_folder_it_may_tidy",
+  "janus_steward::tidy::tests::one_plan_waits_per_folder_and_a_look_reaches_only_its_own",
+  "janus_steward::tidy::tests::running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left_out",
+  "janus_steward::tidy::tests::undo_names_what_it_could_not_put_back",
+]
+
+[[group]]
+name = "没有可执行位"
+why = "Windows 不按权限位决定能不能运行，看的是扩展名；Pi 的启动脚本 `janus-pi` 要有那里的写法。"
+tests = [
+  "janus_agents::runtimes::tests::a_fixed_runtime_gets_janus_files",
+]
+
+[[group]]
+name = "写实到盘上"
+why = "数据版本 152 只读打开凭据文件和它的文件夹再 `sync_all`，Windows 要求能写，文件夹也不能这样做。"
+tests = [
+  "janus_migrations::tests::agents::keys_leave_every_agents_environment",
+  "janus_migrations::tests::agents::keys_that_were_leaving_are_never_lost",
+  "janus_migrations::tests::agents::old_keys_are_written_over_at_a_later_start_when_they_could_not_be",
+]
+
+[[group]]
+name = "被结束的 git 不收拾"
+why = "Windows 上结束 git 不给它收尾的机会，克隆到一半的内容留在目录里，再克隆就说目录不是空的。"
+tests = [
+  "janus_base::git::remote::tests::a_clone_that_hangs_is_ended",
+]

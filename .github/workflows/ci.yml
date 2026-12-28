@@ -2,7 +2,8 @@
 # own Mac (the local runner): the orchestrator's lints and tests, and the macOS app's
 # build and tests. A push that changes only .claude/ (the Claude Code setup
 # for working in this repository) runs nothing. Pull requests run nothing: their code would run on the
-# maintainer's machine, so the maintainer checks them locally before merging.
+# maintainer's machine, so the maintainer checks them locally before merging. The orchestrator on Windows is
+# windows.yml, on its own.
 # @project-doc docs/operations/20261101-ci_release.md#ci
 # @project-doc docs/decisions/20261223-releases.md#local_runner
 name: CI
