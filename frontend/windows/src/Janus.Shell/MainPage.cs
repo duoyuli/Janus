@@ -35,7 +35,8 @@ internal sealed partial class MainPage : View
         grid.Children.Add(page);
         under.Children.Add(grid);
         under.Children.Add(settings);
-        under.Children.Add(new Notices(stores.Root) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(20) });
+        // Under the bar of the page, whose buttons stay in reach.
+        under.Children.Add(new Notices(stores.Root) { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(20, 54, 20, 20) });
         Content = new Grid { Children = { under, cover } };
         Watch(stores.Sidebar, Fold, nameof(SidebarModel.Open));
         Watch(stores.Root, Turn, nameof(AppStore.Screen), nameof(AppStore.ShowingSettings));
