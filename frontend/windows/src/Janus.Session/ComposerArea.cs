@@ -60,7 +60,7 @@ public sealed partial class ComposerArea : View
                 planOpen = !planOpen;
                 Draw();
             }))] : Array.Empty<Keyed>(),
-            .. Session.Pending.Select(p => new Keyed($"sent {p.Id}", p, () => Parts.Row(8, 1, Parts.Text(p.Label, Face.Note, p.Tone.Brush()), Parts.Text(p.Text, Face.Note, Theme.Dim)))),
+            .. Session.Pending.Select(p => new Keyed($"sent {p.Id}", p, () => Parts.Row(8, 1, Parts.Text(p.Label, Face.Note, p.Tone.Brush()), Two(p.Text)))),
         ]);
         over.Visibility = over.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var mode = Session.Mode;
@@ -75,6 +75,14 @@ public sealed partial class ComposerArea : View
         ]);
         buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Parts.Primary(b.Label, () => _ = run.Send(talk)) : Parts.Plain(b.Label, () => Do(b.Act)))));
         DrawDraft();
+    }
+
+    /// <summary>The first two lines of a message: a long one does not take the room of the conversation.</summary>
+    private static TextBlock Two(string text)
+    {
+        var words = Parts.Text(text, Face.Note, Theme.Dim, wrap: true);
+        (words.MaxLines, words.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
+        return words;
     }
 
     /// <summary>One at a time, with the way to the others.</summary>
