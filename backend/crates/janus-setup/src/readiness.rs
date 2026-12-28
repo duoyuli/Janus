@@ -2,7 +2,7 @@
 //! what keeps a team or a project's default from starting (grouped by cause), and the people a new
 //! team starts with. Worked out once here for every client.
 
-use janus_agents::{AgentPhase, AgentView};
+use janus_agents::AgentView;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
@@ -35,12 +35,7 @@ fn agent<'a>(agents: &'a [AgentView], id: &str) -> Option<&'a AgentView> {
     agents.iter().find(|c| !id.is_empty() && c.agent.id == id)
 }
 
-/// Whether the Agent has passed its check (and is signed in, where it signs in).
-fn passed(c: &AgentView) -> bool {
-    c.phase == AgentPhase::Ok
-}
-
-/// Why `employee` cannot run: it is archived, no Agent bound, or its Agent has not passed its check.
+/// Why `employee` cannot run: it is archived, no Agent bound, or its Agent is not ready.
 pub fn unavailable(employee: &Employee, agents: &[AgentView], lang: Lang) -> Option<String> {
     if employee.archived() {
         return Some(lang.pick("已归档，恢复后才能用", "Archived. Restore it to use it").into());
@@ -49,7 +44,7 @@ pub fn unavailable(employee: &Employee, agents: &[AgentView], lang: Lang) -> Opt
         return Some(lang.pick("还没有绑定 Agent", "No Agent bound yet").into());
     };
     let name = &c.agent.name;
-    (!passed(c)).then(|| tr!(lang, "Agent「{name}」还没通过检查", "Agent “{name}” hasn't passed its check"))
+    c.phase.lacks(lang).map(|lacks| tr!(lang, "Agent「{name}」{lacks}", "Agent “{name}” {lacks}"))
 }
 
 /// The people `who` names now, the lead of a team first: a digital employee as one, an Agent itself
@@ -69,8 +64,8 @@ fn people<'a>(
 }
 
 /// What keeps the people of `who` from working, grouped by cause: those deleted, employees with no
-/// Agent, and each Agent that has not passed its check or is not signed in (one problem however
-/// many of them use it).
+/// Agent, and each Agent that is not ready, with what it lacks (one problem however many of
+/// them use it).
 pub fn problems(who: &[One], employees: &[impl AsRef<Employee>], agents: &[AgentView], lang: Lang) -> Vec<Problem> {
     let l = lang;
     let and = l.pick("、", ", ");
@@ -100,25 +95,23 @@ pub fn problems(who: &[One], employees: &[impl AsRef<Employee>], agents: &[Agent
         let names = unbound.join(and);
         out.push(fix(tr!(l, "还没绑 Agent：{names}", "No Agent yet: {names}"), settings, FixAt::Employees));
     }
-    let mut unchecked: Vec<(&str, Vec<&str>)> = vec![];
+    let mut not_ready: Vec<(&str, &str, Vec<&str>)> = vec![];
     for employee in &present {
         let Some(c) = agent(agents, &employee.agent) else { continue };
-        if passed(c) {
-            continue;
-        }
+        let Some(lacks) = c.phase.lacks(l) else { continue };
         let name = c.agent.name.as_str();
-        match unchecked.iter_mut().find(|(n, _)| *n == name) {
-            Some((_, employees)) => employees.push(&employee.name),
-            None => unchecked.push((name, vec![&employee.name])),
+        match not_ready.iter_mut().find(|(n, _, _)| *n == name) {
+            Some((_, _, employees)) => employees.push(&employee.name),
+            None => not_ready.push((name, lacks, vec![&employee.name])),
         }
     }
-    for (agent, names) in unchecked {
+    for (agent, lacks, names) in not_ready {
         let affected = names.join(and);
         out.push(fix(
             tr!(
                 l,
-                "Agent「{agent}」还没通过检查或没登录，用不了：{affected}",
-                "Agent “{agent}” hasn't passed its check or isn't signed in, so they can't work: {affected}"
+                "Agent「{agent}」{lacks}，用不了：{affected}",
+                "Agent “{agent}” {lacks}, so they can't work: {affected}"
             ),
             l.pick("去检查", "Check"),
             FixAt::Agents,
@@ -224,6 +217,7 @@ pub fn about_you_status(project: &Project, lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_agents::AgentPhase;
     use janus_agents::testkit::test_view;
     use janus_base::testkit::laid_over as with;
     use serde_json::json;
@@ -305,11 +299,7 @@ mod tests {
         let texts: Vec<&str> = p.iter().map(|p| p.text.as_str()).collect();
         assert_eq!(
             texts,
-            [
-                "有 2 个人已被删除，换成别人。",
-                "还没绑 Agent：丙",
-                "Agent「Codex」还没通过检查或没登录，用不了：甲、乙、Codex",
-            ]
+            ["有 2 个人已被删除，换成别人。", "还没绑 Agent：丙", "Agent「Codex」还没检查过，用不了：甲、乙、Codex",]
         );
         assert_eq!(p[2].action, "去检查");
         // An employee is fixed among the digital employees, an Agent's check among the Agents.
@@ -318,7 +308,7 @@ mod tests {
         assert!(problems(&[one("d")], &employees, &agents(), Lang::Zh).is_empty());
         assert_eq!(
             unavailable(&employees[0], &agents(), Lang::En).as_deref(),
-            Some("Agent “Codex” hasn't passed its check")
+            Some("Agent “Codex” hasn't been checked yet")
         );
         assert_eq!(unavailable(&employees[2], &agents(), Lang::Zh).as_deref(), Some("还没有绑定 Agent"));
         assert_eq!(unavailable(&employees[3], &agents(), Lang::Zh), None);

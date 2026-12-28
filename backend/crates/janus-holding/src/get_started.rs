@@ -260,18 +260,17 @@ impl Facts<'_> {
     }
 
     fn agent_note(&self, l: Lang) -> String {
-        let at = |phase| self.agents.iter().find(|a| a.phase == phase);
-        if let Some(a) = at(AgentPhase::Checking) {
-            return tr!(l, "正在检查「{}」。", "Checking “{}”.", a.agent.name);
-        }
-        match self.agents.first() {
+        let checking = self.agents.iter().find(|a| a.phase == AgentPhase::Checking);
+        match checking.or(self.agents.first()) {
             Some(a) => {
-                tr!(
-                    l,
-                    "「{}」还没通过检查，点开看原因。",
-                    "“{}” hasn't passed its check. Open it to see why.",
-                    a.agent.name
-                )
+                let (name, lacks) = (&a.agent.name, a.phase.lacks(l).unwrap_or_default());
+                let then = match a.phase {
+                    AgentPhase::Checking => return tr!(l, "正在检查「{name}」。", "Checking “{name}”."),
+                    AgentPhase::Unchecked => l.pick("点开检查一下", "Open it to check it"),
+                    AgentPhase::LoggingIn | AgentPhase::LoggedOut => l.pick("点开登录", "Open it to sign in"),
+                    AgentPhase::Error | AgentPhase::Ok => l.pick("点开看原因", "Open it to see why"),
+                };
+                tr!(l, "「{name}」{lacks}，{then}。", "“{name}” {lacks}. {then}.")
             }
             None => {
                 let such = names(AgentKind::leads().take(2), l, Joined::Or);
@@ -316,10 +315,15 @@ mod tests {
         assert_eq!(new.steps.iter().filter(|s| s.next).count(), 1);
         assert_eq!(next(&new).unwrap().0, GetStartedStep::Agent);
         assert_eq!((&new.steps[2].go, &new.steps[3].go), (&None, &None), "nothing to start in, nothing to look at");
-        for (phase, says) in [(AgentPhase::Error, "还没通过检查"), (AgentPhase::Checking, "正在检查「Claude」")]
-        {
+        for (phase, says) in [
+            (AgentPhase::Error, "「Claude」还没通过检查，点开看原因。"),
+            (AgentPhase::Checking, "正在检查「Claude」。"),
+            (AgentPhase::Unchecked, "「Claude」还没检查过，点开检查一下。"),
+            (AgentPhase::LoggedOut, "「Claude」还没登录，点开登录。"),
+            (AgentPhase::LoggingIn, "「Claude」正在等待登录，点开登录。"),
+        ] {
             let (id, note, go) = next(&list(&claude(phase), None, None, false)).unwrap();
-            assert!(id == GetStartedStep::Agent && note.contains(says) && go == Some(Go::Agents), "{note}");
+            assert!(id == GetStartedStep::Agent && note == says && go == Some(Go::Agents), "{note}");
         }
 
         let ok = claude(AgentPhase::Ok);

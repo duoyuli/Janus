@@ -197,7 +197,7 @@ fn an_agent_says_how_a_chat_with_it_runs() {
     let out = setup(agents, vec![], |_| (Usage::default(), None), vec![], vec![], |_| String::new(), Zh);
     let (cx, cc) = (&out["agents"][0], &out["agents"][1]);
     assert_eq!((cx["permLabel"].as_str(), &cx["unavailable"]), (Some("Full access"), &Value::Null));
-    assert_eq!(cc["unavailable"], "Agent「Claude Code」还没通过检查");
+    assert_eq!(cc["unavailable"], "Agent「Claude Code」还没检查过");
 }
 
 /// Who can lead is said once, in the order they take over a team with no lead: a digital employee

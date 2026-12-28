@@ -80,11 +80,13 @@ def get_started(ctx, c):
 
 @scenario("get-started-refused", app=True, own=True)
 def refused(ctx, c):
-    """接入 Agent 失败时，清单写明没通过检查，不打勾；关不掉时（服务停着）说明原因，清单还在"""
+    """接入的 Agent 还没检查时照实写，不说没通过；失败时清单写明没通过检查，不打勾；关不掉时（服务停着）说明原因，清单还在"""
     with ctx.private("get-started-refused") as ctx:
         fake = Fake(ctx.path("get-started-refused", "fake"))
         fake.touch("new-fail")
         ctx.api("POST", "/api/setup/agents", {"id": "broken", "kind": "claude", "name": "坏的", "auth": "apikey", "envText": f"FAKE_DIR={fake.dir}\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"})
+        st = ctx.app.until(lambda s: s["getStarted"] and "坏的" in s["getStarted"]["steps"][0]["note"], "接入了还没检查的写明白", "open start")
+        c(st["getStarted"]["steps"][0]["note"] == "「坏的」还没检查过，点开检查一下。", st["getStarted"]["steps"][0]["note"])
         ctx.api("POST", "/api/agents/broken/check")
         st = ctx.app.until(lambda s: s["getStarted"] and "还没通过检查" in s["getStarted"]["steps"][0]["note"], "没通过检查的写明白", "open start", timeout=90)
         c(not st["getStarted"]["steps"][0]["done"] and "坏的" in st["getStarted"]["steps"][0]["note"], st["getStarted"]["steps"][0]["note"])
