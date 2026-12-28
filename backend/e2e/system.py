@@ -119,6 +119,15 @@ def alive(pid):
         return False
 
 
+def outlive_a_killed_service(running):
+    """Which of the processes `running` under the service may go on once it is killed. Windows ends them all with
+    it. On macOS an agent ends as its input closes, but what the agent started need not."""
+    if WINDOWS:
+        return {}
+    now = processes()
+    return {p: name for p, name in running.items() if p in now and now[p][0] in running}
+
+
 def processes():
     """Every process there is: its parent's id and its program, by its own id."""
     if not WINDOWS:

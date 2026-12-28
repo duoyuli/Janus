@@ -64,6 +64,8 @@ thinks and then fails each of them; with a `goal-refuse` file it turns its
 "/goal" away once, as Claude Code in an untrusted folder ("only available in trusted workspaces"), and the file is removed.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup; with a
 `start-hold` file it answers only once the file is gone, like an agent slow to start (logged "start held").
+With a `child` file it keeps a program going that heeds nothing and ends by itself after ten minutes, like a server an
+agent started: only what ends all of an agent's processes ends it.
 While an `exit-hold` file exists, a TERM waits for it to be removed before the process exits, as an agent slow to stop.
 With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's runtime does: right after the
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
@@ -1647,6 +1649,10 @@ for line in STDIN:
             if os.path.exists(os.path.join(DIR, "mute")):
                 import time
                 time.sleep(3600)
+            if os.path.exists(os.path.join(DIR, "child")):
+                import subprocess
+                subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if os.path.exists(os.path.join(DIR, "start-hold")):
                 import time
                 log("start held")
