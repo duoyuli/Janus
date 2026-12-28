@@ -541,7 +541,7 @@ fn put(file: &Path, text: &str) -> Result<()> {
     let tmp = file.with_extension("md.tmp");
     let done = std::fs::write(&tmp, text).and_then(|()| janus_base::sys::rename(&tmp, file));
     if done.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = janus_base::sys::remove_file(&tmp);
     }
     Ok(done?)
 }
