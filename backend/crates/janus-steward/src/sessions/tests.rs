@@ -114,6 +114,24 @@ fn number(text: &str, what: &str) -> i64 {
     panic!("no {what} in {text}")
 }
 
+/// A name the person gave a session stays when a later read finds one its agent made up; another of
+/// theirs replaces it.
+#[test]
+fn a_name_the_person_gave_outlasts_the_read_that_found_it() {
+    let (app, dir, _) = reading("named");
+    let file = dir.join("s1.jsonl");
+    write(&file, &login());
+    let called = |line: Value| {
+        append(&file, &format!("{line}\n"));
+        read(&app);
+        kept(&app)[0].title.clone()
+    };
+    assert_eq!(called(json!({ "type": "ai-title", "aiTitle": "登录排查" })), "登录排查");
+    assert_eq!(called(json!({ "type": "custom-title", "customTitle": "我的" })), "我的");
+    assert_eq!(called(json!({ "type": "ai-title", "aiTitle": "又一个" })), "我的");
+    assert_eq!(called(json!({ "type": "custom-title", "customTitle": "改过的" })), "改过的");
+}
+
 #[test]
 fn a_session_is_kept_whole_and_read_on_from_where_it_stopped() {
     let (app, dir, _) = reading("whole");

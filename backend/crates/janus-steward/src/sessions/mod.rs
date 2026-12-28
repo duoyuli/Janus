@@ -366,6 +366,7 @@ impl Steward {
             when: part.when,
             entries: part.entries,
             title: part.title,
+            named: part.named,
             project: part.project,
             taken_back: part.taken_back,
             aside: part.aside,
@@ -420,6 +421,7 @@ impl Steward {
             let Ok(v) = serde_json::from_slice(&line) else { continue };
             let taken = reader.take(&v);
             part.aside |= taken.aside;
+            part.named |= taken.named;
             part.title = taken.title.filter(|t| !t.trim().is_empty()).or(part.title);
             part.project = part.project.or(taken.cwd);
             let new = |(n, entry): (usize, Entry)| New {
@@ -553,6 +555,8 @@ struct Part {
     when: i64,
     entries: Vec<New>,
     title: Option<String>,
+    /// The person gave it that title.
+    named: bool,
     project: Option<String>,
     taken_back: Vec<String>,
     aside: bool,

@@ -39,7 +39,8 @@ impl SessionReader for Reader {
         match v["type"].as_str() {
             Some("custom-title") => {
                 out.title = v["customTitle"].as_str().map(str::to_string);
-                self.named |= out.title.is_some();
+                out.named = out.title.is_some();
+                self.named |= out.named;
             }
             Some("ai-title") if !self.named => out.title = v["aiTitle"].as_str().map(str::to_string),
             Some("user") => out.entries = self.user(v, at),

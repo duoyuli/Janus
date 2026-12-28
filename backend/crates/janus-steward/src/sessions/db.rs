@@ -24,7 +24,8 @@ use std::sync::Mutex;
 /// The versions of the database, each the SQL that brings it there from the one before. One that
 /// was released is never changed; a new one goes at the end. A change to how text is split into
 /// terms (`search`) needs one that fills `entries_terms` again.
-const STEPS: &[&str] = &["CREATE TABLE sessions (
+const STEPS: &[&str] = &[
+    "CREATE TABLE sessions (
        n INTEGER PRIMARY KEY AUTOINCREMENT,
        key TEXT NOT NULL UNIQUE,
        place_kind TEXT NOT NULL,
@@ -63,7 +64,10 @@ const STEPS: &[&str] = &["CREATE TABLE sessions (
      CREATE TRIGGER entries_gone AFTER DELETE ON entries BEGIN
        DELETE FROM entries_terms WHERE rowid = old.n;
        INSERT OR IGNORE INTO words_left VALUES (1);
-     END;"];
+     END;",
+    // Whether the title is one the person gave.
+    "ALTER TABLE sessions ADD COLUMN named INTEGER NOT NULL DEFAULT 0;",
+];
 
 /// The most kept of one entry, in characters, and of what a failed call came back with; the rest is
 /// read again from where the session is.
@@ -122,6 +126,8 @@ pub(super) struct Batch<'a> {
     pub entries: Vec<New>,
     /// What the session is called, and the folder or project it is in, when this read says so.
     pub title: Option<String>,
+    /// The person gave it that title: one that is not theirs does not replace it (`Taken::named`).
+    pub named: bool,
     pub project: Option<String>,
     /// Messages the person took back, by their ids (`Entry::call`).
     pub taken_back: Vec<String>,
@@ -347,7 +353,7 @@ pub(super) fn keep(conn: &mut Connection, b: &Batch<'_>) -> Result<Option<i64>> 
     };
     if b.anew || b.aside {
         tx.execute("DELETE FROM entries WHERE session = ?1", [n])?;
-        tx.execute("UPDATE sessions SET title = '', project = '' WHERE n = ?1", [n])?;
+        tx.execute("UPDATE sessions SET title = '', named = 0, project = '' WHERE n = ?1", [n])?;
     }
     if !b.aside {
         let mut at: i64 =
@@ -400,7 +406,8 @@ pub(super) fn keep(conn: &mut Connection, b: &Batch<'_>) -> Result<Option<i64>> 
     }
     let state = if b.aside { State::Aside } else { State::Kept };
     tx.execute(
-        "UPDATE sessions SET state = ?2, agent = ?3, title = COALESCE(?4, title), project = COALESCE(?5, project),
+        "UPDATE sessions SET state = ?2, agent = ?3, title = CASE WHEN named AND NOT ?10 THEN title ELSE COALESCE(?4, title) END,
+           named = named OR ?10, project = COALESCE(?5, project),
            read_to = ?6, mark = ?7, size = COALESCE(?8, size), modified = COALESCE(?9, modified) WHERE n = ?1",
         params![
             n,
@@ -412,6 +419,7 @@ pub(super) fn keep(conn: &mut Connection, b: &Batch<'_>) -> Result<Option<i64>> 
             b.mark,
             b.ended.map(|e| e.0),
             b.ended.map(|e| e.1),
+            b.named && b.title.is_some() && !b.aside,
         ],
     )?;
     tx.commit()?;
@@ -452,7 +460,7 @@ pub(super) fn drop_one(conn: &mut Connection, n: i64) -> Result<Option<String>> 
     if key.is_some() {
         tx.execute("DELETE FROM entries WHERE session = ?1", [n])?;
         tx.execute(
-            "UPDATE sessions SET state = ?2, agent = '', title = '', project = '', mark = '' WHERE n = ?1",
+            "UPDATE sessions SET state = ?2, agent = '', title = '', named = 0, project = '', mark = '' WHERE n = ?1",
             params![n, State::Dropped.as_str()],
         )?;
     }

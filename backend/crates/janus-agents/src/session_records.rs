@@ -105,6 +105,8 @@ pub struct Taken {
     pub cwd: Option<String>,
     /// What the session is called from here on.
     pub title: Option<String>,
+    /// The person gave it that title: one the agent makes up later does not replace it.
+    pub named: bool,
     /// The session is one an agent held with another of its own: the person is not in it.
     pub aside: bool,
 }
