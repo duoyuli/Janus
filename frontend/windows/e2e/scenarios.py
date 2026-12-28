@@ -190,22 +190,25 @@ def window(ctx, c):
 
     app.do("appearance dark", "shot window-dark")
     c(drawn(app.picture("window-dark")), "深色（window-dark.png）")
-    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+    st = app.do()
+    c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
+    scale = st["place"]["scale"]
 
     leave(app)
     c(ctx.api("GET", "/api/meta")["home"], "退出应用后，不是它启动的服务继续运行")
 
-    left = {"x": 60, "y": 40, "width": 860, "height": 600, "scale": 1, "filled": False}
+    # In the screen's own pixels, and small enough for a laptop's screen at 150%.
+    left = {"x": 60, "y": 10, "width": round(740 * scale), "height": round(485 * scale), "scale": scale, "filled": False}
     app = ctx.open(size=None, **{"janus.window": left})
     at = app.ready("再打开一次")["place"]
     c(at == left, f"窗口回到上次关上时的位置和大小（{at}）")
-    app.do("size 800x560")
-    kept = app.until(lambda s: s["kept"] and s["kept"]["width"] != 860, "记下新的大小", show=lambda s: s["kept"])
+    app.do("size 800x490")
+    kept = app.until(lambda s: s["kept"] and s["kept"]["width"] != left["width"], "记下新的大小", show=lambda s: s["kept"])
     c(kept["kept"] == kept["place"], f"改了大小就记下来（{kept['kept']}）")
-    leave(app, "size 900x640")
+    leave(app, "size 760x500")
     kept = host_windows.kept_settings(ctx.home, app.suite)["janus.window"]
-    c(0 <= kept["width"] - 900 < 40 and 0 <= kept["height"] - 640 < 60, f"改完大小马上退出，也记下来（{kept}）")
-    app = ctx.open(size=None, **{"janus.window": {"x": -9000, "y": 40, "width": 860, "height": 600, "scale": 1, "filled": True}})
+    c(0 <= kept["width"] - 760 * scale < 40 * scale and 0 <= kept["height"] - 500 * scale < 60 * scale, f"改完大小马上退出，也记下来（{kept}）")
+    app = ctx.open(size=None, **{"janus.window": {**left, "x": -9000, "filled": True}})
     at = app.ready("上次在一块已经拔掉的屏幕上，而且最大化")["place"]
     c(at["filled"] and at["x"] > -100, f"在现有的屏幕上最大化（{at}）")
     leave(app)
