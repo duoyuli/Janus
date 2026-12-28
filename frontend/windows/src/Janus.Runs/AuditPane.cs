@@ -28,6 +28,7 @@ public sealed partial class AuditPane : View
         Grid.SetRow(scroll, 1);
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, scroll } };
         Watch(log, Draw);
+        Watch(run, Draw, nameof(RecordModel.Replay));
         _ = log.Load();
     }
 
@@ -45,7 +46,7 @@ public sealed partial class AuditPane : View
             .. log.Failure is { } failure ? [new Keyed("failure", failure, () => ProblemView.Note(failure, run.Root, log.Load))] : Array.Empty<Keyed>(),
             .. !log.Loaded && log.Failure is null ? [new Keyed("reading", null, () => Bits.Quiet(L.Text("正在读取事件…")))] : Array.Empty<Keyed>(),
             .. from > 0 ? [new Keyed("earlier", from, () => Parts.Link(L.Text($"显示更早的 {Math.Min(AuditLog.Batch, from)} 条（还有 {from} 条）"), Earlier))] : Array.Empty<Keyed>(),
-            .. all.Skip(from).Select(e => new Keyed($"{e.Seq}", (e, log.Selected == e.Seq), () => Row(e, log.Selected == e.Seq))),
+            .. all.Skip(from).Select(e => new Keyed($"{e.Seq}", (e, log.Selected == e.Seq, run.Replay == e.Seq), () => Row(e, log.Selected == e.Seq, run.Replay == e.Seq))),
         ]);
         if (log.Loaded && brought != log.Selected) Bring();
     }
@@ -110,7 +111,7 @@ public sealed partial class AuditPane : View
     }
 
     /// <summary>One event: when, who and what. Open, all of it as recorded.</summary>
-    private Border Row(RecordEvent e, bool open)
+    private Border Row(RecordEvent e, bool open, bool replayed)
     {
         var number = Parts.Text($"{e.Seq}", Face.MonoText, Theme.Faint);
         (number.Width, number.TextAlignment, number.VerticalAlignment) = (38, TextAlignment.Right, VerticalAlignment.Top);
@@ -126,8 +127,11 @@ public sealed partial class AuditPane : View
         if (open)
         {
             var whole = new CodeBox(effects, Encoding.UTF8.GetString(e.Json.Utf8(pretty: true))) { Margin = new(48, 0, 0, 10) };
+            var back = Bits.Tip(Parts.Plain(L.Text("回放到这里"), () => run.GoTo(e.Seq)), L.Text($"看第 {e.Seq} 条事件时的样子"));
+            (back.Margin, back.HorizontalAlignment) = (new(48, 0, 0, 10), HorizontalAlignment.Left);
             column.Children.Add(whole);
+            column.Children.Add(back);
         }
-        return new() { Child = column, BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0) };
+        return new() { Child = column, Background = replayed ? Theme.Up2 : null, BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0) };
     }
 }

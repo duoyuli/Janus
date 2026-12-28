@@ -23,14 +23,14 @@ public sealed partial class RunPage : View
     {
         (this.run, this.services, this.windows) = (run, services, windows);
         Content = shows;
-        Watch(run, Draw, nameof(RecordModel.View));
+        Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Replay));
     }
 
-    private void Draw() => shows.Child = run.Loaded && TeamView.Of(run.View).Waits ? queued ??= new(run, services) : team ??= Page();
+    private void Draw() => shows.Child = run.Loaded && run.Replay is null && TeamView.Of(run.View).Waits ? queued ??= new(run, services) : team ??= Page();
 
     private SessionPage Page() => new(run, services, windows, new()
     {
-        Above = new TimelineView(run, run.Panel, run.RevealTurn),
+        Above = Parts.Column(0, new ReplayBar(run), new TimelineView(run, run.Panel, run.RevealTurn)),
         Note = () => L.Text($"发给 {run.Who(SessionTarget.Lead.Id).Name}。要和别人说，点时间线上那个人的一段"),
         Tools = new TeamTools(run),
         Tabs = [(new PanelTab.Plan(), L.Text("验收标准"), Icon.Plan)],

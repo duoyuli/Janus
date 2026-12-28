@@ -42,6 +42,7 @@
 - **出错都用 [`ProblemView`](../../frontend/windows/src/Janus.Design/ProblemView.cs) 显示**，只写服务端给的原因、办法和按钮。Windows 上没有的去处（例如 macOS 的权限）不出按钮，判断在 `AppStore.Can`。
 - **会话旁边的面板**开着什么只由 [`SidePanel`](../../frontend/windows/src/Janus.State/SidePanel.cs) 决定，旁边那个会话跟着它读，不另外打开。一页在会话周围放什么（时间线、按钮、面板的标签）写成 `Around` 交给 [`SessionPage`](../../frontend/windows/src/Janus.Session/SessionPage.cs)，任务页和对话页用同一个。
 - **哪个位置显示哪一页只写在 [`Pages`](../../frontend/windows/src/Janus.Shell/Pages.cs)**，做好一页换掉一行。
+- **回放时整页都是那一刻**：[`RecordModel.Replay.cs`](../../frontend/windows/src/Janus.State/RecordModel.Replay.cs) 只换读视图的位置，页面照常画服务端给的内容，`Live` 为假，动作不发。事件流照常跟着，回到实时不用重新打开。
 - **窗口菜单和全局快捷键是同一张表**，在 [`WindowCommand.cs`](../../frontend/windows/src/Janus.State/WindowCommand.cs)，加一项就加一行。不用 Ctrl+Alt 加字母，在德语、波兰语等键盘上那是打字；不用 Ctrl+句点，微软拼音用它切换标点。
 - **加一页的顺序**：`Janus.Wire` 读服务端给的内容；`Janus.State` 加 store，在 `AppStores` 里构造，要跟全局事件流的实现 `IStreamListener`；功能自己的项目画页面；驱动补命令和状态，端到端场景走一遍。
 

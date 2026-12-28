@@ -42,6 +42,7 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Task, s => s is not null && Open(s)?.View.Chat == true ? L.Text("删除对话…") : L.Text("删除任务…"), "",
             s => Open(s) is { } run && (run.Owner == Owner.Run || run.View.Chat) && run.View.May("delete").Ok, s => _ = Open(s)?.Delete()),
         new(Places.Task, _ => L.Text("复制交付摘要"), "Ctrl+Shift+C", s => Open(s)?.View.Summary is not null, s => Open(s)?.CopySummary()),
+        new(Places.Task, _ => L.Text("回到实时"), "", s => Task(s)?.Replay is not null, s => Task(s)?.GoTo(null)),
         new(Places.Task, _ => L.Text("导出审计日志…"), "Ctrl+Shift+E", s => Open(s) is not null, s => _ = Open(s)?.Export()),
 
         new(Places.Help, _ => L.Text("反馈问题…"), "", Always, s => s.Root.OpenSettings(SettingsSection.Feedback)),
@@ -57,7 +58,7 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
     private static RecordModel? Task(AppStores s) => Open(s) is { Owner: Owner.Run } run ? run : null;
 
     /// <summary>The same where its page has the panel: a consolidation's has none, nor has a task's that waits for its turn.</summary>
-    private static RecordModel? Paged(AppStores s) => Open(s) is { } run && run.View.Consolidation is null && !(run.Owner == Owner.Run && run.View.Team.Waits) ? run : null;
+    private static RecordModel? Paged(AppStores s) => Open(s) is { } run && run.View.Consolidation is null && !(run.Owner == Owner.Run && run.Replay is null && run.View.Team.Waits) ? run : null;
 
     private static Mode.Button? Turn(AppStores s) => Open(s) is { Live: true } run ? run.Lead.Session.Mode.Buttons.FirstOrDefault(b => b.Act == Mode.Act.Interrupt) : null;
 

@@ -46,7 +46,7 @@ public sealed partial class Snapshots
         return true;
     }
 
-    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`; `full` gives it the page or puts it back; anything
+    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`; `replay:3` shows the page as it was at event 3; `full` gives it the page or puts it back; anything
     /// else closes it.</summary>
     private static void Page(RecordModel run, string arg)
     {
@@ -61,7 +61,8 @@ public sealed partial class Snapshots
             "audit" => new PanelTab.Audit(),
             _ => null,
         };
-        if (what == "full") run.Panel.Full = !run.Panel.Full;
+        if (what == "replay") run.GoTo(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture));
+        else if (what == "full") run.Panel.Full = !run.Panel.Full;
         else if (tab is null) run.Panel.Close();
         else run.Panel.Show(tab);
     }
@@ -142,7 +143,7 @@ public sealed partial class Snapshots
             ("paused", team.Paused), ("allowed", Json.Of([.. Allowed.Select(a => (a, (Json)team.May(a)))])),
             ("members", Json.List(team.Members.Select(m => Json.Of(("id", m.Id), ("pill", m.Pill.Text), ("line", m.Line), ("stats", m.Stats))))),
             ("subtasks", Json.List(team.Subtasks.Select(t => Json.Of(("id", t.Id), ("pill", t.Pill.Text), ("member", t.Member), ("attempts", t.Tries.Count), ("attemptLabel", t.AttemptLabel))))),
-            ("audit", run.Audit is var log && !log.Loaded ? Json.Null : Json.Of(("events", log.Events.Count), ("rows", Json.List(log.Rows.Select(e => (Json)e.Seq))), ("category", log.Category), ("subtask", log.Subtask), ("actor", log.Actor),
+            ("replay", run.Replay), ("audit", run.Audit is var log && !log.Loaded ? Json.Null : Json.Of(("events", log.Events.Count), ("rows", Json.List(log.Rows.Select(e => (Json)e.Seq))), ("category", log.Category), ("subtask", log.Subtask), ("actor", log.Actor),
                 ("open", log.Selected), ("ok", log.Rules.Ok), ("line", log.Rules.Text))),
             ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),

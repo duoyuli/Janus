@@ -465,3 +465,46 @@ def team_audit(ctx, c):
     st = app.until(caught, "新的事件接着出现")
     c(st["run"]["audit"]["events"] > before and st["run"]["audit"]["rows"] == [e["seq"] for e in log()][:st["run"]["audit"]["events"]], f"没有漏，也没有重复（{before} → {st['run']['audit']['events']} 条）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("team-replay")
+def team_replay(ctx, c):
+    """回放：从审计日志里的一条事件回到当时，页面和服务端那时的样子一致，什么都不能做；左右键一条一条走；那时还没有的子任务说明白；Esc 回到实时"""
+    t = team(ctx, {"T1": ["ok"], "T2": ["ok"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+    lead = run.lead()
+    text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
+    for id_ in ("T1", "T2"):
+        run.wait_event("subtask.succeeded", subtask=id_)
+    run.finish("## 结论\n账本能用了，能导出。")
+    app.until(lambda s: (s["run"]["delivery"] or {}).get("n") == 1, "交付出现在页面上", show=lambda s: s["run"]["delivery"])
+
+    at = run.wait_event("attempt.started", subtask="T1")["seq"]
+    then = lambda seq: ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh&until={seq}")
+    st = app.do("key ctrl-4")
+    st = app.until(lambda s: any(x.startswith(f"{at} ") for x in s["clickable"]), "日志里有 T1 开工的那条", show=lambda s: s["run"]["audit"])
+    app.do("click " + next(x for x in st["clickable"] if x.startswith(f"{at} ")), "click 回放到这里")
+    as_then = lambda seq: lambda s: s["run"]["replay"] == seq and pills(s["run"]["subtasks"]) == pills(then(seq)["subtasks"]) and s["run"]["delivery"] is None
+    st = app.until(as_then(at), "页面回到那一条事件", show=lambda s: [s["run"]["replay"], s["run"]["subtasks"]])
+    c("回放" in st["texts"] and any(x.startswith(f"{at} / ") for x in st["texts"]), f"写着在回放第几条，子任务和服务端那时一致（{pills(st['run']['subtasks'])}）")
+    c(not st["run"]["conversations"]["member:lead"]["enabled"] and not {"暂停", "停止", "加人或换人"} & set(st["clickable"]), "什么都不能做")
+    app.do("shot replay")
+    c(drawn(app.picture("replay")), "回放中的任务页（replay.png）")
+
+    app.do("key right")
+    app.until(as_then(at + 1), "→ 到下一条", show=lambda s: s["run"]["replay"])
+    app.do("key left 2")
+    app.until(as_then(at - 1), "← 往回两条", show=lambda s: s["run"]["replay"])
+    app.do("page subtask:T1", "page replay:1")
+    app.until(lambda s: "在当前回放位置，这个子任务还不存在。" in s["texts"], "第一条事件时还没有 T1", show=lambda s: s["texts"])
+    app.do("size 720x480", "appearance dark", "shot replay-narrow", "size 1024x768")
+    c(drawn(app.picture("replay-narrow")), "窄窗口，深色（replay-narrow.png）")
+
+    app.do("key escape")
+    st = app.until(lambda s: s["run"]["replay"] is None and s["run"]["delivery"] and pills(s["run"]["subtasks"]) == pills(served(ctx, run.id)["subtasks"]), "Esc 回到实时，交付又在了", show=lambda s: [s["run"]["replay"], s["run"]["delivery"]])
+    c(st["run"]["panel"] == "subtask:T1" and "回到实时" not in st["clickable"], "面板还开着，回放的一行收起来了")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

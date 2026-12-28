@@ -21,11 +21,12 @@ public sealed partial class RecordModel
 
     public IReadOnlyList<Person> People => [.. Present.Select(m => Who(m["id"].Str))];
 
-    /// <summary>Those on it as a team to add to or change: who each was made from, as many as work at once.</summary>
+    /// <summary>Those on it as a team to add to or change: who each was made from, as many as work at once. An earlier moment's is not to be changed.</summary>
     public Crew? CrewNow
     {
         get
         {
+            if (Replay is not null) return null;
             if (members.Array.Count == 0) return given is Wire.Who.Single(var alone) ? new(alone, [new(alone)]) : given is null ? null : root.CrewOf(given);
             var crew = Crew.Empty;
             foreach (var m in Present)

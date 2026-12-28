@@ -157,11 +157,17 @@ public sealed class Conversation(SessionTarget target) : Observable
         Lay();
     }
 
-    /// <summary>What the server says it holds now.</summary>
-    internal void Take(RecordView read)
+    /// <summary>The moment it is shown at; null for now.</summary>
+    private int? moment;
+
+    /// <summary>What the server says it holds: now, or at event <paramref name="at"/>.</summary>
+    internal void Take(RecordView read, int? at = null)
     {
         // Two reads that overlapped: what is newer stays.
-        if (read.Seq < view.Seq) return;
+        if (at == moment && read.Seq < view.Seq) return;
+        moment = at;
+        // What is being written now was not then. It is there again when the page is back.
+        if (at is not null && Preview is { } writing) (next, Preview) = (next ?? (0, writing), null);
         (view, Loaded) = (read, true);
         Session = read.Session(Target);
         Waiting = [.. Session.Requests.Select(r => (Card: read.Cards.FirstOrDefault(c => c.Key == r.Key), r.Row)).Where(w => w.Card is not null).Select(w => (w.Card!, w.Row))];
@@ -187,7 +193,7 @@ public sealed class Conversation(SessionTarget target) : Observable
 
     private void ShowPreview()
     {
-        if (next is not var (seq, preview) || seq > view.Seq) return;
+        if (moment is not null || next is not var (seq, preview) || seq > view.Seq) return;
         next = null;
         Preview = preview;
     }

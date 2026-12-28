@@ -13,7 +13,7 @@ internal static class Stops
     {
         var view = run.View;
         // Out of quota a chat has failed, and may be waiting for its answer with its session closed: the card says both what went wrong and how it goes on.
-        var asked = run.OutOfQuota.Count > 0;
+        var asked = run.Replay is null && run.OutOfQuota.Count > 0;
         if (!asked && view is { Status: "failed", Problem: { } problem })
             yield return new("problem", problem, () => ProblemView.Note(run.Owner == Owner.Solo ? problem with { Context = L.Text("会话已结束") } : problem, run.Root));
         if (view.PauseNote is { } paused)
@@ -32,6 +32,8 @@ internal static class Stops
             });
         }
         if (view.TokenNote is { } tokens) yield return new("tokens", tokens, () => Parts.Text(tokens, Face.Note, Theme.Faint, wrap: true));
+        // An earlier moment asks nothing.
+        if (run.Replay is not null) yield break;
         foreach (var answer in run.OutOfQuota) yield return new($"quota {answer.Wait.Key}", answer.Wait, () => new QuotaCard(run, answer));
     }
 

@@ -75,7 +75,7 @@ public sealed partial class RecordModel : Observable, IRecord
     public AuditLog Audit { get; }
 
     /// <summary>Its newest event.</summary>
-    internal int Last => last;
+    public int Last => last;
     internal CancellationToken Closed => closed.Token;
 
     /// <summary>Open the panel at the audit log: at the event <paramref name="at"/>, or at everything about <paramref name="subtask"/>.</summary>
@@ -180,7 +180,8 @@ public sealed partial class RecordModel : Observable, IRecord
                 await LoadView(stop);
                 // The view may have had them before it was known who they are, and be the same still.
                 if (!members.Equals(others)) Tell(nameof(View));
-                (Live, Failure, Loaded, failures) = (record["live"].Truthy, null, true, 0);
+                Lives(record["live"].Truthy);
+                (Failure, Loaded, failures) = (null, true, 0);
                 read.TrySetResult();
                 again = await Hear(stop);
             }
@@ -231,7 +232,8 @@ public sealed partial class RecordModel : Observable, IRecord
                 // The session offers other commands now.
                 if (item.Content["type"].Str == "session.commands")
                     foreach (var talk in Shown.Where(t => t.Draft.StartsWith('/'))) Suggest(talk);
-                News();
+                // An earlier moment stays what it was.
+                if (Replay is null) News();
             }
         }
         return false;
@@ -284,32 +286,44 @@ public sealed partial class RecordModel : Observable, IRecord
         asked = DateTime.UtcNow;
         await Task.WhenAll([.. Shown.Select(talk => Load(talk, stop)), .. Counts ? [Count()] : Array.Empty<Task>()]);
 
-        async Task Count() => Usage = Usage.Of(await root.Api.Get($"{Path}/usage?until={last}", stop: stop));
+        async Task Count()
+        {
+            var at = Replay;
+            var used = Usage.Of(await root.Api.Get($"{Path}/usage?until={at ?? last}", stop: stop));
+            if (at == Replay) Usage = used;
+        }
     }
 
     /// <summary>Read the record with the rows of <paramref name="talk"/>. What it says of the record as a whole is taken from the lead's.</summary>
     private async Task Load(Conversation talk, CancellationToken stop)
     {
-        var opened = string.Join(',', talk.Opened);
-        var view = new RecordView(await root.Api.Get($"{Path}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop));
+        var (opened, at) = (string.Join(',', talk.Opened), Replay);
+        var view = new RecordView(await root.Api.Get($"{Path}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}{(at is null ? "" : $"&until={at}")}", stop: stop));
+        // The person went to another moment meanwhile, which is read next.
+        if (at != Replay) return;
         if (talk != Lead)
         {
-            talk.Take(view);
+            talk.Take(view, at);
             return;
         }
         // Two reads that overlapped: what is newer stays.
-        if (view.Seq < View.Seq) return;
-        // Before the view, whose page draws them.
-        OutOfQuota = Waits(view);
+        if (at == drawn && view.Seq < View.Seq) return;
+        drawn = at;
+        if (at is null)
+        {
+            // Before the view, whose page draws them.
+            OutOfQuota = Waits(view);
+            Asks.Show(view.Cards, view.Seq);
+            Audit.Rules = AuditRules.Of(view.Json);
+        }
         View = view;
-        Audit.Rules = AuditRules.Of(view.Json);
-        Asks.Show(view.Cards, view.Seq);
         Delivery.Show(Wire.Delivery.Of(view.Json));
         Reviews.Show(new(view.Json));
-        Lead.Take(view);
+        Lead.Take(view, at);
+        if (!Loaded || at is not null) return;
         // The service took it up again (it left the queue, its session opened), or let it go.
-        if (Loaded && view.Live && !Live) _ = Reread();
-        else if (Loaded) Live = view.Live;
+        if (view.Live && !lives) _ = Reread();
+        else Lives(view.Live);
     }
 
     /// <summary>The person opened row <paramref name="id"/> of <paramref name="on"/> or folded it. What an opened one shows comes with the next view.</summary>
@@ -325,6 +339,7 @@ public sealed partial class RecordModel : Observable, IRecord
     /// read again and the action sent once more. Whether it was done; if not, why is said.</summary>
     public async Task<bool> Act(Json body)
     {
+        if (Replay is not null) return false;
         body = body.With("commandId", Guid.NewGuid().ToString());
         for (var attempt = 0; ; attempt++)
         {

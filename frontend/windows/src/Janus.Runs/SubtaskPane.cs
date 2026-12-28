@@ -47,7 +47,7 @@ public sealed partial class SubtaskPane : View
         if (team.Subtask(id) is not { } task)
         {
             head.Show([]);
-            words.Show([new("gone", null, () => Bits.Quiet(L.Text($"这个任务里没有 {id}。")))]);
+            words.Show([new("gone", run.Replay is null, () => Bits.Quiet(run.Replay is null ? L.Text($"这个任务里没有 {id}。") : L.Text("在当前回放位置，这个子任务还不存在。")))]);
             shows.Child = read;
             return;
         }

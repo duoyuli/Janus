@@ -58,12 +58,20 @@ public sealed partial class SessionPage : View
         beside.SizeChanged += (_, _) => run.Panel.Covers = beside.Narrow;
         Watch(run.Panel, DrawPanel);
         var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
-        leave.Invoked += (_, e) => e.Handled = run.Panel.Leave();
+        leave.Invoked += (_, e) => e.Handled = Leave();
         KeyboardAccelerators.Add(leave);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 
     public Transcript Transcript => lead.Transcript;
+
+    /// <summary>Esc: back from an earlier moment first, then out of the panel.</summary>
+    private bool Leave()
+    {
+        if (run.Replay is null) return run.Panel.Leave();
+        run.GoTo(null);
+        return true;
+    }
 
     private void Draw()
     {

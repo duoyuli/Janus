@@ -21,7 +21,7 @@ public sealed partial class SessionBar : View
     {
         this.run = run;
         Content = Menus.On(new Border { Child = Parts.Row(8, 0, [line, .. after]), Padding = new(24, 8, 14, 8), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
-        Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Live), nameof(RecordModel.Project));
+        Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Live), nameof(RecordModel.Project), nameof(RecordModel.Replay));
     }
 
     private void Draw()
@@ -29,12 +29,12 @@ public sealed partial class SessionBar : View
         var (view, project, people) = (run.View, run.Project, run.People);
         var (place, crew) = (view.May("project"), view.May("crew"));
         // What is typed in the field stays while the record goes on.
-        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, view.Subtitle, view.Mentions.Count > 0, run.Ticks, project, place, crew, view.Chat, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
+        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, view.Subtitle, view.Mentions.Count > 0, run.Ticks, project, place, crew, view.Chat, run.Replay is null, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
         line.Show([new("bar", shows, () => Parts.Row(8, 1,
             project is { } at ? Parts.Crumb(at.Name, () => run.Root.Open(new Screen.Project(at.Id))) : null,
             renaming ? Field() : Title(view.Title),
-            view.Standing is { } standing ? Standing(standing) : null,
-            run.Loaded && project is null && view.Chat ? Place(place) : null,
+            run.Replay is not null ? Parts.Text(L.Text("回放"), Face.Note, Theme.Dim) : view.Standing is { } standing ? Standing(standing) : null,
+            run.Loaded && project is null && view.Chat && run.Replay is null ? Place(place) : null,
             run.Loaded && people.Count > 0 ? People(people, project is not null, crew) : null,
             run.Loaded ? Menus.More(L.Text("更多"), Items) : null))]);
     }
@@ -71,7 +71,7 @@ public sealed partial class SessionBar : View
         button.GotFocus += (_, _) => Over(button.FocusState == FocusState.Keyboard);
         button.LostFocus += (_, _) => Over(false);
         button.HorizontalAlignment = HorizontalAlignment.Left;
-        button.IsEnabled = run.Loaded;
+        button.IsEnabled = run.Loaded && run.Replay is null;
         ToolTipService.SetToolTip(button, L.Text($"{title}\n点一下改名字，目标不变"));
         return button;
     }
@@ -144,8 +144,8 @@ public sealed partial class SessionBar : View
     {
         if (!run.Loaded) yield break;
         var (view, root) = (run.View, run.Root);
-        yield return Menus.Item(L.Text("重命名"), () => Rename(true));
-        if (view.MergeTargets.Count > 1)
+        yield return Menus.Item(L.Text("重命名"), () => Rename(true), enabled: run.Replay is null);
+        if (view.MergeTargets.Count > 1 && run.Replay is null)
         {
             var into = new MenuFlyoutSubItem { Text = L.Text("结果合并到哪里") };
             foreach (var target in view.MergeTargets) into.Items.Add(Parts.Pick(target.Label, target.Chosen, () => _ = run.MergeInto(target)));
