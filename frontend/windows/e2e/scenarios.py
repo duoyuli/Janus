@@ -279,13 +279,13 @@ def field(state, name):
     return next(f["text"] for f in state["fields"] if f["name"] == name)
 
 
-def tab_to(app, name):
+def tab_to(app, name, key="tab"):
     """Go to the control called `name` with the Tab key, as a person without a mouse does."""
     for _ in range(40):
-        st = app.do("key tab")
+        st = app.do(f"key {key}")
         if st["focused"] == name:
             return st
-    raise lib.Failure(f"按 Tab 到不了「{name}」，最后在「{st['focused']}」")
+    raise lib.Failure(f"按 {key} 到不了「{name}」，最后在「{st['focused']}」")
 
 
 def served(ctx, kind):
@@ -608,3 +608,4 @@ import teaming  # noqa: E402,F401  A team's task.
 import stewarding  # noqa: E402,F401  The steward's page and its settings.
 import wiki  # noqa: E402,F401  The steward's wiki.
 import staying  # noqa: E402,F401  The icon by the clock, and the ways the app ends.
+import reaching  # noqa: E402,F401  A team's task enlarged, in a contrast theme and by the keyboard alone.
