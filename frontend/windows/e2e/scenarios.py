@@ -37,6 +37,11 @@ class Ctx(lib.Ctx):
                                                        "envText": f"FAKE_DIR={self.fake.dir}\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"})
         self.employee = self.api("POST", "/api/setup/employees", {"id": "zhou", "name": "小周", "duty": "记账", "agent": agent["id"]})["id"]
 
+    def checked(self):
+        """The scripted agent passed its check: work can be given to 小周."""
+        self.api("POST", "/api/agents/claude-e2e/check")
+        wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
+
     def project(self, id_, name):
         return self.api("POST", "/api/setup/projects", {"id": id_, "name": name, "path": git_repo(self.path(name)), "who": {"employee": self.employee}})
 
@@ -127,7 +132,8 @@ def service(ctx, c):
     subprocess.run(["taskkill", "/F", "/PID", str(first)], capture_output=True, check=True)
     st = app.until(lambda s: s["backend"] == "failed", "应用说服务退出了")
     c("Janus 服务退出了" in st["problem"]["title"] and st["problem"]["fix"], f"服务意外退出时写明原因和怎么办（{st['problem']['title']}：{st['problem']['fix']}）")
-    app.do("shot service-ended")
+    st = app.do("shot service-ended")
+    c(st["detail"] and st["detail"]["scrolls"] > 0 and st["detail"]["below"] < 2, f"日志停在最后一行，那里写着原因（{st['detail']}）")
     c(drawn(app.picture("service-ended")), "启动页（service-ended.png）")
     app.do("click 重试")
     st = app.ready("点「重试」后重新连上")
@@ -253,8 +259,9 @@ def presets(ctx, c):
     c({"小周", "林舟", "韩松"} <= set(st["clickable"]), "点「其余 4 位」列出所有人，绑了 Agent 的都能选")
     st = app.do("fill 找人 ", "letters 审查", "shot-frame people-search")
     c("韩松" in st["clickable"] and "小周" not in st["clickable"], "输入「审查」，按职责只剩韩松（people-search.png）")
-    st = app.do("key down")
-    c(st["focused"] == "韩松", f"按 ↓ 从搜索框到第一个人（{st['focused']}）")
+    # 招聘顾问 is offered above the people.
+    st = app.do("key down 2")
+    c(st["focused"] == "韩松", f"按 ↓ 从搜索框走到第一个人（{st['focused']}）")
     st = app.do("key enter", "shot-frame people-picked")
     c("移除韩松" in st["clickable"] and "找人" in [f["name"] for f in st["fields"]], "按回车把韩松加进队伍，列表还开着（people-picked.png）")
     st = app.do("fill 找人 林舟", "click 林舟", "fill 找人 小周", "click 小周", "key escape", "shot preset-crew")
@@ -338,3 +345,6 @@ def employees(ctx, c):
     app.ready("英文界面连上服务")
     st = app.do("size 1024x768", "appearance light", "open settings:employees", "shot employees-english", "click Team Presets 1", "shot presets-english")
     c("New Team Preset" in " ".join(st["clickable"]) or "Team Presets 1" in st["clickable"], "英文，1024×768（employees-english.png、presets-english.png）")
+
+
+import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.

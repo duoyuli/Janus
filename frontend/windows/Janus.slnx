@@ -8,6 +8,8 @@
     <Project Path="src/Janus.People/Janus.People.csproj" />
     <Project Path="src/Janus.Platform/Janus.Platform.csproj" />
     <Project Path="src/Janus.Settings/Janus.Settings.csproj" />
+    <Project Path="src/Janus.Projects/Janus.Projects.csproj" />
+    <Project Path="src/Janus.Session/Janus.Session.csproj" />
     <Project Path="src/Janus.Shell/Janus.Shell.csproj" />
     <Project Path="src/Janus.State/Janus.State.csproj" />
     <Project Path="src/Janus.Wire/Janus.Wire.csproj" />

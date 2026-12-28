@@ -46,8 +46,8 @@ internal sealed partial class Sidebar : View
             Row(new("start", L.Text("新建")) { On = On is Screen.Start(var place) && place == StartPlace.Anywhere, Mark = Icon.Plus }, new Screen.Start(StartPlace.Anywhere)),
             Row(new("inbox", L.Text("收件箱")) { On = On is Screen.Inbox, Mark = Icon.Inbox, Waiting = Store.Pending }, new Screen.Inbox()),
             Row(new("steward", L.Text("管家")) { On = On is Screen.Steward, Mark = Icon.Steward }, new Screen.Steward()),
-            new("head", byProject, () => Head(byProject ? L.Text("项目") : L.Text("按状态"),
-                Parts.Symbol(Icon.Filter, byProject ? L.Text("改为按状态分组") : L.Text("改为按项目分组"), () => Model.Grouping = byProject ? SidebarModel.By.State : SidebarModel.By.Project, Theme.Faint))),
+            new("head", byProject, () => Head(byProject ? L.Text("项目") : L.Text("按状态"), Parts.Line(0, Parts.Symbol(Icon.Filter, byProject ? L.Text("改为按状态分组") : L.Text("改为按项目分组"), () => Model.Grouping = byProject ? SidebarModel.By.State : SidebarModel.By.Project, Theme.Faint),
+                Parts.Symbol(Icon.Plus, L.Text("新建项目"), () => Store.Show(new NewProjectSheet()), Theme.Faint)))),
         ]);
         list.Show(byProject ? ByProject() : ByState());
         var lost = Store.ServiceLostAt is not null;

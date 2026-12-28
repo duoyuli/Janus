@@ -9,6 +9,8 @@
     <ProjectReference Include="../Janus.Employees/Janus.Employees.csproj" />
     <ProjectReference Include="../Janus.Platform/Janus.Platform.csproj" />
     <ProjectReference Include="../Janus.Settings/Janus.Settings.csproj" />
+    <ProjectReference Include="../Janus.Projects/Janus.Projects.csproj" />
+    <ProjectReference Include="../Janus.Session/Janus.Session.csproj" />
     <ProjectReference Include="../Janus.State/Janus.State.csproj" />
     <ProjectReference Include="../Janus.Wire/Janus.Wire.csproj" />
   </ItemGroup>

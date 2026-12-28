@@ -2,6 +2,8 @@ using Janus.Base;
 using Janus.Platform;
 using Janus.State;
 using Janus.Wire;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Driver;
 
@@ -26,7 +28,7 @@ public sealed partial class Snapshots
     private Json State()
     {
         if (model.Stores is not { } stores || stores.Root.Setup is not { } setup)
-            return Json.Of(("agents", Json.Null), ("backend", Phase(model.Backend.Now)), ("problem", model.Backend.Now is Backend.Phase.Failed(var why) ? why.Json : Json.Null),
+            return Json.Of(("agents", Json.Null), ("backend", Phase(model.Backend.Now)), ("problem", model.Backend.Now is Backend.Phase.Failed(var why) ? why.Json : Json.Null), ("detail", Detail()),
                 ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("unknown", Strings(unknown)));
         var root = stores.Root;
         return Json.Of(
@@ -45,8 +47,12 @@ public sealed partial class Snapshots
                 ("problems", Strings(p.Problems.Select(x => x.Text))))))),
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
             ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
-            ("inboxWaiting", root.Pending), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
+            ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)), ("inboxWaiting", root.Pending), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
     }
+
+    /// <summary>How the box with the end of the log stands: how far it goes and how much of it is below what is seen.</summary>
+    private Json Detail() => Buttons.Everything(window).OfType<ScrollViewer>().FirstOrDefault(v => AutomationProperties.GetName(v) == L.Text("详细信息")) is { } box
+        ? Json.Of(("scrolls", box.ScrollableHeight), ("below", box.ScrollableHeight - box.VerticalOffset)) : Json.Null;
 
     private static Json Sidebar(AppStores stores)
     {

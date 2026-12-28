@@ -1,6 +1,8 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.Employees;
+using Janus.Projects;
+using Janus.Session;
 using Janus.State;
 using Microsoft.UI.Xaml;
 
@@ -11,14 +13,14 @@ internal static class Pages
 {
     public static UIElement? Of(AppStores stores) => stores.Root.Screen switch
     {
-        Screen.Start => NotYet(L.Text("新建")),
+        Screen.Start(var place) => new StartPage(stores.Root, stores.Start, place),
         Screen.Inbox => NotYet(L.Text("收件箱")),
         Screen.Steward => NotYet(L.Text("管家")),
         Screen.Project(var id) => NotYet(stores.Root.Project(id)?.Name ?? L.Text("项目")),
         Screen.Loops => NotYet(L.Text("值班")),
         Screen.Memory => NotYet(L.Text("项目记忆")),
-        Screen.Record(_, Owner.Run) => NotYet(L.Text("任务")),
-        Screen.Record => NotYet(L.Text("对话")),
+        // The record store follows the page shown: the record is there before its page is.
+        Screen.Record => stores.Records.Shown is { } record ? new SessionPage(record, stores.Root.Services) : null,
         _ => null,
     };
 
@@ -41,6 +43,7 @@ internal static class Pages
         EmployeeSheet(var edit) => new EmployeeEditor(stores.Root, stores.Employees, edit),
         GroupSheet(var name) => new GroupEditor(stores.Root, stores.Employees, name),
         PresetSheet preset => new PresetEditor(stores.Root, preset),
+        NewProjectSheet => new NewProjectForm(stores.Root),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };
 

@@ -1,0 +1,131 @@
+"""Starting work, and the conversation about it."""
+
+import os
+import time
+import uuid
+
+from app import drawn
+from lib import git_repo, wait
+from scenarios import names, scenario
+
+
+def lead(state):
+    """The conversation the window shows."""
+    return ((state.get("run") or {}).get("conversations") or {}).get("member:lead") or {"rows": []}
+
+
+def replies(state):
+    return [r["text"] for r in lead(state)["rows"] if r["kind"] == "reply"]
+
+
+@scenario("first-path")
+def first_path(ctx, c):
+    """第一条路：新建项目，在里面写下第一句话，打开对话，看到流式回复、表格和代码块；往上翻时不跟着跑，指针停在代码块上也能翻；深色"""
+    ctx.serve()
+    ctx.hire()
+    app = ctx.open()
+    app.ready()
+    # The scripted agent talks as in a chat where its folder lies in one called `chats`.
+    folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
+
+    app.do(f"pick-folder {folder}", "click 新建项目")
+    st = app.until(lambda s: s["sheet"] == "new-project" and "选择…" in s["clickable"], "「新建项目」打开了")
+    c("创建" not in st["clickable"], "还没选文件夹时不能创建")
+    app.do("click 选择…")
+    app.until(lambda s: "创建" in s["clickable"], "选了文件夹，可以创建")
+    app.do("click 创建")
+    st = app.until(lambda s: any("选一下默认交给谁" in t for t in s["texts"]), "面板里写着为什么没建成")
+    c(st["sheet"] == "new-project" and not st["sidebar"]["projects"], "没选交给谁就不能建，原因写在面板里，填好的还在")
+    ctx.checked()
+    # Not among the six most at work: found by name.
+    app.do("click 默认交给谁", "fill 找人 小周")
+    app.until(lambda s: "小周" in s["clickable"], "列出能选的人")
+    app.do("shot-frame who")
+    c(drawn(app.picture("who")), "选人（who.png）")
+    app.do("appearance dark", "shot-frame who-dark", "appearance light")
+    c(drawn(app.picture("who-dark")), "选人，深色（who-dark.png）")
+    app.do("click 小周")
+    st = app.until(lambda s: s["sheet"] == "new-project" and "小周" in s["texts"], "选了小周")
+    app.do("shot-frame new-project")
+    app.do("click 创建")
+    st = app.until(lambda s: names(s) == ["账本"] and s["sheet"] is None, "项目建好了，出现在侧栏")
+    made = st["projects"][0]
+    c(os.path.realpath(made["path"]) == folder and st["screen"] == f"start:{made['id']}" and st["start"]["project"] == made["id"],
+      f"从界面建了项目，接着就在它里面开始（{made['name']}，{st['screen']}）")
+
+    st = app.until(lambda s: any(b.startswith("谁来做：") for b in s["clickable"]), "可以选谁来做")
+    app.do(f"click {next(b for b in st['clickable'] if b.startswith('谁来做：'))}", "fill 找人 小周", "click 小周")
+    st = app.until(lambda s: s["start"]["who"] == {"employee": ctx.employee} and s["start"]["place"], "交给小周")
+    c(st["start"]["hindrance"] == "先写下想做的事" and "开始" not in st["clickable"], f"没写字时不能开始（{st['start']['hindrance']}）")
+    st = app.do("type 记一笔午饭")
+    c(st["start"]["text"] == "记一笔午饭" and st["start"]["hindrance"] is None, "用键盘写下要做的事，可以开始了")
+    app.do("shot start")
+    c(drawn(app.picture("start")), "开始页（start.png）")
+    app.do("click 开始")
+    st = app.until(lambda s: replies(s) == ["回复：记一笔午饭"], "对话打开了，看到回复")
+    talk = st["run"]["id"]
+    kinds = [r["kind"] for r in lead(st)["rows"]]
+    c(st["screen"] == f"solo:{talk}" and st["run"]["title"] == "记一笔午饭" and "head" in kinds, f"第一句话成了对话的标题，下面是小周的回复（{kinds}）")
+    c([r["title"] for r in st["sidebar"]["projects"][0]["records"]] == ["记一笔午饭"], "对话列在项目下面")
+
+    app.do("type 第一行", "press shift-return", "type 第二行")
+    c(lead(app.do())["draft"] == "第一行\n第二行", "Shift+Enter 换行，不发送")
+    app.do("press return")
+    st = app.until(lambda s: replies(s)[-1:] == ["回复：第一行\n第二行"], "Enter 发送，看到第二条回复")
+    c(lead(st)["draft"] == "", "发出去以后输入框空了")
+
+    app.do("draft member:lead [stream] 慢慢写", "press return")
+    grew = []
+    while time.sleep(0.3) or not (st := app.do())["run"]["lastReply"] or "慢慢写" not in replies(st)[-1]:
+        if said := lead(st)["preview"]:
+            if not grew:
+                app.do("shot streaming")
+            grew.append((len(said), st["run"]["conversation"]["following"], st["run"]["conversation"]["below"]))
+        if len(grew) > 200:
+            break
+    c(len(grew) > 5 and [g[0] for g in grew] == sorted(g[0] for g in grew) and grew[-1][0] > grew[0][0], f"回复一边写一边出现（看了 {len(grew)} 次，{grew[0][0]} 字到 {grew[-1][0]} 字）")
+    c(all(g[1] and g[2] < 24 for g in grew), f"写的时候一直停在最新处（离底部最多 {max(g[2] for g in grew):.0f}）")
+    c(drawn(app.picture("streaming")), "正在写的回复（streaming.png）")
+
+    def say(text):
+        ctx.api("POST", f"{ctx.at(talk)}/actions", {"type": "message", "member": "lead", "text": text, "commandId": str(uuid.uuid4())})
+        wait(lambda: any(e["type"] == "member.message" and f"回复：{text}" in e["data"].get("text", "") for e in ctx.api("GET", ctx.at(talk))["events"]), f"回复「{text[:20]}」", 60)
+
+    table = "表格\n\n| 项目 | 金额 |\n|---|---|\n| 午饭 | `32` |\n\n```python\nprint('一行很长的代码，' * 40)\n```"
+    say(table)
+    want = ["para", "table:项目,金额", "code:python"]
+    app.until(lambda s: s["run"]["lastReply"] == want, "表格和代码块按块显示", show=lambda s: s["run"]["lastReply"])
+    app.do("appearance light", "shot conversation")
+    c(drawn(app.picture("conversation")), f"对话（conversation.png，{want}）")
+
+    # Long enough that not every row is made, with code all the way up.
+    for i in range(30):
+        say(f"第 {i + 1} 笔\n\n```\n" + "\n".join(f"明细 {n}" for n in range(6)) + "\n```")
+    st = app.until(lambda s: replies(s)[-1:] and "第 30 笔" in replies(s)[-1], "30 条都收到了")
+    view, rows = st["run"]["conversation"], len(lead(st)["rows"])
+    c(rows > 60 and view["made"] <= 62 and view["following"] and view["below"] < 2, f"只建最新一段：{rows} 行里建了 {view['made']} 个，停在最新处")
+    before = view["top"]
+    view = app.do("wheel 15 code")["run"]["conversation"]
+    c(view["top"] < before - 300 and not view["following"], f"指针停在代码块上，滚轮照样往上翻（{before:.0f} 到 {view['top']:.0f}）")
+    say("翻上去以后来的")
+    st = app.until(lambda s: "有新消息" in s["clickable"], "新消息来了，只提示")
+    after = st["run"]["conversation"]
+    c(abs(after["top"] - view["top"]) < 2 and not after["following"], f"往上翻着的时候，新消息不拽走画面（{view['top']:.0f} 到 {after['top']:.0f}）")
+    app.do("shot reading")
+    # All the way up, then one batch more of what is older.
+    app.do("wheel 200")
+    st = app.until(lambda s: any(b.startswith("显示更早的") for b in s["clickable"]), "最上面有「显示更早的」")
+    held = st["run"]["conversation"]
+    earlier = next(b for b in st["clickable"] if b.startswith("显示更早的"))
+    st = app.do(f"click {earlier}")
+    more = st["run"]["conversation"]
+    c(more["made"] > held["made"] and more["top"] > held["top"] + 300, f"点「{earlier}」补上旧的，看着的那一行留在原处（{held['made']} 行到 {more['made']} 行，{held['top']:.0f} 到 {more['top']:.0f}）")
+    app.do("shot earlier")
+    app.do("click 有新消息")
+    view = app.do()["run"]["conversation"]
+    c(view["following"] and view["below"] < 2 and view["made"] <= 62, f"回到最新处，只留最新一段（{view['made']} 个）")
+
+    app.do("appearance dark", "shot conversation-dark")
+    c(drawn(app.picture("conversation-dark")), "深色（conversation-dark.png）")
+    st = app.do()
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

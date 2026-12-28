@@ -2016,3 +2016,5 @@
 "Windows 版还没有这一页。" = "The Windows app does not have this page yet.";
 "当前页面" = "Current page";
 "已选中" = "Selected";
+"有 %lld 个请求在等你" = "Requests waiting on you: %lld";
+"Windows 版还不能在这里处理请求。" = "The Windows app can't answer requests here yet.";

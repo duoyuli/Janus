@@ -14,8 +14,8 @@
 | 0 | `Janus.Base` | 各处都用的值：JSON、文字、`Problem`、应用自己的设置 |
 | 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Markdown` | 接口和服务端发来的东西；服务进程和系统；把 Markdown 读成块 |
 | 2 | `Janus.State`、`Janus.Design` | 全部 store，按功能分文件；颜色、字体和组件 |
-| 3 | `Janus.People` | 几个页面都用的头像、选人和组队 |
-| 4 起 | 功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |
+| 3、4 | `Janus.People`，`Janus.Session` | 几个页面都用的：头像、选人和组队；会话 |
+| 5 起 | 其余功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |
 
 - **`Base`、`Wire`、`Platform`、`Markdown`、`State` 不碰 WinUI**，所以在 Mac 上也能编译和测试。要判断的事都放在这几层，画界面的项目只剩怎样画。Mac 应用把功能的 store 放在功能自己的模块里，这里合在 `Janus.State`，为的就是这一点。
 - 依赖表在 [`LayerTests`](../../frontend/windows/tests/Janus.SourceTests/LayerTests.cs)，加项目时在表里给它一个位置，再加进 `Janus.slnx`。
@@ -26,7 +26,7 @@
 
 找哪个服务、什么时候启动和停下，规则和 [Mac 应用](20261031-frontend.md#server_process)一样，由 [`Backend`](../../frontend/windows/src/Janus.Platform/Backend.cs) 决定，要问系统的都经 [`IServices`](../../frontend/windows/src/Janus.Platform/IServices.cs)。
 
-- Windows 没有 SIGTERM，停服务就是结束进程。Mac 上的服务收到 SIGTERM 也是直接结束，数据靠数据库的事务保住，所以两边一样安全。它启动的 Agent 在同一个作业对象里，跟着结束。
+- Windows 没有 SIGTERM，停服务就是结束进程。Mac 上的服务收到 SIGTERM 也是直接结束，数据靠数据库的事务保住，所以两边一样安全。服务启动的 Agent 在服务自己的作业对象里，跟着结束；应用不把服务放进作业对象，因为操作电脑时替用户打开的程序要在 Janus 退出后继续开着。
 - 关掉窗口就是退出。
 
 <a id="windows_ui"></a>
@@ -44,6 +44,6 @@
 查明过的坑，都有测试守住：
 
 - 清单要声明支持 Windows 10（`supportedOS`）。漏掉时，微软拼音打不进中文。
-- 不用 `ItemsRepeater`：会话各行的高度相差几百倍，它估不准，滚动时会跳。
+- 会话（[`Transcript`](../../frontend/windows/src/Janus.Session/Transcript.cs)）只建最新的一段行，往上翻再补，不用 `ItemsRepeater`：各行的高度相差几百倍，它估不准，滚动时会跳。
 - 输入法组合时不把草稿写回输入框，也不把 Enter 当作发送。输入框都用 [`Composer`](../../frontend/windows/src/Janus.Design/Composer.cs) 或 [`TextField`](../../frontend/windows/src/Janus.Design/Fields.cs)，判断在 [`Typing`](../../frontend/windows/src/Janus.Base/Typing.cs)。
 - 代码块和表格不用横向的 `ScrollViewer`：它会吃掉滚轮，指针停在上面就翻不动页面。
