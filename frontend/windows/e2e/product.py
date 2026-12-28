@@ -11,6 +11,7 @@ Usage: python product.py [--out DIR] [--only NAME ...] [--part 1/3] [--list]
 # @project-doc docs/operations/20261227-windows.md#app
 
 import argparse
+import concurrent.futures
 import os
 import shutil
 import sys
@@ -42,6 +43,7 @@ def main():
     ap.add_argument("--out", help="where the report and the pictures go (a new folder of the system's temporary one)")
     ap.add_argument("--only", nargs="+", choices=list(SCENARIOS), metavar="NAME")
     ap.add_argument("--part", type=part, default=(1, 1), help="only this share of them, as 2/3: every third from the second on, for machines side by side")
+    ap.add_argument("--beside", type=int, default=1, metavar="N", help="how many of those that share the desktop (`beside`) run at once; the others run alone after them")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     at, of = args.part
@@ -54,21 +56,31 @@ def main():
     out = os.path.abspath(args.out or os.path.join(tmp, "report"))
     os.makedirs(out, exist_ok=True)
     server, app = build_server(), build_app()
-    results = []
-    for name in chosen:
+
+    def one(name):
+        fn = SCENARIOS[name]
         ctx = Ctx(server, app, os.path.join(tmp, name), os.path.join(out, "app"))
+        ctx.beside = args.beside > 1 and fn.beside
         try:
-            results.append(run_scenario(SCENARIOS[name], ctx, name))
+            result = run_scenario(fn, ctx, name)
         finally:
             ctx.close()
         # What ended the app or kept a part of it from being drawn: a scenario may not have looked there.
         noted = os.path.join(ctx.logs, "app-errors.log")
         if os.path.exists(noted):
             with open(noted, encoding="utf-8") as f:
-                results[-1](False, f"应用记下了错误：{f.read()[:2000]}")
-        if not results[-1].passed:
+                result(False, f"应用记下了错误：{f.read()[:2000]}")
+        if not result.passed:
             # What the app and the service said, beside the pictures.
             shutil.copytree(ctx.logs, os.path.join(out, "logs", name), dirs_exist_ok=True)
+        return name, result
+
+    # The sharing ones first: a window that opens comes in front of the one a key is meant for.
+    sharing = [name for name in chosen if args.beside > 1 and SCENARIOS[name].beside]
+    with concurrent.futures.ThreadPoolExecutor(args.beside) as pool:
+        done = dict(pool.map(one, sharing))
+    done |= dict(map(one, (name for name in chosen if name not in done)))
+    results = [done[name] for name in chosen]
     write_report(os.path.join(out, "report.md" if of == 1 else f"report-{at}.md"), "Windows 应用端到端测试", results)
     failed = [r.name for r in results if not r.passed]
     say(f"{len(results) - len(failed)}/{len(results)} 个场景通过" + (f"，没通过：{'、'.join(failed)}" if failed else "") + f"；报告在 {out}")

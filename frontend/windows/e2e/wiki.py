@@ -203,7 +203,7 @@ def wiki(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("wiki-files")
+@scenario("wiki-files", beside=True)
 def wiki_files(ctx, c):
     """Wiki 的文件被别的编辑器改：CRLF 换行和 BOM 不会让整页变成我写的，私有页带 BOM 管家也读不到；只改大小写的改名留着历史；编辑时文件变了不覆盖；文件被别的程序占着时说明白，松开后能存"""
     server = begin(ctx)
@@ -309,7 +309,7 @@ class Phone:
         self.push(what, *how)
 
 
-@scenario("wiki-sync")
+@scenario("wiki-sync", beside=True)
 def wiki_sync(ctx, c):
     """管家的 Wiki 同步到自己的 Git 仓库：地址逐项测试，没过的写明哪一步、什么都不存；连上后推上去；别的设备的改动点「立即同步」进来，换行符不同也不算冲突；同一行两边都改了由管家合并；仓库里有 Windows 不能用的文件名、文件被别的程序占着时说明怎么办，Wiki 不动；仓库的历史被改写时问以哪边为准；断开前先问，断开后仓库里的不动"""
     server = begin(ctx, JANUS_LOCAL_REMOTES="1", **SHORT_WAITS)

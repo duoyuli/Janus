@@ -36,7 +36,7 @@ def pictures(ctx, c, app, name, what):
     c(drawn(app.picture(f"{name}-light")) and drawn(app.picture(f"{name}-dark")), f"{what}（{name}-light.png、{name}-dark.png）")
 
 
-@scenario("agent-login")
+@scenario("agent-login", beside=True)
 def agent_login(ctx, c):
     """登录账号：没登录时写明，点登录后写明在浏览器里完成、最多等多久，浏览器没打开时能再打开官方页；取消、失败各有说法，都能再试；登录好后自动检查通过，同类的另一个不受影响"""
     ctx.serve()
@@ -233,7 +233,7 @@ def computer_use(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("permissions")
+@scenario("permissions", beside=True)
 def permissions(ctx, c):
     """权限页：在通用和关于之间，只有不带给 Agent 的路径，没有 macOS 授权；Agent 页不再有它。路径写成 Windows 的完整路径，默认的收起，加上的展开；文件夹和文件各能一次加几个；移除和恢复默认都存到服务端，服务端不收的写明原因；同一条命令用 PowerShell 在本机和 Agent 的环境里各跑一次"""
     host = ctx.path("host")

@@ -433,7 +433,7 @@ def bring_in(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
-@scenario("session-plan")
+@scenario("session-plan", beside=True)
 def session_plan(ctx, c):
     """输入框上方和里面：Agent 的计划收成一行，点开看每一步；上下文用了多少"""
     ctx.serve()
@@ -589,7 +589,7 @@ def quota(ctx, c):
     st = app.until(lambda s: replies(s)[-1:] == ["回复：接着对账"], "接着聊，有回复")
 
 
-@scenario("chat-edits")
+@scenario("chat-edits", beside=True)
 def chat_edits(ctx, c):
     """对话里改了的文件：回复下列出每个文件和行数，点开就看到改了哪几行；工作过程里的调用点开也有，还能打开它提到的文件"""
     ctx.serve()

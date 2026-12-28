@@ -118,7 +118,7 @@ def steps(only=()):
              *[x for name in ones("scenarios") for x in ("--only", name)]], "")], ("service",), "scenarios"),
         Step("upgrade", "旧版本数据的升级", [([PYTHON, "backend/e2e/upgrade.py", "--packed", "backend/testdata/upgrade/v152.json"], "")], ("service",), "scenarios",
              env={"JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
-        Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", *(["--only", *ones("window")] if ones("window") else [])], "")],
+        Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", "--beside", "3", *(["--only", *ones("window")] if ones("window") else [])], "")],
              ("service", "app"), "window", 60 * 60, {"JANUS_APP_BUILT": f"{REPO}/frontend/windows/bin/app/Janus.exe", "JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}, window=True),
         Step("lint", "Clippy", [*toolchain, (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")], (), "lint",
              env={"CARGO_TARGET_DIR": f"{RUN}/clippy"}),

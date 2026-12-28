@@ -23,7 +23,7 @@ def card(s):
     return (s.get("part") or {}).get("delivery") or {}
 
 
-@scenario("delivery")
+@scenario("delivery", beside=True)
 def delivery(ctx, c):
     """交付卡：结论、报告、改的文件和服务端一致；「打开」在浏览器里打开服务端给的地址，没有给别的设备的链接；又开始干活时折成一行；没完成的交付写明等你，留下的提问在卡片上答"""
     ctx.serve()
@@ -113,7 +113,7 @@ def delivery(ctx, c):
     c(drawn(app.picture("delivery-english")) and "Open" in st["clickable"] and "Open on another device" not in st["clickable"] and not st["unknown"], "英文，720×480（delivery-english.png）")
 
 
-@scenario("documents")
+@scenario("documents", beside=True)
 def documents(ctx, c):
     """文档：Agent 写的 Markdown 在单独的窗口里排版显示，图片画出来；链接到标题、别的文档和文件各去各处，PDF 和图片用默认应用打开，程序不会被运行，别的机器不去碰；源文本、重新读取、读不到时写明"""
     ctx.serve()

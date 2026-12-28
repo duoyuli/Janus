@@ -131,7 +131,7 @@ public sealed partial class Snapshots
             case "stop-running": await model.StopRunningAndStart(); return;
             case "shot": await Picture.Of(window.Page, Path.Combine(dir, arg + ".png")); return;
             case "shot-frame": await Picture.OfFrame(window, Path.Combine(dir, arg + ".png")); return;
-            case "shot-screen": await Picture.OfScreen(window, Path.Combine(dir, arg + ".png")); return;
+            case "shot-screen": Hand.Front(window); await Picture.OfScreen(window, Path.Combine(dir, arg + ".png")); return;
             case "size": Size(arg); return;
             case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
             case "notice": Notifications.Click(arg); return;

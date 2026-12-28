@@ -392,7 +392,7 @@ def team_asks(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
-@scenario("team-review")
+@scenario("team-review", beside=True)
 def team_review(ctx, c):
     """任务交付以后在它自己的页面上审阅：对话里是交付卡，「看改动」打开旁边的改动，子任务的「产出」和「产出」一页打开它的改动和文件；留下的提问在卡片上答；对话里也能看改动"""
     t = team(ctx, {"T1": ["write:notes.md"], "T2": ["ok"]})

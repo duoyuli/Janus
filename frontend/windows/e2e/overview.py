@@ -202,7 +202,7 @@ def project(ctx, c):
     c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
 
 
-@scenario("steward-direct")
+@scenario("steward-direct", beside=True)
 def steward_direct(ctx, c):
     """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家派活不留草稿，关掉后又先起草"""
     server = begin(ctx)

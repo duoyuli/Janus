@@ -16,8 +16,11 @@ from lib import Fake, Server, free_addr, git_repo, wait
 SCENARIOS = {}
 
 
-def scenario(name):
+def scenario(name, beside=False):
+    """`beside`: it uses no real key or mouse, no clipboard, nothing else there is one of on a desktop, and does not care whether its window is in front, so others
+    run at the same time. The app refuses such a scenario the real keys and mouse (`Hand`)."""
     def add(fn):
+        fn.beside = beside
         SCENARIOS[name] = fn
         return fn
     return add
@@ -32,6 +35,7 @@ class Ctx(lib.Ctx):
         # A space and Chinese, as a person's folder may have.
         self.home, self.logs = self.path("janus home 中文"), self.path("logs")
         self.apps, self.server, self.fake, self.employee = [], None, None, None
+        self.beside = False
         stand_in(self.home)
 
     def hire(self):
@@ -60,7 +64,8 @@ class Ctx(lib.Ctx):
         n = len(self.apps) + 1
         # A test's app is one run from source, so it takes the service this names.
         app = App(self.app_binary, self.home, self.addr, os.path.join(self.tmp, f"snapshots-{n}"), os.path.join(self.logs, f"app-{n}.log"),
-                  env={"JANUS_SERVER_BIN": self.server_binary, "JANUS_HOST_HOME": self.path("host"), "JANUS_COMPUTER_USE_URL": "file:///nonexistent/", **(env or {})},
+                  env={"JANUS_SERVER_BIN": self.server_binary, "JANUS_HOST_HOME": self.path("host"), "JANUS_COMPUTER_USE_URL": "file:///nonexistent/",
+                       **({"JANUS_SNAPSHOT_BESIDE": "1"} if self.beside else {}), **(env or {})},
                   settings=settings)
         self.apps.append(app)
         app.do(*([f"size {size}"] if size else []), timeout=120)
@@ -135,7 +140,7 @@ def fits(app, c, what):
     app.do("size 1100x720")
 
 
-@scenario("service")
+@scenario("service", beside=True)
 def service(ctx, c):
     """应用自己启动服务；服务意外退出时说明原因，点「重试」恢复；退出应用时服务一起停下"""
     app = ctx.open()
@@ -465,7 +470,7 @@ def library_items(ctx):
     return {i["name"]: i for i in ctx.api("GET", "/api/library?lang=zh")["resources"]}
 
 
-@scenario("library")
+@scenario("library", beside=True)
 def library(ctx, c):
     """资源库：Skill 新建、编辑、从文件夹导入、只读查看；MCP 添加、准备好、编辑，已存的值不出现在界面上、不改就保持原样；粘贴多个；删除前先问；推荐"""
     ctx.serve()
@@ -579,7 +584,7 @@ def library(ctx, c):
     c("MCP 3" in st["clickable"] and "Add Server" in st["clickable"], "英文，1024×768，打开就是上次看的 MCP 一页（library-english.png）")
 
 
-@scenario("proposal")
+@scenario("proposal", beside=True)
 def proposal(ctx, c):
     """招聘顾问提议的数字员工：看指令、改名字、去掉不要的、选 Agent，确认前什么都不保存，关掉再打开还在；提议修改已有的人时写明改了什么、和原来的指令对照"""
     staff(ctx)

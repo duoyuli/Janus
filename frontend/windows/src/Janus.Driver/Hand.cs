@@ -11,6 +11,9 @@ internal static partial class Hand
 {
     private const uint LeftDown = 0x0002, LeftUp = 0x0004;
 
+    /// <summary>Other tests' windows are open too, so what is typed or clicked could go to one of them.</summary>
+    private static readonly bool Shared = Environment.GetEnvironmentVariable("JANUS_SNAPSHOT_BESIDE") is not null;
+
     /// <summary>The pointer to the middle of what is seen of <paramref name="on"/>.</summary>
     public static async Task Point(MainWindow window, FrameworkElement on)
     {
@@ -108,6 +111,7 @@ internal static partial class Hand
     /// <summary>The app's window in front of the others, as the person works in it.</summary>
     public static nint Front(MainWindow window)
     {
+        if (Shared) throw new InvalidOperationException("this scenario runs beside others and has no keys, mouse or window in front: take `beside` off it");
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         SetForegroundWindow(handle);
         return handle;
