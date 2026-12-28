@@ -922,7 +922,7 @@ def check_upgraded(meta, home, old_version, latest):
     check(meta.get("dataVersion") == latest, f"数据版本升到 {latest}（实际 {meta.get('dataVersion')}）")
     if old_version < latest:
         check(len(backups(home)) == 1 and backups(home)[0].startswith(f"janus-v{old_version}-"), f"升级前做了备份：{backups(home)}")
-        if old_version < 161:
+        if old_version < 159:
             with contextlib.closing(sqlite3.connect(f"{Path(home_db(home)).as_uri()}?mode=ro", uri=True)) as db:
                 shown = db.execute("SELECT data FROM configs WHERE kind = 'get_started'").fetchall()
             check([json.loads(d)["shown"] for d, in shown] == ["closed"], f"用过的人升级后，看不到「开始使用」清单：{shown}")

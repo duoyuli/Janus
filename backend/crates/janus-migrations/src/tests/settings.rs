@@ -266,7 +266,7 @@ fn a_deletion_going_on_takes_the_lists_of_what_it_deletes() {
     assert_eq!(read(&conn), json!({ "id": "w", "name": "官网", "startedAt": 1, "records": [], "said": [] }));
 }
 
-/// Version 161: whoever has an Agent or a project is not shown the first steps; a Janus nothing was
+/// Version 159: whoever has an Agent or a project is not shown the first steps; a Janus nothing was
 /// set up in is, and what the person chose since stays.
 #[test]
 fn whoever_has_started_is_not_shown_the_first_steps() {
@@ -278,7 +278,7 @@ fn whoever_has_started_is_not_shown_the_first_steps() {
         row.optional().unwrap().map(|t| serde_json::from_str(&t).unwrap())
     };
     let upgrade = || {
-        conn.pragma_update(None, "user_version", 160).unwrap();
+        conn.pragma_update(None, "user_version", 158).unwrap();
         open_db(&path).unwrap();
     };
     upgrade();

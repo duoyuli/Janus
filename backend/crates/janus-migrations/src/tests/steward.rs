@@ -386,7 +386,7 @@ fn messages_there_are_numbered_as_they_came() {
     assert!(conn.execute(twice, []).is_err(), "an id is one message's");
 }
 
-/// Version 158: nothing wrong with Janus itself was seen before, and nothing kept since is lost by a
+/// Version 156: nothing wrong with Janus itself was seen before, and nothing kept since is lost by a
 /// second run.
 #[test]
 fn no_trouble_was_seen_before_the_upgrade() {
@@ -394,7 +394,7 @@ fn no_trouble_was_seen_before_the_upgrade() {
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch("DROP TABLE steward_troubles").unwrap();
-    rewind(&conn, 157);
+    rewind(&conn, 155);
     drop(conn);
     open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
@@ -405,13 +405,13 @@ fn no_trouble_was_seen_before_the_upgrade() {
     conn.execute_batch("INSERT INTO steward_troubles (kind, subject, part, since) VALUES ('signed_out', 'cx', '', 1)")
         .unwrap();
     let tx = conn.transaction().unwrap();
-    for step in MIGRATIONS.iter().find(|m| m.version == 158).unwrap().steps {
+    for step in MIGRATIONS.iter().find(|m| m.version == 156).unwrap().steps {
         assert_eq!(apply(&tx, step, &given(None)).unwrap(), 0, "a second run changes nothing");
     }
     assert_eq!(kept(&tx), 1);
 }
 
-/// Version 160: the tables of the routines come, empty; what the steward had stays as it was.
+/// Version 158: the tables of the routines come, empty; what the steward had stays as it was.
 #[test]
 fn routines_begin_empty() {
     let path = temp_path("routines");
@@ -422,7 +422,7 @@ fn routines_begin_empty() {
          INSERT INTO steward_messages (id, kind, text, at) VALUES ('u1', 'user', '你好', 200);",
     )
     .unwrap();
-    rewind(&conn, 159);
+    rewind(&conn, 157);
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();

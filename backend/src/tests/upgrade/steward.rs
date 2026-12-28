@@ -590,8 +590,8 @@ fn every_project_is_open_to_the_steward_and_waits_for_the_person() {
         rewind(&conn, 137);
         drop(conn);
         let (_, report) = open_db(&path).unwrap();
-        // 159: what the person was told of sessions is on record too.
-        assert_eq!(changed(&report), [(138, fields), (159, 1)], "{case}");
+        // 157: what the person was told of sessions is on record too.
+        assert_eq!(changed(&report), [(138, fields), (157, 1)], "{case}");
         let conn = Connection::open(&path).unwrap();
         let after = config(&conn, "steward", "app");
         assert!(after.get("projects").is_none(), "{case}: {after}");

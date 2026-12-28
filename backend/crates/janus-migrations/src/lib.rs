@@ -969,7 +969,7 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Home(relocate::folders_say_what_they_hold)],
     },
     Migration {
-        version: 158,
+        version: 156,
         name: "管家告诉用户 Janus 自身的问题：新表 steward_troubles 记下看到的每个问题（哪一类、是谁的、哪个额度窗口）、从什么时候开始、告诉过没有，同一件事只说一次，以前的都没有；Agent 多记两项，会话里登录被拒是什么时候（signedOutAt，以前的都没有）、最近一次检查是不是 Janus 自己做的（checkedByJanus，以前的都不是）",
         steps: &[
             Step::Sql(steps::steward::TROUBLES),
@@ -978,17 +978,17 @@ pub const MIGRATIONS: &[Migration] = &[
         ],
     },
     Migration {
-        version: 159,
+        version: 157,
         name: "「Agent 会话」改为整个会话都存下：升级前同意过管家、并且加着这个信息源（暂停着的也算）的用户，记下还没有告诉他（sessionsUntold），开始读之前在管家的对话里说一次；其余的不用说",
         steps: &[Step::Custom(steps::steward::who_agreed_is_told_sessions_are_kept)],
     },
     Migration {
-        version: 160,
+        version: 158,
         name: "管家的例行：用户交代一次、以后一直有效的事（steward_routines），和每一次做的结果（steward_routine_runs）；以前没有，两张表是空的",
         steps: &[Step::Sql(steps::steward::ROUTINES_TABLES)],
     },
     Migration {
-        version: 161,
+        version: 159,
         name: "新用户有一份「开始使用」清单：已经接入过 Agent、有项目，或者做过任务和对话的，不再显示它（get_started），从帮助里能打开",
         steps: &[Step::Sql(steps::settings::WHO_HAS_STARTED_IS_SHOWN_NO_FIRST_STEPS)],
     },

@@ -164,7 +164,7 @@ pub const TIDY_PLANS_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_tidy_plan
                    created_at INTEGER NOT NULL, decided_at INTEGER);
                  CREATE INDEX IF NOT EXISTS steward_tidy_plans_open ON steward_tidy_plans (state, created_at);";
 
-/// Data version 160. A routine's number is its own for good (`AUTOINCREMENT`): the person answers a
+/// Data version 158. A routine's number is its own for good (`AUTOINCREMENT`): the person answers a
 /// proposal by it.
 pub const ROUTINES_TABLES: &str = "CREATE TABLE IF NOT EXISTS steward_routines (
                    n INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, trigger TEXT NOT NULL,
@@ -1492,7 +1492,7 @@ pub fn team_messages_catch_up_as_one(tx: &Transaction) -> Result<usize> {
     Ok(changed)
 }
 
-/// Data version 158: what is wrong with Janus itself that the steward saw, until it is right again:
+/// Data version 156: what is wrong with Janus itself that the steward saw, until it is right again:
 /// which kind of trouble, whose (`subject`: an Agent's or a source's id, empty where there is one)
 /// and which window of a quota (`part`, else empty), since when, when the person was told and by which
 /// message, and until when a quota's window runs (`until`), which is told of once.
@@ -1500,7 +1500,7 @@ pub const TROUBLES: &str = "CREATE TABLE IF NOT EXISTS steward_troubles (
                    kind TEXT NOT NULL, subject TEXT NOT NULL, part TEXT NOT NULL, since INTEGER NOT NULL,
                    told_at INTEGER, message TEXT, until INTEGER, PRIMARY KEY (kind, subject, part));";
 
-/// Data version 159: whole sessions are kept, not only what the person said. Who agreed to the
+/// Data version 157: whole sessions are kept, not only what the person said. Who agreed to the
 /// steward before and has a sessions source, paused or not, is yet to be told (`sessionsUntold`).
 pub fn who_agreed_is_told_sessions_are_kept(tx: &Transaction) -> Result<usize> {
     let reads: bool = tx.query_row(

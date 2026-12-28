@@ -277,7 +277,7 @@ fn what_never_read_left_aside_goes() {
     assert_eq!(keys, ["b"]);
 }
 
-/// Version 159: only who agreed and has a sessions source, paused or not, is yet to be told that whole
+/// Version 157: only who agreed and has a sessions source, paused or not, is yet to be told that whole
 /// sessions are kept.
 #[test]
 fn who_agreed_with_a_sessions_source_is_yet_to_be_told() {

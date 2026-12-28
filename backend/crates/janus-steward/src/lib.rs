@@ -300,7 +300,7 @@ pub struct Settings {
     /// Whether chats and goal runs' sessions get 「关于你」 from the person's wiki page
     /// (`Steward::about_you_now`); on unless the person turns it off. Each project can turn it off too.
     pub about_you: bool,
-    /// The person consented before whole sessions were kept (data version 159) and is yet to be told
+    /// The person consented before whole sessions were kept (data version 157) and is yet to be told
     /// that they are: nothing of a session is read until then (`Steward::tell_sessions_kept`). Never
     /// so for one who consents now, who reads it before they do.
     pub sessions_untold: bool,
