@@ -4,6 +4,7 @@ using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.System;
 
 namespace Janus.People;
 
@@ -27,6 +28,8 @@ public sealed partial class PeopleList : View
             var find = Parts.Named(new TextBox { PlaceholderText = L.Text("找人：名字或职责"), FontSize = Face.Text.Size, FontFamily = Face.Sans, Margin = new(3, 3, 3, 2), IsSpellCheckEnabled = false }, L.Text("找人"));
             find.TextChanged += (_, _) => search.Query = find.Text;
             find.Loaded += (_, _) => find.Focus(FocusState.Programmatic);
+            // Down is for who was looked for, so it passes what is offered above them; Tab and Up get there.
+            find.PreviewKeyDown += (_, e) => e.Handled = e.Key == VirtualKey.Down && ToFirst();
             column.Children.Add(find);
         }
         column.Children.Add(list);
@@ -37,6 +40,12 @@ public sealed partial class PeopleList : View
     }
 
     private void Draw() => list.Show(Rows(search.Now));
+
+    /// <summary>The focus goes to the first who may be picked; false when there is nobody.</summary>
+    private bool ToFirst() =>
+        search.Now is var now && now.Agents.Concat(now.Employees).FirstOrDefault(r => r.Enabled) is { } first && list.Of(Key(first)) is Button row && row.Focus(FocusState.Keyboard);
+
+    private static string Key(PeopleSearch.Row row) => $"{row.Who.What} {row.Who.Id}";
 
     private IEnumerable<Keyed> Rows(PeopleSearch.Found now)
     {
@@ -55,7 +64,7 @@ public sealed partial class PeopleList : View
             yield return new("nobody", nobody, () => new Border { Child = Parts.Text(nobody, color: Theme.Faint, wrap: true), Padding = new(9) });
     }
 
-    private Keyed Row(PeopleSearch.Row row) => new($"{row.Who.What} {row.Who.Id}", row, () => PickList.Row(row.Person.Name, row.Detail, row.On, row.Enabled, new Avatar(store, row.Person, 24), () => pick(row.Who)));
+    private Keyed Row(PeopleSearch.Row row) => new(Key(row), row, () => PickList.Row(row.Person.Name, row.Detail, row.On, row.Enabled, new Avatar(store, row.Person, 24), () => pick(row.Who)));
 
     /// <summary>A symbol where the others have a face.</summary>
     internal static Grid Lead(Icon icon) => new() { Width = 24, Children = { Parts.Symbol(icon) } };

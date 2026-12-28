@@ -36,6 +36,9 @@ public sealed partial class KeyedPanel : StackPanel
         if (used is { } control && wanted.FindIndex(k => k.Key == control.Key) is var on && on >= 0 && Children[on] is var there && !ReferenceEquals(there, control.In)) Named(there, control.Name)?.Focus(FocusState.Programmatic);
     }
 
+    /// <summary>What shows the thing of <paramref name="key"/>; null when it is not in the list.</summary>
+    public UIElement? Of(string key) => shown.FindIndex(k => k.Key == key) is var at && at >= 0 ? Children[at] : null;
+
     /// <summary>The control in this list that has the focus: the element it is in, that one's key, and its name.</summary>
     private (string Key, UIElement In, string Name)? Used()
     {
