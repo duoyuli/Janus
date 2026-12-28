@@ -184,13 +184,18 @@ pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
     imp::swap(new, old)
 }
 
-/// Let nobody but this account into the folder `dir`, where Janus keeps credentials or all its data.
-/// The one place that does: on Windows, where a folder has an access list and no permission bits, it does
-/// nothing yet, and the folder's own (the person's home folder lets in this account,
-/// administrators and the system) holds.
+/// Let nobody but this account into the folder `dir`, where Janus keeps credentials or all its data, and so
+/// into nothing in it; nobody but those who get into everything, that is: root, on Windows the system and
+/// the administrators. An error where that cannot be: a disk that keeps no access list.
 // @project-doc docs/operations/20261031-security.md#secrets
 pub fn owner_only(dir: &Path) -> io::Result<()> {
     imp::owner_only(dir)
+}
+
+/// Make the file `path`, open to read and write, that lets in only whom `owner_only` does from the moment it is
+/// there, whatever its folder is like; an error when there is one already.
+pub fn create_private(path: &Path) -> io::Result<File> {
+    imp::create_private(path)
 }
 
 /// Let `file` be run as a program. On Windows its name says that (`.exe`), and nothing is to do.

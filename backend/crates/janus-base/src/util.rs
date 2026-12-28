@@ -45,19 +45,19 @@ pub fn new_id(prefix: &str) -> String {
 
 /// Write `file` whole: into a hidden temporary file beside it, then renamed over it, so whoever
 /// reads it meanwhile sees the old content or the new, never half of it, and a failed write leaves
-/// the old one. The temporary file is owner-only (0600), and so is the file.
+/// the old one. The temporary file is made for the owner alone (`sys::create_private`), and so is the file.
 pub fn write_whole(file: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;
     let dir = file.parent().with_context(|| format!("{} 没有所在目录", file.display()))?;
     std::fs::create_dir_all(dir)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    let mut tmp = tempfile::Builder::new().make_in(dir, crate::sys::create_private)?;
     tmp.write_all(bytes)?;
     tmp.persist(file)?;
     Ok(())
 }
 
-/// Write a file of credentials whole (`write_whole`, 0600) in a folder only the owner can enter
-/// (0700, made so if it already was there): every secrets file Janus keeps.
+/// Write a file of credentials whole (`write_whole`) in a folder only the owner can enter, made so if it
+/// already was there: every secrets file Janus keeps.
 // @project-doc docs/operations/20261031-security.md#secrets
 pub fn write_private(file: &Path, bytes: &[u8]) -> Result<()> {
     let dir = file.parent().with_context(|| format!("{} 没有所在目录", file.display()))?;

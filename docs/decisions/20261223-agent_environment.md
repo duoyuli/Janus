@@ -52,6 +52,7 @@ Codex 在 Windows 上没有设置沙箱时，会把「可以改项目文件」�
 - **放弃一：只写 `mxc`。** 不支持的机器上会话直接打不开。
 - **放弃二：`elevated`。** 要管理员批准，还会建专用账户和防火墙规则，不该由 Janus 替用户做。
 - **代价**：`unelevated` 会给项目文件夹加一条只针对沙箱身份的权限，用完不还原；Codex 还会在用户目录里建 `.sbx-denybin`。
+- **两种沙箱都照常读写 Janus home 里的项目**，不必为它们放宽 home 的[访问列表](../operations/20261031-security.md#secrets)。
 
 <a id="unrestricted"></a>
 ## 默认不询问

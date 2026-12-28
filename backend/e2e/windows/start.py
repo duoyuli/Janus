@@ -17,11 +17,15 @@ import urllib.request
 WAIT = 60
 
 
-def main(folder):
-    janus = os.path.join(os.path.abspath(folder), "janus.exe")
+def free_address():
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
-        addr = f"127.0.0.1:{free.getsockname()[1]}"
+        return f"127.0.0.1:{free.getsockname()[1]}"
+
+
+def main(folder):
+    janus = os.path.join(os.path.abspath(folder), "janus.exe")
+    addr = free_address()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         # A name with a space and Chinese in it, as a person's folder may have.
         home, host = os.path.join(tmp, "janus home 中文"), os.path.join(tmp, "host")

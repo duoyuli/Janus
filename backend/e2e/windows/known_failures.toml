@@ -12,20 +12,6 @@ tests = [
 ]
 
 [[group]]
-name = "凭据文件还没有只限本人"
-why = "`sys::owner_only` 在 Windows 上什么都不做，凭据文件只继承文件夹的权限。"
-tests = [
-  "janus::api::access_tests::only_the_local_token_lets_a_program_in",
-  "janus::tests::upgrade::steward_v62::a_key_saved_before_versions_gets_one",
-  "janus_base::util::tests::written_files_are_the_owners_only",
-  "janus_library::tests::mcp_values_stay_out_of_records",
-  "janus_session::launch::tests::claude_exports_reach_the_runtime_and_private_values_round_trip_by_name",
-  "janus_steward::connectors::connect_tests::github_signs_in_in_the_browser_and_collects_what_concerns_the_person",
-  "janus_steward::tests::setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret",
-  "janus_steward::wechat::tests::binding_shows_the_code_then_keeps_the_token_secret_and_receives",
-]
-
-[[group]]
 name = "正用着的文件删不掉"
 why = "Windows 不让删有程序开着的文件、有进程在里面工作的文件夹：删除值班时 Agent 还没退完，另两个测试删掉了数据库还开着的目录。"
 tests = [

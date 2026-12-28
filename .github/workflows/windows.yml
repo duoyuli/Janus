@@ -1,6 +1,6 @@
-# The orchestrator on Windows: its lints, whether it starts, and its tests against the list of those that do
-# not pass there yet (backend/e2e/windows/known_failures.toml). It runs on GitHub's own machines, as
-# windows-app.yml does, on every push to main and to a win/ branch; pull requests run nothing. It reads the
+# The orchestrator on Windows: its lints, whether it starts and keeps its home to itself, and its tests against
+# the list of those that do not pass there yet (backend/e2e/windows/known_failures.toml). It runs on GitHub's own
+# machines, as windows-app.yml does, on every push to main and to a win/ branch; pull requests run nothing. It reads the
 # repository and is given no secret, and nothing waits for it: a release goes by the Mac's CI alone. A push of
 # nothing but the apps' sources and the documents runs nothing: only the tests that check the repository's own
 # files read them, and what those say on the Mac holds here.
@@ -112,6 +112,9 @@ jobs:
       - name: Start and ask /api/meta
         if: matrix.part == 1
         run: python backend/e2e/windows/start.py backend/target/debug
+      - name: Try to read Janus home as another account
+        if: matrix.part == 1
+        run: python backend/e2e/windows/other_account.py backend/target/debug
       - name: Test
         run: python backend/e2e/windows/tests.py --built --prepare-python --part ${{ matrix.part }}/4
 

@@ -32,7 +32,7 @@ pub fn odd(name: &str) -> String {
     }
 }
 
-/// Whether nobody but this account can read `path`, a file of credentials or its folder.
+/// Whether `path`, a file of credentials or its folder, lets in only whom `sys::owner_only` does.
 #[cfg(unix)]
 pub fn is_owner_only(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
@@ -40,16 +40,74 @@ pub fn is_owner_only(path: &Path) -> bool {
     about.permissions().mode() & 0o777 == if about.is_dir() { 0o700 } else { 0o600 }
 }
 
-/// Never yet: `sys::owner_only` does nothing on Windows, so what is asked here is not so.
+/// Asked of Windows' own `icacls`, not of what set it: three entries and no more, for the system, the
+/// administrators and this account, not handed down.
 #[cfg(windows)]
-pub fn is_owner_only(_: &Path) -> bool {
-    false
+pub fn is_owner_only(path: &Path) -> bool {
+    let (alone, entries) = access_list(path);
+    let handed = if path.is_dir() { "OICI" } else { "" };
+    let own = ["SY", "BA", &this_account()].map(|who| format!("A;{handed};FA;;;{who}"));
+    if !alone || entries != own {
+        println!("{}: {entries:?}, on its own: {alone}; wanted {own:?}", path.display());
+    }
+    alone && entries == own
+}
+
+/// `path`'s access list: whether it takes nothing from the folder above, and its entries in the system's
+/// notation. Saved to a file, since what `icacls` prints depends on the language and the code page.
+#[cfg(windows)]
+fn access_list(path: &Path) -> (bool, Vec<String>) {
+    let saved = tempfile::NamedTempFile::new().unwrap().into_temp_path();
+    run("icacls", &[path.as_os_str(), "/save".as_ref(), saved.as_os_str()]);
+    let bytes = std::fs::read(&saved).unwrap();
+    let units: Vec<u16> = bytes.as_chunks().0.iter().map(|b| u16::from_le_bytes(*b)).collect();
+    let text = String::from_utf16(&units).unwrap();
+    // The name on a line, its list on the next.
+    let (flags, entries) = text.lines().nth(1).and_then(|l| l.split_once('(')).unwrap_or_else(|| panic!("{text}"));
+    (flags.contains('P'), entries.trim_end_matches(')').split(")(").map(str::to_string).collect())
+}
+
+/// This account as an access list names it: by its number (`S-1-5-21-…`), the built-in administrator by `LA`.
+#[cfg(windows)]
+fn this_account() -> String {
+    let out = run("whoami", ["/user", "/fo", "csv", "/nh"].map(std::ffi::OsStr::new).as_slice()).stdout;
+    let said = String::from_utf8_lossy(&out).into_owned();
+    let number = said.trim().trim_end_matches('"').rsplit('"').next().unwrap();
+    if number.ends_with("-500") { "LA".into() } else { number.into() }
+}
+
+#[cfg(windows)]
+fn run(program: &str, args: &[&std::ffi::OsStr]) -> std::process::Output {
+    use crate::process::Start;
+    let out = std::process::Command::new(program).args(args).start_output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    out
+}
+
+/// Let the ordinary accounts of the machine (`S-1-5-32-545`) read `folder` and what comes to be in it.
+#[cfg(windows)]
+pub fn let_others_in(folder: &Path) {
+    run("icacls", &[folder.as_os_str(), "/grant".as_ref(), "*S-1-5-32-545:(OI)(CI)(RX)".as_ref()]);
+}
+
+/// Whether `path` lets in anybody but this account, the system and the administrators.
+#[cfg(windows)]
+pub fn lets_others_in(path: &Path) -> bool {
+    let me = this_account();
+    access_list(path).1.iter().any(|e| !["SY", "BA", &me].contains(&e.rsplit(';').next().unwrap()))
 }
 
 /// Let `folder` take new files and let go of those in it, or not.
 pub fn set_writable(folder: &Path, writable: bool) {
     // Windows also lets a file go by the right on the file itself, so that is refused all the way down.
     set(folder, writable, 0o555, &["(WD,AD,DC)", "(OI)(CI)(DE)"]);
+    // A file with a list of its own takes nothing from the folder's.
+    #[cfg(windows)]
+    for entry in std::fs::read_dir(folder).unwrap().map(Result::unwrap) {
+        if entry.file_type().unwrap().is_file() {
+            set(&entry.path(), writable, 0, &["(DE)"]);
+        }
+    }
 }
 
 /// Let `file` be read, or not.
@@ -68,16 +126,15 @@ fn set(path: &Path, allowed: bool, denied: u32, _: &[&str]) {
 /// Everyone (`S-1-1-0`), this account and administrators too, is refused the rights `denied`.
 #[cfg(windows)]
 fn set(path: &Path, allowed: bool, _: u32, denied: &[&str]) {
-    use crate::process::Start;
-    let mut icacls = std::process::Command::new("icacls");
-    icacls.arg(path);
+    let refused: Vec<String> = denied.iter().map(|rights| format!("*S-1-1-0:{rights}")).collect();
+    let mut args = vec![path.as_os_str()];
     if allowed {
-        icacls.args(["/remove:d", "*S-1-1-0"]);
+        args.extend(["/remove:d", "*S-1-1-0"].map(std::ffi::OsStr::new));
     } else {
-        icacls.arg("/deny").args(denied.iter().map(|rights| format!("*S-1-1-0:{rights}")));
+        args.push("/deny".as_ref());
+        args.extend(refused.iter().map(|r| std::ffi::OsStr::new(r.as_str())));
     }
-    let out = icacls.start_output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    run("icacls", &args);
 }
 
 /// Put a program at `at` that runs the Python script `script` with what it is started with.

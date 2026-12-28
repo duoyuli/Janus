@@ -1,5 +1,6 @@
 //! `sys` on Windows.
 
+mod access;
 pub mod process;
 mod signature;
 mod spelling;
@@ -9,6 +10,8 @@ pub use process::running_programs;
 pub use signature::signature;
 pub use spelling::{other_spellings, spelled, takes_name};
 pub use text::decoded;
+
+pub use access::{create_private, owner_only};
 
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
@@ -181,12 +184,6 @@ pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
         std::fs::rename(&aside, old)?;
         return Err(err);
     }
-    Ok(())
-}
-
-/// To do: an access list for this account alone, handed down to what is in the folder. Until then the
-/// folder has the one it takes from the folder it is in.
-pub fn owner_only(_: &Path) -> io::Result<()> {
     Ok(())
 }
 

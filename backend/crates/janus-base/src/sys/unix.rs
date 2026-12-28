@@ -4,7 +4,7 @@ use crate::paths::Written;
 use std::fs::{File, Metadata, Permissions};
 use std::io;
 use std::net::{IpAddr, Ipv6Addr};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 pub const HOME_VAR: &str = "HOME";
@@ -85,6 +85,10 @@ pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
 
 pub fn owner_only(dir: &Path) -> io::Result<()> {
     set_mode(dir, 0o700)
+}
+
+pub fn create_private(path: &Path) -> io::Result<File> {
+    std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(path)
 }
 
 pub fn set_mode(file: &Path, mode: u32) -> io::Result<()> {
