@@ -441,7 +441,7 @@ mod lock_tests {
         let Some(home) = std::env::var_os(HOLD) else { return };
         let lock = super::lock_home(&janus_base::layout::Layout::new(home)).unwrap();
         janus_base::testkit::system::hand_down(&lock);
-        let mut copy = Command::new("sleep").arg("30").start().unwrap();
+        let mut copy = Command::new("python3").args(["-c", "import time; time.sleep(30)"]).start().unwrap();
         println!("held {} {}", std::process::id(), copy.id());
         copy.wait().unwrap();
     }

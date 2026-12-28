@@ -262,7 +262,10 @@ async fn deleting_an_item_takes_its_values() {
 #[tokio::test]
 async fn deleting_a_server_being_prepared_leaves_nothing_behind() {
     let (app, dir) = app("delete-warming");
-    let item = app.save_mcp(None, &json!({ "name": "slow", "command": "sleep", "args": ["30"] })).await.unwrap();
+    let item = app
+        .save_mcp(None, &json!({ "name": "slow", "command": "python3", "args": ["-c", "import time; time.sleep(30)"] }))
+        .await
+        .unwrap();
     app.warm_mcp(&item.id);
     let first = app.state.warm.lock().unwrap()[&item.id].task.id();
     app.warm_mcp(&item.id);

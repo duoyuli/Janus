@@ -6,7 +6,7 @@ Tools: `cwd` answers the directory it runs in; `echo` answers its `text`; `roots
 `roots/list` and answers the first root's URI, so a test sees the router answer the server's own
 requests; `env` answers HOME and the variable `name` (null when unset), so a test sees what
 environment it was started in; `grow` adds a tool `extra` and says its tools changed; `quit` answers,
-then exits; `spawn` starts a long `sleep` of its own and answers its pid, so a test sees the
+then exits; `spawn` starts a process of its own that only waits and answers its pid, so a test sees the
 server's children stop with it; `hang` never answers, and its cancellation
 (`notifications/cancelled`) is appended to FAKE_MCP_CANCELLED as "cancelled <reason>"; `task_only`
 can only run as a task (`execution.taskSupport: required`), so the router leaves it out. The list
@@ -86,7 +86,7 @@ for line in sys.stdin:
         elif name == "hang":
             pass
         elif name == "spawn":
-            child = subprocess.Popen(["sleep", "300"])
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
             send({"jsonrpc": "2.0", "id": mid, "result": text(str(child.pid))})
         elif name == "env":
             seen = {"HOME": os.environ.get("HOME"), args.get("name", ""): os.environ.get(args.get("name", ""))}
