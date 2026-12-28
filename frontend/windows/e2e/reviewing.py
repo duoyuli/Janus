@@ -129,10 +129,14 @@ def answering(ctx, c):
     app.until(lambda s: lead(s)["draft"] == "", "写着字时 Ctrl+Enter 发的是消息")
     st = app.do("type word", "press command-backspace")
     c(lead(st)["draft"] == "" and waits(st) == [key] and not answers(), "写着字时，这两个键只管文字，审批还在等")
+    sent = lead(st)["onTheirWay"]
     # Held down it deletes word after word, and is still down when nothing is left.
     st = app.do("type one two three", "press command-backspace-held")
-    c(lead(st)["draft"] == "" and waits(st) == [key] and not answers(), "按住 Ctrl+Backspace 一路删空，审批还在等，没有误答成拒绝")
-    app.do("press command-return")
+    c(lead(st)["draft"] == "", f"按住 Ctrl+Backspace 一路删空（剩下「{lead(st)['draft']}」）")
+    c(waits(st) == [key], f"删空以后审批还在等（{waits(st)}）")
+    c(not answers(), f"没有误答成拒绝（{answers()}）")
+    st = app.do("press command-return")
+    c(lead(st)["onTheirWay"] in (sent, []), f"空着时 Ctrl+Enter 没有发出消息（{lead(st)['onTheirWay']}）")
     app.until(lambda s: not waits(s), "空着时 Ctrl+Enter 答了审批")
     c(wait(answers, "审批有了结果") == [("approval.granted", key)], "服务端记下的是批准")
 

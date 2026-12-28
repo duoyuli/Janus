@@ -55,11 +55,23 @@ internal static partial class Hand
     /// <summary>A key, with the one held down meanwhile.</summary>
     public static void Press(MainWindow window, ushort key, ushort? with = null) => Press(window, key, with is { } one ? [one] : []);
 
-    /// <param name="downs">How often it is heard going down before it comes up: a key held repeats.</param>
-    public static void Press(MainWindow window, ushort key, IReadOnlyList<ushort> with, int downs = 1)
+    public static void Press(MainWindow window, ushort key, IReadOnlyList<ushort> with)
     {
         Front(window);
-        Send([.. with.Select(k => Key(k, up: false)), .. Enumerable.Repeat(Key(key, up: false), downs), Key(key, up: true), .. with.Reverse().Select(k => Key(k, up: true))]);
+        Send([.. with.Select(k => Key(k, up: false)), Key(key, up: false), Key(key, up: true), .. with.Reverse().Select(k => Key(k, up: true))]);
+    }
+
+    /// <summary>A key kept down for a second, which goes on being heard as a keyboard repeats it. Not all at once: Windows makes one of the repeats an app has not come to yet.</summary>
+    public static async Task Hold(MainWindow window, ushort key, IReadOnlyList<ushort> with)
+    {
+        Front(window);
+        Send([.. with.Select(k => Key(k, up: false))]);
+        for (var i = 0; i < 20; i++)
+        {
+            Send(Key(key, up: false));
+            await Task.Delay(50);
+        }
+        Send([Key(key, up: true), .. with.Reverse().Select(k => Key(k, up: true))]);
     }
 
     /// <summary>Text as a keyboard of any language gives it, letter by letter.</summary>

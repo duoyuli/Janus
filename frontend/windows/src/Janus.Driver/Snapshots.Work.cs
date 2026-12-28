@@ -90,10 +90,10 @@ public sealed partial class Snapshots
         const ushort enter = 0x0D, back = 0x08, escape = 0x1B, shift = 0x10, control = 0x11;
         (session.Length == 0 ? Composing() : Buttons.Everything(Buttons.Everything(ViewOf(session)).OfType<Composer>().First()).OfType<TextBox>().First()).Focus(FocusState.Programmatic);
         await Task.Delay(50);
-        // Held down as long as it takes to delete what is written, and to go on.
-        var held = key.EndsWith("-held", StringComparison.Ordinal);
-        Hand.Press(window, key == "escape" ? escape : key.StartsWith("command-backspace", StringComparison.Ordinal) ? back : enter,
-            key == "shift-return" ? [shift] : key.StartsWith("command-", StringComparison.Ordinal) ? [control] : [], held ? 12 : 1);
+        var pressed = key == "escape" ? escape : key.StartsWith("command-backspace", StringComparison.Ordinal) ? back : enter;
+        ushort[] with = key == "shift-return" ? [shift] : key.StartsWith("command-", StringComparison.Ordinal) ? [control] : [];
+        if (key.EndsWith("-held", StringComparison.Ordinal)) await Hand.Hold(window, pressed, with);
+        else Hand.Press(window, pressed, with);
         await Task.Delay(200);
     }
 
@@ -159,6 +159,7 @@ public sealed partial class Snapshots
             ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
             ("suggestions", Json.List(talk.Suggestions.Rows.Select(r => Json.Of(("label", r.Label), ("group", r.Group), ("from", r.From))))), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
+            ("onTheirWay", Strings(talk.Session.Pending.Select(p => p.Text))),
             ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("images", b.Images.Count))))),
             ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));
     }
