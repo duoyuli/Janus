@@ -116,7 +116,17 @@ impl Runs {
         run.hub.st.lock().unwrap().subtasks = subtasks;
         // What the subtasks left in the working directory and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
-        restore_traces(&run.tree, &mut run.hub.st.lock().unwrap(), &events);
+        {
+            let mut guard = run.hub.st.lock().unwrap();
+            let st = &mut **guard;
+            restore_traces(&run.tree, st, &events);
+            // Said again from the traces: an earlier version took a file beside the project's folder
+            // for one the delivery leaves out.
+            let traces = &st.traces;
+            for t in st.subtasks.iter_mut().filter(|t| !t.trace_notes.is_empty()) {
+                t.trace_notes = janus_model::run::traces::notes(&traces.outside_files(&t.def.id), run.hub.lang);
+            }
+        }
         self.restore_waiting(&run, &events);
         // A delivered goal comes back delivered, before its session opens: until a message opens
         // a turn, nobody reads its board (`Run::lead_on_duty`).

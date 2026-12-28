@@ -164,6 +164,47 @@ async fn a_project_in_a_folder_is_checked_against_the_same_files() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What an edit tool changed beside the project's folder is part of the work: in the subtask's own
+/// diff, a conflict when two do it, and nowhere said to be left out of the merge; only a file outside
+/// the worktree is. A run an earlier version said so of, continued after a restart, says it no more.
+#[tokio::test(flavor = "multi_thread")]
+async fn edits_beside_the_projects_folder_are_part_of_the_work() {
+    let scratch = janus_base::testkit::scratch::dir("beside-the-folder").join("scratch.py");
+    let script = json!({
+        "T1": ["edit:../../lib/tool.py"],
+        "T2": [format!("edit:../../lib/tool.py,{}", scratch.display())],
+    });
+    let h = folder_project("worktree-beside", &["apps/client/a.py", "lib/tool.py"], script);
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
+    wait_until(&h.runs, &run, "all done", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!(saved_files(&evs, Some("T1")), ["lib/tool.py"]);
+    assert_eq!(done(&evs, "T1")["traceNotes"], json!([]));
+    let left_out = format!("改了工作目录之外的文件：{}（不会随交付合并）", scratch.display());
+    assert_eq!(done(&evs, "T2")["traceNotes"], json!([left_out]));
+
+    // As an earlier version left it.
+    let old = json!(["改了工作目录之外的文件：../../lib/tool.py（不会随交付合并）"]).to_string();
+    let of_t1 = "record_id = ?2 AND type = 'subtask.succeeded' AND subtask = 'T1'";
+    let set = format!("UPDATE events SET data = json_set(data, '$.traceNotes', json(?1)) WHERE {of_t1}");
+    assert_eq!(h.runs.k.db.conn().execute(&set, [&old, &run]).unwrap(), 1);
+    let runs = restarted(&h.dir, &h.runs).await;
+    runs.continue_after_restart();
+    wait_live(&runs, &run).await;
+    let board = runs.board_subtask(&runs.run(&run).unwrap(), &json!({ "subtask": "T1" })).unwrap().unwrap();
+    assert!(!board.contains("不会随交付合并"), "{board}");
+    assert!(board.contains("改过的文件：../../lib/tool.py"), "{board}");
+
+    finish_lead(&h);
+    wait_delivered(&runs, &run).await;
+    let merge = data_of(&events(&runs, &run), "run.delivered")[0]["merge"].clone();
+    let note = merge["note"].as_str().unwrap();
+    assert_eq!(merge["state"], "merged", "{merge}");
+    assert!(note.contains(&left_out) && !note.contains("tool.py"), "{note}");
+    assert!(std::fs::read_to_string(h.repo.join("lib/tool.py")).unwrap().ends_with("T1\nT2\n"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Bringing the result back never overwrites the person's files: a file the run created that is
 /// in their checkout untracked stops it, and the lead is told to ask them; its turn ending without
 /// that changing is not handed over again. Once the person moved it away and told the lead, the

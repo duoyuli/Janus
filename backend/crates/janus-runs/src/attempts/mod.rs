@@ -398,7 +398,7 @@ impl Runs {
         // subtask's work is critiqued beside the others, so there only its recorded edits count.
         let whole = run.worktree.is_some() && critique.as_ref().is_some_and(|c| c.target.is_none());
         let lead_at_work = run.hub.st.lock().unwrap().main.in_turn();
-        let files_before = whole.then(|| janus_base::files::Files::of(&workdir, run.git));
+        let files_before = whole.then(|| run.tree.files(run.git));
         let log = self.sessions.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::subtask(id), attempt: n };
         let (conn, mut rx, mut ctl) = self.sessions.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
@@ -545,7 +545,7 @@ impl Runs {
             // No diff is saved: what changed in the working directory is others' work.
             Finished::Critique { of, mut ended } => {
                 ended.edited = match files_before.filter(|_| !lead_at_work && !self.lead_took_turn(run, started_ms)) {
-                    Some(before) => janus_base::files::Files::of(&workdir, run.git).changed_since(&before, &workdir),
+                    Some(before) => run.tree.changed_since(&before, run.git).map(|files| run.tree.all_said(&files)),
                     None => {
                         let edited = run.tree.all_said(&run.hub.st.lock().unwrap().traces.files(id));
                         (!edited.is_empty()).then_some(edited)

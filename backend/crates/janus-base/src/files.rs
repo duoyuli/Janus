@@ -17,6 +17,21 @@ const CACHES: [&str; 3] = ["node_modules", "__pycache__", ".pytest_cache"];
 /// Folders of what is built of the work, left out where there is no Git to say so.
 const BUILT: [&str; 3] = ["target", "dist", "build"];
 
+/// Absolute `path` relative to `dir` when it lies there once both are resolved: the same directory
+/// spelled another way (`/tmp` for `/private/tmp`, a symlink). A file that is gone is resolved
+/// through its parent.
+pub fn resolved_within(path: &Path, dir: &Path) -> Option<String> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let dir = dir.canonicalize().ok()?;
+    let real = match path.canonicalize() {
+        Ok(p) => p,
+        Err(_) => path.parent()?.canonicalize().ok()?.join(path.file_name()?),
+    };
+    real.strip_prefix(&dir).ok().map(|r| r.to_string_lossy().to_string())
+}
+
 /// A print of the files in `dir`: two equal ones are the same files. In a repository (`repo`) it is
 /// the tree Git would commit of them, ignored files left out, whatever is committed already; else,
 /// or when Git cannot tell, it is made of every file's path, size and time. Those of `edited`, paths

@@ -4,6 +4,7 @@
 //! into a `TreePath`; what is compared, and what git is asked about, takes nothing else.
 
 use crate::run::subtasks::{SubtaskDef, covers, overlaps};
+use janus_base::files::Files;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
@@ -53,21 +54,28 @@ impl Tree {
     }
 
     /// `path` as a tool call gave it (`edited_paths`: from the project's folder when it was in
-    /// there, absolute when not). None for the project's folder itself.
+    /// there, absolute when not). A file beside the project's folder is in the tree like any other.
+    /// None for the project's folder itself, and for the top.
     pub fn place(&self, path: &str) -> Option<Place> {
-        let p = Path::new(path);
-        if p.is_absolute() {
-            return Some(Place::Outside(path.to_string()));
-        }
+        let written = Path::new(path);
+        let from_top = match (written.is_absolute(), written.strip_prefix(&self.root)) {
+            (false, _) => Path::new(&self.project).join(written),
+            (true, Ok(inside)) => inside.to_path_buf(),
+            (true, Err(_)) => match janus_base::files::resolved_within(written, &self.root) {
+                Some(inside) => PathBuf::from(inside),
+                None => return Some(Place::Outside(path.to_string())),
+            },
+        };
         let mut parts: Vec<&str> = vec![];
-        for c in p.components() {
+        for c in from_top.components() {
             match c {
                 Component::Normal(x) => parts.push(x.to_str()?),
                 Component::ParentDir if parts.pop().is_none() => return Some(Place::Outside(path.to_string())),
                 _ => {}
             }
         }
-        (!parts.is_empty()).then(|| Place::Inside(self.in_project(&parts.join("/"))))
+        let path = parts.join("/");
+        (!path.is_empty() && path != self.project).then_some(Place::Inside(TreePath(path)))
     }
 
     /// `path` from the project's folder, normalized already.
@@ -89,6 +97,18 @@ impl Tree {
     /// the files in it.
     pub fn touches_owned(&self, def: &SubtaskDef, path: &TreePath) -> bool {
         self.owned(def).iter().any(|o| overlaps(&o.0, &path.0))
+    }
+
+    /// What the files are now, to compare with later (`changed_since`); `repo`: they are in Git.
+    pub fn files(&self, repo: bool) -> Files {
+        Files::of(&self.root, repo)
+    }
+
+    /// The files that are not now what they were in `earlier`; `None` when all are the same. Empty
+    /// when they changed but there are too many to tell which.
+    pub fn changed_since(&self, earlier: &Files, repo: bool) -> Option<Vec<TreePath>> {
+        let changed = self.files(repo).changed_since(earlier, &self.root)?;
+        Some(changed.into_iter().map(TreePath).collect())
     }
 
     /// The files changed against commit `against`, new ones not tracked yet included.
@@ -232,6 +252,39 @@ mod tests {
         assert_eq!(headers, ["+++ b/apps/client/a.py", "+++ b/apps/client/new.md"]);
         assert!(tree.stat("HEAD", &own).contains("1 file changed"));
         assert_eq!(tree.diff("HEAD", &[]).matches("\n+++ ").count(), 4);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A file beside the project's folder is in the tree however a tool call spells it; one that is
+    /// in neither the worktree nor the person's folder is outside, as it was written.
+    #[test]
+    fn a_file_beside_the_projects_folder_is_in_the_tree() {
+        let dir = repo("tree-beside", &["apps/client/a.py", "lib/b.py"]);
+        let link = dir.with_file_name("tree-beside-link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        let tree = Tree::of(&dir.join("apps/client"), Some(&dir));
+        let at = |p: &Path| tree.file(&p.to_string_lossy());
+        for spelled in [
+            tree.file("../../lib/b.py"),
+            at(&dir.join("lib/b.py")),
+            at(&dir.join("apps/client/../../lib/b.py")),
+            at(&link.join("lib/b.py")),
+        ] {
+            assert_eq!(spelled.as_str(), "lib/b.py");
+        }
+        for outside in ["../../../x.py", "/tmp/x.py"] {
+            assert_eq!(tree.place(outside), Some(Place::Outside(outside.to_string())));
+        }
+        assert_eq!((tree.place("."), tree.place("../..")), (None, None), "a folder all of it is in");
+        // Working in place, there is nothing beside the folder.
+        let alone = Tree::of(&dir.join("apps/client"), None);
+        assert_eq!(alone.place("../../lib/b.py"), Some(Place::Outside("../../lib/b.py".to_string())));
+
+        let before = tree.files(true);
+        write(&dir, "lib/b.py", "b\n");
+        assert_eq!(tree.changed_since(&before, true), Some(vec![tree.file("../../lib/b.py")]));
+        std::fs::remove_file(&link).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

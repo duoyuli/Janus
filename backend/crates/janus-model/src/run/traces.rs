@@ -428,17 +428,18 @@ mod tests {
     #[test]
     fn edits_outside_the_working_directory_are_kept_apart() {
         let mut t = Traces::default();
-        let paths: Vec<String> = ["src/a.rs", "/tmp/recheck.py", "./src/b.rs", "../sibling/x.md", "src/../c.rs", "."]
-            .iter()
-            .map(|x| x.to_string())
-            .collect();
+        let paths: Vec<String> =
+            ["src/a.rs", "/tmp/recheck.py", "./src/b.rs", "../../../sibling/x.md", "src/../c.rs", "."]
+                .iter()
+                .map(|x| x.to_string())
+                .collect();
         assert_eq!(
             t.record(&tree(), "T1", &paths, 10),
             ["src/a.rs", "src/b.rs", "c.rs"].map(file),
             "only these can conflict"
         );
         assert_eq!(t.files("T1"), files(&["src/a.rs", "src/b.rs", "c.rs"]));
-        assert_eq!(t.outside_files("T1"), set(&["/tmp/recheck.py", "../sibling/x.md"]));
+        assert_eq!(t.outside_files("T1"), set(&["/tmp/recheck.py", "../../../sibling/x.md"]));
         // Another subtask writing the same scratch file is no overlap in the work.
         t.record(&tree(), "T2", &["/tmp/recheck.py".into()], 30);
         assert!(t.edited_after("T1", 20).is_empty(), "{:?}", t.edited_after("T1", 20));
