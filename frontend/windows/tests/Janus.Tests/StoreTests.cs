@@ -28,6 +28,24 @@ public sealed class StoreTests
     });
 
     [Fact]
+    public void A_change_that_reached_nobody_is_over_before_the_page_is_read_again() => Run(async () =>
+    {
+        var service = new FakeService();
+        var store = service.Store();
+        var reading = new TaskCompletionSource();
+        service.Gone = true;
+        Assert.Null(await store.Mutate(a => a.Delete("/api/setup/presets/p"), then: () => reading.Task).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Single(store.Problems);
+        // One the server refused is over once the page shows how it is there.
+        service.Gone = false;
+        var refused = store.Mutate(a => a.Delete("/api/setup/presets/p"), then: () => reading.Task);
+        await Until(() => store.Problems.Count == 2, "the refusal");
+        Assert.False(refused.IsCompleted);
+        reading.SetResult();
+        Assert.Null(await refused);
+    });
+
+    [Fact]
     public void Many_notices_at_once_are_read_once() => Run(async () =>
     {
         var service = new FakeService();

@@ -35,12 +35,21 @@ public sealed partial class AppStore
     }
 
     /// <summary>One request that changes something on the server, then <paramref name="then"/> (what shows it, read again at once rather than wait for the stream), whether the server took it or not.
-    /// A refusal shows as a problem under <paramref name="failed"/>. The server's answer, or null when it refused.</summary>
+    /// A refusal shows as a problem under <paramref name="failed"/>. The server's answer, or null when it refused. When the service is not reached, that is known before
+    /// <paramref name="then"/> has found the same: what waits for the answer is free again.</summary>
     public async Task<Json?> Mutate(Func<Api, Task<Json>> ask, string? failed = null, Func<Task>? then = null)
     {
         Json? answer = null;
         try { answer = await ask(Api); }
-        catch (ApiException e) { Fail(e, failed); }
+        catch (ApiException e)
+        {
+            Fail(e, failed);
+            if (e.Status == 0)
+            {
+                _ = then?.Invoke();
+                return null;
+            }
+        }
         if (then is not null) await then();
         return answer;
     }
