@@ -39,7 +39,8 @@ jobs:
         working-directory: backend
         run: cargo clippy --all-targets --locked -- -D warnings
 
-  # Built once, for the parts below.
+  # Built once, for the parts below. What the crates of others compile to is kept between runs: it changes
+  # only with the lock file and the compiler. Janus's own is taken out of it, being built each time.
   build:
     name: Build
     runs-on: windows-2025
@@ -52,6 +53,15 @@ jobs:
       - name: Rust (backend/rust-toolchain.toml)
         working-directory: backend
         run: rustup toolchain install --no-self-update
+      - name: What the crates compiled to before
+        id: crates
+        uses: actions/cache/restore@v6
+        with:
+          path: &crates |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            backend/target/debug
+          key: windows-crates-${{ hashFiles('backend/rust-toolchain.toml', 'backend/Cargo.lock', 'backend/Cargo.toml') }}
       - name: Build
         working-directory: backend
         run: |
@@ -67,6 +77,17 @@ jobs:
             backend/target/debug/build/janus*/**/*.exe
           compression-level: 1
           retention-days: 1
+      - name: Take Janus's own out
+        if: steps.crates.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: backend/target/debug
+        run: |
+          rm -rf incremental *janus* build/janus*
+      - if: steps.crates.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *crates
+          key: ${{ steps.crates.outputs.cache-primary-key }}
 
   # In four parts, side by side.
   test:
