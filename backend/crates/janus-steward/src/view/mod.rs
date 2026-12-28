@@ -52,7 +52,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&crate::sources::Collec
         _ => {}
     }
     match collected {
-        Some(got) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", c.date_time(got.at, l)),
+        Some(got) => tr!(l, "{count} 条 · {} 收集", "{count} items · collected {}", c.date_time(got.at, l)),
         None => tr!(l, "{count} 条", "{count} items"),
     }
 }
