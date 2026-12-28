@@ -457,7 +457,7 @@ mod tests {
     /// project; so does a chat that could not be put there after its files were.
     #[test]
     fn a_move_that_fails_puts_everything_back() {
-        use janus_base::testkit::system::{set_readable, set_writable};
+        use janus_base::testkit::system::{pin, set_readable};
         let dir = scratch::dir("chat-files-back");
         let (own, folder) = (dir.join("own"), dir.join("project"));
         std::fs::create_dir_all(own.join("locked")).unwrap();
@@ -471,10 +471,9 @@ mod tests {
             assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0, "nothing is left in the project");
             assert!(!dir.join(MOVING).exists(), "nothing is moving");
         };
-        // A folder nobody may write to is not moved: its own `..` would change.
-        set_writable(&own.join("locked"), false);
+        let pinned = pin(&own.join("locked"));
         let failed = Brought::all(&own, &folder, dir.join(MOVING)).map(drop).unwrap_err();
-        set_writable(&own.join("locked"), true);
+        drop(pinned);
         assert!(format!("{failed:#}").contains("「locked」没能移到"), "{failed:#}");
         whole();
         Brought::all(&own, &folder, dir.join(MOVING)).unwrap().back();

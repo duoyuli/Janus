@@ -110,6 +110,50 @@ pub fn set_writable(folder: &Path, writable: bool) {
     }
 }
 
+/// Keep `folder` where it is, until what this gives is dropped: it cannot be moved. On macOS it takes no new
+/// file, and its own `..` is one; on Windows a file in it is open.
+pub fn pin(folder: &Path) -> impl Drop + use<> {
+    Pin::new(folder)
+}
+
+#[cfg(unix)]
+struct Pin(std::path::PathBuf);
+
+#[cfg(unix)]
+impl Pin {
+    fn new(folder: &Path) -> Pin {
+        set_writable(folder, false);
+        Pin(folder.to_path_buf())
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Pin {
+    fn drop(&mut self) {
+        set_writable(&self.0, true);
+    }
+}
+
+#[cfg(windows)]
+struct Pin(Option<File>, std::path::PathBuf);
+
+#[cfg(windows)]
+impl Pin {
+    fn new(folder: &Path) -> Pin {
+        let at = folder.join("pinned");
+        Pin(Some(File::create(&at).unwrap()), at)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Pin {
+    fn drop(&mut self) {
+        // Closed before it goes.
+        self.0 = None;
+        std::fs::remove_file(&self.1).unwrap();
+    }
+}
+
 /// Let `file` be read, or not.
 pub fn set_readable(file: &Path, readable: bool) {
     set(file, readable, 0o000, &["(R)"]);

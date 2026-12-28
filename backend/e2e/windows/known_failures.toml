@@ -12,13 +12,6 @@ tests = [
 ]
 
 [[group]]
-name = "不许改的文件夹照样能移走"
-why = "Mac 上不能写的文件夹移不走；Windows 上只要上一层允许就行，对话放进项目时中途失败的情形在那里要换个办法造出来。"
-tests = [
-  "janus_solos::solo::in_project::tests::a_move_that_fails_puts_everything_back",
-]
-
-[[group]]
 name = "没有回收站"
 why = "`sys::trash` 在 Windows 上还没做，收拾文件夹因此不提供；这些测试改文件时间的写法（只读打开）在那里也不行。"
 tests = [
