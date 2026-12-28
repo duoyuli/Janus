@@ -3,7 +3,6 @@
 
 use crate::AuthMethod;
 use crate::kinds::AgentKind;
-use crate::runtimes::Source;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
@@ -152,10 +151,8 @@ impl Kind {
             }
         }
         // Null for one that can be installed here, as an employee's or an Agent's own.
-        out["unavailable"] = match &profile.runtime.source {
-            Source::NpmPacked(p) if !p.signed_on(os) => json!(not_on_windows(self.name, l)),
-            _ => Value::Null,
-        };
+        let here = profile.runtime.runs_on(os);
+        out["unavailable"] = if here { Value::Null } else { json!(not_on_windows(self.name, l)) };
         out
     }
 

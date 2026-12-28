@@ -4,7 +4,7 @@
 //! Clients only lay these out; whether the person already saw an automatic update is theirs.
 
 use super::jobs::{JobAction, JobState};
-use super::{RuntimeView, Source, SourceView};
+use super::{RuntimeView, SourceView};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::problem::install::{Fault, not_on_windows, problem};
@@ -56,7 +56,7 @@ janus_base::wire_enum! {
 
 /// Whether it is not here and cannot be: its maker's programs for `os` have no signature to check.
 fn refused(a: &RuntimeView, os: Os) -> bool {
-    !has_current(a) && matches!(&a.id.profile().runtime.source, Source::NpmPacked(p) if !p.signed_on(os))
+    !has_current(a) && !a.id.profile().runtime.runs_on(os)
 }
 
 /// Whether the job is, or was, the current version installed again: an install, not an update.

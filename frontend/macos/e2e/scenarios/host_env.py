@@ -9,7 +9,7 @@ from scenarios import scenario
 
 @scenario("host-env")
 def host_env(ctx, c):
-    """本机环境：你用户目录里的登录、钥匙串和工具配置链接给 Agent，列出的路径不带：默认正好是 Agent 自己的 8 项配置，云服务凭据照常带；一种 Agent 自己的登录和会话不链接给它，别的 Agent 照常链接；只有本机应用能读写；权限页按来由分组，默认的收起，没有「敏感数据」一组；Janus 自己的数据总不带；每次打开这一页重新看本机有哪些；在应用里加一个路径，正在用的会话的用户目录里立刻没有它，移除后又有，本机的文件不动；同一条命令在本机和 Agent 环境里各跑一次，结果一致；恢复默认"""
+    """本机环境：你用户目录里的登录、钥匙串和工具配置链接给 Agent，列出的路径不带：默认正好是 Agent 自己的配置（Mac 上 8 项，Windows 上装不了 Grok，少它一项），路径按这台电脑的写法显示，云服务凭据照常带；一种 Agent 自己的登录和会话不链接给它，别的 Agent 照常链接；只有本机应用能读写；权限页按来由分组，默认的收起，没有「敏感数据」一组；Janus 自己的数据总不带；每次打开这一页重新看本机有哪些；在应用里加一个路径，正在用的会话的用户目录里立刻没有它，移除后又有，本机的文件不动；同一条命令在本机和 Agent 环境里各跑一次，结果一致；恢复默认"""
     host = ctx.host_home
     files = {".config/gh/hosts.yml": "github.com:\n  user: e2e\n", ".lark-cli/config.json": "{}",
              "Library/Application Support/lark-cli/user.enc": "token", "Library/Keychains/login.keychain-db": "",
@@ -26,9 +26,12 @@ def host_env(ctx, c):
         c(code in (401, 403), f"网页发来的 {method} {path} 被拒绝，只给本机的应用（{code}）")
     v = ctx.api("GET", "/api/host-env")
     hidden = {h["path"]: h for h in v["hidden"]}
-    eight = {".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".grok", ".pi"}
-    c(set(hidden) == eight and hidden[".claude.json"]["here"] and not hidden[".grok"]["here"],
-      f"默认清单正好是 8 项，不管本机有没有（{sorted(hidden)}）")
+    setups = {".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".pi"} | (set() if system.WINDOWS else {".grok"})
+    c(set(hidden) == setups and hidden[".claude.json"]["here"] and not hidden[".pi"]["here"],
+      f"默认清单正好是能装的 Agent 的 {len(setups)} 项，不管本机有没有（{sorted(hidden)}）")
+    said = lambda rel: os.path.join(host, *rel.split("/")) if system.WINDOWS else f"~/{rel}"
+    c(all(system.same_path(h["said"], said(p)) if system.WINDOWS else h["said"] == said(p) for p, h in hidden.items()) and not (system.WINDOWS and "/" in "".join(h["said"] for h in v["hidden"])),
+      f"路径按这台电脑的写法显示（{hidden['.config/opencode']['said']}）")
     c(v["janus"] == [".janus"], f"Janus home 在别处，默认位置 ~/.janus 照样不带（{v['janus']}）")
     c(v["defaults"] and hidden[".codex"]["here"] and {h["why"] for h in v["hidden"]} == {"agent"},
       "默认的都是 Agent 自己的配置，没有别的来由")

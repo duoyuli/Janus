@@ -14,7 +14,7 @@ use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
 use janus_base::paths::Written;
 use janus_base::process::StartAsync;
-use janus_base::sys::{NAMED_FILES, RealPath, file_number, is_systems_own, leads_to, remove_link};
+use janus_base::sys::{NAMED_FILES, Os, RealPath, file_number, is_systems_own, leads_to, remove_link};
 use janus_base::turn::Turns;
 use janus_base::util::now_ms;
 use janus_store::ConfigKind;
@@ -38,11 +38,24 @@ janus_base::wire_enum! {
     }
 }
 
-/// The paths hidden by default, whether or not they are on this Mac: where each kind of agent
-/// Janus runs keeps its setup.
+/// The paths hidden by default, whether or not they are on this computer: where each kind of agent
+/// Janus runs here keeps its setup.
 pub fn default_hidden() -> Vec<&'static str> {
-    let paths: BTreeSet<&str> = AgentKind::ALL.iter().flat_map(|k| k.profile().host_paths).copied().collect();
+    default_hidden_on(Os::HERE)
+}
+
+fn default_hidden_on(os: Os) -> Vec<&'static str> {
+    let here = AgentKind::ALL.iter().map(|k| k.profile()).filter(|p| p.runtime.runs_on(os));
+    let paths: BTreeSet<&str> = here.flat_map(|p| p.host_paths).copied().collect();
     paths.into_iter().collect()
+}
+
+/// Path `rel` of the home folder `home`, as people write it on `os`: `~/.codex`, `C:\Users\name\.codex`.
+fn said_on(os: Os, home: &Path, rel: &str) -> String {
+    match os {
+        Os::Macos => format!("~/{rel}"),
+        Os::Windows => home.at(rel).written(),
+    }
 }
 
 /// How the person changed the default list, as stored: what they added and which defaults they took
@@ -118,7 +131,10 @@ pub fn normalize(path: &str) -> Result<String> {
         match c {
             Component::Normal(s) => parts.push(s.to_string_lossy().to_string()),
             Component::CurDir => {}
-            _ => bail!("{path} 不是用户目录下的路径：只能填 ~/ 之后的部分，不能用 .."),
+            _ => match Os::HERE {
+                Os::Macos => bail!("{path} 不是用户目录下的路径：只能填 ~/ 之后的部分，不能用 .."),
+                Os::Windows => bail!("{path} 不是用户目录下的路径：只能填用户目录里的，不能用 .."),
+            },
         }
     }
     if parts.is_empty() {
@@ -452,9 +468,14 @@ impl Agents {
         Ok(())
     }
 
-    /// The settings page's view: the hidden list, each path with why it is on it
-    /// (`Why`) and whether it is on this Mac
-    /// right now; Janus's own data, hidden always; whether the list is still the defaults.
+    /// Path `rel` of the person's home folder, in words for them.
+    fn said(&self, rel: &str) -> String {
+        said_on(Os::HERE, &self.k.cfg.host_home, rel)
+    }
+
+    /// The settings page's view: the hidden list, each path as stored and as people write it here
+    /// (`said`), with why it is on it (`Why`) and whether it is on this computer right now; Janus's own
+    /// data, hidden always (`janus`, `janusSaid`); whether the list is still the defaults.
     pub fn host_env(&self) -> Result<Value> {
         let (changes, defaults) = (self.hidden_changes()?, default_hidden());
         let hidden: Vec<Value> = changes
@@ -462,10 +483,14 @@ impl Agents {
             .iter()
             .map(|p| {
                 let why = if defaults.iter().any(|d| d == p) { Why::Agent } else { Why::Custom };
-                json!({ "path": p, "why": why, "here": present(&self.k.cfg.host_home.join(p)) })
+                json!({ "path": p, "said": self.said(p), "why": why, "here": present(&self.k.cfg.host_home.join(p)) })
             })
             .collect();
-        Ok(json!({ "hidden": hidden, "janus": self.janus_in_host(), "defaults": changes.none() }))
+        let janus = self.janus_in_host();
+        let said: Vec<String> = janus.iter().map(|p| self.said(p)).collect();
+        // By what it comes to: taking out what is no default here changes nothing.
+        let as_new = changes.shown() == Changes::default().shown();
+        Ok(json!({ "hidden": hidden, "janus": janus, "janusSaid": said, "defaults": as_new }))
     }
 
     /// Hide exactly `paths` from now on (`null` goes back to the defaults): each a path in the home
@@ -479,7 +504,7 @@ impl Agents {
             for p in body["paths"].as_array().into_iter().flatten() {
                 let p = normalize(&self.in_host_home(p.as_str().unwrap_or(""))?)?;
                 if self.janus_in_host().iter().any(|j| within(&p, j) || within(j, &p)) {
-                    bail!("~/{p} 是 Janus 的数据目录（或包含它），本来就不带给 Agent，不用再加");
+                    bail!("{} 是 Janus 的数据目录（或包含它），本来就不带给 Agent，不用再加", self.said(&p));
                 }
                 if !wanted.contains(&p) {
                     wanted.push(p);
@@ -489,7 +514,8 @@ impl Agents {
             for a in &wanted {
                 let inside = |b: &&String| *b != a && within(b, a) && !defaults.iter().any(|d| d == b);
                 if let Some(b) = wanted.iter().find(inside) {
-                    bail!("~/{b} 在 ~/{a} 里面，加 ~/{a} 就够了");
+                    let (inner, outer) = (self.said(b), self.said(a));
+                    bail!("{inner} 在 {outer} 里面，加 {outer} 就够了");
                 }
             }
             self.hidden_changes()?.to(&wanted)
@@ -531,7 +557,6 @@ impl Agents {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use janus_base::sys::Os;
 
     fn rules(hidden: &[&str]) -> Rules {
         Rules { hidden: hidden.iter().map(|s| s.to_string()).collect() }
@@ -619,9 +644,16 @@ mod tests {
 
     const KEYCHAIN: &str = "Library/Keychains";
 
-    /// The default list, one by one: nothing more, nothing less.
-    const DEFAULTS: [&str; 8] =
+    /// The default list on a Mac, one by one: nothing more, nothing less.
+    const ON_A_MAC: [&str; 8] =
         [".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".grok", ".pi"];
+    /// On Windows: without Grok, which Janus does not run there. None of the others keeps its setup in `AppData`.
+    const ON_WINDOWS: [&str; 7] =
+        [".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".pi"];
+    const DEFAULTS: &[&str] = match Os::HERE {
+        Os::Macos => &ON_A_MAC,
+        Os::Windows => &ON_WINDOWS,
+    };
 
     /// An agent of `kind` as stored, and its sandbox.
     fn stored(app: &Agents, id: &str, kind: AgentKind) -> Sandbox {
@@ -664,10 +696,12 @@ mod tests {
             ".agents/skills/own/SKILL.md",
             ".config/opencode/opencode.json",
             ".gemini/settings.json",
-            ".grok/config.toml",
             ".pi/agent/settings.json",
         ] {
             write(rel, "KEPT-FROM-AGENTS");
+        }
+        if DEFAULTS.contains(&".grok") {
+            write(".grok/config.toml", "KEPT-FROM-AGENTS");
         }
         write(".aws/credentials", "FOR-TOOLS");
         write(".config/gh/hosts.yml", "FOR-TOOLS");
@@ -840,25 +874,73 @@ mod tests {
         let v = app.save_host_env(&json!({ "paths": [full] })).unwrap();
         assert_eq!(v["hidden"][0]["path"], ".aws");
         for (bad, why) in [
-            (json!([".config", ".config/gh"]), "在 ~/.config 里面"),
-            (json!(["../x"]), "不是用户目录下的路径"),
-            (json!(["/etc"]), "不在用户目录"),
+            (json!([".config", ".config/gh"]), format!("在 {} 里面", app.said(".config"))),
+            (json!(["../x"]), "不是用户目录下的路径".into()),
+            (json!(["/etc"]), "不在用户目录".into()),
         ] {
             let err = app.save_host_env(&json!({ "paths": bad })).unwrap_err().to_string();
-            assert!(err.contains(why), "{bad}: {err}");
+            assert!(err.contains(&why), "{bad}: {err}");
+            assert!(Os::HERE == Os::Macos || !err.contains("~/"), "{err}");
         }
         app.save_host_env(&json!({ "paths": null })).unwrap();
         assert_eq!(app.host_env().unwrap()["defaults"], true, "null goes back to the defaults");
+    }
+
+    /// Each path is said as people write it here: from the disk on Windows, from `~` on a Mac.
+    #[test]
+    fn paths_are_said_as_people_write_them_here() {
+        let home = Path::new("/Users/name");
+        assert_eq!(said_on(Os::Macos, home, ".config/opencode"), "~/.config/opencode");
+        let dir = janus_base::testkit::scratch::dir("paths_are_said_as_people_write_them_here");
+        let app = crate::testkit::agents(&dir.join("janus"));
+        let v = app.save_host_env(&json!({ "paths": [".config/gh"] })).unwrap();
+        let at = |rel: &str| match Os::HERE {
+            Os::Macos => format!("~/{rel}"),
+            Os::Windows => format!(r"{}\{}", app.k.cfg.host_home.display(), rel.replace('/', r"\")),
+        };
+        assert_eq!(
+            (v["hidden"][0]["path"].as_str(), v["hidden"][0]["said"].as_str()),
+            (Some(".config/gh"), Some(&*at(".config/gh")))
+        );
+        assert_eq!((&v["janus"][0], &v["janusSaid"][0]), (&json!(".janus"), &json!(at(".janus"))));
+    }
+
+    /// A folder of `AppData` taken out leaves the ones beside it, in `Roaming` and in `Local`: where
+    /// command-line tools keep their sign-ins on Windows.
+    #[test]
+    fn a_folder_of_appdata_is_hidden_alone() {
+        let dir = janus_base::testkit::scratch::dir("a_folder_of_appdata_is_hidden_alone");
+        let app = crate::testkit::agents(&dir.join("janus"));
+        let home = app.k.cfg.host_home.clone();
+        let (gone, stays) = (
+            ["AppData/Roaming/GitHub CLI", "AppData/Local/tool/inner"],
+            ["AppData/Roaming/gcloud", "AppData/Local/other", "AppData/Local/tool/beside", "AppData/LocalLow"],
+        );
+        for p in gone.iter().chain(&stays) {
+            std::fs::create_dir_all(home.join(p)).unwrap();
+        }
+        let mut agent = stored(&app, "a1", AgentKind::Codex);
+        app.link_host(&mut agent, Some(AgentKind::Codex)).unwrap();
+        for p in gone.iter().chain(&stays) {
+            assert!(reaches(&agent.home.join(p), &home.join(p)), "{p} is linked by default");
+        }
+        app.save_host_env(&json!({ "paths": gone.map(|p| home.at(p).written()) })).unwrap();
+        for p in gone {
+            assert!(!present(&agent.home.join(p)), "{p}");
+        }
+        for p in stays {
+            assert!(reaches(&agent.home.join(p), &home.join(p)), "{p}");
+        }
     }
 
     fn paths(v: &Value) -> Vec<&str> {
         v["hidden"].as_array().unwrap().iter().map(|h| h["path"].as_str().unwrap()).collect()
     }
 
-    /// The defaults are exactly eight paths. What each kind of agent never gets linked is named here
+    /// The defaults are exactly these paths, on each system. What each kind of agent never gets linked is named here
     /// one by one, so that none goes missing: a new kind has to be added to this list too.
     #[test]
-    fn eight_paths_are_hidden_by_default_and_each_kind_never_gets_its_own() {
+    fn these_paths_are_hidden_by_default_and_each_kind_never_gets_its_own() {
         let never = |kind: AgentKind| -> &[&str] {
             match kind {
                 AgentKind::Codex => &[".config/codex"],
@@ -877,17 +959,18 @@ mod tests {
                 AgentKind::Grok => &[".config/grove", ".local/share/grove", ".cursor"],
             }
         };
-        assert_eq!(default_hidden(), DEFAULTS);
+        assert_eq!(default_hidden_on(Os::Macos), ON_A_MAC);
+        assert_eq!(default_hidden_on(Os::Windows), ON_WINDOWS);
         for kind in AgentKind::ALL.iter().copied() {
             assert_eq!(kind.profile().never_linked, never(kind), "{kind:?}");
             for p in never(kind) {
                 assert_eq!(normalize(p).unwrap(), *p);
-                assert!(!DEFAULTS.iter().any(|d| within(p, d)), "{kind:?}: ~/{p} is on the list already");
+                assert!(!ON_A_MAC.iter().any(|d| within(p, d)), "{kind:?}: ~/{p} is on the list already");
             }
         }
-        for p in DEFAULTS {
+        for p in ON_A_MAC {
             assert_eq!(normalize(p).unwrap(), p);
-            assert!(!DEFAULTS.iter().any(|o| *o != p && within(p, o)), "{p} is on the list once");
+            assert!(!ON_A_MAC.iter().any(|o| *o != p && within(p, o)), "{p} is on the list once");
         }
         // In the home folder itself, not in `.claude`.
         assert!(!within(".claude.json", ".claude"));
@@ -943,7 +1026,7 @@ mod tests {
     }
 
     /// Someone who changed the list still gets the defaults they never saw, what they took out
-    /// stays out, and only `null` brings it back, to the eight.
+    /// stays out, and only `null` brings it back, to the defaults.
     #[test]
     fn a_changed_list_follows_the_defaults() {
         let dir = janus_base::testkit::scratch::dir("a_changed_list_follows_the_defaults");
@@ -952,20 +1035,25 @@ mod tests {
         // As if every other default had come since.
         app.k.db.put_config(ConfigKind::HostEnv, ID, &json!({ "added": ["notes"], "removed": [".pi"] }), 0).unwrap();
         let v = app.host_env().unwrap();
-        assert_eq!(paths(&v), [&DEFAULTS[..7], &["notes"]].concat());
+        let but =
+            |out: &[&str]| DEFAULTS.iter().copied().filter(|p| !out.contains(p)).chain(["notes"]).collect::<Vec<_>>();
+        assert_eq!(paths(&v), but(&[".pi"]));
         assert_eq!(v["defaults"], false);
         // Another change does not bring it back; adding it does.
-        let mut next: Vec<&str> = paths(&v).into_iter().filter(|p| *p != ".grok").collect();
+        let mut next: Vec<&str> = paths(&v).into_iter().filter(|p| *p != ".gemini").collect();
         let v = app.save_host_env(&json!({ "paths": next })).unwrap();
-        assert_eq!(paths(&v), [&DEFAULTS[..6], &["notes"]].concat());
+        assert_eq!(paths(&v), but(&[".pi", ".gemini"]));
         next.push(".pi");
         let v = app.save_host_env(&json!({ "paths": next })).unwrap();
-        assert!(paths(&v).contains(&".pi") && !paths(&v).contains(&".grok"));
+        assert!(paths(&v).contains(&".pi") && !paths(&v).contains(&".gemini"));
         let v = app.save_host_env(&json!({ "paths": null })).unwrap();
         assert_eq!((paths(&v), v["defaults"].as_bool()), (DEFAULTS.to_vec(), Some(true)));
         // Changed back by hand is the defaults too.
         app.save_host_env(&json!({ "paths": DEFAULTS[1..] })).unwrap();
         assert_eq!(app.save_host_env(&json!({ "paths": DEFAULTS })).unwrap()["defaults"], true);
+        // Taken out where it was a default, or before it was none here: the list is the defaults.
+        app.k.db.put_config(ConfigKind::HostEnv, ID, &json!({ "added": [], "removed": [".was"] }), 0).unwrap();
+        assert_eq!(app.host_env().unwrap()["defaults"], true);
     }
 
     /// A folder the person adds over defaults stands for them on the list; taken out again, they
@@ -1009,8 +1097,8 @@ mod tests {
             std::fs::write(own(s), "own").unwrap();
         }
         // The mirror as it was made with these three taken out of the list, and a session of then.
-        let eight: Vec<String> = DEFAULTS.iter().map(|p| p.to_string()).collect();
-        assert!(mirrored(&opencode.home, &home, eight).is_empty());
+        let defaults: Vec<String> = DEFAULTS.iter().map(|p| p.to_string()).collect();
+        assert!(mirrored(&opencode.home, &home, defaults).is_empty());
         assert_eq!(std::fs::read_to_string(own(&opencode)).unwrap(), "theirs");
         std::fs::write(own(&opencode).with_file_name("opencode.db"), "a session of then").unwrap();
 

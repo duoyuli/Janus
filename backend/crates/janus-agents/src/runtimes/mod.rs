@@ -37,7 +37,7 @@ use crate::kinds::AgentKind;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::paths::Written;
 use janus_base::process::Start;
-use janus_base::sys::{RealPath, npm, once_free, program};
+use janus_base::sys::{Os, RealPath, npm, once_free, program};
 use janus_base::util::now_ms;
 use janus_kernel::Change;
 use janus_kernel::assets::Assets;
@@ -93,6 +93,11 @@ impl RuntimeDef {
             Source::NpmPacked(p) => Some(p.package),
             Source::Release(_) => None,
         }
+    }
+
+    /// Whether it can be installed on `os`: a program there is no signature to check of is not.
+    pub fn runs_on(&self, os: Os) -> bool {
+        !matches!(&self.source, Source::NpmPacked(p) if !p.signed_on(os))
     }
 
     /// The versions Janus fixed, for a runtime that does not follow its source.
@@ -980,7 +985,7 @@ pub(crate) fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use crate::kinds::AgentKind::{Claude, Opencode, Pi};
-    use janus_base::sys::{Os, script};
+    use janus_base::sys::script;
     use std::collections::HashMap;
     use std::sync::Mutex;
 
