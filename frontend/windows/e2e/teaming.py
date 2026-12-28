@@ -298,7 +298,11 @@ def team_asks(ctx, c):
     st = app.until(lambda s: s["run"] and len(s["run"]["mentions"]) == 3, "三件事等用户", show=lambda s: s["run"] and s["run"]["mentions"])
     view = served(ctx, run.id)
     titles = [x["title"] for x in view["cards"]]
-    c(len(titles) == 3 and set(titles) <= set(st["texts"]) and {"Allow once", "Reject", "本机", "网盘"} <= set(st["clickable"]), f"负责人的对话里有这三张卡片，标题和服务端一致（{titles}）")
+    # The words on the buttons are the service's, not the agent's.
+    labels = {a["label"] for x in view["cards"] for a in x.get("actions", ())}
+    allow = next(a["label"] for x in view["cards"] if x["key"] == keys[first] for a in x["actions"] if a["prominent"])
+    app.until(lambda s: set(titles) <= set(s["texts"]) and labels | {"本机", "网盘"} <= set(s["clickable"]), "三张卡片都画出来", show=lambda s: s["clickable"])
+    c(len(titles) == 3, f"负责人的对话里有这三张卡片，标题和选项与服务端一致（{titles}，{sorted(labels)}）")
     app.do("shot asks")
     c(drawn(app.picture("asks")), "等用户处理的任务（asks.png）")
 
@@ -306,7 +310,7 @@ def team_asks(ctx, c):
     went = [app.do(f"click {label}")["run"]["shown"] for _ in range(4)]
     c(went == [*view["feed"]["mentions"], view["feed"]["mentions"][0]], f"标题上的「{label}」每点一次到下一件，最后回到第一件（{went}）")
 
-    app.do("click Allow once")
+    app.do(f"click {allow}")
     app.until(lambda s: len(s["run"]["mentions"]) == 2, "批准以后少一件")
     c(wait(lambda: pressed(first, "approval.granted"), "服务端记下批准") and not pressed(first, "approval.denied"), f"在负责人的对话里批准了 {first}，服务端记的是批准")
     c(run.wait_event("subtask.succeeded", subtask=first)["data"]["summary"] == "picked a1", f"{first} 的 Agent 收到的是「Allow once」，接着做完了")
@@ -345,7 +349,10 @@ def team_review(ctx, c):
     app.ready()
     app.do("appearance light", "size 1200x780", f"open run:{run.id}")
     lead = run.lead()
-    text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    # The two work at once, and the agent writes the file without saying so: owning it is what
+    # makes the change T1's rather than that of whichever of them ends first.
+    owns = {"T1": {"owns": ["notes.md"]}}
+    text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, **owns.get(id_, {}), title=title) for id_, title, who, more in WORK[:2]]})
     c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
     st = app.do("click 改动", "click 产出")
     c(st["run"]["panel"] == "files", "还没做出东西时，两页都能打开")
