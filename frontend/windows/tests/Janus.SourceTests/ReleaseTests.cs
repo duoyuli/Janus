@@ -17,11 +17,15 @@ public sealed partial class ReleaseTests
 
     private static bool Hosted(string job) => !RunsOn().Match(job).Groups[1].Value.Contains("janus-local", StringComparison.Ordinal);
 
+    /// <summary>One secret, in one step, for a tag alone: what a branch or a run by hand starts has none to give away.</summary>
     [Fact]
-    public void Machines_that_are_not_ours_are_given_no_secret()
+    public void Machines_that_are_not_ours_are_given_one_secret_in_one_step()
     {
-        Assert.Contains(Jobs(), j => j is ("release.yml", "windows-pack", _) && Hosted(j.Text));
-        Assert.Empty(from job in Jobs() where Hosted(job.Text) && job.Text.Contains("secrets", StringComparison.Ordinal) select $"{job.Workflow} {job.Job}");
+        var given = Assert.Single(Jobs(), job => Hosted(job.Text) && job.Text.Contains("secrets", StringComparison.Ordinal));
+        Assert.Equal(("release.yml", "windows-pack"), (given.Workflow, given.Job));
+        Assert.Contains($"    if: {Tag}\n", given.Text, StringComparison.Ordinal);
+        Assert.Equal("secrets.JANUS_GITHUB_CLIENT_SECRET", Assert.Single(Secret().Matches(given.Text)).Value);
+        Assert.Contains("secrets.", Step(given.Text, "Pack"), StringComparison.Ordinal);
         // Nor by the workflow, for all of its jobs.
         Assert.Empty(from path in Workflows let text = File.ReadAllText(path) where text[..text.IndexOf("\njobs:\n", StringComparison.Ordinal)].Contains("secrets.", StringComparison.Ordinal) select path);
     }
@@ -52,6 +56,9 @@ public sealed partial class ReleaseTests
 
     [GeneratedRegex(@"^    runs-on: (.+)$", RegexOptions.Multiline)]
     private static partial Regex RunsOn();
+
+    [GeneratedRegex(@"secrets\S*")]
+    private static partial Regex Secret();
 
     [GeneratedRegex(@"download-artifact@\S+\n\s+with: \{ name: ([\w-]+),")]
     private static partial Regex Artifact();

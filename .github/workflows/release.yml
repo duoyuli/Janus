@@ -203,7 +203,7 @@ jobs:
           fi
 
   # Windows: packed, then installed, opened, updated and uninstalled for real, as windows-package.yml does on a push. These
-  # machines are not ours, so each job is given the least it needs, and no secret: the installer signs in to everything but GitHub.
+  # machines are not ours, so each job is given the least it needs: to read, and in the one step that packs what people get, the secret that goes into it.
   # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
   windows-pack:
     name: Pack for Windows
@@ -252,8 +252,13 @@ jobs:
           python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" --trial "$RUNNER_TEMP/keys" --out dist/trial
           python frontend/windows/scripts/package.py --version 2999.01.01 --trial "$RUNNER_TEMP/keys" --previous dist/trial --out dist/next
           rm -rf "$RUNNER_TEMP/keys"
+      # As the Mac's: it goes into the service, where the GitHub connector signs in with it. Here and nowhere else on these machines, and only
+      # for a tag, which is not packed without it.
       - name: Pack
+        env:
+          JANUS_GITHUB_CLIENT_SECRET: ${{ secrets.JANUS_GITHUB_CLIENT_SECRET }}
         run: |
+          [ -n "$JANUS_GITHUB_CLIENT_SECRET" ] || { echo "No JANUS_GITHUB_CLIENT_SECRET secret: the GitHub connector could not sign in"; exit 1; }
           before=()
           if ls before/*-full.nupkg >/dev/null 2>&1; then before=(--previous before); fi
           python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" "${before[@]}"
@@ -328,9 +333,9 @@ jobs:
           if ! grep -qF "Janus-${version}-setup.exe" "$RUNNER_TEMP/body.md"; then
             cat >>"$RUNNER_TEMP/body.md" <<EOF
 
-          **Windows**：下载 Janus-${version}-setup.exe 并打开，不需要管理员权限。安装包没有签名：浏览器拦下时选择保留；出现「Windows 已保护你的电脑」时点「更多信息」，再点「仍要运行」。之后可在应用内更新。支持 Windows 11；Arm 电脑上通过系统自带的 x64 转译运行。Node.js 已经打包在应用里，各种 Agent 的程序由 Janus 在用到时下载。这一版的管家还不能登录 GitHub，其他来源可以连接。
+          **Windows**：下载 Janus-${version}-setup.exe 并打开，不需要管理员权限。安装包没有签名：浏览器拦下时选择保留；出现「Windows 已保护你的电脑」时点「更多信息」，再点「仍要运行」。之后可在应用内更新。支持 Windows 11；Arm 电脑上通过系统自带的 x64 转译运行。Node.js 已经打包在应用里，各种 Agent 的程序由 Janus 在用到时下载。
 
-          **Windows**: Download Janus-${version}-setup.exe and open it; no administrator rights are needed. The installer is not signed: if the browser holds it back, choose to keep it; if “Windows protected your PC” appears, choose More info, then Run anyway. Later versions update inside the app. Windows 11 is required; Arm PCs run it through Windows' own x64 translation. Node.js comes with the app, and Janus downloads each agent when it is first used. In this version the steward can't sign in to GitHub yet; its other sources connect.
+          **Windows**: Download Janus-${version}-setup.exe and open it; no administrator rights are needed. The installer is not signed: if the browser holds it back, choose to keep it; if “Windows protected your PC” appears, choose More info, then Run anyway. Later versions update inside the app. Windows 11 is required; Arm PCs run it through Windows' own x64 translation. Node.js comes with the app, and Janus downloads each agent when it is first used.
           EOF
             gh release edit "$tag" --notes-file "$RUNNER_TEMP/body.md"
           fi

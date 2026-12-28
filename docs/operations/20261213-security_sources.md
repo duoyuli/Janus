@@ -94,9 +94,9 @@ Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户�
 <a id="hosted_runner"></a>
 ## GitHub 托管的 Windows 机器
 
-[`windows.yml`](../../.github/workflows/windows.yml)（后端）、[`windows-app.yml`](../../.github/workflows/windows-app.yml)（应用）和 [`windows-package.yml`](../../.github/workflows/windows-package.yml)（安装包）在 GitHub 的机器上编译和测试，打标签时也在那里打发布用的安装包。那台机器不归我们管，所以只给它公开的东西：
+[`windows.yml`](../../.github/workflows/windows.yml)（后端）、[`windows-app.yml`](../../.github/workflows/windows-app.yml)（应用）和 [`windows-package.yml`](../../.github/workflows/windows-package.yml)（安装包）在 GitHub 的机器上编译和测试，打标签时也在那里打发布用的安装包。那台机器不归我们管：
 
-- **没有密钥，令牌只读。** 权限只有 `contents: read`，不引用任何 secret，测试只用替身，不用真实账号。机器被攻破时，拿不到签名证书，也写不了仓库。加一个要密钥的步骤，先写决策。
+- **令牌只读，密钥只有一个。** 打标签时，打正式包的那一步拿到管家登录 GitHub 用的密钥，别的步骤、分支和手动运行都没有；它本来就随安装包公开，[为什么](../decisions/20261223-releases.md#windows_secret)。测试只用替身。机器被攻破时，拿不到签名的私钥，也写不了仓库。再加密钥先写决策。
 - **进发布的只有打标签时打的安装包。** 托管机器只交出测过的文件，由本机运行器[签名](#windows_updates)并上传。平时编出来的只给同一轮的测试用。附件任何人都能下载，里面只有公开的代码编出来的程序和测试编的内容。
 - **缓存只放依赖，打发布用的安装包时不用。** 第三方 crate 的源码包和编译结果下一轮直接用，不重新核对；能写进去的只有能推送的人。
 - **只由推送和手动运行触发**，Pull Request 不触发，也同样不批准外部贡献者的工作流。
@@ -109,7 +109,7 @@ Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户�
 编进应用的有 .NET 和 Windows App SDK（都来自微软），读 Markdown 的 Markdig，以及安装和更新用的 [Velopack](#windows_package)，后两个没有依赖；测试用 xUnit。
 
 - 只从 `nuget.org` 取（[`nuget.config`](../../frontend/windows/nuget.config)），版本写在 [`Directory.Packages.props`](../../frontend/windows/Directory.Packages.props)，选发布满两周的。每个项目的锁定文件记着直接和间接依赖的哈希，CI 里对不上就停。
-- **明确接受**：包能在构建时运行自己的程序，被篡改的版本会在编译它的机器上执行。编译应用的是没有密钥的托管机器和开发者自己的机器，和 Cargo、npm 的依赖一样信任。
+- **明确接受**：包能在构建时运行自己的程序，被篡改的版本会在编译它的机器上执行。编译应用的是托管机器和开发者自己的机器，和 Cargo、npm 的依赖一样信任。
 
 <a id="windows_package"></a>
 ## Windows 安装包里别人的程序
