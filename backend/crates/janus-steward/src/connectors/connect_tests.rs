@@ -422,7 +422,8 @@ async fn an_account_is_collected_as_often_as_its_card_says() {
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     let accounts = || {
         let view = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-        view["setup"]["parts"][2]["how"].as_str().unwrap().to_string()
+        let parts = view["setup"]["parts"].as_array().unwrap();
+        parts.iter().find(|p| p["title"] == "账号").unwrap()["how"].as_str().unwrap().to_string()
     };
     let c = card(&app, &id);
     assert_eq!(c["every"]["every"], "5m", "Gmail's as it was: {c}");
@@ -604,6 +605,7 @@ fn without_a_trash_no_folder_is_tidied() {
 
 /// A steward set up and consented, reading Calendar, Reminders and Notes through the stand-in of
 /// `janus-apple` on `data` (what the apps hold and what macOS says); and the file it logs its calls to.
+#[cfg(target_os = "macos")]
 pub(super) fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<Steward>, PathBuf, PathBuf) {
     let dir = janus_base::testkit::scratch::dir(&format!("steward-apple-{name}"));
     std::fs::create_dir_all(&dir).unwrap();
@@ -632,6 +634,7 @@ pub(super) async fn connect_gmail(app: &Arc<Steward>) -> String {
 }
 
 /// Connect `preset` on this Mac as the sheet does: begin, ask macOS, finish. The source's id.
+#[cfg(target_os = "macos")]
 pub(super) async fn connect_on_this_mac(app: &Arc<Steward>, preset: &str) -> String {
     let flow = flow_of(&app.connect_begin(ask(json!({ "preset": preset }))).await.unwrap());
     let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
@@ -643,6 +646,7 @@ pub(super) async fn connect_on_this_mac(app: &Arc<Steward>, preset: &str) -> Str
 /// occurrence of an event in the two weeks ahead is an item, invitations declined and holidays left
 /// out by its fixed rules, with no model. Nothing is kept to sign in with, and there is no signing out: once macOS takes
 /// the permission back, the card says to allow it again and keeps what came in.
+#[cfg(target_os = "macos")]
 #[tokio::test(flavor = "multi_thread")]
 async fn calendar_is_read_once_macos_allows_it() {
     let now = janus_base::util::now_ms();
@@ -722,6 +726,7 @@ async fn calendar_is_read_once_macos_allows_it() {
 /// Reminders open and done lately, and Notes changed lately: a note's folder and text, an empty
 /// note left out, an old one not read. When macOS refuses, the sheet says where
 /// to allow it and offers to check again.
+#[cfg(target_os = "macos")]
 #[tokio::test(flavor = "multi_thread")]
 async fn reminders_and_notes_are_read_once_macos_allows_them() {
     let now = janus_base::util::now_ms();

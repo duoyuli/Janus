@@ -1048,7 +1048,7 @@ mod tests {
         // The test app's stand-in runtimes are installed as 9.9.9; remove all but one following
         // updates to see them skipped.
         for id in ["codex", "opencode", "antigravity", "grok"] {
-            std::fs::remove_file(app.runtimes_dir().join(id).join("current")).unwrap();
+            janus_base::sys::remove_link(&app.runtimes_dir().join(id).join("current")).unwrap();
         }
         let asked = Mutex::new(vec![]);
         let installed = Mutex::new(vec![]);
@@ -1163,7 +1163,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("runtime-ensure-wait");
         let app = crate::testkit::agents(&dir);
         let current = app.runtimes_dir().join("claude").join("current");
-        std::fs::remove_file(&current).unwrap();
+        janus_base::sys::remove_link(&current).unwrap();
         let job = JobGuard::begin(app.clone(), Claude, JobAction::Install).unwrap();
         let installer = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(100));

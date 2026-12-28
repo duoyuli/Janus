@@ -150,9 +150,7 @@ async fn a_fold_between_runs_goes_with_the_agent_that_wrote_it() {
     };
     let model = |app: &Steward| drop(app.save_steward_settings(typed(json!({ "model": "another-model" }))).unwrap());
     let gone = |app: &Steward| {
-        use janus_base::process::Start;
-        let pid = started(app)["pid"].to_string();
-        assert!(std::process::Command::new("kill").args(["-9", &pid]).start_status().unwrap().success());
+        janus_base::testkit::system::end(started(app)["pid"].as_u64().unwrap() as u32);
         // Ended for Janus once it can be seen so: the next run then starts another.
         while app.state.talking.agent_alive() {
             std::thread::sleep(std::time::Duration::from_millis(10));

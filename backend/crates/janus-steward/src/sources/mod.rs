@@ -13,7 +13,7 @@
 
 pub(crate) mod bplist;
 pub(crate) mod notification_items;
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod notification_tests;
 pub(crate) mod notifications;
 

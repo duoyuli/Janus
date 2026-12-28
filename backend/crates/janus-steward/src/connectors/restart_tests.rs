@@ -1,7 +1,9 @@
 //! When a connector is collected next, over a restart: its interval counts from the last collection
 //! on record, one missed or failed is made up for once, and no word of what went wrong is kept.
 
-use super::connect_tests::{Servers, card, connect_gmail, connect_on_this_mac, over, ready, ready_on_this_mac, titles};
+use super::connect_tests::{Servers, card, connect_gmail, over, ready, titles};
+#[cfg(target_os = "macos")]
+use super::connect_tests::{connect_on_this_mac, ready_on_this_mac};
 use crate::Steward;
 use crate::agent::work::CONNECTOR_SOURCES;
 use crate::sources::Pace;
@@ -123,6 +125,7 @@ async fn when_an_account_was_collected_goes_with_it() {
 }
 
 /// Paused, a source is not made up for; an app on this Mac goes by the same rule.
+#[cfg(target_os = "macos")]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_app_on_this_mac_goes_by_the_same_rule() {
     let (app, _file, log) = ready_on_this_mac("restart", &json!({ "calendar": { "events": [], "allowed": true } }));

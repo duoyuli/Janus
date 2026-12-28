@@ -21,16 +21,17 @@ pub fn is_owner_only(_: &Path) -> bool {
 
 /// Let `folder` take new files and let go of those in it, or not.
 pub fn set_writable(folder: &Path, writable: bool) {
-    set(folder, writable, 0o555, "(WD,AD,DC)");
+    // Windows also lets a file go by the right on the file itself, so that is refused all the way down.
+    set(folder, writable, 0o555, &["(WD,AD,DC)", "(OI)(CI)(DE)"]);
 }
 
 /// Let `file` be read, or not.
 pub fn set_readable(file: &Path, readable: bool) {
-    set(file, readable, 0o000, "(R)");
+    set(file, readable, 0o000, &["(R)"]);
 }
 
 #[cfg(unix)]
-fn set(path: &Path, allowed: bool, denied: u32, _: &str) {
+fn set(path: &Path, allowed: bool, denied: u32, _: &[&str]) {
     use std::os::unix::fs::PermissionsExt;
     let given = if path.is_dir() { 0o755 } else { 0o644 };
     let mode = if allowed { given } else { denied };
@@ -39,14 +40,14 @@ fn set(path: &Path, allowed: bool, denied: u32, _: &str) {
 
 /// Everyone (`S-1-1-0`), this account and administrators too, is refused the rights `denied`.
 #[cfg(windows)]
-fn set(path: &Path, allowed: bool, _: u32, denied: &str) {
+fn set(path: &Path, allowed: bool, _: u32, denied: &[&str]) {
     use crate::process::Start;
     let mut icacls = std::process::Command::new("icacls");
     icacls.arg(path);
     if allowed {
         icacls.args(["/remove:d", "*S-1-1-0"]);
     } else {
-        icacls.args(["/deny", &format!("*S-1-1-0:{denied}")]);
+        icacls.arg("/deny").args(denied.iter().map(|rights| format!("*S-1-1-0:{rights}")));
     }
     let out = icacls.start_output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));

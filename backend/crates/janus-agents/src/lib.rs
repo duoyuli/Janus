@@ -1360,6 +1360,7 @@ mod tests {
 
     /// What a sign-in program wrote while it was being stopped is removed once it is gone, when its agent
     /// signs in another way by then or is deleted; an agent that still signs in that way keeps it.
+    #[cfg(target_os = "macos")]
     #[test]
     fn what_a_stopped_sign_in_leaves_late_is_removed() {
         let dir = janus_base::testkit::scratch::dir("what_a_stopped_sign_in_leaves_late_is_removed");
@@ -1389,6 +1390,7 @@ mod tests {
     /// An agent that no longer signs in to its account, saved with a key or deleted, leaves nothing of
     /// that sign-in to be used in place of the new way: not its files, nor its own items of the
     /// keychain. The person's own item, and an agent that signs in otherwise, are never touched.
+    #[cfg(target_os = "macos")]
     #[test]
     fn an_account_left_is_forgotten() {
         let dir = janus_base::testkit::scratch::dir("an_account_left_is_forgotten");

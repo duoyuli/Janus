@@ -253,7 +253,7 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
 }
 
 /// A notification of a database shaped like Notification Center's, for tests.
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 #[derive(Clone)]
 pub(crate) struct Fake<'a> {
     pub app: &'a str,
@@ -264,7 +264,7 @@ pub(crate) struct Fake<'a> {
     pub uuid: Option<&'a [u8]>,
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 impl<'a> Fake<'a> {
     pub(crate) fn new(app: &'a str, title: &'a str, body: &'a str, at: f64) -> Fake<'a> {
         Fake { app, title, body, at, uuid: None }
@@ -273,7 +273,7 @@ impl<'a> Fake<'a> {
 
 /// A database shaped like Notification Center's with `rows`, for tests; the row ids of the rows
 /// come back, in order.
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 pub(crate) fn fake_db(path: &Path, rows: &[Fake]) -> Vec<i64> {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let conn = Connection::open(path).unwrap();

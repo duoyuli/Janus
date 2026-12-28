@@ -17,7 +17,7 @@ async fn listed(h: &Harness, at: &Credential) -> Vec<String> {
 }
 
 fn process_alive(pid: &str) -> bool {
-    std::process::Command::new("kill").args(["-0", pid]).start_status().is_ok_and(|s| s.success())
+    janus_base::process::is_running(pid.parse().unwrap())
 }
 
 #[tokio::test(flavor = "multi_thread")]

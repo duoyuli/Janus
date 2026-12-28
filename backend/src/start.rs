@@ -147,7 +147,7 @@ pub async fn main() -> Result<()> {
             idle_after: janus_session::config::IDLE_AFTER,
             max_agent_sessions: settings.max_agent_sessions,
             max_open_chats: settings.max_open_chats,
-            code_mode: std::env::current_exe()?.with_file_name(janus_code_mode::EXE),
+            code_mode: std::env::current_exe()?.with_file_name(janus_code_mode::file_name()),
         },
         runs: janus_runs::RunsConfig {
             retry_after: janus_runs::orchestrator::RETRY_AFTER,

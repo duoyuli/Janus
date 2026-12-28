@@ -29,6 +29,11 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 /// The helper's program: installed beside the service, built beside the tests (`testkit`).
 pub const EXE: &str = "janus-code-mode";
 
+/// The helper's file: on Windows a program's name ends with `.exe`.
+pub fn file_name() -> String {
+    format!("{EXE}{}", std::env::consts::EXE_SUFFIX)
+}
+
 /// How long past its `wait` a helper gets before it is ended: a script in a builtin doesn't hear
 /// the interrupt.
 const GRACE: Duration = Duration::from_secs(2);
@@ -413,8 +418,9 @@ pub mod testkit {
     /// missing.
     pub fn helper() -> PathBuf {
         let exe = std::env::current_exe().expect("the test binary's path");
-        let found = exe.ancestors().skip(1).map(|d| d.join(super::EXE)).find(|p| p.is_file());
-        found.unwrap_or_else(|| exe.with_file_name(super::EXE))
+        let name = super::file_name();
+        let found = exe.ancestors().skip(1).map(|d| d.join(&name)).find(|p| p.is_file());
+        found.unwrap_or_else(|| exe.with_file_name(name))
     }
 }
 
