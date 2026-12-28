@@ -124,7 +124,8 @@ def project(ctx, c):
     who = {"employee": ctx.employee}
     done = ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "查一下上个月的差额"})["id"]
     ctx.api("POST", "/api/projects/ledger/loops", {"prompt": "看看有没有对不上的账", "schedule": {"cron": "0 9 * * *"}, "by": who, "to": {"preset": t.preset["id"]}})
-    wait(lambda: ctx.api("GET", f"/api/solos/{done}")["run"]["status"] != "running", "对话答完")
+    # Its status stays "running" once answered, for its session stays open.
+    ctx.run(done).wait_event("member.status", data__status="waiting_for_input")
 
     def saved():
         return next((p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == "ledger"), None)
