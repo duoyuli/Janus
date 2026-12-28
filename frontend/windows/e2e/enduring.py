@@ -34,12 +34,19 @@ def malformed(ctx, c):
     app.ready()
     app.do(f"open solo:{chat.id}")
     table, deep = "| 命令 | 说明 |\n|---|---|\n| ps | grep x | 管道 |", "> " * 200 + "深"
-    for text in (f"看这个\n\n{table}", f"再看这个\n\n{deep}\n\n还有**后面**", "平常的一句"):
+
+    def said(text, *shown):
+        """Send `text`; the state once its reply shows, with all of `shown`. Asked while it is the newest reply: the conversation shows that one whole, and an earlier long one only by its opening."""
         chat.act("message", text=text, member="lead")
-        app.until(lambda s, first=text.split("\n", 1)[0]: f"回复：{first}" in s["texts"], f"「{text[:6]}」有了回复", timeout=20, show=lambda s: s["texts"][-8:])
+        first = text.split("\n", 1)[0]
+        return app.until(lambda s: {f"回复：{first}", *shown} <= set(s["texts"]), f"「{first}」有了回复，内容都在", timeout=20, show=lambda s: s["texts"][-8:])
+    said(f"看这个\n\n{table}", "命令", "说明", "管道")
+    said(f"再看这个\n\n{deep}\n\n还有**后面**", deep, "还有后面")
+    app.do("shot malformed-deep")
+    c(drawn(app.picture("malformed-deep")), "嵌套太深的一段显示原文，同一条里后面的照常排版（malformed-deep.png）")
+    said("平常的一句")
     st = app.do("shot malformed")
     c({"命令", "说明", "管道"} <= set(st["texts"]), "多出一格的表格画出来了，多的那格也在")
-    c(deep.strip() in st["texts"] and "还有后面" in st["texts"], "嵌套太深的一段显示原文，同一条里后面的照常排版")
     c(not st["problems"] and drawn(app.picture("malformed")), f"没有出错（malformed.png，{st['problems']}）")
 
 
@@ -54,15 +61,22 @@ def busy_clipboard(ctx, c):
     app.do(f"open solo:{chat.id}", "shot to-paste")
     app.do("draft member:lead 看图", f"paste {app.picture('to-paste')}")
     app.until(lambda s: len(lead(s)["images"]) == 1, "贴了一张")
-    for held, there, told in ((0.4, 2, False), (2.5, 2, True)):
-        app.do("focus member:lead")
-        with held_clipboard():
-            app.hand("key ctrl-v")
-            time.sleep(held)
-        time.sleep(1)
-        st = app.do()
-        said = [t for t in st["toasts"] if t.startswith("没读到内容")]
-        c(len(lead(st)["images"]) == there and lead(st)["draft"] == "看图" and bool(said) == told, f"占用 {held} 秒：{len(lead(st)['images'])} 张图，草稿还在，说明 {said}")
+
+    def unread(s):
+        return [t for t in s["toasts"] if t.startswith("没读到内容")]
+    app.do("focus member:lead")
+    with held_clipboard():
+        app.hand("key ctrl-v")
+        time.sleep(0.4)
+    st = app.until(lambda s: len(lead(s)["images"]) == 2 or unread(s), "占用 0.4 秒以后贴上了")
+    c(len(lead(st)["images"]) == 2 and lead(st)["draft"] == "看图" and not unread(st), f"占用 0.4 秒：{len(lead(st)['images'])} 张图，草稿还在，说明 {unread(st)}")
+    app.do("focus member:lead")
+    with held_clipboard():  # Until the app has given up, however late it got to the key.
+        app.hand("key ctrl-v")
+        app.until(unread, "一直占着就说明没读到", timeout=20)
+    time.sleep(1)  # Nothing comes in late either, now that it could be read.
+    st = app.do()
+    c(len(lead(st)["images"]) == 2 and lead(st)["draft"] == "看图", f"一直占着：{len(lead(st)['images'])} 张图，草稿还在，说明 {unread(st)}")
     st = app.do("key ctrl-v")
     st = app.until(lambda s: len(lead(s)["images"]) == 3, "放开以后再贴就有")
 
