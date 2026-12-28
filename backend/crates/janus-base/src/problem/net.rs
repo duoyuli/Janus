@@ -49,6 +49,7 @@ pub fn reach(raw: &str, what: Option<&str>, l: Lang) -> Option<Problem> {
                 "Check that you're online and the address is spelled right; if you use a proxy or VPN, make sure it's running.",
             ),
         )
+        .may_pass()
     } else if says(raw, &["timed out", "timeout", "etimedout", "deadline has elapsed", "超时"]) {
         Problem::wait(
             tr!(l, "{what}太久没有回应", "{what} took too long to answer"),
@@ -65,6 +66,7 @@ pub fn reach(raw: &str, what: Option<&str>, l: Lang) -> Option<Problem> {
                 "The address or port may be wrong, or the service is not running. Check the address and try again.",
             ),
         )
+        .may_pass()
     } else if says(
         raw,
         &[
@@ -87,6 +89,7 @@ pub fn reach(raw: &str, what: Option<&str>, l: Lang) -> Option<Problem> {
                 "Check that you're online; if you use a proxy or VPN, make sure it's running, then try again.",
             ),
         )
+        .may_pass()
     } else {
         return None;
     };
@@ -107,6 +110,11 @@ mod tests {
         let tls = "error sending request: invalid peer certificate: UnknownIssuer";
         assert!(reach(tls, None, Lang::Zh).unwrap().fix.contains("证书"));
         assert_eq!(reach("operation timed out", None, Lang::En).unwrap().owner, Owner::Wait);
+        // A network that is down comes back by itself; a certificate does not.
+        for raw in [dns, "operation timed out", "Connection refused (os error 61)", "fetch failed"] {
+            assert!(reach(raw, None, Lang::Zh).unwrap().may_pass, "{raw}");
+        }
+        assert!(!reach(tls, None, Lang::Zh).unwrap().may_pass);
         assert!(reach("Connection refused (os error 61)", None, Lang::Zh).unwrap().title.contains("拒绝"));
         assert!(
             reach("tunnel error: unsuccessful; proxy connect failed", None, Lang::Zh)

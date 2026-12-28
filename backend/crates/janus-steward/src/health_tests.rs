@@ -260,6 +260,15 @@ async fn a_wiki_that_does_not_sync_is_told_once() {
     assert_eq!(told(&app).len(), 1);
     ended(Some(refused));
     assert_eq!(told(&app).len(), 2);
+    // A network that is down for a while is not.
+    ended(None);
+    told(&app);
+    let offline =
+        "fatal: unable to access 'https://git.example.com/me/w.git/': Could not resolve host: git.example.com";
+    ended(Some(offline));
+    assert_eq!(told(&app).len(), 2, "it may pass");
+    age(&app, 2 * HOUR);
+    assert_eq!(told(&app).len(), 3, "it lasts");
 }
 
 /// Several at once are one message, to WeChat too; what is right by the time it could go does not.

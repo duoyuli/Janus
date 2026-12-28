@@ -118,6 +118,10 @@ pub struct Problem {
     /// Whose logs go with it when it is reported; none when only Janus's own log tells more.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logs: Option<Logs>,
+    /// It may be over without the person doing anything, whoever `owner` is: a network that is down
+    /// (`net::reach`). For Janus alone: what tells of a failure unasked waits with it a while.
+    #[serde(skip)]
+    pub may_pass: bool,
 }
 
 /// The most of a failure's first line kept as its title.
@@ -136,7 +140,13 @@ impl Problem {
             owner,
             detail: String::new(),
             logs: None,
+            may_pass: owner == Owner::Wait,
         }
+    }
+
+    /// One that may be over by itself.
+    pub fn may_pass(self) -> Problem {
+        Problem { may_pass: true, ..self }
     }
 
     /// Something the person can make right.
