@@ -78,9 +78,13 @@ fn tree(dir: &Path) -> Option<String> {
     let shared = git_path(dir, "objects")?;
     // Its times let Git skip the files it has read before; a repository without one has none.
     let _ = std::fs::copy(git_path(dir, "index")?, &index);
+    // Every file counts as a big one, which Git puts in one pack: a file of its own for each of thousands
+    // takes seconds.
+    let quick = ["-c", "core.compression=0", "-c", "core.bigFileThreshold=1"];
     let run = |args: &[&str]| -> Option<String> {
         let out = git::command(dir)
-            .args(["-c", "core.hooksPath=/dev/null", "-c", "core.compression=0", "-c", "advice.addEmbeddedRepo=false"])
+            .args(["-c", "core.hooksPath=/dev/null", "-c", "advice.addEmbeddedRepo=false"])
+            .args(quick)
             .args(args)
             .env("GIT_INDEX_FILE", &index)
             .env("GIT_OBJECT_DIRECTORY", &objects)
@@ -239,6 +243,27 @@ mod tests {
         assert_eq!(print(&dir, true, &none), changed, "committed");
         std::fs::remove_file(dir.join("sub/new.txt")).unwrap();
         assert_eq!(print(&dir, true, &none), clean, "taken back");
+    }
+
+    /// The print takes the files in as big ones, `git add` here as what they are: the tree is the same, for an
+    /// empty file and for one whose line endings Git turns too.
+    #[test]
+    fn a_print_is_the_tree_git_makes_by_itself() {
+        let dir = crate::testkit::scratch::dir("files-tree");
+        let git = |args: &[&str]| crate::testkit::git(&dir, args);
+        git(&["init", "-q"]);
+        write(&dir, ".gitattributes", "*.txt text\n*.raw -text\n");
+        write(&dir, "plain.md", "a\n");
+        write(&dir, "empty.md", "");
+        write(&dir, "turned.txt", "a\r\nb\r\n");
+        write(&dir, "kept.raw", "a\r\nb\r\n");
+        let taken = print(&dir, true, &BTreeSet::new());
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "all"]);
+        assert_eq!(print_of_commit(&dir, "HEAD"), Some(taken));
+        let stored = |name: &str| git::read(&dir, &["cat-file", "blob", &format!("HEAD:{name}")]);
+        assert_eq!(stored("turned.txt").as_deref(), Some("a\nb\n"), "turned on the way in");
+        assert_eq!(stored("kept.raw").as_deref(), Some("a\r\nb\r\n"));
     }
 
     /// Which files changed is told by name, also when they were staged or committed meanwhile.
