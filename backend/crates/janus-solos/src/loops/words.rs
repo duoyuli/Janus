@@ -29,14 +29,14 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
         Some(LoopPhase::Sleeping) | None => (l.pick("摸鱼中", "Idle"), "gray"),
     };
     let wakes_at = s["nextWakeAt"].as_i64().filter(|_| phase == Some(LoopPhase::Sleeping));
-    let when = wakes_at.map(|at| clock.date_time(at, l));
+    let when = wakes_at.map(|at| clock.date_time_within(at, l));
     let chosen = s["nextWakeReason"].as_str().and_then(WakeReason::parse) == Some(WakeReason::Chosen);
     let asked = chosen.then_some(()).and(wakes_at).map(|at| {
-        let (when, why) = (clock.date_time(at, l), s["nextWakeWhy"].as_str().unwrap_or_default());
+        let (when, why) = (clock.date_time_within(at, l), s["nextWakeWhy"].as_str().unwrap_or_default());
         let text = if why.is_empty() {
-            tr!(l, "它约了 {when} 再看一次", "It asked to look again at {when}")
+            tr!(l, "它约了 {when} 再看一次", "It asked to look again {when}")
         } else {
-            tr!(l, "它约了 {when} 再看一次：{why}", "It asked to look again at {when}: {why}")
+            tr!(l, "它约了 {when} 再看一次：{why}", "It asked to look again {when}: {why}")
         };
         json!({ "at": at, "why": why, "text": text })
     });
@@ -53,7 +53,8 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
         _ if in_line => Some(l.pick("排队中，轮到就开工", "waiting its turn").to_string()),
         w => w.as_ref().map(|w| tr!(l, "{w} 开工", "wakes {w}")),
     };
-    let now = wakes.as_deref().unwrap_or(text);
+    // Read on after the schedule: the state, a line of its own in the pill, is in lower case here.
+    let now = wakes.clone().unwrap_or_else(|| text.to_lowercase());
     view["whenText"] = json!(tr!(l, "{schedule}，{now}", "{schedule}, {now}"));
     view["scheduleText"] = json!(schedule);
     view["wakes"] = json!(wakes);
@@ -87,11 +88,10 @@ mod tests {
         assert_eq!(v["whenText"], "工作日 09:00，今天 08:00 开工");
         assert!(v["wakeNote"].is_null());
         let elsewhere = Clock { now: 0, zone: jiff::tz::TimeZone::get("America/Chicago").unwrap() };
-        assert_eq!(
-            shown(v.clone(), Lang::En, &elsewhere)["wakes"],
-            "wakes Today at 18:00",
-            "the zone given, not the system's"
-        );
+        let en = shown(v.clone(), Lang::En, &elsewhere);
+        assert_eq!(en["wakes"], "wakes today at 18:00", "the zone given, not the system's");
+        assert_eq!(en["whenText"], "Weekdays at 09:00, wakes today at 18:00");
+        assert_eq!(en["asked"]["text"], "It asked to look again today at 18:00: 再看 CI");
         let in_line = json!({ "schedule": null, "status": { "phase": "sleeping", "waiting": true } });
         assert_eq!(shown(in_line, Lang::Zh, &clock)["wakes"], "排队中，轮到就开工");
         let paused =
@@ -99,7 +99,7 @@ mod tests {
         assert_eq!(paused["scheduleText"], "Only when you call it");
         assert!(paused["scheduleShape"].is_null() && paused["wakesAt"].is_null() && paused["asked"].is_null());
         assert_eq!(paused["pill"]["text"], "Paused");
-        assert_eq!(paused["whenText"], "Only when you call it, Paused", "with no next time, what it is doing instead");
+        assert_eq!(paused["whenText"], "Only when you call it, paused", "with no next time, what it is doing instead");
         assert!(paused["wakes"].is_null());
         assert!(paused["canWake"] == true && v["canWake"] == true, "a resting loop can be woken");
         let working = shown(json!({ "schedule": null, "status": { "phase": "awake" } }), Lang::Zh, &clock);

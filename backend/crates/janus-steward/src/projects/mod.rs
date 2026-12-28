@@ -128,8 +128,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::Dispatch,
             tr!(
                 l,
-                "把用户这条消息要做的事交出去：project 写在哪个项目里做，不写就是临时对话，在新的空目录里做；who 写谁来做（list_people 里的名字或 id），不写就交给项目默认的那位或那个团队，临时对话用用户上次对话用的 Agent。who 是团队预设时是团队任务，是一名数字员工或一个 Agent 时是和它的对话；临时对话只能给一个人。goal 写要达成什么，第一行是标题；context 只写对方用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息在一个项目里，团队任务和对话各只交一次。结果会说是起草了、等用户确认，还是已经派出：由用户在项目页上设的决定，你改不了。",
-                "Hand off what the person asks in this message: `project` is where it is done (none for a temporary chat, in a new empty directory); `who` does it (a name or id from list_people; none for who the project's work goes to by default, or, in a temporary chat, the Agent the person last chatted with). A team preset makes it a team's run, a digital employee or an Agent a chat with them; a temporary chat takes one person only. `goal` says what is to be achieved, its first line the title; `context` only what they need for it and do not know (may be empty). Janus adds the person's own words; do not copy them. In one project a message makes one run and one chat at most. The result says whether it is a draft waiting for the person's go or went already: the person sets which on the project's page, and you cannot."
+                "把用户这条消息要做的事交出去：project 写在哪个项目里做，不写就是临时对话，在新的空目录里做；who 写谁来做（list_people 里的名字或 id），不写就交给项目默认的那位或那个团队，临时对话用用户上次对话用的 Agent。who 是团队预设时是团队任务，是一名数字员工或一个 Agent 时是和它的对话；临时对话只能给一个人。goal 写要达成什么，第一行是标题；context 只写对方用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息在一个项目里，团队任务和对话各只交一次。结果会说是起草了、等用户确认，还是已经派出：由用户在项目页上设的决定，你不要去改。",
+                "Hand off what the person asks in this message: `project` is where it is done (none for a temporary chat, in a new empty directory); `who` does it (a name or id from list_people; none for who the project's work goes to by default, or, in a temporary chat, the Agent the person last chatted with). A team preset makes it a team's run, a digital employee or an Agent a chat with them; a temporary chat takes one person only. `goal` says what is to be achieved, its first line the title; `context` only what they need for it and do not know (may be empty). Janus adds the person's own words; do not copy them. In one project a message makes one run and one chat at most. The result says whether it is a draft waiting for the person's go or went already: the person sets which on the project's page; do not change it."
             ),
             json!({
                 "project": { "type": "string", "description": tr!(l, "项目的名字或 id；临时对话不写", "The project's name or id; none for a temporary chat") },
@@ -423,7 +423,7 @@ impl Steward {
              - 不需要用户文件夹的事（调研、写文档、写脚本处理数据），不写 project，开一个临时对话，在新的空目录里做，只能给一个人。\n\
              - goal 写清要达成什么，context 只写对方用得上、它又不知道的背景；用户的原话由 Janus 附上。\n\
              - 拿不准在哪个项目做、交给谁就先问用户，不要猜。你不能新建或修改项目和团队预设；草稿的项目和谁来做，用户都可以改。\n\
-             - 写着「直接开工」的项目，一调用 dispatch 就开始做，用户来不及改：用户明确要你去做才调用，只是问问、商量或说先看看时不要；在哪个项目做、交给谁有一点拿不准就先问。用户问起时说：打开了，让你做的事马上开始；关着，先给他看草稿，他点「派出」才开始。这一项只有用户能在项目页上改，你改不了，也不要劝用户打开。\n\
+             - 写着「直接开工」的项目，一调用 dispatch 就开始做，用户来不及改：用户明确要你去做才调用，只是问问、商量或说先看看时不要；在哪个项目做、交给谁有一点拿不准就先问。用户问起时说：打开了，让你做的事马上开始；关着，先给他看草稿，他点「派出」才开始。这一项由用户自己在项目页上改，你不要替用户改，也不要劝用户打开。\n\
              - 照 dispatch 的回答告诉用户：说已起草的，讲怎么确认，不要说已经派出；说已经派出的，讲派了什么、交给谁、到哪里看。草稿只有 dispatch 起草的才算：不要在回答里自己写一份草稿让用户确认，不要自己给草稿编号，用户回复了也派不出去。\n\
              - 你不能确认、修改或派出草稿。用户说「确认」「就这样」时，告诉他在应用里点「派出」或回复「派N」，不要说已经确认、会照着执行或「我就发出」。要改草稿就用 dispatch 按用户新说的话另起草一份，旧的让用户点「不用了」或回复「不派N」。\n\
              - 草稿、派出的任务和开的对话以最新一段 <janus_now> 里列的为准：对话里早先说的草稿可能已经派出、不派或过期，用户在应用里派出时 Janus 会在对话里写一句。\n\

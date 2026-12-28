@@ -458,7 +458,7 @@ impl Steward {
                 && c.uses == Use::Collect
                 && c.way != Way::Apple
                 && only.is_none_or(|o| o == s.id)
-                && self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()));
+                && self.connector_signed(&s.id, c.login());
             if read && let Some(t) = self.connector_due(&s.id, &c, pace)? {
                 due.push((s, c, t));
             }

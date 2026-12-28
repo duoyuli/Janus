@@ -665,7 +665,7 @@ impl Steward {
                 // How it was settled, worded: none while open.
                 let closed = match &f.standing {
                     Standing::Open | Standing::Deleted { .. } => None,
-                    Standing::Done { at } => Some(tr!(l, "完成于 {}", "Done {}", c.date_time(*at, l))),
+                    Standing::Done { at } => Some(tr!(l, "完成于 {}", "Done {}", c.date_time_within(*at, l))),
                     Standing::Dismissed { .. } => Some(tr!(l, "撤销了：不算跟进", "Taken back: not one to follow up")),
                     Standing::Closed { why, .. } => Some(tr!(l, "管家关掉：{why}", "Closed by the steward: {why}")),
                 };

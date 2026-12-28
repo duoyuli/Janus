@@ -653,6 +653,12 @@ fn a_loops_session_marks_when_each_wake_starts_and_ends() {
     assert!(slept.contains("收工（2 秒）· 下次开工：") && slept.ends_with("（它约的）"), "{slept}");
     // No time ahead: it waits to be called.
     assert!(note_of(&v, 6).ends_with("收工（1 秒）· 下次等你叫它"), "{}", note_of(&v, 6));
+    // Inside a phrase a day near now is in lower case.
+    let now = jiff::Timestamp::now().as_millisecond();
+    log.add(ev("loop.woke").data(json!({ "reason": "manual", "n": 5 })));
+    log.add(ev("loop.slept").data(json!({ "until": now, "reason": "self", "summary": "" })));
+    let slept = note_of(&log.view_in(Lang::En, true, &json!({})), 8);
+    assert!(slept.contains("next wake: today at "), "{slept}");
 }
 
 /// A chat's conversation is marked where it went on: put in a project, then taken on by a team, from

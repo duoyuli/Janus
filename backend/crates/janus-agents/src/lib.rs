@@ -171,6 +171,20 @@ impl AgentPhase {
         };
         janus_base::pill::Pill { text: l.pick(zh, en).into(), tone }
     }
+
+    /// What keeps an agent from being used, read after its name (「Codex」还没检查过); `None` once
+    /// it can be.
+    pub fn lacks(self, l: Lang) -> Option<&'static str> {
+        let (zh, en) = match self {
+            AgentPhase::LoggingIn => ("正在等待登录", "is waiting for sign-in"),
+            AgentPhase::LoggedOut => ("还没登录", "isn't signed in"),
+            AgentPhase::Unchecked => ("还没检查过", "hasn't been checked yet"),
+            AgentPhase::Checking => ("正在检查", "is being checked"),
+            AgentPhase::Error => ("还没通过检查", "hasn't passed its check"),
+            AgentPhase::Ok => return None,
+        };
+        Some(l.pick(zh, en))
+    }
 }
 
 /// Where an agent's configuration check is. Stored as the agent's `status` (with

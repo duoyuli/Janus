@@ -36,8 +36,8 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 
 /// A brief's name by its day: 「今天的简报」, 「12月1日的简报」.
 pub(super) fn title(at: i64, c: &Clock, l: Lang) -> String {
-    let day = c.day(at, l);
-    if c.day(c.now, l) == day {
+    let day = c.day_within(at, l);
+    if c.day_within(c.now, l) == day {
         return tr!(l, "今天的简报", "Today's brief");
     }
     tr!(l, "{day}的简报", "The brief of {day}")

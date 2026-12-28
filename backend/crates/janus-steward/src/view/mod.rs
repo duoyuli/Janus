@@ -52,7 +52,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&crate::sources::Collec
         _ => {}
     }
     match collected {
-        Some(got) => tr!(l, "{count} 条 · {} 收集", "{count} items · collected {}", c.date_time(got.at, l)),
+        Some(got) => tr!(l, "{count} 条 · {} 收集", "{count} items · collected {}", c.date_time_within(got.at, l)),
         None => tr!(l, "{count} 条", "{count} items"),
     }
 }
@@ -209,8 +209,8 @@ impl Steward {
                 "detail": tr!(
                     l,
                     "{} 写成。对话长了，管家把较早的部分写成这份摘要，之后回答时看它和下面的对话；清空对话时一起清掉。",
-                    "Folded at {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
-                    c.date_time(sum.at, l)
+                    "Folded {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
+                    c.date_time_within(sum.at, l)
                 ),
                 "kept": [], "images": [], "looked": [], "pages": null, "parts": null,
             });
@@ -331,7 +331,7 @@ impl Steward {
                 "thinkings": thinking.levels.iter().map(|&t| json!({ "id": t, "label": t.label(l) })).collect::<Vec<_>>(),
                 "thinkingNote": thinking.note,
                 "keySet": key_set,
-                "consented": s.consented_at.map(|t| c.date_time(t, l)),
+                "consented": s.consented_at.map(|t| c.date_time_within(t, l)),
                 // `HH:MM`, empty for no brief.
                 "briefAt": brief_at.clone().unwrap_or_default(),
                 // The time the daily brief takes when it is turned back on.
@@ -363,8 +363,8 @@ impl Steward {
                 // new that widens what it may do is said here, rather than put behind a switch.
                 "actsNote": here!(
                     l,
-                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你同意的例行，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。这些它只看、只说，改不了。",
-                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. A routine you agreed to it does on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It only looks and says; it cannot change these."
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你同意的例行，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。它没有专门改这些的工具，但你让它做时，它能用命令改 Janus 的设置。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. A routine you agreed to it does on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It has no tool made for changing these, but when you ask it to, it can change Janus's settings with commands."
                 ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
@@ -448,7 +448,7 @@ impl Steward {
             Job::Routine => tr!(l, "做例行", "Doing a routine"),
             Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
         };
-        let when = c.date_time(f.at, l);
+        let when = c.date_time_within(f.at, l);
         let p = Problem::of_error(&f.error, l);
         let why = &p.title;
         let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
@@ -472,7 +472,7 @@ impl Steward {
         let next = |at: crate::DayMinute| {
             let (midnight, minute) = c.today();
             let day = if minute < at.get() { 0 } else { 24 * 3600 * 1000 };
-            c.date_time(midnight + day + at.get() * 60 * 1000, l)
+            c.date_time_within(midnight + day + at.get() * 60 * 1000, l)
         };
         Some(match (what, once_more) {
             (Timed::Brief, true) => here!(

@@ -1,9 +1,10 @@
-import Foundation
+import AppKit
 import JanusBase
 import JanusShell
 @testable import JanusState
 @testable import JanusSteward
 @testable import JanusWire
+import SwiftUI
 import Testing
 
 /// Folders just added stay marked for their own moment: a second add does not clear the first's
@@ -41,6 +42,21 @@ import Testing
     wide.placeSteward(narrow: false)
     wide.placeSteward(narrow: true)
     #expect(wide.stewardTab == .today, "a window made narrow later")
+}
+
+/// Every tab of the steward's panel is in sight where they do not fit on one row: the rest go on another.
+@MainActor @Test func theStewardsTabsAreAllInSight() async throws {
+    var row: CGFloat = 0
+    func height(_ width: CGFloat) async throws -> CGFloat {
+        let host = NSHostingView(rootView: StewardTabs(tab: .today) { _ in } needs: { row = $0 }.frame(width: width).fixedSize(horizontal: false, vertical: true))
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        return host.fittingSize.height
+    }
+    let one = try await height(2000)
+    try #require(row > 0 && one > 0)
+    #expect(try await height(row) == one, "they fit on one row")
+    #expect(try await height(row - 1) > 2 * one, "the last goes on a second row")
 }
 
 /// The sessions kept are asked for by what the person looks for, and by how many are shown.

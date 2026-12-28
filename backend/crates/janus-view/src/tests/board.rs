@@ -355,6 +355,29 @@ fn a_pause_by_janus_lists_every_session_and_outlives_a_restart() {
     assert!(log.view().pause_note.is_none(), "going on is over it");
 }
 
+/// What to do about a failure names the Agent as Settings lists it: nothing there is called 「负责人」 or
+/// by the name of who works on it.
+#[test]
+fn a_known_failure_names_the_agent_and_not_who_is_on_it() {
+    let snapshot = json!({ "members": [
+        { "id": "lead", "name": "张一鸣", "lead": true, "agentName": "我的 Codex" },
+        { "id": "researcher", "name": "研究员", "agentName": "Claude 二号" },
+    ] });
+    let mut log = goal_run();
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "error": "401 Unauthorized" })));
+    log.add(ev("run.paused").actor("janus").to("user").data(json!({
+        "reason": "no_progress", "member": "lead", "error": "401 Unauthorized"
+    })));
+    let v = log.view_in(Lang::Zh, true, &snapshot);
+    let note = v.pause_note.as_ref().unwrap();
+    assert!(note.title.starts_with("负责人") && note.fix.contains("打开 我的 Codex"), "{note:?}");
+    let failed = v.state.subtasks[0].attempts[0].problem.as_ref().unwrap();
+    assert!(failed.title.starts_with("Claude 二号 没有登录") && failed.fix.contains("打开 Claude 二号"), "{failed:?}");
+    log.add(ev("run.failed").data(json!({ "error": "401 Unauthorized" })));
+    let ended = log.view_in(Lang::Zh, false, &snapshot).state.run.problem.unwrap();
+    assert!(ended.title.starts_with("我的 Codex 没有登录") && ended.fix.contains("打开 我的 Codex"), "{ended:?}");
+}
+
 /// The collaborator's Agent is out of quota: `members` stopped, and the attempt it was on waits.
 fn out_of_quota(log: &mut Log, members: Value, names: Value) {
     log.add(ev("quota.ran_out").actor("janus").to("user").data(json!({

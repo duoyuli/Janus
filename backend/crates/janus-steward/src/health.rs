@@ -7,7 +7,7 @@
 //! in the minute's tick): each once, and again only when it was right in between. The steward sees and
 //! tells; it changes nothing of these.
 
-use crate::connectors::connector_problem;
+use crate::connectors::{Fault, connector_problem};
 use crate::sources::{Collected, Outcome};
 use crate::store::troubles::{TroubleKey, TroubleKind, TroublesDb};
 use crate::store::wechat::{Lapse, WechatDb};
@@ -26,7 +26,7 @@ use std::collections::HashSet;
 
 const MINUTE: i64 = 60_000;
 /// How long what may pass by itself (a server out of reach, a network down) goes on before the
-/// person is told.
+/// person is told, with Janus running and the Mac awake.
 const PATIENCE: i64 = 60 * MINUTE;
 /// How long after a quota's window ended it is still taken for that window: the reset times an
 /// Agent reports of one window differ by a little.
@@ -177,12 +177,17 @@ fn told_text(troubles: &[&Trouble], l: Lang) -> String {
     }
 }
 
-/// What is wrong with source `s`, whose last collection was `got`; none while it is right.
-fn source_problem(s: &Source, got: &Collected, l: Lang) -> Option<Problem> {
-    let Outcome::Failed { error, fault } = &got.outcome else { return None };
-    let p = match s.connector() {
-        Some(c) => connector_problem(&s.id, c, *fault, &got.said().unwrap_or_default(), l),
-        None => Problem::of_error(error, l),
+/// What is wrong with source `s`, an account `signed` in or not, whose last collection was `got`; none
+/// while it is right.
+fn source_problem(s: &Source, signed: bool, got: Option<&Collected>, l: Lang) -> Option<Problem> {
+    let p = match (s.connector(), got.map(|g| &g.outcome)) {
+        // Not collected until it is signed in again, so how the last went says nothing of it.
+        (Some(c), _) if !signed => connector_problem(&s.id, c, Fault::Login, "", l),
+        (Some(c), Some(Outcome::Failed { error, fault })) => {
+            connector_problem(&s.id, c, *fault, &format!("{error:#}"), l)
+        }
+        (None, Some(Outcome::Failed { error, .. })) => Problem::of_error(error, l),
+        (_, None | Some(Outcome::Went | Outcome::CameToNothing)) => return None,
     };
     let label = s.label(l);
     // Which source, where the title does not name it.
@@ -255,7 +260,8 @@ impl Checkup {
         }
         // The account's own windows used up are the Agent out of quota; one of a single model is not.
         let own: Vec<_> = short.iter().filter(|s| s.gone && s.window.of.is_none()).collect();
-        let out = a.agent.out_of_quota_at.is_some() || !own.is_empty();
+        let back = |at| a.quota.as_ref().is_some_and(|q| q.quota.reset_since(at, now_ms()));
+        let out = a.agent.out_of_quota_at.is_some_and(|at| !back(at)) || !own.is_empty();
         let part = |s: &janus_agents::quota::view::Short| {
             format!("{}/{}/{}", s.window.of.as_deref().unwrap_or_default(), s.window.label, s.window.minutes)
         };
@@ -295,12 +301,14 @@ impl Steward {
         let collected = self.collected()?;
         for s in self.k.db.list::<Source>()?.iter().filter(|s| s.enabled) {
             let k = key(TroubleKind::Source, &s.id, "");
+            let signed = self.signed_in(s);
             match collected.get(&s.id).filter(|_| !self.state.sources.is_held(&s.id)) {
-                Some(got) if !got.came_to_nothing() => {
-                    if let Some(p) = source_problem(s, got, l) {
+                Some(got) if !signed || !got.came_to_nothing() => {
+                    if let Some(p) = source_problem(s, signed, Some(got), l) {
                         found.found(k, &p);
                     }
                 }
+                // The person signed it out themselves: that forgets how it was collected.
                 _ => {
                     found.unsettled.insert((k.kind, k.subject));
                 }
@@ -340,6 +348,11 @@ impl Steward {
         Ok(found)
     }
 
+    /// Whether source `s` can be read with what signs it in; one that needs no sign-in can.
+    fn signed_in(&self, s: &Source) -> bool {
+        s.connector().is_none_or(|c| self.connector_signed(&s.id, c.login()))
+    }
+
     /// Why its last look over what came in failed, when the person has to do something about it: the
     /// others are tried again by themselves.
     fn background_problem(&self, l: Lang) -> Option<Problem> {
@@ -377,9 +390,11 @@ impl Steward {
 
         let mut due: Vec<&Trouble> = vec![];
         let kept = self.k.db.troubles()?;
+        let up_since = self.k.up_since();
         for t in &found.troubles {
             let Some(k) = kept.iter().find(|k| k.key == t.key && k.told_at.is_none()) else { continue };
-            if now - k.since < t.patience {
+            // Asleep or not running, Janus does not know that it went on.
+            if now - k.since.max(up_since) < t.patience {
                 continue;
             }
             if self.told_by_a_run(&k.key)? {
@@ -467,16 +482,15 @@ impl Steward {
         }
         let (collected, clock) = (self.collected()?, self.k.clock());
         for s in &self.k.db.list::<Source>()? {
-            let stands = match collected.get(&s.id) {
+            let got = collected.get(&s.id);
+            let stands = match (source_problem(s, self.signed_in(s), got, l), got) {
                 _ if !s.enabled => tr!(l, "用户暂停了", "paused by the person"),
-                None => tr!(l, "还没收过", "not collected yet"),
-                Some(got) => match source_problem(s, got, l) {
-                    Some(p) => line(&p),
-                    None if got.came_to_nothing() => {
-                        tr!(l, "上次没收成，会再试", "the last collection came to nothing; it is tried again")
-                    }
-                    None => tr!(l, "正常，{} 收过", "fine, collected {}", clock.date_time(got.at, l)),
-                },
+                (Some(p), _) => line(&p),
+                (None, None) => tr!(l, "还没收过", "not collected yet"),
+                (None, Some(got)) if got.came_to_nothing() => {
+                    tr!(l, "上次没收成，会再试", "the last collection came to nothing; it is tried again")
+                }
+                (None, Some(got)) => tr!(l, "正常，{} 收过", "fine, collected {}", clock.date_time_within(got.at, l)),
             };
             out.push(tr!(l, "- 信息源 {} · {stands}", "- Source {} · {stands}", s.label(l)));
         }

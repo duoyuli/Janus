@@ -234,7 +234,7 @@ impl Steward {
         let settings = self.steward_settings()?;
         let (midnight, _) = clock.today();
         let busy = self.state.sources.is_held(&s.id);
-        let signed_in = self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()));
+        let signed_in = self.connector_signed(&s.id, c.login());
         let fault = if signed_in { got.and_then(Collected::fault) } else { Some(Fault::Login) };
         let listed = self.state.connectors.tools.lock().unwrap().get(&s.id).cloned();
         let fresh: Vec<String> = listed
@@ -252,7 +252,7 @@ impl Steward {
             .filter(|x| x.source == s.id)
             .map(|x| x.count)
             .sum();
-        let when = got.map(|g| clock.date_time(g.at, l));
+        let when = got.map(|g| clock.date_time_within(g.at, l));
         let system = c.way == super::Way::Apple;
         let (kind, label, line) = match (s.enabled, fault) {
             (false, _) => (
@@ -313,7 +313,7 @@ impl Steward {
                         "{} 没收成，{} 再收",
                         "Didn’t go through {}; collected again {}",
                         when.clone().unwrap_or_default(),
-                        clock.date_time(at, l)
+                        clock.date_time_within(at, l)
                     ),
                     None => tr!(
                         l,
@@ -388,8 +388,8 @@ impl Steward {
         let off = c.known.len().saturating_sub(c.read_only.len());
         let signed = match (c.signed_at, system) {
             (0, _) => String::new(),
-            (at, true) => tr!(l, "{} 允许", "allowed {}", clock.date_time(at, l)),
-            (at, false) => tr!(l, "{} 登录", "signed in {}", clock.date_time(at, l)),
+            (at, true) => tr!(l, "{} 允许", "allowed {}", clock.date_time_within(at, l)),
+            (at, false) => tr!(l, "{} 登录", "signed in {}", clock.date_time_within(at, l)),
         };
         Ok(json!({
             "preset": c.preset,

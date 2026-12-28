@@ -1,5 +1,7 @@
 """「开始使用 Janus」: the few steps from a new Janus to the first result, as the server counts them."""
 
+import time
+
 from app import drawn
 from lib import Fake, subtask, wait
 from scenarios import scenario
@@ -78,13 +80,41 @@ def get_started(ctx, c):
         c(served() is None, "关掉后，服务重启也不出现")
 
 
+@scenario("get-started-stopped", app=True, own=True)
+def stopped(ctx, c):
+    """项目里的第一个对话说到一半被用户停掉，不算看到了第一个结果：清单还在，写明上一件没做完，点它打开那个对话；接着问一句，答完了才算，清单消失"""
+    with ctx.private("get-started-stopped") as ctx:
+        t = ctx.team("stopped")
+        ctx.api("POST", f"/api/agents/{t.lead_agent['id']}/check")
+        # The stand-in talks as in a chat only in a folder under chats/.
+        folder = ctx.path("get-started-stopped", "chats", "账本")
+        project = ctx.api("POST", "/api/setup/projects", {"path": folder, "who": {"employee": t.member("m1")}})["id"]
+        result = lambda s: s["getStarted"] and s["getStarted"]["steps"][3]  # noqa: E731
+        chat = ctx.api("POST", "/api/start", {"project": project, "who": {"employee": t.member("m1")}, "text": "[stream] 说说这个项目"})["id"]
+        kinds = lambda: [e["type"] for e in ctx.api("GET", ctx.at(chat))["events"]]  # noqa: E731
+        ctx.app.until(lambda s: result(s) and "正在做" in result(s)["note"], "对话在说，写着正在做", "open start", timeout=60)
+        wait(lambda: any(e["type"] == "session.prompt" and e["data"].get("channel") == "followup" for e in ctx.api("GET", ctx.at(chat))["events"]), "这一轮开始", 60)
+        time.sleep(1.5)  # It speaks for six seconds; what it had said is looked for after the stop.
+        ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "interrupt", "member": "lead"})
+        wait(lambda: "session.interrupted" in kinds() and "member.message" in kinds(), "停下来，说过的话留着", 60)
+        st = ctx.app.until(lambda s: result(s) and "没做完" in result(s)["note"], "停掉的一轮不算结果，写着没做完", "open start", "shot get-started-stopped", timeout=60)
+        c(not result(st)["done"] and st["getStarted"]["count"] == "3 / 4", f"最后一步没打勾（{result(st)['note']}）")
+        st = ctx.app.do("click 看第一个结果")
+        c(st["screen"] == f"solo:{chat}", f"点它打开那个对话（{st['screen']}）")
+        ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "接着说"})
+        wait(lambda: ctx.replied(chat, "接着说"), "接着问的一句答完", 60)
+        ctx.app.until(lambda s: s["getStarted"] is None, "答完一轮，清单消失", timeout=60)
+
+
 @scenario("get-started-refused", app=True, own=True)
 def refused(ctx, c):
-    """接入 Agent 失败时，清单写明没通过检查，不打勾；关不掉时（服务停着）说明原因，清单还在"""
+    """接入的 Agent 还没检查时照实写，不说没通过；失败时清单写明没通过检查，不打勾；关不掉时（服务停着）说明原因，清单还在"""
     with ctx.private("get-started-refused") as ctx:
         fake = Fake(ctx.path("get-started-refused", "fake"))
         fake.touch("new-fail")
         ctx.api("POST", "/api/setup/agents", {"id": "broken", "kind": "claude", "name": "坏的", "auth": "apikey", "envText": f"FAKE_DIR={fake.dir}\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"})
+        st = ctx.app.until(lambda s: s["getStarted"] and "坏的" in s["getStarted"]["steps"][0]["note"], "接入了还没检查的写明白", "open start")
+        c(st["getStarted"]["steps"][0]["note"] == "「坏的」还没检查过，点开检查一下。", st["getStarted"]["steps"][0]["note"])
         ctx.api("POST", "/api/agents/broken/check")
         st = ctx.app.until(lambda s: s["getStarted"] and "还没通过检查" in s["getStarted"]["steps"][0]["note"], "没通过检查的写明白", "open start", timeout=90)
         c(not st["getStarted"]["steps"][0]["done"] and "坏的" in st["getStarted"]["steps"][0]["note"], st["getStarted"]["steps"][0]["note"])

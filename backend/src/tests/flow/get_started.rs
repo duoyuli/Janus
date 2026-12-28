@@ -1,7 +1,9 @@
 //! Flow tests of 「开始使用 Janus」 (`Holding::get_started`): its steps follow from what is there,
 //! however it came to be, and once done or closed it stays away until Help brings it back.
 
+use super::replies::Stream;
 use super::*;
+use janus_base::sys::RealPath;
 use janus_holding::inbox::marks::InboxMark;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
@@ -108,6 +110,43 @@ async fn the_list_closed_comes_back_only_when_asked_for() {
     open(&app, false).await;
     assert_eq!(list(&app).await, Value::Null);
     stop(&app).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A turn the person stopped is no result, though its agent had begun to answer: the step says that
+/// it was not done and leads to the chat. The next turn answered is one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_the_person_stopped_is_not_the_first_result() {
+    let h = harness("get-started-stopped", &[("lead", false), ("m1", true)], json!({}));
+    let db = &h.app.k.db;
+    // The stand-in talks as in a chat only in a folder under chats/.
+    let folder = h.dir.join("chats/ws");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut project = db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
+    project["path"] = json!(folder.real_path().unwrap());
+    db.put_config(ConfigKind::Project, "ws", &project, 1).unwrap();
+
+    let text = "[stream] 说说这个项目".into();
+    let req = NewChat { who: One::Employee("m1".into()), project: "ws".into(), text, ..NewChat::default() };
+    let chat = h.app.solos.create_chat(req).await.unwrap();
+    let here = json!({ "to": "record", "owner": "solo", "id": chat });
+    wait_until(&h.app, &chat, "the agent at work", |e| has(e, "session.prompt")).await;
+    let mut stream = Stream::open(&h, &format!("/api/solos/{chat}/stream?after=0")).await;
+    stream.next(|name, d| name == "live" && d["previews"]["member:lead"]["text"].is_string()).await;
+    act(&h, &chat, json!({ "type": "interrupt", "member": "lead" }));
+    wait_until(&h.app, &chat, "the turn is over", |e| has(e, "session.interrupted") && has(e, "member.message")).await;
+    let idle = || !h.app.holding.at_work().contains(&chat);
+    assert!(settle(&h.app, Duration::from_secs(20), idle).await, "the chat waits");
+    let stopped = list(&h.app).await;
+    assert_eq!((&stopped["count"], next(&stopped)), (&json!("3 / 4"), ("result", &here)));
+    assert!(stopped["steps"][3]["note"].as_str().unwrap().contains("没做完"), "{stopped}");
+
+    act(&h, &chat, json!({ "type": "message", "member": "lead", "text": "接着说" }));
+    let answered = |e: &[Event]| e.iter().filter(|x| x.kind.as_str() == "member.message").count() > 1;
+    wait_until(&h.app, &chat, "the next answer", answered).await;
+    assert!(settle(&h.app, Duration::from_secs(20), idle).await, "the turn is over");
+    assert_eq!(list(&h.app).await, Value::Null, "answered: everything is done");
+    stop(&h.app).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

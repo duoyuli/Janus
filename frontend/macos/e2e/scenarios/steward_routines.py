@@ -90,10 +90,10 @@ def run(ctx, c):
         ctx.server.start()
         st = ctx.app.until(lambda s: not s["serviceLost"] and kept(s), "服务回来后，展开的例行和历史还在", timeout=60)
         c(st["stewardTab"] == "routines" and st["problems"] == [], f"应用：服务重启后还在「例行」页，没有报错（{st['problems']}）")
-    # A narrow window: every tab shows, and in longer words the one open at least.
+    # A narrow window: every tab shows, on a second row where the words are longer.
     for language, end in (("zh-Hans", ""), ("en", "-en")):
         name = f"steward-tabs-narrow{end}"
-        shot(ctx, c, name, f"应用：窄窗口里看得到打开的页签（{name}.png）", f"guide-language {language}", "steward-tab today", "size 1100x720", "steward-tab activity")
+        shot(ctx, c, name, f"应用：窄窗口里七个页签都看得到（{name}.png）", f"guide-language {language}", "steward-tab today", "size 1100x720", "steward-tab activity")
     press(ctx, ["guide-language zh-Hans", "size 1320x860", "steward-tab routines"], "GET", "/api/steward")
 
     # Paused, nothing is done; doing it now still works.

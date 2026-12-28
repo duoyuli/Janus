@@ -668,7 +668,7 @@ impl Steward {
         let (midnight, _) = c.today();
         let when = |t: i64| match (midnight..midnight + 24 * 3600 * 1000).contains(&t) {
             true => c.time(t),
-            false => c.date_time(t, l),
+            false => c.date_time_within(t, l),
         };
         let line = if doing == Some(Job::Organize) {
             tr!(l, "正在归纳新内容…", "Organizing what came in…")

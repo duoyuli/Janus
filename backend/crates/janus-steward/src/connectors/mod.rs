@@ -783,6 +783,11 @@ impl Steward {
         }
     }
 
+    /// Whether connector source `id` has what signs it in by `login`.
+    pub(crate) fn connector_signed(&self, id: &str, login: Login) -> bool {
+        self.connector_secrets(id, login).is_ok_and(|x| x.signed(login))
+    }
+
     pub(crate) fn save_connector_secrets(&self, id: &str, s: &Secrets) -> Result<()> {
         janus_base::util::write_private(&self.k.cfg.layout.steward_source_secrets(id), &s.to_vec()?)
     }

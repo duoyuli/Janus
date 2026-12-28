@@ -68,6 +68,11 @@ impl Clocks {
         }
         settled
     }
+
+    /// `Kernel::up_since`, at `now`.
+    fn up_since(&self, now: i64) -> i64 {
+        if self.woke.is_some() { now } else { self.opened_at }
+    }
 }
 
 impl Opening {
@@ -160,6 +165,13 @@ impl Kernel {
         }
     }
 
+    /// Since when Janus runs on a Mac that is awake: now, until one that just woke has stayed awake a
+    /// while. What is to last before the person hears of it lasts from here at the earliest.
+    pub fn up_since(&self) -> i64 {
+        self.look_at_clocks();
+        self.opening.0.lock().unwrap().up_since(now_ms())
+    }
+
     /// The person opened Janus now: what came to nothing before may be made up for, and every part
     /// hears of it (`Happened::Opened`).
     pub fn opened(&self) {
@@ -240,7 +252,9 @@ mod tests {
         let after = |secs: u64| start + Duration::from_secs(secs);
         let mut c = Clocks { opened_at: 0, seen: (0, start), woke: None };
         assert!(!c.look(15_000, after(15)) && !c.settled(after(15)), "awake all along");
+        assert_eq!(c.up_since(15_000), 0);
         assert!(c.look(HOUR, after(20)), "it slept");
+        assert_eq!(c.up_since(HOUR), HOUR, "up again from now on");
         assert!(!c.look(HOUR + 15_000, after(35)) && !c.settled(after(35)), "awake for a moment");
         assert!(c.look(2 * HOUR, after(40)), "asleep again");
         assert!(!c.settled(after(90)));

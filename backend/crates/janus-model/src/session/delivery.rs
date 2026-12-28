@@ -46,6 +46,11 @@ impl PromptChannel {
         )
     }
 
+    /// It starts a turn: neither a part of the system layer nor pushed into a turn already running.
+    pub fn opens_turn(self) -> bool {
+        !self.in_system_layer() && self != PromptChannel::Board
+    }
+
     /// The channel `session.prompt` data names, if it names one Janus knows.
     pub fn of(d: &serde_json::Value) -> Option<PromptChannel> {
         d["channel"].as_str().and_then(PromptChannel::parse)

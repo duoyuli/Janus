@@ -94,6 +94,41 @@ private struct StewardDesk: View {
     }
 }
 
+/// The names of the panel's tabs, every one of them in sight: those that do not fit beside the
+/// conversation, as longer words may not, go on a second row.
+struct StewardTabs: View {
+    let tab: StewardTab
+    let show: (StewardTab) -> Void
+    /// Told how wide they are on one row.
+    let needs: (CGFloat) -> Void
+
+    var body: some View {
+        FlowLayout(spacing: 2) { ForEach(StewardTab.allCases) { label($0) } }
+            .background {
+                HStack(spacing: 2) { ForEach(StewardTab.allCases) { word($0) } }
+                    .fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { needs($0.rounded(.up)) }
+            }
+    }
+
+    private func label(_ t: StewardTab) -> some View {
+        Button { show(t) } label: {
+            word(t)
+                .foregroundStyle(t == tab ? Color.ink : .dim)
+                .background(t == tab ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverable(Radius.control)
+        .fixedSize()
+        .accessibilityAddTraits(t == tab ? .isSelected : [])
+    }
+
+    private func word(_ t: StewardTab) -> some View {
+        Text(t.title).padding(.horizontal, 7).frame(minHeight: 28)
+    }
+}
+
 /// The panel: its tabs, a way to give it the page or close it, and the tab shown.
 private struct StewardPanel: View {
     let store: AppStore
@@ -108,16 +143,8 @@ private struct StewardPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
-                // Longer words may not all fit: the tab shown is then brought into view.
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 2) { ForEach(StewardTab.allCases) { label($0) } }
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { needs($0.rounded(.up) + Self.rest) }
-                    }
-                    .onAppear { proxy.scrollTo(tab.id) }
-                    .onChange(of: tab) { proxy.scrollTo(tab.id) }
-                }
+            HStack(alignment: .top, spacing: 2) {
+                StewardTabs(tab: tab) { store.stewardTab = $0 } needs: { needs($0 + Self.rest) }
                 PanelFullButton(full: Bindable(store).stewardPanelFull)
                 IconButton(symbol: "xmark", label: L.text("关上右边一栏"), size: .regular, color: .dim) { store.stewardTab = nil }
             }
@@ -132,20 +159,6 @@ private struct StewardPanel: View {
             // Each tab starts at its own top.
             .id(tab)
         }
-    }
-
-    private func label(_ t: StewardTab) -> some View {
-        Button { store.stewardTab = t } label: {
-            Text(t.title)
-                .foregroundStyle(t == tab ? Color.ink : .dim)
-                .padding(.horizontal, 7).frame(minHeight: 28)
-                .background(t == tab ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverable(Radius.control)
-        .fixedSize()
-        .accessibilityAddTraits(t == tab ? .isSelected : [])
     }
 
     @ViewBuilder private var page: some View {

@@ -72,6 +72,17 @@ pub struct Standing {
     pub clock: Clock,
 }
 
+impl AgentQuota {
+    /// Whether the account that ran out at `at` has quota again by `now`, going by the last reset
+    /// it told of: one it gave as it refused, or that of a window of its own used up. The Agent was
+    /// not used since, or it would have answered. Not known when it told of none.
+    pub fn reset_since(&self, at: i64, now: i64) -> bool {
+        let own = self.windows.iter().filter(|w| w.of.is_none() && w.standing() == WindowState::Exceeded);
+        let resets = own.map(|w| w.ends(self.read_at)).chain(self.refused.map(|r| r.resets_at));
+        resets.max().is_some_and(|last| at < last && last <= now)
+    }
+}
+
 impl Setting for AgentQuota {
     const KIND: ConfigKind = ConfigKind::AgentQuota;
     fn id(&self) -> &str {
@@ -477,6 +488,9 @@ mod tests {
         refuse();
         assert_eq!(line(NOW), "Claude 给的重置时间：今天 15:02。");
         assert_eq!(line(NOW + 2 * HOUR), "Claude 给的重置时间（今天 15:02）已经过了。");
+        let en = |now| resets_line(&app.k, "cc", "Claude", &clock(now), Lang::En).unwrap();
+        assert_eq!(en(NOW), "Claude says its quota resets today at 15:02.");
+        assert_eq!(en(NOW + 2 * HOUR), "The reset time Claude gave, today at 15:02, has passed.");
         app.answered("cc", 1).unwrap();
         assert_ne!(line(NOW), "", "a turn from before says nothing");
         app.answered("cc", now_ms() + 1).unwrap();

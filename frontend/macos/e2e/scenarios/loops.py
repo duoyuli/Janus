@@ -72,6 +72,8 @@ def watch(ctx, c):
     c(v["status"]["phase"] == "sleeping" and v["status"]["nextWakeAt"] == slept["until"] and v["status"]["wakes"] == 1
       and slept["until"] % 3_600_000 == 0 and v["status"]["nextWakeReason"] == "timer",
       "值班睡到时间表的下一个整点，下次醒来的时刻就是 loop.slept 记下的")
+    en = next(l for l in ctx.api("GET", f"/api/loops?project={ws}&lang=en")["loops"] if l["id"] == loop_id)["whenText"]
+    c(", wakes today at " in en or ", wakes tomorrow at " in en, f"英文里句子中间的日期是小写（{en}）")
     layer = next(e for e in events() if e["type"] == "session.prompt" and (e.get("data") or {}).get("channel") == "collaboration")["data"]["prompt"]
     c(v["name"] == "" and v["title"] == "看看有什么新 issue" and "janus.dispatch" not in layer,
       "会话标题不当名字；没起名时用提示的第一行称呼，值班的系统层不列工具")

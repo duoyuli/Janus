@@ -37,8 +37,15 @@ fn told(app: &Steward) -> Vec<String> {
     all.filter(|m| m.kind == MessageKind::Trouble).map(|m| m.text).collect()
 }
 
-/// What is kept began `ms` earlier, and the windows told of end that much earlier.
+/// `ms` go by with Janus running: what is kept began that much earlier, and the windows told of end
+/// that much earlier.
 fn age(app: &Steward, ms: i64) {
+    janus_kernel::testkit::time_passes(&app.k, ms);
+    kept_since(app, ms);
+}
+
+/// `ms` go by on the clock alone, as over a night the Mac slept or Janus was closed.
+fn kept_since(app: &Steward, ms: i64) {
     let sql = "UPDATE steward_troubles SET since = since - ?1, until = until - ?1";
     app.k.db.conn().execute(sql, [ms]).unwrap();
 }
@@ -158,13 +165,39 @@ async fn a_quota_is_told_almost_used_up_and_used_up_once_a_window() {
 #[tokio::test]
 async fn a_refusal_whose_time_passed_is_not_told_again() {
     let (app, _d) = ready("health-refused");
-    agent(&app, json!({ "outOfQuotaAt": 5 }));
-    reports(&app, vec![], Some(Refused { at: 5, resets_at: now_ms() - 3 * HOUR }));
+    let now = now_ms();
+    agent(&app, json!({ "outOfQuotaAt": now }));
+    reports(&app, vec![], Some(Refused { at: now, resets_at: now - 3 * HOUR }));
     assert_eq!(told(&app).len(), 1);
     assert_eq!(told(&app).len(), 1);
     // An Agent that reports nothing is not guessed about, only its refusal is said.
     app.k.db.delete_config(AgentQuota::KIND, "cx").unwrap();
     assert_eq!(told(&app).len(), 1);
+}
+
+/// Out of quota days ago and reset since, as an upgrade may find an Agent not used meanwhile: that is
+/// no news. Used up again, it is.
+#[tokio::test]
+async fn a_quota_that_reset_since_is_not_told() {
+    let (app, _d) = ready("health-quota-old");
+    let ran_out = now_ms() - 72 * HOUR;
+    agent(&app, json!({ "outOfQuotaAt": ran_out }));
+    let quota = |windows, refused| {
+        let q = AgentQuota { id: "cx".into(), read_at: ran_out, windows, refused };
+        app.k.db.put(&q, now_ms()).unwrap();
+    };
+    quota(vec![], Some(Refused { at: ran_out, resets_at: ran_out + 5 * HOUR }));
+    assert!(told(&app).is_empty(), "it gave the time as it refused");
+    quota(vec![window(300, 100, -67 * HOUR), window(7 * 24 * 60, 60, 50 * HOUR)], None);
+    assert!(told(&app).is_empty(), "its window used up is over");
+    quota(vec![window(300, 100, -67 * HOUR), window(7 * 24 * 60, 100, 50 * HOUR)], None);
+    let all = told(&app);
+    assert!(all.len() == 1 && all[0].contains("每周用完了"), "the week is not: {all:?}");
+    quota(vec![], None);
+    agent(&app, json!({}));
+    told(&app);
+    agent(&app, json!({ "outOfQuotaAt": ran_out }));
+    assert_eq!(told(&app).len(), 2, "one that never told when it resets may still be out");
 }
 
 /// Out of quota as a run's message just said is not said a second time.
@@ -217,6 +250,22 @@ async fn a_source_out_of_reach_is_told_once_it_lasts() {
     assert!(app.k.db.troubles().unwrap().is_empty(), "paused by the person: nothing is wrong");
 }
 
+/// A night the Mac slept through is not a night the source was out of reach: it lasts from when Janus
+/// was opened again.
+#[tokio::test]
+async fn what_was_down_before_the_mac_slept_is_not_told_as_it_wakes() {
+    let (app, d) = ready("health-slept");
+    let notes = d.join("notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    let id = folder(&app, &notes);
+    collected(&app, &id, failed("connection refused", Fault::Down));
+    assert!(told(&app).is_empty());
+    kept_since(&app, 9 * HOUR);
+    assert!(told(&app).is_empty(), "Janus was only just opened");
+    age(&app, 2 * HOUR);
+    assert_eq!(told(&app).len(), 1, "still out of reach");
+}
+
 /// An account whose sign-in expired is told of at once, by its name and where to sign in; paused or
 /// deleted by the person, there is nothing to say.
 #[tokio::test]
@@ -234,7 +283,15 @@ async fn an_account_signed_out_is_told_at_once() {
     let all = told(&app);
     assert!(all.len() == 1 && all[0].contains("GitHub") && all[0].contains("登录"), "{all:?}");
     assert_eq!(told(&app), all);
-    assert!(app.janus_lines(Lang::Zh).unwrap().join("\n").contains("- 信息源 GitHub · "));
+    let line = || app.janus_lines(Lang::Zh).unwrap().into_iter().find(|x| x.contains("- 信息源 GitHub · ")).unwrap();
+    let signed_out = line();
+    assert!(signed_out.contains("登录"), "{signed_out}");
+    // After a restart the reason is not kept; with no credentials, it is not collected again either.
+    collected(&app, "gh", Outcome::CameToNothing);
+    assert_eq!((line(), told(&app)), (signed_out.clone(), all.clone()), "still told of, once");
+    // Signed out by the person: nothing to tell them, but asked, it is what keeps it from being read.
+    app.sign_out_connector("gh").unwrap();
+    assert_eq!((line(), told(&app)), (signed_out, all.clone()));
     app.k.db.put(&Source { enabled: false, ..source }, 2).unwrap();
     assert_eq!(told(&app), all);
     assert!(app.janus_lines(Lang::Zh).unwrap().join("\n").contains("用户暂停了"));

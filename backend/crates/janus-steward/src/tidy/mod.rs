@@ -444,7 +444,7 @@ impl Steward {
         let line = match (s.tidy(), waiting, last) {
             (TidyEvery::Off, _, _) => tr!(l, "管家只读这个文件夹，不收拾", "The steward only reads this folder"),
             (_, true, _) => tr!(l, "有一份收拾方案等你看", "A tidy plan is waiting for you"),
-            (_, false, Some(at)) => tr!(l, "上次 {} 看过", "Last looked at {}", c.date_time(at, l)),
+            (_, false, Some(at)) => tr!(l, "上次 {} 看过", "Last looked {}", c.date_time_within(at, l)),
             (_, false, None) => tr!(l, "很快会看一次", "It will look at it soon"),
         };
         let bin = words(l).trash;

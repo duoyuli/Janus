@@ -126,20 +126,20 @@ fn anywhere(mut answers: Value, dir: &Path, made: &[(String, &str)]) -> Value {
 }
 
 /// An event stream of the service, as an app follows it.
-struct Stream {
+pub(super) struct Stream {
     answer: reqwest::Response,
     read: String,
 }
 
 impl Stream {
-    async fn open(h: &Harness, path: &str) -> Self {
+    pub(super) async fn open(h: &Harness, path: &str) -> Self {
         let answer = mac(&h.app).get(format!("http://{}{path}", h.app.k.cfg.addr)).send().await.unwrap();
         assert_eq!(answer.status(), 200, "{path}");
         Stream { answer, read: String::new() }
     }
 
     /// The content of the next message `wanted` takes, by its name (empty for one without).
-    async fn next(&mut self, wanted: impl Fn(&str, &Value) -> bool) -> Value {
+    pub(super) async fn next(&mut self, wanted: impl Fn(&str, &Value) -> bool) -> Value {
         let until = tokio::time::Instant::now() + Duration::from_secs(60);
         loop {
             while let Some((one, rest)) = self.read.split_once("\n\n") {

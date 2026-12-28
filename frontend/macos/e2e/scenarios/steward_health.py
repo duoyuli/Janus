@@ -38,7 +38,8 @@ def run(ctx, c):
                                                "key": "sk-e2e-health-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
     note = server()["setup"]["actsNote"]
-    c("Janus 自己的状况" in note and "改不了" in note, "同意之前的说明写着它看得到 Janus 自己的状况，只看、只说")
+    c("Janus 自己的状况" in note and "能用命令改 Janus 的设置" in note, "同意之前的说明写着它看得到 Janus 自己的状况，你让它做时能改设置")
+    c("it can change Janus's settings with commands" in ctx.api("GET", "/api/steward?lang=en")["setup"]["actsNote"], "英文也这样写")
 
     # The collaborator's Agent, whose chat this is: it reports its quota from its first session on.
     t = ctx.team("health", members=("m1",))
