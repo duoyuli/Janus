@@ -71,7 +71,7 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 4. 验证：`just e2e`，发布前再加 `just e2e --packaged --real`。用户说不跑时，在提交说明里写明跳过了什么。偶发失败先对照 `LESSONS.md` 的未解决项。
 5. 写更新记录，单独一个提交：`Write the change log for <版本>`。
 6. 先推提交，再打标签，这样 CI 排在打包前面。推之前再 `git fetch`，main 动过就 rebase。
-7. 等 Release 结束，用 `gh release view <标签>` 确认有 5 个附件。运行器离线时排队，GitHub 最多等 24 小时，超过就取消，上线后要重跑。
+7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](#windows_release)都在。运行器离线时排队，GitHub 最多等 24 小时，超过就取消，上线后要重跑。
 
 ### 稳定版
 
@@ -90,7 +90,7 @@ git tag v2026.11.27 && git push origin v2026.11.27
    git tag v2026.11.27-rc.1 && git push origin v2026.11.27-rc.1
    ```
 
-3. 确认 `gh release view <标签> --json isPrerelease` 是 `true`。告诉用户只有选了测试版渠道的 Mac 会收到。
+3. 确认 `gh release view <标签> --json isPrerelease` 是 `true`。告诉用户只有选了测试版渠道的应用会收到。
 
 ### 测试版转稳定版
 
@@ -106,7 +106,7 @@ git tag v2026.11.27 && git push origin v2026.11.27
 - **CI 没跑完或偶发失败**：`gh run rerun <CI 的 run id> --failed`，通过后再 `gh run rerun <Release 的 run id> --failed`，用已经打好的包。
 - **CI 真的没通过**：在分支上修好，用下一个序号重发，把没发出去的一节并进新的一节。旧标签确认没有 Release、用户同意后再删。
 
-- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条 `--failed` 命令重跑；真的有问题就等下一版。
+- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条 `--failed` 命令重跑；试更新用的包只留一天，过后要用 `--job` 从打包重跑。真的有问题就等下一版。
 
 手动运行 Release 工作流只打 DMG，不发布，用来试打包；试 Windows 安装包运行 [`windows-package.yml`](../../.github/workflows/windows-package.yml)。
 
