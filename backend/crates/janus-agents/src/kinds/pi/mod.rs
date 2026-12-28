@@ -5,8 +5,8 @@
 mod sessions;
 
 use super::{
-    ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile, ProjectFolders,
-    RecordLayout, RecordLine, Records,
+    ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile, RecordLayout, RecordLine,
+    Records, SessionFolders,
 };
 use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
 use crate::runtimes::{Fixed, RuntimeDef, Source};
@@ -129,7 +129,7 @@ pub(super) static PROFILE: Profile = Profile {
         carries: false,
     }),
     session_dirs: &["sessions"],
-    project_folders: Some(ProjectFolders { dir: "sessions", within: project_within }),
+    session_folders: Some(SessionFolders { dir: "sessions", within: project_within }),
 };
 
 /// Whether folder `name` in `sessions` is that of `path` or of a directory below it: Pi (1.7.0) names one

@@ -72,14 +72,14 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
 }
 
 /// The folders in `config` of the sessions that worked in `dir`, a directory in Janus home, or below
-/// it (`Profile::project_folders`). An agent names one after the path it was started with or the one the
+/// it (`Profile::session_folders`). An agent names one after the path it was started with or the one the
 /// system resolves it to.
 fn projects_of(config: &Path, home: &Path, dir: &Path) -> Vec<PathBuf> {
     let Ok(below) = dir.strip_prefix(home) else { return vec![] };
     let resolved = home.real_path().unwrap_or_else(|_| home.to_path_buf()).join(below);
     let paths = [dir.written(), resolved.written()];
     let mut found = vec![];
-    for folders in AgentKind::ALL.iter().filter_map(|k| k.profile().project_folders.as_ref()) {
+    for folders in AgentKind::ALL.iter().filter_map(|k| k.profile().session_folders.as_ref()) {
         for e in std::fs::read_dir(config.join(folders.dir)).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             if e.file_type().is_ok_and(|t| t.is_dir()) && paths.iter().any(|p| (folders.within)(&name, p)) {

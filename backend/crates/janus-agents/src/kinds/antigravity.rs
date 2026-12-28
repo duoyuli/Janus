@@ -141,7 +141,7 @@ pub(super) static PROFILE: Profile = Profile {
     bundle_is_plugin: false,
     records: None,
     session_dirs: &[CLI_DIR],
-    project_folders: None,
+    session_folders: None,
 };
 
 /// Its plan is a call of its `update_steps` tool, each with the whole list: `title` and `status`,

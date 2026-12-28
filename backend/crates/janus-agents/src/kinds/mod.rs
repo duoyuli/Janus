@@ -25,8 +25,8 @@ use std::path::Path;
 pub use pi::PI_PROVIDER_VAR;
 pub use profile::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Fit, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, Launch, NativeWait, OpeningMode, PlanCall, Profile, ProjectFolders, RecordLayout,
-    RecordLine, Records, Retrying,
+    InstructionChannel, Kept, Launch, NativeWait, OpeningMode, PlanCall, Profile, RecordLayout, RecordLine, Records,
+    Retrying, SessionFolders,
 };
 
 wire_enum! {

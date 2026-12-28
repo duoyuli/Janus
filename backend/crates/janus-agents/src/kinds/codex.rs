@@ -128,7 +128,7 @@ pub(super) static PROFILE: Profile = Profile {
         carries: true,
     }),
     session_dirs: &["sessions"],
-    project_folders: None,
+    session_folders: None,
 };
 
 /// Whether the Codex set up in `config` is signed in with a ChatGPT account, not with a key.

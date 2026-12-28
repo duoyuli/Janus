@@ -107,7 +107,7 @@ pub(super) static PROFILE: Profile = Profile {
     bundle_is_plugin: false,
     records: None,
     session_dirs: &[],
-    project_folders: None,
+    session_folders: None,
 };
 
 /// Its name for Janus's own server in the sessions of record `id`: with the record's id in it, no server
