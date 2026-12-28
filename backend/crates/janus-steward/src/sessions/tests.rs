@@ -268,11 +268,13 @@ fn forgetting_the_steward_takes_the_sessions_and_only_the_person_reads_the_file(
     write(&dir.join("s1.jsonl"), &login());
     read(&app);
     let path = app.k.cfg.layout.steward_sessions();
-    for end in ["", "-wal", "-shm"] {
+    assert!(janus_base::testkit::system::is_owner_only(&path));
+    // SQLite makes these itself.
+    for end in ["-wal", "-shm"] {
         let mut file = path.clone().into_os_string();
         file.push(end);
         let file = PathBuf::from(file);
-        assert!(!file.exists() || janus_base::testkit::system::is_owner_only(&file), "{end}");
+        assert!(!file.exists() || janus_base::testkit::system::only_owner_reads(&file), "{end}");
     }
     let mut going = {
         append(&dir.join("s1.jsonl"), &format!("{}\n", said("2026-12-01T09:00:00.000Z", "还在读")));
