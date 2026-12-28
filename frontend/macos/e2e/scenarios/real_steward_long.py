@@ -62,14 +62,35 @@ def told(case):
             yield report(case, rng, n), f"第 {n} 期的重点是进度正常，有几项等合作方补材料。"
 
 
+def gist(lines):
+    """What the model answered a request with, from its stream (Anthropic Messages): each block's kind,
+    how long its words are or which tool it calls, then why it stopped."""
+    blocks, stop = {}, None
+    for line in lines:
+        if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
+            continue
+        e = json.loads(line[5:])
+        if e.get("type") == "content_block_start":
+            b = e["content_block"]
+            blocks[e["index"]] = [b["type"], b.get("name", ""), len(b.get("text") or b.get("thinking") or "")]
+        elif e.get("type") == "content_block_delta":
+            blocks[e["index"]][2] += len(e["delta"].get("text") or e["delta"].get("thinking") or "")
+        elif e.get("type") == "message_delta":
+            stop = e["delta"].get("stop_reason") or stop
+        elif e.get("type") == "error":
+            stop = f"error {e.get('error')}"
+    return " + ".join(f"{kind} {name or f'{size} 字'}" for kind, name, size in blocks.values()) + f"（{stop}）"
+
+
 class Proxy:
     """The model by another name: `answer` set, that is what it says; else the request goes on
-    to the model. `folds` counts the summaries asked for, `folding` those under way."""
+    to the model. `folds` counts the summaries asked for, `folding` those under way, and `asked` is
+    when each request came: what it was for, when it was answered, and what with (`gist`)."""
 
     NAME = "gpt-4o"  # a window of 128K in pi's catalog
 
     def __init__(self, model):
-        self.answer, self.folds, self.folding, self.failed = None, 0, 0, []
+        self.answer, self.folds, self.folding, self.failed, self.asked = None, 0, 0, [], []
         to = urlsplit(model["baseUrl"])
         proxy = self
 
@@ -90,16 +111,20 @@ class Proxy:
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers["Content-Length"]))
                 fold = "<conversation>" in raw.decode()
+                entry = ["摘要" if fold else "回答", time.time(), None, ""]
+                proxy.asked.append(entry)
                 if not fold and proxy.answer is not None:
                     stream(self, self.path.split("?")[0], proxy.answer)
+                    entry[2] = time.time()
                     return
                 proxy.folds += fold
                 proxy.folding += fold
                 try:
-                    self.pass_on(raw)
+                    entry[3] = gist(self.pass_on(raw))
                 except OSError:
                     pass  # given up by the sidecar, which says so itself when it matters
                 finally:
+                    entry[2] = time.time()
                     proxy.folding -= fold
 
             def pass_on(self, raw):
@@ -115,8 +140,11 @@ class Proxy:
                     self.send_response(r.status)
                     self.send_header("Content-Type", r.getheader("Content-Type") or "application/json")
                     self.end_headers()
+                    lines = []
                     while line := r.readline():
+                        lines.append(line)
                         self.wfile.write(line)
+                    return lines
                 finally:
                     con.close()
 
@@ -143,24 +171,28 @@ def real_steward_long(ctx, c):
             say("在吗")  # installs the sidecar from npm
             wait(lambda: "模型列表" in ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinkingNote"], "读到模型的思考级别", timeout=60)
 
-            slowest = 0
-            for person, steward in told(case):
+            slowest = (0, 0, "")
+            for turn, (person, steward) in enumerate(told(case), 1):
                 proxy.answer, begun = steward, time.time()
                 say(person)
-                slowest = max(slowest, time.time() - begun)
+                took = time.time() - begun
+                during = [f"{what} {at - begun:+.1f}–{'' if end is None else f'{end - begun:+.1f}'} 秒" for what, at, end, _ in proxy.asked if end is None or end >= begun]
+                slowest = max(slowest, (took, turn, "、".join(during)))
                 # The person reads the answer; a fold that begins meanwhile is let end.
                 time.sleep(0.6)
                 if proxy.folding:
                     wait(lambda: not proxy.folding, "趁空闲写完摘要", timeout=300)
             c.must(not proxy.failed, f"模型没有报错（{proxy.failed}）")
-            c(proxy.folds >= 2 and slowest < 3, f"对话折叠了 {proxy.folds} 次，都在用户没说话时；最慢的一句等了 {slowest:.1f} 秒")
+            c(proxy.folds >= 2 and slowest[0] < 3, f"对话折叠了 {proxy.folds} 次，都在用户没说话时；最慢的是第 {slowest[1]} 句，等了 {slowest[0]:.1f} 秒（这期间的请求：{slowest[2]}）")
 
             proxy.answer, wrong = None, []
             for q in case["questions"]:
+                before = len(proxy.asked)
                 say(q["ask"])
                 text = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]["text"]
                 if not all(re.search(p, text) for p in q["all"]) or any(re.search(p, text) for p in q["none"]):
-                    wrong.append(f"[{q['kind']}] {q['ask']} → {text[:200]}")
+                    came = " → ".join(g for *_, g in proxy.asked[before:])
+                    wrong.append(f"[{q['kind']}] {q['ask']} → {text[:200]}（模型的返回：{came}）")
             asked = len(case["questions"])
             c(len(wrong) <= WRONG_MAX, f"{asked} 题答对 {asked - len(wrong)} 题" + "".join(f"\n    错：{w}" for w in wrong))
         finally:
