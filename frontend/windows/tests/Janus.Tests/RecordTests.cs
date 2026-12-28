@@ -142,6 +142,78 @@ public sealed class RecordTests
         model.Close();
     });
 
+    private static readonly Screen Chat = new Screen.Record("s1", Owner.Solo);
+
+    private static async Task<(AppStore, RecordStore, RecordModel)> Shown(FakeService service)
+    {
+        var root = service.Store();
+        var records = new RecordStore(root);
+        root.Open(Chat);
+        var model = records.Shown!;
+        await OneThread.Until(() => model.Loaded && service.Streams.Count == 1, "the chat");
+        return (root, records, model);
+    }
+
+    [Fact]
+    public void What_was_written_is_there_after_another_page_and_it_goes_on_meanwhile() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var (root, records, model) = await Shown(service);
+        model.Lead.Draft = "写了一半";
+        root.Open(new Screen.Inbox());
+        Assert.Null(records.Shown);
+        service.Says(Path + "/view", View(3, true, "你好", "在"));
+        await service.Streams[0].Write("""data: {"seq":3,"type":"member.message"}""" + "\n\n");
+        await OneThread.Until(() => Replies(model).Count() == 2, "the reply that came meanwhile");
+        root.GoBack();
+        Assert.Same(model, records.Shown);
+        Assert.Equal("写了一半", records.Shown!.Lead.Draft);
+        Assert.Equal(1, service.Count("GET " + Path));
+        // Another record takes its place.
+        root.Open(new Screen.Record("s2", Owner.Solo));
+        Assert.True(model.Closed.IsCancellationRequested);
+        Assert.NotSame(model, records.Shown);
+        records.Close();
+    });
+
+    [Fact]
+    public void A_delivery_is_seen_only_once_its_page_is_there_again() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var (root, records, _) = await Shown(service);
+        root.InFront = true;
+        root.Open(new Screen.Inbox());
+        service.Says("/api/inbox", """{"pending":[{"key":"s1/d","run":"s1","owner":"solo","kind":"delivered"}]}""");
+        service.Says("/api/inbox/marks", "{}");
+        await root.Inbox.Refresh();
+        await Task.Delay(50);
+        Assert.Empty(service.Sent);
+        root.GoBack();
+        await OneThread.Until(() => service.Sent.Any(s => s.Path == "/api/inbox/marks"), "the mark");
+        records.Close();
+    });
+
+    [Fact]
+    public void One_that_is_gone_is_not_asked_for_behind_another_page() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var (root, records, model) = await Shown(service);
+        root.Open(new Screen.Inbox());
+        service.Says(Path, """{"message":"没有"}""", HttpStatusCode.NotFound);
+        _ = model.Reread();
+        await OneThread.Until(() => model.Closed.IsCancellationRequested, "it to be left alone");
+
+        // Deleted here.
+        service.Says(Path, """{"run":{},"seq":2,"live":true}""");
+        root.GoBack();
+        var again = records.Shown!;
+        Assert.NotSame(model, again);
+        root.Open(new Screen.Inbox());
+        root.Leave(Chat);
+        Assert.True(again.Closed.IsCancellationRequested);
+        records.Close();
+    });
+
     [Fact]
     public void A_message_that_did_not_go_comes_back() => OneThread.Run(async () =>
     {

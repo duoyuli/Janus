@@ -79,6 +79,12 @@ def first_path(ctx, c):
     st = app.until(lambda s: replies(s)[-1:] == ["回复：第一行\n第二行"], "Enter 发送，看到第二条回复")
     c(lead(st)["draft"] == "", "发出去以后输入框空了")
 
+    app.do("draft member:lead 写了一半", "open inbox")
+    app.until(lambda s: s["run"] is None, "去了收件箱")
+    app.do(f"open solo:{talk}")
+    st = app.until(lambda s: lead(s).get("draft") == "写了一半" and replies(s), "从收件箱回来，对话还在")
+    c("写了一半" in [f.get("text") for f in st["fields"]], "写了一半的话还在输入框里")
+
     app.do("draft member:lead [stream] 慢慢写", "press return")
     grew = []
     while time.sleep(0.3) or not (st := app.do())["run"]["lastReply"] or "慢慢写" not in replies(st)[-1]:

@@ -58,10 +58,14 @@ public sealed partial class AppStore
         Present(to);
     }
 
+    /// <summary>A page is gone for good.</summary>
+    internal event Action<Screen>? Left;
+
     /// <summary>A page that is gone (a deleted task, chat or project) leaves the history both ways; shown now, the window goes back a step, or to the start
     /// page.</summary>
     public void Leave(Screen gone)
     {
+        Left?.Invoke(gone);
         Squeeze(back, gone);
         Squeeze(forward, gone);
         // A step to the page already shown goes nowhere.

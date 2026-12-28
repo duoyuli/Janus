@@ -142,6 +142,9 @@ public sealed partial class RecordModel : Observable, IRecord
     /// <summary>Why it could not be opened; null once it was.</summary>
     public Problem? Failure { get; private set => Set(ref field, value); }
 
+    /// <summary>The service says there is no such record.</summary>
+    public bool Gone { get; private set => Set(ref field, value); }
+
     /// <summary>The service holds it, and its session goes on. One it does not hold takes a message all the same, which brings it back.</summary>
     public bool Live { get; private set => Set(ref field, value); }
 
@@ -181,7 +184,7 @@ public sealed partial class RecordModel : Observable, IRecord
                 // The view may have had them before it was known who they are, and be the same still.
                 if (!members.Equals(others)) Tell(nameof(View));
                 Lives(record["live"].Truthy);
-                (Failure, Loaded, failures) = (null, true, 0);
+                (Failure, Loaded, Gone, failures) = (null, true, false, 0);
                 read.TrySetResult();
                 again = await Hear(stop);
             }
@@ -192,6 +195,7 @@ public sealed partial class RecordModel : Observable, IRecord
                 if (stop.IsCancellationRequested) continue;
                 if (!Loaded && e is not OperationCanceledException) Failure = Problem.Of(e) with { Context = L.Text("打不开这个任务") };
                 read.TrySetResult();
+                Gone = e is ApiException { Status: 404 };
             }
             if (again) continue;
             // The service restarts, or is gone for a moment.

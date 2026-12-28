@@ -2,10 +2,12 @@ using Janus.Wire;
 
 namespace Janus.State;
 
-/// <summary>The record the window shows, read and followed for as long as it does.</summary>
+/// <summary>The record the window shows. It is read and followed until another is opened: what the person wrote and began in it is there when they come back from another page.</summary>
 public sealed class RecordStore : Base.Observable, IStreamListener
 {
     private readonly AppStore root;
+    /// <summary>The last one shown, whatever page is there now.</summary>
+    private RecordModel? kept;
     private bool seeing;
 
     public RecordStore(AppStore root)
@@ -14,8 +16,14 @@ public sealed class RecordStore : Base.Observable, IStreamListener
         root.Changed += what =>
         {
             if (what == nameof(AppStore.Screen)) Follow();
-            else if (what == nameof(AppStore.WholeProcess)) Shown?.News();
+            else if (what == nameof(AppStore.WholeProcess)) kept?.News();
             else if (what is nameof(AppStore.InFront) or nameof(AppStore.ShowingSettings)) See();
+        };
+        root.Left += page =>
+        {
+            if (page is not Screen.Record(var id, var owner) || kept?.Id != id || kept.Owner != owner) return;
+            kept.Close();
+            kept = null;
         };
         root.Inbox.Changed += what => { if (what == nameof(InboxModel.View)) See(); };
         Follow();
@@ -27,14 +35,36 @@ public sealed class RecordStore : Base.Observable, IStreamListener
     private void Follow()
     {
         var wanted = root.Screen as Screen.Record;
-        if (wanted is not null && Shown?.Id == wanted.Id && Shown.Owner == wanted.Owner) return;
-        Shown?.Close();
-        var opened = wanted is null ? null : new RecordModel(root, wanted.Id, wanted.Owner);
-        if (opened is not null && Shown is { } was && was.Id == opened.Id) opened.TakeDrafts(was);
-        Shown = opened;
-        if (opened is null) return;
-        opened.Changed += what => { if (what == nameof(RecordModel.Loaded)) See(); };
+        if (wanted is null)
+        {
+            Shown = null;
+            Rest();
+            return;
+        }
+        if (kept is { Gone: false } had && had.Id == wanted.Id && had.Owner == wanted.Owner)
+        {
+            if (Shown == had) return;
+            Shown = had;
+            had.Refresh();
+            See();
+            return;
+        }
+        kept?.Close();
+        var opened = new RecordModel(root, wanted.Id, wanted.Owner);
+        if (kept?.Id == opened.Id) opened.TakeDrafts(kept);
+        Shown = kept = opened;
+        opened.Changed += what =>
+        {
+            if (what == nameof(RecordModel.Loaded)) See();
+            else if (what == nameof(RecordModel.Gone)) Rest();
+        };
         _ = opened.Follow();
+    }
+
+    /// <summary>One that no longer exists is not asked for while nobody looks at it. What was written in it stays, for the task a chat became.</summary>
+    private void Rest()
+    {
+        if (Shown is null && kept is { Gone: true }) kept.Close();
     }
 
     /// <summary>The task the person has before them delivered: its page shows the delivery, so what the inbox says of it has been seen and goes. What still waits on them there (a question,
@@ -52,15 +82,15 @@ public sealed class RecordStore : Base.Observable, IStreamListener
     /// <summary>The lists show it differently: it may have changed with no event of its own.</summary>
     Task IStreamListener.Heard(StreamNotice notice)
     {
-        if (notice is StreamNotice.Run { Id: var id } && Shown?.Id == id) Shown.News();
+        if (notice is StreamNotice.Run { Id: var id } && kept?.Id == id) kept.News();
         return Task.CompletedTask;
     }
 
     Task IStreamListener.ReadAll()
     {
-        Shown?.Refresh();
+        kept?.Refresh();
         return Task.CompletedTask;
     }
 
-    internal void Close() => Shown?.Close();
+    internal void Close() => kept?.Close();
 }
