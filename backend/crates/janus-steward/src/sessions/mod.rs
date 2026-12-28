@@ -42,6 +42,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
+pub(crate) use files::lines;
 pub(crate) use lookup::Asked;
 pub(crate) use lookup::arguments;
 

@@ -16,7 +16,7 @@ const LINE: usize = 32 * 1024 * 1024;
 const END: u64 = 4096;
 
 /// Some lines of a file, each with where it begins.
-pub(super) struct Lines {
+pub(crate) struct Lines {
     pub lines: Vec<(i64, Vec<u8>)>,
     /// Where the next read goes on.
     pub to: i64,
@@ -26,7 +26,7 @@ pub(super) struct Lines {
 
 /// The lines of `path` from byte `from` on, `PART` of them. A last line still being written waits for the
 /// next read; one longer than `LINE` is passed over.
-pub(super) fn lines(path: &Path, from: i64) -> Result<Lines> {
+pub(crate) fn lines(path: &Path, from: i64) -> Result<Lines> {
     let mut file = File::open(path).context("打不开")?;
     file.seek(SeekFrom::Start(from as u64))?;
     let mut file = BufReader::with_capacity(256 * 1024, file);

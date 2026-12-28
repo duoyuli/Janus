@@ -231,18 +231,25 @@ fn typed_parts(content: &Value) -> Vec<String> {
 /// What the person said in one session record, and the project it was in.
 fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
     let Some(read) = of.profile().records.as_ref().map(|r| r.line) else { return (vec![], String::new()) };
-    let text = std::fs::read_to_string(file).unwrap_or_default();
     let mut said = vec![];
     let mut project = String::new();
-    for line in text.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        let line = read(&v);
-        if project.is_empty() {
-            project = line.cwd.unwrap_or_default().to_string();
+    let mut from = 0;
+    // A part at a time: a session's file can be hundreds of megabytes.
+    while let Ok(part) = crate::sessions::lines(file, from) {
+        for (_, line) in &part.lines {
+            let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
+            let line = read(&v);
+            if project.is_empty() {
+                project = line.cwd.unwrap_or_default().to_string();
+            }
+            if let Some(content) = line.said {
+                said.extend(typed_parts(content));
+            }
         }
-        if let Some(content) = line.said {
-            said.extend(typed_parts(content));
+        if part.ended {
+            break;
         }
+        from = part.to;
     }
     (said, project)
 }

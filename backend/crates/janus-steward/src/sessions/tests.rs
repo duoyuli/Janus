@@ -649,3 +649,25 @@ async fn sessions_that_cannot_be_opened_leave_the_page_there() {
     let (text, wrong) = call(&app, Job::Reply, json!({ "sessions": true })).await;
     assert!(wrong && text.contains("打不开"), "{text}");
 }
+
+/// The person's own words are collected of a session as long as they come, a part at a time, whatever a
+/// tool wrote in between.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_session_with_a_broken_line_is_collected() {
+    let (app, dir, _) = reading("collected-long");
+    let file = dir.join("s1.jsonl");
+    write(&file, &[said("2026-12-01T08:00:00.000Z", "开头说的话")]);
+    let mut out = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+    out.write_all(b"{\"type\":\"user\",\"text\":\"\xff\xfe\"}\n").unwrap();
+    for i in 0..3 {
+        let line = back("2026-12-01T08:00:01.000Z", &format!("t{i}"), &"x".repeat(1024 * 1024), false);
+        writeln!(out, "{line}").unwrap();
+    }
+    writeln!(out, "{}", said("2026-12-01T08:02:00.000Z", "最后说的话")).unwrap();
+    app.collect_steward(crate::SourceKind::ALL, crate::sources::Pace::Now).await.unwrap();
+    let items = app.k.db.find_items("", None, 10).unwrap();
+    assert!(
+        items.len() == 1 && items[0].body.contains("开头说的话") && items[0].body.contains("最后说的话"),
+        "{items:?}"
+    );
+}
