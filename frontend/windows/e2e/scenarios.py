@@ -465,5 +465,64 @@ def library(ctx, c):
     c("MCP 3" in st["clickable"] and "Add Server" in st["clickable"], "英文，1024×768，打开就是上次看的 MCP 一页（library-english.png）")
 
 
+@scenario("proposal")
+def proposal(ctx, c):
+    """招聘顾问提议的数字员工：看指令、改名字、去掉不要的、选 Agent，确认前什么都不保存，关掉再打开还在；提议修改已有的人时写明改了什么、和原来的指令对照"""
+    staff(ctx)
+    ctx.api("POST", "/api/setup/employees", {**{k: v for k, v in served(ctx, "employees")["recruiter"].items() if k != "seedUpdates"}, "agent": "claude-e2e"})
+    ctx.api("POST", "/api/setup/employees", {"id": "han", **{k: v for k, v in served(ctx, "employees")["han"].items() if k != "seedUpdates"}, "prompt": "先读变更，再看测试。"})
+    chat = ctx.open_chat("recruiter").id
+
+    def propose(team, text):
+        with open(os.path.join(ctx.fake.dir, "team.json"), "w", encoding="ascii") as f:
+            json.dump(team, f)
+        ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": f"{text} [team]"})
+        return wait(lambda: ctx.api("GET", f"/api/chats/{chat}/proposal?lang=zh"), "招聘顾问交出一批", 60)
+
+    first = propose([{"name": "店铺负责人", "duty": "统筹店铺运营", "group": "电商运营", "lead": True, "instructions": "你负责店铺运营。"},
+                     {"name": "文案", "duty": "写商品详情和活动文案", "group": "电商运营", "instructions": "你写文案。"},
+                     {"name": "林舟", "duty": "回答买家的问题", "group": "电商运营", "instructions": "你做客服。"}], "开一家网店")
+    app = ctx.open()
+    app.ready()
+    st = app.do("appearance light", f"proposal {chat} {first['proposal']}")
+    st = app.until(lambda s: (s["sheet"] or "").startswith("proposal"), "确认的面板打开")
+    c({"店铺负责人", "文案", "林舟", "电商运营", "已有同名"} <= set(st["texts"]) and "创建 2 位" in st["clickable"], "按分组列出三位，和已有的人同名的那位没有勾选")
+    st = app.do("click 指令 文案", "shot proposal")
+    c("你写文案。" in st["texts"], "展开看到文案的指令（proposal.png）")
+    st = app.do("click 修改 店铺负责人", "fill 名字 店长", "fill 指令 你是店长，负责店铺运营。", "shot proposal-edit")
+    c("还原 店长" in st["clickable"] and "已修改" in st["texts"], "改了名字和指令，标出已修改（proposal-edit.png）")
+    c(not any(e["group"] == "电商运营" for e in served(ctx, "employees").values()), "确认之前一个也没有创建")
+    app.do("close-sheet")
+    st = app.do(f"proposal {chat} {first['proposal']}")
+    st = app.until(lambda s: (s["sheet"] or "").startswith("proposal"), "再打开")
+    c(field(st, "名字") == "店长", "关掉再打开，改过的还在")
+    st = app.do("click 由谁来做", "click 稍后再选", "click 创建 文案")
+    c("创建 1 位" in st["clickable"], "去掉文案，只剩一位")
+    st = app.do("click 创建 店长")
+    c("创建 0 位" in st["texts"] and "创建 0 位" not in st["clickable"] and (st["sheet"] or "").startswith("proposal"), "一位都不选时不能创建")
+    app.do("click 创建 店长", "appearance dark", "shot proposal-dark", "click 创建 1 位")
+    app.until(lambda s: s["sheet"] is None, "创建好了，面板关上")
+    made = [e for e in served(ctx, "employees").values() if e["group"] == "电商运营"]
+    c([(e["name"], e["prompt"], e["lead"], e.get("agent") or "") for e in made] == [("店长", "你是店长，负责店铺运营。", True, "")], "只创建了店长，按改过的名字和指令，Agent 稍后再选")
+
+    st = app.do(f"proposal {chat} {first['proposal']}")
+    c(st["sheet"] is None and "已经处理过" in (st["toast"] or ""), f"处理过的不能再打开（{st['toast']}）")
+
+    second = propose([{"name": "主播", "duty": "按脚本直播带货", "instructions": "你做直播。"}, {"id": "han", "instructions": "先读测试，再找反例。"}], "再加个主播")
+    st = app.do("appearance light", f"proposal {chat} {second['proposal']} 2")
+    st = app.until(lambda s: (s["sheet"] or "").startswith("proposal"), "打开第二批，直接在韩松这里改")
+    change = second["employees"][1]["change"]["summary"]
+    c({"修改已有", change} <= set(st["texts"]) and field(st, "指令") == "先读测试，再找反例。", f"写明是修改已有的人、改了什么（{change}）")
+    st = app.do("click 还原 韩松", "click 指令 韩松", "shot proposal-change")
+    c({"改成", "先读测试，再找反例。", "原来的指令", "先读变更，再看测试。"} <= set(st["texts"]) and "保存 2 位" in st["clickable"], "新指令和原来的指令对照（proposal-change.png）")
+    app.do("click 保存 2 位")
+    app.until(lambda s: s["sheet"] is None, "保存好了")
+    han = served(ctx, "employees")["han"]
+    c((han["prompt"], han["duty"], han["agent"]) == ("先读测试，再找反例。", "审查变更", "claude-e2e"), "韩松只改了指令，职责和 Agent 不变")
+    c(any(e["name"] == "主播" for e in served(ctx, "employees").values()), "新的人也创建了")
+    c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
+    leave(app)
+
+
 import reviewing  # noqa: E402,F401  What the person answers and reviews; it adds its scenarios here.
 import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.

@@ -18,6 +18,7 @@ namespace Janus.Driver;
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
+///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
 ///     key &lt;name&gt; [times] | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet
 ///     draft member:lead &lt;text&gt; | type &lt;text&gt; | press return|shift-return|command-return|escape (real keys, in the composer) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
@@ -114,6 +115,7 @@ public sealed partial class Snapshots
             case "close-sheet": root.CloseSheet(); break;
             case "back": root.GoBack(); break;
             case "forward": root.GoForward(); break;
+            case "proposal" when arg.Split(' ') is [var chat, var n, .. var one]: await root.OpenProposal(chat, int.Parse(n, CultureInfo.InvariantCulture), one.FirstOrDefault()); break;
             case "reload": await root.ReadAll(); break;
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
             case "part": Part(root, arg); break;

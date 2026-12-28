@@ -53,8 +53,10 @@ public sealed partial class AppStore
     /// <summary>A group's name as the lists show it.</summary>
     public static string GroupTitle(string group) => group.Length == 0 ? L.Text("未分组") : group;
 
+    public IEnumerable<Json> WorkingAgents => Known.Agents.Where(a => a["phase"].Str == "ok");
+
     /// <summary>The first Agent that works, for a new digital employee; empty when none does.</summary>
-    private string WorkingAgent => Known.Agents.FirstOrDefault(a => a["phase"].Str == "ok")?["id"].Str ?? "";
+    private string WorkingAgent => WorkingAgents.FirstOrDefault()?["id"].Str ?? "";
 
     /// <summary>Show digital employee <paramref name="id"/> where it is changed.</summary>
     public void EditEmployee(string id) => _ = FromSheet(() =>
