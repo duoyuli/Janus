@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """一台不开界面的 Windows 11 Arm64 虚拟机：QEMU 加 Hypervisor.framework，经 SSH 使用。
 
-托管 CI 做不了的事在这里做：用真实账号跑任务、看界面、试中文输入法、测首次安装。
+用真实账号跑任务、看界面、试中文输入法、测首次安装；Janus 的测试也在它的一份副本里跑（janus_tests.py）。
 全部文件在 vm_home.py 给出的目录里：`clean/` 是只读的干净快照，`work/` 是在它上面的改动，
 还原就是丢掉 `work/`。SSH 和远程画面只监听 127.0.0.1。
 
@@ -177,7 +177,7 @@ class Qmp:
 def ssh_options():
     return ["-F", "/dev/null", "-i", str(KEY), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
             "-o", f'UserKnownHostsFile="{HOME / "ssh/known_hosts"}"', "-o", "StrictHostKeyChecking=accept-new",
-            "-o", "ConnectTimeout=5", "-o", "LogLevel=ERROR"]
+            "-o", "ConnectTimeout=15", "-o", "LogLevel=ERROR"]
 
 
 def ssh(user, *command, **kwargs):
@@ -185,7 +185,18 @@ def ssh(user, *command, **kwargs):
 
 
 def scp(user, source, target):
-    subprocess.run(["scp", "-q", "-r", *ssh_options(), "-P", str(SSH_PORT), str(source), f"{user}@127.0.0.1:{target}"], check=True)
+    copy(str(source), f"{user}@127.0.0.1:{target}")
+
+
+def copy(source, target):
+    """虚拟机忙的时候会接不上（255）；重传一遍没有坏处。"""
+    for left in (2, 1, 0):
+        code = subprocess.run(["scp", "-q", "-r", *ssh_options(), "-P", str(SSH_PORT), source, target]).returncode
+        if code == 0:
+            return
+        if code != 255 or not left:
+            fail(f"没能传文件（{code}）：{source} → {target}")
+        time.sleep(3)
 
 
 def powershell(user, script, **kwargs):
@@ -219,7 +230,7 @@ def wait_ssh(user, seconds):
         if not alive("qemu"):
             fail(f"QEMU 退出了，见 {RUN / 'qemu.log'}")
         with contextlib.suppress(subprocess.TimeoutExpired):
-            if ssh(user, "exit", "0", capture_output=True, timeout=10).returncode == 0:
+            if ssh(user, "exit", "0", capture_output=True, timeout=20).returncode == 0:
                 return
         time.sleep(0.5)
     fail(f"{seconds} 秒内没有连上 SSH")
@@ -692,7 +703,7 @@ def put(args):
 
 def get(args):
     user = ADMIN if args.admin else USER
-    subprocess.run(["scp", "-q", "-r", *ssh_options(), "-P", str(SSH_PORT), f"{user}@127.0.0.1:{args.path}", str(args.to)], check=True)
+    copy(f"{user}@127.0.0.1:{args.path}", str(args.to))
 
 
 def given_paths():
