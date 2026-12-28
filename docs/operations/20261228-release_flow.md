@@ -33,9 +33,9 @@ just e2e --packaged --real              # 都通过时，最后一行就是下�
 just mark-tested <报告目录>/summary.json
 ```
 
-- **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，没有挑着跑，每一步都通过。提交要先推送到任意分支。
+- **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，`--packaged` 和 `--real` 都带了，没有挑着跑，每一步都通过。提交要先推送到任意分支。
 - 报告在系统的临时目录里，过一天会被下一次运行清掉，测完就打。
-- 要哪些系统的报告写在 `mark_tested.py` 的 `SYSTEMS` 里。
+- 要哪些系统的报告、各要带什么参数，写在 `mark_tested.py` 的 `SYSTEMS` 里。
 
 <a id="publish"></a>
 ## 重跑和覆盖

@@ -30,15 +30,24 @@ import time
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e"), os.path.join(HERE, "..", "..", ".github", "scripts")]
 
 from app import APP_BUILT, build_app  # noqa: E402
 from lib import JOBS, ROOT, SERVER_BUILT, Failure, build_server, clean_commit, jobs, lower_priority, machine_lock, scratch  # noqa: E402
+from mark_tested import lacking  # noqa: E402
 import vm  # noqa: E402
 
 
 # Arguments that leave no test out.
 WHOLE = {"--packaged", "--real", "--keep"}
+
+
+def for_a_release(args, summary):
+    """What a run of every test that passed, on a commit, is told at its end."""
+    without = lacking("mac", args)
+    if without:
+        return f"这次没带 {'、'.join(without)}，不能凭它打测过的标记；要用这个提交发版，运行 just e2e --packaged --real"
+    return f"要用这个提交发版，就给它打上测过的标记：just mark-tested {summary}"
 
 
 def main():
@@ -125,7 +134,7 @@ def verify(args, n_jobs, machine):
     commit = commit if commit == clean_commit() else None
     summary = os.path.join(logs, "summary.json")
     with open(summary, "w") as f:
-        json.dump({"system": "mac", "commit": commit, "whole": set(args) <= WHOLE, "command": " ".join(["just e2e"] + args), "seconds": round(total, 1), "passed": not failed,
+        json.dump({"system": "mac", "commit": commit, "whole": set(args) <= WHOLE, "args": args, "command": " ".join(["just e2e"] + args), "seconds": round(total, 1), "passed": not failed,
                    "build": {"seconds": round(build_seconds, 1)},
                    "steps": [{"name": name, "command": cmd, "seconds": round(results[name][1], 1), "passed": results[name][0] == 0}
                              for name, cmd in steps]}, f, ensure_ascii=False, indent=1)
@@ -133,7 +142,7 @@ def verify(args, n_jobs, machine):
           f"（构建 {build_seconds:.0f} 秒，各步 {time.time() - t2:.0f} 秒）"
           + (f"；没通过：{'、'.join(failed)}" if failed else ""))
     if commit and not failed and set(args) <= WHOLE:
-        print(f"要用这个提交发版，就给它打上测过的标记：just mark-tested {summary}")
+        print(for_a_release(args, summary))
     sys.exit(1 if failed else 0)
 
 

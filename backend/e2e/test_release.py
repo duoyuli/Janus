@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / ".github" / "scripts"
 sys.path[:0] = [str(ROOT / "frontend" / "windows" / "scripts"), str(SCRIPTS), str(ROOT / "backend" / "e2e")]
+import all as all_tests  # noqa: E402
 import lib  # noqa: E402
 import publish_release  # noqa: E402
 import update_signing as u  # noqa: E402
@@ -279,7 +280,7 @@ class Marking(Release):
     def report(self, **changed):
         """As `just e2e` leaves it."""
         at = self.tmp / "summary.json"
-        at.write_text(json.dumps({"system": "mac", "commit": self.sha, "whole": True, "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
+        at.write_text(json.dumps({"system": "mac", "commit": self.sha, "whole": True, "args": ["--packaged", "--real"], "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
                                   "steps": [{"name": "应用测试", "passed": True}], **changed}))
         return at
 
@@ -299,6 +300,9 @@ class Marking(Release):
             ("不能算数", {"commit": None}),
             ("这份报告测的是", {"commit": "0" * 40}),
             ("只跑了一部分", {"whole": False}),
+            ("just e2e 缺 --packaged、--real，", {"args": [], "command": "just e2e"}),
+            ("缺 --real，", {"args": ["--packaged"]}),
+            ("缺 --packaged，", {"args": ["--real", "--keep"]}),
             ("应用测试", {"passed": False, "steps": [{"name": "应用测试", "passed": False}]}),
             ("应用测试", {"steps": [{"name": "应用测试", "passed": False}]}),
             ("没有结果", {"steps": []}),
@@ -317,6 +321,14 @@ class Marking(Release):
         self.commit("two")
         self.refused("这份报告测的是", *self.mark(self.report()), cwd=self.repo)
         self.assertFalse((self.home / "status").exists())
+
+    def test_a_run_says_whether_it_is_enough_for_a_release(self):
+        self.assertIn("just mark-tested /s.json", all_tests.for_a_release(["--real", "--packaged", "--keep"], "/s.json"))
+        for args, without in (([], "没带 --packaged、--real，"), (["--packaged"], "没带 --real，"), (["--real"], "没带 --packaged，")):
+            with self.subTest(args):
+                said = all_tests.for_a_release(args, "/s.json")
+                self.assertIn(without, said)
+                self.assertNotIn("mark-tested", said)
 
     def test_a_run_says_which_commit_it_tested(self):
         with mock.patch.object(lib, "ROOT", str(self.repo)):

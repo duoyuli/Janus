@@ -3,7 +3,7 @@
 (release-tested.sh), on the word of the reports of the tests that ran on it.
 
 A report is the summary.json that `just e2e` leaves and names at its end. It counts when every test was in the run and passed, and
-when it was of this very commit, with nothing uncommitted beside it. There has to be one of every system in `SYSTEMS`. The commit has to
+when it was of this very commit, with nothing uncommitted beside it, and with the arguments a release asks for. There has to be one of every system in `SYSTEMS`. The commit has to
 be on GitHub already, on any branch.
 """
 # @project-doc docs/operations/20261228-release_flow.md#tested
@@ -16,8 +16,9 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 REPO = os.environ.get("GITHUB_REPOSITORY") or "duoyuli/Janus"
-# Whose tests a release needs. A run in the Windows machine joins by a report with `"system": "windows"` and its name here.
-SYSTEMS = ("mac",)
+# Whose tests a release needs, and the arguments they have to have run with: without these two the app is not the packed one and no real
+# model answers. A run in the Windows machine joins by a report with `"system": "windows"` and its name here.
+SYSTEMS = {"mac": ("--packaged", "--real")}
 
 
 def run(*cmd):
@@ -25,11 +26,16 @@ def run(*cmd):
     return done.returncode, done.stdout.strip()
 
 
+def lacking(system, args):
+    """The arguments a release asks of the tests of `system` that a run with `args` went without."""
+    return [arg for arg in SYSTEMS[system] if arg not in args]
+
+
 def checked(at, commit):
     """The report in the file `at`; stops unless it says that all the tests passed on `commit`."""
     try:
         said = json.loads(Path(at).read_text(encoding="utf-8"))
-        system, tested, whole, passed, steps = (said[key] for key in ("system", "commit", "whole", "passed", "steps"))
+        system, tested, whole, args, passed, steps = (said[key] for key in ("system", "commit", "whole", "args", "passed", "steps"))
     except (OSError, ValueError, KeyError, TypeError):
         raise SystemExit(f"{at} 不是 just e2e 的报告") from None
     if system not in SYSTEMS:
@@ -40,6 +46,9 @@ def checked(at, commit):
         raise SystemExit(f"这份报告测的是 {tested}，不是检出的 {commit}")
     if not whole:
         raise SystemExit(f"{said['command']} 只跑了一部分测试，不能算数")
+    without = lacking(system, args)
+    if without:
+        raise SystemExit(f"{said['command']} 缺 {'、'.join(without)}，不能算数：发布前要带上 {' '.join(SYSTEMS[system])} 跑")
     failed = [step["name"] for step in steps if not step["passed"]]
     if passed is not True or failed or not steps:
         raise SystemExit(f"测试没有全部通过：{'、'.join(failed) or '没有结果'}")
