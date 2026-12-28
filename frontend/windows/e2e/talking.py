@@ -237,17 +237,17 @@ def session_bar(ctx, c):
 
     # A turn that is over folds its work; asked for, every conversation shows it.
     app.do("type [work] 看看文件", "press return")
-    st = app.until(lambda s: len(replies(s)) == 2, "第二轮结束")
+    st = app.until(lambda s: len(replies(s)) == 2 and "回复：[work]" in replies(s)[-1] and "放进项目" in s["clickable"] and any(r.get("open") is False for r in lead(s)["rows"]), "第二轮结束，过程收起来了", show=lead)
     folded = [r["kind"] for r in lead(st)["rows"]]
     app.do("click 更多", "click 显示全部过程")
-    st = app.until(lambda s: all(r.get("open") for r in lead(s)["rows"] if r["kind"] == "head" and r["open"] is not None), "过程都展开了", show=lead)
-    c(len(lead(st)["rows"]) >= len(folded), f"展开以后行数不少于原来（{len(folded)} 到 {len(lead(st)['rows'])}）")
+    st = app.until(lambda s: any(r.get("open") for r in lead(s)["rows"]) and not any(r.get("open") is False for r in lead(s)["rows"] if r["kind"] == "head"), "过程都展开了", show=lead)
+    c(len(lead(st)["rows"]) > len(folded), f"展开以后行数多了（{len(folded)} 到 {len(lead(st)['rows'])}）")
     app.do("shot whole-process", "click 更多", "click 显示全部过程")
 
     app.do("draft member:lead [hold] 忙一会儿", "press return")
-    app.until(lambda s: lead(s)["working"] and "放进项目" not in s["clickable"], "忙着的时候不能放进项目", show=lead)
+    app.until(lambda s: lead(s)["bubbles"][-1]["text"] == "[hold] 忙一会儿" and "放进项目" not in s["clickable"], "忙着的时候不能放进项目", show=lead)
     open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
-    app.until(lambda s: not lead(s)["working"] and "放进项目" in s["clickable"], "这一轮结束，又能放了", show=lead)
+    app.until(lambda s: "放进项目" in s["clickable"], "这一轮结束，又能放了", show=lead)
     st = app.do("click 放进项目", "shot-screen session-move")
     c("账本" in st["clickable"], "列出项目（session-move.png）")
     # From the keyboard: the sidebar has a button with that name too.
@@ -275,7 +275,9 @@ def bring_in(ctx, c):
     ctx.serve()
     ctx.hire()
     ctx.checked()
-    ctx.api("POST", "/api/setup/employees", {"id": "li", "name": "小李", "duty": "核对", "agent": "claude-e2e"})
+    # Both can lead: without anyone who can, there is no team to start.
+    ctx.api("POST", "/api/setup/employees", {"id": ctx.employee, "name": "小周", "duty": "记账", "agent": "claude-e2e", "lead": True})
+    ctx.api("POST", "/api/setup/employees", {"id": "li", "name": "小李", "duty": "核对", "agent": "claude-e2e", "lead": True})
     # In a folder called `chats`, where the scripted agent answers as in a chat.
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": git_repo(os.path.join(ctx.path("chats"), "账本")), "who": {"employee": ctx.employee}})["id"]
     loose = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "随便聊聊"})["id"]
