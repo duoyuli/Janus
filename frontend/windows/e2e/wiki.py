@@ -3,6 +3,7 @@
 import os
 import subprocess
 import time
+from contextlib import contextmanager
 from urllib.parse import quote
 
 from app import drawn
@@ -41,6 +42,16 @@ class Wiki:
     def left_alone(self, name):
         then = time.time() - 600
         os.utime(self.file(name), (then, then))
+
+    @contextmanager
+    def held(self, name):
+        """Open in another program, as most open a file: nobody can replace it until they close it. `open` leaves it
+        free on the test machine (backend/e2e/windows/python/sitecustomize.py)."""
+        file = os.open(self.file(name), os.O_RDONLY)
+        try:
+            yield
+        finally:
+            os.close(file)
 
     def leftovers(self):
         return [n for _, _, names in os.walk(self.dir) for n in names if n.endswith(".tmp")]
@@ -88,7 +99,7 @@ def wiki(ctx, c):
     app.do("click 新建页")
     st = app.until(lambda s: "页名" in [f["name"] for f in s["fields"]], "填种类和页名")
     c("创建" not in st["clickable"], "没填页名不能创建")
-    app.do("shot steward-wiki-new", "fill 页名 官网:改版", "click 创建")
+    app.do("shot-screen steward-wiki-new", "fill 页名 官网:改版", "click 创建")
     st = app.until(lambda s: s["problems"], "页名里有不能用的字符")
     c("页名最多" in str(st["problems"]) and not server.view()["wiki"]["groups"], "说明哪些字符不能用，没有建出来")
     app.do("fill 页名 官网改版", "click 创建")
@@ -243,7 +254,7 @@ def wiki_files(ctx, c):
     app.do("click 修改")
     app.until(lambda s: s["sheet"] == "wiki-page", "再编辑")
     app.do(f"fill {MARKDOWN} # rust\\n\\n两边都要的。\\n")
-    with open(pages.file("主题/rust"), "rb"):
+    with pages.held("主题/rust"):
         app.do("click 保存")
         st = app.until(lambda s: s["sheetProblems"], "文件被占着", timeout=90)
         c("使用" in str(st["sheetProblems"]), f"说明是被别的程序占着（{st['sheetProblems']}）")
@@ -389,7 +400,7 @@ def wiki_sync(ctx, c):
     phone.write("项目/Janus", phone.read("项目/Janus").replace("在做同步", "同步做好了"))
     phone.save("改两页")
     before = head()
-    with open(pages.file(page), "rb"):
+    with pages.held(page):
         st = sync(lambda s: shown(s)["problem"], "文件被占着")
         c("「张三」" in shown(st)["problem"]["title"] and head() == before and git(pages.dir, "status", "--porcelain") == "", f"写着是哪一页，已经写进去的退回原样（{shown(st)['problem']}）")
     sync(lambda s: shown(s)["tone"] == "green" and "周一" in pages.page(page)["text"] and items(pages.page("项目/Janus")) == [("同步做好了", True)], "松开后都进来了")
