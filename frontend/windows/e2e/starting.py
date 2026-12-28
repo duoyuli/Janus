@@ -101,7 +101,10 @@ def start_team(ctx, c):
     app.do("click 谁来做：账本小组", f"click {GATHER}")
     st = app.until(lambda s: "临时队伍" in s["texts"] and picking(s), "预设的人留下，成了临时队伍")
     c(crew(st)[0] == LIN and "存为预设" in st["clickable"], "能存成新的预设")
-    app.do("key escape", "click 存为预设", "fill 名字 对账小队", "click 保存")
+    # The list goes first, and the panel comes once it has: a name filled in before finds no field.
+    app.do("key escape", "click 存为预设")
+    app.until(lambda s: "名字" in [f["name"] for f in s["fields"]], "存预设的面板打开", show=lambda s: (s["sheet"], s["unknown"]))
+    app.do("fill 名字 对账小队", "click 保存")
     st = app.until(lambda s: s["sheet"] is None, "存好了，面板关上")
     kept = next((p["id"] for p in ctx.api("GET", "/api/setup")["presets"] if p["name"] == "对账小队"), None)
     c(kept and st["start"]["who"] == {"preset": kept}, "服务端有了这个预设，这次就交给它")
