@@ -24,7 +24,7 @@ internal sealed partial class HostEnvPart : View
     {
         (root, store) = (stores.Root, stores.HostEnv);
         Content = Parts.Column(0,
-            Parts.Block(L.Text("不带给 Agent 的路径"), list, note: L.Text("Agent 和 MCP 服务器能用你终端里的登录和工具，包括云服务的凭据，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置；想排除别的，可以自己添加。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。")),
+            Parts.Block(L.Text("不带给 Agent 的路径"), list, first: true, note: L.Text("Agent 和 MCP 服务器能用你终端里的登录和工具，包括云服务的凭据，改动的也是你的真实文件。下面这些不带给它们，免得混入你自己的 Agent 配置；想排除别的，可以自己添加。这不是安全隔离，Agent 用完整路径仍能读到。改了马上生效。")),
             Parts.FoldingBlock(L.Text("试一条命令"), store.Tried is not null, _ => { }, Tries));
         Watch(store, List, nameof(HostEnvStore.Now));
         Watch(store, Results, nameof(HostEnvStore.Tried));
@@ -48,9 +48,9 @@ internal sealed partial class HostEnvPart : View
         }
         // Windows' own dialog picks folders or files, not both at once.
         var folders = Parts.Plain(L.Text("添加文件夹"), () => _ = Add(folders: true));
-        ToolTipService.SetToolTip(folders, L.Text("在用户目录里选不带给 Agent 的文件夹，可以一次选多个；隐藏的也显示"));
+        ToolTipService.SetToolTip(folders, L.Text("在用户目录里选不带给 Agent 的文件夹，可以一次选多个；隐藏的 AppData 在选择框左边"));
         var files = Parts.Plain(L.Text("添加文件"), () => _ = Add(folders: false));
-        ToolTipService.SetToolTip(files, L.Text("在用户目录里选不带给 Agent 的文件，可以一次选多个；隐藏的也显示"));
+        ToolTipService.SetToolTip(files, L.Text("在用户目录里选不带给 Agent 的文件，可以一次选多个；隐藏的 AppData 在选择框左边"));
         var defaults = Parts.Plain(L.Text("恢复默认"), () => _ = store.Defaults());
         defaults.IsEnabled = !env["defaults"].Truthy;
         ToolTipService.SetToolTip(defaults, L.Text("回到 Janus 默认的清单：Agent 自己的配置"));

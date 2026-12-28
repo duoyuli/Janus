@@ -254,8 +254,8 @@ def permissions(ctx, c):
     c(default == {".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".pi"}, f"默认清单是 Windows 上能装的 Agent 的配置，没有 Grok（{sorted(default)}）")
 
     st = app.until(lambda s: s["settingsTab"] == "general", "打开通用", "open settings:general")
-    side = [b for b in st["clickable"] if b in ("通用", "权限", "关于", "Agent")]
-    c(side[:4] == ["通用", "权限", "关于", "Agent"], f"侧栏的顺序（{side}）")
+    side = [t for t in st["texts"] if t in ("应用", "通用", "权限", "关于", "谁来做", "Agent")]
+    c(side[:6] == ["应用", "通用", "权限", "关于", "谁来做", "Agent"], f"侧栏的顺序（{side}）")
     st = app.until(lambda s: s["settingsTab"] == "permissions" and "Agent 自己的配置" in s["clickable"], "从侧栏打开权限页", "click 权限")
     c("不带给 Agent 的路径" in texts(st) and "macOS" not in texts(st) and "Mac" not in texts(st), "页上是不带给 Agent 的路径，不提 macOS")
     c(set(st["hostEnv"]["hidden"]) == default and said(".codex") not in st["clickable"], "默认的一组收起")

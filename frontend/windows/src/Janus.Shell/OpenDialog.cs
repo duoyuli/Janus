@@ -3,7 +3,7 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace Janus.Shell;
 
-/// <summary>Windows' dialog for opening, asked directly: the pickers of `Windows.Storage.Pickers` take one folder at a time, start where they were and leave out what is hidden, as `AppData` is.</summary>
+/// <summary>Windows' dialog for opening, asked directly: the pickers of `Windows.Storage.Pickers` take one folder at a time and start where they were.</summary>
 internal static partial class OpenDialog
 {
     /// <summary>Let the person pick folders, or files, starting at <paramref name="start"/>; none when they do not.</summary>
@@ -11,9 +11,10 @@ internal static partial class OpenDialog
     {
         Marshal.ThrowExceptionForHR(CoCreateInstance(new("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7"), 0, InProcess, typeof(IFileOpenDialog).GUID, out var dialog));
         dialog.GetOptions(out var options);
-        dialog.SetOptions(options | Options.Several | Options.Hidden | Options.OnDisk | Options.LinksThemselves | (folders ? Options.Folders : Options.Exists));
-        Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(start, 0, typeof(IShellItem).GUID, out var home));
-        dialog.SetFolder(home);
+        dialog.SetOptions(options | Options.Several | Options.OnDisk | Options.LinksThemselves | (folders ? Options.Folders : Options.Exists));
+        dialog.SetFolder(At(start));
+        // Hidden, and Windows shows it no more when asked to (`FOS_FORCESHOWHIDDEN`): it is a place down the side instead.
+        if (Path.Combine(start, "AppData") is var hidden && Directory.Exists(hidden)) dialog.AddPlace(At(hidden), AtTheTop);
         var ended = dialog.Show(over);
         if (ended == Cancelled) return [];
         Marshal.ThrowExceptionForHR(ended);
@@ -28,6 +29,14 @@ internal static partial class OpenDialog
         return paths;
     }
 
+    private static IShellItem At(string path)
+    {
+        Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(path, 0, typeof(IShellItem).GUID, out var item));
+        return item;
+    }
+
+    /// <summary>`FDAP_TOP`.</summary>
+    private const int AtTheTop = 1;
     /// <summary>`CLSCTX_INPROC_SERVER`.</summary>
     private const uint InProcess = 1;
     /// <summary>`HRESULT_FROM_WIN32(ERROR_CANCELLED)`.</summary>
@@ -44,7 +53,6 @@ internal static partial class OpenDialog
         Several = 0x200,
         Exists = 0x1000,
         LinksThemselves = 0x100000,
-        Hidden = 0x10000000,
     }
 
     [LibraryImport("ole32")]
@@ -77,7 +85,7 @@ internal static partial class OpenDialog
         void SetOkButtonLabel();
         void SetFileNameLabel();
         void GetResult();
-        void AddPlace();
+        void AddPlace(IShellItem folder, int where);
         void SetDefaultExtension();
         void Close();
         void SetClientGuid();
