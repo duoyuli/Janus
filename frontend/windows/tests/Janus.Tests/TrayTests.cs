@@ -70,19 +70,41 @@ public sealed class TrayTests
         Assert.True(await model.MayPutAway());
     });
 
-    /// <summary>What an update opens again is as it was; what the person opens after that shows its window.</summary>
+    /// <summary>What an update opens again is as it was; what the person opens, after that or because the update did not, shows its window. So does one opened at a time that says nothing sure.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void An_update_opens_the_app_as_it_was(bool putAway)
+    [InlineData(true, 0, true)]
+    [InlineData(true, 20, true)]
+    [InlineData(true, 180, true)]
+    [InlineData(true, 181, false)]
+    [InlineData(true, 86400, false)]
+    [InlineData(true, -1, false)]
+    [InlineData(false, 20, false)]
+    public void An_update_opens_the_app_as_it_was(bool putAway, int secondsLater, bool staysAway)
     {
+        const double ended = 1.8e12;
         using var scratch = new Scratch();
         var settings = Path.Combine(scratch.Path, "settings.json");
         AppModel Opened() => new(new Backend(new(scratch.Path), new Dictionary<string, string>(), null!, _ => Task.FromResult<Janus.Base.Json?>(null), "1.0", scratch.Path),
             new(new NoEffects(), new Janus.Base.Defaults(settings)), _ => throw new InvalidOperationException());
-        Assert.False(Opened().OpensPutAway());
-        Opened().EndForUpdate(putAway);
-        Assert.Equal(putAway, Opened().OpensPutAway());
-        Assert.False(Opened().OpensPutAway());
+        Assert.False(Opened().OpensPutAway(ended));
+        Opened().EndForUpdate(putAway, ended);
+        Assert.Equal(staysAway, Opened().OpensPutAway(ended + secondsLater * 1000));
+        Assert.False(Opened().OpensPutAway(ended + 1));
+    }
+
+    /// <summary>Kept without the time, as it was before, or as something else.</summary>
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("\"1800000000000\"")]
+    public void A_mark_without_its_time_does_not_keep_the_window_away(string kept)
+    {
+        using var scratch = new Scratch();
+        var defaults = new Janus.Base.Defaults();
+        defaults.Set("janus.updatedPutAway", Janus.Base.Json.Parse(System.Text.Encoding.UTF8.GetBytes(kept)));
+        var model = new AppModel(new Backend(new(scratch.Path), new Dictionary<string, string>(), null!, _ => Task.FromResult<Janus.Base.Json?>(null), "1.0", scratch.Path),
+            new(new NoEffects(), defaults), _ => throw new InvalidOperationException());
+        Assert.False(model.OpensPutAway(1.8e12));
+        Assert.True(defaults["janus.updatedPutAway"].IsNull);
     }
 }

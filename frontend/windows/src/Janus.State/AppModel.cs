@@ -68,15 +68,20 @@ public sealed class AppModel : Observable
 
     private const string UpdatedPutAway = "janus.updatedPutAway";
 
-    /// <summary>An update ends the app and opens it again: whether its window was put away is kept until then.</summary>
-    public void EndForUpdate(bool putAway) => Services.Defaults.Set(UpdatedPutAway, putAway);
+    /// <summary>How long after it ended the app may still be opened by the update. The installer's test sees it back within 20 seconds, also when a file in use has
+    /// Velopack try for ten first; a slow computer has Velopack wait up to a minute for the app to end, and copies and scans the files longer.</summary>
+    private static readonly TimeSpan UpdateOpensWithin = TimeSpan.FromMinutes(3);
 
-    /// <summary>Whether the window stays put away as the app opens: an update opened it, not the person. Asked once: the next time it is the person again.</summary>
-    public bool OpensPutAway()
+    /// <summary>An update ends the app and opens it again: when it ended with its window put away is kept until then.</summary>
+    public void EndForUpdate(bool putAway, double nowMs) => Services.Defaults.Set(UpdatedPutAway, putAway ? nowMs : Json.Null);
+
+    /// <summary>Whether the window stays put away as the app opens: an update opened it, not the person. Asked once: the next time it is the person again. So it is
+    /// when the update did not open it, and whenever the time kept says nothing sure (the clock was set back): a window that does not come looks broken.</summary>
+    public bool OpensPutAway(double nowMs)
     {
-        var putAway = Services.Defaults.Bool(UpdatedPutAway);
-        if (putAway) Services.Defaults.Set(UpdatedPutAway, false);
-        return putAway;
+        var ended = Services.Defaults.Double(UpdatedPutAway);
+        Services.Defaults.Set(UpdatedPutAway, Json.Null);
+        return nowMs - ended is >= 0 and var ms && ms <= UpdateOpensWithin.TotalMilliseconds;
     }
 
     /// <summary>The app is ending: nothing more is read, and the service it started stops.</summary>

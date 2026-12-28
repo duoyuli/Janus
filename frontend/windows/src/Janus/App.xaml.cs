@@ -43,7 +43,7 @@ public sealed partial class App : Application, IDrawingWatch
         // One run from source would leave its name with Windows, and nobody to take it away.
         INotifications? notifications = driver is not null ? driver.Notifications : version != "0" && new NotificationId(Environment.ProcessPath!).Register() ? new WindowsNotifications() : null;
         model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup) { Updater = updater, Notifier = new(notifications) }, address => new Api(address, home.Token));
-        var putAway = model.OpensPutAway();
+        var putAway = model.OpensPutAway(Format.NowMs());
         window = new(model, putAway);
         if (real is not null) real.Window = window;
         if (putAway) _ = ComeUnlessInTray(window);
@@ -52,7 +52,7 @@ public sealed partial class App : Application, IDrawingWatch
         updater.IsBusy = async () => model?.Stores is not { } stores || await stores.Root.BusyForUpdate();
         updater.Leave = () =>
         {
-            model.EndForUpdate(putAway: !window.AppWindow.IsVisible);
+            model.EndForUpdate(putAway: !window.AppWindow.IsVisible, Format.NowMs());
             window.Leave();
         };
         updater.Start();

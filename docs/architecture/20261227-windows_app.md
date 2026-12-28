@@ -29,7 +29,7 @@
 - Windows 没有 SIGTERM，停服务就是结束进程。Mac 上的服务收到 SIGTERM 也是直接结束，数据靠数据库的事务保住，所以两边一样安全。服务启动的 Agent 在服务自己的作业对象里，跟着结束；应用不把服务放进作业对象，因为操作电脑时替用户打开的程序要在 Janus 退出后继续开着。
 - **应用意外结束后，它启动的服务留着，任务接着做；下次打开时接手，退出时照样停掉。** 应用启动服务时把进程号和启动时间写进 `data/app/service`，并一直占着这个文件（[`Backend`](../../frontend/windows/src/Janus.Platform/Backend.cs)），应用没了系统就放开。只接手文件里写的那一个，别人启动的服务仍然不停。
 - **一个 Janus home 只开一个应用**（[`OnlyOne`](../../frontend/windows/src/Janus.Platform/OnlyOne.cs)）：再次打开只把已有的窗口提到最前。两个应用共用一个服务，先退出的会把它停掉。
-- 关掉窗口后应用留在任务栏右边（[`TrayIcon`](../../frontend/windows/src/Janus.Shell/TrayIcon.cs)），和 Mac 的菜单栏一样，菜单写在 [`Tray`](../../frontend/windows/src/Janus.State/Tray.cs)。第一次关之前先说明；图标加不上时（没有资源管理器）关窗口就是退出，否则没有办法再打开它；任务栏只是忙，过一会儿再确认，关窗口时也再试一次。自动更新换好后，窗口和更新前一样：收着的不会自己弹出来。
+- 关掉窗口后应用留在任务栏右边（[`TrayIcon`](../../frontend/windows/src/Janus.Shell/TrayIcon.cs)），和 Mac 的菜单栏一样，菜单写在 [`Tray`](../../frontend/windows/src/Janus.State/Tray.cs)。第一次关之前先说明；图标加不上时（没有资源管理器）关窗口就是退出，否则没有办法再打开它；任务栏只是忙，过一会儿再确认，关窗口时也再试一次。自动更新换好后，窗口和更新前一样：收着的不会自己弹出来；更新没把应用打开、用户过后自己打开的，窗口照常出来。
 - 有事等着时发系统通知，什么时候发和收回由 [`Notifier`](../../frontend/windows/src/Janus.State/Notifier.cs) 决定，写进系统的登记见[决策](../decisions/20261223-mac_app.md#windows_notifications)。
 - 注销和关机时不问，当场停下服务：Windows 只等几秒，数据已经在数据库里，没做完的任务下次接着做。
 - 安装包自带 Node.js（应用旁边的 `node`），服务和 Agent 用它；用户在 `config.toml` 或 `JANUS_NODE` 里指定了别的，就用指定的。
