@@ -21,6 +21,7 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.New, _ => L.Text("新建"), "Ctrl+N", Always, s => s.Root.Open(new Screen.Start(StartPlace.Anywhere))),
         new(Places.New, _ => L.Text("新建临时对话"), "Ctrl+Shift+T", Always, s => s.Root.Open(new Screen.Start(StartPlace.InNone))),
         new(Places.New, _ => L.Text("新建项目…"), "Ctrl+Shift+N", Always, s => s.Root.Show(new NewProjectSheet())),
+        new(Places.New, _ => L.Text("打开 Markdown 文件…"), "Ctrl+O", Always, s => _ = s.Root.PickDocuments()),
 
         new(Places.Show, _ => L.Text("改动"), "Ctrl+1", s => Paged(s) is not null, s => Paged(s)?.Panel.Toggle(new PanelTab.Changes())),
         new(Places.Show, _ => L.Text("验收标准"), "Ctrl+2", s => Paged(s) is { Owner: Owner.Run }, s => Paged(s)?.Panel.Toggle(new PanelTab.Plan())),
@@ -45,6 +46,7 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Task, _ => L.Text("回到实时"), "", s => Task(s)?.Replay is not null, s => Task(s)?.GoTo(null)),
         new(Places.Task, _ => L.Text("导出审计日志…"), "Ctrl+Shift+E", s => Open(s) is not null, s => _ = Open(s)?.Export()),
 
+        new(Places.Help, _ => L.Text("新手引导"), "", Always, s => s.Root.ReplayGuide()),
         new(Places.Help, _ => L.Text("反馈问题…"), "", Always, s => s.Root.OpenSettings(SettingsSection.Feedback)),
         new(Places.Settings, _ => L.Text("设置…"), "Ctrl+,", Always, s => s.Root.OpenSettings()),
     ];

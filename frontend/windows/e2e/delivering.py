@@ -217,7 +217,7 @@ def pages(ctx, c):
     mine = os.path.join(ctx.tmp, "我的笔记.md")
     with open(mine, "w", encoding="utf-8") as f:
         f.write("# 我的笔记\n\n不在任何项目里。\n")
-    app.do(f"pick-file {mine}", "open-documents")
+    app.do(f"pick-file {mine}", "key ctrl-o")
     st = app.until(lambda s: "不在任何项目里。" in s["read"], "读到自己选的文件", show=lambda s: s["read"])
     c(len(st["windows"]) == 2, f"自己选的 Markdown 文件在另一个窗口里打开（{st['windows']}）")
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")

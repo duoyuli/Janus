@@ -364,4 +364,8 @@ def guide(ctx, c):
     c(st["sheet"] == "guide" and not st["settings"], "关于里的「重新看一遍」再打开引导")
     st = app.do("click 自己来配")
     c(st["sheet"] is None, "「自己来配」关上它")
+    st = app.do("click 窗口菜单", "click 新手引导")
+    c(st["sheet"] == "guide", "窗口菜单里的「新手引导」也打开它")
+    st = app.do("key escape")
+    c(st["sheet"] is None, "按 Esc 关上")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
