@@ -9,7 +9,6 @@ use crate::testkit::{link_wechat, typed};
 use crate::tests::ready;
 use crate::{Source, SourceKind, Steward};
 use janus_base::lang::Lang;
-use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::Event;
@@ -271,6 +270,7 @@ fn forgetting_the_steward_takes_the_sessions_and_only_the_person_reads_the_file(
     let path = app.k.cfg.layout.steward_sessions();
     #[cfg(unix)]
     {
+        use janus_base::paths::Written;
         use std::os::unix::fs::PermissionsExt;
         for end in ["", "-wal", "-shm"] {
             let file = PathBuf::from(format!("{}{end}", path.written()));
