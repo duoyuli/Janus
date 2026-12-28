@@ -6,23 +6,103 @@ Janus versions are named by date, newest first. Each section lists the changes o
 
 ## 未发布 / Unreleased
 
-- 新功能：管家知道 Janus 自己好不好。问它「Janus 正常吗」「Codex 为什么用不了」「还剩多少额度」，它会说明各个 Agent、信息源、Wiki 同步和微信的状况，以及去哪里处理。
-- 新功能：Agent 登录失效、信息源连不上、Wiki 同步停了，或者 Agent 的额度快用完、用完了，Janus 会在管家的对话里告诉你，连着微信时也发过去。同一件事只说一次。
-- 改进：Agent 做事时发现登录已经失效，「设置 › Agent」会标出「登录失效」和处理办法。以前仍显示可用。
-- 新功能：管家能查你以前和 Agent 的会话。问它「上次那个登录问题怎么修的」，它先找到是哪个会话，再看当时你说了什么、每轮做成了什么，需要时翻到某一条的全文。范围是你在「Agent 会话」信息源里选的目录和 Janus 自己的对话、任务。
-- 改进：「Agent 会话」现在读整个会话，以前只读你说的话。Agent 的回答、调用过的工具和失败的结果都存在这台电脑上，里面的密钥不遮；管家查到的内容会发给你为它选的模型。更新前已经在用「Agent 会话」的，Janus 会先在管家的对话里说明一次，再自动读一遍；不想让它读的，在信息源里去掉那个目录，或者移除「Agent 会话」。归纳成跟进和 Wiki 的，仍然只有你自己说的话。
-- 新功能：在信息源的「Agent 会话」里能看到存下了哪些会话，可以搜索，也可以逐个删除。删掉的不会再读回来，Agent 自己的会话文件不受影响。
+**Mac 和 Windows**
+
+- 新功能：第一次用时，首页有一份「开始使用 Janus」清单：接入一个 Agent、打开一个项目、交代第一件事、看第一个结果。点一步就到要去的地方，做完自动打勾；有了项目后，它移到侧栏底部。可以关掉，需要时从「帮助 › 开始使用清单」（Windows 在窗口菜单里）再打开。以前用过 Janus 的不会看到它。
 - 新功能：管家能记住例行的事。对它说一次「每周五帮我写一份周报草稿」「有新的 GitHub issue 提到登录就起草一份回复」，它先说清什么时候做、看什么、交什么，你同意后一直有效。到时间或收进符合的内容时，它写好草稿放进对话，从微信交代的也发到微信。它只写草稿，不发送，也不派活；没有值得写的就不打扰你。
 - 新功能：管家页多了「例行」，列着每一条下次什么时候做、上次做出了什么，能看以前的草稿，也能修改、暂停、删除，或者现在做一次。
+- 新功能：管家知道 Janus 自己好不好。问它「Janus 正常吗」「Codex 为什么用不了」「还剩多少额度」，它会说明各个 Agent、信息源、Wiki 同步和微信的状况，以及去哪里处理。
+- 新功能：Agent 登录失效、信息源连不上、Wiki 同步停了，或者 Agent 的额度快用完、用完了，Janus 会在管家的对话里告诉你，连着微信时也发过去。同一件事只说一次。
+- 新功能：管家能查你以前和 Agent 的会话。问它「上次那个登录问题怎么修的」，它先找到是哪个会话，再看当时你说了什么、每轮做成了什么，需要时翻到某一条的全文。范围是你在「Agent 会话」信息源里选的目录和 Janus 自己的对话、任务。
+- 新功能：在信息源的「Agent 会话」里能看到存下了哪些会话，可以搜索，也可以逐个删除。删掉的不会再读回来，Agent 自己的会话文件不受影响。
+- 改进：「Agent 会话」现在读整个会话，以前只读你说的话。Agent 的回答、调用过的工具和失败的结果都存在这台电脑上，里面的密钥不遮；管家查到的内容会发给你为它选的模型。更新前已经在用「Agent 会话」的，Janus 会先在管家的对话里说明一次，再自动读一遍；不想让它读的，在信息源里去掉那个目录，或者移除「Agent 会话」。归纳成跟进和 Wiki 的，仍然只有你自己说的话。
+- 改进：Agent 做事时发现登录已经失效，「设置 › Agent」会标出「登录失效」和处理办法。以前仍显示可用。
+- 改进：资源库和管家能连接只支持新版 MCP 协议（2026-07-28）的服务器，旧版的照常能用。用哪一版由 Janus 自己判断，不用设置；连不上是因为没有共同的版本时，会写明原因。
+- 修复：Agent 在交付报告、公告和管家回复里写的文件链接点得开，带行号的也行。以前在 Windows 上点不了，在 Mac 上有的点了没有反应。
+- 修复：连接器点「重新登录…」后，不再关掉你这时打开的编辑窗口，写的内容还在。
+- 修复：启动慢时点「重试」，会接着等正在启动的服务，不再把它结束掉重来。
+- 修复：值班开工后，几秒内就能看到「正在看…」，以前要等它看完。
+- 修复：对话刚放进项目时，不再误写「Janus 服务重启，任务中断了」。
+- 修复：审计日志写协作者的名字，以前有的地方写成 T1 这样的编号。更新前的记录不变。
+- 修复：子任务第一次执行还没有结果时，结果页写明「还没有结果。」，以前是空白。
+- 修复：在资源库重复点导入，不再多出一份同样的 Skill。
+- 修复：窄窗口里刚进管家页就打开「今天」，面板不再自己关上。
+- 修复：删除 Pi 和 Grok 的对话后，不再留下空文件夹和会话文件。
+- 数据升级：数据版本升到 159。升级前照常自动备份。
 
-- New: the Steward knows how Janus itself is. Ask "Is Janus all right?", "Why doesn't Codex work?" or "How much quota is left?", and it tells you how each agent, source, wiki sync and WeChat stand, and where to fix what is wrong.
-- New: when an agent's sign-in expires, a source can't be reached, wiki sync stops, or an agent's quota is almost or all used up, Janus tells you in the Steward's conversation, and in WeChat while it is connected. Each is said once.
-- Improved: when an agent finds its sign-in expired while working, Settings › Agents shows "Sign-in expired" and what to do. It used to stay marked as available.
-- New: the Steward can look up your earlier sessions with agents. Ask it how that login problem was fixed last time, and it finds the session, reads what you said and what each turn came to, and opens an entry in full when it needs to. It covers the folders you picked in the Agent sessions source, and Janus's own chats and tasks.
-- Improved: Agent sessions now reads whole sessions, where it used to read only what you said. Agents' answers, the tools they called and what failed are kept on this computer, with keys in them not masked, and what the Steward finds goes to the model you chose for it. If you already used Agent sessions, Janus tells you so once in the Steward's conversation after the update, then reads them all by itself; to keep it from a folder, take the folder out of the source, or remove Agent sessions. What goes into follow-ups and the Wiki is still only what you said.
-- New: the Agent sessions source shows which sessions are kept. You can search them and delete them one by one. A deleted one is not read again, and the agent's own file is not touched.
+**Windows**
+
+- 新功能：在「开始」页能临时拉一支队伍，不用先建预设：加人、选负责人、设分身、写这次负责什么。改过的预设可以更新、另存或还原。
+- 改进：「开始」页写明为什么还不能开始，旁边有按钮直接打开对应的设置。
+- 改进：路径写成 Windows 的完整写法，放不下时省略中间、留着末尾的名字。项目的路径可以从右键菜单或项目操作里复制。
+- 改进：标题栏的三个按钮跟着 Janus 的浅色和深色走，等宽字体的输入框文字上下居中。
+- 修复：写了一半的内容不再丢：对话变成任务时的答复，提议的数字员工里改过的地方，信息源里还没保存的「想收什么」。
+- 修复：正在写答复时，上方的内容出现或消失不再让输入框失去焦点；答复在别处答掉后，接着打的字也不会进到消息框里。
+- 修复：以管理员身份运行时能选文件；没有程序能打开链接时，应用不再退出，会写明原因。
+- 修复：环境变量里有只差大小写的重名时，应用能打开。
+- 修复：设置没存成时，开关回到原来的位置；用量和运行组件没读到时写明原因，可以重试。
+- 修复：一段 JSON 里有几个 MCP 服务器时，切到「表单」后仍能添加。
+- 修复：几个下拉菜单同时在页面上时，每个都标出当前选项；「正在工作」的秒数不再停住。
+- 修复：窄窗口里管家的侧面板能再打开；「找人」里用输入法选字时，向下键不再跳走。
+- 修复：收拾文件夹时有很多文件被占用，会等到做完并列出没移动的，不再误报没做成。
+- 修复：Artifact 卡片上不再有用不了的「在别的设备上打开」。
+- 修复：复制后马上退出 Janus，刚复制的内容还能粘贴。
+- 安全：打开任务时，不再去查 Agent 提到的网络路径上的文档，以前这会向那台电脑发出登录信息。
+
+**Mac**
+
+- 修复：对话的额度用完时，会显示「换 Agent」卡片，换了就能接着说。以前可能只有失败说明。
+- 修复：在「开始」页临时改了预设里的人，仍能更新或还原这个预设；选过的「额度用完也照用」不再因为别的改动被清掉。
+- 修复：Janus 意外退出后再打开，会接着用留下的服务，退出时一起停掉。以前它会一直在后台运行。
+
+**Mac and Windows**
+
+- New: the first time you use Janus, the home page has a "Get Started with Janus" checklist: connect an agent, open a project, hand over a first task, see its result. Clicking a step takes you there, and it is ticked once done; when you have a project, the list moves to the foot of the sidebar. You can close it and bring it back from Help › Get Started Checklist (on Windows, from the window's menu). If you already used Janus, it does not appear.
 - New: the Steward keeps routines. Tell it once, "every Friday, draft my weekly report" or "when a new GitHub issue mentions signing in, draft a reply", and it says back when it will do it, what it looks at and what it writes. Once you agree, that holds from then on. When the time comes, or something that fits comes in, it puts a draft into the conversation, and into WeChat for one you asked for there. It only drafts: it sends nothing and dispatches nothing, and with nothing worth writing it leaves you alone.
 - New: the Steward's page has Routines, with when each is done next and what came of the last time. You can read its earlier drafts, change, pause or delete it, or have it done now.
+- New: the Steward knows how Janus itself is. Ask "Is Janus all right?", "Why doesn't Codex work?" or "How much quota is left?", and it tells you how each agent, source, wiki sync and WeChat stand, and where to fix what is wrong.
+- New: when an agent's sign-in expires, a source can't be reached, wiki sync stops, or an agent's quota is almost or all used up, Janus tells you in the Steward's conversation, and in WeChat while it is connected. Each is said once.
+- New: the Steward can look up your earlier sessions with agents. Ask it how that login problem was fixed last time, and it finds the session, reads what you said and what each turn came to, and opens an entry in full when it needs to. It covers the folders you picked in the Agent sessions source, and Janus's own chats and tasks.
+- New: the Agent sessions source shows which sessions are kept. You can search them and delete them one by one. A deleted one is not read again, and the agent's own file is not touched.
+- Improved: Agent sessions now reads whole sessions, where it used to read only what you said. Agents' answers, the tools they called and what failed are kept on this computer, with keys in them not masked, and what the Steward finds goes to the model you chose for it. If you already used Agent sessions, Janus tells you so once in the Steward's conversation after the update, then reads them all by itself; to keep it from a folder, take the folder out of the source, or remove Agent sessions. What goes into follow-ups and the Wiki is still only what you said.
+- Improved: when an agent finds its sign-in expired while working, Settings › Agents shows "Sign-in expired" and what to do. It used to stay marked as available.
+- Improved: the library and the Steward can connect to servers that speak only the new MCP version (2026-07-28), and older ones work as before. Janus finds out which to use by itself, with nothing to set, and says so when a server shares no version with it.
+- Fixed: links to files in agents' deliveries, announcements and the Steward's answers open, with a line number too. On Windows they could not be clicked, and on the Mac some did nothing.
+- Fixed: Sign In Again on a connector no longer closes an editor you opened meanwhile, and what you wrote stays.
+- Fixed: Retry after a slow start goes on waiting for the service that is starting, instead of ending it and beginning again.
+- Fixed: a Loop shows that it is looking within seconds of starting. It used to show only when it was done.
+- Fixed: a chat just put into a project no longer says that the Janus service restarted and the task was interrupted.
+- Fixed: the audit log names collaborators, where some entries used to show a number such as T1. Entries from before the update stay as they are.
+- Fixed: the result page of a subtask in its first try says there is no result yet. It used to be blank.
+- Fixed: clicking import again in the library no longer adds a second copy of the same Skill.
+- Fixed: opening Today right after entering the Steward's page in a narrow window no longer closes by itself.
+- Fixed: deleting a chat with Pi or Grok no longer leaves empty folders and session files behind.
+- Data upgrade: the data version is now 159. A backup is made before upgrading, as always.
+
+**Windows**
+
+- New: put a team together right on the start page, without a preset first: add people, choose who leads, set clones, and write what each is there for. A preset you changed can be updated, saved as another or put back.
+- Improved: the start page says what keeps work from starting, with a button that opens the right settings.
+- Improved: paths are written in full, as Windows writes them, and are shortened in the middle so that the name at the end stays. Copy a project's path from its right-click menu or the project's actions.
+- Improved: the three title bar buttons follow Janus's light and dark look, and text in monospaced fields sits in the middle.
+- Fixed: half-finished writing is no longer lost: answers when a chat becomes a task, your changes to proposed digital employees, and an unsaved "What to collect" of a source.
+- Fixed: rows that come and go above an answer you are writing no longer take the focus away, and when it is answered elsewhere, what you go on typing no longer lands in the message box.
+- Fixed: you can pick files while running as administrator, and when no program can open a link, the app says so instead of quitting.
+- Fixed: the app opens when two environment variables differ only in case.
+- Fixed: a switch goes back when its setting could not be saved, and usage or runtimes that could not be read say why and can be retried.
+- Fixed: JSON with several MCP servers can still be added after you switch to the form.
+- Fixed: with several menus on a page, each marks its current choice, and the seconds of "Working" no longer stop.
+- Fixed: the Steward's side panel opens again in a narrow window, and Down no longer jumps away while you choose characters of an input method in the search for people.
+- Fixed: tidying a folder with many files in use waits until it is done and lists what was not moved, instead of saying it failed.
+- Fixed: Artifact cards no longer offer to open on other devices, which did not work.
+- Fixed: what you copied can still be pasted after quitting Janus right away.
+- Security: opening a task no longer looks for documents an agent names on other computers, which sent your sign-in to that computer.
+
+**Mac**
+
+- Fixed: a chat out of quota shows the card for changing its agent, and goes on once you do. It could show only that it failed.
+- Fixed: after you change the people of a preset on the start page, you can still update it or put it back, and other changes no longer clear your choice to stay on an agent out of quota.
+- Fixed: opened again after quitting unexpectedly, Janus takes over the service that was left and stops it when you quit. It used to go on running in the background.
 
 ## 2026.12.28
 
