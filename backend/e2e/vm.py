@@ -36,7 +36,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from lib import ROOT, SCRATCH, Failure, say  # noqa: E402
-from vm_setup import ADMIN, CHROME_APP, CLT, LOCK, NODE_BIN, base_name, ready, ssh_options, sweep, tart_do, tart_env, tart_run, vm_dir, wait_for  # noqa: E402
+from vm_setup import ADMIN, CHROME_APP, CLT, DATA, LOCK, NODE_BIN, base_name, ready, ssh_options, sweep, tart_do, tart_env, tart_run, vm_dir, wait_for  # noqa: E402
 
 # The run's machine, by one name: what an earlier guard could not delete (killed, the Mac restarted)
 # is found and deleted under it before the next one starts.
@@ -45,12 +45,28 @@ NAME = "janus-e2e-run"
 RUNNING = "JANUS_E2E_VM"
 # Set in the machine: the test scripts there run what was built and copied in, and start no machine.
 GUEST = "JANUS_E2E_GUEST"
+# Written by the guard while its machine runs: the address, and who uses it.
+RUNNING_NOW = os.path.join(DATA, "running.json")
 # The machine's size, when the default does not suit this Mac.
 CPUS, MEMORY = "JANUS_E2E_VM_CPUS", "JANUS_E2E_VM_MEMORY_GB"
 # A step's folder in the machine; `out` in it is where its test writes what is copied back.
 HOME = f"/Users/{ADMIN}"
 # The folder in a step's folder that the credentials of `Given` are put in.
 GIVEN = "given"
+
+
+def running():
+    """What the guard says of the machine that runs (`RUNNING_NOW`); nothing when none does. One that was
+    killed leaves it behind: the lock is what counts."""
+    try:
+        with open(RUNNING_NOW, encoding="utf-8") as f, open(LOCK, "a+") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return {}
+            except BlockingIOError:
+                return json.load(f)
+    except (FileNotFoundError, ValueError):
+        return {}
 
 
 def guest_dir(step, *parts):
@@ -346,19 +362,26 @@ class Machine:
                     # Kept with --keep; beside this Mac's own of that name.
                     os.rename(os.path.join(tmp, name), to + "-vm" if os.path.lexists(to) else to)
 
-    def close(self):
-        """Stop the machine and wait until it is gone; nothing for one that `just e2e` started."""
+    def close(self, keep=None):
+        """Stop the machine and wait until it is gone; nothing for one that `just e2e` started. With `keep`,
+        it is shut down in order and stays as the machine of that name, in place of an earlier one."""
         if self.guard:
             with contextlib.suppress(BrokenPipeError):
+                if keep:
+                    self.guard.stdin.write(f"keep {keep}\n")
                 self.guard.stdin.close()
+            said = self.guard.stdout.read()
             self.guard.wait()
+            if keep and "kept" not in said.split("\n"):
+                raise Failure(f"没有存下来：{said.strip() or '看管它的进程退出了'}")
 
 
-def start():
-    """A machine of this process's own, once no other runs on this Mac. It ends with
-    `Machine.close`, or with this process."""
+def start(source=None, holder="Janus 的测试"):
+    """A machine of this process's own, once no other runs on this Mac: a clone of the base, or of `source`
+    (the machine of a copy, macvm.py). It ends with `Machine.close`, or with this process. `holder` is who
+    uses it, for whoever waits."""
     ready()
-    return Machine(guard=subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "vm.py"), *map(str, size())], stdin=subprocess.PIPE,
+    return Machine(guard=subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "vm.py"), *map(str, size()), source or base_name(), holder], stdin=subprocess.PIPE,
                                           stdout=subprocess.PIPE, text=True, start_new_session=True))
 
 
@@ -389,9 +412,21 @@ def _lower():
             os.setpriority(os.PRIO_PROCESS, int(pid), 10)
 
 
-def guard(cpus, memory):
-    """Start the machine, print `ip <address>`, and end it once standard input closes: the process
-    that asked holds the other end, which the system closes however that process ends."""
+def _keep(p, ip, name):
+    """Shut the machine down in order and give it the name `name`, in place of an earlier one."""
+    Machine(ip).ssh("sudo shutdown -h now", capture_output=True)
+    try:
+        p.wait(120)
+    except subprocess.TimeoutExpired:
+        raise Failure("虚拟机 120 秒内没有关机") from None
+    sweep(name)
+    tart_do("rename", NAME, name)
+
+
+def guard(cpus, memory, source, holder):
+    """Start the machine, a clone of `source`, print `ip <address>`, and end it once standard input
+    closes: the process that asked holds the other end, which the system closes however that process
+    ends. `keep <name>`, said before that, keeps it (`_keep`)."""
     def tell(text):
         with contextlib.suppress(OSError):
             print(" ".join(text.split()), flush=True)
@@ -402,7 +437,8 @@ def guard(cpus, memory):
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     ended = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: ended.set())
-    threading.Thread(target=lambda: (sys.stdin.buffer.read(), ended.set()), daemon=True).start()
+    said = []
+    threading.Thread(target=lambda: (said.append(sys.stdin.buffer.read().decode()), ended.set()), daemon=True).start()
 
     lock = open(LOCK, "a+")
     queued = False
@@ -412,14 +448,15 @@ def guard(cpus, memory):
             break
         except BlockingIOError:
             if not queued:
-                tell("wait 测试的虚拟机正在运行，这台 Mac 上同时只开一台，排队等它结束……")
+                user = running().get("for")
+                tell(f"wait 测试的虚拟机正在运行{f'（{user}在用）' if user else ''}，这台 Mac 上同时只开一台，排队等它结束……")
                 queued = True
             if ended.wait(0.5):
                 return
     p = None
     try:
         sweep(NAME)
-        tart_do("clone", base_name(), NAME)
+        tart_do("clone", source, NAME)
         # 1920x1200 at twice the pixels, in pixels: given in points it takes the density of this Mac's
         # screen, and none once that sleeps, which draws everything at half the size.
         tart_do("set", NAME, "--cpu", str(cpus), "--memory", str(memory * 1024), "--display", "3840x2400px@226")
@@ -430,10 +467,15 @@ def guard(cpus, memory):
             ip = wait_for(p, log.name, NAME, _desktop, ended)
         if ip:
             _lower()
+            with open(RUNNING_NOW, "w", encoding="utf-8") as f:
+                json.dump({"ip": ip, "for": holder}, f, ensure_ascii=False)
             tell(f"ip {ip}")
         # A machine that ends by itself fails the tests' connection; nothing is left to guard.
         while not ended.wait(0.5) and p.poll() is None:
             pass
+        if ip and said and said[0].startswith("keep "):
+            _keep(p, ip, said[0].split()[1])
+            tell("kept")
     except Failure as e:
         tell(f"failed {e}")
     finally:
@@ -442,7 +484,9 @@ def guard(cpus, memory):
             p.kill()
             p.wait()
         sweep(NAME)
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(RUNNING_NOW)
 
 
 if __name__ == "__main__":
-    guard(int(sys.argv[1]), int(sys.argv[2]))
+    guard(int(sys.argv[1]), int(sys.argv[2]), *sys.argv[3:5])
