@@ -115,11 +115,10 @@ def answering(ctx, c):
 
     app.do(f"open solo:{chat.id}", "appearance light", "size 1024x768")
     chat.act("message", member="lead", text="[ask-diff] 写个长文件")
-    st = app.until(lambda s: waits(s), "审批出现在输入框上方")
+    st = app.until(lambda s: waits(s) and any("在输入框上方" in t for t in s["texts"]), "审批出现在输入框上方，对话里留一行写明在哪里处理")
     key = waits(st)[0]
     served = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x["key"] == key)
     c(served["title"] in st["texts"] and {a["label"] for a in served["actions"]} <= set(st["clickable"]), f"卡片和选项与服务端一致（{served['title']}）")
-    c(any("在输入框上方" in t for t in st["texts"]), "对话里留一行，写明在输入框上方处理")
     app.do("shot answering")
     c(drawn(app.picture("answering")), "浅色，1024×768（answering.png）")
 
