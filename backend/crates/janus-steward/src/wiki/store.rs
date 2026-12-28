@@ -439,8 +439,9 @@ impl Store {
     /// The commits from `from` until before `to` (ms), newest first, each with the pages it
     /// changed.
     pub fn log_between(&self, from: i64, to: i64) -> Vec<Commit> {
-        let since = format!("--since=@{}", from / 1000);
-        let until = format!("--until=@{}", to / 1000);
+        // With its zone: git guesses at a small number without one, and reads `@0` as now.
+        let since = format!("--since=@{} +0000", from / 1000);
+        let until = format!("--until=@{} +0000", to / 1000);
         let out = janus_base::git::output(
             &self.dir,
             &["log", "-z", &since, &until, "--format=%x1e%H%x1f%ae%x1f%at%x1f%s", "--name-only"],
