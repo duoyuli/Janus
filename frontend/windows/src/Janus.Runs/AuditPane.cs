@@ -61,7 +61,7 @@ public sealed partial class AuditPane : View
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             rows.UpdateLayout();
-            if (brought is { } seq) rows.Of($"{seq}")?.StartBringIntoView(first ? new() { AnimationDesired = false, VerticalAlignmentRatio = 0.5 } : new() { AnimationDesired = false });
+            if (brought is { } seq) rows.Of($"{seq}")?.StartBringIntoView(first ? new() { AnimationDesired = false, VerticalAlignmentRatio = 0 } : new() { AnimationDesired = false });
             else scroll.ChangeView(null, scroll.ScrollableHeight, null, disableAnimation: true);
         });
     }

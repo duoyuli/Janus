@@ -309,7 +309,9 @@ def team_asks(ctx, c):
     st = app.do(f"click 事件 {asked['T1']['seq']}，在审计日志中查看")
     st = app.until(lambda s: s["run"]["audit"] and s["run"]["audit"]["rows"], "审计日志读到了", show=lambda s: s["run"]["audit"])
     c((st["run"]["panel"], st["run"]["audit"]["open"]) == ("audit", asked["T1"]["seq"]) and any('"approval.requested"' in x and keys["T1"] in x for x in st["texts"]), "点审批卡上的时间，审计日志打开在这条请求上，列着它的原始记录（asks-event.png）")
-    app.do("shot asks-event", "page talk")
+    st = app.do("shot asks-event")
+    c(any(x.startswith(f"{asked['T1']['seq']} ") for x in st["whole"]), "这条记录从开头显示，看得到是哪一条")
+    app.do("page talk")
 
     label = view["capsule"]["text"]
     went = [app.do(f"click {label}")["run"]["shown"] for _ in range(4)]
@@ -383,7 +385,9 @@ def team_review(ctx, c):
     app.do(f"click 事件 {made}，在审计日志中查看")
     st = app.until(lambda s: s["run"]["audit"] and made in s["run"]["audit"]["rows"], "审计日志读到了", show=lambda s: s["run"]["audit"])
     c((st["run"]["panel"], st["run"]["audit"]["open"]) == ("audit", made) and any(f'"seq": {made}' in x and '"run.delivered"' in x for x in st["texts"]), "点交付卡上的时间，审计日志打开在这次交付上，列着它的原始记录（review-event.png）")
-    app.do("shot review-event", "page talk")
+    st = app.do("shot review-event")
+    c(any(x.startswith(f"{made} ") for x in st["whole"]), "这条记录从开头显示，看得到是哪一条")
+    app.do("page talk")
     whole = next(d["path"] for d in view["page"]["inspector"]["diffs"] if d["kind"] == "run_changes")
     st = app.do("click 看改动")
     st = app.until(lambda s: any("notes.md" in x for x in s["texts"] + s["clickable"]), "改动里有 notes.md", show=lambda s: s["texts"])
