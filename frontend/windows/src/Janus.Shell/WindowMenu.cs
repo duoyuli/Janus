@@ -50,8 +50,8 @@ internal static class WindowMenu
             languages.Items.Add(Choice("language", title, LanguageSettings.Shared.Selection == language, () =>
             {
                 LanguageSettings.Shared.Selection = language;
-                window.Redraw();
                 if (model.Stores is { } stores) _ = stores.Root.LanguageChanged();
+                else window.Redraw();
             }));
         return languages;
     }

@@ -79,8 +79,13 @@ public sealed class MainWindow : Window
         Show();
     }
 
-    private void OnRoot(string _)
+    private void OnRoot(string property)
     {
+        if (property == nameof(AppStore.LanguageChanged))
+        {
+            Redraw();
+            return;
+        }
         bar.IsBackButtonEnabled = shown?.Root.CanGoBack == true;
         bar.IsBackButtonVisible = shown is not null;
         bar.IsPaneToggleButtonVisible = shown is { Root.ShowingSettings: false };

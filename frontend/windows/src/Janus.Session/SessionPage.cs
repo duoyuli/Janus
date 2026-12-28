@@ -18,7 +18,7 @@ public sealed partial class SessionPage : View
     {
         this.run = run;
         Transcript = new(run, run.Lead, services.Effects);
-        var composer = new ComposerArea(run, run.Lead, services.Effects);
+        var composer = new ComposerArea(run, run.Lead, services);
         foreach (var (part, row) in new (FrameworkElement, int)[] { (bar, 0), (middle, 1), (composer, 2) })
         {
             Grid.SetRow(part, row);

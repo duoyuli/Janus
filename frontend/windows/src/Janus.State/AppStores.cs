@@ -19,7 +19,9 @@ public sealed class AppStores
         Memory = new(Root);
         Agents = new(Root);
         HostEnv = new(Root);
-        Root.Listen(Employees, Records, Library, Loops, Memory, Agents);
+        Usage = new(Root);
+        Preferences = new(Root);
+        Root.Listen(Employees, Records, Library, Loops, Memory, Agents, Preferences);
     }
 
     public AppStore Root { get; }
@@ -32,6 +34,8 @@ public sealed class AppStores
     public MemoryStore Memory { get; }
     public AgentsStore Agents { get; }
     public HostEnvStore HostEnv { get; }
+    public UsageStore Usage { get; }
+    public PreferencesStore Preferences { get; }
 
     public void Close()
     {

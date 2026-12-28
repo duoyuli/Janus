@@ -30,13 +30,13 @@ internal static class Pages
     /// <summary>A page of the settings.</summary>
     public static UIElement? Settings(AppStores stores, SettingsTab tab) => tab switch
     {
-        SettingsTab.General => NotYet(L.Text("通用")),
-        SettingsTab.About => NotYet(L.Text("关于")),
+        SettingsTab.General => new GeneralPage(stores),
+        SettingsTab.About => new AboutPage(stores),
         SettingsTab.Agents => new AgentsPage(stores),
         SettingsTab.Employees => new PeoplePage(stores.Root, stores.Employees),
         SettingsTab.Steward => NotYet(L.Text("管家")),
         SettingsTab.Library => new LibraryPage(stores.Root, stores.Library),
-        SettingsTab.Usage => NotYet(L.Text("用量")),
+        SettingsTab.Usage => new UsagePage(stores),
         _ => null,
     };
 

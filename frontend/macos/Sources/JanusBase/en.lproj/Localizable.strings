@@ -2026,6 +2026,14 @@
 /* The Windows app (frontend/windows) */
 "Windows 版还没有这一页。" = "The Windows app does not have this page yet.";
 "当前页面" = "Current page";
+"Enter 发送" = "Enter Sends";
+"Ctrl+Enter 发送" = "Ctrl+Enter Sends";
+"现在 Enter 换行。" = "Enter starts a new line.";
+"现在 Shift+Enter 换行，Ctrl+Enter 也能发送。" = "Shift+Enter starts a new line; Ctrl+Enter also sends.";
+"登录 Windows 时自动打开，值班和管家照常按时开工" = "Opens when you sign in to Windows, so loops and the steward start on time";
+"还要在 Windows 设置 › 应用 › 启动里打开 Janus" = "Turn Janus on in Windows Settings › Apps › Startup to finish";
+"打开 Windows 设置" = "Open Windows Settings";
+"从源码运行" = "Run from source";
 "这台电脑上没有" = "Not on this computer";
 "在用户目录里选不带给 Agent 的文件夹" = "Choose a folder in your home folder to keep from agents";
 "重试更新" = "Retry Update";

@@ -25,9 +25,10 @@ public sealed partial class Composer : UserControl
 
     /// <param name="typed">The person wrote: the draft now.</param>
     /// <param name="pictured">The person added a picture or took one out: those there are now.</param>
-    /// <param name="send">Enter was pressed to send it.</param>
+    /// <param name="send">The key that sends it was pressed.</param>
+    /// <param name="key">Which key that is, asked each time: the settings change it.</param>
     /// <param name="keys">What is open over it takes a key first: whether it did.</param>
-    public Composer(UIElement foot, double height, ISystemEffects effects, Action<string> typed, Action<Many<Attachment>> pictured, Action send, Func<VirtualKey, bool>? keys = null)
+    public Composer(UIElement foot, double height, ISystemEffects effects, Action<string> typed, Action<Many<Attachment>> pictured, Action send, Func<SendKey> key, Func<VirtualKey, bool>? keys = null)
     {
         (this.effects, this.pictured) = (effects, pictured);
         IsTabStop = false;
@@ -56,14 +57,12 @@ public sealed partial class Composer : UserControl
         written = new(input, typed);
         input.GotFocus += (_, _) => box.BorderBrush = Theme.LineOn;
         input.LostFocus += (_, _) => box.BorderBrush = Theme.Line2;
-        written.Sends(() => SendKey, send, key => keys?.Invoke(key) == true || key == VirtualKey.V && Held(VirtualKey.Control) && Paste());
+        written.Sends(key, send, pressed => keys?.Invoke(pressed) == true || pressed == VirtualKey.V && Held(VirtualKey.Control) && Paste());
         input.Paste += (_, e) => e.Handled = Paste();
         // The field answers for words by itself, and says it did.
         box.AddHandler(DragOverEvent, new DragEventHandler((_, e) => { if (Takes && ImageFile.May(e.DataView)) e.AcceptedOperation = DataPackageOperation.Copy; }), handledEventsToo: true);
         box.AddHandler(DropEvent, new DragEventHandler(async (_, e) => { if (Takes && ImageFile.May(e.DataView)) Add(await ImageFile.Of(e.DataView)); }), handledEventsToo: true);
     }
-
-    public SendKey SendKey { get; set; }
 
     /// <summary>The pictures that go with the words, as the app has them.</summary>
     public Many<Attachment> Images

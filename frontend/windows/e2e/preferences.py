@@ -1,8 +1,9 @@
-"""Settings: the Agents (signing in, their runtimes, the editor, what of the person's folder they see). Every sign-in is the
-stand-in's (`backend/testdata/fake_login.py`) and every install comes from a stand-in registry: no browser opens, and no maker's
-program or service is reached."""
+"""Settings: the Agents (signing in, their runtimes, the editor, what of the person's folder they see), the app's preferences, the
+usage and 反馈. Every sign-in is the stand-in's (`backend/testdata/fake_login.py`) and every install comes from a stand-in registry:
+no browser opens, and no maker's program or service is reached."""
 
 import os
+from urllib.parse import parse_qs, urlsplit
 
 from app import drawn
 from lib import Fake, Registry, RUNTIME_PACKAGES, STAND_IN_VERSION, wait
@@ -262,3 +263,59 @@ def host_env(ctx, c):
     app.do("host-hide .config/gh on", "click 恢复默认")
     wait(lambda: hidden() == default, "恢复默认", 10)
     c(True, "移除和恢复默认都存到服务端")
+
+
+@scenario("preferences")
+def preferences(ctx, c):
+    """通用、用量和关于：语言当场换，时区能搜、存到服务端，外观、发送键、开机时打开和别的设备各自生效；用量和服务端一致、能复制；反馈打开写好的 GitHub 页"""
+    ctx.serve()
+    ctx.hire()
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: s["timeZone"] and s["otherDevices"], "通用页读好", "open settings:general")
+    c(st["launchAtLogin"] == "off" and st["sendKey"] == "Enter" and st["timeZone"]["system"] in texts(st), "时区跟随系统，回车发送，开机不打开")
+    pictures(ctx, c, app, "general", "通用")
+    st = app.do("click 开机时打开", "click Ctrl+Enter 发送")
+    c(st["launchAtLogin"] == "on" and st["sendKey"] == "ControlEnter" and "现在 Enter 换行。" in texts(st), "开关打开，发送键换了，下面的说明跟着变")
+    st = app.do("open start:loose", 'start-who {"employee": "%s"}' % ctx.employee, "type 第一行", "press return", "type 第二行")
+    c(st["start"]["text"] == "第一行\n第二行" and st["screen"].startswith("start"), "输入框里 Enter 换行，不发送")
+    app.do("start-text ", "open settings:general")
+    app.do("click 时区", "fill 搜索时区，比如 Shanghai、+08 tokyo", "shot-frame general-zone")
+    c(drawn(app.picture("general-zone")), "搜时区（general-zone.png）")
+    app.do("key enter")
+    app.until(lambda s: s["timeZone"]["zone"] == "Asia/Tokyo", "选了东京")
+    c(ctx.api("GET", "/api/time-zone")["zone"] == "Asia/Tokyo", "搜到的时区按 Enter 选中，存到服务端")
+    was = ctx.api("GET", "/api/other-devices")["enabled"]
+    app.do("click 在别的设备上看 Artifact")
+    app.until(lambda s: s["otherDevices"]["enabled"] != was, "开关变了")
+    c(ctx.api("GET", "/api/other-devices")["enabled"] != was, "在别的设备上看 Artifact 存到服务端")
+    app.do("click 在别的设备上看 Artifact")
+
+    ctx.api("GET", "/api/usage?period=week")
+    st = app.until(lambda s: s["usage"] is not None, "读到用量", "open settings:usage")
+    said = ctx.api("GET", "/api/usage?period=days30&lang=zh")["summary"]
+    c(said["headline"] in texts(st) and st["usage"].splitlines()[0] == said["text"].splitlines()[0], f"用量和服务端一致（{said['headline']}）")
+    st = app.do("click 近 7 天", "click 复制用量")
+    week = ctx.api("GET", "/api/usage?period=week&lang=zh")["summary"]["text"]
+    c(st["copied"].splitlines()[0] == week.splitlines()[0], f"换成近 7 天，复制的是它（{st['copied'].splitlines()[0]}）")
+    pictures(ctx, c, app, "usage", "用量")
+
+    st = app.do("open feedback")
+    c(st["settingsTab"] == "about" and "去 GitHub 提交" not in st["clickable"], "没写时不能提交")
+    app.do("fill 反馈问题 打不开 + 没反应 & 重启也一样", "shot about", "click 去 GitHub 提交")
+    st = app.until(lambda s: s["opened"], "打开了 GitHub")
+    url = urlsplit(st["opened"][-1])
+    q = parse_qs(url.query)
+    c(url.netloc == "github.com" and q["title"] == ["打不开 + 没反应 & 重启也一样"] and "Windows" in q["body"][0] and st["feedback"] == "", f"标题是写下的第一行，附上版本和系统，写的话清空（{q['body'][0].splitlines()[-1]}）")
+    c(drawn(app.picture("about")), "关于（about.png）")
+
+    app.do("open settings:general", "click 语言")
+    st = app.do("shot-frame general-language", "click English")
+    st = app.until(lambda s: s["language"] == "en" and "General" in s["clickable"], "界面当场换成英文")
+    c(True, "选 English，界面当场换成英文")
+    for page in ("general", "agents", "usage", "about"):
+        app.do(f"open settings:{page}", f"shot english-{page}")
+        c(drawn(app.picture(f"english-{page}")), f"英文（english-{page}.png）")
+        if page == "agents":
+            c("Grok can't be installed on Windows" in texts(app.do()), "服务端写的 Grok 的说明也换成英文")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")

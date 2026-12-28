@@ -19,10 +19,10 @@ public sealed partial class ComposerArea : View
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Composer composer;
 
-    public ComposerArea(RecordModel run, Conversation talk, ISystemEffects effects)
+    public ComposerArea(RecordModel run, Conversation talk, AppServices services)
     {
-        (this.run, this.talk, this.effects) = (run, talk, effects);
-        composer = new(Parts.Row(8, 0, settings, buttons), 40, effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), Took);
+        (this.run, this.talk, this.effects) = (run, talk, services.Effects);
+        composer = new(Parts.Row(8, 0, settings, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), () => services.SendKey, Took);
         var column = Parts.Column(8, over, new SuggestionsView(talk), composer);
         (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
         Content = column;

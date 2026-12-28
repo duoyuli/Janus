@@ -1,0 +1,69 @@
+using Janus.Base;
+using Janus.Platform;
+using Janus.Wire;
+
+namespace Janus.State;
+
+/// <summary>Settings › 通用: what of the preferences is not the window's own look: the time zone, the send key, opening with Windows, and other devices.</summary>
+public sealed class PreferencesStore(AppStore root) : Observable, IStreamListener
+{
+    /// <summary>The time zone Janus keeps time in (`GET /api/time-zone`): the one chosen, the system's, and those there are.</summary>
+    public Json? TimeZone { get; private set => Set(ref field, value); }
+
+    public Task LoadTimeZone() => root.Read("time-zone", "/api/time-zone", L.Text("读取时区失败"), j => TimeZone = j);
+
+    /// <summary>Choose a zone; "" follows the system. The stream then has everything with times in it read again.</summary>
+    public Task SetTimeZone(string zone) => root.Mutate(a => a.Put("/api/time-zone", Json.Of(("zone", zone))), L.Text("改时区失败"), LoadTimeZone);
+
+    /// <summary>The zone in words.</summary>
+    public string TimeZoneShown => TimeZone is not { } tz ? "" : tz["zone"].Str is not { Length: > 0 } id ? tz["system"].Str
+        : tz["zones"].Array.FirstOrDefault(z => z["id"].Str == id)?["label"].Str ?? id;
+
+    /// <summary>The zones whose label holds what was typed, case and `_` aside.</summary>
+    public static IEnumerable<Json> Matching(IEnumerable<Json> zones, string typed)
+    {
+        static string Plain(string s) => s.Replace('_', ' ');
+        var words = Plain(typed.Trim());
+        return zones.Where(z => Plain(z["label"].Str).Contains(words, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Which key sends what is typed in a composer.</summary>
+    public SendKey SendKey
+    {
+        get => root.Services.SendKey;
+        set
+        {
+            root.Services.SendKey = value;
+            Tell(nameof(SendKey));
+        }
+    }
+
+    /// <summary>Whether other devices may open the Artifact pages, and what the server says of it (`GET /api/other-devices`).</summary>
+    public Json? OtherDevices { get; private set => Set(ref field, value); }
+
+    public Task LoadOtherDevices() => root.Read("other-devices", "/api/other-devices", L.Text("读取设置失败"), j => OtherDevices = j);
+
+    public Task SetOtherDevices(bool on) => root.Mutate(a => a.Put("/api/other-devices", Json.Of(("enabled", on))), L.Text("改这项设置失败"), LoadOtherDevices);
+
+    /// <summary>Whether Windows opens Janus when the person signs in; null where it cannot (an app run from source).</summary>
+    public Startup? AtLogin { get; private set => Set(ref field, value); } = root.Services.Startup?.Now;
+
+    /// <summary>Read afresh whenever it is looked at: Windows' own settings change it too.</summary>
+    public void LoadAtLogin() => AtLogin = root.Services.Startup?.Now;
+
+    /// <summary>Turn it on or off. When Windows refuses, it stays as Windows says.</summary>
+    public void OpenAtLogin(bool on)
+    {
+        try { root.Services.Startup?.Set(on); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { root.Fail(e, L.Text("没能设好开机时打开")); }
+        LoadAtLogin();
+    }
+
+    public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing { What: StreamNotice.Things.TimeZone } && TimeZone is not null ? LoadTimeZone() : Task.CompletedTask;
+
+    public async Task ReadAll()
+    {
+        if (TimeZone is not null) await LoadTimeZone();
+        if (OtherDevices is not null) await LoadOtherDevices();
+    }
+}

@@ -25,7 +25,7 @@ public sealed partial class StartPage : View
     {
         (this.store, this.start, this.place) = (store, start, place);
         go = Parts.Primary(L.Text("开始"), Go);
-        composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go);
+        composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go, () => store.Services.SendKey);
         var column = Parts.Column(0, sentence, composer, under);
         (column.MaxWidth, column.Padding) = (740 + 40, new(20, 72, 20, 30));
         (composer.Margin, under.Margin) = (new(0, 18, 0, 8), new(4, 0, 4, 0));
