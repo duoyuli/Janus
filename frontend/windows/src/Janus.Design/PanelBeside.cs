@@ -45,7 +45,8 @@ public sealed partial class PanelBeside : UserControl
     {
         var open = panel.Child is not null;
         var width = open ? PanelRoom.Side(ActualWidth) : 0;
-        panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        // Not before there is a width: laid out in none, a field of several lines would first show as tall as its words are there.
+        panel.Visibility = open && ActualWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
         main.Visibility = open && full ? Visibility.Collapsed : Visibility.Visible;
         // Full it is as wide as the page by itself, without a width that is one size behind.
         (panel.Width, panel.HorizontalAlignment) = full ? (double.NaN, HorizontalAlignment.Stretch) : (width, HorizontalAlignment.Right);

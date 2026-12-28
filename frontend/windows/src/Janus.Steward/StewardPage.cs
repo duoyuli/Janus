@@ -58,20 +58,27 @@ public sealed partial class StewardPage : View
         if (store.View is not { } view)
         {
             var said = new Border { Child = Parts.Loaded(store.Read, store.Root, store.Load, _ => new Border()), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            (desk, start, panel, middle.Child) = (null, null, null, said);
+            (desk, start, panel) = (null, null, null);
+            Put(said);
         }
         else if (!ready)
         {
             (desk, panel) = (null, null);
-            middle.Child = start ??= new(store);
+            Put(start ??= new(store));
         }
         else
         {
             start = null;
-            middle.Child = desk ??= Desk();
+            Put(desk ??= Desk());
             panel = store.Tab is null ? null : panel ?? new(store);
             desk.Show(panel, store.Full);
         }
+    }
+
+    /// <summary>What is there already stays: put in again, it goes out first, and all of it is laid out anew, at first without a width.</summary>
+    private void Put(UIElement shown)
+    {
+        if (!ReferenceEquals(middle.Child, shown)) middle.Child = shown;
     }
 
     /// <summary>Where the panel would cover the conversation the page starts without it, unless the person was taken to one of its tabs.</summary>
