@@ -113,7 +113,7 @@ extension StewardStore {
             do {
                 let r = try await api.get("/api/steward/routines/\(n)/runs")
                 if routineRuns[n] != r { routineRuns[n] = r }
-            } catch let e as APIError where e.status != nil {
+            } catch let e as APIError where e.status != 0 {
                 stewardPanels.routinesOpen.remove(n)
                 routineRuns[n] = nil
             } catch {
