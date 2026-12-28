@@ -63,7 +63,7 @@ internal sealed partial class StewardToday : View
 
     private FrameworkElement Draft(StewardDraft d, string line)
     {
-        var look = Parts.Named(Parts.Plain(L.Text("看看"), () => store.Sought = d.Id), L.Text($"{L.Text("看看")}：{d.Title}"));
+        var look = Parts.Named(Parts.Plain(L.Text("看看"), () => store.Seek(d.Id)), L.Text($"{L.Text("看看")}：{d.Title}"));
         Button go = null!;
         go = Parts.Named(Parts.Primary(L.Text("派出"), () => _ = StewardParts.Once(go, () => store.Dispatch(d))), L.Text($"{L.Text("派出")}：{d.Title}"));
         var acts = Parts.Line(8, look, go);
