@@ -3,6 +3,7 @@
 //! out. What fixes most of these is in 设置 › Agent, on that Agent.
 
 use super::{Place, Problem, Target, net, open_label, says, status};
+use crate::here;
 use crate::lang::Lang;
 use crate::tr;
 
@@ -22,10 +23,11 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
     let p = if account_unverified(raw) {
         settings(Problem::user(
             tr!(l, "{name} 的账号需要先验证", "{name}'s account has to be verified first"),
-            tr!(
+            here!(
                 l,
-                "在这台 Mac 上打开 Antigravity，按它的提示在浏览器里完成 Google 账号的验证；再到「设置 › Agent」打开 {name}，点「检查」通过后重试。",
-                "Open Antigravity on this Mac and verify the Google account in the browser as it asks; then open {name} in Settings › Agents, run Check, and try again once it passes."
+                "在这台 Mac 上打开 Antigravity，按它的提示在浏览器里完成 Google 账号的验证；再到「设置 › Agent」打开 {}，点「检查」通过后重试。",
+                "Open Antigravity on this Mac and verify the Google account in the browser as it asks; then open {} in Settings › Agents, run Check, and try again once it passes.",
+                name
             ),
         ))
     } else if signed_out(raw) {

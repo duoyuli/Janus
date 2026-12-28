@@ -4,6 +4,7 @@
 //! know which, and left to the log.
 
 use super::{Problem, Target, net, says};
+use crate::here;
 use crate::lang::Lang;
 use crate::tr;
 
@@ -109,10 +110,11 @@ pub fn problem(fault: Fault, raw: &str, log: &str, what: &str, title: &str, l: L
         Fault::NodeMissing => {
             let (fix, open) = node();
             Problem::user(
-                tr!(
+                here!(
                     l,
-                    "安装 {what} 需要 Node，但这台 Mac 上没有找到",
-                    "Installing {what} needs Node, which this Mac doesn't have"
+                    "安装 {} 需要 Node，但这台 Mac 上没有找到",
+                    "Installing {} needs Node, which this Mac doesn't have",
+                    what
                 ),
                 fix,
             )

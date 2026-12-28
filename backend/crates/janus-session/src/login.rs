@@ -35,10 +35,10 @@ impl Sessions {
         let Some(login) = c.account_login() else { bail!("这个 Agent 的认证方式不需要登录") };
         let shared = matches!(login.account, Account::Shared { .. });
         if shared && !confirmed {
-            bail!(
+            bail!(janus_base::here!(
                 "登录会改变这台 Mac 上 {0} 当前的账号，所有 {0} Agent 一起变（用 API Key 的除外），要用户先确认",
                 c.kind.profile().name()
-            );
+            ));
         }
         let sign_in = match self.agents.logins.begin(id, c.kind, shared) {
             Begun::Now(sign_in) => sign_in,

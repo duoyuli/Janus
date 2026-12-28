@@ -110,14 +110,14 @@ pub fn line(s: &Standing, os: Os, l: Lang) -> Line {
             ),
         ),
         Os::Windows if s.no_web => (
-            l.pick("能看和操作这台电脑上的应用，网页除外", "Can See and Operate Apps on This PC, Except Web Pages"),
+            l.pick("能看和操作这台电脑上的应用，网页除外", "Can See and Operate Apps on This Computer, Except Web Pages"),
             l.pick(
                 "要看浏览器里的网页，先用 ChatGPT 账号登录这个 Agent；API Key 不行。它操作时会占用鼠标和键盘，按 Esc 就停下。权限是「完全访问」时，它操作应用前不会逐个问你；换成会先问的权限，就在 Janus 里问。",
                 "To let it look at web pages in a browser, sign this agent in with a ChatGPT account; an API key isn't enough. It takes over the mouse and keyboard while it works; press Esc to stop it. With full access it doesn't ask before operating each app; with a permission mode that asks, it asks in Janus.",
             ),
         ),
         Os::Windows => (
-            l.pick("能看和操作这台电脑上的应用", "Can See and Operate Apps on This PC"),
+            l.pick("能看和操作这台电脑上的应用", "Can See and Operate Apps on This Computer"),
             l.pick(
                 "它操作时会占用鼠标和键盘，按 Esc 就停下。权限是「完全访问」时，它操作应用前不会逐个问你；换成会先问的权限，就在 Janus 里问。",
                 "It takes over the mouse and keyboard while it works; press Esc to stop it. With full access it doesn't ask before operating each app; with a permission mode that asks, it asks in Janus.",

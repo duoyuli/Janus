@@ -23,6 +23,10 @@ mod systems;
 #[path = "architecture/packages.rs"]
 mod packages;
 
+// What a text calls the computer it is shown on.
+#[path = "architecture/words.rs"]
+mod words;
+
 /// The repository root: this package lives in `backend/crates/janus-architecture/`.
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).unwrap().to_path_buf()

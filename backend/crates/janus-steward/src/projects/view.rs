@@ -3,6 +3,7 @@
 //! drafts waiting for that go.
 
 use super::*;
+use janus_base::here;
 
 impl Steward {
     /// The steward's handoffs page: how handing off goes (and what it sends where), each project
@@ -73,7 +74,7 @@ impl Steward {
             .collect();
         Ok(json!({
             "flow": [
-                step(tr!(l, "你说一句", "You say it"), tr!(
+                step(tr!(l, "你说一句", "You say it"), here!(
                     l,
                     "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，管家才会把事转交出去；写简报和归纳时都不会。",
                     "On the Mac or in WeChat, say what you want done as you always do. The steward hands work off only when answering you; never while writing a brief or organizing."

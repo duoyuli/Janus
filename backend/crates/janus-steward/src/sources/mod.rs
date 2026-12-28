@@ -27,7 +27,7 @@ use anyhow::{Context, Result, bail};
 use janus_agents::kinds::{AgentKind, Fit};
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
-use janus_base::tr;
+use janus_base::{here, tr};
 use janus_kernel::when::Try;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -277,7 +277,7 @@ impl Part {
 
     fn title(self, l: Lang) -> String {
         match self {
-            Part::Mac => tr!(l, "这台 Mac", "This Mac"),
+            Part::Mac => here!(l, "这台 Mac", "This Mac"),
             Part::Apple => tr!(l, "Apple 应用", "Apple apps"),
             Part::Accounts => tr!(l, "账号", "Accounts"),
             Part::Services => tr!(l, "服务", "Services"),

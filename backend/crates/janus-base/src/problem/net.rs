@@ -2,6 +2,7 @@
 //! way, a certificate the Mac does not trust, a server that took too long.
 
 use super::{Problem, says};
+use crate::here;
 use crate::lang::Lang;
 use crate::tr;
 
@@ -23,7 +24,8 @@ pub fn reach(raw: &str, what: Option<&str>, l: Lang) -> Option<Problem> {
     } else if says(raw, &["proxy"]) {
         Problem::user(
             tr!(l, "代理连不上，没能连到{what}", "The proxy could not be reached, so {what} could not be either"),
-            l.pick(
+            here!(
+                l,
                 "确认代理软件在运行；不用代理的话，把系统设置 › 网络里的代理关掉。",
                 "Make sure the proxy app is running; if you don't use one, turn the proxy off in System Settings › Network.",
             ),

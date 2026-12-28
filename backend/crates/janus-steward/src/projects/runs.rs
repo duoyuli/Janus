@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::store::projects::StewardProjectsDb;
+use janus_base::here;
 use janus_kernel::records::RecordsDb;
 use janus_model::loops::LoopGlance;
 
@@ -187,15 +188,15 @@ impl Steward {
         let held = self.held(run)?;
         match &held.whose {
             Whose::Project { name, .. } if held.row.kind != RecordKind::Goal => {
-                bail!("这是「{name}」项目的值班或整理的会话：你只能看，请用户在 Mac 上的 Janus 里处理")
+                bail!(here!("这是「{}」项目的值班或整理的会话：你只能看，请用户在 Mac 上的 Janus 里处理", name))
             }
             Whose::Project { name, there: false } => {
-                bail!("「{name}」项目已经不在了：它的任务你只能看，请用户在 Mac 上的 Janus 里处理")
+                bail!(here!("「{}」项目已经不在了：它的任务你只能看，请用户在 Mac 上的 Janus 里处理", name))
             }
-            Whose::StewardChat(d) if !self.place_there(&d.to.project) => bail!(
+            Whose::StewardChat(d) if !self.place_there(&d.to.project) => bail!(here!(
                 "「{}」项目已经不在了：这个对话你只能看，请用户在 Mac 上的 Janus 里处理",
                 self.project_name(&d.to.project, self.k.language())
-            ),
+            )),
             Whose::PersonChat => {
                 bail!("这是用户自己开的对话：你只能看它的状态和最后一句话，不能在里面说话或替用户处理")
             }
@@ -435,7 +436,7 @@ impl Steward {
             }
             _ => {
                 if o.mode == Some(janus_model::pending::InputMode::Url) {
-                    bail!("#{n} 要打开链接填写，只能由用户在 Mac 上处理");
+                    bail!(here!("#{} 要打开链接填写，只能由用户在 Mac 上处理", n));
                 }
                 let member = e.as_ref().map(|e| janus_model::json::text(&e.data.clone().unwrap_or_default()["member"]));
                 let member = member.unwrap_or_default();

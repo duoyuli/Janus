@@ -11,6 +11,7 @@ use super::store::{Author, INDEX, Store, title};
 use crate::Steward;
 use crate::store::activity::{ActivityData, WikiLog};
 use anyhow::{Context, Result, bail};
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::process::Start;
@@ -574,7 +575,7 @@ impl Steward {
 pub(crate) fn definitions(l: Lang) -> Vec<Value> {
     vec![crate::agent::tools::tool(
         crate::agent::tools::Tool::ResolveConflicts,
-        tr!(
+        here!(
             l,
             "给要合并的冲突选边：picks 里每一项写页（page，和提示里的一样）、第几处（n，从 1 开始）、选哪边（keep：local 本机的、remote 仓库里的、both 两边都留）和为什么（why）。可以分几次给，每一处都要选。",
             "Pick a side for the conflicts to merge: each of `picks` names the page (`page`, as the prompt has it), which place (`n`, from 1), the side (`keep`: local for this Mac's, remote for the repository's, both for both) and why (`why`). You may give them over several calls; every place needs one."
@@ -592,7 +593,7 @@ pub(crate) fn definitions(l: Lang) -> Vec<Value> {
 /// What a pick is called in the log.
 fn keep_label(k: Keep, l: Lang) -> String {
     match k {
-        Keep::Local => tr!(l, "用本机的", "this Mac's"),
+        Keep::Local => here!(l, "用本机的", "this Mac's"),
         Keep::Remote => tr!(l, "用仓库里的", "the repository's"),
         Keep::Both => tr!(l, "两边都留", "both"),
     }

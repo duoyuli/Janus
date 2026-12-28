@@ -19,6 +19,7 @@ use crate::wiki::store::Author;
 use crate::{Reads, Source, SourceKind};
 use activity::kept;
 use anyhow::Result;
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::text::Clock;
@@ -346,7 +347,7 @@ impl Steward {
                 "revisitAt": s.revisit_at.text(),
                 // What it does without asking, which the person reads before they consent. Something
                 // new that widens what it may do is said here, rather than put behind a switch.
-                "actsNote": tr!(
+                "actsNote": here!(
                     l,
                     "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。",
                     "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away."
@@ -455,7 +456,7 @@ impl Steward {
             c.date_time(midnight + day + at.get() * 60 * 1000, l)
         };
         Some(match (what, once_more) {
-            (Timed::Brief, true) => tr!(
+            (Timed::Brief, true) => here!(
                 l,
                 "下次打开 Janus，或 Mac 从睡眠中醒来时，会补写一次；也可以现在点「现在写」。",
                 "It is written once more the next time you open Janus or the Mac wakes; or click Write Now."
@@ -467,7 +468,7 @@ impl Steward {
                 }
                 None => tr!(l, "可以点「现在写」再写一次。", "Click Write Now to write it again."),
             },
-            (Timed::Revisit, true) => tr!(
+            (Timed::Revisit, true) => here!(
                 l,
                 "下次打开 Janus，或 Mac 从睡眠中醒来时，会补看一次。",
                 "It is done once more the next time you open Janus or the Mac wakes."
@@ -476,7 +477,7 @@ impl Steward {
                 let at = next(s.revisit_at);
                 tr!(l, "{at} 照常回看。", "The next is {at}.")
             }
-            (Timed::Organize, true) => tr!(
+            (Timed::Organize, true) => here!(
                 l,
                 "没看完的留到下次一起看：下次打开 Janus、Mac 从睡眠中醒来，或到了下次的时间。",
                 "What it did not get to waits for the next look: when you open Janus, when the Mac wakes, or at its next time."

@@ -420,7 +420,9 @@ fn a_shared_account_says_what_signing_in_changes() {
         c
     };
     let out = dressed("antigravity", "logged_out", Lang::Zh);
-    let changes = "登录会改变这台 Mac 上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外）。";
+    let changes = janus_base::here!(
+        "登录会改变这台 Mac 上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外）。"
+    );
     assert_eq!(out["phaseNote"], format!("还没有登录 Google 账号。{changes}"));
     assert_eq!(out["loginLine"]["confirm"], json!({ "title": "登录 Google 账号？", "text": changes, "ok": "登录" }));
     let again = dressed("antigravity", "ok", Lang::En);

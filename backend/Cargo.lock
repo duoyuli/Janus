@@ -1344,6 +1344,9 @@ dependencies = [
 [[package]]
 name = "janus-architecture"
 version = "0.1.0"
+dependencies = [
+ "janus-base",
+]
 
 [[package]]
 name = "janus-assets"

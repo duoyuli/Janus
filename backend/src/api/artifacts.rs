@@ -15,6 +15,7 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use janus_access::guard::same_secret;
 use janus_access::other_devices::CameFrom;
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiError, ApiResult, Body, ok};
@@ -182,8 +183,8 @@ pub(super) async fn shell(
             "sending": t("正在发送…", "Sending…"),
             "sent": t("已发给 Agent。页面改了会有新的版本。", "Sent to the agent. A page it changes gets a new version."),
             "failed": t("没发出去：", "Not sent: "),
-            "viewOnly": t("这里只能看。要评论，在装着 Janus 的 Mac 上打开这一页。", "View only here. To comment, open this page on the Mac that runs Janus."),
-            "formNotSent": t("表单没有发出去。要填写，在装着 Janus 的 Mac 上打开这一页。", "The form was not sent. To fill it in, open this page on the Mac that runs Janus."),
+            "viewOnly": here!(lang, "这里只能看。要评论，在装着 Janus 的 Mac 上打开这一页。", "View only here. To comment, open this page on the Mac that runs Janus."),
+            "formNotSent": here!(lang, "表单没有发出去。要填写，在装着 Janus 的 Mac 上打开这一页。", "The form was not sent. To fill it in, open this page on the Mac that runs Janus."),
             "devices": t("在别的设备上打开", "Open on another device"),
             "copy": t("复制链接", "Copy link"),
             "copied": t("已复制", "Copied"),
@@ -306,7 +307,7 @@ pub(super) async fn comments(
 ) -> ApiResult {
     let row = opened(&app, &id, &artifact, version, &token)?;
     if !from.may_comment() {
-        return Err(ApiError::forbidden("在别的设备上只能看，要评论请在装着 Janus 的 Mac 上打开这一页"));
+        return Err(ApiError::forbidden(here!("在别的设备上只能看，要评论请在装着 Janus 的 Mac 上打开这一页")));
     }
     if from_the_frame(&headers) != Some(true) {
         return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));

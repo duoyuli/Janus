@@ -2053,3 +2053,7 @@
 "目标不能空着。" = "The goal can't be empty.";
 "窗口里有一处没能显示" = "Part of the window couldn't be shown";
 "别的地方照常能用。换一页再回来，还是这样的话，把详细信息反馈给我们。" = "The rest still works. Go to another page and back; if it's still like this, report the details to us.";
+/* What the service says of Windows, where the Mac's text names the Mac */
+"共用这台电脑的 Google 登录" = "This Computer's Google Sign-in";
+"使用这台电脑上 Antigravity 登录的 Google 账号（所有 Antigravity Agent 共用），并复制默认模型。还没登录时，先在 Antigravity 里登录 Google 账号。" = "Uses the Google account Antigravity is signed in to on this computer (shared by every Antigravity Agent) and copies its default model. If there is none yet, sign in to Google in Antigravity first.";
+"使用这台电脑上 Antigravity 登录的 Google 账号，没有登录或想换账号时在浏览器里登录。登录会改变这台电脑上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外），登录前会先问你。" = "Uses the Google account Antigravity is signed in to on this computer; sign in through the browser when there is none or to switch. Signing in changes the account Antigravity uses on this computer, for every Antigravity Agent at once (except those with an API key). You are asked first.";

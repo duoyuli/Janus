@@ -2,6 +2,7 @@
 //! remote that moved on, the conflict in the way. Most are fixed in a terminal in the repository.
 
 use super::{Problem, net, says};
+use crate::here;
 use crate::lang::Lang;
 
 /// What `raw`, git's own words, comes down to; none when it is none of the known ones.
@@ -83,7 +84,8 @@ pub fn failed(raw: &str, l: Lang) -> Option<Problem> {
     } else if says(raw, &["no space left on device", "disk quota exceeded"]) {
         Problem::user(
             l.pick("磁盘空间不够了", "The disk is full"),
-            l.pick(
+            here!(
+                l,
                 "腾出这台 Mac 的磁盘空间后重试。Git 仓库上的每个任务都有一份仓库的副本，删除不再需要的任务，就会移除它们的副本。",
                 "Free up space on this Mac, then try again. Each task on a Git repository has its own copy of the repository; deleting the tasks you no longer need removes theirs.",
             ),

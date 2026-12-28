@@ -18,6 +18,7 @@ use crate::store::wechat::WechatDb;
 use crate::store::wechat::WechatDelivery;
 use crate::store::{Message, MessageKind, Via};
 use anyhow::Result;
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::text::{clip, one_line};
 use janus_base::tr;
@@ -397,10 +398,10 @@ impl Steward {
                 lines.push(match o.mode {
                     // The steward does not answer in a project removed since.
                     _ if matches!(noted, Noted::Other { there: false, .. }) => {
-                        tr!(l, "在 Mac 上的 Janus 里处理。", "This is done in Janus on the Mac.")
+                        here!(l, "在 Mac 上的 Janus 里处理。", "This is done in Janus on the Mac.")
                     }
                     // A form that opens a link is filled in there, not in words.
-                    Some(janus_model::pending::InputMode::Url) => tr!(
+                    Some(janus_model::pending::InputMode::Url) => here!(
                         l,
                         "要打开链接填写，只能在 Mac 上的 Janus 里处理。",
                         "It opens a link to fill in: this is done in Janus on the Mac."
@@ -430,11 +431,11 @@ impl Steward {
                     lines.push(tr!(l, "需要你决定：", "Needs your decision:"));
                     lines.extend(decisions.iter().map(|q| format!("- {q}")));
                 }
-                lines.push(tr!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac."));
+                lines.push(here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac."));
                 lines.join("\n")
             }
             TeamMessageKind::Failed => {
-                tr!(
+                here!(
                     l,
                     "{}\n回到 Mac 上处理。",
                     "{}\nIt is dealt with on the Mac.",
@@ -458,8 +459,10 @@ impl Steward {
                     lines.push(o.text.clone());
                 }
                 lines.push(match row.kind {
-                    RecordKind::Goal => tr!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac."),
-                    _ => tr!(l, "详情在 Mac 上的值班页。", "Details are on the Loop's page on the Mac."),
+                    RecordKind::Goal => {
+                        here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac.")
+                    }
+                    _ => here!(l, "详情在 Mac 上的值班页。", "Details are on the Loop's page on the Mac."),
                 });
                 lines.join("\n")
             }
@@ -468,7 +471,7 @@ impl Steward {
                 format!(
                     "{}\n{}",
                     clip(&said, 1500),
-                    tr!(l, "全文在 Mac 上的对话里。", "The whole reply is in the chat on the Mac.")
+                    here!(l, "全文在 Mac 上的对话里。", "The whole reply is in the chat on the Mac.")
                 )
             }
         };

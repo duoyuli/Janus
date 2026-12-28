@@ -6,6 +6,7 @@
 use crate::readiness;
 use janus_agents::AgentView;
 use janus_agents::kinds::{Account, AgentKind};
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::tr;
@@ -38,6 +39,7 @@ fn catalog_label(lang: Lang, label: &str) -> String {
     let en = match label {
         "复制本机配置" => "Copy Local Settings",
         "共用本机 Google 登录" => "This Mac's Google Sign-in",
+        "共用这台电脑的 Google 登录" => "This Computer's Google Sign-in",
         "自定义 API" => "Custom API",
         "Claude 订阅" => "Claude Subscription",
         "Claude 账号" => "Claude Account",
@@ -285,11 +287,11 @@ fn login_note(c: &Value, login: &str, lang: Lang) -> Option<String> {
 fn shared_note(kind: AgentKind, lang: Lang) -> Option<String> {
     let login = kind.profile().account_login.as_ref()?;
     matches!(login.account, Account::Shared { .. }).then(|| {
-        tr!(
+        here!(
             lang,
-            "登录会改变这台 Mac 上 {name} 当前的账号，所有 {name} Agent 一起变（用 API Key 的除外）。",
-            "Signing in changes the account {name} uses on this Mac, for every {name} Agent at once (except those with an API key).",
-            name = kind.profile().name()
+            "登录会改变这台 Mac 上 {0} 当前的账号，所有 {0} Agent 一起变（用 API Key 的除外）。",
+            "Signing in changes the account {0} uses on this Mac, for every {0} Agent at once (except those with an API key).",
+            kind.profile().name()
         )
     })
 }

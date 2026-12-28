@@ -15,6 +15,7 @@ use crate::Settings;
 use crate::Steward;
 use crate::store::wechat::{Lapse, WechatDelivery, WechatLink};
 use anyhow::{Context, Result, bail};
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::problem::{Problem, Target};
@@ -564,17 +565,17 @@ impl Steward {
                 "只认你扫码的这个微信号发来的消息，别人发的不处理。",
                 "Only the WeChat account that scans is listened to; anyone else's messages are ignored."
             ),
-            tr!(
+            here!(
                 l,
                 "在微信里只能和它对话：撤销、改设置只能在这台 Mac 上做。",
                 "In WeChat you can only talk to it: undoing and settings stay on this Mac."
             ),
-            tr!(
+            here!(
                 l,
                 "微信只在你最后一条消息后的 24 小时内能发，超过时等你下次在微信里说话再发；那时已经写好超过 24 小时的不再发，只留在这台 Mac 上。",
                 "WeChat takes messages only within 24 hours of your last message there; after that they wait until you next write. Any more than 24 hours old by then are not sent and stay on this Mac."
             ),
-            tr!(
+            here!(
                 l,
                 "这台 Mac 睡眠或关机时它不回答，醒来后补上。",
                 "While this Mac sleeps or is off it does not answer; it catches up when it wakes."

@@ -7,7 +7,7 @@ use crate::runtimes::Source;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
-use janus_base::lang::Lang;
+use janus_base::lang::{Lang, says};
 use janus_base::problem::install::not_on_windows;
 use janus_base::sys::Os;
 use janus_base::util::which;
@@ -146,6 +146,11 @@ impl Kind {
         if let Some(note) = self.note {
             out["note"] = json!(note);
         }
+        for auth in out["auths"].as_array_mut().into_iter().flatten() {
+            for text in ["label", "desc"] {
+                auth[text] = json!(says(os, auth[text].as_str().unwrap_or_default()));
+            }
+        }
         // Null for one that can be installed here, as an employee's or an Agent's own.
         out["unavailable"] = match &profile.runtime.source {
             Source::NpmPacked(p) if !p.signed_on(os) => json!(not_on_windows(self.name, l)),
@@ -247,7 +252,12 @@ mod tests {
     #[test]
     fn every_text_of_the_catalog_has_its_english() {
         let mut shown = BTreeSet::new();
-        texts(&kinds_on(Os::Macos, Lang::Zh), &mut shown);
+        for os in [Os::Macos, Os::Windows] {
+            let mut kinds = kinds_on(os, Lang::Zh);
+            // In the person's language already.
+            kinds.as_array_mut().unwrap().iter_mut().for_each(|k| k["unavailable"] = Value::Null);
+            texts(&kinds, &mut shown);
+        }
         let dir = janus_base::testkit::scratch::dir("catalog-english");
         for file in
             ["config.toml", "settings.json", ".claude.json", ".credentials.json", "models.json", "opencode.json"]

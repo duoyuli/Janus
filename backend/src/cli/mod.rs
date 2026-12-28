@@ -43,7 +43,8 @@ fn guide(lang: Lang) -> String {
         Lang::Zh => janus_assets::cli::GUIDE_ZH,
         Lang::En => janus_assets::cli::GUIDE_EN,
     };
-    text.replace("{kinds}", &some(&|_| true, Joined::Or))
+    janus_base::lang::says(janus_base::sys::Os::HERE, text)
+        .replace("{kinds}", &some(&|_| true, Joined::Or))
         .replace("{leads}", &names(AgentKind::leads(), lang, Joined::And))
         .replace("{others}", &some(&|p| !p.can_lead(), Joined::And))
         .replace("{commands}", &commands.join(" "))

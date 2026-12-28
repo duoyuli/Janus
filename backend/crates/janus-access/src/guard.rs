@@ -60,7 +60,8 @@ pub async fn guard(State(access): State<Arc<Access>>, req: Request, next: Next) 
     if here && from_local_app(req.headers(), &access.local_token().unwrap_or_default()) {
         return next.run(req).await;
     }
-    ApiError::new(StatusCode::UNAUTHORIZED, "只有这台 Mac 上的 Janus 应用和 janus 命令能用这个接口").into_response()
+    ApiError::new(StatusCode::UNAUTHORIZED, janus_base::here!("只有这台 Mac 上的 Janus 应用和 janus 命令能用这个接口"))
+        .into_response()
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@ use super::{catalog_label, dress_agent};
 use crate::readiness;
 use janus_agents::kinds::AgentKind;
 use janus_agents::{AgentCheck, AgentPhase, AgentView};
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::tr;
@@ -112,7 +113,7 @@ fn left(
     out.extend(employees_left(employees, agents, lang));
     out.extend(steward_left(steward, lang));
     if projects == 0 {
-        out.push(tr!(
+        out.push(here!(
             lang,
             "还没有项目：请用户在 Janus 应用里新建，要选一个本机目录",
             "No project yet: the person creates one in the Janus app, choosing a folder on this Mac"

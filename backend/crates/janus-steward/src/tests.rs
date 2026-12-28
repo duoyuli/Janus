@@ -426,7 +426,8 @@ async fn sessions_keep_only_what_the_person_said() {
     let titles: Vec<&str> = parts.iter().map(|p| p["title"].as_str().unwrap()).collect();
     let apples = janus_base::sys::Features::HERE.apple_apps;
     let apple = apples.then_some("Apple 应用");
-    assert_eq!(titles, ["这台 Mac"].into_iter().chain(apple).chain(["账号", "服务"]).collect::<Vec<_>>());
+    let computer = janus_base::here!("这台 Mac");
+    assert_eq!(titles, [computer.as_str()].into_iter().chain(apple).chain(["账号", "服务"]).collect::<Vec<_>>());
     let id = v["id"].as_str().unwrap();
     assert_eq!(parts[0]["sources"], json!([id]));
     let mac = &parts[0]["items"];

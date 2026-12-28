@@ -12,9 +12,9 @@ use std::path::Path;
 /// (`janus-migrations`, the features) on nothing but what it stands on, with only `janus` above it.
 /// Cargo refuses a cycle; this table also refuses a package depending on one beside it.
 const PACKAGES: &[(&str, &[&str])] = &[
-    ("janus-architecture", &[]),
     ("janus-assets", &[]),
     ("janus-base", &[]),
+    ("janus-architecture", &["janus-base"]),
     ("janus-code-mode", &["janus-base"]),
     ("janus-model", &["janus-base"]),
     ("janus-store", &["janus-base"]),

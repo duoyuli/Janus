@@ -6,11 +6,14 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
-# Nothing to build: the package is its integration test, which reads the files and builds none of
-# the service.
+# Nothing to build: the package is its integration test, which reads the files. Of the service it builds only
+# janus-base, whose words for each system it checks.
 [lib]
 test = false
 doctest = false
+
+[dev-dependencies]
+janus-base.workspace = true
 
 [lints]
 workspace = true

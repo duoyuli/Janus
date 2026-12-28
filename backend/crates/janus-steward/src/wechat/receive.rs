@@ -16,6 +16,7 @@ use crate::store::wechat::WechatDb;
 use crate::store::wechat::{Lapse, Lapsed, WechatDelivery, WechatIn, WechatLink};
 use crate::store::{Message, Via};
 use anyhow::Result;
+use janus_base::here;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use std::sync::{Arc, OnceLock};
@@ -330,7 +331,7 @@ impl Steward {
                     return Some(WechatDelivery::Disconnected);
                 }
                 let l = self.k.language();
-                let text = tr!(
+                let text = here!(
                     l,
                     "这次没能回答，原因写在 Mac 上管家的页面里。",
                     "I could not answer this time; the reason is on the steward's page on the Mac."

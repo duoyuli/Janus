@@ -9,6 +9,7 @@
 use crate::addresses::{Address, addresses, firewall_blocks_janus};
 use anyhow::Result;
 use axum::Router;
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::Kernel;
@@ -190,7 +191,7 @@ impl OtherDevices {
             Ok(port) => {
                 let found = addresses().await;
                 let problem = if found.is_empty() {
-                    tr!(
+                    here!(
                         l,
                         "这台 Mac 现在没有连上网络，没有别的设备能用的地址。连上 Wi-Fi、网线或 Tailscale 后就有了。",
                         "This Mac isn't on any network, so it has no address for other devices. Join Wi-Fi, plug in a cable or connect Tailscale."

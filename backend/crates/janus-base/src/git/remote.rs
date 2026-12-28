@@ -2,6 +2,7 @@
 //! (`remote`), and the ones they start a project from (`clone`).
 
 use super::{NO_UPKEEP, command, complaint, read, talk};
+use crate::here;
 use crate::lang::Lang;
 use crate::process::StartAsync;
 use crate::tr;
@@ -50,7 +51,7 @@ pub fn address(url: &str, local: bool, l: Lang) -> Result<Address> {
     // A password in the address would be kept in the settings and shown on the page: signing in
     // is this Mac's Git's.
     let signed = || {
-        tr!(
+        here!(
             l,
             "地址里不要带用户名和密码：登录用这台 Mac 上 Git 已有的",
             "Leave the user name and password out of the address: this Mac's Git signs in"

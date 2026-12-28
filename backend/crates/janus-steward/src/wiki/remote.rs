@@ -12,6 +12,7 @@ use crate::Steward;
 use crate::agent::work::Job;
 use anyhow::{Context, Result, bail};
 use janus_base::git::{Address, Reach, address};
+use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::tr;
@@ -227,7 +228,7 @@ impl Steward {
             Address::Ssh(https) => Some(https.clone()),
         };
         match open {
-            None => checks.push(check(what, "ok", tr!(l, "这台 Mac 上的仓库", "A repository on this Mac"))),
+            None => checks.push(check(what, "ok", here!(l, "这台 Mac 上的仓库", "A repository on this Mac"))),
             Some(open) => {
                 let local = self.k.cfg.local_remotes;
                 match janus_base::git::remote(&store.dir, &["ls-remote", &open], TEST_LIMIT, Reach::Anonymous, local)
@@ -264,7 +265,7 @@ impl Steward {
         let what = tr!(l, "仓库里是什么", "What it holds");
         let main = refs.lines().any(|r| r.split_whitespace().nth(1) == Some("refs/heads/main"));
         let holds = if refs.trim().is_empty() {
-            tr!(l, "空的：把这台 Mac 的 Wiki 推上去", "Empty: this Mac's wiki goes up")
+            here!(l, "空的：把这台 Mac 的 Wiki 推上去", "Empty: this Mac's wiki goes up")
         } else if !main {
             String::new()
         } else {
@@ -276,7 +277,7 @@ impl Steward {
                 return failed(checks);
             }
             match janus_base::git::read(&store.dir, &["cat-file", "-e", &format!("{SYNCED}:index.md")]) {
-                Some(_) => tr!(l, "已有的 Wiki：和这台 Mac 的合在一起", "A wiki: brought together with this Mac's"),
+                Some(_) => here!(l, "已有的 Wiki：和这台 Mac 的合在一起", "A wiki: brought together with this Mac's"),
                 None => String::new(),
             }
         };
@@ -589,9 +590,9 @@ impl Steward {
         let Some(url) = self.steward_settings()?.wiki_remote else {
             return Ok(json!({
                 "connected": false,
-                "line": tr!(l, "Wiki 只在这台 Mac 上", "The wiki is only on this Mac"),
+                "line": here!(l, "Wiki 只在这台 Mac 上", "The wiki is only on this Mac"),
                 "action": tr!(l, "同步到 Git 仓库…", "Sync to a Git repository…"),
-                "note": tr!(
+                "note": here!(
                     l,
                     "填一个只有你能读的 Git 仓库（https 或 SSH 地址）。这台 Mac 上的 Git 要能推送到它，Janus 不保存密码。连上之后，Wiki 和它的历史会一直同步过去；换一台 Mac 时填同一个地址，Wiki 就回来了。",
                     "Give a Git repository only you can read (an https or SSH address). This Mac's Git must be able to push to it; Janus keeps no password. Once connected, the wiki and its history stay in sync with it; on another Mac, give the same address and the wiki comes back."
@@ -609,14 +610,14 @@ impl Steward {
             let pages: Vec<String> = w.conflicts.iter().map(|c| c.page.clone()).collect();
             let line = match merging {
                 true => tr!(l, "管家正在合并{}的冲突…", "The steward is merging the conflicts in {}…", names(&pages)),
-                false => tr!(
+                false => here!(
                     l,
                     "仓库里的改动和这台 Mac 的{}冲突，等管家合并",
                     "The repository's changes conflict with {} on this Mac; the steward will merge them",
                     names(&pages)
                 ),
             };
-            let detail = tr!(
+            let detail = here!(
                 l,
                 "合并之前先不推送，别的改动照常记在这台 Mac 上。",
                 "Nothing is pushed until then; other changes are kept on this Mac as usual."
@@ -625,7 +626,7 @@ impl Steward {
         } else if let Some(a) = &s.ask {
             let (line, choices) = match a {
                 Ask::Removes { pages, .. } => (
-                    tr!(
+                    here!(
                         l,
                         "仓库里删了 {} 页：{}。这台 Mac 上也删吗？",
                         "The repository took out {} pages: {}. Take them out here too?",
@@ -638,7 +639,7 @@ impl Steward {
                     ],
                 ),
                 Ask::Rewritten { .. } => (
-                    tr!(
+                    here!(
                         l,
                         "仓库的历史被改写了，和这台 Mac 上的对不上。以哪边为准？",
                         "The repository's history was rewritten and no longer matches this Mac's. Which one stands?"
@@ -646,7 +647,7 @@ impl Steward {
                     vec![
                         (
                             Choice::Theirs,
-                            tr!(
+                            here!(
                                 l,
                                 "以仓库为准（这台 Mac 还没推上去的改动会丢）",
                                 "The repository's (what this Mac has not pushed is lost)"
@@ -654,7 +655,7 @@ impl Steward {
                         ),
                         (
                             Choice::Ours,
-                            tr!(l, "以这台 Mac 为准（覆盖仓库）", "This Mac's (written over the repository)"),
+                            here!(l, "以这台 Mac 为准（覆盖仓库）", "This Mac's (written over the repository)"),
                         ),
                     ],
                 ),
@@ -667,7 +668,7 @@ impl Steward {
         } else if let Some((at, why)) = &s.failure {
             let when = c.date_time(*at, l);
             let line = tr!(l, "{when} 没能同步", "Not synced ({when})");
-            let detail = tr!(
+            let detail = here!(
                 l,
                 "这台 Mac 照常记录，修好之后会自动同步。检查这台 Mac 上的 Git 能不能推送到这个仓库。",
                 "This Mac keeps recording; once fixed it syncs by itself. Check that this Mac's Git can push to the repository."
@@ -714,7 +715,7 @@ impl Steward {
             "tidy": tidy,
             "sync": tr!(l, "立即同步", "Sync now"),
             "disconnect": tr!(l, "断开", "Disconnect"),
-            "disconnectNote": tr!(
+            "disconnectNote": here!(
                 l,
                 "断开后不再同步。这台 Mac 上的 Wiki 和仓库里的都不动。",
                 "Syncing stops. The wiki on this Mac and the one in the repository both stay as they are."
