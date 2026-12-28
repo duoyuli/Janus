@@ -3498,7 +3498,7 @@
           "outcome": "git:c12d7c0ed49ad9c7aa938743ba6fdee54b6b7fe1",
           "merge": {
             "state": "nothing",
-            "note": "这个任务没有改动，分支 main没有变化。"
+            "note": "这个任务没有改动，不用合并到分支 main。"
           }
         },
         "seq": 25,
@@ -3541,7 +3541,7 @@
       "tone": "green",
       "mergeWaits": false,
       "mergeNote": [
-        "这个任务没有改动，分支 main没有变化。"
+        "这个任务没有改动，不用合并到分支 main。"
       ],
       "held": false,
       "unfinished": {
@@ -3909,7 +3909,7 @@
         "decisions": "要你决定的事"
       },
       "reviewLine": null,
-      "summary": "已完成：测试\n\n这个任务没有改动，分支 main没有变化。\n\n目标已完成",
+      "summary": "已完成：测试\n\n这个任务没有改动，不用合并到分支 main。\n\n目标已完成",
       "progress": "子任务 1 / 1",
       "changes": {
         "diff": null,
