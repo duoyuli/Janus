@@ -25,7 +25,7 @@ namespace Janus.Driver;
 ///     update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus) | update check|download|restart|retry (the update page's button)
 ///     front (the app's window, before the others) | notice &lt;title&gt; (a click on that notification)
 ///     close-window (its ×) | tray (a click on the icon by the clock) | tray &lt;line of its menu&gt; | shot-tray &lt;name&gt; (its menu open, on the whole screen) | end-session (the person signs out)
-///     mouse &lt;button&gt; (the click of a real mouse) | key &lt;name&gt; [times] (`ctrl-shift-m`) | letters &lt;text&gt; (the keyboard, to what has the focus)
+///     mouse &lt;button&gt; (the click of a real mouse) | mouse-down &lt;button&gt; | mouse-up | key &lt;name&gt; [times] (`ctrl-shift-m`) | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet
 ///     page talk|plan|changes|files|audit|subtask:&lt;id&gt;|member:&lt;id&gt;|full (what shows beside the conversation)
 ///     draft member:lead|subtask:&lt;id&gt; &lt;text&gt; | focus member:lead|subtask:&lt;id&gt; (where to write in that conversation) | type &lt;text&gt; | press return|shift-return|command-return|command-backspace|escape|command-return-held|command-backspace-held [session] (real keys, in the composer) | paste &lt;path&gt; (the file, copied and pasted there) | point &lt;words&gt; (the pointer rests on them, in the conversation) | wheel &lt;notches&gt; [code|beside] (a real wheel, up for more than none)
@@ -146,6 +146,8 @@ public sealed partial class Snapshots
             case "bring": Buttons.Bring(window, arg); return;
             case "click": await Buttons.Click(window, arg); return;
             case "mouse": await Buttons.ClickByMouse(window, arg); return;
+            case "mouse-down": await Buttons.PressDown(window, arg); return;
+            case "mouse-up": await Hand.Release(); return;
             case "quit": await window.Quit(); return;
             case "update-channel": model.Services.Updater.Following = arg == "rc" ? Channel.Rc : Channel.Stable; return;
             case "auto-update": model.Services.Updater.Automatic = arg == "on"; return;

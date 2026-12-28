@@ -129,7 +129,26 @@ def walk(ctx, c, source, env):
     st = until(lambda u: u["progress"] and u["progress"] > 0.4, "从侧栏重试，下载到一半", "click 重试")
     c(st["update"]["title"] == f"正在下载 {NEW}" and st["update"]["progress"] <= 0.5 and st["update"]["action"] is None and " / " in st["update"]["note"], f"进度是真实收到的字节（{st['update']['note']}）")
     shot("updates-downloading-sidebar")
-    shot("updates-downloading", "open updates")
+    # A step of the download makes no button anew: one pressed before it and let go after it was clicked.
+    def step(over, what):
+        source.allow(SIZE // 8)
+        return until(lambda u: u["progress"] and u["progress"] > over, what)
+    # Small enough to lie on the screen whole: a real pointer goes no further.
+    app.do("size 800x520", "open inbox")
+    app.do(f"mouse-down 正在下载 {NEW}")
+    step(0.55, "按住侧栏那一行时，下载在前进")
+    st = app.do("mouse-up")
+    c(st["settings"] and st["settingsTab"] == "about", f"按住侧栏那一行，下载前进后松开，打开了关于页（{st['unknown']}）")
+    for _ in range(40):
+        if app.do("key tab")["focused"] == "更新内容":
+            break
+    st = step(0.68, "键盘停在「更新内容」时，下载在前进")
+    c(st["focused"] == "更新内容" and f"{int(st['update']['progress'] * 100)}%" in st["texts"], f"键盘还在那里，页面写着新的进度（{st['focused']}，{st['update']['note']}）")
+    app.do("mouse-down 更新内容")
+    step(0.8, "按住「更新内容」时，下载在前进")
+    st = app.do("mouse-up")
+    c(st["sheet"] == "whats-new", f"按住「更新内容」，下载前进后松开，打开了它（{st['sheet']}，{st['unknown']}）")
+    app.do("key escape", "size 1100x720")
     source.allow(None)
     st = until(lambda u: u["action"] == "重启并更新", "下载、校验好了")
     c(st["update"]["title"] == f"{NEW} 已下载" and st["update"]["installed"] is None, f"下载好了等你重启，没有自己装上（{st['update']['note']}）")

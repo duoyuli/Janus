@@ -9,6 +9,8 @@ namespace Janus.Driver;
 /// window in front, which this makes the app's.</summary>
 internal static partial class Hand
 {
+    private const uint LeftDown = 0x0002, LeftUp = 0x0004;
+
     /// <summary>The pointer to the middle of what is seen of <paramref name="on"/>.</summary>
     public static async Task Point(MainWindow window, FrameworkElement on)
     {
@@ -46,9 +48,22 @@ internal static partial class Hand
     /// <summary>The first button of the mouse, in the middle of <paramref name="on"/>.</summary>
     public static async Task Click(MainWindow window, FrameworkElement on)
     {
-        const uint down = 0x0002, up = 0x0004;
         await Point(window, on);
-        Send(new Input { MouseFlags = down }, new Input { MouseFlags = up });
+        Send(new Input { MouseFlags = LeftDown }, new Input { MouseFlags = LeftUp });
+        await Task.Delay(200);
+    }
+
+    /// <summary>The first button of the mouse goes down in the middle of <paramref name="on"/> and stays so until `Release`.</summary>
+    public static async Task PressDown(MainWindow window, FrameworkElement on)
+    {
+        await Point(window, on);
+        Send(new Input { MouseFlags = LeftDown });
+        await Task.Delay(100);
+    }
+
+    public static async Task Release()
+    {
+        Send(new Input { MouseFlags = LeftUp });
         await Task.Delay(200);
     }
 

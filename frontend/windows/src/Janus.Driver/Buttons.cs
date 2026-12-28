@@ -116,7 +116,13 @@ internal static class Buttons
 
     /// <summary>Clicks the button named <paramref name="label"/> with the mouse: what Windows shows for a mouse alone, or for a keyboard alone, `Click` cannot tell.</summary>
     public static Task ClickByMouse(MainWindow window, string label) =>
-        Hand.Click(window, All(Everything(window)).FirstOrDefault(b => b.Name == label).Button ?? throw new InvalidOperationException($"no button 「{label}」 on screen"));
+        Hand.Click(window, Shown(window, label));
+
+    /// <summary>Puts the mouse's button down on the one named <paramref name="label"/>, for `Hand.Release` to let go.</summary>
+    public static Task PressDown(MainWindow window, string label) => Hand.PressDown(window, Shown(window, label));
+
+    private static FrameworkElement Shown(MainWindow window, string label) =>
+        All(Everything(window)).FirstOrDefault(b => b.Name == label).Button ?? throw new InvalidOperationException($"no button 「{label}」 on screen");
 
     /// <summary>Clicks the button named <paramref name="label"/>, once there is one (up to two seconds).</summary>
     public static Task Click(MainWindow window, string label) => Click(() => Everything(window), label);

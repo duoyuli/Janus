@@ -16,6 +16,8 @@ internal sealed partial class UpdatesView : View
 {
     private readonly AppStore root;
     private readonly KeyedPanel rows = new();
+    /// <summary>What moves while a new version downloads.</summary>
+    private (ProgressBar Bar, TextBlock Note, TextBlock Percent)? measure;
 
     private Updater Updater => root.Services.Updater;
 
@@ -29,14 +31,20 @@ internal sealed partial class UpdatesView : View
     private void Draw()
     {
         var (status, on) = (Updater.Status, Updater.Enabled);
+        // A download moves many times a second. Its measure alone is written anew: a button made again under the pointer would lose the click.
+        var lasting = status.Progress is null ? status : status with { Progress = 0, Note = "" };
         rows.Show([
-            new("head", (status, Updater.VersionNotes.Count), () => Head(status)),
+            new("head", (lasting, Updater.VersionNotes.Count), () => Head(status)),
             new("automatic", Updater.Automatic, () => Parts.Setting(L.Text("自动更新"), L.Text("有新版本就下载好，没有事在做时装上"),
                 new Switch(L.Text("自动更新"), Updater.Automatic, turned => Updater.Automatic = turned) { Takes = on })),
             new("channel", (Updater.Following, Updater.ChannelNote, status.Busy), () => Parts.Setting(L.Text("更新渠道"), Updater.ChannelNote,
                 new Segmented<Channel>(L.Text("更新渠道"), [(Channel.Stable, L.Text("稳定版")), (Channel.Rc, L.Text("测试版"))], Updater.Following, picked => Updater.Following = picked)
                 { IsEnabled = on && Updater.Now is not Updater.Phase.Relaunching })),
         ]);
+        if ((status.Progress, measure) is not ({ } done, var (bar, note, percent))) return;
+        bar.Value = done;
+        note.Text = status.Note;
+        percent.Text = $"{Math.Floor(done * 100)}%";
     }
 
     /// <summary>The app's icon, name and version, how the update stands under them, and the one thing to do, with what changed beside it.</summary>
@@ -49,12 +57,15 @@ internal sealed partial class UpdatesView : View
         var name = Parts.Line(8, Parts.Heading(Parts.Text("Janus", Face.PaneTitle)), version, Versions.IsCandidate(Updater.Current) ? Parts.Tag(L.Text("测试版")) : null);
         name.Margin = new(0, 0, 0, 5);
         var words = Parts.Column(1, name, status.Busy ? Parts.Row(7, 1, new ProgressRing { Width = 12, Height = 12, MinWidth = 0, MinHeight = 0 }, title) : title);
-        if (status.Progress is { } done)
+        measure = null;
+        if (status.Progress is not null)
         {
-            var bar = Parts.Named(new ProgressBar { Maximum = 1, Value = done }, status.Title);
+            var bar = Parts.Named(new ProgressBar { Maximum = 1 }, status.Title);
             bar.Margin = new(0, 8, 0, 6);
             words.Children.Add(bar);
-            words.Children.Add(Parts.Row(12, 0, Parts.Text(status.Note, Face.Note, Theme.Faint), Parts.Text($"{Math.Floor(done * 100)}%", Face.Note, Theme.Faint)));
+            var (note, percent) = (Parts.Text("", Face.Note, Theme.Faint), Parts.Text("", Face.Note, Theme.Faint));
+            words.Children.Add(Parts.Row(12, 0, note, percent));
+            measure = (bar, note, percent);
         }
         else if (status.Note.Length > 0) words.Children.Add(Parts.Text(status.Note, Face.Note, Theme.Faint, wrap: true));
         words.VerticalAlignment = VerticalAlignment.Center;
