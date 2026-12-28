@@ -65,7 +65,7 @@ public sealed partial class StewardSettings : View
             new("about", (setup.AboutYou, refused), () => Parts.Setting(setup.AboutYou.Label, setup.AboutYou.Note, new Switch(setup.AboutYou.Label, setup.AboutYou.On, on => Save(("aboutYou", on))))),
             new("me", setup.Known, () => new StewardMe(store, setup.Known)),
             new("consent", (setup.Consented, setup.WithdrawNote, setup.ActsNote), () => Consent(setup)),
-            new("forget", null, () => Parts.Setting(L.Text("全部删除"), L.Text("模型设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录都删掉，找不回来。"), Parts.Danger(L.Text("全部删除…"), () => _ = store.Forget()))),
+            new("forget", null, () => Parts.Setting(L.Text("全部删除"), L.Text("模型设置、密钥、信息源、收进来的内容、存下的会话、Wiki、跟进、例行、对话和操作记录都删掉，找不回来。"), Parts.Danger(L.Text("全部删除…"), () => _ = store.Forget()))),
         ]);
         Section();
     }
