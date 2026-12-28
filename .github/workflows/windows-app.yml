@@ -73,10 +73,14 @@ jobs:
         with: { name: service, path: "backend/target/debug/*.exe", retention-days: 1 }
 
   window:
-    name: The window, end to end
+    name: The window, end to end (${{ matrix.part }} of 3)
     needs: [build, service]
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -88,10 +92,20 @@ jobs:
         run: python -c "import tests; tests.prepare_python()"
         env: { PYTHONPATH: backend/e2e/windows }
       - name: Drive the app
-        run: python frontend/windows/e2e/product.py --out out
+        run: python frontend/windows/e2e/product.py --out out --part ${{ matrix.part }}/3
         env:
           JANUS_APP_BUILT: ${{ github.workspace }}\app\Janus.exe
           JANUS_SERVER_BUILT: ${{ github.workspace }}\service\janus.exe
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: window, path: out, retention-days: 7 }
+        with: { name: "window-${{ matrix.part }}", path: out, retention-days: 1 }
+
+  pictures:
+    name: The reports and pictures in one place
+    needs: window
+    if: always() && needs.window.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/upload-artifact/merge@v7
+        with: { name: window, pattern: "window-*", delete-merged: true, retention-days: 7 }

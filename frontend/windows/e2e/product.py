@@ -5,7 +5,7 @@ against the service, and pictures it.
 
 It opens windows: it runs on a machine nobody works on (`.github/workflows/windows-app.yml`), not on a person's own.
 
-Usage: python product.py [--out DIR] [--only NAME ...] [--list]
+Usage: python product.py [--out DIR] [--only NAME ...] [--part 1/3] [--list]
 `JANUS_APP_BUILT` and `JANUS_SERVER_BUILT` name an app and a service already built.
 """
 # @project-doc docs/operations/20261227-windows.md#app
@@ -29,22 +29,33 @@ from lib import build_server, say, scratch  # noqa: E402
 from scenarios import SCENARIOS, Ctx  # noqa: E402
 
 
+def part(said):
+    """`2/3`: the second of three parts."""
+    at, of = (int(n) for n in said.split("/"))
+    if not 1 <= at <= of:
+        raise ValueError(said)
+    return at, of
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", help="where the report and the pictures go (a new folder of the system's temporary one)")
     ap.add_argument("--only", nargs="+", choices=list(SCENARIOS), metavar="NAME")
+    ap.add_argument("--part", type=part, default=(1, 1), help="only this share of them, as 2/3: every third from the second on, for machines side by side")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
+    at, of = args.part
+    chosen = (args.only or list(SCENARIOS))[at - 1::of]
     if args.list:
-        for name, fn in SCENARIOS.items():
-            say(f"{name}: {fn.__doc__}")
+        for name in chosen:
+            say(f"{name}: {SCENARIOS[name].__doc__}")
         return 0
     tmp = scratch("janus-windows-e2e-")
     out = os.path.abspath(args.out or os.path.join(tmp, "report"))
     os.makedirs(out, exist_ok=True)
     server, app = build_server(), build_app()
     results = []
-    for name in args.only or SCENARIOS:
+    for name in chosen:
         ctx = Ctx(server, app, os.path.join(tmp, name), os.path.join(out, "app"))
         try:
             results.append(run_scenario(SCENARIOS[name], ctx, name))
@@ -58,7 +69,7 @@ def main():
         if not results[-1].passed:
             # What the app and the service said, beside the pictures.
             shutil.copytree(ctx.logs, os.path.join(out, "logs", name), dirs_exist_ok=True)
-    write_report(os.path.join(out, "report.md"), "Windows 应用端到端测试", results)
+    write_report(os.path.join(out, "report.md" if of == 1 else f"report-{at}.md"), "Windows 应用端到端测试", results)
     failed = [r.name for r in results if not r.passed]
     say(f"{len(results) - len(failed)}/{len(results)} 个场景通过" + (f"，没通过：{'、'.join(failed)}" if failed else "") + f"；报告在 {out}")
     return 1 if failed else 0
