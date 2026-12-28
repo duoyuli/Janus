@@ -2,6 +2,7 @@ using Janus.Base;
 using Janus.Design;
 using Janus.Employees;
 using Janus.Library;
+using Janus.Overview;
 using Janus.Projects;
 using Janus.Session;
 using Janus.State;
@@ -15,9 +16,9 @@ internal static class Pages
     public static UIElement? Of(AppStores stores) => stores.Root.Screen switch
     {
         Screen.Start(var place) => new StartPage(stores.Root, stores.Start, place),
-        Screen.Inbox => NotYet(L.Text("收件箱")),
+        Screen.Inbox => new InboxPage(stores),
         Screen.Steward => NotYet(L.Text("管家")),
-        Screen.Project(var id) => NotYet(stores.Root.Project(id)?.Name ?? L.Text("项目")),
+        Screen.Project(var id) => new ProjectPage(stores, id),
         Screen.Loops => NotYet(L.Text("值班")),
         Screen.Memory => NotYet(L.Text("项目记忆")),
         // The record store follows the page shown: the record is there before its page is.
@@ -49,6 +50,8 @@ internal static class Pages
         SkillSheet(var draft) => new SkillEditor(stores.Root, stores.Library, draft),
         SkillTextSheet skill => new SkillReader(stores.Root, skill),
         McpSheet(var editing) => new McpEditor(stores.Root, stores.Library, editing),
+        ProjectSheet(var project) => new ProjectSettings(stores.Root, project),
+        SharedContextSheet to => new SharedContextEditor(stores.Root, to),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };
 

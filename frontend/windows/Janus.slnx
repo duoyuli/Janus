@@ -6,6 +6,7 @@
     <Project Path="src/Janus.Employees/Janus.Employees.csproj" />
     <Project Path="src/Janus.Library/Janus.Library.csproj" />
     <Project Path="src/Janus.Markdown/Janus.Markdown.csproj" />
+    <Project Path="src/Janus.Overview/Janus.Overview.csproj" />
     <Project Path="src/Janus.People/Janus.People.csproj" />
     <Project Path="src/Janus.Platform/Janus.Platform.csproj" />
     <Project Path="src/Janus.Review/Janus.Review.csproj" />

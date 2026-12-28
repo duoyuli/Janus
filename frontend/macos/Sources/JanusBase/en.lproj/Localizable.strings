@@ -186,6 +186,7 @@
 "在 %@ 没有找到 %@ 的配置。" = "Could not find settings for %2$@ at %1$@.";
 "在用户目录里选不带给 Agent 的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示" = "Pick folders or files in your home folder not to share with agents; select several at once. Hidden items are shown.";
 "在 Finder 中显示" = "Show in Finder";
+"在文件资源管理器中显示" = "Show in File Explorer";
 "在 Finder 中显示 Janus" = "Show Janus in Finder";
 "去「系统设置 › 隐私与安全性 › %@」打开 Janus。列表里没有就点 + 添加当前的 Janus.app，回来会自动检测。" = "Turn on Janus in System Settings › Privacy & Security › %@. If it isn't listed, click + and add this Janus.app; Janus checks again when you come back.";
 "在审计日志中查看" = "View in Audit Log";
@@ -1520,6 +1521,8 @@
 "先填仓库地址" = "Enter the repository address first";
 "先起个名字" = "Give it a name first";
 "这个文件夹不存在" = "This folder does not exist";
+"共享资料最多 %lld 字" = "Shared context can be up to %lld characters";
+"还没有改动" = "Nothing changed yet";
 "正在克隆，好了会出现在侧栏里" = "Cloning. It appears in the sidebar when it is ready";
 "选择…" = "Choose…";
 "用这个文件夹" = "Use This Folder";

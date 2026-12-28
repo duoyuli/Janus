@@ -35,6 +35,14 @@ internal static partial class Hand
         }
     }
 
+    /// <summary>The other button of the mouse, in the middle of <paramref name="on"/>.</summary>
+    public static async Task RightClick(MainWindow window, FrameworkElement on)
+    {
+        const uint down = 0x0008, up = 0x0010;
+        await Point(window, on);
+        Send(new Input { MouseFlags = down }, new Input { MouseFlags = up });
+    }
+
     /// <summary>A key, with the one held down meanwhile.</summary>
     public static void Press(MainWindow window, ushort key, ushort? with = null)
     {

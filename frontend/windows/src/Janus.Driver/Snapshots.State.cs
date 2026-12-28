@@ -36,7 +36,7 @@ public sealed partial class Snapshots
             ("screen", Name(root.Screen)), ("settings", root.ShowingSettings), ("settingsTab", root.SettingsTab.ToString().ToLowerInvariant()), ("sheet", root.Sheet?.Id), ("language", L.ServerLanguage),
             ("history", Json.Of(("back", Strings(root.BackStack.Select(s => Name(s)!))), ("forward", Strings(root.ForwardStack.Select(s => Name(s)!))), ("canGoBack", root.CanGoBack))),
             ("toast", toasts.LastOrDefault()), ("toasts", Strings(toasts)),
-            ("asked", Effects.Asked is { } q ? Json.Of(("title", q.Title), ("text", q.Text), ("ok", q.Yes)) : Json.Null),
+            ("asked", Effects.Asked is { } q ? Json.Of(("title", q.Title), ("text", q.Text), ("warnings", Strings(q.Warnings)), ("ok", q.Yes)) : Json.Null),
             ("problems", Json.List(root.Problems.Select(p => p.Problem.Json))),
             ("sheetProblems", Json.List(root.Sheet is { } sheet ? root.ProblemsIn(sheet.Id).Select(p => p.Problem.Json) : [])),
             // macOS asks for its permissions over the window; Windows has none.
@@ -48,7 +48,10 @@ public sealed partial class Snapshots
                 ("problems", Strings(p.Problems.Select(x => x.Text))))))),
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
             ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
-            ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)), ("inboxWaiting", root.Pending), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
+            ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)),
+            ("pending", Entries(root.Inbox.View.Pending)), ("later", Entries(root.Inbox.View.Later)), ("working", Strings(root.Sidebar.AtWork.Select(r => r.Id))),
+            ("loops", Loops(stores)), ("renaming", root.Renaming?.Id),
+            ("inboxWaiting", root.Pending), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
     }
 
     /// <summary>How the box with the end of the log stands: how far it goes and how much of it is below what is seen.</summary>

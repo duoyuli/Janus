@@ -1,0 +1,66 @@
+using Janus.Base;
+using Janus.State;
+using Janus.Wire;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Media;
+
+namespace Janus.Driver;
+
+/// <summary>
+/// The inbox and the projects:
+///
+///     inbox-act &lt;entry key&gt;:&lt;n&gt; (its nth answer) | snooze &lt;entry key&gt; (its 「1 小时后」) | wake &lt;entry key&gt; | ignore &lt;entry key&gt;
+///     project &lt;id&gt; (its settings) | shared-context &lt;id&gt; [text] | delete-project &lt;id&gt; | rename &lt;record&gt; (its field in the sidebar)
+///     menu &lt;name&gt; (what a right click on it opens)
+/// </summary>
+public sealed partial class Snapshots
+{
+    /// <summary>Run one of them; whether it was one.</summary>
+    private async Task<bool> Overview(AppStores stores, string name, string arg)
+    {
+        var (root, inbox) = (stores.Root, stores.Root.Inbox);
+        switch (name)
+        {
+            case "inbox-act":
+                var at = arg.LastIndexOf(':');
+                var entry = inbox.View.Pending.First(e => e.Key == arg[..at]);
+                await inbox.Act(entry, entry.Actions[int.Parse(arg[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture)]);
+                return true;
+            case "snooze": await inbox.Snooze(arg, DateTimeOffset.Now.AddHours(1)); return true;
+            case "wake": await inbox.Wake(arg); return true;
+            case "ignore": await inbox.Ignore(arg); return true;
+            case "project": root.Show(new ProjectSheet(root.Project(arg)!)); return true;
+            case "shared-context":
+                var (id, text) = Cut(arg, ' ');
+                if (text.Length == 0) await root.EditSharedContext(id);
+                else root.Show(new SharedContextSheet(id, text.Replace("\\n", "\n", StringComparison.Ordinal)));
+                return true;
+            case "delete-project": await root.Delete(root.Project(arg)!); return true;
+            case "rename": root.Renaming = (arg, AppStore.ListPlace.Sidebar); return true;
+            case "menu": await Menu(arg); return true;
+            default: return false;
+        }
+    }
+
+    private async Task Menu(string of)
+    {
+        DependencyObject? on = Buttons.Everything(window).FirstOrDefault(e => e is UIElement && AutomationProperties.GetName(e) == of);
+        while (on is not null and not FrameworkElement { ContextFlyout: not null }) on = VisualTreeHelper.GetParent(on);
+        if (on is not FrameworkElement { ContextFlyout: { } menu } element) throw new InvalidOperationException($"no menu on 「{of}」");
+        // By the mouse, as a person asks for it, and open before what comes next.
+        var open = new TaskCompletionSource();
+        void Opened(object? sender, object e) => open.TrySetResult();
+        menu.Opened += Opened;
+        await Hand.RightClick(window, element);
+        var opened = await Task.WhenAny(open.Task, Task.Delay(2000)) == open.Task;
+        menu.Opened -= Opened;
+        if (!opened) throw new InvalidOperationException($"the menu on 「{of}」 did not open");
+    }
+
+    private static Json Entries(IEnumerable<InboxEntry> entries) => Json.List(entries.Select(e => Json.Of(("key", e.Key), ("run", e.Record), ("title", e.Title), ("runTitle", e.RecordTitle),
+        ("project", e.ProjectName), ("text", e.Text), ("sub", e.Sub), ("canWait", e.CanWait), ("actions", Strings(e.Actions.Select(a => a.Label))))));
+
+    private static Json Loops(AppStores stores) =>
+        Json.List(stores.Loops.All.Select(l => Json.Of(("id", l.Id), ("project", l.Project), ("title", l.Title), ("when", l.When))));
+}

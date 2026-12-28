@@ -19,7 +19,26 @@ internal static partial class Picture
     }
 
     /// <summary>The window with its title bar and what is open over it, as it prints itself.</summary>
-    public static Task OfFrame(Window window, string path)
+    public static Task OfFrame(Window window, string path) => Drawn(window, path, (handle, dc, _, _) =>
+    {
+        const uint fullContent = 2;
+        PrintWindow(handle, dc, fullContent);
+    });
+
+    /// <summary>What the screen shows where the window is: a menu is a window of its own, which no picture of this one has.</summary>
+    public static async Task OfScreen(Window window, string path)
+    {
+        // Where most of it is on the screen, and until what opened has faded in.
+        window.AppWindow.Move(new(0, 0));
+        await Task.Delay(400);
+        await Drawn(window, path, (_, dc, r, screen) =>
+        {
+            const uint copy = 0x00CC0020;
+            BitBlt(dc, 0, 0, r.Right - r.Left, r.Bottom - r.Top, screen, r.Left, r.Top, copy);
+        });
+    }
+
+    private static Task Drawn(Window window, string path, Action<nint, nint, Rect, nint> draw)
     {
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         if (!GetWindowRect(handle, out var r)) throw new InvalidOperationException("the window has no frame");
@@ -28,8 +47,7 @@ internal static partial class Picture
         var dc = CreateCompatibleDC(screen);
         var bitmap = CreateCompatibleBitmap(screen, w, h);
         var before = SelectObject(dc, bitmap);
-        const uint fullContent = 2;
-        PrintWindow(handle, dc, fullContent);
+        draw(handle, dc, r, screen);
         SelectObject(dc, before);
         var header = new Header { Size = 40, Width = w, Height = -h, Planes = 1, Bits = 32 };
         var pixels = new byte[w * h * 4];
@@ -39,6 +57,15 @@ internal static partial class Picture
         DeleteDC(dc);
         _ = ReleaseDC(0, screen);
         return Save(path, w, h, pixels);
+    }
+
+    /// <summary>The window that much larger, the screen's size notwithstanding: Windows holds it to that when it says the size is changing.</summary>
+    public static void Stretch(Window window, int wider, int taller)
+    {
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        if (!GetWindowRect(handle, out var r)) throw new InvalidOperationException("the window has no frame");
+        const uint stay = 0x0002, order = 0x0004, still = 0x0010, unsaid = 0x0400;
+        SetWindowPos(handle, 0, 0, 0, r.Right - r.Left + wider, r.Bottom - r.Top + taller, stay | order | still | unsaid);
     }
 
     private static async Task Save(string path, int w, int h, byte[] pixels)
@@ -69,6 +96,9 @@ internal static partial class Picture
 
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetWindowRect(nint window, out Rect r);
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -77,6 +107,9 @@ internal static partial class Picture
     private static partial nint GetDC(nint window);
     [LibraryImport("user32")]
     private static partial int ReleaseDC(nint window, nint dc);
+    [LibraryImport("gdi32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool BitBlt(nint into, int x, int y, int width, int height, nint from, int fromX, int fromY, uint how);
     [LibraryImport("gdi32")]
     private static partial nint CreateCompatibleDC(nint dc);
     [LibraryImport("gdi32")]

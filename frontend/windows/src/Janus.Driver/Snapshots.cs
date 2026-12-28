@@ -16,7 +16,8 @@ namespace Janus.Driver;
 ///
 ///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;|host-env|feedback
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
-///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | state &lt;name&gt; | stop-running
+///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | shot-screen &lt;name&gt; (what is
+///     on the screen where it is, its menus too) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
 ///     key &lt;name&gt; [times] | letters &lt;text&gt; (the keyboard, to what has the focus)
@@ -94,6 +95,7 @@ public sealed partial class Snapshots
             case "stop-running": await model.StopRunningAndStart(); return;
             case "shot": await Picture.Of(window.Page, Path.Combine(dir, arg + ".png")); return;
             case "shot-frame": await Picture.OfFrame(window, Path.Combine(dir, arg + ".png")); return;
+            case "shot-screen": await Picture.OfScreen(window, Path.Combine(dir, arg + ".png")); return;
             case "size": Size(arg); return;
             case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
             case "answer": Effects.Answer = arg == "yes"; return;
@@ -120,7 +122,7 @@ public sealed partial class Snapshots
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
             case "part": Part(root, arg); break;
             case "dock-answer": bench?.AnswerDocked(arg == "deny"); break;
-            default: if (!await Work(stores, name, arg)) unknown.Add(line); break;
+            default: if (!await Work(stores, name, arg) && !await Overview(stores, name, arg)) unknown.Add(line); break;
         }
     }
 
@@ -211,7 +213,11 @@ public sealed partial class Snapshots
     {
         var (w, h) = Cut(arg, 'x');
         var scale = window.Page.XamlRoot.RasterizationScale;
-        window.AppWindow.ResizeClient(new((int)(double.Parse(w, CultureInfo.InvariantCulture) * scale), (int)(double.Parse(h, CultureInfo.InvariantCulture) * scale)));
+        var asked = new Windows.Graphics.SizeInt32((int)(double.Parse(w, CultureInfo.InvariantCulture) * scale), (int)(double.Parse(h, CultureInfo.InvariantCulture) * scale));
+        window.AppWindow.ResizeClient(asked);
+        // Windows keeps a window no larger than the screen, which on the machine that runs the tests is small.
+        if (window.AppWindow.ClientSize is var got && (got.Width < asked.Width || got.Height < asked.Height))
+            Picture.Stretch(window, asked.Width - got.Width, asked.Height - got.Height);
     }
 
     private static (string, string) Cut(string s, char at) => s.IndexOf(at, StringComparison.Ordinal) is var i && i < 0 ? (s, "") : (s[..i], s[(i + 1)..]);

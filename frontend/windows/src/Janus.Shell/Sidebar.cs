@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.Overview;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -33,7 +34,8 @@ internal sealed partial class Sidebar : View
             grid.Children.Add(part);
         }
         Content = grid;
-        Watch(Store, Draw, nameof(AppStore.Sidebar), nameof(AppStore.Screen), nameof(AppStore.ShowingSettings), nameof(AppStore.Pending), nameof(AppStore.ServiceLostAt));
+        Watch(Store, Draw, nameof(AppStore.Sidebar), nameof(AppStore.Screen), nameof(AppStore.ShowingSettings), nameof(AppStore.Renaming), nameof(AppStore.ServiceLostAt));
+        Watch(Store.Inbox, Draw, nameof(InboxModel.View));
         Watch(Model, Draw, nameof(SidebarModel.Grouping), nameof(SidebarModel.Folded));
     }
 
@@ -91,10 +93,14 @@ internal sealed partial class Sidebar : View
     private Keyed Record(RecordRow r, bool inside)
     {
         var help = string.Join('\n', new[] { r.Title, inside ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
-        return Row(new("record " + r.Id, r.Title)
+        if (Store.Renaming == (r.Id, AppStore.ListPlace.Sidebar))
+            return new("record " + r.Id, "renamed", () => new Border { Child = RecordLine.Rename(Store, r), Padding = new(inside ? Inset : 0, 0, 0, 0) });
+        var row = Row(new("record " + r.Id, r.Title)
         {
             On = On is Screen.Record(var id, _) && id == r.Id, People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, Help = help, Inside = inside,
         }, new Screen.Record(r.Id, r.Owner));
+        // What its menu does goes by more than the row shows.
+        return row with { Content = (row.Content, r), Make = () => Menus.On(row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
     }
 
     /// <summary>One line: a mark, the words, a quiet end. The page it opens is lit.</summary>
@@ -150,8 +156,8 @@ internal sealed partial class Sidebar : View
             open, folded && p.Waiting > 0 ? Parts.Text($"{p.Waiting}", Face.FineStrong, Theme.You) : null,
             Parts.Symbol(Icon.Plus, L.Text($"在 {p.Name} 里新建"), () => Store.Open(new Screen.Start(new(p.Id))), quiet, 12));
         (head.CornerRadius, head.Margin) = (Radius.Control, new(0, 4, 0, 0));
-        if (on) head.Background = Theme.Picked;
-        return head;
+        head.Background = on ? Theme.Picked : Theme.Clear;
+        return Menus.On(head, () => Store.Project(p.Id) is { } project ? ProjectMenu.Of(Store, project) : []);
     }
 
     /// <summary>A repository on its way in, or one that did not come.</summary>

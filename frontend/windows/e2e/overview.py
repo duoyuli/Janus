@@ -1,0 +1,191 @@
+"""What waits on the person and what is in each project: the inbox, a project's page and its settings."""
+
+import json
+
+from app import drawn
+from lib import subtask, wait
+from scenarios import leave, scenario
+
+
+def texts(state):
+    return "\n".join(state["texts"])
+
+
+def keys(entries):
+    return [e["key"] for e in entries]
+
+
+def width(picture):
+    """How many pixels wide: where every PNG says it."""
+    with open(picture, "rb") as f:
+        return int.from_bytes(f.read(20)[16:], "big")
+
+
+@scenario("inbox")
+def inbox(ctx, c):
+    """收件箱：有事等着就先开它，内容和服务端一致；推迟、忽略、就地回答都到服务端；别处处理过的自己消失；深浅色、英文、小窗口"""
+    ctx.serve()
+    t = ctx.team("asks", lead="claude", members=("m1", "m2"), script={"T1": ["permission"], "T2": ["permission"]})
+    run = t.run("把旧的构建清掉")
+    lead = run.lead()
+    run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
+    text, err = lead.call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
+    c(not err, "负责人把决定交给用户")
+    first, second = (run.wait_event("approval.requested", subtask=s)["data"]["key"] for s in ("T1", "T2"))
+    asked = run.wait_event("question.escalated", actor="lead")["data"]["key"]
+
+    def served():
+        return ctx.api("GET", "/api/inbox?lang=zh")
+
+    # Another project's, which nobody has to answer: its lead is only at work.
+    busy = ctx.team("books", lead="claude").run("整理旧账本")
+    busy.lead()
+
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: len(s["pending"]) == 3, "三件事都在收件箱里")
+    c(st["screen"] == "inbox", "有事等着时，打开应用就是收件箱")
+    now = served()
+    c(keys(st["pending"]) == keys(now["pending"]) and [e["title"] for e in st["pending"]] == [e["title"] for e in now["pending"]], f"条目和顺序与服务端一致（{[e['title'] for e in st['pending']]}）")
+    shown = texts(st)
+    c("3 件事等你" in shown and all(e["title"] in shown and e["runTitle"] in shown for e in now["pending"]) and "rm -rf build" in shown, "页面写着几件事、每件是什么、要批准的命令")
+    c(st["working"] == [busy.id] and "干活中" in shown and "整理旧账本" in shown and "需要你时会出现在上面。" in shown, "正在做的列在下面")
+    app.do("appearance light", "shot inbox-light", "size 1024x768", "shot inbox-small")
+    c(drawn(app.picture("inbox-light")) and drawn(app.picture("inbox-small")), "浅色（inbox-light.png），1024×768（inbox-small.png）")
+    question = next(e for e in st["pending"] if e["canWait"])
+    held = [e for e in st["pending"] if not e["canWait"]]
+    c(len(held) == 2 and st["clickable"].count("推迟") == 1, "没人在等的决定可以推迟，卡住 Agent 的审批不能")
+
+    app.do("click 推迟", "shot-screen inbox-snooze")
+    st = app.do("click 1 小时后")
+    st = app.until(lambda s: keys(s["later"]) == [question["key"]], "推迟的移到「已推迟」")
+    c(keys(served()["later"]) == [question["key"]] and "已推迟" in texts(st) and "再提醒" in texts(st), "推迟记在服务端，页面写着什么时候再提醒")
+    app.do("shot inbox-later", "click 现在处理")
+    st = app.until(lambda s: not s["later"] and len(s["pending"]) == 3, "「现在处理」拿回来")
+    c(not served()["later"], "拿回来也记在服务端")
+
+    # Answered right there.
+    st = app.do("click 测试")
+    st = app.until(lambda s: question["key"] not in keys(s["pending"]), "答过的决定消失")
+    c("测试" in json.dumps(run.wait_event("question.answered", data__key=asked)["data"], ensure_ascii=False), "点选项就回答了，服务端收到「测试」")
+    mine = held[0]
+    which = mine["sub"].split(" ")[0]
+    app.do(f"inbox-act {mine['key']}:0")
+    st = app.until(lambda s: mine["key"] not in keys(s["pending"]), "答过的审批消失")
+    c(run.wait_event("subtask.succeeded", subtask=which)["data"]["summary"].startswith("picked a"), f"审批的答复到了 Agent（{which}）")
+    # And by another client.
+    other = "T2" if which == "T1" else "T1"
+    run.act("approve", key=second if other == "T2" else first, subtask=other, allow=False, option="r1", label="Reject")
+    app.until(lambda s: not s["pending"], "别处答过的自己消失")
+    c(run.wait_event("subtask.succeeded", subtask=other)["data"]["summary"] == "picked r1", "别处答过的审批，收件箱自己跟着少一件")
+
+    run.finish("清理好了")
+    st = app.until(lambda s: len(s["pending"]) == 1, "交付出现在收件箱")
+    delivered = st["pending"][0]
+    c(not delivered["actions"] and "去看看" in st["clickable"] and "1 件事等你" in texts(st), f"交付只有「去看看」（{delivered['title']}）")
+    app.do("appearance dark", "shot inbox-dark", "click 去看看")
+    st = app.do()
+    c(st["screen"] == f"run:{run.id}", "「去看看」打开那个任务")
+    app.do("open inbox", "click 忽略")
+    st = app.until(lambda s: not s["pending"], "忽略后不再列出")
+    now = served()
+    c(not now["pending"] and not now["later"] and "没有事等你" in texts(st), "忽略记在服务端，页面写着没有事等你")
+    app.do("appearance light", "shot inbox-empty")
+    c(drawn(app.picture("inbox-dark")) and drawn(app.picture("inbox-empty")), "深色（inbox-dark.png），空的（inbox-empty.png）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+    leave(app)
+
+    ctx.api("POST", "/api/inbox/marks", {"key": delivered["key"]})
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready("英文界面连上服务")
+    st = app.until(lambda s: len(s["pending"]) == 1, "拿回来的交付")
+    c(st["screen"] == "inbox" and {"Take a Look", "Snooze"} <= set(st["clickable"]), "英文的收件箱")
+    app.do("shot inbox-english")
+    c(drawn(app.picture("inbox-english")), "英文（inbox-english.png）")
+
+
+@scenario("project")
+def project(ctx, c):
+    """项目页：等你的在前，其余在后；旁边是值班、记忆、共享资料；改设置和共享资料到服务端；列表和侧栏里能改名、删除；删除项目先问，答应了才彻底删"""
+    ctx.serve()
+    ctx.hire()
+    t = ctx.team("ledger", lead="claude", members=("m1",), script={"T1": ["permission"]}, shared_context="金额都用分存。")
+    waiting = t.run("把旧的构建清掉")
+    lead = waiting.lead()
+    text, err = lead.call("remember", {"kind": "howto", "basis": "checked", "title": "怎么跑测试", "hook": "先装依赖再跑测试", "body": "先装依赖。"})
+    c(not err, "记下一条项目记忆")
+    waiting.orchestrate(subtask("T1", t.member("m1")))
+    waiting.wait_event("approval.requested", subtask="T1")
+    who = {"employee": ctx.employee}
+    done = ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "查一下上个月的差额"})["id"]
+    ctx.api("POST", "/api/projects/ledger/loops", {"prompt": "看看有没有对不上的账", "schedule": {"cron": "0 9 * * *"}, "by": who, "to": {"preset": t.preset["id"]}})
+    wait(lambda: ctx.api("GET", f"/api/solos/{done}")["run"]["status"] != "running", "对话答完")
+
+    def saved():
+        return next((p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == "ledger"), None)
+
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: "怎么跑测试" in texts(s) and "看看有没有对不上的账" in texts(s) and "把旧的构建清掉" in texts(s), "项目页读完", "open project:ledger")
+    shown = st["texts"]
+    c(shown.index("等你") < shown.index("把旧的构建清掉", shown.index("等你")) < shown.index("其他") and "金额都用分存。" in shown, "等你的排在前面，旁边有值班、记忆和共享资料")
+    served = ctx.api("GET", "/api/loops?lang=zh")["loops"][0]
+    c(any(served["scheduleText"] in x for x in shown), f"值班的时间是服务端写的（{served['scheduleText']}）")
+    c(any(x.startswith("在 ledger 里做点什么，默认交给 ") for x in shown), "快捷框写着默认交给谁")
+    app.do("appearance light", "shot project-light", "size 1024x768", "shot project-small", "appearance dark", "shot project-dark", "size 1100x720", "appearance light", "size 1440x900", "shot project-wide", "size 1100x720")
+    c(width(app.picture("project-wide")) >= 1440, "宽窗口真有那么宽")
+    c(all(drawn(app.picture(f"project-{x}")) for x in ("light", "small", "dark", "wide")), "浅色、1024×768、深色，宽窗口里两栏（project-light/small/dark/wide.png）")
+
+    # Its settings.
+    st = app.do("click 项目操作", "shot-screen project-menu")
+    c({"项目设置…", "项目记忆", "在文件资源管理器中显示", "删除项目…"} <= set(st["clickable"]), "「项目操作」里的四项")
+    st = app.do("click 项目设置…")
+    c(st["sheet"] == "project:ledger" and "删除项目…" in st["clickable"], "项目设置打开了")
+    app.do("shot project-settings", "fill 名字 总账", "click 整理记忆时读提交记录", "click 保存")
+    st = app.until(lambda s: s["sheet"] is None and "总账" in texts(s), "保存后关上，页面换成新名字")
+    now = saved()
+    c((now["name"], now["readCommits"], now["sharedContext"], now["who"]) == ("总账", True, "金额都用分存。", {"preset": t.preset["id"]}), "改的到了服务端，没改的不动")
+    st = app.until(lambda s: "这个文件夹不存在" in texts(s) or "保存" not in s["clickable"], "不存在的文件夹不能保存", "project ledger", r"fill 文件夹 C:\gone\at-all")
+    c("保存" not in st["clickable"], "文件夹不存在时「保存」不能点")
+    app.do("shot project-no-folder", "answer no", "click 取消")
+    st = app.do()
+    c(st["sheet"] == "project:ledger" and (st["asked"] or {}).get("title") == "放弃未保存的更改？", "没保存就关，先问一句")
+    st = app.do("answer yes", "click 取消")
+    c(st["sheet"] is None and saved()["path"] == now["path"], "放弃后关上，服务端没有变")
+
+    # What everyone working there is given.
+    app.do("answer no", "click 修改", "fill 共享资料 金额都用分存。\\n日期用 UTC。", "shot shared-context", "click 保存")
+    app.until(lambda s: s["sheet"] is None and "日期用 UTC。" in texts(s), "共享资料保存后显示在页面上")
+    c(saved()["sharedContext"] == "金额都用分存。\n日期用 UTC。", "共享资料到了服务端，换行还在")
+    app.do("click 修改", "fill 共享资料 " + "长" * (ctx.api("GET", "/api/setup")["limits"]["sharedContext"] + 1), "shot shared-context-long")
+    st = app.do()
+    c("保存" not in st["clickable"], "超过上限不能保存（shared-context-long.png）")
+    app.do("answer yes", "click 取消", "answer no")
+
+    # A record's own menu, on the page and in the sidebar.
+    def called():
+        return next(r["title"] for r in ctx.api("GET", "/api/records?project=ledger")["records"] if r["id"] == done)
+
+    title = called()
+    st = app.do(f"menu {title}", "shot-screen project-record-menu")
+    c({"重命名", "在这个项目里新建", "删除…"} <= set(st["clickable"]), f"右键菜单有重命名、新建、删除（{st['unknown']}）")
+    app.do("click 重命名", "fill 新标题 上月差额", "shot project-rename", "key enter")
+    st = app.until(lambda s: "上月差额" in texts(s) and s["renaming"] is None, "新标题显示出来")
+    c(called() == "上月差额", "改名到了服务端")
+    app.do(f"rename {done}", "fill 新标题 不要这个", "shot sidebar-rename", "key escape")
+    st = app.until(lambda s: s["renaming"] is None, "Esc 收起改名框")
+    c(called() == "上月差额", "Esc 不改名")
+    st = app.do("answer yes", "menu 上月差额", "click 删除…")
+    app.until(lambda s: "上月差额" not in texts(s), "删掉的对话离开页面和侧栏")
+    c(ctx.api_error("GET", f"/api/solos/{done}")[0] == 404, "对话在服务端也删掉了")
+
+    # The project itself: asked first, in the server's words.
+    asked = ctx.api("GET", "/api/setup/projects/ledger/deletion?lang=zh")
+    st = app.until(lambda s: (s["asked"] or {}).get("title") == asked["title"], "先问一句", "answer no", "delete-project ledger")
+    c((st["asked"]["text"], st["asked"]["warnings"], st["asked"]["ok"]) == (asked["text"], asked["warnings"], "删除") and asked["warnings"] and saved(), f"确认的话是服务端写的，答「取消」不删（{asked['warnings']}）")
+    app.do("answer yes", "click 项目操作", "click 删除项目…")
+    st = app.until(lambda s: "ledger" not in [p["id"] for p in s["projects"]] and s["screen"] != "project:ledger", "删掉后离开项目页", timeout=90)
+    c(saved() is None and st["toasts"][-1:] != [], f"项目彻底删掉，应用说了结果（{st['toasts'][-1]}）")
+    st = app.do("open project:ledger", "shot project-gone")
+    c("项目不在了" in texts(st), "再打开它的页面，写着项目不在了")
+    c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
