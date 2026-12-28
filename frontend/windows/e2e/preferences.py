@@ -431,7 +431,8 @@ def get_started(ctx, c):
     ctx.hire()
     ctx.checked()
     app.until(lambda s: "1 / 4" in s["texts"], "Agent 检查通过，自动打上勾")
-    ctx.project("ledger", "账本")
+    # The scripted agent takes a session in a `chats` folder for a chat, which answers.
+    ctx.project("ledger", os.path.join("chats", "账本"), name="账本")
     st = app.until(lambda s: "2 / 4" in s["texts"] and "开始使用 Janus" in s["texts"] and any(b.startswith("谁来做：") for b in s["clickable"]), "有了项目，首页让位给「开始」页，清单在侧栏")
     c(done() == ["agent", "project"] and "交代第一件事" in st["clickable"], "接着是交代第一件事")
     pictures(ctx, c, app, "get-started-sidebar", "侧栏里的清单")
@@ -442,10 +443,11 @@ def get_started(ctx, c):
     st = app.do("open inbox", "click 交代第一件事")
     c(st["screen"] == "start:ledger", f"「交代第一件事」打开这个项目的开始页（{st['screen']}）")
 
-    ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "慢慢看 [slow]"})
+    ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "慢慢看 [hold]"})
     st = app.until(lambda s: "3 / 4" in s["texts"], "交代了就打勾")
     c("看第一个结果" in st["clickable"] and "正在做，点开看进展。" in st["texts"], "写着正在做，能点开")
     app.do("click 看第一个结果")
+    ctx.fake.touch("chat-go")
     app.until(lambda s: "开始使用 Janus" not in s["texts"] and served() is None, "回复完，清单消失", timeout=90)
     code = leave(app)
     app = ctx.open()

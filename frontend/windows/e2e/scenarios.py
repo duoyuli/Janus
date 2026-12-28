@@ -50,8 +50,8 @@ class Ctx(lib.Ctx):
         self.api("POST", "/api/agents/claude-e2e/check")
         wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
 
-    def project(self, id_, name):
-        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name, "path": git_repo(self.path(name)), "who": {"employee": self.employee}})
+    def project(self, id_, folder, name=None):
+        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"employee": self.employee}})
 
     def serve(self, **env):
         """The service, started by the test: the app finds it running. `env` is for the first start and those after it."""
