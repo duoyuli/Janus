@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Steward;
 
-/// <summary>Settings › 管家: what is set about the steward as a whole: its name, its model and how hard it thinks, how the wiki is kept, and privacy. Every line and choice is the server's view;
+/// <summary>Settings › 管家: what is set about the steward as a whole: its name, its model and how hard it thinks, WeChat, how the wiki is kept, and privacy. Every line and choice is the server's view;
 /// each part saves on its own.</summary>
 public sealed partial class StewardSettings : View
 {
@@ -22,6 +22,8 @@ public sealed partial class StewardSettings : View
         this.store = store;
         Content = Parts.Page(L.Text("管家"), body);
         Watch(store, Draw, nameof(StewardStore.Read));
+        Watch(store, Seek, nameof(StewardStore.WechatSought), nameof(StewardStore.Read));
+        Loaded += (_, _) => Seek();
         _ = store.Load();
     }
 
@@ -40,6 +42,7 @@ public sealed partial class StewardSettings : View
             new("model", null, () => Parts.Block(L.Text("模型"), form, note: L.Text("它读到的内容会发给这个接口。它不用你的 Claude 或 Codex 账号。"))),
             new("thinking", (setup.Thinkings, setup.Thinking, setup.ThinkingNote, refused), () => Parts.Setting(L.Text("思考级别"), setup.ThinkingNote,
                 setup.Thinkings.Count == 0 ? null : Choice(L.Text("思考级别"), setup.Thinkings.Select(t => new Option(t.Id, t.Label)), setup.Thinking, v => ("thinking", v)))),
+            new("wechat", null, () => Parts.Block(L.Text("微信"), new WechatSection(store))),
             .. view.Keeping is var (organize, revisit) ? [
                 new("wiki", null, () => Parts.Block("Wiki", new Border())),
                 new("organize", (setup.OrganizeChoices, setup.OrganizeMinutes, organize, refused), () => Parts.Setting(L.Text("多久归纳一次"), organize, Choice(L.Text("多久归纳一次"),
@@ -53,6 +56,15 @@ public sealed partial class StewardSettings : View
             new("consent", (setup.Consented, setup.WithdrawNote, setup.ActsNote), () => Consent(setup)),
             new("forget", null, () => Parts.Setting(L.Text("全部删除"), L.Text("模型设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录都删掉，找不回来。"), Parts.Danger(L.Text("全部删除…"), () => _ = store.Forget()))),
         ]);
+    }
+
+    /// <summary>The person came for WeChat: it goes to the top of what is seen.</summary>
+    private void Seek()
+    {
+        if (!store.WechatSought || !IsLoaded || body.Of("wechat") is not FrameworkElement section) return;
+        store.WechatSought = false;
+        section.UpdateLayout();
+        section.StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
     }
 
     private ChoiceField Choice(string label, IEnumerable<Option> options, string chosen, Func<string, (string, Json)> setting) =>

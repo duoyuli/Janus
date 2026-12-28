@@ -28,6 +28,7 @@ public sealed class StewardView(Json j) : Served(j)
     public StewardBrief? Brief { get; } = j["brief"].IsNull ? null : new(j["brief"]);
     /// <summary>What is said where there is no brief.</summary>
     public string NoBrief { get; } = j["noBrief"].Str;
+    public StewardWechat Wechat { get; } = new(j["wechat"]);
     public Many<StewardSource> Sources { get; } = [.. j["sources"].Array.Select(s => new StewardSource(s))];
     public Many<StewardSourcePart> Parts { get; } = [.. j["setup"]["parts"].Array.Select(p => new StewardSourcePart(p))];
     public Many<StewardPreset> Presets { get; } = [.. j["setup"]["presets"].Array.Select(p => new StewardPreset(p))];

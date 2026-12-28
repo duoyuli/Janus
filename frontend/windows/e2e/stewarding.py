@@ -10,6 +10,7 @@ import urllib.request
 from app import drawn
 from lib import ROOT, wait
 from scenarios import fits, scenario
+from stand_in_ilink import ILink, message
 from stand_in_steward import stand_in_sidecar
 
 HINT = "问它知道的事，或说一件要做的事"
@@ -450,6 +451,84 @@ def steward_briefs(ctx, c):
     st = app.until(lambda s: not s["steward"]["briefs"], "删掉了")
     wrote = next(r for r in rows(server.view()) if r["kind"] == "简报")
     c(server.view()["brief"] is None and wrote["action"] is None and st["steward"]["noBrief"] in st["texts"], f"服务端没有了，「记录」里还记着（{wrote['line']}）")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("steward-wechat")
+def steward_wechat(ctx, c):
+    """管家接微信：管家页的「连接微信」带到「设置 › 管家」的那一节，先写明经过微信的服务器才连；画出二维码，手机要数字时在这里输入，输错一次重输，数字不进驱动的状态；连上后手机上发来的话进对话、标着「微信」，回答写「已发回微信」；写好的简报也发过去；失效时顶栏和设置都写着；断开前先问，断开后凭据删掉"""
+    ilink = ILink()
+    try:
+        connected(ctx, c, ilink)
+    finally:
+        ilink.server.shutdown()
+
+
+def connected(ctx, c, ilink):
+    begin(ctx, JANUS_WECHAT_URL=ilink.url)
+    set_up(ctx)
+    app = ctx.open()
+    app.ready()
+    phone = lambda s: s["steward"]["wechat"]
+    app.until(lambda s: "连接微信" in s["clickable"], "管家页的顶栏能连微信", "open steward")
+    app.do("appearance light", "click 连接微信")
+    st = app.until(lambda s: s["settingsTab"] == "steward" and "我知道了，连接微信" in s["clickable"], "带到「设置 › 管家」的微信一节")
+    c(set(phone(st)["intro"]) <= set(st["texts"]) and any("微信的服务器" in line for line in phone(st)["intro"]), "连接之前写明会经过微信的服务器")
+    app.do("shot steward-wechat-off", "click 我知道了，连接微信")
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["qr"] and "取消" in s["clickable"], "取到二维码")
+    c(set(phone(st)["binding"]["steps"]) <= set(st["texts"]), "写着扫码之后的几步")
+    app.do("shot steward-wechat-scan", "appearance dark", "shot steward-wechat-scan-dark", "appearance light")
+    c(drawn(app.picture("steward-wechat-scan")) and drawn(app.picture("steward-wechat-scan-dark")), "二维码，浅色和深色（steward-wechat-scan.png、steward-wechat-scan-dark.png）")
+
+    ilink.then(statuses=[{"status": "scaned"}, {"status": "need_verifycode"}])
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["step"] == "code" and phone(s)["binding"]["codeHint"] in s["texts"], "手机要数字，换成输入框")
+    c("提交" not in st["clickable"], "没填数字时不能提交")
+    ilink.then(statuses=[{"status": "need_verifycode"}])
+    st = app.do("fill 数字 135790")
+    c("提交" in st["clickable"] and "135790" not in json.dumps(st), "数字在密码框里，不进驱动的状态")
+    app.do("click 提交")
+    st = app.until(lambda s: phone(s)["binding"] and phone(s)["binding"]["wrong"] and "数字不对，重新输入。" in s["texts"] and "提交" not in s["clickable"], "数字不对，框空了，重新输入")
+    app.do("shot steward-wechat-number")
+    ilink.then(statuses=[{"status": "scaned"}, {"status": "confirmed", "bot_token": "bt-e2e-secret", "ilink_bot_id": "bot-e2e", "baseurl": ilink.url, "ilink_user_id": "me@im.wechat"}])
+    app.do("fill 数字 246810", "click 提交")
+    st = app.until(lambda s: phone(s)["state"] == "connected" and "断开" in s["clickable"], "连上了")
+    c(any("verify_code=246810" in p for p in ilink.polls) and all(r["value"] in st["texts"] for r in phone(st)["rows"]), f"数字交给了微信，写着连接时间和回复期限（{[r['value'] for r in phone(st)['rows']]}）")
+    app.do("shot steward-wechat-connected")
+
+    # What is said on the phone, and the brief.
+    ilink.then(updates=[{"ret": 0, "get_updates_buf": "c1", "msgs": [message(1001, "stranger@im.wechat", "我是陌生人", "ctx-x"), message(1002, "me@im.wechat", "今天有什么要做的", "ctx-me")]}])
+    app.do("back", "open steward")
+    st = app.until(lambda s: len(s["steward"]["messages"]) == 2 and s["steward"]["messages"][1]["delivery"] and "已发回微信" in s["texts"], "手机上说的话和回答都在对话里", timeout=120)
+    c(said(st) == ["今天有什么要做的", "收到"] and "来自微信" in st["texts"] and "微信 · 已连接" in st["clickable"], "只有自己说的进了对话，标着来自微信；顶栏写着已连接")
+    app.do("shot steward-wechat-chat")
+    folder = ctx.path("笔记")
+    with open(os.path.join(folder, "周会.md"), "w", encoding="utf-8") as f:
+        f.write("周五下午评审。\n")
+    ctx.api("POST", "/api/steward/sources", {"kind": "folder", "path": folder})
+    # So late that none is written by itself meanwhile.
+    ctx.api("PUT", "/api/steward/settings", {"briefAt": "23:59"})
+    app.do("click 简报")
+    app.until(lambda s: "什么时候写，还发到哪里" in s["clickable"], "每天写")
+    app.do("click 什么时候写，还发到哪里", "click 也发到微信", "click 保存")
+    app.until(lambda s: s["steward"]["setup"]["briefTo"][0]["on"], "选了也发到微信")
+    app.until(lambda s: "现在写一份" in s["clickable"], "能写了")
+    app.do("click 现在写一份")
+    st = app.until(lambda s: s["steward"]["brief"] and (s["steward"]["brief"]["sent"] or {}).get("ok"), "简报发到了微信", timeout=120)
+    c(any(st["steward"]["brief"]["sent"]["text"] in t for t in st["texts"]), f"简报下面写着{st['steward']['brief']['sent']['text']}")
+
+    # No longer good, then let go.
+    ilink.then(updates=[{"ret": -14, "errcode": -14, "errmsg": "session timeout"}])
+    app.until(lambda s: phone(s)["state"] == "lapsed" and "微信 · 连接失效" in s["clickable"], "失效了，顶栏写着", timeout=60)
+    app.do("click 微信 · 连接失效")
+    st = app.until(lambda s: {"重新连接", "断开"} <= set(s["clickable"]), "设置里能重新连接，也能断开")
+    c(phone(st)["line"] in st["texts"] and phone(st)["note"] in st["texts"], "写着为什么失效、接下来怎样")
+    st = app.do("shot steward-wechat-lapsed", "answer no", "click 断开")
+    c(st["asked"]["title"] == phone(st)["confirm"]["title"] and phone(st)["state"] == "lapsed", "断开之前先问，不同意就不断")
+    app.do("answer yes", "click 断开", "answer no")
+    st = app.until(lambda s: phone(s)["state"] == "off" and "我知道了，连接微信" in s["clickable"], "断开了")
+    c(not os.path.exists(os.path.join(ctx.home, "data", "secrets", "steward", "wechat.json")) and wait(lambda: "notifystop" in ilink.notices, "告诉微信停下", 30), "凭据删掉了，也告诉了微信")
+    leaks = [name for name, text in everything_written(ctx) if b"bt-e2e-secret" in text or b"246810" in text or b"135790" in text]
+    c(not leaks, f"凭据和数字没有出现在日志和驱动写的状态里（{leaks}）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
