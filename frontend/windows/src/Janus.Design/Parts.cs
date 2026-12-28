@@ -241,10 +241,17 @@ public static partial class Parts
         return Named(new DropDownButton { Content = words, Flyout = flyout, Padding = new(8, 3, 8, 4), CornerRadius = Radius.Control, Background = Theme.Clear, BorderBrush = Theme.Line2 }, label);
     }
 
+    /// <summary>A line of a menu of which one is chosen. The mark says what is so (<paramref name="on"/>), not what was clicked, which may not be kept: what follows from a click makes the menu anew.</summary>
     public static MenuFlyoutItem Pick(string words, bool on, Action pick)
     {
-        var item = new RadioMenuFlyoutItem { Text = words, IsChecked = on };
-        item.Click += (_, _) => pick();
+        // Windows leaves one mark to all the lines of one group, in whatever menu they are: each is a group of its own.
+        var item = new RadioMenuFlyoutItem { Text = words, GroupName = Guid.NewGuid().ToString(), IsChecked = on };
+        item.Click += (_, _) =>
+        {
+            // Once Windows has marked it.
+            item.DispatcherQueue.TryEnqueue(() => item.IsChecked = on);
+            pick();
+        };
         return item;
     }
 
