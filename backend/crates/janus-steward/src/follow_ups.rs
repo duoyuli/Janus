@@ -603,7 +603,7 @@ impl Steward {
 
     /// The goal a follow-up would go with, for the person to read before it goes: what to do, by
     /// when, what the wiki says of what it is about, and where it came from.
-    fn follow_up_goal(&self, f: &FollowUp, c: &Clock, l: Lang) -> String {
+    pub(crate) fn follow_up_goal(&self, f: &FollowUp, c: &Clock, l: Lang) -> String {
         let mut goal = f.text.clone();
         if let Some(due) = f.due {
             goal.push_str(&tr!(l, "\n\n截止：{}", "\n\nDue: {}", c.date_time(due, l)));

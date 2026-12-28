@@ -546,8 +546,8 @@ fn put(file: &Path, text: &str) -> Result<()> {
     Ok(done?)
 }
 
-/// A page's text as Janus writes one: without the byte order mark an editor put first (what the
-/// page says at its start, that it is private, would not be found), its lines ending in `\n`.
+/// A page's text as Janus writes one: without the byte order mark an editor put first, its lines
+/// ending in `\n`.
 fn plain(text: String) -> String {
     match text.strip_prefix('\u{feff}') {
         Some(rest) => rest.replace("\r\n", "\n"),

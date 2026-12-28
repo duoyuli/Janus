@@ -21,6 +21,7 @@ use crate::store::wiki::FollowUpState;
 use crate::store::wiki::WikiDb;
 use crate::store::{Message, MessageKind, Via};
 use crate::view::joined;
+use crate::wiki::page::parse;
 use anyhow::{Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
@@ -172,12 +173,20 @@ impl Steward {
             })
             .collect();
         let store = self.wiki();
+        let mut seen: Vec<String> = vec![];
         let mut pages: Vec<String> = vec![];
+        // Newest first: a page is as it stands, or as it was when it was taken out.
         for commit in store.log_between(since, now + 1) {
             for p in commit.pages {
-                if !pages.contains(&p) {
-                    pages.push(p);
+                if seen.contains(&p) {
+                    continue;
                 }
+                let text = store.read(&p).ok().flatten().map(|p| p.text);
+                let text = text.or_else(|| store.show(&format!("{}^", commit.sha), &p));
+                if !text.is_some_and(|t| parse(&t).private) {
+                    pages.push(p.clone());
+                }
+                seen.push(p);
             }
         }
         let pages: Vec<String> = pages.iter().map(|p| format!("- {}", crate::wiki::store::title(p))).collect();

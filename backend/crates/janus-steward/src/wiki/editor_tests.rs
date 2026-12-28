@@ -4,8 +4,12 @@
 
 use super::store::Author;
 use crate::Steward;
+use crate::agent::work::{Task, Wake};
+use crate::store::wiki::{FollowUp, NotedBy, Standing};
 use crate::tests::ready;
 use janus_base::lang::Lang;
+use janus_base::util::now_ms;
+use serde_json::json;
 
 /// Let the file of page `name` have been left alone a while.
 fn left_alone(app: &Steward, name: &str) {
@@ -78,6 +82,69 @@ async fn a_mark_at_the_start_does_not_open_a_private_page() {
     assert!(store.read("体检").unwrap().unwrap().text.starts_with("---\n"));
 }
 
+/// Nothing the steward or an Agent is given holds a private page that starts with such a mark: not
+/// the pages it lists, searches, reads and changes, those a conversation names, the checks of a
+/// look and a revisit, the brief (its name either, also once it was taken out), a follow-up sent
+/// to a project, nor 「关于你」. What a merge asks is `sync_tests`'.
+#[tokio::test]
+async fn a_private_page_with_a_mark_at_its_start_reaches_nobody() {
+    let private = |rest: &str| format!("\u{feff}---\nprivate: true\naliases: [检查]\n---\n{rest}");
+    let (app, _d) = ready("wiki-bom-paths");
+    let store = app.wiki();
+    written(&app, "人/张三", "# 张三\n\n医生。\n");
+    for (name, rest) in [
+        ("主题/体检", "# 体检\n\n血压偏高。\n\n## 概述\n- 血压 150 ^i1\n"),
+        ("我", "# 我\n\n## 偏好\n- 不提血压 ^i1\n"),
+    ] {
+        std::fs::create_dir_all(store.file(name).unwrap().parent().unwrap()).unwrap();
+        // As Git may hold it: committed with its mark.
+        std::fs::write(store.file(name).unwrap(), private(rest)).unwrap();
+        store.commit(&[&format!("{name}.md")], Author::Person, "setup").unwrap();
+    }
+    let l = Lang::Zh;
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
+    for (tool, args) in [
+        ("wiki_pages", json!({})),
+        ("wiki_search", json!({ "words": "血压" })),
+        ("wiki_search", json!({ "words": "检查" })),
+    ] {
+        let (text, _) = app.steward_tool(&mut w, tool, &args, l).await;
+        assert!(!text.contains("血压") && !text.contains("体检"), "{tool}: {text}");
+    }
+    for (tool, args) in [
+        ("read_page", json!({ "page": "体检" })),
+        ("read_page", json!({ "page": "检查" })),
+        ("edit_page", json!({ "page": "体检", "add": [{ "section": "概述", "text": "x" }] })),
+    ] {
+        let (text, error) = app.steward_tool(&mut w, tool, &args, l).await;
+        assert!(error && text.contains("私有") && !text.contains("血压"), "{tool}: {text}");
+    }
+    assert!(app.named_pages("体检和检查怎么样", l).unwrap().1.is_empty());
+    assert!(!app.wiki_lint(l).contains("体检"), "{}", app.wiki_lint(l));
+    assert!(app.about_you_snapshot(l).is_none());
+    let index = store.index();
+    assert!(index.contains("[[体检]]\n") && !index.contains("血压"), "{index}");
+    let f = FollowUp {
+        id: "f1".into(),
+        text: "约医生".into(),
+        due: None,
+        standing: Standing::Open,
+        created_at: now_ms(),
+        by: NotedBy::Steward,
+        project: None,
+        page: Some("体检".into()),
+        sent: None,
+    };
+    let goal = app.follow_up_goal(&f, &app.k.clock(), l);
+    assert!(!goal.contains("血压"), "{goal}");
+    let materials = app.brief_materials(now_ms() - 3_600_000, l).unwrap();
+    assert!(materials.contains("- 张三") && !materials.contains("体检"), "{materials}");
+    store.remove("主题/体检").unwrap();
+    store.commit(&["主题/体检.md"], Author::Person, "gone").unwrap();
+    let materials = app.brief_materials(now_ms() - 3_600_000, l).unwrap();
+    assert!(!materials.contains("体检"), "{materials}");
+}
+
 /// Its file named in other letters, `rust.md` for `Rust.md`, is one file to Windows and macOS: the
 /// page keeps its history and who wrote it.
 #[tokio::test]
@@ -94,7 +161,7 @@ async fn a_page_renamed_in_case_alone_keeps_its_history() {
     assert!(!store.history("主题/rust", 9).is_empty());
     let base = store.read("主题/rust").unwrap().unwrap().text;
     app.save_wiki_page(crate::testkit::typed(
-        serde_json::json!({ "name": "主题/rust", "text": format!("{base}- 类型严格\n"), "base": base }),
+        json!({ "name": "主题/rust", "text": format!("{base}- 类型严格\n"), "base": base }),
     ))
     .unwrap();
     assert_eq!(app.wiki_page_view("rust", Lang::Zh).unwrap()["history"][0]["canUndo"], true);
@@ -102,7 +169,7 @@ async fn a_page_renamed_in_case_alone_keeps_its_history() {
     // Undone, both: the words, then the name.
     let undo = |n: usize| {
         let commit = store.history("主题/rust", 9)[n].sha.clone();
-        app.restore_wiki_page(crate::testkit::typed(serde_json::json!({ "name": "主题/rust", "commit": commit })))
+        app.restore_wiki_page(crate::testkit::typed(json!({ "name": "主题/rust", "commit": commit })))
     };
     undo(1).unwrap_err();
     undo(0).unwrap();
@@ -118,7 +185,7 @@ async fn a_page_renamed_in_case_alone_can_be_named_back() {
     std::fs::rename(store.file("主题/Rust").unwrap(), store.file("主题/rust").unwrap()).unwrap();
     assert_eq!(app.sync_wiki().unwrap(), 1);
     let commit = store.history("主题/rust", 1)[0].sha.clone();
-    app.restore_wiki_page(crate::testkit::typed(serde_json::json!({ "name": "主题/rust", "commit": commit }))).unwrap();
+    app.restore_wiki_page(crate::testkit::typed(json!({ "name": "主题/rust", "commit": commit }))).unwrap();
     assert_eq!(store.names(), ["主题/Rust"]);
     assert!(store.recased().is_empty() && store.pending().unwrap().is_empty());
     assert!(store.read("主题/Rust").unwrap().unwrap().text.contains("编译慢"));

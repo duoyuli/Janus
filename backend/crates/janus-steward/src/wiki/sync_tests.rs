@@ -309,21 +309,30 @@ async fn without_the_steward_both_sides_stay() {
     assert!(remote_view(&app)["tidy"].as_array().unwrap().is_empty());
 }
 
-/// A private page is never shown to the steward: both sides stay.
+/// A private page is never shown to the steward: both sides stay. A byte order mark before what says
+/// so, which only one side may have, changes nothing.
 #[tokio::test]
 async fn a_private_page_keeps_both_sides() {
-    let (app, _d, _url, phone) = synced("wiki-remote-private").await;
     let private = "---\nprivate: true\n---\n# 日记本\n\n## 记\n- 原来 ^i1\n";
-    write(&app, "日记本", private, Author::Person);
-    app.wiki_sync(true).await.unwrap();
-    git(&phone, &["pull", "-q", "--ff-only"]);
-    std::fs::write(phone.join("日记本.md"), private.replace("原来", "手机上")).unwrap();
-    push_from(&phone, "me@phone.example", "手机");
-    write(&app, "日记本", &private.replace("原来", "这台 Mac"), Author::Person);
-    app.wiki_sync(true).await.unwrap();
-    assert!(!app.merge_due());
-    let text = page(&app, "日记本");
-    assert!(text.contains("这台 Mac") && text.contains("手机上"), "{text}");
+    let marked = &*format!("\u{feff}{private}");
+    for (name, here, there) in [
+        ("wiki-remote-private", private, private),
+        ("wiki-remote-private-marked", marked, marked),
+        // Private on the side with the mark alone.
+        ("wiki-remote-private-there", "# 日记本\n\n## 记\n- 原来 ^i1\n", marked),
+    ] {
+        let (app, _d, _url, phone) = synced(name).await;
+        write(&app, "日记本", here, Author::Steward);
+        app.wiki_sync(true).await.unwrap();
+        git(&phone, &["pull", "-q", "--ff-only"]);
+        std::fs::write(phone.join("日记本.md"), there.replace("原来", "手机上")).unwrap();
+        push_from(&phone, "steward@janus.local", "另一台 Mac 的管家");
+        write(&app, "日记本", &here.replace("原来", "这台 Mac"), Author::Steward);
+        app.wiki_sync(true).await.unwrap();
+        assert!(!app.merge_due(), "{name}");
+        let text = page(&app, "日记本");
+        assert!(text.contains("这台 Mac") && text.contains("手机上"), "{name}: {text}");
+    }
 }
 
 /// More than a few pages taken out in the repository wait for the person: kept, they go back up.

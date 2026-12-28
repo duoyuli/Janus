@@ -263,8 +263,10 @@ pub fn marks(words: &str) -> (String, Vec<String>) {
     (text.split_whitespace().collect::<Vec<_>>().join(" "), refs)
 }
 
-/// Read a page's file.
+/// Read a page's file. What decides that a page is private is read here alone, so a byte order mark
+/// before its first line counts for nothing here, wherever the text is from (Git holds it as it came).
 pub fn parse(text: &str) -> Parsed {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines: Vec<&str> = text.lines().collect();
     let mut p = Parsed::default();
     let mut start = 0;
