@@ -53,6 +53,38 @@ fn set(path: &Path, allowed: bool, _: u32, denied: &[&str]) {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
 }
 
+/// Put a program at `at` that runs the Python script `script` with what it is started with.
+#[cfg(unix)]
+pub fn python_program(at: &Path, script: &Path) {
+    std::fs::write(at, format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", script.display())).unwrap();
+    crate::sys::make_executable(at).unwrap();
+}
+
+/// Windows starts only programs of its own: this is the launcher pip gives the commands of a package, which
+/// runs the Python named in it on the archive at its end. Made once for each script, then copied.
+#[cfg(windows)]
+pub fn python_program(at: &Path, script: &Path) {
+    use crate::process::Start;
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    const MAKE: &str = "
+import io, os, sys, zipfile, pip
+launcher = os.path.join(os.path.dirname(pip.__file__), '_vendor', 'distlib', 't64.exe')
+archive = io.BytesIO()
+with zipfile.ZipFile(archive, 'w') as z:
+    z.writestr('__main__.py', f'import runpy\\nrunpy.run_path({sys.argv[1]!r}, run_name=\"__main__\")\\n')
+sys.stdout.buffer.write(open(launcher, 'rb').read() + f'#!\"{sys.executable}\"\\n'.encode() + archive.getvalue())
+";
+    static MADE: LazyLock<Mutex<HashMap<std::path::PathBuf, Vec<u8>>>> = LazyLock::new(Mutex::default);
+    let mut made = MADE.lock().unwrap();
+    let program = made.entry(script.to_path_buf()).or_insert_with(|| {
+        let out = std::process::Command::new("python3").args(["-c", MAKE]).arg(script).start_output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        out.stdout
+    });
+    std::fs::write(at, program).unwrap();
+}
+
 /// End process `pid` for good.
 #[cfg(unix)]
 pub fn end(pid: u32) {

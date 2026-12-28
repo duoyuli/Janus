@@ -142,6 +142,8 @@ import time
 
 if "login" in sys.argv:
     sys.dont_write_bytecode = True
+    # Beside the script itself: Python on Windows looks beside the link it was started by.
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
     import fake_login
     fake_login.run()
 

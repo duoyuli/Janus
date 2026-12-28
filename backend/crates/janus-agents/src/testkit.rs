@@ -59,8 +59,7 @@ pub fn stand_in_runtimes(layout: &Layout) {
         let dir = layout.runtimes().join(kind.as_str());
         if let Some(program) = crate::runtimes::program_in(a, &dir.join(v)) {
             std::fs::create_dir_all(program.parent().unwrap()).unwrap();
-            std::fs::write(&program, format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", script.display())).unwrap();
-            janus_base::sys::make_executable(&program).unwrap();
+            janus_base::testkit::system::python_program(&program, &script);
         } else {
             let package = a.package().unwrap();
             let pkg = dir.join(v).join("node_modules").join(package);
