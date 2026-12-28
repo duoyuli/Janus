@@ -5,7 +5,7 @@
 use super::store::Author;
 use crate::Steward;
 use crate::agent::work::{Task, Wake};
-use crate::store::wiki::{FollowUp, NotedBy, Standing};
+use crate::store::wiki::{FollowUp, NotedBy, Standing, Suggestion, SuggestionAction, SuggestionState, WikiDb};
 use crate::tests::ready;
 use janus_base::lang::Lang;
 use janus_base::util::now_ms;
@@ -174,6 +174,52 @@ async fn a_page_renamed_in_case_alone_keeps_its_history() {
     undo(1).unwrap_err();
     undo(0).unwrap();
     assert_eq!(store.read("主题/rust").unwrap().unwrap().text, base);
+}
+
+/// The steward's suggestions on a page and its mark of a change not looked at go with it to its name in
+/// other letters: the person still takes one or turns it down.
+#[tokio::test]
+async fn a_page_renamed_in_case_alone_keeps_its_suggestions_and_mark() {
+    let (app, _d) = ready("wiki-case-suggested");
+    written(&app, "主题/Rust", "# Rust\n\n## 概述\n- 编译慢 ^i1\n- 类型严格 ^i2\n");
+    for (id, item, was, text, state) in [
+        ("g3", "i2", "类型严格", "类型宽松", SuggestionState::Dismissed),
+        ("g1", "i1", "编译慢", "增量编译不慢", SuggestionState::Open),
+        ("g2", "i2", "类型严格", "类型很严格", SuggestionState::Open),
+    ] {
+        let g = Suggestion {
+            id: id.into(),
+            page: "主题/Rust".into(),
+            item: Some(item.into()),
+            action: SuggestionAction::Update,
+            was: was.into(),
+            text: text.into(),
+            why: String::new(),
+            refs: vec![],
+            state,
+            created_at: now_ms(),
+            decided_at: None,
+        };
+        app.k.db.put_suggestion(&g).unwrap();
+    }
+    app.k.db.wiki_changed("主题/Rust", now_ms()).unwrap();
+    let store = app.wiki();
+    std::fs::rename(store.file("主题/Rust").unwrap(), store.file("主题/rust").unwrap()).unwrap();
+    app.sync_wiki().unwrap();
+
+    let open = app.k.db.open_suggestions().unwrap();
+    assert_eq!(
+        open.iter().map(|g| (g.id.as_str(), g.page.as_str())).collect::<Vec<_>>(),
+        [("g1", "主题/rust"), ("g2", "主题/rust")]
+    );
+    assert!(app.k.db.wiki_unseen().unwrap().contains("主题/rust"));
+    let turned_down = app.k.db.suggestion("g3").unwrap().unwrap();
+    assert!(app.k.db.suggestion_dismissed(&turned_down).unwrap() && turned_down.page == "主题/rust");
+    app.adopt_suggestion("g1").unwrap();
+    app.dismiss_suggestion("g2").unwrap();
+    assert!(app.k.db.open_suggestions().unwrap().is_empty());
+    let text = store.read("主题/rust").unwrap().unwrap().text;
+    assert!(text.contains("增量编译不慢") && text.contains("- 类型严格"), "{text}");
 }
 
 /// A name in other letters taken back is the name there was, the page whole.

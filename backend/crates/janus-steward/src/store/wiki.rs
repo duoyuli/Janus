@@ -324,6 +324,9 @@ pub trait WikiDb {
     /// follow-up naming it by `title` (when no page of that name is left) names none.
     fn wiki_page_gone(&self, page: &str, title: Option<&str>, at: i64) -> Result<()>;
 
+    /// Page `from` (its path) goes by `to` now: its suggestions, those turned down too, and its mark go with it.
+    fn wiki_page_renamed(&self, from: &str, to: &str) -> Result<()>;
+
     /// The suggestions waiting for the person, oldest first.
     fn open_suggestions(&self) -> Result<Vec<Suggestion>>;
 
@@ -467,6 +470,15 @@ impl WikiDb for Db {
         if let Some(title) = title {
             tx.execute("UPDATE steward_follow_ups SET page = NULL WHERE page = ?1", params![title])?;
         }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn wiki_page_renamed(&self, from: &str, to: &str) -> Result<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        tx.execute("UPDATE steward_suggestions SET page = ?2 WHERE page = ?1", params![from, to])?;
+        tx.execute("UPDATE OR REPLACE steward_wiki_marks SET page = ?2 WHERE page = ?1", params![from, to])?;
         tx.commit()?;
         Ok(())
     }

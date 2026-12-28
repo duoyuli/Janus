@@ -940,11 +940,12 @@ impl Steward {
         for (from, to) in &renamed {
             let line = tr!(l, "你把「{from}」改名为「{to}」", "You renamed {from} to {to}");
             let message = tr!(l, "「{to}」：{line}", "{to}: {line}");
+            // First: once the new name is in the history, nothing tells of the old one again.
+            self.k.db.wiki_page_renamed(from, to)?;
             if let Some(sha) = store.commit_renamed(from, to, &message)? {
                 let change = WikiLog { page: to.clone(), commit: sha, author: Author::Person, line };
                 crate::agent::tools::log_by(self, ActivityData::Wiki(change), None)?;
             }
-            self.wiki_page_gone(store, from)?;
         }
         Ok(renamed.len())
     }
