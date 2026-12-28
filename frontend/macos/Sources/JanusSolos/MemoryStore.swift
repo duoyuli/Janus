@@ -16,7 +16,7 @@ package final class MemoryStore {
     /// read again when the global stream says it changed.
     package var memories: [String: JSON] = [:]
     /// What each consolidation whose page has shown changed, memory by memory (`loadConsolidationChanges`),
-    /// read again when the project's memory changes.
+    /// read again when the project's memory changes while its page shows.
     package var consolidationChanges: [String: JSON] = [:]
     /// Which memories the page lists, and the words they must have.
     package var filter = MemoryFilter()
@@ -86,17 +86,25 @@ package final class MemoryStore {
 }
 
 extension MemoryStore: StreamListener {
-    /// A project's memory changed: read it again if it has shown, and what each consolidation
-    /// shown changed.
+    /// A project's memory changed: read it again if it has shown, and what the consolidation on
+    /// screen changed.
     package func heard(_ notice: StreamNotice) async {
         guard case .memory(let project) = notice else { return }
-        if memories[project] != nil { await loadMemories(project) }
-        for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
+        if known.contains(project) { await loadMemories(project) }
+        await readShownConsolidation()
     }
 
     package func readAll() async {
-        for project in memories.keys { await loadMemories(project) }
-        for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
+        for project in known { await loadMemories(project) }
+        await readShownConsolidation()
+    }
+
+    /// The projects whose memory has shown and that are still there: one deleted since has none to read.
+    private var known: [String] { memories.keys.filter { root.project($0) != nil } }
+
+    /// The consolidation on screen: another is read when its page shows, and may be deleted by now.
+    private func readShownConsolidation() async {
+        if let run = root.run?.id, consolidationChanges[run] != nil { await loadConsolidationChanges(run) }
     }
 }
 
