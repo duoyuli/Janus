@@ -1,6 +1,6 @@
 # The orchestrator on Windows: its lints, whether it starts, and its tests against the list of those that do
-# not pass there yet (backend/e2e/windows/known_failures.toml). It runs on GitHub's own machines, the only
-# workflow that does, on every push to main and to a win/ branch; pull requests run nothing. It reads the
+# not pass there yet (backend/e2e/windows/known_failures.toml). It runs on GitHub's own machines, as
+# windows-app.yml does, on every push to main and to a win/ branch; pull requests run nothing. It reads the
 # repository and is given no secret, and nothing waits for it: a release goes by the Mac's CI alone.
 # @project-doc docs/operations/20261227-windows.md#ci
 # @project-doc docs/operations/20261213-security_sources.md#hosted_runner

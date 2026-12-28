@@ -1,0 +1,97 @@
+# The Windows app (frontend/windows): it builds, its tests hold, and the real window is driven end to end
+# with the real service and a scripted agent. It runs on GitHub's own machines as windows.yml does (which
+# checks the orchestrator), by a push alone, reads the repository and is given no secret; nothing waits for it.
+# The pictures and the report of the window are kept for a week: they hold only what the test made up.
+# @project-doc docs/operations/20261227-windows.md#app
+# @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+name: Windows app
+
+on:
+  push:
+    branches: [main, "win/**"]
+    paths:
+      - "frontend/windows/**"
+      - "frontend/macos/Sources/JanusBase/en.lproj/**"
+      - "frontend/macos/e2e/app.py"
+      - "frontend/macos/e2e/host_windows.py"
+      - "backend/e2e/lib.py"
+      - "backend/testdata/**"
+      - ".github/workflows/windows-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# As windows.yml does: a newer push of a win/ branch takes the place of the one before it, and main is checked push by push.
+concurrency:
+  group: windows-app-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend/windows
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+      - name: Build
+        run: dotnet build Janus.slnx -c Release
+      - name: Test
+        run: dotnet test --solution Janus.slnx -c Release --no-build
+      - name: Publish
+        run: dotnet publish src/Janus -c Release -o bin/app
+      - uses: actions/upload-artifact@v7
+        with: { name: app, path: frontend/windows/bin/app, retention-days: 1 }
+
+  service:
+    name: Build the service
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+      - run: cargo build --locked --bins
+      - uses: actions/upload-artifact@v7
+        with: { name: service, path: "backend/target/debug/*.exe", retention-days: 1 }
+
+  window:
+    name: The window, end to end
+    needs: [build, service]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: app, path: app }
+      - uses: actions/download-artifact@v8
+        with: { name: service, path: service }
+      - name: Let the machine's Python run the scripted agents
+        run: python -c "import tests; tests.prepare_python()"
+        env: { PYTHONPATH: backend/e2e/windows }
+      - name: Drive the app
+        run: python frontend/windows/e2e/product.py --out out
+        env:
+          JANUS_APP_BUILT: ${{ github.workspace }}\app\Janus.exe
+          JANUS_SERVER_BUILT: ${{ github.workspace }}\service\janus.exe
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: window, path: out, retention-days: 7 }
