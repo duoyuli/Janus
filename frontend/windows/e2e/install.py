@@ -33,6 +33,7 @@ from package import package_version  # noqa: E402
 from lib import free_addr, say, scratch, wait  # noqa: E402
 from releases import Releases  # noqa: E402
 from scenarios import leave, runs  # noqa: E402
+from staying import takes_icons  # noqa: E402
 
 FOLDER = os.path.join(os.environ["LOCALAPPDATA"], "Janus")
 SHORTCUT = os.path.join(os.environ["APPDATA"], "Microsoft", "Windows", "Start Menu", "Programs", "Janus.lnk")
@@ -278,10 +279,12 @@ def updates(ctx, c):
     second = ctx.app.proc.pid
     ctx.app.do("update retry")
     ctx.app.until(lambda s: said(s)["action"] == "重启并更新", "重新下载并校验完", timeout=180)
-    # Where the taskbar takes no icon, as on GitHub's Windows on Arm, a window put away could not be brought back: closing it quits, looked at once updated.
-    clock = ctx.app.do()["tray"]["shown"]
-    say(f"任务栏{'放得下' if clock else '不收'}图标{'' if clock else '：更新时窗口开着，收起的那几项不看'}")
-    if clock:
+    # Where the taskbar takes no icon, a window put away could not be brought back: closing it quits, looked at once updated.
+    clock = takes_icons()
+    c(ctx.app.do()["tray"]["shown"] == clock, f"任务栏{'收图标，Janus 的在' if clock else '不收图标，Janus 也知道没有'}")
+    if not clock:
+        say("这台电脑的任务栏不收图标：更新时窗口开着，收起的那几项不看")
+    else:
         ctx.app.do("answer yes", "close-window")
         ctx.app.until(lambda s: not s["tray"]["windowShown"], "窗口收起")
     began = time.time()

@@ -29,6 +29,28 @@ def taskbar(dark):
     time.sleep(3)
 
 
+def takes_icons():
+    """Whether this Windows' taskbar takes an icon, asked without Janus: GitHub's Windows on Arm refuses every one."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Icon(ctypes.Structure):
+        _fields_ = [("size", w.DWORD), ("window", w.HWND), ("id", w.UINT), ("flags", w.UINT), ("message", w.UINT), ("icon", w.HICON), ("tip", w.WCHAR * 128), ("state", w.DWORD), ("mask", w.DWORD),
+                    ("info", w.WCHAR * 256), ("version", w.UINT), ("title", w.WCHAR * 64), ("info_flags", w.DWORD), ("item", ctypes.c_byte * 16), ("balloon", w.HICON)]
+    user, shell = ctypes.WinDLL("user32"), ctypes.WinDLL("shell32")
+    user.CreateWindowExW.restype = w.HWND
+    user.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD, *[ctypes.c_int] * 4, w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+    user.DestroyWindow.argtypes = [w.HWND]
+    window = user.CreateWindowExW(0, "Static", "e2e", 0, 0, 0, 10, 10, None, None, None, None)
+    tip, add, delete = 0x4, 0, 2
+    icon = Icon(size=ctypes.sizeof(Icon), window=window, id=1, flags=tip, tip="e2e")
+    try:
+        return bool(shell.Shell_NotifyIconW(add, ctypes.byref(icon)))
+    finally:
+        shell.Shell_NotifyIconW(delete, ctypes.byref(icon))
+        user.DestroyWindow(window)
+
+
 @scenario("tray")
 def tray(ctx, c):
     """关掉窗口后留在任务栏：第一次先说明，服务继续；有事等着时发通知、图标说几件；点通知打开那条；正看着的不发；菜单能开设置、能退出，有活在做先问"""

@@ -90,12 +90,13 @@ class App:
             out = os.path.join(self.dir, name + ".json")
 
             def told():
+                ended = self.proc.poll()  # Before the file is looked for: it may write its state and end in between.
                 # Windows does not let it be read at the moment it is given its name either: `wait` tries again.
                 if os.path.exists(out) and os.path.getsize(out) > 0:
                     with open(out, encoding="utf-8") as f:
                         return json.load(f)
-                if self.proc.poll() is not None:
-                    raise Failure(f"应用执行 {' / '.join(lines) or 'state'} 时退出了（{self.proc.returncode}）")
+                if ended is not None:
+                    raise Failure(f"应用执行 {' / '.join(lines) or 'state'} 时退出了（{ended}）")
             return wait(told, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
 
     def until(self, pred, what, *lines, timeout=60, show=None):
