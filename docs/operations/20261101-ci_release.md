@@ -1,11 +1,11 @@
 # CI 与发布
 
-改动怎样被检查，怎样发一个稳定版或测试版。测试在维护者的 Mac 上跑，[Windows 的检查](20261227-windows.md#ci)和[发布的全部任务](20261228-release_flow.md#release_flow)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
+改动怎样被检查，怎样发一个稳定版或测试版。测试在维护者的 Mac 上跑，Windows 的在[虚拟机](20261228-windows_vm.md#tests)里；[发布的全部任务](20261228-release_flow.md#release_flow)和日常另跑一遍的 [Windows 检查](20261227-windows.md#ci)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
 
 <a id="ci"></a>
 ## 检查
 
-推送到 `main` 和 `rc/` 分支不触发 Mac 的检查，合并前[跑多少](20261031-testing.md#running_tests)由改动的大小决定。发布前跑 `just e2e --packaged --real`，凭它的报告给提交[打标记](20261228-release_flow.md#tested)，没有标记的提交发不出去。Pull Request 也不触发，由维护者在本机验证后合并。
+推送到 `main` 和 `rc/` 分支不触发 Mac 的检查，合并前[跑多少](20261031-testing.md#running_tests)由改动的大小决定。发布前跑 `just e2e --packaged --real` 和 `just e2e-windows run`，凭两份报告给提交[打标记](20261228-release_flow.md#tested)，没有标记的提交发不出去。Pull Request 也不触发，由维护者在本机验证后合并。
 
 <a id="rust_toolchain"></a>
 ### Rust 版本
@@ -64,7 +64,7 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 
 3. 审查上次发布之后的全部改动：`/code-review medium`，照 [`REVIEW.md`](../../REVIEW.md)。修掉确认的问题，只复看修的那几处，不整轮重审。
 4. 写更新记录，单独一个提交：`Write the change log for <版本>`。
-5. 验证：`just e2e --packaged --real`。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
+5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
 6. 推提交，[打测过的标记](20261228-release_flow.md#tested)，再打标签。推之前再 `git fetch`，main 动过就 rebase，换了提交要重新测。
 7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。Mac 一直排不到时，[在本机发](20261228-release_flow.md#release_mac)。
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""`just mark-tested REPORT …`: gives the commit checked out here the status `janus/tested`, the one thing a release asks for
+"""`just mark-tested REPORT REPORT`: gives the commit checked out here the status `janus/tested`, the one thing a release asks for
 (release-tested.sh), on the word of the reports of the tests that ran on it.
 
-A report is the summary.json that `just e2e` leaves and names at its end. It counts when every test was in the run and passed, and
-when it was of this very commit, with nothing uncommitted beside it, and with the arguments a release asks for. There has to be one of every system in `SYSTEMS`. The commit has to
-be on GitHub already, on any branch.
+A report is the summary.json that `just e2e` (the Mac's) and `just e2e-windows run` leave and name at their end. It counts when every test was in the run and passed, and
+when it was of this very commit, with nothing uncommitted beside it, and with the arguments a release asks for. There has to be one of every system in `SYSTEMS`. What
+a report lists as not passing yet, which it does not count as failed, is printed for whoever marks. The commit has to be on GitHub
+already, on any branch.
 """
 # @project-doc docs/operations/20261228-release_flow.md#tested
 
@@ -16,9 +17,9 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 REPO = os.environ.get("GITHUB_REPOSITORY") or "duoyuli/Janus"
-# Whose tests a release needs, and the arguments they have to have run with: without these two the app is not the packed one and no real
-# model answers. A run in the Windows machine joins by a report with `"system": "windows"` and its name here.
-SYSTEMS = {"mac": ("--packaged", "--real")}
+# Whose tests a release needs, and the arguments they have to have run with: without the Mac's two the app is not the packed one and no
+# real model answers. The run in the Windows machine has none to ask for.
+SYSTEMS = {"mac": ("--packaged", "--real"), "windows": ()}
 
 
 def run(*cmd):
@@ -36,8 +37,11 @@ def checked(at, commit):
     try:
         said = json.loads(Path(at).read_text(encoding="utf-8"))
         system, tested, whole, args, passed, steps = (said[key] for key in ("system", "commit", "whole", "args", "passed", "steps"))
+        # Only the Windows tests keep such a list; theirs has to be in the report, empty or not.
+        for one in said["known"] if system == "windows" else ():
+            one["name"], one["why"]
     except (OSError, ValueError, KeyError, TypeError):
-        raise SystemExit(f"{at} 不是 just e2e 的报告") from None
+        raise SystemExit(f"{at} 不是 just e2e 或 just e2e-windows 的报告") from None
     if system not in SYSTEMS:
         raise SystemExit(f"不认识的系统 {system}")
     if not tested:
@@ -55,15 +59,29 @@ def checked(at, commit):
     return said
 
 
+def still_failing(said):
+    """The lines that tell what the report `said` lists as not passing yet; none for a system that keeps no such list."""
+    if "known" not in said:
+        return []
+    listed = said["known"]
+    if not listed:
+        return [f"{said['command']}：没有列为「还过不了」的测试或场景"]
+    return [f"{said['command']}：{len(listed)} 项列为「还过不了」，没算进结果：",
+            *(f"- {one['name']}：{one['why']}" + (f"（{'；'.join(one['checks'])}）" if one.get("checks") else "") for one in listed)]
+
+
 def main(reports):
     if not reports or reports[0].startswith("-"):
-        raise SystemExit("用法：just mark-tested <just e2e 最后写出的 summary.json> …")
+        raise SystemExit("用法：just mark-tested <just e2e 的 summary.json> <just e2e-windows run 的 summary.json>")
     if run("git", "status", "--porcelain", "--untracked-files=all") != (0, ""):
         raise SystemExit("工作区有没提交的改动，不打标记")
     code, commit = run("git", "rev-parse", "HEAD")
     if code:
         raise SystemExit("这里不是 Git 仓库")
     said = [checked(at, commit) for at in reports]
+    for one in said:
+        for line in still_failing(one):
+            print(line)
     missing = [system for system in SYSTEMS if system not in [one["system"] for one in said]]
     if missing:
         raise SystemExit(f"还缺 {'、'.join(missing)} 的测试报告")

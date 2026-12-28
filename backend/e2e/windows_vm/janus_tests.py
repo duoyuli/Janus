@@ -385,6 +385,8 @@ def run(args):
         if came[step.name] and came[step.name][0] and log.exists():
             print(f"--- {step.title}\n" + "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]) + "\n")
     print(f"{'全部通过' if fine else '没有全部通过'}；日志在 {out / 'steps'}，报告和截图在 {out / 'report'}")
+    if fine and tested and not args.only:
+        print(f"要用这个提交发版，打测过的标记时连这份一起给：just mark-tested <just e2e 的 summary.json> {out / 'summary.json'}")
     return 0 if fine else 1
 
 

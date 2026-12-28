@@ -46,8 +46,8 @@ def for_a_release(args, summary):
     """What a run of every test that passed, on a commit, is told at its end."""
     without = lacking("mac", args)
     if without:
-        return f"这次没带 {'、'.join(without)}，不能凭它打测过的标记；要用这个提交发版，运行 just e2e --packaged --real"
-    return f"要用这个提交发版，就给它打上测过的标记：just mark-tested {summary}"
+        return f"这次没带 {'、'.join(without)}，不能凭它打测过的标记；要用这个提交发版，运行 just e2e --packaged --real 和 just e2e-windows run"
+    return f"要用这个提交发版，就给它打上测过的标记，要连 just e2e-windows run 的报告一起：just mark-tested {summary} <Windows 的 summary.json>"
 
 
 def main():

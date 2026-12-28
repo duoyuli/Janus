@@ -38,7 +38,7 @@ just e2e-windows run [提交]      # 默认是当前提交，没提交的改动�
 just e2e-windows run --only window --only backend:1/40   # 只跑几组，冒号后面只跑一项
 ```
 
-[`janus_tests.py`](../../backend/e2e/windows_vm/janus_tests.py) 把提交的文件传进去，编译服务和应用，再同时跑后端测试、不开界面的场景、界面场景和应用的单元测试，最后跑 Clippy。测完取回每步的日志、报告和截图，停掉并还原虚拟机；`summary.md` 写着各步的结果和用时，`summary.json` 给打「测过」的标记用。前面的步骤没通过，靠它的就标「没跑」，不算通过。
+[`janus_tests.py`](../../backend/e2e/windows_vm/janus_tests.py) 把提交的文件传进去，编译服务和应用，再同时跑后端测试、不开界面的场景、界面场景和应用的单元测试，最后跑 Clippy。测完取回每步的日志、报告和截图，停掉并还原虚拟机；`summary.md` 写着各步的结果和用时，`summary.json` 和 Mac 的一起给[打「测过」的标记](20261228-release_flow.md#tested)用：发布两份都要。前面的步骤没通过，靠它的就标「没跑」，不算通过。
 
 - 默认要 16 GB 内存，另给本机留 6 GB；本机忙时用 `--memory` 少给一点，会慢。
 - 测试开在虚拟机的桌面上，由普通用户跑。系统是中文的，和 GitHub 上英文的机器不同，读系统文字的测试在这里才查得出问题。

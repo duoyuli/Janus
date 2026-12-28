@@ -141,5 +141,36 @@ class Machine(unittest.TestCase):
         vm.assert_not_called()
 
 
+class Whole(unittest.TestCase):
+    def run_at(self, *seen, only=()):
+        """A run of the commit "abc" that passes, with `seen` as what is checked out before and after: (what is printed, its report)."""
+        found = mock.Mock(returncode=0, stdout="abc\n")
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as printed, contextlib.ExitStack() as patched:
+            (Path(tmp) / t.COPY).mkdir()
+            (Path(tmp) / t.COPY / "saved").touch()
+            out = Path(tmp) / "out"
+            for name, value in (("machine", lambda *_: contextlib.nullcontext()), ("put_checkout", mock.Mock()), ("collect", mock.Mock()), ("known", lambda _: []),
+                                ("run_all", lambda todo: {s.name: (0, 1.0) for s in todo})):
+                patched.enter_context(mock.patch.object(t, name, value))
+            patched.enter_context(mock.patch.object(t.winvm, "COPIES", Path(tmp)))
+            patched.enter_context(mock.patch.object(t.lib, "clean_commit", mock.Mock(side_effect=seen)))
+            patched.enter_context(mock.patch.object(t.subprocess, "run", return_value=found))
+            self.assertEqual(t.run(argparse.Namespace(commit="HEAD", only=list(only), out=out, memory=8)), 0)
+            return printed.getvalue(), json.loads((out / "summary.json").read_text(encoding="utf-8"))
+
+    def test_it_counts_for_the_commit_checked_out_all_along(self):
+        printed, said = self.run_at("abc", "abc")
+        self.assertEqual(said["commit"], "abc")
+        self.assertIn("just mark-tested", printed)
+
+    def test_changed_before_or_meanwhile_or_in_part_it_marks_nothing(self):
+        for seen in ((None, None), ("abc", None), ("abc", "def"), ("def", "def")):
+            with self.subTest(seen):
+                printed, said = self.run_at(*seen)
+                self.assertIsNone(said["commit"])
+                self.assertNotIn("just mark-tested", printed)
+        self.assertNotIn("just mark-tested", self.run_at("abc", "abc", only=["window"])[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@
 release in a file, and the keys are made for the test. Run: `python3 -I backend/e2e/test_release.py`.
 """
 
+import argparse
 import base64
 import contextlib
 import hashlib
@@ -21,8 +22,9 @@ from unittest import mock
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / ".github" / "scripts"
-sys.path[:0] = [str(ROOT / "frontend" / "windows" / "scripts"), str(SCRIPTS), str(ROOT / "backend" / "e2e")]
+sys.path[:0] = [str(ROOT / "frontend" / "windows" / "scripts"), str(SCRIPTS), str(ROOT / "backend" / "e2e" / "windows_vm"), str(ROOT / "backend" / "e2e")]
 import all as all_tests  # noqa: E402
+import janus_tests  # noqa: E402
 import lib  # noqa: E402
 import publish_release  # noqa: E402
 import update_signing as u  # noqa: E402
@@ -284,14 +286,24 @@ class Marking(Release):
                                   "steps": [{"name": "应用测试", "passed": True}], **changed}))
         return at
 
+    def windows(self, only=(), failed=None, known=(), **changed):
+        """As `just e2e-windows run` leaves it, written by what writes it."""
+        todo = janus_tests.steps(only)
+        came = {step.name: (1 if step.name == failed else 0, 60.0) for step in todo}
+        out = Path(tempfile.mkdtemp(dir=self.tmp))
+        janus_tests.write_json(changed.pop("commit", self.sha), argparse.Namespace(only=list(only)), todo, came, 100, list(known), out)
+        at = out / "summary.json"
+        at.write_text(json.dumps({**json.loads(at.read_text(encoding="utf-8")), **changed}))
+        return at
+
     def mark(self, *reports):
         return [sys.executable, "-I", SCRIPTS / "mark_tested.py", *reports]
 
     def test_a_commit_whose_tests_all_passed_is_marked(self):
         self.refused("没有 janus/tested 标记", SCRIPTS / "release-tested.sh", self.sha)
-        self.passes(*self.mark(self.report()), cwd=self.repo)
+        self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo)
         said = (self.home / "status").read_text().splitlines()
-        self.assertEqual(said[:2], ["success just e2e --packaged --real 通过", "janus/tested"])
+        self.assertEqual(said[:2], ["success just e2e --packaged --real、just e2e-windows run 通过", "janus/tested"])
         self.assertTrue(said[2].endswith(self.sha))
         self.passes(SCRIPTS / "release-tested.sh", self.sha)
 
@@ -309,18 +321,45 @@ class Marking(Release):
             ("不认识的系统", {"system": "amiga"}),
         ):
             with self.subTest(changed):
-                self.refused(why, *self.mark(self.report(**changed)), cwd=self.repo)
+                self.refused(why, *self.mark(self.report(**changed), self.windows()), cwd=self.repo)
         self.refused("用法", *self.mark(), cwd=self.repo)
-        self.refused("不是 just e2e 的报告", *self.mark(self.tmp / "nowhere.json"), cwd=self.repo)
+        self.refused("不是 just e2e 或 just e2e-windows 的报告", *self.mark(self.tmp / "nowhere.json"), cwd=self.repo)
         (self.repo / "x").write_text("x")
-        self.refused("没提交的改动", *self.mark(self.report()), cwd=self.repo)
+        self.refused("没提交的改动", *self.mark(self.report(), self.windows()), cwd=self.repo)
         (self.repo / "x").unlink()
         (self.home / "commit").unlink()
-        self.refused("先推送", *self.mark(self.report()), cwd=self.repo)
+        self.refused("先推送", *self.mark(self.report(), self.windows()), cwd=self.repo)
         (self.home / "commit").write_text(self.sha)
+        old = self.report(), self.windows()
         self.commit("two")
-        self.refused("这份报告测的是", *self.mark(self.report()), cwd=self.repo)
+        self.refused("这份报告测的是", *self.mark(*old), cwd=self.repo)
         self.assertFalse((self.home / "status").exists())
+
+    def test_nor_is_one_the_windows_tests_do_not_vouch_for(self):
+        without = self.windows()
+        without.write_text(json.dumps({k: v for k, v in json.loads(without.read_text()).items() if k != "known"}))
+        for why, *reports in (
+            ("还缺 windows", self.report()),
+            ("还缺 mac", self.windows()),
+            ("不能算数", self.report(), self.windows(commit=None)),
+            ("这份报告测的是", self.report(), self.windows(commit="0" * 40)),
+            ("just e2e-windows run --only window 只跑了一部分", self.report(), self.windows(only=["window"])),
+            ("没有全部通过：后端测试", self.report(), self.windows(failed="backend")),
+            ("没有全部通过", self.report(), self.windows(failed="service")),
+            ("不是 just e2e 或 just e2e-windows 的报告", self.report(), without),
+        ):
+            with self.subTest(why):
+                self.refused(why, *self.mark(*reports), cwd=self.repo)
+        self.assertFalse((self.home / "status").exists())
+
+    def test_what_does_not_pass_on_windows_yet_is_told_to_whoever_marks(self):
+        known = [{"name": "a::b", "why": "还没做"}, {"name": "tour", "why": "时好时坏", "checks": ["第一步", "第二步"]}]
+        code, said = self.run_(*self.mark(self.report(), self.windows(known=known)), cwd=self.repo)
+        self.assertEqual(code, 0, said)
+        self.assertIn("just e2e-windows run：2 项列为「还过不了」，没算进结果：\n- a::b：还没做\n- tour：时好时坏（第一步；第二步）\n", said)
+        code, said = self.run_(*self.mark(self.report(), self.windows()), cwd=self.repo)
+        self.assertEqual(code, 0, said)
+        self.assertIn("没有列为「还过不了」的测试或场景", said)
 
     def test_a_run_says_whether_it_is_enough_for_a_release(self):
         self.assertIn("just mark-tested /s.json", all_tests.for_a_release(["--real", "--packaged", "--keep"], "/s.json"))

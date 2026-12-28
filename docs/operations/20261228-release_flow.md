@@ -29,12 +29,14 @@ flowchart LR
 发布只认一个条件：标签所在的提交有状态 `janus/tested`，而且是 `success`（[`release-tested.sh`](../../.github/scripts/release-tested.sh)）。没有就在打包之前拒绝。
 
 ```sh
-just e2e --packaged --real              # 都通过时，最后一行就是下面这条命令
-just mark-tested <报告目录>/summary.json
+just e2e --packaged --real              # 通过时，最后写出报告在哪
+just e2e-windows run                    # 同一个提交，同上
+just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 ```
 
-- **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，`--packaged` 和 `--real` 都带了，没有挑着跑，每一步都通过。提交要先推送到任意分支。
-- 报告在系统的临时目录里，过一天会被下一次运行清掉，测完就打。
+- **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，没有挑着跑，每一步都通过；Mac 的要带 `--packaged` 和 `--real`。提交要先推送到任意分支。
+- Windows [还过不了的](20261227-windows.md#known_failures)不算没通过，打标记时会逐项列出来，看过再发。
+- 报告在系统的临时目录里，Mac 的过一天会被下一次运行清掉，测完就打。
 - 要哪些系统的报告、各要带什么参数，写在 `mark_tested.py` 的 `SYSTEMS` 里。
 
 <a id="publish"></a>
