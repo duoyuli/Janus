@@ -274,12 +274,6 @@ def known(commit):
     return found
 
 
-def checked_out():
-    """检出的提交；工作区有没提交的改动时是 None。`clean_commit` 在另一条还没合并的分支里，没有它时一律是 None，
-    这份报告就不能用来打测过的标记；合并后改成直接调用 `lib.clean_commit`。"""
-    return getattr(lib, "clean_commit", lambda: None)()
-
-
 def write_json(tested, args, todo, came, seconds, listed, out):
     """`summary.json`，和 `just e2e` 的一样，打测过的标记时读它。`tested` 不能算数时是 None。"""
     asked = [x for one in args.only for x in ("--only", one)]
@@ -374,7 +368,7 @@ def run(args):
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out} 不是空的：里面的旧报告会被当成这一次的")
     out.mkdir(parents=True, exist_ok=True)
-    listed, before = known(commit), checked_out()
+    listed, before = known(commit), lib.clean_commit()
     with machine(args.memory, "--force", "--reset"):
         began = time.monotonic()
         put_checkout(commit)
@@ -383,7 +377,8 @@ def run(args):
         seconds = time.monotonic() - began
     fine = summary(commit, todo, came, seconds, listed, out)
     # 虚拟机里的是这个提交，但开虚拟机、判断结果的脚本是检出的：两边要是同一个，测的时候也没有变过。
-    write_json(commit if before == commit == checked_out() else None, args, todo, came, seconds, listed, out)
+    tested = commit if before == commit == lib.clean_commit() else None
+    write_json(tested, args, todo, came, seconds, listed, out)
     print("\n" + (out / "summary.md").read_text(encoding="utf-8"))
     for step in todo:
         log = out / "steps" / f"{step.name}.log"
