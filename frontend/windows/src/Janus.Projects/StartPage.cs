@@ -62,22 +62,12 @@ public sealed partial class StartPage : View
 
     private Flow Sentence(Project? project, Who? who, string name)
     {
-        // The names' places in the sentence, which differ by language.
-        const string where = "\uFFFC", person = "\uFFFD";
+        var (where, person) = (WorkSentence.Where, WorkSentence.Person);
         var line = project is not null ? L.Text($"在 {where} 里，交给 {person}") : place.Loose ? L.Text($"开一个临时对话，和 {person} 聊") : L.Text($"开一个 {where}，和 {person} 聊");
-        var flow = new Flow();
-        foreach (var piece in line.Replace(where, $"\n{where}\n", StringComparison.Ordinal).Replace(person, $"\n{person}\n", StringComparison.Ordinal)
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            flow.Children.Add(piece switch
-            {
-                where => Where(project?.Name ?? L.Text("临时对话")),
-                person => Doer(name, who, teams: project is not null),
-                _ => Parts.Text(piece, Face.Display),
-            });
-        return flow;
+        return WorkSentence.Of(line, Face.Display, () => Where(project?.Name ?? L.Text("临时对话")), () => WorkSentence.Doer(store, name, Face.Display, who, teams: project is not null, start.PickWho));
     }
 
-    private FrameworkElement Where(string name) => place.ProjectId is not null ? Parts.Text(name, Face.Display) : Token(name, L.Text($"在哪里：{name}"), Places());
+    private FrameworkElement Where(string name) => place.ProjectId is not null ? Parts.Text(name, Face.Display) : WorkSentence.Place(name, Face.Display, Places());
 
     private IEnumerable<MenuFlyoutItemBase> Places()
     {
@@ -87,21 +77,6 @@ public sealed partial class StartPage : View
         var make = new MenuFlyoutItem { Text = L.Text("新建项目…") };
         make.Click += (_, _) => store.Show(new NewProjectSheet());
         yield return make;
-    }
-
-    private DropDownButton Doer(string name, Who? who, bool teams)
-    {
-        var token = Token(name, L.Text($"谁来做：{name}"), []);
-        token.Flyout = null;
-        token.Click += (_, _) => WhoPicker.Open(store, token, who, teams, to => { if (to is not null) start.PickWho(to); });
-        return token;
-    }
-
-    private static DropDownButton Token(string name, string label, IEnumerable<MenuFlyoutItemBase> menu)
-    {
-        var token = Parts.Choice(name, label, menu, Face.Display);
-        token.Background = Theme.Up2;
-        return token;
     }
 
     // MARK: Where the work happens, and what is worth knowing first
