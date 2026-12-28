@@ -268,7 +268,8 @@ public sealed partial class Snapshots
     private void Size(string arg)
     {
         var (w, h) = Cut(arg, 'x');
-        var scale = window.Page.XamlRoot.RasterizationScale;
+        // Asked for as the app starts, the page may be in no window yet.
+        var scale = window.Page.XamlRoot?.RasterizationScale ?? Dpi.Of(window.AppWindow);
         var asked = new Windows.Graphics.SizeInt32((int)(double.Parse(w, CultureInfo.InvariantCulture) * scale), (int)(double.Parse(h, CultureInfo.InvariantCulture) * scale));
         window.AppWindow.ResizeClient(asked);
         // Windows keeps a window no larger than the screen, which on the machine that runs the tests is small.
