@@ -610,7 +610,7 @@ def steward_sources(ctx, c):
     app.do("click Agent 会话")
     st = app.until(lambda s: source(s, "sessions"), "加上了 Agent 会话")
     said = source(st, "sessions")
-    app.do(f"click 读哪些目录 {said['name']}")
+    app.do(f"click 读哪些目录，存了什么 {said['name']}")
     st = app.until(lambda s: "加一个目录…" in s["clickable"], "展开读哪些目录")
     own = next(o for o in said["janus"] if o["on"])
     app.do(f"click 不再读 {own['label']} {own['reads']}")

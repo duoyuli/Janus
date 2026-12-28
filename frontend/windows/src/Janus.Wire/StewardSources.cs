@@ -48,6 +48,8 @@ public sealed class StewardSource(Json j) : Served(j)
     public string Path { get; } = j["path"].Str;
     public Many<Records> Folders { get; } = [.. j["records"].Array.Select(r => new Records(r["of"], r["path"].Str, r["agent"].Str))];
     public Many<Own> Janus { get; } = [.. j["janus"].Array.Select(r => new Own(r["of"], r["label"].Str, r["reads"].Str, r["on"].Truthy))];
+    /// <summary>What is kept of whole conversations with Agents; null for a source that keeps none.</summary>
+    public KeptCount? Kept { get; } = j["sessions"].IsNull ? null : new(j["sessions"]["count"].Int ?? 0, j["sessions"]["line"].Str, j["sessions"]["note"].Str);
     public StewardAccount? Account { get; } = j["connector"].IsNull ? null : new(j["connector"]);
     public Pace? Tidy { get; } = Pace.Of(j["tidy"]);
     /// <summary>Of tidying: how it stands, and that a look at it has to wait.</summary>

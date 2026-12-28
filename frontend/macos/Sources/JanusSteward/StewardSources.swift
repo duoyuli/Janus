@@ -112,7 +112,11 @@ private struct SourceRow: View {
             if open {
                 Group {
                     switch kind {
-                    case .sessions: SessionFolders(steward: steward, source: source)
+                    case .sessions:
+                        VStack(alignment: .leading, spacing: 20) {
+                            SessionFolders(steward: steward, source: source)
+                            KeptSessions(steward: steward, kept: source["sessions"])
+                        }
                     case .connector: ConnectorDetails(steward: steward, source: source)
                     default: EmptyView()
                     }
@@ -155,7 +159,7 @@ private struct SourceRow: View {
                             withAnimation(Motion.quick) { if open { steward.stewardPanels.sourcesOpen.remove(id) } else { steward.stewardPanels.sourcesOpen.insert(id) } }
                         } label: {
                             HStack(spacing: 6) {
-                                Text(kind == .sessions ? L.text("读哪些目录") : L.text("想收什么，收了什么"))
+                                Text(kind == .sessions ? L.text("读哪些目录，存了什么") : L.text("想收什么，收了什么"))
                                 DisclosureChevron(open: open)
                             }
                         }

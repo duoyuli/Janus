@@ -106,7 +106,7 @@ internal sealed partial class SourceRow : View
         }
         if (s.Kind == SourceKind.Sessions || s.Account is not null)
         {
-            var words = s.Kind == SourceKind.Sessions ? L.Text("读哪些目录") : L.Text("想收什么，收了什么");
+            var words = s.Kind == SourceKind.Sessions ? L.Text("读哪些目录，存了什么") : L.Text("想收什么，收了什么");
             options.Children.Add(Parts.FoldLine(Parts.Text(words, Face.Note), $"{words} {s.Name}", open, () => store.Unfold(id, !open)));
         }
         return options;
@@ -142,6 +142,7 @@ internal sealed partial class SourceRow : View
             foreach (var own in s.Janus.Where(o => !o.On)) ways.Children.Add(Parts.Plain(L.Text($"加回「{own.Label}」"), () => _ = store.ReadOwn(s, own, true)));
             return Parts.Column(6, ways, Parts.Text(store.View?.RecordsToPick ?? "", Face.Note, Theme.Faint, wrap: true));
         });
+        if (s.Kept is not null) yield return new("kept", null, () => new KeptSessions(store, id));
     }
 
     private static Grid Read(string name, string detail, Func<Task> leave)

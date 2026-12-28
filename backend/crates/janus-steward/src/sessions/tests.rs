@@ -408,12 +408,14 @@ fn the_card_lists_and_searches_what_is_kept() {
     write(&dir.join("s2.jsonl"), &[said("2026-12-03T08:00:00.000Z", "给首页换一张图")]);
     read(&app);
     assert_eq!(view()["line"], "存了 2 个会话");
-    let titles = |words: &str, skip: usize| -> Vec<String> {
-        let page = app.sessions_page(words, skip, Lang::Zh).unwrap();
+    let titles = |words: &str, most: usize| -> Vec<String> {
+        let page = app.sessions_page(words, most, Lang::Zh).unwrap();
         page["rows"].as_array().unwrap().iter().map(|r| r["title"].as_str().unwrap().to_string()).collect()
     };
     assert_eq!(titles("", 0), ["给首页换一张图", "登录一直返回 401，查一下"]);
-    assert_eq!(titles("", 1), ["登录一直返回 401，查一下"]);
+    assert_eq!(titles("", 1), ["给首页换一张图"]);
+    assert_eq!(app.sessions_page("", 1, Lang::Zh).unwrap()["next"], 31, "there are more");
+    assert!(app.sessions_page("", 0, Lang::Zh).unwrap()["next"].is_null());
     assert_eq!(titles("NTP", 0), ["登录一直返回 401，查一下"], "by what was said in it");
     assert_eq!(app.sessions_page("量子", 0, Lang::Zh).unwrap()["empty"], "没有找到");
     assert!(files::lines(&dir.join("none.jsonl"), 0).is_err());

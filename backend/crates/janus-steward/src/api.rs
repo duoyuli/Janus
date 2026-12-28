@@ -132,13 +132,13 @@ async fn add_source(State(app): State<Arc<Steward>>, Body(ask): Body<crate::NewS
     reply(app.add_steward_source(ask)?)
 }
 
-/// Which of the sessions kept the app lists: those that match `words`, after the first `skip`.
+/// Which of the sessions kept the app lists: the first `most` of those that match `words`.
 #[derive(Deserialize)]
 struct SessionsQuery {
     #[serde(default)]
     words: String,
     #[serde(default)]
-    skip: usize,
+    most: usize,
 }
 
 async fn sessions(
@@ -147,7 +147,7 @@ async fn sessions(
     Wording(lang): Wording,
 ) -> ApiResult {
     reply(
-        tokio::task::spawn_blocking(move || app.sessions_page(&q.words, q.skip, lang))
+        tokio::task::spawn_blocking(move || app.sessions_page(&q.words, q.most, lang))
             .await
             .map_err(anyhow::Error::from)??,
     )

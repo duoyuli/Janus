@@ -36,15 +36,16 @@ impl Steward {
         }))
     }
 
-    /// A page of the sessions kept (`GET /api/steward/sessions`), the latest first, those after the
-    /// first `skip`: all, or those whose words, title, project or agent match `words`.
-    pub fn sessions_page(&self, words: &str, skip: usize, l: Lang) -> Result<Value> {
+    /// The first `most` of the sessions kept (`GET /api/steward/sessions`), a page of them when it is 0, the latest
+    /// first: of all, or of those whose words, title, project or agent match `words`.
+    pub fn sessions_page(&self, words: &str, most: usize, l: Lang) -> Result<Value> {
         let range = (0, i64::MAX);
         let words = words.trim();
+        let most = if most == 0 { PAGE } else { most };
         let all = self
             .sessions_db(|conn| {
                 if words.is_empty() {
-                    return db::latest(conn, range, skip.saturating_add(PAGE + 1));
+                    return db::latest(conn, range, most.saturating_add(1));
                 }
                 let mut all = db::latest(conn, range, usize::MAX >> 1)?;
                 let said: std::collections::HashSet<i64> =
@@ -77,11 +78,11 @@ impl Steward {
                 "sub": of,
             })
         };
-        let rows: Vec<Value> = all.iter().skip(skip).take(PAGE).map(row).collect();
+        let rows: Vec<Value> = all.iter().take(most).map(row).collect();
         let empty = rows.is_empty().then(|| match words {
             "" => tr!(l, "还没有存下会话", "No sessions kept yet"),
             _ => tr!(l, "没有找到", "Nothing found"),
         });
-        Ok(json!({ "rows": rows, "more": all.len() > skip.saturating_add(PAGE), "empty": empty }))
+        Ok(json!({ "rows": rows, "next": (all.len() > most).then(|| most + PAGE), "empty": empty }))
     }
 }
