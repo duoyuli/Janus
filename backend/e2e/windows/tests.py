@@ -195,6 +195,13 @@ def prepare_python():
         shutil.copy(os.path.join(HERE, "python", name), site.getsitepackages()[-1])
 
 
+def whole(said):
+    """All a test off the list said: one that fails now and then may not fail again to be looked at."""
+    lines = said.splitlines()
+    cut = lines if len(lines) <= 400 else lines[:200] + [f"（省略 {len(lines) - 400} 行）"] + lines[-200:]
+    return "\n".join("    " + line[:600] for line in cut) or "    （没有留下原因）"
+
+
 def short(said):
     """Why a test failed, of what it said: its panic and what follows, with the failures of the tests it ran."""
     kept = [line for line in said.splitlines() if line.strip() and not line.startswith("note: ")]
@@ -276,7 +283,7 @@ def main():
     for what, names in red.items():
         print(f"\n✗ {what}")
         for t in names:
-            print(f"  {t}" + (f"\n{short(failed[t])}" if t in failed else ""))
+            print(f"  {t}" + (f"\n{whole(failed[t])}" if t in failed else ""))
     summary = [f"通过 {len(passed)}，还过不了 {len(still)}", "", "| 还过不了的原因 | 测试 |", "| --- | --- |",
                *(f"| {g.name} | {len(g.tests)} |" for g in groups)]
     for what, names in red.items():
