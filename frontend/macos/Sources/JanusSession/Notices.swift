@@ -12,19 +12,27 @@ struct Notices: View {
 
     /// Whether there is anything to say.
     @MainActor static func any(_ run: RecordModel, _ st: Served.Record) -> Bool {
-        failure(st) != nil || st.pauseNote != nil || st.resumeNote != nil || st.tokenNote != nil || (run.canAct && !st.quota.isEmpty)
+        failure(run, st) != nil || st.pauseNote != nil || resumeNote(run, st) != nil || st.tokenNote != nil || !run.outOfQuota(st).isEmpty
     }
 
-    private static func failure(_ st: Served.Record) -> Problem? { st.run.status == .failed ? st.run.problem : nil }
+    /// Out of quota a chat has failed, and may be waiting for its answer with its session closed: the card says
+    /// both what went wrong and how it goes on, so neither of these is said beside it.
+    @MainActor static func failure(_ run: RecordModel, _ st: Served.Record) -> Problem? {
+        run.outOfQuota(st).isEmpty && st.run.status == .failed ? st.run.problem : nil
+    }
+
+    @MainActor static func resumeNote(_ run: RecordModel, _ st: Served.Record) -> String? {
+        run.outOfQuota(st).isEmpty ? st.resumeNote : nil
+    }
 
     var body: some View {
-        if let p = Self.failure(st) {
+        if let p = Self.failure(run, st) {
             ProblemNote(problem: run.owner == .solo ? p.within(L.text("会话已结束")) : p, store: run.store)
         }
         if let p = st.pauseNote {
             ProblemNote(problem: p, store: run.store, retry: resume)
         }
-        if let note = st.resumeNote {
+        if let note = Self.resumeNote(run, st) {
             Note(text: note, tone: .amber) {
                 Button(L.text("从中断处继续")) { Task { await run.act(.resumeRun) } }.buttonStyle(.primary)
                     .disabled(!st.allowed.ok("resumeRun"))
@@ -32,7 +40,7 @@ struct Notices: View {
             }
         }
         if let note = st.tokenNote { Text(verbatim: note).font(.note).foregroundStyle(Color.faint) }
-        if run.canAct { ForEach(st.quota, id: \.key) { QuotaCard(run: run, wait: $0) } }
+        ForEach(run.outOfQuota(st), id: \.key) { QuotaCard(run: run, wait: $0) }
     }
 
     /// 「继续」 on Janus's own pause, where the run may be continued now.

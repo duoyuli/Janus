@@ -148,3 +148,20 @@ extension RealWindow {
         #expect(under.last == 19, "the last line, over the button: \(under)")
     }
 }
+
+/// A chat out of quota has failed and closed its session: the card says so alone, with how it goes on. An
+/// earlier moment asks nothing.
+@Test @MainActor func aClosedChatOutOfQuotaAsksWhoGoesOn() {
+    let failed: JSON = ["status": "failed", "goal": "x", "problem": ["title": "额度用完了", "fix": "换一个"]]
+    let wait: JSON = ["decision": "quota:cx", "kind": "quota", "title": "Codex 的额度用完了", "members": ["lead"],
+                      "quota": ["agent": ["id": "cx", "name": "Codex"], "goOn": "还用 Codex 接着做"]]
+    let run = RecordModel(id: "spent", owner: .solo, store: testStore)
+    run.load = .loaded(live: false)
+    let spent = Served.Record(["run": failed, "resumeNote": "中断了", "board": ["pending": [wait]]])
+    #expect(run.outOfQuota(spent).map(\.key) == ["quota:cx"])
+    #expect(Notices.any(run, spent) && Notices.failure(run, spent) == nil && Notices.resumeNote(run, spent) == nil)
+    let broken = Served.Record(["run": failed, "resumeNote": "中断了"])
+    #expect(Notices.failure(run, broken) != nil && Notices.resumeNote(run, broken) == "中断了")
+    run.replay = 1
+    #expect(run.outOfQuota(spent).isEmpty)
+}

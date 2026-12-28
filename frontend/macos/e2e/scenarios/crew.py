@@ -221,3 +221,18 @@ def run_quota(ctx, c):
     c([m["agent"] for m in ctx.api("GET", ctx.at(chat))["run"]["snapshot"]["members"]] == [spare], "照着开始的对话用换成的 Agent")
     ctx.api("POST", f"/api/agents/{out}/quota/clear")
     c(ctx.api("POST", "/api/start/draft?lang=zh", {"who": {"employee": m1}})["quota"] == [], "在设置里点「已经好了」后，开始之前不再提")
+
+    # Out of quota a chat has failed and its session is closed; the card still asks who goes on.
+    if ctx.app:
+        t.fake.touch("quota-spare")
+        ctx.app.do(f"open solo:{chat}", "draft member:lead 再记一笔", "press command-return")
+        view = lambda: ctx.api("GET", f"{ctx.at(chat)}/view?lang=zh")  # noqa: E731
+        asks = lambda: [p["quota"]["choices"][0]["goOn"] for p in view()["board"]["pending"] if p["kind"] == "quota" and p["quota"]["choices"]]  # noqa: E731
+        go = wait(asks, "对话的额度用完，服务端问换成谁", 60)[0]
+        st = ctx.app.until(lambda s: [q["goOn"] for q in s["run"]["quota"]] == [go] and go in s["clickable"], "应用：对话里有换 Agent 的卡片", show=lambda s: s["run"])
+        c("从中断处继续" not in st["clickable"], "应用：怎么接着做只问这一处")
+        for look in ("light", "dark"):
+            ctx.app.do(f"appearance {look}", f"shot quota-chat-{look}")
+            c(drawn(ctx.app.picture(f"quota-chat-{look}")), f"应用：对话额度用完的卡片（quota-chat-{look}.png）")
+        ctx.app.do("appearance system", f"click {go}")
+        wait(lambda: ctx.replied(chat, "再记一笔"), "换了 Agent，对话接着回复", 60)

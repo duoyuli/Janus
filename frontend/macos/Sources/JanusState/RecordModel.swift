@@ -71,6 +71,9 @@ package final class RecordModel {
     package var isReplaying: Bool { replay != nil }
     /// Actions are possible: a live run, not replaying.
     package var canAct: Bool { live && replay == nil }
+    /// The Agents out of quota that `st` of it waits on. A chat out of quota has its session closed, so this does not go by
+    /// `live`; an earlier moment asks nothing.
+    package func outOfQuota(_ st: Served.Record) -> [QuotaWait] { isReplaying ? [] : st.quota }
     /// Nothing can be done in it any more: a stopped run the service no longer holds. Any other run
     /// takes an action without being live (a delivered one is messaged, an interrupted
     /// one resumed, a queued one started).
