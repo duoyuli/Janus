@@ -24,6 +24,12 @@ internal static class Code
     {
         var path = Words(diff.In(folder));
         (path.Foreground, path.Margin) = (Theme.Dim, new(10, 5, 10, 5));
+        return Lines(diff, path);
+    }
+
+    /// <summary>An edit's lines, under <paramref name="path"/> when it is not said above them.</summary>
+    public static Border Lines(CallDiff diff, UIElement? path = null)
+    {
         var lines = Parts.Column(0, path);
         // Lines of a kind in a row are one block: an edit of a thousand lines is a few, not a thousand.
         foreach (var (mark, text) in diff.Blocks())

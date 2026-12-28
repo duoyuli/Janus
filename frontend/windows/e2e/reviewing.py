@@ -1,6 +1,7 @@
-"""What the person answers and reviews in a task: an agent's requests."""
+"""What the person answers and reviews in a task: an agent's requests, and its changes."""
 
 import json
+from urllib.parse import quote
 
 from app import drawn
 from lib import subtask, wait
@@ -139,3 +140,88 @@ def answering(ctx, c):
     c(wait(lambda: [a for a in answers() if a[1] == key], "第二个审批有了结果") == [("approval.denied", key)], "服务端记下的是拒绝")
     st = app.do()
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
+
+
+@scenario("changes")
+def changes(ctx, c):
+    """看改动：三千个文件也只画看得见的几行，可按路径搜索，后面的文件点开再读；点一行写评论，一起发给负责人或做的人；单独窗口、深浅色；对话列出它改的文件"""
+    ctx.serve()
+    t = ctx.team("changes", lead="claude", members=("m1",), script={"T1": ["many:3000"]})
+    run = t.run("生成一批文件")
+    run.lead()
+    run.orchestrate(subtask("T1", t.member("m1")))
+    run.wait_event("subtask.succeeded", subtask="T1")
+    path = wait(lambda: [a for a in run.has("output.created", subtask="T1") if a["data"]["kind"] == "subtask_changes"], "T1 的 diff")[0]["data"]["path"]
+    served = ctx.api("GET", f"{ctx.at(run.id)}/diff?path={quote(path)}")
+    files = served["files"]
+    first, later = files[0]["hunks"][0]["lines"], next(f for f in files if f["hunks"] is None)
+
+    app = ctx.open()
+    app.ready()
+
+    def review(s):
+        return (s.get("part") or {}).get("review") or {}
+
+    app.do(f"part changes run:{run.id} member:lead")
+    st = app.until(lambda s: review(s).get("path") == path and review(s)["files"], "读到 T1 的 diff")
+    r = review(st)
+    lines = lambda f: None if f["hunks"] is None else sum(len(h["lines"]) for h in f["hunks"])  # noqa: E731
+    c([(f["id"], f["path"], f["shown"], f["cut"]) for f in r["files"]] == [(f["id"], f["path"], lines(f), f["cut"]) for f in files]
+      and (r["total"], r["matched"]) == (served["total"], served["matched"]) == (3001, 3001) and r["searchable"] and "500" in r["heading"],
+      f"列出的文件和行数与服务端一致，可以搜索（{r['heading']}）")
+    c(r["rows"] > 2000 and 0 < r["drawn"] < 200, f"{r['rows']} 行里只画了 {r['drawn']} 行")
+    app.do("appearance light", "size 1024x768", "shot changes-light")
+    c(drawn(app.picture("changes-light")), "大 diff，浅色，1024×768（changes-light.png）")
+
+    # A comment on a line, and one begun and left.
+    st = app.do(f"row line {first[1]['id']}", "fill 这一行要怎么改 这里为什么要生成 🤔", "shot changes-writing", "click 加上评论")
+    c(review(st)["comments"] == 1 and review(st)["editing"] is None and not st["unknown"], f"评论加上了（{st['unknown']}）")
+    st = app.do(f"row line {first[2]['id']}", "fill 这一行要怎么改 没写完", f"row line {first[3]['id']}", "shot changes-comments")
+    c(review(st)["comments"] == 1 and "没写完" not in json.dumps(run.events(), ensure_ascii=False), "没写完的评论留在那一行，不算数（changes-comments.png）")
+    app.do(f"row comment {first[2]['id']}", "click 取消")
+
+    # Files past the first ones.
+    app.do(f"row file {later['id']}")
+    st = app.until(lambda s: next(f for f in review(s)["files"] if f["id"] == later["id"])["shown"] == 10, "点开后面的文件读到它的改动")
+    c(True, f"列表里没带改动的文件点开后读到 10 行（{later['path']}）")
+    app.do("fill 按路径搜索文件 F02999")
+    st = app.until(lambda s: [f["path"] for f in review(s)["files"]] == ["gen/f02999.txt"] and review(s)["files"][0]["shown"] == 10, "按路径搜索")
+    c(review(st)["comments"] == 1, "搜索找到列表以外的文件，写好的评论还在")
+    app.do("shot changes-search")
+    app.do("fill 按路径搜索文件 ")
+    app.until(lambda s: len(review(s)["files"]) == 500, "清空搜索回到前 500 个")
+
+    # In a window of its own: the same review.
+    st = app.do("click 在单独的窗口里审阅", "appearance dark", "shot changes-dark", "shot-review changes-window")
+    c(review(st)["window"] and drawn(app.picture("changes-window")) and drawn(app.picture("changes-dark")), "单独的窗口，深色（changes-window.png、changes-dark.png）")
+
+    # Sent: the server's words, to the lead, then to the one who did it.
+    app.do("fill 总体意见（可选） 总的还行", "click 一起发给负责人")
+    st = app.until(lambda s: review(s)["comments"] == 0, "发出去的评论清空")
+    said = wait(lambda: [e for e in run.has("user.message") if "这里为什么要生成 🤔" in e["data"].get("text", "")], "评论发给负责人")[0]["data"]
+    c("gen/a-big.txt 第 2 行" in said["text"] and "总的还行" in said["text"] and review(st)["sent"] == "已发给负责人", f"负责人收到带文件和行号的意见（{review(st)['sent']}）")
+    name = f"{t.name} m1"
+    app.do(f"row line {first[0]['id']}", "fill 这一行要怎么改 换个名字", "click 加上评论", f"click 发给{name}")
+    st = app.until(lambda s: review(s)["comments"] == 0, "发给做的人")
+    said = wait(lambda: [e for e in run.has("user.message") if "换个名字" in e["data"].get("text", "")], "评论发给做的人")[0]
+    c(t.member("m1") in json.dumps(said, ensure_ascii=False) and review(st)["sent"] == f"已发给{name}", "做这个子任务的人收到意见")
+
+    # A chat: what its one person changed, to read.
+    chat = ctx.open_chat(t.member("m1"))
+    st = app.do(f"part changes solo:{chat.id} member:lead", "shot changes-none")
+    c(review(st) == {"edited": []}, "还没改文件的对话是空状态（changes-none.png）")
+    chat.act("message", text="记一笔 [write notes.md]", member="lead")
+    st = app.until(lambda s: review(s).get("edited"), "对话列出它改的文件")
+    edited = ctx.api("GET", f"{ctx.at(chat.id)}/view?session=member:lead")["sessions"]["member:lead"]["edited"]
+    c([(f["path"], f["added"], f["removed"]) for f in review(st)["edited"]] == [(f["path"], f["added"], f["removed"]) for f in edited], f"和服务端一致（{edited}）")
+    st = app.do("shot changes-chat")
+    c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
+
+    # In English, in the narrowest window.
+    app.quit()
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready()
+    app.do(f"part changes run:{run.id} member:lead", "size 720x480")
+    st = app.until(lambda s: review(s)["heading"].startswith("Files: 3001"), "英文")
+    st = app.do("shot changes-english")
+    c(drawn(app.picture("changes-english")) and "Review in Its Own Window" in st["clickable"] and not st["unknown"], "英文，720×480（changes-english.png）")

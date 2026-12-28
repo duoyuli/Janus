@@ -27,6 +27,7 @@ namespace Janus.Driver;
 ///     draft member:lead|subtask:&lt;id&gt; &lt;text&gt; | focus member:lead|subtask:&lt;id&gt; (where to write in that conversation) | type &lt;text&gt; | press return|shift-return|command-return|command-backspace|escape [session] (real keys, in the composer) | paste &lt;path&gt; (the file, copied and pasted there) | wheel &lt;notches&gt; [code] (a real wheel, up for more than none)
 ///     part requests run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; (what waits on the person in it, over the window's page) | part close | bring &lt;name&gt; (scroll a control into view) | dock-answer allow|deny
 ///     steward-tab activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt;
+///     part changes run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; | row &lt;key&gt; (press a row of the diff) | shot-review &lt;name&gt; (the diff's own window)
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -127,6 +128,8 @@ public sealed partial class Snapshots
             case "reload": await root.ReadAll(); break;
             case "sidebar": Sidebar(stores.Sidebar, arg); break;
             case "part": Part(root, arg); break;
+            case "row": await (bench ?? throw new InvalidOperationException("no part on screen")).Press(arg); break;
+            case "shot-review": await Picture.Of((bench ?? throw new InvalidOperationException("no part on screen")).Window, Path.Combine(dir, arg + ".png")); break;
             case "dock-answer": bench?.AnswerDocked(arg == "deny"); break;
             default: if (!await Work(stores, name, arg) && !await Overview(stores, name, arg) && !await Agents(stores, name, arg)) unknown.Add(line); break;
         }
@@ -173,8 +176,8 @@ public sealed partial class Snapshots
         var (what, of) = Cut(arg, ' ');
         var (record, session) = Cut(of, ' ');
         var (owner, id) = Cut(record, ':');
-        if (what != "requests") throw new InvalidOperationException($"no part 「{what}」");
-        bench = new(root, id, Owners.Of(owner), session);
+        if (what is not ("requests" or "changes")) throw new InvalidOperationException($"no part 「{what}」");
+        bench = new(root, id, Owners.Of(owner), session, reviewing: what == "changes");
         Grid.SetRow(bench, 1);
         page.Children.Add(bench);
     }
