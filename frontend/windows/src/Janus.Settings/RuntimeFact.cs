@@ -30,7 +30,8 @@ internal sealed partial class RuntimeFact : UserControl
         if (line["failure"].String is { } failure)
         {
             Say(failure, wrong: true);
-            all.Children.Add(Popover.Under(Parts.Named(Parts.Link(L.Text("查看原因"), () => { }), InstallFailed ? L.Text("安装没成功，查看原因") : L.Text("更新没成功，查看原因")), 420, Reason));
+            var name = line["retry"].IsNull ? L.Text("装不了，查看原因") : InstallFailed ? L.Text("安装没成功，查看原因") : L.Text("更新没成功，查看原因");
+            all.Children.Add(Popover.Under(Parts.Named(Parts.Link(L.Text("查看原因"), () => { }), name), 420, Reason));
         }
         else if (line["install"].Truthy) all.Children.Add(Parts.Link(L.Text("安装"), () => _ = agents.Run(Id, RuntimeAction.Install)));
         ToolTipService.SetToolTip(all, line["hover"].String);

@@ -2089,3 +2089,4 @@
 "最快的配法：在这台电脑上找一个 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。" = "The quickest way: find an agent on this computer (Claude Code or Codex in your terminal, say), send it the line below, and do as it says.";
 "复制一句话交给这台电脑上的 Agent，由它配好 Janus" = "Copy one line for an agent on this computer, and it sets Janus up";
 "设置 %@" = "Settings for %@";
+"装不了，查看原因" = "Can't be installed. See why.";

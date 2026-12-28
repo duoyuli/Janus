@@ -188,8 +188,9 @@ def runtimes(ctx, c):
     c(True, f"切回、恢复、重新安装都成了（{st['toast']}）")
 
     r = row("Grok 装不了", "grok", lambda r: r.get("state") == "installFailed")
-    c("签名" in r["reason"] and "安装" not in app.do()["clickable"], f"Grok 在 Windows 上装不了，不用试就写明为什么，也不给「安装」（{r['reason']}）")
-    st = app.do("click 安装没成功，查看原因", "shot-frame runtimes-grok")
+    st = app.do()
+    c(not r["job"] and "装不了" in texts(st) and "安装" not in st["clickable"], "Grok 在 Windows 上装不了，不用试就写明，也不给「安装」")
+    st = app.do("click 装不了，查看原因", "shot-frame runtimes-grok")
     c("发布方没有给 Windows 版签名，Janus 没法确认程序的来源。换一种 Agent 来用。" in texts(st) and drawn(app.picture("runtimes-grok")), "点开就看到原因（runtimes-grok.png）")
     c(not {"安装", "重试更新"} & set(st["clickable"]), "里面也没有再装一次的按钮")
     app.do("key escape")
