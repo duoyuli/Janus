@@ -111,6 +111,9 @@ public abstract partial class SheetFrame : View
     /// <summary>A second way to finish, beside the main one.</summary>
     protected void Second(string label, Func<Task> run) => Foot(second = Parts.Plain(label, () => _ = Do(run)), 2);
 
+    /// <summary>There is nothing to change in it, so nothing to take back: only the main action, which closes it.</summary>
+    protected void OnlyReads() => cancel.Visibility = Visibility.Collapsed;
+
     /// <summary>取消 and Esc.</summary>
     public async Task Cancel()
     {
