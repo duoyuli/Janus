@@ -366,8 +366,8 @@ async fn run(command: &str, env: Option<&[(String, String)]>, cwd: &Path) -> Val
         Err(_) => json!({ "code": null, "output": format!("{} 秒没有结束，已停止", TRY_FOR.as_secs()) }),
         Ok(Err(err)) => json!({ "code": null, "output": format!("运行失败：{err}") }),
         Ok(Ok(out)) => {
-            let mut text = String::from_utf8_lossy(&out.stdout).to_string();
-            text.push_str(&String::from_utf8_lossy(&out.stderr));
+            let mut text = janus_base::sys::decoded(&out.stdout);
+            text.push_str(&janus_base::sys::decoded(&out.stderr));
             let text: String = text.chars().take(4000).collect();
             json!({ "code": out.status.code(), "output": text })
         }

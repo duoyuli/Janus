@@ -67,7 +67,7 @@ async fn read_stream(mut r: impl tokio::io::AsyncRead + Unpin) -> String {
             kept.extend_from_slice(&buf[..n.min(READ_MAX - kept.len())]);
         }
     }
-    String::from_utf8_lossy(&kept).into_owned()
+    janus_base::sys::decoded(&kept)
 }
 
 /// `text` as the model reads it: whole when short, else its start and its end.

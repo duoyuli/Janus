@@ -35,6 +35,10 @@ pub(crate) const HOME_VAR: &str = imp::HOME_VAR;
 /// person's files.
 pub const PROGRAM_ENV: &[&str] = imp::PROGRAM_ENV;
 
+/// Variables such a program is given with their values, before those of its own: on Windows, for what it
+/// prints to be UTF-8.
+pub const PROGRAM_SETTINGS: &[(&str, &str)] = imp::PROGRAM_SETTINGS;
+
 /// What tells a program that `home` is its home folder and `tmp` where its temporary files go.
 pub fn home_env(home: &Path, tmp: &Path) -> Vec<(&'static str, PathBuf)> {
     imp::home_vars(home).into_iter().chain(imp::TMP_VARS.iter().map(|k| (*k, tmp.to_path_buf()))).collect()
@@ -131,6 +135,12 @@ pub(crate) fn takes_name(name: &str) -> bool {
 
 /// The characters no file name has here, as people are told.
 pub(crate) const NOT_IN_A_NAME: &str = imp::NOT_IN_A_NAME;
+
+/// What a program printed, as text: UTF-8 and, on Windows, line by line the system's own encoding (936
+/// in a Chinese one) for what is not, as its older programs print.
+pub fn decoded(bytes: &[u8]) -> String {
+    imp::decoded(bytes)
+}
 
 /// Make a link at `at` that leads to `target`, a file or a folder; a relative `target` is taken
 /// from the folder `at` is in. No administrator is needed for either on any system, so on Windows

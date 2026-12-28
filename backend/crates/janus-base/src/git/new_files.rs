@@ -25,7 +25,7 @@ pub fn new_file_diffs(cwd: &Path, paths: &[&str]) -> String {
             None => out.extend(super::output(cwd, &[&NO_INDEX[..], &["--", "/dev/null", p]].concat()).into_bytes()),
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    crate::sys::decoded(&out)
 }
 
 /// `git diff --no-index` as Janus runs it: plain text, no external diff or conversion.

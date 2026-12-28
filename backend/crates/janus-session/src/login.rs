@@ -133,7 +133,7 @@ impl Sessions {
         while let Ok(n @ 1..) = printed.read(&mut buf).await {
             let Some(text) = &mut seen else { continue };
             text.extend_from_slice(&buf[..n]);
-            if let Some(link) = sign_in_page(&String::from_utf8_lossy(text), pages) {
+            if let Some(link) = sign_in_page(&janus_base::sys::decoded(text), pages) {
                 self.agents.logins.found(id, sign_in.started, link);
                 let _ = self.k.changes.send(janus_kernel::Change::Agents(id.to_string()));
                 seen = None;

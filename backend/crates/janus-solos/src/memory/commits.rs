@@ -181,7 +181,7 @@ pub fn patch_ids(dir: &Path, ids: &[&str]) -> HashMap<String, String> {
     else {
         return HashMap::new();
     };
-    String::from_utf8_lossy(&out.stdout)
+    janus_base::sys::decoded(&out.stdout)
         .lines()
         .filter_map(|l| l.split_once(' ').map(|(patch, commit)| (commit.trim().to_string(), patch.to_string())))
         .collect()

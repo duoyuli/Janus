@@ -2,8 +2,10 @@
 
 pub mod process;
 mod spelling;
+mod text;
 
 pub use spelling::{other_spellings, spelled, takes_name};
+pub use text::decoded;
 
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
@@ -48,6 +50,10 @@ pub const PROGRAM_ENV: &[&str] = &[
 ];
 
 pub const NOT_IN_A_NAME: &str = r#"\ / : * ? " < > |"#;
+pub const PROGRAM_SETTINGS: &[(&str, &str)] = &[
+    // Python prints to a pipe in the system's encoding, which an agent reads as UTF-8.
+    ("PYTHONIOENCODING", "utf-8"),
+];
 
 pub const SETTINGS_VARS: &[(&str, &str)] = &[("APPDATA", r"AppData\Roaming"), ("LOCALAPPDATA", r"AppData\Local")];
 pub const NAMED_FILES: &[(&str, &str)] = &[("GIT_CONFIG_GLOBAL", ".gitconfig"), ("NPM_CONFIG_USERCONFIG", ".npmrc")];

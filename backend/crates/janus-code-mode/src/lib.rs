@@ -288,7 +288,7 @@ where
     let errs = tokio::spawn(async move {
         let mut all = vec![];
         let _ = stderr.read_to_end(&mut all).await;
-        String::from_utf8_lossy(&all[all.len().saturating_sub(4096)..]).trim().to_string()
+        janus_base::sys::decoded(&all[all.len().saturating_sub(4096)..]).trim().to_string()
     });
     let stdin = Arc::new(tokio::sync::Mutex::new(stdin));
     let send = |stdin: Arc<tokio::sync::Mutex<tokio::process::ChildStdin>>, v: Value| async move {

@@ -6,6 +6,7 @@
 
 use crate::paths::Written;
 use crate::process::{Start, StartAsync};
+use crate::sys::decoded;
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 
@@ -47,7 +48,7 @@ pub fn read_with_input(cwd: &Path, args: &[&str], input: Vec<u8>) -> Option<std:
 /// What a read-only query printed, whatever its exit status (`diff --no-index` exits 1 when the
 /// files differ); empty when git could not run.
 pub fn output(cwd: &Path, args: &[&str]) -> String {
-    read_only(cwd, args).start_output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+    read_only(cwd, args).start_output().map(|o| decoded(&o.stdout)).unwrap_or_default()
 }
 
 /// A read-only query limited to `scope` (paths taken literally, not as patterns); all of the
@@ -94,7 +95,7 @@ fn names(out: &str) -> Vec<String> {
 
 /// A read-only query that has to succeed to mean anything; `None` when git fails.
 pub fn read(cwd: &Path, args: &[&str]) -> Option<String> {
-    read_bytes(cwd, args).map(|b| String::from_utf8_lossy(&b).into_owned())
+    read_bytes(cwd, args).map(|b| decoded(&b))
 }
 
 /// `read` for output taken as it is (a file's contents from `git show`).
@@ -120,7 +121,7 @@ fn answer(args: &[&str], out: std::process::Output) -> Result<String> {
     if !out.status.success() {
         bail!("git {}：{}", args.join(" "), complaint(&out));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(decoded(&out.stdout))
 }
 
 /// A Git repository's branch and which of its files have changes not committed.
@@ -165,7 +166,7 @@ pub fn write(dir: &Path, args: &[&str]) -> Result<String> {
 /// checkout fills thousands of lines with them, ahead of the `fatal:` that says what went wrong.
 /// Each line keeps what was drawn last; blank lines go.
 fn said(stderr: &[u8]) -> String {
-    let text = String::from_utf8_lossy(stderr);
+    let text = decoded(stderr);
     let lines = text.lines().filter_map(|l| l.split('\r').map(str::trim).rfind(|s| !s.is_empty()));
     lines.collect::<Vec<_>>().join("\n")
 }

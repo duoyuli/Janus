@@ -11,6 +11,7 @@ pub const HOME_VAR: &str = "HOME";
 pub const TMP_VARS: &[&str] = &["TMPDIR"];
 pub const PROGRAM_ENV: &[&str] = &[];
 pub const NOT_IN_A_NAME: &str = "/";
+pub const PROGRAM_SETTINGS: &[(&str, &str)] = &[];
 pub const SETTINGS_VARS: &[(&str, &str)] = &[
     ("XDG_CONFIG_HOME", ".config"),
     ("XDG_DATA_HOME", ".local/share"),
@@ -54,6 +55,10 @@ pub fn other_spellings(_: &str) -> Vec<String> {
 
 pub fn takes_name(_: &str) -> bool {
     true
+}
+
+pub fn decoded(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 pub fn link(target: &Path, at: &Path) -> io::Result<()> {

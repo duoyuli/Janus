@@ -41,6 +41,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # The system's text encoding, job objects, a file's lock and its number, links to folders; already in the tree.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",

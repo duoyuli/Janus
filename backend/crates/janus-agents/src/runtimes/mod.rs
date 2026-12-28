@@ -930,9 +930,9 @@ pub fn check_node(node: &str, what: &str) -> Result<()> {
 pub(crate) fn run_text(cmd: &mut Command) -> Result<String> {
     let out = cmd.start_output().with_context(|| format!("无法运行 {:?}", cmd.get_program()))?;
     if !out.status.success() {
-        bail!("{:?} 失败：{}", cmd.get_program(), String::from_utf8_lossy(&out.stderr).trim());
+        bail!("{:?} 失败：{}", cmd.get_program(), janus_base::sys::decoded(&out.stderr).trim());
     }
-    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    Ok(janus_base::sys::decoded(&out.stdout))
 }
 
 /// What `npm_install` installs into its folder.

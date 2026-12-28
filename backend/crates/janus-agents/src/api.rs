@@ -173,7 +173,7 @@ async fn runtime_log(State(agents): State<Arc<Agents>>, UrlPath(id): UrlPath<Str
     if !path.is_file() {
         return Err(ApiError::not_found("还没有安装记录"));
     }
-    let text = std::fs::read_to_string(&path).map_err(|_| ApiError::bad_request("这个文件不是文本"))?;
+    let text = janus_base::sys::decoded(&std::fs::read(&path).map_err(anyhow::Error::from)?);
     Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
 }
 
