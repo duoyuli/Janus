@@ -722,6 +722,9 @@ def connecting(ctx, c, server, base):
     app.do(f"click 看跳过的 {name}")
     skipped = hub["connector"]["today"]["skipped"][0]
     app.until(lambda s: skipped["title"] in s["texts"], "列出跳过的和原因")
+    # A downloads folder: two installers from weeks ago, one from today, two screenshots and a contract.
+    tall = next(f["height"] for f in app.do()["fields"] if f["name"] == "想收什么")
+    c(90 <= tall <= 140, f"「想收什么」和里面的几行字一样高（{tall}）")
     app.do("shot steward-account", f"click {skipped['collectKind']} {skipped['title']}")
     st = app.until(lambda s: skipped["title"] in account(s, "github")["connector"]["want"]["text"], "以后收这类，想收什么后面加了一句")
     app.do("fill 想收什么 只收提到我的")

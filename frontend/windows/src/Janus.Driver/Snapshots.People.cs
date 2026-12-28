@@ -48,8 +48,8 @@ public sealed partial class Snapshots
     /// <summary>What the control with the focus is called.</summary>
     private string? Focused() => FocusManager.GetFocusedElement(window.Page.XamlRoot) is DependencyObject on ? AutomationProperties.GetName(on) : null;
 
-    /// <summary>What is written in each field on screen, by its name.</summary>
-    private Json Written() => Json.List(Buttons.Everything(window).OfType<TextBox>().Select(t => Json.Of(("name", AutomationProperties.GetName(t)), ("text", t.Text))));
+    /// <summary>What is written in each field on screen, by its name, and how tall it is.</summary>
+    private Json Written() => Json.List(Buttons.Everything(window).OfType<TextBox>().Select(t => Json.Of(("name", AutomationProperties.GetName(t)), ("text", t.Text), ("height", t.ActualHeight))));
 
     /// <summary>The digital employee on screen to edit, in the page or the sheet of a new one: what is written and not saved yet, and what the server says of it.</summary>
     private static Json EmployeeEdit(AppStores stores)
