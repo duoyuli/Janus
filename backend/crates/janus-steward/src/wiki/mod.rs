@@ -635,7 +635,8 @@ impl Steward {
             .collect())
     }
 
-    /// The commits from `from` until before `to`, newest first, worded for the brief.
+    /// The commits from `from` until before `to`, newest first, worded for the brief, each with the
+    /// page to open for it while that is there.
     pub(super) fn wiki_changes(&self, from: i64, to: i64, c: &Clock, l: Lang) -> Vec<Value> {
         let store = self.wiki();
         if !store.exists() {
@@ -648,7 +649,7 @@ impl Steward {
             .map(|cm: &Commit| {
                 json!({
                     "commit": cm.sha,
-                    "page": cm.pages.first().map(|p| title(p)),
+                    "page": cm.pages.iter().find(|p| store.has(p)),
                     "line": cm.subject,
                     "who": cm.author.unwrap_or(Author::Person).name(l),
                     "at": c.date_time(cm.at, l),

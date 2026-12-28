@@ -1433,3 +1433,31 @@ fn about_you_principles_are_checked() {
     assert!(lint.contains(&format!("「偏好」有 9 条，最多 {} 条", about_you::PRINCIPLES_MAX)), "{lint}");
     assert!(!lint.contains("「做事的方式」有"), "{lint}");
 }
+
+/// What the app names a page by opens it: a change under the brief by its path, while the page is
+/// there; a follow-up by its title.
+#[tokio::test]
+async fn what_names_a_page_opens_it() {
+    let (app, _d) = ready("wiki-named-to-open");
+    let store = app.wiki();
+    store.ensure(Lang::Zh).unwrap();
+    for (name, text) in [("人/张三", "# 张三\n"), ("人/李四", "# 李四\n")] {
+        store.write(name, text).unwrap();
+        store.commit(&[&format!("{name}.md")], Author::Steward, name).unwrap();
+    }
+    app.delete_wiki_page("人/李四").unwrap();
+    let changes = app.wiki_changes(0, janus_base::util::now_ms() + 60_000, &app.k.clock(), Lang::Zh);
+    let page = |line: &str| changes.iter().find(|c| c["line"] == line).unwrap()["page"].clone();
+    assert_eq!((page("人/张三"), page("人/李四")), ("人/张三".into(), Value::Null));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}/api/steward/wiki/page", listener.local_addr().unwrap());
+    let router = crate::api::routes().with_state(app.clone());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let ask = |name: &str| reqwest::Client::new().get(format!("{at}?name={name}")).send();
+    for name in ["人/张三", "张三"] {
+        let page: Value = ask(name).await.unwrap().json().await.unwrap();
+        assert_eq!(page["name"], "人/张三", "{page}");
+    }
+    assert_eq!(ask("李四").await.unwrap().status(), 404);
+}

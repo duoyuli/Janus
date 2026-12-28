@@ -184,16 +184,16 @@ async fn decline_dispatch(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<
     reply(app.decline_steward_draft(&id)?)
 }
 
-/// A page of the wiki, by its name.
+/// A page of the wiki, by its path; to open one, any of its names does (a follow-up has its title).
 #[derive(Deserialize)]
 pub(super) struct PageQuery {
     name: String,
 }
 
 async fn wiki_page(State(app): State<Arc<Steward>>, Params(q): Params<PageQuery>, Wording(lang): Wording) -> ApiResult {
-    match app.wiki().read(&q.name) {
-        Ok(Some(_)) => reply(app.wiki_page_view(&q.name, lang)?),
-        _ => Err(ApiError::not_found(format!("没有「{}」这一页", q.name))),
+    match app.wiki().resolve(&q.name) {
+        Some(path) => reply(app.wiki_page_view(&path, lang)?),
+        None => Err(ApiError::not_found(format!("没有「{}」这一页", q.name))),
     }
 }
 
