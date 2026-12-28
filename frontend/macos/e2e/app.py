@@ -94,6 +94,8 @@ class App:
                 if os.path.exists(out) and os.path.getsize(out) > 0:
                     with open(out, encoding="utf-8") as f:
                         return json.load(f)
+                if self.proc.poll() is not None:
+                    raise Failure(f"应用执行 {' / '.join(lines) or 'state'} 时退出了（{self.proc.returncode}）")
             return wait(told, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
 
     def until(self, pred, what, *lines, timeout=60, show=None):

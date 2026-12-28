@@ -278,14 +278,19 @@ def updates(ctx, c):
     second = ctx.app.proc.pid
     ctx.app.do("update retry")
     ctx.app.until(lambda s: said(s)["action"] == "重启并更新", "重新下载并校验完", timeout=180)
-    ctx.app.do("answer yes", "close-window")
-    ctx.app.until(lambda s: not s["tray"]["windowShown"], "窗口收起")
+    # Where the taskbar takes no icon, as on GitHub's Windows on Arm, a window put away could not be brought back: closing it quits, looked at once updated.
+    clock = ctx.app.do()["tray"]["shown"]
+    say(f"任务栏{'放得下' if clock else '不收'}图标{'' if clock else '：更新时窗口开着，收起的那几项不看'}")
+    if clock:
+        ctx.app.do("answer yes", "close-window")
+        ctx.app.until(lambda s: not s["tray"]["windowShown"], "窗口收起")
     began = time.time()
     ctx.restart_to_update()
     st = ctx.reopened(second)
-    c(st["tray"]["shown"] and not st["tray"]["windowShown"], "更新前收起的窗口，更新后仍然收着，图标在任务栏里")
-    st = ctx.app.do("tray", "size 1100x720")
-    c(st["tray"]["windowShown"], "点图标，窗口出来")
+    if clock:
+        c(st["tray"]["shown"] and not st["tray"]["windowShown"], "更新前收起的窗口，更新后仍然收着，图标在任务栏里")
+        st = ctx.app.do("tray", "size 1100x720")
+        c(st["tray"]["windowShown"], "点图标，窗口出来")
     meta = ctx.api("GET", "/api/meta")
     c(said(st)["current"] == meta["version"] == ctx.next_version, f"应用和服务都是新版本 {meta['version']}（{time.time() - began:.0f} 秒后可用）")
     c(entry().get("DisplayVersion") == ctx.next_version and os.path.exists(SHORTCUT), "「已安装的应用」里是新版本，快捷方式还在")
@@ -294,6 +299,11 @@ def updates(ctx, c):
     c(not st["autoUpdate"], "关掉的自动更新仍然关着，没有更新的版本了")
     ctx.app.do("shot updated")
     c(drawn(ctx.app.picture("updated")), "新版本的窗口（updated.png）")
+    if not clock:
+        service = services()
+        ctx.app.hand("answer yes", "close-window")
+        wait(lambda: ctx.app.proc.poll() is not None, "应用退出", 30)
+        c(service and wait(lambda: not service & services(), "服务停下", 30), "这台电脑的任务栏不收图标：关窗口就退出，服务也停下")
 
 
 def leaves(ctx, c):
