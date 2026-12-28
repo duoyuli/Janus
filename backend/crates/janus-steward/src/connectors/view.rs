@@ -200,6 +200,26 @@ pub struct PrivacyAsk {
     pub me: Vec<String>,
 }
 
+/// What `fault` of connector `c` (source `id`), whose last collection said `error`, means and what
+/// to do.
+pub(crate) fn connector_problem(id: &str, c: &Connector, fault: Fault, error: &str, l: Lang) -> Problem {
+    let name = c.preset.name(l);
+    let at = (janus_base::problem::Place::StewardSources, Some(id));
+    match fault {
+        Fault::Login if c.way == super::Way::Apple => Problem::user(
+            tr!(l, "macOS 没有允许 Janus 读{name}", "macOS doesn't allow Janus to read {name}"),
+            l.pick(
+                "到「系统设置 › 隐私与安全性」里允许 Janus，再回来点「再检查一次」。",
+                "Allow Janus in System Settings › Privacy & Security, then come back and choose Check Again.",
+            ),
+        ),
+        Fault::Login => account::signed_out(&name, at.0, at.1, l).detail(error),
+        Fault::Limited => account::limited(&name, at.0, at.1, l).detail(error),
+        Fault::Down => account::failed(error, &name, l)
+            .unwrap_or_else(|| Problem::unknown(tr!(l, "{name} 没连上", "Couldn't reach {name}"), error, l)),
+    }
+}
+
 impl Steward {
     /// A connector source's card; `count` items it has, `today` of them in today.
     pub(crate) fn connector_card(
@@ -340,26 +360,8 @@ impl Steward {
             ),
         };
         // What a fault means and what to do, for the card to show under its line.
-        let name = c.preset.name(l);
         let said = got.and_then(|g| g.said()).unwrap_or_default();
-        let error = said.as_str();
-        let at = (janus_base::problem::Place::StewardSources, Some(s.id.as_str()));
-        let problem = match (s.enabled, fault) {
-            (true, Some(Fault::Login)) if system => Some(Problem::user(
-                tr!(l, "macOS 没有允许 Janus 读{name}", "macOS doesn't allow Janus to read {name}"),
-                l.pick(
-                    "到「系统设置 › 隐私与安全性」里允许 Janus，再回来点「再检查一次」。",
-                    "Allow Janus in System Settings › Privacy & Security, then come back and choose Check Again.",
-                ),
-            )),
-            (true, Some(Fault::Login)) => Some(account::signed_out(&name, at.0, at.1, l).detail(error)),
-            (true, Some(Fault::Limited)) => Some(account::limited(&name, at.0, at.1, l).detail(error)),
-            (true, Some(Fault::Down)) => Some(
-                account::failed(error, &name, l)
-                    .unwrap_or_else(|| Problem::unknown(tr!(l, "{name} 没连上", "Couldn't reach {name}"), error, l)),
-            ),
-            _ => None,
-        };
+        let problem = fault.filter(|_| s.enabled).map(|fault| connector_problem(&s.id, c, fault, &said, l));
         // What was skipped this week, newest first, each with collecting its kind from then on.
         let skipped: Vec<Value> = self
             .k

@@ -77,6 +77,7 @@ mod steward;
 mod steward_auto_dispatch;
 mod steward_catch_up;
 mod steward_chats;
+mod steward_health;
 mod steward_hub;
 mod subtasks;
 mod system;

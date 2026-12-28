@@ -20,7 +20,7 @@ public sealed class StewardBriefsTests
            "send":[{"id":"f1","text":"发报表","state":"open","sendable":true}],
            "review":[{"id":"g1","page":"人物/张三","line":"改写你写的一条","was":"旧","text":"新","why":"换了工作"}],
            "changes":[{"commit":"c1","page":"张三","line":"改了「张三」","who":"管家","at":"今天 07:44"}]},
-         "messages":[{"id":"b2","kind":"brief","text":"写了今天的简报","parts":{"brief":"b2","open":"查看"}},{"id":"d","kind":"due","text":"到时间了","parts":null}],
+         "messages":[{"id":"b2","kind":"brief","text":"写了今天的简报","parts":{"brief":"b2","open":"查看"}},{"id":"d","kind":"due","text":"到时间了","parts":null},{"id":"t","kind":"trouble","text":"Codex 没有登录","parts":null}],
          "activity":[{"day":"今天","rows":[{"id":"a1","line":"写了今天的简报","action":"brief","target":"b2"},{"id":"a0","line":"写了昨天的简报（已删除）","action":null,"target":null}]}]}
         """;
 
@@ -47,6 +47,7 @@ public sealed class StewardBriefsTests
         Assert.Equal(("发报表", "张三", "管家"), (b.Send.Single().Text, b.Review.Single().Title, b.Changes.Single().Who));
         Assert.Equal(("b2", "查看"), view.Messages[0].Brief);
         Assert.Null(view.Messages[1].Brief);
+        Assert.Equal((StewardMessageKind.Trouble, "Codex 没有登录", true), (view.Messages[2].Kind, view.Messages[2].Text, view.Messages[2].Brief is null));
         // One deleted since is only told of.
         Assert.Equal(["b2", null], view.Activity[0].Rows.Select(r => r.Brief));
         Assert.True(view.Setup.Brief is { On: true, Default: "08:30" } && view.Setup.Brief.To.Single() == new BriefTo("briefWechat", "微信", "经过微信", false, true));

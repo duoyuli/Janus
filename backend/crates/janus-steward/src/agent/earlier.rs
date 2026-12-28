@@ -94,6 +94,9 @@ impl Page<'_> {
             MessageKind::Due => {
                 l.pick("Janus 的到期提醒，不是用户说的", "Janus's reminder of a follow-up, not the person")
             }
+            MessageKind::Trouble => {
+                l.pick("Janus 说自身的问题，不是用户说的", "Janus on trouble with itself, not the person")
+            }
         }
         .to_string()
     }

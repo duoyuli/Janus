@@ -44,6 +44,7 @@ mod mail;
 mod oauth;
 mod proof;
 mod view;
+pub(crate) use view::connector_problem;
 
 use crate::store::StewardDb;
 pub use flow::{ConnectAsk, ConnectChoice};

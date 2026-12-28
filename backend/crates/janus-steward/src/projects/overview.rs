@@ -1,8 +1,9 @@
 //! The steward's overview (`overview`): what is at work across every project and chat, what waits on
-//! the person and which runs failed or stopped, each with its id; in plain lines, as WeChat shows
-//! them. Each part is what the app's own lists and inbox have (`Records::listed`, `Records::inbox`,
-//! the Loops' clocks through `SoloStarts::loops`), not worked out again here. One coarse tool, not
-//! one for each part: a small model picks the right one of a few more often.
+//! the person and which runs failed or stopped, each with its id, and how Janus itself is
+//! (`crate::health`); in plain lines, as WeChat shows them. Each part is what the app's own lists
+//! and inbox have (`Records::listed`, `Records::inbox`, the Loops' clocks through
+//! `SoloStarts::loops`), not worked out again here. One coarse tool, not one for each part: a small
+//! model picks the right one of a few more often.
 
 use super::*;
 use crate::store::projects::StewardProjectsDb;
@@ -144,6 +145,7 @@ impl Steward {
         if !inbox.later.is_empty() {
             out.push(tr!(l, "用户推迟了 {} 件。", "The person put {} off for later.", inbox.later.len()));
         }
+        out.push(tr!(l, "Janus 自身：\n{}", "Janus itself:\n{}", self.janus_lines(l)?.join("\n")));
         Ok(out.join("\n\n"))
     }
 
