@@ -48,9 +48,9 @@ internal sealed partial class HostEnvPart : View
         }
         // Windows' own dialog picks folders or files, not both at once.
         var folders = Parts.Plain(L.Text("添加文件夹"), () => _ = Add(folders: true));
-        ToolTipService.SetToolTip(folders, L.Text("在用户目录里选不带给 Agent 的文件夹，可以一次选多个；隐藏的 AppData 在选择框左边"));
+        ToolTipService.SetToolTip(folders, L.Text("在用户目录里选不带给 Agent 的文件夹，可以一次选多个；隐藏的 AppData 在选择框左边最下面"));
         var files = Parts.Plain(L.Text("添加文件"), () => _ = Add(folders: false));
-        ToolTipService.SetToolTip(files, L.Text("在用户目录里选不带给 Agent 的文件，可以一次选多个；隐藏的 AppData 在选择框左边"));
+        ToolTipService.SetToolTip(files, L.Text("在用户目录里选不带给 Agent 的文件，可以一次选多个；隐藏的 AppData 在选择框左边最下面"));
         var defaults = Parts.Plain(L.Text("恢复默认"), () => _ = store.Defaults());
         defaults.IsEnabled = !env["defaults"].Truthy;
         ToolTipService.SetToolTip(defaults, L.Text("回到 Janus 默认的清单：Agent 自己的配置"));

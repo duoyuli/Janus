@@ -2080,8 +2080,8 @@
 "这台电脑上没有" = "Not on this computer";
 "添加文件夹" = "Add Folders";
 "添加文件" = "Add Files";
-"在用户目录里选不带给 Agent 的文件夹，可以一次选多个；隐藏的 AppData 在选择框左边" = "Pick folders in your user folder not to share with agents; select several at once. AppData, which is hidden, is on the left of the dialog.";
-"在用户目录里选不带给 Agent 的文件，可以一次选多个；隐藏的 AppData 在选择框左边" = "Pick files in your user folder not to share with agents; select several at once. AppData, which is hidden, is on the left of the dialog.";
+"在用户目录里选不带给 Agent 的文件夹，可以一次选多个；隐藏的 AppData 在选择框左边最下面" = "Pick folders in your user folder not to share with agents; select several at once. AppData, which is hidden, is at the bottom left of the dialog, under Janus.";
+"在用户目录里选不带给 Agent 的文件，可以一次选多个；隐藏的 AppData 在选择框左边最下面" = "Pick files in your user folder not to share with agents; select several at once. AppData, which is hidden, is at the bottom left of the dialog, under Janus.";
 "重试更新" = "Retry Update";
 "已选中" = "Selected";
 "正在送出…" = "Sending…";

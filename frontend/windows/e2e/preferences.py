@@ -272,18 +272,21 @@ def permissions(ctx, c):
     wait(lambda: hidden() == default | added, "一次加两个文件", 10)
     st = app.until(lambda s: all(said(p) in s["clickable"] for p in added), "加的都列出来，「你加的」展开着", show=lambda s: (s["hostEnv"], s["problems"]))
     c(not st["hostEnv"]["defaults"] and "~/" not in texts(st), "两个文件夹、两个文件各一次加进清单，AppData 里的写成完整路径")
+    pictures(ctx, c, app, "permissions", "权限页，清单展开着")
+
+    app.do("click 试一条命令", "fill 命令 $PSVersionTable.PSEdition; echo janus-e2e", "click 试一下")
+    st = app.until(lambda s: (s["hostTry"] or {}).get("agent"), "两边都跑完", timeout=60)
+    c("PowerShell" in texts(st) and st["hostTry"]["host"]["code"] == st["hostTry"]["agent"]["code"] == 0 and "Desktop" in st["hostTry"]["agent"]["output"] and texts(st).count("janus-e2e") >= 2,
+      f"写明用 PowerShell，两边都成功，输出都写在页面上（{st['hostTry']}）")
+    app.do("bring 试一下")
+    pictures(ctx, c, app, "permissions-try", "试命令的结果")
+
     app.do(f"pick-folder {ctx.path('elsewhere')}")
     st = app.until(lambda s: s["problems"], "用户目录以外的不收", "click 添加文件夹")
     c(hidden() == default | added, f"用户目录以外的不收，写明原因（{st['problems'][0]['title']}）")
     app.do(f"pick-folder {os.path.join(host, '.config')}")
     st = app.until(lambda s: ".config 里面" in str(s["problems"]), "一个在另一个里面的不收", "click 添加文件夹", show=lambda s: s["problems"])
     c("~/" not in str(st["problems"]), f"原因里也是 Windows 的写法（{st['problems'][-1]['title']}）")
-
-    app.do("click 试一条命令", "fill 命令 $PSVersionTable.PSEdition; echo janus-e2e", "click 试一下")
-    st = app.until(lambda s: (s["hostTry"] or {}).get("agent"), "两边都跑完", timeout=60)
-    c("PowerShell" in texts(st) and st["hostTry"]["host"]["code"] == st["hostTry"]["agent"]["code"] == 0 and "Desktop" in st["hostTry"]["agent"]["output"] and texts(st).count("janus-e2e") >= 2,
-      f"写明用 PowerShell，两边都成功，输出都写在页面上（{st['hostTry']}）")
-    pictures(ctx, c, app, "permissions", "权限页，清单和试命令的结果")
 
     st = app.until(lambda s: s["settingsTab"] == "agents" and "再加一个" in texts(s), "打开 Agent 页", "open settings:agents")
     c("不带给 Agent 的路径" not in texts(st) + "\n".join(st["beyond"]) and "试一条命令" not in st["clickable"], "Agent 页不再有它")

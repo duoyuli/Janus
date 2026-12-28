@@ -13,8 +13,8 @@ internal static partial class OpenDialog
         dialog.GetOptions(out var options);
         dialog.SetOptions(options | Options.Several | Options.OnDisk | Options.LinksThemselves | (folders ? Options.Folders : Options.Exists));
         dialog.SetFolder(At(start));
-        // Hidden, and Windows shows it no more when asked to (`FOS_FORCESHOWHIDDEN`): it is a place down the side instead.
-        if (Path.Combine(start, "AppData") is var hidden && Directory.Exists(hidden)) dialog.AddPlace(At(hidden), AtTheTop);
+        // Hidden, and Windows shows it no more when asked to (`FOS_FORCESHOWHIDDEN`): it is a place down the side instead, under Janus.
+        if (Path.Combine(start, "AppData") is var hidden && Directory.Exists(hidden)) dialog.AddPlace(At(hidden), First);
         var ended = dialog.Show(over);
         if (ended == Cancelled) return [];
         Marshal.ThrowExceptionForHR(ended);
@@ -36,7 +36,7 @@ internal static partial class OpenDialog
     }
 
     /// <summary>`FDAP_TOP`.</summary>
-    private const int AtTheTop = 1;
+    private const int First = 1;
     /// <summary>`CLSCTX_INPROC_SERVER`.</summary>
     private const uint InProcess = 1;
     /// <summary>`HRESULT_FROM_WIN32(ERROR_CANCELLED)`.</summary>
