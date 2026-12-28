@@ -113,6 +113,36 @@ public sealed class StewardSourcesTests
         Assert.Equal("另一句", store.Want("g", "另一句"));
     });
 
+    [Theory]
+    [InlineData("提到我的，还有评审。")]
+    // Shorter than what was saved: the end taken out does not come back.
+    [InlineData("提到")]
+    public void What_is_written_while_the_last_is_being_saved_is_there_once(string sent) => Run(async () =>
+    {
+        var (service, store) = await Opened();
+        service.Says(At + "/sources/g", "{}");
+        store.WriteWant("g", "提到我的", sent);
+        var saving = store.SaveWant("g");
+        // The box was drawn with what was saved before.
+        Assert.Equal(sent, store.Want("g", "提到我的"));
+        store.WriteWant("g", "提到我的", sent + "再加一句");
+        Assert.Equal(sent + "再加一句", store.Want("g", "提到我的"));
+        await saving;
+        Assert.Equal(sent + "再加一句", store.Want("g", sent));
+        await store.SaveWant("g");
+        Assert.Equal(sent + "再加一句", service.Sent.Last(s => s.Path == At + "/sources/g").Body["want"].Str);
+
+        // Not taken: both are there to save again.
+        service.Says(At + "/sources/g", """{"message":"太长"}""", HttpStatusCode.BadRequest);
+        store.WriteWant("g", "一", "一二");
+        saving = store.SaveWant("g");
+        store.WriteWant("g", "一", "一二三");
+        await saving;
+        Assert.Equal("一二三", store.Want("g", "一"));
+        store.WriteWant("g", "一", "一");
+        Assert.Equal("二", store.Want("g", "二"));
+    });
+
     [Fact]
     public void Another_folder_of_records_goes_on_the_source_there_is_and_each_can_be_left_out() => Run(async () =>
     {

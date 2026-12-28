@@ -120,28 +120,40 @@ public sealed partial class StewardStore
 
     /// <summary>What the person wrote of what they want of an account and did not save, by source, each with what was saved as they began.</summary>
     private readonly Dictionary<string, (string From, string Text)> wants = [];
+    /// <summary>What is being saved of it, by source, from when it goes until what is saved is read again.</summary>
+    private readonly Dictionary<string, string> saving = [];
 
     /// <summary>What they want of <paramref name="source"/> as the box has it: what they wrote, else what is <paramref name="saved"/>. What was added to the saved one since (「以后收这类」) goes on
     /// what they wrote too, which would take it out again as it is saved.</summary>
     public string Want(string source, string saved)
     {
-        if (!wants.TryGetValue(source, out var mine)) return saved;
-        if (mine.From != saved && saved.StartsWith(mine.From.TrimEnd(), StringComparison.Ordinal))
+        var goes = saving.TryGetValue(source, out var sent);
+        if (!wants.TryGetValue(source, out var mine)) return goes ? sent! : saved;
+        if (!goes && mine.From != saved && saved.StartsWith(mine.From.TrimEnd(), StringComparison.Ordinal))
             wants[source] = mine = (saved, mine.Text == saved ? saved : mine.Text.TrimEnd() + saved[mine.From.TrimEnd().Length..]);
         return mine.Text;
     }
 
     public void WriteWant(string source, string saved, string text)
     {
+        // Written while the last is being saved: that one is what this changes.
+        if (saving.TryGetValue(source, out var sent)) saved = sent;
         if (text == saved) wants.Remove(source);
         else wants[source] = (saved, text);
     }
 
-    /// <summary>Save what they wrote. Not taken, it is there to save again.</summary>
+    /// <summary>Save what they wrote. Not taken, it is there to save again, as is what they wrote meanwhile.</summary>
     public async Task SaveWant(string source)
     {
-        if (!wants.Remove(source, out var mine)) return;
-        if (!await ChangeSource(source, ("want", mine.Text))) wants.TryAdd(source, mine);
+        if (saving.ContainsKey(source) || !wants.Remove(source, out var mine)) return;
+        saving[source] = mine.Text;
+        var taken = false;
+        try { taken = await ChangeSource(source, ("want", mine.Text)); }
+        finally
+        {
+            saving.Remove(source);
+            if (!taken) WriteWant(source, mine.From, wants.TryGetValue(source, out var since) ? since.Text : mine.Text);
+        }
     }
 
     /// <summary>Collect what is like a skipped thing from now on.</summary>
