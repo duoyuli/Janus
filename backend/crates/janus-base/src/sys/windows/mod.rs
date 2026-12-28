@@ -1,6 +1,7 @@
 //! `sys` on Windows.
 
 mod access;
+mod find;
 mod in_use;
 pub mod process;
 mod shell;
@@ -8,6 +9,8 @@ mod signature;
 mod spelling;
 mod text;
 mod trash;
+
+pub use find::{found, which};
 
 pub use crate::paths::windows_takes as takes_name;
 pub use process::running_programs;

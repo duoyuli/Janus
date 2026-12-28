@@ -157,6 +157,22 @@ async fn a_server_is_asked_once_how_it_speaks() {
     }
 }
 
+/// `npx` and what else npm installs is a batch file on Windows, which only a terminal finds by its name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_starts_by_the_name_a_terminal_knows() {
+    let mut s = Stand::new(Over::Stdio, "modern");
+    let dir = s.dir.join("node js");
+    std::fs::create_dir_all(&dir).unwrap();
+    janus_base::testkit::system::start_script(&dir, "npx", &janus_base::testkit::testdata("fake_mcp_eras.py"));
+    let McpServer::Stdio { command, args, .. } = &mut s.server else { unreachable!() };
+    *command = dir.join("npx").written();
+    args.remove(0);
+    let b = s.open(None).await.unwrap();
+    let said = r#"C:\a b & "c" 100% ^d"#;
+    assert_eq!(call(&b, "echo", json!({ "text": said })).await.unwrap(), said);
+    b.stop();
+}
+
 /// No answer tells nothing: a legacy server that gives none is still found to be one, a modern one
 /// that takes its time (a package being downloaded) or failed once is not taken for a legacy one.
 #[tokio::test(flavor = "multi_thread")]
