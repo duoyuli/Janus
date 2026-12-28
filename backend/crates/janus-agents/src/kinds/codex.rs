@@ -11,6 +11,7 @@ use crate::runtimes::{RuntimeDef, Source};
 use crate::usage::Tokens;
 use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
+use janus_base::sys::{Os, program};
 use janus_base::util::expand_home;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -130,14 +131,16 @@ pub(super) static PROFILE: Profile = Profile {
 /// The folder with the `codex` that the runtime's version `dir` brings.
 fn bundled_cli(dir: &Path) -> Option<PathBuf> {
     let bin = codex_bin(dir);
-    bin.join("codex").is_file().then_some(bin)
+    bin.join(program("codex")).is_file().then_some(bin)
 }
 
-/// Where a version of the runtime has its `codex` for this Mac's processor.
+/// Where a version of the runtime has its `codex` for this machine.
 pub(crate) fn codex_bin(dir: &Path) -> PathBuf {
-    let (package, platform) = match std::env::consts::ARCH {
-        "aarch64" => ("codex-darwin-arm64", "aarch64-apple-darwin"),
-        _ => ("codex-darwin-x64", "x86_64-apple-darwin"),
+    let (package, platform) = match (Os::HERE, std::env::consts::ARCH) {
+        (Os::Macos, "aarch64") => ("codex-darwin-arm64", "aarch64-apple-darwin"),
+        (Os::Macos, _) => ("codex-darwin-x64", "x86_64-apple-darwin"),
+        (Os::Windows, "aarch64") => ("codex-win32-arm64", "aarch64-pc-windows-msvc"),
+        (Os::Windows, _) => ("codex-win32-x64", "x86_64-pc-windows-msvc"),
     };
     dir.join("node_modules/@openai").join(package).join("vendor").join(platform).join("bin")
 }

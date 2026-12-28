@@ -41,6 +41,11 @@ pub fn home_env(home: &Path, tmp: &Path) -> Vec<(&'static str, PathBuf)> {
     home.chain(imp::TMP_VARS.iter().map(|k| (*k, tmp.to_path_buf()))).collect()
 }
 
+/// The file name of the program `name`: `codex`, or `codex.exe`.
+pub fn program(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
 /// Whether two names are the same environment variable.
 pub fn same_var(a: &str, b: &str) -> bool {
     imp::same_var(a, b)

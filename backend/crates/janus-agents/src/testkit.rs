@@ -88,7 +88,7 @@ pub fn stand_in_computer_use(layout: &Layout, id: &str) {
     let version = layout.runtimes().join("codex/current");
     let bin = crate::kinds::codex::codex_bin(&version);
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("codex"), "").unwrap();
+    std::fs::write(bin.join(janus_base::sys::program("codex")), "").unwrap();
 }
 
 /// What every part reads, for a test's home `dir`: the stand-in runtimes run on Python
