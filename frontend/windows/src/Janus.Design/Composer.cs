@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
@@ -95,8 +96,11 @@ public sealed partial class Composer : UserControl
         get => input.IsEnabled;
         set
         {
+            wanted |= !value && input.FocusState != FocusState.Unfocused;
             input.IsEnabled = value;
             Lay();
+            // Not from another field the person has gone to meanwhile.
+            if (value && wanted && XamlRoot is { } at && FocusManager.GetFocusedElement(at) is not (TextBox or PasswordBox)) TakeFocus();
         }
     }
 
@@ -114,7 +118,10 @@ public sealed partial class Composer : UserControl
 
     public static bool Held(VirtualKey key) => Written.Held(key);
 
-    public void TakeFocus() => input.Focus(FocusState.Programmatic);
+    /// <summary>The keyboard is meant for it. One that takes nothing yet, as while its agent starts, has it once it does.</summary>
+    public void TakeFocus() => wanted = !input.Focus(FocusState.Programmatic);
+
+    private bool wanted;
 
     private void Lay() => clip.IsEnabled = Takes && Images.Count < Attachment.Most;
 
