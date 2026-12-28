@@ -3,6 +3,18 @@ namespace Janus.Base;
 /// <summary>Moments, in milliseconds since 1970 as the server sends them.</summary>
 public static partial class Format
 {
+    /// <summary>The zone every time the app writes is in: the one Janus keeps time in, as the server's times are. One for the process, as the Mac app's
+    /// `NSTimeZone.default` is.</summary>
+    public static TimeZoneInfo Zone { get; private set; } = TimeZoneInfo.Local;
+
+    /// <summary>Write times in <paramref name="zone"/> from now on; whether that is another than before.</summary>
+    public static bool KeepTimeIn(TimeZoneInfo zone)
+    {
+        var other = zone.Id != Zone.Id || !zone.HasSameRules(Zone);
+        Zone = zone;
+        return other;
+    }
+
     public static double NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     /// <summary>How long ago <paramref name="ms"/> was, and its day and time once that is a day or more.</summary>
@@ -19,7 +31,7 @@ public static partial class Format
         };
     }
 
-    /// <summary>A day and time in this computer's zone: 「今天 09:00」, 「3月2日 09:00」, with the year when it is another.</summary>
+    /// <summary>A day and time: 「今天 09:00」, 「3月2日 09:00」, with the year when it is another.</summary>
     public static string When(double ms, double nowMs)
     {
         DateTimeOffset at = Local(ms), now = Local(nowMs);
@@ -33,8 +45,12 @@ public static partial class Format
         };
     }
 
-    /// <summary>Tomorrow at <paramref name="hour"/>, in this computer's zone.</summary>
-    public static DateTimeOffset TomorrowAt(int hour) => new(DateTime.Today.AddDays(1).AddHours(hour));
+    /// <summary>The day after <paramref name="nowMs"/>'s, at <paramref name="hour"/>.</summary>
+    public static DateTimeOffset TomorrowAt(int hour, double nowMs)
+    {
+        var at = Local(nowMs).Date.AddDays(1).AddHours(hour);
+        return new(at, Zone.GetUtcOffset(at));
+    }
 
-    private static DateTimeOffset Local(double ms) => DateTimeOffset.FromUnixTimeMilliseconds((long)ms).ToLocalTime();
+    private static DateTimeOffset Local(double ms) => TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds((long)ms), Zone);
 }

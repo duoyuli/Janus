@@ -283,7 +283,8 @@ def preferences(ctx, c):
     app.do("click 时区", "fill 搜索时区，比如 Shanghai、+08 tokyo", "shot-frame general-zone")
     c(drawn(app.picture("general-zone")), "搜时区（general-zone.png）")
     app.do("key enter")
-    app.until(lambda s: s["timeZone"]["zone"] == "Asia/Tokyo", "选了东京")
+    st = app.until(lambda s: s["timeZone"]["zone"] == "Asia/Tokyo" and s["appHours"] == 9, "选了东京，应用自己写的时间也用它")
+    c(st["settingsTab"] == "general" and "时区" in st["clickable"], "页面按新的时区重画过，还在通用页")
     c(ctx.api("GET", "/api/time-zone")["zone"] == "Asia/Tokyo", "搜到的时区按 Enter 选中，存到服务端")
     st = app.do("open settings:general")
     c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and not st["otherDevices"] and "别的设备" not in texts(st) + "\n".join(st["beyond"]),

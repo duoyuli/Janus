@@ -23,6 +23,8 @@ public sealed class MainWindow : Window
     private readonly TrayIcon tray;
     private AppStores? shown;
     private bool leaving, front;
+    /// <summary>The page has times in the zone from before; it is made anew once no editor is open, which would lose what is written in it.</summary>
+    private bool stale;
 
     public MainWindow(AppModel model)
     {
@@ -99,9 +101,10 @@ public sealed class MainWindow : Window
         SayTray("");
     }
 
-    /// <summary>In another language everything is said anew.</summary>
+    /// <summary>In another language, or another time zone, everything is said anew.</summary>
     public void Redraw()
     {
+        stale = false;
         content.Child = null;
         Parts.Named(menu, L.Text("窗口菜单"));
         Show();
@@ -109,7 +112,8 @@ public sealed class MainWindow : Window
 
     private void OnRoot(string property)
     {
-        if (property == nameof(AppStore.LanguageChanged))
+        stale |= property == nameof(AppStore.TimesChanged);
+        if (property == nameof(AppStore.LanguageChanged) || stale && shown?.Root.Sheet is null)
         {
             Redraw();
             return;
@@ -176,7 +180,9 @@ public sealed class MainWindow : Window
     private void BeFront(bool now)
     {
         front = now;
-        if (shown is not null) shown.Root.InFront = now;
+        if (shown is null) return;
+        shown.Root.InFront = now;
+        if (now) shown.Preferences.LookAtSystemZone();
     }
 
     // MARK: By the clock

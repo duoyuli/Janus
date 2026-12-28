@@ -15,8 +15,8 @@ public static partial class Format
         return L.Text($"{s / 3600} 小时 {s % 3600 / 60} 分");
     }
 
-    /// <summary>The time of day of <paramref name="at"/>, milliseconds since 1970, here.</summary>
-    public static string Clock(double at) => DateTimeOffset.FromUnixTimeMilliseconds((long)at).ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>The time of day of <paramref name="at"/>, milliseconds since 1970.</summary>
+    public static string Clock(double at) => Local(at).ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A path with the person's own folder as `~`.</summary>
     public static string Tilde(string path) => Home().Replace(path, "~$1");

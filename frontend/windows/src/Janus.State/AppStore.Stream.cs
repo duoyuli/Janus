@@ -87,6 +87,9 @@ public sealed partial class AppStore
         Tell(nameof(LanguageChanged));
     }
 
+    /// <summary>The app writes its times in another zone from now on: those on the page are written again.</summary>
+    public void TimesChanged() => Tell(nameof(TimesChanged));
+
     /// <summary>Read again everything the stream keeps up to date.</summary>
     public async Task ReadAll()
     {

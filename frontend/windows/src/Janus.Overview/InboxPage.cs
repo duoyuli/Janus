@@ -65,7 +65,7 @@ public sealed partial class InboxPage : View
             put = Parts.Choice(L.Text("推迟"), L.Text("推迟"),
             [
                 Menus.Item(L.Text("1 小时后"), () => _ = Inbox.Snooze(entry.Key, DateTimeOffset.Now.AddHours(1))), Menus.Item(L.Text("4 小时后"), () => _ = Inbox.Snooze(entry.Key, DateTimeOffset.Now.AddHours(4))),
-                Menus.Item(L.Text("明天上午 9 点"), () => _ = Inbox.Snooze(entry.Key, Format.TomorrowAt(9))),
+                Menus.Item(L.Text("明天上午 9 点"), () => _ = Inbox.Snooze(entry.Key, Format.TomorrowAt(9, Format.NowMs()))),
             ]);
             ToolTipService.SetToolTip(put, L.Text("先放一放，到点再提醒。没人在等，推迟不会卡住任务"));
         }

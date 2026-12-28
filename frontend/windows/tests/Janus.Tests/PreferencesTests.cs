@@ -53,6 +53,36 @@ public sealed class PreferencesTests
         root.Close();
     });
 
+    [Fact]
+    public void Times_are_written_in_the_zone_janus_keeps() => Run(async () =>
+    {
+        using var chinese = new InLanguage(AppLanguage.Chinese);
+        double at = new DateTimeOffset(2026, 12, 27, 16, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), now = at + 3600_000;
+        var (service, told) = (new FakeService(), 0);
+        var root = service.Store(new());
+        root.Changed += p => told += p == nameof(AppStore.TimesChanged) ? 1 : 0;
+        var store = new PreferencesStore(root);
+        try
+        {
+            async Task Keeps(string zone, string uses)
+            {
+                service.Says("/api/time-zone", $$"""{"zone":"{{zone}}","using":"{{uses}}","system":"","zones":[]}""");
+                await store.LoadTimeZone();
+            }
+            await Keeps("Asia/Tokyo", "Asia/Tokyo");
+            Assert.Equal(("今天 01:30", "01:30:00", 28, TimeSpan.FromHours(9)), (Format.When(at, now), Format.Clock(at), Format.TomorrowAt(9, at).Day - 1, Format.TomorrowAt(9, at).Offset));
+            await Keeps("America/New_York", "America/New_York");
+            Assert.Equal(("今天 11:30", 28), (Format.When(at, now), Format.TomorrowAt(9, at).Day));
+            Assert.Equal(2, told);
+            await Keeps("America/New_York", "America/New_York");
+            store.LookAtSystemZone();
+            Assert.Equal(2, told);
+            await Keeps("", "Pacific/Auckland");
+            Assert.Equal(TimeZoneInfo.Local.Id, Format.Zone.Id);
+        }
+        finally { Format.KeepTimeIn(TimeZoneInfo.Local); }
+    });
+
     private sealed class Startups : IStartup
     {
         public Startup Now { get; set; }

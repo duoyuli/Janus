@@ -10,7 +10,26 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
     /// <summary>The time zone Janus keeps time in (`GET /api/time-zone`): the one chosen, the system's, and those there are.</summary>
     public Json? TimeZone { get; private set => Set(ref field, value); }
 
-    public Task LoadTimeZone() => root.Read("time-zone", "/api/time-zone", L.Text("读取时区失败"), j => TimeZone = j);
+    public Task LoadTimeZone() => root.Read("time-zone", "/api/time-zone", L.Text("读取时区失败"), j =>
+    {
+        TimeZone = j;
+        KeepTime();
+    });
+
+    /// <summary>The window is back in front: the system may be in another zone by now, as on a journey.</summary>
+    public void LookAtSystemZone()
+    {
+        TimeZoneInfo.ClearCachedData();
+        KeepTime();
+    }
+
+    /// <summary>Write the app's own times in the zone Janus keeps. Following the system it is asked here: the service notices a change of it only some minutes later.</summary>
+    private void KeepTime()
+    {
+        if (TimeZone is not { } tz) return;
+        var chosen = tz["zone"].Str.Length > 0 && TimeZoneInfo.TryFindSystemTimeZoneById(tz["using"].Str, out var found) ? found : TimeZoneInfo.Local;
+        if (Format.KeepTimeIn(chosen)) root.TimesChanged();
+    }
 
     /// <summary>Choose a zone; "" follows the system. The stream then has everything with times in it read again.</summary>
     public Task SetTimeZone(string zone) => root.Mutate(a => a.Put("/api/time-zone", Json.Of(("zone", zone))), L.Text("改时区失败"), LoadTimeZone);
@@ -59,11 +78,11 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
         LoadAtLogin();
     }
 
-    public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing { What: StreamNotice.Things.TimeZone } && TimeZone is not null ? LoadTimeZone() : Task.CompletedTask;
+    public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing { What: StreamNotice.Things.TimeZone } ? LoadTimeZone() : Task.CompletedTask;
 
     public async Task ReadAll()
     {
-        if (TimeZone is not null) await LoadTimeZone();
+        await LoadTimeZone();
         if (OtherDevices is not null) await LoadOtherDevices();
     }
 }
