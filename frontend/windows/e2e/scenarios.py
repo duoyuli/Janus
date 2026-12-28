@@ -382,7 +382,8 @@ def asking(ctx, c):
     before = {key: st[key] for key in ("screen", "settings", "settingsTab", "sheet", "sidebar")}
     for key in ("ctrl-n", "ctrl-shift-t", "ctrl-shift-n", "ctrl-b", "alt-left", "ctrl-comma"):
         now = app.do(f"key {key}")
-        c({k: now[k] for k in before} == before and now["focused"] == "取消", f"确认框开着时按 {key}，什么也没变（{ {k: now[k] for k in before if k != 'sidebar'} }，键盘在「{now['focused']}」）")
+        # The arrows go between the two buttons of a Windows dialog, with Alt held too.
+        c({k: now[k] for k in before} == before and now["asked"] and now["focused"] in ("取消", "删除"), f"确认框开着时按 {key}，什么也没变（{ {k: now[k] for k in before if k != 'sidebar'} }，键盘在「{now['focused']}」）")
     st = app.do("key escape", "shot asking-closed")
     c("zhou" in served(ctx, "employees") and st["focused"] != "取消", "Esc 就是取消，人还在")
     st = app.until(lambda s: s["screen"].startswith("start") and not s["settings"], "关上以后 Ctrl+N 又能用", "key ctrl-n", show=lambda s: s["screen"])
