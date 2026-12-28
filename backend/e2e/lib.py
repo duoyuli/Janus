@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from http.client import HTTPConnection
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import system  # noqa: E402
@@ -302,6 +303,33 @@ def local_token(home):
         return None
 
 
+class Whole(HTTPConnection):
+    """Sends a request in one piece. In two, as Python does, one refused for its headers is answered
+    and hung up on before its body is there, and Windows then drops the answer (WinError 10053)."""
+
+    held = None
+
+    def endheaders(self, *args, **kw):
+        self.held = []
+        super().endheaders(*args, **kw)
+        whole, self.held = b"".join(self.held), None
+        self.send(whole)
+
+    def send(self, data):
+        if self.held is None:
+            super().send(data)
+        else:
+            self.held.append(data)
+
+
+class WholeRequests(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(Whole, req)
+
+
+ASK = urllib.request.build_opener(WholeRequests)
+
+
 def http(addr, method, path, body=None, timeout=30, raw=False, headers=None, local=True):
     """One request to Janus; JSON in and out unless `raw`. HTTP errors raise ApiError. It asks as
     the app on this Mac asks, with the local token of the home at `addr`, unless `local` is False
@@ -313,7 +341,7 @@ def http(addr, method, path, body=None, timeout=30, raw=False, headers=None, loc
         sent["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(f"http://{addr}{path}", data=data, method=method, headers={**sent, **(headers or {})})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with ASK.open(req, timeout=timeout) as r:
             out = r.read()
             if raw:
                 return r.status, out, dict(r.headers)
