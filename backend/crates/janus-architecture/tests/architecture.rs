@@ -15,6 +15,10 @@ mod doc_library;
 #[path = "architecture/dependencies.rs"]
 mod dependencies;
 
+// Where macOS and Windows are told apart.
+#[path = "architecture/systems.rs"]
+mod systems;
+
 // Which package depends on which, and where in the service a leaf package may be named.
 #[path = "architecture/packages.rs"]
 mod packages;
@@ -66,8 +70,10 @@ fn service_files(exts: &[&str]) -> Vec<PathBuf> {
     out
 }
 
+/// `path` from the root on, with `/` between its parts on every system.
 fn rel(path: &Path) -> String {
-    path.strip_prefix(root()).unwrap_or(path).display().to_string()
+    let parts = path.strip_prefix(root()).unwrap_or(path).components();
+    parts.map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 /// A Rust file's service code: none for a file of tests (`tests.rs`, `<area>_tests.rs`, `testkit.rs`,
@@ -497,7 +503,7 @@ fn only_util_rs_writes_hex_and_reads_randomness() {
         }
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
-            if line.contains(":02x}") || line.contains("/dev/urandom") {
+            if line.contains(":02x}") || line.contains("/dev/urandom") || line.contains("getrandom") {
                 elsewhere.push(format!("{}:{}", rel(&path), i + 1));
             }
         }
@@ -616,7 +622,10 @@ fn only_config_rs_reads_home() {
         }
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
-            if line.contains("env::var(\"HOME\")") || line.contains("env::var_os(\"HOME\")") {
+            if ["\"HOME\"", "\"USERPROFILE\"", "HOME_VAR"].iter().any(|home| {
+                ["env::var(", "env::var_os("].iter().any(|read| line.contains(&format!("{read}{home}")))
+                    || line.contains(&format!("sys::{home}"))
+            }) {
                 direct.push(format!("{}:{}", rel(&path), i + 1));
             }
         }
@@ -624,8 +633,8 @@ fn only_config_rs_reads_home() {
     assert!(direct.is_empty(), "take the person's home from app.k.cfg.host_home:\n{}", direct.join("\n"));
 }
 
-/// Only `lock_home` opens `<home>/janus.pid` (the layout only names it): its lock is a record lock
-/// (`fcntl`), which the process loses when it closes any descriptor of the file, so a read of it
+/// Only `lock_home` opens `<home>/janus.pid` (the layout only names it): its lock is on
+/// macOS a record lock (`fcntl`), which the process loses when it closes any descriptor of the file, so a read of it
 /// elsewhere in the service would let a second Janus start on the same home.
 #[test]
 fn only_start_rs_opens_the_pid_file() {
@@ -998,6 +1007,7 @@ fn each_part_names_only_parts_below_it() {
 const STEPS_MAY_USE: &[(&str, &str)] = &[
     ("janus_base::util::", "ids, hex digits, the time and owner-only file writes"),
     ("janus_base::git::", "every git command goes through janus_base::git (`only_git_rs_runs_git`)"),
+    ("janus_base::sys::", "links and a file's number, which macOS and Windows have differently"),
     ("janus_base::layout::remove", "removes a file or folder; which one is written in the step"),
     ("Given", "what the upgrade hands a step: the home and today's default employees, passed in by the service"),
 ];
