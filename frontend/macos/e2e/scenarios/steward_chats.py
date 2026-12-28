@@ -6,6 +6,7 @@ stand-in sidecar and agent."""
 import json
 import time
 
+import system
 from app import drawn
 from lib import wait
 from scenarios import scenario
@@ -73,7 +74,7 @@ def run(ctx, c):
     notes = lambda a: [(m["text"], m["parts"]) for m in a["messages"] if m["kind"] == "team"]
     st = same_view(ctx, "应用的对话里有对话的回复", notes, *page(""), want=bool)
     text, parts = notes(st["steward"])[0]
-    c(parts["src"] == "回复" and parts["solo"] == chat and parts["open"] == "打开对话" and "回复：" in text and "全文在 Mac 上的对话里" in text,
+    c(parts["src"] == "回复" and parts["solo"] == chat and parts["open"] == "打开对话" and "回复：" in text and system.here("全文在 Mac 上的对话里") in text,
       f"对话答完一轮，Janus 把它最后说的写成一条消息，能打开对话（{parts['head']}）")
     shot(ctx, c, "steward-chats-reply", "应用：对话回复的卡片画出来了（steward-chats-reply.png）", "open steward", "steward-tab")
     pick = lambda a: a["projects"]["dispatched"]

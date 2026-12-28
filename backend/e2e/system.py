@@ -10,6 +10,7 @@ import contextlib
 import io
 import os
 import platform
+import re
 import shlex
 import shutil
 import signal
@@ -39,6 +40,11 @@ SLOWER = 2 if WINDOWS else 1
 ODD_NAMES = ("引'号.md", "换%行;$(x).md") if WINDOWS else ("引\"号.md", "换\n行.md")
 # A command of several lines in the shell a person's commands run in, which prints the second.
 LONG_COMMAND = "@'\n脚本的第二行\n'@" if WINDOWS else "cat <<'EOF'\n脚本的第二行\nEOF"
+
+
+def here(text):
+    """`text`, Chinese and written as a Mac has it, as the service says it on this system (`here!` in the backend)."""
+    return re.sub(r" ?\bMac\b ?", "电脑", text) if WINDOWS else text
 
 
 def say_error(text):

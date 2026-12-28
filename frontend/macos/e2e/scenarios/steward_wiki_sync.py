@@ -9,6 +9,7 @@ import os
 import subprocess
 from urllib.parse import quote
 
+import system
 from lib import wait
 from scenarios import scenario
 from scenarios.steward import press, same_view, shot
@@ -54,7 +55,7 @@ def run(ctx, c):
     # Not connected: the line says so, and offers to connect.
     st = same_view(ctx, "应用的 Wiki 同步一行和服务端一致", remote, *on_wiki, show=sides)
     r = remote(st["steward"])
-    c(r["connected"] is False and "只在这台 Mac 上" in r["line"] and r["action"] == "同步到 Git 仓库…",
+    c(r["connected"] is False and system.here("只在这台 Mac 上") in r["line"] and r["action"] == "同步到 Git 仓库…",
       f"没连接时 Wiki 页写着只在这台 Mac 上，能点「同步到 Git 仓库…」（{r['line']}）")
 
     # An address that does not answer: the lines say which step failed, and nothing is kept.

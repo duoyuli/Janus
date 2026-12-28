@@ -22,7 +22,7 @@ ACCOUNTS = {
     "grok": ("account", "Grok 账号", "login login --oauth", "https://auth.x.ai/oauth2/"),
     "antigravity": ("account", "Google 账号", "login login", "https://accounts.google.com/o/oauth2/"),
 }
-CHANGES = "登录会改变这台 Mac 上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外）。"
+CHANGES = system.here("登录会改变这台 Mac 上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外）。")
 
 
 @scenario("agent-login", own=True, budget=90)
