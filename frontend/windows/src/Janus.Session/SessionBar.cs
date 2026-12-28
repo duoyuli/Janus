@@ -16,12 +16,26 @@ public sealed partial class SessionBar : View
     /// <summary>The title is being changed here. The lists have a field of their own for it (`AppStore.Renaming`).</summary>
     private bool renaming;
 
-    /// <param name="after">What the page puts at the end of its row.</param>
-    public SessionBar(RecordModel run, params ReadOnlySpan<UIElement?> after)
+    private readonly UIElement? tools;
+    /// <summary>There is no room for the title beside all of it: what can be done is in the menu, and the project only in the sidebar.</summary>
+    private bool narrow;
+
+    /// <param name="tools">What can be done to the whole of a task.</param>
+    /// <param name="toggles">What opens the panel.</param>
+    public SessionBar(RecordModel run, UIElement? tools = null, UIElement? toggles = null)
     {
-        this.run = run;
-        Content = Menus.On(new Border { Child = Parts.Row(8, 0, [line, .. after]), Padding = new(24, 6, 14, 6), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
+        (this.run, this.tools) = (run, tools);
+        SizeChanged += (_, e) => Fit(e.NewSize.Width);
+        Content = Menus.On(new Border { Child = Parts.Row(8, 0, line, tools, toggles), Padding = new(24, 6, 14, 6), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
         Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Live), nameof(RecordModel.Project), nameof(RecordModel.Replay));
+    }
+
+    private void Fit(double width)
+    {
+        if (tools is null || narrow == width < 640) return;
+        narrow = !narrow;
+        tools.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        Draw();
     }
 
     private void Draw()
@@ -29,9 +43,9 @@ public sealed partial class SessionBar : View
         var (view, project, people) = (run.View, run.Project, run.People);
         var (place, crew) = (view.May("project"), view.May("crew"));
         // What is typed in the field stays while the record goes on.
-        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, view.Subtitle, view.Mentions.Count > 0, run.Ticks, project, place, crew, view.Chat, run.Replay is null, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
+        var shows = renaming ? (object)"renaming" : (narrow, view.Title, view.Standing, view.Subtitle, view.Mentions.Count > 0, run.Ticks, project, place, crew, view.Chat, run.Replay is null, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
         line.Show([new("bar", shows, () => Parts.Row(8, 1,
-            project is { } at ? Parts.Crumb(at.Name, () => run.Root.Open(new Screen.Project(at.Id))) : null,
+            !narrow && project is { } at ? Parts.Crumb(at.Name, () => run.Root.Open(new Screen.Project(at.Id))) : null,
             renaming ? Field() : Title(view.Title),
             run.Replay is not null ? Parts.Text(L.Text("回放"), Face.Note, Theme.Dim) : view.Standing is { } standing ? Standing(standing) : null,
             run.Loaded && project is null && view.Chat && run.Replay is null ? Place(place) : null,
@@ -149,6 +163,13 @@ public sealed partial class SessionBar : View
     {
         if (!run.Loaded) yield break;
         var (view, root) = (run.View, run.Root);
+        if (narrow)
+        {
+            yield return Menus.Item(L.Text("目标"), () => root.Show(new GoalSheet(run)));
+            if (run.MayTurn) yield return Menus.Item(view.Team.Paused ? L.Text("继续") : L.Text("暂停"), () => _ = run.TurnPause());
+            if (view.May("cancel").Ok) yield return Menus.Item(L.Text("停止"), () => _ = run.Stop());
+            yield return new MenuFlyoutSeparator();
+        }
         yield return Menus.Item(L.Text("重命名"), () => Rename(true), enabled: run.Replay is null);
         if (view.MergeTargets.Count > 1 && run.Replay is null)
         {

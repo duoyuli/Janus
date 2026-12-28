@@ -340,7 +340,10 @@ def team_asks(ctx, c):
     label = served(ctx, run.id)["capsule"]["text"]
     st = app.do(f"click {label}")
     c(st["run"]["panel"] is None, "窄窗口里面板盖着对话时，去找等处理的事先关上面板")
-    app.do("shot asks-narrow", "size 1024x768", "click 网盘")
+    c(st["run"]["titleRoom"] >= 60 and not {"目标", "暂停", "停止"} & set(st["clickable"]), f"窄窗口里任务名还看得到，能做的事收进菜单（名字宽 {st['run']['titleRoom']}）")
+    st = app.do("shot asks-narrow", "click 更多")
+    c({"目标", "暂停", "停止"} <= set(st["clickable"]), "菜单里有「目标」「暂停」「停止」")
+    app.do("shot-screen asks-narrow-menu", "key escape", "size 1024x768", "click 网盘")
     app.until(lambda s: not s["run"]["mentions"], "提问也答了")
     said = json.dumps(run.wait_event("question.answered", data__key=keys["lead"])["data"], ensure_ascii=False)
     c("网盘" in said and not served(ctx, run.id)["cards"], f"服务端收到的回答是「网盘」，没有再等用户的事（{said}）")

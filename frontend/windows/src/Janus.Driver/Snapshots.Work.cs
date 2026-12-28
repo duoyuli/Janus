@@ -5,6 +5,7 @@ using Janus.Session;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
@@ -164,7 +165,7 @@ public sealed partial class Snapshots
         var talk = Buttons.Everything(window).OfType<Transcript>().FirstOrDefault();
         var team = TeamView.Of(view);
         return Json.Of(
-            ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
+            ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("titleRoom", Math.Round(Buttons.Everything(window).OfType<SessionBar>().SelectMany(Buttons.Everything).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == view.Title)?.ActualWidth ?? 0)), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
             ("panel", Name(run.Panel.Open)), ("panelFull", run.Panel.Full), ("mentions", Json.List(view.Mentions.Select(m => (Json)m))), ("shown", run.Lead.Jump?.Row), ("onScreen", Strings(Buttons.Everything(window).OfType<ConversationView>().Select(v => v.Talk.Target.Key))),
             ("delivery", Bench.Told(run.Delivery)), ("changes", run.Reviews.Shown?.Path), ("edited", Strings(run.Reviews.Changes.Edited.Select(f => f.Path))),
             ("resumeNote", view.ResumeNote), ("pauseNote", view.PauseNote?.Json ?? Json.Null), ("tokenNote", view.TokenNote),
