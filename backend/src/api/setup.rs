@@ -11,9 +11,9 @@ use janus_kernel::http::{ApiResult, reply};
 use serde_json::json;
 use std::sync::Arc;
 
-pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
+pub(super) async fn meta(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(json!({
-        "kinds": janus_agents::catalog::kinds(),
+        "kinds": janus_agents::catalog::kinds(lang),
         "version": janus_base::config::VERSION,
         "dataVersion": app.k.db.data_version().unwrap_or_default(),
         // The system this Mac or PC runs and what it has for Janus: a client shows only what is there.

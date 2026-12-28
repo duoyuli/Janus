@@ -6,6 +6,7 @@
 
 use super::{logged, npm_platform};
 use anyhow::{Result, anyhow, bail};
+use janus_base::problem::install::{Fault, Refused};
 use janus_base::sys::{Os, program};
 use std::path::Path;
 use std::process::Command;
@@ -47,13 +48,20 @@ pub fn unpack(p: &Packed, node: &str, staging: &Path, log: &Path) -> Result<()> 
     Ok(())
 }
 
-/// Refuse `name` where its maker's programs carry no signature to check, before it is downloaded: xAI signs
-/// Grok for macOS, not for Windows.
-pub fn check_signed_here(name: &str) -> Result<()> {
-    match Os::HERE {
-        Os::Macos => Ok(()),
-        Os::Windows => bail!("{name} 的 Windows 版没有发布方的签名，没法确认程序的来源，所以没有安装"),
+impl Packed {
+    /// Whether its maker's programs for `os` carry a signature to check: xAI signs Grok for macOS, not for Windows.
+    pub fn signed_on(&self, os: Os) -> bool {
+        os == Os::Macos
     }
+}
+
+/// Refuse `name` where it has no signature to check, before it is downloaded.
+pub fn check_signed_here(p: &Packed, name: &str) -> Result<()> {
+    if p.signed_on(Os::HERE) {
+        return Ok(());
+    }
+    let message = format!("{name} 的 Windows 版没有发布方的签名，没法确认程序的来源，所以没有安装");
+    Err(Refused { fault: Fault::NotOnWindows, message }.into())
 }
 
 /// Whether macOS confirms that `program` is intact and signed with a Developer ID of `team`, and

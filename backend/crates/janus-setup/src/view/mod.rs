@@ -587,7 +587,7 @@ pub fn setup(
             }
         })
         .collect();
-    let kinds = janus_agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds(lang);
     // An Agent itself, as a chat with it runs: on its default permission mode, if it can run.
     let agent_views: Vec<Value> = agents
         .iter()

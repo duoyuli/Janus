@@ -70,7 +70,7 @@ fn agent(c: &Value) -> Value {
 
 /// The kinds of agent and how each signs in, with the fields each way takes.
 fn kinds(lang: Lang) -> Value {
-    let all = janus_agents::catalog::kinds();
+    let all = janus_agents::catalog::kinds(lang);
     json!(
         all.as_array()
             .into_iter()
@@ -89,7 +89,7 @@ fn kinds(lang: Lang) -> Value {
                     })
                     .collect();
                 json!({
-                    "id": k["id"], "name": k["name"], "note": k["note"],
+                    "id": k["id"], "name": k["name"], "note": k["note"], "unavailable": k["unavailable"],
                     "canLead": AgentKind::parse(s(&k["id"])).is_some_and(|k| k.profile().can_lead()),
                     "auths": auths,
                 })
@@ -248,7 +248,7 @@ pub fn status(
     projects: usize,
     lang: Lang,
 ) -> Value {
-    let catalog = janus_agents::catalog::kinds();
+    let catalog = janus_agents::catalog::kinds(lang);
     let employees: Vec<EmployeeView> = employees.into_iter().filter(|v| !v.employee.archived()).collect();
     let left = left(&agents, &employees, steward, projects, lang);
     let listed: Vec<Value> = employees

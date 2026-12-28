@@ -20,6 +20,8 @@ crate::wire_enum! {
         NoSuchVersion = "noSuchVersion",
         /// Sessions run from the version's files, which are not replaced under them.
         InUse = "inUse",
+        /// Its maker's program for Windows has no signature to check, so Janus does not install it there.
+        NotOnWindows = "notOnWindows",
         Network = "network",
         Unknown = "unknown",
     }
@@ -84,6 +86,12 @@ fn classify(raw: &str) -> Fault {
     }
 }
 
+/// Why the Agent `what` cannot be chosen on Windows, before anything was tried.
+pub fn not_on_windows(what: &str, l: Lang) -> String {
+    let p = problem(Fault::NotOnWindows, "", "", what, "", l);
+    tr!(l, "{}。{}", "{}. {}", p.title, p.fix)
+}
+
 /// An install that failed with `fault`, as the person reads it: `raw` its error in Janus's words,
 /// `log` the install log's last lines, read only for which network failure it was. `title` says it
 /// when the fault is none of the known ones; `what` is the Agent (or the steward) being installed.
@@ -138,6 +146,13 @@ pub fn problem(fault: Fault, raw: &str, log: &str, what: &str, title: &str, l: L
             raw,
             l,
         ),
+        Fault::NotOnWindows => Problem::user(
+            tr!(l, "{what} 在 Windows 上装不了", "{what} can't be installed on Windows"),
+            l.pick(
+                "发布方没有给 Windows 版签名，Janus 没法确认程序的来源。换一种 Agent 来用。",
+                "Its maker doesn't sign the Windows version, so Janus can't confirm where the program comes from. Use another agent.",
+            ),
+        ),
         Fault::Network => {
             let server = l.pick("下载运行组件的服务器", "the server runtimes download from");
             let p = net::reach(&format!("{raw}\n{log}"), Some(server), l)
@@ -171,6 +186,8 @@ mod tests {
         assert_eq!(classify("npm error code ENOSPC"), Fault::DiskFull);
         assert!(problem(Fault::DiskFull, "", "", "Codex", "", Lang::Zh).title.contains("磁盘"));
         assert_eq!(classify("npm error code EACCES\nnpm error syscall mkdir"), Fault::NoPermission);
+        let unsigned = problem(Fault::NotOnWindows, "", "", "Grok", "", Lang::Zh);
+        assert!(unsigned.title.contains("Grok 在 Windows 上装不了") && unsigned.fix.contains("签名"));
         assert!(problem(Fault::NoPermission, "", "", "Codex", "", Lang::Zh).fix.contains("~/.janus"));
         let net = "npm error code ETIMEDOUT\nnpm error network request to https://registry.npmjs.org/x failed";
         assert_eq!(classify(net), Fault::Network);

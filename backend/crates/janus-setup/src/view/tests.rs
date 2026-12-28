@@ -16,7 +16,7 @@ fn codex(options: Value) -> Value {
 
 #[test]
 fn an_agents_line_says_how_it_signs_in_and_what_it_offers() {
-    let kinds = janus_agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds(Zh);
     let kind = kinds.as_array().unwrap().iter().find(|k| k["id"] == "codex");
     assert_eq!(agent_summary(&codex(Value::Null), kind, Zh), "Codex，ChatGPT");
     let read = json!({ "model": { "options": [{}, {}], "current": "gpt" } });
@@ -76,26 +76,26 @@ fn a_dressed_agent_carries_its_lines_and_permission_icons() {
         "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": "logged_out", "env": { "K": "v" },
         "options": { "controls": [{ "id": "mode", "permission": true, "name": "Mode", "options": [{ "value": "read-only", "name": "Read" }] }] },
     });
-    dress_agent(&mut c, &janus_agents::catalog::kinds(), Zh);
+    dress_agent(&mut c, &janus_agents::catalog::kinds(Zh), Zh);
     assert_eq!(c["envText"], "K=v");
     assert_eq!(c["loginLabel"], "ChatGPT");
     assert_eq!(c["options"]["controls"][0]["options"][0]["icon"], "eye");
     let mut api = json!({ "id": "c2", "kind": "claude", "auth": "apikey", "phase": "unchecked" });
-    dress_agent(&mut api, &janus_agents::catalog::kinds(), Zh);
+    dress_agent(&mut api, &janus_agents::catalog::kinds(Zh), Zh);
     assert!(api["loginLabel"].is_null(), "no account sign-in");
     assert_eq!(c["pill"], json!({ "text": "未登录", "tone": "amber" }), "signing in comes before the check");
     assert_eq!(api["pill"], json!({ "text": "未检查", "tone": "gray" }));
     let mut ok = json!({ "id": "c3", "kind": "claude", "auth": "apikey", "status": "ok", "phase": "ok" });
-    dress_agent(&mut ok, &janus_agents::catalog::kinds(), janus_base::lang::Lang::En);
+    dress_agent(&mut ok, &janus_agents::catalog::kinds(janus_base::lang::Lang::En), janus_base::lang::Lang::En);
     assert_eq!(ok["pill"], json!({ "text": "Ready", "tone": "green" }));
     assert!(c["checkNote"].as_str().unwrap().contains("检查没有完成"), "an agent never checked reads as not finished");
     let mut failed =
         json!({ "id": "c4", "name": "CX", "kind": "claude", "auth": "apikey", "status": "error", "error": "401" });
-    dress_agent(&mut failed, &janus_agents::catalog::kinds(), Zh);
+    dress_agent(&mut failed, &janus_agents::catalog::kinds(Zh), Zh);
     assert_eq!(failed["checkNote"], "CX 检查未通过：401");
     assert_eq!(ok["checkNote"].as_str().map(|t| t.ends_with("passed the check")), Some(true));
     let mut testing = json!({ "id": "c5", "kind": "claude", "auth": "apikey", "status": "checking" });
-    dress_agent(&mut testing, &janus_agents::catalog::kinds(), Zh);
+    dress_agent(&mut testing, &janus_agents::catalog::kinds(Zh), Zh);
     assert!(testing["checkNote"].is_null(), "nothing to say while it runs");
 }
 
@@ -262,7 +262,7 @@ fn those_most_at_work_come_first() {
 /// own steps and failure say the rest.
 #[test]
 fn an_agents_card_says_what_its_phase_needs() {
-    let kinds = janus_agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds(Zh);
     let note = |phase: &str, lang| {
         let mut c =
             json!({ "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": phase, "login": { "state": "done" } });
@@ -282,7 +282,7 @@ fn an_agents_card_says_what_its_phase_needs() {
 /// nothing to start.
 #[test]
 fn an_agents_card_says_how_its_sign_in_ended() {
-    let kinds = janus_agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds(Zh);
     let dressed = |phase: &str, login: Value, lang| {
         let mut c = json!({ "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": phase, "login": login, "loggedIn": phase == "ok" });
         dress_agent(&mut c, &kinds, lang);
@@ -327,7 +327,7 @@ fn deleting_an_agent_names_the_employees_on_it() {
 /// read what they stand in for. The sign-in line follows whether the account is signed in.
 #[test]
 fn the_editors_lines_follow_the_check_and_the_sign_in() {
-    let kinds = janus_agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds(Zh);
     let dressed = |extra: Value, lang| {
         let mut c = json!({ "id": "cx", "name": "CX", "kind": "codex", "auth": "chatgpt", "phase": "ok" });
         for (k, v) in extra.as_object().unwrap() {
@@ -413,7 +413,7 @@ fn a_draft_is_told_of_someone_like_it() {
 /// the app what to ask; an account of the agent's own asks nothing.
 #[test]
 fn a_shared_account_says_what_signing_in_changes() {
-    let kinds = janus_agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds(Zh);
     let dressed = |kind: &str, phase: &str, lang: Lang| {
         let mut c = json!({ "id": "x", "kind": kind, "auth": "account", "phase": phase, "loggedIn": phase == "ok" });
         dress_agent(&mut c, &kinds, lang);

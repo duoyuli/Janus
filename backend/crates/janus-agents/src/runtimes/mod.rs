@@ -642,8 +642,8 @@ impl Agents {
             Source::NpmPacked(p) => p.package,
         };
         check_node(&self.k.cfg.node, d.name)?;
-        if let Source::NpmPacked(_) = &d.source {
-            packed::check_signed_here(d.name)?;
+        if let Source::NpmPacked(p) = &d.source {
+            packed::check_signed_here(p, d.name)?;
         }
         std::fs::write(staging.join("package.json"), r#"{ "name": "janus-runtime", "private": true }"#)?;
         let specs: Vec<String> = match d.fixed() {

@@ -3,9 +3,13 @@
 
 use crate::AuthMethod;
 use crate::kinds::AgentKind;
+use crate::runtimes::Source;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::lang::Lang;
+use janus_base::problem::install::not_on_windows;
+use janus_base::sys::Os;
 use janus_base::util::which;
 use serde::Serialize;
 use serde_json::Value;
@@ -122,7 +126,7 @@ impl Kind {
     /// The kind as the dialog reads it (`kinds`): `id` is its kind, and a command path to choose
     /// (`commandPath`) says whether the command is on the person's `PATH` (`detected`); none for a kind
     /// that only runs the version installed with its runtime (`Profile::command_var`).
-    fn to_json(&self, kind: AgentKind) -> Value {
+    fn to_json(&self, kind: AgentKind, os: Os, l: Lang) -> Value {
         let profile = kind.profile();
         let mut out = json!({
             "id": kind, "name": self.name, "desc": self.desc, "color": self.color,
@@ -142,6 +146,11 @@ impl Kind {
         if let Some(note) = self.note {
             out["note"] = json!(note);
         }
+        // Null for one that can be installed here, as an employee's or an Agent's own.
+        out["unavailable"] = match &profile.runtime.source {
+            Source::NpmPacked(p) if !p.signed_on(os) => json!(not_on_windows(self.name, l)),
+            _ => Value::Null,
+        };
         out
     }
 
@@ -151,9 +160,14 @@ impl Kind {
     }
 }
 
-/// Agent types for the "Add Agent" dialog: one per kind.
-pub fn kinds() -> Value {
-    Value::Array(AgentKind::ALL.iter().map(|kind| kind.profile().catalog.to_json(*kind)).collect())
+/// Agent types for the "Add Agent" dialog: one per kind. The app translates their texts, but for
+/// why one is `unavailable`, which is in `l`.
+pub fn kinds(l: Lang) -> Value {
+    kinds_on(Os::HERE, l)
+}
+
+fn kinds_on(os: Os, l: Lang) -> Value {
+    Value::Array(AgentKind::ALL.iter().map(|kind| kind.profile().catalog.to_json(*kind, os, l)).collect())
 }
 
 /// A configured variable replaces any default of the same name; an empty value removes it.
@@ -210,12 +224,30 @@ mod tests {
         }
     }
 
+    /// Why a kind cannot be installed here is said before it is chosen, in the person's language.
+    #[test]
+    fn a_kind_that_cannot_be_installed_says_so() {
+        let unavailable = |os, l| -> Vec<(String, String)> {
+            let kinds = kinds_on(os, l);
+            let of = |k: &Value| Some((k["id"].as_str()?.into(), k["unavailable"].as_str()?.into()));
+            kinds.as_array().unwrap().iter().filter_map(of).collect()
+        };
+        assert!(unavailable(Os::Macos, Lang::Zh).is_empty());
+        let zh = unavailable(Os::Windows, Lang::Zh);
+        assert!(
+            matches!(&zh[..], [(id, why)] if id == "grok" && why.starts_with("Grok 在 Windows 上装不了")),
+            "{zh:?}"
+        );
+        let en = unavailable(Os::Windows, Lang::En);
+        assert!(matches!(&en[..], [(_, why)] if why.starts_with("Grok can't be installed on Windows")), "{en:?}");
+    }
+
     /// The app shows what the "Add Agent" dialog reads in Chinese unless its English table has it
     /// (`L.catalogText`): every text of the catalog is in there, and what a copied setup is said to hold.
     #[test]
     fn every_text_of_the_catalog_has_its_english() {
         let mut shown = BTreeSet::new();
-        texts(&kinds(), &mut shown);
+        texts(&kinds_on(Os::Macos, Lang::Zh), &mut shown);
         let dir = janus_base::testkit::scratch::dir("catalog-english");
         for file in
             ["config.toml", "settings.json", ".claude.json", ".credentials.json", "models.json", "opencode.json"]
