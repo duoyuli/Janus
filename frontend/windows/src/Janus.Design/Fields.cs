@@ -18,7 +18,6 @@ internal sealed class Written
     public Written(TextBox input, Action<string> typed)
     {
         this.input = input;
-        Field.Repaint(input);
         input.TextCompositionStarted += (_, _) => typing.Began();
         input.TextCompositionEnded += (_, _) =>
         {
@@ -128,7 +127,6 @@ public sealed partial class SecretField : UserControl
     {
         IsTabStop = false;
         input = Field.Dress(new PasswordBox { PlaceholderText = hint, FontFamily = Face.Sans, Password = text }, label);
-        Field.Repaint(input);
         input.PasswordChanged += (_, _) => typed(input.Password);
         Content = input;
     }
@@ -145,30 +143,18 @@ internal static class Field
 {
     public static T Dress<T>(T input, string label) where T : Control
     {
-        (input.FontSize, input.Foreground, input.CornerRadius, input.MinHeight, input.Padding, input.BorderThickness) = (Face.Text.Size, Theme.Ink, Radius.Field, 34, new(10, 6, 10, 6), new(1));
+        (input.FontSize, input.CornerRadius, input.MinHeight, input.Padding, input.BorderThickness) = (Face.Text.Size, Radius.Field, 34, new(10, 6, 10, 6), new(1));
         var r = input.Resources;
         foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" })
         {
             r["TextControlBackground" + state] = state == "Disabled" ? Theme.Pane : Theme.Up;
-            r["TextControlForeground" + state] = state == "Disabled" ? Theme.Faint : Theme.Ink;
             r["TextControlPlaceholderForeground" + state] = Theme.Faint;
         }
+        Theme.Written(r);
         r["TextControlBorderThemeThicknessFocused"] = new Thickness(1);
         Mark(input, wrong: false);
         return Parts.Named(input, label);
     }
-
-    /// <summary>What is written keeps the color it was drawn in, whatever its brush turns to, until it is given another brush: with the theme it is given its own anew. Not at once: a field
-    /// can hear of the theme ahead of the window's page. Its resources are left alone.</summary>
-    public static void Repaint(Control input) => input.ActualThemeChanged += (_, _) => input.DispatcherQueue.TryEnqueue(() =>
-    {
-        input.Foreground = Theme.Clear;
-        input.Foreground = Theme.Ink;
-        // The state it is in took the brush there was when it came to it.
-        VisualStateManager.GoToState(input, "Normal", false);
-        if (!input.IsEnabled) VisualStateManager.GoToState(input, "Disabled", false);
-        else if (input.FocusState != FocusState.Unfocused) VisualStateManager.GoToState(input, "Focused", false);
-    });
 
     public static void Mark(Control input, bool wrong)
     {

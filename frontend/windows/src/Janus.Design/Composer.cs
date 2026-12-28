@@ -35,13 +35,13 @@ public sealed partial class Composer : UserControl
         IsTabStop = false;
         input = new()
         {
-            AcceptsReturn = true, IsSpellCheckEnabled = false, TextWrapping = TextWrapping.Wrap, MinHeight = height, MaxHeight = 240, FontSize = Face.Text.Size, FontFamily = Face.Sans, Foreground = Theme.Ink,
+            AcceptsReturn = true, IsSpellCheckEnabled = false, TextWrapping = TextWrapping.Wrap, MinHeight = height, MaxHeight = 240, FontSize = Face.Text.Size, FontFamily = Face.Sans,
             PlaceholderForeground = Theme.Faint, BorderThickness = new(0), Padding = new(4, 2, 4, 2),
         };
         // The box round it is what is seen: the control's own ground and line go.
         foreach (var part in new[] { "Background", "BackgroundPointerOver", "BackgroundFocused", "BackgroundDisabled", "BorderBrush", "BorderBrushPointerOver", "BorderBrushFocused", "BorderBrushDisabled" })
             input.Resources["TextControl" + part] = Theme.Clear;
-        input.Resources["TextControlForegroundPointerOver"] = input.Resources["TextControlForegroundFocused"] = Theme.Ink;
+        Theme.Written(input.Resources);
         input.Resources["TextControlPlaceholderForegroundPointerOver"] = input.Resources["TextControlPlaceholderForegroundFocused"] = Theme.Faint;
         ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
         rest = Parts.Text("", color: Theme.Faint);

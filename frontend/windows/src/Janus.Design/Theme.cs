@@ -104,6 +104,22 @@ public static class Theme
         return Color.FromArgb((byte)v, (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8));
     }
 
+    /// <summary>What is written in a field with these <paramref name="resources"/> is in the app's ink. A field keeps drawing its words in the color its brush had, whatever the brush turns to, so each
+    /// theme has brushes of its own, which Windows changes with it.</summary>
+    public static void Written(ResourceDictionary resources)
+    {
+        foreach (var theme in new[] { "Light", "Dark", "HighContrast" })
+        {
+            var its = new ResourceDictionary();
+            foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" })
+            {
+                var p = Paints.Find(p => p.Brush == (state == "Disabled" ? Faint : Ink))!;
+                its["TextControlForeground" + state] = theme switch { "Light" => new SolidColorBrush(p.Light), "Dark" => new SolidColorBrush(p.Dark), _ => p.Brush };
+            }
+            resources.ThemeDictionaries[theme] = its;
+        }
+    }
+
     /// <summary>Keep the colors in the theme <paramref name="root"/>, the window's page, is shown in.</summary>
     public static void Follow(FrameworkElement root)
     {
