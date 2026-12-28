@@ -521,10 +521,10 @@ async fn only_the_person_s_own_click_may_ask_for_a_sign_in() {
     let (app, d) = ready("wiki-remote-sign-in");
     let store = app.wiki();
     write(&app, "人/张三", ZHANG, Author::Steward);
-    // In ssh's place: what Git was told of its window, and no sign-in.
+    // In ssh's place: what Janus told Git of its window, and no sign-in. A machine may say `Never` for itself.
     let log = d.join("asked.txt");
     let ssh = format!(
-        "echo \"${{GCM_INTERACTIVE:-may}}\" >> '{}'; echo 'git@git.example.com: Permission denied (publickey).' >&2; false",
+        "if [ \"$GCM_INTERACTIVE\" = never ]; then echo never; else echo may; fi >> '{}'; echo 'git@git.example.com: Permission denied (publickey).' >&2; false",
         log.written().replace('\\', "/")
     );
     git(&store.dir, &["config", "core.sshCommand", &ssh]);
