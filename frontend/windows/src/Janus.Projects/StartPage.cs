@@ -94,6 +94,16 @@ public sealed partial class StartPage : View
                 return flow;
             });
         foreach (var warning in draft?.Warnings ?? []) yield return new("warning " + warning, null, () => Quiet(warning));
+        foreach (var q in draft?.Quota ?? [])
+        {
+            var swapped = start.Swapped(q);
+            yield return new("quota " + q.Agent, (q, swapped), () =>
+            {
+                var said = new Flow { Children = { Quiet(swapped ? q.SwappedLine : q.Line) } };
+                if (q.Instead is not null) said.Children.Add(Parts.Link(swapped ? L.Text($"还是用 {q.Name}") : L.Text($"改用 {q.InsteadName}"), () => start.TurnSwap(q)));
+                return said;
+            });
+        }
         foreach (var problem in draft?.Problems ?? []) yield return new("problem " + problem.Text, null, () => Parts.Text(problem.Text, Face.Note, Theme.You, wrap: true));
     }
 

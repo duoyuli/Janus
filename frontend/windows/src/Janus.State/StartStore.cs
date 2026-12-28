@@ -16,6 +16,8 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     /// <summary>Who was picked for this once; null follows the project.</summary>
     private Who? picked;
     private Json controls = Json.Of();
+    /// <summary>Who stands in for an Agent out of quota, by Agent, as the person settled it; null leaves it to what the server suggests.</summary>
+    private Json? swap;
     /// <summary>The chat with 招聘顾问 opened from here, and what was being put together: who it creates can join that.</summary>
     private (string Chat, StartPlace Place, string? Project, Who? Who)? recruiting;
     /// <summary>What <see cref="Draft"/> was said of.</summary>
@@ -98,7 +100,19 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         Picked();
     }
 
-    private void Afresh() => (picked, controls) = (null, Json.Of());
+    /// <summary>Whether another stands in for <paramref name="out"/>'s Agent this once.</summary>
+    public bool Swapped(StartDraft.OutOfQuota @out) => Draft?.Swap[@out.Agent].String is not null;
+
+    /// <summary>Have the other one stand in, or stay on the person's own Agent after all.</summary>
+    public void TurnSwap(StartDraft.OutOfQuota @out)
+    {
+        if (@out.Instead is not { } instead) return;
+        var others = Json.Of([.. (Draft?.Swap ?? Json.Null).Object.Where(s => s.Key != @out.Agent).Select(s => (s.Key, s.Value))]);
+        swap = Swapped(@out) ? others : others.With(@out.Agent, instead);
+        Picked();
+    }
+
+    private void Afresh() => (picked, controls, swap) = (null, Json.Of(), null);
 
     private Json Body()
     {
@@ -106,6 +120,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         if (Who is { } who) body = body.With("who", who.Json);
         if (Project is { } project) body = body.With("project", project.Id);
         if (Who is Who.Single && controls.Object.Count > 0) body = body.With("controls", controls);
+        if (swap is not null) body = body.With("swap", swap);
         return body;
     }
 
@@ -136,7 +151,9 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         Starting = true;
         try
         {
-            // Sent right after a pick: what the server said was of someone or somewhere else.
+            // Sent right after a pick: what the server said was of someone or somewhere else. Who would stand in now was not on the page, so nobody does unasked: out of quota,
+            // it stops and asks.
+            var read = drafted == Body();
             if (drafted != Body()) await ReadDraft();
             if (Hindrance is not null) return;
             var body = Body().With("text", Text);
@@ -144,7 +161,8 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
             if (Draft is { } said && drafted == Body())
             {
                 if (said.Uncommitted is { CanCarry: true }) body = body.With("carry", Carry);
-                if (!said.Swap.IsNull) body = body.With("swap", said.Swap);
+                // Only what the page says: an Agent that has its quota again is not left.
+                if (read && !said.Swap.IsNull) body = body.With("swap", Json.Of([.. said.Swap.Object.Where(s => said.Quota.Any(q => q.Agent == s.Key)).Select(s => (s.Key, s.Value))]));
             }
             if (await Send(body) is null) return;
             if (recruiting?.Place == place) recruiting = null;

@@ -525,6 +525,17 @@ def quota(ctx, c):
     swap, stay, always = "换成 备用 接着做", "还用 Claude Code 接着做", "以后 Claude Code 额度用完都这样换，不再问我"
     st = app.until(lambda s: swap in s["clickable"], "卡片出现在输入框上方", show=lambda s: s["run"])
     card = asked()[0]
+    # Starting something else meanwhile: the page says who stands in, and the person can stay.
+    app.do("open start:loose", 'start-who {"employee": "%s"}' % ctx.employee)
+    st = app.until(lambda s: "还是用 Claude Code" in s["clickable"], "开始页说明会换成谁")
+    c(any("这次先用 备用" in t for t in st["texts"]), "写明这次先用备用")
+    app.do("shot start-quota", "click 还是用 Claude Code")
+    st = app.until(lambda s: "改用 备用" in s["clickable"], "选了还是用原来的")
+    c(any("照旧用它" in t for t in st["texts"]) and drawn(app.picture("start-quota")), "写明照旧用原来的（start-quota.png）")
+    app.do("click 改用 备用")
+    app.until(lambda s: "还是用 Claude Code" in s["clickable"], "又改成备用")
+    app.do(f"open solo:{talk}")
+    st = app.until(lambda s: swap in s["clickable"], "回到对话，卡片还在")
     c(card["choices"][0]["goOn"] == swap and {"Claude Code 的额度用完了", card["choices"][0]["line"], card["note"]} <= set(st["texts"]),
       f"卡片写着谁的额度用完、换成谁、两种走法各是什么（{card['choices'][0]['line']}；{card['note']}）")
     c("从中断处继续" not in st["clickable"] and always in st["clickable"], "怎么接着做只问这一处，不另外给「从中断处继续」")

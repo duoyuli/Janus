@@ -66,6 +66,55 @@ public sealed class StartTests
         Assert.Equal(Json.Parse("""{"who":{"employee":"zhou"},"project":"ledger","controls":{"model":"big"},"text":"理一理账"}"""), sent);
     });
 
+    /// <summary>The service as it answers while Codex is out of quota and Claude could take over: it suggests that until it is told otherwise.</summary>
+    private static async Task<(FakeService, StartStore)> OutOfQuota()
+    {
+        var (service, root) = await Service();
+        service.Answers["/api/start/draft"] = _ =>
+        {
+            var told = service.Sent.Last().Body["swap"];
+            return (HttpStatusCode.OK, Json.Of(("quota", Json.Parse("""[{"agent":{"id":"codex","name":"Codex"},"instead":{"agent":"claude","name":"Claude"},"line":"Codex 照旧用","swappedLine":"这次先用 Claude"}]""")),
+                ("swap", told.IsNull ? Json.Of(("codex", "claude")) : told)).ToString());
+        };
+        return (service, new(root, new(root)) { Text = "做" });
+    }
+
+    private static Json Started(FakeService service) => service.Sent.Last(s => s.Path == "/api/start").Body["swap"];
+
+    [Fact]
+    public void An_Agent_out_of_quota_is_said_and_can_be_stayed_on() => OneThread.Run(async () =>
+    {
+        var (service, start) = await OutOfQuota();
+        start.Enter(new("site"));
+        await OneThread.Until(() => start.Draft is not null, "what the server says");
+        var q = start.Draft!.Quota.Single();
+        Assert.Equal((true, "Codex", "Claude", "Codex 照旧用", "这次先用 Claude"), (start.Swapped(q), q.Name, q.InsteadName, q.Line, q.SwappedLine));
+        start.TurnSwap(q);
+        await OneThread.Until(() => !start.Swapped(q), "to stay on Codex");
+        start.TurnSwap(q);
+        await OneThread.Until(() => start.Swapped(q), "Claude again");
+        start.TurnSwap(q);
+        await OneThread.Until(() => !start.Swapped(q), "to stay on Codex");
+        await start.Start();
+        Assert.Equal(Json.Of(), Started(service));
+
+        // The next one is asked about anew.
+        start.Enter(new("site"));
+        await OneThread.Until(() => start.Swapped(q), "the suggestion");
+        start.Text = "再做";
+        await start.Start();
+        Assert.Equal(Json.Of(("codex", "claude")), Started(service));
+    });
+
+    [Fact]
+    public void Another_Agent_stands_in_only_when_the_page_said_so() => OneThread.Run(async () =>
+    {
+        var (service, start) = await OutOfQuota();
+        start.PickProject("site");
+        await start.Start();
+        Assert.True(Started(service).IsNull);
+    });
+
     [Fact]
     public void What_the_server_says_is_in_the_way_keeps_it_from_starting() => OneThread.Run(async () =>
     {
