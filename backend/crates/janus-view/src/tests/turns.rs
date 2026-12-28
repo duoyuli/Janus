@@ -47,7 +47,7 @@ fn counts(log: &Log) -> impl Fn(i64, usize) -> (usize, usize) + '_ {
     move |seq, i| {
         let e = log.events.iter().find(|e| e.seq == seq).unwrap();
         let x = &e.data.as_ref().unwrap()["diffs"][i];
-        janus_model::run::diff::line_counts(&text(&x["old"]), &text(&x["new"]))
+        janus_model::run::diff::edit(&text(&x["old"]), &text(&x["new"])).1
     }
 }
 

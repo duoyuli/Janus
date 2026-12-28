@@ -1,6 +1,8 @@
 //! The app's diff tests (`DiffTests`, `InlineDiff.lines`, `ChatTurns.lineCounts`), moved here
 //! with the code.
 
+use janus_base::process::Start;
+
 use super::*;
 
 const SAMPLE: &str = "diff --git a/pay.js b/pay.js
@@ -192,19 +194,56 @@ fn an_edit_shows_its_lines_with_context() {
     assert_eq!(marks(&old.join("\n"), &new.join("\n")), [" 8", " 9", " 10", "-11", "+x", " 12", " 13", " 14"]);
 }
 
-/// Lines added and removed over an edit, a new file counting every line.
+/// What git counts between two files holding `old` and `new`.
+fn git_counts(dir: &std::path::Path, old: &str, new: &str) -> (usize, usize) {
+    std::fs::write(dir.join("old"), old).unwrap();
+    std::fs::write(dir.join("new"), new).unwrap();
+    let out = std::process::Command::new("git")
+        .args(["-c", "core.autocrlf=false", "-c", "core.safecrlf=false"])
+        .args(["diff", "--no-index", "--numstat", "old", "new"])
+        .current_dir(dir)
+        .start_output()
+        .unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    let mut n = said.split_whitespace().map(|n| n.parse().unwrap_or_default());
+    (n.next().unwrap_or(0), n.next().unwrap_or(0))
+}
+
+/// Lines added and removed over an edit are those git counts, whichever way the lines end.
 #[test]
-fn line_counts_are_the_shortest_edit() {
-    assert_eq!(line_counts("a\nb", "a\nc\nd"), (2, 1));
-    assert_eq!(line_counts("", "x"), (1, 0));
-    assert_eq!(line_counts("a\nb\nc", "a\nb\nc"), (0, 0));
-    assert_eq!(line_counts("a\nb\nc\nd", "b\nd\ne"), (1, 2));
-    // The edit a conversation shows counts the same, from the same one search, empty sides too.
-    for (old, new) in
-        [("a\nb", "a\nc\nd"), ("", "x"), ("x\ny", ""), ("", ""), ("a\nb\nc\nd", "b\nd\ne"), ("a\n", "a\nb\n")]
-    {
-        assert_eq!(edit(old, new).1, line_counts(old, new), "{old:?} → {new:?}");
+fn an_edit_counts_its_lines_as_git_does() {
+    let dir = janus_base::testkit::scratch::dir("diff-counts");
+    for (old, new, counts) in [
+        ("", "a\nb\n", (2, 0)),
+        ("", "a\nb", (2, 0)),
+        ("", "a\r\nb\r\n", (2, 0)),
+        ("", "\n", (1, 0)),
+        ("", "", (0, 0)),
+        ("a\nb\n", "", (0, 2)),
+        ("a\nb\n", "a\nc\n", (1, 1)),
+        ("a\nb", "a\nc", (1, 1)),
+        ("a\r\nb\r\n", "a\r\nc\r\n", (1, 1)),
+        ("a\r\n", "a\n", (1, 1)),
+        ("a\nb\n", "a\nb\nc\n", (1, 0)),
+        ("a\nb", "a\nc\nd", (2, 1)),
+        ("a\nb\nc", "a\nb\nc", (0, 0)),
+        ("a\nb\nc\nd\n", "b\nd\ne\n", (1, 2)),
+    ] {
+        assert_eq!(edit(old, new).1, counts, "{old:?} → {new:?}");
+        assert_eq!(git_counts(&dir, old, new), counts, "git: {old:?} → {new:?}");
     }
+    // A piece of a file, not the whole: what follows it stays on a line of its own.
+    assert_eq!(edit("a\nb", "a\nb\n").1, (1, 0));
+}
+
+/// A new file shows its own lines and nothing before or after them; how a line ends is not shown.
+#[test]
+fn a_new_file_shows_its_lines_alone() {
+    assert_eq!(marks("", "a\nb\n"), ["+a", "+b"]);
+    assert_eq!(marks("", "a\r\nb\r\n"), ["+a", "+b"]);
+    assert_eq!(marks("a\n", ""), ["-a"]);
+    assert_eq!(marks("a\n", "a\nb\n"), [" a", "+b"]);
+    assert_eq!(marks("", ""), Vec::<String>::new());
 }
 
 /// Inside a hunk a line belongs to it until the header's line counts are read, even when it looks

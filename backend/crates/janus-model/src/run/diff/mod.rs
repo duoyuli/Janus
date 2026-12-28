@@ -218,20 +218,27 @@ pub struct Mark {
 const SHOWN_LINES: usize = 400;
 
 /// An edit from `old` to `new` as a conversation shows it: the lines removed and added, each with
-/// three lines of context around it, the rest left out; and how many lines it added and removed
-/// (`line_counts`). One search for the shortest edit serves both: it costs the square of the
+/// three lines of context around it, the rest left out; and how many lines it added and removed, as
+/// git counts them. One search for the shortest edit serves both: it costs the square of the
 /// differences, and a long rewrite was searched twice.
 pub fn edit(old: &str, new: &str) -> (Vec<Mark>, (usize, usize)) {
-    let a: Vec<&str> = old.split('\n').collect();
-    let b: Vec<&str> = new.split('\n').collect();
+    let (a, b) = lines(old, new);
     let (removed, inserted) = changes(&a, &b);
-    let counts = if old.is_empty() || new.is_empty() {
-        // An empty text is no lines to count, and one empty line to show.
-        line_counts(old, new)
-    } else {
-        (inserted.iter().filter(|&&x| x).count(), removed.iter().filter(|&&x| x).count())
-    };
+    let counts = (inserted.iter().filter(|&&x| x).count(), removed.iter().filter(|&&x| x).count());
     (marks(&a, &b, &removed, &inserted), counts)
+}
+
+/// The lines of both sides of an edit. An empty text has none, and the newline that ends a text begins
+/// no further line. Where only one of two texts ends in a newline they are pieces of a file, as some
+/// agents report an edit, and that newline does begin the next line.
+fn lines<'a>(old: &'a str, new: &'a str) -> (Vec<&'a str>, Vec<&'a str>) {
+    let ends = old.is_empty() || new.is_empty() || old.ends_with('\n') && new.ends_with('\n');
+    let split = |s: &'a str| match s {
+        "" => vec![],
+        s if ends => s.strip_suffix('\n').unwrap_or(s).split('\n').collect(),
+        s => s.split('\n').collect(),
+    };
+    (split(old), split(new))
 }
 
 /// The lines of an edit from `a` to `b` that removed and inserted the lines marked, each with
@@ -258,18 +265,8 @@ fn marks(a: &[&str], b: &[&str], removed: &[bool], inserted: &[bool]) -> Vec<Mar
     (0..out.len())
         .filter(|&k| changed.iter().any(|&c| c.abs_diff(k) <= 3))
         .take(SHOWN_LINES)
-        .map(|k| Mark { mark: out[k].0, text: out[k].1.to_string() })
+        .map(|k| Mark { mark: out[k].0, text: out[k].1.strip_suffix('\r').unwrap_or(out[k].1).to_string() })
         .collect()
-}
-
-/// Lines added and removed from `old` to `new`.
-pub fn line_counts(old: &str, new: &str) -> (usize, usize) {
-    fn lines(s: &str) -> Vec<&str> {
-        if s.is_empty() { vec![] } else { s.split('\n').collect() }
-    }
-    let (a, b) = (lines(old), lines(new));
-    let (removed, inserted) = changes(&a, &b);
-    (inserted.iter().filter(|&&x| x).count(), removed.iter().filter(|&&x| x).count())
 }
 
 /// Beyond this many differences the middle of two texts is shown as replaced whole: finding the
