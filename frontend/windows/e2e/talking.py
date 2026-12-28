@@ -138,7 +138,10 @@ def writing(ctx, c):
     ctx.hire()
     ctx.checked()
     open(os.path.join(ctx.fake.dir, "commands"), "w").close()
-    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "你好"})["id"]
+    # @ lists what git knows of, so the chat is in a project; in a folder called `chats`, where the scripted agent answers as in a chat.
+    folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "你好", "project": project})["id"]
     app = ctx.open()
     app.ready()
     app.do("appearance light", f"open solo:{talk}")
@@ -158,7 +161,7 @@ def writing(ctx, c):
     st = app.do("press return")
     c(lead(st)["draft"] == "/nosuch" and len(replies(st)) == 1, "按 Enter 也不发")
 
-    with open(os.path.join(ctx.api("GET", ctx.at(talk))["run"]["workdir"], "账目说明.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(folder, "账目说明.md"), "w", encoding="utf-8") as f:
         f.write("账目")
     app.do("draft member:lead ", "type 看看 @账目")
     app.until(lambda s: [r["label"] for r in lead(s).get("suggestions", [])] == ["@账目说明.md"], "@ 找到工作目录里的文件", show=lead)
@@ -173,13 +176,14 @@ def writing(ctx, c):
     st = app.do("click 移除 suggestions.png")
     c(lead(st)["images"] == ["suggestions.png"] and lead(st)["draft"] == "看图", "移除一张，另一张和写的字还在")
     app.do("press return")
-    st = app.until(lambda s: replies(s)[-1:] == ["回复：看图"], "带图片的消息有了回复")
-    c(lead(st)["bubbles"][-1] == {"text": "看图", "via": "", "images": 1} and lead(st)["images"] == [], f"图片随消息发出，输入框空了（{lead(st)['bubbles'][-1]}）")
+    # The scripted agent repeats what reached it: the words, then where the picture is.
+    st = app.until(lambda s: replies(s)[-1].startswith("回复：看图") and "[Image 1]" in replies(s)[-1], "带图片的消息有了回复，图片也到了 Agent 那里")
+    c(lead(st)["bubbles"][-1] == {"text": "看图", "via": "作为新一轮发送", "images": 1} and lead(st)["images"] == [], f"图片随消息发出，输入框空了（{lead(st)['bubbles'][-1]}）")
     app.do("shot pictured")
     c(drawn(app.picture("pictured")), "消息里的图片（pictured.png）")
 
     app.do("draft member:lead [slow] 写错了", f"paste {picture}", "press return")
-    app.until(lambda s: lead(s)["retract"] and lead(s)["draft"] == "" and "Esc 撤回上一条" in lead(s)["placeholder"] + " ".join(f["name"] for f in s["fields"]), "输入框写着可以撤回", show=lead)
+    app.until(lambda s: lead(s)["bubbles"][-1]["text"] == "[slow] 写错了" and lead(s)["retract"] and lead(s)["draft"] == "" and "Esc 撤回上一条" in lead(s)["placeholder"] + " ".join(f["name"] for f in s["fields"]), "输入框写着可以撤回", show=lead)
     app.do("press escape")
     st = app.until(lambda s: lead(s)["draft"] == "[slow] 写错了" and lead(s)["images"], "按 Esc，正文和图片回到输入框", show=lead)
     app.until(lambda s: lead(s)["bubbles"][-1]["via"] == "已撤回", "那条消息标着「已撤回」", show=lead)
