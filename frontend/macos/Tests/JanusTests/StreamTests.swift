@@ -10,24 +10,28 @@ import Testing
 /// recording that answers `{}` to every path, so what was read again shows as emptied.
 @MainActor
 struct StreamTests {
-    private func stores() throws -> AppStores {
-        let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
+    private func stores(setup: JSON? = nil) throws -> AppStores {
+        let paths: JSON = setup == nil ? [:] : ["/api/setup": 0]
+        let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": paths]], "answers": .array(setup.map { [$0] } ?? []), "followUp": "f", "run": "r"]))
         return AppStores.forTests(API(replay: TourReplay(tape)))
     }
 
     @Test func readingAllCoversWhatTheNoticesWouldHaveRead() async throws {
-        let stores = try stores()
+        let stores = try stores(setup: ["projects": [["id": "p1", "name": "p1"]]])
         let s = stores.root
         let library = stores.library
         let memory = stores.memory
         library.library = ["resources": [["id": "old"]]]
-        memory.memories["p1"] = ["memories": [["id": "m1"]]]
-        memory.consolidationChanges["c1"] = ["changes": [["id": "m1"]]]
+        let old: JSON = ["memories": [["id": "m1"]]], changed: JSON = ["changes": [["id": "m1"]]]
+        memory.memories = ["p1": old, "deleted": old]
+        memory.consolidationChanges = ["c1": changed, "deleted": changed]
+        s.open(.solo("c1"))
         s.employees = [Employee(["id": "e1"])]
         await s.readAll()
         #expect(library.library == [:], "the library shown")
         #expect(memory.memories["p1"] == [:], "a project memory shown")
-        #expect(memory.consolidationChanges["c1"] == [:], "a consolidation's changes shown")
+        #expect(memory.consolidationChanges["c1"] == [:], "the changes of the consolidation on screen")
+        #expect(memory.memories["deleted"] == old && memory.consolidationChanges["deleted"] == changed, "a deleted project has no memory to read")
         #expect(s.employees.isEmpty, "the setup")
     }
 

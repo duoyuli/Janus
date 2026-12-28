@@ -73,6 +73,7 @@ def run(ctx, c):
     c("会删除 2 个对话" in asked["text"] and len(asked["warnings"]) == 1 and "1 件事还在进行，会先停下再删" in asked["warnings"][0] and "慢慢记" in asked["warnings"][0],
       f"还有对话在做时单独写出来（{asked['warnings']}）")
     if ctx.app:
+        ctx.app.until(lambda s: pid in (s.get("memories") or {}), "它的记忆页看过", f"open memory:{pid}")
         st = ctx.app.until(lambda s: (s["asked"] or {}).get("title") == asked["title"] and chat in everywhere(s), "应用先问一句，答「取消」就不删",
                            f"open solo:{chat}", "answer no", f"delete-project {pid}", "shot-asked new-projects-asked")
         c((st["asked"]["text"], st["asked"]["warnings"], st["asked"]["ok"]) == (asked["text"], asked["warnings"], "删除") and pid in [p["id"] for p in ctx.api("GET", "/api/setup")["projects"]]
@@ -84,6 +85,8 @@ def run(ctx, c):
         c(st["problems"] == [] and st["sidebar"]["leftovers"] is None and st["screen"] not in (f"project:{pid}", f"solo:{chat}")
           and not {f"project:{pid}", f"solo:{chat}"} & set(st["history"]["back"] + st["history"]["forward"]),
           f"应用：删除后，侧栏两种分组里都没有它和它的对话，它的页面关掉了，返回也回不去（{st['screen']}）")
+        st = ctx.app.do("guide-language zh", timeout=60)  # The language chosen again reads everything again, as the service coming back does.
+        c(st["problems"] == [], f"应用：重新读一遍时，不去读删掉的项目的记忆（{st['problems']}）")
     else:
         ctx.api("DELETE", f"/api/setup/projects/{pid}")
     bar = sidebar()
