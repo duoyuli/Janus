@@ -27,6 +27,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：子任务第一次执行还没有结果时，结果页写明「还没有结果。」，以前是空白。
 - 修复：在资源库重复点导入，不再多出一份同样的 Skill。
 - 修复：窄窗口里刚进管家页就打开「今天」，面板不再自己关上。
+- 修复：任务或对话因为 Agent 没登录而失败时，写明去「设置 › Agent」里打开哪个 Agent。以前写的是「负责人」或数字员工的名字，设置里找不到。
+- 修复：还没检查过、没登录的 Agent，在首页、数字员工和队伍的提示里照实写「还没检查过」「还没登录」，以前都写成「还没通过检查」。
+- 修复：英文界面里，句子中间的日期写成小写的 today、yesterday、tomorrow，例如值班的 “wakes tomorrow at 09:00”。
 - 修复：删除 Pi 和 Grok 的对话后，不再留下空文件夹和会话文件。
 - 数据升级：数据版本升到 159。升级前照常自动备份。
 
@@ -54,6 +57,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：对话的额度用完时，会显示「换 Agent」卡片，换了就能接着说。以前可能只有失败说明。
 - 修复：在「开始」页临时改了预设里的人，仍能更新或还原这个预设；选过的「额度用完也照用」不再因为别的改动被清掉。
 - 修复：Janus 意外退出后再打开，会接着用留下的服务，退出时一起停掉。以前它会一直在后台运行。
+- 修复：英文界面的窄窗口里，管家侧面板的页签放不下时换到第二行，全都看得到。以前有的会滚到外面。
 
 **Mac and Windows**
 
@@ -76,6 +80,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: the result page of a subtask in its first try says there is no result yet. It used to be blank.
 - Fixed: clicking import again in the library no longer adds a second copy of the same Skill.
 - Fixed: opening Today right after entering the Steward's page in a narrow window no longer closes by itself.
+- Fixed: when a task or chat fails because its agent is signed out, it names the agent to open in Settings › Agents. It used to name "The lead" or the digital employee, which is not listed there.
+- Fixed: an agent never checked, or not signed in, is said to be just that on the home page, on digital employees and where a team can't start. It used to say that it hadn't passed its check.
+- Fixed: in English, dates inside a sentence read today, yesterday and tomorrow in lower case, as in a Loop's "wakes tomorrow at 09:00".
 - Fixed: deleting a chat with Pi or Grok no longer leaves empty folders and session files behind.
 - Data upgrade: the data version is now 159. A backup is made before upgrading, as always.
 
@@ -103,6 +110,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: a chat out of quota shows the card for changing its agent, and goes on once you do. It could show only that it failed.
 - Fixed: after you change the people of a preset on the start page, you can still update it or put it back, and other changes no longer clear your choice to stay on an agent out of quota.
 - Fixed: opened again after quitting unexpectedly, Janus takes over the service that was left and stops it when you quit. It used to go on running in the background.
+- Fixed: in a narrow window in English, the tabs of the Steward's side panel that don't fit go on a second row, so all are in sight. Some used to be scrolled away.
 
 ## 2026.12.28
 
