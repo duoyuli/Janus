@@ -114,6 +114,8 @@ def first_path(ctx, c):
     st = app.until(lambda s: "有新消息" in s["clickable"], "新消息来了，只提示")
     after = st["run"]["conversation"]
     c(abs(after["top"] - view["top"]) < 2 and not after["following"], f"往上翻着的时候，新消息不拽走画面（{view['top']:.0f} 到 {after['top']:.0f}）")
+    # A message the person sent stands at the right: where the conversation is not in the middle, it is out of sight and leaves its room empty.
+    c(not st["beyond"], f"翻看时，自己发的消息和代码块都在窗口里，中间没有空白（{st['beyond'][:4]}）")
     app.do("shot reading")
     # All the way up, then one batch more of what is older.
     app.do("wheel 200")
