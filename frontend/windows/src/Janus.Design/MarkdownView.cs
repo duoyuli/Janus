@@ -26,7 +26,7 @@ public sealed partial class MarkdownView : UserControl
     private readonly Brush ink;
     private readonly Face face;
     private readonly Beside? beside;
-    private Many<Block> read = [];
+    private Many<Piece> read = [];
 
     /// <param name="face">What its paragraphs are set in.</param>
     /// <param name="beside">Null for words that are in no file: only what is on the web is gone to from them.</param>
@@ -36,7 +36,14 @@ public sealed partial class MarkdownView : UserControl
         Content = blocks;
     }
 
-    public void Show(string text) => blocks.Show(Drawn(read = Reader.Read(text)));
+    public void Show(string text) => blocks.Show((read = Reader.Pieces(text)).Select((piece, i) => new Keyed($"{i}", (piece, i == 0), () => Whole(piece, i == 0))));
+
+    /// <summary><paramref name="piece"/> drawn, or as it is written where that fails: the rest of the document, and what comes after it on the page, shows all the same.</summary>
+    private FrameworkElement Whole(Piece piece, bool first)
+    {
+        try { return Draw(piece.Block, first); }
+        catch (Exception) { return Draw(Reader.AsWritten(piece.Source), first); }
+    }
 
     /// <summary>Bring the heading a link names to the top of what scrolls the document.</summary>
     public void GoTo(string heading)
@@ -44,7 +51,7 @@ public sealed partial class MarkdownView : UserControl
         var name = Reader.Slug(heading);
         for (var i = 0; i < read.Count; i++)
         {
-            if (read[i] is not Block.Heading h || Reader.Slug(Reader.Plain(h.Words)) != name) continue;
+            if (read[i].Block is not Block.Heading h || Reader.Slug(Reader.Plain(h.Words)) != name) continue;
             blocks.Children[i].StartBringIntoView(new() { VerticalAlignmentRatio = 0 });
             return;
         }

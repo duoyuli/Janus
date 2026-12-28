@@ -14,7 +14,70 @@ public static class Reader
     private static readonly MarkdownPipeline Pipeline =
         new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().UseEmphasisExtras(Markdig.Extensions.EmphasisExtras.EmphasisExtraOptions.Strikethrough).UsePipeTables().UseTaskLists().UseAutoLinks().Build();
 
-    public static Many<Block> Read(string text) => Blocks(Markdig.Markdown.Parse(text, Pipeline));
+    /// <summary>How deep quotes, lists and looks may stand in each other: far more than anyone writes, and few enough for the window to lay out. What is deeper is shown as it is written.</summary>
+    private const int Deepest = 16;
+
+    public static Many<Block> Read(string text) => [.. Pieces(text).Select(p => p.Block)];
+
+    /// <summary>The blocks of <paramref name="text"/>, each with what was written for it, to be shown where the block cannot be. Whatever is written, this reads it.</summary>
+    public static Many<Piece> Pieces(string text)
+    {
+        try { return Parsed(text); }
+        catch (Exception) // Markdig gives up on the whole for one part of it: only that part stays as it is written.
+        {
+            return [.. Apart(text).SelectMany(part =>
+            {
+                try { return Parsed(part); }
+                catch (Exception) { return [new(AsWritten(part), part)]; }
+            })];
+        }
+    }
+
+    /// <summary>Words as they are written, none of them read as a mark.</summary>
+    public static Block AsWritten(string source) => new Block.Paragraph([new(source.Trim('\n', '\r'))]);
+
+    private static Many<Piece> Parsed(string text)
+    {
+        var pieces = new List<Piece>();
+        foreach (var block in Markdig.Markdown.Parse(text, Pipeline))
+        {
+            var from = Math.Clamp(block.Span.Start, 0, text.Length);
+            var source = text[from..Math.Clamp(block.Span.End + 1, from, text.Length)];
+            if (Deep(block, block is QuoteBlock or ListBlock ? 1 : 0)) pieces.Add(new(AsWritten(source), source));
+            else if (One(block) is { } read) pieces.Add(new(read, source));
+        }
+        return [.. pieces];
+    }
+
+    /// <summary>Whether something in <paramref name="of"/> stands deeper than <see cref="Deepest"/>. It goes no deeper than that itself.</summary>
+    private static bool Deep(MarkdownObject of, int depth) => depth > Deepest || of switch
+    {
+        // An item is no step of its own, nor are the rows and cells of a table.
+        ContainerBlock inner => inner.Any(b => Deep(b, depth + (b is QuoteBlock or ListBlock ? 1 : 0))),
+        LeafBlock { Inline: { } words } => Deep(words, 0),
+        ContainerInline looks => looks.Any(i => Deep(i, depth + (i is ContainerInline ? 1 : 0))),
+        _ => false,
+    };
+
+    /// <summary>The parts of <paramref name="text"/> between its empty lines; code between fences stays whole.</summary>
+    private static IEnumerable<string> Apart(string text)
+    {
+        var (part, fence) = (new List<string>(), "");
+        foreach (var line in text.Split('\n'))
+        {
+            var bare = line.Trim();
+            if (fence.Length == 0 && bare.Length == 0)
+            {
+                if (part.Count > 0) yield return string.Join('\n', part);
+                part.Clear();
+                continue;
+            }
+            if (fence.Length > 0) fence = bare.StartsWith(fence, StringComparison.Ordinal) ? "" : fence;
+            else if (bare.StartsWith("```", StringComparison.Ordinal) || bare.StartsWith("~~~", StringComparison.Ordinal)) fence = bare[..3];
+            part.Add(line);
+        }
+        if (part.Count > 0) yield return string.Join('\n', part);
+    }
 
     /// <summary>The text without its marks, for where there is one line for it.</summary>
     public static string Plain(IEnumerable<Span> words) => string.Concat(words.Select(w => w.Text));
@@ -53,8 +116,10 @@ public static class Reader
     {
         var rows = table.OfType<TableRow>().Select(r => (r.IsHeader, Cells: (Many<Many<Span>>)[.. r.OfType<TableCell>().Select(Cell)])).ToList();
         var wide = rows.Count == 0 ? 0 : rows[0].Cells.Count;
+        // A row with more cells than the line under the head widens the table: what that line says nothing of starts at the left.
+        var aligned = table.ColumnDefinitions.Select(c => c.Alignment switch { TableColumnAlign.Center => Align.Center, TableColumnAlign.Right => Align.End, _ => Align.Start });
         return new(
-            [.. table.ColumnDefinitions.Take(wide).Select(c => c.Alignment switch { TableColumnAlign.Center => Align.Center, TableColumnAlign.Right => Align.End, _ => Align.Start })],
+            [.. aligned.Concat(Enumerable.Repeat(Align.Start, wide)).Take(wide)],
             [.. rows.Where(r => r.IsHeader).SelectMany(r => r.Cells)], [.. rows.Where(r => !r.IsHeader).Select(r => r.Cells)]);
     }
 

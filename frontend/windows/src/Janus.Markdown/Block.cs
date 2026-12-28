@@ -27,3 +27,6 @@ public abstract record Block
     public sealed record Picture(Span Words) : Block;
     public sealed record Rule : Block;
 }
+
+/// <summary>A block of a document, and what was written for it.</summary>
+public sealed record Piece(Block Block, string Source);

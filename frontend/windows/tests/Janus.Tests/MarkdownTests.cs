@@ -83,4 +83,63 @@ public sealed class MarkdownTests
         }
         Assert.Equal(4, before.Count);
     }
+
+    /// <summary>A cell with a bar in it, or a head wider than the line under it: every column says how it is aligned, or drawing it fails.</summary>
+    [Theory]
+    [InlineData("| 命令 | 说明 |\n|---|--:|\n| ps | grep x | 管道 |", 3)]
+    [InlineData("| a | b | c |\n|---|---|\n| 1 | 2 | 3 |", 3)]
+    [InlineData("| a | b |\n|---|---|\n| 1 |", 2)]
+    [InlineData("| a |\n|---|---|---|\n| 1 | 2 |", 0)]
+    public void Every_column_of_a_table_is_aligned(string text, int wide)
+    {
+        foreach (var table in Reader.Read(text).OfType<Block.Table>())
+        {
+            Assert.Equal(table.Head.Count, table.Aligned.Count);
+            if (wide > 0) Assert.Equal(wide, table.Head.Count);
+        }
+        if (wide > 0) Assert.IsType<Block.Table>(Assert.Single(Reader.Read(text)));
+    }
+
+    /// <summary>Markdig refuses the whole of a text for one part too deep: only that part stays as it is written.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(200)]
+    [InlineData(5000)]
+    public void What_is_too_deep_stays_as_it_is_written(int deep)
+    {
+        var quote = string.Concat(Enumerable.Repeat("> ", deep)) + "深";
+        var blocks = Reader.Read($"# 前面\n\n{quote}\n\n```\na\n\nb\n```\n\n**后面**");
+        Assert.Equal([new Block.Heading(1, [new("前面")]), new Block.Paragraph([new(quote)]), new Block.Code("", "a\n\nb"), new Block.Paragraph([new("后面", Strong: true)])], blocks);
+    }
+
+    /// <summary>Whatever comes, and wherever a reply being written stands: it is read, each piece with its words, and nothing in it stands deeper than a window lays out.</summary>
+    [Fact]
+    public void Nothing_written_stops_the_reading()
+    {
+        string[] odd =
+        [
+            "| 命令 | 说明 |\n|:--|:-:|\n| ps | grep x | 管道 |\n| 一 |\n|||||\n", "|\n|-|\n|", "||\n|--|--|--|\n|||||", "a|b\n-|-\n`x|y`|\\||z", "> | a | b |\n> |---|\n> | 1 | 2 | 3 |",
+            string.Concat(Enumerable.Repeat("> ", 150)) + "深", string.Concat(Enumerable.Repeat("- ", 150)) + "深", string.Concat(Enumerable.Range(0, 60).Select(i => new string(' ', 2 * i) + "- 层\n")),
+            string.Concat(Enumerable.Repeat("*a ", 150)) + string.Concat(Enumerable.Repeat("b* ", 150)), string.Concat(Enumerable.Repeat("**~~", 90)) + "字" + string.Concat(Enumerable.Repeat("~~**", 90)),
+            new string('[', 300) + "字" + string.Concat(Enumerable.Repeat("](a)", 300)), "```\n没有结束\n\n> 引用", "[a](http://[::", "<http://a:99999999/>", "![", "![](", "[x]: ", "- [", "- [x", "999999999. 一\n1. 二", "&#0; &#xD800; \0", "\ud83d", "<a@b>", "<!--", "\r\n|a|b|\r\n|-|\r\n|1|2|\r\n",
+        ];
+        foreach (var text in odd.Append(string.Join("\n\n", odd.Take(5))))
+            for (var n = 0; n <= text.Length; n += text.Length > 200 ? 7 : 1)
+                foreach (var piece in Reader.Pieces(text[..n]))
+                {
+                    Assert.True(piece.Source.Length > 0, text[..n]);
+                    Sound(piece.Block, 0);
+                }
+
+        static void Sound(Block block, int depth)
+        {
+            Assert.True(depth <= 16);
+            switch (block)
+            {
+                case Block.Quote q: foreach (var b in q.Blocks) Sound(b, depth + 1); break;
+                case Block.List l: foreach (var b in l.Items.SelectMany(i => i.Blocks)) Sound(b, depth + 1); break;
+                case Block.Table t: Assert.Equal(t.Head.Count, t.Aligned.Count); break;
+            }
+        }
+    }
 }
