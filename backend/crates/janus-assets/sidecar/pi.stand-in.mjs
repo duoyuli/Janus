@@ -28,6 +28,17 @@ export class Agent {
       const r = await this.state.tools.find((t) => t.name === tool).execute("t1", {});
       await this.add({ role: "toolResult", content: r.content });
     }
+    await this.answer(messages);
+  }
+  // Asks the model again from where the conversation stands.
+  async continue() {
+    await this.answer(this.state.messages);
+  }
+  async answer(messages) {
+    // 「wordless <n>」: the first n answers are thinking alone.
+    this.wordless ??= Number(/^wordless (\d)/.exec(text(messages.at(-1)))?.[1] ?? 0);
+    if (this.wordless-- > 0) return this.add({ role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "the answer" }] });
+    this.wordless = undefined;
     // Asked for it, half an emoji: what a model that is cut off can write.
     const half = text(messages.at(-1)) === "half" ? "\ud83d" : "";
     const sent = JSON.stringify(this.sent(this.state.messages).map((m) => [m.role, text(m)])) + half;

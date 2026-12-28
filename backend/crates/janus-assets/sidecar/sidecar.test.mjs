@@ -113,6 +113,14 @@ test("what Janus says of now stands before the newest message, the last run's go
   assert.deepEqual([...sent.slice(0, 2), ...sent.slice(3)], [["system", "s"], ["user", "one"], ["user", "a team's"], ["user", "<janus_now>\nnow 2\n</janus_now>"], ["user", "two"]]);
 });
 
+test("an answer that ended with no words is asked for again, once", LIMIT, async (t) => {
+  const s = sidecar(t);
+  s.send({ ...START, conversation: true });
+  const sent = await run(s, { messages: [{ id: "u1", text: "wordless 1" }] });
+  assert.deepEqual(sent, [["system", "s"], ["user", "wordless 1"]], "from the same words, the empty answer gone");
+  assert.equal(await run(s, { messages: [{ id: "u2", text: "wordless 2" }] }), undefined, "and it ends when the second has none either");
+});
+
 test("a wake of its own takes any text too", LIMIT, async (t) => {
   const s = sidecar(t);
   s.send({ ...START, system: `system ${ODD}`, prompt: `prompt ${ODD}`, tools: [] });

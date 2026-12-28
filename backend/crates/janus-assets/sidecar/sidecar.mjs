@@ -296,10 +296,12 @@ async function run(start) {
 
   // Go until nothing is left: the provider said the context is too long (the estimate fell
   // short), so fold harder, keeping less, and go on, once; a message put in as the run was
-  // ending is taken in.
+  // ending is taken in; an answer in the conversation that ended with no words (some models now
+  // and then write it in their thinking alone) is dropped and asked for again, once.
   const settle = async (begin) => {
     await begin();
     let refolded = false;
+    let reasked = false;
     for (;;) {
       const failed = agent.state.messages.at(-1);
       if (folding && !refolded && agent.state.errorMessage && failed?.role === "assistant" && isContextOverflow(failed, chosen.contextWindow)) {
@@ -315,6 +317,10 @@ async function run(start) {
           break;
         }
       } else if (!agent.state.errorMessage && agent.hasQueuedMessages()) {
+        await agent.continue();
+      } else if (start.conversation && !reasked && failed?.role === "assistant" && failed.stopReason === "stop" && !textOf(failed).trim()) {
+        reasked = true;
+        agent.state.messages = agent.state.messages.slice(0, -1);
         await agent.continue();
       } else {
         break;
