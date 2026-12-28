@@ -1,0 +1,124 @@
+"""windows_vm/janus_tests.py 里不用虚拟机就能测的部分：跑哪些、先后、怎样算通过、报告写什么。
+
+    python3 -I backend/e2e/test_janus_tests.py
+"""
+
+import argparse
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows_vm")]
+
+import janus_tests as t  # noqa: E402
+
+
+def quiet(_):
+    pass
+
+
+class Steps(unittest.TestCase):
+    def test_all_of_them_by_default_and_a_group_with_what_it_needs(self):
+        everything = {s.group for s in t.steps() if s.group}
+        self.assertEqual(everything, set(t.GROUPS))
+        self.assertEqual([s.name for s in t.steps(["app"])], ["app", "app-tests"])
+        self.assertEqual([s.name for s in t.steps(["window:a", "window:b"])], ["service", "app", "window"])
+        window = t.steps(["window:a", "window:b"])[-1].commands[0][0]
+        self.assertEqual(window[-3:], ["--only", "a", "b"])
+
+    def test_a_group_that_is_none_is_refused(self):
+        for asked in ("windows", "app:one", "lint:x"):
+            with self.subTest(asked), self.assertRaisesRegex(SystemExit, "没有这一组"):
+                t.steps([asked])
+
+
+class Order(unittest.TestCase):
+    def test_what_needs_a_failed_step_does_not_run_and_the_rest_does(self):
+        ran = []
+
+        def run(step):
+            ran.append(step.name)
+            return (1 if step.name == "service" else 0), 1.0
+        came = t.run_all(t.steps(), run, quiet)
+        self.assertEqual(sorted(ran), ["app", "app-tests", "service"])
+        self.assertEqual(came["window"], None)
+        self.assertEqual(came["app-tests"], (0, 1.0))
+
+    def test_steps_that_need_nothing_of_each_other_run_side_by_side(self):
+        together = threading.Barrier(2, timeout=10)
+
+        def run(step):
+            if step.name in ("service", "app"):
+                together.wait()
+            return 0, 1.0
+        self.assertTrue(all(t.run_all(t.steps(["window"]), run, quiet).values()))
+
+
+class Report(unittest.TestCase):
+    def report(self, only=(), code=0, commit="c", known=()):
+        todo = t.steps(only)
+        came = {s.name: (code if s.name == "backend" else 0, 60.0) for s in todo}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            fine = t.summary("c", todo, came, 100, list(known), out)
+            t.write_json(commit, argparse.Namespace(only=list(only)), todo, came, 100, list(known), out)
+            return fine, (out / "summary.md").read_text(), json.loads((out / "summary.json").read_text())
+
+    def test_it_is_what_marks_a_commit_as_tested(self):
+        fine, _, said = self.report()
+        self.assertTrue(fine)
+        self.assertEqual({k: said[k] for k in ("system", "commit", "whole", "args", "command", "passed")},
+                         {"system": "windows", "commit": "c", "whole": True, "args": [], "command": "just e2e-windows run", "passed": True})
+        self.assertEqual({tuple(s) for s in said["steps"]}, {("name", "command", "seconds", "passed")})
+        self.assertEqual(said["build"], {"seconds": 60.0})
+
+    def test_a_part_is_not_the_whole(self):
+        said = self.report(["window"])[2]
+        self.assertEqual((said["whole"], said["args"]), (False, ["--only", "window"]))
+
+    def test_a_failure_shows_in_both(self):
+        fine, text, said = self.report(code=3)
+        self.assertFalse(fine or said["passed"])
+        self.assertIn("没通过（3）", text)
+        self.assertEqual([s["name"] for s in said["steps"] if not s["passed"]], ["后端测试"])
+
+    def test_what_is_known_to_fail_is_told(self):
+        _, text, said = self.report(known=[{"name": "a::b", "why": "还没做"}])
+        self.assertIn("1 项\n- a::b：还没做", text)
+        self.assertEqual(said["known"], [{"name": "a::b", "why": "还没做"}])
+
+    def test_the_lists_are_those_of_the_commit(self):
+        lists = {"known_failures.toml": '[[group]]\nname = "g"\nwhy = "w"\ntests = ["a::b"]\n',
+                 "known_scenarios.toml": '[[group]]\nname = "g"\nwhy = "v"\n[group.scenarios]\ns = ["check"]\n'}
+
+        def show(command, **_):
+            commit, _, path = command[-1].partition(":")
+            self.assertEqual(commit, "abc")
+            return mock.Mock(stdout=lists[os.path.basename(path)])
+        with mock.patch.object(subprocess, "run", show):
+            self.assertEqual(t.known("abc"), [{"name": "a::b", "why": "w"}, {"name": "s", "why": "v", "checks": ["check"]}])
+
+
+class Machine(unittest.TestCase):
+    def test_however_it_ends_the_machine_is_stopped_and_put_back(self):
+        with mock.patch.object(t, "vm") as vm, contextlib.suppress(KeyboardInterrupt), t.machine(8, "--force", "--reset"):
+            raise KeyboardInterrupt
+        self.assertEqual(vm.call_args.args, ("stop", "--force", "--reset"))
+
+    def test_a_commit_that_is_none_starts_no_machine(self):
+        with mock.patch.object(t, "vm") as vm, contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(SystemExit, "没有这个提交"):
+            t.run(argparse.Namespace(commit="no-such-commit", only=[], out=None, memory=8))
+        vm.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""在 Windows 虚拟机里编译一个提交，跑完它的测试，把报告和截图取回来。
+
+    just e2e-windows setup            # 第一次，或工具换了版本：在副本 `janus` 里装好工具，预先编译依赖
+    just e2e-windows run [提交]       # 默认是当前提交；没提交的改动不带进去
+    just e2e-windows run --only window --only scenarios:service-restart   # 只跑几组，冒号后面只跑其中一项
+
+每次从装好工具的样子开始，结束时停掉并还原。编译出的是 x64 程序，和发布的一样；虚拟机是 Arm 的，它们靠转译运行。
+"""
+# @project-doc docs/operations/20261228-windows_vm.md#tests
+
+import argparse
+import concurrent.futures
+import contextlib
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+
+import fetch  # noqa: E402
+import lib  # noqa: E402
+import winvm  # noqa: E402
+
+ROOT = HERE.parents[2]
+COPY = "janus"
+# 编译和三组测试同时跑，比手动看界面时要得多；本机忙的时候可以用 --memory 少给一点。
+MEMORY_GB, CPUS = 16, 12
+RUN = "C:/janus-run"
+REPO, TARGET, OUT = f"{RUN}/repo", f"{RUN}/repo/backend/target", f"{RUN}/out"
+X64 = "x86_64-pc-windows-msvc"
+DEBUG = f"{TARGET}/{X64}/debug"
+PYTHON = "C:/dev/python/python.exe"
+
+# 名字 → (地址, SHA-256)。.NET、Python、Node.js 和 rustup 的摘要和各自官方公布的核对过；Visual Studio 的在它自己的地址里，签名另在虚拟机里查。
+TOOLS = {
+    "vs_BuildTools.exe": (
+        "https://download.visualstudio.microsoft.com/download/pr/818333a1-5ddd-4c7f-90ab-8c5c9d9fe944/83fd908a87523ed6430a7ab69473ff075ee55f04b69d7c6ee0cee1b9a30aa2f0/vs_BuildTools.exe",
+        "83fd908a87523ed6430a7ab69473ff075ee55f04b69d7c6ee0cee1b9a30aa2f0",
+    ),
+    "dotnet.zip": (
+        "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-arm64.zip",
+        "bd6299210afa1a9147ae8c06b4f26e0abde0b86f9dda5810aecab24a7f6ac990",
+    ),
+    "python.exe": (
+        "https://www.python.org/ftp/python/3.14.6/python-3.14.6-arm64.exe",
+        "517412448c44f0583c994723640e208ca82723e340b0cb6a667696ba2eea63fc",
+    ),
+    # Janus 自带的也是 x64 的。
+    "node.zip": (
+        "https://nodejs.org/dist/v24.22.0/node-v24.22.0-win-x64.zip",
+        "f9683a19877e12a9b167305c8db71040d812876359de21f0d2e97c3f321f80c3",
+    ),
+    "rustup-init.exe": (
+        "https://static.rust-lang.org/rustup/archive/1.29.4/aarch64-pc-windows-msvc/rustup-init.exe",
+        "0d1c9c7694cc96d5d578fbc014b0dad3ee9672759a8647e2db36198ba9fa8297",
+    ),
+}
+ENV = {"CI": "true", "PYTHONUTF8": "1", "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TERM_COLOR": "never", "CARGO_BUILD_TARGET": X64}
+
+
+@dataclass
+class Step:
+    """一步：`commands` 依次执行，每条是 (命令, 在仓库的哪个目录)；`after` 里的都通过才跑。"""
+    name: str
+    title: str
+    commands: list
+    after: tuple = ()
+    group: str = ""
+    limit: int = 30 * 60
+    env: dict = field(default_factory=dict)
+    admin: bool = False
+
+
+def steps(only=()):
+    """要跑的各步。`only` 是组名，可以带一项：`backend:1/40`、`scenarios:名字`、`window:名字`。"""
+    chosen = {}
+    for asked in only:
+        group, _, one = asked.partition(":")
+        if group not in GROUPS or (one and group not in ("backend", "scenarios", "window")):
+            raise SystemExit(f"没有这一组：{asked}；可以选 {'、'.join(GROUPS)}，其中 backend、scenarios、window 后面可以带一项")
+        chosen.setdefault(group, []).extend([one] if one else [])
+
+    def ones(group):
+        return chosen.get(group, [])
+    parts = ones("backend")
+    if len(parts) > 1:
+        raise SystemExit("backend 一次只能选一份")
+    toolchain = [(["rustup", "toolchain", "install", "--no-self-update"], "backend"), (["rustup", "target", "add", X64], "backend")]
+    all_steps = [
+        Step("service", "编译服务和后端测试", [*toolchain, (["cargo", "build", "--locked", "--bins"], "backend"),
+             ([PYTHON, "e2e/windows/tests.py", "--build"], "backend"), ([PYTHON, "backend/e2e/windows/tests.py", "--only-prepare-python"], "")]),
+        Step("app", "编译应用", [(["dotnet", "build", "Janus.slnx", "-c", "Release"], "frontend/windows"),
+             (["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app"], "frontend/windows")]),
+        Step("app-tests", "应用的单元测试", [(["dotnet", "test", "--solution", "Janus.slnx", "-c", "Release", "--no-build"], "frontend/windows")], ("app",), "app"),
+        Step("start", "启动服务，核对别的账户读不到数据", [([PYTHON, "backend/e2e/windows/start.py", DEBUG], ""),
+             ([PYTHON, "backend/e2e/windows/other_account.py", DEBUG], "")], ("service",), "backend", 300, admin=True),
+        Step("backend", "后端测试", [([PYTHON, "backend/e2e/windows/tests.py", "--built", *(["--part", parts[0]] if parts else [])], "")], ("service",), "backend"),
+        Step("scenarios", "不开界面的场景", [([PYTHON, "backend/e2e/windows/run_scenarios.py", DEBUG, "--report", f"{OUT}/scenarios",
+             *[x for name in ones("scenarios") for x in ("--only", name)]], "")], ("service",), "scenarios"),
+        Step("upgrade", "旧版本数据的升级", [([PYTHON, "backend/e2e/upgrade.py", "--packed", "backend/testdata/upgrade/v152.json"], "")], ("service",), "scenarios",
+             env={"JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
+        Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", *(["--only", *ones("window")] if ones("window") else [])], "")],
+             ("service", "app"), "window", 60 * 60, {"JANUS_APP_BUILT": f"{REPO}/frontend/windows/bin/app/Janus.exe", "JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
+        Step("lint", "Clippy", [*toolchain, (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")], (), "lint",
+             env={"CARGO_TARGET_DIR": f"{RUN}/clippy"}),
+    ]
+    wanted = [s for s in all_steps if s.group and (not chosen or s.group in chosen)]
+    needed = {name for s in wanted for name in s.after}
+    # Clippy 和编译各下载同一个工具链会撞上，排在编译后面；它编译的东西和测试的不共用。
+    for s in wanted:
+        if s.name == "lint" and "service" in needed:
+            s.after = ("service",)
+    return [s for s in all_steps if s in wanted or s.name in needed]
+
+
+GROUPS = ("lint", "app", "backend", "scenarios", "window")
+
+
+# ---- 虚拟机 ----
+
+def vm(*arguments):
+    done = subprocess.run([sys.executable, "-I", str(HERE / "winvm.py"), "--copy", COPY, *arguments])
+    if done.returncode:
+        raise SystemExit(done.returncode)
+
+
+@contextlib.contextmanager
+def machine(memory, *stop):
+    """开着的虚拟机，怎样结束都停掉。"""
+    vm("start", "--wait", "--for", "Janus 的 Windows 测试", "--memory", str(memory), "--cpus", str(CPUS))
+    try:
+        yield
+    except BaseException:
+        vm("stop", "--force", "--reset")
+        raise
+    vm("stop", *stop)
+
+
+def put_checkout(commit):
+    """把这个提交的文件放进虚拟机，成为一个只有一次提交的仓库；上次编译的依赖留着用。"""
+    with tempfile.TemporaryDirectory(prefix="janus-windows-") as tmp:
+        archive = Path(tmp, "repo.tar")
+        subprocess.run(["git", "-C", str(ROOT), "archive", "-o", str(archive), commit], check=True)
+        winvm.scp(winvm.USER, archive, f"{RUN}/repo.tar")
+        winvm.scp(winvm.USER, HERE / "guest.py", f"{RUN}/guest.py")
+    # -m：文件的时间是现在。用提交的时间，cargo 会把比上次编译旧的改动当成没变。
+    winvm.powershell(winvm.USER, f"""Set-Location {RUN}
+        if (Test-Path repo) {{ Remove-Item -Recurse -Force repo }}; New-Item -ItemType Directory repo, steps, out -Force | Out-Null
+        tar -xmf repo.tar -C repo; if ($LASTEXITCODE) {{ throw 'tar' }}; Remove-Item repo.tar
+        if (Test-Path target) {{ Move-Item target repo/backend/target }}
+        Set-Location repo; git init -q; git add -A; git -c user.name=test -c user.email=test@example.invalid commit -qm checkout
+        if ($LASTEXITCODE) {{ throw 'git' }}""")
+
+
+OPENING = threading.Lock()
+
+
+def backslashed(path):
+    # cmd 把开头的斜杠当选项。
+    return path.replace("/", "\\")
+
+
+def run_step(step):
+    """跑一步，等它结束：(退出码, 秒数)。"""
+    at = f"{RUN}/steps/{step.name}"
+    spec = {"commands": [{"argv": argv, "cwd": f"{REPO}/{cwd}".rstrip("/")} for argv, cwd in step.commands], "env": {**ENV, **step.env}, "limit": step.limit}
+    if step.admin:
+        # 不看界面、要管理员的，直接经 SSH 跑。
+        began = time.monotonic()
+        with tempfile.TemporaryFile() as log:
+            code = 0
+            for command in spec["commands"]:
+                line = f"cd /d {backslashed(command['cwd'])} && set PYTHONUTF8=1&& {backslashed(' '.join(command['argv']))}"
+                code = winvm.ssh(winvm.ADMIN, line, stdin=subprocess.DEVNULL, stdout=log, stderr=log).returncode
+                if code:
+                    break
+            log.seek(0)
+            winvm.ssh(winvm.USER, f"more > {backslashed(at)}.log", stdin=log, check=True)
+        return code, time.monotonic() - began
+    with tempfile.TemporaryDirectory(prefix="janus-windows-") as tmp:
+        written = Path(tmp, f"{step.name}.json")
+        written.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        # 一次一步：两条同时连上去，虚拟机会断开其中一条；在桌面上打开用的也是同一个任务名。
+        with OPENING:
+            winvm.scp(winvm.USER, written, f"{at}.json")
+            winvm.on_desktop("C:/dev/python/pythonw.exe", f"{RUN}/guest.py", step.name)
+    # 虚拟机里自己有时限；再多等一会儿还没有结果，就是它没有响应。
+    end = time.monotonic() + step.limit + 120
+    while time.monotonic() < end:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            done = winvm.ssh(winvm.USER, "type", f"{backslashed(at)}.done", capture_output=True, text=True, errors="replace", timeout=30)
+            if done.returncode == 0:
+                said = json.loads(done.stdout)
+                return said["code"], said["seconds"]
+            if not winvm.alive("qemu"):
+                raise SystemExit("虚拟机中途退出了")
+        time.sleep(3)
+    return 125, step.limit + 120
+
+
+def run_all(todo, run=run_step, say=print):
+    """按 `after` 的先后跑，互不相干的同时跑：{名字: (退出码, 秒数)}，前面没通过、没有跑的是 None。"""
+    came, left, running = {}, list(todo), {}
+    with concurrent.futures.ThreadPoolExecutor(max(1, len(left))) as pool:
+        while left or running:
+            for step in list(left):
+                if any(came.get(name, (0,)) is None or came.get(name, (0,))[0] for name in step.after):
+                    came[step.name] = None
+                    say(f"－ {step.title}：没跑，前面的没通过")
+                    left.remove(step)
+                elif all(name in came for name in step.after):
+                    say(f"… {step.title}")
+                    running[pool.submit(run, step)] = step
+                    left.remove(step)
+            if not running:
+                continue
+            for done in concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED).done:
+                step = running.pop(done)
+                came[step.name] = done.result()
+                code, seconds = came[step.name]
+                say(f"{'✗' if code else '✓'} {step.title}：{lasted(seconds)}" + (f"，退出码 {code}" if code else ""))
+    return came
+
+
+def lasted(seconds):
+    return f"{int(seconds) // 60} 分 {int(seconds) % 60} 秒"
+
+
+def summary(commit, todo, came, seconds, listed, out):
+    """写 `summary.md`；全部通过才是 True。"""
+    said = {None: "没跑"}
+    lines = [f"# Windows 测试：{commit}", "", f"总用时 {lasted(seconds)}（含启动和传文件；各步有同时跑的，加起来会更多）", "", "| 步骤 | 结果 | 用时 | 日志 |", "| --- | --- | --- | --- |"]
+    for step in todo:
+        at = came[step.name]
+        result = said.get(at) or ("通过" if at[0] == 0 else f"没通过（{at[0]}）")
+        lines.append(f"| {step.title} | {result} | {lasted(at[1]) if at else ''} | {f'steps/{step.name}.log' if at else ''} |")
+    lines += ["", f"清单里还过不了、没算进结果的：{len(listed)} 项" if listed else "没有列为「还过不了」的测试或场景", *(f"- {one['name']}：{one['why']}" for one in listed)]
+    (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return all(at and at[0] == 0 for at in came.values())
+
+
+# ---- 命令 ----
+
+def known(commit):
+    """这个提交里写着还过不了的测试和场景：它们没有通过也不算红，所以要在报告里列出来。"""
+    found = []
+    for name, key in (("known_failures.toml", "tests"), ("known_scenarios.toml", "scenarios")):
+        text = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:backend/e2e/windows/{name}"], capture_output=True, text=True, check=True).stdout
+        for group in tomllib.loads(text).get("group", []):
+            listed = group[key]
+            found += [{"name": one, "why": group["why"], **({"checks": listed[one]} if key == "scenarios" else {})} for one in listed]
+    return found
+
+
+def checked_out():
+    """检出的提交；工作区有没提交的改动时是 None。`clean_commit` 在另一条还没合并的分支里，没有它时一律是 None，
+    这份报告就不能用来打测过的标记；合并后改成直接调用 `lib.clean_commit`。"""
+    return getattr(lib, "clean_commit", lambda: None)()
+
+
+def write_json(tested, args, todo, came, seconds, listed, out):
+    """`summary.json`，和 `just e2e` 的一样，打测过的标记时读它。`tested` 不能算数时是 None。"""
+    asked = [x for one in args.only for x in ("--only", one)]
+    builds = [s for s in todo if not s.group]
+    ran = [s for s in todo if s.group]
+    (out / "summary.json").write_text(json.dumps({
+        "system": "windows", "commit": tested,
+        "whole": not args.only and all(came[s.name] is not None for s in todo),
+        "args": asked, "command": " ".join(["just e2e-windows run", *asked]), "seconds": round(seconds, 1),
+        "passed": all(at is not None and at[0] == 0 for at in came.values()),
+        # 两边同时编译，用时是长的那个。
+        "build": {"seconds": round(max((came[s.name][1] for s in builds if came[s.name]), default=0), 1)},
+        "steps": [{"name": s.title, "command": " && ".join(" ".join(argv) for argv, _ in s.commands), "seconds": round(came[s.name][1], 1) if came[s.name] else 0,
+                   "passed": came[s.name] is not None and came[s.name][0] == 0} for s in ran],
+        "known": listed}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def tools_now():
+    """装的是哪些工具、怎样装的：变了就要重装。"""
+    return hashlib.sha256((json.dumps(TOOLS) + (HERE / "tools.ps1").read_text(encoding="utf-8")).encode()).hexdigest()
+
+
+def setup(args):
+    began, mark = time.monotonic(), winvm.COPIES / COPY / "tools"
+    # 工具装好就先存一次：后面编译依赖时断了，不用重装。
+    if not (mark.exists() and mark.read_text() == tools_now()):
+        install_tools(args.memory)
+        mark.write_text(tools_now())
+    warm(args.memory)
+    print(f"准备好了，用了 {lasted(time.monotonic() - began)}")
+
+
+def install_tools(memory):
+    downloads = winvm.DOWNLOADS / "janus-tools"
+    downloads.mkdir(parents=True, exist_ok=True)
+    for name, (url, expected) in TOOLS.items():
+        fetch.download(url, downloads / name, expected)
+    if COPY in winvm.copies():
+        vm("remove")
+    vm("new")
+    with machine(memory):
+        winvm.powershell(winvm.ADMIN, "New-Item C:/dev/downloads -ItemType Directory -Force | Out-Null")
+        for name in TOOLS:
+            winvm.scp(winvm.ADMIN, downloads / name, f"C:/dev/downloads/{name}")
+        with tempfile.TemporaryDirectory(prefix="janus-windows-") as tmp:
+            # PowerShell 5 要有 BOM 才按 UTF-8 读。
+            script = Path(tmp, "tools.ps1")
+            script.write_text((HERE / "tools.ps1").read_text(encoding="utf-8"), encoding="utf-8-sig")
+            winvm.scp(winvm.ADMIN, script, "C:/dev/tools.ps1")
+        print("装 Visual Studio 的编译器、.NET、Rust、Python 和 Node.js，约 10 分钟", flush=True)
+        done = winvm.ssh(winvm.ADMIN, "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", r"C:\dev\tools.ps1", capture_output=True, text=True, errors="replace")
+        if "tools-ready" not in done.stdout:
+            raise SystemExit(f"工具没有装好：{done.stdout[-2000:]}{done.stderr[-2000:]}")
+    vm("save")
+
+
+def warm(memory):
+    """编译一遍，只存下别人的包编译出来的。"""
+    with machine(memory):
+        put_checkout("HEAD")
+        print("预先编译依赖", flush=True)
+        todo = [s for s in steps() if s.name in ("service", "app", "lint")]
+        came = run_all(todo)
+        if any(at is None or at[0] for at in came.values()):
+            out = Path(tempfile.mkdtemp(prefix="janus-windows-setup-"))
+            collect(out)
+            raise SystemExit(f"依赖没有编译好，日志在 {out}")
+        # 只留别人的包编译出来的：Janus 自己的每次都重新编译。
+        winvm.powershell(winvm.USER, f"""Set-Location {RUN}; Move-Item repo/backend/target target -Force; Remove-Item -Recurse -Force repo, steps, out
+            Get-ChildItem target, clippy -Recurse -Filter '*janus*' | Sort-Object {{ $_.FullName.Length }} -Descending | Remove-Item -Recurse -Force""")
+    vm("save")
+
+
+def collect(out):
+    """取回日志、报告和截图；取不回来的说出来，不影响已经有的结果。"""
+    for name in ("steps", "out"):
+        try:
+            winvm.copy(f"{winvm.USER}@127.0.0.1:{RUN}/{name}", str(out / ("report" if name == "out" else name)))
+        except SystemExit as e:
+            print(f"✗ {e}", file=sys.stderr)
+
+
+def run(args):
+    todo = steps(args.only)
+    found = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", args.commit + "^{commit}"], capture_output=True, text=True)
+    if found.returncode:
+        raise SystemExit(f"没有这个提交：{args.commit}")
+    if not (winvm.COPIES / COPY / "saved").exists():
+        raise SystemExit("还没有装好工具的副本，先运行 just e2e-windows setup")
+    commit = found.stdout.strip()
+    out = (args.out or Path(tempfile.mkdtemp(prefix="janus-windows-e2e-"))).resolve()
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit(f"{out} 不是空的：里面的旧报告会被当成这一次的")
+    out.mkdir(parents=True, exist_ok=True)
+    listed, before = known(commit), checked_out()
+    with machine(args.memory, "--force", "--reset"):
+        began = time.monotonic()
+        put_checkout(commit)
+        came = run_all(todo)
+        collect(out)
+        seconds = time.monotonic() - began
+    fine = summary(commit, todo, came, seconds, listed, out)
+    # 虚拟机里的是这个提交，但开虚拟机、判断结果的脚本是检出的：两边要是同一个，测的时候也没有变过。
+    write_json(commit if before == commit == checked_out() else None, args, todo, came, seconds, listed, out)
+    print("\n" + (out / "summary.md").read_text(encoding="utf-8"))
+    for step in todo:
+        log = out / "steps" / f"{step.name}.log"
+        if came[step.name] and came[step.name][0] and log.exists():
+            print(f"--- {step.title}\n" + "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]) + "\n")
+    print(f"{'全部通过' if fine else '没有全部通过'}；日志在 {out / 'steps'}，报告和截图在 {out / 'report'}")
+    return 0 if fine else 1
+
+
+def main():
+    sys.stdout.reconfigure(line_buffering=True)
+    parser = argparse.ArgumentParser(prog="just e2e-windows", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(required=True)
+    first = commands.add_parser("setup")
+    first.set_defaults(do=setup)
+    test = commands.add_parser("run")
+    test.add_argument("commit", nargs="?", default="HEAD")
+    test.add_argument("--only", action="append", default=[], metavar="组[:一项]", help=f"只跑这几组（可以写多次）：{'、'.join(GROUPS)}")
+    test.add_argument("--out", type=Path, help="报告放在这个目录，要是空的；默认是一个新的临时目录")
+    test.set_defaults(do=run)
+    for command in (first, test):
+        command.add_argument("--memory", type=int, default=MEMORY_GB, help=f"虚拟机的内存，GB，默认 {MEMORY_GB}")
+    args = parser.parse_args()
+    if not shutil.which("qemu-system-aarch64") or not winvm.CLEAN.exists():
+        raise SystemExit("还没有 Windows 虚拟机，见 docs/operations/20261228-windows_vm.md#setup")
+    winvm.choose(COPY)
+    raise SystemExit(args.do(args))
+
+
+if __name__ == "__main__":
+    main()
