@@ -433,6 +433,7 @@ impl Steward {
         let _wiki = self.state.wiki.lock().unwrap();
         let store = self.wiki();
         store.ensure(l)?;
+        self.follow_renames(&store)?;
         let pages = store.pages();
         let existing = store.resolve(&asked).and_then(|n| pages.iter().find(|p| p.name == n).cloned());
         // Two names of one page (a copy already folded back, its name now finding the page):
@@ -937,8 +938,26 @@ impl Steward {
         Ok(out)
     }
 
-    /// Commit pages the person changed outside Janus, as theirs: bullets without a block id get
-    /// one first. One commit a page, logged.
+    /// Take the names of files the person gave other letters (`Store::recased`) into the history,
+    /// before anything reads who wrote those pages or changes them.
+    pub(super) fn follow_renames(&self, store: &Store) -> Result<usize> {
+        let l = self.k.language();
+        let renamed = store.recased();
+        for (from, to) in &renamed {
+            let line = tr!(l, "你把「{from}」改名为「{to}」", "You renamed {from} to {to}");
+            let message = tr!(l, "「{to}」：{line}", "{to}: {line}");
+            if let Some(sha) = store.commit_renamed(from, to, &message)? {
+                let change = WikiLog { page: to.clone(), commit: sha, author: Author::Person, line };
+                crate::agent::tools::log_by(self, ActivityData::Wiki(change), None)?;
+            }
+            self.wiki_page_gone(store, from)?;
+        }
+        Ok(renamed.len())
+    }
+
+    /// Commit pages the person changed outside Janus, as theirs: written as Janus writes them
+    /// first (`Store::read`), bullets without a block id given one. One commit a page, logged;
+    /// none for a page whose words are what they were.
     pub(crate) fn commit_person_pages(&self, store: &Store, names: &[String]) -> Result<usize> {
         let l = self.k.language();
         let mut n = 0;
@@ -946,19 +965,21 @@ impl Steward {
             let page = store.read(name)?;
             if let Some(p) = &page {
                 let mut lines = Lines::of(&p.text);
-                if lines.number_bullets(store.next_id(name, &p.parsed)) {
-                    store.write(name, &lines.text())?;
+                let numbered = lines.number_bullets(store.next_id(name, &p.parsed));
+                let text = if numbered { lines.text() } else { p.text.clone() };
+                if std::fs::read(store.file(name)?)? != text.as_bytes() {
+                    store.write(name, &text)?;
                 }
             }
-            let line = match page {
-                Some(_) => tr!(l, "你改了这一页", "You changed this page"),
-                None => tr!(l, "你删了这一页", "You removed this page"),
+            let line = match store.has(name) {
+                true => tr!(l, "你改了这一页", "You changed this page"),
+                false => tr!(l, "你删了这一页", "You removed this page"),
             };
             let message = tr!(l, "「{name}」：{line}", "{name}: {line}");
             if let Some(sha) = store.commit(&[&format!("{name}.md")], Author::Person, &message)? {
                 let change = WikiLog { page: name.clone(), commit: sha, author: Author::Person, line };
                 crate::agent::tools::log_by(self, ActivityData::Wiki(change), None)?;
-                if store.read(name)?.is_none() {
+                if !store.has(name) {
                     self.wiki_page_gone(store, name)?;
                 }
                 n += 1;

@@ -514,7 +514,7 @@ impl Steward {
     /// Pages that went: what named them is let go.
     fn pages_went(&self, store: &Store, pages: &[String]) -> Result<()> {
         for p in pages {
-            if store.read(p)?.is_none() {
+            if !store.has(p) {
                 self.wiki_page_gone(store, p)?;
             }
         }

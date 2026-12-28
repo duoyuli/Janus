@@ -200,11 +200,25 @@ impl Store {
         }
     }
 
+    /// Page `name`, its text as Janus writes one (`plain`) whatever editor saved it; none when
+    /// there is no such page or its file is no text.
     pub fn read(&self, name: &str) -> Result<Option<Page>> {
         let file = self.file(name)?;
         let Ok(text) = std::fs::read_to_string(&file) else { return Ok(None) };
-        let modified = std::fs::metadata(&file).map(|m| janus_base::util::modified_ms(&m)).unwrap_or_default();
+        let text = plain(text);
+        let modified = self.modified(name).unwrap_or_default();
         Ok(Some(Page { name: name.to_string(), kind: page::kind_of(name), parsed: page::parse(&text), text, modified }))
+    }
+
+    /// When the file of page `name` last changed (ms); none when there is none.
+    fn modified(&self, name: &str) -> Option<i64> {
+        let m = std::fs::metadata(self.file(name).ok()?).ok()?;
+        Some(janus_base::util::modified_ms(&m))
+    }
+
+    /// Whether page `name` has a file, also one that cannot be read.
+    pub fn has(&self, name: &str) -> bool {
+        self.file(name).is_ok_and(|f| f.exists())
     }
 
     pub fn pages(&self) -> Vec<Page> {
@@ -218,10 +232,7 @@ impl Store {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let tmp = file.with_extension("md.tmp");
-        std::fs::write(&tmp, text)?;
-        janus_base::sys::rename(&tmp, &file)?;
-        Ok(())
+        put(&file, text)
     }
 
     pub fn remove(&self, name: &str) -> Result<()> {
@@ -272,7 +283,7 @@ impl Store {
             .filter_map(|e| e[3..].strip_suffix(".md").map(str::to_string))
             .filter(|name| !page::RESERVED.contains(&name.as_str()))
             .map(|name| {
-                let at = self.read(&name).ok().flatten().map(|p| p.modified);
+                let at = self.modified(&name);
                 (name, at)
             })
             .collect())
@@ -283,10 +294,44 @@ impl Store {
         self.blame_at(name).into_iter().map(|l| l.map(|(a, _)| a)).collect()
     }
 
-    /// Who wrote each line of a page and when (ms), in order; none for a line not committed.
+    /// The pages whose file goes by other letters than Git has it under, `rust.md` for `Rust.md`,
+    /// as (Git's, the file's). Windows and macOS take both for one file, and so does Git's status
+    /// there, while its history tells them apart: until the new name is committed
+    /// (`commit_renamed`), the page would have no history.
+    pub fn recased(&self) -> Vec<(String, String)> {
+        let names = self.names();
+        let tracked = janus_base::git::files(&self.dir, &["ls-files"]).unwrap_or_default();
+        let tracked: Vec<&str> = tracked.iter().filter_map(|f| f.strip_suffix(".md")).collect();
+        let had: std::collections::HashSet<&str> = tracked.iter().copied().collect();
+        let mut new: std::collections::HashMap<String, &String> =
+            names.iter().filter(|n| !had.contains(n.as_str())).map(|n| (n.to_lowercase(), n)).collect();
+        if new.is_empty() {
+            return vec![];
+        }
+        tracked
+            .into_iter()
+            .filter(|t| !names.iter().any(|n| n == t))
+            .filter_map(|t| new.remove(&t.to_lowercase()).map(|n| (t.to_string(), n.clone())))
+            .collect()
+    }
+
+    /// Commit, as the person's, that page `from` goes by `to` now (`recased`).
+    pub fn commit_renamed(&self, from: &str, to: &str, message: &str) -> Result<Option<String>> {
+        let (old, new) = (format!("{from}.md"), format!("{to}.md"));
+        janus_base::git::write(&self.dir, &["rm", "-q", "--cached", "--", &old])?;
+        // Told that letters do not matter, Git would add it under the old folder's.
+        janus_base::git::write(&self.dir, &["-c", "core.ignorecase=false", "add", "--", &new])?;
+        let author = Author::Person;
+        // What is staged, not what these paths hold: to Git's eye the old one is still there.
+        janus_base::git::write_as(&self.dir, &["commit", "-q", "-m", message], author.commit_name(), author.as_str())?;
+        Ok(janus_base::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
+    }
+
+    /// Who wrote each line of a page and when (ms), in order; none for a line not committed. Who
+    /// changed only the spaces of a line, or how it ends, did not write it.
     pub fn blame_at(&self, name: &str) -> Vec<Option<(Author, i64)>> {
         let rel = format!("{name}.md");
-        let Some(out) = janus_base::git::read(&self.dir, &["blame", "--porcelain", "--", &rel]) else {
+        let Some(out) = janus_base::git::read(&self.dir, &["blame", "-w", "--porcelain", "--", &rel]) else {
             // Not committed at all: every line is being written now.
             let lines = self.read(name).ok().flatten().map(|p| p.text.lines().count()).unwrap_or(0);
             return vec![None; lines];
@@ -419,7 +464,7 @@ impl Store {
         if !rev.chars().all(|c| c.is_ascii_hexdigit() || c == '^') {
             return None;
         }
-        janus_base::git::read(&self.dir, &["show", &format!("{rev}:{name}.md")])
+        janus_base::git::read(&self.dir, &["show", &format!("{rev}:{name}.md")]).map(plain)
     }
 }
 
@@ -438,10 +483,7 @@ impl Store {
         if std::fs::read_to_string(&path).ok().as_deref() == Some(text) {
             return Ok(());
         }
-        let tmp = path.with_extension("md.tmp");
-        std::fs::write(&tmp, text)?;
-        janus_base::sys::rename(&tmp, &path)?;
-        Ok(())
+        put(&path, text)
     }
 
     /// `index.md`: every page by kind, each with the start of its summary (a private page only
@@ -490,6 +532,27 @@ impl Store {
         self.write_file(LOG, &text)?;
         self.commit(&[LOG], Author::Steward, &tr!(l, "归纳记录：{heading}", "Log: {heading}"))?;
         Ok(())
+    }
+}
+
+/// Write `text` to a file beside `file` and move it over that; nothing is left beside it when it
+/// cannot be.
+fn put(file: &Path, text: &str) -> Result<()> {
+    let tmp = file.with_extension("md.tmp");
+    let done = std::fs::write(&tmp, text).and_then(|()| janus_base::sys::rename(&tmp, file));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(done?)
+}
+
+/// A page's text as Janus writes one: without the byte order mark an editor put first (what the
+/// page says at its start, that it is private, would not be found), its lines ending in `\n`.
+fn plain(text: String) -> String {
+    match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.replace("\r\n", "\n"),
+        None if text.contains('\r') => text.replace("\r\n", "\n"),
+        None => text,
     }
 }
 

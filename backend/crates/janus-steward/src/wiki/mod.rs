@@ -16,6 +16,8 @@ mod named_tests;
 pub mod page;
 pub mod remote;
 pub use remote::{AnswerAsk, RemoteAsk};
+#[cfg(test)]
+mod editor_tests;
 pub mod store;
 #[cfg(test)]
 mod sync_tests;
@@ -353,6 +355,7 @@ impl Steward {
             return Ok(0);
         }
         let _wiki = self.state.wiki.lock().unwrap();
+        let renamed = self.follow_renames(&store)?;
         let now = now_ms();
         let quiet: Vec<String> = store
             .pending()?
@@ -360,10 +363,7 @@ impl Steward {
             .filter(|(_, at)| at.is_none_or(|at| now - at >= QUIET_MS))
             .map(|(n, _)| n)
             .collect();
-        if quiet.is_empty() {
-            return Ok(0);
-        }
-        let n = self.commit_person_pages(&store, &quiet)?;
+        let n = renamed + self.commit_person_pages(&store, &quiet)?;
         if n > 0 {
             self.steward_changed();
         }
@@ -404,6 +404,7 @@ impl Steward {
         let l = self.k.language();
         let _wiki = self.state.wiki.lock().unwrap();
         let store = self.wiki();
+        self.follow_renames(&store)?;
         let latest = store.latest_commits();
         let pending: Vec<String> = store.pending()?.into_iter().map(|(n, _)| n).collect();
         let mut pages = store.pages_of(commit);
@@ -413,12 +414,16 @@ impl Steward {
         if let Some(why) = pages.iter().find_map(|p| self.wiki_restore_blocked(p, commit, &latest, Some(&pending))) {
             bail!("{why}");
         }
-        for p in &pages {
-            match store.show(&format!("{commit}^"), p) {
-                Some(text) => store.write(p, &text)?,
-                None => store.remove(p)?,
-            }
+        // Those that were not there go first: one may be another's file under other letters.
+        let (back, new): (Vec<_>, Vec<_>) =
+            pages.iter().map(|p| (p, store.show(&format!("{commit}^"), p))).partition(|(_, text)| text.is_some());
+        for (p, _) in new {
+            store.remove(p)?;
         }
+        for (p, text) in back {
+            store.write(p, &text.unwrap_or_default())?;
+        }
+        self.follow_renames(&store)?;
         let line = tr!(l, "撤销了一次修改", "Undid a change");
         let paths: Vec<String> = pages.iter().map(|p| format!("{p}.md")).collect();
         let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
@@ -428,7 +433,7 @@ impl Steward {
                 let change =
                     WikiLog { page: p.clone(), commit: sha.clone(), author: Author::Person, line: line.clone() };
                 crate::agent::tools::log_by(self, ActivityData::Wiki(change), None)?;
-                if store.read(p)?.is_none() {
+                if !store.has(p) {
                     self.wiki_page_gone(&store, p)?;
                 }
             }
@@ -453,6 +458,7 @@ impl Steward {
         let store = self.wiki();
         store.ensure(l)?;
         let _wiki = self.state.wiki.lock().unwrap();
+        self.follow_renames(&store)?;
         let had = if page::valid_path(&name) { store.read(&name)? } else { None };
         // Written over what the person began from (`base`): a change the steward or their editor
         // made meanwhile is not lost under it.
@@ -495,6 +501,7 @@ impl Steward {
         let l = self.k.language();
         let _wiki = self.state.wiki.lock().unwrap();
         let store = self.wiki();
+        self.follow_renames(&store)?;
         store.remove(name)?;
         self.commit_page(&store, name, Author::Person, &tr!(l, "你删了这一页", "You removed this page"))?;
         self.wiki_page_gone(&store, name)?;
@@ -540,6 +547,7 @@ impl Steward {
             bail!("{why}")
         };
         let gone = tr!(l, "这一页已经删了，这条建议作废了", "That page was removed; the suggestion is void");
+        self.follow_renames(&store)?;
         let Some(path) = store.resolve(&g.page) else { return void(&mut g, &gone) };
         if store.pending()?.iter().any(|(n, _)| *n == path) {
             self.commit_person_pages(&store, std::slice::from_ref(&path))?;

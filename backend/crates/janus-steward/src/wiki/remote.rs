@@ -361,7 +361,7 @@ impl Steward {
                     janus_base::git::write(&store.dir, &["reset", "-q", "--hard", &theirs])?;
                     janus_base::git::write(&store.dir, &["update-ref", SYNCED, &theirs])?;
                     for p in before {
-                        if store.read(&p)?.is_none() {
+                        if !store.has(&p) {
                             self.wiki_page_gone(&store, &p)?;
                         }
                     }
