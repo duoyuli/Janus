@@ -4,6 +4,7 @@ using Janus.Design;
 using Janus.Platform;
 using Janus.Shell;
 using Janus.State;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -97,12 +98,30 @@ public sealed partial class Snapshots
         }
     }
 
+    /// <summary>Do <paramref name="then"/> once the page shows what the models say: a view draws a moment after its model changed, in a turn of its own, and what a list shows is made as it is
+    /// laid out. In that same turn, so nothing changes in between.</summary>
+    private Task Drawn(Action then)
+    {
+        var done = new TaskCompletionSource();
+        window.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            try
+            {
+                window.Page.UpdateLayout();
+                then();
+                done.SetResult();
+            }
+            catch (Exception e) { done.SetException(e); }
+        });
+        return done.Task;
+    }
+
     private async Task Run(string line)
     {
         var (name, arg) = Cut(line, ' ');
         switch (name)
         {
-            case "state": Write(arg.Length > 0 ? arg : "state", State()); return;
+            case "state": await Drawn(() => Write(arg.Length > 0 ? arg : "state", State())); return;
             case "stop-running": await model.StopRunningAndStart(); return;
             case "shot": await Picture.Of(window.Page, Path.Combine(dir, arg + ".png")); return;
             case "shot-frame": await Picture.OfFrame(window, Path.Combine(dir, arg + ".png")); return;
