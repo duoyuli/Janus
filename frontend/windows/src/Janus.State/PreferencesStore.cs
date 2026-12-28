@@ -62,7 +62,8 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
 
     public Task LoadOtherDevices() => !root.Has("otherDevices") ? Task.CompletedTask : root.Read("other-devices", "/api/other-devices", L.Text("读取设置失败"), j => OtherDevices = j);
 
-    public Task SetOtherDevices(bool on) => root.Mutate(a => a.Put("/api/other-devices", Json.Of(("enabled", on))), L.Text("改这项设置失败"), LoadOtherDevices);
+    /// <summary>Whether it was kept.</summary>
+    public async Task<bool> SetOtherDevices(bool on) => await root.Mutate(a => a.Put("/api/other-devices", Json.Of(("enabled", on))), L.Text("改这项设置失败"), LoadOtherDevices) is not null;
 
     /// <summary>Whether Windows opens Janus when the person signs in; null where it cannot (an app run from source).</summary>
     public Startup? AtLogin { get; private set => Set(ref field, value); } = root.Services.Startup?.Now;
@@ -70,12 +71,18 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
     /// <summary>Read afresh whenever it is looked at: Windows' own settings change it too.</summary>
     public void LoadAtLogin() => AtLogin = root.Services.Startup?.Now;
 
-    /// <summary>Turn it on or off. When Windows refuses, it stays as Windows says.</summary>
-    public void OpenAtLogin(bool on)
+    /// <summary>Turn it on or off; whether it was. When Windows refuses, it stays as Windows says.</summary>
+    public bool OpenAtLogin(bool on)
     {
-        try { root.Services.Startup?.Set(on); }
+        var done = false;
+        try
+        {
+            root.Services.Startup?.Set(on);
+            done = true;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { root.Fail(e, L.Text("没能设好开机时打开")); }
         LoadAtLogin();
+        return done;
     }
 
     public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing { What: StreamNotice.Things.TimeZone } ? LoadTimeZone() : Task.CompletedTask;

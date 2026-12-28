@@ -62,7 +62,7 @@ public sealed partial class GeneralPage : View
         if (login is { } now) all.Add(new("login", now, () => AtLogin(now)));
         // Nor is there a switch where other devices are not let in.
         if (others is not null) all.Add(new("others", others, () => Parts.Setting(L.Text("在别的设备上看 Artifact"), others["detail"].Str,
-            new Switch(L.Text("在别的设备上看 Artifact"), others["enabled"].Truthy, on => _ = store.SetOtherDevices(on)))));
+            new Switch(L.Text("在别的设备上看 Artifact"), others["enabled"].Truthy, store.SetOtherDevices))));
         rows.Show(all);
     }
 
@@ -75,7 +75,7 @@ public sealed partial class GeneralPage : View
 
     private Border AtLogin(Startup now)
     {
-        var turn = new Switch(L.Text("开机时打开"), now != Startup.Off, store.OpenAtLogin);
+        var turn = new Switch(L.Text("开机时打开"), now != Startup.Off, on => Task.FromResult(store.OpenAtLogin(on)));
         return Parts.Setting(L.Text("开机时打开"), now == Startup.Blocked ? L.Text("还要在 Windows 设置 › 应用 › 启动里打开 Janus") : L.Text("登录 Windows 时自动打开，值班和管家照常按时开工"),
             Parts.Line(12, now == Startup.Blocked ? Parts.Plain(L.Text("打开 Windows 设置"), () => root.Services.Startup?.OpenSettings()) : null, turn));
     }
