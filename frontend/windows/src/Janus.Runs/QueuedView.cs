@@ -14,12 +14,12 @@ public sealed partial class QueuedView : View
 {
     private readonly RecordModel run;
     private readonly AppServices services;
-    private readonly KeyedPanel rows = new() { Spacing = 20, MaxWidth = 720, Padding = new(24) };
+    private readonly KeyedPanel rows = new() { Spacing = 20, Padding = new(24) };
 
     public QueuedView(RecordModel run, AppServices services)
     {
         (this.run, this.services) = (run, services);
-        var below = new ScrollViewer { Content = rows, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var below = new ScrollViewer { Content = Parts.Middle(rows, 720), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetRow(below, 1);
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { new SessionBar(run), below } };
         Watch(run, Draw, nameof(RecordModel.View));

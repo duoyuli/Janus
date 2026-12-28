@@ -39,8 +39,8 @@ public sealed partial class PanelTabs : View
     /// <summary>What a tab shows as text, scrolling inside the panel.</summary>
     public static ScrollViewer Scroll(FrameworkElement content)
     {
-        (content.MaxWidth, content.Margin) = (PanelRoom.Text, new(16, 14, 16, 24));
-        return new() { Content = content, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        content.Margin = new(16, 14, 16, 24);
+        return new() { Content = Parts.Middle(content, PanelRoom.Text), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     }
 
     private void Draw()

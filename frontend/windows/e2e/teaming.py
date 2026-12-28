@@ -5,7 +5,7 @@ import os
 
 from app import drawn
 from lib import subtask, wait
-from scenarios import leave, scenario
+from scenarios import fits, leave, scenario
 
 PEOPLE = {"lead": ("林舟", "拆任务、管进度"), "han": ("韩松", "写后端代码"), "su": ("苏禾", "写界面")}
 WORK = (("T1", "表结构和导出", "han", {}), ("T2", "记账页面", "su", {}), ("T3", "导入旧账本", "han", {"deps": ["T1"]}))
@@ -113,6 +113,7 @@ def team_task(ctx, c):
     c({"账本", "更多"} <= set(st["clickable"]), "排队时也有标题栏：所在的项目、改名和菜单")
     c(st["run"]["status"] == "queued" and "出一份月报" in st["texts"] and "马上开工" in st["clickable"], "同时只做一个任务：第二个写着在排队、为什么等，可以马上开工")
     app.do("shot queued")
+    fits(app, c, "排队的任务")
     st = app.do("click 取消任务")
     c(st["asked"]["title"] == "停止这个任务？" and served(ctx, waits)["run"]["status"] == "queued", "取消前先问，没答应就还排着")
     app.do("answer yes", "click 取消任务", "answer no")
@@ -135,6 +136,7 @@ def team_task(ctx, c):
     c(pills(st["run"]["subtasks"]) == pills(work()["subtasks"]), f"交付了（{st['run']['label']}），每件活的状态和服务端一致")
     app.do("size 1100x720", "shot delivered")
     c(drawn(app.picture("delivered")), "交付以后（delivered.png）")
+    fits(app, c, "任务页")
 
     t.fake.remove("lead-go")
     third = t.run("换个主题色").id
