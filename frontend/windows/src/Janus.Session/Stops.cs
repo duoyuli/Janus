@@ -38,5 +38,5 @@ internal static class Stops
     }
 
     /// <summary>The ground of what waits on the person.</summary>
-    public static Border Slab(UIElement inside) => new() { Child = inside, Background = Theme.YouGround, CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
+    public static Border Slab(UIElement inside) => new() { Child = inside, Background = Theme.YouGround, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
 }

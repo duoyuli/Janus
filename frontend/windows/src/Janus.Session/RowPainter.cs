@@ -192,7 +192,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         return new()
         {
             Child = Parts.Column(2, lines.Length > shown ? Parts.Text(L.Text("更早的输出没有显示"), Face.Fine, Theme.Faint) : null, text),
-            Background = Theme.Up, CornerRadius = Radius.Field, Padding = new(10), Margin = new(Inset, 0, 0, 0),
+            Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field, Padding = new(10), Margin = new(Inset, 0, 0, 0),
         };
     }
 

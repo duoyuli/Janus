@@ -54,7 +54,7 @@ public sealed partial class RequestCard : View
     }
 
     /// <summary>A frame, and the gap over the answers.</summary>
-    private const double Around = 38;
+    private const double Around = 40;
 
     /// <summary>How tall it is with all its answers and a few lines of what it says.</summary>
     public double Least => Around + controls.ActualHeight + Math.Min(about.ActualHeight, 72);
@@ -69,7 +69,7 @@ public sealed partial class RequestCard : View
     }
 
     private static Border Frame(FrameworkElement about, StackPanel controls) =>
-        new() { Child = Parts.Column(10, about, controls), Background = Theme.YouGround, CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
+        new() { Child = Parts.Column(10, about, controls), Background = Theme.YouGround, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
 
     private Grid Head()
     {

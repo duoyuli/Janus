@@ -112,7 +112,7 @@ public sealed partial class InboxPage : View
         answers.Children.Add(Parts.Plain(L.Text("去看看"), () => Open(entry)));
         if (busy) answers.Children.Add(new ProgressRing { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center });
         said.Children.Add(answers);
-        return new() { Child = said, Background = Theme.YouGround, CornerRadius = Radius.Pane, Padding = new(16) };
+        return new() { Child = said, Background = Theme.YouGround, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16) };
     }
 
     private Keyed Later(InboxEntry entry) => new("later " + entry.Key, entry, () => Lines.Line(null,

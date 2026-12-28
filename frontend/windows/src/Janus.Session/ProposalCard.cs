@@ -24,7 +24,7 @@ public sealed partial class ProposalCard : UserControl
             Child = Parts.Column(10,
                 Parts.Line(8, Parts.Text(proposal.Title, Face.Strong), proposal.Status.Length == 0 ? null : Parts.Text(proposal.Status, Face.Note, Theme.Faint)),
                 Parts.Column(0, [.. proposal.Employees.Select(e => Employee(e, open))]), open ? Choices() : Saved()),
-            Background = open ? Theme.YouGround : Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
+            Background = open ? Theme.YouGround : Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
         };
     }
 

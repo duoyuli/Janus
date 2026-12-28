@@ -26,7 +26,7 @@ public sealed partial class DeliveryCard : View
     public DeliveryCard(DeliveryReview review, Action showChanges)
     {
         (this.review, this.showChanges) = (review, showChanges);
-        Content = ground = new Border { Child = parts, CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
+        Content = ground = new Border { Child = parts, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
         Watch(review, Draw);
         Watch(review.Record.Root, Draw, nameof(AppStore.Setup));
     }

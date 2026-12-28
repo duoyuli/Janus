@@ -53,7 +53,7 @@ public static class PostView
                 return new Border
                 {
                     Child = Parts.Column(6, Head(post.Title), post.Text.Length == 0 ? null : Read(post.Text, Theme.Ink, Face.Strong), post.Settled.Length == 0 ? null : Read(post.Settled, Theme.Dim)),
-                    Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
+                    Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
                 };
             case Post.Kinds.Delivery when Newest(run, post):
                 return new DeliveryCard(run.Delivery, () => run.ShowChanges());

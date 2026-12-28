@@ -74,7 +74,7 @@ internal sealed partial class StartupPage : View
             log.UpdateLayout();
             log.ChangeView(null, log.ScrollableHeight, null, disableAnimation: true);
         };
-        return new() { Child = Parts.Named(log, L.Text("详细信息")), Background = Theme.Up, CornerRadius = Radius.Field, Padding = new(12, 10, 12, 10), MaxWidth = 640 };
+        return new() { Child = Parts.Named(log, L.Text("详细信息")), Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field, Padding = new(12, 10, 12, 10), MaxWidth = 640 };
     }
 
     private static StackPanel Buttons(params ReadOnlySpan<UIElement?> buttons)

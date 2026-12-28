@@ -86,7 +86,7 @@ public static partial class Parts
     public static Border Lined(UIElement row) => new() { Child = row, Padding = new(0, 13, 0, 13), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
 
     /// <summary>What unfolds under a row, or things of a form that belong together.</summary>
-    public static Border Inset(UIElement content) => new() { Child = content, Padding = new(12), Background = Theme.Up, CornerRadius = Radius.Field };
+    public static Border Inset(UIElement content) => new() { Child = content, Padding = new(12), Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Field };
 
     /// <summary>Facts about a thing: what each is at the start, in one column, and the fact beside it. One without a value is left out.</summary>
     public static Grid Facts(params ReadOnlySpan<(string Label, UIElement? Value)> facts)

@@ -41,7 +41,7 @@ internal sealed partial class FirstPage : View
                 Across = 8, Down = 8,
                 Children = { Parts.Primary(L.Text("选一个文件夹"), () => root.Show(new NewProjectSheet())), Parts.Plain(L.Text("先随便聊一句"), () => root.Open(new Screen.Start(StartPlace.InNone))) },
             },
-            new Border { Child = agents, Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16), Margin = new(0, 6, 0, 0) });
+            new Border { Child = agents, Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16), Margin = new(0, 6, 0, 0) });
         column.Padding = new(20, 72, 20, 30);
         Content = new ScrollViewer { Content = Parts.Middle(column, 740 + 40) };
         Watch(root, Draw, nameof(AppStore.Setup));

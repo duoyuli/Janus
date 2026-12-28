@@ -82,7 +82,7 @@ internal sealed partial class WikiSync : View
         foreach (var page in remote.Tidy) yield return new("sync tidy " + page, page, () => Ground(StewardParts.Readable(page, Face.Note)));
     }
 
-    private static Border Ground(UIElement content) => new() { Child = content, Background = Theme.Alarm, CornerRadius = Radius.Control, Padding = new(10, 8, 10, 8) };
+    private static Border Ground(UIElement content) => new() { Child = content, Background = Theme.Alarm, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Control, Padding = new(10, 8, 10, 8) };
 }
 
 /// <summary>The address of the repository, and how its test went, a line for each step.</summary>

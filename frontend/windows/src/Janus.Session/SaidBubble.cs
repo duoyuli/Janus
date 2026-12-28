@@ -17,7 +17,7 @@ public static class SaidBubble
         var ground = new Border
         {
             Child = Parts.Column(8, said.Images.Count == 0 ? null : Pictures(run, said.Images), said.Text.Length == 0 ? null : words),
-            Background = Theme.Said, CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Right,
+            Background = Theme.Said, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Right,
         };
         var via = said.Via.Length == 0 ? null : Parts.Text(said.Via, Face.Fine, Theme.Faint);
         if (via is not null) via.HorizontalAlignment = HorizontalAlignment.Right;

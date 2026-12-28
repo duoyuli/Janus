@@ -39,7 +39,7 @@ internal sealed partial class StewardWikiPage : View
         yield return new("title " + name, (page.Title, page.Facts, page.Private), () => Title(page));
         yield return new("acts " + name, (page, history), () => Acts(page));
         if (history == name) yield return new("history " + name, page.History, () => Changes(page));
-        if (page.Tidy is { } tidy) yield return new("tidy", tidy, () => new Border { Child = Parts.Text(tidy, Face.Note, wrap: true), Background = Theme.Alarm, CornerRadius = Radius.Control, Padding = new(10, 8, 10, 8) });
+        if (page.Tidy is { } tidy) yield return new("tidy", tidy, () => new Border { Child = Parts.Text(tidy, Face.Note, wrap: true), Background = Theme.Alarm, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Control, Padding = new(10, 8, 10, 8) });
         if (page.Summary is { } summary) yield return new("summary " + name, summary, () => Words(summary));
         for (var i = 0; i < page.Sections.Count; i++)
         {

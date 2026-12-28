@@ -46,7 +46,7 @@ internal sealed class StewardMessages(StewardStore store)
         words.LineHeight = Reading.LineHeight;
         var ground = new Border
         {
-            Child = Parts.Column(8, Pictures(m), m.Text.Length == 0 ? null : words), Background = Theme.Said, CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0),
+            Child = Parts.Column(8, Pictures(m), m.Text.Length == 0 ? null : words), Background = Theme.Said, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9), MaxWidth = 560, Margin = new(60, 0, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
         };
         var (via, delivery) = (m.Via is { } from ? Parts.Text(L.Text($"来自{from}"), Face.Fine, Theme.Faint) : null, Delivery(m.Delivery));
@@ -110,7 +110,7 @@ internal sealed class StewardMessages(StewardStore store)
         return Card(Parts.Column(8, m.Detail.Length == 0 ? null : Parts.Text(m.Detail, Face.Note, Theme.Faint, wrap: true), words));
     });
 
-    private static Border Card(UIElement inside) => new() { Child = inside, Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
+    private static Border Card(UIElement inside) => new() { Child = inside, Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
 
     private static TextBlock? Delivery(StewardDelivery? d) => d is null ? null : Parts.Text(d.Text, Face.Fine, d.Ok ? Theme.Faint : Theme.You, wrap: true);
 }

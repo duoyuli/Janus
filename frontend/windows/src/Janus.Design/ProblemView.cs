@@ -25,7 +25,7 @@ public sealed partial class ProblemView : UserControl
 
     /// <summary>The same on a quiet ground of its own, under what it is about.</summary>
     public static Border Note(Problem problem, IProblemHost host, Func<Task>? retry = null, string? here = null) =>
-        new() { Child = new ProblemView(problem, host, retry, here), Background = Theme.Alarm, CornerRadius = Radius.Control, Padding = new(10) };
+        new() { Child = new ProblemView(problem, host, retry, here), Background = Theme.Alarm, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Control, Padding = new(10) };
 
     /// <summary>The server's buttons this place can do, and 「重试」 where it can try again and the server named no way to.</summary>
     private IEnumerable<Problem.Button> Buttons()

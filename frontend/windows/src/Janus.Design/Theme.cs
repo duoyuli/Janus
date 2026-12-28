@@ -32,6 +32,8 @@ public static class Theme
     public static readonly SolidColorBrush Up = Of("#ffffff", "#2a2b2f", Role.Ground);
     /// <summary>What stands on `Up`: a tag, code.</summary>
     public static readonly SolidColorBrush Up2 = Of("#ece9e0", "#35363b", Role.Marked);
+    /// <summary>The line round a card that its ground alone sets apart: in a contrast theme, where all grounds are one, it is what is left to see of it.</summary>
+    public static readonly SolidColorBrush Edge = Of("#00000000", "#00000000", Role.Line);
     /// <summary>A hairline.</summary>
     public static readonly SolidColorBrush Line = Of("#35332e1a", "#ffffff14", Role.Line);
     /// <summary>A line that has to be seen: round a composer, a field.</summary>

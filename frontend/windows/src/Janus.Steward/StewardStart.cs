@@ -56,5 +56,5 @@ internal sealed partial class StewardStart : View
     private static TextBlock Said(string text) => Parts.Text(text, color: Theme.Dim, wrap: true);
 
     private static Border Step(string title, params ReadOnlySpan<UIElement?> parts) =>
-        new() { Child = Parts.Column(8, [Parts.Heading(Parts.Text(title, Face.Strong)), .. parts]), Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
+        new() { Child = Parts.Column(8, [Parts.Heading(Parts.Text(title, Face.Strong)), .. parts]), Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
 }

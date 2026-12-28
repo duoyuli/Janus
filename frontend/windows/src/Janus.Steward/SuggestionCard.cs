@@ -29,7 +29,7 @@ internal sealed partial class SuggestionCard : UserControl
         if (!onItsPage) head.Children.Add(StewardParts.Page(store.Wiki, new(s.Page, s.Title)));
         Content = new Border
         {
-            Background = Theme.YouGround, CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14), Margin = new(0, 0, 0, 8),
+            Background = Theme.YouGround, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14), Margin = new(0, 0, 0, 8),
             Child = Parts.Column(8, head, lines,
                 s.Why.Length == 0 ? null : Parts.Text(s.Why, color: Theme.Dim, wrap: true), Parts.Line(8, take, leave)),
         };

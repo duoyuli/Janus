@@ -26,7 +26,7 @@ internal sealed partial class TidyBox : UserControl
             Lay();
         });
         var words = Parts.Column(1, Parts.Text(tidy["title"].Str, Face.Strong, wrap: true), Parts.Text(tidy["line"].Str, Face.Note, Theme.Dim, wrap: true));
-        Content = new Border { Child = Parts.Column(0, Parts.Row(12, 0, words, turn), rows), Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14), Margin = new(0, 0, 0, 26) };
+        Content = new Border { Child = Parts.Column(0, Parts.Row(12, 0, words, turn), rows), Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14), Margin = new(0, 0, 0, 26) };
         Lay();
     }
 
