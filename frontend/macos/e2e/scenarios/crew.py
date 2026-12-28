@@ -223,7 +223,11 @@ def run_quota(ctx, c):
     c(ctx.api("POST", "/api/start/draft?lang=zh", {"who": {"employee": m1}})["quota"] == [], "在设置里点「已经好了」后，开始之前不再提")
 
     # Out of quota a chat has failed and its session is closed; the card still asks who goes on.
+    # The first one's quota is back and it passed its check, so the chat can go on on it.
     if ctx.app:
+        t.fake.remove("quota-fake-one")
+        ctx.api("POST", f"/api/agents/{out}/check")
+        wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}[out] == "ok", "原来的 Agent 检查通过", 90)
         t.fake.touch("quota-spare")
         ctx.app.do(f"open solo:{chat}", "draft member:lead 再记一笔", "press command-return")
         view = lambda: ctx.api("GET", f"{ctx.at(chat)}/view?lang=zh")  # noqa: E731
@@ -235,4 +239,6 @@ def run_quota(ctx, c):
             ctx.app.do(f"appearance {look}", f"shot quota-chat-{look}")
             c(drawn(ctx.app.picture(f"quota-chat-{look}")), f"应用：对话额度用完的卡片（quota-chat-{look}.png）")
         ctx.app.do("appearance system", f"click {go}")
-        wait(lambda: ctx.replied(chat, "再记一笔"), "换了 Agent，对话接着回复", 60)
+        # The new session is told to go on with the person's last message, and answers that.
+        wait(lambda: ctx.replied(chat, "[Janus] 你上一轮没做完就停了"), "换了 Agent，对话接着回复", 60)
+        c([m["agent"] for m in ctx.api("GET", ctx.at(chat))["run"]["snapshot"]["members"]] == [out] and not asks(), "对话用的是换成的 Agent，不再问")
