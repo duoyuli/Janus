@@ -43,6 +43,16 @@ Agent 能看到用户电脑上的什么、用谁的登录、要不要停下来�
 - **放弃二：从模式的名字推出是不是只读。** 每来一种 Agent 都要补规则。
 - **代价**：Janus 不能保证「只读的人不会改文件」；同一个团队里各人的权限含义不同。
 
+<a id="codex_sandbox"></a>
+### Windows 上替 Codex 选好沙箱
+
+Codex 在 Windows 上没有设置沙箱时，会把「可以改项目文件」的模式降成只读，数字员工改不了文件。
+
+- **选择**：Janus 在 Agent 自己的 `config.toml` 里写不用管理员的 `unelevated`，并让 Codex 在系统支持时改用 Windows 自带的 MXC（[`choose_sandbox`](../../backend/crates/janus-agents/src/kinds/codex.rs)）。已经设过沙箱的不改。这只是让 Codex 自己的模式名副其实，不影响默认的「不询问」。
+- **放弃一：只写 `mxc`。** 不支持的机器上会话直接打不开。
+- **放弃二：`elevated`。** 要管理员批准，还会建专用账户和防火墙规则，不该由 Janus 替用户做。
+- **代价**：`unelevated` 会给项目文件夹加一条只针对沙箱身份的权限，用完不还原；Codex 还会在用户目录里建 `.sbx-denybin`。
+
 <a id="unrestricted"></a>
 ## 默认不询问
 

@@ -178,7 +178,7 @@ impl Driver for Codex {
     fn prepare_config(&self, _agent: &Agent, place: &Place<'_>) -> Result<()> {
         match Os::HERE {
             Os::Macos => Ok(()),
-            Os::Windows => turn_off_skills(place),
+            Os::Windows => fit_windows(place),
         }
     }
 
@@ -284,17 +284,25 @@ fn bring_catalog(text: &str, home: &Path, person: &Path) -> Result<String> {
     Ok(toml::to_string(&t)?)
 }
 
-/// Keep the skills in the person's `~/.agents/skills` from the agent by its own `config.toml`. On Windows
-/// Codex asks the system where the person's home folder is, whatever its HOME says, so the sandbox does not
-/// keep it from them; and it has no setting that turns the folder off, only each skill by its path.
-/// `CODEX_CONFIG` does not reach that setting. Janus alone turns skills off there, so what is off
-/// and no longer has to be is on again.
-fn turn_off_skills(place: &Place<'_>) -> Result<()> {
-    let off = kept_skills(place);
+/// What Codex on Windows needs in the agent's own `config.toml` before it starts; the rest there stays.
+fn fit_windows(place: &Place<'_>) -> Result<()> {
     let at = place.config.join("config.toml");
     let text = if at.is_file() { std::fs::read_to_string(&at)? } else { String::new() };
     let mut t: toml::Table = text.parse().context("config.toml 不是有效的 TOML")?;
     let before = t.clone();
+    turn_off_skills(&mut t, kept_skills(place));
+    choose_sandbox(&mut t);
+    if t != before {
+        janus_base::util::write_whole(&at, toml::to_string(&t)?.as_bytes())?;
+    }
+    Ok(())
+}
+
+/// Keep the skills in the person's `~/.agents/skills` (`off`) from the agent. On Windows Codex asks the system
+/// where the person's home folder is, whatever its HOME says, so the sandbox does not keep them from it; and
+/// it has no setting that turns the folder off, only each skill by its path. `CODEX_CONFIG` does not reach that
+/// setting. Janus alone turns skills off there, so what is off and no longer has to be is on again.
+fn turn_off_skills(t: &mut toml::Table, off: BTreeSet<PathBuf>) {
     let mut skills = t.remove("skills").and_then(|s| s.try_into::<toml::Table>().ok()).unwrap_or_default();
     let mut rules = skills.remove("config").and_then(|c| c.try_into::<Vec<toml::Table>>().ok()).unwrap_or_default();
     rules.retain(|r| r.get("enabled").and_then(|e| e.as_bool()) != Some(false));
@@ -310,10 +318,26 @@ fn turn_off_skills(place: &Place<'_>) -> Result<()> {
     if !skills.is_empty() {
         t.insert("skills".into(), skills.into());
     }
-    if t != before {
-        janus_base::util::write_whole(&at, toml::to_string(&t)?.as_bytes())?;
+}
+
+/// Without a sandbox chosen, Codex on Windows takes the modes that may change the project for reading alone.
+/// Chosen is the one that needs no administrator, with Windows' own (MXC) in its place where the system has it:
+/// Codex tells, and named alone it would keep a session from opening elsewhere. A choice
+/// already there stays.
+// @project-doc docs/decisions/20261223-agent_environment.md#codex_sandbox
+fn choose_sandbox(t: &mut toml::Table) {
+    let chosen = t.get("windows").is_some_and(|w| w.get("sandbox").is_some());
+    if chosen {
+        return;
     }
-    Ok(())
+    let ours: [(&str, &str, toml::Value); 2] =
+        [("windows", "sandbox", "unelevated".into()), ("features", "prefer_mxc", true.into())];
+    for (table, key, value) in ours {
+        let table = t.entry(table).or_insert_with(|| toml::Table::new().into());
+        if let Some(table) = table.as_table_mut() {
+            table.entry(key).or_insert(value);
+        }
+    }
 }
 
 /// The `SKILL.md` of every skill in the person's `~/.agents/skills` that is kept from the agent, where it
@@ -450,7 +474,7 @@ mod tests {
         let turned_off = || {
             let rules = app.hidden_from(Some(crate::kinds::AgentKind::Codex)).unwrap();
             let place = Place { config: &config, home: &config, mac_signed_in: false, person: &person, rules: &rules };
-            turn_off_skills(&place).unwrap();
+            fit_windows(&place).unwrap();
             let t: toml::Table = std::fs::read_to_string(config.join("config.toml")).unwrap().parse().unwrap();
             assert_eq!(t["model"].as_str(), Some("m"));
             let rules = t.get("skills").map(|s| s["config"].as_array().unwrap().clone()).unwrap_or_default();
@@ -470,6 +494,22 @@ mod tests {
         assert_eq!(turned_off().len(), 2);
         app.save_host_env(&json!({ "paths": [] })).unwrap();
         assert!(turned_off().is_empty(), "the person lets agents have them");
+    }
+
+    /// A sandbox is chosen where there is none; one the person chose, and what else is set there, stays.
+    #[test]
+    fn a_sandbox_is_chosen_where_there_is_none() {
+        let with = |text: &str| {
+            let mut t: toml::Table = text.parse().unwrap();
+            choose_sandbox(&mut t);
+            t
+        };
+        let ours: toml::Table = "[windows]\nsandbox = 'unelevated'\n[features]\nprefer_mxc = true".parse().unwrap();
+        assert_eq!(with(""), ours);
+        assert_eq!(with(&ours.to_string()), ours);
+        let theirs = "[windows]\nsandbox = 'elevated'\n[features]\nother = true";
+        assert_eq!(with(theirs), theirs.parse().unwrap());
+        assert_eq!(with("[features]\nprefer_mxc = false")["features"]["prefer_mxc"].as_bool(), Some(false));
     }
 
     /// Only an error Codex tries again by itself is a retry: one it gives up on, or of another turn,
