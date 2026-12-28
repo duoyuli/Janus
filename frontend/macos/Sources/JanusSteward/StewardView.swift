@@ -67,14 +67,16 @@ private struct StewardDesk: View {
     let store: AppStore
     let steward: StewardStore
     let view: JSON
+    /// How wide the panel's bar is with every tab in it, measured: longer in English.
+    @Local private var bar: CGFloat = 0
 
     var body: some View {
         GeometryReader { page in
             let narrow = PanelRoom.narrow(page.size.width), full = store.stewardPanelFull
-            PanelBeside(width: page.size.width, open: store.stewardTab != nil, full: full) {
+            PanelBeside(width: page.size.width, open: store.stewardTab != nil, full: full, fits: bar) {
                 StewardConversation(store: store, steward: steward, view: view).pane()
             } panel: {
-                if let tab = store.stewardTab { StewardPanel(store: store, steward: steward, view: view, tab: tab).pane() }
+                if let tab = store.stewardTab { StewardPanel(store: store, steward: steward, view: view, tab: tab) { bar = $0 }.pane() }
             }
             .onExitCommand(perform: full ? { store.stewardPanelFull = false } : narrow && store.stewardTab != nil ? { store.stewardTab = nil } : nil)
             .onChange(of: steward.stewardPanels.draftSought) { _, draft in
@@ -98,6 +100,11 @@ private struct StewardPanel: View {
     let steward: StewardStore
     let view: JSON
     let tab: StewardTab
+    /// Told how wide the bar is with every tab in it.
+    let needs: (CGFloat) -> Void
+
+    /// What the bar holds besides the tabs: its two buttons, the gaps and the room at its ends.
+    private static let rest = IconSize.small.rawValue + IconSize.regular.rawValue + 2 * (11 + 2 + 8)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -106,6 +113,7 @@ private struct StewardPanel: View {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 2) { ForEach(StewardTab.allCases) { label($0) } }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { needs($0.rounded(.up) + Self.rest) }
                     }
                     .onAppear { proxy.scrollTo(tab.id) }
                     .onChange(of: tab) { proxy.scrollTo(tab.id) }

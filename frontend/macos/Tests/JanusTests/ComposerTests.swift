@@ -186,6 +186,15 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     #expect(SendKeySetting(defaults: defaults).value == .commandReturn)
 }
 
+/// A panel whose tabs need more room gets it (the steward's, in English), as long as the conversation
+/// keeps enough of its own.
+@Test func aPanelIsAsWideAsItsTabsNeed() {
+    #expect(PanelRoom.side(1006) == 1006 * 0.44 && PanelRoom.side(1006, fits: 500) == 500)
+    #expect(PanelRoom.side(1006, fits: 300) == PanelRoom.side(1006), "no narrower for short words")
+    #expect(PanelRoom.side(1006, fits: 900) == 526, "the conversation keeps 480")
+    #expect(PanelRoom.side(820, fits: 500) == PanelRoom.side(820), "and all it had in a narrow page")
+}
+
 /// Covered by the panel beside it (`PanelBeside`), the box lets go of the cursor and cannot get it
 /// back: what is typed would go where nobody sees it.
 @Test @MainActor func aCoveredBoxHasNoCursor() throws {
