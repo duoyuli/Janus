@@ -23,6 +23,18 @@ public sealed partial class WindowsEffects : ISystemEffects
         using var _ = Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true });
     }
 
+    public void OpenFile(string path)
+    {
+        if (!OwnApp.Opens(path) || !File.Exists(path))
+        {
+            Reveal(path);
+            return;
+        }
+        try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        // No app has this kind.
+        catch (System.ComponentModel.Win32Exception) { Reveal(path); }
+    }
+
     public bool OpenInObsidian(Uri address)
     {
         // What it registers for its addresses as it is installed: without it Windows would offer the store.

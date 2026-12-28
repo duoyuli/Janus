@@ -121,7 +121,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
 
     /// <summary>The document opened last, as its window has it.</summary>
     private Json Written => document is null || documents.Shown(document)?.Document is not { } d ? Json.Null
-        : Json.Of(("path", d.Path), ("text", d.Text.Value), ("problem", d.Text.Problem?.Json ?? Json.Null), ("raw", d.Raw), ("words", Json.List(Buttons.Texts(Page).Select(t => (Json)t))));
+        : Json.Of(("path", d.Path), ("text", d.Text.Value), ("problem", d.Text.Problem?.Json ?? Json.Null), ("raw", d.Raw), ("words", Json.List(Buttons.Texts(Page).Select(t => (Json)t))), ("clickable", Json.List(Buttons.Labels(Page).Select(t => (Json)t))));
 
     private FrameworkElement Page => document is not null && windows.Page(document) is { } page ? page : throw new InvalidOperationException("no window for the document");
 

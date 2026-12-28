@@ -20,6 +20,9 @@ internal static class Buttons
 
     public static IEnumerable<DependencyObject> Everything(DependencyObject inside) => Under(inside);
 
+    /// <summary>The same of a window of its own, whose page is <paramref name="page"/>, with the menu open over it.</summary>
+    private static IEnumerable<DependencyObject> Over(FrameworkElement page) => VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).SelectMany(p => Under(p.Child)).Concat(Under(page));
+
     private static IEnumerable<DependencyObject> Under(DependencyObject? of)
     {
         if (of is null or UIElement { Visibility: Visibility.Collapsed }) yield break;
@@ -34,7 +37,11 @@ internal static class Buttons
 
     private static string Name(Control b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b is MenuFlyoutItem item ? item.Text : b is MenuFlyoutSubItem more ? more.Text : (b as ButtonBase)?.Content as string ?? "";
 
-    public static IEnumerable<string> Labels(MainWindow window) => All(Everything(window)).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
+    public static IEnumerable<string> Labels(MainWindow window) => Labels(Everything(window));
+
+    public static IEnumerable<string> Labels(FrameworkElement page) => Labels(Over(page));
+
+    private static IEnumerable<string> Labels(IEnumerable<DependencyObject> of) => All(of).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
 
     /// <summary>The switches that are on.</summary>
     public static IEnumerable<string> On(MainWindow window) => All(Everything(window)).Where(b => b.Button is ToggleSwitch { IsOn: true }).Select(b => b.Name);
@@ -110,7 +117,7 @@ internal static class Buttons
     public static Task Click(MainWindow window, string label) => Click(() => Everything(window), label);
 
     /// <summary>The same in a window of its own, whose page is <paramref name="page"/>.</summary>
-    public static Task Click(FrameworkElement page, string label) => Click(() => Everything(page), label);
+    public static Task Click(FrameworkElement page, string label) => Click(() => Over(page), label);
 
     private static async Task Click(Func<IEnumerable<DependencyObject>> shown, string label)
     {

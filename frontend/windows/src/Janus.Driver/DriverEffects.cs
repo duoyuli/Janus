@@ -8,6 +8,7 @@ public sealed class DriverEffects : ISystemEffects
 {
     public List<Uri> Opened { get; } = [];
     public List<string> Revealed { get; } = [];
+    public List<string> Files { get; } = [];
     public string? Copied { get; private set; }
     /// <summary>The last question the app asked since the test said what it answers: no, until it says yes.</summary>
     public Question? Asked { get; private set; }
@@ -32,6 +33,7 @@ public sealed class DriverEffects : ISystemEffects
         return Obsidian;
     }
 
+    public void OpenFile(string path) => Files.Add(path);
     public void Reveal(string path) => Revealed.Add(path);
     public void LetInFront() { }
     public void Copy(string text) => Copied = text;

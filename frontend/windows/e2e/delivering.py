@@ -156,6 +156,16 @@ def documents(ctx, c):
 
     st = app.do("doc-link run.exe")
     c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(os.path.join(folder, "run.exe"))] and not st["opened"], "链接到程序时只在文件资源管理器中显示，不运行")
+    # What the person picks in its menu, and only for what does not run.
+    st = app.do("doc-click 更多操作", "doc-click 用默认应用打开")
+    c([os.path.normcase(p) for p in st["openedFiles"]] == [os.path.normcase(guide)], f"菜单里「用默认应用打开」打开的是这份文档（{st['openedFiles']}）")
+    program = os.path.join(folder, "run.exe")
+    app.do(f"doc {program}")
+    app.until(lambda s: doc(s).get("path") == program and doc(s)["problem"], "服务端不给读程序")
+    st = app.do("doc-click 更多操作", "shot-doc document-program")
+    c("在文件资源管理器中显示" in doc(st)["clickable"] and "用默认应用打开" not in doc(st)["clickable"], "程序的菜单里只有在文件资源管理器中显示，不能打开（document-program.png）")
+    app.do("doc-click 复制路径", f"doc {guide}")
+    app.until(lambda s: doc(s).get("text") == text, "回到文档")
     st = app.do("doc-link \\\\127.0.0.1\\share\\a.md", "doc-link file://127.0.0.1/share/a.md", "doc-link ms-settings:privacy", "doc-link 没有.txt")
     c(doc(st)["path"] == guide and len(st["revealed"]) == 1 and not st["opened"], "链接到别的机器、别的应用或不在的文件时什么都不做")
 

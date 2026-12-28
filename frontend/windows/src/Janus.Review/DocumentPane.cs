@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.Platform;
 using Janus.State;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -75,6 +76,12 @@ public sealed partial class DocumentPane : View
         var reveal = new MenuFlyoutItem { Text = L.Text("在文件资源管理器中显示") };
         reveal.Click += (_, _) => effects.Reveal(Document.Path);
         var menu = new MenuFlyout { Items = { contents, path, new MenuFlyoutSeparator(), reveal } };
+        if (OwnApp.Opens(Document.Path))
+        {
+            var open = new MenuFlyoutItem { Text = L.Text("用默认应用打开") };
+            open.Click += (_, _) => effects.OpenFile(Document.Path);
+            menu.Items.Add(open);
+        }
         menu.Opening += (_, _) => contents.IsEnabled = Document.Text.Value is not null;
         var more = Parts.Symbol(Icon.More, L.Text("更多操作"), () => { });
         more.Flyout = menu;
