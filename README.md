@@ -189,7 +189,7 @@ The invoice export could just as well have started as small talk. Tell the Stewa
 </p>
 <p align="center"><sub>Handing out work, making the call and getting the delivery, all in WeChat (illustration; "派1" means "send draft 1").</sub></p>
 
-Before you use it, give it a model API of your own. You choose what it reads: folders, what you've said to your agents, system notifications, Calendar, Reminders, Notes, GitHub, Gmail, Notion, or your own MCP servers (system notifications, Calendar, Reminders and Notes on a Mac only). Apps and accounts are read-only to it, and it never reads your contacts, text messages or photos. It starts only after you agree, and you can withdraw at any time or delete all of its data. [Where all this is sent](#is-it-safe-where-does-my-data-go).
+Before you use it, give it a model API of your own. You choose what it reads: folders, your sessions with agents, system notifications, Calendar, Reminders, Notes, GitHub, Gmail, Notion, or your own MCP servers (system notifications, Calendar, Reminders and Notes on a Mac only). Apps and accounts are read-only to it, and it never reads your contacts, text messages or photos. It starts only after you agree, and you can withdraw at any time or delete all of its data. [Where all this is sent](#is-it-safe-where-does-my-data-go).
 
 ## FAQ
 
@@ -239,7 +239,7 @@ Janus is a tool for one person on one machine. Its service answers only the app 
 - **Codex can operate your apps.** It can see windows, click and type, on a Mac once you allow it in macOS, and what is on the screen is sent to the model. In the default Full access mode, it doesn't ask before each action.
 - **Artifact pages run scripts.** They run in the browser's sandbox and can't reach Janus's credentials, but they can use the network.
 - **Anyone with its link can view an Artifact (Mac version only).** Devices on your local network or Tailscale can open the link without signing in; they can only look, not comment. On a local network the traffic is unencrypted, so others on it may be able to see the page. Turn this off in Settings › General.
-- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this computer. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
+- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this computer, any keys in agent sessions included. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
 - **The Steward's commands run directly.** It runs terminal commands and calls MCP tools as you, without asking first, and they can't be undone.
 
 The full lists are in [security boundaries](docs/operations/20261031-security.md) and [the Steward's security boundaries](docs/operations/20261206-security_steward.md) (both in Chinese).
