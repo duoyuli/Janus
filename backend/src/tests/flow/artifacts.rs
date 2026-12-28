@@ -399,7 +399,12 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
     for origin in [&base, &here] {
         let r = send(&v1, origin).await.unwrap();
         assert_eq!(r.status(), 403);
-        assert!(r.json::<Value>().await.unwrap()["message"].as_str().unwrap().contains("装着 Janus 的 Mac"));
+        assert!(
+            r.json::<Value>().await.unwrap()["message"]
+                .as_str()
+                .unwrap()
+                .contains(&janus_base::here!("装着 Janus 的 Mac"))
+        );
     }
     assert_eq!(send(&v1.replace(&key(&v1), &"0".repeat(32)), &base).await.unwrap().status(), 404);
     let heard = |e: &Event| e.data.as_ref().is_some_and(|d| d.to_string().contains("从手机上写的"));

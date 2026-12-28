@@ -239,7 +239,10 @@ async fn a_quiet_lead_is_told_in_the_conversation() {
     let quiet = wait_note(&h.app, TeamMessageKind::Quiet).await;
     let (head, body) = quiet.text.split_once('\n').unwrap();
     assert_eq!(head, "「ws」项目 · 没有动静 · 人自己提的", "{}", quiet.text);
-    assert!(body.starts_with("负责人 ") && body.contains("没有动静\n详情在 Mac 上的任务页。"), "{body}");
+    assert!(
+        body.starts_with("负责人 ") && body.contains(&janus_base::here!("没有动静\n详情在 Mac 上的任务页。")),
+        "{body}"
+    );
     assert!(!quiet.text.contains("卡住"), "facts only: {}", quiet.text);
     let entry = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.into_iter().find(|e| e.run == run).unwrap();
     assert_eq!((entry.kind.as_str(), entry.title.as_str()), ("lead_stall", body.lines().next().unwrap()));

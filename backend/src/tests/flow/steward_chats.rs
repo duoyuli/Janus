@@ -77,7 +77,11 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
 
     let noted = wait_replies(&h.app, 1).await;
     assert!(noted[0].text.starts_with("和 m1 的对话 · 回复 · "), "{}", noted[0].text);
-    assert!(noted[0].text.contains("回复：") && noted[0].text.contains("全文在 Mac 上的对话里"), "{}", noted[0].text);
+    assert!(
+        noted[0].text.contains("回复：") && noted[0].text.contains(&janus_base::here!("全文在 Mac 上的对话里")),
+        "{}",
+        noted[0].text
+    );
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == noted[0].id.as_str()).unwrap();
     assert_eq!(card["parts"]["solo"], id.as_str(), "{card}");
