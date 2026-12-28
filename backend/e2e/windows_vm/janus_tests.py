@@ -78,7 +78,7 @@ ENV = {"__COMPAT_LAYER": "RunAsInvoker", "CI": "true", "PYTHONUTF8": "1", "CARGO
 
 @dataclass
 class Step:
-    """一步：`commands` 依次执行，每条是 (命令, 在仓库的哪个目录)；`after` 里的都通过才跑。"""
+    """一步：`commands` 依次执行，每条是 (命令, 在仓库的哪个目录)；`after` 里的都通过才跑；`window` 的会打开窗口、按键。"""
     name: str
     title: str
     commands: list
@@ -87,6 +87,7 @@ class Step:
     limit: int = 30 * 60
     env: dict = field(default_factory=dict)
     admin: bool = False
+    window: bool = False
 
 
 def steps(only=()):
@@ -118,7 +119,7 @@ def steps(only=()):
         Step("upgrade", "旧版本数据的升级", [([PYTHON, "backend/e2e/upgrade.py", "--packed", "backend/testdata/upgrade/v152.json"], "")], ("service",), "scenarios",
              env={"JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
         Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", *(["--only", *ones("window")] if ones("window") else [])], "")],
-             ("service", "app"), "window", 60 * 60, {"JANUS_APP_BUILT": f"{REPO}/frontend/windows/bin/app/Janus.exe", "JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
+             ("service", "app"), "window", 60 * 60, {"JANUS_APP_BUILT": f"{REPO}/frontend/windows/bin/app/Janus.exe", "JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}, window=True),
         Step("lint", "Clippy", [*toolchain, (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")], (), "lint",
              env={"CARGO_TARGET_DIR": f"{RUN}/clippy"}),
     ]
@@ -181,7 +182,7 @@ def backslashed(path):
 def run_step(step):
     """跑一步，等它结束：(退出码, 秒数)。"""
     at = f"{RUN}/steps/{step.name}"
-    spec = {"commands": [{"argv": argv, "cwd": f"{REPO}/{cwd}".rstrip("/")} for argv, cwd in step.commands], "env": {**ENV, **step.env}, "limit": step.limit}
+    spec = {"commands": [{"argv": argv, "cwd": f"{REPO}/{cwd}".rstrip("/")} for argv, cwd in step.commands], "env": {**ENV, **step.env}, "limit": step.limit, "window": step.window}
     if step.admin:
         # 不看界面、要管理员的，直接经 SSH 跑。
         began = time.monotonic()

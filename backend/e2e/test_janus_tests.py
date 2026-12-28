@@ -35,6 +35,9 @@ class Steps(unittest.TestCase):
         window = t.steps(["window:a", "window:b"])[-1].commands[0][0]
         self.assertEqual(window[-3:], ["--only", "a", "b"])
 
+    def test_only_the_step_with_windows_presses_keys(self):
+        self.assertEqual([s.name for s in t.steps() if s.window], ["window"])
+
     def test_a_group_that_is_none_is_refused(self):
         for asked in ("windows", "app:one", "lint:x"):
             with self.subTest(asked), self.assertRaisesRegex(SystemExit, "没有这一组"):
