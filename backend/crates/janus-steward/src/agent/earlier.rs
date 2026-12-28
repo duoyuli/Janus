@@ -104,6 +104,9 @@ impl Page<'_> {
             MessageKind::Trouble => {
                 l.pick("Janus 说自身的问题，不是用户说的", "Janus on trouble with itself, not the person")
             }
+            MessageKind::Upgrade => {
+                l.pick("Janus 说升级带来的变化，不是用户说的", "Janus on what an upgrade changed, not the person")
+            }
         }
         .to_string()
     }

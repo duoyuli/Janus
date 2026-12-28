@@ -978,6 +978,11 @@ pub const MIGRATIONS: &[Migration] = &[
         ],
     },
     Migration {
+        version: 159,
+        name: "「Agent 会话」改为整个会话都存下：升级前同意过管家、并且加着这个信息源（暂停着的也算）的用户，记下还没有告诉他（sessionsUntold），开始读之前在管家的对话里说一次；其余的不用说",
+        steps: &[Step::Custom(steps::steward::who_agreed_is_told_sessions_are_kept)],
+    },
+    Migration {
         version: 161,
         name: "新用户有一份「开始使用」清单：已经接入过 Agent、有项目，或者做过任务和对话的，不再显示它（get_started），从帮助里能打开",
         steps: &[Step::Sql(steps::settings::WHO_HAS_STARTED_IS_SHOWN_NO_FIRST_STEPS)],

@@ -11,7 +11,7 @@
 use crate::connectors::connector_problem;
 use crate::sources::{Collected, Outcome};
 use crate::store::troubles::{TroubleKey, TroubleKind, TroublesDb};
-use crate::store::wechat::{Lapse, WechatDb, WechatDelivery};
+use crate::store::wechat::{Lapse, WechatDb};
 use crate::store::{Message, MessageKind, StewardDb, Via};
 use crate::wiki::remote::SyncStanding;
 use crate::{Source, Steward};
@@ -391,10 +391,7 @@ impl Steward {
         if due.is_empty() {
             return Ok(());
         }
-        let link = self.k.db.wechat_link()?;
-        // A connection that lapsed for good takes nothing; connected anew, this is old news.
-        let wechat =
-            link.is_some_and(|x| x.lapse.is_none_or(|x| x.how == Lapse::Paused)).then_some(WechatDelivery::Pending);
+        let wechat = self.wechat_takes()?;
         let m = Message {
             id: new_id("j"),
             kind: MessageKind::Trouble,

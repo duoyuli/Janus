@@ -13,7 +13,7 @@ use crate::Steward;
 use crate::store::Message;
 use crate::store::projects::StewardProjectsDb;
 use crate::store::wechat::WechatDb;
-use crate::store::wechat::{OutboxKind, WechatDelivery};
+use crate::store::wechat::{Lapse, OutboxKind, WechatDelivery};
 use anyhow::{Context, Result};
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -75,6 +75,13 @@ impl Steward {
         self.queue_wechat_waiting()
     }
 
+    /// What becomes in WeChat of a line Janus writes about itself now: it waits to go while WeChat is
+    /// connected. A connection that lapsed for good takes nothing; connected anew, this is old news.
+    pub(crate) fn wechat_takes(&self) -> Result<Option<WechatDelivery>> {
+        let link = self.k.db.wechat_link()?;
+        Ok(link.is_some_and(|x| x.lapse.is_none_or(|x| x.how == Lapse::Paused)).then_some(WechatDelivery::Pending))
+    }
+
     /// Send what waits to go (the brief, the runs' notes), if the person's latest WeChat message
     /// is within 24 hours. At once, not after a few minutes in case they see it in the app: a
     /// request holds an agent up, and one settled meanwhile is left out as it is sent.
@@ -129,7 +136,7 @@ impl Steward {
     /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
     /// waiting, written in the last 24 hours (older ones waiting no longer go), then the runs'
     /// notes (several waiting together go as one message, `Reply::Digest`), the follow-ups said
-    /// due and what Janus told of itself waiting from those 24 hours, oldest first.
+    /// due and what Janus told of itself or of an upgrade waiting from those 24 hours, oldest first.
     pub(super) fn wechat_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
         let now = now_ms();
         let mut out = vec![];
@@ -138,6 +145,7 @@ impl Steward {
             (OutboxKind::Team, false),
             (OutboxKind::Due, false),
             (OutboxKind::Trouble, false),
+            (OutboxKind::Upgrade, false),
         ] {
             match self.k.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
                 Ok(ids) if kind == OutboxKind::Team && ids.len() > 1 => {
@@ -163,7 +171,7 @@ impl Steward {
         let over = match kind {
             OutboxKind::Team => !self.team_message_current(id)?,
             OutboxKind::Trouble => !self.trouble_current(id)?,
-            OutboxKind::Answer | OutboxKind::Brief | OutboxKind::Due => false,
+            OutboxKind::Answer | OutboxKind::Brief | OutboxKind::Due | OutboxKind::Upgrade => false,
         };
         if over {
             self.k.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
@@ -252,11 +260,9 @@ impl Steward {
         Ok(match (kind, outcome) {
             (OutboxKind::Answer, _) => false,
             (_, WechatDelivery::Expired) => true,
-            (_, WechatDelivery::Lapsed) => self
-                .k
-                .db
-                .wechat_link()?
-                .is_some_and(|l| l.lapse.is_some_and(|x| x.how == crate::store::wechat::Lapse::Paused)),
+            (_, WechatDelivery::Lapsed) => {
+                self.k.db.wechat_link()?.is_some_and(|l| l.lapse.is_some_and(|x| x.how == Lapse::Paused))
+            }
             _ => false,
         })
     }

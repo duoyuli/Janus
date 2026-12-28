@@ -3,8 +3,9 @@
 
 use super::{Went, db, files, janus_session};
 use crate::agent::work::{Job, Task, Wake};
-use crate::store::StewardDb;
-use crate::testkit::typed;
+use crate::store::wechat::{Lapse, Lapsed, OutboxKind, WechatDb};
+use crate::store::{MessageKind, StewardDb};
+use crate::testkit::{link_wechat, typed};
 use crate::tests::ready;
 use crate::{Source, SourceKind, Steward};
 use janus_base::lang::Lang;
@@ -419,4 +420,115 @@ fn the_card_lists_and_searches_what_is_kept() {
     assert_eq!(titles("NTP", 0), ["登录一直返回 401，查一下"], "by what was said in it");
     assert_eq!(app.sessions_page("量子", 0, Lang::Zh).unwrap()["empty"], "没有找到");
     assert!(files::lines(&dir.join("none.jsonl"), 0).is_err());
+}
+
+/// As an upgrade leaves a person who agreed before whole sessions were kept.
+fn agreed_before(app: &Steward) {
+    let mut s = app.steward_settings().unwrap();
+    s.sessions_untold = true;
+    app.k.db.put_app_setting(&s, 1).unwrap();
+}
+
+/// What Janus told of the upgrade, by message id.
+fn told(app: &Steward) -> Vec<(String, String)> {
+    let all = app.k.db.messages(0).unwrap().into_iter();
+    all.filter(|m| m.kind == MessageKind::Upgrade).map(|m| (m.id, m.text)).collect()
+}
+
+/// Told first, then read; once, however often it is read or Janus starts again.
+#[test]
+fn who_agreed_before_is_told_once_before_anything_is_read() {
+    let (app, dir, _) = reading("told");
+    write(&dir.join("s1.jsonl"), &login());
+    let mut going = app.sessions_to_read().unwrap();
+    assert!(told(&app).is_empty(), "who agrees now has read it already");
+    agreed_before(&app);
+    assert!(
+        app.read_part(&mut going[0]).unwrap() == Went::Stop && kept(&app).is_empty(),
+        "nothing before they are told"
+    );
+    let all = app.sessions_to_read().unwrap();
+    let said = told(&app);
+    assert_eq!((all.len(), said.len()), (1, 1));
+    assert!(kept(&app).is_empty(), "told before the first is kept");
+    for what in ["Agent 的回答和工具记录", "密钥不遮", "选的模型", "去掉某个目录", "删除某个存下的会话"]
+    {
+        assert!(said[0].1.contains(what), "{what}: {}", said[0].1);
+    }
+    assert!(!app.steward_settings().unwrap().sessions_untold, "kept on record, so a restart does not say it again");
+    read(&app);
+    read(&app);
+    assert_eq!((kept(&app).len(), told(&app)), (1, said));
+    // Nor does it come back once the person cleared the conversation.
+    app.k.db.clear_conversation().unwrap();
+    read(&app);
+    assert!(told(&app).is_empty());
+}
+
+/// Could the message not be written, nothing is read, and it is told the next time.
+#[test]
+fn what_cannot_be_told_is_not_read() {
+    let (app, dir, _) = reading("untold");
+    write(&dir.join("s1.jsonl"), &login());
+    agreed_before(&app);
+    let run = |sql: &str| app.k.db.conn().execute_batch(sql).unwrap();
+    run("CREATE TRIGGER full BEFORE INSERT ON steward_messages BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
+    assert!(app.sessions_to_read().is_err());
+    assert!(app.steward_settings().unwrap().sessions_untold && told(&app).is_empty() && kept(&app).is_empty());
+    run("DROP TRIGGER full;");
+    read(&app);
+    assert_eq!((told(&app).len(), kept(&app).len()), (1, 1));
+}
+
+#[test]
+fn a_paused_source_is_told_of_when_it_goes_on_and_new_consent_needs_no_telling() {
+    let (app, dir, id) = reading("told-paused");
+    write(&dir.join("s1.jsonl"), &login());
+    app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
+    agreed_before(&app);
+    read(&app);
+    assert!(told(&app).is_empty() && app.steward_settings().unwrap().sessions_untold, "still to be told");
+    app.update_steward_source(&id, typed(json!({ "enabled": true }))).unwrap();
+    read(&app);
+    assert_eq!((told(&app).len(), kept(&app).len()), (1, 1));
+
+    // Withdrawn before they were told: not told, and agreeing anew they read it there.
+    let (app, dir, _) = reading("told-anew");
+    write(&dir.join("s1.jsonl"), &login());
+    agreed_before(&app);
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
+    read(&app);
+    assert!(told(&app).is_empty() && kept(&app).is_empty());
+    app.steward_consent(typed(json!({ "agree": true }))).unwrap();
+    read(&app);
+    assert_eq!((told(&app).len(), kept(&app).len()), (0, 1));
+
+    // Without the source there is nothing to tell of.
+    let (app, _, id) = reading("told-none");
+    app.remove_steward_source(&id).unwrap();
+    agreed_before(&app);
+    read(&app);
+    assert!(told(&app).is_empty());
+}
+
+/// To WeChat as the other lines Janus writes: while it is connected.
+#[test]
+fn what_an_upgrade_changed_goes_to_wechat_while_connected() {
+    let (app, _, _) = reading("told-wechat");
+    link_wechat(&app);
+    agreed_before(&app);
+    read(&app);
+    let (id, text) = told(&app).pop().unwrap();
+    let (kind, m) = app.k.db.outbox_to_go(&id).unwrap().expect("waits to go to WeChat");
+    assert_eq!((kind, m.text), (OutboxKind::Upgrade, text));
+
+    let (app, _, _) = reading("told-lapsed");
+    link_wechat(&app);
+    let mut link = app.k.db.wechat_link().unwrap().unwrap();
+    link.lapse = Some(Lapsed { how: Lapse::Stopped, at: 1 });
+    app.k.db.put_wechat_link(&link).unwrap();
+    agreed_before(&app);
+    read(&app);
+    let (id, _) = told(&app).pop().unwrap();
+    assert!(app.k.db.outbox_to_go(&id).unwrap().is_none());
 }

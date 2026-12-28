@@ -276,3 +276,58 @@ fn what_never_read_left_aside_goes() {
         .collect();
     assert_eq!(keys, ["b"]);
 }
+
+/// Version 159: only who agreed and has a sessions source, paused or not, is yet to be told that whole
+/// sessions are kept.
+#[test]
+fn who_agreed_with_a_sessions_source_is_yet_to_be_told() {
+    let source = |kind: &str, on: bool| Some(json!({ "id": "s", "kind": kind, "enabled": on }));
+    for (case, agreed, source, untold) in [
+        ("agreed", json!(5), source("sessions", true), true),
+        ("paused", json!(5), source("sessions", false), true),
+        ("not agreed", json!(null), source("sessions", true), false),
+        ("another source", json!(5), source("folder", true), false),
+        ("no source", json!(5), None, false),
+    ] {
+        let path = temp_path(&format!("sessions-untold-{}", case.replace(' ', "-")));
+        drop(crate::testkit::open_db(&path).unwrap());
+        let mut conn = Connection::open(&path).unwrap();
+        let put = |kind: &str, id: &str, data: &serde_json::Value| {
+            conn.execute(
+                "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)",
+                params![kind, id, data.to_string()],
+            )
+            .unwrap();
+        };
+        put("steward", "app", &json!({ "consentedAt": agreed }));
+        if let Some(s) = &source {
+            put("steward_source", "s", s);
+        }
+        let step = Step::Custom(steps::steward::who_agreed_is_told_sessions_are_kept);
+        let read = |tx: &Transaction| -> bool {
+            tx.query_row("SELECT data ->> '$.sessionsUntold' FROM configs WHERE kind = 'steward'", [], |r| r.get(0))
+                .unwrap()
+        };
+        let tx = conn.transaction().unwrap();
+        assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 1, "{case}");
+        assert_eq!(read(&tx), untold, "{case}");
+        // Told since, running it again does not take it back.
+        tx.execute(
+            "UPDATE configs SET data = json_set(data, '$.sessionsUntold', json('false')) WHERE kind = 'steward'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "{case}");
+        assert!(!read(&tx), "{case}");
+    }
+}
+
+/// A new Janus has no one to tell.
+#[test]
+fn a_new_database_has_no_one_to_tell_of_sessions() {
+    let path = temp_path("sessions-untold-new");
+    drop(crate::testkit::open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM configs WHERE kind = 'steward'", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}

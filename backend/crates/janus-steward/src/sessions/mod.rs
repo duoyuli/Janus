@@ -23,14 +23,17 @@ mod lookup;
 mod tests;
 mod view;
 
-use crate::store::{Place, StewardDb};
+use crate::store::{Message, MessageKind, Place, StewardDb, Via};
 use crate::{JanusRecords, Reads, Source, Steward};
 use anyhow::{Context, Result};
 use db::{Batch, Known, New, State};
 use janus_agents::kinds::AgentKind;
 use janus_agents::session_records::{Entry, SessionReader};
 use janus_base::config::{log, logged};
+use janus_base::here;
+use janus_base::lang::Lang;
 use janus_base::paths::Written;
+use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::record::{RecordKind, goal_title};
 use std::collections::{HashMap, HashSet};
@@ -193,8 +196,17 @@ impl Steward {
         Ok(())
     }
 
-    /// What may be read now; none without consent or while the source is paused or not there.
+    /// What may be read now; none without consent, while the person is yet to be told that whole
+    /// sessions are kept, or while the source is paused or not there.
     fn sessions_scope(&self) -> Result<Option<Scope>> {
+        if self.steward_settings()?.sessions_untold {
+            return Ok(None);
+        }
+        self.sessions_allowed()
+    }
+
+    /// `sessions_scope`, whether or not the person was told.
+    fn sessions_allowed(&self) -> Result<Option<Scope>> {
         if self.steward_settings()?.consented_at.is_none() {
             return Ok(None);
         }
@@ -204,13 +216,45 @@ impl Steward {
         }))
     }
 
+    /// Tell the person, once, that whole sessions are kept from now on, when they agreed before that was
+    /// so: a line of Janus's in the conversation, without the model, and to WeChat while it is
+    /// connected. Only when their sessions are about to be read: not while the source is paused.
+    // @project-doc docs/domains/20261206-steward_sources.md#whole_sessions
+    fn tell_sessions_kept(&self) -> Result<()> {
+        let _acting = self.state.acting.lock().unwrap();
+        if !self.steward_settings()?.sessions_untold || self.sessions_allowed()?.is_none() {
+            return Ok(());
+        }
+        let wechat = self.wechat_takes()?;
+        let m = Message {
+            id: new_id("j"),
+            kind: MessageKind::Upgrade,
+            text: kept_text(self.k.language()),
+            at: now_ms(),
+            via: Via::App,
+            images: vec![],
+            looked: vec![],
+            pages: vec![],
+        };
+        if self.k.db.tell_sessions_kept(&m, wechat)? {
+            if wechat.is_some() {
+                // Written already: what could not be lined up now goes with the person's next message.
+                logged(self.queue_wechat_waiting(), "telling of the sessions kept in WeChat");
+            }
+            self.steward_changed();
+        }
+        Ok(())
+    }
+
     fn sessions_db<T>(&self, f: impl FnOnce(&mut rusqlite::Connection) -> Result<T>) -> Result<Option<T>> {
         self.state.sessions.db.read(&self.k.cfg.layout.steward_sessions(), f)
     }
 
     /// The sessions with something new, the newest first. What is kept of a place no longer read,
-    /// or of a record of Janus's that is gone, goes first: it should have with the change.
+    /// or of a record of Janus's that is gone, goes first: it should have with the change. Before any of
+    /// it, the person is told (`tell_sessions_kept`); failing that, nothing is read.
     fn sessions_to_read(&self) -> Result<Vec<Reading>> {
+        self.tell_sessions_kept()?;
         let Some(scope) = self.sessions_scope()? else { return Ok(vec![]) };
         let rows = self.janus_records()?;
         let known = self.settle_sessions(&rows)?;
@@ -448,6 +492,15 @@ impl Steward {
         self.steward_changed();
         Ok(true)
     }
+}
+
+/// What a person who agreed before whole sessions were kept is told.
+fn kept_text(l: Lang) -> String {
+    here!(
+        l,
+        "Janus 升级后，「Agent 会话」的读法变了。以前只收你自己说的话；从现在起，你选中的会话会整个存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥不遮。\n\n你问起以前的事时，管家从里面查，查到的内容会发给你为它选的模型。\n\n不想要的话，在信息源里展开「Agent 会话」：可以去掉某个目录，也可以删除某个存下的会话；移除「Agent 会话」，存下的就全部删掉。",
+        "This upgrade changes how Agent sessions are read. Until now only your own words were collected. From now on the sessions you picked are kept whole on this Mac, agents' answers and tool records included, and keys in them are not masked.\n\nWhen you ask about earlier work, the steward looks there, and what it finds goes to the model you chose for it.\n\nIf you don't want this, open Agent sessions in the sources: take a folder out, or delete a session that was kept. Removing Agent sessions deletes everything kept."
+    )
 }
 
 /// What one part of a session holds.

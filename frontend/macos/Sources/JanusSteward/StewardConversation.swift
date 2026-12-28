@@ -165,7 +165,7 @@ private struct StewardMessage: View {
         switch StewardMessageKind.of(message) {
         case .summary: SummaryRow(message: message)
         case .team where !message["parts"].isNull: NewsCard(store: store, message: message).help(message["at"].str)
-        case .brief, .due, .trouble: notice
+        case .brief, .due, .trouble, .upgrade: notice
         case .user: mine
         case .reply, .team, nil: reply
         }
@@ -262,13 +262,14 @@ private struct StewardMessage: View {
     }
 
     /// A line Janus wrote without the model: the day's brief, which opens in the panel, a
-    /// follow-up whose time came, or trouble with Janus itself.
+    /// follow-up whose time came, trouble with Janus itself, or what an upgrade changed.
     private var notice: some View {
         let kind = StewardMessageKind.of(message)
         let waits = kind == .due || kind == .trouble
         let symbol = switch kind {
         case .due: "alarm"
         case .trouble: "exclamationmark.circle"
+        case .upgrade: "info.circle"
         default: "doc.text"
         }
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -278,7 +279,7 @@ private struct StewardMessage: View {
                 Button(open) { Task { await steward.showStewardBrief(message["parts"]["brief"].str) } }.buttonStyle(.textLink).foregroundStyle(Color.ink).fixedSize()
             }
         }
-        .font(.note).foregroundStyle(waits ? Color.ink : .faint)
+        .font(.note).foregroundStyle(kind == .brief ? Color.faint : .ink)
         .help(message["at"].str)
     }
 }

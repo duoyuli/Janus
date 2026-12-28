@@ -295,6 +295,10 @@ pub struct Settings {
     /// Whether chats and goal runs' sessions get 「关于你」 from the person's wiki page
     /// (`Steward::about_you_now`); on unless the person turns it off. Each project can turn it off too.
     pub about_you: bool,
+    /// The person consented before whole sessions were kept (data version 159) and is yet to be told
+    /// that they are: nothing of a session is read until then (`Steward::tell_sessions_kept`). Never
+    /// so for one who consents now, who reads it before they do.
+    pub sessions_untold: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -317,6 +321,7 @@ impl Default for Settings {
             me: vec![],
             wiki_remote: None,
             about_you: true,
+            sessions_untold: false,
         }
     }
 }
@@ -977,6 +982,8 @@ impl Steward {
             let _acting = self.state.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = ask.agree.then(now_ms);
+            // What they agree to says that whole sessions are kept.
+            s.sessions_untold &= !ask.agree;
             self.k.db.put_app_setting(&s, now_ms())?;
             if ask.agree { Ok(()) } else { self.forget_collected(None) }
         };

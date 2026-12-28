@@ -531,9 +531,11 @@ impl Steward {
             let (role, text) = match m.kind {
                 MessageKind::User => ("user", text),
                 MessageKind::Team => ("notice", prompts::run_notice(l, &text)),
-                MessageKind::Reply | MessageKind::Brief | MessageKind::Due | MessageKind::Trouble => {
-                    ("assistant", text)
-                }
+                MessageKind::Reply
+                | MessageKind::Brief
+                | MessageKind::Due
+                | MessageKind::Trouble
+                | MessageKind::Upgrade => ("assistant", text),
             };
             before.push(json!({ "id": m.id, "role": role, "text": text }));
         }
