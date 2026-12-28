@@ -7,8 +7,8 @@ public abstract record StreamNotice
 {
     private StreamNotice() { }
 
-    /// <summary>A record made, deleted, given another status or title, or out of the server's memory.</summary>
-    public sealed record Run(string Id) : StreamNotice;
+    /// <summary>A record made, deleted, given another status or title, or out of the server's memory; <paramref name="Loop"/> dispatched it, if one did.</summary>
+    public sealed record Run(string Id, string? Loop = null) : StreamNotice;
     /// <summary>A new event of a record.</summary>
     public sealed record Event(string RecordId, Json Content) : StreamNotice;
     /// <summary>Agent <paramref name="Id"/> moved on: its check or its login.</summary>
@@ -23,7 +23,7 @@ public abstract record StreamNotice
     /// <summary>The notice <paramref name="item"/> is; null for one this app does not know.</summary>
     public static StreamNotice? Of(StreamItem item) => item.Name switch
     {
-        "run" => new Run(item.Content["run"].Str),
+        "run" => new Run(item.Content["run"].Str, item.Content["loop"].String is { Length: > 0 } loop ? loop : null),
         "event" => new Event(item.Content["run"].Str, item.Content),
         "agents" => new Agent(item.Content["agent"].Str),
         "memory" => new Memory(item.Content["project"].Str),

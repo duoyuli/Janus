@@ -19,4 +19,12 @@ public interface ISystemEffects
 }
 
 /// <summary>A question asked before something that cannot be taken back.</summary>
-public sealed record Question(string Title, string Text, string Yes);
+public sealed record Question(string Title, string Text, string Yes)
+{
+    /// <summary>What a no is called; 「取消」 unless it says otherwise.</summary>
+    public string? No { get; init; }
+    /// <summary>What to look at twice before a yes: each stands out under the text.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+    /// <summary>Offers 「不再提醒」: done when the person says yes with it ticked.</summary>
+    public Action? NeverAgain { get; init; }
+}

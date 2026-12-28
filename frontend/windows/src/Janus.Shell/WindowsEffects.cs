@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Janus.Base;
+using Janus.Design;
 using Janus.Platform;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -53,14 +54,31 @@ public sealed class WindowsEffects : ISystemEffects
         return (await picker.PickSingleFileAsync())?.Path;
     }
 
+    /// <summary>A question is open: Windows shows one at a time.</summary>
+    private bool asking;
+
     public async Task<bool> Ask(Question question)
     {
-        if (Window?.Content is not FrameworkElement { XamlRoot: { } over } page) return false;
+        if (asking || Window?.Content is not FrameworkElement { XamlRoot: { } over } page) return false;
+        var said = Parts.Column(12, Parts.Text(question.Text, wrap: true));
+        foreach (var warning in question.Warnings) said.Children.Add(Parts.Text(warning, color: Theme.Del, wrap: true));
+        var never = question.NeverAgain is null ? null : new CheckBox { Content = L.Text("不再提醒") };
+        if (never is not null) said.Children.Add(never);
         var dialog = new ContentDialog
         {
-            XamlRoot = over, RequestedTheme = page.ActualTheme, Title = question.Title, Content = new TextBlock { Text = question.Text, TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = question.Yes, CloseButtonText = L.Text("取消"), DefaultButton = ContentDialogButton.Close,
+            XamlRoot = over, RequestedTheme = page.ActualTheme, Title = question.Title, Content = new ScrollViewer { Content = said },
+            PrimaryButtonText = question.Yes, CloseButtonText = question.No ?? L.Text("取消"), DefaultButton = ContentDialogButton.Close,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        asking = true;
+        try
+        {
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+        }
+        finally
+        {
+            asking = false;
+        }
+        if (never?.IsChecked == true) question.NeverAgain?.Invoke();
+        return true;
     }
 }

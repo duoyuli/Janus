@@ -15,7 +15,9 @@ public sealed class AppStores
         Start = new(Root, Records);
         Root.StartsWork = Start;
         Library = new(Root);
-        Root.Listen(Employees, Records, Library);
+        Loops = new(Root);
+        Memory = new(Root);
+        Root.Listen(Employees, Records, Library, Loops, Memory);
     }
 
     public AppStore Root { get; }
@@ -24,6 +26,8 @@ public sealed class AppStores
     public RecordStore Records { get; }
     public StartStore Start { get; }
     public LibraryStore Library { get; }
+    public LoopsStore Loops { get; }
+    public MemoryStore Memory { get; }
 
     public void Close()
     {

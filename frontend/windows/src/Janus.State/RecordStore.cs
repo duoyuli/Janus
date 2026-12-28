@@ -30,7 +30,7 @@ public sealed class RecordStore : Base.Observable, IStreamListener
     /// <summary>The lists show it differently: it may have changed with no event of its own.</summary>
     Task IStreamListener.Heard(StreamNotice notice)
     {
-        if (notice is StreamNotice.Run(var id) && Shown?.Id == id) Shown.News();
+        if (notice is StreamNotice.Run { Id: var id } && Shown?.Id == id) Shown.News();
         return Task.CompletedTask;
     }
 

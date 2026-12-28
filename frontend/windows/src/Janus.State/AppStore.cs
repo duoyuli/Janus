@@ -31,8 +31,12 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     /// <summary>The projects with what was done in them lately, the loose chats and what waits or works (`GET /api/sidebar`).</summary>
     public SidebarView Sidebar { get; private set => Set(ref field, value); } = SidebarView.Empty;
 
-    /// <summary>How many things in the inbox wait on the person.</summary>
-    public int Pending { get; private set => Set(ref field, value); }
+    /// <summary>What everything waits on the person for.</summary>
+    public InboxModel Inbox => field ??= new(this);
+    public int Pending => Inbox.View.Pending.Count;
+
+    /// <summary>How many times the lists were read: a page with a list of its own reads it again with these.</summary>
+    public int ListsReads { get; private set => Set(ref field, value); }
 
     /// <summary>Why the server is not on its configured address, if it is not.</summary>
     public string? ServerNotice { get; init; }
@@ -41,6 +45,7 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     public void Close()
     {
         closed.Cancel();
+        Inbox.Close();
         listeners.Clear();
     }
 
@@ -51,7 +56,8 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     {
         await Task.WhenAll(LoadMeta(), LoadSetup(), LoadSidebar());
         if (closed.IsCancellationRequested) return;
-        if (Screen is null) Present(new Screen.Start(StartPlace.Anywhere));
+        // What needs the person comes first.
+        if (Screen is null) Present(Pending > 0 ? new Screen.Inbox() : new Screen.Start(StartPlace.Anywhere));
         following = Follow();
     }
 
@@ -68,7 +74,8 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
     {
         await Task.WhenAll(
             Read("sidebar", "/api/sidebar", L.Text("读取侧栏失败"), j => Sidebar = new(j)),
-            Read("inbox", "/api/inbox", L.Text("读取收件箱失败"), j => Pending = j["pending"].Array.Count));
+            Inbox.Refresh());
+        ListsReads++;
         foreach (var listener in listeners.ToArray()) await listener.ListsRead();
     }
 

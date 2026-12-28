@@ -83,8 +83,26 @@ public sealed class Project(Json j) : Served(j)
     public Who? Who { get; } = Who.Of(j["who"]);
     /// <summary>Who that is, in words.</summary>
     public string WhoName { get; } = j["whoName"].Str;
+    /// <summary>What everyone working in it is given to read first.</summary>
+    public string SharedContext { get; } = j["sharedContext"].Str;
+    /// <summary>Its sessions get 「关于你」.</summary>
+    public bool AboutYou { get; } = j["aboutYou"].Truthy;
+    /// <summary>Its consolidations read the commits of its repository.</summary>
+    public bool ReadCommits { get; } = j["readCommits"].Truthy;
+    /// <summary>Who tidies its memory; null follows `Who`.</summary>
+    public One? Keeper { get; } = One.Of(j["keeper"]);
     /// <summary>What keeps its work from starting, with what fixes each.</summary>
     public Many<Fix> Problems { get; } = [.. j["problems"].Array.Select(Fix.Of)];
+
+    /// <summary>What saving it as it is sends (`POST /api/setup/projects`).</summary>
+    public Json Body => Json.Of(("id", Id), ("name", Name), ("path", Path), ("who", Who?.Json ?? Json.Null), ("sharedContext", SharedContext), ("aboutYou", AboutYou),
+        ("readCommits", ReadCommits), ("keeper", Keeper?.Json ?? Json.Null));
+}
+
+/// <summary>What a folder is to a project (`GET /api/projects/inspect`): whether it is there, a Git repository, on which branch.</summary>
+public sealed record FolderFound(bool Exists, bool Git, string? Branch, string Text)
+{
+    public static FolderFound Of(Json j) => new(j["exists"].Truthy, j["git"].Truthy, j["branch"].String, j["text"].Str);
 }
 
 /// <summary>A team kept to be used again, in any project (`backend/crates/janus-library/src/preset.rs`).</summary>
@@ -117,6 +135,8 @@ public sealed class Setup(Json j) : Served(j)
     public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, [.. g["employees"].Strings]))];
     public Many<Project> Projects { get; } = [.. j["projects"].Array.Select(p => new Project(p))];
     public Many<Preset> Presets { get; } = [.. j["presets"].Array.Select(p => new Preset(p))];
+    /// <summary>How long a project's shared context may be, in characters.</summary>
+    public int SharedContextLimit { get; } = j["limits"]["sharedContext"].Int ?? int.MaxValue;
     /// <summary>Who a temporary chat goes to where nothing says otherwise; null while no Agent can work.</summary>
     public One? TemporaryWho { get; } = One.Of(j["defaultWho"]["temporary"]);
     /// <summary>Who a new project starts with.</summary>

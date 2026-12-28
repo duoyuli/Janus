@@ -8,6 +8,9 @@ public sealed record Pill(string Text, Tone Tone)
     public static Pill Of(Json j) => new(j["text"].Str, j["tone"].Named(Tone.Gray));
 }
 
+/// <summary>Who else than the person starts work.</summary>
+public enum Starter { Loop, Steward }
+
 /// <summary>A task or a chat as every list shows it (`ListedRecord`, `backend/crates/janus-holding/src/lists.rs`).</summary>
 public sealed class RecordRow(Json j) : Served(j)
 {
@@ -22,8 +25,15 @@ public sealed class RecordRow(Json j) : Served(j)
     /// <summary>The words at the end of its row: what it waits for, how it stands, or when it last moved.</summary>
     public string Time { get; } = j["time"].Str;
     public bool AtWork { get; } = j["atWork"].Truthy;
-    /// <summary>Its project's name; null for a loose chat.</summary>
+    /// <summary>Its project; null for a loose chat.</summary>
+    public string? Project { get; } = j["project"].String;
     public string? ProjectName { get; } = j["projectName"].String;
+    /// <summary>Who started it, when that was not the person.</summary>
+    public Starter? From { get; } = j["origin"].Str switch { "loop" => Starter.Loop, "steward" => Starter.Steward, _ => null };
+    /// <summary>The folder it works in; empty for one with none.</summary>
+    public string Folder { get; } = j["workdir"].Str;
+    /// <summary>Why it cannot be deleted now, as the server says; null when it can.</summary>
+    public string? Undeletable { get; } = j["delete"]["ok"].Bool == false ? j["delete"]["why"].Str : null;
 }
 
 /// <summary>Everything the sidebar shows (`GET /api/sidebar`).</summary>
@@ -64,6 +74,11 @@ public sealed class SidebarView(Json j) : Served(j)
     public Many<RecordRow> Loose { get; } = Rows(j["loose"]);
     public int LooseMore { get; } = j["looseMore"].Int ?? 0;
     public Many<Group> ByState { get; } = Groups(j["byState"]);
+
+    /// <summary>Every row it lists, wherever.</summary>
+    public IEnumerable<RecordRow> All => Projects.SelectMany(p => p.Records).Concat(Loose);
+    /// <summary>What is at work or in the queue, in every project.</summary>
+    public Many<RecordRow> AtWork => ByState.FirstOrDefault(g => g.Id == "working")?.Records ?? [];
 
     private static Many<RecordRow> Rows(Json j) => [.. j.Array.Select(r => new RecordRow(r))];
     private static Many<Group> Groups(Json j) => [.. j.Array.Select(g => new Group(g))];

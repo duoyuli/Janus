@@ -56,7 +56,7 @@ public sealed class Api : IDisposable
 
     public Task<Json> Put(string path, Json body, CancellationToken stop = default) => Send(HttpMethod.Put, path, body, null, stop);
 
-    public Task<Json> Delete(string path, CancellationToken stop = default) => Send(HttpMethod.Delete, path, null, null, stop);
+    public Task<Json> Delete(string path, TimeSpan? patience = null, CancellationToken stop = default) => Send(HttpMethod.Delete, path, null, patience, stop);
 
     /// <summary>The body of a successful answer; a refused one throws the orchestrator's message (`ApiException`).</summary>
     private async Task<Json> Send(HttpMethod method, string path, Json? body, TimeSpan? patience, CancellationToken stop)

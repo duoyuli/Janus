@@ -33,7 +33,8 @@ public sealed class ApiTests
     public void A_notice_this_app_does_not_know_is_passed_over()
     {
         Assert.Null(StreamNotice.Of(new("hologram", Json.Of())));
-        Assert.Equal(new StreamNotice.Run("r1"), StreamNotice.Of(new("run", Json.Parse("""{"run":"r1","later":1}"""))));
+        Assert.Equal(new StreamNotice.Run("r1"), StreamNotice.Of(new("run", Json.Parse("""{"run":"r1","loop":"","later":1}"""))));
+        Assert.Equal(new StreamNotice.Run("r1", "l1"), StreamNotice.Of(new("run", Json.Parse("""{"run":"r1","loop":"l1"}"""))));
     }
 
     [Fact]
