@@ -458,6 +458,71 @@ def steward_briefs(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
+@scenario("steward-health")
+def steward_health(ctx, c):
+    """管家知道 Janus 自身的状况：都正常时什么也不说；额度用到 92% 时对话里说一次快用完了，写明还剩多少、何时重置；Agent 在对话里被拒绝登录后，「设置 › Agent」写着「登录失效」和处理办法，管家用同样的话说一次；问起来，概况里逐项写着；重新答上之后设置恢复"""
+    # Its look at how Janus is, each minute, is every 2 seconds here.
+    server = begin(ctx, JANUS_STEWARD_TICK_MS="2000")
+    set_up(ctx)
+    ctx.hire()
+
+    def quota(percent):
+        resets = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3 * 3600))
+        meter = {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": percent, "window": "PT5H", "resetsAt": resets, "status": "ok"}
+        ctx.fake.touch("quota-status.json", json.dumps({"fake": {"report": {"pools": [{"poolId": "plan", "label": "Plan usage", "state": "available", "meters": [meter]}]}}}))
+
+    quota(40)
+    ctx.checked()
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "第一句"})["id"]
+    events = lambda: ctx.api("GET", ctx.at(talk))["events"]  # noqa: E731
+    answered = lambda text: wait(lambda: any(e["type"] == "member.message" and f"回复：{text}" in e["text"] for e in events()), f"对话回复「{text}」", 60)  # noqa: E731
+    say = lambda text: ctx.api("POST", f"{ctx.at(talk)}/actions", {"type": "message", "member": "lead", "text": text})  # noqa: E731
+    trouble = lambda view: [m["text"] for m in view["messages"] if m["kind"] == "trouble"]  # noqa: E731
+    card = lambda: ctx.api("GET", "/api/setup?lang=zh")["agents"][0]  # noqa: E731
+    answered("第一句")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "open steward")
+
+    def told(n, what):
+        """The page has `n` lines on Janus itself, as the service gives them; two more looks add none."""
+        app.until(lambda s: len(trouble(s["steward"])) == n and all(any(line in t for t in s["texts"]) for line in trouble(s["steward"])), what)
+        time.sleep(5)
+        lines = trouble(server.view())
+        c(len(lines) == n, f"{what}，只说一次（{lines[-1] if lines else '什么也没说'}）")
+        return lines
+
+    told(0, "都正常时什么也不说")
+    quota(92)
+    say("第二句")
+    answered("第二句")
+    low = told(1, "用到 92% 时说快用完了")[0]
+    c(low.startswith("Claude Code 的额度快用完了：5 小时还剩 8%，") and "重置" in low, f"写明是谁的、还剩多少、何时重置（{low}）")
+
+    expired = os.path.join(ctx.fake.dir, "signed-out-fake")
+    ctx.fake.touch("signed-out-fake")
+    say("第三句")
+    wait(lambda: card()["pill"]["text"] == "登录失效", "服务端记下登录失效", 60)
+    problem = card()["problem"]
+    line = told(2, "登录失效时说")[1]
+    c(problem["title"] in line and problem["fix"] in line, f"和设置页说的一样（{line}）")
+    app.do("shot steward-health", "appearance dark", "shot steward-health-dark", "appearance light")
+    c(drawn(app.picture("steward-health")) and drawn(app.picture("steward-health-dark")), "对话里的两条提醒，浅色和深色（steward-health.png、steward-health-dark.png）")
+    tell(app, "Janus 现在正常吗", call("overview", {}))
+    st = app.until(lambda s: s["steward"]["messages"][-1]["kind"] == "reply" and "Janus 自身" in s["steward"]["messages"][-1]["text"] and not s["stewardWorking"], "问起来能答")
+    seen = said(st)[-1]
+    c("- Agent Claude Code · 登录失效" in seen and "- 微信 · 没有连接" in seen and "e2e-token" not in seen, f"概况里逐项写着，没有密钥（{seen[-200:]}）")
+    st = app.until(lambda s: "登录失效" in s["texts"] and any(problem["title"] in t for t in s["texts"]), "设置里写着登录失效和原因", "open settings:agents")
+    app.do("shot agent-signed-out")
+    c(drawn(app.picture("agent-signed-out")), "设置里的「登录失效」（agent-signed-out.png）")
+    os.remove(expired)
+    say("第四句")
+    answered("第四句")
+    app.until(lambda s: "登录失效" not in s["texts"], "重新答上后设置里不再写登录失效")
+    c(not card().get("problem") and len(trouble(server.view())) == 2, "好了不另外说")
+    c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
+
+
 @scenario("steward-wechat")
 def steward_wechat(ctx, c):
     """管家接微信：管家页的「连接微信」带到「设置 › 管家」的那一节，先写明经过微信的服务器才连；画出二维码，手机要数字时在这里输入，输错一次重输，数字不进驱动的状态；连上后手机上发来的话进对话、标着「微信」，回答写「已发回微信」；写好的简报也发过去；失效时顶栏和设置都写着；断开前先问，断开后凭据删掉"""
