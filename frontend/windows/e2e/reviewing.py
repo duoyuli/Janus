@@ -143,7 +143,9 @@ def answering(ctx, c):
     chat.act("message", member="lead", text="[ask-diff] 再写一个")
     st = app.until(lambda s: waits(s) and waits(s) != [key], "第二个审批")
     key = waits(st)[0]
-    app.do("appearance dark", "size 720x480", "shot answering-dark")
+    st = app.do("appearance dark", "size 720x480", "shot answering-dark")
+    offered = {a["label"] for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x["key"] == key for a in x["actions"]}
+    c(offered <= set(st["whole"]), f"最小的窗口里不用滚动也看得见每个选项（缺 {offered - set(st['whole'])}）")
     c(drawn(app.picture("answering-dark")), "深色，720×480（answering-dark.png）")
     st = app.do("click 在对话里看", "shot answering-asked", "press command-backspace")
     app.until(lambda s: not waits(s), "空着时 Ctrl+Backspace 答了审批")

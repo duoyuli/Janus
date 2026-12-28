@@ -45,9 +45,10 @@ public sealed partial class ComposerArea : View
         (this.run, this.talk, effects, sendKey, this.note) = (run, talk, services.Effects, () => services.SendKey, note);
         across = new Sideways(settings).View;
         foot = Parts.Row(8, 1, across, said);
-        foot.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) Fit(); };
+        foot.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) FitSettings(); };
         composer = new(Parts.Row(8, 0, foot, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), sendKey, Took, deny => run.AnswerDocked(talk, deny));
         dock = new() { Content = asked };
+        asked.SizeChanged += (_, _) => FitDock();
         tray = new() { Content = pending, MaxHeight = 96 };
         var column = Parts.Column(8, dock, over, tray, new SuggestionsView(talk), composer);
         (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
@@ -64,7 +65,24 @@ public sealed partial class ComposerArea : View
     private SessionView Session => talk.Session;
 
     /// <summary>How tall the conversation is with it: what is over the field leaves the conversation a part of it.</summary>
-    public double Room { set => dock.MaxHeight = Math.Max(80, value - 310); }
+    public double Room
+    {
+        private get;
+        set
+        {
+            field = value;
+            FitDock();
+        }
+    }
+
+    /// <summary>Again as what waits there changes its height.</summary>
+    private void FitDock()
+    {
+        var card = asked.Children.OfType<RequestCard>().FirstOrDefault();
+        var room = DockRoom.Of(Room, card?.Least ?? 0, asked.ActualHeight - (card?.ActualHeight ?? 0));
+        dock.MaxHeight = room.Dock;
+        if (card is not null) card.Most = room.Card;
+    }
 
     private void Draw()
     {
@@ -88,12 +106,12 @@ public sealed partial class ComposerArea : View
         composer.Takes = mode.Enabled;
         DrawSettings();
         buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Sends(b.Label) : Parts.Plain(b.Label, () => Do(b.Act)))));
-        Fit();
+        FitSettings();
         DrawDraft();
     }
 
     /// <summary>The settings as whole as the row has room for.</summary>
-    private void Fit()
+    private void FitSettings()
     {
         if (foot.ActualWidth <= 0) return;
         across.MaxWidth = foot.ActualWidth;

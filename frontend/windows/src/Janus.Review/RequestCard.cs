@@ -25,14 +25,18 @@ public sealed partial class RequestCard : View
     /// <summary>What a change of the drafts or of what is on its way does to the parts there.</summary>
     private readonly List<Action> settle = [];
 
-    /// <param name="docked">Over the composer: it is answered from the keyboard too. It is as tall as what it says, and what holds it scrolls.</param>
+    private readonly StackPanel about, controls;
+    /// <summary>Scrolls what is asked, over the answers that stay in view.</summary>
+    private readonly ScrollViewer? said;
+
+    /// <param name="docked">Over the composer: it is answered from the keyboard too, and what it says scrolls over its answers once <see cref="Most"/> leaves less room.</param>
     /// <param name="showAsked">Brings the conversation's row it is about into view; null where there is none, or the card is in the conversation itself.</param>
     /// <param name="diffs">The edits it asks about, which the record's view keeps by the card's `Seq`.</param>
     public RequestCard(Asks asks, AskCard card, bool docked = false, Action? showAsked = null, IReadOnlyList<CallDiff>? diffs = null)
     {
         (this.asks, this.card, this.docked) = (asks, card, docked);
-        var about = Parts.Column(10, Head(), Said(card.Title, Face.Strong));
-        var controls = Parts.Column(10);
+        about = Parts.Column(10, Head(), Said(card.Title, Face.Strong));
+        controls = Parts.Column(10);
         switch (card.Kind)
         {
             case AskCard.Kinds.Question or AskCard.Kinds.Decision: Question(about, controls); break;
@@ -43,12 +47,28 @@ public sealed partial class RequestCard : View
         }
         foreach (var (label, value) in card.Facts) about.Children.Add(Said(L.Text($"{label}：{value}"), Face.Note, Theme.Dim));
         controls.Children.Add(OnItsWay());
-        Content = Frame(about, controls);
+        if (docked) said = new() { Content = about, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        Content = Frame(said is null ? about : said, controls);
         Parts.Named(this, card.Title);
         Watch(asks, () => settle.ForEach(part => part()), Asks.Drafts, Asks.Sending);
     }
 
-    private static Border Frame(StackPanel about, StackPanel controls) =>
+    /// <summary>A frame, and the gap over the answers.</summary>
+    private const double Around = 38;
+
+    /// <summary>How tall it is with all its answers and a few lines of what it says.</summary>
+    public double Least => Around + controls.ActualHeight + Math.Min(about.ActualHeight, 72);
+
+    /// <summary>How tall it may be, docked.</summary>
+    public double Most
+    {
+        set
+        {
+            if (said is not null) said.MaxHeight = Math.Max(0, value - Around - controls.ActualHeight);
+        }
+    }
+
+    private static Border Frame(FrameworkElement about, StackPanel controls) =>
         new() { Child = Parts.Column(10, about, controls), Background = Theme.YouGround, CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
 
     private Grid Head()
