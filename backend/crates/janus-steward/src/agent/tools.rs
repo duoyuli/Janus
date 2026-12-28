@@ -528,6 +528,16 @@ impl Steward {
                 if !ready() {
                     return withdrawn(l);
                 }
+                if matches!(p, Purpose::Wiki | Purpose::Skip | Purpose::FollowUp | Purpose::Keep) {
+                    match wake.lost(&self.k.db) {
+                        Ok(false) => {}
+                        Ok(true) => {
+                            wake.cut_short = true;
+                            return lost(l);
+                        }
+                        Err(e) => return (format!("{e:#}"), true),
+                    }
+                }
                 self.steward_tool_inner(wake, tool, args, l)
             }
         };
@@ -603,10 +613,44 @@ fn withdrawn(l: Lang) -> (String, bool) {
     (tr!(l, "管家的同意已经撤回，不再做这件事。", "The steward's consent was withdrawn; this is not done."), true)
 }
 
+/// The answer to a tool that would write, once a session this wake has read was deleted.
+fn lost(l: Lang) -> (String, bool) {
+    let text = l.pick(
+        "这次看过的会话里有刚被用户删掉的，所以这一次不再改 Wiki 和跟进，不用重试。没看完的 Janus 会另外安排。",
+        "The person just deleted a session this wake has read, so this wake changes neither the wiki nor the follow-ups any more. Do not try again; Janus sees to what is left.",
+    );
+    (text.to_string(), true)
+}
+
 impl Wake {
     /// The wake read these items: it may cite them in the wiki.
-    fn note_read<'a>(&mut self, items: impl IntoIterator<Item = &'a Item>) {
-        self.read.extend(items.into_iter().map(|it| it.id.clone()));
+    fn note_read<'a>(&mut self, items: impl IntoIterator<Item = &'a Item> + Clone) {
+        self.read.extend(items.clone().into_iter().map(|it| it.id.clone()));
+        self.note_seen(items);
+    }
+
+    /// The wake was shown these items, in its prompt or by a tool: those of sessions are what it
+    /// may lose (`lost`).
+    pub(crate) fn note_seen<'a>(&mut self, items: impl IntoIterator<Item = &'a Item>) {
+        let of_session =
+            |it: &&Item| matches!(it.place, crate::store::Place::Janus(_) | crate::store::Place::Records(_));
+        self.sessions.extend(items.into_iter().filter(of_session).map(|it| it.id.clone()));
+    }
+
+    /// Whether the item of a session this background wake has seen is gone: the person deleted the
+    /// session, the chat, run or project, or left its folder out. What the wake would still
+    /// write could be what they deleted. The conversation's agent goes on: it answers the person,
+    /// and keeps what it read from one run to the next.
+    pub(crate) fn lost(&self, db: &janus_store::Db) -> Result<bool> {
+        if matches!(self.job(), Job::Reply | Job::Brief) {
+            return Ok(false);
+        }
+        for id in &self.sessions {
+            if db.item(id)?.is_none() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
 

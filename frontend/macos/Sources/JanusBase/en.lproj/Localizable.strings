@@ -1117,7 +1117,7 @@
 "有什么在等我处理？" = "What is waiting on me?";
 "来自%@" = "From %@";
 "模型名" = "Model name";
-"模型设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录都删掉，找不回来。" = "Its model settings, key, sources, everything collected, wiki, follow-ups, conversation and activity are deleted for good.";
+"模型设置、密钥、信息源、收进来的内容、存下的会话、Wiki、跟进、例行、对话和操作记录都删掉，找不回来。" = "Its model settings, key, sources, everything collected, kept sessions, wiki, follow-ups, routines, conversation and activity are deleted for good.";
 "正在写…" = "Writing…";
 "每天写简报" = "Write a brief each day";
 "每天几点写" = "Written each day at";
@@ -1188,7 +1188,7 @@
 "没测成" = "Couldn't test it";
 "没同步成" = "Couldn't sync";
 "删除管家的全部数据？" = "Delete all of the steward's data?";
-"模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。" = "The model settings, key, sources, collected items, personal wiki, follow-ups, routines, conversation and activity all go, for good. Your original files and the Git repository the wiki syncs to stay as they are.";
+"模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。" = "The model settings, key, sources, collected items, kept sessions, personal wiki, follow-ups, routines, conversation and activity all go, for good. Your original files and the Git repository the wiki syncs to stay as they are.";
 "全部删除" = "Delete All";
 "管家" = "Steward";
 "接口类型" = "Endpoint type";

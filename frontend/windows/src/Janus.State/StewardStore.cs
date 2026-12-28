@@ -155,7 +155,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     public async Task Forget()
     {
         if (!await Root.Services.Effects.Ask(new(L.Text("删除管家的全部数据？"),
-            L.Text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), L.Text("全部删除")))) return;
+            L.Text("模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), L.Text("全部删除")))) return;
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);

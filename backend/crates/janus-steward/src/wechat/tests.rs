@@ -553,6 +553,46 @@ async fn nothing_said_in_wechat_approves_anything() {
     assert!(text.contains("没有这个工具"), "{text}");
 }
 
+/// A routine asked for in WeChat is agreed to there, by its number, and its drafts go there too; without
+/// the connection they are in the conversation alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_asked_in_wechat_is_agreed_to_there_and_drafts_there() {
+    use crate::routines::RoutineAct;
+    use crate::store::routines::RoutineDb;
+    let (url, s) = stand_in().await;
+    let app = ready("routine", &url);
+    connected(&app, &url, &s).await;
+    let write = |id: u64, text: &str| {
+        let updates = json!({ "ret": 0, "msgs": [said(id, "me", text, &format!("c{id}"))] });
+        s.lock().unwrap().updates.push_back(updates);
+    };
+    let last = |n: usize| {
+        let sent = texts_sent(&s);
+        (sent.len() == n).then(|| sent[n - 1].1.clone())
+    };
+    let look = "看\ncall write_draft {\"text\":\"本周做完了登录\"}";
+    let terms = json!({ "name": "周报", "cron": "0 17 * * 5", "look": look, "deliver": "一份草稿" });
+    write(45, &format!("call propose_routine {terms}"));
+    until("proposed", || last(1).is_some()).await;
+    let n = app.proposals().unwrap()[0].n;
+    assert!(last(1).unwrap().contains(&format!("同意{n}")), "{:?}", last(1));
+    write(46, &format!("同意{n}"));
+    until("agreed", || last(2).is_some()).await;
+    assert!(last(2).unwrap().contains("「周报」生效了"), "{:?}", last(2));
+    assert!(app.proposals().unwrap().is_empty());
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    until("drafted there", || last(3).is_some()).await;
+    assert!(last(3).unwrap().contains("本周做完了登录"), "{:?}", last(3));
+
+    app.wechat_disconnect().unwrap();
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    let drafts =
+        || app.k.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::store::MessageKind::Routine).count();
+    until("drafted in the app", || drafts() == 2).await;
+    assert_eq!(app.k.db.routine_runs(n, false, 9).unwrap().len(), 2);
+    assert_eq!(texts_sent(&s).len(), 3, "nothing goes to WeChat any more");
+}
+
 /// Nobody but the person who scanned wakes the steward: a batch of only others' messages (and
 /// the bot's own, from the person's id) is kept nowhere, answers nothing and sends nothing.
 #[tokio::test]

@@ -304,6 +304,7 @@ impl Steward {
         let prompt = self.routine_prompt(r, run, batch)?;
         let one = self.state.busy.lock().await;
         let mut wake = Wake::new(Task::Routine(Drafting { era, ..Drafting::default() }), Some(run.id.clone()), None);
+        wake.note_seen(&batch.items);
         self.wake_held(&one, &mut wake, prompt).await?;
         match wake.task {
             Task::Routine(d) => Ok(d),

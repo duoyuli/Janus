@@ -61,7 +61,7 @@ package struct StewardSettingsView: View {
                 AsyncButton(agreed ? L.text("撤回") : L.text("同意")) { await steward.stewardConsent(!agreed) }
                     .buttonStyle(.line).controlSize(.small)
             }
-            SettingsRow(L.text("全部删除"), L.text("模型设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录都删掉，找不回来。")) {
+            SettingsRow(L.text("全部删除"), L.text("模型设置、密钥、信息源、收进来的内容、存下的会话、Wiki、跟进、例行、对话和操作记录都删掉，找不回来。")) {
                 AsyncButton(L.text("全部删除…")) { await steward.forgetSteward() }
                     .buttonStyle(.line).controlSize(.small).foregroundStyle(Color.del)
             }

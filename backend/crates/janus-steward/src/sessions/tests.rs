@@ -3,8 +3,10 @@
 
 use super::{Went, db, files, janus_session};
 use crate::agent::work::{Job, Task, Wake};
+use crate::sources::Pace;
 use crate::store::wechat::{Lapse, Lapsed, OutboxKind, WechatDb};
-use crate::store::{MessageKind, StewardDb};
+use crate::store::wiki::WikiDb;
+use crate::store::{Item, MessageKind, Place, StewardDb};
 use crate::testkit::{link_wechat, typed};
 use crate::tests::ready;
 use crate::{Source, SourceKind, Steward};
@@ -238,7 +240,7 @@ async fn a_deleted_session_is_not_read_again_and_its_item_goes() {
     let file = dir.join("s1.jsonl");
     write(&file, &login());
     read(&app);
-    app.collect_steward(&[SourceKind::Sessions], crate::sources::Pace::Now).await.unwrap();
+    app.collect_steward(&[SourceKind::Sessions], Pace::Now).await.unwrap();
     assert_eq!(app.k.db.find_items("", None, 10).unwrap().len(), 1);
     let n = kept(&app)[0].n;
     let mut going = {
@@ -249,7 +251,7 @@ async fn a_deleted_session_is_not_read_again_and_its_item_goes() {
     assert!(!app.drop_session(n).unwrap(), "gone already");
     assert!(app.read_part(&mut going[0]).unwrap() == Went::Done, "the read under way keeps nothing");
     read(&app);
-    app.collect_steward(&[SourceKind::Sessions], crate::sources::Pace::Now).await.unwrap();
+    app.collect_steward(&[SourceKind::Sessions], Pace::Now).await.unwrap();
     assert!(kept(&app).is_empty() && app.k.db.find_items("", None, 10).unwrap().is_empty());
     assert!(file.exists(), "the agent's own file is not touched");
     let (text, wrong) = call(&app, Job::Reply, json!({ "session": n })).await;
@@ -325,6 +327,185 @@ async fn januss_own_records_are_kept_from_their_logs() {
     app.forget_janus_session("g1").unwrap();
     assert!(kept(&app).is_empty());
     assert_eq!(janus_session("g1"), "janus:g1");
+}
+
+/// Delete record `id` as `Sessions::remove_record` does: the rows, then those who hear of it.
+fn delete(app: &Steward, id: &str) {
+    let owner = app.k.db.record(id).unwrap().unwrap().kind.owner();
+    app.k.db.delete_record(id, owner).unwrap();
+    app.forget_janus_session(id).unwrap();
+}
+
+fn begin(app: &Steward, id: &str, kind: RecordKind, goal: &str) {
+    app.k.db.insert_record(id, kind, goal, "/work/site", &json!({}), 800).unwrap();
+}
+
+/// The titles of the items there are, in order.
+fn items(app: &Steward) -> Vec<String> {
+    let mut all: Vec<String> = app.k.db.find_items("", None, 100).unwrap().into_iter().map(|i| i.title).collect();
+    all.sort();
+    all
+}
+
+/// A chat or a run deleted takes the item collected of it, its words in the full-text index too, and
+/// nothing else: not another record's, nor an agent's own session or a file that speaks of it.
+/// So it does with the source paused.
+#[tokio::test]
+async fn a_deleted_record_takes_its_item_and_no_other() {
+    let (app, dir, id) = reading("own-items");
+    let notes = dir.ancestors().nth(3).unwrap().join("notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    std::fs::write(notes.join("a.md"), "g1 那个任务说的 koalaword，janus:g1").unwrap();
+    app.add_steward_source(typed(json!({ "kind": "folder", "path": notes }))).unwrap();
+    write(&dir.join("s1.jsonl"), &[said("2026-12-01T09:00:00.000Z", "koalaword 在 Claude 里说的")]);
+    begin(&app, "g1", RecordKind::Goal, "koalaword 任务");
+    begin(&app, "g12", RecordKind::Goal, "koalaword 另一个任务");
+    app.collect_steward(SourceKind::ALL, Pace::Now).await.unwrap();
+    assert_eq!(app.k.db.find_items("koalaword", None, 10).unwrap().len(), 4, "{:?}", items(&app));
+    let words = || -> i64 {
+        let conn = app.k.db.conn();
+        conn.query_row("SELECT COUNT(*) FROM steward_items_terms", [], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(words(), 4);
+
+    delete(&app, "g1");
+    assert_eq!(words(), 3, "gone from the index at once, before the next search");
+    let left = items(&app);
+    assert!(left.len() == 3 && !left.iter().any(|t| t.ends_with("· koalaword 任务")), "{left:?}");
+
+    app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
+    delete(&app, "g12");
+    assert_eq!(items(&app).len(), 2, "{:?}", items(&app));
+    app.update_steward_source(&id, typed(json!({ "enabled": true }))).unwrap();
+    app.collect_steward(SourceKind::ALL, Pace::Now).await.unwrap();
+    assert_eq!(items(&app).len(), 2, "nor is it collected again");
+}
+
+/// A record deleted after a collection read it and before that is written is not written: only the
+/// others of the same collection are.
+#[test]
+fn a_record_deleted_while_it_is_collected_leaves_no_item() {
+    let (app, _, id) = reading("own-collecting");
+    begin(&app, "g1", RecordKind::Goal, "删掉的");
+    begin(&app, "g2", RecordKind::Goal, "留着的");
+    let read = app.janus_items(&id, crate::JanusRecords::ALL, &Default::default()).unwrap();
+    assert_eq!(read.len(), 2);
+    delete(&app, "g1");
+    assert_eq!(app.k.db.keep_record_items(&id, &read).unwrap(), 1);
+    assert!(items(&app).len() == 1 && items(&app)[0].ends_with("留着的"), "{:?}", items(&app));
+}
+
+/// A session deleted while a look has it in hand: the look writes nothing more, and what is left is
+/// looked over again without it.
+#[tokio::test]
+async fn a_look_whose_session_is_deleted_begins_again_without_it() {
+    let (app, dir, id) = reading("own-looking");
+    let go = dir.ancestors().nth(3).unwrap().join("go");
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    begin(&app, "g1", RecordKind::Goal, "koalaword 任务");
+    // Read in this order: it waits, then writes.
+    for (key, line) in
+        [("a", format!("wait {}", go.display())), ("b", r#"call add_follow_up {"text":"记一条"}"#.to_string())]
+    {
+        let item = Item {
+            id: format!("i-{key}"),
+            source: id.clone(),
+            key: key.into(),
+            title: key.into(),
+            body: line,
+            summary: String::new(),
+            at: 1,
+            link: String::new(),
+            place: Place::Whole,
+        };
+        app.k.db.keep_items(&id, &[item], &[]).unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    }
+    let prompt = || {
+        let text = std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap_or_default();
+        serde_json::from_str::<Value>(&text)
+            .ok()
+            .and_then(|v| v["prompt"].as_str().map(str::to_string))
+            .unwrap_or_default()
+    };
+    app.steward_organize_now().unwrap();
+    janus_base::testkit::until("the look has the session in hand", || prompt().contains("koalaword")).await;
+    delete(&app, "g1");
+    std::fs::write(&go, "").unwrap();
+    app.back_done().await;
+    assert!(prompt().contains("记一条") && !prompt().contains("koalaword"), "looked over again: {}", prompt());
+    let noted = app.k.db.follow_ups(0).unwrap();
+    assert_eq!(noted.len(), 1, "written by the second look alone: {noted:?}");
+    assert!(app.organized_until().unwrap().is_some());
+}
+
+/// Once a session a background wake has seen is gone it writes neither the wiki nor a follow-up; the
+/// conversation's agent, which answers the person, still does. A file gone from a folder stops nothing.
+#[tokio::test]
+async fn a_background_wake_writes_nothing_once_its_session_is_gone() {
+    let (app, dir, _) = reading("own-wake");
+    let notes = dir.ancestors().nth(3).unwrap().join("notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    std::fs::write(notes.join("a.md"), "koalaword 文件").unwrap();
+    app.add_steward_source(typed(json!({ "kind": "folder", "path": notes }))).unwrap();
+    begin(&app, "g1", RecordKind::Goal, "koalaword 任务");
+    app.collect_steward(SourceKind::ALL, Pace::Now).await.unwrap();
+    let mut wakes: Vec<Wake> =
+        [Job::Organize, Job::Routine, Job::Reply].map(|j| Wake::new(Task::of(j), None, None)).into();
+    let note =
+        async |w: &mut Wake, text: &str| app.steward_tool(w, "add_follow_up", &json!({ "text": text }), Lang::Zh).await;
+    for w in &mut wakes {
+        let (found, _) = app.steward_tool(w, "search_items", &json!({ "words": "koalaword" }), Lang::Zh).await;
+        assert!(found.contains("任务") && found.contains("a.md"), "{found}");
+    }
+    std::fs::remove_file(notes.join("a.md")).unwrap();
+    app.collect_steward(SourceKind::ALL, Pace::Now).await.unwrap();
+    assert_eq!(items(&app).len(), 1);
+    assert!(!note(&mut wakes[0], "文件没了").await.1, "a file gone stops nothing");
+    delete(&app, "g1");
+    for w in &mut wakes[..2] {
+        let (text, wrong) = note(w, "从删掉的任务里来的").await;
+        assert!(wrong && w.cut_short && text.contains("刚被用户删掉"), "{text}");
+    }
+    assert!(!note(&mut wakes[2], "用户让记的").await.1);
+}
+
+/// What the person answered, refused and stopped, and what a call came to, are each told apart, with what
+/// was asked beside them; a member's answer to a question is not the person's.
+#[test]
+fn januss_own_records_tell_answers_refusals_and_calls_apart() {
+    let (app, _, _) = reading("own-kinds");
+    app.k.db.insert_record("g1", RecordKind::Goal, "把结账页改成两步", "/work/site", &json!({}), 800).unwrap();
+    let log = [
+        ("lead", "question.asked", json!({ "key": "q1", "question": "用哪个库？" })),
+        ("user", "question.answered", json!({ "key": "q1", "answer": "sqlx" })),
+        ("member:m1", "question.asked", json!({ "key": "q2", "question": "问负责人的" })),
+        ("lead", "question.answered", json!({ "key": "q2", "answer": "负责人答的" })),
+        ("lead", "approval.requested", json!({ "key": "a1", "title": "git push" })),
+        ("user", "approval.denied", json!({ "key": "a1" })),
+        (
+            "lead",
+            "tool.call",
+            json!({ "callId": "t1", "tool": "Bash", "input": "cargo test", "output": "exit 1", "status": "failed" }),
+        ),
+        ("user", "run.cancelled", json!({})),
+    ];
+    for (i, (actor, kind, data)) in log.into_iter().enumerate() {
+        event(&app, "g1", i as i64 + 1, actor, kind, data);
+    }
+    read(&app);
+    let all = entries(&app, kept(&app)[0].n);
+    assert_eq!(
+        all,
+        [
+            "said 把结账页改成两步",
+            "answered 用哪个库？ → sqlx",
+            "refused git push",
+            "called cargo test",
+            "went_wrong exit 1",
+            "stopped "
+        ]
+    );
 }
 
 /// A record deleted while a part of it is in hand, its first or a later one: that part is not written.
@@ -584,4 +765,90 @@ async fn agreeing_reads_what_was_added_before() {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     panic!("what was added before is read once they agree");
+}
+
+/// What was deleted is in none of the files soon after, the full-text index and the log among them,
+/// whichever way it went.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_deleted_leaves_no_word_in_the_files() {
+    let (app, dir, id) = reading("wiped");
+    let at = "2026-12-01T08:00:00.000Z";
+    for i in 0..5 {
+        write(&dir.join(format!("other-{i}.jsonl")), &[said(at, &format!("staysword 第 {i} 个"))]);
+    }
+    write(&dir.join("one.jsonl"), &[said(at, "droppedword 要删的")]);
+    write(&dir.join("anew.jsonl"), &[said(at, "rewrittenword 要改的")]);
+    app.k.db.insert_record("g1", RecordKind::Goal, "goalword", "/work/site", &json!({}), 800).unwrap();
+    event(&app, "g1", 1, "user", "user.message", json!({ "id": "m1", "text": "retractedword" }));
+    app.read_sessions().await;
+    let has = |word: &str| {
+        let path = app.k.cfg.layout.steward_sessions();
+        let mut log = path.clone().into_os_string();
+        log.push("-wal");
+        [path, PathBuf::from(log)].iter().any(|f| {
+            let all = std::fs::read(f).unwrap_or_default();
+            all.windows(word.len()).any(|w| w.eq_ignore_ascii_case(word.as_bytes()))
+        })
+    };
+    // Whoever reads at the time does it: waited for, not called for here.
+    let until = async |there: bool, words: &[&str]| {
+        for _ in 0..500 {
+            if words.iter().all(|w| has(w) == there) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("in the files, wanted {there}: {:?}", words.iter().map(|w| has(w)).collect::<Vec<_>>());
+    };
+    until(true, &["staysword", "droppedword", "rewrittenword", "goalword", "retractedword"]).await;
+    let n = kept(&app).iter().find(|s| s.title.starts_with("dropped")).unwrap().n;
+    app.drop_session(n).unwrap();
+    until(false, &["droppedword"]).await;
+    write(&dir.join("anew.jsonl"), &[said(at, "另一句")]);
+    event(&app, "g1", 2, "user", "message.retracted", json!({ "id": "m1" }));
+    app.read_sessions().await;
+    until(false, &["rewrittenword", "retractedword"]).await;
+    assert!(has("goalword"));
+    app.k.db.delete_record("g1", LogOwner::Run).unwrap();
+    app.forget_janus_session("g1").unwrap();
+    until(false, &["goalword"]).await;
+    assert!(found(&app, json!({ "sessions": true, "words": "staysword" })).await.contains("最相关"));
+    app.remove_steward_source(&id).unwrap();
+    until(false, &["staysword"]).await;
+}
+
+/// The file damaged, the card of its source says so, and the steward's page and its conversation go on.
+#[tokio::test]
+async fn sessions_that_cannot_be_opened_leave_the_page_there() {
+    let (app, _, _) = reading("damaged");
+    let path = app.k.cfg.layout.steward_sessions();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, b"not a database ".repeat(500)).unwrap();
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let line = view["sources"][0]["sessions"]["line"].as_str().unwrap().to_string();
+    assert!(line.contains("打不开"), "{line}");
+    let (text, wrong) = call(&app, Job::Reply, json!({ "sessions": true })).await;
+    assert!(wrong && text.contains("打不开"), "{text}");
+}
+
+/// The person's own words are collected of a session as long as they come, a part at a time, whatever a
+/// tool wrote in between.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_session_with_a_broken_line_is_collected() {
+    let (app, dir, _) = reading("collected-long");
+    let file = dir.join("s1.jsonl");
+    write(&file, &[said("2026-12-01T08:00:00.000Z", "开头说的话")]);
+    let mut out = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+    out.write_all(b"{\"type\":\"user\",\"text\":\"\xff\xfe\"}\n").unwrap();
+    for i in 0..3 {
+        let line = back("2026-12-01T08:00:01.000Z", &format!("t{i}"), &"x".repeat(1024 * 1024), false);
+        writeln!(out, "{line}").unwrap();
+    }
+    writeln!(out, "{}", said("2026-12-01T08:02:00.000Z", "最后说的话")).unwrap();
+    app.collect_steward(crate::SourceKind::ALL, Pace::Now).await.unwrap();
+    let items = app.k.db.find_items("", None, 10).unwrap();
+    assert!(
+        items.len() == 1 && items[0].body.contains("开头说的话") && items[0].body.contains("最后说的话"),
+        "{items:?}"
+    );
 }

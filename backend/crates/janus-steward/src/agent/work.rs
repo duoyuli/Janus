@@ -179,6 +179,11 @@ pub(crate) struct Wake {
     /// The items it read: the only ones it may cite in the wiki. The conversation's agent keeps
     /// them from one run to the next, until the conversation is cleared.
     pub read: std::collections::HashSet<String>,
+    /// The items of agent sessions it was shown: once one is gone, a background wake writes
+    /// nothing more (`Wake::lost`).
+    pub sessions: std::collections::HashSet<String>,
+    /// Whether it was refused a write for that.
+    pub cut_short: bool,
     /// The calls it made and what they answered: one that goes round in circles is refused.
     pub repeats: crate::agent::loops::Repeats,
     /// The connectors it looked into, and how many times each.
@@ -250,6 +255,8 @@ impl Wake {
             era: 0,
             unanswered: Default::default(),
             read: Default::default(),
+            sessions: Default::default(),
+            cut_short: false,
             repeats: Default::default(),
             looked: vec![],
             pages: vec![],
@@ -729,7 +736,11 @@ impl Steward {
     pub(crate) async fn organize_since_last(self: &Arc<Self>, folder: Option<String>) -> Result<()> {
         let until = self.organized_until()?;
         let since = until.unwrap_or_else(|| now_ms() - FIRST_LOOK_MS);
-        self.steward_organize(since, until.is_none(), folder).await
+        let mut folder = folder;
+        while let Looked::CutShort { folder: left } = self.steward_organize(since, until.is_none(), folder).await? {
+            folder = left;
+        }
+        Ok(())
     }
 
     /// When the wiki was last revisited; none in the last month.
@@ -836,7 +847,14 @@ impl Steward {
     /// person must follow up, keep the wiki up to date and propose a plan for the folder. Logged,
     /// and appended to the wiki's `log.md` with the pages it let be. A look that failed
     /// leaves where the next reads from, so that one reads the same again, with the same folder.
-    pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool, folder: Option<String>) -> Result<()> {
+    /// So does one cut short because the person deleted a session it had in hand
+    /// (`Looked::CutShort`): what it wrote before that stays.
+    pub(crate) async fn steward_organize(
+        self: &Arc<Self>,
+        since: i64,
+        first: bool,
+        folder: Option<String>,
+    ) -> Result<Looked> {
         let started = now_ms();
         let era = self.back_era();
         self.collect_steward(SourceKind::ALL, Pace::Now).await?;
@@ -869,7 +887,7 @@ impl Steward {
                 self.k.db.note_nothing_new(now_ms())?;
                 self.steward_changed();
             }
-            return Ok(());
+            return Ok(Looked::Over);
         }
         let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &crate::wiki::me_name(l))
             + &tools::items_text(self, &look.items, look.more, l)?
@@ -879,16 +897,26 @@ impl Steward {
         // A copy named with its kind would take what this look writes for the page it copies.
         self.fold_kind_copies(&mut Wake::new(Task::Revisit, None, None), l);
         let mut wake = Wake::new(Task::Organize { first_look: first }, None, None);
+        wake.note_seen(&look.items);
         let woke = self.wake_held(&one, &mut wake, prompt).await;
         // Written as a tool writes, under `acting`: nothing once the background was stopped, so
         // a look whose consent was withdrawn, or whose data was forgotten, leaves no `Organized`.
         let _acting = self.state.acting.lock().unwrap();
         if self.back_stopped(era) {
-            return woke.map(drop);
+            return woke.map(|_| Looked::Over);
+        }
+        if wake.lost(&self.k.db)? {
+            // The pages it let be may be named for what was deleted.
+            wake.skipped.clear();
         }
         self.append_wiki_lines(&wake, &heading, &woke, None)?;
         drop(one);
         woke?;
+        if wake.cut_short {
+            // A plan proposed already stands; else the folder goes along again.
+            let folder = folder.filter(|_| wake.planned.is_none()).map(|f| f.source);
+            return Ok(Looked::CutShort { folder });
+        }
         if let Some(f) = &folder {
             self.tidy_looked(f, &wake)?;
         }
@@ -901,7 +929,7 @@ impl Steward {
             now_ms(),
         ))?;
         self.steward_changed();
-        Ok(())
+        Ok(Looked::Over)
     }
 
     /// Collect the sources of `kinds`, while the steward is set up: notifications every minute,
@@ -926,6 +954,16 @@ impl Steward {
         }
         Ok(())
     }
+}
+
+/// How a look over what came in ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Looked {
+    /// It is over: it went well, or was stopped.
+    Over,
+    /// The person deleted a session it had in hand, so it wrote no more: what is left is looked
+    /// over again, with `folder` still to be tidied.
+    CutShort { folder: Option<String> },
 }
 
 /// A run with no tools: a test of the model settings.

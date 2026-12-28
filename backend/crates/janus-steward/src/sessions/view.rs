@@ -18,9 +18,17 @@ impl Steward {
     /// How the sessions source's card tells of what is kept: how many sessions, and how many the
     /// read under way has left.
     pub(crate) fn sessions_card(&self, l: Lang) -> Result<Value> {
-        let count = self.sessions_db(|conn| db::count(conn))?.unwrap_or(0);
+        let kept = self.sessions_db(|conn| db::count(conn));
         let left = self.sessions_left();
+        let count = kept.as_ref().ok().copied().flatten().unwrap_or(0);
         let line = match (count, left) {
+            // Said here alone: the rest of the steward does not need them.
+            _ if kept.is_err() => tr!(
+                l,
+                "存下的会话打不开，查不到以前的会话：{:#}",
+                "The sessions kept cannot be opened, so earlier ones cannot be looked up: {:#}",
+                kept.unwrap_err()
+            ),
             (0, 0) => tr!(l, "还没有存下会话", "No sessions kept yet"),
             (_, 0) => tr!(l, "存了 {count} 个会话", "{count} sessions kept"),
             _ => tr!(l, "存了 {count} 个会话，还有 {left} 个在读", "{count} sessions kept, {left} still being read"),

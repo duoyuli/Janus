@@ -231,18 +231,25 @@ fn typed_parts(content: &Value) -> Vec<String> {
 /// What the person said in one session record, and the project it was in.
 fn said(of: AgentKind, file: &Path) -> (Vec<String>, String) {
     let Some(read) = of.profile().records.as_ref().map(|r| r.line) else { return (vec![], String::new()) };
-    let text = std::fs::read_to_string(file).unwrap_or_default();
     let mut said = vec![];
     let mut project = String::new();
-    for line in text.lines() {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
-        let line = read(&v);
-        if project.is_empty() {
-            project = line.cwd.unwrap_or_default().to_string();
+    let mut from = 0;
+    // A part at a time: a session's file can be hundreds of megabytes.
+    while let Ok(part) = crate::sessions::lines(file, from) {
+        for (_, line) in &part.lines {
+            let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
+            let line = read(&v);
+            if project.is_empty() {
+                project = line.cwd.unwrap_or_default().to_string();
+            }
+            if let Some(content) = line.said {
+                said.extend(typed_parts(content));
+            }
         }
-        if let Some(content) = line.said {
-            said.extend(typed_parts(content));
+        if part.ended {
+            break;
         }
+        from = part.to;
     }
     (said, project)
 }
@@ -782,9 +789,9 @@ impl Steward {
             Reads::Sessions { janus, records } => {
                 let known = self.k.db.item_keys(&source.id)?;
                 let dropped = self.dropped_sessions()?;
-                let mut items = self.janus_items(&source.id, janus, &dropped)?;
-                items.extend(sessions(&source.id, records, &known, &dropped));
-                self.k.db.keep_items(&source.id, &items, &[])?
+                let own = self.janus_items(&source.id, janus, &dropped)?;
+                let files = sessions(&source.id, records, &known, &dropped);
+                self.k.db.keep_record_items(&source.id, &own)? + self.k.db.keep_items(&source.id, &files, &[])?
             }
             Reads::Notifications { path, .. } => self.collect_notifications(&source, Path::new(path))?,
         };
@@ -794,13 +801,13 @@ impl Steward {
     /// What the person said in Janus's own chats and goal runs that `source` reads, one item a
     /// run: a goal run's goal first, then their messages, without slash commands (a team's
     /// `/goal` is Janus wrapping the goal) or what they took back. Each is compared whole on
-    /// saving, so only a run with something new is written again.
-    fn janus_items(
+    /// saving, so only a run with something new is written again. Each comes with its run's id.
+    pub(crate) fn janus_items(
         &self,
         source: &str,
         janus: &[JanusRecords],
         dropped: &std::collections::HashSet<String>,
-    ) -> Result<Vec<Item>> {
+    ) -> Result<Vec<(String, Item)>> {
         let l = self.k.language();
         let mut items = vec![];
         for &records in janus {
@@ -819,7 +826,7 @@ impl Steward {
                 let at = said.iter().map(|s| s.1).max().unwrap_or(w.created_at);
                 let texts: Vec<&str> = said.iter().map(|s| s.0.as_str()).collect();
                 let body = format!("{label} · {}\n\n{}", w.place, texts.join("\n---\n"));
-                items.push(Item {
+                let item = Item {
                     id: janus_base::util::new_id("i"),
                     source: source.to_string(),
                     key: janus_key(records, &w.run),
@@ -829,7 +836,8 @@ impl Steward {
                     at,
                     link: String::new(),
                     place: Place::Janus(records),
-                });
+                };
+                items.push((w.run, item));
             }
         }
         Ok(items)
@@ -914,7 +922,6 @@ impl Steward {
         if let Reads::Sessions { janus, records } = &source.reads {
             self.k.db.drop_items_unread(&source.id, janus, records)?;
             self.drop_sessions_unread(janus, records)?;
-            self.read_sessions_soon();
         }
         self.steward_changed();
         Ok(Some(serde_json::to_value(&source)?))

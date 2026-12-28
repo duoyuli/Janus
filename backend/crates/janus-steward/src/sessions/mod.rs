@@ -42,6 +42,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
+pub(crate) use files::lines;
 pub(crate) use lookup::Asked;
 pub(crate) use lookup::arguments;
 
@@ -141,6 +142,7 @@ impl Steward {
         while let Some(reading) = all.reading.raise() {
             let asked = all.asked.load(SeqCst);
             logged(self.read_sessions_once().await, "agent sessions not kept");
+            self.wipe_sessions().await;
             drop(reading);
             self.steward_changed();
             if all.asked.load(SeqCst) == asked {
@@ -155,6 +157,15 @@ impl Steward {
         if let (Some(app), Ok(rt)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) {
             rt.spawn(async move { app.read_sessions().await });
         }
+    }
+
+    /// Take what was deleted of the sessions kept out of their files (`db::wipe`). Whatever deletes asks
+    /// for a read (`read_sessions_soon`), which does this too: a project's many chats, deleted one
+    /// after another, are one wipe.
+    async fn wipe_sessions(self: &Arc<Self>) {
+        let app = self.clone();
+        let wiped = tokio::task::spawn_blocking(move || app.sessions_db(db::wipe)).await;
+        logged(wiped.map_err(Into::into).and_then(|w| w), "deleted agent sessions left in their files");
     }
 
     async fn read_sessions_once(self: &Arc<Self>) -> Result<()> {
@@ -190,6 +201,7 @@ impl Steward {
             left.fetch_sub(1, SeqCst);
             if told.elapsed() > TOLD {
                 told = Instant::now();
+                self.wipe_sessions().await;
                 self.steward_changed();
             }
         }
@@ -471,14 +483,32 @@ impl Steward {
     pub(crate) fn drop_sessions_unread(&self, janus: &[JanusRecords], records: &[crate::Records]) -> Result<()> {
         let scope = Scope { janus: janus.to_vec(), records: records.to_vec() };
         self.sessions_db(|conn| db::delete(conn, false, |_, place| !scope.has(place)))?;
+        self.read_sessions_soon();
         Ok(())
     }
 
-    /// Janus's record `id` was deleted, its rows already: what was kept of it goes, and a read of it
-    /// under way keeps nothing more (`read_part`).
+    /// The sessions source, on or off: there is one at most.
+    fn sessions_source(&self) -> Result<Option<Source>> {
+        Ok(self.k.db.list::<Source>()?.into_iter().find(|s| matches!(s.reads, Reads::Sessions { .. })))
+    }
+
+    /// The item collected of kept session `key` goes, whether or not the session itself was kept.
+    /// What the steward wrote from it stays: a citation has the words it rests on (`Citation`).
+    fn drop_session_items(&self, source: &Source, key: &str) -> Result<()> {
+        self.k.db.drop_items(&source.id, &crate::sources::item_keys_of(key))
+    }
+
+    /// Janus's record `id` was deleted, its rows already: what was kept and collected of it goes. A
+    /// read or a collection of it under way keeps nothing more (`read_part`, `keep_record_items`),
+    /// and a background wake that has it in hand writes nothing more (`Wake::lost`).
     pub(crate) fn forget_janus_session(&self, id: &str) -> Result<()> {
         let gone = janus_session(id);
-        self.sessions_db(|conn| db::delete(conn, true, |key, _| key == gone))?;
+        if let Some(source) = self.sessions_source()? {
+            self.drop_session_items(&source, &gone)?;
+        }
+        if self.sessions_db(|conn| db::delete(conn, true, |key, _| key == gone))?.is_some_and(|n| n > 0) {
+            self.read_sessions_soon();
+        }
         Ok(())
     }
 
@@ -493,13 +523,14 @@ impl Steward {
     /// record, stays. False when there is none.
     pub fn drop_session(&self, n: i64) -> Result<bool> {
         let _acting = self.state.acting.lock().unwrap();
-        let source = self.k.db.list::<Source>()?.into_iter().find(|s| matches!(s.reads, Reads::Sessions { .. }));
+        let source = self.sessions_source()?;
         // After the collection under way, which may have the session in hand.
         let _collecting = source.as_ref().map(|s| self.state.sources.hold(&s.id));
         let Some(key) = self.sessions_db(|conn| db::drop_one(conn, n))?.flatten() else { return Ok(false) };
         if let Some(source) = &source {
-            self.k.db.drop_items(&source.id, &crate::sources::item_keys_of(&key))?;
+            self.drop_session_items(source, &key)?;
         }
+        self.read_sessions_soon();
         self.steward_changed();
         Ok(true)
     }
