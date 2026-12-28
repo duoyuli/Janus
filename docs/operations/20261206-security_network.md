@@ -34,7 +34,7 @@ Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎�
 <a id="run_files"></a>
 ## 经 HTTP 读文件
 
-客户端读文档、图片、diff 和日志的接口（[`files.rs`](../../backend/crates/janus-view/src/files.rs)）只给任务点名的文件和 Janus 为它存的文件。先解析符号链接，再判断位置；Janus home 里只有这个任务自己的目录能读，数据库、凭据和别的任务的目录都拒绝，事件里提到也不行。链接指到哪里由写文档的 Agent 决定，所以从文档链出去的只给图片和 Markdown。
+客户端读文档、图片、diff 和日志的接口（[`files.rs`](../../backend/crates/janus-view/src/files.rs)）只给任务点名的文件和 Janus 为它存的文件。先解析符号链接，再判断位置；Janus home 里只有这个任务自己的目录能读，数据库、凭据和别的任务的目录都拒绝，事件里提到也不行。链接指到哪里由写文档的 Agent 决定，所以从文档链出去的只给图片和 Markdown。Agent 提到的文档和文档里的链接如果在另一台电脑上（`\\server\share\…`），连在不在都不去查，因为查一下 Windows 就会向那台电脑登录；任务自己就在那里工作时除外。
 
 <a id="artifacts"></a>
 ## Artifact 页面

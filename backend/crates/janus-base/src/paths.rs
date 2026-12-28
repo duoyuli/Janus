@@ -69,6 +69,14 @@ pub fn said_on(os: sys::Os, home: &Path, rel: &str) -> String {
     }
 }
 
+/// Whether `path` is on another computer (`\\server\share\a.md`): only looking whether it is there signs the person
+/// in to that computer.
+pub fn is_elsewhere(path: &Path) -> bool {
+    use std::path::Prefix;
+    let Some(Component::Prefix(start)) = path.components().next() else { return false };
+    !matches!(start.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+}
+
 /// Whether `name`, a path from a folder, stays in it: no `..`, and nothing that starts elsewhere.
 pub fn stays_inside(name: &str) -> bool {
     Path::new(name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
@@ -129,6 +137,20 @@ mod tests {
         assert_eq!(said_on(sys::Os::Macos, Path::new("/Users/me"), ".config/opencode"), "~/.config/opencode");
         let there = said_on(sys::Os::Windows, Path::new(r"C:\Users\me"), ".codex");
         assert!(there.starts_with(r"C:\Users\me") && there.ends_with(".codex") && !there.contains('~'), "{there}");
+    }
+
+    #[test]
+    fn a_path_on_another_computer_is_known() {
+        assert!(!is_elsewhere(Path::new(&whole("/a/b.md"))) && !is_elsewhere(Path::new("a/b.md")));
+        #[cfg(windows)]
+        for (path, elsewhere) in [
+            (r"\\server\share\a.md", true),
+            (r"\\?\UNC\server\share\a.md", true),
+            (r"\\?\C:\a.md", false),
+            (r"C:\a.md", false),
+        ] {
+            assert_eq!(is_elsewhere(Path::new(path)), elsewhere, "{path}");
+        }
     }
 
     /// A name keeps `/` on every system, a whole path is the system's, and one goes back into the other.
