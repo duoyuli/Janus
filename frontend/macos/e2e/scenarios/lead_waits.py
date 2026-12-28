@@ -136,21 +136,37 @@ def sleeps_again(ctx, c):
     for s in ("T1", "T2"):
         run.wait_event("attempt.started", subtask=s)
 
-    def sleep_until(done, nth):
+    def pushes(of):
+        return [e for e in run.has("session.prompt", data__channel="board") if of in e["data"]["prompt"]]
+
+    def woken():
+        return t.fake.calls().count("lead woke steered")
+
+    def sleep():
+        slept = len([e for e in run.has("tool.started") if e["text"] == "Sleep 43200s"])
         t.fake.touch("lead-call", '{"sleep": 43200000}')
-        wait(lambda: len([e for e in run.has("tool.started") if e["text"] == "Sleep 43200s"]) == nth, f"负责人第 {nth} 次睡下", 30)
+        wait(lambda: len([e for e in run.has("tool.started") if e["text"] == "Sleep 43200s"]) > slept, "负责人睡下", 30)
+
+    def sleep_until(done, nth):
+        before = woken()
+        sleep()
         # Longer than the shortened stall.
         time.sleep(5)
         stalls = run.has("lead.stalled")
         c(not stalls, f"Codex 负责人第 {nth} 次睡着的 5 秒里没算作没有动静（{stalls}）")
         t.fake.touch(f"{done.lower()}-go")
         run.wait_event("subtask.succeeded", subtask=done)
-        wait(lambda: t.fake.calls().count("lead woke steered") == nth, f"{done} 的完成叫醒负责人", 30)
-        pushed = [e for e in run.has("session.prompt", data__channel="board") if f"[完成] {done}" in e["data"]["prompt"]]
+        wait(lambda: woken() > before, f"{done} 的完成叫醒负责人", 30)
+        # The push is on record just after it went to the agent.
+        pushed = wait(lambda: pushes(f"[完成] {done}"), f"{done} 完成的推送", 10)
         c(len(pushed) == 1, f"{done} 完成后推送一次，叫醒了睡着的 Codex 负责人（{len(pushed)} 次）")
 
     told, err = run.lead().call("wait", {"timeout_sec": 600})
     c(not err and "sleep 工具" in told, f"janus.wait 告诉 Codex 负责人去睡（{told[-120:]!r}）")
+    # Both subtasks go quiet, which wakes the lead too. Heard first: whether that comes ahead of a
+    # result or with it depends on when Janus looks.
+    sleep()
+    wait(lambda: woken() and pushes("[停滞] T1") and pushes("[停滞] T2"), "两个子任务的停滞提醒叫醒负责人", 30)
     sleep_until("T1", 1)
     sleep_until("T2", 2)
     waits = [e for e in run.has("tool.started") if not e.get("subtask") and "janus.wait" in e["text"]]
