@@ -104,7 +104,7 @@ jobs:
     name: The reports and pictures in one place
     needs: window
     if: always() && needs.window.result != 'skipped'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/upload-artifact/merge@v7
