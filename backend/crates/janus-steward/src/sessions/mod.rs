@@ -219,7 +219,6 @@ impl Steward {
     /// Tell the person, once, that whole sessions are kept from now on, when they agreed before that was
     /// so: a line of Janus's in the conversation, without the model, and to WeChat while it is
     /// connected. Only when their sessions are about to be read: not while the source is paused.
-    // @project-doc docs/domains/20261206-steward_sources.md#whole_sessions
     fn tell_sessions_kept(&self) -> Result<()> {
         let _acting = self.state.acting.lock().unwrap();
         if !self.steward_settings()?.sessions_untold || self.sessions_allowed()?.is_none() {

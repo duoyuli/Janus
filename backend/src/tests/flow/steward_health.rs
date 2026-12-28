@@ -4,6 +4,7 @@
 
 use super::steward::{say as ask_steward, with_steward};
 use super::*;
+use janus_session::action::ActionReply;
 use janus_session::testkit::flow::stored_agent;
 use janus_solos::testkit::chat;
 use janus_steward::store::{MessageKind, StewardDb};
@@ -43,7 +44,9 @@ async fn a_sign_in_refused_in_a_chat_is_told_once_until_it_answers() {
 
     // The person signed in elsewhere: its next answer is the proof.
     std::fs::remove_file(&expired).unwrap();
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "现在呢" }));
+    // The refusal ended the chat's session: the message opens it again.
+    let again = json!({ "type": "message", "member": "lead", "text": "现在呢" });
+    assert!(matches!(h.app.holding.request_action(&id, &req(again)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "it answers", |e| replied(e, "现在呢")).await;
     assert!(settle(&h.app, Duration::from_secs(20), || !refused()).await, "{}", stored_agent(&h, "fake"));
     h.app.steward.steward_tick().await.unwrap();

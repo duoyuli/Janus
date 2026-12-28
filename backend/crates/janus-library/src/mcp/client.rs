@@ -36,7 +36,7 @@ const LIST_PAGES: usize = 100;
 const CANCEL_WAIT: Duration = Duration::from_secs(5);
 /// A modern server's tools are not asked again within this, however short it says they last: the
 /// steps of one use (starting, listing, calling) ask once.
-const LIST_FRESH: Duration = Duration::from_secs(5);
+pub(super) const LIST_FRESH: Duration = Duration::from_secs(5);
 /// How many times one call goes back to a server that needs something first.
 const ROUNDS: usize = 8;
 
