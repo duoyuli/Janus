@@ -11,7 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Driver;
 
 /// <summary>What the person answers and reviews in a record, on a page of its own over the window's until the conversation shows it. It reads the record from the
-/// real service and follows it as a conversation does (`part requests`, `part changes`).</summary>
+/// real service and follows it as a conversation does (`part requests`, `part changes`, `part delivery`).</summary>
 internal sealed partial class Bench : View, IRecord, IStreamListener
 {
     private readonly string id, session;
@@ -20,17 +20,24 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     private readonly Reviews reviews;
     private readonly SideWindows windows = new();
     private readonly ChangesPane? changes;
+    private readonly DeliveryReview delivery;
+    private readonly Documents documents;
+    private bool askedForChanges;
+    private string? document;
     private readonly ReadOrder order = new();
     private Json members = Json.Null, view = Json.Null;
 
-    public Bench(AppStore root, string id, Owner owner, string session, bool reviewing)
+    public Bench(AppStore root, string id, Owner owner, string session, string part)
     {
         (Root, this.id, this.session, Path) = (root, id, session, owner.Path(id));
         asks = new(this);
         reviews = new(this);
+        delivery = new(asks);
+        documents = new(root, windows);
         // The panel is as wide as the conversation's gives it.
-        if (reviewing) changes = new(reviews, windows, owner == Owner.Solo) { Width = 480, HorizontalAlignment = HorizontalAlignment.Right };
-        Content = changes is null ? new ScrollViewer { Content = cards, Background = Theme.Pane, Padding = new(20) } : new Border { Child = changes, Background = Theme.Pane };
+        if (part == "changes") changes = new(reviews, windows, owner == Owner.Solo) { Width = 480, HorizontalAlignment = HorizontalAlignment.Right };
+        Content = changes is not null ? new Border { Child = changes, Background = Theme.Pane }
+            : new ScrollViewer { Content = part == "delivery" ? new DeliveryCard(delivery, () => askedForChanges = true) : cards, Background = Theme.Pane, Padding = new(20) };
         root.Listen(this);
         _ = Read();
     }
@@ -91,6 +98,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         var open = Cards.ToList();
         asks.Show(open, view["seq"].Int ?? 0);
         reviews.Show(new(view));
+        delivery.Show(Delivery.Of(view));
         cards.Show(open.Select(c => new Keyed(c.Key, c, () => new RequestCard(asks, c, docked: true, showAsked: () => { },
             diffs: [.. view["diffs"][$"{c.Seq}"].Array.Select(CallDiff.Of)]))));
     }
@@ -100,7 +108,32 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     /// <summary>For `state`: the cards, and for each what the app would do with it now.</summary>
     public Json State => Json.Of(("record", id), ("openedSession", OpenedSession), ("whole", Json.List(Buttons.Whole(this).Select(n => (Json)n))),
         ("cards", Json.List(Cards.Select(c => Json.Of(("key", c.Key), ("kind", c.Json["kind"]), ("title", c.Title), ("note", asks.Note(c)), ("open", asks.Open(c)), ("sent", asks.Sent(c)),
-            ("missing", Json.List(asks.Missing(c).Select(m => (Json)m))))))), ("review", Review));
+            ("missing", Json.List(asks.Missing(c).Select(m => (Json)m))))))), ("review", Review), ("delivery", Said), ("doc", Written));
+
+    private Json Said => delivery.Delivery is not { } d ? Json.Null : Json.Of(("n", d.N), ("count", d.Count), ("headline", d.Headline), ("full", d.Full), ("line", d.Line), ("held", d.Held), ("waits", d.Waits),
+        ("mergeWaits", d.MergeWaits), ("reports", Json.List(d.Reports.Select(r => (Json)r.Title))), ("issues", d.IssuesPage?.Title), ("decisions", d.Decisions.Count), ("askedForChanges", askedForChanges));
+
+    /// <summary>The document opened last, as its window has it.</summary>
+    private Json Written => document is null || documents.Shown(document)?.Document is not { } d ? Json.Null
+        : Json.Of(("path", d.Path), ("text", d.Text.Value), ("problem", d.Text.Problem?.Json ?? Json.Null), ("raw", d.Raw), ("words", Json.List(Buttons.Texts(Page).Select(t => (Json)t))));
+
+    private FrameworkElement Page => document is not null && windows.Page(document) is { } page ? page : throw new InvalidOperationException("no window for the document");
+
+    public Task Shoot(string file) => Picture.Of(Page, file);
+
+    /// <summary>Open document <paramref name="path"/> of the record.</summary>
+    public void Open(string path) => documents.Open(new(Root.Api, Path), document = path, this);
+
+    /// <summary>What a click on a link in it does; the document it leads to is the one shown then.</summary>
+    public void Follow(string target)
+    {
+        var from = documents.Shown(document ?? "") ?? throw new InvalidOperationException("no document on screen");
+        from.Follow(target);
+        if (DocLink.Of(from.Document.Path, target) is DocLink.Doc(var path)) document = path;
+    }
+
+    /// <summary>Click a button of its window.</summary>
+    public Task Click(string label) => Buttons.Click(Page, label);
 
     /// <summary>The diff under review: its rows as the page draws them, and how many of them are made.</summary>
     private Json Review

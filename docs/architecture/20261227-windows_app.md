@@ -14,7 +14,7 @@
 | 0 | `Janus.Base` | 各处都用的值：JSON、文字、`Problem`、应用自己的设置 |
 | 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Markdown` | 接口和服务端发来的东西；服务进程和系统；把 Markdown 读成块 |
 | 2 | `Janus.State`、`Janus.Design` | 全部 store，按功能分文件；颜色、字体和组件 |
-| 3 到 5 | `Janus.People`，`Janus.Review`，`Janus.Session` | 几个页面都用的：头像、选人和组队；答复请求、看改动的部件；会话 |
+| 3 到 5 | `Janus.People`，`Janus.Review`，`Janus.Session` | 几个页面都用的：头像、选人和组队；答复请求、看改动、交付和文档的部件；会话 |
 | 6 起 | 其余功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |
 
 - **`Base`、`Wire`、`Platform`、`Markdown`、`State` 不碰 WinUI**，所以在 Mac 上也能编译和测试。要判断的事都放在这几层，画界面的项目只剩怎样画。Mac 应用把功能的 store 放在功能自己的模块里，这里合在 `Janus.State`，为的就是这一点。
@@ -37,6 +37,7 @@
 - **跟着变的部分继承 [`View`](../../frontend/windows/src/Janus.Design/View.cs)，用它的 `Watch`**，写明看哪几个属性；会增减的列表用 [`KeyedPanel`](../../frontend/windows/src/Janus.Design/KeyedPanel.cs)，内容没变的行保留原来的控件，不丢焦点和滚动位置。行数没有上限的（逐行的差异）用 `ListView`，只造看得见的行，写法见 [`DiffPane`](../../frontend/windows/src/Janus.Review/DiffPane.cs)。
 - **自己排进界面队列的重画经过 [`Drawing`](../../frontend/windows/src/Janus.Design/Drawing.cs)**，`View` 已经这样做。那里抛出的异常不经过 `Application.UnhandledException`，应用会直接退出、什么也不留下；经过它就只有那一处不显示，原因写进日志，窗口里也有说明。
 - **按钮都要有名字**，用 [`Parts`](../../frontend/windows/src/Janus.Design/Parts.cs) 造：读屏软件念的、端到端测试点的都是它。
+- **Agent 写的链接不能让这台电脑做事。** 回复里只有网址能点；文档里还能去同一份文档的标题、别的 Markdown 和旁边的文件，文件只在文件资源管理器中显示，不打开。指向别的机器的路径（`\\server`）连看都不看：Windows 一去找就把登录凭据发过去了。判断在 [`DocLink`](../../frontend/windows/src/Janus.State/Document.cs)。
 - **编辑一样东西的面板继承 [`SheetFrame`](../../frontend/windows/src/Janus.Design/SheetFrame.cs)**，盖在窗口上，同一时刻只有一个。功能派生一条 [`Sheet`](../../frontend/windows/src/Janus.State/Sheet.cs) 记录，用 `AppStore.Show` 打开，`Pages.Sheet` 里写它由谁画。不用 WinUI 的 `ContentDialog`：它同一时刻只能开一个，面板里就没法再问「放弃未保存的更改？」。面板开着时出的错在面板里说。
 - **出错都用 [`ProblemView`](../../frontend/windows/src/Janus.Design/ProblemView.cs) 显示**，只写服务端给的原因、办法和按钮。Windows 上没有的去处（例如 macOS 的权限）不出按钮，判断在 `AppStore.Can`。
 - **会话旁边的面板**开着什么只由 [`SidePanel`](../../frontend/windows/src/Janus.State/SidePanel.cs) 决定，旁边那个会话跟着它读，不另外打开。一页在会话周围放什么（时间线、按钮、面板的标签）写成 `Around` 交给 [`SessionPage`](../../frontend/windows/src/Janus.Session/SessionPage.cs)，任务页和对话页用同一个。

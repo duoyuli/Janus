@@ -29,6 +29,7 @@ namespace Janus.Driver;
 ///     steward-tab activity|(nothing: closed) | steward-full | steward-draft &lt;text&gt;
 ///     part changes run:&lt;id&gt;|solo:&lt;id&gt; &lt;session&gt; | row &lt;key&gt; (press a row of the diff) | shot-review &lt;name&gt; (the diff's own window)
 ///     undrawable (put a part in the window that fails as it is drawn again)
+///     part delivery run:&lt;id&gt; &lt;session&gt; | doc &lt;path&gt; (a document of the record on screen, in its window) | doc-link &lt;target&gt; | doc-click &lt;label&gt; | shot-doc &lt;name&gt;
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -132,6 +133,10 @@ public sealed partial class Snapshots
             case "undrawable": ((Grid)window.Page).Children.Add(new Undrawable(root)); break;
             case "row": await (bench ?? throw new InvalidOperationException("no part on screen")).Press(arg); break;
             case "shot-review": await Picture.Of((bench ?? throw new InvalidOperationException("no part on screen")).Window, Path.Combine(dir, arg + ".png")); break;
+            case "doc": (bench ?? throw new InvalidOperationException("no part on screen")).Open(arg); break;
+            case "doc-link": bench?.Follow(arg); break;
+            case "doc-click": await (bench ?? throw new InvalidOperationException("no part on screen")).Click(arg); break;
+            case "shot-doc": await (bench ?? throw new InvalidOperationException("no part on screen")).Shoot(Path.Combine(dir, arg + ".png")); break;
             case "dock-answer": bench?.AnswerDocked(arg == "deny"); break;
             default: if (!await Work(stores, name, arg) && !await Overview(stores, name, arg) && !await Agents(stores, name, arg)) unknown.Add(line); break;
         }
@@ -178,8 +183,8 @@ public sealed partial class Snapshots
         var (what, of) = Cut(arg, ' ');
         var (record, session) = Cut(of, ' ');
         var (owner, id) = Cut(record, ':');
-        if (what is not ("requests" or "changes")) throw new InvalidOperationException($"no part 「{what}」");
-        bench = new(root, id, Owners.Of(owner), session, reviewing: what == "changes");
+        if (what is not ("requests" or "changes" or "delivery")) throw new InvalidOperationException($"no part 「{what}」");
+        bench = new(root, id, Owners.Of(owner), session, what);
         Grid.SetRow(bench, 1);
         page.Children.Add(bench);
     }

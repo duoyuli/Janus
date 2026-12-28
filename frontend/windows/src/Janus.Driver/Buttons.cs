@@ -28,15 +28,19 @@ internal static class Buttons
     }
 
     /// <summary>Buttons, and the rows of an open menu.</summary>
-    private static IEnumerable<(string Name, Control Button)> All(MainWindow window) =>
-        Everything(window).OfType<Control>().Where(b => b is ButtonBase or MenuFlyoutItem or MenuFlyoutSubItem or ToggleSwitch && b.IsEnabled).Select(b => (Name(b), b)).Where(b => b.Item1.Length > 0);
+    private static IEnumerable<(string Name, Control Button)> All(IEnumerable<DependencyObject> of) =>
+        of.OfType<Control>().Where(b => b is ButtonBase or MenuFlyoutItem or MenuFlyoutSubItem or ToggleSwitch && b.IsEnabled).Select(b => (Name(b), b)).Where(b => b.Item1.Length > 0);
 
     private static string Name(Control b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b is MenuFlyoutItem item ? item.Text : b is MenuFlyoutSubItem more ? more.Text : (b as ButtonBase)?.Content as string ?? "";
 
-    public static IEnumerable<string> Labels(MainWindow window) => All(window).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
+    public static IEnumerable<string> Labels(MainWindow window) => All(Everything(window)).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
 
     /// <summary>The words on screen, in the order they are drawn.</summary>
-    public static IEnumerable<string> Texts(MainWindow window) => Everything(window).OfType<TextBlock>().Select(t => t.Text.Trim()).Where(t => t.Length > 0 && t[0] is < '\uE000' or > '\uF8FF');
+    public static IEnumerable<string> Texts(MainWindow window) => Texts(Everything(window));
+
+    public static IEnumerable<string> Texts(DependencyObject inside) => Texts(Under(inside));
+
+    private static IEnumerable<string> Texts(IEnumerable<DependencyObject> of) => of.OfType<TextBlock>().Select(t => t.Text.Trim()).Where(t => t.Length > 0 && t[0] is < '\uE000' or > '\uF8FF');
 
     /// <summary>The named controls <paramref name="page"/> shows the whole of: nothing that scrolls cuts them.</summary>
     public static IEnumerable<string> Whole(FrameworkElement page) =>
@@ -84,11 +88,16 @@ internal static class Buttons
         e.TransformToVisual(edge).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight)) is var at && (at.Left < -1 || at.Right > edge.ActualWidth + 1);
 
     /// <summary>Clicks the button named <paramref name="label"/>, once there is one (up to two seconds).</summary>
-    public static async Task Click(MainWindow window, string label)
+    public static Task Click(MainWindow window, string label) => Click(() => Everything(window), label);
+
+    /// <summary>The same in a window of its own, whose page is <paramref name="page"/>.</summary>
+    public static Task Click(FrameworkElement page, string label) => Click(() => Everything(page), label);
+
+    private static async Task Click(Func<IEnumerable<DependencyObject>> shown, string label)
     {
         for (var i = 0; i < 20; i++)
         {
-            if (All(window).FirstOrDefault(b => b.Name == label).Button is { } button)
+            if (All(shown()).FirstOrDefault(b => b.Name == label).Button is { } button)
             {
                 var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
                 if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke) invoke.Invoke();

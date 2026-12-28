@@ -5,12 +5,15 @@ using Windows.Foundation;
 
 namespace Janus.Review;
 
-/// <summary>A changed file in a list: its path, the name standing out, and how many lines came and went.</summary>
+/// <summary>Where a file is, the name standing out; in a list of changed ones, with how many lines came and went.</summary>
 internal static class FileLine
 {
     public static Grid Of(string path, int added, int removed, string note = "") =>
         Parts.Row(8, 0, new PathLine(path), note.Length > 0 ? Parts.Text(note, Face.Fine, Theme.Dim)
             : Parts.Line(5, Parts.Text($"+{added}", Face.MonoText, Theme.Add), Parts.Text($"−{removed}", Face.MonoText, Theme.Del)));
+
+    /// <summary>The path by itself.</summary>
+    public static FrameworkElement Where(string path) => Parts.Named(new PathLine(path), path);
 
     /// <summary>The same for who cannot see it.</summary>
     public static string Said(string path, int added, int removed, string note = "") => note.Length > 0 ? $"{path} {note}" : $"{path} +{added} −{removed}";

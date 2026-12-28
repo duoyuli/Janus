@@ -181,4 +181,6 @@ public static class Reading
     public const double Item = 6;
     public const double OverHeading = 20;
     public const double UnderHeading = 6;
+    /// <summary>The widest a picture is drawn in the text.</summary>
+    public const double Picture = 820;
 }
