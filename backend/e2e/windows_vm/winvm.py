@@ -573,7 +573,16 @@ def start(args):
     began = time.monotonic()
     launch(WORK, memory=args.memory, cpus=args.cpus, holder=args.holder)
     wait_ssh(USER, 180)
+    close_welcome()
     print(f"可以用了，启动用了 {time.monotonic() - began:.1f} 秒")
+
+
+def close_welcome():
+    """关掉 Windows 的「入门」窗口。它登录后自己打开一次，还原后又是第一次；盖在最前面，按键都到它那里。桌面出来一秒左右它就启动，等到五秒。"""
+    powershell(ADMIN, """$end = (Get-Date).AddSeconds(60)
+        while (-not (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -lt (Get-Date).AddSeconds(-5) })) {
+            if ((Get-Date) -gt $end) { throw '桌面没有出来' }; Start-Sleep -Milliseconds 500 }
+        Get-Process WebExperienceHostApp -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue""")
 
 
 def stop(args):
