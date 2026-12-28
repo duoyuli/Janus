@@ -85,8 +85,8 @@ public sealed partial class TextField : UserControl
         {
             (input.AcceptsReturn, input.TextWrapping, input.MinHeight, input.MaxHeight) = (true, TextWrapping.Wrap, height, Math.Max(height, 360));
             ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
-            // It can stay as tall as its text was before it had its width.
-            input.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) input.DispatcherQueue.TryEnqueue(input.InvalidateMeasure); };
+            // It can stay as tall as its text was before it had its width. Not the method of the box itself for the queue: WinRT takes a delegate on one of its own objects for that object.
+            input.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) input.DispatcherQueue.TryEnqueue(() => input.InvalidateMeasure()); };
         }
         written = new(input, typed);
         written.Show(text);

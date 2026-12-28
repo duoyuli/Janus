@@ -371,8 +371,9 @@ def bring_in(ctx, c):
     app.do("click 开始一起做")
     st = app.until(lambda s: s["screen"] == f"run:{talk}" and s["run"]["loaded"], "对话变成任务，页面跟着换过去")
     c(ctx.api_error("GET", f"/api/solos/{talk}")[0] == 404 and lead(st)["draft"] == "还没发的" and "回复：税额差一分" in replies(st), "同一个编号；聊过的都在，没发的字也在")
-    row = ctx.api("GET", f"/api/runs/{talk}")["run"]
-    c([(m.get("employee"), bool(m.get("lead"))) for m in row["snapshot"]["members"]] == [(ctx.employee, True), ("li", False)], "服务端也是小周带着小李")
+    # The members are there once the task has started.
+    members = wait(lambda: ctx.api("GET", f"/api/runs/{talk}")["run"]["snapshot"].get("members"), "任务的成员准备好", 30)
+    c([(m.get("employee"), bool(m.get("lead"))) for m in members] == [(ctx.employee, True), ("li", False)], "服务端也是小周带着小李")
     app.until(lambda s: "加人或换人" in s["clickable"], "任务里能加人或换人")
     st = app.do("shot bring-in-task", "click 加人或换人")
     st = app.until(lambda s: "移除小李" in s["clickable"], "弹层里是现在的队伍")

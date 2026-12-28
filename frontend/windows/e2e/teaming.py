@@ -212,7 +212,7 @@ def team_keys(ctx, c):
     app.do("click 继续")
     run.wait_event("subtask.succeeded", subtask="T1", timeout=60)
     st = app.until(lambda s: not s["run"]["paused"] and note["title"] not in s["texts"], "继续以后原因不再显示")
-    c(served(ctx, run.id)["pauseNote"] is None, "点「继续」，T1 接着做完了，服务端也没有这条了")
+    c(served(ctx, run.id).get("pauseNote") is None, "点「继续」，T1 接着做完了，服务端也没有这条了")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
