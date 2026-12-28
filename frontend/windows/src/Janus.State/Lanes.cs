@@ -17,6 +17,9 @@ public sealed class Lanes(Timeline line, double width)
         return whole > 0 ? Math.Clamp(Length(at) / whole, 0, 1) * width : 0;
     }
 
+    /// <summary>Where a stretch that began at <paramref name="at"/> is drawn: one that began just before the end keeps <paramref name="least"/> to be seen in.</summary>
+    public double Begin(double at, double least) => Math.Max(0, Math.Min(X(at), width - least));
+
     /// <summary>The present, which waits at the end of what was read for the next read; null once time no longer goes on.</summary>
     public double? Present(double now) => line.Live ? X(Math.Clamp(now, line.From, line.To)) : null;
 

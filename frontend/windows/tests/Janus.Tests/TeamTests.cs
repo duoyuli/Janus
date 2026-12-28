@@ -47,6 +47,8 @@ public sealed class TeamTests
     {
         var lanes = new Lanes(Task.Timeline!, 1200);
         Assert.Equal([0, 600, 900, 1200], new double[] { 0, 60000, 3660000, 3690000 }.Select(at => Math.Round(lanes.X(at), 6)));
+        // One that began just before the end is still seen, inside the lanes.
+        Assert.Equal([600, 1196], new double[] { 60000, 3689999 }.Select(at => Math.Round(lanes.Begin(at, 4), 6)));
         // Past what was read, the present waits at its end.
         Assert.Equal(1200, lanes.Present(9e9));
         Assert.Null(new Lanes(Task.Timeline! with { Live = false }, 1200).Present(0));

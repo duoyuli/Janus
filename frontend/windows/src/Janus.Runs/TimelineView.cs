@@ -146,7 +146,7 @@ public sealed partial class TimelineView : View
             Put(drawn, $"lane {r}", null, 0, top + RowHeight / 2, lanes.ActualWidth, 1, 1, () => Ground(Theme.Line));
             foreach (var block in Lanes.Blocks(track))
             {
-                var (from, on) = (at.X(block.Of.From), picked == (track.Member, block.Index));
+                var (from, on) = (at.Begin(block.Of.From, 4), picked == (track.Member, block.Index));
                 double Wide(double now) => Math.Max(4, (block.Of.To is { } to ? at.X(to) : at.Present(now) ?? at.X(line.To)) - from - 2);
                 var part = Put(drawn, $"{track.Member}#{block.Index}", (block.Of.Subtask, block.Of.Title, block.Of.State, block.Of.Pill, hue, on), from, top + 4, Wide(0), RowHeight - 8, 2,
                     () => Block(block.Of, hue, on));
@@ -178,7 +178,7 @@ public sealed partial class TimelineView : View
             var hue = run.Who(line.Tracks[r].Member).Hue;
             foreach (var block in Lanes.Blocks(line.Tracks[r]))
             {
-                var from = at.X(block.Of.From);
+                var from = at.Begin(block.Of.From, 3);
                 double Wide(double now) => Math.Max(3, (block.Of.To is { } to ? at.X(to) : at.Present(now) ?? at.X(line.To)) - from - 1);
                 var asks = Asks(block.Of);
                 var waits = block.Of.State == Timeline.States.Waiting;
@@ -215,9 +215,12 @@ public sealed partial class TimelineView : View
         var title = segment.Subtask is { } id ? $"{id} {segment.Title}" : segment.Title;
         var words = Parts.Text(title, Face.Fine, waits && !asks ? Theme.Dim : Theme.Ink);
         words.Margin = new(8, 0, 4, 1);
+        // Where not even a letter fits they would reach out of it.
+        var room = new Grid { Children = { words } };
+        room.SizeChanged += (_, e) => words.Visibility = e.NewSize.Width < 32 ? Visibility.Collapsed : Visibility.Visible;
         var edge = Ground(asks ? Theme.You : hue.Brush());
         (edge.Width, edge.HorizontalAlignment) = (2, HorizontalAlignment.Left);
-        var inside = new Grid { Background = Theme.Pane, Children = { ground, words, edge } };
+        var inside = new Grid { Background = Theme.Pane, Children = { ground, room, edge } };
         if (cut)
         {
             var end = Ground(Theme.You);
