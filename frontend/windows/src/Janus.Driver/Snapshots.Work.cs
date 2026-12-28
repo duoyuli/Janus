@@ -126,9 +126,12 @@ public sealed partial class Snapshots
     /// moves, as a hand does.</summary>
     private async Task Rest(string words)
     {
+        var felt = false;
         for (var turn = 0; turn < 4; turn++)
         {
-            await Hand.Point(window, Buttons.Everything(Seen<Transcript>()).OfType<TextBlock>().LastOrDefault(t => t.Text == words) ?? throw new InvalidOperationException($"no words 「{words}」 in the conversation"), turn % 2);
+            var on = Buttons.Everything(Seen<Transcript>()).OfType<TextBlock>().LastOrDefault(t => t.Text == words) ?? throw new InvalidOperationException($"no words 「{words}」 in the conversation");
+            on.PointerEntered += (_, _) => felt = true;
+            await Hand.Point(window, on, turn % 2);
             for (var waited = 0; waited < 20; waited++)
             {
                 await Task.Delay(100);
@@ -137,7 +140,7 @@ public sealed partial class Snapshots
                 return;
             }
         }
-        throw new InvalidOperationException($"nothing is said of 「{words}」");
+        throw new InvalidOperationException(felt ? $"nothing is said of 「{words}」" : $"the pointer did not reach 「{words}」");
     }
 
     // MARK: State

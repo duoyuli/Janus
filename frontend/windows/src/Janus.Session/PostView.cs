@@ -71,7 +71,8 @@ public static class PostView
                 about = Parts.Bare(Parts.Text(id, Face.MonoText, Theme.Faint), L.Text($"打开 {id}"), Open);
                 about.Padding = new(4, 1, 4, 2);
             }
-            return When(SpeakerLine.Of(run.Root, run.Speaker(post.By), string.IsNullOrEmpty(title) ? null : Parts.Text(title, Face.Note, post.Tone == Tone.Red ? Theme.You : Theme.Faint), about), post);
+            // Around the card of who it is, which would lose its place to the time on the same line.
+            return When(new Border { Child = SpeakerLine.Of(run.Root, run.Speaker(post.By), string.IsNullOrEmpty(title) ? null : Parts.Text(title, Face.Note, post.Tone == Tone.Red ? Theme.You : Theme.Faint), about), Background = Theme.Clear }, post);
         }
     }
 
