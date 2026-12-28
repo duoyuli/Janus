@@ -37,8 +37,15 @@ fn told(app: &Steward) -> Vec<String> {
     all.filter(|m| m.kind == MessageKind::Trouble).map(|m| m.text).collect()
 }
 
-/// What is kept began `ms` earlier, and the windows told of end that much earlier.
+/// `ms` go by with Janus running: what is kept began that much earlier, and the windows told of end
+/// that much earlier.
 fn age(app: &Steward, ms: i64) {
+    janus_kernel::testkit::time_passes(&app.k, ms);
+    kept_since(app, ms);
+}
+
+/// `ms` go by on the clock alone, as over a night the Mac slept or Janus was closed.
+fn kept_since(app: &Steward, ms: i64) {
     let sql = "UPDATE steward_troubles SET since = since - ?1, until = until - ?1";
     app.k.db.conn().execute(sql, [ms]).unwrap();
 }
@@ -215,6 +222,22 @@ async fn a_source_out_of_reach_is_told_once_it_lasts() {
     app.update_steward_source(&id, crate::testkit::typed(json!({ "enabled": false }))).unwrap();
     assert_eq!(told(&app).len(), 1);
     assert!(app.k.db.troubles().unwrap().is_empty(), "paused by the person: nothing is wrong");
+}
+
+/// A night the Mac slept through is not a night the source was out of reach: it lasts from when Janus
+/// was opened again.
+#[tokio::test]
+async fn what_was_down_before_the_mac_slept_is_not_told_as_it_wakes() {
+    let (app, d) = ready("health-slept");
+    let notes = d.join("notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    let id = folder(&app, &notes);
+    collected(&app, &id, failed("connection refused", Fault::Down));
+    assert!(told(&app).is_empty());
+    kept_since(&app, 9 * HOUR);
+    assert!(told(&app).is_empty(), "Janus was only just opened");
+    age(&app, 2 * HOUR);
+    assert_eq!(told(&app).len(), 1, "still out of reach");
 }
 
 /// An account whose sign-in expired is told of at once, by its name and where to sign in; paused or

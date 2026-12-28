@@ -26,7 +26,7 @@ use std::collections::HashSet;
 
 const MINUTE: i64 = 60_000;
 /// How long what may pass by itself (a server out of reach, a network down) goes on before the
-/// person is told.
+/// person is told, with Janus running and the Mac awake.
 const PATIENCE: i64 = 60 * MINUTE;
 /// How long after a quota's window ended it is still taken for that window: the reset times an
 /// Agent reports of one window differ by a little.
@@ -389,9 +389,11 @@ impl Steward {
 
         let mut due: Vec<&Trouble> = vec![];
         let kept = self.k.db.troubles()?;
+        let up_since = self.k.up_since();
         for t in &found.troubles {
             let Some(k) = kept.iter().find(|k| k.key == t.key && k.told_at.is_none()) else { continue };
-            if now - k.since < t.patience {
+            // Asleep or not running, Janus does not know that it went on.
+            if now - k.since.max(up_since) < t.patience {
                 continue;
             }
             if self.told_by_a_run(&k.key)? {
