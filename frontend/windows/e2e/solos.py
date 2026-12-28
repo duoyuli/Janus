@@ -56,7 +56,7 @@ def loops(ctx, c):
     before = t.fake.board(made["solo"], "lead").url
     app.do("click 现在看一次")
     wait(lambda: t.fake.board(made["solo"], "lead").url != before, "换了会话再看一次", 60)
-    app.until(lambda s: (s["loopLog"] or {}).get("wakes", [{}])[0].get("state") == "awake", "记录里写着正在看")
+    app.until(lambda s: s["loops"][0]["label"] == "干活中" and "干活中" in texts(s), "页面写着干活中")
     text, err = t.fake.board(made["solo"], "lead").call("dispatch", {"goal": "修复对账时的四舍五入", "key": "ledger#7"})
     c(not err, f"值班派出一个任务（{text[:40]}）")
     t.fake.touch("loop-go")
@@ -167,7 +167,7 @@ def memory(ctx, c):
     # One whose Agent is not checked yet cannot be picked.
     ctx.api("POST", f"/api/agents/{t.member_agent['id']}/check")
     wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(t.member_agent["id"]) == "ok", "成员的 Agent 检查通过", 90)
-    app.do("reload", "click 由谁整理", "shot-frame memory-keeper", "click ledger m1")
+    app.do("reload", "click 由谁整理", "shot-frame memory-keeper", "fill 找人 ledger m1", "click ledger m1")
     wait(lambda: next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == "ledger").get("keeper") == {"employee": t.member("m1")}, "由谁整理到了服务端")
     c(True, "由谁整理到了服务端")
 
