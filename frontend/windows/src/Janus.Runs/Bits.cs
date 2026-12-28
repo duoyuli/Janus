@@ -55,7 +55,7 @@ internal static class Bits
         var who = run.Who(member);
         var name = Parts.Line(8, [Parts.Text(who.Name, Face.Strong), .. tags]);
         var setup = string.Join(" · ", new[] { line?.Setup, line?.Version }.Where(s => !string.IsNullOrEmpty(s)));
-        return Parts.Row(10, 1, new Avatar(run.Root, who, 30), Parts.Column(0, name, setup.Length == 0 ? null : Tip(Parts.Text(setup, Face.Note, Theme.Faint), setup)), standing);
+        return Parts.Row(10, 1, SpeakerLine.Card(run.Root, run.Speaker(member), new Avatar(run.Root, who, 30)), Parts.Column(0, name, setup.Length == 0 ? null : Tip(Parts.Text(setup, Face.Note, Theme.Faint), setup)), standing);
     }
 
     public static T Tip<T>(T on, string words) where T : DependencyObject

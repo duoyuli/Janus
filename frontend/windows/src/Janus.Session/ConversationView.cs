@@ -19,7 +19,7 @@ public sealed partial class ConversationView : UserControl
         SizeChanged += (_, e) => composer.Room = e.NewSize.Height;
         Grid.SetRow(composer, 1);
         Content = new Grid { RowDefinitions = { new(), new() { Height = GridLength.Auto } }, Children = { Transcript, composer } };
-        Parts.Named(this, run.With(talk.Target).Name);
+        Parts.Named(this, run.With(talk.Target).Person.Name);
     }
 
     public Conversation Talk { get; }

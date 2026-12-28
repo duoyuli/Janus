@@ -64,14 +64,13 @@ public static class PostView
 
         FrameworkElement Head(string? title)
         {
-            var who = run.Who(post.By);
             Button? about = null;
             if (!within && title is not null && post.Subtask is { } id)
             {
                 about = Parts.Bare(Parts.Text(id, Face.MonoText, Theme.Faint), L.Text($"打开 {id}"), Open);
                 about.Padding = new(4, 1, 4, 2);
             }
-            return When(Parts.Line(8, new Avatar(run.Root, who), Parts.Text(who.Name, Face.Note, Theme.Dim), string.IsNullOrEmpty(title) ? null : Parts.Text(title, Face.Note, post.Tone == Tone.Red ? Theme.You : Theme.Faint), about), post);
+            return When(SpeakerLine.Of(run.Root, run.Speaker(post.By), string.IsNullOrEmpty(title) ? null : Parts.Text(title, Face.Note, post.Tone == Tone.Red ? Theme.You : Theme.Faint), about), post);
         }
     }
 

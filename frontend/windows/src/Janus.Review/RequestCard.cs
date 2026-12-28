@@ -53,10 +53,7 @@ public sealed partial class RequestCard : View
 
     private Grid Head()
     {
-        var who = asks.Record.Who(card.Member);
-        var speaker = Parts.Line(8, new Avatar(asks.Record.Root, who.Person, 20), Parts.Text(who.Person.Name, Face.Note, Theme.Dim));
-        if (who.Leads)
-            speaker.Children.Add(new Border { Child = Parts.Text(L.Text("负责人"), Face.Fine, Theme.Dim), Background = Theme.Up2, CornerRadius = Radius.Chip, Padding = new(5, 0, 5, 1), VerticalAlignment = VerticalAlignment.Center });
+        var speaker = SpeakerLine.Of(asks.Record.Root, asks.Record.Who(card.Member));
         return Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), Parts.Text(Format.Clock(card.At), Face.Fine, Theme.Faint));
     }
 

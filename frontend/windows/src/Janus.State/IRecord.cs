@@ -3,8 +3,15 @@ using Janus.Wire;
 
 namespace Janus.State;
 
-/// <summary>Someone in a record: their face and name, and whether they lead.</summary>
-public sealed record Speaker(Person Person, bool Leads);
+/// <summary>Someone in a record: their face and name, and whether they lead others.</summary>
+/// <param name="Duty">What they are responsible for.</param>
+/// <param name="Setup">Their Agent, model, effort and permission mode, in words.</param>
+/// <param name="Version">Which version of the digital employee they were made from.</param>
+public sealed record Speaker(Person Person, bool Leads, string Duty = "", string Setup = "", string Version = "")
+{
+    /// <summary>What there is to say of them beside their name, a line each.</summary>
+    public IReadOnlyList<string> More => [.. new[] { Duty, Setup, Version }.Where(line => line.Length > 0)];
+}
 
 /// <summary>The open task or chat, as what the person reviews and answers in it needs to know it.</summary>
 public interface IRecord

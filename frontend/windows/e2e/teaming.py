@@ -65,6 +65,8 @@ def team_task(ctx, c):
     app.do("shot team")
     c(drawn(app.picture("team")), "任务页（team.png）")
 
+    st = app.do("point 林舟", "shot-screen member-card")
+    c({"拆任务、管进度", "负责人"} <= set(st["texts"]), "指针停在林舟的名字上，卡片写着职责和怎么运行（member-card.png）")
     app.do("draft member:lead 等会儿再说")
     st = app.do("click T1 表结构和导出")
     st = app.until(lambda s: s["run"]["panel"] == "subtask:T1" and s["run"]["onScreen"] == ["member:lead", "subtask:T1"] and s["run"]["conversations"]["subtask:T1"]["rows"], "右边是 T1 的会话")

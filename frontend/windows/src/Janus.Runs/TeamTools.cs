@@ -30,15 +30,15 @@ public sealed partial class TeamTools : View
                 return Task.CompletedTask;
             })),
             .. run.MayTurn ? [new Keyed("pause", team.Paused, () => Small(team.Paused ? L.Text("继续") : L.Text("暂停"), team.Paused ? L.Text("接着派活") : L.Text("不再派新活，已开工的照常做完"),
-                run.TurnPause))] : Array.Empty<Keyed>(),
+                run.TurnPause, "Ctrl+Shift+P"))] : Array.Empty<Keyed>(),
             .. team.May("cancel") ? [new Keyed("stop", null, () => Small(L.Text("停止"), L.Text("结束这个任务的所有会话"), () => run.Stop()))] : Array.Empty<Keyed>(),
         ]);
     }
 
-    private static Button Small(string label, string help, Func<Task> act)
+    private static Button Small(string label, string help, Func<Task> act, string keys = "")
     {
         var button = Parts.Plain(label, () => _ = act());
         (button.Padding, button.FontSize) = (new(10, 3, 10, 4), Face.Note.Size);
-        return Bits.Tip(button, help);
+        return Bits.Tip(button, keys.Length > 0 ? $"{help} ({keys})" : help);
     }
 }

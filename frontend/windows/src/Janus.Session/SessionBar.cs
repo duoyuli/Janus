@@ -61,7 +61,15 @@ public sealed partial class SessionBar : View
     private Button Title(string title)
     {
         var words = Parts.Heading(Parts.Text(title, Face.Strong));
-        var button = Parts.Bare(words, title, () => Rename(true));
+        // While the pointer or the focus is there: what a click does.
+        var pencil = Parts.Symbol(Icon.Write, 11, Theme.Faint);
+        pencil.Opacity = 0;
+        var button = Parts.Bare(Parts.Row(6, 0, words, pencil), title, () => Rename(true));
+        void Over(bool on) => pencil.Opacity = on ? 1 : 0;
+        button.PointerEntered += (_, _) => Over(button.IsEnabled);
+        button.PointerExited += (_, _) => Over(false);
+        button.GotFocus += (_, _) => Over(button.FocusState == FocusState.Keyboard);
+        button.LostFocus += (_, _) => Over(false);
         button.HorizontalAlignment = HorizontalAlignment.Left;
         button.IsEnabled = run.Loaded;
         ToolTipService.SetToolTip(button, L.Text($"{title}\n点一下改名字，目标不变"));

@@ -39,6 +39,7 @@ public sealed partial class Snapshots
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
             case "press": await Press(first, rest); break;
             case "paste": await Paste(arg); break;
+            case "point": await Hand.Point(window, Buttons.Everything(Seen<Transcript>()).OfType<TextBlock>().LastOrDefault(t => t.Text == arg) ?? throw new InvalidOperationException($"no words 「{arg}」 in the conversation")); await Task.Delay(1200); break;
             case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest == "code"); break;
             default: return Steward(stores.Steward, name, arg);
         }

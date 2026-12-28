@@ -530,7 +530,25 @@ public sealed class RecordTests
         var model = new RecordModel(service.Store(), "s1", Owner.Run);
         _ = model.Follow();
         await OneThread.Until(() => model.Loaded, "the task");
-        Assert.Equal(["韩松", "林舟", "T9"], new SessionTarget[] { new(SessionTarget.Kind.Subtask, "T1"), SessionTarget.Lead, new(SessionTarget.Kind.Subtask, "T9") }.Select(t => model.With(t).Name));
+        Assert.Equal(["韩松", "林舟", "T9"], new SessionTarget[] { new(SessionTarget.Kind.Subtask, "T1"), SessionTarget.Lead, new(SessionTarget.Kind.Subtask, "T9") }.Select(t => model.With(t).Person.Name));
+        model.Close();
+    });
+
+    [Fact]
+    public void More_is_said_of_a_member_than_their_name_and_nothing_of_the_person() => OneThread.Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/runs/s1", """{"run":{"snapshot":{"members":[{"id":"lead","name":"林舟","lead":true},{"id":"han","name":"韩松","duty":"写后端"}]}},"seq":1,"live":true}""");
+        service.Says("/api/runs/s1/view", """{"seq":1,"live":true,"members":[{"id":"han","setup":"Codex · 默认模型","version":"第 2 版"}]}""");
+        var model = new RecordModel(service.Store(), "s1", Owner.Run);
+        _ = model.Follow();
+        await OneThread.Until(() => model.Loaded, "the task");
+        Assert.Equal(["写后端", "Codex · 默认模型", "第 2 版"], model.Speaker("han").More);
+        Assert.Equal((true, false, 0), (model.Speaker("lead").Leads, model.Speaker("han").Leads, model.Speaker("user").More.Count));
+        // The one of a chat holds its session and leads nobody.
+        service.Says("/api/runs/s1/view", """{"seq":2,"live":true,"run":{"kind":"chat"}}""");
+        await model.Reread();
+        Assert.False(model.Speaker("lead").Leads);
         model.Close();
     });
 

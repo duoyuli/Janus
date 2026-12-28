@@ -78,16 +78,13 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     // MARK: Who speaks, and what the turn did
 
-    private Grid Speaker(Person who) =>
-        Parts.Row(8, 1, new Avatar(run.Root, who), Parts.Text(who.Name, Face.Note, Theme.Dim));
-
     /// <summary>A turn that just began has nothing yet that says whose it is.</summary>
-    private Person Whose(Row.Head head) => head.Member.Length > 0 ? run.Who(head.Member) : run.With(talk.Target);
+    private Speaker Whose(Row.Head head) => head.Member.Length > 0 ? run.Speaker(head.Member) : run.With(talk.Target);
 
     private StackPanel Head(Row.Head head)
     {
         FrameworkElement Line() => head.Running ? Parts.Ticking(() => Running(head), Face.Note, Theme.Dim) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
-        return Parts.Column(6, Speaker(Whose(head)),
+        return Parts.Column(6, SpeakerLine.Of(run.Root, Whose(head)),
             head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running ? Line() : null);
     }
 
@@ -192,8 +189,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         var data = e.Data;
         switch (line)
         {
-            case Line.Divider(_, _, var images) when e.Opens && !View.Chat:
-                return SaidBubble.Of(run, new(View.Goal, images, ""));
+            case Line.Divider(var when, var where, var images) when e.Opens && !View.Chat:
+                var goal = SaidBubble.Of(run, new(View.Goal, images, ""));
+                ToolTipService.SetToolTip(goal, string.Join('\n', [when, .. where]));
+                return goal;
             case Line.Divider(var text, var under, var images):
                 var across = Parts.Column(4, [Across(text), .. under.Select(u => Centered(Parts.Text(u, Face.Fine, Theme.Faint, wrap: true))), images.Count == 0 ? null : SaidBubble.Pictures(run, images)]);
                 across.HorizontalAlignment = HorizontalAlignment.Stretch;

@@ -353,10 +353,17 @@ public sealed partial class RecordModel : Observable, IRecord
     public bool MayAnswer(Conversation on, bool deny) =>
         Live && on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && Asks.Docked(on.Waiting[on.Showing].Card, deny) is not null;
 
-    Speaker IRecord.Who(string member) => new(Who(member), members.Array.Any(m => m["id"].Str == member && m["lead"].Truthy));
+    /// <summary>The same with what they do and how they run. The one of a chat leads nobody.</summary>
+    public Speaker Speaker(string member)
+    {
+        var (at, line) = (members.Array.FirstOrDefault(m => m["id"].Str == member) ?? Json.Null, View.Team.Line(member));
+        return new(Who(member), at["lead"].Truthy && !View.Chat, at["duty"].Str, line?.Setup ?? "", line?.Version ?? "");
+    }
+
+    Speaker IRecord.Who(string member) => Speaker(member);
 
     /// <summary>Who <paramref name="target"/>'s conversation is with: a subtask's, the one it was given to.</summary>
-    public Person With(SessionTarget target) => Who(target.What == SessionTarget.Kind.Member ? target.Id : View.Team.Subtask(target.Id)?.Member ?? target.Id);
+    public Speaker With(SessionTarget target) => Speaker(target.What == SessionTarget.Kind.Member ? target.Id : View.Team.Subtask(target.Id)?.Member ?? target.Id);
 
     /// <summary>The lead's is in the middle already; the others open in the panel.</summary>
     void IRecord.OpenSession(string session)
