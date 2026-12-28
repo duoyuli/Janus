@@ -93,7 +93,7 @@ def agent_editor(ctx, c):
     app = ctx.open()
     app.ready()
     st = app.do("open settings:agents")
-    c("还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。" in texts(st) and {"添加 Claude", "添加 Codex"} <= set(st["clickable"]), "一个都没有时，写明从哪里开始")
+    c("还没有接入 Agent。从下面挑一个，把你在这台电脑上用的配置和凭据带过来。" in texts(st) and {"添加 Claude", "添加 Codex"} <= set(st["clickable"]), "一个都没有时，写明从哪里开始")
     why = one(ctx.api("GET", "/api/meta?lang=zh")["kinds"], "grok")["unavailable"]
     c(why.startswith("Grok 在 Windows 上装不了") and why in texts(st) and "添加 Grok" not in st["clickable"], "Windows 上装不了的 Grok 不给选，写明为什么")
     pictures(ctx, c, app, "agents-none", "还没有 Agent")
