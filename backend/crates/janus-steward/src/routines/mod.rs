@@ -131,7 +131,7 @@ impl Steward {
         self.k.db.routine(n)?.filter(|r| r.state.kept()).with_context(|| gone(n))
     }
 
-    /// When a routine is done, in words: 「每周五 17:00」, 「GitHub 收进提到「登录」的内容时」.
+    /// When a routine is done, in words: 「每周五 17:00」, 「「GitHub」收进提到「登录」的内容时」.
     pub(crate) fn routine_when(&self, t: &Trigger, l: Lang) -> Result<String> {
         Ok(match t {
             Trigger::Schedule { cron } => words::words(&words::shape(cron), l),
@@ -140,7 +140,7 @@ impl Steward {
                 let names: Vec<String> = sources
                     .iter()
                     .map(|id| match all.iter().find(|s| s.id == *id) {
-                        Some(s) => s.label(l),
+                        Some(s) => tr!(l, "「{}」", "{}", s.label(l)),
                         None => tr!(l, "（删掉的信息源）", "(a deleted source)"),
                     })
                     .collect();
