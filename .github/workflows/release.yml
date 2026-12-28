@@ -1,12 +1,17 @@
-# Pushing a tag v<version> builds Janus.app for Apple silicon with the server and Node.js inside,
-# packs it into Janus-<version>.dmg and publishes it on the GitHub release of that tag: a stable
-# version (v<YYYY.MM.DD>[.N], from main) as the latest release, a release candidate
-# (v<YYYY.MM.DD>[.N]-rc.K, from any branch) as a prerelease that only the RC channel installs.
-# The Mac's two jobs run on the maintainer's own Mac (the local runner) and wait for it while it is
-# offline, up to GitHub's 24 hours. Running the workflow by hand builds the DMG as a workflow artifact only.
-# A tag also builds the Windows installer and tries it on GitHub's own machines; the local runner signs its list of update files and
-# adds it to that release once the Mac's is out: nothing of the Mac's waits for it, and a release may stay without it.
-# @project-doc docs/operations/20261101-ci_release.md#release_steps
+# Pushing a tag v<version> releases it, all of it on GitHub's own machines. This is the Mac's part: Janus.app for
+# Apple silicon with the server and Node.js inside, packed into Janus-<version>.dmg. A stable version
+# (v<YYYY.MM.DD>[.N], from main) becomes the latest release, a release candidate (v<YYYY.MM.DD>[.N]-rc.K, from any
+# branch) a prerelease that only the RC channel installs. release-windows.yml adds the Windows installer to it.
+#
+#   check ─ mac-build ─ mac-sign ─ mac-publish
+#
+# GitHub cancels a job that got no machine within 15 minutes, and its Apple silicon Macs are often short: only
+# mac-build needs one, release-retry.yml queues it again, and `just release-mac <tag>` does all of this on the
+# maintainer's own Mac. Run by hand it packs and signs the app as an artifact and publishes nothing.
+#
+# The jobs that hold a key or may write are in the environment `release`, which GitHub gives to tags v* alone. They
+# run this repository's scripts and GitHub's own actions, and nothing that others wrote is built there.
+# @project-doc docs/operations/20261228-release_flow.md#release_flow
 name: Release
 
 on:
@@ -20,322 +25,137 @@ on:
         default: "0.0.0-dev"
 
 permissions:
-  contents: write
-  # Reading CI's runs for the tagged commit.
-  actions: read
+  contents: read
 
 jobs:
-  dmg:
-    name: Build Janus.dmg
-    runs-on: [self-hosted, macOS, ARM64, janus-local]
+  # What is wrong with a tag is said before anything is built: a commit without the mark `janus/tested`, too.
+  check:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: read
     outputs:
       version: ${{ steps.v.outputs.version }}
-      channel: ${{ steps.ch.outputs.channel }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/rust
+        with: { fetch-depth: 0, persist-credentials: false }
       - name: Version
         id: v
+        env:
+          INPUT: ${{ inputs.version }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="${{ inputs.version }}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-
-      # Stable from main, candidates from any branch, checked before anything is built.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"; else v="${INPUT#v}"; fi
+          [[ "$v" =~ ^[0-9A-Za-z.-]+$ ]] || { echo "Not a version: $v"; exit 1; }
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+      # Stable from main, candidates from any branch.
       - name: Channel
-        id: ch
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/release-channel.sh "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
-
-      # The self-signed certificate (frontend/macos/scripts/make-signing-cert.sh) gives every release the
-      # same identity; without the secrets the app is signed ad hoc.
-      - name: Signing certificate
+        run: .github/scripts/release-channel.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - name: Change log
+        if: github.ref_type == 'tag'
+        run: .github/scripts/publish_release.py notes "$GITHUB_REF_NAME"
+      - name: Tested
+        if: github.ref_type == 'tag'
         env:
-          P12: ${{ secrets.MACOS_SIGNING_P12 }}
-          PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
-        run: |
-          [ -n "$P12" ] || { echo "No MACOS_SIGNING_P12 secret: signing ad hoc"; exit 0; }
-          kc="$RUNNER_TEMP/signing.keychain-db"
-          kp="$(openssl rand -hex 16)"
-          echo "$P12" | base64 --decode >"$RUNNER_TEMP/signing.p12"
-          # The local runner is the maintainer's own account: the last step puts its keychain list back.
-          security list-keychains -d user | tr -d '"' >"$RUNNER_TEMP/keychains.before"
-          security create-keychain -p "$kp" "$kc"
-          security set-keychain-settings -lut 3600 "$kc"
-          security unlock-keychain -p "$kp" "$kc"
-          security import "$RUNNER_TEMP/signing.p12" -k "$kc" -P "$PASSWORD" -T /usr/bin/codesign >/dev/null
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$kp" "$kc" >/dev/null
-          # codesign finds the private key only in a keychain on the user's search list, even with --keychain.
-          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
-          rm -f "$RUNNER_TEMP/signing.p12"
-          # Without `-v`: a self-signed certificate is not "valid" to the system, and codesign signs with it all the same.
-          id="$(security find-identity -p codesigning "$kc" | awk '$1 ~ /^[0-9]+\)$/ { print $2; exit }')"
-          [ -n "$id" ] || { echo "The certificate in MACOS_SIGNING_P12 has no code-signing identity"; exit 1; }
-          echo "JANUS_SIGN_IDENTITY=$id" >>"$GITHUB_ENV"
-          echo "JANUS_SIGN_KEYCHAIN=$kc" >>"$GITHUB_ENV"
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-tested.sh "$GITHUB_SHA"
 
+  mac-build:
+    name: Build Janus.app
+    needs: check
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      # Named, not the image's default, which moves: the maintainer's own Mac has the same.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      CARGO_INCREMENTAL: "0"
+    steps:
+      # The build number is the count of commits.
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      - name: Xcode and Swift
+        run: xcodebuild -version && swift --version
       # The GitHub connector signs in with Janus's own OAuth app: its secret goes into the build
-      # (`steward::connectors::oauth`) and nowhere
-      # in the repository. A tag is not packaged without it.
-      - name: Package
+      # (`steward::connectors::oauth`) and nowhere in the repository. For a tag alone, which is not built without it.
+      - name: Build
         env:
-          JANUS_GITHUB_CLIENT_SECRET: ${{ secrets.JANUS_GITHUB_CLIENT_SECRET }}
+          JANUS_GITHUB_CLIENT_SECRET: ${{ github.ref_type == 'tag' && secrets.JANUS_GITHUB_CLIENT_SECRET || '' }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ -z "$JANUS_GITHUB_CLIENT_SECRET" ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ -z "$JANUS_GITHUB_CLIENT_SECRET" ]; then
             echo "No JANUS_GITHUB_CLIENT_SECRET secret: the GitHub connector could not sign in"; exit 1
           fi
-          frontend/macos/scripts/package.sh --version "${{ steps.v.outputs.version }}"
+          frontend/macos/scripts/package.sh --version "$VERSION" --no-sign
+          # An artifact keeps neither modes nor links.
+          tar --no-mac-metadata -cf dist/app.tar -C dist Janus.app
+      - uses: actions/upload-artifact@v7
+        with: { name: mac-unsigned, path: dist/app.tar, retention-days: 7 }
 
-      - name: Check the app
+  # Apart from the build, whose crates' own programs would be beside the certificate. It runs nothing of the app, so
+  # an Intel Mac does, and those are there within seconds.
+  mac-sign:
+    name: Sign and pack Janus.dmg
+    needs: [check, mac-build]
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    # A run by hand has no environment, and is signed ad hoc once the certificate is in there alone.
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: mac-unsigned, path: dist }
+      - run: tar -xf dist/app.tar -C dist
+      # The self-signed certificate (frontend/macos/scripts/make-signing-cert.sh) gives every release the same identity.
+      - name: Sign
+        env:
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          MACOS_SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
         run: |
-          app=dist/Janus.app
-          for f in Contents/MacOS/Janus Contents/MacOS/janus-server Contents/MacOS/janus-code-mode Contents/MacOS/janus-apple Contents/Resources/node/bin/node; do
-            [ "$(lipo -archs "$app/$f")" = arm64 ] || { echo "$f is not arm64"; exit 1; }
-          done
-          codesign --verify --deep --strict "$app"
-          # The update parts put back together are the same signed app (what the in-app updater does).
-          t="$RUNNER_TEMP/parts"; rm -rf "$t"; mkdir -p "$t"
-          tar -xzf dist/Janus-*-app.tar.gz -C "$t"
-          tar -xzf dist/Janus-*-node.tar.gz -C "$t/Janus.app/Contents/Resources"
-          codesign --verify --deep --strict "$t/Janus.app"
-          # Bare file names, so `shasum -a 256 -c SHA256SUMS.txt` works next to the download.
-          (cd dist && shasum -a 256 Janus-*.dmg Janus-*.tar.gz update.json | tee SHA256SUMS.txt)
-
+          if [ -n "$MACOS_SIGNING_P12" ] || [ "$GITHUB_REF_TYPE" = tag ]; then
+            frontend/macos/scripts/with-signing-cert.sh frontend/macos/scripts/sign-app.sh
+          else
+            echo "No certificate for a run by hand: signing ad hoc"
+            frontend/macos/scripts/sign-app.sh
+          fi
+      - name: Check the app
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: frontend/macos/scripts/check-release.sh "$VERSION" ${{ github.ref_type != 'tag' && '--trial' || '' }}
       - uses: actions/upload-artifact@v7
         with:
-          name: Janus-${{ steps.v.outputs.version }}
+          name: mac
           path: |
             dist/Janus-*.dmg
             dist/Janus-*.tar.gz
             dist/update.json
             dist/SHA256SUMS.txt
+          retention-days: 7
+          compression-level: 0
 
-      # The local runner is the maintainer's own account: leave its keychains as they were.
-      - name: Put the keychain list back
-        if: always()
-        run: |
-          [ -f "$RUNNER_TEMP/keychains.before" ] || exit 0
-          security list-keychains -d user -s $(cat "$RUNNER_TEMP/keychains.before")
-          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/keychains.before"
-
-  # Publishing runs after the package, on the same local runner. CI's jobs for the tagged commit were
-  # queued when it was pushed, before the tag, so they have had their turn by now: this job reads CI's
-  # answer once and does not wait for it, since a job of this run that waited here would hold the one
-  # runner CI needs (2026.12.02.9, LESSONS.md). Only a pushed tag publishes: a run by hand only packages.
-  publish:
+  # Only a pushed tag publishes.
+  mac-publish:
     name: Publish
-    needs: dmg
+    needs: mac-sign
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: [self-hosted, macOS, ARM64, janus-local]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: Janus-${{ needs.dmg.outputs.version }}
-          path: dist
-
-      # The tests are CI's, for the same commit (pushed to main, or to an rc/ branch, before the tag):
-      # publish only once its run passed. CI's run for the commit is picked by commit and event from its
-      # newest runs here: GitHub's filters (head_sha, event, branch) read an index that can lag a new run
-      # by more than ten minutes. Up to three pages of 100 newest-first runs, so a burst of pushes after
-      # the tag's commit does not hide its run.
-      - name: CI on this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ci_run() {
-            local page found
-            for page in 1 2 3; do
-              found="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?per_page=100&page=${page}" \
-                        --jq "first(.workflow_runs[] | select(.head_sha == \"${GITHUB_SHA}\" and .event == \"push\")) | \"\(.status) \(.conclusion) \(.html_url)\"")" || return 1
-              if [ -n "$found" ]; then echo "$found"; return 0; fi
-            done
-          }
-          # A failed API call is tried again, a few times.
-          for i in 1 2 3; do
-            status="" conclusion="" url=""
-            if r="$(ci_run)"; then
-              read -r status conclusion url <<<"$r" || true
-              [ -z "$status" ] || break
-            fi
-            sleep 20
-          done
-          case "${status} ${conclusion}" in
-            "completed success") echo "CI passed: ${url}" ;;
-            " ") echo "No CI run for ${GITHUB_SHA}: push the commit (to main, or to an rc/ branch for a candidate) before tagging it."; exit 1 ;;
-            completed*) echo "CI for ${GITHUB_SHA} ended with ${conclusion}: ${url}. Fix it (or rerun it) and run this workflow again."; exit 1 ;;
-            *) echo "CI for ${GITHUB_SHA} has not finished (${status}): ${url}. Once it passes, run this job again: gh run rerun ${GITHUB_RUN_ID} --failed"; exit 1 ;;
-          esac
-
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          version="${GITHUB_REF_NAME#v}"
-          # The change log is written before tagging: the section "## <version>" in CHANGELOG.md.
-          notes="$(frontend/macos/scripts/release-notes.sh "$version")"
-          if [ -z "$notes" ]; then
-            echo "CHANGELOG.md 缺少「## ${version}」一节：发布前先写这一版的 change log"
-            exit 1
-          fi
-          install="下载 Janus-${version}.dmg，打开后把 Janus 拖进「应用程序」。安装包没有用 Apple 开发者证书签名，第一次打开时需要在「系统设置 › 隐私与安全性」中点「仍要打开」；之后可在应用内一键更新。macOS 的资源访问权限仍可能需要重新授权，可在「设置 › 权限」逐项处理。只支持 Apple 芯片（M 系列）的 Mac，macOS 15 以上。Node.js 已经打包在应用里，各种 Agent 的程序由 Janus 在用到时下载，不用另装。"
-          install_en="Download Janus-${version}.dmg, open it and drag Janus into Applications. The package is not signed with an Apple developer certificate, so on first launch choose Open Anyway under System Settings › Privacy & Security; later versions update inside the app. macOS resource permissions may still need renewed authorization; use Settings › Permissions to review them. Apple silicon Macs (M series) only, macOS 15 or later. Node.js comes with the app, and Janus downloads each agent when it is first used, so there is nothing else to install."
-          # A candidate is a prerelease: GitHub's latest release, which the stable channel reads, skips it.
-          flags=()
-          if [ "${{ needs.dmg.outputs.channel }}" = rc ]; then
-            flags=(--prerelease)
-            rc="这是测试版（RC）：只有在「设置 › 关于 › 更新」里选了「测试版」渠道的 Janus 会更新到它。"
-            rc_en="This is a release candidate: only a Janus that follows the RC channel (Settings › About › Updates) updates to it."
-            install="$(printf '%s\n\n%s' "$rc" "$install")"
-            install_en="$(printf '%s\n\n%s' "$rc_en" "$install_en")"
-          fi
-          body="$(printf '%s\n\n---\n\n%s\n\n%s' "$notes" "$install" "$install_en")"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/Janus-*.dmg dist/Janus-*.tar.gz dist/update.json dist/SHA256SUMS.txt --clobber
-            gh release edit "$tag" --notes "$body" "${flags[@]}"
-          else
-            gh release create "$tag" dist/Janus-*.dmg dist/Janus-*.tar.gz dist/update.json dist/SHA256SUMS.txt --title "Janus ${version}" --notes "$body" "${flags[@]}"
-          fi
-
-  # Windows: packed, then installed, opened, updated and uninstalled for real, as windows-package.yml does on a push. These
-  # machines are not ours, so each job is given the least it needs: to read, and in the one step that packs what people get, the secret that goes into it.
-  # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
-  windows-pack:
-    name: Pack for Windows
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: windows-2025
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    env:
-      CARGO_INCREMENTAL: "0"
-      DOTNET_NOLOGO: "1"
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      PYTHONUTF8: "1"
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      # An app without them could never be updated, and one with a test's would be anybody's.
-      - name: The public keys updates are signed with
-        run: python frontend/windows/scripts/update_signing.py ready
-      - name: Rust (backend/rust-toolchain.toml)
-        run: rustup toolchain install --no-self-update
-        working-directory: backend
-      # What the difference is made from: the newest release of the same channel that has Windows' files. The first has none before it.
-      - name: The release before
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          case "$GITHUB_REF_NAME" in *-rc.*) candidate=true ;; *) candidate=false ;; esac
-          before="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" --jq "first(.[] | select((.draft | not) and .prerelease == ${candidate}
-            and .tag_name != \"${GITHUB_REF_NAME}\" and any(.assets[]; .name == \"releases.win.json\"))) | .tag_name")"
-          mkdir -p before
-          if [ -n "$before" ]; then
-            gh release download "$before" --repo "$GITHUB_REPOSITORY" --pattern 'Janus-*-full.nupkg' --pattern 'releases.win.json*' --dir before
-            # One that is not as it was signed (by a key that was replaced, too) is not built on: people then fetch the whole package.
-            python frontend/windows/scripts/update_signing.py check before "$before" || { rm -rf before; before="none, its signature is not ours"; }
-          fi
-          echo "The release before: ${before:-none}"
-      # For the test alone: the same version and one after it, with keys made here and gone with the machine. The one for people takes nothing
-      # signed with them, so it cannot be seen to update; it is seen to refuse.
-      - name: Pack two to try updating with
-        run: |
-          python frontend/windows/scripts/update_signing.py trial "$RUNNER_TEMP/keys"
-          python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" --trial "$RUNNER_TEMP/keys" --out dist/trial
-          python frontend/windows/scripts/package.py --version 2999.01.01 --trial "$RUNNER_TEMP/keys" --previous dist/trial --out dist/next
-          rm -rf "$RUNNER_TEMP/keys"
-      # As the Mac's: it goes into the service, where the GitHub connector signs in with it. Here and nowhere else on these machines, and only
-      # for a tag, which is not packed without it.
-      - name: Pack
-        env:
-          JANUS_GITHUB_CLIENT_SECRET: ${{ secrets.JANUS_GITHUB_CLIENT_SECRET }}
-        run: |
-          [ -n "$JANUS_GITHUB_CLIENT_SECRET" ] || { echo "No JANUS_GITHUB_CLIENT_SECRET secret: the GitHub connector could not sign in"; exit 1; }
-          before=()
-          if ls before/*-full.nupkg >/dev/null 2>&1; then before=(--previous before); fi
-          python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" "${before[@]}"
-          # The Mac's sums have the plain name in the release.
-          mv dist/windows/SHA256SUMS.txt dist/windows/SHA256SUMS-windows.txt
-      - uses: actions/upload-artifact@v7
-        with: { name: windows, path: dist/windows, retention-days: 7, compression-level: 0 }
-      - uses: actions/upload-artifact@v7
-        with: { name: windows-trial, path: dist/trial, retention-days: 1, compression-level: 0 }
-      - uses: actions/upload-artifact@v7
-        with: { name: windows-next, path: dist/next, retention-days: 1, compression-level: 0 }
-
-  windows-check:
-    name: Install, open, update, uninstall (${{ matrix.package }}, ${{ matrix.machine }})
-    needs: windows-pack
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [windows-2025, windows-11-arm]
-        # `windows` is the one people get, `windows-trial` the same with a test's keys.
-        package: [windows, windows-trial]
-    runs-on: ${{ matrix.machine }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      PYTHONUTF8: "1"
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { name: "${{ matrix.package }}", path: package }
-      - uses: actions/download-artifact@v8
-        with: { name: windows-next, path: next }
-      - name: Install, open, update, uninstall
-        shell: bash
-        run: python frontend/windows/e2e/install.py --package package --version "${GITHUB_REF_NAME#v}" --next next --next-version 2999.01.01 --out out ${{ matrix.package == 'windows' && '--official' || '' }}
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: { name: "check-${{ matrix.package }}-${{ matrix.machine }}", path: out, retention-days: 7 }
-
-  # On the maintainer's own Mac, where the private key is and stays: it signs the files that were tried, and adds them to the release.
-  windows-publish:
-    name: Publish for Windows
-    needs: [publish, windows-check]
-    runs-on: [self-hosted, macOS, ARM64, janus-local]
-    timeout-minutes: 15
+    environment: release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: actions/download-artifact@v8
-        with: { name: windows, path: windows }
-      - name: Sign the list of update files
-        run: |
-          (cd windows && shasum -a 256 -c SHA256SUMS-windows.txt)
-          python3 -I frontend/windows/scripts/update_signing.py sign windows "$GITHUB_REF_NAME"
-      - name: Add the installer to the release
+        with: { name: mac, path: mac }
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          tag="$GITHUB_REF_NAME" version="${GITHUB_REF_NAME#v}"
-          cd windows
-          # An installed Janus reads the release by releases.win.json: it goes first when this runs again, and comes last.
-          gh release view "$tag" --json assets --jq '.assets[].name' >"$RUNNER_TEMP/there"
-          if grep -qx releases.win.json "$RUNNER_TEMP/there"; then gh release delete-asset "$tag" releases.win.json --yes; fi
-          gh release upload "$tag" "Janus-${version}-setup.exe" Janus-*.nupkg releases.win.json.sig SHA256SUMS-windows.txt --clobber
-          gh release upload "$tag" releases.win.json
-          # Below what `publish` wrote, once: an app shows only what stands above the line there.
-          gh release view "$tag" --json body --jq .body >"$RUNNER_TEMP/body.md"
-          if ! grep -qF "Janus-${version}-setup.exe" "$RUNNER_TEMP/body.md"; then
-            cat >>"$RUNNER_TEMP/body.md" <<EOF
-
-          **Windows**：下载 Janus-${version}-setup.exe 并打开，不需要管理员权限。安装包没有签名：浏览器拦下时选择保留；出现「Windows 已保护你的电脑」时点「更多信息」，再点「仍要运行」。之后可在应用内更新。支持 Windows 11；Arm 电脑上通过系统自带的 x64 转译运行。Node.js 已经打包在应用里，各种 Agent 的程序由 Janus 在用到时下载。
-
-          **Windows**: Download Janus-${version}-setup.exe and open it; no administrator rights are needed. The installer is not signed: if the browser holds it back, choose to keep it; if “Windows protected your PC” appears, choose More info, then Run anyway. Later versions update inside the app. Windows 11 is required; Arm PCs run it through Windows' own x64 translation. Node.js comes with the app, and Janus downloads each agent when it is first used.
-          EOF
-            gh release edit "$tag" --notes-file "$RUNNER_TEMP/body.md"
-          fi
+        run: .github/scripts/publish_release.py mac mac "$GITHUB_REF_NAME"

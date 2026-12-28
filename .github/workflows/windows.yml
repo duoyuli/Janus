@@ -2,7 +2,7 @@
 # product's scenarios that need no app, each against the list of what does not pass there yet (in
 # backend/e2e/windows/). It runs on GitHub's own machines, as windows-app.yml does, on every push to main and to a
 # win/ branch; pull requests run nothing. It reads the repository and is given no secret, and nothing waits for it:
-# a release goes by the Mac's CI alone. A push of nothing but the apps' sources and the documents runs nothing: only
+# a release goes by the mark `janus/tested` alone. A push of nothing but the apps' sources and the documents runs nothing: only
 # the tests that check the repository's own files read them, and what those say on the Mac holds here.
 # @project-doc docs/operations/20261227-windows.md#ci
 # @project-doc docs/operations/20261213-security_sources.md#hosted_runner

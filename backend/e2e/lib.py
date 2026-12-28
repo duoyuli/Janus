@@ -97,6 +97,12 @@ def scratch(prefix):
     return tempfile.mkdtemp(prefix=prefix)
 
 
+def clean_commit():
+    """The commit checked out here; None when there is anything in the working tree that is not in it."""
+    git = lambda *args: subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    return None if git("status", "--porcelain", "--untracked-files=all") else git("rev-parse", "HEAD")
+
+
 def say(msg):
     with _print:
         print(msg, flush=True)

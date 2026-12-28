@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Janus.SourceTests;
 
-/// <summary>What the workflows give to GitHub's own machines, which are not ours.</summary>
+/// <summary>What the workflows give to the machines they run on, most of which are not ours.</summary>
 public sealed partial class ReleaseTests
 {
     private const string Tag = "github.event_name == 'push' && github.ref_type == 'tag'";
@@ -15,34 +15,92 @@ public sealed partial class ReleaseTests
         from job in Job().Split(text[text.IndexOf("\njobs:\n", StringComparison.Ordinal)..]).Skip(1).Chunk(2)
         select (Path.GetFileName(path), job[0], job[1]);
 
-    private static bool Hosted(string job) => !RunsOn().Match(job).Groups[1].Value.Contains("janus-local", StringComparison.Ordinal);
+    private static Dictionary<string, string> Release() => Jobs().Where(j => j.Workflow is "release.yml" or "release-windows.yml" && j.Job != "check").ToDictionary(j => j.Job, j => j.Text);
 
-    /// <summary>One secret, in one step, for a tag alone: what a branch or a run by hand starts has none to give away.</summary>
+    private static bool Guarded(string job) => job.Contains("    environment: release\n", StringComparison.Ordinal);
+
+    /// <summary>Which step of which job is given which secret. Of those that build, with other people's code, it is only what goes into the program
+    /// anyway, and for a tag alone; what signs is given to the step that signs.</summary>
     [Fact]
-    public void Machines_that_are_not_ours_are_given_one_secret_in_one_step()
+    public void Each_secret_is_given_to_the_one_step_that_needs_it()
     {
-        var given = Assert.Single(Jobs(), job => Hosted(job.Text) && job.Text.Contains("secrets", StringComparison.Ordinal));
-        Assert.Equal(("release.yml", "windows-pack"), (given.Workflow, given.Job));
-        Assert.Contains($"    if: {Tag}\n", given.Text, StringComparison.Ordinal);
-        Assert.Equal("secrets.JANUS_GITHUB_CLIENT_SECRET", Assert.Single(Secret().Matches(given.Text)).Value);
-        Assert.Contains("secrets.", Step(given.Text, "Pack"), StringComparison.Ordinal);
+        var given = from job in Jobs()
+                    from step in job.Text.Split("\n      - ")
+                    from Match secret in Secret().Matches(step)
+                    select $"{job.Workflow} {job.Job} {step.Split('\n')[0]} {secret.Value}";
+        Assert.Equal([
+            "release-windows.yml windows-pack name: Pack secrets.JANUS_GITHUB_CLIENT_SECRET",
+            "release-windows.yml windows-publish name: Sign the list of update files secrets.WINDOWS_UPDATE_KEY",
+            "release.yml mac-build name: Build secrets.JANUS_GITHUB_CLIENT_SECRET",
+            "release.yml mac-sign name: Sign secrets.MACOS_SIGNING_P12",
+            "release.yml mac-sign name: Sign secrets.MACOS_SIGNING_PASSWORD",
+        ], given.Order(StringComparer.Ordinal));
+        var jobs = Release();
+        Assert.Contains("\non:\n  push:\n    tags: [\"v*\"]\n\npermissions:", File.ReadAllText(Workflows.Single(path => Path.GetFileName(path) == "release-windows.yml")), StringComparison.Ordinal);
+        Assert.Contains("${{ github.ref_type == 'tag' && secrets.JANUS_GITHUB_CLIENT_SECRET || '' }}", jobs["mac-build"], StringComparison.Ordinal);
         // Nor by the workflow, for all of its jobs.
         Assert.Empty(from path in Workflows let text = File.ReadAllText(path) where text[..text.IndexOf("\njobs:\n", StringComparison.Ordinal)].Contains("secrets.", StringComparison.Ordinal) select path);
     }
 
-    /// <summary>They only read, which each job in a workflow that may write says for itself.</summary>
+    /// <summary>What signs or publishes is in the environment only a tag gets into, and builds nothing: other people's code is not run beside a key.</summary>
     [Fact]
-    public void Machines_that_are_not_ours_only_read_the_repository() =>
-        Assert.Empty(from job in Jobs()
-                     where Hosted(job.Text) && (job.Text.Contains(": write", StringComparison.Ordinal) || job.Workflow == "release.yml" && !job.Text.Contains("permissions:\n      contents: read\n", StringComparison.Ordinal))
-                     select $"{job.Workflow} {job.Job}");
+    public void What_signs_or_publishes_is_kept_apart_from_what_builds()
+    {
+        var jobs = Release();
+        Assert.Contains("    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}\n", jobs["mac-sign"], StringComparison.Ordinal);
+        Assert.Equal(["mac-publish", "windows-publish"], jobs.Where(job => Guarded(job.Value)).Select(job => job.Key).Order());
+        foreach (var name in new[] { "mac-sign", "mac-publish", "windows-publish" })
+        {
+            Assert.All(Uses().Matches(jobs[name]), use => Assert.StartsWith("actions/", use.Groups[1].Value, StringComparison.Ordinal));
+            Assert.DoesNotContain("package.", jobs[name], StringComparison.Ordinal);
+            Assert.DoesNotContain("cargo", jobs[name], StringComparison.Ordinal);
+        }
+        // Windows' go only to a release that is out, and the key is there only then.
+        var windows = jobs["windows-publish"];
+        Assert.InRange(windows.IndexOf("wait-for-mac", StringComparison.Ordinal), 0, windows.IndexOf("secrets.", StringComparison.Ordinal));
+        Assert.Contains($"    if: {Tag}\n", jobs["mac-publish"], StringComparison.Ordinal);
+    }
+
+    /// <summary>The others only read; what queues a release again may start it.</summary>
+    [Fact]
+    public void Only_what_publishes_may_write()
+    {
+        Assert.All(Workflows, path =>
+        {
+            var text = File.ReadAllText(path);
+            Assert.Contains("\npermissions:\n  contents: read\n", text[..text.IndexOf("\njobs:\n", StringComparison.Ordinal)], StringComparison.Ordinal);
+        });
+        Assert.Equal([
+            "release-retry.yml retry actions: write",
+            "release-windows.yml windows-publish contents: write",
+            "release.yml mac-publish contents: write",
+        ], (from job in Jobs() from Match write in Write().Matches(job.Text) select $"{job.Workflow} {job.Job} {write.Value.Trim()}").Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The repository is public: what gets a job onto a machine of ours runs anything there.</summary>
+    [Fact]
+    public void No_job_runs_on_a_machine_of_ours() =>
+        Assert.All(Jobs(), job => Assert.Matches(@"^(ubuntu-24\.04|xcode-27|macos-26-intel|windows-2025|\$\{\{ matrix\.\w+ \}\})$", RunsOn().Match(job.Text).Groups[1].Value));
+
+    /// <summary>A commit without the mark is refused before anything is packed: every job of a release comes after the one that asks for it.</summary>
+    [Fact]
+    public void A_release_begins_with_whether_the_commit_was_tested()
+    {
+        foreach (var workflow in new[] { "release.yml", "release-windows.yml" })
+        {
+            var jobs = Jobs().Where(job => job.Workflow == workflow).ToDictionary(job => job.Job, job => job.Text);
+            Assert.Contains("release-tested.sh \"$GITHUB_SHA\"", Step(jobs["check"], "Tested"), StringComparison.Ordinal);
+            Assert.DoesNotContain("continue-on-error", jobs["check"], StringComparison.Ordinal);
+            Assert.All(jobs.Where(job => job.Key != "check"), job => Assert.Matches("(?m)^    needs: ", job.Value));
+            Assert.All(jobs.Values, job => Assert.DoesNotMatch(@"(?m)^    if: .*(always|failure|cancelled)\(", job));
+        }
+    }
 
     /// <summary>What people get is packed with Janus's own keys: a test's come in by `--trial`, and what they made is not what is published.</summary>
     [Fact]
     public void What_is_published_was_not_packed_for_a_test()
     {
-        var jobs = Jobs().Where(j => j.Workflow == "release.yml").ToDictionary(j => j.Job, j => j.Text);
-        Assert.Contains($"if: {Tag}\n", jobs["windows-pack"], StringComparison.Ordinal);
+        var jobs = Release();
         Assert.DoesNotContain("--trial", Step(jobs["windows-pack"], "Pack"), StringComparison.Ordinal);
         Assert.Equal(["windows"], Artifact().Matches(jobs["windows-publish"]).Select(m => m.Groups[1].Value));
         Assert.Contains("name: windows, path: dist/windows,", jobs["windows-pack"], StringComparison.Ordinal);
@@ -57,8 +115,14 @@ public sealed partial class ReleaseTests
     [GeneratedRegex(@"^    runs-on: (.+)$", RegexOptions.Multiline)]
     private static partial Regex RunsOn();
 
-    [GeneratedRegex(@"secrets\S*")]
+    [GeneratedRegex(@"secrets\.\w+")]
     private static partial Regex Secret();
+
+    [GeneratedRegex(@"[\w-]+: write$", RegexOptions.Multiline)]
+    private static partial Regex Write();
+
+    [GeneratedRegex(@"\buses: (\S+)")]
+    private static partial Regex Uses();
 
     [GeneratedRegex(@"download-artifact@\S+\n\s+with: \{ name: ([\w-]+),")]
     private static partial Regex Artifact();

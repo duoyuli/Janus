@@ -77,7 +77,7 @@ replies:
 fmt:
     cd backend && cargo fmt
 
-# 与 CI 相同的格式和 Clippy 检查，提交前运行
+# 格式和 Clippy 检查，提交前运行
 lint:
     cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 
@@ -102,9 +102,17 @@ test-mac-window:
 app:
     frontend/macos/scripts/package.sh --no-dmg
 
-# 构建 dist/Janus.app 和 dist/Janus-<版本>.dmg（Apple 芯片，内置 Janus 服务和 Node.js）；正式发布由 CI 构建
+# 构建 dist/Janus.app 和 dist/Janus-<版本>.dmg（Apple 芯片，内置 Janus 服务和 Node.js）；正式发布由 Release 工作流构建
 dmg:
     frontend/macos/scripts/package.sh
+
+# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e --packaged --real 最后写出的 summary.json：要是这个提交的、全部测试都跑了也都通过。提交要先推送，工作区要干净
+mark-tested *reports:
+    python3 -I .github/scripts/mark_tested.py {{reports}}
+
+# GitHub 的 Mac 排不到时，在本机打包、签名并发布 Mac 版：检出标签的提交后运行，不覆盖已经发布的；--dry-run 只打包不发布
+release-mac tag *args:
+    .github/scripts/release-mac.sh {{tag}} {{args}}
 
 # 在 Windows 上打安装包和更新文件，放在 dist/windows/（--version <版本>）
 windows-package *args:

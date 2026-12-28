@@ -9,7 +9,7 @@
 # downloaded DMG; updates installed from inside the app never need that approval.
 #
 # Nothing is uploaded: the script prints the commands that store the certificate as the
-# repository's Actions secrets. Keep the output directory private; whoever has the .p12 can sign
+# release environment's secrets. Keep the output directory private; whoever has the .p12 can sign
 # updates the app will install.
 set -euo pipefail
 
@@ -50,9 +50,9 @@ sha1="$(openssl x509 -in cert.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/:/
 cat <<EOF
 已生成 $dir/janus-signing.p12（证书 SHA-1 ${sha1}）。
 
-1. 存为仓库的 Actions secrets，之后的 Release 都用它签名：
-   gh secret set MACOS_SIGNING_P12 --body "\$(base64 -i '$dir/janus-signing.p12')"
-   gh secret set MACOS_SIGNING_PASSWORD < '$dir/janus-signing.password'
+1. 存进 GitHub 的 release 环境，再把 check-release.sh 的 SIGNER 改成上面的 SHA-1，之后的 Release 都用它签名：
+   gh secret set MACOS_SIGNING_P12 --env release --body "\$(base64 -i '$dir/janus-signing.p12')"
+   gh secret set MACOS_SIGNING_PASSWORD --env release < '$dir/janus-signing.password'
 
 2. 本机打包也想用它签名时（可选）：
    security import '$dir/janus-signing.p12' -k login.keychain-db -P "\$(cat '$dir/janus-signing.password')" -T /usr/bin/codesign
