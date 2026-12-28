@@ -9,6 +9,12 @@ import SwiftUI
 struct Notices: View {
     let run: RecordModel
     let st: Served.Record
+    @Local private var resumeId = UUID()
+
+    init(run: RecordModel, st: Served.Record) {
+        self.run = run
+        self.st = st
+    }
 
     /// Whether there is anything to say.
     @MainActor static func any(_ run: RecordModel, _ st: Served.Record) -> Bool {
@@ -37,6 +43,7 @@ struct Notices: View {
                 Button(L.text("从中断处继续")) { Task { await run.act(.resumeRun) } }.buttonStyle(.primary)
                     .disabled(!st.allowed.ok("resumeRun"))
                     .help(st.allowed.why("resumeRun"))
+                    .probedButton(L.text("从中断处继续"), id: resumeId, enabled: st.allowed.ok("resumeRun")) { Task { await run.act(.resumeRun) } }
             }
         }
         if let note = st.tokenNote { Text(verbatim: note).font(.note).foregroundStyle(Color.faint) }
@@ -60,6 +67,7 @@ struct QuotaCard: View {
     @Local private var to: String
     @Local private var always = false
     @Local private var sending = false
+    @Local private var answerId = UUID()
 
     init(run: RecordModel, wait: QuotaWait) {
         self.run = run
@@ -97,13 +105,11 @@ struct QuotaCard: View {
             }
             HStack(spacing: 12) {
                 // It says who goes on: the ways above may be out of view in a low window.
-                Button {
-                    $sending.run { await run.act(.quota(key: wait.key, to: swapping ? choice?.agent : nil, always: swapping && always)) }
-                } label: {
-                    let words = wait.goOn(on: swapping ? choice : nil)
-                    Text(verbatim: words).lineLimit(1).truncationMode(.middle).help(words)
-                }
-                .buttonStyle(.primary).disabled(sending || (swapping && choice == nil))
+                let words = wait.goOn(on: swapping ? choice : nil), answers = !sending && (!swapping || choice != nil)
+                let answer = { $sending.run { await run.act(.quota(key: wait.key, to: swapping ? choice?.agent : nil, always: swapping && always)) } }
+                Button(action: answer) { Text(verbatim: words).lineLimit(1).truncationMode(.middle).help(words) }
+                    .buttonStyle(.primary).disabled(!answers)
+                    .probedButton(words, id: answerId, enabled: answers, action: answer)
                 if swapping, choice != nil {
                     Button { always.toggle() } label: {
                         HStack(spacing: 7) {
