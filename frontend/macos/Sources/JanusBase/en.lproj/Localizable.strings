@@ -1686,6 +1686,7 @@
 "正在核对时间" = "Checking the schedule";
 "你点「现在看一次」或和它说话时才看。它也能自己约一次。" = "It looks only when you click “Look Now” or talk to it. It can also set itself a time.";
 "按 %@ 的时间，在设置 › 通用里改。上次没看完就顺延；Mac 睡着错过的，醒来补一次。它也能自己另约时间。" = "Times are in %@, changed in Settings › General. A look waits for the one before to finish; one missed while the Mac slept is made up once when it wakes. It can also set itself another time.";
+"按 %@ 的时间，在设置 › 通用里改。上次没看完就顺延；电脑睡着错过的，醒来补一次。它也能自己另约时间。" = "Times are in %@, changed in Settings › General. A look waits for the one before to finish; one missed while the computer slept is made up once when it wakes. It can also set itself another time.";
 "谁来值班" = "Who Watches";
 "换了人以后，下次开工是一个新的会话，会带上之前的对话。" = "After a change of person, the next look is a new session that carries over the conversation so far.";
 "发现要改的，交给" = "What It Finds Goes To";

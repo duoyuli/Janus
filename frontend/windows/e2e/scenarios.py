@@ -542,3 +542,4 @@ import reviewing  # noqa: E402,F401  What the person answers and reviews; it add
 import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.
 import overview  # noqa: E402,F401  The inbox and the projects; it adds its scenarios here.
 import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.
+import solos  # noqa: E402,F401  The Loops and the memory; it adds its scenarios here.

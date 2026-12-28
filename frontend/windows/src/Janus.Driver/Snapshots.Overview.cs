@@ -12,6 +12,7 @@ namespace Janus.Driver;
 ///
 ///     inbox-act &lt;entry key&gt;:&lt;n&gt; (its nth answer) | snooze &lt;entry key&gt; (its 「1 小时后」) | wake &lt;entry key&gt; | ignore &lt;entry key&gt;
 ///     project &lt;id&gt; (its settings) | shared-context &lt;id&gt; [text] | delete-project &lt;id&gt; | rename &lt;record&gt; (its field in the sidebar)
+///     loop &lt;id&gt; (its project's page, on it) | loop-new &lt;project&gt; | loop-edit &lt;id&gt;
 ///     menu &lt;name&gt; (what a right click on it opens)
 /// </summary>
 public sealed partial class Snapshots
@@ -38,6 +39,12 @@ public sealed partial class Snapshots
                 return true;
             case "delete-project": await root.Delete(root.Project(arg)!); return true;
             case "rename": root.Renaming = (arg, AppStore.ListPlace.Sidebar); return true;
+            case "loop": stores.Loops.Open(stores.Loops.All.First(l => l.Id == arg)); return true;
+            case "loop-new": root.Show(new LoopSheet(arg)); return true;
+            case "loop-edit":
+                var loop = stores.Loops.All.First(l => l.Id == arg);
+                root.Show(new LoopSheet(loop.Project, loop));
+                return true;
             case "menu": await Menu(arg); return true;
             default: return false;
         }
@@ -62,5 +69,5 @@ public sealed partial class Snapshots
         ("project", e.ProjectName), ("text", e.Text), ("sub", e.Sub), ("canWait", e.CanWait), ("actions", Strings(e.Actions.Select(a => a.Label))))));
 
     private static Json Loops(AppStores stores) =>
-        Json.List(stores.Loops.All.Select(l => Json.Of(("id", l.Id), ("project", l.Project), ("title", l.Title), ("when", l.When))));
+        Json.List(stores.Loops.All.Select(l => Json.Of(("id", l.Id), ("project", l.Project), ("title", l.Title), ("label", l.Pill.Text), ("when", l.When), ("to", l.Gives), ("asked", l.Asked))));
 }

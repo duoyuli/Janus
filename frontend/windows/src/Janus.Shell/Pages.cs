@@ -6,6 +6,7 @@ using Janus.Overview;
 using Janus.Projects;
 using Janus.Session;
 using Janus.Settings;
+using Janus.Solos;
 using Janus.State;
 using Microsoft.UI.Xaml;
 
@@ -20,7 +21,7 @@ internal static class Pages
         Screen.Inbox => new InboxPage(stores),
         Screen.Steward => NotYet(L.Text("管家")),
         Screen.Project(var id) => new ProjectPage(stores, id),
-        Screen.Loops => NotYet(L.Text("值班")),
+        Screen.Loops(var id) => new LoopsPage(stores, id),
         Screen.Memory => NotYet(L.Text("项目记忆")),
         // The record store follows the page shown: the record is there before its page is.
         Screen.Record => stores.Records.Shown is { } record ? new SessionPage(record, stores.Root.Services) : null,
@@ -54,6 +55,7 @@ internal static class Pages
         SkillTextSheet skill => new SkillReader(stores.Root, skill),
         McpSheet(var editing) => new McpEditor(stores.Root, stores.Library, editing),
         ProjectSheet(var project) => new ProjectSettings(stores.Root, project),
+        LoopSheet to => new LoopEditor(stores, to),
         SharedContextSheet to => new SharedContextEditor(stores.Root, to),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };

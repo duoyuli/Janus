@@ -201,6 +201,19 @@
           "Janus.Projects": "[1.0.0, )",
           "Janus.Session": "[1.0.0, )",
           "Janus.Settings": "[1.0.0, )",
+          "Janus.Solos": "[1.0.0, )",
+          "Janus.State": "[1.0.0, )",
+          "Janus.Wire": "[1.0.0, )",
+          "Microsoft.WindowsAppSDK.WinUI": "[2.7.2, )"
+        }
+      },
+      "janus.solos": {
+        "type": "Project",
+        "dependencies": {
+          "Janus.Base": "[1.0.0, )",
+          "Janus.Design": "[1.0.0, )",
+          "Janus.People": "[1.0.0, )",
+          "Janus.Platform": "[1.0.0, )",
           "Janus.State": "[1.0.0, )",
           "Janus.Wire": "[1.0.0, )",
           "Microsoft.WindowsAppSDK.WinUI": "[2.7.2, )"
