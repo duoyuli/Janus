@@ -88,12 +88,19 @@ def wiki(ctx, c):
     server = begin(ctx)
     set_up(ctx)
     app = ctx.open()
+    opened_at = time.monotonic()
     app.ready()
     app.until(lambda s: "Wiki" in s["clickable"], "管家页", "open steward")
     st = app.do("appearance light", "click Wiki")
     c(st["stewardTab"] == "wiki" and st["steward"]["wiki"]["empty"] in st["texts"], f"没有页时说明怎么来（{st['steward']['wiki']['empty']}）")
     app.do("shot steward-wiki-empty")
     pages = Wiki(ctx, server)
+
+    # On the hosted machine (x64, Windows Server 2025) the first panel opened closes by itself 5 to 7.5
+    # seconds after the window shows; opened 12 seconds after, it stays (compared side by side). Nothing
+    # of the app's closes it, and in an Arm64 virtual machine (Windows 11) it never did in 11 tries. What
+    # does is not known, and a real x64 Windows 11 has not been tried.
+    time.sleep(max(0, opened_at + 12 - time.monotonic()))
 
     # A new page: a name Windows cannot have is refused with the reason.
     app.do("click 新建页")
