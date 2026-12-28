@@ -50,6 +50,20 @@ public sealed class SettingsTests
     });
 
     [Fact]
+    public void An_editor_does_not_show_what_the_window_told_before() => Run(() =>
+    {
+        var store = new FakeService().Store();
+        store.Fail(new Problem("没删掉", "", ""));
+        store.Show(new Editor("a"));
+        Assert.Empty(store.ProblemsIn("editor a"));
+        store.Fail(new Problem("没存上", "", ""));
+        Assert.Equal("没存上", Assert.Single(store.ProblemsIn("editor a")).Problem.Title);
+        store.CloseSheet();
+        Assert.Equal("没删掉", Assert.Single(store.ProblemsIn(null)).Problem.Title);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void A_problems_button_goes_where_there_is_such_a_place() => Run(async () =>
     {
         var service = new FakeService();

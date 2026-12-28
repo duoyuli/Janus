@@ -17,6 +17,10 @@ public sealed partial class AppStore
     /// <summary>Newest last.</summary>
     public Many<Raised> Problems { get; private set => Set(ref field, value); } = [];
 
+    /// <summary>What the sheet of <paramref name="sheet"/> shows: what went wrong since it opened. What the window told before waits there until the sheet is closed.
+    /// Null for the window's.</summary>
+    public IEnumerable<Raised> ProblemsIn(string? sheet) => Problems.Where(p => p.Sheet == sheet);
+
     public void Fail(Exception error, string? context = null, string? key = null, Func<Task>? retry = null)
     {
         // The service gone is said once, by the page, not by every read that met it. What the person asked for is answered where they asked it.

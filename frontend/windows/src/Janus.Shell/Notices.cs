@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Shell;
 
 /// <summary>What the app tells the person over the page: a word on something done, for a moment; what went wrong, with what to do, until it is closed; the service
-/// gone for a while. While an editor covers the window it is told there.</summary>
+/// gone for a while. While an editor covers the window, what goes wrong in it is told there.</summary>
 internal sealed partial class Notices : View
 {
     /// <summary>How long the service may be gone before it is said: a moment of it is a restart.</summary>
@@ -44,7 +44,7 @@ internal sealed partial class Notices : View
             else all.Add(new("lost", null, () => Told(Card(Parts.Column(4, Parts.Text(L.Text("连不上 Janus 服务"), Face.Strong),
                 Parts.Text(L.Text("一直连不上的话，退出 Janus 再打开；服务的日志里有原因。"), Face.Note, Theme.Dim, wrap: true))), L.Text("连不上 Janus 服务"))));
         }
-        all.AddRange(store.Problems.Select((p, i) => new Keyed(p.Key ?? $"asked {p.Problem.Title} {p.Problem.Context}", p, () => Told(Trouble(p), p.Problem.Title))));
+        all.AddRange(store.ProblemsIn(sheet).Select(p => new Keyed(p.Key ?? $"asked {p.Problem.Title} {p.Problem.Context}", p, () => Told(Trouble(p), p.Problem.Title))));
         cards.Show(all);
     }
 

@@ -38,6 +38,7 @@ public sealed partial class Snapshots
             ("toast", toasts.LastOrDefault()), ("toasts", Strings(toasts)),
             ("asked", Effects.Asked is { } q ? Json.Of(("title", q.Title), ("text", q.Text), ("ok", q.Yes)) : Json.Null),
             ("problems", Json.List(root.Problems.Select(p => p.Problem.Json))),
+            ("sheetProblems", Json.List(root.Sheet is { } sheet ? root.ProblemsIn(sheet.Id).Select(p => p.Problem.Json) : [])),
             // macOS asks for its permissions over the window; Windows has none.
             ("permissionsReview", false),
             ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("copied", Effects.Copied),
