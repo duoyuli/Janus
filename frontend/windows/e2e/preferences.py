@@ -281,6 +281,11 @@ def permissions(ctx, c):
     app.do("bring 试一下")
     pictures(ctx, c, app, "permissions-try", "试命令的结果")
 
+    st = app.until(lambda s: s["settingsTab"] == "agents" and "再加一个" in texts(s), "打开 Agent 页", "open settings:agents")
+    c("不带给 Agent 的路径" not in texts(st) + "\n".join(st["beyond"]) and "试一条命令" not in st["clickable"], "Agent 页不再有它")
+    pictures(ctx, c, app, "agents", "Agent 页")
+
+    st = app.until(lambda s: s["settingsTab"] == "permissions" and said(".netrc") in s["clickable"], "去这一块的入口打开权限页", "open host-env")
     app.do(f"pick-folder {ctx.path('elsewhere')}")
     st = app.until(lambda s: s["problems"], "用户目录以外的不收", "click 添加文件夹")
     c(hidden() == default | added, f"用户目录以外的不收，写明原因（{st['problems'][0]['title']}）")
@@ -288,11 +293,6 @@ def permissions(ctx, c):
     st = app.until(lambda s: ".config 里面" in str(s["problems"]), "一个在另一个里面的不收", "click 添加文件夹", show=lambda s: s["problems"])
     c("~/" not in str(st["problems"]), f"原因里也是 Windows 的写法（{st['problems'][-1]['title']}）")
 
-    st = app.until(lambda s: s["settingsTab"] == "agents" and "再加一个" in texts(s), "打开 Agent 页", "open settings:agents")
-    c("不带给 Agent 的路径" not in texts(st) + "\n".join(st["beyond"]) and "试一条命令" not in st["clickable"], "Agent 页不再有它")
-    pictures(ctx, c, app, "agents", "Agent 页")
-
-    st = app.until(lambda s: s["settingsTab"] == "permissions" and said(".netrc") in s["clickable"], "去这一块的入口打开权限页", "open host-env")
     app.do(f"click {said('.netrc')}")
     wait(lambda: hidden() == default | added - {".netrc"}, "移除", 10)
     app.do("click 恢复默认")
