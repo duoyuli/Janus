@@ -165,6 +165,8 @@ public sealed partial class Snapshots
         var page = (Grid)window.Page;
         if (bench is not null) page.Children.Remove(bench);
         bench = null;
+        // What is under it is not on screen: a button there can have the same name.
+        foreach (var under in page.Children.OfType<FrameworkElement>().Where(e => Grid.GetRow(e) == 1)) under.Visibility = arg == "close" ? Visibility.Visible : Visibility.Collapsed;
         if (arg == "close") return;
         var (what, of) = Cut(arg, ' ');
         var (record, session) = Cut(of, ' ');

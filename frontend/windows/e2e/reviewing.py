@@ -30,14 +30,17 @@ def requests(ctx, c):
     def cards(s):
         return {x["key"]: x for x in (s.get("part") or {}).get("cards", [])}
 
+    # Something waits, so the app opened its inbox, whose buttons have the cards' names: none of it is to be reached under them.
+    app.until(lambda s: s["screen"] == "inbox" and "测试" in s["clickable"], "收件箱里也有要回答的事")
+
     # The edit it asks about comes with the session the view is read for.
     app.do(f"part requests run:{run.id} subtask:T3")
     st = app.until(lambda s: len(cards(s)) == 4, "四件事都有卡片")
     served = {x["key"]: x for x in ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["cards"]}
     c({k: x["title"] for k, x in cards(st).items()} == {k: x["title"] for k, x in served.items()} and all(x["open"] for x in cards(st).values()),
       f"卡片的标题和服务端一致，都能答（{[x['title'] for x in cards(st).values()]}）")
-    app.do("appearance light", "size 1024x768", "shot requests-light")
-    c(drawn(app.picture("requests-light")), "四张卡片，浅色，1024×768（requests-light.png）")
+    st = app.do("appearance light", "size 1024x768", "shot requests-light")
+    c("收件箱" not in st["clickable"] and drawn(app.picture("requests-light")), "四张卡片，浅色，1024×768（requests-light.png）")
 
     st = app.do("bring 拒绝", "shot requests-approval")
     c("拒绝" in st["part"]["whole"] and drawn(app.picture("requests-approval")), "审批的命令和选项（requests-approval.png）")
