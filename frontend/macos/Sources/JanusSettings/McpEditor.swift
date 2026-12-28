@@ -36,6 +36,8 @@ package struct McpEditor: View {
     @Local private var bad = ""
     /// The servers a new server's JSON holds, when it holds more than one, by name.
     @Local private var several: [String] = []
+    /// Why the form didn't show, once it was asked for with several servers; they can still be added.
+    @Local private var noForm = ""
     /// Edits sent to the service; an answer to an older one is dropped.
     @Local private var sent = 0
     @Local private var saving = false
@@ -121,6 +123,7 @@ package struct McpEditor: View {
         if !bad.isEmpty { Text(bad).font(.note).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true) }
         if !several.isEmpty {
             Note(text: L.text("里面有 \(several.count) 个服务器：\(several.joined(separator: L.text("、")))。保存时全部添加，重名的自动加后缀。"))
+            if !noForm.isEmpty { Text(noForm).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
@@ -153,7 +156,7 @@ package struct McpEditor: View {
     private func switchTo(_ next: Mode) {
         guard next != mode else { return }
         if next == .form, !(bad.isEmpty && several.isEmpty) {
-            if bad.isEmpty { bad = L.text("这里有多个服务器，表单一次只能编辑一个") }
+            if bad.isEmpty { noForm = L.text("这里有多个服务器，表单一次只能编辑一个") }
             return
         }
         Task {
@@ -180,6 +183,7 @@ package struct McpEditor: View {
         let mine = sent, typed = text
         Task {
             guard let e = try? await library.mcpEdit(d, text: typed), mine == sent else { return }
+            noForm = ""
             if let error = e.error {
                 bad = error
                 if e.several.isEmpty && item == nil { several = [] }

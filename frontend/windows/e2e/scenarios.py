@@ -532,9 +532,11 @@ def library(ctx, c):
     several = {"mcpServers": {n: {"type": "stdio", "command": sys.executable, "args": [stand_in_mcp]} for n in ("one", "two")}}
     app.do(f"fill JSON {json.dumps(several)}")
     app.until(lambda s: "添加 2 个服务器" in s["clickable"], "认出两个服务器")
-    app.do("shot mcp-several", "click 添加 2 个服务器")
+    st = app.do("click 表单", "shot mcp-several")
+    c("这里有多个服务器，表单一次只能编辑一个" in st["texts"] and "添加 2 个服务器" in st["clickable"], "切到表单时说明为什么不行，仍然能添加（mcp-several.png）")
+    app.do("click 添加 2 个服务器")
     app.until(lambda s: s["sheet"] is None, "都添加了")
-    c({"one", "two", "probe"} <= set(library_items(ctx)), "一次粘贴两个，都添加了（mcp-several.png）")
+    c({"one", "two", "probe"} <= set(library_items(ctx)), "一次粘贴两个，都添加了")
     c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
     app.do("shot mcp-dark")
     leave(app)
