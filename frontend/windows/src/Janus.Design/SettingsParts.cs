@@ -29,7 +29,13 @@ public static partial class Parts
     }
 
     /// <summary>The page this one is a part of: a click goes there.</summary>
-    public static StackPanel Crumb(string title, Action open) => Line(6, Bare(Text(title, color: Theme.Dim), title, open), Text("/", color: Theme.Faint));
+    public static StackPanel Crumb(string title, Action open) 
+    {
+        var name = Bare(Text(title, color: Theme.Dim), title, open);
+        // A long one leaves the title after it its room.
+        name.MaxWidth = 240;
+        return Line(6, name, Text("/", color: Theme.Faint));
+    }
 
     /// <summary>A part of a page: its title with how many things are in it and its own actions; what it is about; then its rows. The first has no room over it.</summary>
     public static StackPanel Block(string title, UIElement content, int? count = null, string note = "", bool first = false, UIElement? actions = null)

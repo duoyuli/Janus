@@ -29,6 +29,11 @@ public sealed partial class ComposerArea : View
     /// <summary>Who hears what is written, or how the session stands: what the settings and the buttons leave room for.</summary>
     private readonly TextBlock said = Parts.Text("", Face.Note, Theme.Faint);
     private readonly Func<string>? note;
+    /// <summary>The settings, which move sideways where even so there is no room for them, and what is said after them. The buttons stay in view.</summary>
+    private readonly ScrollView across;
+    private readonly Grid foot;
+    /// <summary>The context shows as its ring alone: with its numbers the settings are wider than their row.</summary>
+    private bool narrow;
     private readonly Composer composer;
     /// <summary>The button that sends, and what holds it: one that is off has no tip of its own.</summary>
     private (Button Button, Grid Held)? send;
@@ -38,7 +43,10 @@ public sealed partial class ComposerArea : View
     public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true, Func<string>? note = null)
     {
         (this.run, this.talk, effects, sendKey, this.note) = (run, talk, services.Effects, () => services.SendKey, note);
-        composer = new(Parts.Row(8, 0, Parts.Row(8, 1, settings, said), buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), sendKey, Took, deny => run.AnswerDocked(talk, deny));
+        across = new Sideways(settings).View;
+        foot = Parts.Row(8, 1, across, said);
+        foot.SizeChanged += (_, e) => { if (e.NewSize.Width != e.PreviousSize.Width) Fit(); };
+        composer = new(Parts.Row(8, 0, foot, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), sendKey, Took, deny => run.AnswerDocked(talk, deny));
         dock = new() { Content = asked };
         tray = new() { Content = pending, MaxHeight = 96 };
         var column = Parts.Column(8, dock, over, tray, new SuggestionsView(talk), composer);
@@ -78,6 +86,32 @@ public sealed partial class ComposerArea : View
         AutomationProperties.SetName(tray, L.Text($"待发送 {Session.Pending.Count}"));
         var mode = Session.Mode;
         composer.Takes = mode.Enabled;
+        DrawSettings();
+        buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Sends(b.Label) : Parts.Plain(b.Label, () => Do(b.Act)))));
+        Fit();
+        DrawDraft();
+    }
+
+    /// <summary>The settings as whole as the row has room for.</summary>
+    private void Fit()
+    {
+        if (foot.ActualWidth <= 0) return;
+        across.MaxWidth = foot.ActualWidth;
+        foreach (var ring in new[] { false, true })
+        {
+            if (narrow != ring)
+            {
+                narrow = ring;
+                DrawSettings();
+            }
+            settings.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            if (settings.DesiredSize.Width <= foot.ActualWidth) return;
+        }
+    }
+
+    private void DrawSettings()
+    {
+        var mode = Session.Mode;
         var ready = run.Live && Session.ControlsState == SessionView.Settings.Ready;
         var waits = mode.Tone is Tone.Red or Tone.Amber;
         var words = mode.Enabled && !waits && note is not null ? note() : mode.State;
@@ -87,10 +121,8 @@ public sealed partial class ComposerArea : View
         ToolTipService.SetToolTip(said, said.Text.Length > 0 ? said.Text : null);
         settings.Show([
             .. (Session.ControlsState == SessionView.Settings.Hidden ? [] : Session.Controls).Select(c => new Keyed($"control {c.Id}", (c, ready), () => ControlMenu.Make(c, ready, v => _ = run.Pick(talk, c, v)))),
-            .. Session.Context is { } context ? [new Keyed("context", context, () => ContextMeter.Make(context))] : Array.Empty<Keyed>(),
+            .. Session.Context is { } context ? [new Keyed("context", (context, narrow), () => ContextMeter.Make(context, narrow))] : Array.Empty<Keyed>(),
         ]);
-        buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Sends(b.Label) : Parts.Plain(b.Label, () => Do(b.Act)))));
-        DrawDraft();
     }
 
     /// <summary>The first two lines of a message: a long one does not take the room of the conversation.</summary>
