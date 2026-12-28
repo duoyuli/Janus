@@ -2,6 +2,8 @@
 //! `pi-acp` takes no MCP server and no `_meta`, so a session's opening goes to Pi when its
 //! process starts, through Janus's launcher and extension.
 
+mod sessions;
+
 use super::{
     ApiCheck, ConfigDir, Copied, Driver, HttpMcp, InstructionChannel, Launch, Place, Profile, ProjectFolders,
     RecordLayout, RecordLine, Records,
@@ -122,6 +124,7 @@ pub(super) static PROFILE: Profile = Profile {
     records: Some(Records {
         layout: RecordLayout { dir: "sessions", depth: 1, by_year: false, prefix: "" },
         line: record_line,
+        reader: |_| Box::new(sessions::Reader),
         usage: None,
         carries: false,
     }),

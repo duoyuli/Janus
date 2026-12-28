@@ -123,6 +123,7 @@ pub(super) static PROFILE: Profile = Profile {
     records: Some(Records {
         layout: RecordLayout { dir: "sessions", depth: 4, by_year: true, prefix: "rollout-" },
         line: record_line,
+        reader: |again| Box::new(super::codex_sessions::Reader::new(again)),
         usage: Some(|| Box::new(Usage::default())),
         carries: true,
     }),

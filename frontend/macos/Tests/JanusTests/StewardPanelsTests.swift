@@ -1,7 +1,9 @@
 import Foundation
-@testable import JanusWire
+import JanusBase
+import JanusShell
 @testable import JanusState
 @testable import JanusSteward
+@testable import JanusWire
 import Testing
 
 /// Folders just added stay marked for their own moment: a second add does not clear the first's
@@ -39,4 +41,27 @@ import Testing
     wide.placeSteward(narrow: false)
     wide.placeSteward(narrow: true)
     #expect(wide.stewardTab == .today, "a window made narrow later")
+}
+
+/// The sessions kept are asked for by what the person looks for, and by how many are shown.
+@MainActor @Test func keptSessionsAreFoundByWords() async {
+    let server = KeptServer()
+    let steward = AppStores.forTests(API(replay: server)).steward
+    await steward.loadKeptSessions()
+    #expect(steward.keptSessions.value?["rows"].array.count == 2)
+    steward.stewardPanels.keptWords = "登录 & 401"
+    await steward.loadKeptSessions(most: 60)
+    #expect(steward.keptSessions.value?["rows"].array.map { $0["title"].str } == ["登录一直 401"])
+}
+
+/// Two sessions kept, one of them about signing in.
+private final class KeptServer: ServedReplay {
+    func answer(_ path: String) -> JSON {
+        guard let url = URLComponents(string: path), url.path == "/api/steward/sessions" else { return [:] }
+        let words = url.queryItems?.first { $0.name == "words" }?.value ?? ""
+        let login: JSON = ["n": 1, "title": "登录一直 401", "sub": "shop"], picture: JSON = ["n": 2, "title": "换一张图", "sub": "shop"]
+        return ["rows": words.isEmpty ? [login, picture] : words == "登录 & 401" ? [login] : [], "next": nil, "empty": nil]
+    }
+    func wrote(_ method: String, _ path: String, _ body: JSON) {}
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { $0.finish() } }
 }

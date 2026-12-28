@@ -4,6 +4,9 @@
 //! Each entry has its number and says who wrote it, so what Janus wrote in is never taken for the
 //! person's words. A search shows what came before and after each hit: a proposal alone would
 //! hide that the person turned it down a message later.
+//!
+//! The same tool looks into the sessions the person had with their agents (`sessions::lookup`), when
+//! the call says so.
 
 use crate::Steward;
 use crate::agent::prompts;
@@ -34,20 +37,24 @@ const MORE: usize = 10;
 const MORE_SCORE: f64 = 0.35;
 
 pub(crate) fn definition(l: Lang) -> Value {
+    let mut arguments = json!({
+        "words": { "type": "string", "description": tr!(l, "要找的词或一句话", "Words or a phrase to look for") },
+        "after": { "type": "integer", "minimum": 0, "description": tr!(
+            l, "接着往后看：只列这个编号之后的，0 是从头看", "Read on: only the entries after this number; 0 reads from the start") },
+        "entry": { "type": "integer", "minimum": 1, "description": tr!(
+            l, "看这一条的全文", "One entry in full, by its number") },
+    });
+    if let (Some(all), Value::Object(more)) = (arguments.as_object_mut(), crate::sessions::arguments(l)) {
+        all.extend(more);
+    }
     tool(
         Tool::SearchConversation,
         tr!(
             l,
-            "查这次对话里较早的原话（上次清空之后的；工具当时返回的内容不在里面）。传 words 按词找：给出最相关的几条和它们前后几轮，也列出别处还有哪些条提到。每条带编号（不会变，中间可能有空号）、谁说的和时间；同一件事前后说法不同，以用户后来说的为准。编号只用来接着查，不写给用户（对话里提问和审批的 #N 是另一套）。不传 words 就列最近的。",
-            "Look up what was said earlier in this conversation, word for word (since it was last cleared; what tools returned is not in it). With `words`, the messages that match best, each with the turns before and after it, and where else it came up. Each entry has a number (it never changes; some may be missing), who said it and when; where the same matter was put differently, what the person said later holds. The numbers are only for looking further, never for the person (the #N of questions and approvals are others). Without `words`, the latest."
+            "查这次对话里较早的原话（上次清空之后的；工具当时返回的内容不在里面）。传 words 按词找：给出最相关的几条和它们前后几轮，也列出别处还有哪些条提到。每条带编号（不会变，中间可能有空号）、谁说的和时间；同一件事前后说法不同，以用户后来说的为准。编号只用来接着查，不写给用户（对话里提问和审批的 #N 是另一套）。不传 words 就列最近的。用户以前和各个 Agent 的会话也用它查，传 sessions: true。",
+            "Look up what was said earlier in this conversation, word for word (since it was last cleared; what tools returned is not in it). With `words`, the messages that match best, each with the turns before and after it, and where else it came up. Each entry has a number (it never changes; some may be missing), who said it and when; where the same matter was put differently, what the person said later holds. The numbers are only for looking further, never for the person (the #N of questions and approvals are others). Without `words`, the latest. It also looks up the person's earlier sessions with their coding agents: give sessions: true."
         ),
-        json!({
-            "words": { "type": "string", "description": tr!(l, "要找的词或一句话", "Words or a phrase to look for") },
-            "after": { "type": "integer", "minimum": 0, "description": tr!(
-                l, "接着往后看：只列这个编号之后的，0 是从头看", "Read on: only the entries after this number; 0 reads from the start") },
-            "entry": { "type": "integer", "minimum": 1, "description": tr!(
-                l, "看这一条的全文", "One entry in full, by its number") },
-        }),
+        arguments,
         &[],
     )
 }
@@ -244,13 +251,13 @@ impl Page<'_> {
 }
 
 /// `text` with each line set in: a line of a message can then never read as another entry's head.
-fn set_in(text: &str) -> String {
+pub(crate) fn set_in(text: &str) -> String {
     text.lines().map(|line| format!("  {line}")).collect::<Vec<_>>().join("\n")
 }
 
 /// The part of `text` of at most `room` characters that matches `words` best, marked where it was
 /// cut; the whole when it fits.
-fn around(text: &str, words: &str, room: usize) -> String {
+pub(crate) fn around(text: &str, words: &str, room: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() <= room {
         return text.to_string();

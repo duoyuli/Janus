@@ -12,6 +12,7 @@ Janus 存哪几类数据、谁说了算，以及改了存储的数据怎样升�
 | 一条记录开始时的样子 | 它的 `snapshot` 列 | 开始后不再读最新的设置（[`RecordSnapshot`](../../backend/crates/janus-session/src/snapshot.rs)） |
 | 用户的设置 | `configs` 表，一行一个 JSON 对象 | 种类是 [`ConfigKind`](../../backend/crates/janus-store/src/lib.rs)，读不出来是错误，不悄悄当成没设过；没有它也能继续的地方才用默认值，并写日志 |
 | 各功能自己的 | 各自的表（记忆、管家的条目和跟进这些） | 查询写在所属的包里，不放进 `janus-store` |
+| 管家存下的会话 | `data/steward/sessions.db`，另一个数据库 | 有自己的版本，不随 `janus.db` 备份和升级（[`STEPS`](../../backend/crates/janus-steward/src/sessions/db.rs)）；除了用户删掉的记号，都能从原来的会话重读 |
 | 凭据 | `data/secrets/` 下的文件 | 不进数据库、快照和事件，那里只记变量名 |
 | 大的内容 | `data/` 下按对象的 id 分的目录 | 图片、输出、Artifact、Skill；数据库只记路径 |
 

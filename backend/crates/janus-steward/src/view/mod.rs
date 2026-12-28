@@ -265,6 +265,11 @@ impl Steward {
                     } else {
                         vec![]
                     },
+                    // What is kept of whole sessions, for a sessions source.
+                    "sessions": match s.reads {
+                        Reads::Sessions { .. } => Some(self.sessions_card(l)?),
+                        _ => None,
+                    },
                     "apps": s.collected_apps().collect::<Vec<_>>(),
                     "count": count,
                     "line": line,
@@ -349,8 +354,8 @@ impl Steward {
                 // new that widens what it may do is said here, rather than put behind a switch.
                 "actsNote": here!(
                     l,
-                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。这些它只看、只说，改不了。",
-                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It only looks and says; it cannot change these."
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。这些它只看、只说，改不了。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It only looks and says; it cannot change these."
                 ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {

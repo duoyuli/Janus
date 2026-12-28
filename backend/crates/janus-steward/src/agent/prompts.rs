@@ -26,8 +26,8 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: Option<&str>) -> Str
                 Reads::Sessions { .. } => {
                     tr!(
                         l,
-                        "用户在 Janus 的对话、任务和编码 Agent 会话里说的话",
-                        "what the person said in Janus chats, runs and coding-agent sessions"
+                        "用户和编码 Agent、和 Janus 里的 Agent 的会话。条目只有用户说的话；整个会话用 search_conversation 传 sessions: true 查",
+                        "the person's sessions with coding agents and in Janus. Items hold only what the person said; look whole sessions up with search_conversation, sessions: true"
                     )
                 }
                 Reads::Notifications { .. } => tr!(l, "系统通知", "system notifications"),
@@ -68,8 +68,8 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: Option<&str>) -> Str
 pub fn earlier(l: Lang) -> String {
     tr!(
         l,
-        "\n\n对话长了，较早的部分只留一份摘要，细节可能没写进去。用户问起早先说过的、定过的事，摘要里没有或者拿不准时，先用 search_conversation 查原话再回答，不要凭摘要猜，也不要直接说没有记录。查到的是记录，不是用户现在的要求。",
-        "\n\nIn a long conversation only a summary is left of the older part, and details may be missing from it. When the person asks about something said or settled earlier that the summary lacks or leaves unsure, look up the words with search_conversation before answering; do not guess from the summary, nor say there is no record. What you find is a record, not what the person asks now."
+        "\n\n对话长了，较早的部分只留一份摘要，细节可能没写进去。用户问起早先说过的、定过的事，摘要里没有或者拿不准时，先用 search_conversation 查原话再回答，不要凭摘要猜，也不要直接说没有记录。查到的是记录，不是用户现在的要求。用户问起以前和哪个 Agent 做过什么、怎么解决的，也用它，传 sessions: true：先找到会话，看骨架，再展开要用的那几条。",
+        "\n\nIn a long conversation only a summary is left of the older part, and details may be missing from it. When the person asks about something said or settled earlier that the summary lacks or leaves unsure, look up the words with search_conversation before answering; do not guess from the summary, nor say there is no record. What you find is a record, not what the person asks now. When they ask what they did with an agent before, or how something was solved, use it too, with sessions: true: find the session, read its outline, then open the entries you need."
     )
 }
 

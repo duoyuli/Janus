@@ -7,6 +7,7 @@ use crate::AuthMethod;
 use crate::agent_records::UsageRecords;
 use crate::catalog::Kind;
 use crate::runtimes::RuntimeDef;
+use crate::session_records::SessionReader;
 use anyhow::{Result, bail};
 use janus_base::paths::Written;
 use serde_json::Value;
@@ -364,8 +365,12 @@ pub enum HttpMcp {
 /// object per line.
 pub struct Records {
     pub layout: RecordLayout,
-    /// What one line of a record says: where the session ran, or what the person said.
+    /// What one line of a record says: where the session ran, or what the person said. What the
+    /// steward's looks over what came in are made of.
     pub line: for<'a> fn(&'a Value) -> RecordLine<'a>,
+    /// Reads all a session's records say, for the sessions the steward keeps; `true` for going on from
+    /// the middle of them.
+    pub reader: fn(bool) -> Box<dyn SessionReader>,
     /// How its records add up to the tokens a session used; `None` when Janus takes the usage its
     /// runtime reports instead.
     pub usage: Option<fn() -> Box<dyn UsageRecords>>,

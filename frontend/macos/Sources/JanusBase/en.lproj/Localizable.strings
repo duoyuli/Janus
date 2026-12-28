@@ -1141,7 +1141,12 @@
 "记录" = "Activity";
 "读「%@」" = "Read “%@”";
 "读取并发给模型" = "Read, and send to the model";
-"读哪些目录" = "Folders it reads";
+"读哪些目录，存了什么" = "Folders it reads, sessions kept";
+"显示更多" = "Show More";
+"在存下的会话里找" = "Find a kept session";
+"没读到存下的会话" = "Couldn't read the kept sessions";
+"删除存下的「%@」？" = "Delete what is kept of \"%@\"?";
+"管家以后查不到它，也不会再读它。Agent 自己的会话记录不受影响。" = "The Steward can no longer look it up and does not read it again. The agent's own record of the session stays.";
 "谁来做" = "Who does it";
 "谁来做：%@" = "Who does it: %@";
 "跟进怎么用" = "How follow-ups work";

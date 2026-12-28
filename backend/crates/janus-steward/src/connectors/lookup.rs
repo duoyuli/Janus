@@ -127,10 +127,7 @@ impl Steward {
         let arguments = if args["arguments"].is_object() { args["arguments"].clone() } else { json!({}) };
         let answer = call(&b, name, arguments).await;
         b.stop();
-        match wake.looked.iter_mut().find(|x| x.source == id) {
-            Some(x) => x.count += 1,
-            None => wake.looked.push(crate::store::Looked { source: id.to_string(), count: 1 }),
-        }
+        wake.note_looked(id);
         let answer = answer?;
         let text = match answer {
             Value::String(s) => s,

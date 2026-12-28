@@ -358,7 +358,7 @@ def run(ctx, c):
     janus = [(j["label"], j["on"]) for j in next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]]
     c(janus == [("Janus 对话", False), ("Janus 任务", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和任务，关掉的也列着，可以加回：{janus}")
     rows = next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]
-    c([r["reads"] for r in rows] == ["你在对话里发的消息", "任务的目标和你之后发的消息"]
+    c([r["reads"] for r in rows] == ["整个对话，包括 Agent 的回答", "整个任务，包括成员做了什么"]
       and all(r["tag"] == "Janus 数据库" and r["path"].endswith(os.path.join(os.sep, "data", "janus.db")) for r in rows),
       f"Janus 的对话和任务不是目录：标着「Janus 数据库」，写读其中的什么（{rows[0]['tag']} · {rows[0]['reads']}）")
     change(sessions["id"], {"janus": ["chats", "runs"]})

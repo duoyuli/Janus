@@ -22,6 +22,13 @@ extension Snapshots {
         case "steward-full": store.stewardPanelFull.toggle()
         case "steward-tab": store.stewardTab = arg.isEmpty ? nil : StewardTab(rawValue: arg) ?? .today
         case "steward-source-open": steward.stewardPanels.sourcesOpen.insert(arg)
+        // What the sessions source's card looks for among the sessions kept (`steward-kept <words>`), and
+        // one deleted as its button does once confirmed (`steward-drop-kept <n>`).
+        case "steward-kept":
+            steward.stewardPanels.keptWords = arg
+            await steward.loadKeptSessions()
+        case "steward-drop-kept":
+            if let row = steward.keptSessions.value?["rows"].array.first(where: { $0["n"].int == Int(arg) }) { await steward.dropKeptSession(row) }
         case "steward-brief": await steward.showStewardBrief(arg == "latest" ? nil : arg)
         case "steward-draft": steward.stewardDraft = arg
         // Trying the model as the button does (`steward-test`), collecting as 「现在收一遍」 does

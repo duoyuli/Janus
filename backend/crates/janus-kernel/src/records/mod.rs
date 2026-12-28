@@ -378,6 +378,16 @@ pub trait RecordsDb {
     /// Record `record_id`'s events of kinds `kinds` written at `since` (ms) or later, oldest first.
     fn events_of_kinds_since(&self, record_id: &str, kinds: &[EventKind], since: i64) -> Result<Vec<Event>>;
 
+    /// The first `limit` of record `record_id`'s events of kinds `kinds` after `within.0` and up to
+    /// `within.1` (sequence numbers), oldest first: a long log is read a part at a time.
+    fn events_of_kinds_within(
+        &self,
+        record_id: &str,
+        kinds: &[EventKind],
+        within: (i64, i64),
+        limit: usize,
+    ) -> Result<Vec<Event>>;
+
     /// Every run's and Solo's events of kinds `kinds` written at `since` (ms) or later, oldest
     /// first (`events_type_ts`).
     fn all_events_of_kinds_since(&self, kinds: &[EventKind], since: i64) -> Result<Vec<Event>>;
@@ -561,6 +571,26 @@ impl RecordsDb for Db {
     fn events_of_kinds_since(&self, record_id: &str, kinds: &[EventKind], since: i64) -> Result<Vec<Event>> {
         let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
         read_events(self, "type IN (SELECT value FROM json_each(?2)) AND ts >= ?3", params![record_id, kinds, since])
+    }
+
+    fn events_of_kinds_within(
+        &self,
+        record_id: &str,
+        kinds: &[EventKind],
+        (after, until): (i64, i64),
+        limit: usize,
+    ) -> Result<Vec<Event>> {
+        let raw: Vec<(Event, Option<String>)> = {
+            let conn = self.conn();
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
+                 FROM events WHERE record_id = ?1 AND seq > ?2 AND seq <= ?3 AND type IN ({}) ORDER BY seq LIMIT ?4",
+                sql_kinds(kinds)
+            ))?;
+            let rows = stmt.query_map(params![record_id, after, until, limit as i64], raw_event_row)?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        Ok(raw.into_iter().map(|(e, data)| with_data(e, data)).collect())
     }
 
     fn all_events_of_kinds_since(&self, kinds: &[EventKind], since: i64) -> Result<Vec<Event>> {

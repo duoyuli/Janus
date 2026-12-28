@@ -14,9 +14,21 @@
 
 - **没有同意就不收。** 每种收集开始前都核对（[`sources/mod.rs`](../../backend/crates/janus-steward/src/sources/mod.rs)）。归纳之前、用户点「现在收一遍」时，全部收一次。
 - **一个信息源同一时间只有一次收集。** 本机信息源改设置也排在同一把锁后面，所以刚关掉的目录不会被正在进行的收集写回来。
-- **会话只取用户说的话。** Agent 的回答、工具输出和系统包装都不收。Janus 自己的对话和任务从 Janus 的记录读，不读 Agent 的会话文件，那里是 Janus 写给 Agent 的说明。
+- **会话的条目只有用户说的话**，归纳只看条目；整个会话[另外存下](#whole_sessions)。Janus 自己的对话和任务从 Janus 的记录读，不读 Agent 的会话文件，那里是 Janus 写给 Agent 的说明。
 - 每个条目记着来自信息源的哪一处（[`Place`](../../backend/crates/janus-steward/src/store/mod.rs)），不再读的目录按它删；删除信息源时，条目、跳过的记录、收拾方案和登录一起删。Wiki 引用过的条目例外：引用另存了原话和一份正文，条目删掉或到期后还在，删除管家的全部数据时才清掉（[`Citation`](../../backend/crates/janus-steward/src/store/wiki.rs)）。
 - 会话、系统通知和每个本机应用只能各有一个信息源，两个会把同一件事收两遍。
+
+<a id="whole_sessions"></a>
+## 存下的会话
+
+「Agent 会话」选中的会话整个存下来，包括 Agent 的回答、工具调用和失败的结果，用户问起以前的事时由管家的对话来查（[`sessions/mod.rs`](../../backend/crates/janus-steward/src/sessions/mod.rs)）。为什么这样，见[决策](../decisions/20261223-steward_scope.md#whole_sessions)；密钥不遮这类风险见[安全边界](../operations/20261206-security_steward.md#steward_sessions)。
+
+- **单独一个数据库，自己的版本**（[`STEPS`](../../backend/crates/janus-steward/src/sessions/db.rs)），不进 `janus.db`，升级前的备份才不会多复制一份。改了分词规则，这里也要加一步重建索引。
+- **从上次读到的地方接着读。** 一段内容和读到的位置一起写下，中断后不漏也不重。文件被改写或截短就从头重读，文件没了就留着已经存下的。
+- **写入前重新核对**同意、开关和目录，和撤回同意用同一把锁，所以正在读的那一段不会写回来。
+- 一次只读一个会话，每读一段歇一样久，第一次读几千个会话也不占满机器。
+- **只存用得上的。** 思考、成功调用的返回和程序写的摘要只记下在哪，要看时从原来的会话重读；系统提示、Skill 全文和 Janus 写给 Agent 的说明不存。每条写明是谁的（[`EntryKind`](../../backend/crates/janus-agents/src/session_records.rs)），分级归纳以后也靠它。
+- **用户删掉的会话留一个记号**，不再读回来，它的条目也不再收；Agent 自己的文件不动。
 
 <a id="notifications"></a>
 ## 系统通知

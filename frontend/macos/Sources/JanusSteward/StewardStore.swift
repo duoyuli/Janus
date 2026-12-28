@@ -42,6 +42,10 @@ package final class StewardStore {
     /// (`GET /api/steward/sources/{id}/apps`): `apps` with what collecting one means, or why they
     /// can't be read (`problem`).
     package var notificationApps: [String: JSON] = [:]
+    /// The agent sessions kept that match `stewardPanels.keptWords`, as last read
+    /// (`GET /api/steward/sessions`): `rows`, how many to ask for to see more (`next`), and what to
+    /// say when there are none (`empty`).
+    package var keptSessions: Loadable<JSON> = .idle
 
     /// A follow-up opened to pass on: its goal, where it goes and who does it.
     package var stewardSend: FollowUpSend? {
@@ -222,6 +226,24 @@ package final class StewardStore {
     /// Disconnect WeChat, once the person confirmed (the button asks first).
     package func disconnectWechat() async {
         await root.mutate(.delete, "/api/steward/wechat", failed: L.text("没断开"), then: loadSteward)
+    }
+
+    /// Read which agent sessions are kept, the first `most`; 0 for a page of them.
+    package func loadKeptSessions(most: Int = 0) async {
+        let words = stewardPanels.keptWords
+        let read = await Loadable.read(L.text("没读到存下的会话")) { try await api.get("/api/steward/sessions?most=\(most)&words=\(API.q(words))") }
+        // Another search began meanwhile: its answer is the one to show.
+        if let read, words == stewardPanels.keptWords { keptSessions = read }
+    }
+
+    /// Delete what was kept of a session, once the person confirmed; the agent's own record stays.
+    package func dropKeptSession(_ row: JSON) async {
+        guard confirm(L.text("删除存下的「\(row["title"].str)」？"), L.text("管家以后查不到它，也不会再读它。Agent 自己的会话记录不受影响。"), ok: L.text("删除")) else { return }
+        let shown = keptSessions.value?["rows"].array.count ?? 0
+        await root.mutate(.delete, "/api/steward/sessions/\(row["n"].int ?? 0)", failed: L.text("没删掉")) {
+            await loadKeptSessions(most: shown)
+            await loadSteward()
+        }
     }
 
     /// Read again which apps Notification Center has notifications of, most first, or why it
@@ -523,6 +545,8 @@ package final class StewardPanels {
     package var changesLeft: [String: Set<Int>] = [:]
     /// The sources opened to what they read and brought in, by id.
     package var sourcesOpen: Set<String> = []
+    /// What the person looks for among the agent sessions kept.
+    package var keptWords = ""
     /// The session folders just added, shown a moment where they went: each with the mark that
     /// clears it, so a later add of the same folder keeps it shown for its own moment.
     private(set) var freshFolders: [String: UUID] = [:]

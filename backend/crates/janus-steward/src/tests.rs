@@ -1406,7 +1406,7 @@ async fn janus_chats_and_runs_are_read_from_janus_records() {
     // They are not folders: the row is marked as Janus's own database and says what of it is read.
     assert_eq!(
         (rows[0]["tag"].as_str(), rows[0]["reads"].as_str()),
-        (Some("Janus 数据库"), Some("你在对话里发的消息"))
+        (Some("Janus 数据库"), Some("整个对话，包括 Agent 的回答"))
     );
     assert_eq!(rows[1]["path"], json!(app.k.cfg.layout.db()));
     assert_eq!(app.collect_steward(SourceKind::ALL, crate::sources::Pace::Now).await.unwrap()["new"], 2);

@@ -7,7 +7,8 @@
 //!   the folder is dropped.
 //! - Sessions: what the person said in each Claude Code, Codex and Pi session (not the agent's
 //!   replies nor tools' output), with the project it was in; from the usual directories and any
-//!   other the person adds (another profile's).
+//!   other the person adds (another profile's). The whole of each session is kept apart from the items, to be
+//!   looked up in the conversation (`sessions`).
 //! - Notifications: see `notifications` and `notification_items`, every minute; the others every quarter
 //!   hour. A source is collected by one collection at a time.
 
@@ -174,9 +175,16 @@ fn folder(source: &str, path: &str, known: &std::collections::HashMap<String, i6
     Ok((items, true))
 }
 
+/// The file of a session: where it is, when it last changed and how long it is.
+pub(crate) struct RecordFile {
+    pub path: PathBuf,
+    pub at: i64,
+    pub size: i64,
+}
+
 /// The record files of a directory, newest first.
-fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
-    fn walk(dir: &Path, depth: u8, of: AgentKind, out: &mut Vec<(PathBuf, i64)>) {
+pub(crate) fn record_files(records: &Records) -> Vec<RecordFile> {
+    fn walk(dir: &Path, depth: u8, of: AgentKind, out: &mut Vec<RecordFile>) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for e in entries.flatten() {
             let Ok(meta) = e.metadata() else { continue };
@@ -187,15 +195,15 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                     walk(&e.path(), depth - 1, of, out);
                 }
             } else if of.profile().is_session_record(&name) {
-                out.push((e.path(), janus_base::util::modified_ms(&meta)));
+                let at = janus_base::util::modified_ms(&meta);
+                out.push(RecordFile { path: e.path(), at, size: meta.len() as i64 });
             }
         }
     }
     let mut out = vec![];
     let Some(depth) = records.of.profile().records.as_ref().map(|r| r.layout.depth) else { return vec![] };
     walk(Path::new(&records.path), depth, records.of, &mut out);
-    out.sort_by_key(|f| std::cmp::Reverse(f.1));
-    out.truncate(SESSIONS_MAX);
+    out.sort_by_key(|f| std::cmp::Reverse(f.at));
     out
 }
 
@@ -291,8 +299,8 @@ impl Part {
         match self {
             Part::Mac => tr!(
                 l,
-                "每 15 分钟看一遍；会话只取你自己说的话",
-                "Looked at every 15 minutes; sessions only take what you said"
+                "每 15 分钟看一遍；会话整个存下来，供你问起时查，归纳只用你自己说的话",
+                "Looked at every 15 minutes; whole sessions are kept to look up when you ask, and organizing uses only what you said"
             ),
             Part::Apple => tr!(
                 l,
@@ -506,13 +514,29 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
     Ok(Records { of, path: dir.written() })
 }
 
-fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
+/// The keys of the items collected of kept session `key`: a file's is its own, one of Janus's records'
+/// is under what it is, a chat or a goal run.
+pub(crate) fn item_keys_of(key: &str) -> Vec<String> {
+    match key.strip_prefix(&crate::sessions::janus_session("")) {
+        Some(id) => JanusRecords::ALL.iter().map(|r| janus_key(*r, id)).collect(),
+        None => vec![key.to_string()],
+    }
+}
+
+/// What the person said in each session of `records` that is new or changed since `known`, but those they
+/// deleted what was kept of (`dropped`).
+fn sessions(
+    source: &str,
+    records: &[Records],
+    known: &std::collections::HashMap<String, i64>,
+    dropped: &std::collections::HashSet<String>,
+) -> Vec<Item> {
     let mut items = vec![];
     for records in records {
         let agent = records.of.profile().name();
-        for (file, at) in record_files(records) {
+        for RecordFile { path: file, at, .. } in record_files(records).into_iter().take(SESSIONS_MAX) {
             let key = file.written();
-            if known.get(&key) == Some(&at) {
+            if known.get(&key) == Some(&at) || dropped.contains(&key) {
                 continue;
             }
             let (said, project) = said(records.of, &file);
@@ -560,6 +584,8 @@ impl Steward {
     pub async fn collect_steward_now(self: &Arc<Self>) -> Result<Value> {
         let Some(now) = self.state.collecting_now.raise() else { anyhow::bail!("正在收，等这一遍收完") };
         self.steward_changed();
+        // Whole sessions take longer: the person does not wait for them.
+        self.read_sessions_soon();
         let app = self.clone();
         let done = {
             let app = app.clone();
@@ -755,8 +781,9 @@ impl Steward {
             }
             Reads::Sessions { janus, records } => {
                 let known = self.k.db.item_keys(&source.id)?;
-                let mut items = self.janus_items(&source.id, janus)?;
-                items.extend(sessions(&source.id, records, &known));
+                let dropped = self.dropped_sessions()?;
+                let mut items = self.janus_items(&source.id, janus, &dropped)?;
+                items.extend(sessions(&source.id, records, &known, &dropped));
                 self.k.db.keep_items(&source.id, &items, &[])?
             }
             Reads::Notifications { path, .. } => self.collect_notifications(&source, Path::new(path))?,
@@ -768,12 +795,20 @@ impl Steward {
     /// run: a goal run's goal first, then their messages, without slash commands (a team's
     /// `/goal` is Janus wrapping the goal) or what they took back. Each is compared whole on
     /// saving, so only a run with something new is written again.
-    fn janus_items(&self, source: &str, janus: &[JanusRecords]) -> Result<Vec<Item>> {
+    fn janus_items(
+        &self,
+        source: &str,
+        janus: &[JanusRecords],
+        dropped: &std::collections::HashSet<String>,
+    ) -> Result<Vec<Item>> {
         let l = self.k.language();
         let mut items = vec![];
         for &records in janus {
             let label = records.label(l);
             for w in self.k.db.person_words(records.record_kind(), SESSIONS_MAX)? {
+                if dropped.contains(&crate::sessions::janus_session(&w.run)) {
+                    continue;
+                }
                 let goal = (records == JanusRecords::Runs).then(|| (w.goal.clone(), w.created_at));
                 let said: Vec<(String, i64)> = goal
                     .into_iter()
@@ -847,6 +882,9 @@ impl Steward {
         };
         self.edit_source(&mut source, ask.edit)?;
         self.k.db.put(&source, janus_base::util::now_ms())?;
+        if source.kind() == SourceKind::Sessions {
+            self.read_sessions_soon();
+        }
         self.steward_changed();
         Ok(serde_json::to_value(&source)?)
     }
@@ -875,6 +913,8 @@ impl Steward {
         // it, by the place each item came from; the rest stays, however old.
         if let Reads::Sessions { janus, records } = &source.reads {
             self.k.db.drop_items_unread(&source.id, janus, records)?;
+            self.drop_sessions_unread(janus, records)?;
+            self.read_sessions_soon();
         }
         self.steward_changed();
         Ok(Some(serde_json::to_value(&source)?))
@@ -970,8 +1010,12 @@ impl Steward {
     /// Remove a source, every item it collected and what it skipped, and its sign-in.
     pub fn remove_steward_source(&self, id: &str) -> Result<bool> {
         let _acting = self.state.acting.lock().unwrap();
+        let sessions = self.k.db.get::<Source>(id)?.is_some_and(|s| s.kind() == SourceKind::Sessions);
         if !self.k.db.remove_source(id)? {
             return Ok(false);
+        }
+        if sessions {
+            self.drop_sessions_unread(&[], &[])?;
         }
         self.state.collected.lock().unwrap().remove(id);
         // Its sign-in goes with it; the service's own grant the person revokes there.

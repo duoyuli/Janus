@@ -147,6 +147,7 @@ extension Snapshots {
             } ?? .null,
             "stewardSkippedOpen": JSON.array(steward.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
             "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
+            "stewardKeptSessions": steward.keptSessions.value ?? .null,
             // The drafts as they go when sent, with what the person changed, and the plans open.
             "stewardDrafts": JSON.array((steward.view?["projects"]["drafts"].array ?? []).map { d in
                 let to = steward.draftChoice(d)

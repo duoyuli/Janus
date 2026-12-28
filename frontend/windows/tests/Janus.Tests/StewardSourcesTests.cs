@@ -30,7 +30,7 @@ public sealed class StewardSourcesTests
           {"id":"f","kind":"folder","name":"下载","enabled":true,"path":"/d","line":"3 条","records":[],"janus":[],"connector":null,
            "tidy":{"every":"weekly","choices":[{"every":"off","label":"不收拾"},{"every":"weekly","label":"每周"}],"line":"上次看过","busy":true,"note":"n"}},
           {"id":"s","kind":"sessions","name":"Agent 会话","enabled":true,"line":"9 条","records":[{"of":"claude","path":"/c","agent":"Claude Code"},{"of":"codex","path":"/x","agent":"Codex"}],
-           "janus":[{"of":"solos","label":"对话","reads":"你说的话","on":true},{"of":"runs","label":"任务","reads":"目标","on":false}],"connector":null,"tidy":null,"problem":{"title":"读不了"}},
+           "janus":[{"of":"solos","label":"对话","reads":"你说的话","on":true},{"of":"runs","label":"任务","reads":"目标","on":false}],"connector":null,"tidy":null,"problem":{"title":"读不了"},"sessions":{"count":2,"line":"存了 2 个会话","note":"n"}},
           {"id":"g","kind":"connector","name":"GitHub","enabled":true,"line":"2 条","records":[],"janus":[],"tidy":null,
            "connector":{"preset":"github","status":{"kind":"newTools","alert":true,"problem":{"title":"受限"}},"use":null,"want":{"text":"提到我的","default":"d","note":"n"},
             "every":{"every":"5m","label":"多久收一次","choices":[{"every":"5m","label":"每 5 分钟"}],"note":"n"},
@@ -131,6 +131,29 @@ public sealed class StewardSourcesTests
         Assert.Equal(Json.Parse("""{"janus":["solos","runs"]}"""), service.Sent[^1].Body);
         await store.ReadOwn(sessions, sessions.Janus[0], false);
         Assert.Equal(Json.Parse("""{"janus":[]}"""), service.Sent[^1].Body);
+    });
+
+    [Fact]
+    public void The_kept_conversations_are_found_and_deleted_once_the_person_says_so() => Run(async () =>
+    {
+        const string Page = """{"rows":[{"n":7,"title":"登录一直 401","sub":"Claude Code · shop"}],"next":31,"empty":null}""";
+        var (service, store) = await Opened();
+        Assert.Null(store.View!.Sources[0].Kept);
+        Assert.Equal((2, "存了 2 个会话"), (store.View.Sources[1].Kept!.Count, store.View.Sources[1].Kept!.Line));
+        service.Says(At + "/sessions", Page);
+        await store.LoadKept();
+        var kept = Assert.Single(store.Kept.Value!.Rows);
+        Assert.Equal((7L, "登录一直 401", 31), (kept.N, kept.Title, store.Kept.Value.Next));
+        // Not confirmed, nothing is sent.
+        service.Effects.Yes = false;
+        await store.DropKept(kept);
+        Assert.Equal(0, service.Count("DELETE " + At + "/sessions/7"));
+        service.Effects.Yes = true;
+        service.Says(At + "/sessions/7", "{}");
+        service.Says(At + "/sessions", """{"rows":[],"next":null,"empty":"还没有存下会话"}""");
+        await store.DropKept(kept);
+        Assert.Equal(1, service.Count("DELETE " + At + "/sessions/7"));
+        Assert.Equal("还没有存下会话", store.Kept.Value!.Empty);
     });
 
     [Fact]

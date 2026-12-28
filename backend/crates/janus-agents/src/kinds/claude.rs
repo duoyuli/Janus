@@ -154,6 +154,7 @@ pub(super) static PROFILE: Profile = Profile {
     records: Some(Records {
         layout: RecordLayout { dir: "projects", depth: 1, by_year: false, prefix: "" },
         line: record_line,
+        reader: |_| Box::new(super::claude_sessions::Reader::default()),
         usage: Some(|| Box::new(Usage::default())),
         carries: true,
     }),
