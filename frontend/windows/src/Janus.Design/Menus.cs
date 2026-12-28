@@ -19,7 +19,7 @@ public static class Menus
     /// <summary>Give <paramref name="element"/> a menu of its own.</summary>
     public static T On<T>(T element, Func<IEnumerable<MenuFlyoutItemBase>> items) where T : UIElement
     {
-        element.ContextFlyout = Of(items, FlyoutPlacementMode.Auto);
+        element.ContextFlyout = Of(items);
         return element;
     }
 
@@ -27,16 +27,19 @@ public static class Menus
     public static Button More(string label, Func<IEnumerable<MenuFlyoutItemBase>> items)
     {
         var button = Parts.Symbol(Icon.More, label, () => { });
-        button.Flyout = Of(items, FlyoutPlacementMode.BottomEdgeAlignedRight);
+        var menu = Of(items);
+        menu.Placement = FlyoutPlacementMode.BottomEdgeAlignedRight;
+        button.Flyout = menu;
         return button;
     }
 
     /// <summary><paramref name="row"/> with 「…」 at its end, which keeps to its own clicks, and the same menu on the whole of it.</summary>
     public static Grid Row(FrameworkElement row, string label, Func<IEnumerable<MenuFlyoutItemBase>> items) => On(Parts.Row(0, 0, row, More(label, items)), items);
 
-    private static MenuFlyout Of(Func<IEnumerable<MenuFlyoutItemBase>> items, FlyoutPlacementMode at)
+    /// <summary>Its placement is left alone: with `Auto`, one that opens under the pointer throws instead (WinUI 2.7).</summary>
+    private static MenuFlyout Of(Func<IEnumerable<MenuFlyoutItemBase>> items)
     {
-        var menu = new MenuFlyout { Placement = at };
+        var menu = new MenuFlyout();
         menu.Opening += (_, _) =>
         {
             menu.Items.Clear();
