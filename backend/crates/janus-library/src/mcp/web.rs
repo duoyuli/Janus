@@ -68,7 +68,18 @@ impl Web {
     }
 
     async fn sent(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
-        let resp = req.send().await.with_context(|| tr!(self.lang, "连不上服务器", "Could not reach the server"))?;
+        let resp = req.send().await.map_err(|e| {
+            // Once sent, the server may have done what was asked before the connection dropped.
+            let said = if e.is_connect() {
+                self.lang.pick("连不上服务器", "Could not reach the server")
+            } else {
+                self.lang.pick(
+                    "连接断了，没有收到服务器的回应，它可能已经执行了请求",
+                    "The connection dropped without an answer; the server may have done what was asked",
+                )
+            };
+            anyhow::Error::new(e).context(said)
+        })?;
         let status = resp.status();
         if status.is_success() {
             return Ok(resp);
@@ -146,8 +157,12 @@ impl Refused {
 
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let said = self.error.as_ref().map_or(self.body.as_str(), |e| e.message.as_str());
-        f.write_str(&tr!(self.lang, "服务器返回 HTTP {}：{said}", "The server answered HTTP {}: {said}", self.status))
+        let said = self.error.as_ref().map_or(self.body.as_str(), |e| e.message.as_str()).trim();
+        f.write_str(&tr!(self.lang, "服务器返回 HTTP {}", "The server answered HTTP {}", self.status))?;
+        match said {
+            "" => Ok(()),
+            _ => f.write_str(&tr!(self.lang, "：{said}", ": {said}")),
+        }
     }
 }
 

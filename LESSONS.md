@@ -9,7 +9,8 @@
 
 发现了但没有在当次处理的问题。处理后从本节删除。
 
-- **Agent 连 Janus 的一端还只会旧版 MCP，等 2027-03-30 的规范一起做。** Janus 连服务器的一端新旧都会（[`era.rs`](backend/crates/janus-library/src/mcp/era.rs)）。这一端也还差两处：远程服务器的 OAuth 注册信息没有按签发方分开存；对方换了版本却只回 5xx 时，不会重新判断它用哪一版。
+- **Agent 连 Janus 的一端还只会旧版 MCP，和 2027-03-30 的规范一起做。** [这一端](backend/crates/janus-library/src/mcp/rpc.rs)只有 `initialize`，只会新版（`2026-07-28`）的 Agent 连不上；那一版 1 月中旬软冻结，到时看草案。Janus 连服务器的一端新旧都会（[`era.rs`](backend/crates/janus-library/src/mcp/era.rs)），还差两处：远程服务器的 OAuth 注册信息没有按签发方分开存；对方换了版本却只回 5xx 时，不会重新判断它用哪一版。
+- **Pi 的模型接口报错时，页面只写「没有回复」。** 原因只在 Pi 自己的会话记录里，而[从那里只取用量](docs/operations/20261031-security.md#agent_isolation)。等 `pi-acp` 把错误报出来，不为它放宽这条边界。
 
 <a id="checklist"></a>
 ## 规则与教训的对应
