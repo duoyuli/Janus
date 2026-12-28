@@ -8,7 +8,8 @@ import time
 
 from scenarios import scenario
 from scenarios.connectors import ConnectSheet
-from scenarios.steward import same_view, shot, stand_in_sidecar
+from scenarios.steward import same_view, shot
+from stand_in_steward import stand_in_sidecar
 
 FAKE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "backend", "testdata", "fake_apple.py")
 H = 3600 * 1000

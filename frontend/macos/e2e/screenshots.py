@@ -29,7 +29,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 from app import App  # noqa: E402
 from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, run, say, stand_in_runtimes, wait  # noqa: E402
 from product import build  # noqa: E402
-from scenarios.steward import stand_in_sidecar  # noqa: E402
+from stand_in_steward import stand_in_sidecar  # noqa: E402
 
 # Team paths show in the pictures, so the scratch directory is a short one that names nobody.
 BASE = "/tmp/demo"

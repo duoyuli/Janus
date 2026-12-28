@@ -7,7 +7,8 @@ import os
 
 from lib import ROOT, wait
 from scenarios import scenario
-from scenarios.steward import ask, call, same_view, shot, stand_in_sidecar
+from scenarios.steward import ask, call, same_view, shot
+from stand_in_steward import stand_in_sidecar
 
 FAKE_MCP = os.path.join(ROOT, "backend", "testdata", "fake_mcp.py")
 LIBRARY_TOOLS = ["find_tools", "call_tool", "run_code", "find_skills", "read_skill"]

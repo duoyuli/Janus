@@ -7,7 +7,8 @@ import json
 from app import drawn
 from lib import subtask, wait
 from scenarios import listed as in_sidebar, scenario
-from scenarios.steward import ask, call, press, same_view, shot, stand_in_sidecar
+from scenarios.steward import ask, call, press, same_view, shot
+from stand_in_steward import stand_in_sidecar
 
 
 @scenario("steward_teams", own=True, budget=60)

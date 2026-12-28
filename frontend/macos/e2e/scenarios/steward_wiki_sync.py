@@ -11,7 +11,8 @@ from urllib.parse import quote
 
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import press, same_view, shot, stand_in_sidecar
+from scenarios.steward import press, same_view, shot
+from stand_in_steward import stand_in_sidecar
 
 PAGE = "人/张三"
 

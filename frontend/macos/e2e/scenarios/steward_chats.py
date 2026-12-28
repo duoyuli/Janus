@@ -9,7 +9,8 @@ import time
 from app import drawn
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import ask, call, press, same_view, shot, stand_in_sidecar
+from scenarios.steward import ask, call, press, same_view, shot
+from stand_in_steward import stand_in_sidecar
 
 
 @scenario("steward_chats", own=True, budget=60)

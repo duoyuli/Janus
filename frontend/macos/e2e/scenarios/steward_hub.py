@@ -4,7 +4,8 @@ waiting long on the queue is told as a fact, in the conversation and the inbox."
 
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import ask, call, same_view, shot, stand_in_sidecar
+from scenarios.steward import ask, call, same_view, shot
+from stand_in_steward import stand_in_sidecar
 
 
 @scenario("steward_hub", own=True, budget=40)
