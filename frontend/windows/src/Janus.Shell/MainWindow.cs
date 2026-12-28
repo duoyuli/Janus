@@ -32,6 +32,7 @@ public sealed class MainWindow : Window
     {
         this.model = model;
         Title = "Janus";
+        WindowIcon.Give(this);
         root.Background = Theme.Ground;
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new());

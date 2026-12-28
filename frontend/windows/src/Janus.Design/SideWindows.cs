@@ -31,6 +31,7 @@ public sealed class SideWindows(Defaults defaults)
         var page = new Grid { Background = Theme.Pane, RequestedTheme = owner.ActualTheme };
         page.Children.Add(make());
         var window = new Window { Title = title, Content = page };
+        WindowIcon.Give(window);
         void Follow(FrameworkElement sender, object _) => page.RequestedTheme = owner.ActualTheme;
         owner.ActualThemeChanged += Follow;
         window.Closed += (_, _) =>

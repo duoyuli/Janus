@@ -174,6 +174,8 @@ def window(ctx, c):
     app.do("appearance light", "shot window-light", "shot-frame window-frame")
     c(drawn(app.picture("window-light")) and drawn(app.picture("window-frame")), "浅色（window-light.png），连同标题栏（window-frame.png）")
 
+    c(host_windows.has_icon(app.proc.pid, "Janus"), "窗口有 Janus 的图标，任务栏的预览和切换窗口时看得到")
+
     st = app.do("click 账本", "click 收件箱", "back")
     c(st["screen"] == "project:ledger" and st["history"]["forward"] == ["inbox"], "点项目、点收件箱、再后退，回到项目")
     st = app.do("forward", "click 折叠 账本", "sidebar group state")
