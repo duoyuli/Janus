@@ -29,10 +29,10 @@ internal sealed partial class StewardTalk : View
     /// <summary>How tall the page was, and the room for it, when the view was last put or moved: a move while these change is the layout's, not the person's.</summary>
     private (double Page, double Room) laid;
 
-    public StewardTalk(StewardStore store)
+    public StewardTalk(StewardStore store, Beside beside)
     {
         (this.store, written) = (store, store.Written);
-        paint = new(store);
+        paint = new(store, beside);
         var column = Parts.Column(0, rows);
         column.Padding = new(24, 22, 24, 14);
         scroll = new() { Content = Parts.Middle(column, Wide + 48), HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };

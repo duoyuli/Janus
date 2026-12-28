@@ -19,13 +19,15 @@ public sealed partial class DeliveryCard : View
 
     private readonly DeliveryReview review;
     private readonly Action showChanges;
+    private readonly Beside beside;
     private readonly KeyedPanel parts = new() { Spacing = 12 };
     private readonly Border ground;
 
     /// <param name="showChanges">Opens the panel at the changes.</param>
-    public DeliveryCard(DeliveryReview review, Action showChanges)
+    /// <param name="beside">Where the links in the lead's words lead.</param>
+    public DeliveryCard(DeliveryReview review, Action showChanges, Beside beside)
     {
-        (this.review, this.showChanges) = (review, showChanges);
+        (this.review, this.showChanges, this.beside) = (review, showChanges, beside);
         Content = ground = new Border { Child = parts, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
         Watch(review, Draw);
         Watch(review.Record.Root, Draw, nameof(AppStore.Setup));
@@ -149,7 +151,7 @@ public sealed partial class DeliveryCard : View
 
     private MarkdownView Markdown(string text, Face? face = null)
     {
-        var drawn = new MarkdownView(review.Record.Root.Services.Effects, face: face);
+        var drawn = new MarkdownView(review.Record.Root.Services.Effects, face: face, beside: beside);
         drawn.Show(text);
         return drawn;
     }

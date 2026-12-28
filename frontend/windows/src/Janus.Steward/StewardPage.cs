@@ -17,14 +17,16 @@ public sealed partial class StewardPage : View
     private readonly StewardStore store;
     private readonly KeyedPanel bar = new() { Padding = new(24, 9, 16, 9), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
     private readonly Border middle = new();
+    private readonly Beside beside;
     private PanelBeside? desk;
     private StewardStart? start;
     private StewardPanel? panel;
     private int written;
 
-    public StewardPage(StewardStore store)
+    /// <param name="links">Where the links in what it writes lead, clicked on this page.</param>
+    public StewardPage(StewardStore store, Func<FrameworkElement, Beside> links)
     {
-        (this.store, written) = (store, store.Written);
+        (this.store, written, beside) = (store, store.Written, links(this));
         Grid.SetRow(middle, 1);
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { bar, middle } };
         // Wherever the keyboard is: what had it may have gone out of sight under the panel.
@@ -70,7 +72,7 @@ public sealed partial class StewardPage : View
         {
             start = null;
             Parts.Put(middle, desk ??= Desk());
-            panel = store.Tab is null ? null : panel ?? new(store);
+            panel = store.Tab is null ? null : panel ?? new(store, beside);
             desk.Show(panel, store.Full);
         }
     }
@@ -78,7 +80,7 @@ public sealed partial class StewardPage : View
     /// <summary>Where the panel would cover the conversation the page starts without it, unless the person was taken to one of its tabs.</summary>
     private PanelBeside Desk()
     {
-        var made = new PanelBeside(new StewardTalk(store));
+        var made = new PanelBeside(new StewardTalk(store, beside));
         made.Loaded += (_, _) =>
         {
             if (!store.Placed && made.Narrow && store.Tab == StewardTab.Today) store.Tab = null;

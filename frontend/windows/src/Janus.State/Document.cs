@@ -56,8 +56,11 @@ public sealed partial class AppStore
 }
 
 /// <summary>Where a link in a document leads.</summary>
-public abstract record DocLink
+public abstract partial record DocLink
 {
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=[./\\][^:]*)(:\d+){1,2}$")]
+    private static partial System.Text.RegularExpressions.Regex LineIn();
+
     /// <summary>A heading of the same document, as the link names it.</summary>
     public sealed record Heading(string Name) : DocLink;
     /// <summary>Another Markdown file, read through this one.</summary>
@@ -78,8 +81,14 @@ public abstract record DocLink
             if (!Uri.TryCreate(written, UriKind.Absolute, out var file) || file.IsUnc || file.Host.Length > 0) return null;
             path = file.LocalPath;
         }
-        else if (written.IndexOf(':', StringComparison.Ordinal) > 1) return null;
-        else path = Uri.UnescapeDataString(written.Split('?')[0]);
+        else
+        {
+            // Without the line in it, as agents write it: no name here holds a colon.
+            path = LineIn().Replace(Uri.UnescapeDataString(written.Split('?')[0]), "");
+            if (path.IndexOf(':', StringComparison.Ordinal) > 1) return null;
+            if (path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal))
+                path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[2..]);
+        }
         // `\\server`, `//server`, `\??\UNC\server`: more than one way to say another machine.
         if (path.Length == 0 || path.Contains('\0', StringComparison.Ordinal) || path.Length > 1 && path[0] is '/' or '\\' && path[1] is '/' or '\\' or '?') return null;
         doc = System.IO.Path.GetFullPath(doc);

@@ -3,6 +3,7 @@ using Janus.Employees;
 using Janus.Library;
 using Janus.Overview;
 using Janus.Projects;
+using Janus.Review;
 using Janus.Runs;
 using Janus.Settings;
 using Janus.Solos;
@@ -20,7 +21,7 @@ internal static class Pages
         Screen.Start(var place) when place == StartPlace.Anywhere => new AnywherePage(stores),
         Screen.Start(var place) => new StartPage(stores.Root, stores.Start, place),
         Screen.Inbox => new InboxPage(stores),
-        Screen.Steward => new StewardPage(stores.Steward),
+        Screen.Steward => new StewardPage(stores.Steward, page => new Documents(stores.Root, windows).Links(DocSource.Local, () => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), page)),
         Screen.Project(var id) => new ProjectPage(stores, id),
         Screen.Loops(var id) => new LoopsPage(stores, id),
         Screen.Memory(var id) => new MemoryPage(stores, id),

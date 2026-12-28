@@ -30,7 +30,8 @@ struct RecordPage: View {
             }
         }
         .id(run.id)
-        // Links to local Markdown files in agent prose open in Janus.
+        // Links to local Markdown files in agent prose open in Janus; a path is seen from where they work.
+        .environment(\.proseFolder, URL(fileURLWithPath: run.shown.run.workdir.isEmpty ? "/" : run.shown.run.workdir, isDirectory: true))
         .environment(\.openURL, OpenURLAction { DocLinks.handle($0, store: run.store, source: run.docs) })
     }
 

@@ -104,7 +104,7 @@ struct CriteriaList: View {
             ForEach(Array(criteria.enumerated()), id: \.offset) { _, c in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: "·").foregroundStyle(Color.faint).accessibilityHidden(true)
-                    Text(MD.inline(c)).selectable().fixedSize(horizontal: false, vertical: true)
+                    MarkdownLine(c).selectable().fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -148,9 +148,9 @@ struct SubtaskResult: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         SubtaskId(i.id)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(MD.inline(i.text)).fixedSize(horizontal: false, vertical: true)
+                            MarkdownLine(i.text).fixedSize(horizontal: false, vertical: true)
                             if !i.detail.isEmpty {
-                                Text(MD.inline(i.detail)).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+                                MarkdownLine(i.detail).font(.note).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .selectable()

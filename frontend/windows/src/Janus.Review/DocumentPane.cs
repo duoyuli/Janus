@@ -34,6 +34,11 @@ public sealed class Documents(AppStore root, SideWindows windows)
         }
     }
 
+    /// <summary>What the words of record <paramref name="run"/>'s agents lead to: a path is seen from the folder they work in. A picture stays a link.</summary>
+    public Beside Links(IRecord run, FrameworkElement from) => Links(new(run.Root.Api, run.Path), () => run.Folder, from);
+
+    public Beside Links(DocSource source, Func<string> folder, FrameworkElement from) => new(target => Follow(source, folder() + "/", target, from, root.Show), _ => Task.FromResult<byte[]?>(null));
+
     public DocumentPane? Shown(string path) => windows.Page(path) is Panel { Children: [DocumentPane there] } ? there : null;
 }
 

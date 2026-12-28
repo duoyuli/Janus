@@ -95,7 +95,8 @@ struct DocumentFileView: View {
 }
 
 /// Links in rendered Markdown and in agent prose: a local Markdown file opens in Janus, a
-/// `#heading` in the same document scrolls to it, anything else goes to the system.
+/// `#heading` in the same document scrolls to it, anything else goes to the system. A file that is
+/// not there is said.
 package enum DocLinks {
     /// A Markdown file, by its name: rendered rather than shown as text.
     static func isMarkdown(_ path: String) -> Bool {
@@ -111,7 +112,7 @@ package enum DocLinks {
             store.services.effects.open(url)
             return .handled
         }
-        let path = url.standardizedFileURL.path
+        let path = MDLink.file(url.standardizedFileURL.path)
         if let f = url.fragment(percentEncoded: false), !f.isEmpty, let doc, path == doc.standardizedFileURL.path {
             scrollTo?(MDDoc.slug(f))
             return .handled
@@ -120,11 +121,12 @@ package enum DocLinks {
             DocumentWindow.open(store, path: path, source: doc.map { source.linked(from: $0.path) } ?? source)
             return .handled
         }
-        if FileManager.default.fileExists(atPath: path) {
-            store.services.effects.open(URL(fileURLWithPath: path))
+        guard FileManager.default.fileExists(atPath: path) else {
+            store.show(L.text("找不到「\((path as NSString).lastPathComponent)」，它可能被移走或删除了。"))
             return .handled
         }
-        return .discarded
+        store.services.effects.open(URL(fileURLWithPath: path))
+        return .handled
     }
 }
 
