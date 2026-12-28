@@ -443,6 +443,9 @@
 "缓存命中率" = "Cache Hit Rate";
 "缓存读取" = "Cache Read";
 "编辑" = "Edit";
+"更新 %@" = "Update %@";
+"添加 %@" = "Add %@";
+"正在添加…" = "Adding…";
 "编辑 %@" = "Edit %@";
 "编辑 Skill" = "Edit Skill";
 "缺少 %@ 的下载地址" = "Missing download URL for %@";
@@ -1775,6 +1778,7 @@
 "更新失败：%@" = "Couldn't update: %@";
 "已经开始的不受影响。这个服务器会停下，填过的值一起删除。" = "Work already started isn't affected. The server stops, and the values you entered are deleted with it.";
 "已经开始的不受影响，之后没有人再用到它。" = "Work already started isn't affected; no one uses it after that.";
+"这台电脑上的仓库副本会一起删除。" = "This computer's copy of the repository is deleted too.";
 "这台 Mac 上的仓库副本会一起删除。" = "This Mac's copy of the repository is deleted too.";
 "用到时才需要，可以先跳过。这里看的是 Janus 自己有没有，不改变 Agent 的权限模式。" = "Needed only when something uses them, so you can skip them for now. This shows what Janus itself has; an Agent's permission mode stays as it is.";
 "已经打开了还是没检测到？先重新打开 Janus。还不行，就在那个列表里删掉旧的 Janus，用 + 加回当前的 Janus.app，再重新打开。" = "Turned on but still not detected? Reopen Janus first. If that doesn't help, remove the old Janus from that list, add the current Janus.app with +, and reopen it.";
@@ -1814,6 +1818,7 @@
 "Agent 靠描述找 Skill，描述里写清楚什么时候用。" = "Agents find a skill by its description, so say there when to use it.";
 "Agent 只多看到一个入口 janus-tools，从那里查有哪些工具、调用它们。" = "Agents see just one more entry, janus-tools, to look up the tools and call them.";
 "第一次用到时服务器才启动，一起做事的几个人共用一份，闲置 10 分钟后停下。" = "A server starts on its first use, is shared by those working together, and stops after 10 idle minutes.";
+"填的值只存在这台电脑上，不进数据库、记录和日志。" = "The values you enter stay on this computer, out of the database, the history and the logs.";
 "填的值只存在这台 Mac 上，不进数据库、记录和日志。" = "The values you enter stay on this Mac, out of the database, the history and the logs.";
 "填地址或命令，也能粘贴 .mcp.json" = "Enter an address or a command, or paste a .mcp.json";
 "打开发布页" = "Open the Release Page";
@@ -1868,6 +1873,8 @@
 "字母、数字、- 和 _。Agent 用这个名字称呼它。" = "Letters, digits, - and _. Agents call it by this name.";
 "怎样连接" = "Connection";
 "像在终端里那样写，含空格的参数加引号。" = "As you'd type it in a terminal; quote arguments with spaces.";
+"值只存在这台电脑上，不进数据库、记录和日志。" = "Values stay on this computer, out of the database, the history and the logs.";
+"和 .mcp.json 的格式一样。圆点代表已保存的值，不改就保持原样。" = "Same format as .mcp.json. Dots stand for saved values; leave them to keep what is saved.";
 "值只存在这台 Mac 上，不进数据库、记录和日志。" = "Values stay on this Mac, out of the database, the history and the logs.";
 "和 .mcp.json 的格式一样，也认 VS Code 的 servers。可以一次粘贴多个。" = "The same format as .mcp.json; VS Code's servers works too. You can paste several at once.";
 "和 .mcp.json 的格式一样，值也在里面。" = "The same format as .mcp.json, values included.";

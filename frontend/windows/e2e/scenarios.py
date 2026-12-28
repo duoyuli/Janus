@@ -349,5 +349,121 @@ def employees(ctx, c):
     c("New Team Preset" in " ".join(st["clickable"]) or "Team Presets 1" in st["clickable"], "英文，1024×768（employees-english.png、presets-english.png）")
 
 
+def library_items(ctx):
+    return {i["name"]: i for i in ctx.api("GET", "/api/library?lang=zh")["resources"]}
+
+
+@scenario("library")
+def library(ctx, c):
+    """资源库：Skill 新建、编辑、从文件夹导入、只读查看；MCP 添加、准备好、编辑，已存的值不出现在界面上、不改就保持原样；粘贴多个；删除前先问；推荐"""
+    ctx.serve()
+    app = ctx.open()
+    app.ready()
+    st = app.do("appearance light", "open settings:library", "shot library-empty")
+    c({"Skill 0", "MCP 0"} <= set(st["clickable"]) and "还没有 Skill。粘贴一个 GitHub 链接，或者从下面的推荐里挑。" in st["texts"], "空的资源库说清楚从哪开始（library-empty.png）")
+    st = app.until(lambda s: "推荐" in s["texts"], "推荐列出来")
+    c(sum(b.startswith("添加 ") for b in st["clickable"]) == 6, "推荐先列 6 个")
+    st = app.do("fill GitHub 链接 https://example.com/x", "click 导入")
+    st = app.until(lambda s: s["problems"], "说明链接为什么不行")
+    c(field(st, "GitHub 链接") == "https://example.com/x", f"不行的链接说明原因，留着给人改（{st['problems'][0]['title']}）")
+
+    # What was said of the link goes first: over a sheet its 「关闭」 is another than the sheet's.
+    st = app.do("click 关闭")
+    c(not st["problems"], "说明看过可以关掉")
+    st = app.do("fill GitHub 链接 ", "click 新建 Skill", "fill 名称 release-notes", "fill 什么时候用 写发布说明时使用", "fill 怎么做 先看提交记录。", "shot skill-new")
+    c(st["sheet"] == "skill", "新建 Skill 的面板（skill-new.png）")
+    app.do("click 保存")
+    st = app.until(lambda s: s["sheet"] is None and "release-notes" in s["clickable"], "Skill 列出来")
+    made = library_items(ctx)["release-notes"]
+    c(made["description"] == "写发布说明时使用" and "在 Janus 里新建的" in st["texts"], "服务端存下了，列在「在 Janus 里新建的」下面")
+    st = app.do("click release-notes", "shot skill-open")
+    c(made["usageText"] in st["texts"] and "编辑" in st["clickable"], f"展开看到详情（{made['usageText']}，skill-open.png）")
+    st = app.do("click 编辑")
+    st = app.until(lambda s: s["sheet"] == "skill", "打开编辑")
+    c("先看提交记录。" in field(st, "SKILL.md"), "编辑时是 SKILL.md 全文")
+    app.do("shot skill-edit", "close-sheet")
+
+    folder = ctx.path("skills")
+    for name, text in {"triage": "分拣 issue 时使用", "review": "审查代码时使用"}.items():
+        with open(os.path.join(ctx.path("skills", name), "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write(f"---\nname: {name}\ndescription: {text}\n---\n\n# {name}\n\n先读说明。\n")
+    app.do(f"pick-folder {folder}", "click 从文件夹导入")
+    st = app.until(lambda s: "导入 2 个" in s["clickable"], "列出文件夹里的两个 Skill，都选好了")
+    st = app.do("click review", "shot skill-offers")
+    c("导入 1 个" in st["clickable"] and "review" not in library_items(ctx), "去掉一个，剩 1 个要导入（skill-offers.png）")
+    app.do("click 导入 1 个")
+    st = app.until(lambda s: "移除 triage" in s["clickable"], "导入好了")
+    c("review" not in library_items(ctx) and library_items(ctx)["triage"]["origin"]["type"] == "folder", "只导入了选中的那个")
+    app.do("click triage", "click 查看")
+    st = app.until(lambda s: s["sheet"] == "skill-text", "打开只读的 SKILL.md")
+    c("先读说明。" in " ".join(st["texts"]) and "保存" not in st["clickable"] and "取消" not in st["clickable"], "从文件夹来的 Skill 只能看，不能改")
+    app.do("shot skill-text", "click 关闭")
+    app.until(lambda s: s["sheet"] is None, "看完关上")
+    st = app.do("fill 搜索 Skill 分拣")
+    c("triage" in st["clickable"] and "release-notes" not in st["clickable"], "按描述搜到 triage")
+    app.do("fill 搜索 Skill ", "click 移除 triage")
+    c("triage" in app.do()["asked"]["title"] and "triage" in library_items(ctx), "删除前先问，没答应就还在")
+    app.do("answer yes", "click 移除 triage")
+    app.until(lambda s: "移除 triage" not in s["clickable"], "从列表里消失")
+    c("triage" not in library_items(ctx), "答应之后删掉了")
+
+    # A server that starts, with a value nobody may see again.
+    secret = "e2e-secret-7f3a"
+    stand_in_mcp = os.path.abspath(os.path.join(lib.ROOT, "backend", "testdata", "fake_mcp.py"))
+    st = app.do("answer no", "click MCP 0", "click 添加服务器")
+    app.until(lambda s: s["sheet"] == "mcp", "打开添加服务器")
+    st = app.do("fill 名称 probe", f'fill 命令 "{sys.executable}" "{stand_in_mcp}"', "click 加一个", "fill 环境变量 1 TOKEN", f"fill 值 1 {secret}", "shot mcp-new")
+    c(field(st, "环境变量 1") == "TOKEN" and secret not in json.dumps(st, ensure_ascii=False), "填好名称、命令和环境变量，值显示成圆点（mcp-new.png）")
+    app.do("click 保存")
+    app.until(lambda s: s["sheet"] is None and "probe" in s["clickable"], "服务器列出来")
+    wait(lambda: (library_items(ctx)["probe"].get("warm") or {}).get("state") == "ready", "服务器准备好", 60)
+    probe = library_items(ctx)["probe"]
+    app.do("click probe")
+    st = app.until(lambda s: probe["warmStatus"]["text"] in s["texts"] and probe["toolsTitle"] in s["clickable"], "不用刷新就看到准备好了")
+    st = app.do(f"click {probe['toolsTitle']}", "shot mcp-open")
+    c({t["name"] for t in probe["tools"]} <= set(st["texts"]), f"展开看到它的工具（{probe['toolsTitle']}，mcp-open.png）")
+
+    def saved():
+        return {v["name"]: v["value"] for v in ctx.api("GET", f"/api/library/mcp/{probe['id']}/draft")["draft"]["vars"]}
+
+    c(saved() == {"TOKEN": secret}, "服务端存下了填的值")
+    app.do("click 编辑 probe")
+    app.until(lambda s: s["sheet"] == "mcp", "打开编辑")
+    st = app.do("fill 什么时候用 测试时用", "shot mcp-edit", "click JSON")
+    st = app.until(lambda s: any(f["name"] == "JSON" for f in s["fields"]), "切到 JSON")
+    c('"TOKEN"' in field(st, "JSON") and secret not in json.dumps(st, ensure_ascii=False), "表单和 JSON 里都没有已存的值（mcp-edit.png、mcp-json.png）")
+    st = app.do("appearance dark", "shot mcp-json", "fill JSON {")
+    st = app.until(lambda s: "这不是 MCP 服务器的 JSON" in s["texts"], "说明 JSON 哪里不对")
+    c("保存" in st["texts"] and "保存" not in st["clickable"], "JSON 不对时不能保存")
+    app.do("shot mcp-bad", "click 表单")
+    c(any(f["name"] == "JSON" for f in app.do()["fields"]), "JSON 不对时留在 JSON（mcp-bad.png）")
+    app.do("answer yes", "click 取消")
+    app.until(lambda s: s["sheet"] is None, "放弃修改")
+    app.do("answer no", "click 编辑 probe")
+    app.until(lambda s: s["sheet"] == "mcp", "再打开编辑")
+    app.do("fill 什么时候用 测试时用", "click 保存")
+    app.until(lambda s: s["sheet"] is None, "保存好了")
+    c(saved() == {"TOKEN": secret} and library_items(ctx)["probe"]["description"] == "测试时用", "不碰那个值，保存后它保持原样，别的改动存下了")
+
+    app.do("click 添加服务器")
+    app.until(lambda s: s["sheet"] == "mcp", "再打开添加")
+    app.do("click JSON")
+    app.until(lambda s: any(f["name"] == "JSON" for f in s["fields"]), "切到 JSON")
+    several = {"mcpServers": {n: {"type": "stdio", "command": sys.executable, "args": [stand_in_mcp]} for n in ("one", "two")}}
+    app.do(f"fill JSON {json.dumps(several)}")
+    app.until(lambda s: "添加 2 个服务器" in s["clickable"], "认出两个服务器")
+    app.do("shot mcp-several", "click 添加 2 个服务器")
+    app.until(lambda s: s["sheet"] is None, "都添加了")
+    c({"one", "two", "probe"} <= set(library_items(ctx)), "一次粘贴两个，都添加了（mcp-several.png）")
+    c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
+    app.do("shot mcp-dark")
+    leave(app)
+
+    app = ctx.open(**{"janus.language": "en", "janus.libraryKind": "mcp"})
+    app.ready("英文界面连上服务")
+    st = app.do("size 1024x768", "appearance light", "open settings:library", "shot library-english")
+    c("MCP 3" in st["clickable"] and "Add Server" in st["clickable"], "英文，1024×768，打开就是上次看的 MCP 一页（library-english.png）")
+
+
 import reviewing  # noqa: E402,F401  What the person answers and reviews; it adds its scenarios here.
 import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.

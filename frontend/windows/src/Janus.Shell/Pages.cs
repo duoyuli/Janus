@@ -1,6 +1,7 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.Employees;
+using Janus.Library;
 using Janus.Projects;
 using Janus.Session;
 using Janus.State;
@@ -32,7 +33,7 @@ internal static class Pages
         SettingsTab.Agents => NotYet(L.Text("Agent")),
         SettingsTab.Employees => new PeoplePage(stores.Root, stores.Employees),
         SettingsTab.Steward => NotYet(L.Text("管家")),
-        SettingsTab.Library => NotYet(L.Text("资源库")),
+        SettingsTab.Library => new LibraryPage(stores.Root, stores.Library),
         SettingsTab.Usage => NotYet(L.Text("用量")),
         _ => null,
     };
@@ -44,6 +45,9 @@ internal static class Pages
         GroupSheet(var name) => new GroupEditor(stores.Root, stores.Employees, name),
         PresetSheet preset => new PresetEditor(stores.Root, preset),
         NewProjectSheet => new NewProjectForm(stores.Root),
+        SkillSheet(var draft) => new SkillEditor(stores.Root, stores.Library, draft),
+        SkillTextSheet skill => new SkillReader(stores.Root, skill),
+        McpSheet(var editing) => new McpEditor(stores.Root, stores.Library, editing),
         _ => throw new ArgumentOutOfRangeException(nameof(sheet), sheet.Id, "no editor for it"),
     };
 
