@@ -136,7 +136,7 @@ def project(ctx, c):
     st = app.until(lambda s: "怎么跑测试" in texts(s) and "看看有没有对不上的账" in texts(s) and "把旧的构建清掉" in texts(s), "项目页读完", "open project:ledger")
     at = saved()["path"]
     c({os.path.dirname(at) + os.sep, os.path.basename(at)} <= set(st["texts"]) and "~\\" not in texts(st), f"文件夹写的是完整路径（{at}）")
-    st = app.until(lambda s: s["copied"] == at and s["feedback"] == "已复制", "右键路径，复制路径", f"menu {at}", "click 复制路径")
+    st = app.until(lambda s: s["copied"] == at and s["toast"] == "已复制", "右键路径，复制路径", f"menu {at}", "click 复制路径")
     c(not st["unknown"], "右键路径能复制完整的路径，说已复制")
     shown = st["texts"]
     c(shown.index("等你") < shown.index("把旧的构建清掉", shown.index("等你")) < shown.index("其他") and "金额都用分存。" in shown, "等你的排在前面，旁边有值班、记忆和共享资料")
