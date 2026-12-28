@@ -194,7 +194,8 @@ def writing(ctx, c):
     app.until(lambda s: lead(s)["bubbles"][-1]["via"] == "已撤回", "那条消息标着「已撤回」", show=lead)
     app.do("shot taken-back")
     c(drawn(app.picture("taken-back")), "撤回以后（taken-back.png）")
-    st = app.do("click 移除 suggestions.png", "draft member:lead /janus:skills")
+    # It comes back as the service keeps it, under a name of its own.
+    st = app.do(f"click 移除 {lead(st)['images'][0]}", "draft member:lead /janus:skills")
 
     app.do("press return")
     st = app.until(lambda s: lead(s)["janus"] == "skills" and lead(s)["resources"], "/janus:skills 打开会话的资源", show=lead)
@@ -222,9 +223,9 @@ def session_bar(ctx, c):
     c(st["run"]["project"] is None, "临时对话不写项目")
 
     # Clicked on the title; then from the menu, which takes the focus back as it closes.
-    app.do("click 你好", "fill 标题 问好", "key enter")
+    app.do("click-bar 你好", "fill 标题 问好", "key enter")
     app.until(lambda s: s["run"]["title"] == "问好" and "问好" in s["clickable"], "点标题改名")
-    app.do("click 更多", "shot-screen session-menu")
+    app.do("click-bar 更多", "shot-screen session-menu")
     c(drawn(app.picture("session-menu")), "「…」菜单（session-menu.png）")
     st = app.do("click 重命名")
     c("标题" in [f["name"] for f in st["fields"]], "从菜单也能改名，输入框留着")
@@ -232,7 +233,7 @@ def session_bar(ctx, c):
     st = app.do()
     c(st["run"]["title"] == "问好" and "问好" in st["clickable"], "按 Esc 不改")
 
-    app.do("click 更多", "click 在文件资源管理器中显示", f"pick-folder {out}", "click 更多", "click 导出审计日志…")
+    app.do("click-bar 更多", "click 在文件资源管理器中显示", f"pick-folder {out}", "click-bar 更多", "click 导出审计日志…")
     st = app.until(lambda s: any("已导出" in t for t in s["texts"]), "审计日志导出了")
     with open(os.path.join(out, f"janus-{talk}.jsonl"), encoding="utf-8") as f:
         log = f.read()
@@ -244,10 +245,10 @@ def session_bar(ctx, c):
     app.do("type [work] 看看文件", "press return")
     st = app.until(lambda s: len(replies(s)) == 2 and "回复：[work]" in replies(s)[-1] and "放进项目" in s["clickable"] and any(r.get("open") is False for r in lead(s)["rows"]), "第二轮结束，过程收起来了", show=lead)
     folded = [r["kind"] for r in lead(st)["rows"]]
-    app.do("click 更多", "click 显示全部过程")
+    app.do("click-bar 更多", "click 显示全部过程")
     st = app.until(lambda s: any(r.get("open") for r in lead(s)["rows"]) and not any(r.get("open") is False for r in lead(s)["rows"] if r["kind"] == "head"), "过程都展开了", show=lead)
     c(len(lead(st)["rows"]) > len(folded), f"展开以后行数多了（{len(folded)} 到 {len(lead(st)['rows'])}）")
-    app.do("shot whole-process", "click 更多", "click 显示全部过程")
+    app.do("shot whole-process", "click-bar 更多", "click 显示全部过程")
 
     app.do("draft member:lead [hold] 忙一会儿", "press return")
     app.until(lambda s: lead(s)["bubbles"][-1]["text"] == "[hold] 忙一会儿" and "放进项目" not in s["clickable"], "忙着的时候不能放进项目", show=lead)
@@ -261,14 +262,14 @@ def session_bar(ctx, c):
     c([r["title"] for r in st["sidebar"]["projects"][0]["records"]] == ["问好"] and st["run"]["title"] == "问好", "侧栏把它列在项目下面")
     app.do("shot session-in-project", "appearance dark", "shot session-bar-dark")
     c(drawn(app.picture("session-in-project")) and drawn(app.picture("session-bar-dark")), "放进项目以后，浅色和深色（session-in-project.png、session-bar-dark.png）")
-    st = app.do("click 更多", "click 在这个项目里新建")
+    st = app.do("click-bar 更多", "click 在这个项目里新建")
     c(st["screen"] == f"start:{project}", "从菜单在同一个项目里新建")
 
     app.do(f"open solo:{talk}")
     app.until(lambda s: s["run"]["loaded"] and s["run"]["title"] == "问好", "回到对话")
-    app.do("answer no", "click 更多", "click 删除…")
+    app.do("answer no", "click-bar 更多", "click 删除…")
     c(ctx.api_error("GET", ctx.at(talk))[0] == 200, "先问一句，说不就还在")
-    app.do("answer yes", "click 更多", "click 删除…")
+    app.do("answer yes", "click-bar 更多", "click 删除…")
     st = app.until(lambda s: not s["sidebar"]["projects"][0]["records"], "删除以后侧栏里没有了")
     c(ctx.api_error("GET", ctx.at(talk))[0] == 404 and st["screen"] != f"solo:{talk}", f"服务端也没有了，页面离开了它（{st['screen']}）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
@@ -345,6 +346,7 @@ def hiring(ctx, c):
     """缺人时找招聘顾问：开始页写的事带进对话；提议在对话里是一张卡片，查看后创建，新的人加进刚才要开始的队伍；不要的一批点「不用了」"""
     ctx.serve()
     ctx.hire()
+    ctx.api("POST", "/api/setup/employees", {"id": ctx.employee, "name": "小周", "duty": "记账", "agent": "claude-e2e", "lead": True})
     ctx.checked()
     recruiter = next(e for e in ctx.api("GET", "/api/setup?lang=zh")["employees"] if e["id"] == "recruiter")
     ctx.api("POST", "/api/setup/employees", {**{k: v for k, v in recruiter.items() if k != "seedUpdates"}, "agent": "claude-e2e"})
@@ -375,8 +377,10 @@ def hiring(ctx, c):
     c({"文案", "客服"} <= set(made) and "查看并创建…" not in st["clickable"] and {"文案", "客服"} <= set(st["clickable"]), "服务端有了这两位，名字能点到设置里")
     app.do("shot proposal-created", "click 加进刚才的队伍，接着开始")
     c(drawn(app.picture("proposal-created")), "创建以后的卡片（proposal-created.png）")
-    st = app.until(lambda s: s["screen"] == f"start:{project}" and (s["start"]["who"] or {}).get("seats"), "回到开始页，队伍拼好了", show=lambda s: s["start"])
-    seats = [x["employee"] for x in st["start"]["who"]["seats"]]
+    st = app.until(lambda s: s["screen"] == f"start:{project}" and (s["start"]["who"] or {}).get("team") and not s["start"]["hindrance"], "回到开始页，队伍拼好了", show=lambda s: s["start"])
+    team_now = st["start"]["who"]["team"]
+    seats = [x["employee"] for x in team_now["seats"]]
+    c(team_now["lead"] == {"employee": ctx.employee}, "能当负责人的小周当负责人")
     c(sorted(seats) == sorted([ctx.employee, made["文案"], made["客服"]]) and st["start"]["text"] == "开一家网店", f"原来的小周加上新的两位，写好的事还在（{seats}）")
 
     team({"name": "主播", "duty": "直播带货", "instructions": "你做直播。"})

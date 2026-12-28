@@ -32,6 +32,8 @@ public sealed partial class Snapshots
             case "start-go": await start.Start(); break;
             case "new-project": root.Show(new NewProjectSheet()); break;
             case "draft": if (stores.Records.Shown?.Shown.FirstOrDefault(t => t.Target.Key == first) is { } to) to.Draft = rest; break;
+            // The sidebar has a row with the same title, and the window a 「更多」 of its own.
+            case "click-bar": await Buttons.Click(Buttons.Everything(window).OfType<SessionBar>().FirstOrDefault() ?? throw new InvalidOperationException("no title on screen"), arg); break;
             case "page": if (stores.Records.Shown is { } run) Page(run, arg); break;
             case "focus": Buttons.Everything(ViewOf(arg)).OfType<TextBox>().First().Focus(FocusState.Keyboard); await Task.Delay(50); break;
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
