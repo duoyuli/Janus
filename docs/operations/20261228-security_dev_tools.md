@@ -22,7 +22,7 @@
 | 带安全启动的 UEFI 固件：Debian 的软件包 | SHA-256，和 Debian 的索引一致 |
 | 网卡和显卡驱动 virtio-win：Fedora | SHA-256 是第一次下载后自己算的，发布方没有公布；签名由 Windows 核对 |
 | QEMU、swtpm：维护者用 Homebrew 装 | Homebrew 自己的，不固定版本 |
-| 跑测试的副本里的 .NET SDK、Python、Node.js、rustup：各自的官方地址 | SHA-256，和官方公布的核对过（[`TOOLS`](../../backend/e2e/windows_vm/janus_tests.py)） |
+| 跑测试的副本里的 .NET SDK、Python、Node.js、PowerShell 7、rustup：各自的官方地址 | SHA-256，和官方公布的核对过（[`TOOLS`](../../backend/e2e/windows_vm/janus_tests.py)） |
 | 同一份副本里的 Visual Studio 编译器和 Windows SDK：微软的安装程序 | 安装程序固定版本，查 SHA-256 和微软的签名；它下载的内容不固定版本，由它自己核对 |
 | 测试时下载的 Rust 工具链、crates.io 和 NuGet 的包 | 工具链由 rustup 核对，包按仓库里的锁文件 |
 

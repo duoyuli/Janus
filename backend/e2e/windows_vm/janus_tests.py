@@ -62,12 +62,18 @@ TOOLS = {
         "https://nodejs.org/dist/v24.22.0/node-v24.22.0-win-x64.zip",
         "f9683a19877e12a9b167305c8db71040d812876359de21f0d2e97c3f321f80c3",
     ),
+    # 产品场景在用户可能有的每种命令行里各跑一遍，PowerShell 7 是其中一种，Windows 不自带。
+    "pwsh.zip": (
+        "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/PowerShell-7.7.1-win-arm64.zip",
+        "b0717912547d5ec7c1cf02ab61543fe1034ac6d1e91a4bba96d317cab5b9fe42",
+    ),
     "rustup-init.exe": (
         "https://static.rust-lang.org/rustup/archive/1.29.4/aarch64-pc-windows-msvc/rustup-init.exe",
         "0d1c9c7694cc96d5d578fbc014b0dad3ee9672759a8647e2db36198ba9fa8297",
     ),
 }
-ENV = {"CI": "true", "PYTHONUTF8": "1", "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TERM_COLOR": "never", "CARGO_BUILD_TARGET": X64}
+# RunAsInvoker：名字里带 setup 的测试程序（janus_setup）会被 Windows 当成安装程序，普通用户启动时要求提升权限。
+ENV = {"__COMPAT_LAYER": "RunAsInvoker", "CI": "true", "PYTHONUTF8": "1", "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TERM_COLOR": "never", "CARGO_BUILD_TARGET": X64}
 
 
 @dataclass

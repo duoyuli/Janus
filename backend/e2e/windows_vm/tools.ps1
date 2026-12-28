@@ -24,7 +24,7 @@ if ($signed.Status -ne 'Valid' -or $signed.SignerCertificate.Subject -notmatch '
 Run "$from\vs_BuildTools.exe" '--quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100' @(0, 3010)
 
 Run "$from\python.exe" "/quiet InstallAllUsers=1 TargetDir=$dev\python Include_launcher=0 Include_test=0 Include_doc=0 Shortcuts=0"
-foreach ($name in 'node', 'dotnet') {
+foreach ($name in 'node', 'dotnet', 'pwsh') {
     New-Item "$dev\$name" -ItemType Directory -Force | Out-Null
     tar -xf "$from\$name.zip" -C "$dev\$name" $(if ($name -eq 'node') { '--strip-components=1' })
     if ($LASTEXITCODE) { throw "解不开 $name.zip" }
@@ -39,7 +39,7 @@ foreach ($name in $machine.Keys) {
     Set-Item "env:$name" $machine[$name]
 }
 $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-[Environment]::SetEnvironmentVariable('Path', "$dev\python;$dev\cargo\bin;$dev\dotnet;$dev\node;$path", 'Machine')
+[Environment]::SetEnvironmentVariable('Path', "$dev\python;$dev\cargo\bin;$dev\dotnet;$dev\node;$dev\pwsh;$path", 'Machine')
 Run "$from\rustup-init.exe" '-y --no-modify-path --default-toolchain none --default-host aarch64-pc-windows-msvc'
 
 & 'C:\Program Files\Git\cmd\git.exe' config --system core.autocrlf false
