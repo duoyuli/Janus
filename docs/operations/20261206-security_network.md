@@ -6,7 +6,7 @@ Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎�
 ## 两个监听
 
 - Janus 自己的监听默认在 `127.0.0.1:7878`，只给这台 Mac。每个请求先过 [`guard`](../../backend/crates/janus-access/src/guard.rs)，按路径分：`/api/` 只回答带[本机令牌](#local_token)的程序；`/mcp/` 凭地址里的会话令牌；其余只有登录回来的 `/oauth/` 和 `/artifact/`，凭地址里的钥匙，而且只回答回环地址。
-- 另一个监听在所有网卡上，只有 Artifact 页面，见[别的设备](#other_devices)。
+- Mac 上另有一个监听在所有网卡上，只有 Artifact 页面，见[别的设备](#other_devices)。Windows 上没有，只监听本机。
 - 不要把 `JANUS_ADDR` 改成非回环地址：看板的 MCP 端点会暴露到网络上，它的令牌只用来分清会话，不是给网络用的认证。让别的设备看 Artifact 不用改它。
 - 会话令牌由任务的密钥和席位派生，会话不能冒充别人；对话和值班的令牌用不了看板的工具。密钥取自系统随机源，取不到就不启动，不退回能猜到的值。
 
@@ -24,6 +24,7 @@ Janus 在网络上暴露什么、谁能访问，以及 Agent 发布的页面怎�
 
 局域网和 Tailscale 里的设备拿到链接就能在浏览器里看 Artifact 页面，不配对、不登录，默认打开，在「设置 › 通用」里能关。链接怎样给出见 [Artifact](../domains/20261209-artifacts.md#other_devices)。
 
+- **Windows 上还没有这项。** [`Features::other_devices`](../../backend/crates/janus-base/src/sys/features.rs) 为假，存的设置是打开也不监听，两个应用和 Artifact 页面都不提它。原因见[决策](../decisions/20261223-artifacts.md#other_devices)。
 - 这个监听只装 Artifact 页面的路由（[`pages`](../../backend/src/api/other_devices.rs)），别的路径没有路由，带着本机令牌也一样是 404。新接口默认就不在上面，要加先写决策。
 - 只能看，不能把评论和表单发给 Agent。这件事只由 [`CameFrom::may_comment`](../../backend/crates/janus-access/src/other_devices.rs) 决定：发给 Agent 的话会让它在这台 Mac 上动手，而链接会被转发，还是明文传输。
 - 关掉时，设置请求返回之前监听已经停了；设置读不出来当作关掉。端口被占不影响 Janus 启动（[`OtherDevices::follow`](../../backend/crates/janus-access/src/other_devices.rs)）。

@@ -31,7 +31,7 @@ struct GeneralSettingsView: View {
                 Segmented(SendKey.allCases.reversed(), selection: Bindable(sendKey).value, label: L.text("发送消息"), title: \.title)
             }
             LaunchAtLoginRow(store: store)
-            OtherDevicesRow(store: store)
+            if store.hasOtherDevices { OtherDevicesRow(store: store) }
         }
     }
 }

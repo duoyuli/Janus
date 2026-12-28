@@ -7,7 +7,7 @@
 //! address means that a new Wi-Fi, or a tailnet that comes up later, needs nothing done here.
 
 use crate::addresses::{Address, addresses, firewall_blocks_janus};
-use anyhow::Result;
+use anyhow::{Result, bail};
 use axum::Router;
 use janus_base::here;
 use janus_base::lang::Lang;
@@ -104,6 +104,8 @@ pub enum Switch {
     Off,
     /// The choice kept cannot be read: as if off, since the person may have turned it off.
     Unreadable,
+    /// Not on this system (`Features::other_devices`), whatever was chosen.
+    Missing,
 }
 
 /// How other devices reach the pages now, or why they do not.
@@ -123,6 +125,9 @@ impl OtherDevices {
     }
 
     pub fn switch(&self) -> Switch {
+        if !self.k.cfg.features.other_devices {
+            return Switch::Missing;
+        }
         match janus_base::config::logged(self.k.db.app_setting::<Setting>(), "reading whether other devices may look") {
             Some(Setting { enabled: true }) => Switch::On,
             Some(Setting { enabled: false }) => Switch::Off,
@@ -132,7 +137,20 @@ impl OtherDevices {
 
     /// Keep the person's choice; `follow` makes the listener do as it says.
     pub fn choose(&self, enabled: bool) -> Result<()> {
+        if self.switch() == Switch::Missing {
+            bail!("{}", missing(Lang::Zh));
+        }
         self.k.db.put_app_setting(&Setting { enabled }, janus_base::util::now_ms())
+    }
+
+    /// The addresses to listen on, the first that is there: none unless the switch is on.
+    pub fn listens_on(&self) -> Vec<IpAddr> {
+        match (self.switch(), self.cfg.host) {
+            (Switch::On, Some(host)) => vec![host],
+            // Both kinds at once, or IPv4 alone where there is no IPv6.
+            (Switch::On, None) => vec![Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()],
+            (Switch::Off | Switch::Unreadable | Switch::Missing, _) => vec![],
+        }
     }
 
     /// Listen as the switch says, serving `pages`: on, it starts unless it runs already (one that
@@ -142,7 +160,8 @@ impl OtherDevices {
     pub async fn follow(&self, pages: impl FnOnce() -> Router) {
         let mut listener = self.listener.lock().await;
         let on = matches!(*listener, Listener::On { .. });
-        if (self.switch() == Switch::On) == on {
+        let at = self.listens_on();
+        if at.is_empty() != on {
             return;
         }
         if let Listener::On { stop, closed, .. } = std::mem::take(&mut *listener) {
@@ -150,7 +169,7 @@ impl OtherDevices {
             let _ = closed.await;
             return;
         }
-        *listener = match bind_once_free(self.cfg.host, self.cfg.port).await {
+        *listener = match bind_once_free(&at, self.cfg.port).await {
             Ok(socket) => serve(socket, pages()),
             Err(e) => {
                 janus_base::config::log(format!("别的设备打不开 Artifact 页面，端口 {} 没能监听：{e}", self.cfg.port));
@@ -163,6 +182,7 @@ impl OtherDevices {
     pub async fn reach(&self, l: Lang) -> Reach {
         let switch = self.switch();
         let listening = match &*self.listener.lock().await {
+            _ if switch == Switch::Missing => Err(missing(l).to_string()),
             _ if switch == Switch::Unreadable => Err(tr!(
                 l,
                 "读不出这项设置，先当作关掉，别的设备打不开。到「设置 › 通用」重新打开就好。",
@@ -206,6 +226,14 @@ impl OtherDevices {
     }
 }
 
+/// What there is to say where Janus does not do this.
+fn missing(l: Lang) -> &'static str {
+    l.pick(
+        "这台电脑上的 Janus 还不能让别的设备打开 Artifact。",
+        "Janus on this computer can't open Artifacts to other devices yet.",
+    )
+}
+
 /// Why the listener is not there: the port held by another program, or what the system said.
 fn why_not(e: &std::io::Error, port: u16, l: Lang) -> String {
     if e.kind() == std::io::ErrorKind::AddrInUse {
@@ -224,23 +252,21 @@ fn why_not(e: &std::io::Error, port: u16, l: Lang) -> String {
 
 /// `bind`, given a moment for a port just let go of: a process Janus was starting then has a copy of
 /// the socket until its `exec` closes it, and the port is taken for that long.
-async fn bind_once_free(host: Option<IpAddr>, port: u16) -> std::io::Result<tokio::net::TcpListener> {
+async fn bind_once_free(at: &[IpAddr], port: u16) -> std::io::Result<tokio::net::TcpListener> {
     for _ in 0..5 {
-        match bind(host, port) {
+        match bind(at, port) {
             Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => tokio::time::sleep(Duration::from_millis(60)).await,
             tried => return tried,
         }
     }
-    bind(host, port)
+    bind(at, port)
 }
 
-/// The socket on `host`, or on every address: both kinds at once first, IPv4 alone where there is
-/// no IPv6.
-fn bind(host: Option<IpAddr>, port: u16) -> std::io::Result<tokio::net::TcpListener> {
-    let every = [Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()];
+/// The socket on the first of `at` that is there.
+fn bind(at: &[IpAddr], port: u16) -> std::io::Result<tokio::net::TcpListener> {
     let mut tried = Err(std::io::Error::other("no address"));
-    for ip in host.map_or(every.to_vec(), |h| vec![h]) {
-        tried = std::net::TcpListener::bind((ip, port));
+    for ip in at {
+        tried = std::net::TcpListener::bind((*ip, port));
         if tried.as_ref().map_or_else(|e| e.kind() == std::io::ErrorKind::AddrInUse, |_| true) {
             break;
         }
@@ -347,7 +373,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     fn listening(idle: Duration) -> (Closing, std::net::SocketAddr) {
-        let socket = bind(Some(Ipv6Addr::LOCALHOST.into()), 0).unwrap();
+        let socket = bind(&[Ipv6Addr::LOCALHOST.into()], 0).unwrap();
         let at = socket.local_addr().unwrap();
         (Closing::on(socket, idle, oneshot::channel().0), at)
     }

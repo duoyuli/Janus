@@ -149,7 +149,9 @@ async fn another_lead_reads_what_was_said() {
 /// alone its comments, which reach the lead. The key still counts, and no other id opens with it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chats_artifact_links_open_it_once_it_is_a_run() {
-    let h = harness("crew-artifact", &[("lead", false), ("m1", true)], json!({}));
+    let h = harness_with("crew-artifact", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.shared.features.other_devices = true;
+    });
     let c = super::chats::tool_chat(&h, false).await;
     let (project, _) = ledger(&h);
     let (text, err) = c.call("publish_artifact", json!({ "title": "对账", "html": "<h1>one</h1>" })).await;

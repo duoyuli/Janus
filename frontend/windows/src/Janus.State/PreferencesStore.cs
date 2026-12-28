@@ -38,10 +38,10 @@ public sealed class PreferencesStore(AppStore root) : Observable, IStreamListene
         }
     }
 
-    /// <summary>Whether other devices may open the Artifact pages, and what the server says of it (`GET /api/other-devices`).</summary>
+    /// <summary>Whether other devices may open the Artifact pages, and what the server says of it (`GET /api/other-devices`); null where Janus does not do that on this system.</summary>
     public Json? OtherDevices { get; private set => Set(ref field, value); }
 
-    public Task LoadOtherDevices() => root.Read("other-devices", "/api/other-devices", L.Text("读取设置失败"), j => OtherDevices = j);
+    public Task LoadOtherDevices() => !root.Has("otherDevices") ? Task.CompletedTask : root.Read("other-devices", "/api/other-devices", L.Text("读取设置失败"), j => OtherDevices = j);
 
     public Task SetOtherDevices(bool on) => root.Mutate(a => a.Put("/api/other-devices", Json.Of(("enabled", on))), L.Text("改这项设置失败"), LoadOtherDevices);
 

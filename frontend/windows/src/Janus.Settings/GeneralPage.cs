@@ -60,6 +60,7 @@ public sealed partial class GeneralPage : View
         ];
         // An app run from source has nothing for Windows to open.
         if (login is { } now) all.Add(new("login", now, () => AtLogin(now)));
+        // Nor is there a switch where other devices are not let in.
         if (others is not null) all.Add(new("others", others, () => Parts.Setting(L.Text("在别的设备上看 Artifact"), others["detail"].Str,
             new Switch(L.Text("在别的设备上看 Artifact"), others["enabled"].Truthy, on => _ = store.SetOtherDevices(on)))));
         rows.Show(all);

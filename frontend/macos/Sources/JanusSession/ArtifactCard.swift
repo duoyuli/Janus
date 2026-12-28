@@ -25,11 +25,13 @@ package struct ArtifactCard: View {
             HStack(spacing: 8) {
                 Text(verbatim: card.title).font(.strong).lineLimit(2)
                 Spacer(minLength: 8)
-                IconButton(symbol: "iphone", label: L.text("在别的设备上打开"), size: .regular) {
-                    Task { await run.store.showLinks(run: run.id, owner: run.owner, artifact: card.artifact, card: Self.name(card, place)) }
-                }
-                .popover(isPresented: linksShown, width: Popover.wide) {
-                    if let links = run.store.artifactLinks { LinksForDevices(store: run.store, links: links) }
+                if run.store.hasOtherDevices {
+                    IconButton(symbol: "iphone", label: L.text("在别的设备上打开"), size: .regular) {
+                        Task { await run.store.showLinks(run: run.id, owner: run.owner, artifact: card.artifact, card: Self.name(card, place)) }
+                    }
+                    .popover(isPresented: linksShown, width: Popover.wide) {
+                        if let links = run.store.artifactLinks { LinksForDevices(store: run.store, links: links) }
+                    }
                 }
                 Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, owner: run.owner, artifact: card.artifact) } }
                     .controlSize(.small)

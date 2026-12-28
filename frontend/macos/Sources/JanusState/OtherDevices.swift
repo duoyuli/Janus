@@ -26,6 +26,10 @@ package struct ArtifactLinks: Equatable {
 }
 
 extension AppStore {
+    /// Whether the service lets other devices in on this system (`system.features` of `GET /api/meta`):
+    /// where it does not, nothing of it shows.
+    package var hasOtherDevices: Bool { meta["system"]["features"]["otherDevices"].bool != false }
+
     /// Read whether other devices may open the Artifact pages, and what Settings › 通用 says of it.
     /// Read again whenever it is looked at: the server then also tries a port once taken again.
     package func loadOtherDevices() async {

@@ -4,7 +4,6 @@
 
 use super::chats::tool_chat;
 use super::*;
-use crate::app::test_app;
 use janus_access::other_devices::Switch;
 use janus_base::paths::Written;
 use janus_kernel::records::RecordsDb;
@@ -323,7 +322,9 @@ async fn a_frame_switches_between_the_versions_of_its_artifact_alone() {
 /// what is left on a page there does not reach the agent. Turned off, nothing connects any more.
 #[tokio::test(flavor = "multi_thread")]
 async fn other_devices_view_an_artifact_and_reach_nothing_else() {
-    let h = harness("chat-artifact-devices", &[("lead", false), ("m1", true)], json!({}));
+    let h = harness_with("chat-artifact-devices", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.shared.features.other_devices = true;
+    });
     let c = tool_chat(&h, false).await;
     let publish = async |args: Value| {
         let (text, err) = c.call("publish_artifact", args).await;
@@ -354,7 +355,7 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
 
     let (status, frame) = got(&v1).await;
     assert!(status == 200 && frame.contains(&v2), "the frame, with the versions to switch between");
-    assert!(frame.contains(r#""mayComment":false"#) && frame.contains(r#""onThisMac":false"#), "{frame}");
+    assert!(frame.contains(r#""mayComment":false"#) && frame.contains(r#""devices":false"#), "{frame}");
     let (status, versions) = got(&format!("{v1}.versions")).await;
     assert!(status == 200 && versions.contains(&v2) && !versions.contains(&other), "{versions}");
     for (path, says) in [(&v1, "one"), (&v2, "two")] {
@@ -362,7 +363,7 @@ async fn other_devices_view_an_artifact_and_reach_nothing_else() {
         assert!(status == 200 && page.contains(says), "{page}");
     }
     let mine = mac.get(format!("{here}{v1}")).send().await.unwrap().text().await.unwrap();
-    assert!(mine.contains(r#""mayComment":true"#) && mine.contains(r#""onThisMac":true"#));
+    assert!(mine.contains(r#""mayComment":true"#) && mine.contains(r#""devices":true"#));
 
     // Not found, as this Mac's own programs ask too: with the local token, a loopback name for a
     // host, the key of another artifact or version.
@@ -439,7 +440,10 @@ async fn a_port_held_by_another_program_is_said_and_tried_again() {
     let dir = janus_base::testkit::scratch::dir("other-devices-port");
     let held = std::net::TcpListener::bind("[::1]:0").unwrap();
     let port = held.local_addr().unwrap().port();
-    let app = test_app_with(&dir, |cfg| cfg.other_devices.port = port);
+    let app = test_app_with(&dir, |cfg| {
+        cfg.shared.features.other_devices = true;
+        cfg.other_devices.port = port;
+    });
     let follow = async || {
         crate::api::other_devices::follow(&app).await;
         app.other_devices.reach(Default::default()).await
@@ -460,7 +464,7 @@ async fn a_port_held_by_another_program_is_said_and_tried_again() {
         assert_eq!(answers().await.unwrap(), 404, "on the same port again");
     }
     app.other_devices.choose(false).unwrap();
-    let app = test_app(&dir);
+    let app = test_app_with(&dir, |cfg| cfg.shared.features.other_devices = true);
     assert_eq!(app.other_devices.switch(), Switch::Off, "kept across a restart");
 
     // A choice that cannot be read may have been to turn it off: nothing listens, and it says so.
@@ -470,6 +474,57 @@ async fn a_port_held_by_another_program_is_said_and_tried_again() {
     assert_eq!(reach.switch, Switch::Unreadable);
     assert!(reach.addresses.is_empty() && reach.problem.contains("读不出这项设置"), "{}", reach.problem);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Where other devices are let in, the switch on takes every address of the computer. Where they are not
+/// (Windows, for now) nothing listens but what answers this computer alone, though the choice kept is on:
+/// the switch cannot be turned, no page offers links, and it says why.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_system_without_other_devices_listens_to_itself_alone() {
+    use std::net::{Ipv4Addr, Ipv6Addr};
+    let h = harness_with("artifact-devices-everywhere", &[("lead", false)], json!({}), |c| {
+        c.shared.features.other_devices = true;
+        c.other_devices.host = None;
+    });
+    let every: [std::net::IpAddr; 2] = [Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()];
+    assert_eq!(h.app.other_devices.listens_on(), every);
+    let _ = std::fs::remove_dir_all(&h.dir);
+
+    // A port nobody else has: the listener for other devices would be the only one there.
+    let port = std::net::TcpListener::bind("[::1]:0").unwrap().local_addr().unwrap().port();
+    let h = harness_with("artifact-devices-missing", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.shared.features.other_devices = false;
+        (c.other_devices.host, c.other_devices.port) = (None, port);
+    });
+    let kept = "SELECT data FROM configs WHERE kind = 'other_devices'";
+    let kept = || h.app.k.db.conn().query_row(kept, [], |r| r.get::<_, String>(0)).unwrap();
+    assert_eq!(kept(), r#"{"enabled":true}"#);
+    crate::api::other_devices::follow(&h.app).await;
+    assert!(h.app.other_devices.listens_on().is_empty());
+    for ip in ["[::1]", "127.0.0.1"] {
+        assert!(tokio::net::TcpStream::connect(format!("{ip}:{port}")).await.is_err(), "nothing answers on {ip}");
+    }
+
+    let (status, body) = get(&h.app, "/api/other-devices?lang=zh").await;
+    let said: Value = serde_json::from_str(&body).unwrap();
+    assert!(status == 200 && said["enabled"] == false, "{body}");
+    assert!(said["detail"].as_str().unwrap().contains("还不能让别的设备打开"), "{body}");
+    let turn = crate::api::as_this_mac(&h.app.k.cfg.layout)
+        .put(format!("http://{}/api/other-devices", h.app.k.cfg.addr))
+        .json(&json!({ "enabled": true }));
+    let refused = turn.send().await.unwrap();
+    assert!(refused.status().is_client_error(), "{}", refused.status());
+    assert!(refused.text().await.unwrap().contains("还不能让别的设备打开"));
+    assert_eq!(kept(), r#"{"enabled":true}"#, "the choice kept is not touched");
+
+    let c = tool_chat(&h, false).await;
+    let (text, err) = c.call("publish_artifact", json!({ "title": "季度报告", "html": "<h1>one</h1>" })).await;
+    assert!(!err, "{text}");
+    let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap();
+    let page = opens(&h.app, &format!("solos/{}", c.id), artifact).await;
+    let frame = reqwest::get(format!("http://{}{page}", h.app.k.cfg.addr)).await.unwrap().text().await.unwrap();
+    assert!(frame.contains(r#""devices":false"#) && frame.contains(r#""mayComment":true"#), "{frame}");
+    let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// A page and an image a script made in the chat's working directory are published by path

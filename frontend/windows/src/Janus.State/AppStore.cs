@@ -65,6 +65,9 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
         following = Follow();
     }
 
+    /// <summary>Whether this system has <paramref name="feature"/> for Janus (`system.features` of `GET /api/meta`): what it has not is not offered.</summary>
+    public bool Has(string feature) => Meta["system"]["features"][feature].Truthy;
+
     private Task LoadMeta() => Read("meta", "/api/meta", null, j => Meta = j);
 
     public Task LoadSetup() => Read("setup", "/api/setup", L.Text("读取设置失败"), j =>

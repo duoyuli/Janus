@@ -3,7 +3,7 @@
 // page, a comment on the whole of it, and the forms the page handed in (`bridge.js`). They are kept in
 // this browser until sent, each version's apart, and sent together as one message (`POST` to this
 // same address). The bar switches between the artifact's versions, each at its own address, and is
-// brought up to date when the person comes back to the tab. On this Mac it also lists the links that
+// brought up to date when the person comes back to the tab. On this Mac it also lists the links (`devices`) that
 // open the page on other devices, where there is nothing to comment with (`mayComment`). The words
 // come from the server, in the run's language (`#janus-page`).
 (() => {
@@ -286,7 +286,7 @@
     versionOnly,
     versionBtn,
     h("span", { class: "grow" }),
-    data.onThisMac ? linksBtn : null,
+    data.devices ? linksBtn : null,
     data.mayComment ? [commentBtn, pendingBtn] : null,
   );
   const viewOnly = h("div", { class: "view-only", role: "status", hidden: data.mayComment }, T.viewOnly);

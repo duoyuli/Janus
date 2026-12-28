@@ -46,7 +46,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 - 这些设备连的是另一个监听，上面只有 Artifact 的页面（[`other_devices.rs`](../../backend/src/api/other_devices.rs)），Janus 的其他接口在那里没有路由。
 - 只能看，不能评论。能不能评论只在 [`CameFrom::may_comment`](../../backend/crates/janus-access/src/other_devices.rs) 判断一次，外壳显示什么、服务端收不收都按它。
 - 链接就是权限：拿到一版的链接，就能看这个 Artifact 的每一版。链接只在这台 Mac 上拿得到。
-- 默认打开，在「设置 › 通用」关掉后立即生效。
+- 默认打开，在「设置 › 通用」关掉后立即生效。Windows 上还没有这项，见[网络边界](../operations/20261206-security_network.md#other_devices)。
 
 <a id="issues_page"></a>
 ## 没解决的问题那一页

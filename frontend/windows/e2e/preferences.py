@@ -267,12 +267,12 @@ def host_env(ctx, c):
 
 @scenario("preferences")
 def preferences(ctx, c):
-    """通用、用量和关于：语言当场换，时区能搜、存到服务端，外观、发送键、开机时打开和别的设备各自生效；用量和服务端一致、能复制；反馈打开写好的 GitHub 页"""
+    """通用、用量和关于：语言当场换，时区能搜、存到服务端，外观、发送键和开机时打开各自生效，没有别的设备的开关；用量和服务端一致、能复制；反馈打开写好的 GitHub 页"""
     ctx.serve()
     ctx.hire()
     app = ctx.open()
     app.ready()
-    st = app.until(lambda s: s["timeZone"] and s["otherDevices"], "通用页读好", "open settings:general")
+    st = app.until(lambda s: s["timeZone"], "通用页读好", "open settings:general")
     c(st["launchAtLogin"] == "off" and st["sendKey"] == "Enter" and st["timeZone"]["system"] in texts(st), "时区跟随系统，回车发送，开机不打开")
     pictures(ctx, c, app, "general", "通用")
     st = app.do("click 开机时打开", "click Ctrl+Enter 发送")
@@ -285,11 +285,9 @@ def preferences(ctx, c):
     app.do("key enter")
     app.until(lambda s: s["timeZone"]["zone"] == "Asia/Tokyo", "选了东京")
     c(ctx.api("GET", "/api/time-zone")["zone"] == "Asia/Tokyo", "搜到的时区按 Enter 选中，存到服务端")
-    was = ctx.api("GET", "/api/other-devices")["enabled"]
-    app.do("click 在别的设备上看 Artifact")
-    app.until(lambda s: s["otherDevices"]["enabled"] != was, "开关变了")
-    c(ctx.api("GET", "/api/other-devices")["enabled"] != was, "在别的设备上看 Artifact 存到服务端")
-    app.do("click 在别的设备上看 Artifact")
+    st = app.do("open settings:general")
+    c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and not st["otherDevices"] and "别的设备" not in texts(st) + "\n".join(st["beyond"]),
+      "Windows 上还不能让别的设备看 Artifact，通用页不提它")
 
     ctx.api("GET", "/api/usage?period=week")
     st = app.until(lambda s: s["usage"] is not None, "读到用量", "open settings:usage")

@@ -35,6 +35,24 @@ public sealed class PreferencesTests
         Assert.Equal(SendKey.ControlEnter, new PreferencesStore(service.Store(defaults)).SendKey);
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Other_devices_have_a_switch_only_where_they_are_let_in(bool there) => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/meta", """{"atWork":[],"system":{"features":{"otherDevices":THERE}}}""".Replace("THERE", there ? "true" : "false", StringComparison.Ordinal));
+        service.Says("/api/other-devices", """{"enabled":true,"detail":"能看"}""");
+        var root = service.Store(new Defaults());
+        await root.Boot();
+        var store = new PreferencesStore(root);
+        await store.LoadOtherDevices();
+        await store.ReadAll();
+        Assert.Equal(there, store.OtherDevices is not null);
+        Assert.Equal(there ? 2 : 0, service.Count("GET /api/other-devices"));
+        root.Close();
+    });
+
     private sealed class Startups : IStartup
     {
         public Startup Now { get; set; }

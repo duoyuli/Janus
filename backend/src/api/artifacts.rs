@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Router};
 use janus_access::guard::same_secret;
-use janus_access::other_devices::CameFrom;
+use janus_access::other_devices::{CameFrom, Switch};
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -163,7 +163,7 @@ pub(super) async fn shell(
     let data = json!({
         "title": v.title, "version": version, "versions": listed(&app, &row, &all, version)?, "page": ENTRY, "key": format!("{}/{artifact}", row.id),
         // The links for other devices are asked for on this Mac, where the person passes them on.
-        "mayComment": from.may_comment(), "onThisMac": from == CameFrom::ThisMac,
+        "mayComment": from.may_comment(), "devices": from == CameFrom::ThisMac && app.other_devices.switch() != Switch::Missing,
         "text": {
             "versions": t("切换版本", "Switch version"),
             "newest": t("最新", "Latest"),
