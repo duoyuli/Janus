@@ -265,6 +265,10 @@ def run(ctx, c):
     c(ctx.api_error("POST", "/api/steward/collect")[0] == 400, "没同意之前不收集")
     same("应用到了「同意读取」", lambda a: a["setup"]["step"])
     shot(ctx, c, "steward-consent", "应用：隐私说明和同意画出来了（steward-consent.png）", "open steward")
+    if ctx.app:
+        ctx.app.do("guide-language en")
+        shot(ctx, c, "steward-consent-en", "应用：英文的隐私说明和同意画出来了（steward-consent-en.png）", "open steward")
+        ctx.app.do("guide-language zh-Hans")
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
     folder = ctx.path("steward", "下载")

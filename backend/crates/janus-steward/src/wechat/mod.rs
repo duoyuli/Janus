@@ -572,8 +572,8 @@ impl Steward {
             ),
             here!(
                 l,
-                "在微信里只能和它对话：撤销、改设置只能在这台 Mac 上做。",
-                "In WeChat you can only talk to it: undoing and settings stay on this Mac."
+                "在微信里只有对话，没有撤销和设置的按钮；你让它做时，它在微信里也能用命令改 Janus 的设置。",
+                "In WeChat there is only the conversation, with no buttons for undoing or settings; when you ask it to there, it can change Janus's settings with commands too."
             ),
             here!(
                 l,
