@@ -532,6 +532,16 @@ mod tests {
             other.kill().unwrap();
             other.wait().unwrap();
             remove_dir_all(&dir).unwrap();
+            let (new, old) = (d.join("page.md.tmp"), d.join("page.md"));
+            for file in [&new, &old] {
+                std::fs::write(file, "kept").unwrap();
+            }
+            let held = crate::testkit::system::hold(&old);
+            let why = rename(&new, &old).unwrap_err().to_string();
+            assert!(why.starts_with(&format!("{} 正被", old.display())), "the file somebody has open is named: {why}");
+            drop(held);
+            rename(&new, &old).unwrap();
+            remove_file(&old).unwrap();
         }
         let names: Vec<_> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, ["left.moved"], "nothing is left aside");

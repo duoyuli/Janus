@@ -134,7 +134,8 @@ impl Store {
         if !page::valid_path(name) {
             bail!("页名不对：{name}");
         }
-        Ok(self.dir.join(format!("{name}.md")))
+        // Part by part, so that it reads as a path of this system.
+        Ok(self.dir.join(format!("{name}.md").split('/').collect::<PathBuf>()))
     }
 
     /// Every page's name, sorted: the Markdown files of the folder and its folders, the hidden

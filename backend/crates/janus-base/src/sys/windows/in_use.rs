@@ -16,7 +16,9 @@ use windows_sys::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_BACKUP_SEMANTICS
 pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     // Onto a folder with something in it Windows answers as for one in use, and waiting changes nothing.
     let taken = || to.is_dir();
-    patiently(from, taken, || std::fs::rename(from, to))
+    // Over another file it is that one somebody has open: the new one is Janus's own, and its name says nothing.
+    let at = if to.is_file() { to } else { from };
+    patiently(at, taken, || std::fs::rename(from, to))
 }
 
 pub fn remove_file(file: &Path) -> io::Result<()> {
