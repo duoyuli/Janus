@@ -99,7 +99,7 @@ public sealed partial class Snapshots
             case "key": await Keys(arg); return;
             case "letters": await Letters(arg); return;
             case "click": await Buttons.Click(window, arg); return;
-            case "quit": _ = window.Quit(); return;
+            case "quit": await window.Quit(); return;
         }
         // Not connected yet: only what the start page has answers.
         if (model.Stores is not { } stores) return;
