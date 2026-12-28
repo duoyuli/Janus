@@ -1616,6 +1616,8 @@
 "侧栏宽度" = "Sidebar Width";
 "铺满页面，收起对话（⌃⌘P）" = "Fill the page and hide the conversation (⌃⌘P)";
 "还原，和对话并排（⌃⌘P）" = "Put back beside the conversation (⌃⌘P)";
+"铺满页面，收起对话" = "Fill the page and hide the conversation";
+"还原，和对话并排" = "Put back beside the conversation";
 "右侧面板铺满页面" = "Fill Page with Side Panel";
 "右侧面板和对话并排" = "Side Panel Beside Conversation";
 "服务没有应答" = "The service isn't answering";
@@ -2042,8 +2044,6 @@
 "正在送出…" = "Sending…";
 "输入框空着时按 Ctrl+Enter" = "Ctrl+Enter while the message box is empty";
 "输入框空着时按 Ctrl+Backspace" = "Ctrl+Backspace while the message box is empty";
-"还原，和对话并排" = "Put back beside the conversation";
-"铺满页面，收起对话" = "Fill the page and hide the conversation";
 "关闭面板" = "Close Panel";
 "接着派活" = "Hand out work again";
 "不再派新活，已开工的照常做完" = "Start nothing new; work under way goes on";

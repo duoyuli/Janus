@@ -37,6 +37,10 @@ public sealed partial class PanelBeside : UserControl
         Lay();
     }
 
+    /// <summary>Gives the panel the page, or puts it back beside the conversation.</summary>
+    public static Button FullButton(bool full, Action<bool> turned) =>
+        Parts.Symbol(full ? Icon.Restore : Icon.Fill, full ? L.Text("还原，和对话并排") : L.Text("铺满页面，收起对话"), () => turned(!full));
+
     private void Lay()
     {
         var open = panel.Child is not null;
