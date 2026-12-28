@@ -35,11 +35,14 @@ def kind():
 def run():
     fake = os.environ["FAKE_DIR"]
     folder, name, left, page = kind()
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    # Whole before it is seen, and before the start is on record: a test that saw either may end this process at once.
+    named = os.path.join(fake, "login-child")
+    with open(named + ".new", "w") as f:
+        f.write(str(child.pid))
+    os.replace(named + ".new", named)
     with open(os.path.join(fake, "calls.log"), "a") as f:
         f.write("login " + " ".join(sys.argv[1:]) + "\n")
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    with open(os.path.join(fake, "login-child"), "w") as f:
-        f.write(str(child.pid))
     print(f"Go to {SECRETS[3]} or\n\x1b[4m{page}\x1b[0m\nand enter {SECRETS[0]}", flush=True)
     print(f"Signing in {SECRETS[1]} with {SECRETS[2]}", file=sys.stderr, flush=True)
     while True:
