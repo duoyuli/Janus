@@ -27,6 +27,7 @@ public sealed class RecordStore : Base.Observable, IStreamListener
         if (wanted is not null && Shown?.Id == wanted.Id && Shown.Owner == wanted.Owner) return;
         Shown?.Close();
         var opened = wanted is null ? null : new RecordModel(root, wanted.Id, wanted.Owner);
+        if (opened is not null && Shown is { } was && was.Id == opened.Id) opened.TakeDrafts(was);
         Shown = opened;
         if (opened is not null) _ = opened.Follow();
     }

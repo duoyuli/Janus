@@ -129,6 +129,9 @@ public sealed class RecordView(Json j) : Served(j)
     /// <summary>The color <paramref name="member"/> goes by in it.</summary>
     public Hue Hue(string member) => Json["members"].Array.FirstOrDefault(m => m["id"].Str == member)?["hue"].Named(Base.Hue.Grey) ?? Base.Hue.Grey;
 
+    /// <summary>The members who left it.</summary>
+    public IReadOnlySet<string> Left => Json["members"].Array.Where(m => m["left"].Truthy).Select(m => m["id"].Str).ToHashSet();
+
     /// <summary>The newest words of an agent; empty before the first.</summary>
     public string LastSaid => pieces.Values.Select(p => p.Event).Where(e => e.Says).MaxBy(e => e.Seq)?.Data["text"].Str ?? "";
 

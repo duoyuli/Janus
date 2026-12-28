@@ -71,6 +71,17 @@ public sealed partial class AppStore
         Present(to);
     }
 
+    /// <summary>A chat others joined is a task now, under the same id: the history names it so both ways, and its page is a task's.</summary>
+    internal async Task BecameTask(string id)
+    {
+        var (chat, task) = (new Screen.Record(id, Owner.Solo), new Screen.Record(id, Owner.Run));
+        foreach (var steps in new[] { back, forward })
+            for (var i = 0; i < steps.Count; i++)
+                if (steps[i] == chat) steps[i] = task;
+        if (Screen == chat) Present(task);
+        await LoadSidebar();
+    }
+
     /// <summary>Take <paramref name="gone"/> out; two steps to the same page in a row are one.</summary>
     private static void Squeeze(List<Screen> steps, Screen gone)
     {

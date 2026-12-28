@@ -263,3 +263,44 @@ def session_bar(ctx, c):
     st = app.until(lambda s: not s["sidebar"]["projects"][0]["records"], "删除以后侧栏里没有了")
     c(ctx.api_error("GET", ctx.at(talk))[0] == 404 and st["screen"] != f"solo:{talk}", f"服务端也没有了，页面离开了它（{st['screen']}）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("bring-in")
+def bring_in(ctx, c):
+    """拉人：临时对话不能拉人；项目里的对话从标题栏拉一个人进来，变成同一个编号的任务，聊过的和没发的字都在；原来那位当负责人；任务里再加人时负责人不能换"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    ctx.api("POST", "/api/setup/employees", {"id": "li", "name": "小李", "duty": "核对", "agent": "claude-e2e"})
+    # In a folder called `chats`, where the scripted agent answers as in a chat.
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": git_repo(os.path.join(ctx.path("chats"), "账本")), "who": {"employee": ctx.employee}})["id"]
+    loose = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "随便聊聊"})["id"]
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "税额差一分", "project": project})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{loose}")
+    st = app.until(lambda s: "放进项目" in s["clickable"], "临时对话打开了")
+    c("拉人一起做" not in st["clickable"], "临时对话只写着谁在，没有拉人")
+    app.do(f"open solo:{talk}")
+    app.until(lambda s: replies(s) == ["回复：税额差一分"] and "拉人一起做" in s["clickable"], "项目里的对话可以拉人")
+    app.do("draft member:lead 还没发的", "click 拉人一起做")
+    st = app.until(lambda s: "加人" in s["clickable"], "拉人的弹层打开了")
+    c("开始一起做" not in st["clickable"] and any("小周 已经了解情况，默认由它当负责人" in t for t in st["texts"]), "只有一个人时不能开始，写着默认谁当负责人")
+    app.do("click 加人", "fill 找人 小李", "click 小李", "key escape")
+    st = app.until(lambda s: "开始一起做" in s["clickable"] and "移除小李" in s["clickable"], "加了小李，可以开始")
+    c("设为负责人" in st["clickable"] and "负责人" in st["texts"], "小周是负责人，也可以改由小李当")
+    app.do("shot-screen crew", "appearance dark", "shot-screen crew-dark", "appearance light")
+    c(drawn(app.picture("crew")) and drawn(app.picture("crew-dark")), "拉人的弹层，浅色和深色（crew.png、crew-dark.png）")
+    app.do("click 开始一起做")
+    st = app.until(lambda s: s["screen"] == f"run:{talk}" and s["run"]["loaded"], "对话变成任务，页面跟着换过去")
+    c(ctx.api_error("GET", f"/api/solos/{talk}")[0] == 404 and lead(st)["draft"] == "还没发的" and "回复：税额差一分" in replies(st), "同一个编号；聊过的都在，没发的字也在")
+    row = ctx.api("GET", f"/api/runs/{talk}")["run"]
+    c([(m.get("employee"), bool(m.get("lead"))) for m in row["snapshot"]["members"]] == [(ctx.employee, True), ("li", False)], "服务端也是小周带着小李")
+    app.until(lambda s: "加人或换人" in s["clickable"], "任务里能加人或换人")
+    st = app.do("shot bring-in-task", "click 加人或换人")
+    st = app.until(lambda s: "移除小李" in s["clickable"], "弹层里是现在的队伍")
+    c("设为负责人" not in st["clickable"] and "移除小周" not in st["clickable"], "负责人不能换，也不能移除")
+    c(drawn(app.picture("bring-in-task")), "变成任务以后（bring-in-task.png）")
+    app.do("key escape")
+    st = app.do()
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

@@ -9,6 +9,53 @@ public sealed partial class RecordModel
     /// <summary>Put a loose chat into <paramref name="project"/>: what was said and the files it wrote go along.</summary>
     public Task<bool> MoveTo(Project project) => Act(Json.Of(("type", "project"), ("project", project.Id)));
 
+    /// <summary>The members still on it, the lead first.</summary>
+    private IEnumerable<Json> Present
+    {
+        get
+        {
+            var left = View.Left;
+            return members.Array.Where(m => !left.Contains(m["id"].Str)).OrderBy(m => !m["lead"].Truthy);
+        }
+    }
+
+    public IReadOnlyList<Person> People => [.. Present.Select(m => Who(m["id"].Str))];
+
+    /// <summary>Those on it as a team to add to or change: who each was made from, as many as work at once.</summary>
+    public Crew? CrewNow
+    {
+        get
+        {
+            if (members.Array.Count == 0) return given is Wire.Who.Single(var alone) ? new(alone, [new(alone)]) : given is null ? null : root.CrewOf(given);
+            var crew = Crew.Empty;
+            foreach (var m in Present)
+            {
+                var employee = m["employee"].Str;
+                // One moved to another Agent for want of quota is still who they were.
+                var one = employee.Length > 0 ? new One(One.Kind.Employee, employee) : new One(One.Kind.Agent, m["ownAgent"].String ?? m["agent"].Str);
+                if (m["lead"].Truthy) crew = crew with { Lead = one };
+                crew = crew with
+                {
+                    Seats = crew.Has(one) ? [.. crew.Seats.Select(s => s.Who == one ? s with { Clones = s.Clones + 1 } : s)]
+                        : [.. crew.Seats, new Seat(one, Job: employee.Length == 0 && !View.Chat ? m["duty"].Str : "")],
+                };
+            }
+            return crew;
+        }
+    }
+
+    /// <summary>Have <paramref name="crew"/> go on with it, with all that was said so far. A chat others join is a task from then on, under the same id.</summary>
+    public async Task<bool> Bring(Crew crew)
+    {
+        var chat = Owner == Owner.Solo;
+        if (!await Act(Json.Of(("type", "crew"), ("team", crew.Json)))) return false;
+        if (chat) await root.BecameTask(Id);
+        return true;
+    }
+
+    /// <summary>What was written for <paramref name="was"/> and not sent: the same record, opened as what it is now.</summary>
+    internal void TakeDrafts(RecordModel was) => (Lead.Draft, Lead.Images) = (was.Lead.Draft, was.Lead.Images);
+
     public Task Delete() => root.Delete(Id, Owner, View.Title, Project?.Name, View.May("delete") is { Ok: false } may ? may.Why : null);
 
     /// <summary>Its whole log, where the person says.</summary>

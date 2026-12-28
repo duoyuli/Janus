@@ -11,6 +11,8 @@ public sealed partial class RecordModel : Observable
     private readonly string path;
     /// <summary>The members it was started with.</summary>
     private Json members = Json.Null;
+    /// <summary>Who it was given to: the team its start makes, while nobody is on it yet.</summary>
+    private Who? given;
     /// <summary>Its newest event: where its stream goes on, and what an action is guarded with.</summary>
     private int last;
     private CancellationTokenSource round = new();
@@ -117,6 +119,7 @@ public sealed partial class RecordModel : Observable
             {
                 var record = await root.Api.Get($"{path}?events=0", stop: stop);
                 members = record["run"]["snapshot"]["members"];
+                given = Wire.Who.Of(record["run"]["snapshot"]["who"]);
                 var project = record["run"]["snapshot"]["project"];
                 Project = project["id"].Str is { Length: > 0 } of ? (of, root.Project(of)?.Name ?? project["name"].Str) : null;
                 last = record["seq"].Int ?? 0;
@@ -168,8 +171,8 @@ public sealed partial class RecordModel : Observable
                 if (seq <= last) continue;
                 if (seq != last + 1) return true;
                 last = seq;
-                // Its project is the record's own, which the view does not say.
-                if (item.Content["type"].Str == "run.in_project") return true;
+                // Its project and who is on it are the record's own, which the view does not say.
+                if (item.Content["type"].Str is "run.in_project" or "run.crew") return true;
                 // The session offers other commands now.
                 if (item.Content["type"].Str == "session.commands")
                     foreach (var talk in Shown.Where(t => t.Draft.StartsWith('/'))) Suggest(talk);

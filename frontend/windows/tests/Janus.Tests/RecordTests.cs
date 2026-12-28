@@ -303,6 +303,50 @@ public sealed class RecordTests
         model.Close();
     });
 
+    /// <summary>Two at the same work are one line of the team; one who was moved to another Agent is who they were; who left is not on it.</summary>
+    [Fact]
+    public void Who_is_on_it_is_a_team_to_change() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says(Path, """
+            {"run":{"snapshot":{"members":[{"id":"m1","agent":"spare","ownAgent":"codex","name":"Codex","duty":"查账"},{"id":"m2","agent":"codex","name":"Codex"},
+              {"id":"gone","employee":"li","name":"小李"},{"id":"lead","employee":"zhou","name":"小周","lead":true}]}},"seq":2,"live":true}
+            """);
+        service.Says(Path + "/view", """{"seq":2,"live":true,"run":{"kind":"goal"},"members":[{"id":"gone","left":true},{"id":"m1"}]}""");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded, "the task");
+        Assert.Equal(["小周", "Codex", "Codex"], model.People.Select(p => p.Name));
+        var (zhou, codex) = (new One(One.Kind.Employee, "zhou"), new One(One.Kind.Agent, "codex"));
+        Assert.Equal(new Crew(zhou, [new(zhou), new(codex, 2, "查账")]), model.CrewNow);
+        model.Close();
+    });
+
+    [Fact]
+    public void A_chat_others_join_goes_on_as_a_task_with_what_was_being_written() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says("/api/runs/s1", """{"run":{},"seq":3,"live":true}""");
+        service.Says("/api/runs/s1/view", View(3, true, "你好"));
+        var root = service.Store();
+        var records = new RecordStore(root);
+        root.Open(new Screen.Record("s1", Owner.Solo));
+        root.Open(new Screen.Inbox());
+        root.Open(new Screen.Record("s1", Owner.Solo));
+        await OneThread.Until(() => records.Shown!.Loaded, "the chat");
+        records.Shown!.Lead.Draft = "还没发的";
+        service.Says(Path + "/actions", """{"message":"先放进项目"}""", HttpStatusCode.BadRequest);
+        Assert.False(await records.Shown.Bring(Crew.Empty));
+        Assert.Equal(new Screen.Record("s1", Owner.Solo), root.Screen);
+
+        service.Says(Path + "/actions", """{"ok":true,"owner":"run"}""");
+        Assert.True(await records.Shown.Bring(Crew.Empty));
+        var task = new Screen.Record("s1", Owner.Run);
+        Assert.Equal((task, "还没发的"), (root.Screen, records.Shown.Lead.Draft));
+        Assert.Equal([task, new Screen.Inbox()], root.BackStack);
+        await OneThread.Until(() => records.Shown.Loaded, "the task");
+        records.Close();
+    });
+
     [Fact]
     public void All_the_work_is_asked_for_once_the_person_wants_it() => OneThread.Run(async () =>
     {

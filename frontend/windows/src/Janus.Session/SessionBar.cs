@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.People;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -24,15 +25,16 @@ public sealed partial class SessionBar : View
 
     private void Draw()
     {
-        var (view, project) = (run.View, run.Project);
-        var place = view.May("project");
+        var (view, project, people) = (run.View, run.Project, run.People);
+        var (place, crew) = (view.May("project"), view.May("crew"));
         // What is typed in the field stays while the record goes on.
-        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, project, place, run.Loaded);
+        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, project, place, crew, view.Chat, string.Join(' ', people.Select(p => p.Id)), run.Loaded);
         line.Show([new("bar", shows, () => Parts.Row(8, 1,
             project is { } at ? Parts.Crumb(at.Name, () => run.Root.Open(new Screen.Project(at.Id))) : null,
             renaming ? Field() : Title(view.Title),
             view.Standing is { } standing ? Parts.Text(standing.Text, Face.Note, standing.Tone.Brush()) : null,
             run.Loaded && project is null && view.Chat ? Place(place) : null,
+            run.Loaded && people.Count > 0 ? People(people, project is not null, crew) : null,
             run.Loaded ? Menus.More(L.Text("更多"), Items) : null))]);
     }
 
@@ -57,6 +59,26 @@ public sealed partial class SessionBar : View
     {
         renaming = on;
         Draw();
+    }
+
+    // MARK: Who is on it
+
+    /// <summary>Who is on it, and the way to bring in more.</summary>
+    private FrameworkElement People(IReadOnlyList<Person> people, bool placed, Allowed may)
+    {
+        var chat = run.View.Chat;
+        var faces = new Avatars(run.Root, people, 18, 4) { VerticalAlignment = VerticalAlignment.Center };
+        if (!placed || !may.Ok)
+        {
+            var held = new Border { Child = faces, Background = Theme.Clear, Padding = new(8, 0, 8, 0) };
+            var names = string.Join(L.Text("、"), people.Select(p => p.Name));
+            ToolTipService.SetToolTip(held, may.Why.Length > 0 ? $"{names}\n{may.Why}" : names);
+            return held;
+        }
+        var label = chat ? L.Text("拉人一起做") : L.Text("加人或换人");
+        var button = Parts.Bare(Parts.Line(6, faces, chat ? Parts.Text(L.Text("拉人"), Face.Note, Theme.Dim) : null, Parts.Symbol(Icon.Plus, 11, Theme.Dim)), label, () => { });
+        ToolTipService.SetToolTip(button, label);
+        return Popover.Under(button, 560, close => new CrewPicker(run, close));
     }
 
     // MARK: Into a project
