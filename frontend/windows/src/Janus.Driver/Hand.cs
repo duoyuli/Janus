@@ -27,6 +27,14 @@ internal static partial class Hand
         await Task.Delay(100);
     }
 
+    /// <summary>Where the pointer is, and the kind of window that lies there.</summary>
+    public static unsafe string Whereabouts()
+    {
+        GetCursorPos(out var at);
+        var name = stackalloc char[128];
+        return $"{at.X},{at.Y} over {new string(name, 0, GetClassNameW(WindowFromPoint(at), name, 128))}";
+    }
+
     /// <summary><paramref name="notches"/> of the wheel, up for more than none.</summary>
     public static async Task Wheel(int notches)
     {
@@ -126,6 +134,13 @@ internal static partial class Hand
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetCursorPos(int x, int y);
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorPos(out Place p);
+    [LibraryImport("user32")]
+    private static partial nint WindowFromPoint(Place p);
+    [LibraryImport("user32")]
+    private static unsafe partial int GetClassNameW(nint window, char* name, int size);
     [LibraryImport("user32")]
     private static partial uint MapVirtualKeyW(uint code, uint type);
     [LibraryImport("user32", SetLastError = true)]

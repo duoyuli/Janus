@@ -127,9 +127,16 @@ public sealed partial class Snapshots
     private async Task Rest(string words)
     {
         var felt = false;
+        var talk = Seen<Transcript>();
+        // The list keeps rows it does not show.
+        bool Shows(FrameworkElement e)
+        {
+            var at = e.TransformToVisual(talk).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight));
+            return at is { Width: > 0, Height: > 0 } && at.Top >= 0 && at.Bottom <= talk.ActualHeight && at.Left >= 0 && at.Right <= talk.ActualWidth;
+        }
         for (var turn = 0; turn < 4; turn++)
         {
-            var on = Buttons.Everything(Seen<Transcript>()).OfType<TextBlock>().LastOrDefault(t => t.Text == words) ?? throw new InvalidOperationException($"no words 「{words}」 in the conversation");
+            var on = Buttons.Everything(talk).OfType<TextBlock>().LastOrDefault(t => t.Text == words && Shows(t)) ?? throw new InvalidOperationException($"no words 「{words}」 in the conversation");
             on.PointerEntered += (_, _) => felt = true;
             await Hand.Point(window, on, turn % 2);
             for (var waited = 0; waited < 20; waited++)
@@ -140,7 +147,7 @@ public sealed partial class Snapshots
                 return;
             }
         }
-        throw new InvalidOperationException(felt ? $"nothing is said of 「{words}」" : $"the pointer did not reach 「{words}」");
+        throw new InvalidOperationException(felt ? $"nothing is said of 「{words}」" : $"the pointer did not reach 「{words}」: {Hand.Whereabouts()}");
     }
 
     // MARK: State
