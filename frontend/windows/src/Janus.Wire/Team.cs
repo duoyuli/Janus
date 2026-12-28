@@ -43,6 +43,8 @@ public sealed class Subtask(Json j) : Served(j)
     public Many<Try> Tries { get; } = [.. j["attempts"].Array.Select(a => new Try(a["n"].Int ?? 0, Pill.Of(a["pill"]), a["start"].Double ?? 0, Problem.Of(a["problem"])))];
     /// <summary>What came of it, in the words of who did it.</summary>
     public string Summary { get; } = j["summary"].Str;
+    /// <summary>Its changes, and the files it handed in.</summary>
+    public Many<Output> Outputs { get; } = [.. j["outputs"].Array.Select(o => new Output(o))];
     /// <summary>How it stands beside its name: the try it is on, then its state.</summary>
     public string Standing => string.Join(" · ", new[] { AttemptLabel, Pill.Text }.Where(s => !string.IsNullOrEmpty(s)));
 }

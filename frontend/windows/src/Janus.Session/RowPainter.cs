@@ -300,7 +300,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     private StackPanel Edits(Row.Edits edits)
     {
-        var head = Parts.Row(8, -1, Parts.Text(L.Text($"改了 {edits.Files.Count} 个文件"), Face.Note, Theme.Dim), Counts(edits.Files.Sum(f => f.Added), edits.Files.Sum(f => f.Removed)));
+        var head = Parts.Row(8, -1, Parts.Text(L.Text($"改了 {edits.Files.Count} 个文件"), Face.Note, Theme.Dim), Counts(edits.Files.Sum(f => f.Added), edits.Files.Sum(f => f.Removed)),
+            // The page of a consolidation has no panel.
+            View.Consolidation is null ? Parts.Link(L.Text("看改动"), () => run.ShowChanges()) : null);
         head.Padding = new(0, 4, 0, 6);
         var list = Parts.Column(0);
         void Fill()

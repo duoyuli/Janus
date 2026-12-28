@@ -16,12 +16,12 @@ public sealed record Around
     public UIElement? Above { get; init; }
     /// <summary>At the end of the title's row, before the panel's buttons.</summary>
     public UIElement? Tools { get; init; }
-    /// <summary>The tabs the panel always has, each with a button in the title's row.</summary>
+    /// <summary>The tabs the panel always has between the changes and the files, each with a button in the title's row.</summary>
     public IReadOnlyList<(PanelTab Tab, string Title, Icon Icon)> Tabs { get; init; } = [];
     /// <summary>What the tab of a person or of a piece of work is called.</summary>
     public Func<PanelTab, string> Name { get; init; } = _ => "";
-    /// <summary>What a tab shows.</summary>
-    public Func<PanelTab, UIElement>? Pane { get; init; }
+    /// <summary>What a tab shows that is not one every record has.</summary>
+    public Func<PanelTab, UIElement> Pane { get; init; } = tab => throw new ArgumentOutOfRangeException(nameof(tab), tab, "no such tab here");
 }
 
 /// <summary>The page of a task or a chat, the same for both: what it is called and how it stands, the conversation and where to write in it, and beside it the panel.</summary>
@@ -29,16 +29,19 @@ public sealed partial class SessionPage : View
 {
     private readonly RecordModel run;
     private readonly Around around;
+    private readonly SideWindows windows;
+    private readonly IReadOnlyList<(PanelTab Tab, string Title, Icon Icon)> always;
     private readonly KeyedPanel toggles = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
     private readonly Border middle = new();
     private readonly ConversationView lead;
     private readonly PanelBeside beside;
     private PanelTabs? tabs;
 
-    /// <param name="windows">Where the documents an agent wrote open.</param>
+    /// <param name="windows">Where documents open, and a diff by itself.</param>
     public SessionPage(RecordModel run, AppServices services, SideWindows windows, Around? around = null)
     {
-        (this.run, this.around) = (run, around ??= new());
+        (this.run, this.around, this.windows) = (run, around ??= new(), windows);
+        always = [(new PanelTab.Changes(), L.Text("改动"), Icon.Changes), .. around.Tabs, (new PanelTab.Files(), L.Text("产出"), Icon.Files)];
         lead = new(run, run.Lead, services, windows, focus: true);
         beside = new(middle);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() } };
@@ -50,7 +53,6 @@ public sealed partial class SessionPage : View
         }
         Content = page;
         Watch(run, Draw, nameof(RecordModel.Loaded), nameof(RecordModel.Failure));
-        if (around.Pane is null) return;
         beside.SizeChanged += (_, _) => run.Panel.Covers = beside.Narrow;
         Watch(run.Panel, DrawPanel);
         var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
@@ -76,7 +78,7 @@ public sealed partial class SessionPage : View
     private void DrawPanel()
     {
         var panel = run.Panel;
-        toggles.Show(around.Tabs.Select(t => new Keyed(t.Title, panel.Open == t.Tab, () =>
+        toggles.Show(always.Select(t => new Keyed(t.Title, panel.Open == t.Tab, () =>
         {
             var on = panel.Open == t.Tab;
             var toggle = Parts.Symbol(t.Icon, t.Title, () => panel.Toggle(t.Tab), on ? Theme.Ink : Theme.Dim);
@@ -85,7 +87,14 @@ public sealed partial class SessionPage : View
         })));
         // Made again when it is opened again: what it held (a draft, what is open in it) the record keeps.
         if (panel.Open is null) tabs = null;
-        else tabs ??= new(panel, [.. around.Tabs.Select(t => (t.Tab, t.Title))], around.Name, around.Pane!);
+        else tabs ??= new(panel, [.. always.Select(t => (t.Tab, t.Title))], around.Name, Pane);
         beside.Show(tabs, panel.Full);
     }
+
+    private UIElement Pane(PanelTab tab) => tab switch
+    {
+        PanelTab.Changes => new ChangesPane(run.Reviews, windows, run.View.Chat),
+        PanelTab.Files => new FilesPane(run, windows),
+        _ => around.Pane(tab),
+    };
 }

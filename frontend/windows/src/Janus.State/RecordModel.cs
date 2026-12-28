@@ -38,6 +38,8 @@ public sealed partial class RecordModel : Observable, IRecord
         (this.root, Id, Owner, Path) = (root, id, owner, owner.Path(id));
         Lead = Talk(SessionTarget.Lead);
         Asks = new(this);
+        Delivery = new(Asks);
+        Reviews = new(this);
         Panel.Changed += what =>
         {
             if (what != nameof(SidePanel.Open)) return;
@@ -54,6 +56,19 @@ public sealed partial class RecordModel : Observable, IRecord
 
     /// <summary>What the person does with its requests.</summary>
     public Asks Asks { get; }
+
+    /// <summary>The latest delivery, to look over.</summary>
+    public DeliveryReview Delivery { get; }
+
+    /// <summary>What it changed, to review.</summary>
+    public Reviews Reviews { get; }
+
+    /// <summary>Open the panel at the changes: the whole task's, or <paramref name="of"/>'s when one piece's are asked for.</summary>
+    public void ShowChanges(Output? of = null)
+    {
+        Reviews.Ask(of);
+        Panel.Show(new PanelTab.Changes());
+    }
 
     /// <summary>The conversation in the middle of the page.</summary>
     public Conversation Lead { get; }
@@ -260,6 +275,8 @@ public sealed partial class RecordModel : Observable, IRecord
         if (view.Seq < View.Seq) return;
         View = view;
         Asks.Show(view.Cards, view.Seq);
+        Delivery.Show(Wire.Delivery.Of(view.Json));
+        Reviews.Show(new(view.Json));
         Lead.Take(view);
         // The service took it up again (it left the queue, its session opened), or let it go.
         if (Loaded && view.Live && !Live) _ = Reread();

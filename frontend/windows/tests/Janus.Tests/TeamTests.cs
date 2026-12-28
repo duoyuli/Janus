@@ -147,6 +147,30 @@ public sealed class TeamRecordTests
     });
 
     [Fact]
+    public void A_delivery_and_its_changes_come_with_the_record() => OneThread.Run(async () =>
+    {
+        var (service, run) = Open();
+        service.Says("/api/runs/r1/view", """
+            {"seq":7,"live":true,"deliveries":[{"n":1,"d":{}},{"n":2,"d":{"headline":"好了"}}],"review":{"full":true},"cards":[{"kind":"decision","key":"q"},{"kind":"approval","key":"a"}],
+             "page":{"changes":{"reports":[{"artifact":"p"}]},"inspector":{"diffs":[{"path":"all","kind":"run_changes"},{"path":"t1","kind":"subtask_changes","subtask":"T1"}],
+               "delivered":[{"path":"a.md","name":"a.md"}],"written":[{"path":"b.md","name":"b.md"}],"files":[{"path":"c.txt","kind":"来自以后"}]}}}
+            """);
+        _ = run.Follow();
+        await Until(() => run.Loaded);
+        Assert.Equal((2, "好了", "q"), (run.Delivery.Delivery!.N, run.Delivery.Delivery.Headline, run.Delivery.Delivery.Decisions.Single().Key));
+        run.ShowChanges(run.Reviews.Changes.Diffs[1]);
+        Assert.Equal(("t1", new PanelTab.Changes()), (run.Reviews.Shown?.Path, run.Panel.Open));
+        run.ShowChanges();
+        Assert.Equal("all", run.Reviews.Shown?.Path);
+        var made = Made.Of(run.View);
+        Assert.Equal(["a.md", "b.md"], made.Documents.Select(d => d.Name));
+        // A kind a later service knows is a file to open.
+        Assert.Equal((1, false, false), (made.Pages.Count, made.Files.Single().IsDiff, made.None));
+        Assert.True(Made.Of(RecordView.Empty).None);
+        run.Close();
+    });
+
+    [Fact]
     public void What_was_used_is_read_only_while_the_plan_shows_it() => OneThread.Run(async () =>
     {
         var (service, run) = Open();

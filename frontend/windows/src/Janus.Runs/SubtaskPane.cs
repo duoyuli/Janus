@@ -129,8 +129,8 @@ public sealed partial class SubtaskPane : View
                     Parts.Row(8, 1, Parts.Text(L.Text($"第 {t.N} 次"), Face.Note), Bits.Standing(t.Pill.Text, t.Pill.Tone), Parts.Text(Format.When(t.Start, Format.NowMs()), Face.Fine, Theme.Faint)),
                     t.Problem is { } problem ? ProblemView.Note(problem, run.Root) : null));
         if (task.Summary.Length > 0) yield return Markdown("summary", task.Summary);
-        if (team.Page(id).Issues is not { Count: > 0 } issues) yield break;
-        yield return new("issues title", null, () => Bits.Title(L.Text("问题")));
+        var issues = team.Page(id).Issues;
+        if (issues.Count > 0) yield return new("issues title", null, () => Bits.Title(L.Text("问题")));
         foreach (var issue in issues)
             yield return new($"issue {issue.Id}", issue, () =>
             {
@@ -138,5 +138,10 @@ public sealed partial class SubtaskPane : View
                 number.VerticalAlignment = VerticalAlignment.Top;
                 return Parts.Row(8, 1, number, Parts.Column(2, Bits.Read(issue.Text, Face.Text, Theme.Ink), issue.Detail.Length == 0 ? null : Bits.Read(issue.Detail)), Bits.Standing(issue.Pill.Text, issue.Pill.Tone));
             });
+        if (task.Outputs.Count > 0)
+        {
+            yield return new("made title", null, () => Bits.Title(L.Text("产出")));
+            foreach (var output in task.Outputs) yield return new($"made {output.Seq} {output.Path}", output, () => OutputLine.Of(run, windows, output));
+        }
     }
 }

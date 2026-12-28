@@ -275,3 +275,61 @@ def team_asks(ctx, c):
     app.do("shot asks-over")
     c(drawn(app.picture("asks-over")), "都处理完以后（asks-over.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("team-review")
+def team_review(ctx, c):
+    """任务交付以后在它自己的页面上审阅：对话里是交付卡，「看改动」打开旁边的改动，子任务的「产出」和「产出」一页打开它的改动和文件；留下的提问在卡片上答；对话里也能看改动"""
+    t = team(ctx, {"T1": ["write:notes.md"], "T2": ["ok"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+    lead = run.lead()
+    text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
+    st = app.do("click 改动", "click 产出")
+    c(st["run"]["panel"] == "files", "还没做出东西时，两页都能打开")
+    for id_ in ("T1", "T2"):
+        run.wait_event("subtask.succeeded", subtask=id_)
+    _, refused = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "只有你能定", "options": ["发", "先不发"]})
+    c(not refused, "负责人留下一个提问")
+    run.finish("## 结论\n账本能用了，能导出。")
+
+    st = app.until(lambda s: (s["run"]["delivery"] or {}).get("n") == 1 and s["run"]["delivery"]["decisions"] == 1, "交付出现在页面上", show=lambda s: s["run"]["delivery"])
+    view = served(ctx, run.id)
+    shown = {view["page"]["changes"]["files"], view["page"]["headings"]["decisions"], *view["review"]["mergeNote"]}
+    c(shown <= set(st["texts"]) and "看改动" in st["clickable"], f"对话里的交付卡和服务端一致（缺 {shown - set(st['texts'])}）")
+    app.do("page talk", "shot review")
+    c(drawn(app.picture("review")), "交付以后的任务页（review.png）")
+    whole = next(d["path"] for d in view["page"]["inspector"]["diffs"] if d["kind"] == "run_changes")
+    st = app.do("click 看改动")
+    st = app.until(lambda s: any("notes.md" in x for x in s["texts"] + s["clickable"]), "改动里有 notes.md", show=lambda s: s["texts"])
+    c(st["run"]["panel"] == "changes" and st["run"]["changes"] == whole, "「看改动」打开旁边的改动，是整个任务的")
+    app.do("shot review-changes")
+    c(drawn(app.picture("review-changes")), "旁边的改动（review-changes.png）")
+
+    one = next(o for o in next(x for x in view["subtasks"] if x["id"] == "T1")["outputs"] if o["kind"] == "subtask_changes")
+    st = app.do("page subtask:T1", "click 结果")
+    line = next(x for x in st["clickable"] if x.startswith(one["name"]))
+    st = app.do("shot review-result", f"click {line}")
+    c(st["run"]["panel"] == "changes" and st["run"]["changes"] == one["path"], f"从 T1 的「结果」里打开它自己的改动（{line}）")
+    st = app.do("click 看改动")
+    c(st["run"]["changes"] == whole, "再从交付卡打开，回到整个任务的")
+
+    st = app.do("click 产出", "appearance dark", "shot review-files")
+    made = view["page"]["inspector"]
+    names = {x["name"] for x in (*made["files"], *made["delivered"], *made["written"])}
+    c(all(any(b.startswith(n) for b in st["clickable"]) for n in names) and (names or "它写的文档、网页和报告会出现在这里。" in st["texts"]), f"「产出」列出的和服务端一致（{sorted(names)}，review-files.png）")
+
+    app.do("page talk", "size 1024x768", "shot review-dark", "click 先不发")
+    app.until(lambda s: s["run"]["delivery"]["decisions"] == 0, "答过的提问从卡片上消失")
+    c(run.wait_event("question.answered")["data"]["answer"] == "先不发" and drawn(app.picture("review-dark")), "在交付卡上答了留下的提问，服务端收到；深色，1024×768（review-dark.png）")
+
+    chat = ctx.open_chat(t.member("han"))
+    app.do(f"open solo:{chat.id}")
+    chat.act("message", text="记一笔 [write extra.md]", member="lead")
+    app.until(lambda s: s["run"]["id"] == chat.id and s["run"]["edited"] and "看改动" in s["clickable"], "对话里列出改的文件")
+    st = app.do("click 看改动", "shot review-chat")
+    c(st["run"]["panel"] == "changes" and any("extra.md" in x for x in st["clickable"]), "对话也能在旁边看它改了什么（review-chat.png）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

@@ -110,8 +110,11 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         ("cards", Json.List(Cards.Select(c => Json.Of(("key", c.Key), ("kind", c.Json["kind"]), ("title", c.Title), ("note", asks.Note(c)), ("open", asks.Open(c)), ("sent", asks.Sent(c)),
             ("missing", Json.List(asks.Missing(c).Select(m => (Json)m))))))), ("review", Review), ("delivery", Said), ("doc", Written));
 
-    private Json Said => delivery.Delivery is not { } d ? Json.Null : Json.Of(("n", d.N), ("count", d.Count), ("headline", d.Headline), ("full", d.Full), ("line", d.Line), ("held", d.Held), ("waits", d.Waits),
-        ("mergeWaits", d.MergeWaits), ("reports", Json.List(d.Reports.Select(r => (Json)r.Title))), ("issues", d.IssuesPage?.Title), ("decisions", d.Decisions.Count), ("askedForChanges", askedForChanges));
+    private Json Said => Told(delivery) is { IsNull: false } told ? told.With("askedForChanges", askedForChanges) : Json.Null;
+
+    /// <summary>A delivery as its card has it.</summary>
+    internal static Json Told(DeliveryReview review) => review.Delivery is not { } d ? Json.Null : Json.Of(("n", d.N), ("count", d.Count), ("headline", d.Headline), ("full", d.Full), ("line", d.Line), ("held", d.Held), ("waits", d.Waits),
+        ("mergeWaits", d.MergeWaits), ("reports", Json.List(d.Reports.Select(r => (Json)r.Title))), ("issues", d.IssuesPage?.Title), ("decisions", d.Decisions.Count));
 
     /// <summary>The document opened last, as its window has it.</summary>
     private Json Written => document is null || documents.Shown(document)?.Document is not { } d ? Json.Null

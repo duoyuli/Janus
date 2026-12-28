@@ -30,9 +30,10 @@ public sealed class Reviews(IRecord record) : Observable
         Choose();
     }
 
-    public void Ask(Output output)
+    /// <summary>Review <paramref name="output"/>; null for the whole task's.</summary>
+    public void Ask(Output? output)
     {
-        asked = output.Path;
+        asked = output?.Path;
         Choose();
     }
 

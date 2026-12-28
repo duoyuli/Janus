@@ -14,10 +14,14 @@ namespace Janus.Session;
 public static class PostView
 {
     /// <summary>What <paramref name="post"/> shows of the task besides itself, so that it is drawn again when that changes.</summary>
-    public static object? Drawn(RecordModel run, Post post) => (run.Who(post.By), new Many<object?>([.. post.Subtasks.Select(s => SubtaskLine.Drawn(run, s.Id))]), Asked(run, post) is { } card ? (card, run.View.Diffs(card)) : null as object);
+    public static object? Drawn(RecordModel run, Post post) => (run.Who(post.By), new Many<object?>([.. post.Subtasks.Select(s => SubtaskLine.Drawn(run, s.Id))]), Asked(run, post) is { } card ? (card, run.View.Diffs(card)) : null as object, Newest(run, post));
 
-    /// <summary>The card of what <paramref name="post"/> asks the person, while it is open.</summary>
-    private static AskCard? Asked(RecordModel run, Post post) => post is { Kind: Post.Kinds.Ask, You: true, Key.Length: > 0 } ? run.View.Cards.FirstOrDefault(c => c.Key == post.Key) : null;
+    /// <summary>The card of what <paramref name="post"/> asks the person, while it is open. One left with the delivery is on its card.</summary>
+    private static AskCard? Asked(RecordModel run, Post post) => post is { Kind: Post.Kinds.Ask, You: true, Key.Length: > 0 } && run.Delivery.Delivery?.Decisions.Any(d => d.Key == post.Key) != true
+        ? run.View.Cards.FirstOrDefault(c => c.Key == post.Key) : null;
+
+    /// <summary>It is the latest delivery, which is looked over in its place; one a later took up is a line.</summary>
+    private static bool Newest(RecordModel run, Post post) => post.Kind == Post.Kinds.Delivery && post.Number == run.Delivery.Delivery?.Count;
 
     /// <param name="within">In the course of its subtask: which one it is about goes without saying, and nothing is folded.</param>
     /// <param name="whole">Whether all of a result shows; null where the person has not folded or opened it and cannot.</param>
@@ -50,6 +54,8 @@ public static class PostView
                     Child = Parts.Column(6, Head(post.Title), post.Text.Length == 0 ? null : Read(post.Text, Theme.Ink, Face.Strong), post.Settled.Length == 0 ? null : Read(post.Settled, Theme.Dim)),
                     Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
                 };
+            case Post.Kinds.Delivery when Newest(run, post):
+                return new DeliveryCard(run.Delivery, () => run.ShowChanges());
             case Post.Kinds.Delivery:
                 return When(Read($"{L.Text($"第 {post.Number} 次交付")} · {post.Text}", Theme.Faint), post);
             default:

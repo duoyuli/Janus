@@ -12,6 +12,13 @@ public sealed class Output(Json j) : Served(j)
     public int Seq { get; } = j["seq"].Int ?? 0;
     /// <summary>The whole run's changes: everything a merge brings back, the lead's own edits included.</summary>
     public bool OfRun { get; } = j["kind"].Str == "run_changes";
+    /// <summary>Changes to review; any other is a file to open.</summary>
+    public bool IsDiff { get; } = j["kind"].Str is "run_changes" or "subtask_changes";
+    /// <summary>What it is, in words.</summary>
+    public string About { get; } = j["desc"].Str;
+    /// <summary>The start of its SHA-256.</summary>
+    public string Hash { get; } = j["hash"].Str;
+    public int Attempt { get; } = j["attempt"].Int ?? 0;
 }
 
 /// <summary>The files of a diff one reply lists (`GET {record}/diff`): <see cref="Total"/> in the diff, <see cref="Matched"/> by the search, the first of them listed.</summary>

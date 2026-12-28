@@ -130,6 +130,7 @@ public sealed partial class Snapshots
         return Json.Of(
             ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
             ("panel", Name(run.Panel.Open)), ("panelFull", run.Panel.Full), ("mentions", Json.List(view.Mentions.Select(m => (Json)m))), ("shown", run.Lead.Jump?.Row), ("onScreen", Strings(Buttons.Everything(window).OfType<ConversationView>().Select(v => v.Talk.Target.Key))),
+            ("delivery", Bench.Told(run.Delivery)), ("changes", run.Reviews.Shown?.Path), ("edited", Strings(run.Reviews.Changes.Edited.Select(f => f.Path))),
             ("paused", team.Paused), ("allowed", Json.Of([.. Allowed.Select(a => (a, (Json)team.May(a)))])),
             ("members", Json.List(team.Members.Select(m => Json.Of(("id", m.Id), ("pill", m.Pill.Text), ("line", m.Line), ("stats", m.Stats))))),
             ("subtasks", Json.List(team.Subtasks.Select(t => Json.Of(("id", t.Id), ("pill", t.Pill.Text), ("member", t.Member), ("attempts", t.Tries.Count), ("attemptLabel", t.AttemptLabel))))),
