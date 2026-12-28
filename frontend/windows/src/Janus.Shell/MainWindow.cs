@@ -12,7 +12,7 @@ using Windows.System;
 namespace Janus.Shell;
 
 /// <summary>The one window: Windows' title bar with 返回, the sidebar's switch and the menu, and under it the start-up page or, once the service answers, the
-/// sidebar and the page it opened. Closing it quits: the service this app started stops with it.</summary>
+/// sidebar and the page it opened. Closed, it is put away and Janus goes on by the clock of the taskbar; quitting there or in its menu stops the service this app started.</summary>
 public sealed class MainWindow : Window
 {
     private readonly AppModel model;
@@ -20,6 +20,7 @@ public sealed class MainWindow : Window
     private readonly Border content = new();
     private readonly TitleBar bar = new() { Title = "Janus" };
     private readonly Button menu;
+    private readonly TrayIcon tray;
     private AppStores? shown;
     private bool leaving, front;
 
@@ -47,17 +48,21 @@ public sealed class MainWindow : Window
         bar.PaneToggleRequested += (_, _) => { if (model.Stores is { Root.Sheet: null, Sidebar: var side }) side.Open = !side.Open; };
         AddKeys();
         model.Changed += _ => Show();
-        Activated += (_, e) =>
-        {
-            front = e.WindowActivationState != WindowActivationState.Deactivated;
-            if (shown is not null) shown.Root.InFront = front;
-        };
+        // Put away it can still be the one in front, while its menu by the clock is open.
+        Activated += (_, e) => BeFront(e.WindowActivationState != WindowActivationState.Deactivated && AppWindow.IsVisible);
         AppWindow.Closing += OnClosing;
         model.Services.Notifier.Opened += alert =>
         {
             Come();
             model.Stores?.Root.Open(new Screen.Record(alert.Record, alert.Owner));
         };
+        tray = new(this);
+        tray.Chosen += Come;
+        tray.MenuAsked += (x, y) =>
+        {
+            if (tray.Choose(Tray.Menu(model.Stores), x, y)?.Does is { } what) Do(what);
+        };
+        tray.SessionEnds += Leave;
         Show();
     }
 
@@ -77,15 +82,21 @@ public sealed class MainWindow : Window
     private void Show()
     {
         if (content.Child is not null && ReferenceEquals(shown, model.Stores)) return;
-        if (shown is not null) shown.Root.Changed -= OnRoot;
+        if (shown is not null)
+        {
+            shown.Root.Changed -= OnRoot;
+            shown.Root.Inbox.Changed -= SayTray;
+        }
         shown = model.Stores;
         content.Child = shown is null ? new StartupPage(model) : new MainPage(shown);
         if (shown is not null)
         {
             shown.Root.Changed += OnRoot;
+            shown.Root.Inbox.Changed += SayTray;
             shown.Root.InFront = front;
         }
         OnRoot("");
+        SayTray("");
     }
 
     /// <summary>In another language everything is said anew.</summary>
@@ -159,26 +170,75 @@ public sealed class MainWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
         Activate();
         NativeWindow.Front(this);
+        BeFront(NativeWindow.IsFront(this));
+    }
+
+    private void BeFront(bool now)
+    {
+        front = now;
+        if (shown is not null) shown.Root.InFront = now;
+    }
+
+    // MARK: By the clock
+
+    /// <summary>Whether Janus shows by the clock.</summary>
+    public bool InTray => tray.Shown;
+
+    private void SayTray(string _) => tray.Say(Tray.Hint(shown), Tray.Waits(shown));
+
+    /// <summary>What a line of the menu by the clock does.</summary>
+    public void Do(TrayDoes what)
+    {
+        if (what is not (TrayDoes.Logs or TrayDoes.Quit)) Come();
+        var root = model.Stores?.Root;
+        switch (what)
+        {
+            case TrayDoes.Inbox: root?.Open(new Screen.Inbox()); break;
+            case TrayDoes.New: root?.Open(new Screen.Start(StartPlace.Anywhere)); break;
+            case TrayDoes.NewLoose: root?.Open(new Screen.Start(StartPlace.InNone)); break;
+            case TrayDoes.Settings: root?.OpenSettings(); break;
+            case TrayDoes.Logs: model.Services.Effects.Reveal(model.Backend.Home.Logs); break;
+            case TrayDoes.Quit: _ = Quit(); break;
+        }
     }
 
     // MARK: Leaving
 
-    /// <summary>Asked first when something is at work; then the service stops, and the app ends.</summary>
+    /// <summary>The window is put away, as it stands; where nothing by the clock would bring it back, the app quits.</summary>
     private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs e)
     {
         e.Cancel = true;
-        await Quit();
+        if (!tray.Shown) await Quit();
+        else if (await model.MayPutAway() && !leaving)
+        {
+            AppWindow.Hide();
+            BeFront(false);
+        }
     }
 
+    /// <summary>Asked first when something is at work; then the service stops, and the app ends.</summary>
     public async Task Quit()
     {
         if (leaving) return;
         leaving = true;
-        if (!await model.MayQuit())
+        if (!await model.MayQuit(Come))
         {
             leaving = false;
             return;
         }
+        End();
+    }
+
+    /// <summary>Without asking: Windows ends the session, or an update waits for the app to end.</summary>
+    public void Leave()
+    {
+        leaving = true;
+        End();
+    }
+
+    private void End()
+    {
+        tray.Dispose();
         AppWindow.Hide();
         model.Close();
         Application.Current.Exit();

@@ -23,6 +23,7 @@ namespace Janus.Driver;
 ///     pick-folder &lt;path&gt; (what the folder picker answers, and where a file is saved) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
 ///     front (the app's window, before the others) | notice &lt;title&gt; (a click on that notification)
+///     close-window (its ×) | tray (a click on the icon by the clock) | tray &lt;line of its menu&gt; | shot-tray &lt;name&gt; (its menu open, on the whole screen) | end-session (the person signs out)
 ///     mouse &lt;button&gt; (the click of a real mouse) | key &lt;name&gt; [times] (`ctrl-shift-m`) | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet
 ///     page talk|plan|changes|files|audit|subtask:&lt;id&gt;|member:&lt;id&gt;|full (what shows beside the conversation)
@@ -144,6 +145,7 @@ public sealed partial class Snapshots
             case "mouse": await Buttons.ClickByMouse(window, arg); return;
             case "quit": await window.Quit(); return;
         }
+        if (await FromWindows(name, arg)) return;
         // Not connected yet: only what the start page has answers.
         if (model.Stores is not { } stores) return;
         var root = stores.Root;

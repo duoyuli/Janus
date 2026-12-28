@@ -27,7 +27,9 @@
 找哪个服务、什么时候启动和停下，规则和 [Mac 应用](20261031-frontend.md#server_process)一样，由 [`Backend`](../../frontend/windows/src/Janus.Platform/Backend.cs) 决定，要问系统的都经 [`IServices`](../../frontend/windows/src/Janus.Platform/IServices.cs)。
 
 - Windows 没有 SIGTERM，停服务就是结束进程。Mac 上的服务收到 SIGTERM 也是直接结束，数据靠数据库的事务保住，所以两边一样安全。服务启动的 Agent 在服务自己的作业对象里，跟着结束；应用不把服务放进作业对象，因为操作电脑时替用户打开的程序要在 Janus 退出后继续开着。
-- 关掉窗口就是退出。
+- 关掉窗口后应用留在任务栏右边（[`TrayIcon`](../../frontend/windows/src/Janus.Shell/TrayIcon.cs)），和 Mac 的菜单栏一样，菜单写在 [`Tray`](../../frontend/windows/src/Janus.State/Tray.cs)。第一次关之前先说明；图标加不上时（没有资源管理器）关窗口就是退出，否则没有办法再打开它。
+- 有事等着时发系统通知，什么时候发和收回由 [`Notifier`](../../frontend/windows/src/Janus.State/Notifier.cs) 决定，写进系统的登记见[决策](../decisions/20261223-mac_app.md#windows_notifications)。
+- 注销和关机时不问，当场停下服务：Windows 只等几秒，数据已经在数据库里，没做完的任务下次接着做。
 
 <a id="windows_ui"></a>
 ## 界面

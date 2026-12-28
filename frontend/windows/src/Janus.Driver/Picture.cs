@@ -55,10 +55,21 @@ internal static partial class Picture
         });
     }
 
+    /// <summary>The whole screen, with the taskbar.</summary>
+    public static Task OfDesktop(string path) => Drawn(0, new() { Right = GetSystemMetrics(0), Bottom = GetSystemMetrics(1) }, path, (_, dc, r, screen) =>
+    {
+        const uint copy = 0x00CC0020;
+        BitBlt(dc, 0, 0, r.Right, r.Bottom, screen, 0, 0, copy);
+    });
+
     private static Task Drawn(Window window, string path, Action<nint, nint, Rect, nint> draw)
     {
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
-        if (!GetWindowRect(handle, out var r)) throw new InvalidOperationException("the window has no frame");
+        return GetWindowRect(handle, out var r) ? Drawn(handle, r, path, draw) : throw new InvalidOperationException("the window has no frame");
+    }
+
+    private static Task Drawn(nint handle, Rect r, string path, Action<nint, nint, Rect, nint> draw)
+    {
         int w = r.Right - r.Left, h = r.Bottom - r.Top;
         var screen = GetDC(0);
         var dc = CreateCompatibleDC(screen);
@@ -120,6 +131,8 @@ internal static partial class Picture
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool PrintWindow(nint window, nint dc, uint flags);
+    [LibraryImport("user32")]
+    private static partial int GetSystemMetrics(int what);
     [LibraryImport("user32")]
     private static partial nint GetDC(nint window);
     [LibraryImport("user32")]

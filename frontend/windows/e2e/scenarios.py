@@ -587,3 +587,4 @@ import solos  # noqa: E402,F401  The Loops and the memory; it adds its scenarios
 import teaming  # noqa: E402,F401  A team's task.
 import stewarding  # noqa: E402,F401  The steward's page and its settings.
 import wiki  # noqa: E402,F401  The steward's wiki.
+import staying  # noqa: E402,F401  The icon by the clock, and the ways the app ends.

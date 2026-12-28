@@ -57,6 +57,9 @@
 "GitHub 返回 %lld" = "GitHub returned %lld";
 "Janus 服务地址：%@:%@" = "Janus service address: %@:%@";
 "Janus 服务没有启动" = "Janus service did not start";
+"Janus 会在后台继续运行" = "Janus keeps running in the background";
+"关闭窗口" = "Close Window";
+"关掉窗口后，任务和对话照常进行，有事等你时会通知你。图标在任务栏右边，看不到就点那里的「^」：点它打开窗口，右键选「退出 Janus」才会停下。" = "With the window closed, tasks and chats go on, and you are notified when something waits on you. The icon is at the right end of the taskbar; if you don't see it, click “^” there. Click it to open the window; right-click it and choose Quit Janus to stop.";
 "Janus，%lld 件待处理" = "Janus, %lld pending";
 "M月d日 HH:mm" = "MMM d, HH:mm";
 "Token 总量" = "Total Tokens";

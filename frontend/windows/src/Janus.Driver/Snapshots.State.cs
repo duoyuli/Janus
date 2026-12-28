@@ -29,7 +29,7 @@ public sealed partial class Snapshots
     {
         if (model.Stores is not { } stores || stores.Root.Setup is not { } setup)
             return Json.Of(("agents", Json.Null), ("backend", Phase(model.Backend.Now)), ("problem", model.Backend.Now is Backend.Phase.Failed(var why) ? why.Json : Json.Null), ("detail", Detail()),
-                ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("unknown", Strings(unknown)));
+                ("tray", TrayState()), ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("unknown", Strings(unknown)));
         var root = stores.Root;
         return Json.Of(
             ("backend", Phase(model.Backend.Now)), ("owned", model.Backend.Owned), ("connected", root.ServiceLostAt is null),
@@ -50,7 +50,7 @@ public sealed partial class Snapshots
             ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
             ("runtimes", Runtimes(stores.Agents)), ("logins", Logins(setup)), ("hostEnv", HostEnv(stores.HostEnv)), ("hostTry", stores.HostEnv.Tried ?? Json.Null),
             ("timeZone", stores.Preferences.TimeZone ?? Json.Null), ("otherDevices", stores.Preferences.OtherDevices ?? Json.Null), ("sendKey", stores.Preferences.SendKey.ToString()),
-            ("launchAtLogin", stores.Preferences.AtLogin?.ToString().ToLowerInvariant()), ("notices", Json.List(Notifications.Standing.Select(n => Json.Of(("title", n.Title), ("text", n.Text))))), ("feedback", root.FeedbackText), ("usage", stores.Usage.Summary.Value?.Text),
+            ("launchAtLogin", stores.Preferences.AtLogin?.ToString().ToLowerInvariant()), ("tray", TrayState()), ("notices", Json.List(Notifications.Standing.Select(n => Json.Of(("title", n.Title), ("text", n.Text))))), ("feedback", root.FeedbackText), ("usage", stores.Usage.Summary.Value?.Text),
             ("start", Start(stores.Start)), ("run", Run(stores.Records.Shown)),
             ("pending", Entries(root.Inbox.View.Pending)), ("later", Entries(root.Inbox.View.Later)), ("working", Strings(root.Sidebar.AtWork.Select(r => r.Id))),
             ("loops", Loops(stores)), ("loopLog", stores.Loops.Log is { } log ? Json.Of(("loop", log.Loop), ("wakes", Json.List(log.Wakes.Select(w => w.Json)))) : Json.Null), ("memory", Memory(stores)), ("renaming", root.Renaming?.Id),

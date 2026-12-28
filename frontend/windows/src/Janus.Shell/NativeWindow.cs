@@ -10,6 +10,10 @@ internal static partial class NativeWindow
 
     public static void Front(Window window) => SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
 
+    public static bool IsFront(Window window) => GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window);
+
+    [LibraryImport("user32")]
+    private static partial nint GetForegroundWindow();
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint window);

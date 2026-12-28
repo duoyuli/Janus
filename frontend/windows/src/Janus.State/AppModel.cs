@@ -47,9 +47,24 @@ public sealed class AppModel : Observable
     }
 
     /// <summary>Whether the app may quit: the service is not its own and goes on without it, nothing is at work, or the person agrees to interrupt it.</summary>
-    public async Task<bool> MayQuit() =>
-        !Backend.Owned || Stores is not { } stores || !await stores.Root.AtWork()
-        || await Services.Effects.Ask(new(L.Text("退出 Janus？"), L.Text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"), L.Text("退出")));
+    /// <param name="come">Brings the window forward, for the question to be seen.</param>
+    public async Task<bool> MayQuit(Action come)
+    {
+        if (!Backend.Owned || Stores is not { } stores || !await stores.Root.AtWork()) return true;
+        come();
+        return await Services.Effects.Ask(new(L.Text("退出 Janus？"), L.Text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"), L.Text("退出")));
+    }
+
+    private const string ToldOfTray = "janus.trayTold";
+
+    /// <summary>Whether the window may be put away, with the app going on by the clock. Said once, before the first time: nothing else would tell a person who closes it that Janus still runs.</summary>
+    public async Task<bool> MayPutAway()
+    {
+        if (Services.Defaults.Bool(ToldOfTray)) return true;
+        if (!await Services.Effects.Ask(new(L.Text("Janus 会在后台继续运行"), L.Text("关掉窗口后，任务和对话照常进行，有事等你时会通知你。图标在任务栏右边，看不到就点那里的「^」：点它打开窗口，右键选「退出 Janus」才会停下。"), L.Text("关闭窗口")))) return false;
+        Services.Defaults.Set(ToldOfTray, true);
+        return true;
+    }
 
     /// <summary>The app is ending: nothing more is read, and the service it started stops.</summary>
     public void Close()
