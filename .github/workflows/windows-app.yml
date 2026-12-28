@@ -76,7 +76,7 @@ jobs:
     name: The window, end to end
     needs: [build, service]
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
