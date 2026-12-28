@@ -3,8 +3,10 @@
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
+import zlib
 
 import lib
 from app import App, drawn
@@ -202,6 +204,34 @@ def window(ctx, c):
     c(not said, f"除了用户起的名字，页面上没有中文（{said}）")
 
 
+def dark(path):
+    """How many pixels of the list on the left are almost black: its words are few, and the frame round what the keyboard is on adds hundreds."""
+    with open(path, "rb") as f:
+        data, at, packed = f.read(), 8, b""
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at:at + 8])
+        body = data[at + 8:at + 8 + size]
+        if kind == b"IHDR":
+            width, height, _, colour = struct.unpack(">IIBB", body[:10])
+        elif kind == b"IDAT":
+            packed += body
+        at += size + 12
+    deep = {2: 3, 6: 4}[colour]
+    rows, above, count = zlib.decompress(packed), bytearray(width * deep), 0
+    for y in range(height):
+        start = y * (width * deep + 1)
+        how, row = rows[start], bytearray(rows[start + 1:start + 1 + width * deep])
+        for i in range(len(row)):
+            left, up, corner = row[i - deep] if i >= deep else 0, above[i], above[i - deep] if i >= deep else 0
+            guess = left + up - corner
+            near = min((abs(guess - left), 0, left), (abs(guess - up), 1, up), (abs(guess - corner), 2, corner))[2]
+            row[i] = (row[i] + (0, left, up, (left + up) // 2, near)[how]) & 255
+        # Off the window's edge, where the screen behind it is black.
+        count += sum(max(row[x * deep:x * deep + 3]) < 50 for x in range(20, 240)) if 60 < y < height - 20 else 0
+        above = row
+    return count
+
+
 @scenario("settings")
 def settings(ctx, c):
     """设置：占满窗口，左侧分类切换页面，回到打开它之前的页面，下次打开还在上次的分类"""
@@ -215,6 +245,9 @@ def settings(ctx, c):
     c(st["settings"] and st["settingsTab"] == "general" and kinds <= set(st["clickable"]) and "账本" not in st["clickable"], "设置占满窗口，左侧是七个分类，侧栏让开")
     c({"应用", "谁来做", "共用"} <= set(st["texts"]), "分类按「应用」「谁来做」「共用」分组")
     c(drawn(app.picture("settings")), "设置（settings.png）")
+    app.do("appearance light", "mouse 用量", "shot-frame settings-by-mouse", "mouse 关于", "key tab", "key shift-tab", "shot-frame settings-by-keyboard")
+    by_mouse, by_keyboard = dark(app.picture("settings-by-mouse")), dark(app.picture("settings-by-keyboard"))
+    c(by_keyboard > by_mouse + 400, f"用鼠标点分类没有焦点框，用键盘时有（深色像素 {by_mouse}、{by_keyboard}；settings-by-mouse.png、settings-by-keyboard.png）")
     st = app.do("click 用量", "back")
     c(not st["settings"] and st["screen"] == "project:ledger", "返回回到打开设置之前的页面")
     st = app.do("open settings")

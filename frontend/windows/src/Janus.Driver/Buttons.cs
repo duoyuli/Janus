@@ -99,6 +99,10 @@ internal static class Buttons
         await Task.Delay(300);
     }
 
+    /// <summary>Clicks the button named <paramref name="label"/> with the mouse: what Windows shows for a mouse alone, or for a keyboard alone, `Click` cannot tell.</summary>
+    public static Task ClickByMouse(MainWindow window, string label) =>
+        Hand.Click(window, All(Everything(window)).FirstOrDefault(b => b.Name == label).Button ?? throw new InvalidOperationException($"no button 「{label}」 on screen"));
+
     /// <summary>Clicks the button named <paramref name="label"/>, once there is one (up to two seconds).</summary>
     public static Task Click(MainWindow window, string label) => Click(() => Everything(window), label);
 
