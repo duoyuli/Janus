@@ -513,7 +513,9 @@ def steward_health(ctx, c):
     st = app.until(lambda s: s["steward"]["messages"][-1]["kind"] == "reply" and "Janus 自身" in s["steward"]["messages"][-1]["text"] and not s["stewardWorking"], "问起来能答")
     seen = said(st)[-1]
     c("- Agent Claude Code · 登录失效" in seen and "- 微信 · 没有连接" in seen and "e2e-token" not in seen, f"概况里逐项写着，没有密钥（{seen[-200:]}）")
-    st = app.until(lambda s: "登录失效" in s["texts"] and any(problem["title"] in t for t in s["texts"]), "设置里写着登录失效和原因", "open settings:agents")
+    app.until(lambda s: "登录失效" in s["texts"], "设置里那一行写着登录失效", "open settings:agents")
+    app.do("click Claude Code")
+    app.until(lambda s: any(problem["title"] in t for t in s["texts"]), "点开那一行是原因")
     app.do("shot agent-signed-out")
     c(drawn(app.picture("agent-signed-out")), "设置里的「登录失效」（agent-signed-out.png）")
     os.remove(expired)
