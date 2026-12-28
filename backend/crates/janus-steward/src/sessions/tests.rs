@@ -264,20 +264,15 @@ async fn a_deleted_session_is_not_read_again_and_its_item_goes() {
 
 #[test]
 fn forgetting_the_steward_takes_the_sessions_and_only_the_person_reads_the_file() {
-    let (app, dir, _) = reading("forget");
+    let (app, dir, _) = reading("forget-sessions");
     write(&dir.join("s1.jsonl"), &login());
     read(&app);
     let path = app.k.cfg.layout.steward_sessions();
-    #[cfg(unix)]
-    {
-        use janus_base::paths::Written;
-        use std::os::unix::fs::PermissionsExt;
-        for end in ["", "-wal", "-shm"] {
-            let file = PathBuf::from(format!("{}{end}", path.written()));
-            if file.exists() {
-                assert_eq!(file.metadata().unwrap().permissions().mode() & 0o077, 0, "{end}");
-            }
-        }
+    for end in ["", "-wal", "-shm"] {
+        let mut file = path.clone().into_os_string();
+        file.push(end);
+        let file = PathBuf::from(file);
+        assert!(!file.exists() || janus_base::testkit::system::is_owner_only(&file), "{end}");
     }
     let mut going = {
         append(&dir.join("s1.jsonl"), &format!("{}\n", said("2026-12-01T09:00:00.000Z", "还在读")));
@@ -569,4 +564,22 @@ fn what_an_upgrade_changed_goes_to_wechat_while_connected() {
     read(&app);
     let (id, _) = told(&app).pop().unwrap();
     assert!(app.k.db.outbox_to_go(&id).unwrap().is_none());
+}
+
+/// Agreeing starts the read by itself: a source added before is not left to its next turn.
+#[tokio::test(flavor = "multi_thread")]
+async fn agreeing_reads_what_was_added_before() {
+    let (app, d, _) = reading("sessions-agreed");
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
+    write(&d.join("s1.jsonl"), &login());
+    app.read_sessions().await;
+    assert!(kept(&app).is_empty(), "nothing before they agree");
+    app.steward_consent(typed(json!({ "agree": true }))).unwrap();
+    for _ in 0..500 {
+        if !kept(&app).is_empty() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("what was added before is read once they agree");
 }
