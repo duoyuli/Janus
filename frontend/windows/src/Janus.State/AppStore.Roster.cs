@@ -88,29 +88,6 @@ public sealed partial class AppStore
             return;
         }
         var one = new One(One.Kind.Employee, recruiter.Id);
-        await (Screen is Screen.Start && !ShowingSettings ? starts.Recruit(one) : starts.Chat(one));
-    }
-
-    // MARK: Settings › 数字员工和团队
-
-    public enum PeoplePane { Employees, Presets }
-
-    /// <summary>What that page shows: the digital employees, or the team presets.</summary>
-    public PeoplePane SettingsPeople { get; set => Set(ref field, value); }
-
-    /// <summary>The digital employee it shows; null for the first in the list.</summary>
-    public string? SettingsEmployee { get; set => Set(ref field, value); }
-
-    /// <summary>Show digital employee <paramref name="id"/> where it is changed.</summary>
-    public void EditEmployee(string id)
-    {
-        (SettingsPeople, SettingsEmployee) = (PeoplePane.Employees, id);
-        OpenSettings();
-    }
-
-    public void OpenPresets()
-    {
-        SettingsPeople = PeoplePane.Presets;
-        OpenSettings();
+        await FromSheet(() => _ = Screen is Screen.Start && !ShowingSettings ? starts.Recruit(one) : starts.Chat(one));
     }
 }

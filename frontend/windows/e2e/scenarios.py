@@ -194,3 +194,142 @@ def settings(ctx, c):
     st = app.do("open settings")
     c(st["settingsTab"] == "usage", "再打开设置，还在上次的分类")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
+
+
+def field(state, name):
+    """What is written in the field called `name`."""
+    return next(f["text"] for f in state["fields"] if f["name"] == name)
+
+
+def tab_to(app, name):
+    """Go to the control called `name` with the Tab key, as a person without a mouse does."""
+    for _ in range(40):
+        st = app.do("key tab")
+        if st["focused"] == name:
+            return st
+    raise lib.Failure(f"按 Tab 到不了「{name}」，最后在「{st['focused']}」")
+
+
+def served(ctx, kind):
+    return {x["id"]: x for x in ctx.api("GET", "/api/setup?lang=zh")[kind]}
+
+
+def staff(ctx):
+    """小周 on an Agent that was checked, 林舟 who can lead, 韩松 beside them, and the team of 林舟 and 韩松."""
+    ctx.serve()
+    ctx.hire()
+    ctx.fake.touch("models")
+    ctx.api("POST", "/api/agents/claude-e2e/check")
+    wait(lambda: served(ctx, "agents")["claude-e2e"]["phase"] == "ok", "Agent 检查通过", 90)
+    for id_, fields in {"lin": {"name": "林舟", "duty": "写后端代码", "lead": True, "group": "研发"}, "han": {"name": "韩松", "duty": "审查变更", "group": "研发"}}.items():
+        ctx.api("POST", "/api/setup/employees", {"id": id_, "agent": "claude-e2e", **fields})
+    lin = {"employee": "lin"}
+    ctx.api("POST", "/api/setup/presets", {"id": "duo", "name": "两人组", "lead": lin, "seats": [lin, {"employee": "han"}]})
+
+
+@scenario("presets")
+def presets(ctx, c):
+    """团队预设：打开选人列表，搜索，用键盘选中，加进队伍、换负责人、开分身，存下来和服务端一致；删除前先问"""
+    staff(ctx)
+    app = ctx.open()
+    app.ready()
+    st = app.do("appearance light", "open settings:employees", "click 团队预设 1", "shot presets")
+    c("两人组" in st["clickable"] and "还没有这一页" not in " ".join(st["texts"]), "团队预设列出已有的一支队伍（presets.png）")
+    st = app.do("click 新建预设", "shot preset-new")
+    c(st["sheet"] == "preset" and field(st, "名字") == "", "新建预设的面板打开，名字空着（preset-new.png）")
+
+    st = app.do("fill 名字 发布小队", "click 选人", "shot-frame people-list")
+    people = served(ctx, "employees")
+    offered = [e["name"] for e in people.values() if not e.get("archived")]
+    unbound = [e["name"] for e in people.values() if not e.get("agent")]
+    c("Claude Code" in st["clickable"] and set(unbound) & set(st["texts"]) and "还没有绑定 Agent" in st["texts"] and not set(unbound) & set(st["clickable"]), f"选人列表里有 Agent 和数字员工，没绑 Agent 的写明原因、不能选（people-list.png，共 {len(offered)} 位）")
+    c(st["focused"] == "找人", f"列表打开后焦点在搜索框（{st['focused']}）")
+    st = app.do("click 其余 4 位")
+    c({"小周", "林舟", "韩松"} <= set(st["clickable"]), "点「其余 4 位」列出所有人，绑了 Agent 的都能选")
+    st = app.do("fill 找人 ", "letters 审查", "shot-frame people-search")
+    c("韩松" in st["clickable"] and "小周" not in st["clickable"], "输入「审查」，按职责只剩韩松（people-search.png）")
+    st = app.do("key down")
+    c(st["focused"] == "韩松", f"按 ↓ 从搜索框到第一个人（{st['focused']}）")
+    st = app.do("key enter", "shot-frame people-picked")
+    c("移除韩松" in st["clickable"] and "找人" in [f["name"] for f in st["fields"]], "按回车把韩松加进队伍，列表还开着（people-picked.png）")
+    st = app.do("fill 找人 林舟", "click 林舟", "fill 找人 小周", "click 小周", "key escape", "shot preset-crew")
+    c(st["sheet"] == "preset" and "找人" not in [f["name"] for f in st["fields"]], "Esc 只关上列表，面板还在（preset-crew.png）")
+    c({"移除林舟", "移除韩松", "移除小周"} <= set(st["clickable"]) and "负责人" in st["texts"], "三个人都在队伍里，能当负责人的林舟是负责人")
+    tab_to(app, "小周加一个分身")
+    st = app.do("key space", "appearance dark", "shot preset-crew-dark")
+    c("×2" in st["texts"] and st["focused"] == "小周加一个分身", f"小周开两个分身，焦点还在原来的按钮（{st['focused']}，preset-crew-dark.png）")
+    st = app.do("click 加人", "shot-frame people-dark", "key escape")
+    app.do("click 保存")
+    st = app.until(lambda s: s["sheet"] is None, "面板关上")
+    made = next(p for p in served(ctx, "presets").values() if p["name"] == "发布小队")
+    seats = {s["employee"]: s.get("clones", 1) for s in made["seats"]}
+    c(made["lead"] == {"employee": "lin"} and seats == {"han": 1, "lin": 1, "zhou": 2}, f"服务端存下的队伍和面板里一样（{seats}）")
+
+    st = app.do("click 发布小队 的更多操作", "click 删除…")
+    c("发布小队" in st["asked"]["title"] and made["id"] in served(ctx, "presets"), f"删除前先问（{st['asked']['title']}），没答应就还在")
+    app.do("answer yes", "click 发布小队 的更多操作", "click 删除…")
+    c(made["id"] not in served(ctx, "presets"), "答应之后删掉了")
+    c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
+
+
+@scenario("employees")
+def employees(ctx, c):
+    """数字员工：找人和分组，改职责和模型、Ctrl+S 保存，别人同时改的不丢，历史和还原，归档，删除；新建"""
+    staff(ctx)
+    app = ctx.open()
+    app.ready()
+    st = app.do("appearance light", "open settings:employees", "click 韩松", "shot employees")
+    c({"小周", "林舟", "韩松"} <= set(st["clickable"]) and "研发" in st["texts"] and field(st, "职责") == "审查变更", "列表按分组列出每个人，右边是韩松的职责和指令（employees.png）")
+    st = app.until(lambda s: not s["employeeEdit"]["judged"] is None, "服务端看过草稿")
+    c("模型" in st["clickable"], "Agent 报出的模型可以选")
+    st = app.do("click 模型", "click Deep", "click 推理强度", "shot-frame employee-effort", "click Max", "shot employee-model")
+    c({k: st["employeeEdit"]["draft"].get(k) for k in ("model", "effort")} == {"model": "deep", "effort": "max"}, "选了模型，再选它才有的推理强度（employee-effort.png、employee-model.png）")
+    app.do("click 放弃")
+    st = app.do("fill 找人 后端")
+    c("林舟" in st["clickable"] and "小周" not in st["clickable"], "按职责找到林舟")
+
+    st = app.do("fill 找人 ", "click 韩松", "fill 职责 审查变更，找反例", "shot employees-unsaved")
+    c(st["employeeEdit"]["dirty"] and {"保存", "放弃"} <= set(st["clickable"]) and "没保存" in st["texts"], "改了以后出现保存和放弃，列表里也标出来（employees-unsaved.png）")
+    ctx.api("POST", "/api/setup/employees", {**served(ctx, "employees")["han"], "prompt": "先读测试。"})
+    st = app.until(lambda s: field(s, "指令") == "先读测试。", "别的客户端改的指令出现在表单里")
+    c(field(st, "职责") == "审查变更，找反例", "别的客户端改了指令，这里写了没存的职责还在")
+    st = app.do("click 林舟", "click 韩松")
+    c(field(st, "职责") == "审查变更，找反例", "去看别人再回来，写了没存的还在")
+    app.do("key ctrl-s")
+    st = app.until(lambda s: not s["employeeEdit"]["dirty"], "保存好了")
+    now = served(ctx, "employees")["han"]
+    c((now["duty"], now["prompt"]) == ("审查变更，找反例", "先读测试。"), "Ctrl+S 保存，服务端两处都是新的")
+
+    st = app.do("click 历史版本", "shot employee-history")
+    versions = ctx.api("GET", "/api/employees/han/history?lang=zh")["versions"]
+    c(len(versions) >= 3 and {v["title"] for v in versions} <= set(st["texts"]), f"历史列出 {len(versions)} 个版本（employee-history.png）")
+    st = app.do(f"click {versions[-1]['title']}")
+    st = app.until(lambda s: "恢复到这一版" in s["clickable"] or None, "打开最早的一版")
+    app.do("shot employee-version", "click 恢复到这一版")
+    app.until(lambda s: field(s, "职责") == "审查变更", "表单回到最早的职责")
+    c(served(ctx, "employees")["han"]["duty"] == "审查变更", "恢复最早的一版，表单和服务端都回去了")
+
+    st = app.do("click 归档")
+    c(st["problems"] and served(ctx, "employees")["han"].get("archived") is not True, f"还在预设里的不能归档，写明在哪（{st['problems'][0]['title']}）" if st["problems"] else "还在预设里的不能归档")
+    app.do("shot employee-in-use")
+    st = app.do("click 小周", "click 归档")
+    st = app.until(lambda s: "已归档" in s["texts"], "小周归档")
+    c(served(ctx, "employees")["zhou"]["archived"], "没人用的可以归档，列在最后")
+    st = app.do("click 小周 的更多操作", "click 删除…")
+    c("小周" in st["asked"]["title"] and "zhou" in served(ctx, "employees"), "删除前先问，没答应就还在")
+    app.do("answer yes", "click 小周 的更多操作", "click 删除…")
+    app.until(lambda s: "小周" not in s["clickable"], "小周从列表里消失")
+    c("zhou" not in served(ctx, "employees"), "答应之后删掉了")
+
+    st = app.do("appearance dark", "click 新建数字员工", "fill 名字 顾遥", "fill 职责 写文档", "shot employee-new")
+    c(st["sheet"] == "employee" and st["employeeEdit"]["draft"]["agent"] == "claude-e2e", "新建的面板，Agent 已经选好能用的（employee-new.png，深色）")
+    app.do("click 创建")
+    st = app.until(lambda s: s["sheet"] is None and "顾遥" in s["clickable"], "创建好了")
+    c(field(st, "名字") == "顾遥", "创建以后页面就在新人这里")
+    c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
+    leave(app)
+
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready("英文界面连上服务")
+    st = app.do("size 1024x768", "appearance light", "open settings:employees", "shot employees-english", "click Team Presets 1", "shot presets-english")
+    c("New Team Preset" in " ".join(st["clickable"]) or "Team Presets 1" in st["clickable"], "英文，1024×768（employees-english.png、presets-english.png）")

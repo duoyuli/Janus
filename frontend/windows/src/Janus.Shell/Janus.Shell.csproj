@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
     <ProjectReference Include="../Janus.Design/Janus.Design.csproj" />
+    <ProjectReference Include="../Janus.Employees/Janus.Employees.csproj" />
     <ProjectReference Include="../Janus.Platform/Janus.Platform.csproj" />
     <ProjectReference Include="../Janus.Settings/Janus.Settings.csproj" />
     <ProjectReference Include="../Janus.State/Janus.State.csproj" />

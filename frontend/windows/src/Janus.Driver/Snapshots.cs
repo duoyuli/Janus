@@ -18,6 +18,7 @@ namespace Janus.Driver;
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name) | close-sheet
+///     key &lt;name&gt; [times] | letters &lt;text&gt; (the keyboard, to what has the focus)
 /// </summary>
 // @project-doc docs/operations/20261227-windows.md#app
 public sealed partial class Snapshots
@@ -95,6 +96,8 @@ public sealed partial class Snapshots
             case "pick-folder": Effects.Folder = arg; return;
             case "pick-file": Effects.File = arg; return;
             case "fill": Fill(arg); return;
+            case "key": await Keys(arg); return;
+            case "letters": await Letters(arg); return;
             case "click": await Buttons.Click(window, arg); return;
             case "quit": _ = window.Quit(); return;
         }
@@ -115,10 +118,13 @@ public sealed partial class Snapshots
 
     private void Fill(string arg)
     {
-        var (name, text) = Cut(arg, ' ');
+        // A field's name may have a space in it: the longest that fits.
+        var into = Buttons.Everything(window).Where(t => t is TextBox or PasswordBox && AutomationProperties.GetName(t) is { Length: > 0 } called && $"{arg} ".StartsWith(called + " ", StringComparison.Ordinal))
+            .MaxBy(t => AutomationProperties.GetName(t).Length);
+        var name = into is null ? Cut(arg, ' ').Item1 : AutomationProperties.GetName(into);
         // `\n` in it is a new line: a command is one.
-        text = text.Replace("\\n", "\r", StringComparison.Ordinal);
-        switch (Buttons.Everything(window).FirstOrDefault(t => t is TextBox or PasswordBox && AutomationProperties.GetName(t) == name))
+        var text = arg[Math.Min(name.Length + 1, arg.Length)..].Replace("\\n", "\r", StringComparison.Ordinal);
+        switch (into)
         {
             case TextBox field: field.Text = text; break;
             case PasswordBox field: field.Password = text; break;

@@ -44,6 +44,7 @@ public sealed partial class Snapshots
             ("projects", Json.List(setup.Projects.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("path", p.Path), ("who", p.Who?.Json ?? Json.Null), ("whoName", p.WhoName),
                 ("problems", Strings(p.Problems.Select(x => x.Text))))))),
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
+            ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
             ("inboxWaiting", root.Pending), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
     }
 

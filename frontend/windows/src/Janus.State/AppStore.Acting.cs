@@ -16,18 +16,21 @@ public sealed partial class AppStore
     {
         switch (to)
         {
-            case Problem.Target.Open(var place, var item) when Way(place, item) is { } go:
-                // The place is under the sheet: what is written in it goes only if the person says so.
-                if (Sheet is not null)
-                {
-                    if (!await MayDiscard()) return;
-                    CloseSheet();
-                }
-                go();
-                break;
+            case Problem.Target.Open(var place, var item) when Way(place, item) is { } go: await FromSheet(go); break;
             case Problem.Target.Retry or Problem.Target.Resume when retry is not null: await retry(); break;
             case Problem.Target.Link(var url): Services.Effects.Open(url); break;
         }
+    }
+
+    /// <summary>Go to a place in the window. Under a sheet it would not be seen: that closes first, and what is written in it goes only if the person says so.</summary>
+    private async Task FromSheet(Action go)
+    {
+        if (Sheet is not null)
+        {
+            if (!await MayDiscard()) return;
+            CloseSheet();
+        }
+        go();
     }
 
     /// <summary>How the app goes to a place the server names (`problem::Place`); null for one Windows has nothing for (macOS's permissions) or that is gone.</summary>
@@ -38,7 +41,7 @@ public sealed partial class AppStore
         "library" => () => OpenSettings(SettingsTab.Library),
         "steward" => () => OpenSettings(SettingsTab.Steward),
         "stewardSources" or "stewardWiki" => () => Open(new Screen.Steward()),
-        "preset" => () => OpenSettings(SettingsTab.Employees),
+        "preset" => OpenPresets,
         "project" when item is not null && Project(item) is not null => () => Open(new Screen.Project(item)),
         "loops" when item is { Length: > 0 } => () => Open(new Screen.Loops(item)),
         _ => null,

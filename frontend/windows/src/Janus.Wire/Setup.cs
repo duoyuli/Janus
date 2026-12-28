@@ -59,6 +59,18 @@ public sealed class Employee(Json j) : Served(j)
     public bool Lead { get; } = j["lead"].Truthy;
     /// <summary>The hash of its picture; empty shows a silhouette in its color.</summary>
     public string Avatar { get; } = j["avatar"].Str;
+    /// <summary>What keeps it from being deleted: where it is used, and what to do; null when nothing does.</summary>
+    public Problem? InUse { get; } = Problem.Of(j["inUse"]);
+    /// <summary>In no team preset.</summary>
+    public bool Spare { get; } = j["spare"].Truthy;
+    /// <summary>Used before, and not lately.</summary>
+    public bool Idle { get; } = j["usage"]["idle"].Truthy;
+    /// <summary>When it last worked, in words.</summary>
+    public string LastUsed { get; } = j["usage"]["last"].Str;
+    /// <summary>How much it did, in words.</summary>
+    public string Usage { get; } = j["usage"]["line"].Str;
+    /// <summary>The presets it is in.</summary>
+    public Many<string> Presets { get; } = [.. j["presets"].Array.Select(p => p["id"].Str)];
 }
 
 /// <summary>A folder, who its work goes to by default, and what everyone working in it is given
@@ -83,7 +95,16 @@ public sealed class Preset(Json j) : Served(j)
     /// <summary>How many are in it and who leads, in words.</summary>
     public string Line { get; } = j["line"].Str;
     public Crew Crew { get; } = Crew.Of(j);
+    /// <summary>What keeps it from working, with what fixes each.</summary>
+    public Many<Fix> Problems { get; } = [.. j["problems"].Array.Select(Fix.Of)];
+    /// <summary>The projects whose work goes to it by default, by name.</summary>
+    public Many<string> UsedBy { get; } = [.. j["usedBy"].Strings];
+    /// <summary>What deleting it does.</summary>
+    public string DeleteNote { get; } = j["deleteNote"].Str;
 }
+
+/// <summary>A group digital employees are listed under, with who is in it, those most at work lately first; "" for those in none.</summary>
+public sealed record EmployeeGroup(string Name, Many<string> Employees);
 
 /// <summary>The setup objects (`GET /api/setup`).</summary>
 public sealed class Setup(Json j) : Served(j)
@@ -92,6 +113,8 @@ public sealed class Setup(Json j) : Served(j)
 
     public Many<Json> Agents { get; } = [.. j["agents"].Array];
     public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
+    /// <summary>The groups they are listed under, in the server's order.</summary>
+    public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, [.. g["employees"].Strings]))];
     public Many<Project> Projects { get; } = [.. j["projects"].Array.Select(p => new Project(p))];
     public Many<Preset> Presets { get; } = [.. j["presets"].Array.Select(p => new Preset(p))];
     /// <summary>Who a temporary chat goes to where nothing says otherwise; null while no Agent can work.</summary>

@@ -29,9 +29,9 @@ internal static class Buttons
 
     /// <summary>Buttons, and the rows of an open menu.</summary>
     private static IEnumerable<(string Name, Control Button)> All(MainWindow window) =>
-        Everything(window).OfType<Control>().Where(b => b is ButtonBase or MenuFlyoutItem or ToggleSwitch && b.IsEnabled).Select(b => (Name(b), b)).Where(b => b.Item1.Length > 0);
+        Everything(window).OfType<Control>().Where(b => b is ButtonBase or MenuFlyoutItem or MenuFlyoutSubItem or ToggleSwitch && b.IsEnabled).Select(b => (Name(b), b)).Where(b => b.Item1.Length > 0);
 
-    private static string Name(Control b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b is MenuFlyoutItem item ? item.Text : (b as ButtonBase)?.Content as string ?? "";
+    private static string Name(Control b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b is MenuFlyoutItem item ? item.Text : b is MenuFlyoutSubItem more ? more.Text : (b as ButtonBase)?.Content as string ?? "";
 
     public static IEnumerable<string> Labels(MainWindow window) => All(window).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
 

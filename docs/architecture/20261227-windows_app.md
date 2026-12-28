@@ -14,7 +14,8 @@
 | 0 | `Janus.Base` | 各处都用的值：JSON、文字、`Problem`、应用自己的设置 |
 | 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Markdown` | 接口和服务端发来的东西；服务进程和系统；把 Markdown 读成块 |
 | 2 | `Janus.State`、`Janus.Design` | 全部 store，按功能分文件；颜色、字体和组件 |
-| 3 起 | 功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |
+| 3 | `Janus.People` | 几个页面都用的头像、选人和组队 |
+| 4 起 | 功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |
 
 - **`Base`、`Wire`、`Platform`、`Markdown`、`State` 不碰 WinUI**，所以在 Mac 上也能编译和测试。要判断的事都放在这几层，画界面的项目只剩怎样画。Mac 应用把功能的 store 放在功能自己的模块里，这里合在 `Janus.State`，为的就是这一点。
 - 依赖表在 [`LayerTests`](../../frontend/windows/tests/Janus.SourceTests/LayerTests.cs)，加项目时在表里给它一个位置，再加进 `Janus.slnx`。

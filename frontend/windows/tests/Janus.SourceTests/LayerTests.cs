@@ -15,7 +15,7 @@ public sealed partial class LayerTests
         ["Janus.State", "Janus.Design"],
         ["Janus.People"],
         ["Janus.Session"],
-        ["Janus.Projects", "Janus.Chats", "Janus.Settings"],
+        ["Janus.Projects", "Janus.Chats", "Janus.Settings", "Janus.Employees"],
         ["Janus.Shell"],
         ["Janus.Driver"],
         ["Janus"],
