@@ -187,6 +187,15 @@ CREATE TABLE "steward_messages" (
            looked TEXT NOT NULL DEFAULT '[]',
            pages TEXT NOT NULL DEFAULT '[]'
          );
+CREATE TABLE steward_routines (
+                   n INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, trigger TEXT NOT NULL,
+                   look TEXT NOT NULL, deliver TEXT NOT NULL, state TEXT NOT NULL, replaces INTEGER,
+                   said TEXT NOT NULL, via TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER,
+                   since INTEGER NOT NULL);
+CREATE TABLE steward_routine_runs (
+                   id TEXT PRIMARY KEY, routine INTEGER NOT NULL, slot INTEGER, at INTEGER NOT NULL,
+                   made_up INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, words TEXT NOT NULL DEFAULT '',
+                   until INTEGER);
 CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL;
 CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq);
 CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in);
@@ -217,10 +226,11 @@ CREATE UNIQUE INDEX runs_dispatch_key
 CREATE UNIQUE INDEX solos_dispatch_key
                ON solos (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 CREATE INDEX steward_messages_at ON steward_messages (at);
+CREATE INDEX steward_routine_runs_at ON steward_routine_runs (routine, at);
 INSERT INTO "configs" VALUES('other_devices','app','{"enabled":true}',0);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 155;
+PRAGMA user_version = 160;
 COMMIT;

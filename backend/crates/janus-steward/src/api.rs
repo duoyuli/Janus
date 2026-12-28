@@ -54,6 +54,9 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/suggestions/{id}/dismiss", post(dismiss_suggestion))
         .route("/api/steward/follow-ups/{id}", put(edit_follow_up).delete(drop_follow_up))
         .route("/api/steward/follow-ups/{id}/send", post(send_follow_up))
+        .route("/api/steward/routines/{n}", put(save_routine))
+        .route("/api/steward/routines/{n}/runs", get(routine_runs))
+        .route("/api/steward/routines/{n}/{act}", post(act_on_routine))
         .route("/api/steward/wechat", delete(wechat_disconnect))
         .route("/api/steward/wechat/connect", post(wechat_connect))
         .route("/api/steward/wechat/pin", post(wechat_pin))
@@ -235,6 +238,27 @@ async fn send_follow_up(
     Body(ask): Body<crate::FollowUpSend>,
 ) -> ApiResult {
     reply(app.send_follow_up(&id, ask)?)
+}
+
+/// Change a routine: its terms whole (`RoutineTerms`), as the person wrote them.
+async fn save_routine(
+    State(app): State<Arc<Steward>>,
+    UrlPath(n): UrlPath<i64>,
+    Body(terms): Body<crate::store::routines::RoutineTerms>,
+) -> ApiResult {
+    reply(app.save_routine(n, terms)?)
+}
+
+async fn routine_runs(State(app): State<Arc<Steward>>, UrlPath(n): UrlPath<i64>, Wording(lang): Wording) -> ApiResult {
+    reply(app.routine_history(n, lang)?)
+}
+
+/// `act` on a routine or a proposal (`RoutineAct`).
+async fn act_on_routine(State(app): State<Arc<Steward>>, UrlPath((n, act)): UrlPath<(i64, String)>) -> ApiResult {
+    match crate::routines::RoutineAct::parse(&act) {
+        Some(act) => reply(app.act_on_routine(n, act)?),
+        None => Err(ApiError::not_found(format!("例行没有这个操作：{act}"))),
+    }
 }
 
 async fn wechat_connect(State(app): State<Arc<Steward>>) -> ApiResult {

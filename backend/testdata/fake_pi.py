@@ -15,6 +15,8 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
   「截图」 (made first when it is not there); a change Janus refuses is left out and the rest
   proposed again; with nothing left, it proposes nothing.
   An item called 「归纳不了」 fails the look instead.
+- A routine of the person's (its prompt says 「做一次用户交代过的例行」) with no `call` lines searches
+  for the items there are and drafts from the first, or says there is nothing to draft.
 - The nightly revisit (its prompt says 「回看 Wiki」) lists the pages: when 「看过的新内容」 is one,
   it rewrites that page's summary; otherwise it changes nothing.
 - A merge of the wiki's conflicts (its prompt says 「合并 Wiki 的冲突」) picks for every place
@@ -378,6 +380,15 @@ if "归纳新收进的内容" in prompt and not calls_in(prompt):
         n, text = tidy(prompt, n)
         said.append(text)
     send({"type": "done", "text": "\n".join(said)})
+    sys.exit(0)
+if "做一次用户交代过的例行" in prompt and not calls_in(prompt) and "\nfail " not in prompt:
+    r = call(1, "search_items", {})
+    first = r["text"].splitlines()[0] if r["text"].startswith("[") else ""
+    if first:
+        call(2, "write_draft", {"text": "例行草稿：" + first})
+    else:
+        call(2, "nothing_to_draft", {"why": "没有新的内容"})
+    send({"type": "done", "text": "好了"})
     sys.exit(0)
 if "合并 Wiki 的冲突" in prompt:
     places = re.findall(r'<conflict page="([^"]+)" n="(\d+)">.*?<local>\n(.*?)</local>\n<remote>\n(.*?)</remote>', prompt, re.S)

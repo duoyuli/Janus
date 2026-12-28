@@ -308,6 +308,16 @@ pub fn run_notice(l: Lang, text: &str) -> String {
     )
 }
 
+/// A draft a routine wrote, which Janus put into the conversation, as the model reads it among what
+/// came before: never the person's words.
+pub fn routine_notice(l: Lang, text: &str) -> String {
+    tr!(
+        l,
+        "【你做例行时写的草稿，Janus 放进对话，不是用户说的话】\n{text}",
+        "[A draft you wrote doing a routine, put here by Janus; not the person's words]\n{text}"
+    )
+}
+
 /// The prompt of an answer to the person's message `text`, said `via` the app or WeChat: from
 /// WeChat, it is asked to answer in plain text, which WeChat shows as it is.
 pub fn reply(l: Lang, text: &str, via: crate::store::Via, images: usize) -> String {

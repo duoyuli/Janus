@@ -91,6 +91,10 @@ impl Page<'_> {
             MessageKind::Team => {
                 l.pick("Janus 转述的任务消息，不是用户说的", "Janus passing on a run's message, not the person")
             }
+            MessageKind::Routine => l.pick(
+                "管家（你）做例行写的草稿，不是用户说的",
+                "Steward (you), a draft a routine wrote, not the person",
+            ),
             MessageKind::Due => {
                 l.pick("Janus 的到期提醒，不是用户说的", "Janus's reminder of a follow-up, not the person")
             }

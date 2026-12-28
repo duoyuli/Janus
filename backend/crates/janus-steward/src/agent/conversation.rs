@@ -27,6 +27,9 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use tokio::sync::{Notify, oneshot};
 
+/// How long after a message a bare yes still answers what was said to it.
+const YES_WITHIN: i64 = crate::projects::DRAFT_LIFE;
+
 /// What a message the person wrote got: the reply that answers it (its own, or the one to a later
 /// message it was answered together with), whether this caller is the one to send it back where
 /// the message came from (the newest of those answered together that came that way), and the
@@ -321,14 +324,15 @@ impl Steward {
         }
     }
 
-    /// The next message in line that needs the agent: one answered by Janus (words for a draft)
-    /// is settled on the way. With the agent at a run (`joining`), words for a draft wait for it to
+    /// The next message in line that needs the agent: one answered by Janus (words for a draft or a
+    /// proposed routine) is settled on the way. With the agent at a run (`joining`), such words wait for it to
     /// end: they may answer what it is writing.
     fn next_asking(self: &Arc<Self>, joining: bool) -> Option<Asking> {
         loop {
             let mut a = {
                 let mut line = self.state.talking.line.lock().unwrap();
-                if joining && line.front().is_some_and(|a| !a.is_brief() && crate::projects::to_drafts(&a.said)) {
+                let to_janus = |m: &Message| crate::projects::to_drafts(m) || crate::routines::to_routines(m);
+                if joining && line.front().is_some_and(|a| !a.is_brief() && to_janus(&a.said)) {
                     return None;
                 }
                 line.pop_front()?
@@ -336,12 +340,46 @@ impl Steward {
             if a.is_brief() {
                 return Some(a);
             }
-            match self.answer_draft_words(&a.said, || (a.still)()) {
+            match self.answer_words(&a.said, || (a.still)()) {
                 Ok(None) => return Some(a),
                 Ok(Some(reply)) => a.settle(Ok(Some(Answer { reply, deliver: true, with: vec![] }))),
                 Err(e) => a.settle(Err(e)),
             }
         }
+    }
+
+    /// Answer the person's message `said` without the model when it is words to what waits for
+    /// them: a draft to dispatch or a proposed routine. A bare yes when both wait goes to the
+    /// model, which asks which is meant. None when it is for the model.
+    fn answer_words(self: &Arc<Self>, said: &Message, still: impl Fn() -> bool) -> Result<Option<Message>> {
+        let before = self.yes_to(said)?;
+        let before = before.as_deref();
+        if let Some(before) = before.filter(|_| crate::routines::bare_yes(&said.text)) {
+            let routines = self.proposals()?.iter().filter(|r| r.said == before).count();
+            if routines > 0 && self.drafts_waiting_for(before)? > 0 {
+                return Ok(None);
+            }
+        }
+        match self.answer_draft_words(said, before, &still)? {
+            Some(reply) => Ok(Some(reply)),
+            None => self.answer_routine_words(said, before, &still),
+        }
+    }
+
+    /// The person's message that a bare yes in `said` answers the answer to: the one before it,
+    /// said where that was, and only when that answer asked nothing else.
+    fn yes_to(&self, said: &Message) -> Result<Option<String>> {
+        let earlier = self.k.db.messages(said.at - YES_WITHIN)?;
+        let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
+        let asked = |b: &Message| {
+            earlier.iter().any(|m| {
+                m.kind == MessageKind::Reply
+                    && m.at >= b.at
+                    && m.at <= said.at
+                    && (m.text.contains('?') || m.text.contains('？'))
+            })
+        };
+        Ok(before.filter(|b| b.via == said.via && !asked(b)).map(|b| b.id.clone()))
     }
 
     /// Give the line to the agent until it is empty (`driving` held meanwhile). A message that
@@ -531,6 +569,7 @@ impl Steward {
             let (role, text) = match m.kind {
                 MessageKind::User => ("user", text),
                 MessageKind::Team => ("notice", prompts::run_notice(l, &text)),
+                MessageKind::Routine => ("notice", prompts::routine_notice(l, &text)),
                 MessageKind::Reply | MessageKind::Brief | MessageKind::Due => ("assistant", text),
             };
             before.push(json!({ "id": m.id, "role": role, "text": text }));

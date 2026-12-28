@@ -490,13 +490,22 @@ impl Steward {
         self.k.db.decline_draft(d, now_ms())
     }
 
+    /// How many drafts written for the person's message `said` still wait for them.
+    pub(crate) fn drafts_waiting_for(&self, said: &str) -> Result<usize> {
+        let now = now_ms();
+        let recent = self.k.db.dispatches(now - DISPATCHED_DAYS * DAY)?;
+        let of = |d: &Dispatch| d.asked.said().is_some_and(|m| m.id == said) && self.draft_open(d, now);
+        Ok(recent.iter().filter(|d| of(d)).count())
+    }
+
     /// When the person's message `said` sends a draft or says not to (「派3」, 「不派3」; a bare
-    /// 「好」 only for the one draft written for their message before), do it and answer without
+    /// 「好」 only for the one draft written for `before`, `yes_to`), do it and answer without
     /// the model, unless the message is gone or the caller no longer wants it (`still`). None when
     /// the message says nothing to the drafts.
     pub(crate) fn answer_draft_words(
         self: &Arc<Self>,
         said: &Message,
+        before: Option<&str>,
         still: impl Fn() -> bool,
     ) -> Result<Option<Message>> {
         let Some((go, code)) = draft_words(&said.text).filter(|_| said.images.is_empty()) else { return Ok(None) };
@@ -508,21 +517,8 @@ impl Steward {
         }
         let now = now_ms();
         let recent = self.k.db.dispatches(now - DISPATCHED_DAYS * DAY)?;
-        let earlier = self.k.db.messages(said.at - DRAFT_LIFE)?;
-        let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
-        // A bare yes answers only the answer to the message before, said where that was, and
-        // only when that answer asked nothing else.
-        let asked = |b: &Message| {
-            earlier.iter().any(|m| {
-                m.kind == MessageKind::Reply
-                    && m.at >= b.at
-                    && m.at <= said.at
-                    && (m.text.contains('?') || m.text.contains('？'))
-            })
-        };
-        let before = before.filter(|b| b.via == said.via && !asked(b));
         let open = |d: &Dispatch| self.draft_open(d, now);
-        let Some(d) = draft_meant(recent, open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
+        let Some(d) = draft_meant(recent, open, code, said, before) else { return Ok(None) };
         let l = self.k.language();
         let id = new_id("a");
         let text = match (d, go) {

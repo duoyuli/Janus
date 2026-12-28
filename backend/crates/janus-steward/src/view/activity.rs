@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::store::activity::{PassedTo, RanEnd, RanLog};
+use crate::store::routines::RoutineState;
 use janus_model::record::RecordKind;
 
 /// What activity row `e` says it did. Whether it can be undone now is `Steward::undo_blocked`.
@@ -50,6 +51,17 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             d.to.words(l),
             d.goal
         ),
+        ActivityData::RoutineChanged(r) => {
+            let name = &r.name;
+            match r.to {
+                RoutineState::Paused => tr!(l, "暂停了例行「{name}」", "Paused the routine \"{name}\""),
+                RoutineState::Deleted => tr!(l, "删掉了例行「{name}」", "Deleted the routine \"{name}\""),
+                _ => tr!(l, "恢复了例行「{name}」", "Resumed the routine \"{name}\""),
+            }
+        }
+        ActivityData::RoutineDrafted(r) => {
+            tr!(l, "做例行「{}」，写了草稿", "Did the routine \"{}\" and wrote a draft", r.name)
+        }
         ActivityData::Relayed(r) => tr!(l, "转给{}：{}", "Passed on to {}: {}", r.to.words(l), r.text),
         ActivityData::Answered(a) => {
             tr!(l, "替你回复了{}的 #{}：{}", "Replied to {} #{} for you: {}", a.to.words(l), a.n, a.answer)
@@ -185,6 +197,7 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
             tr!(l, "转交", "Handoffs")
         }
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),
+        ActivityKind::RoutineChanged | ActivityKind::RoutineDrafted => tr!(l, "例行", "Routines"),
         ActivityKind::Used => tr!(l, "资源库", "Library"),
         ActivityKind::Ran => "Shell".to_string(),
         ActivityKind::Organized | ActivityKind::NothingNew | ActivityKind::Tried | ActivityKind::Checked => {

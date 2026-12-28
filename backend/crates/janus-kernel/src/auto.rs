@@ -1,5 +1,5 @@
 //! What Janus does on its own and with a model or an agent (`Work`): the steward's looks, briefs,
-//! revisits and collections, the projects' consolidations and their Loops' wakes. Many come due at
+//! revisits, collections and routines, the projects' consolidations and their Loops' wakes. Many come due at
 //! once when Janus opens; the pool (`Auto`) lets `AT_ONCE` of them be done at a time and the rest
 //! wait in line, so opening it does not start an agent for each. What the person asks for (a chat,
 //! a run, 「现在归纳」, 「现在开工」) never comes here and starts at once.
@@ -28,6 +28,8 @@ pub enum Work {
     Merge,
     /// The steward collects the accounts it reads with a model.
     Collect,
+    /// The steward does routine `n` of the person's.
+    Routine { n: i64 },
     /// Project `project`'s memory is consolidated.
     Consolidation { project: String },
     /// Loop `id` of project `project` wakes by itself.
@@ -44,7 +46,9 @@ pub enum Side {
 impl Work {
     pub fn side(&self) -> Side {
         match self {
-            Work::Organize | Work::Brief | Work::Revisit | Work::Merge | Work::Collect => Side::Steward,
+            Work::Organize | Work::Brief | Work::Revisit | Work::Merge | Work::Collect | Work::Routine { .. } => {
+                Side::Steward
+            }
             Work::Consolidation { .. } | Work::LoopWake { .. } => Side::Projects,
         }
     }
@@ -53,7 +57,7 @@ impl Work {
     pub fn project(&self) -> Option<&str> {
         match self {
             Work::Consolidation { project } | Work::LoopWake { project, .. } => Some(project),
-            Work::Organize | Work::Brief | Work::Revisit | Work::Merge | Work::Collect => None,
+            Work::Organize | Work::Brief | Work::Revisit | Work::Merge | Work::Collect | Work::Routine { .. } => None,
         }
     }
 }

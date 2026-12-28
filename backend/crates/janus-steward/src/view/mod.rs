@@ -1,5 +1,5 @@
 //! What the app shows of the steward, written here in the person's language: where setting it up
-//! stands, today (the brief, follow-ups with the project each can go to, what it did), the conversation, the sources, the wiki
+//! stands, today (the brief, follow-ups with the project each can go to, what it did), the routines, the conversation, the sources, the wiki
 //! and the activity. The app only lays it out.
 
 mod activity;
@@ -12,6 +12,7 @@ use crate::agent::work::Job;
 use crate::sidecar::Install;
 use crate::store::StewardDb;
 use crate::store::activity::{Activity, ActivityData, ActivityKind};
+use crate::store::routines::RoutineDb;
 use crate::store::wechat::WechatDb;
 use crate::store::wechat::WechatDelivery;
 use crate::store::{MessageKind, Via};
@@ -144,6 +145,8 @@ impl Steward {
         let rows: Vec<crate::store::Message> =
             self.k.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
         let parts = self.team_message_parts_of(&rows, l)?;
+        let drafts: Vec<&str> = rows.iter().filter(|m| m.kind == MessageKind::Routine).map(|m| m.id.as_str()).collect();
+        let routines = self.k.db.routine_names(&drafts)?;
         let kind_of = |run: &str| self.k.db.record(run).ok().flatten().map(|r| r.kind);
         let mut messages: Vec<Value> = rows
             .iter()
@@ -175,10 +178,14 @@ impl Steward {
                         "mimeType": p.mime_type,
                         "size": p.size,
                     })).collect::<Vec<_>>(),
-                    // A run's note's parts, or the brief a brief's line opens; null for the others.
+                    // A run's note's parts, the brief a brief's line opens, or the routine a draft is
+                    // of; null for the others.
                     "parts": match m.kind {
                         MessageKind::Team => self.team_message_parts(m, &parts, l),
                         MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
+                        MessageKind::Routine => routines.get(&m.id).map_or(Value::Null, |(n, name)| {
+                            json!({ "routine": n, "title": tr!(l, "例行「{name}」的草稿", "Draft from the routine \"{name}\"") })
+                        }),
                         _ => Value::Null,
                     },
                     // Which connected accounts an answer looked into: 「查了 GitHub 2 次」.
@@ -212,7 +219,9 @@ impl Steward {
 
         let plans = self.tidy_plans_view(&sources, &c, l)?;
         let projects = self.projects_view(&s, &c, l)?;
-        let waiting = projects["drafts"].as_array().map_or(0, Vec::len) + plans.len();
+        let routines = self.routines_view(&sources, &c, l)?;
+        let count = |v: &Value| v.as_array().map_or(0, Vec::len);
+        let waiting = count(&projects["drafts"]) + count(&routines["proposals"]) + plans.len();
         let counts = self.k.db.item_counts(0, i64::MAX)?;
         let today = self.k.db.item_counts(midnight, i64::MAX)?;
         let collected = self.collected()?;
@@ -349,8 +358,8 @@ impl Steward {
                 // new that widens what it may do is said here, rather than put behind a switch.
                 "actsNote": here!(
                     l,
-                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。",
-                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away."
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话在里面派活，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你同意的例行，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it dispatches work there and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. A routine you agreed to it does on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then."
                 ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
@@ -376,7 +385,8 @@ impl Steward {
             // The handoffs page (how passing work on goes, which projects may get it) and the goals
             // waiting for the person's go.
             "projects": projects,
-            // How many of its proposals wait for the person: goals to send, plans to tidy a folder.
+            // How many of its proposals wait for the person: goals to send, routines to agree
+            // to, plans to tidy a folder.
             "waiting": waiting,
             "working": working,
             "workingSince": working_since,
@@ -386,6 +396,8 @@ impl Steward {
                 "tidyPlans": plans,
             },
             "followUps": self.follow_ups_view(&c, l)?,
+            // The routines page, and the routines proposed that wait for the person.
+            "routines": routines,
             "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
             "noBrief": no_brief,
             "briefs": crate::briefs::brief_list(&briefs, &c, l),
@@ -407,6 +419,7 @@ fn look_button(collecting: bool, back: Option<Job>, l: Lang) -> Value {
         _ if collecting => Some(tr!(l, "正在收…", "Collecting…")),
         Some(Job::Collect) => Some(tr!(l, "正在收…", "Collecting…")),
         Some(Job::Organize | Job::Revisit | Job::Merge) => Some(tr!(l, "归纳中", "Organizing")),
+        Some(Job::Routine) => Some(tr!(l, "正在做例行…", "Doing a routine…")),
         Some(Job::Reply | Job::Brief) | None => None,
     };
     json!({
@@ -427,6 +440,7 @@ impl Steward {
             Job::Organize => tr!(l, "归纳新内容", "Organizing what came in"),
             Job::Revisit => tr!(l, "回看 Wiki", "Revisiting the wiki"),
             Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
+            Job::Routine => tr!(l, "做例行", "Doing a routine"),
             Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
         };
         let when = c.date_time(f.at, l);
@@ -585,6 +599,8 @@ mod tests {
         use crate::store::activity::TidyLookedLog;
         use crate::store::activity::WikiLog;
         use crate::store::activity::{CheckedLog, NothingNewLog, Timed, TriedLog};
+        use crate::store::activity::{RoutineChangedLog, RoutineDraftedLog};
+        use crate::store::routines::RoutineState;
         let row = |data: ActivityData| {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };
@@ -640,6 +656,19 @@ mod tests {
             (
                 ActivityData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 1 }),
                 "Collected Mail: kept 3, left 1",
+            ),
+            (
+                ActivityData::RoutineChanged(RoutineChangedLog {
+                    routine: 3,
+                    name: s("Weekly"),
+                    from: RoutineState::Active,
+                    to: RoutineState::Paused,
+                }),
+                "Paused the routine \"Weekly\"",
+            ),
+            (
+                ActivityData::RoutineDrafted(RoutineDraftedLog { routine: 3, name: s("Weekly") }),
+                "Did the routine \"Weekly\" and wrote a draft",
             ),
             (ActivityData::Brief(BriefLog { brief: s("b"), collected: vec![] }), ""),
             (
