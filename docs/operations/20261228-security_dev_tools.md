@@ -13,7 +13,7 @@
 <a id="windows_vm"></a>
 ## 看 Windows 版的虚拟机
 
-[怎样用](20261228-windows_vm.md)。只由维护者手动准备和启动，CI 和发布都不用它。
+[怎样用](20261228-windows_vm.md)。只由维护者在自己的 Mac 上准备和启动，GitHub 的工作流不用它；发布凭在它里面跑出的[测试报告](20261228-release_flow.md#tested)。
 
 | 来源 | 校验 |
 | --- | --- |
