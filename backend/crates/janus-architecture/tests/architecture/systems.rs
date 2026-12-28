@@ -50,7 +50,8 @@ fn told_apart(text: &str, product: &str) -> Vec<(usize, String)> {
         let compiled = shipped.find("cfg").is_some_and(|at| {
             let rest = &shipped[at..];
             let conditional = ["cfg(", "cfg!(", "cfg_attr("].iter().any(|c| rest.starts_with(c));
-            conditional && COMPILED.iter().any(|c| rest.contains(c))
+            let test = rest.starts_with("cfg(all(test,");
+            conditional && !test && COMPILED.iter().any(|c| rest.contains(c))
         });
         let asked = shipped.contains("consts::OS") || shipped.contains("consts::FAMILY");
         if own || compiled || asked {
@@ -104,6 +105,8 @@ fn telling_systems_apart_is_seen_however_it_is_written() {
     }
     // A test may be for one system alone; it goes through `sys` all the same.
     assert!(told_apart("#[cfg(target_os = \"macos\")]", "").is_empty());
+    let tests = "#[cfg(all(test, target_os = \"macos\"))]";
+    assert!(told_apart(tests, tests).is_empty());
     assert!(!told_apart("use std::os::unix::fs::symlink;", "").is_empty());
 }
 

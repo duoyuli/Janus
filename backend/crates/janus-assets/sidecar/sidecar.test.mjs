@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const at = (name) => new URL(name, import.meta.url);
 const HOOK = `import { registerHooks } from "node:module";
@@ -18,7 +19,7 @@ const ODD = "一\u2028二\u2029三\u0085é\r\n四🙂";
 
 // A sidecar: `lines` are what it wrote so far, `next()` waits for one more, `ended` for its exit.
 function sidecar(t) {
-  const p = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(HOOK)}`, at("sidecar.mjs").pathname]);
+  const p = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(HOOK)}`, fileURLToPath(at("sidecar.mjs"))]);
   t.after(() => p.kill("SIGKILL"));
   const out = { p, err: "", ended: once(p, "close") };
   p.stderr.on("data", (d) => (out.err += d));
