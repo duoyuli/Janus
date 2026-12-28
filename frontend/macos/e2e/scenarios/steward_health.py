@@ -24,7 +24,8 @@ def used(five, week):
     five hours and of the week is used."""
     def meter(id_, label, window, percent, hours):
         resets = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + hours * 3600))
-        return {"meterId": id_, "label": label, "usedPercent": percent, "window": window, "resetsAt": resets, "status": "exceeded" if percent == 100 else "ok"}
+        return {"meterId": id_, "label": label, "usedPercent": percent, "window": window, "resetsAt": resets,
+                "status": "exceeded" if percent == 100 else "warning" if percent >= 90 else "ok"}  # Claude Code's own word goes before the percent.
     meters = [meter("five_hour", "5-hour limit", "PT5H", five, 3), meter("seven_day", "Weekly limit", "P7D", week, 70)]
     return json.dumps({"fake": {"report": {"pools": [{"poolId": "plan", "label": "Plan usage", "state": "available", "meters": meters}]}}})
 
