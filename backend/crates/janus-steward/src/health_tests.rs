@@ -234,7 +234,15 @@ async fn an_account_signed_out_is_told_at_once() {
     let all = told(&app);
     assert!(all.len() == 1 && all[0].contains("GitHub") && all[0].contains("登录"), "{all:?}");
     assert_eq!(told(&app), all);
-    assert!(app.janus_lines(Lang::Zh).unwrap().join("\n").contains("- 信息源 GitHub · "));
+    let line = || app.janus_lines(Lang::Zh).unwrap().into_iter().find(|x| x.contains("- 信息源 GitHub · ")).unwrap();
+    let signed_out = line();
+    assert!(signed_out.contains("登录"), "{signed_out}");
+    // After a restart the reason is not kept; with no credentials, it is not collected again either.
+    collected(&app, "gh", Outcome::CameToNothing);
+    assert_eq!((line(), told(&app)), (signed_out.clone(), all.clone()), "still told of, once");
+    // Signed out by the person: nothing to tell them, but asked, it is what keeps it from being read.
+    app.sign_out_connector("gh").unwrap();
+    assert_eq!((line(), told(&app)), (signed_out, all.clone()));
     app.k.db.put(&Source { enabled: false, ..source }, 2).unwrap();
     assert_eq!(told(&app), all);
     assert!(app.janus_lines(Lang::Zh).unwrap().join("\n").contains("用户暂停了"));

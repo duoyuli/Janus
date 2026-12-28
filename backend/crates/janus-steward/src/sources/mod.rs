@@ -708,7 +708,7 @@ impl Steward {
         let Some(source) = self.k.db.get::<Source>(id)? else { return Ok(()) };
         let Some(login) = source.connector().map(|c| c.login()) else { return Ok(()) };
         let on = self.steward_settings()?.consented_at.is_some();
-        if on && self.connector_secrets(id, login).is_ok_and(|x| x.signed(login)) { write(&self.k.db) } else { Ok(()) }
+        if on && self.connector_signed(id, login) { write(&self.k.db) } else { Ok(()) }
     }
 
     /// Forget how and when connector `id` was collected (none: every one): it is signed in anew,

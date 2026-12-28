@@ -234,7 +234,7 @@ impl Steward {
         let settings = self.steward_settings()?;
         let (midnight, _) = clock.today();
         let busy = self.state.sources.is_held(&s.id);
-        let signed_in = self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()));
+        let signed_in = self.connector_signed(&s.id, c.login());
         let fault = if signed_in { got.and_then(Collected::fault) } else { Some(Fault::Login) };
         let listed = self.state.connectors.tools.lock().unwrap().get(&s.id).cloned();
         let fresh: Vec<String> = listed
