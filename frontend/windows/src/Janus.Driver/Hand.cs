@@ -10,7 +10,7 @@ namespace Janus.Driver;
 internal static partial class Hand
 {
     /// <summary>The pointer to the middle of what is seen of <paramref name="on"/>.</summary>
-    public static async Task Point(MainWindow window, FrameworkElement on)
+    public static async Task Point(MainWindow window, FrameworkElement on, int aside = 0)
     {
         var handle = Front(window);
         var page = window.Page;
@@ -18,7 +18,7 @@ internal static partial class Hand
         seen.Intersect(new Rect(0, 0, page.ActualWidth, page.ActualHeight));
         var at = page.TransformToVisual(null).TransformPoint(new(seen.X + seen.Width / 2, seen.Y + seen.Height / 2));
         var scale = page.XamlRoot.RasterizationScale;
-        var p = new Place { X = (int)(at.X * scale), Y = (int)(at.Y * scale) };
+        var p = new Place { X = (int)(at.X * scale) + aside, Y = (int)(at.Y * scale) };
         ClientToScreen(handle, ref p);
         SetCursorPos(p.X, p.Y);
         await Task.Delay(100);

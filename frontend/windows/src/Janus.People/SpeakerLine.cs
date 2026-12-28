@@ -21,8 +21,8 @@ public static class SpeakerLine
         // What has no ground is not under the pointer between its words.
         if (on is Panel { Background: null } panel) panel.Background = Theme.Clear;
         var tip = new ToolTip { MaxWidth = 340, Padding = new(14, 12, 14, 12) };
-        // Made when it is wanted: a long conversation has many of them.
-        tip.Opened += (_, _) => tip.Content ??= Parts.Column(8,
+        // Made when it is wanted: a long conversation has many of them. Before it opens: there may be no opening one that is empty.
+        on.PointerEntered += (_, _) => tip.Content ??= Parts.Column(8,
         [
             Parts.Line(8, new Avatar(store, who.Person, 28), Parts.Text(who.Person.Name, Face.Strong), who.Leads ? Tag(L.Text("负责人")) : null),
             .. who.More.Select((line, i) => Parts.Text(line, Face.Note, i == 0 && who.Duty.Length > 0 ? Theme.Ink : Theme.Faint, wrap: true)),

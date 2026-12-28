@@ -6,6 +6,7 @@ using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 
@@ -39,7 +40,7 @@ public sealed partial class Snapshots
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
             case "press": await Press(first, rest); break;
             case "paste": await Paste(arg); break;
-            case "point": await Hand.Point(window, Buttons.Everything(Seen<Transcript>()).OfType<TextBlock>().LastOrDefault(t => t.Text == arg) ?? throw new InvalidOperationException($"no words 「{arg}」 in the conversation")); await Task.Delay(1200); break;
+            case "point": await Rest(arg); break;
             case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest == "code"); break;
             default: return Steward(stores.Steward, name, arg);
         }
@@ -119,6 +120,24 @@ public sealed partial class Snapshots
         await Hand.Wheel(notches);
         // The view runs on for a moment.
         await Task.Delay(700);
+    }
+
+    /// <summary>`point &lt;words&gt;`: the pointer rests on those words in the conversation until what is said of them shows. A row drawn anew meanwhile is only noticed once the pointer
+    /// moves, as a hand does.</summary>
+    private async Task Rest(string words)
+    {
+        for (var turn = 0; turn < 4; turn++)
+        {
+            await Hand.Point(window, Buttons.Everything(Seen<Transcript>()).OfType<TextBlock>().LastOrDefault(t => t.Text == words) ?? throw new InvalidOperationException($"no words 「{words}」 in the conversation"), turn % 2);
+            for (var waited = 0; waited < 20; waited++)
+            {
+                await Task.Delay(100);
+                if (!VisualTreeHelper.GetOpenPopupsForXamlRoot(window.Page.XamlRoot).Any(p => p.Child is ToolTip)) continue;
+                await Task.Delay(200);
+                return;
+            }
+        }
+        throw new InvalidOperationException($"nothing is said of 「{words}」");
     }
 
     // MARK: State
