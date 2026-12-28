@@ -110,15 +110,35 @@ def open_program(args):
 
 
 def _scp(source, target):
-    return subprocess.run(["scp", "-q", "-r", *ssh_options(), source, target]).returncode
+    return subprocess.run(["scp", "-q", *ssh_options(), source, target]).returncode
+
+
+def _folder(read, write):
+    """把 `read` 打的包交给 `write` 解开。scp 会把符号链接换成它指的文件，应用的签名就坏了。"""
+    pack = subprocess.Popen(read, stdout=subprocess.PIPE)
+    code = subprocess.run(write, stdin=pack.stdout).returncode
+    pack.stdout.close()
+    return pack.wait() or code
+
+
+def _there(m, command):
+    return ["ssh", *ssh_options(), f"{ADMIN}@{m.ip}", command]
 
 
 def put(args):
-    return _scp(os.path.abspath(args.path), f"{ADMIN}@{machine().ip}:{args.to}")
+    m, path = machine(), os.path.abspath(args.path)
+    to = args.to or os.path.basename(path)
+    if not os.path.isdir(path):
+        return _scp(path, f"{ADMIN}@{m.ip}:{to}")
+    return _folder(["/usr/bin/tar", "-cf", "-", "-C", path, "."], _there(m, f"mkdir -p {shlex.quote(to)} && tar -xf - -C {shlex.quote(to)}"))
 
 
 def get(args):
-    return _scp(f"{ADMIN}@{machine().ip}:{args.path}", os.path.abspath(args.to))
+    m, to = machine(), os.path.abspath(args.to)
+    if m.ssh(f"test -d {shlex.quote(args.path)}").returncode:
+        return _scp(f"{ADMIN}@{m.ip}:{args.path}", to)
+    os.makedirs(to, exist_ok=True)
+    return _folder(_there(m, f"tar -cf - -C {shlex.quote(args.path)} ."), ["/usr/bin/tar", "-xf", "-", "-C", to])
 
 
 def give(args):
@@ -250,7 +270,7 @@ def main():
         (["--for"], {"dest": "holder", "default": "", "metavar": "名字"}), (["command"], rest))
     add("ssh", ssh, (["command"], rest))
     add("open", open_program, (["program"], {}), (["arguments"], rest))
-    add("put", put, (["path"], {}), (["to"], {"nargs": "?", "default": "."}))
+    add("put", put, (["path"], {}), (["to"], {"nargs": "?"}))
     add("get", get, (["path"], {}), (["to"], {}))
     add("give", give, (["path"], {}))
     add("shot", shot, (["file"], {}))
