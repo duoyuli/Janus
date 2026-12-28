@@ -333,15 +333,26 @@ impl Store {
             .collect()
     }
 
-    /// Commit, as the person's, that page `from` goes by `to` now (`recased`).
+    /// Commit, as the person's, that page `from` goes by `to` now (`recased`), and nothing else they
+    /// have staged; none when it is committed already.
     pub fn commit_renamed(&self, from: &str, to: &str, message: &str) -> Result<Option<String>> {
         let (old, new) = (format!("{from}.md"), format!("{to}.md"));
-        janus_base::git::write(&self.dir, &["rm", "-q", "--cached", "--", &old])?;
-        // Told that letters do not matter, Git would add it under the old folder's.
-        janus_base::git::write(&self.dir, &["-c", "core.ignorecase=false", "add", "--", &new])?;
+        let rename: [&[&str]; 2] = [
+            &["rm", "-q", "-f", "--cached", "--ignore-unmatch", "--", &old],
+            // Told that letters do not matter, Git would add it under the old folder's.
+            &["-c", "core.ignorecase=false", "add", "--", &new],
+        ];
         let author = Author::Person;
-        // What is staged, not what these paths hold: to Git's eye the old one is still there.
-        janus_base::git::write_as(&self.dir, &["commit", "-q", "-m", message], author.commit_name(), author.as_str())?;
+        // In an index of its own, not as a commit of these two paths: that takes them as they are on
+        // disk, where to Git's eye the old one is still there.
+        let committed =
+            janus_base::git::commit_apart(&self.dir, &rename, message, author.commit_name(), author.as_str())?;
+        for args in rename {
+            janus_base::git::write(&self.dir, args)?;
+        }
+        if !committed {
+            return Ok(None);
+        }
         Ok(janus_base::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
     }
 

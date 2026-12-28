@@ -10,8 +10,10 @@ use crate::sys::decoded;
 use anyhow::{Context, Result, bail};
 use std::path::Path;
 
+mod apart;
 mod new_files;
 mod remote;
+pub use apart::commit_apart;
 pub use new_files::{new_file_diffs, quoted, unquoted};
 pub use remote::{Address, CloneError, Reach, address, clone, remote, repo_name};
 use std::process::Command;
@@ -198,17 +200,20 @@ pub(crate) const NO_UPKEEP: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "
 /// home (the steward's wiki), where who wrote each line is what the history is for, and for the
 /// versions of a run's result Janus keeps for itself.
 pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<String> {
-    let out = command(dir)
-        .args(IN_HOME)
+    answer(args, by(dir, args, name, email).start_output().context("运行 git 失败")?)
+}
+
+/// The command `write_as` runs.
+fn by(dir: &Path, args: &[&str], name: &str, email: &str) -> Command {
+    let mut cmd = command(dir);
+    cmd.args(IN_HOME)
         .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"])
         .args(args)
         .env("GIT_AUTHOR_NAME", name)
         .env("GIT_AUTHOR_EMAIL", email)
         .env("GIT_COMMITTER_NAME", name)
-        .env("GIT_COMMITTER_EMAIL", email)
-        .start_output()
-        .context("运行 git 失败")?;
-    answer(args, out)
+        .env("GIT_COMMITTER_EMAIL", email);
+    cmd
 }
 
 /// Talking to a remote for a folder in Janus home (the library's Git sources): cloning, asking for

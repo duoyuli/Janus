@@ -222,6 +222,33 @@ async fn a_page_renamed_in_case_alone_keeps_its_suggestions_and_mark() {
     assert!(text.contains("增量编译不慢") && text.contains("- 类型严格"), "{text}");
 }
 
+/// The commit of a name in other letters is of that page alone: what the person staged of other pages
+/// stays staged, and is theirs to commit.
+#[tokio::test]
+async fn a_page_renamed_in_case_alone_leaves_what_is_staged() {
+    let (app, _d) = ready("wiki-case-staged");
+    written(&app, "主题/Rust", "# Rust\n\n## 概述\n- 编译慢 ^i1\n");
+    written(&app, "主题/Go", "# Go\n\n## 概述\n- 编译快 ^i1\n");
+    let store = app.wiki();
+    let git = |args: &[&str]| janus_base::git::read(&store.dir, args).unwrap();
+    store.write("主题/Go", "# Go\n\n## 概述\n- 编译很快 ^i1\n").unwrap();
+    store.write("主题/新页", "# 新页\n").unwrap();
+    janus_base::git::write(&store.dir, &["add", "--", "主题/Go.md", "主题/新页.md"]).unwrap();
+    let staged = git(&["diff", "--cached"]);
+    // The page itself is staged too, then written on.
+    store.write("主题/Rust", "# Rust\n\n## 概述\n- 编译慢 ^i1\n- 一\n").unwrap();
+    janus_base::git::write(&store.dir, &["add", "--", "主题/Rust.md"]).unwrap();
+    store.write("主题/Rust", "# Rust\n\n## 概述\n- 编译慢 ^i1\n- 二\n").unwrap();
+    std::fs::rename(store.file("主题/Rust").unwrap(), store.file("主题/rust").unwrap()).unwrap();
+    app.sync_wiki().unwrap();
+
+    let commit = store.history("主题/rust", 1)[0].sha.clone();
+    let files = janus_base::git::files(&store.dir, &["show", "--no-renames", "--format=", "--name-only", &commit]);
+    assert_eq!(files.unwrap(), ["主题/Rust.md", "主题/rust.md"]);
+    assert_eq!(git(&["diff", "--cached"]), staged, "staged as it was");
+    assert!(store.recased().is_empty() && git(&["show", "HEAD:主题/rust.md"]).contains("- 二"));
+}
+
 /// A name in other letters taken back is the name there was, the page whole.
 #[tokio::test]
 async fn a_page_renamed_in_case_alone_can_be_named_back() {
