@@ -5,7 +5,6 @@ sidecar: each line of a message is one tool call."""
 
 import json
 import os
-import sqlite3
 import stat
 
 from app import drawn
@@ -122,8 +121,9 @@ def run(ctx, c):
         f.write(line("user", "撤回以后的会话", 40))
     ctx.api_error("POST", "/api/steward/collect")
     c(not any("撤回以后" in r["title"] for r in listed()), "撤回同意后不再读新的会话")
-    with sqlite3.connect(f"file:{kept}?mode=ro", uri=True) as db:
-        c(db.execute("SELECT count(*) FROM entries WHERE text LIKE '%博客%' OR text LIKE '%NTP%'").fetchone()[0] == 0, "删掉的内容在文件里也没有了")
-    db.close()
+    # One word of each deleted session, a pair of characters as the full-text index holds them.
+    words = [w.encode() for w in ("博客", "校准")]
+    held = lambda: any(w in open(kept + end, "rb").read() for w in words for end in ("", "-wal") if os.path.exists(kept + end))
+    wait(lambda: not held(), "删掉的内容在文件里也没有了，全文索引和日志里都没有", 20)
     ctx.api("DELETE", "/api/steward")
     c(not os.path.exists(kept), "删除管家的全部数据后，存会话的文件不在了")

@@ -585,3 +585,53 @@ async fn agreeing_reads_what_was_added_before() {
     }
     panic!("what was added before is read once they agree");
 }
+
+/// What was deleted is in none of the files soon after, the full-text index and the log among them,
+/// whichever way it went.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_deleted_leaves_no_word_in_the_files() {
+    let (app, dir, id) = reading("wiped");
+    let at = "2026-12-01T08:00:00.000Z";
+    for i in 0..5 {
+        write(&dir.join(format!("other-{i}.jsonl")), &[said(at, &format!("staysword 第 {i} 个"))]);
+    }
+    write(&dir.join("one.jsonl"), &[said(at, "droppedword 要删的")]);
+    write(&dir.join("anew.jsonl"), &[said(at, "rewrittenword 要改的")]);
+    app.k.db.insert_record("g1", RecordKind::Goal, "goalword", "/work/site", &json!({}), 800).unwrap();
+    event(&app, "g1", 1, "user", "user.message", json!({ "id": "m1", "text": "retractedword" }));
+    app.read_sessions().await;
+    let has = |word: &str| {
+        let path = app.k.cfg.layout.steward_sessions();
+        let mut log = path.clone().into_os_string();
+        log.push("-wal");
+        [path, PathBuf::from(log)].iter().any(|f| {
+            let all = std::fs::read(f).unwrap_or_default();
+            all.windows(word.len()).any(|w| w.eq_ignore_ascii_case(word.as_bytes()))
+        })
+    };
+    // Whoever reads at the time does it: waited for, not called for here.
+    let until = async |there: bool, words: &[&str]| {
+        for _ in 0..500 {
+            if words.iter().all(|w| has(w) == there) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("in the files, wanted {there}: {:?}", words.iter().map(|w| has(w)).collect::<Vec<_>>());
+    };
+    until(true, &["staysword", "droppedword", "rewrittenword", "goalword", "retractedword"]).await;
+    let n = kept(&app).iter().find(|s| s.title.starts_with("dropped")).unwrap().n;
+    app.drop_session(n).unwrap();
+    until(false, &["droppedword"]).await;
+    write(&dir.join("anew.jsonl"), &[said(at, "另一句")]);
+    event(&app, "g1", 2, "user", "message.retracted", json!({ "id": "m1" }));
+    app.read_sessions().await;
+    until(false, &["rewrittenword", "retractedword"]).await;
+    assert!(has("goalword"));
+    app.k.db.delete_record("g1", LogOwner::Run).unwrap();
+    app.forget_janus_session("g1").unwrap();
+    until(false, &["goalword"]).await;
+    assert!(found(&app, json!({ "sessions": true, "words": "staysword" })).await.contains("最相关"));
+    app.remove_steward_source(&id).unwrap();
+    until(false, &["staysword"]).await;
+}

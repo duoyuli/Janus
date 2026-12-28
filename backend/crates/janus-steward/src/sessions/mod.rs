@@ -141,6 +141,7 @@ impl Steward {
         while let Some(reading) = all.reading.raise() {
             let asked = all.asked.load(SeqCst);
             logged(self.read_sessions_once().await, "agent sessions not kept");
+            self.wipe_sessions().await;
             drop(reading);
             self.steward_changed();
             if all.asked.load(SeqCst) == asked {
@@ -155,6 +156,15 @@ impl Steward {
         if let (Some(app), Ok(rt)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) {
             rt.spawn(async move { app.read_sessions().await });
         }
+    }
+
+    /// Take what was deleted of the sessions kept out of their files (`db::wipe`). Whatever deletes asks
+    /// for a read (`read_sessions_soon`), which does this too: a project's many chats, deleted one
+    /// after another, are one wipe.
+    async fn wipe_sessions(self: &Arc<Self>) {
+        let app = self.clone();
+        let wiped = tokio::task::spawn_blocking(move || app.sessions_db(db::wipe)).await;
+        logged(wiped.map_err(Into::into).and_then(|w| w), "deleted agent sessions left in their files");
     }
 
     async fn read_sessions_once(self: &Arc<Self>) -> Result<()> {
@@ -190,6 +200,7 @@ impl Steward {
             left.fetch_sub(1, SeqCst);
             if told.elapsed() > TOLD {
                 told = Instant::now();
+                self.wipe_sessions().await;
                 self.steward_changed();
             }
         }
@@ -471,6 +482,7 @@ impl Steward {
     pub(crate) fn drop_sessions_unread(&self, janus: &[JanusRecords], records: &[crate::Records]) -> Result<()> {
         let scope = Scope { janus: janus.to_vec(), records: records.to_vec() };
         self.sessions_db(|conn| db::delete(conn, false, |_, place| !scope.has(place)))?;
+        self.read_sessions_soon();
         Ok(())
     }
 
@@ -478,7 +490,9 @@ impl Steward {
     /// under way keeps nothing more (`read_part`).
     pub(crate) fn forget_janus_session(&self, id: &str) -> Result<()> {
         let gone = janus_session(id);
-        self.sessions_db(|conn| db::delete(conn, true, |key, _| key == gone))?;
+        if self.sessions_db(|conn| db::delete(conn, true, |key, _| key == gone))?.is_some_and(|n| n > 0) {
+            self.read_sessions_soon();
+        }
         Ok(())
     }
 
@@ -500,6 +514,7 @@ impl Steward {
         if let Some(source) = &source {
             self.k.db.drop_items(&source.id, &crate::sources::item_keys_of(&key))?;
         }
+        self.read_sessions_soon();
         self.steward_changed();
         Ok(true)
     }

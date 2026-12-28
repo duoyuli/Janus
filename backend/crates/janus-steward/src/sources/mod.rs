@@ -914,7 +914,6 @@ impl Steward {
         if let Reads::Sessions { janus, records } = &source.reads {
             self.k.db.drop_items_unread(&source.id, janus, records)?;
             self.drop_sessions_unread(janus, records)?;
-            self.read_sessions_soon();
         }
         self.steward_changed();
         Ok(Some(serde_json::to_value(&source)?))

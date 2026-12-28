@@ -3,7 +3,11 @@
 //!
 //! A session's entries carry numbers that are never used again, across all sessions: they are what
 //! the agent names one by. What can be read off the entries (when a session began, its first words) is
-//! not kept beside them. What is deleted is overwritten and its room given back.
+//! not kept beside them.
+//!
+//! What is deleted is found by nothing from then on, and soon after gone from the files too (`wipe`):
+//! the full-text index only marks an entry as gone and keeps its words until it is written anew.
+//! `words_left` has its one row while that is still to be done.
 
 use crate::store::Place;
 use anyhow::{Context, Result, bail};
@@ -55,8 +59,10 @@ const STEPS: &[&str] = &["CREATE TABLE sessions (
        words, content = '', contentless_delete = 1,
        tokenize = \"unicode61 remove_diacritics 0 categories 'L* N* Co M*'\"
      );
+     CREATE TABLE words_left (one INTEGER PRIMARY KEY CHECK (one = 1));
      CREATE TRIGGER entries_gone AFTER DELETE ON entries BEGIN
        DELETE FROM entries_terms WHERE rowid = old.n;
+       INSERT OR IGNORE INTO words_left VALUES (1);
      END;"];
 
 /// The most kept of one entry, in characters, and of what a failed call came back with; the rest is
@@ -262,14 +268,22 @@ fn connect(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
-/// Give back the room of what was deleted, in the log too.
-fn give_back(conn: &Connection) -> Result<()> {
+/// Take what was deleted out of the files: its words out of the full-text index, which is written
+/// anew for it, and its room given back, in the log too. That takes as long as the index is large, so
+/// it is done once for all that was deleted; nothing is done when nothing was.
+pub(super) fn wipe(conn: &mut Connection) -> Result<()> {
+    if !conn.query_row("SELECT EXISTS (SELECT 1 FROM words_left)", [], |r| r.get(0))? {
+        return Ok(());
+    }
+    conn.execute("INSERT INTO entries_terms (entries_terms) VALUES ('optimize')", [])?;
     for sql in ["PRAGMA incremental_vacuum", "PRAGMA wal_checkpoint(TRUNCATE)"] {
         let mut stmt = conn.prepare(sql)?;
         let mut rows = stmt.query([])?;
         // A page is given back each step.
         while rows.next()?.is_some() {}
     }
+    // Last, so one cut short is done again.
+    conn.execute("DELETE FROM words_left", [])?;
     Ok(())
 }
 
@@ -401,9 +415,6 @@ pub(super) fn keep(conn: &mut Connection, b: &Batch<'_>) -> Result<Option<i64>> 
         ],
     )?;
     tx.commit()?;
-    if b.anew || b.aside {
-        give_back(conn)?;
-    }
     Ok(Some(n))
 }
 
@@ -426,9 +437,6 @@ pub(super) fn delete(conn: &mut Connection, noted: bool, gone: impl Fn(&str, &Pl
         n += tx.execute("DELETE FROM sessions WHERE key = ?1", [key])?;
     }
     tx.commit()?;
-    if n > 0 {
-        give_back(conn)?;
-    }
     Ok(n)
 }
 
@@ -449,9 +457,6 @@ pub(super) fn drop_one(conn: &mut Connection, n: i64) -> Result<Option<String>> 
         )?;
     }
     tx.commit()?;
-    if key.is_some() {
-        give_back(conn)?;
-    }
     Ok(key)
 }
 
