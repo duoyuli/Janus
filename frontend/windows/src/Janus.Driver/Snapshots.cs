@@ -21,6 +21,7 @@ namespace Janus.Driver;
 ///     on the screen where it is, its menus too) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers, and where a file is saved) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
+///     front (the app's window, before the others)
 ///     key &lt;name&gt; [times] | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet
 ///     page talk|plan|changes|files|audit|subtask:&lt;id&gt;|member:&lt;id&gt;|full (what shows beside the conversation)
@@ -127,6 +128,7 @@ public sealed partial class Snapshots
         {
             case "open": Open(root, arg); break;
             case "close-sheet": root.CloseSheet(); break;
+            case "front": Hand.Front(window); break;
             case "back": root.GoBack(); break;
             case "forward": root.GoForward(); break;
             case "proposal" when arg.Split(' ') is [var chat, var n, .. var one]: await root.OpenProposal(chat, int.Parse(n, CultureInfo.InvariantCulture), one.FirstOrDefault()); break;

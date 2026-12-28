@@ -28,6 +28,8 @@ public sealed class InboxEntry(Json j) : Served(j)
     public Many<QuickAction> Actions { get; } = [.. j["actions"].Array.Select(a => new QuickAction(a))];
     /// <summary>An approval: its text is the command, shown as it is.</summary>
     public bool Command { get; } = j["kind"].Str == "approval" && j["text"].Str.Length > 0;
+    /// <summary>A task delivered: its page shows the delivery, and nothing else waits.</summary>
+    public bool Delivered { get; } = j["kind"].Str == "delivered";
     /// <summary>Put off until then (ms).</summary>
     public double? SnoozedUntil { get; } = j["snoozedUntil"].Double;
 

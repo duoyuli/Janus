@@ -62,5 +62,13 @@ public sealed class InboxModel(AppStore root) : Observable
     /// <summary>Stop showing it: nothing is answered, and its record stays as it is.</summary>
     public Task Ignore(string key) => Mark(key, ("ignored", true));
 
+    /// <summary>The person looked at the delivery <paramref name="entry"/> tells of, on its page: it goes. One gone meanwhile (the lead at work again) is nothing to tell them.</summary>
+    internal async Task See(InboxEntry entry)
+    {
+        try { await root.Api.Post("/api/inbox/marks", Json.Of(("key", entry.Key), ("ignored", true))); }
+        catch (ApiException) { /* It stays, or is gone already. */ }
+        await Refresh();
+    }
+
     private Task Mark(string key, params (string, Json)[] what) => root.Mutate(api => api.Post("/api/inbox/marks", Json.Of([("key", key), .. what])), then: Refresh);
 }

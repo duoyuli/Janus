@@ -21,7 +21,7 @@ public sealed class MainWindow : Window
     private readonly TitleBar bar = new() { Title = "Janus" };
     private readonly Button menu;
     private AppStores? shown;
-    private bool leaving;
+    private bool leaving, front;
 
     public MainWindow(AppModel model)
     {
@@ -47,6 +47,11 @@ public sealed class MainWindow : Window
         bar.PaneToggleRequested += (_, _) => { if (model.Stores is { Root.Sheet: null, Sidebar: var side }) side.Open = !side.Open; };
         AddKeys();
         model.Changed += _ => Show();
+        Activated += (_, e) =>
+        {
+            front = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (shown is not null) shown.Root.InFront = front;
+        };
         AppWindow.Closing += OnClosing;
         Show();
     }
@@ -70,7 +75,11 @@ public sealed class MainWindow : Window
         if (shown is not null) shown.Root.Changed -= OnRoot;
         shown = model.Stores;
         content.Child = shown is null ? new StartupPage(model) : new MainPage(shown);
-        if (shown is not null) shown.Root.Changed += OnRoot;
+        if (shown is not null)
+        {
+            shown.Root.Changed += OnRoot;
+            shown.Root.InFront = front;
+        }
         OnRoot("");
     }
 

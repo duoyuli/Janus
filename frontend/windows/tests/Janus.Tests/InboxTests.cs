@@ -47,6 +47,56 @@ public sealed class InboxTests
     });
 
     [Fact]
+    public void A_delivery_looked_at_on_its_page_goes_and_what_still_waits_stays() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/inbox", """{"pending":[{"key":"r1/d","run":"r1","owner":"run","kind":"delivered"},{"key":"r1/q","run":"r1","owner":"run","kind":"question"},{"key":"r2/d","run":"r2","owner":"run","kind":"delivered"}]}""");
+        service.Says("/api/runs/r1", """{"seq":1,"live":true,"run":{"snapshot":{}}}""");
+        service.Says("/api/runs/r1/view", """{"seq":1,"live":true}""");
+        service.Answers["/api/inbox/marks"] = _ =>
+        {
+            service.Says("/api/inbox", """{"pending":[{"key":"r1/q","run":"r1","owner":"run","kind":"question"},{"key":"r2/d","run":"r2","owner":"run","kind":"delivered"}]}""");
+            return (HttpStatusCode.OK, "{}");
+        };
+        var store = service.Store();
+        var records = new RecordStore(store);
+        await store.Inbox.Refresh();
+        store.Open(new Screen.Record("r1", Owner.Run));
+        await Until(() => records.Shown!.Loaded, "the task");
+        // Behind another window, and under the settings, nothing is seen.
+        store.OpenSettings();
+        store.InFront = true;
+        await Task.Delay(50);
+        Assert.Empty(service.Sent);
+        store.GoBack();
+        await Until(() => store.Pending == 2, "the delivery to go");
+        Assert.Equal(("/api/inbox/marks", Json.Of(("key", "r1/d"), ("ignored", true))), Assert.Single(service.Sent));
+        records.Close();
+        store.Close();
+    });
+
+    [Fact]
+    public void A_delivery_that_went_meanwhile_is_nothing_to_tell_and_not_asked_for_ever() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/inbox", """{"pending":[{"key":"r1/d","run":"r1","owner":"run","kind":"delivered"}]}""");
+        service.Says("/api/runs/r1", """{"seq":1,"live":true,"run":{"snapshot":{}}}""");
+        service.Says("/api/runs/r1/view", """{"seq":1,"live":true}""");
+        service.Says("/api/inbox/marks", """{"message":"已经不在收件箱里了"}""", HttpStatusCode.NotFound);
+        var store = service.Store();
+        var records = new RecordStore(store);
+        store.InFront = true;
+        await store.Inbox.Refresh();
+        store.Open(new Screen.Record("r1", Owner.Run));
+        await Until(() => service.Sent.Count == 1, "the mark");
+        await Task.Delay(100);
+        Assert.Single(service.Sent);
+        Assert.Empty(store.Problems);
+        records.Close();
+        store.Close();
+    });
+
+    [Fact]
     public void One_put_off_comes_back_at_its_time() => Run(async () =>
     {
         var service = new FakeService();

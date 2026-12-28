@@ -33,7 +33,7 @@ public sealed partial class Snapshots
         var root = stores.Root;
         return Json.Of(
             ("backend", Phase(model.Backend.Now)), ("owned", model.Backend.Owned), ("connected", root.ServiceLostAt is null),
-            ("screen", Name(root.Screen)), ("settings", root.ShowingSettings), ("settingsTab", root.SettingsTab.ToString().ToLowerInvariant()), ("sheet", root.Sheet?.Id), ("language", L.ServerLanguage),
+            ("screen", Name(root.Screen)), ("inFront", root.InFront), ("settings", root.ShowingSettings), ("settingsTab", root.SettingsTab.ToString().ToLowerInvariant()), ("sheet", root.Sheet?.Id), ("language", L.ServerLanguage),
             ("history", Json.Of(("back", Strings(root.BackStack.Select(s => Name(s)!))), ("forward", Strings(root.ForwardStack.Select(s => Name(s)!))), ("canGoBack", root.CanGoBack))),
             ("toast", toasts.LastOrDefault()), ("toasts", Strings(toasts)),
             ("asked", Effects.Asked is { } q ? Json.Of(("title", q.Title), ("text", q.Text), ("warnings", Strings(q.Warnings)), ("ok", q.Yes)) : Json.Null),

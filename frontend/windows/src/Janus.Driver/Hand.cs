@@ -60,7 +60,8 @@ internal static partial class Hand
         foreach (var letter in text) Send(new Input { Kind = 1, Scan = letter, KeyFlags = unicode }, new Input { Kind = 1, Scan = letter, KeyFlags = unicode | up });
     }
 
-    private static nint Front(MainWindow window)
+    /// <summary>The app's window in front of the others, as the person works in it.</summary>
+    public static nint Front(MainWindow window)
     {
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         SetForegroundWindow(handle);

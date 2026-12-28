@@ -13,6 +13,9 @@ public sealed partial class AppStore
     /// <summary>The page the window shows.</summary>
     public Screen? Screen { get; private set => Set(ref field, value); }
 
+    /// <summary>The app's window is the one the person works in: what it shows is seen.</summary>
+    public bool InFront { get; set => Set(ref field, value); }
+
     public IReadOnlyList<Screen> BackStack => back;
     public IReadOnlyList<Screen> ForwardStack => forward;
     public bool CanGoBack => Sheet is null && (ShowingSettings || back.Count > 0);
