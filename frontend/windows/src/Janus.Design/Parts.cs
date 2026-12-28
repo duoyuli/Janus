@@ -13,10 +13,11 @@ public enum Icon
 {
     Plus = 0xE710, Close = 0xE711, More = 0xE712, Settings = 0xE713, Send = 0xE74A, Stop = 0xE71A, Inbox = 0xE715, Clock = 0xE823, Filter = 0xE71C, Folder = 0xE8B7,
     ChevronDown = 0xE70D, ChevronRight = 0xE76C, ChevronUp = 0xE70E, Warning = 0xE7BA, Copy = 0xE8C8, Check = 0xE73E, Steward = 0xE7EE, Person = 0xE77B, ArrowDown = 0xE74B,
+    Info = 0xE946, Terminal = 0xE756, People = 0xE716, Library = 0xE8F1, Chart = 0xE9D9, Blocked = 0xEA39,
 }
 
 /// <summary>The small things pages are made of, each with the look and the name for assistive technology that it has everywhere.</summary>
-public static class Parts
+public static partial class Parts
 {
     public static TextBlock Text(string text, Face? type = null, Brush? color = null, bool wrap = false)
     {
@@ -96,6 +97,14 @@ public static class Parts
         return button;
     }
 
+    /// <summary>One that removes something: red, and asks first through its own action.</summary>
+    public static Button Danger(string label, Action click)
+    {
+        var button = Labelled(label, click);
+        Paint(button, Theme.Up, Theme.Up2, Theme.Up2, Theme.Del, Theme.Line2);
+        return button;
+    }
+
     private static Button Labelled(string label, Action click)
     {
         var button = new Button { Content = label, FontSize = Face.Text.Size, FontFamily = Face.Sans, CornerRadius = Radius.Control, Padding = new(12, 5, 12, 6) };
@@ -105,7 +114,7 @@ public static class Parts
     }
 
     /// <summary>What the control's own template takes its colors from, given to this one.</summary>
-    private static void Paint(Button button, Brush ground, Brush over, Brush pressed, Brush text, Brush line)
+    internal static void Paint(Button button, Brush ground, Brush over, Brush pressed, Brush text, Brush line)
     {
         var r = button.Resources;
         (r["ButtonBackground"], r["ButtonBackgroundPointerOver"], r["ButtonBackgroundPressed"]) = (ground, over, pressed);
@@ -113,6 +122,23 @@ public static class Parts
         (r["ButtonBorderBrush"], r["ButtonBorderBrushPointerOver"], r["ButtonBorderBrushPressed"], r["ButtonBorderBrushDisabled"]) = (line, line, line, Theme.Clear);
         (button.Background, button.Foreground, button.BorderBrush) = (ground, text, line);
     }
+
+    /// <summary>A page's own surface.</summary>
+    public static Border Pane() => new() { Background = Theme.Pane, CornerRadius = Radius.Pane, Margin = new(0, 0, 8, 8), BorderBrush = Theme.Line, BorderThickness = new(1) };
+
+    /// <summary>A line of the window's side that opens a page (<paramref name="on"/>: the one shown), its words <paramref name="inset"/> further in.</summary>
+    public static Button Entry(Grid line, string title, bool on, Action click, double inset = 0)
+    {
+        (line.Padding, line.MinHeight, line.CornerRadius) = (new(9 + inset, 0, 8, 0), 32, Radius.Control);
+        if (on) line.Background = Theme.Picked;
+        var button = Bare(line, title, click);
+        button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        if (on) AutomationProperties.SetItemStatus(button, L.Text("当前页面"));
+        return button;
+    }
+
+    /// <summary>How many things there wait on the person; null for none.</summary>
+    public static TextBlock? Waiting(int count) => count == 0 ? null : Named(Text($"{count}", Face.FineStrong, Theme.You), L.Text($"{count} 件待处理"));
 
     /// <summary>The name <paramref name="element"/> goes by for assistive technology, and for a test that clicks it.</summary>
     public static T Named<T>(T element, string label) where T : DependencyObject

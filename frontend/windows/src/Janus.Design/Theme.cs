@@ -16,7 +16,7 @@ namespace Janus.Design;
 // @project-doc docs/architecture/20261227-windows_app.md#windows_ui
 public static class Theme
 {
-    private enum Role { Ground, Text, Line, Accent, OnAccent }
+    private enum Role { Ground, Text, Line, Accent, OnAccent, Veil }
 
     private sealed record Paint(SolidColorBrush Brush, Color Light, Color Dark, Role Role);
 
@@ -56,6 +56,10 @@ public static class Theme
     public static readonly SolidColorBrush You = Of("#b5472c", "#ff7a5c", Role.Text);
     public static readonly SolidColorBrush Add = Of("#38794f", "#4fc98a", Role.Text);
     public static readonly SolidColorBrush Del = Of("#b0414b", "#ff7f8c", Role.Text);
+    /// <summary>The ground of a note on what went wrong, where it stands in a page.</summary>
+    public static readonly SolidColorBrush Alarm = Of("#b5472c14", "#ff7a5c1c", Role.Ground);
+    /// <summary>What a sheet covers.</summary>
+    public static readonly SolidColorBrush Veil = Of("#35332e4d", "#0000008c", Role.Veil);
     public static readonly SolidColorBrush Clear = new(Microsoft.UI.Colors.Transparent);
 
     private static readonly Dictionary<Hue, SolidColorBrush> Hues = new()
@@ -107,7 +111,7 @@ public static class Theme
     {
         var contrast = new AccessibilitySettings().HighContrast ? new UISettings() : null;
         foreach (var p in Paints)
-            p.Brush.Color = contrast is null ? theme == ElementTheme.Dark ? p.Dark : p.Light : contrast.UIElementColor(p.Role switch
+            p.Brush.Color = contrast is null || p.Role == Role.Veil ? theme == ElementTheme.Dark ? p.Dark : p.Light : contrast.UIElementColor(p.Role switch
             {
                 Role.Ground => UIElementType.Window,
                 Role.Accent => UIElementType.Highlight,
@@ -138,6 +142,7 @@ public sealed record Face(double Size, FontWeight Weight, bool Mono = false)
     public static readonly Face Strong = new(14, Semibold);
     /// <summary>What stands beside the text: a second line, a description.</summary>
     public static readonly Face Note = new(13, Regular);
+    public static readonly Face NoteStrong = new(13, Semibold);
     /// <summary>The smallest: a tag, a time at the end of a row.</summary>
     public static readonly Face Fine = new(12, Regular);
     public static readonly Face FineStrong = new(12, Semibold);

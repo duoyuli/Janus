@@ -12,7 +12,7 @@ namespace Janus.Design;
 public sealed partial class Composer : UserControl
 {
     private readonly TextBox input;
-    private readonly Typing typing = new();
+    private readonly Written written;
     private readonly Border box;
 
     /// <param name="typed">The person wrote: the draft now.</param>
@@ -33,20 +33,12 @@ public sealed partial class Composer : UserControl
         ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
         box = new() { Child = Parts.Column(8, input, foot), Background = Theme.Up, BorderBrush = Theme.Line2, BorderThickness = new(1), CornerRadius = Radius.Box, Padding = new(12, 10, 12, 10) };
         Content = box;
-        input.TextCompositionStarted += (_, _) => typing.Began();
-        input.TextCompositionEnded += (_, _) =>
-        {
-            var before = typing.Draft;
-            var now = typing.Ended(Shown);
-            if (now != Shown) Put(now);
-            if (now != before) typed(now);
-        };
-        input.TextChanged += (_, _) => { if (typing.Typed(Shown)) typed(typing.Draft); };
+        written = new(input, typed);
         input.GotFocus += (_, _) => box.BorderBrush = Theme.LineOn;
         input.LostFocus += (_, _) => box.BorderBrush = Theme.Line2;
         input.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != VirtualKey.Enter || !typing.Sends(SendKey, Held(VirtualKey.Shift), Held(VirtualKey.Control))) return;
+            if (e.Key != VirtualKey.Enter || !written.Sends(SendKey, Held(VirtualKey.Shift), Held(VirtualKey.Control))) return;
             e.Handled = true;
             send();
         };
@@ -70,22 +62,10 @@ public sealed partial class Composer : UserControl
         set => input.IsEnabled = value;
     }
 
-    /// <summary>The field's text with the line ends everything else uses.</summary>
-    private string Shown => input.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-
     /// <summary>The draft as the app has it: shown unless the person is in the middle of a word.</summary>
-    public void Show(string text)
-    {
-        if (typing.Write(text)) Put(text);
-    }
+    public void Show(string text) => written.Show(text);
 
     public void TakeFocus() => input.Focus(FocusState.Programmatic);
-
-    private void Put(string text)
-    {
-        input.Text = text;
-        input.SelectionStart = input.Text.Length;
-    }
 
     private static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 }

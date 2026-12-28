@@ -42,6 +42,8 @@ public sealed record Problem(string Title, string Fix = "", string Detail = "")
     public Many<Button> Actions { get; init; } = [];
     /// <summary>What failed, as the place it is shown says it (「保存记忆失败」), above the title.</summary>
     public string? Context { get; init; }
+    /// <summary>Whose logs go with it when it is reported, as the server named them; handed back as is.</summary>
+    public Json Logs { get; init; } = Json.Null;
 
     /// <summary>A problem as the server sends it; null for anything else.</summary>
     public static Problem? Of(Json j) => j["title"].String is not { } title ? null : new(title, j["fix"].Str, j["detail"].Str)
@@ -50,6 +52,7 @@ public sealed record Problem(string Title, string Fix = "", string Detail = "")
         Owner = Enum.TryParse<Party>(j["owner"].Str, ignoreCase: true, out var owner) ? owner : Party.Unknown,
         Actions = [.. j["actions"].Array.Select(a => Target.Of(a["to"]) is { } to ? new Button(a["label"].Str, to) : null).OfType<Button>()],
         Context = j["context"].String,
+        Logs = j["logs"],
     };
 
     /// <summary>The problem of any error the app met: the server's own when it sent one, else the error's words.</summary>
@@ -69,6 +72,18 @@ public sealed record Problem(string Title, string Fix = "", string Detail = "")
 
     /// <summary>Everything shown, as text to copy.</summary>
     public string Copied => string.Join('\n', new[] { Context, Title, Fix, HasDetail ? Detail : null }.Where(s => !string.IsNullOrEmpty(s)));
+
+    /// <summary>What 「反馈这个问题」 writes in the issue, above the version and the logs.</summary>
+    public string Report
+    {
+        get
+        {
+            List<string> lines = [Context is null ? Title : $"{Context}：{Title}"];
+            if (Fix.Length > 0) lines.Add(Fix);
+            if (HasDetail) lines.AddRange(["", L.Text("详细信息："), Detail]);
+            return string.Join('\n', lines);
+        }
+    }
 
     /// <summary>For the end-to-end state: what the page says.</summary>
     public Json Json => Json.Of(("title", Title), ("fix", Fix), ("owner", Owner.ToString().ToLowerInvariant()), ("detail", Detail), ("context", Context),

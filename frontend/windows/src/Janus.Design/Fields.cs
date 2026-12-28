@@ -1,0 +1,166 @@
+using Janus.Base;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace Janus.Design;
+
+/// <summary>What is written in <paramref name="input"/> as the app reads it (`Typing`): never half a word an input method composes, its line ends those of everything else.</summary>
+internal sealed class Written
+{
+    private readonly TextBox input;
+    private readonly Typing typing = new();
+
+    /// <param name="typed">The person wrote: the draft now.</param>
+    public Written(TextBox input, Action<string> typed)
+    {
+        this.input = input;
+        input.TextCompositionStarted += (_, _) => typing.Began();
+        input.TextCompositionEnded += (_, _) =>
+        {
+            var before = typing.Draft;
+            var now = typing.Ended(Shown);
+            if (now != Shown) Put(now);
+            if (now != before) typed(now);
+        };
+        input.TextChanged += (_, _) => { if (typing.Typed(Shown)) typed(typing.Draft); };
+    }
+
+    private string Shown => input.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+
+    public void Show(string text)
+    {
+        if (typing.Write(text)) Put(text);
+    }
+
+    public bool Sends(SendKey key, bool shift, bool control) => typing.Sends(key, shift, control);
+
+    private void Put(string text)
+    {
+        input.Text = text;
+        input.SelectionStart = input.Text.Length;
+    }
+}
+
+/// <summary>A field of a form: one line, or several (`Lines`), on its own ground with a line round it.</summary>
+public sealed partial class TextField : UserControl
+{
+    private readonly TextBox input;
+    private readonly Written written;
+
+    /// <param name="label">What assistive technology calls it.</param>
+    /// <param name="typed">The person wrote: what the field says now.</param>
+    /// <param name="hint">In it while it is empty.</param>
+    /// <param name="lines">How tall a field of several lines starts; null for one line.</param>
+    public TextField(string label, string text, Action<string> typed, string hint = "", double? lines = null, bool mono = false)
+    {
+        IsTabStop = false;
+        input = Field.Dress(new TextBox { PlaceholderText = hint, PlaceholderForeground = Theme.Faint, FontFamily = mono ? Face.Code : Face.Sans, IsSpellCheckEnabled = !mono }, label);
+        if (lines is { } height)
+        {
+            (input.AcceptsReturn, input.TextWrapping, input.MinHeight, input.MaxHeight) = (true, TextWrapping.Wrap, height, Math.Max(height, 360));
+            ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
+        }
+        written = new(input, typed);
+        written.Show(text);
+        Content = input;
+    }
+
+    /// <summary>What the app has for it: shown unless the person is in the middle of a word.</summary>
+    public void Show(string text) => written.Show(text);
+
+    /// <summary>What is in it cannot be saved: a red line round it.</summary>
+    public bool Invalid
+    {
+        get;
+        set
+        {
+            field = value;
+            Field.Mark(input, value);
+        }
+    }
+
+    public bool Takes
+    {
+        get => input.IsEnabled;
+        set => input.IsEnabled = value;
+    }
+
+    public void TakeFocus() => input.Focus(FocusState.Programmatic);
+}
+
+/// <summary>A field for a key: dots in the place of what is typed, which only the person can uncover, while they hold its button.</summary>
+public sealed partial class SecretField : UserControl
+{
+    private readonly PasswordBox input;
+
+    public SecretField(string label, string text, Action<string> typed, string hint = "")
+    {
+        IsTabStop = false;
+        input = Field.Dress(new PasswordBox { PlaceholderText = hint, FontFamily = Face.Sans, Password = text }, label);
+        input.PasswordChanged += (_, _) => typed(input.Password);
+        Content = input;
+    }
+
+    public bool Takes
+    {
+        get => input.IsEnabled;
+        set => input.IsEnabled = value;
+    }
+}
+
+/// <summary>How the fields of a form look.</summary>
+internal static class Field
+{
+    public static T Dress<T>(T input, string label) where T : Control
+    {
+        (input.FontSize, input.Foreground, input.CornerRadius, input.MinHeight, input.Padding, input.BorderThickness) = (Face.Text.Size, Theme.Ink, Radius.Field, 34, new(10, 6, 10, 6), new(1));
+        var r = input.Resources;
+        foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" })
+        {
+            r["TextControlBackground" + state] = state == "Disabled" ? Theme.Pane : Theme.Up;
+            r["TextControlForeground" + state] = state == "Disabled" ? Theme.Faint : Theme.Ink;
+            r["TextControlPlaceholderForeground" + state] = Theme.Faint;
+        }
+        r["TextControlBorderThemeThicknessFocused"] = new Thickness(1);
+        Mark(input, wrong: false);
+        return Parts.Named(input, label);
+    }
+
+    public static void Mark(Control input, bool wrong)
+    {
+        Brush line = wrong ? Theme.Del : Theme.Line2;
+        var r = input.Resources;
+        (r["TextControlBorderBrush"], r["TextControlBorderBrushPointerOver"], r["TextControlBorderBrushDisabled"]) = (line, line, Theme.Line);
+        r["TextControlBorderBrushFocused"] = wrong ? Theme.Del : Theme.LineOn;
+        input.BorderBrush = line;
+    }
+}
+
+/// <summary>On or off. `Show` puts it as the app has it, which is no answer of the person's.</summary>
+public sealed partial class Switch : UserControl
+{
+    private readonly ToggleSwitch toggle = new() { OnContent = "", OffContent = "", MinWidth = 0, Margin = new(0, -4, 0, -4) };
+    private bool showing;
+
+    public Switch(string label, bool on, Action<bool> turned)
+    {
+        IsTabStop = false;
+        Show(on);
+        toggle.Toggled += (_, _) => { if (!showing) turned(toggle.IsOn); };
+        Content = Parts.Named(toggle, label);
+    }
+
+    public bool Takes
+    {
+        get => toggle.IsEnabled;
+        set => toggle.IsEnabled = value;
+    }
+
+    public void Show(bool on)
+    {
+        showing = true;
+        toggle.IsOn = on;
+        showing = false;
+    }
+}

@@ -1,0 +1,160 @@
+using Janus.Base;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+
+namespace Janus.Design;
+
+/// <summary>
+/// Every editor over the window looks and closes the same way: a title with at most a line under it, the form scrolling between two hairlines, and one footer with what
+/// removes the thing at its start and 取消 (Esc) and the main action (Enter) at its end. An editor derives from it, sets `Form`, and keeps `Dirty` and `Blocked` as what is
+/// written in it changes. What went wrong in it shows over the end of the form.
+/// </summary>
+// @project-doc docs/architecture/20261227-windows_app.md#windows_ui
+public abstract partial class SheetFrame : View
+{
+    private const double Side = 20;
+
+    private readonly ISheetHost host;
+    private readonly Func<Task> act;
+    private readonly string primary;
+    private readonly Border form = new() { Padding = new(Side) }, told = new() { VerticalAlignment = VerticalAlignment.Bottom, Margin = new(12) };
+    private readonly Grid foot = new() { ColumnSpacing = 10, Padding = new(Side, 14, Side, 14) };
+    private readonly Button main, cancel;
+    private Button? remove, second;
+    private bool busy;
+
+    /// <param name="primary">What the main action is called; <paramref name="act"/> does it, and closes the sheet when it worked.</param>
+    /// <param name="width">How wide it is, where the window has the room.</param>
+    protected SheetFrame(ISheetHost host, string title, string primary, Func<Task> act, string subtitle = "", UIElement? lead = null, UIElement? trail = null, double width = 560)
+    {
+        (this.host, this.primary, this.act) = (host, primary, act);
+        (MaxWidth, Margin, VerticalAlignment, TabFocusNavigation) = (width, new(24), VerticalAlignment.Center, KeyboardNavigationMode.Cycle);
+        Parts.Named(this, title);
+        cancel = Parts.Plain(L.Text("取消"), () => _ = Cancel());
+        main = Parts.Primary(primary, () => _ = Act());
+        var head = Parts.Row(12, 1, lead, Parts.Column(3, Parts.Heading(Parts.Text(title, Face.PaneTitle)), subtitle.Length == 0 ? null : Parts.Text(subtitle, Face.Note, Theme.Dim, wrap: true)), trail);
+        head.Padding = new(Side, 18, Side, 14);
+        var middle = new Grid
+        {
+            BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 1),
+            Children = { new ScrollViewer { Content = form, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, told },
+        };
+        // The end of the form stays in reach under what is said over it.
+        told.SizeChanged += (_, e) => form.Padding = new(Side, Side, Side, Side + (e.NewSize.Height > 0 ? e.NewSize.Height + 12 : 0));
+        for (var i = 0; i < 4; i++) foot.ColumnDefinitions.Add(new() { Width = i == 0 ? new(1, GridUnitType.Star) : GridLength.Auto });
+        Foot(cancel, 1);
+        Foot(main, 3);
+        var all = new Grid { Background = Theme.Pane, CornerRadius = Radius.Pane, BorderBrush = Theme.Line2, BorderThickness = new(1) };
+        foreach (var (part, height) in new (FrameworkElement, GridLength)[] { (head, GridLength.Auto), (middle, new(1, GridUnitType.Star)), (foot, GridLength.Auto) })
+        {
+            Grid.SetRow(part, all.RowDefinitions.Count);
+            all.RowDefinitions.Add(new() { Height = height });
+            all.Children.Add(part);
+        }
+        Content = all;
+        KeyDown += OnKey;
+        Loaded += (_, _) => TakeFocus();
+    }
+
+    /// <summary>The form.</summary>
+    protected UIElement? Form
+    {
+        get => form.Child;
+        set => form.Child = value;
+    }
+
+    /// <summary>What the app tells while the sheet covers the window; the shell puts it there.</summary>
+    public UIElement? Told
+    {
+        get => told.Child;
+        set => told.Child = value;
+    }
+
+    /// <summary>Something was changed: closing asks first.</summary>
+    protected bool Dirty { get; set; }
+
+    /// <summary>Why the main action cannot run yet; null when it can.</summary>
+    protected string? Blocked
+    {
+        get;
+        set
+        {
+            field = value;
+            Lay();
+        }
+    }
+
+    /// <summary>What removes the thing, at the start of the footer; it asks by itself.</summary>
+    protected void Remove(string label, Func<Task> run) => Foot(remove = Parts.Danger(label, () => _ = Do(run)), 0);
+
+    /// <summary>A second way to finish, beside the main one.</summary>
+    protected void Second(string label, Func<Task> run) => Foot(second = Parts.Plain(label, () => _ = Do(run)), 2);
+
+    /// <summary>取消 and Esc.</summary>
+    public async Task Cancel()
+    {
+        if (busy || Dirty && !await host.MayDiscard()) return;
+        host.CloseSheet();
+    }
+
+    private Task Act() => Blocked is null ? Do(act) : Task.CompletedTask;
+
+    /// <summary>One at a time; meanwhile the buttons take nothing.</summary>
+    private async Task Do(Func<Task> run)
+    {
+        if (busy) return;
+        busy = true;
+        host.ClearSheetProblems();
+        Lay();
+        try { await run(); }
+        finally
+        {
+            busy = false;
+            Lay();
+        }
+    }
+
+    private void Lay()
+    {
+        main.Content = busy ? L.Text("正在保存…") : primary;
+        main.IsEnabled = !busy && Blocked is null;
+        cancel.IsEnabled = !busy;
+        if (second is not null) second.IsEnabled = main.IsEnabled;
+        if (remove is not null) remove.IsEnabled = !busy;
+        // A button that takes no click shows no tip: the footer says why.
+        ToolTipService.SetToolTip(foot, Blocked);
+        AutomationProperties.SetHelpText(main, Blocked ?? "");
+    }
+
+    private void Foot(Button button, int column)
+    {
+        if (column == 0) button.HorizontalAlignment = HorizontalAlignment.Left;
+        Grid.SetColumn(button, column);
+        foot.Children.Insert(Math.Min(column, foot.Children.Count), button);
+    }
+
+    private void OnKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (VirtualKey.Escape or VirtualKey.Enter)) return;
+        e.Handled = true;
+        _ = e.Key == VirtualKey.Escape ? Cancel() : Act();
+    }
+
+    private void TakeFocus()
+    {
+        var first = Form is null ? null : FocusManager.FindFirstFocusableElement(Form);
+        ((first as Control) ?? (main.IsEnabled ? main : cancel)).Focus(FocusState.Programmatic);
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed partial class Peer(SheetFrame sheet) : FrameworkElementAutomationPeer(sheet)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Window;
+        protected override bool IsDialogCore() => true;
+    }
+}

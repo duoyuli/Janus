@@ -1,0 +1,81 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+
+namespace Janus.Design;
+
+/// <summary>One of a few, side by side: the ways a thing can be. The chosen one stands on its own ground; the arrow keys go between them.</summary>
+public sealed partial class Segmented<T> : UserControl where T : notnull
+{
+    private readonly List<(T Value, Segment Part)> parts = [];
+
+    public Segmented(string label, IEnumerable<(T Value, string Title)> choices, T chosen, Action<T> pick)
+    {
+        IsTabStop = false;
+        var row = Parts.Line(0);
+        (row.Padding, row.Background, row.CornerRadius, row.XYFocusKeyboardNavigation) = (new(2), Theme.Up, Radius.Field, XYFocusKeyboardNavigationMode.Enabled);
+        foreach (var (value, title) in choices)
+        {
+            var part = new Segment(title);
+            part.Click += (_, _) =>
+            {
+                if (part.On) return;
+                Show(value);
+                pick(value);
+            };
+            parts.Add((value, part));
+            row.Children.Add(part);
+        }
+        HorizontalAlignment = HorizontalAlignment.Left;
+        Content = Parts.Named(row, label);
+        Show(chosen);
+    }
+
+    public void Show(T chosen)
+    {
+        foreach (var (value, part) in parts) part.On = EqualityComparer<T>.Default.Equals(value, chosen);
+    }
+}
+
+/// <summary>A part of a <see cref="Segmented{T}"/>: a button that assistive technology knows as one of several.</summary>
+internal sealed partial class Segment : Button
+{
+    private readonly TextBlock words;
+
+    public Segment(string title)
+    {
+        words = Parts.Text(title, color: Theme.Dim);
+        (Content, Padding, MinHeight, MinWidth, CornerRadius) = (words, new(12, 0, 12, 0), 28, 0, Radius.Control);
+        Parts.Named(this, title);
+        On = false;
+    }
+
+    public bool On
+    {
+        get;
+        set
+        {
+            field = value;
+            Parts.Paint(this, value ? Theme.Up2 : Theme.Clear, value ? Theme.Up2 : Theme.Over, value ? Theme.Up2 : Theme.Pressed, Theme.Ink, Theme.Clear);
+            words.Foreground = value ? Theme.Ink : Theme.Dim;
+        }
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    internal void Pick() => new ButtonAutomationPeer(this).Invoke();
+
+    private sealed partial class Peer(Segment part) : FrameworkElementAutomationPeer(part), ISelectionItemProvider
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.RadioButton;
+        protected override object? GetPatternCore(PatternInterface patternInterface) => patternInterface == PatternInterface.SelectionItem ? this : null;
+        public bool IsSelected => part.On;
+        public IRawElementProviderSimple? SelectionContainer => null;
+        public void Select() => part.Pick();
+        public void AddToSelection() => part.Pick();
+        public void RemoveFromSelection() => throw new InvalidOperationException("one is always chosen");
+    }
+}
