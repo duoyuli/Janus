@@ -14,7 +14,12 @@ public sealed class StewardHandoffs(Json j) : Served(j)
     /// <summary>What went out lately, the newest first.</summary>
     public Many<StewardDispatched> Dispatched { get; } = [.. j["dispatched"].Array.Select(d => new StewardDispatched(d))];
     public string DispatchedNote { get; } = j["dispatchedNote"].Str;
+    public Many<StewardProject> Rows { get; } = [.. j["rows"].Array.Select(r => new StewardProject(r["id"].Str, r["autoDispatch"].Truthy))];
 }
+
+/// <summary>A project the steward can hand work to.</summary>
+/// <param name="Direct">It starts there at once what the person asks; otherwise it drafts it first.</param>
+public sealed record StewardProject(string Id, bool Direct);
 
 /// <summary>A goal the steward drafted.</summary>
 public sealed class StewardDraft(Json j) : Served(j)

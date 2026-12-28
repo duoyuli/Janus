@@ -5,6 +5,7 @@ import json
 from app import drawn
 from lib import subtask, wait
 from scenarios import fits, leave, scenario
+from stewarding import begin, call, set_up, tell
 
 
 def texts(state):
@@ -193,4 +194,45 @@ def project(ctx, c):
     c(saved() is None and st["toasts"][-1:] != [], f"项目彻底删掉，应用说了结果（{st['toasts'][-1]}）")
     st = app.do("open project:ledger", "shot project-gone")
     c("项目不在了" in texts(st) and not st["problems"], f"再打开它的页面，写着项目不在了，没有别的出错（{st['problems']}）")
+    c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
+
+
+@scenario("steward-direct")
+def steward_direct(ctx, c):
+    """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家派活不留草稿，关掉后又先起草"""
+    server = begin(ctx)
+    ctx.hire()
+    ctx.checked()
+    ctx.project("ledger", "账本")
+    name = "让管家直接开工"
+    direct = lambda: next(r for r in server.view()["projects"]["rows"] if r["id"] == "ledger")["autoDispatch"]
+    chats = lambda: [r for r in ctx.api("GET", "/api/records?limit=500")["records"] if r.get("origin") == "steward"]
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: "共享资料" in s["texts"] and s["steward"], "管家还没设好时的项目页", "open project:ledger")
+    c(name not in st["clickable"], "管家还没设好，项目页没有这个开关")
+    set_up(ctx)
+    st = app.until(lambda s: name in s["clickable"], "设好以后自己出现")
+    c(name not in st["on"] and direct() is False, "默认关着")
+    st = app.do("answer no", f"click {name}")
+    st = app.until(lambda s: s["asked"] and name not in s["on"], "取消后拨回去")
+    c(st["asked"]["title"] == "让管家在「账本」里直接开工？" and direct() is False, "打开先问，取消就不打开，服务端没变")
+    app.do("answer yes", f"click {name}")
+    app.until(lambda s: name in s["on"] and direct() is True, "答应后打开")
+    app.do("appearance light", "shot project-steward", "appearance dark", "shot project-steward-dark", "appearance light")
+    c(drawn(app.picture("project-steward")) and drawn(app.picture("project-steward-dark")), "开着，浅色和深色（project-steward.png、project-steward-dark.png）")
+    fits(app, c, "有管家开关的项目页")
+
+    app.until(lambda s: s["screen"] == "steward", "去管家页", "open steward")
+    tell(app, call("dispatch", {"goal": "整理旧账", "project": "账本", "who": ctx.employee}))
+    wait(lambda: len(chats()) == 1, "管家直接开了工", 60)
+    c(not server.view()["projects"]["drafts"], "打开后直接派出，不留草稿")
+    app.until(lambda s: name in s["on"] and not s["stewardWorking"], "回到项目页", "open project:ledger")
+    app.do("answer no", f"click {name}")
+    app.until(lambda s: name not in s["on"] and direct() is False, "关掉不问，马上生效")
+    app.do("open steward")
+    tell(app, call("dispatch", {"goal": "核对月账", "project": "账本", "who": ctx.employee}))
+    wait(lambda: server.view()["projects"]["drafts"], "又先起草", 60)
+    c(len(chats()) == 1, "关掉后先写成草稿，没有开始")
+    st = app.do()
     c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")

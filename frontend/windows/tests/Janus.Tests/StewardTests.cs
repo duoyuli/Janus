@@ -68,6 +68,34 @@ public sealed class StewardTests
         Assert.Equal(holds, new StewardSetup(Json.Parse($$"""{"step":{{step}}}""")).Holds);
 
     [Fact]
+    public void A_project_has_a_switch_once_the_steward_works() => Run(async () =>
+    {
+        static string With(string step) => $$"""{"setup":{"step":{{step}}},"projects":{"rows":[{"id":"ledger","autoDispatch":true},{"id":"notes","autoDispatch":false}]} }""";
+        var (_, waits) = await Opened(With("\"consent\""));
+        Assert.Null(waits.Direct("ledger"));
+        var (_, works) = await Opened(With("null"));
+        Assert.Equal((true, false, null), (works.Direct("ledger"), works.Direct("notes"), works.Direct("gone")));
+    });
+
+    [Fact]
+    public void It_starts_work_by_itself_only_once_the_person_agreed_and_stops_at_once() => Run(async () =>
+    {
+        const string settings = At + "/settings";
+        var (service, store) = await Opened(View());
+        service.Says(settings, "{}");
+        Assert.False(await store.SetDirect("ledger", true));
+        Assert.Equal(("让管家在「ledger」里直接开工？", "允许直接开工"), (service.Effects.Asked!.Title, service.Effects.Asked.Yes));
+        Assert.DoesNotContain(service.Sent, s => s.Path == settings);
+        service.Effects.Yes = true;
+        Assert.True(await store.SetDirect("ledger", true));
+        service.Effects.Yes = false;
+        Assert.True(await store.SetDirect("ledger", false));
+        Assert.Equal([true, false], service.Sent.Where(s => s.Path == settings).Select(s => s.Body["autoDispatch"]["ledger"].Bool));
+        service.Says(settings, """{"message":"不行"}""", HttpStatusCode.BadRequest);
+        Assert.False(await store.SetDirect("ledger", false));
+    });
+
+    [Fact]
     public void It_is_read_again_on_news_once_it_was_read() => Run(async () =>
     {
         var service = new FakeService();

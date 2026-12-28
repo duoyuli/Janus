@@ -36,6 +36,9 @@ internal static class Buttons
 
     public static IEnumerable<string> Labels(MainWindow window) => All(Everything(window)).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
 
+    /// <summary>The switches that are on.</summary>
+    public static IEnumerable<string> On(MainWindow window) => All(Everything(window)).Where(b => b.Button is ToggleSwitch { IsOn: true }).Select(b => b.Name);
+
     /// <summary>The words on screen, in the order they are drawn.</summary>
     public static IEnumerable<string> Texts(MainWindow window) => Texts(Everything(window));
 

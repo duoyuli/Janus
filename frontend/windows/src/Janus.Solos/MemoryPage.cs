@@ -84,7 +84,7 @@ public sealed partial class MemoryPage : View
             who => _ = Store.ChangeProject(id, "keeper", (who as Who.Single)?.One.Json ?? Json.Null), teams: false, none: new(L.Text("跟着默认交给的人"), L.Text("团队时是负责人")))));
         if (memory.Repository)
             yield return new("commits", project.ReadCommits, () => Parts.Setting(L.Text("从提交记录里学"), L.Text("整理时也读这个仓库新的提交"),
-                new Switch(L.Text("从提交记录里学"), project.ReadCommits, on => _ = Store.ChangeProject(id, "readCommits", on))));
+                new Switch(L.Text("从提交记录里学"), project.ReadCommits, on => Store.ChangeProject(id, "readCommits", on))));
         if (memory.Running is { } running)
             yield return new("running", running, () => Parts.Setting(L.Text("正在整理"), L.Text("好了会出现在收件箱里"), Parts.Plain(L.Text("打开看看"), () => Open(running))));
         else if (memory.Last is { } last)

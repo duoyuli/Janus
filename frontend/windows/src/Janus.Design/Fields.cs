@@ -195,6 +195,15 @@ public sealed partial class Switch : UserControl
         Content = Parts.Named(toggle, label);
     }
 
+    /// <summary>One whose turn is kept somewhere: it goes back when <paramref name="keep"/> says it was not.</summary>
+    public Switch(string label, bool on, Func<bool, Task<bool>> keep) : this(label, on, _ => { })
+    {
+        toggle.Toggled += async (_, _) =>
+        {
+            if (!showing && toggle.IsOn is var asked && !await keep(asked)) Show(!asked);
+        };
+    }
+
     public bool Takes
     {
         get => toggle.IsEnabled;

@@ -36,7 +36,10 @@ public sealed partial class ProjectPage : View
         Watch(stores.Loops, DrawAside);
         Watch(stores.Memory, DrawAside);
         // One that is gone has none to read.
-        if (Store.Project(id) is not null) _ = stores.Memory.Load(id);
+        Watch(stores.Steward, DrawAside, nameof(StewardStore.Read));
+        if (Store.Project(id) is null) return;
+        _ = stores.Memory.Load(id);
+        if (!stores.Steward.Read.Asked) _ = stores.Steward.Load();
     }
 
     private void Draw()
@@ -124,8 +127,13 @@ public sealed partial class ProjectPage : View
             new("shared", project.SharedContext, () => Part(
                 Lines.Title(L.Text("共享资料"), action: Parts.Link(project.SharedContext.Length == 0 ? L.Text("写一份") : L.Text("修改"), () => _ = Store.EditSharedContext(id))),
                 Quiet(project.SharedContext.Length == 0 ? L.Text("写给每个人看的背景：产品是什么、有哪些约定。") : project.SharedContext), [])),
+            .. stores.Steward.Direct(id) is { } direct ? new[] { new Keyed("steward", direct, () => Steward(direct)) } : [],
         ]);
     }
+
+    private StackPanel Steward(bool direct) => Part(Lines.Title(L.Text("管家")), null,
+        [Lines.Line(null, Lines.Two(L.Text("让管家直接开工"), L.Text("打开：你让它做的事马上开始。关着：先给你看草稿，你点「派出」才开始。")),
+            new Switch(L.Text("让管家直接开工"), direct, on => stores.Steward.SetDirect(id, on)) { VerticalAlignment = VerticalAlignment.Center })]);
 
     private static StackPanel Part(UIElement title, UIElement? says, IEnumerable<UIElement> lines) => Parts.Column(0, [title, says, .. lines]);
 
