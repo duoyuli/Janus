@@ -22,12 +22,15 @@ internal sealed partial class MainPage : View
     private readonly Sidebar sidebar;
     private Screen? on;
     private string? open;
+    /// <summary>The first steps were asked for this often when the sidebar last opened on them.</summary>
+    private int asked;
     /// <summary>What had the keyboard when the editor opened, and has it again after.</summary>
     private Control? before;
 
     public MainPage(AppStores stores)
     {
         this.stores = stores;
+        asked = stores.Root.GetStartedAsked;
         sidebar = new(stores);
         Windows = new(stores.Root.Services.Defaults);
         grid.ColumnDefinitions.Add(new());
@@ -49,6 +52,12 @@ internal sealed partial class MainPage : View
         Watch(stores.Sidebar, Fold, nameof(SidebarModel.Open));
         Watch(stores.Root, Turn, nameof(AppStore.Screen), nameof(AppStore.ShowingSettings));
         Watch(stores.Root, Cover, nameof(AppStore.Sheet));
+        Watch(stores.Root, () =>
+        {
+            if (asked == stores.Root.GetStartedAsked) return;
+            asked = stores.Root.GetStartedAsked;
+            stores.Sidebar.Open = true;
+        }, nameof(AppStore.GetStartedAsked));
     }
 
     /// <summary>The windows opened from its pages: they stay while it goes from one page to another.</summary>

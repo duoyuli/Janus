@@ -73,10 +73,6 @@ struct NavigationTests {
         s.editEmployee(["id": "", "name": ""])
         #expect(s.settingsEmployee == "r" && s.sheet?.id == "employee:")
         s.sheet = nil
-        s.take(.agent)
-        #expect(s.settingsTab == .agents)
-        s.take(.employees)
-        #expect(s.settingsTab == .employees)
     }
 
     @Test func theFirstPageAfterStartingLeavesSettingsOpen() {

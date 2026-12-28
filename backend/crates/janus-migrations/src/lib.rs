@@ -968,6 +968,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Janus home 里几个文件夹按放的东西改名：data/library 和 tmp 下的 servers 改为 mcp-servers，data、work、logs 下的 consolidations 改为 memory-consolidations，cache/computer-use 改为 cache/codex-computer-use，记过的路径跟着改；删掉已经记进数据库的 cache/runtimes/<id>/pinned",
         steps: &[Step::Home(relocate::folders_say_what_they_hold)],
     },
+    Migration {
+        version: 161,
+        name: "新用户有一份「开始使用」清单：已经接入过 Agent、有项目，或者做过任务和对话的，不再显示它（get_started），从帮助里能打开",
+        steps: &[Step::Sql(steps::settings::WHO_HAS_STARTED_IS_SHOWN_NO_FIRST_STEPS)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

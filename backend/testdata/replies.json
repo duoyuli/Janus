@@ -245,23 +245,6 @@
       }
     ],
     "presets": [],
-    "getStarted": [
-      {
-        "id": "agent",
-        "text": "接入一个 Agent",
-        "done": true
-      },
-      {
-        "id": "employees",
-        "text": "定义数字员工（含一个负责人）",
-        "done": true
-      },
-      {
-        "id": "project",
-        "text": "新建项目",
-        "done": true
-      }
-    ],
     "employeeGroups": [
       {
         "group": "",
@@ -533,7 +516,49 @@
         ],
         "more": 0
       }
-    ]
+    ],
+    "getStarted": {
+      "title": "开始使用 Janus",
+      "count": "3 / 4",
+      "steps": [
+        {
+          "id": "agent",
+          "title": "接入一个 Agent",
+          "note": null,
+          "done": true,
+          "next": false,
+          "go": null
+        },
+        {
+          "id": "project",
+          "title": "打开一个项目",
+          "note": null,
+          "done": true,
+          "next": false,
+          "go": null
+        },
+        {
+          "id": "task",
+          "title": "交代第一件事",
+          "note": null,
+          "done": true,
+          "next": false,
+          "go": null
+        },
+        {
+          "id": "result",
+          "title": "看第一个结果",
+          "note": "已经交付，点开看结果。",
+          "done": false,
+          "next": true,
+          "go": {
+            "to": "record",
+            "owner": "run",
+            "id": "goal"
+          }
+        }
+      ]
+    }
   },
   "inbox": {
     "pending": [

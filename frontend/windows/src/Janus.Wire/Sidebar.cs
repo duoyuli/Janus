@@ -74,6 +74,8 @@ public sealed class SidebarView(Json j) : Served(j)
     public Many<RecordRow> Loose { get; } = Rows(j["loose"]);
     public int LooseMore { get; } = j["looseMore"].Int ?? 0;
     public Many<Group> ByState { get; } = Groups(j["byState"]);
+    /// <summary>The steps to the first result; null once they are done or closed.</summary>
+    public GetStarted? GetStarted { get; } = j["getStarted"] is { IsNull: false } g ? new(g) : null;
 
     /// <summary>Every row it lists, wherever.</summary>
     public IEnumerable<RecordRow> All => Projects.SelectMany(p => p.Records).Concat(Loose);

@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from app import drawn
 from lib import Fake, Registry, RUNTIME_PACKAGES, STAND_IN_VERSION, wait
-from scenarios import fits, runs, scenario
+from scenarios import fits, leave, runs, scenario
 
 NEW = "9.10.0"
 
@@ -357,7 +357,7 @@ def preferences(ctx, c):
 
 @scenario("guide")
 def guide(ctx, c):
-    """第一次打开：自己弹出新手引导，写着服务端那句话，能当场换语言；关上后不再自己弹，关于里能再打开；下面的首页说先加一个项目、还缺什么；有了 Agent 和项目，首页跟着变"""
+    """第一次打开：自己弹出新手引导，写着服务端那句话，能当场换语言；关上后不再自己弹，关于里能再打开；下面的首页是「开始使用 Janus」的几步，关掉清单后说先加一个项目、还缺什么；有了 Agent 和项目，首页跟着变"""
     ctx.serve()
     served = lambda lang: ctx.api("GET", f"/api/setup?lang={lang}")["byAgent"]["prompt"]
     app = ctx.open(**{"janus.guideSeen": None})
@@ -375,6 +375,9 @@ def guide(ctx, c):
     st = app.do("key enter")
     c(st["sheet"] is None and st["copied"] == served("zh"), "按 Enter 复制那句话并关上")
 
+    c("开始使用 Janus" in st["texts"] and not {"先加一个项目", "还没有接入 Agent"} & set(st["texts"]), "下面是首页：开始使用的几步，不再说一遍先加项目、接入 Agent")
+    st = app.do("click 关闭清单")
+    st = app.until(lambda s: "开始使用 Janus" not in s["texts"] and "先加一个项目" in s["texts"], "关掉清单，首页换成先加一个项目")
     c({"先加一个项目", "还没有接入 Agent"} <= set(st["texts"]) and {"选一个文件夹", "先随便聊一句", "接入一个 Agent", "让 Agent 来配置"} <= set(st["clickable"]), "下面是首页：先加一个项目，还没有接入 Agent")
     pictures(ctx, c, app, "first", "首页")
     fits(app, c, "首页")
@@ -403,4 +406,58 @@ def guide(ctx, c):
     c(st["sheet"] == "guide", "窗口菜单里的「新手引导」也打开它")
     st = app.do("key escape")
     c(st["sheet"] is None, "按 Esc 关上")
+    c(not st["unknown"], "没有不认的命令，执行中没有出错")
+
+
+@scenario("get-started")
+def get_started(ctx, c):
+    """「开始使用 Janus」清单：新装时在首页，点一步就到做它的地方；接入 Agent、打开项目、交代第一件事都自动打勾，不刷新页面；有了项目就移到侧栏底部；临时对话不算；对话回复完就算看到结果，清单消失，重启应用也不回来；窗口菜单和关于里能再打开，关掉后说明从哪找回；中英文、浅色深色都画得出来"""
+    ctx.serve()
+    app = ctx.open()
+    app.ready()
+    served = lambda: ctx.api("GET", "/api/sidebar?lang=zh")["getStarted"]
+    done = lambda: [s["id"] for s in served()["steps"] if s["done"]]
+    st = app.until(lambda s: "开始使用 Janus" in s["texts"], "新装的 Janus 在首页列出几步")
+    c("0 / 4" in st["texts"] and {s["title"] for s in served()["steps"]} <= set(st["texts"]) and served()["steps"][0]["note"] in st["texts"], "四步都没做，第一步写着怎么回事")
+    c({"接入一个 Agent", "打开一个项目"} <= set(st["clickable"]) and not {"交代第一件事", "看第一个结果"} & set(st["clickable"]), "没有项目时，后两步点不动")
+    pictures(ctx, c, app, "get-started-page", "首页上的清单")
+    fits(app, c, "首页上的清单")
+    st = app.do("click 接入一个 Agent")
+    c(st["settings"] and st["settingsTab"] == "agents", "「接入一个 Agent」打开设置里的 Agent 页")
+    st = app.do("back", "click 打开一个项目")
+    c(st["sheet"] == "new-project", "「打开一个项目」打开新建项目")
+    app.do("key escape")
+
+    ctx.hire()
+    ctx.checked()
+    app.until(lambda s: "1 / 4" in s["texts"], "Agent 检查通过，自动打上勾")
+    ctx.project("ledger", "账本")
+    st = app.until(lambda s: "2 / 4" in s["texts"] and "开始使用 Janus" in s["texts"] and any(b.startswith("谁来做：") for b in s["clickable"]), "有了项目，首页让位给「开始」页，清单在侧栏")
+    c(done() == ["agent", "project"] and "交代第一件事" in st["clickable"], "接着是交代第一件事")
+    pictures(ctx, c, app, "get-started-sidebar", "侧栏里的清单")
+    fits(app, c, "侧栏里的清单")
+    who = {"employee": ctx.employee}
+    ctx.api("POST", "/api/start", {"who": who, "text": "随便聊聊"})
+    c(done() == ["agent", "project"], "临时对话不算交代了第一件事")
+    st = app.do("open inbox", "click 交代第一件事")
+    c(st["screen"] == "start:ledger", f"「交代第一件事」打开这个项目的开始页（{st['screen']}）")
+
+    ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "慢慢看 [slow]"})
+    st = app.until(lambda s: "3 / 4" in s["texts"], "交代了就打勾")
+    c("看第一个结果" in st["clickable"] and "正在做，点开看进展。" in st["texts"], "写着正在做，能点开")
+    app.do("click 看第一个结果")
+    app.until(lambda s: "开始使用 Janus" not in s["texts"] and served() is None, "回复完，清单消失", timeout=90)
+    code = leave(app)
+    app = ctx.open()
+    st = app.ready()
+    c(code == 0 and "开始使用 Janus" not in st["texts"], "重新打开应用，也不回来")
+
+    st = app.do("click 窗口菜单", "click 开始使用清单")
+    st = app.until(lambda s: "4 / 4" in s["texts"], "窗口菜单里能找回来，四步都打着勾")
+    c(not {s["title"] for s in served()["steps"]} & set(st["clickable"]), "做完的步骤点不动")
+    st = app.do("click 关闭清单")
+    st = app.until(lambda s: "4 / 4" not in s["texts"], "关掉就没了")
+    c(any("开始使用清单" in s for s in st["texts"]), "说明从哪再打开")
+    st = app.do("open settings:about", "click 打开清单")
+    st = app.until(lambda s: "4 / 4" in s["texts"] and not s["settings"], "关于里也能打开，设置跟着关上")
     c(not st["unknown"], "没有不认的命令，执行中没有出错")

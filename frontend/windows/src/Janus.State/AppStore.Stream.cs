@@ -67,7 +67,9 @@ public sealed partial class AppStore
         switch (notice)
         {
             case StreamNotice.Run or StreamNotice.Event or StreamNotice.Thing { What: StreamNotice.Things.Inbox }: Note(News.Lists); break;
-            case StreamNotice.Agent or StreamNotice.Thing { What: StreamNotice.Things.Employees or StreamNotice.Things.Presets }: Note(News.Setup); break;
+            // Its check may be the first step of 「开始使用 Janus」 done.
+            case StreamNotice.Agent: Note(News.Setup | News.Lists); break;
+            case StreamNotice.Thing { What: StreamNotice.Things.Employees or StreamNotice.Things.Presets }: Note(News.Setup); break;
             case StreamNotice.Thing { What: StreamNotice.Things.Projects }: Note(News.Setup | News.Lists); break;
             case StreamNotice.Thing { What: StreamNotice.Things.TimeZone }: Note(News.All); break;
             case StreamNotice.Thing { What: StreamNotice.Things.Library }: LibraryChanges++; break;

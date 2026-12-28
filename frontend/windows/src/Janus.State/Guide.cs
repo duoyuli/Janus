@@ -17,13 +17,11 @@ public sealed partial class AppStore
         Show(new GuideSheet());
     }
 
-    /// <summary>Once the setup is read at launch: the guide opens by itself for a Janus with a first step still to take. One set up already, by a release without the
-    /// guide, never shows it by itself, whatever is taken away later.</summary>
+    /// <summary>Once the lists are read at launch: the guide opens by itself while the list of first steps shows with one still to take. Whoever had started before an
+    /// update has no such list.</summary>
     private void OpenGuideIfNew()
     {
-        if (Services.Defaults.Bool(GuideKey) || Setup is not { FirstSteps.Count: > 0 } setup) return;
-        if (setup.FirstSteps.Any(done => !done)) Show(new GuideSheet());
-        else Services.Defaults.Set(GuideKey, true);
+        if (!Services.Defaults.Bool(GuideKey) && Sidebar.GetStarted?.Steps.Any(s => !s.Done) == true) Show(new GuideSheet());
     }
 
     /// <summary>The line for the person's agent on the clipboard.</summary>

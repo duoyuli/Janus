@@ -23,6 +23,7 @@ import SwiftUI
 ///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the history of the one shown) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | bottom-edge <up by> | shot <name>
 ///     fold review|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
+///     guide | guide-close | get-started open|close | get-started take agent|project|task|result (「开始使用 Janus」: as Help, its close button and a step's row do)
 ///     delete-project <id> | delete-leftovers (删除项目… and 全部删除…, asked first) | answer yes|no (what every such question, and one before a digital employee or a preset is deleted, gets from now on, no at first; the last one, since then, is `asked`) | shot-asked <name> (the last question)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar, and the popover open over it)
@@ -459,6 +460,14 @@ package final class Snapshots {
         // it writes the person's clipboard.
         case "guide": store.replayGuide()
         case "guide-close": store.closeGuide()
+        // 「开始使用 Janus」: closed by its own button, brought back as Help does, a step taken (`get-started take project`).
+        case "get-started":
+            let p = arg.split(separator: " ").map(String.init)
+            switch p.first {
+            case "close": await store.closeGetStarted()
+            case "take": if let go = store.sidebar.getStarted?.steps.first(where: { $0.id == p.last })?.go { store.take(go) }
+            default: await store.showGetStarted()
+            }
         case "guide-language": if let l = AppLanguage(rawValue: arg) { await store.chooseLanguage(l) }
         // The entry of a runtime's version menu that does this, as clicking it: `runtime-menu claude reinstall`.
         case "runtime-menu":

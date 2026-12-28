@@ -109,6 +109,7 @@ package struct JanusCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button(L.text("新手引导")) { store?.replayGuide() }.disabled(store == nil)
+            Button(L.text("开始使用清单")) { if let store { Task { await store.showGetStarted() } } }.disabled(store == nil)
             Button(L.text("观看演示")) { model.stores?.startTour() }.disabled(store == nil)
             Button(L.text("反馈问题…")) { store?.openSettings(.feedback) }.disabled(store == nil)
             Button(L.text("打开日志")) { model.openLogs() }

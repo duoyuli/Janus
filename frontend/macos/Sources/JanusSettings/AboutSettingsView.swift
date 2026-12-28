@@ -6,7 +6,7 @@ import JanusState
 import SwiftUI
 
 /// Settings › 关于: the app itself, apart from its preferences: its version and its updates
-/// (`UpdatesView`); then, apart from them, the guide again and feedback. Other places open it at a part through
+/// (`UpdatesView`); then, apart from them, the guide and the first steps again and feedback. Other places open it at a part through
 /// `AppStore.settingsSection`: the update badge and "Check for Updates…" at 更新, Help › 反馈问题… at
 /// 反馈.
 struct AboutSettingsView: View {
@@ -20,6 +20,9 @@ struct AboutSettingsView: View {
                 SettingsBlock(L.text("帮助")) {
                     SettingsRow(L.text("新手引导"), L.text("复制一句话交给你电脑上的 Agent，由它配好 Janus")) {
                         Button(L.text("重新看一遍")) { store.replayGuide() }.buttonStyle(.line).controlSize(.small)
+                    }
+                    SettingsRow(L.text("开始使用清单"), L.text("从接入 Agent 到看第一个结果的几步，做到哪了自动打勾")) {
+                        Button(L.text("打开清单")) { Task { await store.showGetStarted() } }.buttonStyle(.line).controlSize(.small)
                     }
                 }
                 FeedbackView(store: store).id(SettingsSection.feedback)

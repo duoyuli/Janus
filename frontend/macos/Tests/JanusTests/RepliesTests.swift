@@ -28,6 +28,12 @@ struct RepliesTests {
         #expect(chat?.label.0 == "会话中" && chat?.label.1 == .blue)
         #expect(sidebar.projects.last?.records.first?.people.map(\.name) == ["lead", "m1"])
         #expect(sidebar.byState.map(\.name).contains("等你"))
+
+        let list = sidebar.getStarted
+        #expect(list?.title == "开始使用 Janus" && list?.count == "3 / 4")
+        #expect(list?.steps.map(\.done) == [true, true, true, false])
+        #expect(list?.steps.last?.next == true && list?.steps.last?.go == .record("goal", .run))
+        #expect(list?.steps.first?.go == nil && list?.steps.first?.note == "", "a step done goes nowhere")
     }
 
     @Test func whatStartingWouldDo() {

@@ -129,6 +129,8 @@ package struct SidebarView: Equatable {
     /// nothing is.
     package let leftovers: Group?
     package let byState: [Group]
+    /// The steps to the first result; nil once they are done or closed.
+    package let getStarted: GetStarted?
 
     package init(_ j: JSON = .null) {
         cloning = j["cloning"].array.map(Cloning.init)
@@ -138,6 +140,7 @@ package struct SidebarView: Equatable {
         looseMore = j["looseMore"].int ?? 0
         leftovers = j["leftovers"] == .null ? nil : Group(j["leftovers"])
         byState = j["byState"].array.map(Group.init)
+        getStarted = GetStarted(j["getStarted"])
     }
 
     /// Every row it lists, wherever.

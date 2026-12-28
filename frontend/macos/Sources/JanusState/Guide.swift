@@ -1,4 +1,5 @@
 import Foundation
+import JanusWire
 import Observation
 
 /// The guide for a new Janus: one page that hands the setting up to an agent on this Mac, with the
@@ -14,12 +15,11 @@ package final class Guide {
         set { UserDefaults.janus.set(newValue, forKey: Self.seenKey) }
     }
 
-    /// Whether the guide opens by itself: never seen, and a first step still to take. A Janus
-    /// already set up (an update from a version without the guide) is not shown it.
-    nonisolated static func opensByItself(seen: Bool, steps: [GetStartedProgress]) -> Bool {
-        !seen && steps.contains { !$0.done }
+    /// Whether the guide opens by itself: never seen, and the list of first steps shows
+    /// with one still to take. Whoever had started before an update has no such list.
+    nonisolated static func opensByItself(seen: Bool, list: GetStarted?) -> Bool {
+        !seen && list?.steps.contains { !$0.done } == true
     }
-
 }
 
 extension AppStore {
@@ -34,15 +34,10 @@ extension AppStore {
         if guideShown { closeSheet() }
     }
 
-    /// At launch, once the setup is read: the guide for a Janus not set up yet, after the macOS
+    /// At launch, once the lists are read: the guide for a Janus not set up yet, after the macOS
     /// permissions review when that is showing (`show` waits for it). A Janus already set up never
     /// shows it by itself.
     package func openGuideIfNew() {
-        guard !guide.seen else { return }
-        guard Guide.opensByItself(seen: false, steps: getStarted) else {
-            if !servedGetStarted.isEmpty { guide.seen = true }
-            return
-        }
-        show(.guide)
+        if Guide.opensByItself(seen: guide.seen, list: sidebar.getStarted) { show(.guide) }
     }
 }

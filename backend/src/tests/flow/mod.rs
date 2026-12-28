@@ -47,6 +47,7 @@ mod deleting;
 mod delivery;
 mod employees_tidy;
 mod files;
+mod get_started;
 mod home_readme;
 mod inbox;
 mod janus_tools;

@@ -60,7 +60,8 @@ extension AppStore {
             if let r = run, r.id == id { r.relisted() }
         // Read again if it has shown.
         case .library: libraryChanges += 1
-        case .agent(let id): note { $0.agents.insert(id) }
+        // Its check may be the first step of 「开始使用 Janus」 done.
+        case .agent(let id): note { $0.agents.insert(id); $0.sidebar = true }
         case .employees, .presets: note { $0.setup = true }
         case .projects: note { ($0.setup, $0.lists) = (true, true) }
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }

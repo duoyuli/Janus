@@ -131,8 +131,6 @@ public sealed class Setup(Json j) : Served(j)
 
     /// <summary>What the person gives their own agent to have it set Janus up (`byAgent`).</summary>
     public string SetupLine { get; } = j["byAgent"]["prompt"].Str;
-    /// <summary>The first steps of a new Janus, as the server counts them (an Agent that works, digital employees with a lead, a project): whether each is done.</summary>
-    public Many<bool> FirstSteps { get; } = [.. j["getStarted"].Array.Select(step => step["done"].Truthy)];
     public Many<Json> Agents { get; } = [.. j["agents"].Array];
     public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
     /// <summary>The groups they are listed under, in the server's order.</summary>

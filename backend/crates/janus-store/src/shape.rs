@@ -56,6 +56,8 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::TimeZone, required: &["zone"], optional: &[] },
     // Whether other devices may open the Artifact pages, one row; none means they may.
     Shape { kind: ConfigKind::OtherDevices, required: &["enabled"], optional: &[] },
+    // Whether the first steps of a new Janus show, one row; none means until they are done.
+    Shape { kind: ConfigKind::GetStarted, required: &["shown"], optional: &[] },
     // Whether a Git source with news is updated on its own, one row; none means off.
     Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
     Shape {
