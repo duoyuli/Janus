@@ -11,7 +11,7 @@ namespace Janus.Runs;
 /// <summary>One subtask in the panel: whose it is and how it stands, then its session, to follow and to step into, what was asked for, and what came of it.</summary>
 public sealed partial class SubtaskPane : View
 {
-    private enum Part { Session, Brief, Result }
+    private enum Part { Session, Brief, Result, Course }
 
     private readonly RecordModel run;
     private readonly SidePanel panel;
@@ -24,6 +24,9 @@ public sealed partial class SubtaskPane : View
     private ConversationView? session;
     /// <summary>Null until the person picks one: its session once there is one, before that what it is for.</summary>
     private Part? picked;
+    private bool traced;
+    /// <summary>How many of the newest steps of its trace show.</summary>
+    private int shown = TraceList.Batch;
 
     public SubtaskPane(RecordModel run, SidePanel panel, AppServices services, string id)
     {
@@ -53,7 +56,7 @@ public sealed partial class SubtaskPane : View
             new("who", (run.Who(task.Member), line?.Setup, line?.Version, task.Standing, task.Pill.Tone), () => Bits.Who(run, task.Member, line, Bits.Standing(task.Standing, task.Pill.Tone))),
             new("title", task.Title, () => Bits.Read(task.Title, Face.Strong, Theme.Ink)),
             // It follows by itself only until the person picks one.
-            new("part", picked is null ? part : null, () => new Segmented<Part>(L.Text("看这个子任务的什么"), [(Part.Session, L.Text("会话")), (Part.Brief, L.Text("要求")), (Part.Result, L.Text("结果"))], part, p =>
+            new("part", picked is null ? part : null, () => new Segmented<Part>(L.Text("看这个子任务的什么"), [(Part.Session, L.Text("会话")), (Part.Brief, L.Text("要求")), (Part.Result, L.Text("结果")), (Part.Course, L.Text("经过"))], part, p =>
             {
                 picked = p;
                 Draw();
@@ -64,7 +67,7 @@ public sealed partial class SubtaskPane : View
             shows.Child = session ??= new(run, talk, services);
             return;
         }
-        words.Show(part == Part.Brief ? Brief(team, task) : Result(team, task));
+        words.Show(part switch { Part.Brief => Brief(team, task), Part.Result => Result(team, task), _ => Course(team) });
         shows.Child = read;
     }
 
@@ -96,7 +99,22 @@ public sealed partial class SubtaskPane : View
                 () => Parts.Column(6, [.. page.Setting.Select(s => Parts.Column(0, Parts.Text(s.Label, Face.Fine, Theme.Faint), Bits.Read(s.Value)))])));
 
         IEnumerable<Keyed> Others(string key, string title, Many<string> ids) => ids.Count == 0 ? [] :
-            [new($"{key} title", null, () => Bits.Title(title)), .. ids.Select(other => new Keyed($"{key} {other}", Bits.Drawn(run, team, other), () => Bits.Subtask(run, team, panel, other)))];
+            [new($"{key} title", null, () => Bits.Title(title)), .. ids.Select(other => new Keyed($"{key} {other}", SubtaskLine.Drawn(run, other), () => SubtaskLine.Of(run, other)))];
+    }
+
+    /// <summary>What happened to it: what was said about it, then its trace, which is long, folded until asked for.</summary>
+    private IEnumerable<Keyed> Course(TeamView team)
+    {
+        var (posts, trace) = (team.Course(id), team.Page(id).Trace);
+        if (posts.Count == 0 && trace.Count == 0) yield return new("none", null, () => Bits.Quiet(L.Text("还没有发生什么。")));
+        foreach (var post in posts) yield return new($"post {post.Seq}", (post, PostView.Drawn(run, post)), () => PostView.Of(run, post, services.Effects, within: true));
+        if (trace.Count > 0)
+            yield return new("trace", (trace.Count, traced, shown), () => Parts.Fold(() => Parts.Text(L.Text($"执行轨迹 {trace.Count} 条"), Face.Note, Theme.Dim), L.Text($"执行轨迹 {trace.Count} 条"), traced, open => traced = open,
+                () => TraceList.Of(trace, services.Effects, shown, more =>
+                {
+                    shown = more;
+                    Draw();
+                })));
     }
 
     /// <summary>What came of it: each try and why it ended, the result in the words of who did it, and what was found wrong with it.</summary>

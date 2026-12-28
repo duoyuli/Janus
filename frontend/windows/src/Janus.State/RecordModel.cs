@@ -38,7 +38,12 @@ public sealed partial class RecordModel : Observable, IRecord
         (this.root, Id, Owner, Path) = (root, id, owner, owner.Path(id));
         Lead = Talk(SessionTarget.Lead);
         Asks = new(this);
-        Panel.Changed += what => { if (what == nameof(SidePanel.Open)) ShowBeside(Panel.Open?.Session); };
+        Panel.Changed += what =>
+        {
+            if (what != nameof(SidePanel.Open)) return;
+            ShowBeside(Panel.Open?.Session);
+            if (Counts && Loaded) News();
+        };
     }
 
     public AppStore Root => root;
@@ -236,7 +241,9 @@ public sealed partial class RecordModel : Observable, IRecord
     private async Task LoadView(CancellationToken stop)
     {
         asked = DateTime.UtcNow;
-        await Task.WhenAll(Shown.Select(talk => Load(talk, stop)));
+        await Task.WhenAll([.. Shown.Select(talk => Load(talk, stop)), .. Counts ? [Count()] : Array.Empty<Task>()]);
+
+        async Task Count() => Usage = Usage.Of(await root.Api.Get($"{Path}/usage?until={last}", stop: stop));
     }
 
     /// <summary>Read the record with the rows of <paramref name="talk"/>. What it says of the record as a whole is taken from the lead's.</summary>
@@ -325,6 +332,17 @@ public sealed partial class RecordModel : Observable, IRecord
         if (session == SessionTarget.Lead.Key) Lead.Write();
         else Panel.Show(session.StartsWith("subtask:", StringComparison.Ordinal) ? new PanelTab.Subtask(id) : new PanelTab.Member(id));
     }
+
+    /// <summary>What it used; null until the plan, which shows it, was opened.</summary>
+    public Usage? Usage { get; private set => Set(ref field, value); }
+
+    private bool Counts => Panel.Open is PanelTab.Plan;
+
+    /// <summary>Its time goes on.</summary>
+    public bool Ticks => Live && View.Team is { AtWork: true, Start: > 0 };
+
+    /// <summary>What it used, in a line and in full, at <paramref name="now"/> (ms).</summary>
+    public (string Line, string Voice) Used(double now) => Usage?.Total(View.Team.Progress, now, Ticks ? View.Team.Start : null) ?? ("", "");
 
     /// <summary>Those on it, as it was last put together.</summary>
     public IEnumerable<Member> Members => members.Array.Select(Member.Of);

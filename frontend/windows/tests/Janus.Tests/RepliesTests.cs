@@ -68,7 +68,7 @@ public sealed class RepliesTests
         var view = new RecordView(Replies["task"]);
         Assert.Equal((false, "delivered", "测试"), (view.Chat, view.Status, view.Goal));
         var rows = Row.All(view.Session(SessionTarget.Lead).Rows, view.Piece, new Dictionary<int, bool>());
-        Assert.Contains(rows, r => r is Row.Post { By: "m1", Title: "交了结果", Words: "T1 完成" });
+        Assert.Contains(rows, r => r is Row.Post { News: { By: "m1", Title: "交了结果" } });
         Assert.NotEqual(Hue.Grey, view.Hue("m1"));
     }
 
@@ -134,7 +134,7 @@ public sealed class RepliesTests
                     Row.Item i => $"{i.Piece.Line?.GetType().Name}",
                     Row.Head h => $"{h.Member} {h.Stats} {h.Summary} {h.Open}",
                     Row.Text t => t.Words,
-                    Row.Post p => $"{p.By} {p.Title} {p.Words}",
+                    Row.Post p => $"{p.News.By} {p.News.Title} {(p.Whole == false ? p.News.Brief : p.News.Text)}",
                     _ => row.GetType().Name,
                 });
         }

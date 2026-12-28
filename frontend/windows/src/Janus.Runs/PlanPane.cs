@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml;
 
 namespace Janus.Runs;
 
-/// <summary>A task's plan in the panel: the pieces, how they stand and what each is held to, and who is on it.</summary>
+/// <summary>A task's plan in the panel: the pieces, how they stand and what each is held to, who is on it, and what it used.</summary>
 public sealed partial class PlanPane : View
 {
     private readonly RecordModel run;
@@ -30,11 +30,13 @@ public sealed partial class PlanPane : View
             .. team.Subtasks.Count == 0 ? [new Keyed("none", null, () => Bits.Quiet(L.Text("负责人拆好子任务后，每一件的验收标准显示在这里。")))] : Array.Empty<Keyed>(),
             .. team.Subtasks.SelectMany(t => new[]
             {
-                new Keyed(t.Id, Bits.Drawn(run, team, t.Id), () => Bits.Subtask(run, team, panel, t.Id)),
+                new Keyed(t.Id, SubtaskLine.Drawn(run, t.Id), () => SubtaskLine.Of(run, t.Id)),
                 new Keyed($"{t.Id} accept", t.Accept, () => new Microsoft.UI.Xaml.Controls.Border { Child = Bits.Criteria(t.Accept), Padding = new(17, 0, 0, t.Accept.Count == 0 ? 0 : 9) }),
             }),
             Title(L.Text("成员"), first: false),
             .. team.Members.Select(m => new Keyed($"member {m.Id}", (m, run.Who(m.Id)), () => Member(m))),
+            Title(L.Text("用量"), first: false),
+            new("usage", null, () => new UsageView(run)),
         ]);
     }
 
@@ -49,7 +51,7 @@ public sealed partial class PlanPane : View
     {
         var who = run.Who(m.Id);
         var name = Parts.Line(8, Parts.Text(who.Name), m.Lead ? Bits.Tag(L.Text("负责人")) : null, m.Left ? Bits.Tag(L.Text("已离开")) : null);
-        var line = Bits.Line(Parts.Row(10, 1, new Avatar(run.Root, who, 22), Parts.Column(1, name, m.Doing.Length == 0 ? null : Bits.Tip(Parts.Text(m.Doing, Face.Note, Theme.Faint), m.Doing)), Bits.Standing(m.Pill.Text, m.Pill.Tone)),
+        var line = SubtaskLine.Across(Parts.Row(10, 1, new Avatar(run.Root, who, 22), Parts.Column(1, name, m.Doing.Length == 0 ? null : Bits.Tip(Parts.Text(m.Doing, Face.Note, Theme.Faint), m.Doing)), Bits.Standing(m.Pill.Text, m.Pill.Tone)),
             $"{who.Name} · {m.Pill.Text}", () => panel.Show(new PanelTab.Member(m.Id)));
         if (m.Left) line.Opacity = 0.6;
         return line;

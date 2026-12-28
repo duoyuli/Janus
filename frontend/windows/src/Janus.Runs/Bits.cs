@@ -49,28 +49,6 @@ internal static class Bits
         return dot;
     }
 
-    /// <summary>A piece of work in a line, which opens it: which it is, who is on it and how it stands.</summary>
-    public static Button Subtask(RecordModel run, TeamView team, SidePanel panel, string id)
-    {
-        var task = team.Subtask(id);
-        var who = run.Who(task?.Member ?? "");
-        var number = Id(id);
-        number.MinWidth = 34;
-        var row = Parts.Row(8, 2, number, new Avatar(run.Root, who, 20), Parts.Text(task?.Title ?? id), Parts.Text(who.Name, Face.Note, Theme.Faint), task is null ? null : Standing(task.Pill.Text, task.Pill.Tone));
-        return Line(row, $"{id} {task?.Title} · {who.Name} · {task?.Pill.Text}", () => panel.Show(new PanelTab.Subtask(id)));
-    }
-
-    /// <summary>What <paramref name="id"/>'s line is drawn from.</summary>
-    public static object? Drawn(RecordModel run, TeamView team, string id) => team.Subtask(id) is { } t ? (t.Title, t.Pill, run.Who(t.Member)) : null;
-
-    public static Button Line(Grid row, string label, Action click)
-    {
-        (row.Padding, row.BorderBrush, row.BorderThickness) = (new(4, 7, 4, 7), Theme.Line, new(0, 1, 0, 0));
-        var button = Parts.Bare(row, label, click);
-        (button.HorizontalAlignment, button.BorderThickness, button.CornerRadius) = (HorizontalAlignment.Stretch, new(0), new(0));
-        return button;
-    }
-
     /// <summary>Who a panel is about: their face, their name with <paramref name="tags"/>, how they run, and how it stands at the end.</summary>
     public static Grid Who(RecordModel run, string member, MemberLine? line, TextBlock? standing, params ReadOnlySpan<UIElement?> tags)
     {

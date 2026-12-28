@@ -57,6 +57,8 @@ public sealed class SubtaskPage(Json j) : Served(j)
     public Many<string> Downstream { get; } = [.. j["downstream"].Strings];
     public string Structure { get; } = j["structure"].Str;
     public Many<(string Label, string Value)> Setting { get; } = [.. j["env"].Array.Select(e => (e["label"].Str, e["value"].Str))];
+    /// <summary>Everything that happened to it, from its hand-out on.</summary>
+    public Many<Trace> Trace { get; } = [.. j["trace"].Array.Select(Wire.Trace.Of)];
     public Many<Issue> Issues { get; } = [.. j["issues"].Array.Select(i => new Issue(i["id"].Str, i["text"].Str, i["detail"].Str, Pill.Of(i["pill"])))];
 }
 
@@ -75,15 +77,18 @@ public sealed record MemberLine(string Id, string Setup, string? Version, bool L
 /// <summary>Someone who was on a record when it was last put together.</summary>
 /// <param name="Duty">What they are responsible for.</param>
 /// <param name="Lead">They lead the others; the one of a chat leads nobody.</param>
-public sealed record Member(string Id, string Name, string Duty, bool Lead)
+/// <param name="One">Who they were made from: a digital employee, or an Agent itself.</param>
+public sealed record Member(string Id, string Name, string Duty, bool Lead, One One)
 {
-    public static Member Of(Json j) => new(j["id"].Str, j["name"].Str, j["duty"].Str, j["lead"].Truthy);
+    // One moved to another Agent for want of quota is still who they were.
+    public static Member Of(Json j) => new(j["id"].Str, j["name"].Str, j["duty"].Str, j["lead"].Truthy,
+        j["employee"].Str is { Length: > 0 } employee ? new(One.Kind.Employee, employee) : new(One.Kind.Agent, j["ownAgent"].String ?? j["agent"].Str));
 }
 
 /// <summary>The view of a task (`GET /api/runs/{id}/view`) as the team's page reads it: the pieces of work, who is on them, and what can be done to the whole.</summary>
 public sealed class TeamView(Json j) : Served(j)
 {
-    public static TeamView Of(RecordView view) => new(view.Json);
+    public static TeamView Of(RecordView view) => view.Team;
 
     public Timeline? Timeline { get; } = Timeline.Of(j["timeline"]);
     /// <summary>In the lead's order.</summary>
@@ -94,6 +99,10 @@ public sealed class TeamView(Json j) : Served(j)
     public double Start { get; } = j["run"]["start"].Double ?? 0;
     /// <summary>The goal the lead works toward now.</summary>
     public string Goal { get; } = j["run"]["goalNow"].String ?? j["run"]["goal"].Str;
+    /// <summary>How far the subtasks are, in words; null before there are any.</summary>
+    public string? Progress { get; } = j["page"]["progress"].String;
+    /// <summary>The goal it was started with, where the lead works toward another now.</summary>
+    public string? FirstGoal { get; } = j["run"]["goalNow"].String is null ? null : j["run"]["goal"].Str;
     public bool AtWork { get; } = j["atWork"].Truthy;
 
     /// <summary>It waits for its turn, or was stopped while it did: there is no conversation yet.</summary>
@@ -101,6 +110,8 @@ public sealed class TeamView(Json j) : Served(j)
 
     public Subtask? Subtask(string id) => Subtasks.FirstOrDefault(s => s.Id == id);
     public SubtaskPage Page(string id) => new(Json["page"]["subtasks"][id]);
+    /// <summary>What was said about <paramref name="id"/>.</summary>
+    public Many<Post> Course(string id) => [.. Json["feed"]["topics"][id].Array.Select(p => new Post(p))];
     public MemberLine? Line(string id) => Members.FirstOrDefault(m => m.Id == id);
 
     /// <summary>Whether <paramref name="action"/> (`pause`, `resume`, `cancel`, `start`…) can be done to it now.</summary>

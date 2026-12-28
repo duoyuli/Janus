@@ -49,7 +49,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         {
             Row.Head head => (run.Who(head.Member), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
-            Row.Post post => run.Who(post.By),
+            Row.Post post => PostView.Drawn(run, post.News),
             Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
             _ => null,
         };
@@ -71,8 +71,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         Row.Activity activity => Activity(activity),
         Row.Text text => Words(text.Id, text.Words, text.Reply ? Theme.Ink : Theme.Dim, text.Whole),
         Row.Edits edits => Edits(edits),
-        Row.Post post => Parts.Column(6, Speaker(post.By), post.Title.Length == 0 ? null : Parts.Text(post.Title, Face.Strong, wrap: true),
-            post.Words.Length == 0 ? null : Words(post.Id, post.Words, Theme.Ink, post.Whole)),
+        Row.Post post => PostView.Of(run, post.News, effects, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
         _ => new Border(),
     };
 

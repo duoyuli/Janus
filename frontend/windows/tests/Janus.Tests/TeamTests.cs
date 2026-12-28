@@ -67,3 +67,62 @@ public sealed class TeamTests
         Assert.Equal(Timeline.States.Done, track.Segments[2].State);
     }
 }
+
+public sealed class TeamRecordTests
+{
+    private static readonly Usage Spent = Usage.Of(Json.Parse("""
+        {"run":{"durationMs":60000},"words":{"card":["1,200 token","耗时 1 分"],"voice":["1200 token","耗时 1 分"],"elapsed":1,"rows":[{"label":"子任务","value":"2 分"}],"sessions":"2 个会话","members":[{"id":"han","text":"600"}]}}
+        """));
+
+    [Fact]
+    public void The_time_of_a_task_counts_on_only_while_it_works()
+    {
+        Assert.Equal("1/3 · 1,200 token · 耗时 1 分", Spent.Total("1/3", 9e9, null).Line);
+        Assert.Contains("2 分", Spent.Total(null, 121000, 1000).Line, StringComparison.Ordinal);
+        // A clock set back does not take away what is on record.
+        Assert.Equal(Spent.Total(null, 61000, 1000).Line, Spent.Total(null, 0, 1000).Line);
+    }
+
+    [Fact]
+    public void What_happened_to_a_subtask_is_read_with_what_the_app_does_not_know()
+    {
+        var page = new SubtaskPage(Json.Parse("""{"trace":[{"seq":1,"attempt":{"title":"尝试 1"},"mark":{"icon":"start"}},{"seq":2,"mark":{"icon":"来自以后","tone":"red"},"detail":{"kind":"来自以后","text":"x"}}]}"""));
+        Assert.Equal(("尝试 1", null), (page.Trace[0].Try?.Title, page.Trace[1].Try));
+        Assert.Equal((Tone.Red, Trace.Shows.Note), (page.Trace[1].Tone, page.Trace[1].Under!.Kind));
+        var post = new Post(Json.Parse("""{"kind":"来自以后","text":"一行"}"""));
+        Assert.Equal((Post.Kinds.Note, false), (post.Kind, post.More));
+    }
+
+    private static (FakeService Service, RecordModel Run) Open()
+    {
+        var service = new FakeService();
+        service.Says("/api/runs/r1", """
+            {"seq":7,"live":true,"run":{"snapshot":{"members":[{"id":"lead","name":"林舟","lead":true,"employee":"lin"},{"id":"han","employee":"han","name":"韩松"},{"id":"han-2","employee":"han"},
+              {"id":"cc","agent":"other","ownAgent":"claude","duty":"写测试"},{"id":"su","employee":"su"}]}}}
+            """);
+        service.Says("/api/runs/r1/view", """{"seq":7,"live":true,"run":{"start":1},"atWork":true,"members":[{"id":"lead","lead":true},{"id":"su","left":true}]}""");
+        service.Says("/api/runs/r1/usage", """{"run":{},"words":{"card":["1 token"],"elapsed":9}}""");
+        service.Says("/api/runs/r1/actions", "{}");
+        return (service, new(service.Store(), "r1", Owner.Run) { Burst = TimeSpan.Zero, Spacing = TimeSpan.Zero });
+    }
+
+    [Fact]
+    public void What_was_used_is_read_only_while_the_plan_shows_it() => OneThread.Run(async () =>
+    {
+        var (service, run) = Open();
+        _ = run.Follow();
+        await Until(() => run.Loaded);
+        Assert.Equal(0, service.Count("GET /api/runs/r1/usage"));
+        Assert.Equal("", run.Used(0).Line);
+        run.Panel.Show(new PanelTab.Plan());
+        await Until(() => run.Usage is not null);
+        Assert.Equal("1 token", run.Used(0).Line);
+        run.Close();
+    });
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 500 && !done(); i++) await Task.Delay(10);
+        Assert.True(done());
+    }
+}

@@ -58,7 +58,7 @@ public sealed partial class MemberPane : View
         list.Show([
             .. line is { Doing.Length: > 0 } ? [new Keyed("doing", line.Doing, () => new Border { Child = Bits.Quiet(line.Doing), Padding = new(0, 0, 0, 8) })] : Array.Empty<Keyed>(),
             .. given.Count == 0 ? [new Keyed("none", null, () => Bits.Quiet(session is null ? L.Text("负责人管规划和协调，和它的对话在左边。") : L.Text("还没有分配子任务。")))] : Array.Empty<Keyed>(),
-            .. given.Select(t => new Keyed(t.Id, Bits.Drawn(run, team, t.Id), () => Bits.Subtask(run, team, panel, t.Id))),
+            .. given.Select(t => new Keyed(t.Id, SubtaskLine.Drawn(run, t.Id), () => SubtaskLine.Of(run, t.Id))),
         ]);
         shows.Child = read;
     }

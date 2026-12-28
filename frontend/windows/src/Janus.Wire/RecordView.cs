@@ -131,6 +131,9 @@ public sealed class RecordView(Json j) : Served(j)
     /// <summary>The branches the result can go to.</summary>
     public Many<MergeTarget> MergeTargets { get; } = [.. j["page"]["git"]["targets"].Array.Select(t => new MergeTarget(t["label"].Str, t["chosen"].Truthy, t["body"]))];
 
+    /// <summary>It as a team's page reads it, worked out once.</summary>
+    public TeamView Team => field ??= new(Json);
+
     /// <summary>The conversation <paramref name="target"/>.</summary>
     public SessionView Session(SessionTarget target) => new(Json["sessions"][target.Key]);
 
