@@ -48,6 +48,7 @@ internal static class Pages
         GuideSheet => new GuideForm(stores.Root),
         AgentSheet agent => new AgentEditor(stores, agent),
         LogSheet log => new LogView(stores.Root, log),
+        WhatsNewSheet news => new WhatsNewView(stores.Root, news),
         EmployeeSheet(var edit) => new EmployeeEditor(stores.Root, stores.Employees, edit),
         GroupSheet(var name) => new GroupEditor(stores.Root, stores.Employees, name),
         PresetSheet preset => new PresetEditor(stores.Root, preset),

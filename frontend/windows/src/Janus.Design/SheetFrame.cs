@@ -24,6 +24,8 @@ public abstract partial class SheetFrame : View
     private readonly Border form = new() { Padding = new(Side) }, told = new() { VerticalAlignment = VerticalAlignment.Bottom, Margin = new(12) };
     private readonly Grid foot = new() { ColumnSpacing = 10, Padding = new(Side, 14, Side, 14) };
     private readonly StackPanel start = Parts.Line(10);
+    private readonly TextBlock heading = Parts.Heading(Parts.Text("", Face.PaneTitle));
+    private readonly Border trail = new();
     private readonly Button main, cancel;
     private Button? remove, second;
     private bool busy;
@@ -34,10 +36,11 @@ public abstract partial class SheetFrame : View
     {
         (this.host, this.act) = (host, act);
         (MaxWidth, Margin, VerticalAlignment, TabFocusNavigation) = (width, new(24), VerticalAlignment.Center, KeyboardNavigationMode.Cycle);
-        Parts.Named(this, title);
+        Title = title;
+        Trail = trail;
         cancel = Parts.Plain(L.Text("取消"), () => _ = Cancel());
         main = Parts.Primary(primary, () => _ = Act());
-        var head = Parts.Row(12, 1, lead, Parts.Column(3, Parts.Heading(Parts.Text(title, Face.PaneTitle)), subtitle.Length == 0 ? null : Parts.Text(subtitle, Face.Note, Theme.Dim, wrap: true)), trail);
+        var head = Parts.Row(12, 1, lead, Parts.Column(3, heading, subtitle.Length == 0 ? null : Parts.Text(subtitle, Face.Note, Theme.Dim, wrap: true)), this.trail);
         head.Padding = new(Side, 18, Side, 14);
         var middle = new Grid
         {
@@ -66,6 +69,22 @@ public abstract partial class SheetFrame : View
         };
         Unloaded += (_, _) => FocusManager.LostFocus -= Moved;
         Primary = primary;
+    }
+
+    /// <summary>What it is about, over the form.</summary>
+    protected string Title
+    {
+        set
+        {
+            heading.Text = value;
+            Parts.Named(this, value);
+        }
+    }
+
+    /// <summary>What stands at the end of the title's line.</summary>
+    protected UIElement? Trail
+    {
+        set => trail.Child = value;
     }
 
     /// <summary>What the main action is called now.</summary>

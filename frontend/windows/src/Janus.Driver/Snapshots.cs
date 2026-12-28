@@ -209,6 +209,7 @@ public sealed partial class Snapshots
         if (what == "settings" && id.Length == 0) root.OpenSettings();
         else if (what == "settings" && Enum.TryParse<SettingsTab>(id, ignoreCase: true, out var tab)) root.OpenSettings(tab);
         else if (what == "host-env") root.OpenSettings(SettingsSection.HostEnv);
+        else if (what == "updates") root.OpenSettings(SettingsSection.Updates);
         else if (what == "feedback") root.OpenSettings(SettingsSection.Feedback);
         else if (To(what, id) is { } to) root.Open(to);
         else unknown.Add("open " + where);

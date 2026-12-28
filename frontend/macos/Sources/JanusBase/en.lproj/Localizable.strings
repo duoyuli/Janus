@@ -2071,7 +2071,6 @@
 "还要在 Windows 设置 › 应用 › 启动里打开 Janus" = "Turn Janus on in Windows Settings › Apps › Startup to finish";
 "打开 Windows 设置" = "Open Windows Settings";
 "窗口菜单" = "Window Menu";
-"从源码运行" = "Run from source";
 "这台电脑上没有" = "Not on this computer";
 "在用户目录里选不带给 Agent 的文件夹" = "Choose a folder in your home folder to keep from agents";
 "重试更新" = "Retry Update";

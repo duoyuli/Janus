@@ -21,6 +21,9 @@
     <AssemblyMetadata Include="JanusUpdateRepo" Value="$(JanusUpdateRepo)" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="../../../../docs/assets/icon.png" Link="icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
     <ProjectReference Include="../Janus.Design/Janus.Design.csproj" />
     <ProjectReference Include="../Janus.Driver/Janus.Driver.csproj" />

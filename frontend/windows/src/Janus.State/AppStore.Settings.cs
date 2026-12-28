@@ -8,6 +8,8 @@ public enum SettingsTab { General, About, Agents, Employees, Steward, Library, U
 /// <summary>A part of a page of the settings that other places open.</summary>
 public enum SettingsSection
 {
+    /// <summary>关于, at its top: the version and its updates.</summary>
+    Updates,
     /// <summary>关于 › 反馈问题.</summary>
     Feedback,
     /// <summary>Agent › 不带给 Agent 的路径: what of the person's folder agents do not see.</summary>
@@ -49,7 +51,7 @@ public sealed partial class AppStore
         SettingsSection = section;
         OpenSettings(section switch
         {
-            State.SettingsSection.Feedback => SettingsTab.About,
+            State.SettingsSection.Updates or State.SettingsSection.Feedback => SettingsTab.About,
             State.SettingsSection.HostEnv => SettingsTab.Agents,
             _ => SettingsTab.Steward,
         });

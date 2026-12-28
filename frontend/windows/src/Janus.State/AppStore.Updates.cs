@@ -3,13 +3,13 @@ using Janus.Platform;
 
 namespace Janus.State;
 
-/// <summary>What the person does about updates of the app, from the page and the menus.</summary>
+/// <summary>What the person does about updates of the app, from the page, the sidebar and the menus.</summary>
 public sealed partial class AppStore
 {
     /// <summary>「检查更新…」: shows the update page and looks for a newer version.</summary>
     public Task CheckForUpdates()
     {
-        OpenSettings(SettingsTab.About);
+        OpenSettings(State.SettingsSection.Updates);
         return Services.Updater.Check();
     }
 

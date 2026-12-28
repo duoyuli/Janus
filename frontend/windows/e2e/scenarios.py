@@ -55,12 +55,12 @@ class Ctx(lib.Ctx):
                                             host_home=self.path("host"), env=env)
         self.server.start()
 
-    def open(self, size="1100x720", **settings):
+    def open(self, size="1100x720", env=None, **settings):
         """The app; without `serve` it starts the service itself. `size` is what its window is made, None to leave it as it opens."""
         n = len(self.apps) + 1
         # A test's app is one run from source, so it takes the service this names.
         app = App(self.app_binary, self.home, self.addr, os.path.join(self.tmp, f"snapshots-{n}"), os.path.join(self.logs, f"app-{n}.log"),
-                  env={"JANUS_SERVER_BIN": self.server_binary, "JANUS_HOST_HOME": self.path("host"), "JANUS_COMPUTER_USE_URL": "file:///nonexistent/"},
+                  env={"JANUS_SERVER_BIN": self.server_binary, "JANUS_HOST_HOME": self.path("host"), "JANUS_COMPUTER_USE_URL": "file:///nonexistent/", **(env or {})},
                   settings=settings)
         self.apps.append(app)
         app.do(*([f"size {size}"] if size else []), timeout=120)
@@ -608,5 +608,6 @@ import accessible  # noqa: E402,F401  A contrast theme, twice as large, the keyb
 import teaming  # noqa: E402,F401  A team's task.
 import stewarding  # noqa: E402,F401  The steward's page and its settings.
 import wiki  # noqa: E402,F401  The steward's wiki.
+import updating  # noqa: E402,F401  The updates, from the page to the end of the app.
 import staying  # noqa: E402,F401  The icon by the clock, and the ways the app ends.
 import reaching  # noqa: E402,F401  A team's task enlarged, in a contrast theme and by the keyboard alone.

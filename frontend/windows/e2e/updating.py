@@ -1,0 +1,160 @@
+"""Settings › 关于 › 更新 and what the sidebar says of it, from a stand-in for GitHub's releases to the moment the app would be replaced: that itself is
+install.py's, with an app that was installed."""
+
+import hashlib
+import json
+import os
+
+from app import drawn
+from lib import wait
+from releases import Releases
+from scenarios import scenario
+
+OLD, NEW, CANDIDATE = "2026.12.22.2", "2026.12.23", "2026.12.24-rc.1"
+SIZE = 400_000
+OLD_NOTES = """- 改进：默认数字员工有了英文名，界面是英文时显示英文名。
+- 修复：侧栏里同一个任务的人颜色一样，分不清谁是谁。
+
+- Improved: the default digital employees have English names.
+- Fixed: people in one task had the same color in the sidebar."""
+NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个人什么时候在做什么，也可以收起成一行。
+- 改进：负责人在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。
+- 修复：重启后仍处于暂停的任务，管家看不到。
+
+- New: a task has a **timeline** of who was doing what, and when.
+- Improved: when the lead waits for its collaborators, you are no longer told so. You are only told when nothing goes on without you.
+- Fixed: the Steward could not see a task that was still paused after a restart."""
+
+
+def publish(source, version, notes, size=SIZE):
+    """A release of `version` with what the app for Windows takes: its package and the manifest that describes it."""
+    year, month, day, *more = version.split("-")[0].split(".")
+    packed = f"{year}.{int(month) * 100 + int(day)}.{more[0] if more else 0}" + "".join(f"-{c}" for c in version.split("-")[1:])
+    name, data, manifest = f"Janus-{packed}-full.nupkg", os.urandom(size), f"{version}/releases.win.json"
+    source.files[name] = data
+    source.files[manifest] = json.dumps({"Assets": [{"PackageId": "Janus", "Version": packed, "Type": "Full", "FileName": name, "Size": size,
+                                                     "SHA256": hashlib.sha256(data).hexdigest().upper()}]}).encode()
+    source.list.insert(0, {"tag_name": f"v{version}", "draft": False, "prerelease": "-rc." in version, "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{version}",
+                           "body": f"{notes}\n\n---\n\n下载 Janus-{version}-setup.exe，双击安装。\n\nDownload Janus-{version}-setup.exe and run it.",
+                           "assets": [{"name": name, "browser_download_url": f"{source.url}/files/{name}"},
+                                      {"name": "releases.win.json", "browser_download_url": f"{source.url}/files/{manifest}"}]})
+
+
+@scenario("updates")
+def updates(ctx, c):
+    """应用内更新：从源码运行的不更新，也没有按了没用的按钮；已是最新、检查失败、有新版本、下载中、下载坏了、下载好了，关于页和侧栏说的一样；更新内容按类分开，能换到现在这一版；两个渠道互不相见；有活在做时先问；上次没换上时说明"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    app = ctx.open()
+    app.ready()
+    st = app.do("open updates", "shot updates-source")
+    c(not st["update"]["enabled"] and "这个 Janus 不会自己更新" in st["texts"] and "开发版" in st["texts"] and "检查更新" not in st["clickable"], "从源码运行的写明不会自己更新，没有检查的按钮（updates-source.png）")
+    app.quit()
+
+    source = Releases(ctx.path("releases"))
+    publish(source, OLD, OLD_NOTES)
+    with open(os.path.join(ctx.path("installed"), "release-notes.md"), "w", encoding="utf-8") as f:
+        f.write(OLD_NOTES)
+    env = {"JANUS_E2E_UPDATES": json.dumps({"releases": source.url, "version": OLD, "folder": ctx.path("installed")})}
+    try:
+        walk(ctx, c, source, env)
+    finally:
+        source.close()
+
+
+def walk(ctx, c, source, env):
+    app = ctx.open(env=env, **{"janus.autoUpdate": "off"})
+    app.ready()
+
+    def until(pred, what, *lines):
+        if lines:
+            app.do(*lines)
+        return app.until(lambda s: pred(s["update"]), what, show=lambda s: s["update"])
+
+    def shot(name, *lines):
+        app.do(*lines, f"shot {name}")
+        c(drawn(app.picture(name)), f"画出来了（{name}.png）")
+
+    st = until(lambda u: u["title"] == "已是最新", "查过，已是最新", "check-updates")
+    c(st["settingsTab"] == "about" and OLD in st["texts"] and "检查更新" in st["clickable"] and st["update"]["note"].endswith("检查过"), f"「检查更新…」打开关于页去查，写着什么时候查过（{st['update']['note']}）")
+    shot("updates-latest")
+    st = app.do("click 更新内容", "shot updates-notes-current")
+    c(st["sheet"] == "whats-new" and f"{OLD} 更新了什么" in st["texts"] and {"改进", "修复"} <= set(st["texts"]) and "新版本" not in st["clickable"], "没有新版本时只有现在这一版的")
+    app.do("key escape")
+
+    # Nothing answers: said why, tried again.
+    kept, source.list = source.list, None
+    st = until(lambda u: u["problem"], "检查失败", "click 检查更新")
+    c(st["update"]["title"] == "没能检查更新" and "重试" in st["clickable"], f"写明为什么没查成（{st['update']['problem']['title']}）")
+    shot("updates-check-failed")
+    source.list = kept
+    publish(source, NEW, NEW_NOTES)
+    st = until(lambda u: u["action"] == "下载更新", "重试，发现新版本", "click 重试")
+    c(st["update"]["title"] == f"有新版本 {NEW}" and st["update"]["latest"] == NEW, "关着自动更新时，由你点「下载更新」")
+    shot("updates-available")
+    st = app.do("click 更新内容", "shot updates-notes-new")
+    said = "\n".join(st["texts"])
+    c(f"{NEW} 更新了什么" in st["texts"] and [t for t in st["texts"] if t in ("新功能", "改进", "修复")] == ["新功能", "改进", "修复"], "先是新版本的，新功能、改进、修复依次分开")
+    c("Improved" not in said and "双击安装" not in said and "改进：" not in said, "只有中文，不带安装说明，每条不再重复是哪一类")
+    st = app.do("click 在 GitHub 上看")
+    c(st["opened"][-1].endswith(NEW), "能去 GitHub 上看")
+    st = app.do("click 现在这一版", "shot updates-notes-switched")
+    c(f"{OLD} 更新了什么" in st["texts"] and "新功能" not in st["texts"] and "在 GitHub 上看" not in st["clickable"], "也看得到现在这一版的")
+    st = app.do("key escape", "open inbox", "shot updates-available-sidebar")
+    c(st["sheet"] is None and f"有新版本 {NEW}" in st["clickable"], "Esc 关上；侧栏下面说有新版本")
+    st = app.do(f"click 有新版本 {NEW}")
+    c(st["settingsTab"] == "about" and st["settings"], "点它打开关于页")
+
+    # A channel sees its own releases alone.
+    st = until(lambda u: u["title"] == "还没有比它新的测试版", "换到测试版渠道", "click 测试版")
+    c(f"稳定版已经有 {NEW}" in st["update"]["channelNote"] and st["updateChannel"] == "rc", f"测试版渠道不收稳定版，说明怎么换（{st['update']['channelNote']}）")
+    shot("updates-rc-none")
+    publish(source, CANDIDATE, NEW_NOTES)
+    until(lambda u: u["latest"] == CANDIDATE, "测试版渠道发现测试版", "click 检查更新")
+    source.asked.clear()
+    until(lambda u: u["latest"] == NEW and u["action"] == "下载更新", "换回稳定版", "click 稳定版")
+    c(not any("-rc." in p for p in source.asked), "稳定版渠道不碰测试版，哪怕它更新")
+
+    # What comes is not what was released.
+    source.broken = True
+    st = until(lambda u: u["action"] == "重试", "坏了的下载不装", "click 下载更新")
+    c(st["update"]["title"] == f"没能更新到 {NEW}" and st["update"]["installed"] is None and "打开发布页" in st["clickable"], f"写明为什么没成功，能去发布页（{st['update']['problem']['title']}）")
+    shot("updates-failed")
+    st = app.do("open inbox", "shot updates-failed-sidebar")
+    c("重试" in st["clickable"] and f"没能更新到 {NEW}" in st["texts"], "侧栏也说没更新成，能重试")
+    source.broken = False
+
+    source.allow(SIZE // 2)
+    st = until(lambda u: u["progress"] and u["progress"] > 0.4, "从侧栏重试，下载到一半", "click 重试")
+    c(st["update"]["title"] == f"正在下载 {NEW}" and st["update"]["progress"] <= 0.5 and st["update"]["action"] is None and " / " in st["update"]["note"], f"进度是真实收到的字节（{st['update']['note']}）")
+    shot("updates-downloading-sidebar")
+    shot("updates-downloading", "open updates")
+    source.allow(None)
+    st = until(lambda u: u["action"] == "重启并更新", "下载、校验好了")
+    c(st["update"]["title"] == f"{NEW} 已下载" and st["update"]["installed"] is None, f"下载好了等你重启，没有自己装上（{st['update']['note']}）")
+    shot("updates-ready")
+    shot("updates-ready-light", "appearance light", "size 960x640")
+    shot("updates-ready-sidebar", "open inbox")
+    app.do("appearance dark", "size 1100x720", "open updates")
+
+    # Something at work: asked first, and left alone on a no.
+    chat = ctx.open_chat(ctx.employee)
+    chat.act("message", member="lead", text="[hold] 慢慢来")
+    wait(lambda: ctx.api("GET", "/api/meta")["atWork"], "对话在回答", 30)
+    app.do("answer no", "click 重启并更新")
+    st = app.until(lambda s: s["asked"], "有事在做，先问一句")
+    c(st["asked"]["ok"] == "重启并更新" and "中断" in st["asked"]["text"] and st["update"]["action"] == "重启并更新" and st["update"]["installed"] is None, f"不答应就什么都不动（{st['asked']['title']}）")
+    c(not st["unknown"], "没有不认的命令，执行中没有出错")
+    app.hand("answer yes", "click 重启并更新")
+    wait(lambda: app.proc.poll() is not None, "答应了，应用退出让更新器换", 30)
+    c(True, "答应了就退出去换")
+
+    # The version before opens again: it was not replaced.
+    app = ctx.open(env=env, **{"janus.autoUpdate": "off", "janus.updatingTo": NEW, "janus.language": "en"})
+    app.ready()
+    st = app.do("open updates", "shot updates-refused-en")
+    c(st["update"]["problem"] and st["update"]["action"] == "Retry" and "Retry" in st["clickable"], f"上次没换上：说明还在用原来的版本，能重试（{st['update']['title']}：{st['update']['problem']['title']}）")
+    st = app.do("click What's New", "shot updates-notes-en")
+    c({"Improved", "Fixed"} <= set(st["texts"]) and "改进" not in st["texts"], "英文界面只显示英文的更新内容")
+    c(not st["unknown"], "没有不认的命令，执行中没有出错")
