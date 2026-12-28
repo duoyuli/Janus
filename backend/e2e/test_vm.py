@@ -198,7 +198,7 @@ class Guard(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
         self.addCleanup(tmp.cleanup)
-        self.home = os.path.join(tmp.name, "janus-e2e-vm")
+        self.home = os.path.join(tmp.name, "mac-vm")
         self.vms = os.path.join(self.home, "tart", "vms")
         self.args = [GUARD, HERE, os.path.join(self.home, "lock")]
         self.env = dict(os.environ, JANUS_E2E_VM_HOME=tmp.name)
@@ -302,11 +302,12 @@ class Remove(unittest.TestCase):
     def test_what_else_is_in_the_chosen_folder_stays(self):
         with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as disk:
             pathlib.Path(disk, "photo").touch()
-            pathlib.Path(disk, "janus-e2e-vm", "tart").mkdir(parents=True)
+            pathlib.Path(disk, "windows-vm").mkdir()
+            pathlib.Path(disk, "mac-vm", "tart").mkdir(parents=True)
             done = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import vm_setup; vm_setup.LOCK = sys.argv[2]; vm_setup.remove()", HERE, disk + "/lock"],
                                   env=dict(os.environ, JANUS_E2E_VM_HOME=disk), capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(sorted(os.listdir(disk)), ["lock", "photo"])
+            self.assertEqual(sorted(os.listdir(disk)), ["lock", "photo", "windows-vm"])
 
 
 class Report(unittest.TestCase):

@@ -32,10 +32,9 @@ if HERE not in sys.path:
 
 import system  # noqa: E402
 from lib import Failure, say  # noqa: E402
+from vm_home import vm_home  # noqa: E402
 
-# Outside the repository and any Janus home; `JANUS_E2E_VM_HOME` is the folder to put it in instead,
-# on another disk. Always a folder of its own: `remove` deletes all of it.
-DATA = os.path.join(os.path.expanduser(os.environ.get("JANUS_E2E_VM_HOME") or "~/.local/share"), "janus-e2e-vm")
+DATA = vm_home("mac-vm")
 TART_HOME = os.path.join(DATA, "tart")
 DOWNLOADS = os.path.join(DATA, "downloads")
 KEY = os.path.join(DATA, "ssh", "key")
