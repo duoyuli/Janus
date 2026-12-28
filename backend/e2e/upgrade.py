@@ -21,6 +21,9 @@ the current build on the same home. Then it checks what the upgrade promises:
 - a second start upgrades nothing and takes no new backup;
 - a database from a newer Janus is refused.
 
+The home an older release left, packed into one file (`PACKED`, written by `--pack FILE` on a Mac), is
+upgraded too; `--packed FILE` upgrades such a file alone: on Windows no older release runs to write one.
+
 Nothing in the checkout is touched: sources, builds and homes live in a temporary directory (each
 release's build is kept in the system's temporary directory by commit, for the next runs), and the
 servers listen on a free port of 127.0.0.1 (never the person's own 7878).
@@ -31,7 +34,6 @@ Usage: backend/e2e/upgrade.py [--from TAG ...] [--keep] [--dump-fixture PATH]
 """
 
 import argparse
-import fcntl
 import json
 import os
 import shutil
@@ -46,8 +48,9 @@ from urllib.parse import quote
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import (HOMES, ROOT, ApiError, Checks, Failure, Fake, Server, build_server, foreign, free_addr, home_db, http, lower_priority, machine_lock, run,  # noqa: E402
-                 say, stand_in_runtimes)
+import system  # noqa: E402
+from lib import (HOMES, ROOT, ApiError, Checks, Failure, Fake, Server, build_server, foreign, free_addr, git_repo, home_db, http, lower_priority, machine_lock, read_file, run,  # noqa: E402
+                 say, stand_in_runtimes, wait)
 
 check = Checks("升级")
 
@@ -146,15 +149,12 @@ class Release(Fresh):
         pid_file = os.path.join(self.home, "janus.pid")
         if not os.path.exists(pid_file):
             return
-        with open(pid_file) as f:
-            for _ in range(500):
-                try:
-                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    time.sleep(0.01)
-                    continue
-                fcntl.flock(f, fcntl.LOCK_UN)
-                return
+        for _ in range(500):
+            # Closing the file lets go of the lock.
+            with open(pid_file) as f:
+                if system.lock(f, wait=False):
+                    return
+            time.sleep(0.01)
         raise Failure(f"{self.binary} 退出 5 秒后 Janus home 还被锁着")
 
 
@@ -597,6 +597,136 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, stewa
     check_settled(tag, os.path.dirname(home), home, new, new_bin, old_version, latest)
 
 
+# ---- a release's home in one file, for a system that release does not run on
+
+# What a packed home leaves out: what every start or install makes again, the token of the machine, the pictures of the digital
+# employees, which are large and which no migration reads, and the search index, which was empty.
+NOT_PACKED = ("cache", "tmp", "data/secrets/local-token", "logs/janus.log", "janus.pid", "data/janus.db", "data/janus.db-wal", "data/janus.db-shm")
+
+
+PACKED = os.path.join(ROOT, "backend", "testdata", "upgrade", "v152.json")
+
+
+def with_paths(value, change):
+    """`value` with `change` done to every text in it, also in JSON kept as text."""
+    if isinstance(value, dict):
+        return {change(k): with_paths(v, change) for k, v in value.items()}
+    if isinstance(value, list):
+        return [with_paths(v, change) for v in value]
+    if not isinstance(value, str):
+        return value
+    if value[:1] in "[{" and value:
+        try:
+            inner = json.loads(value)
+        except ValueError:
+            return change(value)
+        return json.dumps(with_paths(inner, change), ensure_ascii=False, separators=(",", ":"))
+    return change(value)
+
+
+def pack(tag, tmp, path):
+    """Write at `path` the home that release `tag` leaves after `write_projects`, as text: its database's
+    tables and rows and its files, the folders it names as `{home}`, `{ws}` and `{fake}`."""
+    old_bin, _ = build_old(tag, tmp)
+    home, ws = os.path.join(tmp, "home"), git_repo(os.path.join(tmp, "ws"))
+    fake = Fake(os.path.join(tmp, "fake"))
+    old = Release(old_bin, home, os.path.join(tmp, "janus.log"), env=QUIET)
+    old.start()
+    try:
+        stand_in_runtimes(home, sys.executable)
+        wrote, steward = write_projects(ws, fake)
+    finally:
+        old.stop()
+    # The real path first: on macOS the other is a part of it.
+    names = [(f(p), name) for p, name in ((home, "{home}"), (ws, "{ws}"), (fake.dir, "{fake}")) for f in (os.path.realpath, str)]
+
+    def named(text):
+        for real, name in names:
+            text = text.replace(real, name)
+        return text
+    files, folders = {}, []
+    for folder, under, inside in os.walk(home):
+        rel = os.path.relpath(folder, home)
+        if not under and not inside and not rel.startswith(("cache", "tmp")):
+            folders.append(rel)
+        for name in inside:
+            whole = os.path.join(folder, name)
+            rel = os.path.relpath(whole, home)
+            if not os.path.islink(whole) and not name.endswith(".png") and not any(rel == x or rel.startswith(x + "/") for x in NOT_PACKED):
+                files[rel] = with_paths(read_file(whole), named)
+    db = sqlite3.connect(home_db(home))
+    made = db.execute("SELECT name, type, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").fetchall()
+    index = [name for name, _, sql in made if sql.upper().startswith("CREATE VIRTUAL TABLE")]
+    made = [row for row in made if not any(row[0].startswith(i + "_") for i in index)]
+    rows = {name: [[named_cell(x, named) for x in row] for row in db.execute(f'SELECT * FROM "{name}"')]
+            for name, type_, _ in made if type_ == "table" and name not in index}
+    packed = {"release": tag, "dataVersion": db_version(home), "wrote": with_paths(wrote, named), "steward": steward,
+              "files": files, "folders": sorted(folders), "schema": [sql for _, _, sql in made], "rows": {name: r for name, r in rows.items() if r}}
+    db.close()
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(packed, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    say(f"已写出 {tag} 的 Janus home：{path}")
+
+
+def named_cell(cell, named):
+    if isinstance(cell, bytes):
+        raise Failure("数据库里有二进制的值，打包的格式放不下")
+    return with_paths(cell, named)
+
+
+def unpack(packed, home, ws, fake):
+    """The home `pack` wrote, at `home`, naming the folders `ws` and `fake`; what the release wrote."""
+    places = {"{home}": home, "{ws}": ws, "{fake}": fake}
+
+    def placed(text):
+        for name, place in places.items():
+            # A text that is a path is written as this system writes it.
+            text = os.path.normpath(text.replace(name, place)) if text.startswith(name) and "\n" not in text else text.replace(name, place)
+        return text
+    for rel, text in packed["files"].items():
+        at = os.path.join(home, *rel.split("/"))
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        with open(at, "w", encoding="utf-8") as f:
+            f.write(with_paths(text, placed))
+    for rel in packed["folders"]:
+        os.makedirs(os.path.join(home, *rel.split("/")), exist_ok=True)
+    db = sqlite3.connect(os.path.join(home, "data", "janus.db"))
+    for sql in packed["schema"]:
+        db.execute(sql)
+    for table, rows in packed["rows"].items():
+        for row in rows:
+            db.execute(f'INSERT INTO "{table}" VALUES ({",".join("?" * len(row))})', [with_paths(x, placed) for x in row])
+    db.execute(f"PRAGMA user_version = {packed['dataVersion']}")
+    db.commit()
+    db.close()
+    return with_paths(packed["wrote"], placed)
+
+
+def upgrade_packed(path, tmp, new_bin, latest, current_seeds):
+    """Upgrade the home packed at `path`, whose repository and agent are made anew, and go on working in it."""
+    with open(path, encoding="utf-8") as f:
+        packed = json.load(f)
+    tag, home = packed["release"], os.path.join(tmp, "home")
+    say(f"\n== 从 {tag} 升级（打包好的 Janus home）")
+    os.makedirs(tmp)
+    ws, fake = git_repo(os.path.join(tmp, "ws")), Fake(os.path.join(tmp, "fake"))
+    wrote = unpack(packed, home, ws, fake.dir)
+    check(packed["dataVersion"] < latest, f"打包的数据版本 {packed['dataVersion']} 比现在的 {latest} 旧，真的要升级")
+    stand_in_runtimes(home, sys.executable)
+    log = os.path.join(tmp, "janus.log")
+    check_projects_upgrade(tag, home, new_bin, packed["dataVersion"], latest, wrote, packed["steward"], current_seeds, log)
+    new = Fresh(new_bin, home, log, env=QUIET)
+    new.start()
+    try:
+        chat = next(iter(wrote["临时对话"]))
+        api("POST", f"/api/solos/{chat}/actions", {"type": "message", "member": "lead", "text": "升级后还在吗"})
+        said = lambda: any("回复：升级后还在吗" in e["text"] for e in api("GET", f"/api/solos/{chat}")["events"] if e["type"] == "member.message")  # noqa: E731
+        check(wait(said, "升级前开的对话回复"), "升级前开的对话，升级后接着聊，Agent 有回复")
+    finally:
+        new.stop()
+
+
 def dump_fixture(home, ws, path):
     db = sqlite3.connect(home_db(home))
     lines = ["-- Data written by an old release (data version 0), for the upgrade tests. Made by",
@@ -825,19 +955,25 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--from", dest="tags", action="append", help="release tag to upgrade from (repeatable)")
     p.add_argument("--keep", action="store_true", help="keep the temporary directory")
+    p.add_argument("--pack", metavar="FILE", help="write the home the release given with --from leaves to this file, and test nothing")
+    p.add_argument("--packed", metavar="FILE", help="upgrade the home packed in this file alone, building no release")
     p.add_argument("--dump-fixture", help="write the oldest tag's pre-upgrade data as SQL to this path")
     a = p.parse_args()
     machine_lock(" ".join(["just e2e-upgrade"] + sys.argv[1:]))
     lower_priority()
-    tags = a.tags or newest_tags()
+    tags = [] if a.packed else a.tags or newest_tags()
     tmp = tempfile.mkdtemp(prefix="janus-upgrade-e2e-")
     say(f"临时目录：{tmp}")
     try:
+        if a.pack:
+            return pack(tags[0], tmp, a.pack)
         say("构建当前版本的服务…")
         new_bin = build_server()
         shape = json.loads(subprocess.run([new_bin, "migrate", "--shape"], capture_output=True, text=True, check=True).stdout)
         current_seeds = seeds_in(os.path.join(ROOT, "backend"))
-        oldest = sorted(tags)[0]
+        if a.packed or not a.tags:
+            upgrade_packed(a.packed or PACKED, os.path.join(tmp, "packed"), new_bin, shape["dataVersion"], current_seeds)
+        oldest = min(tags, default=None)
         for tag in tags:
             upgrade_from(tag, tmp, new_bin, shape["dataVersion"], current_seeds, a.dump_fixture if tag == oldest else None)
     finally:
