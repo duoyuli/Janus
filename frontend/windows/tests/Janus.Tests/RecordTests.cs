@@ -699,6 +699,24 @@ public sealed class RecordTests
         Assert.Equal(100, chat.Start);
     }
 
+    /// <summary>What tells the person who reads further up that something came: only what is in this conversation, and nothing they opened.</summary>
+    [Fact]
+    public void The_newest_of_a_conversation_moves_only_with_what_is_in_it()
+    {
+        static RecordView At(int seq, string rows) => new(Json.Parse($$$$"""{"seq":{{{{seq}}}},"sessions":{"subtask:T1":{"rows":[{{{{rows}}}}]}}}"""));
+        const string turn = """{"kind":"head","id":2,"turn":2,"open":false},{"kind":"activity","id":3,"turn":2,"fold":true,"events":[3,5],"open":false}""";
+        var talk = new Conversation(new(SessionTarget.Kind.Subtask, "T1"));
+        Assert.Equal(0, talk.Newest);
+        talk.Take(At(6, turn));
+        Assert.Equal(5, talk.Newest);
+        talk.Set(2, open: true);
+        talk.Take(At(40, turn));
+        Assert.Equal(5, talk.Newest);
+        // It is read before the lead's: the record's own number is no measure of it.
+        talk.Take(At(41, turn + """,{"kind":"item","id":41,"seq":41}"""));
+        Assert.Equal(41, talk.Newest);
+    }
+
     private static string Asking(int seq, params string[] keys) => Json.Of(("seq", seq), ("live", true), ("run", Json.Of(("kind", "chat"), ("status", "running"))),
         ("cards", Json.List([Json.Of(("key", "elsewhere"), ("kind", "question")), .. keys.Select(k => Json.Of(("key", k), ("kind", "approval"), ("answerable", true),
             ("actions", Json.List([Json.Of(("label", "允许一次"), ("prominent", true), ("body", Json.Of(("allow", k)))), Json.Of(("label", "拒绝"), ("deny", true), ("body", Json.Of(("deny", k))))]))))])),

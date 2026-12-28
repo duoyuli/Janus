@@ -38,7 +38,7 @@ public sealed partial class Transcript : View
     private readonly DispatcherQueueTimer hand = DispatcherQueue.GetForCurrentThread().CreateTimer();
     private bool pressed;
     private Button? back;
-    /// <summary>The newest event when the person left the end.</summary>
+    /// <summary>The newest event of the conversation when the person left the end.</summary>
     private int seen;
     private int sent;
     private int jumped;
@@ -138,7 +138,7 @@ public sealed partial class Transcript : View
         if (back is not null) page.Children.Remove(back);
         back = null;
         if (Following) return;
-        var words = run.View.Seq > seen ? L.Text("有新消息") : L.Text("回到最新");
+        var words = talk.Newest > seen ? L.Text("有新消息") : L.Text("回到最新");
         back = Parts.Plain(words, ToNewest);
         back.Content = Parts.Line(6, Parts.Symbol(Icon.ArrowDown, 11), Parts.Text(words, Face.Note));
         (back.HorizontalAlignment, back.VerticalAlignment, back.Margin) = (HorizontalAlignment.Center, VerticalAlignment.Bottom, new(0, 0, 0, 10));
@@ -189,7 +189,7 @@ public sealed partial class Transcript : View
     {
         if (atEnd == Following) return;
         Following = atEnd;
-        seen = run.View.Seq;
+        seen = talk.Newest;
         // `ViewChanged` also comes while the page is laid out, when it takes no other children: they change right after.
         DispatcherQueue.TryEnqueue(() =>
         {

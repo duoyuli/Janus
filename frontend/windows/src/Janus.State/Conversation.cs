@@ -27,6 +27,9 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>Every row there is.</summary>
     public IReadOnlyList<Row> Rows { get; private set; } = [];
 
+    /// <summary>The newest event in its rows, those a folded one stands for included: what others in the record do leaves it as it is.</summary>
+    public int Newest => Session.Rows.Array.SelectMany(r => r["events"].Array.Append(r["seq"]).Append(r["step"]).Append(r["id"])).Max(seq => seq.Int) ?? 0;
+
     /// <summary>What the session writes and runs, before it is on record.</summary>
     public LivePreview? Preview { get; private set => Set(ref field, value); }
 
