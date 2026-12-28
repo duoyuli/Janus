@@ -1,5 +1,6 @@
 using System.Text;
 using Janus.Base;
+using Janus.Platform;
 using Janus.Wire;
 
 namespace Janus.State;
@@ -34,6 +35,24 @@ public sealed partial class AppStore
     {
         if (await Services.Effects.PickFiles([".md", ".markdown", ".txt"]) is { Count: > 0 } picked) DocumentsPicked?.Invoke(picked);
     }
+
+    /// <summary>Go to the file at <paramref name="path"/>, which an agent linked to: a PDF or a picture opens in its app, any other is shown in its folder. What to tell the person
+    /// where the click did not come to that; null where it did.</summary>
+    public string? GoToFile(string path)
+    {
+        if (!Path.Exists(path)) return L.Text($"找不到「{Path.GetFileName(path)}」，它可能被移走或删除了。");
+        if (OwnApp.OpensLinked(path) && File.Exists(path)) return OpenFile(path);
+        Services.Effects.Reveal(path);
+        return null;
+    }
+
+    /// <summary>Open the file at <paramref name="path"/> in its app. Where it does not open, it is shown in its folder, and what to tell the person is returned.</summary>
+    public string? OpenFile(string path)
+    {
+        if (Services.Effects.OpenFile(path)) return null;
+        Services.Effects.Reveal(path);
+        return L.Text($"没能打开「{Path.GetFileName(path)}」，已在文件资源管理器中显示。");
+    }
 }
 
 /// <summary>Where a link in a document leads.</summary>
@@ -43,7 +62,7 @@ public abstract record DocLink
     public sealed record Heading(string Name) : DocLink;
     /// <summary>Another Markdown file, read through this one.</summary>
     public sealed record Doc(string Path) : DocLink;
-    /// <summary>A file of another kind: shown in its folder and not started, as an agent wrote the link.</summary>
+    /// <summary>A file of another kind, or a folder: where it goes is <see cref="AppStore.GoToFile"/>'s to say, as an agent wrote the link.</summary>
     public sealed record File(string Path) : DocLink;
 
     /// <summary>What <paramref name="target"/>, as written in document <paramref name="doc"/>, leads to; null for what is not gone to. A path on another machine is none:

@@ -165,7 +165,16 @@ internal sealed class NoEffects : ISystemEffects
     public List<Uri> Opened { get; } = [];
     public string? Copied { get; private set; }
     public void Open(Uri address) => Opened.Add(address);
-    public void OpenFile(string path) { }
+    /// <summary>An app has the kind of every file.</summary>
+    public bool HasApp { get; set; } = true;
+    public List<string> Files { get; } = [];
+
+    public bool OpenFile(string path)
+    {
+        Files.Add(path);
+        return HasApp;
+    }
+
     public bool HasObsidian { get; set; }
 
     public bool OpenInObsidian(Uri address)

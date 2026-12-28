@@ -23,17 +23,20 @@ public sealed partial class WindowsEffects : ISystemEffects
         using var _ = Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true });
     }
 
-    public void OpenFile(string path)
+    public bool OpenFile(string path)
     {
-        if (!OwnApp.Opens(path) || !File.Exists(path))
+        if (!OwnApp.Opens(path) || !File.Exists(path)) return false;
+        try
         {
-            Reveal(path);
-            return;
+            using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            return true;
         }
-        try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-        // No app has this kind.
-        catch (System.ComponentModel.Win32Exception) { Reveal(path); }
+        // Windows asked which app, and the person closed that: they know.
+        catch (System.ComponentModel.Win32Exception e) { return e.NativeErrorCode == Cancelled; }
     }
+
+    /// <summary>`ERROR_CANCELLED`.</summary>
+    private const int Cancelled = 1223;
 
     public bool OpenInObsidian(Uri address)
     {

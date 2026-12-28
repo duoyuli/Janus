@@ -123,7 +123,7 @@ def delivery(ctx, c):
 
 @scenario("documents")
 def documents(ctx, c):
-    """文档：Agent 写的 Markdown 在单独的窗口里排版显示，图片画出来；链接到标题、别的文档和文件各去各处，程序不会被运行，别的机器不去碰；源文本、重新读取、读不到时写明"""
+    """文档：Agent 写的 Markdown 在单独的窗口里排版显示，图片画出来；链接到标题、别的文档和文件各去各处，PDF 和图片用默认应用打开，程序不会被运行，别的机器不去碰；源文本、重新读取、读不到时写明"""
     ctx.serve()
     ctx.hire()
     chat = ctx.open_chat(ctx.employee)
@@ -133,7 +133,8 @@ def documents(ctx, c):
     guide, following = os.path.join(folder, "guide.md"), os.path.join(folder, "下一篇.md")
     long = "\n\n".join(f"第 {i} 段，说明怎么用。" for i in range(40))
     text = f"# 指南\n\n![示意图](图.png)\n\n见[后面](#后面-的-一节)、[下一篇](下一篇.md)和[程序](run.exe)。\n\n| 项 | 数 |\n|---|--:|\n| 甲 | 1 |\n\n{long}\n\n## 后面 的 一节\n\n到了。\n\n{long}\n"
-    for path, body in ((guide, text.encode()), (following, "# 下一篇\n\n第二篇的内容。\n".encode()), (os.path.join(folder, "图.png"), png(300, 120)), (os.path.join(folder, "run.exe"), b"MZ")):
+    for path, body in ((guide, text.encode()), (following, "# 下一篇\n\n第二篇的内容。\n".encode()), (os.path.join(folder, "图.png"), png(300, 120)), (os.path.join(folder, "run.exe"), b"MZ"),
+                       (os.path.join(folder, "报告.PDF"), b"%PDF-1.4"), (os.path.join(folder, "页.html"), b"<p>"), (os.path.join(folder, "报告.pdf.exe"), b"MZ")):
         with open(path, "wb") as f:
             f.write(body)
 
@@ -156,9 +157,13 @@ def documents(ctx, c):
 
     st = app.do("doc-link run.exe")
     c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(os.path.join(folder, "run.exe"))] and not st["opened"], "链接到程序时只在文件资源管理器中显示，不运行")
+    linked = [os.path.join(folder, name) for name in ("报告.PDF", "图.png")]
+    st = app.do("doc-link 报告.PDF", "doc-link 图.png", "doc-link 页.html", "doc-link 报告.pdf.exe")
+    c([os.path.normcase(p) for p in st["openedFiles"]] == [os.path.normcase(p) for p in linked], f"链接到 PDF 和图片时用默认应用打开（{st['openedFiles']}）")
+    c([os.path.basename(p) for p in st["revealed"]] == ["run.exe", "页.html", "报告.pdf.exe"] and not st["opened"], f"网页和名字像 PDF 的程序只在文件资源管理器中显示（{st['revealed']}）")
     # What the person picks in its menu, and only for what does not run.
     st = app.do("doc-click 更多操作", "doc-click 用默认应用打开")
-    c([os.path.normcase(p) for p in st["openedFiles"]] == [os.path.normcase(guide)], f"菜单里「用默认应用打开」打开的是这份文档（{st['openedFiles']}）")
+    c([os.path.normcase(p) for p in st["openedFiles"]] == [os.path.normcase(p) for p in (*linked, guide)], f"菜单里「用默认应用打开」打开的是这份文档（{st['openedFiles']}）")
     program = os.path.join(folder, "run.exe")
     app.do(f"doc {program}")
     app.until(lambda s: doc(s).get("path") == program and doc(s)["problem"], "服务端不给读程序")
@@ -166,8 +171,12 @@ def documents(ctx, c):
     c("在文件资源管理器中显示" in doc(st)["clickable"] and "用默认应用打开" not in doc(st)["clickable"], "程序的菜单里只有在文件资源管理器中显示，不能打开（document-program.png）")
     app.do("doc-click 复制路径", f"doc {guide}")
     app.until(lambda s: doc(s).get("text") == text, "回到文档")
-    st = app.do("doc-link \\\\127.0.0.1\\share\\a.md", "doc-link file://127.0.0.1/share/a.md", "doc-link ms-settings:privacy", "doc-link 没有.txt")
-    c(doc(st)["path"] == guide and len(st["revealed"]) == 1 and not st["opened"], "链接到别的机器、别的应用或不在的文件时什么都不做")
+    st = app.do("doc-link \\\\127.0.0.1\\share\\a.md", "doc-link file://127.0.0.1/share/a.md", "doc-link ms-settings:privacy", "doc-link \\\\127.0.0.1\\share\\a.pdf")
+    c(doc(st)["path"] == guide and len(st["revealed"]) == 3 and len(st["openedFiles"]) == 3 and not st["opened"], "链接到别的机器或别的应用时什么都不做")
+    st = app.do("doc-link 没有.pdf", "shot-doc document-missing")
+    c(any("找不到「没有.pdf」" in w for w in doc(st)["words"]) and len(st["openedFiles"]) == 3, "链接到的文件不在时，在这个窗口里写明（document-missing.png）")
+    st = app.do("doc-link #后面-的-一节")
+    c(not any("找不到" in w for w in doc(st)["words"]), "再点别的链接，那句话就收起")
 
     st = app.do("doc-click 源文本", "appearance dark", "shot-doc document-source")
     c(doc(st)["raw"] and any("# 指南" in w for w in doc(st)["words"]) and drawn(app.picture("document-source")), "源文本，深色（document-source.png）")
@@ -193,12 +202,13 @@ def pages(ctx, c):
     ctx.hire()
     chat = ctx.open_chat(ctx.employee)
     folder = chat.workdir()
-    with open(os.path.join(folder, "run.exe"), "wb") as f:
-        f.write(b"MZ")
+    for name in ("run.exe", "a.pdf"):
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(b"MZ")
     app = ctx.open()
     app.ready()
     app.do(f"open solo:{chat.id}", "appearance light", "size 1024x768")
-    chat.act("message", text="[artifact] [write guide.md] 见[说明](guide.md)和[程序](run.exe)", member="lead")
+    chat.act("message", text="[artifact] [write guide.md] 见[说明](guide.md)、[程序](run.exe)、[报告](a.pdf)和[旧图](没有.png)", member="lead")
     st = app.until(lambda s: "季度报告" in s["texts"] and any("见" in t for t in s["texts"]), "对话里出现页面的卡片")
     published = chat.has("artifact.published")[0]["data"]["artifact"]
     app.do("shot pages")
@@ -214,6 +224,9 @@ def pages(ctx, c):
     c(len(st["windows"]) == 1, "离开再回来，还是那一个窗口")
     st = app.do("link 程序")
     c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(os.path.join(folder, "run.exe"))] and len(st["opened"]) == 1, "链接到程序时只在文件资源管理器中显示")
+    st = app.do("link 报告", "link 旧图")
+    c([os.path.normcase(p) for p in st["openedFiles"]] == [os.path.normcase(os.path.join(folder, "a.pdf"))], f"链接到 PDF 时用默认应用打开（{st['openedFiles']}）")
+    c("找不到「没有.png」" in (st["toast"] or ""), f"链接到的文件不在时写明（{st['toast']}）")
     mine = os.path.join(ctx.tmp, "我的笔记.md")
     with open(mine, "w", encoding="utf-8") as f:
         f.write("# 我的笔记\n\n不在任何项目里。\n")

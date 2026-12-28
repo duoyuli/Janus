@@ -3,6 +3,8 @@ using Janus.Design;
 using Janus.Platform;
 using Janus.State;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
@@ -18,13 +20,17 @@ public sealed class Documents(AppStore root, SideWindows windows)
         windows.Show("document", path, Path.GetFileName(path), from, new SizeInt32(880, 720), new SizeInt32(480, 360), () => new DocumentPane(this, new(root, source, path)));
     }
 
-    /// <summary>Go where a link leads that an agent wrote in document <paramref name="doc"/>: only a document opens, any other file is shown in its folder.</summary>
-    public void Follow(DocSource source, string doc, string target, FrameworkElement from)
+    /// <summary>Go where a link leads that an agent wrote in document <paramref name="doc"/>: a document in its own window, any other file as
+    /// <see cref="AppStore.GoToFile"/> has it.</summary>
+    /// <param name="tell">Tells the person, where they clicked, that it did not open.</param>
+    public void Follow(DocSource source, string doc, string target, FrameworkElement from, Action<string> tell)
     {
         switch (DocLink.Of(doc, target))
         {
             case DocLink.Doc(var path): Open(source, path, from); break;
-            case DocLink.File(var path) when Path.Exists(path): root.Services.Effects.Reveal(path); break;
+            case DocLink.File(var path):
+                if (root.GoToFile(path) is { } said) tell(said);
+                break;
         }
     }
 
@@ -38,6 +44,9 @@ public sealed partial class DocumentPane : View
     private readonly Border body = new();
     private readonly MarkdownView reading;
     private readonly ScrollViewer page;
+    /// <summary>What did not open, until the next click: the main window's notices may be behind this one.</summary>
+    private readonly TextBlock told = Parts.Text("", Face.Note, wrap: true);
+    private readonly Border notice;
 
     public DocumentPane(Documents all, Document document)
     {
@@ -46,9 +55,18 @@ public sealed partial class DocumentPane : View
         page = new() { Content = reading };
         var layout = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() } };
         var head = new Border { Child = Head(), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1), Padding = new(12, 8, 12, 8) };
+        AutomationProperties.SetLiveSetting(told, AutomationLiveSetting.Polite);
+        // Over the text and not above it: pushed down, another link would come under the pointer.
+        notice = new()
+        {
+            Child = told, Background = Theme.Up, BorderBrush = Theme.Line2, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(14, 10, 14, 10), Margin = new(16), MaxWidth = 560,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed,
+        };
+        Grid.SetRow(notice, 1);
         Grid.SetRow(body, 1);
         layout.Children.Add(head);
         layout.Children.Add(body);
+        layout.Children.Add(notice);
         Content = layout;
         Watch(document, Draw);
         _ = document.Load();
@@ -66,7 +84,11 @@ public sealed partial class DocumentPane : View
             ways = new Segmented<bool>(L.Text("显示"), [(false, L.Text("预览")), (true, L.Text("源文本"))], Document.Raw, raw => Document.Raw = raw);
             ToolTipService.SetToolTip(ways, L.Text("在渲染后的文档和 Markdown 源文本之间切换"));
         }
-        var again = Parts.Symbol(Icon.Again, L.Text("重新读取"), () => _ = Document.Load());
+        var again = Parts.Symbol(Icon.Again, L.Text("重新读取"), () =>
+        {
+            Tell(null);
+            _ = Document.Load();
+        });
         ToolTipService.SetToolTip(again, L.Text("重新读取文件（Agent 可能还在修改它）"));
         var effects = Document.Root.Services.Effects;
         var contents = new MenuFlyoutItem { Text = L.Text("复制内容") };
@@ -79,7 +101,7 @@ public sealed partial class DocumentPane : View
         if (OwnApp.Opens(Document.Path))
         {
             var open = new MenuFlyoutItem { Text = L.Text("用默认应用打开") };
-            open.Click += (_, _) => effects.OpenFile(Document.Path);
+            open.Click += (_, _) => Tell(Document.Root.OpenFile(Document.Path));
             menu.Items.Add(open);
         }
         menu.Opening += (_, _) => contents.IsEnabled = Document.Text.Value is not null;
@@ -109,8 +131,16 @@ public sealed partial class DocumentPane : View
     /// <summary>Go where a link in it leads.</summary>
     public void Follow(string target)
     {
+        Tell(null);
         if (DocLink.Of(Document.Path, target) is DocLink.Heading(var name)) reading.GoTo(name);
-        else all.Follow(Document.Source with { By = Document.Path }, Document.Path, target, this);
+        else all.Follow(Document.Source with { By = Document.Path }, Document.Path, target, this, Tell);
+    }
+
+    /// <summary>Say it over the document; null takes away what was said.</summary>
+    private void Tell(string? words)
+    {
+        notice.Visibility = words is null ? Visibility.Collapsed : Visibility.Visible;
+        told.Text = words ?? "";
     }
 
     private Task<byte[]?> Picture(string target) =>

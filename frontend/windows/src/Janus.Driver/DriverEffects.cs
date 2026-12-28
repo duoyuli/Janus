@@ -33,7 +33,13 @@ public sealed class DriverEffects : ISystemEffects
         return Obsidian;
     }
 
-    public void OpenFile(string path) => Files.Add(path);
+
+    public bool OpenFile(string path)
+    {
+        Files.Add(path);
+        return true;
+    }
+
     public void Reveal(string path) => Revealed.Add(path);
     public void LetInFront() { }
     public void Copy(string text) => Copied = text;

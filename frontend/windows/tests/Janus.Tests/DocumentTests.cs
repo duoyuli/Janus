@@ -56,6 +56,45 @@ public sealed class DocumentTests
     public void Some_are_not_gone_to(string target) => Assert.Null(DocLink.Of(Doc, target));
 
     [Fact]
+    public void A_linked_file_opens_or_is_shown_and_what_does_not_is_said() => Run(() =>
+    {
+        var folder = Directory.CreateTempSubdirectory("janus-linked").FullName;
+        try
+        {
+            string At(string name) => Path.Combine(folder, name);
+            List<string> onlyShown = ["a.pdf.exe", "页.html", "旧.pdf"];
+            foreach (var name in onlyShown.SkipLast(1).Prepend("报告.PDF")) File.WriteAllText(At(name), "");
+            Directory.CreateDirectory(At("旧.pdf"));
+            var root = new FakeService().Store();
+            var effects = (NoEffects)root.Services.Effects;
+
+            Assert.Null(root.GoToFile(At("报告.PDF")));
+            Assert.Equal([At("报告.PDF")], effects.Files);
+            Assert.Null(effects.Revealed);
+            // A folder can be called anything.
+            foreach (var name in onlyShown)
+            {
+                Assert.Null(root.GoToFile(At(name)));
+                Assert.Equal(At(name), effects.Revealed);
+            }
+            Assert.Single(effects.Files);
+
+            Assert.Contains("没有.pdf", root.GoToFile(At("没有.pdf")), StringComparison.Ordinal);
+            Assert.Contains("没有.exe", root.GoToFile(At("没有.exe")), StringComparison.Ordinal);
+            Assert.Equal((1, At("旧.pdf")), (effects.Files.Count, effects.Revealed));
+
+            effects.HasApp = false;
+            Assert.Contains("报告.PDF", root.GoToFile(At("报告.PDF")), StringComparison.Ordinal);
+            Assert.Equal(At("报告.PDF"), effects.Revealed);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void It_is_read_again_when_asked_and_keeps_what_it_shows_meanwhile() => Run(async () =>
     {
         var service = new FakeService();
