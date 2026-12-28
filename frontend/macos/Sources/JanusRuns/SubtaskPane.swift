@@ -118,9 +118,15 @@ struct SubtaskResult: View {
     let st: Served.Record
     let t: SubtaskState
 
+    /// Whether nothing below has anything to show, as in a first try still at work.
+    static func isEmpty(_ t: SubtaskState, issues: [IssueLine]) -> Bool {
+        t.attempts.count < 2 && t.attempts.allSatisfy { $0.problem == nil } && t.summary.isEmpty && issues.isEmpty && t.outputs.isEmpty
+    }
+
     var body: some View {
+        let issues = st.page.subtasks[t.id]?.issues ?? []
         VStack(alignment: .leading, spacing: 10) {
-            if t.attempts.isEmpty, t.summary.isEmpty { EmptyNote(L.text("还没有结果。")) }
+            if Self.isEmpty(t, issues: issues) { EmptyNote(L.text("还没有结果。")) }
             // Told once tried more than once, or when a try failed.
             if t.attempts.count > 1 || t.attempts.contains(where: { $0.problem != nil }) {
                 ForEach(t.attempts.indices, id: \.self) { i in
@@ -136,7 +142,6 @@ struct SubtaskResult: View {
                 }
             }
             if !t.summary.isEmpty { MarkdownText(text: t.summary) }
-            let issues = st.page.subtasks[t.id]?.issues ?? []
             if !issues.isEmpty {
                 PartTitle(L.text("问题"))
                 ForEach(issues) { i in
