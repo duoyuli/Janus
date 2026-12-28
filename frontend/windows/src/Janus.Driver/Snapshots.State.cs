@@ -1,4 +1,5 @@
 using Janus.Base;
+using Janus.Design;
 using Janus.Platform;
 using Janus.State;
 using Janus.Wire;
@@ -47,7 +48,7 @@ public sealed partial class Snapshots
             ("projects", Json.List(setup.Projects.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("path", p.Path), ("who", p.Who?.Json ?? Json.Null), ("whoName", p.WhoName),
                 ("problems", Strings(p.Problems.Select(x => x.Text))))))),
             ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
-            ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("fields", Written()),
+            ("employeeEdit", EmployeeEdit(stores)), ("focused", Focused()), ("typing", Typing()), ("fields", Written()),
             ("runtimes", Runtimes(stores.Agents)), ("logins", Logins(setup)), ("hostEnv", HostEnv(stores.HostEnv)), ("hostTry", stores.HostEnv.Tried ?? Json.Null),
             ("timeZone", stores.Preferences.TimeZone ?? Json.Null), ("appHours", Format.Zone.BaseUtcOffset.TotalHours), ("otherDevices", stores.Preferences.OtherDevices ?? Json.Null), ("sendKey", stores.Preferences.SendKey.ToString()),
             ("launchAtLogin", stores.Preferences.AtLogin?.ToString().ToLowerInvariant()), ("tray", TrayState()), ("notices", Json.List(Notifications.Standing.Select(n => Json.Of(("title", n.Title), ("text", n.Text))))), ("feedback", root.FeedbackText), ("usage", stores.Usage.Summary.Value?.Text),
@@ -57,7 +58,7 @@ public sealed partial class Snapshots
             ("steward", stores.Steward.View?.Json ?? Json.Null), ("stewardTab", stores.Steward.Tab is { } tab ? System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName($"{tab}") : Json.Null), ("stewardPanelFull", stores.Steward.Full),
             ("stewardDraft", stores.Steward.Draft), ("stewardImages", Json.List(stores.Steward.Images.Select(i => Json.Of(("name", i.Name))))), ("stewardWorking", stores.Steward.View?.Working?.Line(Format.NowMs())),
             ("stewardTest", stores.Steward.Tried is { } tried ? Json.Of(("ok", tried.Ok), ("text", tried.Text)) : Json.Null), ("stewardWikiPage", stores.Steward.Wiki.Page?.Json ?? Json.Null), ("stewardWikiRemote", stores.Steward.Wiki.Address is { } at ? Json.Of(("url", at.Url), ("testing", at.Testing), ("checks", Json.List(at.Checks.Select(k => Json.Of(("line", k.Line), ("detail", k.Detail), ("tone", $"{k.Tone}")))))) : Json.Null), ("stewardPage", StewardPage()), ("stewardConnect", Connecting(stores.Steward.Connecting)),
-            ("inboxWaiting", root.Pending), ("windows", Strings(window.Windows?.Shown ?? [])), ("read", Strings((window.Windows?.Shown ?? []).SelectMany(w => Buttons.Texts(window.Windows!.Page(w)!)))), ("place", Place()), ("kept", root.Services.Defaults["janus.window"]), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("beyond", Strings(Buttons.Beyond(window))), ("whole", Strings(Buttons.Whole(window.Page))), ("on", Strings(Buttons.On(window))), ("unknown", Strings(unknown)));
+            ("inboxWaiting", root.Pending), ("windows", Strings(window.Windows?.Shown ?? [])), ("read", Strings((window.Windows?.Shown ?? []).SelectMany(w => Buttons.Texts(window.Windows!.Page(w)!)))), ("place", Place()), ("colors", Colors()), ("lineHeight", Buttons.Everything(window).OfType<TextBlock>().Where(t => t.FontSize == Face.Text.Size && t.FontFamily.Source == Face.Sans.Source && t.ActualHeight > 0).Select(t => t.ActualHeight).DefaultIfEmpty().Min()), ("kept", root.Services.Defaults["janus.window"]), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("beyond", Strings(Buttons.Beyond(window))), ("whole", Strings(Buttons.Whole(window.Page))), ("on", Strings(Buttons.On(window))), ("unknown", Strings(unknown)));
     }
 
     /// <summary>How the box with the end of the log stands: how far it goes and how much of it is below what is seen.</summary>
@@ -77,6 +78,9 @@ public sealed partial class Snapshots
 
     private static Json Row(RecordRow r) => Json.Of(("id", r.Id), ("owner", r.Owner == Owner.Solo ? "solo" : "run"), ("title", r.Title), ("label", r.Label.Text), ("waiting", r.Waiting),
         ("time", r.Time), ("atWork", r.AtWork), ("people", Strings(r.People.Select(p => p.Name))));
+
+    /// <summary>What the page is painted with now.</summary>
+    private static Json Colors() => Json.Of(("ground", $"{Theme.Ground.Color}"), ("ink", $"{Theme.Ink.Color}"), ("picked", $"{Theme.Picked.Color}"), ("accent", $"{Theme.Accent.Color}"));
 
     /// <summary>Where the window is and how large, in the screen's pixels.</summary>
     private Json Place()

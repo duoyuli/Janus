@@ -1,5 +1,6 @@
 using System.Globalization;
 using Janus.Base;
+using Microsoft.UI.System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -16,7 +17,8 @@ namespace Janus.Design;
 // @project-doc docs/architecture/20261227-windows_app.md#windows_ui
 public static class Theme
 {
-    private enum Role { Ground, Text, Line, Accent, OnAccent, Veil }
+    /// <summary>`Marked` is the ground of what is picked and `Touched` of what the pointer is on: in a contrast theme, which has no color for them, a part of its highlight.</summary>
+    private enum Role { Ground, Marked, Touched, Text, Line, Accent, OnAccent, Veil }
 
     private sealed record Paint(SolidColorBrush Brush, Color Light, Color Dark, Role Role);
 
@@ -29,7 +31,7 @@ public static class Theme
     /// <summary>What stands on a pane: a composer, a card, a field.</summary>
     public static readonly SolidColorBrush Up = Of("#ffffff", "#2a2b2f", Role.Ground);
     /// <summary>What stands on `Up`: a tag, code.</summary>
-    public static readonly SolidColorBrush Up2 = Of("#ece9e0", "#35363b", Role.Ground);
+    public static readonly SolidColorBrush Up2 = Of("#ece9e0", "#35363b", Role.Marked);
     /// <summary>A hairline.</summary>
     public static readonly SolidColorBrush Line = Of("#35332e1a", "#ffffff14", Role.Line);
     /// <summary>A line that has to be seen: round a composer, a field.</summary>
@@ -46,10 +48,10 @@ public static class Theme
     public static readonly SolidColorBrush AccentOver = Of("#2f62a3", "#dcdce0", Role.Accent);
     public static readonly SolidColorBrush OnAccent = Of("#ffffff", "#18191b", Role.OnAccent);
     /// <summary>The row of the page one is on.</summary>
-    public static readonly SolidColorBrush Picked = Of("#e5e1d6", "#eeeef01c", Role.Ground);
+    public static readonly SolidColorBrush Picked = Of("#e5e1d6", "#eeeef01c", Role.Marked);
     /// <summary>What is under the pointer, and what is pressed.</summary>
-    public static readonly SolidColorBrush Over = Of("#35332e0d", "#eeeef00f", Role.Ground);
-    public static readonly SolidColorBrush Pressed = Of("#35332e14", "#eeeef017", Role.Ground);
+    public static readonly SolidColorBrush Over = Of("#35332e0d", "#eeeef00f", Role.Touched);
+    public static readonly SolidColorBrush Pressed = Of("#35332e14", "#eeeef017", Role.Marked);
     /// <summary>What the person said.</summary>
     public static readonly SolidColorBrush Said = Of("#eeebe2", "#35363b", Role.Ground);
     /// <summary>What waits on the person, or went wrong and needs them.</summary>
@@ -124,21 +126,41 @@ public static class Theme
     public static void Follow(FrameworkElement root)
     {
         root.ActualThemeChanged += (_, _) => Apply(root.ActualTheme);
-        root.Loaded += (_, _) => Apply(root.ActualTheme);
+        root.Loaded += (_, _) =>
+        {
+            Apply(root.ActualTheme);
+            if (contrast is not null) return;
+            // Turned on or off while the app runs, without the theme being another.
+            contrast = ThemeSettings.CreateForWindowId(root.XamlRoot.ContentIslandEnvironment.AppWindowId);
+            contrast.Changed += (_, _) => Apply(root.ActualTheme);
+        };
         Apply(root.ActualTheme);
     }
 
+    /// <summary>Kept, for what tells of a change goes with it.</summary>
+    private static ThemeSettings? contrast;
+
     private static void Apply(ElementTheme theme)
     {
-        var contrast = new AccessibilitySettings().HighContrast ? new UISettings() : null;
+        var system = new AccessibilitySettings().HighContrast ? new UISettings() : null;
         foreach (var p in Paints)
-            p.Brush.Color = contrast is null || p.Role == Role.Veil ? theme == ElementTheme.Dark ? p.Dark : p.Light : contrast.UIElementColor(p.Role switch
+            p.Brush.Color = system is null || p.Role == Role.Veil ? theme == ElementTheme.Dark ? p.Dark : p.Light : p.Role switch
             {
-                Role.Ground => UIElementType.Window,
-                Role.Accent => UIElementType.Highlight,
-                Role.OnAccent => UIElementType.HighlightText,
-                _ => UIElementType.WindowText,
-            });
+                Role.Ground => system.UIElementColor(UIElementType.Window),
+                Role.Marked => Between(system, 0.3),
+                Role.Touched => Between(system, 0.15),
+                Role.Accent => system.UIElementColor(UIElementType.Highlight),
+                Role.OnAccent => system.UIElementColor(UIElementType.HighlightText),
+                _ => system.UIElementColor(UIElementType.WindowText),
+            };
+    }
+
+    /// <summary>The window's color with <paramref name="share"/> of the highlight: seen, and the window's text still reads on it.</summary>
+    private static Color Between(UISettings system, double share)
+    {
+        Color from = system.UIElementColor(UIElementType.Window), to = system.UIElementColor(UIElementType.Highlight);
+        byte Part(byte a, byte b) => (byte)Math.Round(a + (b - a) * share);
+        return Color.FromArgb(255, Part(from.R, to.R), Part(from.G, to.G), Part(from.B, to.B));
     }
 }
 
@@ -152,6 +174,9 @@ public sealed record Face(double Size, FontWeight Weight, bool Mono = false)
 
     // YaHei has no 600: asked for it, Windows takes the light one and smears it, thinner than the text around.
     private static readonly FontWeight Regular = new(400), Bold = new(700);
+
+    /// <summary>How many times larger the person has Windows write (设置 › 辅助功能 › 文本大小).</summary>
+    public static double Grown => new UISettings().TextScaleFactor;
 
     /// <summary>A page's title.</summary>
     public static readonly Face Display = new(28, Bold);

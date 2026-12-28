@@ -600,6 +600,7 @@ import talking  # noqa: E402,F401  Starting work and talking about it; it adds i
 import overview  # noqa: E402,F401  The inbox and the projects; it adds its scenarios here.
 import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.
 import solos  # noqa: E402,F401  The Loops and the memory; it adds its scenarios here.
+import accessible  # noqa: E402,F401  A contrast theme, twice as large, the keyboard alone.
 import teaming  # noqa: E402,F401  A team's task.
 import stewarding  # noqa: E402,F401  The steward's page and its settings.
 import wiki  # noqa: E402,F401  The steward's wiki.

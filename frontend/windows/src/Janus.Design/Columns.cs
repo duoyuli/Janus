@@ -13,14 +13,17 @@ public sealed partial class Columns : Panel
     public double LeastMain { get; init; } = 540;
     public double Between { get; init; } = 16;
 
-    private bool Beside(double room) => room >= LeastMain + Between + Side;
+    /// <summary>Both as wide as their words are large.</summary>
+    private double SideNow => Side * Face.Grown;
+
+    private bool Beside(double room) => room >= LeastMain * Face.Grown + Between + SideNow;
 
     protected override Size MeasureOverride(Size availableSize)
     {
         var room = availableSize.Width;
         var beside = Beside(room);
-        Children[0].Measure(new(beside ? room - Side - Between : room, double.PositiveInfinity));
-        Children[1].Measure(new(beside ? Side : room, double.PositiveInfinity));
+        Children[0].Measure(new(beside ? room - SideNow - Between : room, double.PositiveInfinity));
+        Children[1].Measure(new(beside ? SideNow : room, double.PositiveInfinity));
         double main = Children[0].DesiredSize.Height, side = Children[1].DesiredSize.Height;
         return new(room, beside ? Math.Max(main, side) : main + Between + side);
     }
@@ -31,8 +34,8 @@ public sealed partial class Columns : Panel
         double main = Children[0].DesiredSize.Height, side = Children[1].DesiredSize.Height;
         if (Beside(room))
         {
-            Children[0].Arrange(new(0, 0, room - Side - Between, main));
-            Children[1].Arrange(new(room - Side, 0, Side, side));
+            Children[0].Arrange(new(0, 0, room - SideNow - Between, main));
+            Children[1].Arrange(new(room - SideNow, 0, SideNow, side));
         }
         else
         {

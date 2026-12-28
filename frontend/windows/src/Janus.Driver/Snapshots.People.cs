@@ -1,9 +1,11 @@
 using Janus.Base;
+using Janus.Design;
 using Janus.State;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Janus.Driver;
 
@@ -47,6 +49,14 @@ public sealed partial class Snapshots
 
     /// <summary>What the control with the focus is called.</summary>
     private string? Focused() => FocusManager.GetFocusedElement(window.Page.XamlRoot) is DependencyObject on ? AutomationProperties.GetName(on) : null;
+
+    /// <summary>Whether the keyboard is in the box a message or a goal is written in.</summary>
+    private bool Typing()
+    {
+        for (var at = FocusManager.GetFocusedElement(window.Page.XamlRoot) as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at is Composer) return true;
+        return false;
+    }
 
     /// <summary>What is written in each field on screen, by its name, and how tall it is.</summary>
     private Json Written() => Json.List(Buttons.Everything(window).OfType<TextBox>().Select(t => Json.Of(("name", AutomationProperties.GetName(t)), ("text", t.Text), ("height", t.ActualHeight))));

@@ -132,7 +132,10 @@ public static partial class Parts
 /// <summary>A list beside what is chosen in it; the list goes over it when the page is too narrow for both.</summary>
 public sealed partial class MasterDetail : Panel
 {
-    private const double Side = 210, Spacing = 34, MinDetail = 380;
+    private const double Spacing = 34;
+    /// <summary>As wide as their words are large.</summary>
+    private static double Side => 210 * Face.Grown;
+    private static double MinDetail => 380 * Face.Grown;
 
     public MasterDetail(UIElement list, UIElement detail)
     {
