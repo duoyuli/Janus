@@ -9,7 +9,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, GoalReport, HttpMcp,
-    InstructionChannel, Kept, NativeWait, OpeningMode, Place, Profile, ProjectFolders,
+    InstructionChannel, Kept, NativeWait, OpeningMode, Place, Profile, SessionFolders,
 };
 use crate::catalog::{API_KEY, Auth, Kind};
 use crate::runtimes::{Packed, RuntimeDef, Source};
@@ -161,7 +161,7 @@ pub(super) static PROFILE: Profile = Profile {
     bundle_is_plugin: true,
     records: None,
     session_dirs: &["sessions"],
-    project_folders: Some(ProjectFolders { dir: "sessions", within: project_within }),
+    session_folders: Some(SessionFolders { dir: "sessions", within: project_within }),
 };
 
 /// Whether folder `name` in `sessions` is that of `path` or of a directory below it: Grok (1.0.116) names one

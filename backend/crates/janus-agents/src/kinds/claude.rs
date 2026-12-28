@@ -2,7 +2,7 @@
 
 use super::{
     Account, AccountLogin, ApiCheck, BoardWait, ConfigDir, Copied, Driver, Goal, GoalClear, HttpMcp,
-    InstructionChannel, Kept, NativeWait, Place, Profile, ProjectFolders, RecordLayout, RecordLine, Records,
+    InstructionChannel, Kept, NativeWait, Place, Profile, RecordLayout, RecordLine, Records, SessionFolders,
 };
 use crate::agent_records::{UsageRecords, counts, find};
 use crate::catalog::{Auth, Field, FieldKey, FieldType, Kind};
@@ -159,7 +159,7 @@ pub(super) static PROFILE: Profile = Profile {
         carries: true,
     }),
     session_dirs: &["projects", "session-env"],
-    project_folders: Some(ProjectFolders { dir: "projects", within: project_within }),
+    session_folders: Some(SessionFolders { dir: "projects", within: project_within }),
 };
 
 impl Driver for Claude {

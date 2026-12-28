@@ -145,12 +145,12 @@ pub struct Profile {
     pub session_dirs: &'static [&'static str],
     /// Its folder in there for each directory its sessions worked in; `None` for one that keeps no such
     /// folders.
-    pub project_folders: Option<ProjectFolders>,
+    pub session_folders: Option<SessionFolders>,
 }
 
 /// Where an agent keeps a folder for each directory its sessions worked in, which stays, empty, when the
 /// sessions in it are gone.
-pub struct ProjectFolders {
+pub struct SessionFolders {
     /// Where they are, in its config directory.
     pub dir: &'static str,
     /// Whether folder `name` is that of directory `path` (as `Written` writes it), or of one below it.
