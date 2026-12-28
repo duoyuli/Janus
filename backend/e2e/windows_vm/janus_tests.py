@@ -219,7 +219,8 @@ def run_step(step):
 def run_all(todo, run=run_step, say=print):
     """按 `after` 的先后跑，互不相干的同时跑：{名字: (退出码, 秒数)}，前面没通过、没有跑的是 None。"""
     came, left, running = {}, list(todo), {}
-    with concurrent.futures.ThreadPoolExecutor(max(1, len(left))) as pool:
+    pool = concurrent.futures.ThreadPoolExecutor(max(1, len(left)))
+    try:
         while left or running:
             for step in list(left):
                 if any(came.get(name, (0,)) is None or came.get(name, (0,))[0] for name in step.after):
@@ -237,6 +238,9 @@ def run_all(todo, run=run_step, say=print):
                 came[step.name] = done.result()
                 code, seconds = came[step.name]
                 say(f"{'✗' if code else '✓'} {step.title}：{lasted(seconds)}" + (f"，退出码 {code}" if code else ""))
+    finally:
+        # 中断时不等正在跑的：接下来虚拟机停掉，它们发现以后自己结束。
+        pool.shutdown(wait=False, cancel_futures=True)
     return came
 
 

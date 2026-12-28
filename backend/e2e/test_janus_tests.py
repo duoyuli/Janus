@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -55,6 +56,23 @@ class Order(unittest.TestCase):
         self.assertEqual(sorted(ran), ["app", "app-tests", "service"])
         self.assertEqual(came["window"], None)
         self.assertEqual(came["app-tests"], (0, 1.0))
+
+    def test_stopping_does_not_wait_for_what_runs(self):
+        going, ended = threading.Event(), threading.Event()
+        self.addCleanup(ended.set)
+
+        def run(step):
+            going.set()
+            ended.wait(20)
+            return 0, 1
+
+        def interrupted(*_, **__):
+            going.wait(20)
+            raise KeyboardInterrupt
+        began = time.monotonic()
+        with mock.patch.object(t.concurrent.futures, "wait", interrupted), self.assertRaises(KeyboardInterrupt):
+            t.run_all([t.Step("long", "", [])], run, say=lambda _: None)
+        self.assertLess(time.monotonic() - began, 10)
 
     def test_steps_that_need_nothing_of_each_other_run_side_by_side(self):
         together = threading.Barrier(2, timeout=10)
