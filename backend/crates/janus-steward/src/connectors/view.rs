@@ -350,7 +350,7 @@ impl Steward {
                 "ok",
                 tr!(l, "在收", "Collecting"),
                 match &when {
-                    Some(w) => tr!(l, "{count} 条 · {w}看过", "{count} items · looked {w}"),
+                    Some(w) => tr!(l, "{count} 条 · {w} 看过", "{count} items · looked {w}"),
                     None => tr!(l, "{count} 条 · 等下一次收", "{count} items · next collection soon"),
                 } + &if c.preset.is_account() {
                     tr!(l, " · {}收一次", " · collected {}", c.every.words(l))
@@ -388,8 +388,8 @@ impl Steward {
         let off = c.known.len().saturating_sub(c.read_only.len());
         let signed = match (c.signed_at, system) {
             (0, _) => String::new(),
-            (at, true) => tr!(l, "{}允许", "allowed {}", clock.date_time(at, l)),
-            (at, false) => tr!(l, "{}登录", "signed in {}", clock.date_time(at, l)),
+            (at, true) => tr!(l, "{} 允许", "allowed {}", clock.date_time(at, l)),
+            (at, false) => tr!(l, "{} 登录", "signed in {}", clock.date_time(at, l)),
         };
         Ok(json!({
             "preset": c.preset,
