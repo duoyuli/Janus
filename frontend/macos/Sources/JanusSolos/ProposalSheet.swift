@@ -126,7 +126,10 @@ package struct ProposalSheetView: View {
             FormField(L.text("名字")) { TextField(L.text("名字"), text: field(\.name)).field() }
             FormField(L.text("职责")) { TextField(L.text("一句话说清它做什么"), text: field(\.duty)).field() }
             FormField(L.text("分组")) { TextField(L.text("不分组"), text: field(\.group)).field() }
-            Toggle(L.text("可以担任负责人"), isOn: Binding(get: { store.proposalSheet?.edits[n]?.lead ?? false }, set: { store.proposalSheet?.edits[n]?.lead = $0 }))
+            // The switch draws no label of its own.
+            FormField(label: L.text("可以担任负责人")) {
+                Toggle(L.text("可以担任负责人"), isOn: Binding(get: { store.proposalSheet?.edits[n]?.lead ?? false }, set: { store.proposalSheet?.edits[n]?.lead = $0 }))
+            } content: {}
             FormField(L.text("指令")) { TextArea(text: field(\.prompt), minHeight: 160, maxHeight: 260, label: L.text("指令")) }
         }
         .padding(.leading, 36)
