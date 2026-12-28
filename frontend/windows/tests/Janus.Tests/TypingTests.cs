@@ -48,4 +48,17 @@ public sealed class TypingTests
     [InlineData(SendKey.ControlEnter, false, false, false)]
     [InlineData(SendKey.ControlEnter, false, true, true)]
     public void Enter_sends_as_the_person_chose(SendKey key, bool shift, bool control, bool sends) => Assert.Equal(sends, new Typing().Sends(key, shift, control));
+
+    /// <summary>Ctrl+Backspace held down deletes word after word, and does not refuse a request once nothing is left.</summary>
+    [Fact]
+    public void Only_a_key_that_goes_down_in_an_empty_field_answers()
+    {
+        var typing = new Typing();
+        Assert.True(typing.Answers("", control: true, held: false));
+        Assert.False(typing.Answers("看", control: true, held: false));
+        Assert.False(typing.Answers("", control: true, held: true));
+        Assert.False(typing.Answers("", control: false, held: false));
+        typing.Began();
+        Assert.False(typing.Answers("", control: true, held: false));
+    }
 }

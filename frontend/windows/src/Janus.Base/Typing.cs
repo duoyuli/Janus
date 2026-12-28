@@ -34,6 +34,10 @@ public sealed class Typing
         return true;
     }
 
+    /// <summary>Ctrl with Enter or Backspace answers what is asked rather than edits: with nothing in the field (<paramref name="shown"/>) as the key goes down. One <paramref name="held"/> since
+    /// before comes again and again, and began while there was something to delete, or answered already.</summary>
+    public bool Answers(string shown, bool control, bool held) => control && !held && !Composing && shown.Length == 0;
+
     /// <summary>The app has <paramref name="wanted"/> as the draft. Whether the field is to be written over with it now.</summary>
     public bool Write(string wanted)
     {

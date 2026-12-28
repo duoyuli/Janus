@@ -161,6 +161,56 @@ def team_task(ctx, c):
     c(drawn(app.picture("team-english")) and drawn(app.picture("plan-english")), "英文，1024×768（team-english.png、plan-english.png）")
 
 
+@scenario("team-keys")
+def team_keys(ctx, c):
+    """任务页的快捷键和窗口菜单：开合右边的面板、铺满、暂停和继续、复制交付摘要，用不上的变灰；Janus 自己暂停的任务写明原因，点「继续」接着做完"""
+    t = team(ctx, {"T1": ["fail", "fail", "ok"], "T2": ["hold:t2-go"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1100x720", f"open run:{run.id}")
+    app.until(lambda s: s["run"] and s["run"]["loaded"] and "暂停" in s["clickable"], "任务打开了")
+
+    st = app.do("key ctrl-1")
+    c(st["run"]["panel"] == "changes", "Ctrl+1 打开「改动」")
+    st = app.do("key ctrl-3")
+    c(st["run"]["panel"] == "files", "Ctrl+3 换成「产出」")
+    st = app.do("key ctrl-2", "key ctrl-shift-m")
+    c(st["run"]["panel"] == "plan" and st["run"]["panelFull"], "Ctrl+2 换成「验收标准」，Ctrl+Shift+M 铺满页面")
+    st = app.do("key ctrl-shift-m", "key ctrl-2")
+    c(st["run"]["panel"] is None and not st["run"]["panelFull"], "再按一次还原，再按 Ctrl+2 关上")
+    app.do("key ctrl-shift-p")
+    app.until(lambda s: s["run"]["paused"], "Ctrl+Shift+P 暂停了")
+    c(served(ctx, run.id)["run"]["paused"] is True, "Ctrl+Shift+P 暂停任务，服务端一致")
+    st = app.do("click 窗口菜单", "click 任务", "shot-screen window-menu")
+    c({"继续", "停止任务…", "导出审计日志…"} <= set(st["clickable"]) and not {"暂停", "复制交付摘要", "拒绝这一次", "从中断处继续"} & set(st["clickable"]), "菜单里能做的和现在的任务一致，还没交付所以不能复制摘要（window-menu.png）")
+    app.do("key escape 2", "key ctrl-shift-p")
+    app.until(lambda s: not s["run"]["paused"], "再按一次继续")
+    st = app.do("key ctrl-shift-n")
+    c(st["sheet"] == "new-project", "Ctrl+Shift+N 新建项目")
+    st = app.do("key ctrl-1", "close-sheet")
+    c(st["run"]["panel"] is None, "开着弹窗时，快捷键不动后面的页面")
+    st = app.do("key ctrl-shift-t")
+    c(st["screen"].startswith("start"), f"Ctrl+Shift+T 新建临时对话（{st['screen']}）")
+    app.do("key alt-left")
+    app.until(lambda s: s["run"] and s["run"]["id"] == run.id and s["run"]["loaded"], "Alt+← 回到任务")
+
+    text, refused = t.fake.board(run.id, "lead").call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
+    paused = run.wait_event("run.paused", actor="janus", timeout=90)
+    note = served(ctx, run.id)["pauseNote"]
+    st = app.until(lambda s: note["title"] in s["texts"], "写明 Janus 为什么暂停", show=lambda s: s["texts"])
+    c(paused["data"]["subtask"] == "T1" and st["run"]["paused"] and note["fix"] in st["texts"], f"T1 重试也没有进展，Janus 暂停了任务，输入框上方写着原因和怎么办，和服务端一致（{note['title']}）")
+    app.do("shot janus-paused")
+    c(drawn(app.picture("janus-paused")), "Janus 暂停的任务（janus-paused.png）")
+    fits(app, c, "Janus 暂停的任务")
+    app.do("click 继续")
+    run.wait_event("subtask.succeeded", subtask="T1", timeout=60)
+    st = app.until(lambda s: not s["run"]["paused"] and note["title"] not in s["texts"], "继续以后原因不再显示")
+    c(served(ctx, run.id)["pauseNote"] is None, "点「继续」，T1 接着做完了，服务端也没有这条了")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
 @scenario("team-changes")
 def team_changes(ctx, c):
     """任务做到一半：对话里看得到派了什么、谁开始了、交了什么，子任务的经过和执行轨迹，用量，改目标，加人；和服务端一致"""

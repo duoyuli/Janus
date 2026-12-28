@@ -31,7 +31,7 @@ public sealed partial class RunPage : View
     private SessionPage Page() => new(run, services, windows, new()
     {
         Above = new TimelineView(run, run.Panel, run.RevealTurn),
-        Tools = new TeamTools(run, services),
+        Tools = new TeamTools(run),
         Tabs = [(new PanelTab.Plan(), L.Text("验收标准"), Icon.Plan)],
         Name = tab => tab switch
         {

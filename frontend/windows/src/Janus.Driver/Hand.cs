@@ -53,12 +53,13 @@ internal static partial class Hand
     }
 
     /// <summary>A key, with the one held down meanwhile.</summary>
-    public static void Press(MainWindow window, ushort key, ushort? with = null)
+    public static void Press(MainWindow window, ushort key, ushort? with = null) => Press(window, key, with is { } one ? [one] : []);
+
+    /// <param name="downs">How often it is heard going down before it comes up: a key held repeats.</param>
+    public static void Press(MainWindow window, ushort key, IReadOnlyList<ushort> with, int downs = 1)
     {
         Front(window);
-        if (with is { } held) Send(Key(held, up: false));
-        Send(Key(key, up: false), Key(key, up: true));
-        if (with is { } let) Send(Key(let, up: true));
+        Send([.. with.Select(k => Key(k, up: false)), .. Enumerable.Repeat(Key(key, up: false), downs), Key(key, up: true), .. with.Reverse().Select(k => Key(k, up: true))]);
     }
 
     /// <summary>Text as a keyboard of any language gives it, letter by letter.</summary>
@@ -77,7 +78,7 @@ internal static partial class Hand
         return handle;
     }
 
-    private static Input Key(ushort key, bool up) => new() { Kind = 1, Key = key, Scan = (ushort)MapVirtualKeyW(key, 0), KeyFlags = up ? 2u : 0 };
+    private static Input Key(ushort key, bool up) => new() { Kind = 1, Key = key, Scan = (ushort)MapVirtualKeyW(key, 0), KeyFlags = (up ? 2u : 0) | (key is >= 0x21 and <= 0x28 ? 1u : 0) };
 
     private static void Send(params Input[] inputs)
     {

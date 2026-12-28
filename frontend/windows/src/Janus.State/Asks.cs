@@ -102,11 +102,13 @@ public sealed class Asks(IRecord record) : Observable
     /// <summary>The approval over the composer, answered from the keyboard: the answer the server suggests, or the plain refusal. Whether it has that one.</summary>
     public bool AnswerDocked(AskCard card, bool deny)
     {
-        if (card.Kind != AskCard.Kinds.Approval || !Open(card)) return false;
-        if (card.Actions.FirstOrDefault(a => !a.Disabled && (deny ? a.Deny : a.Prominent)) is not { } action) return false;
+        if (Docked(card, deny) is not { } action) return false;
         _ = Choose(card, action);
         return true;
     }
+
+    internal QuickAction? Docked(AskCard card, bool deny) =>
+        card.Kind != AskCard.Kinds.Approval || !Open(card) ? null : card.Actions.FirstOrDefault(a => !a.Disabled && (deny ? a.Deny : a.Prominent));
 
     /// <summary>Once: a second click while the first is on its way does nothing. One that did not arrive can be given again, with what was written still there.</summary>
     private async Task Send(AskCard card, Json body)

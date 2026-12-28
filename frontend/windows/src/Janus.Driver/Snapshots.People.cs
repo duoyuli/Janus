@@ -10,27 +10,30 @@ namespace Janus.Driver;
 /// <summary>What is written and picked in the settings' forms, and the keyboard in them.</summary>
 public sealed partial class Snapshots
 {
-    private const ushort Shift = 0x10, Control = 0x11;
+    private const ushort Shift = 0x10, Control = 0x11, Alt = 0x12;
 
-    /// <summary>`key &lt;name&gt; [times]`, given to whatever has the focus: down, up, tab, shift-tab, space, enter, escape, ctrl-s.</summary>
+    /// <summary>`key &lt;name&gt; [times]`, given to whatever has the focus: down, up, tab, shift-tab, space, enter, escape, a letter or a digit, with `ctrl-`, `shift-` and `alt-` before it.</summary>
     private async Task Keys(string arg)
     {
         var (name, times) = Cut(arg, ' ');
-        (ushort Key, ushort? With) key = name switch
+        var parts = name.Split('-');
+        ushort[] with = [.. parts[..^1].Select(p => p switch { "ctrl" => Control, "shift" => Shift, "alt" => Alt, _ => throw new InvalidOperationException($"no key {name}") })];
+        ushort key = parts[^1] switch
         {
-            "down" => (0x28, null),
-            "up" => (0x26, null),
-            "tab" => (0x09, null),
-            "shift-tab" => (0x09, Shift),
-            "space" => (0x20, null),
-            "enter" => (0x0D, null),
-            "escape" => (0x1B, null),
-            "ctrl-s" => (0x53, Control),
+            "down" => 0x28,
+            "up" => 0x26,
+            "left" => 0x25,
+            "right" => 0x27,
+            "tab" => 0x09,
+            "space" => 0x20,
+            "enter" => 0x0D,
+            "escape" => 0x1B,
+            [>= '0' and <= '9' or >= 'a' and <= 'z'] one => char.ToUpperInvariant(one[0]),
             _ => throw new InvalidOperationException($"no key {name}"),
         };
         for (var i = 0; i < (int.TryParse(times, out var n) ? n : 1); i++)
         {
-            Hand.Press(window, key.Key, key.With);
+            Hand.Press(window, key, with);
             await Task.Delay(120);
         }
     }

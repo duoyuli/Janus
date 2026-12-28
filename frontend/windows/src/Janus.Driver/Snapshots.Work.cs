@@ -82,13 +82,16 @@ public sealed partial class Snapshots
 
     private TextBox Composing() => Buttons.Everything(Seen<Composer>()).OfType<TextBox>().First();
 
-    /// <summary>`press return|shift-return|command-return|command-backspace|escape [member:lead|subtask:&lt;id&gt;]` in the composer, the first on the page or that conversation's: `command` is Ctrl here.</summary>
+    /// <summary>`press return|shift-return|command-return|command-backspace|escape|command-return-held|command-backspace-held [member:lead|subtask:&lt;id&gt;]` in the composer, the first on the page or that conversation's: `command` is Ctrl here.</summary>
     private async Task Press(string key, string session)
     {
         const ushort enter = 0x0D, back = 0x08, escape = 0x1B, shift = 0x10, control = 0x11;
         (session.Length == 0 ? Composing() : Buttons.Everything(Buttons.Everything(ViewOf(session)).OfType<Composer>().First()).OfType<TextBox>().First()).Focus(FocusState.Programmatic);
         await Task.Delay(50);
-        Hand.Press(window, key == "escape" ? escape : key == "command-backspace" ? back : enter, key == "shift-return" ? shift : key.StartsWith("command-", StringComparison.Ordinal) ? control : null);
+        // Held down as long as it takes to delete what is written, and to go on.
+        var held = key.EndsWith("-held", StringComparison.Ordinal);
+        Hand.Press(window, key == "escape" ? escape : key.StartsWith("command-backspace", StringComparison.Ordinal) ? back : enter,
+            key == "shift-return" ? [shift] : key.StartsWith("command-", StringComparison.Ordinal) ? [control] : [], held ? 12 : 1);
         await Task.Delay(200);
     }
 

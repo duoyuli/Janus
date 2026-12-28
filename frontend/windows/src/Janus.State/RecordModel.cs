@@ -348,8 +348,10 @@ public sealed partial class RecordModel : Observable, IRecord
         Act(on.Target.Action("control").With("id", control.Id).With("value", value).With("via", control.Via));
 
     /// <summary>The approval over <paramref name="on"/>'s composer, answered from the keyboard while nothing is written there and no picture waits to go. Whether there was one to answer.</summary>
-    public bool AnswerDocked(Conversation on, bool deny) =>
-        Live && on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && Asks.AnswerDocked(on.Waiting[on.Showing].Card, deny);
+    public bool AnswerDocked(Conversation on, bool deny) => MayAnswer(on, deny) && Asks.AnswerDocked(on.Waiting[on.Showing].Card, deny);
+
+    public bool MayAnswer(Conversation on, bool deny) =>
+        Live && on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && Asks.Docked(on.Waiting[on.Showing].Card, deny) is not null;
 
     Speaker IRecord.Who(string member) => new(Who(member), members.Array.Any(m => m["id"].Str == member && m["lead"].Truthy));
 

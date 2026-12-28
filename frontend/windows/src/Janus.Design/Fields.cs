@@ -55,7 +55,7 @@ internal sealed class Written
     /// something to delete.</summary>
     public void Answers(Func<bool, bool> answer) => input.PreviewKeyDown += (_, e) =>
     {
-        if (e.Key is not (VirtualKey.Enter or VirtualKey.Back) || !Held(VirtualKey.Control) || e.KeyStatus.WasKeyDown || typing.Composing || input.Text.Length > 0) return;
+        if (e.Key is not (VirtualKey.Enter or VirtualKey.Back) || !typing.Answers(input.Text, Held(VirtualKey.Control), e.KeyStatus.WasKeyDown)) return;
         e.Handled = answer(e.Key == VirtualKey.Back);
     };
 

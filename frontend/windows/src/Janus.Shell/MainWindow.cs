@@ -31,7 +31,7 @@ public sealed class MainWindow : Window
         root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         root.RowDefinitions.Add(new());
         Grid.SetRow(content, 1);
-        menu = Parts.Symbol(Icon.More, L.Text("更多"), () => { });
+        menu = Parts.Symbol(Icon.More, L.Text("窗口菜单"), () => { });
         menu.Click += (_, _) => WindowMenu.Make(this, model).ShowAt(menu);
         bar.RightHeader = menu;
         root.Children.Add(bar);
@@ -87,7 +87,7 @@ public sealed class MainWindow : Window
     public void Redraw()
     {
         content.Child = null;
-        Parts.Named(menu, L.Text("更多"));
+        Parts.Named(menu, L.Text("窗口菜单"));
         Show();
     }
 
@@ -107,27 +107,44 @@ public sealed class MainWindow : Window
 
     private void AddKeys()
     {
-        void Key(VirtualKey key, VirtualKeyModifiers with, Action<AppStores> run)
+        // Held down a key comes again and again: a command is done once.
+        var held = false;
+        root.PreviewKeyDown += (_, e) => held = e.KeyStatus.WasKeyDown;
+        root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+        foreach (var command in WindowCommand.All.Where(c => c.Keys.Length > 0 && !c.InField))
         {
+            var (key, with) = Pressed(command.Keys);
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = with };
             accelerator.Invoked += (_, e) =>
             {
-                if (model.Stores is not { Root.Sheet: null } stores) return;
+                if (model.Stores is not { Root.Sheet: null } stores || !command.On(stores)) return;
                 e.Handled = true;
-                run(stores);
+                if (!held) command.Run(stores);
             };
             root.KeyboardAccelerators.Add(accelerator);
         }
-        root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        const VirtualKeyModifiers control = VirtualKeyModifiers.Control, alt = VirtualKeyModifiers.Menu;
-        Key(VirtualKey.N, control, s => s.Root.Open(new Screen.Start(StartPlace.Anywhere)));
-        Key(VirtualKey.N, control | alt, s => s.Root.Open(new Screen.Start(StartPlace.InNone)));
-        // The comma key, which has no name of its own.
-        Key((VirtualKey)188, control, s => s.Root.OpenSettings());
-        Key(VirtualKey.Left, alt, s => s.Root.GoBack());
-        Key(VirtualKey.Right, alt, s => s.Root.GoForward());
-        Key(VirtualKey.B, control, s => s.Sidebar.Open = !s.Sidebar.Open);
-        Key(VirtualKey.F5, VirtualKeyModifiers.None, s => _ = s.Root.ReadAll());
+    }
+
+    /// <summary>The key and those held with it, from how the menu writes them.</summary>
+    private static (VirtualKey Key, VirtualKeyModifiers With) Pressed(string keys)
+    {
+        var parts = keys.Split('+');
+        var with = parts[..^1].Aggregate(VirtualKeyModifiers.None, (all, part) => all | part switch
+        {
+            "Ctrl" => VirtualKeyModifiers.Control,
+            "Shift" => VirtualKeyModifiers.Shift,
+            "Alt" => VirtualKeyModifiers.Menu,
+            _ => throw new ArgumentException($"no key {part}", nameof(keys)),
+        });
+        return (parts[^1] switch
+        {
+            // The comma key, which has no name of its own.
+            "," => (VirtualKey)188,
+            "←" => VirtualKey.Left,
+            "→" => VirtualKey.Right,
+            [>= '0' and <= '9' or >= 'A' and <= 'Z'] one => (VirtualKey)one[0],
+            var name => Enum.Parse<VirtualKey>(name),
+        }, with);
     }
 
     // MARK: Leaving

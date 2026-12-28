@@ -58,6 +58,18 @@ public sealed partial class RecordModel
 
     public Task Delete() => root.Delete(Id, Owner, View.Title, Project?.Name, View.May("delete") is { Ok: false } may ? may.Why : null);
 
+    /// <summary>The task can be paused, or go on where it is.</summary>
+    public bool MayTurn => View.May(View.Team.Paused ? "resume" : "pause").Ok;
+
+    /// <summary>Pause the task, or have it go on.</summary>
+    public Task<bool> TurnPause() => Act(Json.Of(("type", View.Team.Paused ? "resume" : "pause")));
+
+    /// <summary>Stop the task, once the person said so.</summary>
+    public async Task Stop()
+    {
+        if (await root.Services.Effects.Ask(new(L.Text("停止这个任务？"), L.Text("所有会话都会结束，已有改动保留。停了就不能再继续。"), L.Text("停止")))) await Act(Json.Of(("type", "cancel")));
+    }
+
     /// <summary>The delivery to look over, on the clipboard as text.</summary>
     public void CopySummary()
     {

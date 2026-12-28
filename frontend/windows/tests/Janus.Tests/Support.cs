@@ -121,8 +121,10 @@ internal sealed class FakeService : HttpMessageHandler
 
     public NoEffects Effects { get; } = new();
 
+    public Api Api => new(new("http://127.0.0.1:1"), () => "token", this);
+
     public AppStore Store(Defaults? defaults = null) =>
-        new(new Api(new("http://127.0.0.1:1"), () => "token", this), new(Effects, defaults ?? new())) { Reconnect = TimeSpan.FromMilliseconds(20), Gather = TimeSpan.FromMilliseconds(20) };
+        new(Api, new(Effects, defaults ?? new())) { Reconnect = TimeSpan.FromMilliseconds(20), Gather = TimeSpan.FromMilliseconds(20) };
 }
 
 /// <summary>An open task on <paramref name="service"/>, led by 小明.</summary>

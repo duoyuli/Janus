@@ -12,21 +12,31 @@ internal static class WindowMenu
     {
         var stores = model.Stores;
         var menu = new MenuFlyout();
-        void Add(string label, string keys, Action<AppStores> run) => menu.Items.Add(Item(label, keys, stores is not null, () => run(stores!)));
-        Add(L.Text("新建"), "Ctrl+N", s => s.Root.Open(new Screen.Start(StartPlace.Anywhere)));
-        Add(L.Text("新建临时对话"), "Ctrl+Alt+N", s => s.Root.Open(new Screen.Start(StartPlace.InNone)));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Add(stores?.Sidebar.Open == false ? L.Text("显示侧栏") : L.Text("隐藏侧栏"), "Ctrl+B", s => s.Sidebar.Open = !s.Sidebar.Open);
-        menu.Items.Add(Item(L.Text("前进"), "Alt+→", stores?.Root.CanGoForward == true, () => stores!.Root.GoForward()));
-        Add(L.Text("刷新"), "F5", s => _ = s.Root.ReadAll());
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Looks(window, model.Services.Defaults));
-        menu.Items.Add(Languages(window, model));
-        menu.Items.Add(Item(L.Text("打开日志"), "", true, () => model.Services.Effects.Reveal(model.Backend.Home.Logs)));
-        Add(L.Text("设置…"), "Ctrl+,", s => s.Root.OpenSettings());
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Item(L.Text("退出 Janus"), "", true, () => _ = window.Quit()));
+        void Add(IEnumerable<MenuFlyoutItemBase> items)
+        {
+            foreach (var item in items) menu.Items.Add(item);
+        }
+        Add(Of(WindowCommand.Places.New, stores));
+        Add([new MenuFlyoutSeparator(), Part(L.Text("显示"), WindowCommand.Places.Show, stores), Part(L.Text("任务"), WindowCommand.Places.Task, stores)]);
+        Add([new MenuFlyoutSeparator(), Looks(window, model.Services.Defaults), Languages(window, model)]);
+        Add([new MenuFlyoutSeparator(), .. Of(WindowCommand.Places.Help, stores), Item(L.Text("打开日志"), "", true, () => model.Services.Effects.Reveal(model.Backend.Home.Logs))]);
+        Add(Of(WindowCommand.Places.Settings, stores));
+        Add([new MenuFlyoutSeparator(), Item(L.Text("退出 Janus"), "", true, () => _ = window.Quit())]);
         return menu;
+    }
+
+    private static IEnumerable<MenuFlyoutItemBase> Of(WindowCommand.Places place, AppStores? stores) =>
+        from command in WindowCommand.All
+        where command.Place == place
+        let label = command.Label(stores)
+        where label is not null
+        select Item(label, command.Keys, stores is not null && command.On(stores), () => command.Run(stores!));
+
+    private static MenuFlyoutSubItem Part(string label, WindowCommand.Places place, AppStores? stores)
+    {
+        var part = new MenuFlyoutSubItem { Text = label };
+        foreach (var item in Of(place, stores)) part.Items.Add(item);
+        return part;
     }
 
     private static MenuFlyoutItem Item(string label, string keys, bool on, Action run)
