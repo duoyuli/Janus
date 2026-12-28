@@ -399,3 +399,31 @@ async fn an_attempt_a_restart_cut_off_is_not_counted() {
     wait_delivered(&runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The scripted agent killed while it writes down which subtask its session is on leaves nothing
+/// half written: loaded again after the restart, it goes on with that subtask. Half a file made
+/// its first prompt then fail, which the board showed as a failed attempt.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_killed_as_it_notes_its_subtask_goes_on_with_it() {
+    let h = harness("note-cut", &[("lead", false), ("m1", true)], json!({ "T1": ["write:done.txt"] }));
+    let gate = h.dir.join("fake/note-hold");
+    std::fs::write(&gate, "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_logged(&h, "note held").await;
+    stop_runs(&h.runs).await;
+    std::fs::remove_file(&gate).unwrap();
+    let runs = served_runs(&h.dir, |_| {});
+    runs.recover().unwrap();
+    runs.sessions.recover().unwrap();
+    runs.resume_run(&run).await.unwrap();
+    wait_until(&runs, &run, "T1 settled", |e| {
+        subtask_event(e, "subtask.succeeded", "T1") || subtask_event(e, "attempt.failed", "T1")
+    })
+    .await;
+    let failed = events(&runs, &run).into_iter().find(|e| e.kind.as_str() == "attempt.failed");
+    assert!(failed.is_none(), "{failed:?}");
+    assert!(h.calls().lines().any(|l| l == "T1 write:done.txt"), "it took T1's step:\n{}", h.calls());
+    finish_lead(&h);
+    wait_delivered(&runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

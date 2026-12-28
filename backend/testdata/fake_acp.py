@@ -67,6 +67,8 @@ With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that
 With a `child` file it keeps a program going that heeds nothing and ends by itself after ten minutes, like a server an
 agent started: only what ends all of an agent's processes ends it.
 While an `exit-hold` file exists, a TERM waits for it to be removed before the process exits, as an agent slow to stop.
+While a `note-hold` file exists, an agent writing down which subtask its session is on stays in the middle of that
+(logged "note held").
 With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's runtime does: right after the
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
@@ -405,9 +407,16 @@ def next_outcome(subtask):
 
 def remember(sid, subtask):
     """A session's subtask, and the issues it is to answer for when it critiques, kept in FAKE_DIR: a session loaded by a
-    later process (session/load after a restart) continues the same subtask without being told it again."""
-    with open(os.path.join(DIR, f"session-{sid}.json"), "w") as f:
+    later process (session/load after a restart) continues the same subtask without being told it again. Put in place
+    whole: an agent killed as it writes leaves no half of it, which the later process could not read."""
+    note = os.path.join(DIR, f"session-{sid}.json")
+    with open(note + ".tmp", "w") as f:
+        if os.path.exists(os.path.join(DIR, "note-hold")):
+            log("note held")
+        while os.path.exists(os.path.join(DIR, "note-hold")):
+            time.sleep(0.05)
         json.dump({"subtask": subtask, "critic": CRITICS.get(sid)}, f, ensure_ascii=False)
+    os.replace(note + ".tmp", note)
 
 
 def remembered(sid):
@@ -416,6 +425,13 @@ def remembered(sid):
             return json.load(f)
     except FileNotFoundError:
         return {}
+
+
+def seat(sid):
+    """The subtask whose board the session was given (its janus server's URL): what it is on when it was killed before
+    it wrote that down (`remember`)."""
+    m = re.search(r"/subtask/([^/]+)", JANUS.get(sid, {}).get("url", ""))
+    return m.group(1) if m else "unknown"
 
 
 def log(line):
@@ -1103,7 +1119,7 @@ def prompt(msg):
     looked = critique_of(text)
     m = looked or subtask_of(text)
     known = remembered(sid)
-    subtask = m or SUBTASKS.get(sid, known.get("subtask", "unknown"))
+    subtask = m or SUBTASKS.get(sid, known.get("subtask") or seat(sid))
     SUBTASKS[sid] = subtask
     if looked:
         listed = re.search(r"(?:还没解决的问题，|Issues not resolved yet\.).*\n((?:(?:- |  ).*\n?)+)", text)
