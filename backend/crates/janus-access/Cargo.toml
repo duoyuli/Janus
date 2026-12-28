@@ -18,7 +18,6 @@ axum.workspace = true
 janus-base.workspace = true
 janus-kernel.workspace = true
 janus-store.workspace = true
-nix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["net", "process", "rt", "sync", "time"] }

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::testkit::chat;
+use janus_base::sys::RealPath;
 use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_session::action::{ActionReply, Refused};
@@ -80,7 +81,7 @@ async fn a_temporary_chat_goes_on_in_the_project_it_is_put_in() {
     let id = chat(&h.solos, "m1", "你好").await;
     first_turn_over(&h, &id).await;
     wrote(&h, &id, "草稿.md", "写好的");
-    let folder = h.repo.canonicalize().unwrap();
+    let folder = h.repo.real_path().unwrap();
     assert!(matches!(put_in(&h, &id, "ws").await, Ok(ActionReply::Done)));
     wait_until(&h.solos, &id, "the session in the project", |_| h.calls().contains("loaded in")).await;
     assert!(h.calls().contains(&format!("loaded in {}", folder.display())), "{}", h.calls());

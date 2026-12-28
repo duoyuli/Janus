@@ -188,10 +188,9 @@ pub async fn clone(
         cmd.env("GIT_CEILING_DIRECTORIES", parent);
     }
     let mut cmd = tokio::process::Command::from(cmd);
-    // A group of its own, so that ending it also ends the ssh or https helper it started.
-    cmd.process_group(0).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
-    let mut child = cmd.start().map_err(said)?;
-    let pid = child.id();
+    cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    // Ending it also ends the ssh or https helper it started.
+    let (mut child, family) = cmd.start_family().map_err(said)?;
     let mut pipe = child.stderr.take();
     let mut stderr = vec![];
     let ended = {
@@ -216,9 +215,7 @@ pub async fn clone(
             Err(CloneError::Said(on_one_line(&std::process::Output { status, stdout: vec![], stderr })))
         }
         Err(why) => {
-            if let Some(pid) = pid {
-                crate::process::stop_group(pid);
-            }
+            family.stop();
             let _ = child.wait().await;
             Err(why)
         }

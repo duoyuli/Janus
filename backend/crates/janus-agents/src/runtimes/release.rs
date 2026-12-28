@@ -75,8 +75,7 @@ pub fn install(r: &Release, version: Option<&str>, staging: &Path, log: &Path) -
     } else {
         std::fs::rename(&download, &program)?;
     }
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+    janus_base::sys::make_executable(&program)?;
     Ok(newest.version)
 }
 

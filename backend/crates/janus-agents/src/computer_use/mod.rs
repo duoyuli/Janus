@@ -18,6 +18,7 @@ use crate::runtimes::jobs::Failure;
 use crate::runtimes::{VersionPin, logged, newer, note, packed::signed_by, prune, run_text, switch_current};
 use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
+use janus_base::sys::RealPath;
 use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -134,7 +135,7 @@ impl Agents {
 
     /// The version of the program sessions could get now, unpacked and checked.
     fn computer_use_current(&self) -> Option<PathBuf> {
-        self.k.cfg.layout.computer_use().join("current").canonicalize().ok().filter(|dir| dir.join(APP).is_dir())
+        self.k.cfg.layout.computer_use().join("current").real_path().ok().filter(|dir| dir.join(APP).is_dir())
     }
 
     fn computer_use_log(&self) -> PathBuf {
@@ -280,7 +281,11 @@ impl Agents {
         let mut swapped = false;
         self.runtime_state.unless_pinned(home, || {
             swapped = true;
-            if to.exists() { swap(&copy, &to) } else { Ok(std::fs::rename(&copy, &to)?) }
+            if to.exists() {
+                janus_base::sys::swap(&copy, &to).context("没能换上新的一份")
+            } else {
+                Ok(std::fs::rename(&copy, &to)?)
+            }
         })?;
         if swapped {
             janus_base::layout::remove(&next);
@@ -310,7 +315,7 @@ impl Agents {
             }
             return None;
         }
-        Some(self.runtime_state.pin(home.canonicalize().ok()?))
+        Some(self.runtime_state.pin(home.real_path().ok()?))
     }
 
     /// The program as an MCP server of a session of agent `id`, in ACP's shape; none while the
@@ -467,19 +472,13 @@ fn same_build(of: &Path, copy: &Path) -> bool {
     copy.join(CLIENT).is_file() && plist(of).is_some_and(|p| Some(p) == plist(copy))
 }
 
-/// Put `new` where `old` is and `old` where `new` was, at once.
-pub(crate) fn swap(new: &Path, old: &Path) -> Result<()> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-    renameat_with(CWD, new, CWD, old, RenameFlags::EXCHANGE).context("没能换上新的一份")
-}
-
 /// Whether any process runs a program in `dir`; when that cannot be told, it is taken to. A pin is
 /// not enough to tell: the program's background part is one for the whole Mac. A session joins the
 /// one already running, another agent's or the person's own, and it stays some seconds after its last
 /// session.
 fn runs_from(dir: &Path) -> bool {
     let Ok(listed) = run_text(Command::new("ps").args(["-axww", "-o", "comm="])) else { return true };
-    let whole = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    let whole = dir.real_path().unwrap_or_else(|_| dir.to_path_buf());
     listed.lines().any(|program| Path::new(program).starts_with(dir) || Path::new(program).starts_with(&whole))
 }
 

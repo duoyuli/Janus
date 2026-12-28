@@ -6,6 +6,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::testkit::TestRecords;
@@ -338,7 +339,7 @@ async fn first_consolidations_start_one_at_a_time() {
     let mut two = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
     two["id"] = json!("ws2");
     two["name"] = json!("ws2");
-    two["path"] = json!(repo2.canonicalize().unwrap());
+    two["path"] = json!(repo2.real_path().unwrap());
     h.app.k.db.put_config(ConfigKind::Project, "ws2", &two, now_ms()).unwrap();
     let all = |h: &Harness| {
         let mut ids = h.app.solos.memories.consolidations("ws").unwrap();

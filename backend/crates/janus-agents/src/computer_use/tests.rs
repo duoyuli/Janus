@@ -88,9 +88,8 @@ fn every_codex_agent_gets_its_own_copy_and_keeps_up() {
         told.push(id);
     }
     assert_eq!(told, ["cx", "cx-2", "cx", "cx-2"], "the app hears it start and end");
-    use std::os::unix::fs::PermissionsExt;
     let client = app.computer_use_home("cx").join(APP).join(CLIENT);
-    assert_eq!(std::fs::metadata(&client).unwrap().permissions().mode() & 0o777, 0o755);
+    assert!(janus_base::sys::is_executable(&std::fs::metadata(&client).unwrap()));
 
     std::fs::remove_file(&client).unwrap();
     app.check_computer_use();

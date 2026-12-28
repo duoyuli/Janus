@@ -104,17 +104,16 @@ async fn deleting_a_run_takes_the_empty_folders_agents_named_after_it() {
 /// once the file system lets it.
 #[tokio::test]
 async fn a_delete_that_could_not_remove_a_directory_can_be_repeated() {
-    use std::os::unix::fs::PermissionsExt;
     let (app, dir) = finished_app("retry");
     let locked = RecordKind::Goal.dirs(&app.k.cfg.layout, "r1").log("locked");
     std::fs::create_dir_all(&locked).unwrap();
     std::fs::write(locked.join("lead.log"), "x").unwrap();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    janus_base::testkit::system::set_writable(&locked, false);
 
     assert!(matches!(app.holding.delete_record("r1").await, Err(Refused::Invalid(_))));
     assert!(app.k.db.record("r1").unwrap().is_some(), "the run is still there to delete again");
 
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    janus_base::testkit::system::set_writable(&locked, true);
     app.holding.delete_record("r1").await.unwrap();
     assert!(app.k.db.record("r1").unwrap().is_none());
     let dirs = RecordKind::Goal.dirs(&app.k.cfg.layout, "r1");

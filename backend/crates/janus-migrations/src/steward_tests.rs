@@ -16,7 +16,6 @@ fn keys(conn: &Connection) -> Vec<(String, String)> {
 
 #[test]
 fn notifications_kept_by_row_take_their_key_once() {
-    use std::os::unix::fs::MetadataExt;
     const SLACK: &str = "com.tinyspeck.slackmacgap";
     let path = temp_path("notices-by-row");
     drop(crate::testkit::open_db(&path).unwrap());
@@ -32,7 +31,7 @@ fn notifications_kept_by_row_take_their_key_once() {
     )
     .unwrap();
     drop(n);
-    let ino = std::fs::metadata(&nc).unwrap().ino();
+    let ino = janus_base::sys::file_number(&nc).unwrap();
     let ms = |s: f64| ((s + 978_307_200.0) * 1000.0) as i64;
     let mut conn = Connection::open(&path).unwrap();
     conn.execute(

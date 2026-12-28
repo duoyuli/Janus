@@ -3,6 +3,7 @@
 //! uses into its own bundle.
 
 use anyhow::{Context, Result, bail};
+use janus_base::sys::RealPath;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -27,7 +28,7 @@ pub fn files(root: &Path) -> Result<Vec<(String, PathBuf)>> {
             if name.starts_with('.') || name == "node_modules" {
                 continue;
             }
-            let Ok(real) = e.path().canonicalize() else { continue };
+            let Ok(real) = e.path().real_path() else { continue };
             if !real.starts_with(root) {
                 continue;
             }
@@ -43,7 +44,7 @@ pub fn files(root: &Path) -> Result<Vec<(String, PathBuf)>> {
         }
         Ok(())
     }
-    let root = root.canonicalize().context("Skill 文件夹不存在")?;
+    let root = root.real_path().context("Skill 文件夹不存在")?;
     let mut out = vec![];
     walk(&root, &root, "", 0, &mut out)?;
     let total: u64 = out.iter().map(|(_, p)| p.metadata().map(|m| m.len()).unwrap_or(0)).sum();
@@ -178,8 +179,8 @@ mod tests {
         std::fs::write(skill.join(".env"), "SECRET=1").unwrap();
         std::fs::write(skill.join("node_modules/x/i.js"), "x").unwrap();
         std::fs::write(outside.join("secret.txt"), "s").unwrap();
-        std::os::unix::fs::symlink(outside.join("secret.txt"), skill.join("leak.txt")).unwrap();
-        std::os::unix::fs::symlink(skill.join("SKILL.md"), skill.join("again.md")).unwrap();
+        janus_base::sys::link(outside.join("secret.txt"), skill.join("leak.txt")).unwrap();
+        janus_base::sys::link(skill.join("SKILL.md"), skill.join("again.md")).unwrap();
         let names: Vec<String> = files(&skill).unwrap().into_iter().map(|(r, _)| r).collect();
         assert_eq!(names, vec!["SKILL.md", "again.md"]);
         let _ = std::fs::remove_dir_all(&root);

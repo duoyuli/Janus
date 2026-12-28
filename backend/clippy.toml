@@ -7,4 +7,8 @@ disallowed-methods = [
     { path = "tokio::process::Command::spawn", reason = "use `janus_base::process::StartAsync::start`" },
     { path = "tokio::process::Command::output", reason = "use `janus_base::process::StartAsync::start_output`" },
     { path = "tokio::process::Command::status", reason = "use `janus_base::process::StartAsync`" },
+    # On Windows it answers `\\?\C:\…`, which other programs do not take.
+    { path = "std::path::Path::canonicalize", reason = "use `janus_base::sys::RealPath::real_path`" },
+    { path = "std::fs::canonicalize", reason = "use `janus_base::sys::RealPath::real_path`" },
+    { path = "tokio::fs::canonicalize", reason = "use `janus_base::sys::RealPath::real_path`" },
 ]

@@ -635,7 +635,6 @@ pub fn red_line_notifications_forgotten(tx: &Transaction) -> Result<usize> {
 /// What it needs of the notifications' format is written here as it stood then.
 pub fn notices_kept_by_row_take_their_key(tx: &Transaction) -> Result<usize> {
     use rusqlite::{OpenFlags, OptionalExtension, params, types::Value as Sql};
-    use std::os::unix::fs::MetadataExt;
     /// Notification Center's delivery times are seconds since 2001.
     const APPLE_EPOCH: f64 = 978_307_200.0;
     let sources: Vec<(String, String)> = tx
@@ -657,7 +656,7 @@ pub fn notices_kept_by_row_take_their_key(tx: &Transaction) -> Result<usize> {
         if items.is_empty() {
             continue;
         }
-        let Ok(file) = std::fs::metadata(&path).map(|m| m.ino() as i64) else { continue };
+        let Ok(file) = janus_base::sys::file_number(Path::new(&path)) else { continue };
         let Ok(nc) = rusqlite::Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY) else { continue };
         for (id, key, at, title) in items {
             let Ok(rec) = key.parse::<i64>() else { continue };

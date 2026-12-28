@@ -408,9 +408,7 @@ fn keys_leave_every_agents_environment() {
         let secrets: Value = serde_json::from_slice(&std::fs::read(layout.agent_secrets(kind)).unwrap()).unwrap();
         let want = json!({ "apiKey": "sk-own", "env": { "GW_KEY": "typed-in-key", "ANTHROPIC_API_KEY": "another-typed-in-key", "OLD": "x" } });
         assert_eq!(secrets, want, "{kind}: its own API key is not touched");
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(layout.agent_secrets(kind)).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        assert!(janus_base::testkit::system::is_owner_only(&layout.agent_secrets(kind)));
     }
     assert_eq!(config(&db.conn(), "agent", "cc")["env"], json!({ "GATEWAY_TOKEN": null, "ANTHROPIC_MODEL": "m" }));
     // The service still has the database open: its log (WAL) is looked at too.
@@ -518,7 +516,7 @@ fn pins_leave_the_cache() {
     ] {
         std::fs::create_dir_all(runtimes.join(id)).unwrap();
         if let Some(v) = current {
-            std::os::unix::fs::symlink(v, runtimes.join(id).join("current")).unwrap();
+            janus_base::sys::link(v, runtimes.join(id).join("current")).unwrap();
         }
         if let Some(v) = pin {
             std::fs::write(runtimes.join(id).join("pinned"), v).unwrap();

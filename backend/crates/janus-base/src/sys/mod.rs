@@ -1,0 +1,243 @@
+//! What Janus asks of the operating system that macOS and Windows answer differently, named by what it
+//! is for: the one place that tells the two apart. Whoever needs such a thing calls it here, and
+//! an architecture test (`only_sys_tells_systems_apart`) keeps `cfg(windows)`, `std::os::unix` and the
+//! crates over the systems' own calls out of everything else. What a system cannot do is said, by an
+//! error or by `Features`, never passed off as done.
+//!
+//! Starting and ending processes is `crate::process`, over `process` here.
+
+mod features;
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
+mod windows;
+
+// @project-doc docs/architecture/20261116-modules.md#systems
+#[cfg(unix)]
+use unix as imp;
+#[cfg(windows)]
+use windows as imp;
+
+pub(crate) use imp::process;
+
+pub use features::{Features, Os};
+
+use std::fs::{File, Metadata};
+use std::io;
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+
+/// The variable that names the person's home folder.
+pub(crate) const HOME_VAR: &str = imp::HOME_VAR;
+
+/// The variables of Janus's own environment a program needs to start or to find the others at all,
+/// besides `PATH`, for one whose environment is built from nothing. None of them leads to the
+/// person's files.
+pub const PROGRAM_ENV: &[&str] = imp::PROGRAM_ENV;
+
+/// What tells a program that `home` is its home folder and `tmp` where its temporary files go.
+pub fn home_env(home: &Path, tmp: &Path) -> Vec<(&'static str, PathBuf)> {
+    let home = imp::HOME_VARS.iter().map(|k| (*k, home.to_path_buf()));
+    home.chain(imp::TMP_VARS.iter().map(|k| (*k, tmp.to_path_buf()))).collect()
+}
+
+/// Whether two names are the same environment variable.
+pub fn same_var(a: &str, b: &str) -> bool {
+    imp::same_var(a, b)
+}
+
+/// A path with its links resolved.
+pub trait RealPath {
+    /// The path with every link on the way resolved, as programs and people write one. In place of the
+    /// standard library's `canonicalize`, which `clippy.toml` turns away: on Windows that
+    /// answers `\\?\C:\…`, which Node.js, git and cmd.exe do not take.
+    fn real_path(&self) -> io::Result<PathBuf>;
+}
+
+impl RealPath for Path {
+    // The one place that calls it.
+    #[expect(clippy::disallowed_methods)]
+    fn real_path(&self) -> io::Result<PathBuf> {
+        self.canonicalize().map(imp::plain)
+    }
+}
+
+/// Make a link at `at` that leads to `target`, a file or a folder; a relative `target` is taken
+/// from the folder `at` is in. No administrator is needed for either on any system, so on Windows
+/// a link to a folder is a junction, and one to a file may have to be a hard link: it then stops
+/// leading there once either side is replaced instead of written to (`leads_to` tells).
+pub fn link(target: impl AsRef<Path>, at: impl AsRef<Path>) -> io::Result<()> {
+    imp::link(target.as_ref(), at.as_ref())
+}
+
+/// Whether a link `link` made at `at` still leads to `target`, given as it was then.
+pub fn leads_to(at: &Path, target: &Path) -> bool {
+    imp::leads_to(at, target)
+}
+
+/// Take away the link at `at`; what it leads to stays.
+pub fn remove_link(at: &Path) -> io::Result<()> {
+    imp::remove_link(at)
+}
+
+/// Make the link at `at` lead to `target` from now on, whether or not there is one yet: at once on
+/// macOS; on Windows there is none for a moment, since a folder's link cannot be renamed over another.
+pub fn lead_to(target: impl AsRef<Path>, at: &Path) -> io::Result<()> {
+    let mut name = std::ffi::OsString::from(".");
+    name.push(at.file_name().unwrap_or_default());
+    name.push(format!("-{}", crate::util::now_ms()));
+    let new = at.with_file_name(name);
+    link(target, &new)?;
+    imp::replace_link(&new, at).inspect_err(|_| {
+        // The one in place stays; the new one is of no use.
+        let _ = remove_link(&new);
+    })
+}
+
+/// Put folder `new` where `old` is and `old` where `new` was: at once on macOS; on Windows in three
+/// renames, taken back when one fails, as they do while a file in either is in use.
+pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
+    imp::swap(new, old)
+}
+
+/// Let nobody but this account into the folder `dir`, where Janus keeps credentials or all its data.
+/// The one place that does: on Windows, where a folder has an access list and no permission bits, it does
+/// nothing yet, and the folder's own (the person's home folder lets in this account,
+/// administrators and the system) holds.
+// @project-doc docs/operations/20261031-security.md#secrets
+pub fn owner_only(dir: &Path) -> io::Result<()> {
+    imp::owner_only(dir)
+}
+
+/// Let `file` be run as a program. On Windows its name says that (`.exe`), and nothing is to do.
+pub fn make_executable(file: &Path) -> io::Result<()> {
+    imp::set_mode(file, 0o755)
+}
+
+/// Whether a file is marked as a program; none is on Windows, as git has it there.
+pub fn is_executable(of: &Metadata) -> bool {
+    imp::is_executable(of)
+}
+
+/// Give a file unpacked from an archive the permission bits recorded for it, on a system that has them.
+pub fn keep_mode(file: &Path, mode: u32) -> io::Result<()> {
+    imp::set_mode(file, mode)
+}
+
+/// A number that tells the file at `path` from another one put there in its place.
+pub fn file_number(path: &Path) -> io::Result<i64> {
+    imp::file_number(path)
+}
+
+/// How many names (hard links) an open file has.
+pub fn names_of(file: &File) -> io::Result<u64> {
+    imp::names_of(file)
+}
+
+/// Lock `file` for this process, until it ends, however it ends; `false` when another process has it. The
+/// file can still be read meanwhile. A process this one starts does not keep the lock, not even
+/// with a copy of the file's handle.
+pub fn lock(file: &File) -> io::Result<bool> {
+    imp::lock(file)
+}
+
+/// Move a file or folder to the person's Trash; where it went.
+pub fn trash(path: &Path) -> anyhow::Result<PathBuf> {
+    imp::trash(path)
+}
+
+/// This machine's network addresses, each with the name of the interface it is on, of those that are up.
+/// Not read on Windows yet: none.
+pub fn network_addresses() -> Vec<(String, IpAddr)> {
+    imp::network_addresses()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::scratch;
+
+    /// A link to a folder and one to a file lead there, are told apart from others, and go without what
+    /// they lead to; so does a folder with links in it.
+    #[test]
+    fn a_link_goes_and_what_it_leads_to_stays() {
+        let d = scratch::dir("sys_links");
+        let (home, sandbox) = (d.join("home 用户"), d.join("sandbox"));
+        std::fs::create_dir_all(home.join("dir")).unwrap();
+        std::fs::create_dir_all(&sandbox).unwrap();
+        std::fs::write(home.join("dir/kept.txt"), "kept").unwrap();
+        std::fs::write(home.join("file"), "kept").unwrap();
+        let made = || {
+            for name in ["dir", "file"] {
+                link(home.join(name), sandbox.join(name)).unwrap();
+            }
+        };
+        made();
+        assert_eq!(std::fs::read_to_string(sandbox.join("dir/kept.txt")).unwrap(), "kept");
+        std::fs::write(sandbox.join("file"), "both").unwrap();
+        assert_eq!(std::fs::read_to_string(home.join("file")).unwrap(), "both");
+        assert!(leads_to(&sandbox.join("dir"), &home.join("dir")));
+        assert!(leads_to(&sandbox.join("file"), &home.join("file")));
+        assert!(!leads_to(&sandbox.join("file"), &home.join("dir/kept.txt")));
+        assert!(!leads_to(&home.join("dir"), &home.join("dir")), "the folder itself is no link");
+        std::fs::remove_dir_all(&sandbox).unwrap();
+        assert!(home.join("dir/kept.txt").is_file() && home.join("file").is_file());
+        std::fs::create_dir_all(&sandbox).unwrap();
+        made();
+        remove_link(&sandbox.join("dir")).unwrap();
+        remove_link(&sandbox.join("file")).unwrap();
+        assert!(home.join("dir/kept.txt").is_file() && home.join("file").is_file());
+        assert_eq!(std::fs::read_dir(&sandbox).unwrap().count(), 0);
+    }
+
+    /// `current` leads to one version after another, by a relative name, and nothing is left beside it.
+    #[test]
+    fn a_link_is_pointed_elsewhere() {
+        let d = scratch::dir("sys_lead_to");
+        for v in ["1.0", "2.0"] {
+            std::fs::create_dir(d.join(v)).unwrap();
+            lead_to(v, &d.join("current")).unwrap();
+            assert_eq!(d.join("current").real_path().unwrap(), d.join(v).real_path().unwrap());
+        }
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 3);
+    }
+
+    /// Two folders change places with what is in them.
+    #[test]
+    fn two_folders_change_places() {
+        let d = scratch::dir("sys_swap");
+        for v in ["new", "old"] {
+            std::fs::create_dir(d.join(v)).unwrap();
+            std::fs::write(d.join(v).join("which"), v).unwrap();
+        }
+        swap(&d.join("new"), &d.join("old")).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("old/which")).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(d.join("new/which")).unwrap(), "old");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
+        assert!(swap(&d.join("missing"), &d.join("old")).is_err());
+        assert_eq!(std::fs::read_to_string(d.join("old/which")).unwrap(), "new", "one that fails changes nothing");
+    }
+
+    /// Another file in the same place has another number; a second name of one is counted.
+    #[test]
+    fn a_file_is_told_from_the_next_one_there() {
+        let d = scratch::dir("sys_files");
+        let at = d.join("db");
+        std::fs::write(&at, "a").unwrap();
+        let (first, open) = (file_number(&at).unwrap(), File::open(&at).unwrap());
+        assert_eq!((names_of(&open).unwrap(), file_number(&at).unwrap()), (1, first));
+        std::fs::hard_link(&at, d.join("again")).unwrap();
+        assert_eq!(names_of(&open).unwrap(), 2);
+        std::fs::write(d.join("next"), "b").unwrap();
+        assert_ne!(file_number(&d.join("next")).unwrap(), first);
+    }
+
+    /// A real path is one other programs take.
+    #[test]
+    fn a_real_path_is_written_plainly() {
+        let d = scratch::dir("sys_real_path");
+        let real = d.real_path().unwrap();
+        assert!(real.is_dir() && !real.to_string_lossy().starts_with(r"\\?\"), "{}", real.display());
+        assert!(d.join("missing").real_path().is_err());
+    }
+}

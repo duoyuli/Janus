@@ -1,0 +1,204 @@
+//! `sys` on macOS, and on Linux as far as it is the same.
+
+use std::fs::{File, Metadata, Permissions};
+use std::io;
+use std::net::{IpAddr, Ipv6Addr};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+pub const HOME_VAR: &str = "HOME";
+pub const HOME_VARS: &[&str] = &["HOME"];
+pub const TMP_VARS: &[&str] = &["TMPDIR"];
+pub const PROGRAM_ENV: &[&str] = &[];
+
+pub fn same_var(a: &str, b: &str) -> bool {
+    a == b
+}
+
+pub fn plain(real: PathBuf) -> PathBuf {
+    real
+}
+
+pub fn link(target: &Path, at: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, at)
+}
+
+pub fn leads_to(at: &Path, target: &Path) -> bool {
+    std::fs::read_link(at).is_ok_and(|t| t == target)
+}
+
+pub fn remove_link(at: &Path) -> io::Result<()> {
+    std::fs::remove_file(at)
+}
+
+pub fn replace_link(new: &Path, at: &Path) -> io::Result<()> {
+    std::fs::rename(new, at)
+}
+
+pub fn swap(new: &Path, old: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    Ok(renameat_with(CWD, new, CWD, old, RenameFlags::EXCHANGE)?)
+}
+
+pub fn owner_only(dir: &Path) -> io::Result<()> {
+    set_mode(dir, 0o700)
+}
+
+pub fn set_mode(file: &Path, mode: u32) -> io::Result<()> {
+    std::fs::set_permissions(file, Permissions::from_mode(mode))
+}
+
+pub fn is_executable(of: &Metadata) -> bool {
+    of.permissions().mode() & 0o111 != 0
+}
+
+pub fn file_number(path: &Path) -> io::Result<i64> {
+    Ok(std::fs::metadata(path)?.ino() as i64)
+}
+
+pub fn names_of(file: &File) -> io::Result<u64> {
+    Ok(file.metadata()?.nlink())
+}
+
+/// An exclusive record lock (`fcntl`). It belongs to this process, not to the open file as a `flock`
+/// does: each process Janus starts has a copy of every descriptor until its `exec` closes it, and with
+/// a `flock` one started as Janus was ending kept the lock for that moment, so a Janus started
+/// right after was refused. It also goes when the process closes any descriptor of the file.
+pub fn lock(file: &File) -> io::Result<bool> {
+    use rustix::fs::{FlockOperation, fcntl_lock};
+    use rustix::io::Errno;
+    match fcntl_lock(file, FlockOperation::NonBlockingLockExclusive) {
+        Ok(()) => Ok(true),
+        // Held by another process: the system answers with either.
+        Err(Errno::AGAIN | Errno::ACCESS) => Ok(false),
+        Err(err) => Err(err.into()),
+    }
+}
+
+/// The Trash of macOS (`NSFileManager.trashItem`), so the Finder can put it back.
+#[cfg(target_os = "macos")]
+pub fn trash(path: &Path) -> anyhow::Result<PathBuf> {
+    use anyhow::Context;
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    let mut went = None;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut went))
+        .map_err(|e| anyhow::anyhow!("{}", e.localizedDescription()))?;
+    let went = went.and_then(|u| u.path()).context("废纸篓没有说放到了哪里")?;
+    Ok(PathBuf::from(went.to_string()))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn trash(_: &Path) -> anyhow::Result<PathBuf> {
+    anyhow::bail!("只有 macOS 上能移到废纸篓")
+}
+
+pub fn network_addresses() -> Vec<(String, IpAddr)> {
+    use nix::net::if_::InterfaceFlags;
+    let found = nix::ifaddrs::getifaddrs().into_iter().flatten().filter_map(|i| {
+        let up = i.flags.contains(InterfaceFlags::IFF_UP | InterfaceFlags::IFF_RUNNING);
+        let at = i.address.filter(|_| up)?;
+        let four = at.as_sockaddr_in().map(|a| IpAddr::V4(a.ip()));
+        let ip = four.or_else(|| at.as_sockaddr_in6().map(|a| IpAddr::V6(Ipv6Addr::from(a.ip().octets()))))?;
+        Some((i.interface_name, ip))
+    });
+    found.collect()
+}
+
+/// Processes: one started with what it starts leads a process group of its own, which is asked to end
+/// (TERM) and then ended (KILL).
+pub mod process {
+    use rustix::process::{Pid, Signal, kill_process_group, test_kill_process};
+    use std::io;
+    use std::os::unix::process::CommandExt;
+    use std::process::Command;
+    use std::time::Duration;
+
+    /// A process just started, of the standard library or of tokio.
+    pub trait Started {
+        fn pid(&self) -> Option<u32>;
+    }
+    impl Started for std::process::Child {
+        fn pid(&self) -> Option<u32> {
+            Some(self.id())
+        }
+    }
+    impl Started for tokio::process::Child {
+        fn pid(&self) -> Option<u32> {
+            self.id()
+        }
+    }
+
+    pub fn alone(_: &mut Command) {}
+
+    pub fn heads_a_family(cmd: &mut Command) {
+        cmd.process_group(0);
+    }
+
+    /// The process group a process leads, by its pid.
+    pub struct Family(Option<Pid>);
+
+    impl Family {
+        pub fn of(head: &impl Started) -> io::Result<Family> {
+            Ok(Family(head.pid().and_then(|p| i32::try_from(p).ok()).and_then(Pid::from_raw)))
+        }
+
+        /// Through the system call, not the `kill` command: procps-ng's `kill` (Debian, 4.0) reads
+        /// `kill -TERM -<group>` as a signal to every process it may signal, which ended the whole
+        /// test run on Linux; BSD `kill` reads it right. A group that is gone already is no error.
+        pub fn stop(&self, grace: Duration) {
+            let Some(group) = self.0 else { return };
+            let _ = kill_process_group(group, Signal::TERM);
+            std::thread::spawn(move || {
+                std::thread::sleep(grace);
+                let _ = kill_process_group(group, Signal::KILL);
+            });
+        }
+
+        /// Nothing holds a group to Janus.
+        pub fn let_go(self) {}
+    }
+
+    /// Runs the program given after it, in its own place, and ends its process group once the other end
+    /// of its input closes: Janus holds that end.
+    const ENDS_WITH_JANUS: &str =
+        r#"exec 3<&0; (while read -r _; do :; done; kill -TERM 0) <&3 >/dev/null 2>&1 & exec "$@" 3<&-"#;
+
+    pub fn ending_with_janus(program: &str) -> Command {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", ENDS_WITH_JANUS, "sh", program]);
+        cmd
+    }
+
+    /// Signal 0 reaches it.
+    pub fn is_running(pid: u32) -> bool {
+        i32::try_from(pid).ok().and_then(Pid::from_raw).is_some_and(|p| test_kill_process(p).is_ok())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::process::Start;
+
+    /// Processes started side by side hold none of each other's pipes: each lists the descriptors
+    /// it was given, and they are those of one started alone. The two ways the standard library
+    /// starts one take turns: a program named without its path and given a `PATH` of its own, as
+    /// an agent run by `node` is, goes through `fork`, any other through `posix_spawn`.
+    #[test]
+    fn processes_started_together_hold_none_of_each_others_pipes() {
+        let given = |forked: bool| {
+            let mut ls = std::process::Command::new(if forked { "ls" } else { "/bin/ls" });
+            let out = ls.env("PATH", "/usr/bin:/bin").arg("/dev/fd").start_output().unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let alone = &given(false);
+        let odd: Vec<String> = std::thread::scope(|s| {
+            let starting: Vec<_> = (0..8)
+                .map(|t| s.spawn(move || (0..250).map(|i| given((t + i) % 2 == 0)).filter(|g| g != alone).collect()))
+                .collect();
+            starting.into_iter().flat_map(|t| -> Vec<String> { t.join().unwrap() }).collect()
+        });
+        assert!(odd.is_empty(), "{} of 2000 were given more than {alone:?}: {:?}", odd.len(), odd.first());
+    }
+}

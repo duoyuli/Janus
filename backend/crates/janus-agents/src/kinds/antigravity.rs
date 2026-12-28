@@ -337,7 +337,7 @@ mod tests {
         // The person's own `.gemini`, linked in: their marker stays where it is.
         std::fs::create_dir_all(person.join(".gemini")).unwrap();
         std::fs::remove_dir_all(home.join(".gemini")).unwrap();
-        std::os::unix::fs::symlink(person.join(".gemini"), home.join(".gemini")).unwrap();
+        janus_base::sys::link(person.join(".gemini"), home.join(".gemini")).unwrap();
         share_sign_in(&home, true).unwrap();
         assert!(!person.join(SIGNED_IN).exists());
         std::fs::write(person.join(SIGNED_IN), b"").unwrap();

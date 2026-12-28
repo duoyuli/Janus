@@ -14,8 +14,9 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# The system's random bytes (`util::random_bytes`); already in the tree through tempfile.
+getrandom = "0.4"
 jiff.workspace = true
-rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -23,3 +24,27 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 toml.workspace = true
 unicode-normalization.workspace = true
+
+# The systems' own calls. Only `sys` uses them, and only this package has them
+# (docs/architecture/20261116-modules.md#systems).
+[target.'cfg(unix)'.dependencies]
+# The network interfaces and their addresses: `getifaddrs`, without unsafe code.
+nix = { version = "0.32", default-features = false, features = ["net"] }
+# Process groups, a file's lock, two folders changing places, a thread's CPU time; already in the tree.
+rustix = { version = "1.1", features = ["fs", "process", "time"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Trash.
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+
+[target.'cfg(windows)'.dependencies]
+# Job objects, a file's lock and its number, links to folders; already in the tree.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }

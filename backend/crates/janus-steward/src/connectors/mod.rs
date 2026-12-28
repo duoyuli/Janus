@@ -986,7 +986,6 @@ mod tests {
     /// stays, and signing out again once it can goes through; one gone already is fine.
     #[tokio::test]
     async fn a_sign_in_that_cannot_be_removed_is_not_said_gone() {
-        use std::os::unix::fs::PermissionsExt;
         let (app, _) = crate::tests::ready("signout-stuck");
         let source = Source {
             id: "s-gmail".into(),
@@ -1000,9 +999,9 @@ mod tests {
         let dir = file.parent().unwrap();
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(&file, "{}").unwrap();
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        janus_base::testkit::system::set_writable(dir, false);
         let refused = app.sign_out_connector("s-gmail");
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        janus_base::testkit::system::set_writable(dir, true);
         assert!(refused.unwrap_err().to_string().contains("删不掉"));
         assert!(file.exists());
         app.sign_out_connector("s-gmail").unwrap();

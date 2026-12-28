@@ -6,6 +6,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_model::record::RecordKind;
 
 /// A delivery that runs into the branch's new commits changes nothing on the person's side: the
@@ -132,7 +133,7 @@ async fn a_project_folder_inside_a_repository_is_where_sessions_start() {
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", "client"]);
     let mut ws = h.app.library.project("ws").unwrap();
-    ws.path = sub.canonicalize().unwrap().to_string_lossy().into();
+    ws.path = sub.real_path().unwrap().to_string_lossy().into();
     h.app.k.db.put(&ws, now_ms()).unwrap();
 
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;

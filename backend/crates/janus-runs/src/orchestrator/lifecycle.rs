@@ -1,6 +1,7 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
+use janus_base::sys::RealPath;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
@@ -78,7 +79,7 @@ impl Runs {
     /// it when its project is a folder inside the repository; git works on the whole worktree.
     pub fn worktree_root(&self, run_id: &str) -> PathBuf {
         let dir = self.worktree_dir(run_id);
-        dir.canonicalize().unwrap_or(dir)
+        dir.real_path().unwrap_or(dir)
     }
 
     /// The files of a run whose sessions start in `workdir`: its whole worktree, or, working in

@@ -13,6 +13,7 @@
 //! it.
 
 use crate::store::LibraryDb;
+use janus_base::sys::RealPath;
 pub mod api;
 pub mod artifacts;
 pub mod clone;
@@ -189,7 +190,7 @@ fn imported_offer(path: &str, item: &Resource) -> Value {
 }
 
 fn resolve_skill_folder(path: &str, home: &Path) -> Result<PathBuf> {
-    let dir = expand_home(path, home).canonicalize().context("文件夹不存在")?;
+    let dir = expand_home(path, home).real_path().context("文件夹不存在")?;
     if !dir.is_dir() {
         bail!("请选择文件夹");
     }
@@ -387,7 +388,7 @@ impl Library {
                 continue;
             }
             let copied = (|| {
-                let src = dir.canonicalize().context("Skill 文件夹不存在")?;
+                let src = dir.real_path().context("Skill 文件夹不存在")?;
                 if src != dir {
                     bail!("Skill 文件夹的位置已变化");
                 }

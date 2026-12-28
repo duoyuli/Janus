@@ -7,6 +7,7 @@
 //! (`GET /api/runs/{id}/doc`).
 
 use super::text;
+use janus_base::sys::RealPath;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use serde::Serialize;
@@ -255,7 +256,7 @@ impl Moved {
 /// be gone, when `workdir` is in it (or is it), else `workdir`.
 pub(super) fn top_of(workdir: &str, work: &Path) -> String {
     // Agents' tools, and so `workdir`, name the real folder; the one above a worktree stays.
-    let real = work.parent().and_then(|p| p.canonicalize().ok()).zip(work.file_name()).map(|(p, name)| p.join(name));
+    let real = work.parent().and_then(|p| p.real_path().ok()).zip(work.file_name()).map(|(p, name)| p.join(name));
     let tops = [Some(work.to_path_buf()), real];
     let top = tops.into_iter().flatten().find(|top| Path::new(workdir).starts_with(top));
     top.map_or_else(|| workdir.to_string(), |top| top.to_string_lossy().into_owned())

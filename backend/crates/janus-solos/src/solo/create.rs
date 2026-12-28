@@ -5,6 +5,7 @@
 use super::{Solo, SoloKind, SoloRecord};
 use crate::Solos;
 use anyhow::{Context, Result};
+use janus_base::sys::RealPath;
 use janus_base::util::now_ms;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_kernel::told::Happened;
@@ -23,7 +24,7 @@ impl Solos {
     pub fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
         let dir = RecordKind::Solo(kind).dirs(&self.k.cfg.layout, id).work;
         std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;
-        Ok(dir.canonicalize().unwrap_or(dir))
+        Ok(dir.real_path().unwrap_or(dir))
     }
 
     /// A digital employee as the one member of a run's main session (a chat, a Loop's session, a

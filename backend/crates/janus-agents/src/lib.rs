@@ -790,10 +790,7 @@ impl Agents {
         let left = prev.as_ref().filter(|p| p.auth != auth);
         let home = self.agent_config(&id);
         std::fs::create_dir_all(&home)?;
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-        }
+        janus_base::sys::owner_only(&dir)?;
         let mut changes = import_files(kind, &home);
         if auth == AuthMethod::Import {
             // A setup copied brings its sign-in along, over the one the agent has.
@@ -1046,11 +1043,10 @@ mod tests {
 
     /// Agents whose keychain is a stand-in that has nothing, and the file it writes what it was asked to.
     fn with_a_keychain(dir: &Path) -> (Arc<Agents>, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
         let k = crate::testkit::kernel_with(dir, crate::shape::check, Box::leak(Box::default()), |_| {});
         let (security, asked) = (dir.join("security"), dir.join("asked"));
         std::fs::write(&security, format!("#!/bin/sh\necho \"$@\" >> '{}'\nexit 44\n", asked.display())).unwrap();
-        std::fs::set_permissions(&security, std::fs::Permissions::from_mode(0o755)).unwrap();
+        janus_base::sys::make_executable(&security).unwrap();
         let security = security.to_string_lossy().into_owned();
         (Agents::new(k, AgentsConfig { security, ..crate::testkit::agents_config() }), asked)
     }

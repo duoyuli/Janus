@@ -5,6 +5,7 @@
 
 use crate::run::subtasks::{SubtaskDef, covers, overlaps};
 use janus_base::files::Files;
+use janus_base::sys::RealPath;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
@@ -38,7 +39,7 @@ impl Tree {
     /// The tree of a run whose sessions start in `workdir`, in the worktree at `worktree`. Without
     /// a worktree (work in place), or when `workdir` is not in it, it is `workdir` alone.
     pub fn of(workdir: &Path, worktree: Option<&Path>) -> Tree {
-        let real = workdir.canonicalize().unwrap_or_default();
+        let real = workdir.real_path().unwrap_or_default();
         let project = |root: &Path| {
             let inside = workdir.strip_prefix(root).or_else(|_| real.strip_prefix(root)).ok()?;
             Some(inside.to_string_lossy().into_owned())
@@ -196,7 +197,7 @@ mod tests {
 
     /// A repository with `files` committed, resolved as an agent's tools report it.
     fn repo(name: &str, files: &[&str]) -> PathBuf {
-        let dir = janus_base::testkit::scratch::dir(name).canonicalize().unwrap();
+        let dir = janus_base::testkit::scratch::dir(name).real_path().unwrap();
         let git = |args: &[&str]| {
             janus_base::testkit::git(&dir, args);
         };
@@ -267,7 +268,7 @@ mod tests {
         let dir = repo("tree-beside", &["apps/client/a.py", "lib/b.py"]);
         let link = dir.with_file_name("tree-beside-link");
         let _ = std::fs::remove_file(&link);
-        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        janus_base::sys::link(&dir, &link).unwrap();
         let tree = Tree::of(&dir.join("apps/client"), Some(&dir));
         let at = |p: &Path| tree.file(&p.to_string_lossy());
         for spelled in [
@@ -313,7 +314,7 @@ mod tests {
         let dir = repo("tree-symlink", &["apps/client/a.py"]);
         let link = dir.with_file_name("tree-symlink-link");
         let _ = std::fs::remove_file(&link);
-        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        janus_base::sys::link(&dir, &link).unwrap();
         let tree = Tree::of(&link.join("apps/client"), Some(&dir));
         assert_eq!(tree.file("a.py").as_str(), "apps/client/a.py");
         std::fs::remove_file(&link).unwrap();

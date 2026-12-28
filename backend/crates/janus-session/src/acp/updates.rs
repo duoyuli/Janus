@@ -7,6 +7,7 @@
 use crate::member::Member;
 use crate::watch::CallsOut;
 use janus_agents::kinds::AgentKind;
+use janus_base::sys::RealPath;
 use janus_base::wire_enum;
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
@@ -325,7 +326,7 @@ pub fn controls(session: &Value, member: &Member, applied: &Value) -> Value {
 /// Files the person mentioned as `@path` in a message, inside the working directory, as ACP resource
 /// links: every agent takes them, and reads the file itself.
 pub(crate) fn resource_links(text: &str, cwd: &Path) -> Vec<Value> {
-    let Ok(root) = cwd.canonicalize() else { return vec![] };
+    let Ok(root) = cwd.real_path() else { return vec![] };
     let mut out: Vec<Value> = vec![];
     for word in text.split_whitespace() {
         let Some(p) = word.strip_prefix('@') else { continue };
@@ -333,7 +334,7 @@ pub(crate) fn resource_links(text: &str, cwd: &Path) -> Vec<Value> {
         if p.is_empty() || p.starts_with('/') || p.split('/').any(|s| s == "..") {
             continue;
         }
-        let Ok(full) = root.join(p).canonicalize() else { continue };
+        let Ok(full) = root.join(p).real_path() else { continue };
         if !full.starts_with(&root) || !full.is_file() {
             continue;
         }

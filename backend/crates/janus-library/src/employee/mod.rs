@@ -22,6 +22,7 @@ use anyhow::bail;
 use janus_agents::kinds::AgentKind;
 use janus_agents::session_options::saved_session;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
@@ -450,7 +451,7 @@ impl Library {
             .and_then(|t| serde_json::from_str(&t).ok())
             .filter(Value::is_object)
             .unwrap_or_else(|| json!({}));
-        let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().to_string();
+        let key = path.real_path().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().to_string();
         if cfg["projects"][&key]["hasTrustDialogAccepted"] == true {
             return Ok(());
         }

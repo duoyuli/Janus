@@ -1,0 +1,102 @@
+//! What tests need of the operating system that Janus itself never does: a folder that takes no new file,
+//! a file nobody can read, whose a file is, a process ended from outside. As `sys`, in its own words.
+
+use std::fs::File;
+use std::path::Path;
+use std::time::Duration;
+
+/// Whether nobody but this account can read `path`, a file of credentials or its folder.
+#[cfg(unix)]
+pub fn is_owner_only(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let about = std::fs::metadata(path).unwrap();
+    about.permissions().mode() & 0o777 == if about.is_dir() { 0o700 } else { 0o600 }
+}
+
+/// Never yet: `sys::owner_only` does nothing on Windows, so what is asked here is not so.
+#[cfg(windows)]
+pub fn is_owner_only(_: &Path) -> bool {
+    false
+}
+
+/// Let `folder` take new files and let go of those in it, or not.
+pub fn set_writable(folder: &Path, writable: bool) {
+    set(folder, writable, 0o555, "(WD,AD,DC)");
+}
+
+/// Let `file` be read, or not.
+pub fn set_readable(file: &Path, readable: bool) {
+    set(file, readable, 0o000, "(R)");
+}
+
+#[cfg(unix)]
+fn set(path: &Path, allowed: bool, denied: u32, _: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let given = if path.is_dir() { 0o755 } else { 0o644 };
+    let mode = if allowed { given } else { denied };
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// Everyone (`S-1-1-0`), this account and administrators too, is refused the rights `denied`.
+#[cfg(windows)]
+fn set(path: &Path, allowed: bool, _: u32, denied: &str) {
+    use crate::process::Start;
+    let mut icacls = std::process::Command::new("icacls");
+    icacls.arg(path);
+    if allowed {
+        icacls.args(["/remove:d", "*S-1-1-0"]);
+    } else {
+        icacls.args(["/deny", &format!("*S-1-1-0:{denied}")]);
+    }
+    let out = icacls.start_output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+}
+
+/// End process `pid` for good.
+#[cfg(unix)]
+pub fn end(pid: u32) {
+    let pid = rustix::process::Pid::from_raw(pid as i32).unwrap();
+    // One gone already is what was asked for.
+    let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+}
+
+#[cfg(windows)]
+pub fn end(pid: u32) {
+    use crate::process::Start;
+    // One gone already is what was asked for.
+    let _ = std::process::Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).start_output();
+}
+
+/// Let every process this one starts from now on have a copy of `file`'s handle.
+#[cfg(unix)]
+pub fn hand_down(file: &File) {
+    rustix::io::fcntl_setfd(file, rustix::io::FdFlags::empty()).unwrap();
+}
+
+#[cfg(windows)]
+pub fn hand_down(file: &File) {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    // SAFETY: the handle is open for as long as `file` is.
+    let set = unsafe { SetHandleInformation(file.as_raw_handle(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+    assert_ne!(set, 0, "{}", std::io::Error::last_os_error());
+}
+
+/// How long this thread has been computing.
+#[cfg(unix)]
+pub fn thread_cpu() -> Duration {
+    let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
+#[cfg(windows)]
+pub fn thread_cpu() -> Duration {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadTimes};
+    let [mut created, mut ended, mut system, mut own] = [FILETIME::default(); 4];
+    // SAFETY: this thread's own handle needs no closing, and each time is written to a variable of its own.
+    let read = unsafe { GetThreadTimes(GetCurrentThread(), &mut created, &mut ended, &mut system, &mut own) };
+    assert_ne!(read, 0, "{}", std::io::Error::last_os_error());
+    let ticks = |t: FILETIME| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime);
+    Duration::from_nanos((ticks(system) + ticks(own)) * 100)
+}

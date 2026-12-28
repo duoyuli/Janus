@@ -17,8 +17,8 @@ pub fn dir(name: &str) -> PathBuf {
         let tmp = std::env::temp_dir();
         for entry in std::fs::read_dir(&tmp).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if let Some(pid) = name.strip_prefix("janus-tests-").and_then(|p| p.parse::<i32>().ok())
-                && !alive(pid)
+            if let Some(pid) = name.strip_prefix("janus-tests-").and_then(|p| p.parse::<u32>().ok())
+                && !crate::process::is_running(pid)
             {
                 let _ = std::fs::remove_dir_all(entry.path());
             }
@@ -31,9 +31,4 @@ pub fn dir(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
-}
-
-/// Whether process `pid` is still running (signal 0 reaches it).
-fn alive(pid: i32) -> bool {
-    rustix::process::Pid::from_raw(pid).is_some_and(|p| rustix::process::test_kill_process(p).is_ok())
 }

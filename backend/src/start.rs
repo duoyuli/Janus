@@ -19,35 +19,24 @@ fn janus_home(settings: &janus_base::config::Settings) -> Result<PathBuf> {
         anyhow::bail!("找不到用户目录：请设置 HOME 或 JANUS_HOME");
     }
     std::fs::create_dir_all(&dir)?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+    janus_base::sys::owner_only(&dir)?;
     Ok(dir)
 }
 
 /// One Janus per home: a second one would mark the first one's running runs as interrupted on
-/// startup (`recover`) and drive the same database. The lock is an exclusive record lock
-/// (`fcntl`) on `<home>/janus.pid`, taken atomically. It belongs to this process, not to the open
-/// file as a `flock` does: each process Janus starts has a copy of every descriptor until its
-/// `exec` closes it, and with a `flock` one started as Janus was ending kept the lock for that
-/// moment, so a Janus started right after was refused. A record lock goes when its process ends,
-/// however it ends; it also goes when the process closes any descriptor of the file, so nothing
-/// else here opens `janus.pid`. The file names the owner's pid, which the app reads to find a
+/// startup (`recover`) and drive the same database. The lock (`sys::lock`) is on
+/// `<home>/janus.pid`, taken atomically, and goes when this process ends, however it ends. On macOS it
+/// also goes when the process closes any descriptor of the file, so nothing else here opens
+/// `janus.pid`. The file names the owner's pid, which the app reads to find a
 /// running Janus. Keep the returned file for as long as the process runs.
 // @project-doc docs/operations/20261031-deployment.md#single_instance
 fn lock_home(layout: &janus_base::layout::Layout) -> Result<std::fs::File> {
-    use rustix::fs::{FlockOperation, fcntl_lock};
-    use rustix::io::Errno;
     use std::io::Write;
     let pid = layout.pid_file();
     let mut file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&pid)?;
-    match fcntl_lock(&file, FlockOperation::NonBlockingLockExclusive) {
-        Ok(()) => {}
-        // Held by another process: the system answers with either.
-        Err(Errno::AGAIN | Errno::ACCESS) => {
-            let owner = std::fs::read_to_string(&pid).unwrap_or_default();
-            anyhow::bail!(held_elsewhere(owner.trim(), &layout.home().display().to_string(), PACKAGED));
-        }
-        Err(err) => return Err(std::io::Error::from(err).into()),
+    if !janus_base::sys::lock(&file)? {
+        let owner = std::fs::read_to_string(&pid).unwrap_or_default();
+        anyhow::bail!(held_elsewhere(owner.trim(), &layout.home().display().to_string(), PACKAGED));
     }
     file.set_len(0)?;
     write!(file, "{}", std::process::id())?;
@@ -439,7 +428,7 @@ mod lock_tests {
     fn hold_the_lock() {
         let Some(home) = std::env::var_os(HOLD) else { return };
         let lock = super::lock_home(&janus_base::layout::Layout::new(home)).unwrap();
-        rustix::io::fcntl_setfd(&lock, rustix::io::FdFlags::empty()).unwrap();
+        janus_base::testkit::system::hand_down(&lock);
         let mut copy = Command::new("sleep").arg("30").start().unwrap();
         println!("held {} {}", std::process::id(), copy.id());
         copy.wait().unwrap();
@@ -484,9 +473,7 @@ mod lock_tests {
         holder.kill().unwrap();
         holder.wait().unwrap();
         let again = super::lock_home(&home);
-        if let Some(pid) = rustix::process::Pid::from_raw(copy as i32) {
-            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
-        }
+        janus_base::testkit::system::end(copy);
         let again = again.expect("the lock went with its holder, not with what it started");
         assert_eq!(std::fs::read_to_string(home.pid_file()).unwrap(), std::process::id().to_string());
         drop(again);

@@ -9,6 +9,7 @@
 
 use anyhow::{Context, Result};
 use janus_base::layout::{Layout, RecordDirs};
+use janus_base::sys::RealPath;
 use rusqlite::{Transaction, params};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -351,7 +352,7 @@ fn prune_empty(dir: &Path) {
 /// Each moved path as text, old to new, in the form the home was recorded in and in its resolved
 /// form (a worktree's path was recorded resolved); longest first, so a deeper path wins.
 fn prefixes(home: &Path, moves: &[(PathBuf, PathBuf)]) -> Vec<(String, String)> {
-    let resolved = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
+    let resolved = home.real_path().unwrap_or_else(|_| home.to_path_buf());
     let mut map = vec![];
     for (from, to) in moves {
         for base in [home, resolved.as_path()] {
@@ -421,7 +422,7 @@ fn rename_projects(projects: &Path, workdirs: &[(PathBuf, PathBuf)], home: &Path
     let key = |p: &Path| {
         p.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>()
     };
-    let resolved = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
+    let resolved = home.real_path().unwrap_or_else(|_| home.to_path_buf());
     for name in names(projects) {
         for (from, to) in workdirs {
             let forms = [
@@ -455,8 +456,8 @@ fn rewrite_files(dir: &Path, map: &[(String, String)]) -> Result<usize> {
         if kind.is_symlink() {
             let Ok(target) = std::fs::read_link(&path) else { continue };
             if let Some(new) = replace_paths(&target.to_string_lossy(), map) {
-                std::fs::remove_file(&path)?;
-                std::os::unix::fs::symlink(new, &path)?;
+                janus_base::sys::remove_link(&path)?;
+                janus_base::sys::link(new, &path)?;
                 changed += 1;
             }
         } else if kind.is_dir() {

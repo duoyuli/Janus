@@ -7,6 +7,7 @@ use super::CLOSING;
 use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_base::tr;
 use janus_base::wire_enum;
 use janus_kernel::records::solos::SolosDb;
@@ -87,7 +88,7 @@ impl Solos {
                 id,
                 ev(EventKind::RunInProject, Actor::User, format!("放进项目「{name}」")).to(Actor::Lead).data(json!({
                     "project": { "id": project, "name": name },
-                    "from": own.canonicalize().unwrap_or_else(|_| own.clone()), "workdir": brought.folder, "files": moved,
+                    "from": own.real_path().unwrap_or_else(|_| own.clone()), "workdir": brought.folder, "files": moved,
                 })),
             )?;
         }
@@ -312,14 +313,17 @@ fn free_place(folder: &Path, name: &str, what: Entry) -> PathBuf {
 
 /// Remove what is at `path`, if anything is.
 fn remove(path: &Path) -> std::io::Result<()> {
-    let gone =
-        if path.is_dir() && !path.is_symlink() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    let gone = match path {
+        link if link.is_symlink() => janus_base::sys::remove_link(link),
+        folder if folder.is_dir() => std::fs::remove_dir_all(folder),
+        file => std::fs::remove_file(file),
+    };
     gone.or_else(|err| if err.kind() == ErrorKind::NotFound { Ok(()) } else { Err(err) })
 }
 
 fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
     if from.is_symlink() {
-        return std::os::unix::fs::symlink(std::fs::read_link(from)?, to);
+        return janus_base::sys::link(std::fs::read_link(from)?, to);
     }
     if !from.is_dir() {
         return std::fs::copy(from, to).map(drop);
@@ -452,7 +456,7 @@ mod tests {
     /// project; so does a chat that could not be put there after its files were.
     #[test]
     fn a_move_that_fails_puts_everything_back() {
-        use std::os::unix::fs::PermissionsExt;
+        use janus_base::testkit::system::{set_readable, set_writable};
         let dir = scratch::dir("chat-files-back");
         let (own, folder) = (dir.join("own"), dir.join("project"));
         std::fs::create_dir_all(own.join("locked")).unwrap();
@@ -460,7 +464,6 @@ mod tests {
         for at in ["a.md", "locked/in.md"] {
             std::fs::write(own.join(at), "chat").unwrap();
         }
-        let mode = |at: &Path, mode| std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).unwrap();
         let whole = || {
             assert_eq!(std::fs::read_to_string(own.join("a.md")).unwrap(), "chat");
             assert_eq!(std::fs::read_to_string(own.join("locked/in.md")).unwrap(), "chat");
@@ -468,17 +471,17 @@ mod tests {
             assert!(!dir.join(MOVING).exists(), "nothing is moving");
         };
         // A folder nobody may write to is not moved: its own `..` would change.
-        mode(&own.join("locked"), 0o500);
+        set_writable(&own.join("locked"), false);
         let failed = Brought::all(&own, &folder, dir.join(MOVING)).map(drop).unwrap_err();
-        mode(&own.join("locked"), 0o700);
+        set_writable(&own.join("locked"), true);
         assert!(format!("{failed:#}").contains("「locked」没能移到"), "{failed:#}");
         whole();
         Brought::all(&own, &folder, dir.join(MOVING)).unwrap().back();
         whole();
         // Between volumes, half a copy goes too.
-        mode(&own.join("locked/in.md"), 0o000);
+        set_readable(&own.join("locked/in.md"), false);
         assert!(copy(&own.join("locked"), &folder.join("locked")).is_err());
-        mode(&own.join("locked/in.md"), 0o600);
+        set_readable(&own.join("locked/in.md"), true);
         moving(&dir, &[("locked", "locked", true)]).back();
         whole();
         let _ = std::fs::remove_dir_all(dir);

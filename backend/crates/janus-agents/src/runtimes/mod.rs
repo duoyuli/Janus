@@ -36,6 +36,7 @@ use crate::Agents;
 use crate::kinds::AgentKind;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::process::Start;
+use janus_base::sys::RealPath;
 use janus_base::util::now_ms;
 use janus_kernel::Change;
 use janus_kernel::assets::Assets;
@@ -177,7 +178,7 @@ impl RuntimeState {
     /// it was done.
     pub(crate) fn unless_pinned(&self, dir: &Path, change: impl FnOnce() -> Result<()>) -> Result<bool> {
         let pins = self.pins.lock().unwrap();
-        if pins.contains_key(&dir.canonicalize()?) {
+        if pins.contains_key(&dir.real_path()?) {
             return Ok(false);
         }
         change().map(|()| true)
@@ -189,7 +190,7 @@ impl RuntimeState {
     }
 
     fn in_use(&self, dir: &Path) -> bool {
-        dir.canonicalize().is_ok_and(|d| self.pins.lock().unwrap().contains_key(&d))
+        dir.real_path().is_ok_and(|d| self.pins.lock().unwrap().contains_key(&d))
     }
 }
 
@@ -259,7 +260,7 @@ impl Agents {
 
     /// The version directory `current` points to, if the runtime is installed.
     fn runtime_current(&self, kind: AgentKind) -> Option<PathBuf> {
-        self.runtime_dir(kind).join("current").canonicalize().ok().filter(|p| p.is_dir())
+        self.runtime_dir(kind).join("current").real_path().ok().filter(|p| p.is_dir())
     }
 
     /// Whether the runtime is installed in a version sessions may start from: any, or for a fixed
@@ -695,7 +696,9 @@ impl Agents {
         if !target.exists() {
             return Ok(std::fs::rename(staging, target)?);
         }
-        let swapped = self.runtime_state.unless_pinned(target, || crate::computer_use::swap(staging, target))?;
+        let swapped = self
+            .runtime_state
+            .unless_pinned(target, || janus_base::sys::swap(staging, target).context("没能换上新的一份"))?;
         if swapped { Ok(()) } else { Err(in_use(d)) }
     }
 
@@ -703,7 +706,10 @@ impl Agents {
     /// back to.
     fn make_current(&self, kind: AgentKind, v: &str) -> Result<()> {
         let dir = self.runtime_dir(kind);
-        let previous = std::fs::read_link(dir.join("current")).ok().map(|p| p.to_string_lossy().to_string());
+        let previous = std::fs::read_link(dir.join("current"))
+            .ok()
+            // The version folder's name: a link to a folder is a full path on Windows.
+            .and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
         // A version installed is followed again: a pin the person set on another version is over.
         if self.pinned_version(kind).as_deref() != Some(v) {
             self.unpin_runtime(kind)?;
@@ -727,12 +733,11 @@ fn in_use(d: &RuntimeDef) -> anyhow::Error {
 
 /// Janus's own files of a fixed runtime, written into its staged version directory.
 fn write_fixed_files(f: &Fixed, assets: &Assets, dir: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     for (name, body, executable) in (f.files)(assets) {
         let path = dir.join(name);
         std::fs::write(&path, body)?;
         if *executable {
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+            janus_base::sys::make_executable(&path)?;
         }
     }
     Ok(())
@@ -792,6 +797,7 @@ fn npm_platform() -> String {
     };
     let os = match std::env::consts::OS {
         "macos" => "darwin",
+        "windows" => "win32",
         other => other,
     };
     format!("{os}-{arch}")
@@ -850,12 +856,9 @@ pub(crate) fn newer(a: &str, b: &str) -> bool {
     parts(a) > parts(b)
 }
 
-/// Point `current` at `version`, atomically: a new link renamed over the old one.
+/// Point `current` at `version`.
 pub(crate) fn switch_current(dir: &Path, version: &str) -> Result<()> {
-    let tmp = dir.join(format!(".current-{}", now_ms()));
-    std::os::unix::fs::symlink(version, &tmp)?;
-    std::fs::rename(&tmp, dir.join("current"))?;
-    Ok(())
+    Ok(janus_base::sys::lead_to(version, &dir.join("current"))?)
 }
 
 /// Keep the current and the previous version, and any a session still runs from; remove older ones
@@ -868,8 +871,8 @@ pub(crate) fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &R
         }
         let stale_staging = name.starts_with(".staging-") || name.starts_with(".current-");
         if stale_staging || e.path().join(".janus-runtime.json").is_file() {
-            let _ =
-                if e.path().is_symlink() { std::fs::remove_file(e.path()) } else { std::fs::remove_dir_all(e.path()) };
+            let link = e.path().is_symlink();
+            let _ = if link { janus_base::sys::remove_link(&e.path()) } else { std::fs::remove_dir_all(e.path()) };
         }
     }
 }
@@ -963,7 +966,7 @@ mod tests {
         std::fs::create_dir_all(dir.join(".staging-1")).unwrap();
         switch_current(&dir, "1.1.0").unwrap();
         switch_current(&dir, "1.2.0").unwrap();
-        assert_eq!(std::fs::read_link(dir.join("current")).unwrap(), PathBuf::from("1.2.0"));
+        assert_eq!(dir.join("current").real_path().unwrap(), dir.join("1.2.0").real_path().unwrap());
         prune(&dir, "1.2.0", Some("1.1.0"), &RuntimeState::default());
         let mut left: Vec<String> =
             std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
@@ -982,7 +985,7 @@ mod tests {
             std::fs::write(dir.join(v).join(".janus-runtime.json"), "{}").unwrap();
         }
         let state = RuntimeState::default();
-        let session = state.pin(dir.join("1.0.0").canonicalize().unwrap());
+        let session = state.pin(dir.join("1.0.0").real_path().unwrap());
         prune(&dir, "1.2.0", Some("1.1.0"), &state);
         assert!(!RuntimeState::default().in_use(&dir.join("1.0.0")), "pins belong to one Janus, not to the process");
         assert!(dir.join("1.0.0").is_dir(), "a running session keeps its version");
@@ -1164,7 +1167,7 @@ mod tests {
         let job = JobGuard::begin(app.clone(), Claude, JobAction::Install).unwrap();
         let installer = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(100));
-            std::os::unix::fs::symlink("9.9.9", job.app().runtime_dir(Claude).join("current")).unwrap();
+            janus_base::sys::link("9.9.9", job.app().runtime_dir(Claude).join("current")).unwrap();
             job.finish(Ok("已安装 9.9.9".into()));
         });
         assert_eq!(app.ensure_runtime(Claude).unwrap(), None, "the install that ran put it in place");
@@ -1504,7 +1507,7 @@ mod tests {
         let app = crate::testkit::agents(&dir);
         let fixed = Pi.profile().runtime.fixed().unwrap();
         let (entry, _pin) = app.runtime_entry(Pi).unwrap();
-        let version = app.runtimes_dir().join("pi").join(fixed.version).canonicalize().unwrap();
+        let version = app.runtimes_dir().join("pi").join(fixed.version).real_path().unwrap();
         let env: HashMap<String, String> = app.runtime_env(Pi, &entry).into_iter().collect();
         assert_eq!(env["PI_ACP_PI_COMMAND"], version.join("janus-pi").to_string_lossy());
         assert_eq!(env["JANUS_NODE"], app.k.cfg.node);
@@ -1529,16 +1532,15 @@ mod tests {
     /// directory as they are, the launcher runnable. (What they say is `janus-assets`'s to test.)
     #[test]
     fn a_fixed_runtime_gets_janus_files() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = janus_base::testkit::scratch::dir("runtime-files");
         let assets = Assets {
             pi: &[("janus-pi", "#!/bin/sh\n", true), ("janus-pi.mjs", "launch", false)],
             ..Default::default()
         };
         write_fixed_files(Pi.profile().runtime.fixed().unwrap(), &assets, &dir).unwrap();
-        let mode = |f: &str| std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111;
-        assert_ne!(mode("janus-pi"), 0, "pi-acp runs it as a command");
-        assert_eq!(mode("janus-pi.mjs"), 0);
+        let runs = |f: &str| janus_base::sys::is_executable(&std::fs::metadata(dir.join(f)).unwrap());
+        assert!(runs("janus-pi"), "pi-acp runs it as a command");
+        assert!(!runs("janus-pi.mjs"));
         assert_eq!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap(), "launch");
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -2,6 +2,7 @@
 
 use crate::skill::store;
 use crate::{ResourceKind, skill};
+use janus_base::sys::RealPath;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -69,7 +70,7 @@ impl Scan {
 fn scan(root: &Path, start: &Path) -> Scan {
     let mut result = Scan::default();
     if std::fs::symlink_metadata(start).is_ok_and(|m| m.is_dir())
-        && root.canonicalize().ok().zip(start.canonicalize().ok()).is_some_and(|(r, s)| s.starts_with(r))
+        && root.real_path().ok().zip(start.real_path().ok()).is_some_and(|(r, s)| s.starts_with(r))
     {
         result.walk(root, start, 0);
     }

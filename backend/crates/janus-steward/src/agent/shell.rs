@@ -106,16 +106,15 @@ impl Steward {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .process_group(0)
             .kill_on_drop(true);
-        for k in PASSED {
+        for k in PASSED.iter().chain(janus_base::sys::PROGRAM_ENV) {
             if let Ok(v) = std::env::var(k) {
                 cmd.env(k, v);
             }
         }
         let started = Instant::now();
-        let mut child = cmd.start().with_context(|| tr!(l, "启动不了 {}", "Could not start {}", login_shell()))?;
-        let pid = child.id();
+        let (mut child, family) =
+            cmd.start_family().with_context(|| tr!(l, "启动不了 {}", "Could not start {}", login_shell()))?;
         let out = tokio::spawn(read_stream(child.stdout.take().context("no stdout")?));
         let err = tokio::spawn(read_stream(child.stderr.take().context("no stderr")?));
         let ended = self.state.talking.stop.notified();
@@ -127,14 +126,14 @@ impl Steward {
             () = tokio::time::sleep(Duration::from_secs(secs)) => RanEnd::TimedOut,
             () = ended => RanEnd::Stopped,
         };
-        if !matches!(end, RanEnd::Exited { .. } | RanEnd::Signaled) {
-            if let Some(pid) = pid {
-                janus_base::process::stop_group(pid);
-            }
+        if matches!(end, RanEnd::Exited { .. } | RanEnd::Signaled) {
+            family.let_go();
+        } else {
+            family.stop();
             let _ = child.wait().await;
         }
         let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
-        // What the group still holds open is not waited for past a moment.
+        // What it started still holds open is not waited for past a moment.
         let read = |h: tokio::task::JoinHandle<String>| async move {
             tokio::time::timeout(Duration::from_secs(2), h).await.ok().and_then(Result::ok).unwrap_or_default()
         };

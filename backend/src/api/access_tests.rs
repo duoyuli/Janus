@@ -71,8 +71,7 @@ const PRIVATE: &[(Method, &str)] = &[
 async fn only_the_local_token_lets_a_program_in() {
     let (app, base) = served("local-token", None).await;
     let file = app.k.cfg.layout.local_token();
-    use std::os::unix::fs::PermissionsExt;
-    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(janus_base::testkit::system::is_owner_only(&file));
     for (method, path) in PRIVATE {
         let ask = || http().request(method.clone(), format!("{base}{path}"));
         assert_eq!(status(ask()).await, StatusCode::UNAUTHORIZED, "{method} {path} without the token");

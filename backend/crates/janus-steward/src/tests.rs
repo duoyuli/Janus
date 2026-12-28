@@ -213,9 +213,7 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     assert!(!view.contains("sk-very-secret-value"), "the view never carries the key");
     let row = app.k.db.get_config(janus_store::ConfigKind::Steward, "app").unwrap().unwrap();
     assert!(!row.to_string().contains("sk-very-secret-value"), "nor does the database");
-    use std::os::unix::fs::PermissionsExt;
-    let mode = std::fs::metadata(app.k.cfg.layout.steward_key()).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
+    assert!(janus_base::testkit::system::is_owner_only(&app.k.cfg.layout.steward_key()));
 
     assert!(app.save_steward_settings(typed(json!({ "baseUrl": "ftp://x" }))).is_err());
     assert!(app.save_steward_settings(typed(json!({ "briefAt": "25:00" }))).is_err());
@@ -1088,15 +1086,13 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
 /// empty key, fails and the key stays; once it can be removed, doing it again goes through.
 #[tokio::test]
 async fn a_key_that_cannot_be_removed_is_not_said_gone() {
-    use std::os::unix::fs::PermissionsExt;
     let (app, _) = ready("forget-stuck");
     let key = app.k.cfg.layout.steward_key();
     let dir = key.parent().unwrap();
-    let lock = |mode| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
-    lock(0o555);
+    janus_base::testkit::system::set_writable(dir, false);
     let emptied = app.save_steward_settings(typed(json!({ "key": "" })));
     let forgot = app.forget_steward();
-    lock(0o755);
+    janus_base::testkit::system::set_writable(dir, true);
     assert!(emptied.unwrap_err().to_string().contains("删不掉"));
     assert!(forgot.unwrap_err().to_string().contains("删不掉"));
     assert!(key.exists());

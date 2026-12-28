@@ -9,6 +9,7 @@ use crate::store::RunsDb;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::sys::RealPath;
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
@@ -430,7 +431,7 @@ impl Runs {
             };
             // The path the agents' own tools report (`/private/var/…` for `/var/…` on macOS), so
             // the files they edit resolve against it.
-            let start = checkout.start_in(path.canonicalize().unwrap_or(path));
+            let start = checkout.start_in(path.real_path().unwrap_or(path));
             (start, Some(WorktreeOf { repo: top, branch, included, carried }))
         } else {
             (workdir, None)

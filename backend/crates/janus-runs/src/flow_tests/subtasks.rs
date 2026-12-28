@@ -288,7 +288,6 @@ async fn a_result_handed_in_survives_a_turn_that_then_breaks_off() {
 /// a retry.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_taken_result_survives_janus_failing_to_keep_its_diff() {
-    use std::os::unix::fs::PermissionsExt;
     let h = harness(
         "taken-then-bookkeeping",
         &[("lead", false), ("m1", true)],
@@ -298,13 +297,13 @@ async fn a_taken_result_survives_janus_failing_to_keep_its_diff() {
     wait_logged(&h, "submit T0 taken").await;
     let outputs = h.runs.sessions.dirs(&*h.runs.run(&run).unwrap()).outputs("T1");
     std::fs::create_dir_all(&outputs).unwrap();
-    std::fs::set_permissions(&outputs, std::fs::Permissions::from_mode(0o555)).unwrap();
+    janus_base::testkit::system::set_writable(&outputs, false);
     std::fs::write(h.dir.join("fake").join("t0-go"), "").unwrap();
     wait_until(&h.runs, &run, "T1 settled", |e| {
         subtask_event(e, "subtask.succeeded", "T1") || subtask_event(e, "attempt.failed", "T1")
     })
     .await;
-    std::fs::set_permissions(&outputs, std::fs::Permissions::from_mode(0o755)).unwrap();
+    janus_base::testkit::system::set_writable(&outputs, true);
     let evs = events(&h.runs, &run);
     assert!(!subtask_event(&evs, "attempt.failed", "T1"), "the attempt is not failed");
     assert!(subtask_event(&evs, "subtask.succeeded", "T1"));

@@ -75,7 +75,6 @@ pub fn entries(directory: &[u8]) -> Result<Vec<Entry>> {
 /// Unpack `entries` into the folder `into`, out of `data`, the zip's bytes from `start` on. Links
 /// are made last, so nothing is written through one.
 pub fn unpack(entries: &[Entry], data: &[u8], start: u64, into: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     let mut links = vec![];
     for e in entries {
         let path = into.join(inside(&e.name)?);
@@ -91,10 +90,10 @@ pub fn unpack(entries: &[Entry], data: &[u8], start: u64, into: &Path) -> Result
             continue;
         }
         std::fs::write(&path, body)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(e.mode & 0o755 | 0o600))?;
+        janus_base::sys::keep_mode(&path, e.mode & 0o755 | 0o600)?;
     }
     for (to, path) in links {
-        std::os::unix::fs::symlink(to, path)?;
+        janus_base::sys::link(to, path)?;
     }
     Ok(())
 }
@@ -197,7 +196,6 @@ mod tests {
     /// Files come out as they went in, with who may run them, folders and links too.
     #[test]
     fn what_was_packed_comes_out() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = janus_base::testkit::scratch::dir("zip-unpack");
         let long = "again ".repeat(500);
         let zip = testkit::zip(&[
@@ -208,8 +206,8 @@ mod tests {
         ]);
         read(&zip, &dir).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("a/run")).unwrap(), long);
-        assert_eq!(std::fs::metadata(dir.join("a/run")).unwrap().permissions().mode() & 0o777, 0o755);
-        assert_eq!(std::fs::metadata(dir.join("a/plain")).unwrap().permissions().mode() & 0o777, 0o644);
+        let runs = |name: &str| janus_base::sys::is_executable(&std::fs::metadata(dir.join(name)).unwrap());
+        assert!(runs("a/run") && !runs("a/plain"));
         assert_eq!(std::fs::read_to_string(dir.join("a/link")).unwrap(), "kept as it is");
         assert!(dir.join("a/empty").is_dir());
         let _ = std::fs::remove_dir_all(&dir);

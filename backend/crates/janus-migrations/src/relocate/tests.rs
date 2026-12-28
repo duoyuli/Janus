@@ -1,6 +1,7 @@
 //! Version 14 moving a home of the first layout into the categories of `Layout`.
 
 use super::*;
+use janus_base::sys::RealPath;
 use janus_base::testkit::{git, resolved_dir, write};
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::testkit::default_employees;
@@ -114,7 +115,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     }
 
     std::fs::create_dir_all(p("agents/cc/root/.local/bin")).unwrap();
-    std::os::unix::fs::symlink(p("agents/cc/root/.npm/tool"), p("agents/cc/root/.local/bin/tool")).unwrap();
+    janus_base::sys::link(p("agents/cc/root/.npm/tool"), p("agents/cc/root/.local/bin/tool")).unwrap();
 
     let layout = Layout::new(&h);
     // The app starts before the service upgrades the home, and records its guidance in the new place.
@@ -224,7 +225,7 @@ fn home_of_153(name: &str) -> PathBuf {
     let real = resolved_dir(name);
     let h = real.with_extension("link");
     let _ = std::fs::remove_file(&h);
-    std::os::unix::fs::symlink(&real, &h).unwrap();
+    janus_base::sys::link(&real, &h).unwrap();
     let hs = h.to_string_lossy().into_owned();
     drop(crate::open(&Layout::new(&h), default_employees()).unwrap());
     let conn = Connection::open(h.join("data/janus.db")).unwrap();
@@ -262,8 +263,8 @@ fn home_of_153(name: &str) -> PathBuf {
     ] {
         write(&h.join(rel), text);
     }
-    std::os::unix::fs::symlink("1.0", h.join("cache/computer-use/current")).unwrap();
-    std::os::unix::fs::symlink("9.9.9", h.join("cache/runtimes/claude/current")).unwrap();
+    janus_base::sys::link("1.0", h.join("cache/computer-use/current")).unwrap();
+    janus_base::sys::link("9.9.9", h.join("cache/runtimes/claude/current")).unwrap();
     h
 }
 
@@ -298,7 +299,7 @@ fn is_moved(h: &Path) {
     assert_eq!(one("SELECT workdir FROM solos"), k1.work.to_string_lossy());
     let snapshot: Value = serde_json::from_str(&one("SELECT snapshot FROM solos")).unwrap();
     assert_eq!(snapshot["bundle"], json!(k1.data.join("bundle")));
-    let real = h.canonicalize().unwrap();
+    let real = h.real_path().unwrap();
     for (seq, text) in [
         (1, format!("log {}/a.log, data {}", k1.logs.display(), k1.data.display())),
         (2, format!("{hs}/work/consolidations-of-mine/k1 /w/consolidations/k1")),
@@ -387,7 +388,7 @@ fn version_155_joins_a_folder_already_there() {
     let h = home_of_153("relocate-v155-there");
     write(&h.join("data/library/mcp-servers/other/x"), "theirs");
     write(&h.join("cache/codex-computer-use/1.0/Codex Computer Use.app/x"), "theirs");
-    std::os::unix::fs::symlink("1.0", h.join("cache/codex-computer-use/current")).unwrap();
+    janus_base::sys::link("1.0", h.join("cache/codex-computer-use/current")).unwrap();
     write(&h.join("work/memory-consolidations/k2/x"), "");
     upgraded(&h);
     is_moved(&h);

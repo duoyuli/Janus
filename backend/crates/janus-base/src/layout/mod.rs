@@ -13,6 +13,7 @@
 //! under that object's id, and `*_paths` lists everything an object owns, so deleting it is
 //! deleting those paths.
 
+use crate::sys::RealPath;
 use std::path::{Path, PathBuf};
 
 /// The paths in Janus home. They are on record as absolute paths in the database, in events and in
@@ -395,9 +396,9 @@ impl Layout {
     /// below the id; both sides resolved, so a link cannot lead out. Which records' files a client
     /// may read is `janus_model::record`'s (`is_output`, `is_attachment`).
     pub fn stored(&self, path: &Path, groups: &[&str], part: &str, depth: usize) -> bool {
-        let Ok(path) = path.canonicalize() else { return false };
+        let Ok(path) = path.real_path() else { return false };
         groups.iter().any(|g| {
-            let Ok(group) = self.data().join(g).canonicalize() else { return false };
+            let Ok(group) = self.data().join(g).real_path() else { return false };
             let Ok(rest) = path.strip_prefix(&group) else { return false };
             let parts: Vec<_> = rest.components().collect();
             parts.len() == depth + 1 && parts[1].as_os_str() == part && path.is_file()

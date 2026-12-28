@@ -5,7 +5,6 @@
 //! cannot read off a line) still goes through `git diff --no-index`.
 
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 /// How much of a file git looks at to tell binary from text (`FIRST_FEW_BYTES`).
@@ -53,7 +52,7 @@ fn hashes<'a>(cwd: &Path, paths: &[&'a str]) -> std::collections::HashMap<&'a st
 fn file_diff(cwd: &Path, path: &str, id: &str) -> Option<Vec<u8>> {
     let full = cwd.join(path);
     let body = std::fs::read(&full).ok()?;
-    let exec = std::fs::metadata(&full).ok()?.permissions().mode() & 0o111 != 0;
+    let exec = crate::sys::is_executable(&std::fs::metadata(&full).ok()?);
     let (a, b) = (quoted(&format!("a/{path}")), quoted(&format!("b/{path}")));
     let mut out = Vec::with_capacity(body.len() + body.len() / 8 + 200);
     let short = &id[..id.len().min(7)];
@@ -199,8 +198,8 @@ mod tests {
             std::fs::write(dir.join(name), body).unwrap();
         }
         std::fs::write(dir.join("run.sh"), "#!/bin/sh\necho\n").unwrap();
-        std::fs::set_permissions(dir.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::os::unix::fs::symlink("nonl.txt", dir.join("link")).unwrap();
+        crate::sys::make_executable(&dir.join("run.sh")).unwrap();
+        crate::sys::link("nonl.txt", dir.join("link")).unwrap();
         let names: Vec<&str> = files.iter().map(|(n, _)| *n).chain(["run.sh", "link"]).collect();
         let theirs: String = names
             .iter()

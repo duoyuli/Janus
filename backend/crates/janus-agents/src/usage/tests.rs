@@ -500,10 +500,7 @@ fn large_log(subtasks: usize) -> Vec<Event> {
 /// the ratio holds on a slow machine and in a debug build alike.
 #[test]
 fn aggregating_a_large_log_stays_fast() {
-    let cpu = || {
-        let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
-        std::time::Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
-    };
+    let cpu = janus_base::testkit::system::thread_cpu;
     let cost = |e: &[Event]| {
         let began = cpu();
         let l = ledger(e);

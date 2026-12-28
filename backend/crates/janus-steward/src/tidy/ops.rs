@@ -7,6 +7,7 @@ use crate::store::activity::TidyDone;
 use crate::store::tidy::{TidyChange, TidyOp};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_base::tr;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
@@ -35,8 +36,8 @@ fn inside(root: &Path, rel: &str) -> Result<PathBuf> {
 /// Whether `path`'s parent, with symbolic links resolved, is still inside `root`.
 fn parent_inside(root: &Path, path: &Path) -> Result<()> {
     let parent = path.parent().context("没有上一级文件夹")?;
-    let real = std::fs::canonicalize(parent).with_context(|| format!("{} 不存在", parent.display()))?;
-    let root = std::fs::canonicalize(root).with_context(|| format!("文件夹 {} 不存在", root.display()))?;
+    let real = parent.real_path().with_context(|| format!("{} 不存在", parent.display()))?;
+    let root = root.real_path().with_context(|| format!("文件夹 {} 不存在", root.display()))?;
     if !real.starts_with(&root) {
         bail!("{} 经过链接指到了文件夹外面", path.display());
     }

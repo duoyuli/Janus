@@ -6,6 +6,7 @@ use crate::board::tools::LeadTool;
 use crate::testkit::{member_with, test_run};
 use janus_agents::kinds::{AgentKind, BoardWait, InstructionChannel};
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
@@ -432,10 +433,10 @@ fn edited_paths_resolve_the_working_directory() {
     std::fs::create_dir_all(work.join("src")).unwrap();
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(work.join("src/a.rs"), "").unwrap();
-    std::os::unix::fs::symlink(&work, &link).unwrap();
+    janus_base::sys::link(&work, &link).unwrap();
     let edited = |p: &Path| {
         let call = json!({ "kind": "edit", "locations": [{ "path": p.to_string_lossy() }] });
-        edited_paths(&call, &work.canonicalize().unwrap())
+        edited_paths(&call, &work.real_path().unwrap())
     };
     assert_eq!(edited(&link.join("src/a.rs")), ["src/a.rs"]);
     assert_eq!(edited(&link.join("src/gone.rs")), ["src/gone.rs"], "deleted: placed by its parent");

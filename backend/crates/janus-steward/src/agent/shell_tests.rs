@@ -8,6 +8,7 @@ use crate::store::StewardDb;
 use crate::store::activity::{ActivityData, RanEnd, RanLog};
 use crate::tests::ready;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -89,7 +90,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     let (text, error) = app
         .steward_tool(&mut w, "shell", &json!({ "command": "echo \"$HOME\"; pwd -P; echo 出错了 >&2" }), Lang::Zh)
         .await;
-    let real = home.canonicalize().unwrap();
+    let real = home.real_path().unwrap();
     assert!(!error && text.starts_with("退出码 0"), "{text}");
     assert!(text.contains(&home.display().to_string()) && text.contains(&real.display().to_string()), "{text}");
     // bash run interactively without a terminal says so on stderr first (Linux CI).

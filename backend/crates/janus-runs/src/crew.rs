@@ -7,6 +7,7 @@ use crate::Runs;
 use crate::store::{Adopted, RunsDb};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
 use janus_kernel::told::Happened;
@@ -64,7 +65,7 @@ impl FromChat {
 
     /// Whether `lead` can go on in the chat's own session, in `workdir`.
     pub fn loads(&self, lead: &Member, workdir: &Path, events: &[Event]) -> bool {
-        let place = |dir: &Path| dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        let place = |dir: &Path| dir.real_path().unwrap_or_else(|_| dir.to_path_buf());
         let moved = moved_since_session(events) || place(&self.workdir) != place(workdir);
         self.kept && (!moved || lead.kind.profile().loads_elsewhere)
     }

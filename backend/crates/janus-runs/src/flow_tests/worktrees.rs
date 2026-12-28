@@ -8,6 +8,7 @@
 
 use super::*;
 use janus_base::process::Start;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 
@@ -110,7 +111,7 @@ fn folder_project(name: &str, files: &[&str], script: Value) -> Harness {
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", "files"]);
     let mut project = h.runs.library.project("ws").unwrap();
-    project.path = h.repo.join("apps/client").canonicalize().unwrap().to_string_lossy().into();
+    project.path = h.repo.join("apps/client").real_path().unwrap().to_string_lossy().into();
     h.runs.k.db.put(&project, janus_base::util::now_ms()).unwrap();
     h
 }
@@ -437,7 +438,7 @@ async fn a_run_can_bring_the_persons_changes() {
 
     std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    assert_eq!(cwd_of(&h, &run), h.repo.canonicalize().unwrap(), "outside git a run works in place");
+    assert_eq!(cwd_of(&h, &run), h.repo.real_path().unwrap(), "outside git a run works in place");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -481,7 +482,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     let cwd = PathBuf::from(
         serde_json::to_value(h.runs.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap(),
     );
-    assert_ne!(cwd, h.repo.canonicalize().unwrap());
+    assert_ne!(cwd, h.repo.real_path().unwrap());
     assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n", "written in the worktree");
     assert!(!h.repo.join("notes.md").exists(), "the person's checkout is untouched while it works");
     let head = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
@@ -489,7 +490,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
     let created = evs.iter().find(|e| e.kind.as_str() == "run.created").unwrap().data.clone().unwrap();
-    assert_eq!(created["worktree"]["repo"], json!(h.repo.canonicalize().unwrap()), "{created}");
+    assert_eq!(created["worktree"]["repo"], json!(h.repo.real_path().unwrap()), "{created}");
     let branch = git_branch(&h.repo);
     assert_eq!(created["worktree"]["branch"], json!(branch), "the branch the run started on");
     // The lead commits, pushes or deploys when the user asks, and is told that a delivery brings
@@ -510,7 +511,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     let git = &started.data.as_ref().unwrap()["git"];
     assert_eq!(
         *git,
-        json!({ "repo": h.repo.canonicalize().unwrap(), "branch": branch, "worktree": cwd, "head": head }),
+        json!({ "repo": h.repo.real_path().unwrap(), "branch": branch, "worktree": cwd, "head": head }),
         "each attempt records the Git facts it works with"
     );
     assert!(started.data.as_ref().unwrap()["prompt"].as_str().unwrap().contains("单独建的 Git worktree"));

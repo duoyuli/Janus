@@ -59,10 +59,9 @@ pub fn write_whole(file: &Path, bytes: &[u8]) -> Result<()> {
 /// (0700, made so if it already was there): every secrets file Janus keeps.
 // @project-doc docs/operations/20261031-security.md#secrets
 pub fn write_private(file: &Path, bytes: &[u8]) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     let dir = file.parent().with_context(|| format!("{} 没有所在目录", file.display()))?;
     std::fs::create_dir_all(dir)?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    crate::sys::owner_only(dir)?;
     write_whole(file, bytes)
 }
 
@@ -86,9 +85,8 @@ pub fn hex(bytes: &[u8]) -> String {
 /// `N` bytes from the system's random source; without it there is no secret worth the name, so
 /// the caller says what could not be made.
 pub fn random_bytes<const N: usize>() -> Result<[u8; N]> {
-    use std::io::Read;
     let mut b = [0u8; N];
-    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).context("读取系统随机数失败")?;
+    getrandom::fill(&mut b).context("读取系统随机数失败")?;
     Ok(b)
 }
 
@@ -170,23 +168,22 @@ pub fn s(v: &serde_json::Value) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
+    use crate::testkit::system::{is_owner_only, set_readable};
 
     /// A file written whole is owner-only, even over one that was not; a private one's folder too.
     #[test]
     fn written_files_are_the_owners_only() {
         let d = crate::testkit::scratch::dir("written_files_are_the_owners_only");
-        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         let f = d.join("open.json");
         std::fs::write(&f, "old").unwrap();
-        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        set_readable(&f, true);
         super::write_whole(&f, b"new").unwrap();
-        assert_eq!((std::fs::read_to_string(&f).unwrap().as_str(), mode(&f)), ("new", 0o600));
+        assert!(std::fs::read_to_string(&f).unwrap() == "new" && is_owner_only(&f));
         let dir = d.join("secrets");
         std::fs::create_dir(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::sys::make_executable(&dir).unwrap();
         super::write_private(&dir.join("k.json"), b"{}").unwrap();
-        assert_eq!((mode(&dir), mode(&dir.join("k.json"))), (0o700, 0o600));
+        assert!(is_owner_only(&dir) && is_owner_only(&dir.join("k.json")));
     }
 
     /// Ids made in the same millisecond still differ.

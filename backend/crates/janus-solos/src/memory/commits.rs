@@ -316,6 +316,7 @@ fn unmarked(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_base::sys::RealPath;
 
     const ANN: [&str; 4] = ["-c", "user.name=Ann Person", "-c", "user.email=ann@example.com"];
 
@@ -490,9 +491,9 @@ mod tests {
         assert!(in_repository(&empty));
         assert_eq!(checkout(&empty), None);
         let head = commit(&empty, "a.txt", "first");
-        let top = std::fs::canonicalize(&empty).unwrap();
+        let top = empty.real_path().unwrap();
         let found = checkout(&empty.join(".")).unwrap();
-        assert_eq!((std::fs::canonicalize(&found.top).unwrap(), found.head), (top, head));
+        assert_eq!((std::path::Path::new(&found.top).real_path().unwrap(), found.head), (top, head));
         let _ = std::fs::remove_dir_all(&plain);
         let _ = std::fs::remove_dir_all(&empty);
     }

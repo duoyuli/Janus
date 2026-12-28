@@ -10,7 +10,7 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
-use janus_base::process::StartAsync;
+use janus_base::process::{Family, StartAsync};
 use janus_base::text::clip;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde::Deserialize;
@@ -102,12 +102,12 @@ impl Said {
 
 /// How messages reach the server.
 enum Link {
-    /// A command the router started, in its own process group (`process_group(0)`) so what it
-    /// spawned (`npx` runs the real server as a child) ends with it. Messages are lines on stdin.
+    /// A command the router started, with what it spawned (`npx` runs the
+    /// real server as a child), which ends with it. Messages are lines on stdin.
     Stdio {
         stdin: tokio::sync::Mutex<ChildStdin>,
-        group: Option<u32>,
-        /// Killed with the backend (`kill_on_drop`) if the group's TERM did not end it.
+        family: Family,
+        /// Killed with the backend (`kill_on_drop`) if being asked to end did not end it.
         _child: Child,
     },
     /// Streamable HTTP: each message is a POST, answered with JSON or with an event stream.
@@ -223,9 +223,7 @@ impl Backend {
                 let err = log()?;
                 let own = set.into_iter().filter(|(k, _)| !janus_agents::sandbox::is_sandbox_var(k));
                 let mut cmd = tokio::process::Command::new(command);
-                #[cfg(unix)]
-                cmd.process_group(0);
-                let mut child = cmd
+                let (mut child, family) = cmd
                     .args(args)
                     .env_clear()
                     .envs(janus_agents::sandbox::sandbox_vars(sandbox)?)
@@ -235,7 +233,7 @@ impl Backend {
                     .stdout(std::process::Stdio::piped())
                     .stderr(std::process::Stdio::from(err))
                     .kill_on_drop(true)
-                    .start()
+                    .start_family()
                     .with_context(|| format!("启动 {command} 失败"))?;
                 let stdin = child.stdin.take().context("no stdin")?;
                 let stdout = child.stdout.take().context("no stdout")?;
@@ -249,7 +247,7 @@ impl Backend {
                     }
                     reading.ended();
                 });
-                Link::Stdio { stdin: tokio::sync::Mutex::new(stdin), group: child.id(), _child: child }
+                Link::Stdio { stdin: tokio::sync::Mutex::new(stdin), family, _child: child }
             }
             McpServer::Http { url, .. } => {
                 Link::Http { web: Web::new(url, set)?, session: StdMutex::default(), version: StdMutex::default() }
@@ -330,9 +328,9 @@ impl Backend {
         self.last_used.lock().unwrap().elapsed()
     }
 
-    /// Let it go; a call still waiting on it gets an error. A command's process group is ended (`janus_base::process::stop_group`):
-    /// TERM now, KILL a few seconds later for whatever ignored it, even when the server itself
-    /// already exited, since what it spawned may not have. A Streamable HTTP session is ended on the
+    /// Let it go; a call still waiting on it gets an error. A command is ended with
+    /// all it started (`Family::stop`), even when the server itself already exited, since what it
+    /// spawned may not have. A Streamable HTTP session is ended on the
     /// server; an SSE stream is closed.
     pub fn stop(&self) {
         if std::mem::replace(&mut *self.inbox.life.lock().unwrap(), Life::Stopped) == Life::Stopped {
@@ -340,11 +338,7 @@ impl Backend {
         }
         self.inbox.pending.lock().unwrap().clear();
         match &self.link {
-            Link::Stdio { group, .. } => {
-                if let Some(pid) = *group {
-                    janus_base::process::stop_group(pid);
-                }
-            }
+            Link::Stdio { family, .. } => family.stop(),
             Link::Http { web, session, .. } => {
                 if let Some(id) = session.lock().unwrap().take()
                     && let Ok(rt) = tokio::runtime::Handle::try_current()

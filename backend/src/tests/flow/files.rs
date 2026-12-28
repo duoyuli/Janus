@@ -5,6 +5,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_model::chat::NewChat;
 use janus_model::who::One;
@@ -90,7 +91,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
 
     // A document someone mentions is the run's to read, and so is what it links to; nothing else.
     // In the run's own working copy, as a goal on a Git repository works.
-    let work = PathBuf::from(&view.state.run.workdir).canonicalize().unwrap();
+    let work = PathBuf::from(&view.state.run.workdir).real_path().unwrap();
     std::fs::write(work.join("notes.md"), "# 笔记\n\n![截图](shot.png)\n\n见 [另一份](other%20doc.md#细节)\n").unwrap();
     std::fs::write(work.join("shot.png"), b"\x89PNG\r\n\x1a\nrest").unwrap();
     std::fs::write(work.join("other doc.md"), "另一份").unwrap();

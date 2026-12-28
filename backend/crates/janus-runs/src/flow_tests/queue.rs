@@ -2,6 +2,7 @@
 //! only starts or is cancelled; a paused run gives its slot away; the queue survives a restart.
 
 use super::*;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 
 /// After a restart, a run whose recovery fails (its log takes no new event) does not keep the
@@ -81,7 +82,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     assert!(matches!(talk, Err(Refused::Conflict(_))), "nothing to talk to");
     // Continuing it puts it back on the queue.
     let mut ws = restarted.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
-    ws["path"] = json!(h.repo.canonicalize().unwrap().to_string_lossy());
+    ws["path"] = json!(h.repo.real_path().unwrap().to_string_lossy());
     restarted.k.db.put_config(ConfigKind::Project, "ws", &ws, now_ms()).unwrap();
     request_action(&restarted, &second, &req(json!({ "type": "resumeRun" })))
         .await

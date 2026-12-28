@@ -1,4 +1,5 @@
 use super::*;
+use janus_base::sys::RealPath;
 
 fn page(html: &str) -> Vec<NewFile> {
     vec![NewFile::whole(ENTRY, html)]
@@ -152,7 +153,7 @@ fn a_file_is_read_only_from_its_version() {
     let v = ok(publish(&root, new("t", page("x")), Lang::Zh));
     let dir = root.join(&v.artifact).join("v1");
     std::fs::write(root.join("secret.txt"), "s").unwrap();
-    std::os::unix::fs::symlink(root.join("secret.txt"), dir.join("link.txt")).unwrap();
+    janus_base::sys::link(root.join("secret.txt"), dir.join("link.txt")).unwrap();
     assert!(file(&root, &v.artifact, 1, "index.html").is_some());
     for bad in ["../../secret.txt", "link.txt", RECORD, "", "nope.html"] {
         assert!(file(&root, &v.artifact, 1, bad).is_none(), "{bad}");
@@ -179,8 +180,8 @@ fn a_file_is_read_from_the_working_directory() {
     std::fs::write(work.join("report/index.html"), "<title>r</title>").unwrap();
     let png = [0x89, b'P', b'N', b'G', 0, 0xff];
     std::fs::write(work.join("chart.png"), png).unwrap();
-    std::os::unix::fs::symlink(work.join("report/index.html"), work.join("latest.html")).unwrap();
-    let real = work.canonicalize().unwrap();
+    janus_base::sys::link(work.join("report/index.html"), work.join("latest.html")).unwrap();
+    let real = work.real_path().unwrap();
     for from in [
         "report/index.html",
         " ./report/index.html ",
@@ -208,9 +209,9 @@ fn only_plain_files_inside_the_working_directory_are_read() {
     std::fs::write(work.join(".git/config"), "[remote]").unwrap();
     std::fs::write(work.join(".env"), "KEY=1").unwrap();
     std::fs::write(base.join("outside.txt"), "out").unwrap();
-    std::os::unix::fs::symlink(base.join("outside.txt"), work.join("out.txt")).unwrap();
-    std::os::unix::fs::symlink(work.join(".env"), work.join("env.txt")).unwrap();
-    std::os::unix::fs::symlink(&base, work.join("up")).unwrap();
+    janus_base::sys::link(base.join("outside.txt"), work.join("out.txt")).unwrap();
+    janus_base::sys::link(work.join(".env"), work.join("env.txt")).unwrap();
+    janus_base::sys::link(&base, work.join("up")).unwrap();
     // A hard link looks like a plain file inside; it may be another name of a file outside.
     std::fs::hard_link(base.join("outside.txt"), work.join("linked.txt")).unwrap();
     let big = std::fs::File::create(work.join("big.html")).unwrap();

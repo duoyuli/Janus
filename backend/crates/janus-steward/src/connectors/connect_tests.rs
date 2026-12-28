@@ -224,8 +224,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     let file = app.k.cfg.layout.steward_source_secrets(&id);
     let secrets = std::fs::read_to_string(&file).unwrap();
     let token = secrets.split("\"refresh_token\":\"").nth(1).unwrap().split('"').next().unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(janus_base::testkit::system::is_owner_only(&file));
     let shown = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap().to_string();
     let stored = serde_json::to_string(&app.k.db.get::<crate::Source>(&id).unwrap().unwrap()).unwrap();
     assert!(!shown.contains(token) && !stored.contains(token));
@@ -578,8 +577,7 @@ pub(super) fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<Steward>, Path
     let helper = dir.join("janus-apple");
     std::fs::write(&helper, format!("#!/bin/sh\nexec python3 '{}' '{}' \"$@\"\n", script.display(), file.display()))
         .unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    janus_base::sys::make_executable(&helper).unwrap();
     let path = helper.display().to_string();
     let app = test_app_with(&dir.join("home"), |c| c.steward.apple_helper = path);
     crate::testkit::set_up(&app, json!({}));

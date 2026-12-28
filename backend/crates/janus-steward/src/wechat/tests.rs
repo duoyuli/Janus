@@ -230,9 +230,8 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     let link = app.k.db.wechat_link().unwrap().unwrap();
     assert_eq!((link.user_id.as_str(), link.bot_id.as_str(), link.protocol.as_str()), ("me", "bot-1", "2.4.10"));
     assert!(link.consented_at <= link.connected_at, "the consent is when the person clicked to connect");
-    use std::os::unix::fs::PermissionsExt;
     let file = app.k.cfg.layout.steward_wechat();
-    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(janus_base::testkit::system::is_owner_only(&file));
     assert!(std::fs::read_to_string(&file).unwrap().contains("bt-very-secret"));
     let view = app.steward_view(Lang::Zh, None).unwrap().to_string();
     assert!(!view.contains("bt-very-secret"), "the view never carries the token");

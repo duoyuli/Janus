@@ -125,7 +125,7 @@ fn the_copy_from_before_an_upgrade_outlives_its_failures() {
     let runtime = home.join("cache/runtimes/claude");
     std::fs::create_dir_all(&runtime).unwrap();
     std::fs::write(runtime.join("pinned"), "1.0.0").unwrap();
-    std::os::unix::fs::symlink("1.0.0", runtime.join("current")).unwrap();
+    janus_base::sys::link("1.0.0", runtime.join("current")).unwrap();
     let backups = Layout::new(home).backups();
     std::fs::create_dir_all(&backups).unwrap();
     std::fs::write(backups.join("janus-v140-1.db"), "").unwrap();

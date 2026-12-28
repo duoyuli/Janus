@@ -633,7 +633,7 @@ pub fn pins_leave_the_cache(tx: &rusqlite::Transaction, home: Option<&Path>) -> 
         let Ok(pin) = std::fs::read_to_string(runtime.path().join("pinned")) else { continue };
         let (pin, id) = (pin.trim(), runtime.file_name().to_string_lossy().into_owned());
         let current = std::fs::read_link(runtime.path().join("current")).unwrap_or_default();
-        if pin.is_empty() || current != Path::new(pin) {
+        if pin.is_empty() || current.file_name() != Some(pin.as_ref()) {
             continue;
         }
         changed += tx.execute(

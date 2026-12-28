@@ -58,24 +58,23 @@ pub fn stand_in_runtimes(layout: &Layout) {
         let v = a.fixed().map_or("9.9.9", |f| f.version);
         let dir = layout.runtimes().join(kind.as_str());
         if let Some(program) = crate::runtimes::program_in(a, &dir.join(v)) {
-            use std::os::unix::fs::PermissionsExt;
             std::fs::create_dir_all(program.parent().unwrap()).unwrap();
             std::fs::write(&program, format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", script.display())).unwrap();
-            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            janus_base::sys::make_executable(&program).unwrap();
         } else {
             let package = a.package().unwrap();
             let pkg = dir.join(v).join("node_modules").join(package);
             std::fs::create_dir_all(&pkg).unwrap();
             std::fs::write(pkg.join("package.json"), json!({ "name": package, "bin": "fake_acp.py" }).to_string())
                 .unwrap();
-            let _ = std::os::unix::fs::symlink(&script, pkg.join("fake_acp.py"));
+            let _ = janus_base::sys::link(&script, pkg.join("fake_acp.py"));
         }
         std::fs::write(
             dir.join(v).join(".janus-runtime.json"),
             json!({ "id": kind, "version": v, "ref": v, "package": a.package(), "installedAt": 1 }).to_string(),
         )
         .unwrap();
-        let _ = std::os::unix::fs::symlink(v, dir.join("current"));
+        let _ = janus_base::sys::link(v, dir.join("current"));
     }
 }
 

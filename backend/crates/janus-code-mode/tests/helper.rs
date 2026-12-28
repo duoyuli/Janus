@@ -5,6 +5,7 @@
 
 use anyhow::anyhow;
 use janus_base::process::Start;
+use janus_base::sys::RealPath;
 use janus_code_mode::{Limits, Script, run};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
@@ -97,5 +98,5 @@ async fn runs_a_script_in_the_helper() {
 /// `testkit::helper` finds the same program from a test binary.
 #[test]
 fn the_testkit_finds_the_helper() {
-    assert_eq!(janus_code_mode::testkit::helper().canonicalize().unwrap(), Path::new(HELPER).canonicalize().unwrap());
+    assert_eq!(janus_code_mode::testkit::helper().real_path().unwrap(), Path::new(HELPER).real_path().unwrap());
 }

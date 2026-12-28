@@ -13,6 +13,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
 use janus_base::process::StartAsync;
+use janus_base::sys::{RealPath, leads_to, remove_link};
 use janus_base::turn::Turns;
 use janus_base::util::now_ms;
 use janus_store::ConfigKind;
@@ -145,27 +146,20 @@ fn aside(at: &Path) -> PathBuf {
     at.with_file_name(name)
 }
 
-fn ours(at: &Path, target: &Path) -> bool {
-    std::fs::symlink_metadata(at).is_ok_and(|m| m.file_type().is_symlink())
-        && std::fs::read_link(at).is_ok_and(|t| t == target)
-}
-
 /// Link `rel` of `home` into `sandbox` at the same place. What the sandbox had there itself is
 /// kept aside (`aside`) and comes back when the path is hidden.
 fn link(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
     let (at, target) = (sandbox.join(rel), home.join(rel));
+    if leads_to(&at, &target) {
+        return Ok(());
+    }
     match std::fs::symlink_metadata(&at) {
-        Ok(m) if m.file_type().is_symlink() => {
-            if std::fs::read_link(&at)? == target {
-                return Ok(());
-            }
-            std::fs::remove_file(&at)?;
-        }
+        Ok(m) if m.file_type().is_symlink() => remove_link(&at)?,
         // A folder mirrored entry by entry before (something in it was hidden) holds only links
         // Janus made: it goes, the whole folder is linked now.
         Ok(m) if m.is_dir() && only_ours(&at, &target) => {
             for e in std::fs::read_dir(&at)?.flatten() {
-                std::fs::remove_file(e.path())?;
+                remove_link(&e.path())?;
             }
             std::fs::remove_dir(&at)?;
         }
@@ -178,21 +172,22 @@ fn link(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
         }
         Err(_) => {}
     }
-    std::os::unix::fs::symlink(&target, &at)?;
+    janus_base::sys::link(&target, &at)?;
     Ok(())
 }
 
 /// Whether folder `at` holds nothing but links Janus made to what is in `target`.
 fn only_ours(at: &Path, target: &Path) -> bool {
-    std::fs::read_dir(at).is_ok_and(|entries| entries.flatten().all(|e| ours(&e.path(), &target.join(e.file_name()))))
+    std::fs::read_dir(at)
+        .is_ok_and(|entries| entries.flatten().all(|e| leads_to(&e.path(), &target.join(e.file_name()))))
 }
 
 /// Take back the link `link` made, and put back what the sandbox kept aside. Anything else at
 /// `rel` (the sandbox's own) is left alone; the person's own files are never touched.
 fn unlink(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
     let at = sandbox.join(rel);
-    if ours(&at, &home.join(rel)) {
-        std::fs::remove_file(&at)?;
+    if leads_to(&at, &home.join(rel)) {
+        remove_link(&at)?;
         let kept = aside(&at);
         if present(&kept) {
             std::fs::rename(&kept, &at)?;
@@ -207,7 +202,7 @@ fn real_dir(sandbox: &Path, home: &Path, rel: &str) -> Result<()> {
     let at = sandbox.join(rel);
     match std::fs::symlink_metadata(&at) {
         Ok(m) if m.is_dir() => return Ok(()),
-        Ok(m) if m.file_type().is_symlink() && ours(&at, &home.join(rel)) => std::fs::remove_file(&at)?,
+        Ok(_) if leads_to(&at, &home.join(rel)) => remove_link(&at)?,
         Ok(_) => std::fs::rename(&at, aside(&at))?,
         Err(_) => {}
     }
@@ -304,8 +299,8 @@ impl Agents {
     /// itself).
     fn janus_in_host(&self) -> Vec<String> {
         let home = self.k.cfg.layout.home();
-        let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
-        let host = self.k.cfg.host_home.canonicalize().unwrap_or_else(|_| self.k.cfg.host_home.clone());
+        let home = home.real_path().unwrap_or_else(|_| home.to_path_buf());
+        let host = self.k.cfg.host_home.real_path().unwrap_or_else(|_| self.k.cfg.host_home.clone());
         let used = home.strip_prefix(&host).ok().map(|r| r.to_string_lossy().to_string()).filter(|r| !r.is_empty());
         let elsewhere = used.filter(|u| !within(u, DEFAULT_HOME));
         [DEFAULT_HOME.to_string()].into_iter().chain(elsewhere).collect()
@@ -318,7 +313,7 @@ impl Agents {
             return Ok(path.to_string());
         }
         let host = &self.k.cfg.host_home;
-        let real = host.canonicalize().unwrap_or_else(|_| host.clone());
+        let real = host.real_path().unwrap_or_else(|_| host.clone());
         let p = Path::new(path);
         match p.strip_prefix(host).or_else(|_| p.strip_prefix(&real)) {
             Ok(rel) if !rel.as_os_str().is_empty() => Ok(rel.to_string_lossy().to_string()),
@@ -474,9 +469,9 @@ mod tests {
             std::fs::symlink_metadata(sandbox.join(".config")).unwrap().is_dir(),
             "a wide folder is mirrored entry by entry"
         );
-        assert!(ours(&sandbox.join(".gitconfig"), &home.join(".gitconfig")));
-        assert!(ours(&sandbox.join(KEYCHAIN), &home.join(KEYCHAIN)));
-        assert!(ours(
+        assert!(leads_to(&sandbox.join(".gitconfig"), &home.join(".gitconfig")));
+        assert!(leads_to(&sandbox.join(KEYCHAIN), &home.join(KEYCHAIN)));
+        assert!(leads_to(
             &sandbox.join("Library/Application Support/lark-cli"),
             &home.join("Library/Application Support/lark-cli")
         ));
@@ -494,11 +489,11 @@ mod tests {
             "split to hide one file inside"
         );
         assert!(!present(&sandbox.join(".config/gh/hosts.yml")));
-        assert!(ours(&sandbox.join(".codex"), &home.join(".codex")), "no longer hidden");
+        assert!(leads_to(&sandbox.join(".codex"), &home.join(".codex")), "no longer hidden");
         assert!(home.join(".config/gh/hosts.yml").exists() && home.join(".lark-cli").exists(), "the person's own stay");
         // Shown again: the folder split for it is one link again.
         assert!(mirror(&sandbox, &home, vec![]).is_empty());
-        assert!(ours(&sandbox.join(".config/gh"), &home.join(".config/gh")));
+        assert!(leads_to(&sandbox.join(".config/gh"), &home.join(".config/gh")));
     }
 
     const KEYCHAIN: &str = "Library/Keychains";
@@ -534,8 +529,8 @@ mod tests {
         let server = app.k.cfg.layout.server_sandbox("m1");
         app.link_host(&server, None).unwrap();
         for at in [&agent.home, &server.home] {
-            assert!(ours(&at.join(".config/gh"), &home.join(".config/gh")));
-            assert!(ours(&at.join(".aws"), &home.join(".aws")), "credentials are not hidden by default");
+            assert!(leads_to(&at.join(".config/gh"), &home.join(".config/gh")));
+            assert!(leads_to(&at.join(".aws"), &home.join(".aws")), "credentials are not hidden by default");
             assert!(!present(&at.join(".codex")));
         }
 
@@ -553,7 +548,9 @@ mod tests {
         }
         app.save_host_env(&json!({ "paths": [] })).unwrap();
         for at in [&agent.home, &server.home] {
-            assert!(ours(&at.join(".aws"), &home.join(".aws")) && ours(&at.join(".codex"), &home.join(".codex")));
+            assert!(
+                leads_to(&at.join(".aws"), &home.join(".aws")) && leads_to(&at.join(".codex"), &home.join(".codex"))
+            );
         }
 
         // A full path in the home folder, as the open panel picks it, is made relative.
@@ -658,7 +655,7 @@ mod tests {
 
     /// Whether `at` is the same file or folder as `target`, linked itself or through a folder above.
     fn reaches(at: &Path, target: &Path) -> bool {
-        at.canonicalize().is_ok_and(|a| a == target.canonicalize().unwrap())
+        at.real_path().is_ok_and(|a| a == target.real_path().unwrap())
     }
 
     /// Someone who changed the list still gets the defaults they never saw, what they took out
@@ -739,7 +736,7 @@ mod tests {
         for p in [".local/state/opencode", ".cache/opencode"] {
             assert!(!present(&opencode.home.join(p)), "{p}");
         }
-        assert!(ours(&opencode.home.join(".aws"), &home.join(".aws")), "the rest is linked");
+        assert!(leads_to(&opencode.home.join(".aws"), &home.join(".aws")), "the rest is linked");
         std::fs::write(own(&opencode), "own, renewed").unwrap();
         app.sandbox_env("cx", AgentKind::Codex).unwrap();
         assert_eq!(std::fs::read_to_string(own(&codex)).unwrap(), "theirs", "another kind runs the person's");

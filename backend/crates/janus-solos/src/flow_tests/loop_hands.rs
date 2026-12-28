@@ -7,6 +7,7 @@ use super::*;
 use crate::loops::LoopInput;
 use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_library::loops::LoopDef;
 use janus_model::loops::WakeReason;
@@ -18,7 +19,7 @@ pub(super) fn chats_in_project(h: &Harness) {
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::rename(&h.repo, &at).unwrap();
     let mut project = h.solos.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
-    project["path"] = json!(at.canonicalize().unwrap());
+    project["path"] = json!(at.real_path().unwrap());
     h.solos.k.db.put_config(ConfigKind::Project, "ws", &project, now_ms()).unwrap();
 }
 

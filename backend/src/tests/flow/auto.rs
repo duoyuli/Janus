@@ -5,6 +5,7 @@
 use super::steward::{say, with_steward};
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_kernel::auto::{AT_ONCE, Side, Work};
 use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
@@ -30,7 +31,7 @@ fn git_project(h: &Harness, id: &str) {
     project["id"] = json!(id);
     project["name"] = json!(id);
     project["readCommits"] = json!(true);
-    project["path"] = json!(repo.canonicalize().unwrap());
+    project["path"] = json!(repo.real_path().unwrap());
     h.app.k.db.put_config(ConfigKind::Project, id, &project, now_ms()).unwrap();
 }
 

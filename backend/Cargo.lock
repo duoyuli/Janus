@@ -1296,7 +1296,6 @@ dependencies = [
  "jiff 1.1.1",
  "reqwest",
  "rusqlite",
- "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1315,7 +1314,6 @@ dependencies = [
  "janus-base",
  "janus-kernel",
  "janus-store",
- "nix",
  "serde",
  "serde_json",
  "tokio",
@@ -1335,7 +1333,6 @@ dependencies = [
  "jiff 1.1.1",
  "reqwest",
  "rusqlite",
- "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1357,7 +1354,10 @@ name = "janus-base"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "getrandom 0.4.4",
  "jiff 1.1.1",
+ "nix",
+ "objc2-foundation",
  "rustix",
  "serde",
  "serde_json",
@@ -1366,6 +1366,7 @@ dependencies = [
  "tokio",
  "toml",
  "unicode-normalization",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1521,7 +1522,6 @@ dependencies = [
  "janus-model",
  "janus-store",
  "rusqlite",
- "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1584,7 +1584,6 @@ dependencies = [
  "janus-store",
  "jiff 1.1.1",
  "mail-parser",
- "objc2-foundation",
  "reqwest",
  "rmcp",
  "rusqlite",

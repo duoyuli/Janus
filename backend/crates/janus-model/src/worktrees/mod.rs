@@ -14,6 +14,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::git::{read, write};
 use janus_base::lang::Lang;
 use janus_base::process::Start;
+use janus_base::sys::RealPath;
 use janus_base::text::short_sha;
 use janus_base::tr;
 use janus_base::turn::Turns;
@@ -749,8 +750,7 @@ fn drop_worktree(repo: &Path, path: &Path) -> Result<()> {
 
 /// Whether the repository has a worktree entry for `path`.
 fn registered(repo: &Path, path: &Path) -> bool {
-    let place =
-        |p: &Path| p.canonicalize().ok().or_else(|| Some(p.parent()?.canonicalize().ok()?.join(p.file_name()?)));
+    let place = |p: &Path| p.real_path().ok().or_else(|| Some(p.parent()?.real_path().ok()?.join(p.file_name()?)));
     let want = place(path);
     read(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default().lines().any(|l| {
         l.strip_prefix("worktree ")
@@ -949,7 +949,7 @@ mod tests {
         for hook in HOOKS {
             let h = r.join(".git/hooks").join(hook);
             std::fs::write(&h, format!("#!/bin/sh\ntouch \"{}/{hook}-ran\"\n", dir.display())).unwrap();
-            std::fs::set_permissions(&h, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+            janus_base::sys::make_executable(&h).unwrap();
         }
         create(&r, &w, &base, "r2").unwrap();
         std::fs::write(w.join("new.txt"), "from the run\n").unwrap();
@@ -1143,8 +1143,8 @@ mod tests {
         let err = bring_back(&r, &w, &branch, &base, "d").unwrap_err();
         let Some(Stop::Uncommitted { dir: at, files }) = err.downcast_ref::<Stop>() else { panic!("{err}") };
         assert_eq!(
-            (at.canonicalize().unwrap(), files.as_slice()),
-            (r.canonicalize().unwrap(), ["README.md".to_string()].as_slice())
+            (at.real_path().unwrap(), files.as_slice()),
+            (r.real_path().unwrap(), ["README.md".to_string()].as_slice())
         );
         assert_eq!(head(&r), base);
         assert_eq!(file(&r, "README.md").as_deref(), Some("the person's draft\n"));
@@ -1243,11 +1243,10 @@ mod tests {
         std::fs::write(r.join("notes.txt"), "ONE by the person\ntwo\nthree\nfour\nfive\n").unwrap();
         std::fs::create_dir_all(r.join("sub")).unwrap();
         std::fs::write(r.join("sub/same.txt"), "same\n").unwrap();
-        let mode = |m| std::fs::set_permissions(r.join("sub"), std::os::unix::fs::PermissionsExt::from_mode(m));
-        mode(0o555).unwrap();
+        janus_base::testkit::system::set_writable(&r.join("sub"), false);
 
         let err = bring_back(&r, &w, &branch, &base, "s").unwrap_err();
-        mode(0o755).unwrap();
+        janus_base::testkit::system::set_writable(&r.join("sub"), true);
         assert!(format!("{err:#}").contains("没有合并到分支"), "{err:#}");
         assert_eq!(head(&r), base, "nothing moved");
         assert_eq!(file(&r, "notes.txt").as_deref(), Some("ONE by the person\ntwo\nthree\nfour\nfive\n"), "back");
@@ -1389,13 +1388,12 @@ mod tests {
     /// worktree back: no directory, no entry.
     #[test]
     fn a_worktree_that_cannot_be_finished_is_taken_back() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = repo("half");
         let (r, w) = (dir.join("repo"), dir.join("home/work/goals/f"));
-        std::fs::set_permissions(r.join(".env"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        janus_base::testkit::system::set_readable(&r.join(".env"), false);
         assert!(create(&r, &w, &head(&r), "f").is_err());
         assert!(!w.exists() && !registered(&r, &w));
-        std::fs::set_permissions(r.join(".env"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        janus_base::testkit::system::set_readable(&r.join(".env"), true);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

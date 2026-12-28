@@ -72,7 +72,6 @@ mod tests {
     use janus_base::testkit::input;
     use serde_json::{Value, json};
     use std::collections::HashMap;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn claude_exports_reach_the_runtime_and_private_values_round_trip_by_name() {
@@ -112,7 +111,7 @@ mod tests {
         assert_eq!(shown["env"]["ANTHROPIC_AUTH_TOKEN"], "test-token-value");
         assert_eq!(shown["env"]["ANTHROPIC_MODEL"], "deepseek-v4.1-flash");
         let file = sessions.k.cfg.layout.agent_secrets("gateway");
-        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(janus_base::testkit::system::is_owner_only(&file));
         assert_eq!(sessions.agents.redact(id, "token=test-token-value"), "token=<secret>");
 
         body["id"] = json!(id);

@@ -10,6 +10,7 @@
 
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_base::tr;
 use janus_base::util::{hex, now_ms, random_bytes};
 use serde::{Deserialize, Serialize};
@@ -106,7 +107,7 @@ pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec
             "from {from} is not allowed: it must be a file in the working directory, by its path from there, with no .. and no part starting with .; copy a hidden file somewhere not hidden first"
         )
     };
-    let Ok(root) = workdir.canonicalize() else {
+    let Ok(root) = workdir.real_path() else {
         return Err(lang
             .pick("这个会话没有工作目录，from 用不了", "This session has no working directory to read from")
             .into());
@@ -120,7 +121,7 @@ pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec
     if !plain_parts(inside) {
         return Err(not_allowed());
     }
-    let Ok(real) = root.join(inside).canonicalize() else {
+    let Ok(real) = root.join(inside).real_path() else {
         return Err(tr!(lang, "工作目录里没有 {from}", "There is no {from} in the working directory"));
     };
     if !real.strip_prefix(&root).is_ok_and(plain_parts) {
@@ -149,7 +150,7 @@ pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec
     // cannot be told from the file it names, which may be outside the working directory or
     // hidden: a file with more than one name is not read.
     let opened = file.metadata().map_err(cannot)?;
-    if !opened.is_file() || std::os::unix::fs::MetadataExt::nlink(&opened) > 1 {
+    if !opened.is_file() || janus_base::sys::names_of(&file).map_err(cannot)? > 1 {
         return Err(tr!(
             lang,
             "{from} 有不止一个名字（硬链接），可能是工作目录外面或隐藏的文件：把内容复制成一个新文件再发布",
@@ -514,8 +515,8 @@ pub fn file(root: &Path, artifact: &str, version: u32, path: &str) -> Option<Pat
     if !is_id(artifact) {
         return None;
     }
-    let dir = root.join(artifact).join(format!("v{version}")).canonicalize().ok()?;
-    let real = dir.join(path).canonicalize().ok()?;
+    let dir = root.join(artifact).join(format!("v{version}")).real_path().ok()?;
+    let real = dir.join(path).real_path().ok()?;
     (real.starts_with(&dir) && real.is_file()).then_some(real)
 }
 

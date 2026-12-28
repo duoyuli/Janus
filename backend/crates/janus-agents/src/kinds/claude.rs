@@ -193,10 +193,7 @@ impl Driver for Claude {
         }
         if src.join(".credentials.json").is_file() {
             out.push((".credentials.json".into(), "登录令牌".into()));
-        } else if cfg!(target_os = "macos")
-            && src == expand_home(PROFILE.home, person)
-            && keychain_credentials().is_some()
-        {
+        } else if src == expand_home(PROFILE.home, person) && keychain_credentials().is_some() {
             out.push((".credentials.json".into(), "登录令牌（来自钥匙串）".into()));
         }
         out

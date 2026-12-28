@@ -7,6 +7,7 @@ use crate::Pages;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_base::sys::RealPath;
 use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
 use janus_kernel::records::RecordRow;
 use janus_session::action::stored_record;
@@ -23,7 +24,7 @@ pub(crate) struct PathQuery {
 
 /// `path` with links resolved, when it is a file.
 fn real_file(path: &Path) -> Result<PathBuf, ApiError> {
-    match path.canonicalize() {
+    match path.real_path() {
         Ok(p) if p.is_file() => Ok(p),
         _ => Err(ApiError::not_found("文件不存在")),
     }
@@ -31,7 +32,7 @@ fn real_file(path: &Path) -> Result<PathBuf, ApiError> {
 
 /// `real` is inside `dir` (both with links resolved).
 fn inside(real: &Path, dir: &Path) -> bool {
-    dir.canonicalize().is_ok_and(|d| real.starts_with(d))
+    dir.real_path().is_ok_and(|d| real.starts_with(d))
 }
 
 /// A file Janus stored for run `row` itself: an output or a diff of its subtasks (`outputs`), or
@@ -56,7 +57,7 @@ fn run_doc(pages: &Pages, row: &RecordRow, path: &str) -> Result<PathBuf, ApiErr
     }
     let work = row.kind.dirs(&pages.k.cfg.layout, &row.id).work;
     let docs = pages.views.with_fold(&row.id, None, |f| f.docs(&work, &pages.k.cfg.host_home))?.unwrap_or_default();
-    let listed = docs.iter().any(|d| Path::new(&d.path).canonicalize().is_ok_and(|p| p == real));
+    let listed = docs.iter().any(|d| Path::new(&d.path).real_path().is_ok_and(|p| p == real));
     if !listed {
         return Err(ApiError::forbidden("只能读取这个任务交付、保存或提到的文档"));
     }
@@ -191,7 +192,7 @@ pub(crate) async fn doc_asset(
     let source = std::fs::read_to_string(&doc).unwrap_or_default();
     let linked = link_targets(&source)
         .iter()
-        .any(|t| resolve(&doc, t, &pages.k.cfg.host_home).canonicalize().is_ok_and(|p| p == real));
+        .any(|t| resolve(&doc, t, &pages.k.cfg.host_home).real_path().is_ok_and(|p| p == real));
     if !linked {
         return Err(ApiError::forbidden("文档里没有链到这个文件"));
     }

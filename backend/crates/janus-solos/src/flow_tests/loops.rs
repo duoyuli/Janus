@@ -5,6 +5,7 @@
 use super::*;
 use crate::testkit::{cron, loop_input, new_loop, wake_prompts};
 use janus_base::process::Start;
+use janus_base::sys::RealPath;
 use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
@@ -41,7 +42,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
         .as_str()
         .unwrap()
         .to_string();
-    assert_eq!(PathBuf::from(&session_cwd), copy.canonicalize().unwrap(), "its session works in the copy");
+    assert_eq!(PathBuf::from(&session_cwd), copy.real_path().unwrap(), "its session works in the copy");
     // The person commits meanwhile: the next wake starts from that commit, without its old file.
     std::fs::write(h.repo.join("new.md"), "new\n").unwrap();
     for args in [&["add", "new.md"][..], &["commit", "-q", "-m", "new"]] {

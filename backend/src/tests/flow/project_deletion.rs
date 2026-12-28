@@ -170,7 +170,6 @@ async fn what_goes_on_is_stopped_and_unmerged_work_kept_as_a_patch() {
 /// nothing new starts in it. What could not go is said, and goes after a restart.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_deletion_cut_short_is_finished_after_a_restart() {
-    use std::os::unix::fs::PermissionsExt;
     let h = harness("project-delete-short", &[("lead", false), ("m1", true)], json!({}));
     let (talk, also) = (chat_in(&h, "ws").await, chat_in(&h, "ws").await);
     let loose = chat(&h.app.solos, "m1", "随口问一句").await;
@@ -200,12 +199,12 @@ async fn a_deletion_cut_short_is_finished_after_a_restart() {
     let locked = RecordKind::Solo(SoloKind::Chat).dirs(&app.k.cfg.layout, &talk).logs.join("locked");
     std::fs::create_dir_all(&locked).unwrap();
     std::fs::write(locked.join("lead.log"), "x").unwrap();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    janus_base::testkit::system::set_writable(&locked, false);
     let (status, said) = delete(&app, "/api/setup/projects/ws?lang=zh").await;
     assert!(status >= 400 && said.to_string().contains("还有 1 条记录没删掉"), "{status} {said}");
     assert_eq!(app.k.db.records_in("ws").unwrap(), [(LogOwner::Solo, talk.clone())]);
     assert_eq!(app.library.deletions().unwrap().len(), 1, "it is still to be finished");
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    janus_base::testkit::system::set_writable(&locked, true);
     stop(&app).await;
 
     let app = served_app(&h.dir, |_| {});
@@ -297,13 +296,12 @@ async fn kept(app: &App) -> Value {
 
 /// Files of record `run` that cannot be removed until `open` is true, as when an agent holds them.
 fn hold_back(app: &App, run: &str, open: bool) {
-    use std::os::unix::fs::PermissionsExt;
     let locked = RecordKind::Goal.dirs(&app.k.cfg.layout, run).logs.join("locked");
     if !open {
         std::fs::create_dir_all(&locked).unwrap();
         std::fs::write(locked.join("lead.log"), "x").unwrap();
     }
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(if open { 0o700 } else { 0o500 })).unwrap();
+    janus_base::testkit::system::set_writable(&locked, open);
 }
 
 /// Where a deletion kept unmerged changes is said in the app until the person has seen it, however

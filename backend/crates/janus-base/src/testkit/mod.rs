@@ -1,11 +1,13 @@
 //! What tests of any package share: a scratch folder (`scratch`), writing a file with its folders,
-//! the shared test data (`testdata`), running `git` in a test repository, and waiting for a condition. Always compiled, so the tests
+//! the shared test data (`testdata`), running `git` in a test repository, what tests ask of the system (`system`), and waiting for a condition. Always compiled, so the tests
 //! of the packages above use it; only tests do (`testkit_is_used_only_by_tests`). Building an
 //! `App` is the service's `app::testkit`.
 
 pub mod scratch;
+pub mod system;
 
 use crate::process::Start;
+use crate::sys::RealPath;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,7 +15,7 @@ use std::time::Duration;
 /// A fresh scratch folder for test `name` (`scratch::dir`), resolved (`/private/var/…` for
 /// `/var/…`), as the paths Janus records are.
 pub fn resolved_dir(name: &str) -> PathBuf {
-    scratch::dir(name).canonicalize().unwrap()
+    scratch::dir(name).real_path().unwrap()
 }
 
 /// Write `text` to `path`, making its folders first.

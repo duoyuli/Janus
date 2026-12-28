@@ -12,7 +12,7 @@ use agent_client_protocol::{
 };
 use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::quota::account::QuotaReporter;
-use janus_base::process::StartAsync;
+use janus_base::process::{Family, StartAsync};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -62,6 +62,8 @@ type Connection = agent_client_protocol::v1::ConnectionTo<Agent>;
 pub struct AcpConn {
     cx: Connection,
     child: Mutex<Child>,
+    /// The runtime with the agent it started.
+    family: Family,
     pending: Pending,
     task: StdMutex<Option<tokio::task::JoinHandle<()>>>,
     pub agent_info: Value,
@@ -92,12 +94,8 @@ impl AcpConn {
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>)> {
         let log = stderr_log()?;
         let mut cmd = Command::new(&spec.program);
-        cmd.env_clear();
-        #[cfg(unix)]
-        {
-            cmd.process_group(0);
-        }
-        let mut child = cmd
+        let (mut child, family) = cmd
+            .env_clear()
             .args(&spec.args)
             .envs(spec.env.iter().cloned())
             .current_dir(cwd)
@@ -105,7 +103,7 @@ impl AcpConn {
             .stdout(Stdio::piped())
             .stderr(Stdio::from(log))
             .kill_on_drop(true)
-            .start()
+            .start_family()
             .with_context(|| format!("启动 {} 失败", spec.name))?;
         let stdin = child.stdin.take().context("no stdin")?;
         let stdout = child.stdout.take().context("no stdout")?;
@@ -214,6 +212,7 @@ impl AcpConn {
             }
         };
         let conn = AcpConn {
+            family,
             cx,
             child: Mutex::new(child),
             pending,
@@ -363,10 +362,9 @@ impl AcpConn {
             task.abort();
         }
         let mut child = self.child.lock().await;
-        // The runtime runs in its own process group with the agent it started: the whole group is
-        // ended, so the agent does not outlive its runtime (AT-02), even when the runtime goes first.
-        if let Some(pid) = child.id() {
-            janus_base::process::stop_group(pid);
+        // The agent does not outlive its runtime (AT-02), even when the runtime goes first.
+        if child.id().is_some() {
+            self.family.stop();
         }
         let last = std::time::Duration::from_secs(3);
         if tokio::time::timeout(janus_base::process::STOP_GRACE + last, child.wait()).await.is_err() {

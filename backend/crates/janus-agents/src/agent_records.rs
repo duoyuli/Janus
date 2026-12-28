@@ -18,6 +18,7 @@
 
 use crate::kinds::AgentKind;
 use crate::usage::Tokens;
+use janus_base::sys::RealPath;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
@@ -82,7 +83,7 @@ fn project_of(dir: &Path) -> String {
 /// it. An agent names one after the path it was started with or the one the system resolves it to.
 fn projects_of(config: &Path, home: &Path, dir: &Path) -> Vec<PathBuf> {
     let Ok(below) = dir.strip_prefix(home) else { return vec![] };
-    let resolved = home.canonicalize().unwrap_or_else(|_| home.to_path_buf()).join(below);
+    let resolved = home.real_path().unwrap_or_else(|_| home.to_path_buf()).join(below);
     let names = [project_of(dir), project_of(&resolved)];
     std::fs::read_dir(config.join(PROJECTS))
         .into_iter()
@@ -345,7 +346,7 @@ mod tests {
     /// person's projects, another record, a name that only starts the same.
     #[test]
     fn only_the_empty_folders_of_a_deleted_directory_go() {
-        let home = dir("forget-dir").canonicalize().unwrap();
+        let home = dir("forget-dir").real_path().unwrap();
         let config = home.join("data/agents/a/config");
         let work = home.join("work/chats/c1");
         let project = |path: &Path| config.join("projects").join(project_of(path));
@@ -375,10 +376,10 @@ mod tests {
     /// A home reached through a link: Claude Code may name the folder after either path.
     #[test]
     fn a_folder_named_after_the_resolved_path_goes_too() {
-        let root = dir("forget-link").canonicalize().unwrap();
+        let root = dir("forget-link").real_path().unwrap();
         let (real, link) = (root.join("real"), root.join("link"));
         std::fs::create_dir_all(&real).unwrap();
-        std::os::unix::fs::symlink(&real, &link).unwrap();
+        janus_base::sys::link(&real, &link).unwrap();
         let config = link.join("config");
         let named = |home: &Path| config.join("projects").join(project_of(&home.join("work/chats/c1")));
         for home in [&real, &link] {
@@ -403,7 +404,7 @@ mod tests {
         write(from.join(format!("{day}/rollout-2026-12-22T11-00-00-xyz.jsonl")), "other");
         write(from.join(format!("{day}/abc.json")), "not a record");
         write(from.join("outside.jsonl"), "outside");
-        std::os::unix::fs::symlink(from.join("outside.jsonl"), from.join("sessions/2026/12/21-abc.jsonl")).unwrap();
+        janus_base::sys::link(from.join("outside.jsonl"), from.join("sessions/2026/12/21-abc.jsonl")).unwrap();
         write(to.join(format!("{day}/rollout-2026-12-22T10-00-00-abc.jsonl")), "old");
         assert!(carry(AgentKind::Codex, &from, &to, "abc").unwrap());
         let mut files: Vec<String> = vec![];

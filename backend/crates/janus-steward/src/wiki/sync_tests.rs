@@ -432,7 +432,7 @@ async fn a_link_in_the_repository_is_not_followed() {
     let (app, d, _url, phone) = synced("wiki-remote-link").await;
     let secret = d.join("secret.txt");
     std::fs::write(&secret, "密钥\n").unwrap();
-    std::os::unix::fs::symlink(&secret, phone.join("人/李四.md")).unwrap();
+    janus_base::sys::link(&secret, phone.join("人/李四.md")).unwrap();
     push_from(&phone, "me@phone.example", "链接");
     app.wiki_sync(true).await.unwrap();
     let file = app.wiki().dir.join("人/李四.md");

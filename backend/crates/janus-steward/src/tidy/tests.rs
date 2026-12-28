@@ -175,7 +175,7 @@ async fn a_plan_stays_in_its_folder_and_keeps_what_is_recent() {
     std::fs::write(dl.join("today.dmg"), "new").unwrap();
     let outside = d.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, dl.join("link")).unwrap();
+    janus_base::sys::link(&outside, dl.join("link")).unwrap();
     let id = folder(&app, &dl);
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     let propose = |changes: Value| {

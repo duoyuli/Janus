@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_library::project::{Project, ProjectInput};
 use janus_model::chat::NewChat;
@@ -143,7 +144,7 @@ async fn a_chat_outside_a_project_has_its_own_directory() {
     let row = h.app.k.db.record(&id).unwrap().unwrap();
     assert_eq!(row.snapshot["project"], Value::Null);
     let own = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id).work;
-    assert_eq!(PathBuf::from(&row.workdir), own.canonicalize().unwrap());
+    assert_eq!(PathBuf::from(&row.workdir), own.real_path().unwrap());
     let listed = h.app.holding.listed(vec![row], Lang::Zh).unwrap();
     assert_eq!(listed[0].project, None);
     let _ = std::fs::remove_dir_all(&h.dir);

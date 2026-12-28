@@ -3,8 +3,8 @@
 
 use janus_base::lang::Lang;
 use janus_base::process::StartAsync;
-use nix::net::if_::InterfaceFlags;
-use std::net::{IpAddr, Ipv6Addr};
+use janus_base::sys::RealPath;
+use std::net::IpAddr;
 use std::time::Duration;
 
 /// The network an address is on, in the order they are listed.
@@ -104,15 +104,8 @@ fn host(ip: IpAddr) -> String {
 /// This Mac's addresses for other devices, the local network's first; on the tailnet its name there
 /// too, when it has one.
 pub async fn addresses() -> Vec<Address> {
-    let found = nix::ifaddrs::getifaddrs().into_iter().flatten().filter_map(|i| {
-        let up = i.flags.contains(InterfaceFlags::IFF_UP | InterfaceFlags::IFF_RUNNING);
-        let at = i.address.filter(|_| up)?;
-        let four = at.as_sockaddr_in().map(|a| IpAddr::V4(a.ip()));
-        let ip = four.or_else(|| at.as_sockaddr_in6().map(|a| IpAddr::V6(Ipv6Addr::from(a.ip().octets()))))?;
-        Some((i.interface_name, ip))
-    });
     let mut out = vec![];
-    for (network, ip) in worth_a_link(found) {
+    for (network, ip) in worth_a_link(janus_base::sys::network_addresses()) {
         if network == Network::Tailscale
             && let Some(name) = tailnet_name(ip).await
         {
@@ -135,7 +128,7 @@ async fn asked(args: &[&str]) -> Option<String> {
 /// once answered no when it asked, or has it let nothing in. What cannot be read is no.
 pub async fn firewall_blocks_janus() -> bool {
     const FIREWALL: &str = "/usr/libexec/ApplicationFirewall/socketfilterfw";
-    let Ok(janus) = std::env::current_exe().and_then(std::fs::canonicalize) else { return false };
+    let Ok(janus) = std::env::current_exe().and_then(|p| p.real_path()) else { return false };
     let said = async |args: &[&str]| asked(&[&[FIREWALL], args].concat()).await.unwrap_or_default();
     let on = said(&["--getglobalstate"]).await;
     let all = said(&["--getblockall"]).await;

@@ -4,6 +4,7 @@
 
 use crate::git;
 use crate::process::Start;
+use crate::sys::RealPath;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -24,10 +25,10 @@ pub fn resolved_within(path: &Path, dir: &Path) -> Option<String> {
     if !path.is_absolute() {
         return None;
     }
-    let dir = dir.canonicalize().ok()?;
-    let real = match path.canonicalize() {
+    let dir = dir.real_path().ok()?;
+    let real = match path.real_path() {
         Ok(p) => p,
-        Err(_) => path.parent()?.canonicalize().ok()?.join(path.file_name()?),
+        Err(_) => path.parent()?.real_path().ok()?.join(path.file_name()?),
     };
     real.strip_prefix(&dir).ok().map(|r| r.to_string_lossy().to_string())
 }

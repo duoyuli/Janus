@@ -5,6 +5,8 @@
 use crate::Agents;
 use crate::kinds::AgentKind;
 use anyhow::Result;
+use janus_base::sys::{PROGRAM_ENV, home_env, same_var};
+use std::path::Path;
 
 impl Agents {
     /// A fresh user environment for one agent: its own HOME, XDG directories and temp dir
@@ -25,16 +27,15 @@ impl Agents {
 // @project-doc docs/operations/20261031-security.md#agent_isolation
 pub fn sandbox_vars(sandbox: &janus_base::layout::Sandbox) -> Result<Vec<(String, String)>> {
     let root = sandbox.home.clone();
-    let paths = [
-        ("HOME", root.clone()),
+    let mut paths = home_env(&root, &sandbox.tmp);
+    paths.extend([
         ("XDG_CONFIG_HOME", root.join(".config")),
         ("XDG_DATA_HOME", root.join(".local/share")),
         ("XDG_STATE_HOME", root.join(".local/state")),
         ("XDG_CACHE_HOME", root.join(".cache")),
-        ("TMPDIR", sandbox.tmp.clone()),
-    ];
+    ]);
     let mut env: Vec<(String, String)> =
-        HOST_ENV.iter().filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v))).collect();
+        HOST_ENV.iter().chain(PROGRAM_ENV).filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v))).collect();
     for (k, p) in paths {
         std::fs::create_dir_all(&p)?;
         env.push((k.to_string(), p.to_string_lossy().to_string()));
@@ -43,7 +44,7 @@ pub fn sandbox_vars(sandbox: &janus_base::layout::Sandbox) -> Result<Vec<(String
 }
 
 /// The only variables an agent inherits from the host: enough to find executables, render text and
-/// reach the person's ssh-agent. Everything else (HOME, XDG_*, credentials, proxies, Git and agent
+/// reach the person's ssh-agent, with what a program needs on this system (`PROGRAM_ENV`). Everything else (HOME, XDG_*, credentials, proxies, Git and agent
 /// settings) is set by Janus or absent; the person's sign-ins reach it through its HOME (`host_env`).
 pub(crate) const HOST_ENV: &[&str] =
     &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "USER", "LOGNAME", "SHELL", "TZ", "SSH_AUTH_SOCK"];
@@ -53,10 +54,11 @@ pub(crate) const HOST_ENV: &[&str] =
 /// be pointed back at the person's own; and Claude Code's variable that puts its sign-in in another
 /// keychain item than its config folder's.
 pub fn is_sandbox_var(k: &str) -> bool {
-    matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
-        || AgentKind::ALL.iter().any(|r| r.profile().config_dir_var() == Some(k))
-        || k == "CLAUDE_SECURESTORAGE_CONFIG_DIR"
-        || k.starts_with("JANUS_")
+    let xdg = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
+    let own = home_env(Path::new(""), Path::new("")).into_iter().map(|(name, _)| name);
+    let config = AgentKind::ALL.iter().filter_map(|r| r.profile().config_dir_var());
+    own.chain(xdg).chain(config).chain(["PATH", "CLAUDE_SECURESTORAGE_CONFIG_DIR"]).any(|name| same_var(name, k))
+        || k.get(..6).is_some_and(|start| same_var(start, "JANUS_"))
 }
 
 #[cfg(test)]

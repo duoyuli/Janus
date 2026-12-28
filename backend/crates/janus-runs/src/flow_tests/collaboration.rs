@@ -5,6 +5,7 @@
 //! the work in `critique.rs`.
 
 use super::*;
+use janus_base::sys::RealPath;
 use janus_model::who::Who;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -149,7 +150,7 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
         .save_project(&janus_base::testkit::input(json!({
             "id": "ws",
             "name": "ws",
-            "path": h.repo.canonicalize().unwrap(),
+            "path": h.repo.real_path().unwrap(),
             "who": { "team": { "lead": { "employee": "lead" }, "seats": [
                 { "employee": "lead" },
                 { "employee": "dev", "clones": 2 },

@@ -6,6 +6,7 @@
 
 use super::steward::{say, with_steward};
 use super::*;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{RecordKind, SoloKind};
@@ -118,7 +119,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
 pub(super) fn other_project(h: &Harness) -> PathBuf {
     let path = h.dir.join("elsewhere");
     std::fs::create_dir_all(&path).unwrap();
-    let path = path.canonicalize().unwrap();
+    let path = path.real_path().unwrap();
     let mut project = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
     (project["id"], project["name"], project["path"]) = (json!("other"), json!("别处"), json!(path));
     project["who"] = json!({ "employee": "m1" });

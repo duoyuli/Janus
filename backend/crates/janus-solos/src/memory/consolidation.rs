@@ -9,6 +9,7 @@ use crate::memory::store::MemoryDb;
 use crate::memory::store::{ChangeBy, MemoryChange};
 use crate::solo::Solo;
 use crate::solo::kind::KindHooks;
+use janus_base::sys::RealPath;
 use janus_base::turn::Turns;
 use janus_kernel::auto::Work;
 use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
@@ -344,7 +345,7 @@ impl Solos {
             return HashSet::new();
         }
         let same = |repo: &str| {
-            let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
+            let real = |p: &str| Path::new(p).real_path().unwrap_or_else(|_| PathBuf::from(p));
             repo == top || real(repo) == real(top)
         };
         let merges =

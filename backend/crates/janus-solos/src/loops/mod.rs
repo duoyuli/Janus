@@ -13,6 +13,7 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
@@ -672,7 +673,7 @@ impl Solos {
                 janus_model::worktrees::move_to(&path, &head)?;
             }
         }
-        let root = path.canonicalize().unwrap_or(path);
+        let root = path.real_path().unwrap_or(path);
         // Where it is now: `head`, or where it stayed while the person talks to it.
         let at = janus_model::worktrees::head_of(&root).unwrap_or(head);
         let workdir = checkout.start_in(root.clone());
@@ -1058,7 +1059,7 @@ fn try_of(e: &Event) -> Option<(Try, WakeReason)> {
 
 /// Whether two paths name the same directory (`/var` and `/private/var` on macOS).
 fn same_dir(a: &Path, b: &Path) -> bool {
-    a == b || a.canonicalize().ok().is_some_and(|x| b.canonicalize().ok().is_some_and(|y| x == y))
+    a == b || a.real_path().ok().is_some_and(|x| b.real_path().ok().is_some_and(|y| x == y))
 }
 
 /// Loops by what needs the person first: one that failed, then those at work, then the sleeping

@@ -11,6 +11,7 @@ use crate::serve::{SessionServers, janus, routed};
 use anyhow::Result;
 use axum::Router;
 use janus_base::process::Start;
+use janus_base::sys::RealPath;
 use janus_base::util::now_ms;
 use janus_kernel::http::HasKernel;
 use janus_kernel::records::RecordsDb;
@@ -95,7 +96,7 @@ pub fn cast(app: &impl HasKernel, dir: &Path, repo: &Path, members: &[(&str, boo
         ConfigKind::Project,
         "ws",
         &json!({
-            "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), 
+            "id": "ws", "name": "ws", "path": repo.real_path().unwrap(), 
             "who": { "team": { "lead": { "employee": members[0].0 }, "seats": ms } }, "sharedContext": "", "aboutYou": true,
             // Off here, so a consolidation is told the runs only; `memory_commits` turns it on.
             "readCommits": false

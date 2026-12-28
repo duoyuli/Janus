@@ -9,6 +9,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_base::util::check_id;
 use janus_base::util::expand_home;
 use janus_base::util::new_id;
@@ -126,7 +127,7 @@ impl Library {
         if !path.is_dir() {
             bail!("目录不存在：{}", path.display());
         }
-        Ok(path.canonicalize()?)
+        Ok(path.real_path()?)
     }
 
     /// Where a folder called `name` would be made in `into`: one that is not there, or is there and
@@ -144,7 +145,7 @@ impl Library {
         if !dir.is_dir() {
             bail!("{} 已经有了，换个名字", dir.display());
         }
-        let dir = dir.canonicalize()?;
+        let dir = dir.real_path()?;
         self.free_folder(&dir, "")?;
         if std::fs::read_dir(&dir)?.next().is_some() {
             bail!("{} 里已经有文件了：换个名字，或者直接选这个文件夹", dir.display());
@@ -414,7 +415,7 @@ mod project_tests {
         crate::testkit::people(&app, &[("dev", false)]);
         let code = app.k.cfg.host_home.join("code");
         std::fs::create_dir_all(&code).unwrap();
-        let code = code.canonicalize().unwrap();
+        let code = code.real_path().unwrap();
         let who = json!({ "employee": "dev" });
         let save = |v| app.save_project(&janus_base::testkit::input(v));
         let new = |name: &str| save(json!({ "from": { "new": { "name": name, "into": "~/code" } }, "who": who }));

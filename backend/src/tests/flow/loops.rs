@@ -3,6 +3,7 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_model::loops::WakeReason;
 use janus_model::record::SoloKind;
@@ -276,7 +277,7 @@ async fn a_loop_hears_that_its_chat_waits_for_the_person() {
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::rename(&h.repo, &at).unwrap();
     let mut project = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
-    project["path"] = json!(at.canonicalize().unwrap());
+    project["path"] = json!(at.real_path().unwrap());
     h.app.k.db.put_config(ConfigKind::Project, "ws", &project, now_ms()).unwrap();
     let fields = json!({ "prompt": "看看 CI", "to": { "employee": "m1" }, "wakeNow": true });
     let view = h.app.solos.create_loop("ws", loop_input(&h.app.solos, fields)).await.unwrap();

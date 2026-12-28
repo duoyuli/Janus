@@ -2,6 +2,7 @@
 
 use super::*;
 use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
 use janus_kernel::records::RecordsDb;
 use janus_library::employee::history::Editor;
 use janus_library::employee::history::store::EmployeeHistoryDb;
@@ -47,12 +48,9 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert_eq!(row["goal"], "你好\n第二行", "the first message titles the chat");
     assert_eq!(row["kind"], "chat");
     assert_eq!(row["status"], "running", "the session is open");
-    let dir = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id).work.canonicalize().unwrap();
+    let dir = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id).work.real_path().unwrap();
     assert_eq!(row["workdir"], json!(dir), "the chat works in its own directory under Janus home");
-    assert!(
-        dir.starts_with(h.app.k.cfg.layout.home().join("work/chats").canonicalize().unwrap()),
-        "apart from the runs"
-    );
+    assert!(dir.starts_with(h.app.k.cfg.layout.home().join("work/chats").real_path().unwrap()), "apart from the runs");
     let members = row["snapshot"]["members"].as_array().unwrap();
     assert_eq!(members.len(), 1, "the employee is the only member");
     assert_eq!(members[0]["employee"], "m1");

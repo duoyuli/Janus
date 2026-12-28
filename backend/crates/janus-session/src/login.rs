@@ -8,7 +8,7 @@ use janus_agents::kinds::{Account, AccountLogin};
 use janus_agents::login::{Begun, LOGIN_WAIT, SignIn, sign_in_page};
 use janus_agents::runtimes::VersionPin;
 use janus_agents::{Agent, AgentCheck, LoginState};
-use janus_base::process::StartAsync;
+use janus_base::process::{Family, StartAsync};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,12 +17,6 @@ use tokio::process::{Child, Command};
 
 /// How much of what the program prints is looked through for its page before older text is dropped.
 const LOOKED_THROUGH: usize = 64 * 1024;
-
-/// Runs the program given after it, in its own place, and ends its process group once the other end
-/// of its input closes: Janus holds that end, so a sign-in goes with Janus however that ends, when
-/// nothing of Janus is left to stop it.
-const ENDS_WITH_JANUS: &str =
-    r#"exec 3<&0; (while read -r _; do :; done; kill -TERM 0) <&3 >/dev/null 2>&1 & exec "$@" 3<&-"#;
 
 impl Sessions {
     /// Start the account login of agent `id` in the background, so it finishes even if the app that
@@ -114,16 +108,10 @@ impl Sessions {
         let spec = self.spec_for(id)?;
         let (entry, pin) = self.agents.runtime_entry(c.kind)?;
         let (program, args) = c.kind.profile().runtime.command(&entry, &self.k.cfg.node, login.args);
-        let mut cmd = Command::new("/bin/sh");
-        cmd.env_clear();
-        #[cfg(unix)]
-        {
-            cmd.process_group(0);
-        }
-        let child = cmd
+        let mut cmd = Command::from(janus_base::process::ending_with_janus(&program));
+        let (child, family) = cmd
+            .env_clear()
             .envs(spec.env.iter().cloned())
-            .args(["-c", ENDS_WITH_JANUS, "sh"])
-            .arg(&program)
             .args(args)
             // Open and silent: one that also takes a code typed in would read its end as an answer,
             // and the end of it is the end of Janus.
@@ -131,9 +119,9 @@ impl Sessions {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
-            .start()
+            .start_family()
             .context("登录程序没能启动")?;
-        Ok(Program { child, _pins: spec.pins.into_iter().chain([pin]).collect() })
+        Ok(Program { child, family, _pins: spec.pins.into_iter().chain([pin]).collect() })
     }
 
     /// Read what the program prints to its end, so it never waits for a reader, taking only the page
@@ -209,19 +197,21 @@ impl Sessions {
     }
 }
 
-/// A login's program, which leads a process group of its own: one that starts another to do the
-/// work would leave it running if only it were ended.
+/// A login's program.
 struct Program {
     child: Child,
+    /// With what it starts: one that starts another to do the work would leave it running if only it were
+    /// ended.
+    family: Family,
     /// Keeps the files it runs from while it runs, as a session's (`AgentSpec::pins`).
     _pins: Vec<Arc<VersionPin>>,
 }
 
 impl Program {
-    /// End it, and wait until it is gone: TERM at first, KILL for one that ignores that (`stop_group`).
+    /// End it, and wait until it is gone: asked to at first, ended if it ignores that (`Family::stop`).
     async fn end(&mut self) {
-        if let Some(pid) = self.child.id() {
-            janus_base::process::stop_group(pid);
+        if self.child.id().is_some() {
+            self.family.stop();
             let _ = self.child.wait().await;
         }
     }
@@ -239,8 +229,8 @@ fn ended(status: std::process::ExitStatus) -> Result<LoginState> {
 impl Drop for Program {
     fn drop(&mut self) {
         // None once it was waited for: it is over.
-        if let Some(pid) = self.child.id() {
-            janus_base::process::stop_group(pid);
+        if self.child.id().is_some() {
+            self.family.stop();
         }
     }
 }
@@ -300,12 +290,12 @@ mod tests {
     }
 
     /// The process the program kept beside itself, once it runs.
-    async fn child(fake: &Path) -> rustix::process::Pid {
+    async fn child(fake: &Path) -> u32 {
         let file = fake.join("login-child");
         until("the program runs", || std::fs::read_to_string(&file).is_ok_and(|t| !t.is_empty())).await;
         let pid = std::fs::read_to_string(&file).unwrap().parse().unwrap();
         std::fs::remove_file(&file).unwrap();
-        rustix::process::Pid::from_raw(pid).unwrap()
+        pid
     }
 
     /// Every file under `dir` that holds one of the things a sign-in prints and Janus must not keep;
@@ -381,7 +371,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("login-not");
         let sessions = crate::testkit::sessions(&dir);
         let fake = agent(&sessions, "a", "codex", "chatgpt");
-        let gone = |pid| rustix::process::test_kill_process(pid).is_err();
+        let gone = |pid| !janus_base::process::is_running(pid);
 
         does(&fake, "hold");
         sessions.start_login("a", false).unwrap();
@@ -440,7 +430,7 @@ mod tests {
         };
         does(&fake, "ok");
         // Gone with the program, which nobody looks at meanwhile.
-        until("the program is through", || rustix::process::test_kill_process(kept).is_err()).await;
+        until("the program is through", || !janus_base::process::is_running(kept)).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         sessions.cancel_login("a").unwrap();
         assert_eq!(state(&sessions, "a"), Some(LoginState::Cancelled));
@@ -579,14 +569,14 @@ mod tests {
         };
         assert_eq!(save("chatgpt").login_state(), Some(LoginState::Running));
         assert_eq!(save("apikey").login_state(), None);
-        until("it is stopped", || rustix::process::test_kill_process(kept).is_err()).await;
+        until("it is stopped", || !janus_base::process::is_running(kept)).await;
         assert_eq!(state(&sessions, "a"), None);
 
         save("chatgpt");
         sessions.start_login("a", false).unwrap();
         let kept = child(&fake).await;
         sessions.agents.remove_agent("a").unwrap();
-        until("it is stopped", || rustix::process::test_kill_process(kept).is_err()).await;
+        until("it is stopped", || !janus_base::process::is_running(kept)).await;
         assert!(sessions.agents.agents().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

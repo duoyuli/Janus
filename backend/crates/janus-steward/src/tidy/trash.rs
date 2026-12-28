@@ -1,5 +1,4 @@
-//! Moving a file to the Trash: the system's own on macOS (`NSFileManager.trashItem`), so the
-//! Finder can put it back; a folder of its own when `JANUS_TRASH_DIR` names one (the tests, so
+//! Moving a file to the Trash: the system's own (`sys::trash`); a folder of its own when `JANUS_TRASH_DIR` names one (the tests, so
 //! nothing reaches the person's Trash).
 
 use super::ops::Bin;
@@ -17,7 +16,7 @@ pub enum Trash {
 impl Bin for Trash {
     fn put(&self, path: &Path) -> Result<PathBuf> {
         match self {
-            Trash::System => system(path),
+            Trash::System => janus_base::sys::trash(path),
             Trash::Folder(dir) => {
                 std::fs::create_dir_all(dir)?;
                 let name = path.file_name().context("没有名字")?.to_string_lossy().into_owned();
@@ -31,23 +30,6 @@ impl Bin for Trash {
             }
         }
     }
-}
-
-#[cfg(target_os = "macos")]
-fn system(path: &Path) -> Result<PathBuf> {
-    use objc2_foundation::{NSFileManager, NSString, NSURL};
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-    let mut went = None;
-    NSFileManager::defaultManager()
-        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut went))
-        .map_err(|e| anyhow::anyhow!("{}", e.localizedDescription()))?;
-    let went = went.and_then(|u| u.path()).context("废纸篓没有说放到了哪里")?;
-    Ok(PathBuf::from(went.to_string()))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn system(_: &Path) -> Result<PathBuf> {
-    anyhow::bail!("只有 macOS 上能移到废纸篓")
 }
 
 /// The Trash `trash_dir` (Janus's setting) names: a folder of its own, else the system's.

@@ -136,7 +136,7 @@ pub const DEFAULT_HOME: &str = ".janus";
 pub fn read() -> Settings {
     let home = std::env::var("JANUS_HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(DEFAULT_HOME));
+        .unwrap_or_else(|_| PathBuf::from(std::env::var(crate::sys::HOME_VAR).unwrap_or_default()).join(DEFAULT_HOME));
     let file: toml::Table = std::fs::read_to_string(crate::layout::Layout::new(&home).config_file())
         .ok()
         .and_then(|t| t.parse().ok())
@@ -169,7 +169,7 @@ pub fn read() -> Settings {
             .ok()
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default())),
+            .unwrap_or_else(|| PathBuf::from(std::env::var(crate::sys::HOME_VAR).unwrap_or_default())),
         wechat_url: pick("JANUS_WECHAT_URL", "wechat_url", "https://ilinkai.weixin.qq.com"),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),

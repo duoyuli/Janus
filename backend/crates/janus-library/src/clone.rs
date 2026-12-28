@@ -308,6 +308,7 @@ fn remove_staging(staging: &Path) {
 pub(crate) mod tests {
     use super::*;
     use crate::testkit::{library, library_with, people};
+    use janus_base::sys::RealPath;
     use janus_base::testkit::git;
     use janus_model::who::One;
     use serde_json::{Value, json};
@@ -319,7 +320,7 @@ pub(crate) mod tests {
         people(&app, &[("dev", false)]);
         let code = app.k.cfg.host_home.join("code");
         std::fs::create_dir_all(&code).unwrap();
-        (app, code.canonicalize().unwrap())
+        (app, code.real_path().unwrap())
     }
 
     /// A repository called `calc` with one file, and its address.

@@ -3,6 +3,7 @@
 use super::*;
 use crate::testkit::library as test_app;
 use janus_base::process::Start;
+use janus_base::sys::RealPath;
 use std::sync::Arc;
 
 fn app(name: &str) -> (Arc<Library>, PathBuf) {
@@ -125,9 +126,9 @@ async fn folder_selection_imports_only_picked_skills() {
     skill_folder(&root.join("node_modules/ignored"), "ignored", "v1");
     skill_folder(&root.join(".git/ignored"), "ignored", "v1");
     skill_folder(&outside, "outside", "v1");
-    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    janus_base::sys::link(&outside, root.join("link")).unwrap();
     std::fs::write(root.join("mcp.json"), r#"{"mcpServers":{"search":{"command":"search-mcp"}}}"#).unwrap();
-    let root = root.canonicalize().unwrap();
+    let root = root.real_path().unwrap();
     let path = root.to_str().unwrap();
 
     let preview = app.scan_skill_folder(path).unwrap();
@@ -151,7 +152,7 @@ async fn folder_selection_imports_only_picked_skills() {
     assert_eq!(imported["imported"].as_array().unwrap().len(), 2);
     let alpha_id = imported["imported"][1]["item"].as_str().unwrap();
     let alpha_item = app.item(alpha_id).unwrap();
-    assert_eq!(alpha_item.origin, Origin::Folder { path: alpha.canonicalize().unwrap().to_str().unwrap().into() });
+    assert_eq!(alpha_item.origin, Origin::Folder { path: alpha.real_path().unwrap().to_str().unwrap().into() });
     assert!(app.store_dir().join(&alpha_item.revision).join("examples/inner/SKILL.md").is_file());
     assert_eq!(app.import_skill_selection(path, &picked).await.unwrap(), imported);
     let single_import = app.import_skill_selection(alpha.to_str().unwrap(), &[String::new()]).await.unwrap();
@@ -214,9 +215,7 @@ async fn mcp_values_stay_out_of_records() {
     assert!(!view.contains("ghp-secret") && view.contains("\"set\":true"), "{view}");
     let db = std::fs::read(app.k.cfg.layout.db()).unwrap();
     assert!(!String::from_utf8_lossy(&db).contains("ghp-secret"));
-    use std::os::unix::fs::PermissionsExt;
-    let mode = std::fs::metadata(app.values_path(&item.id).unwrap()).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
+    assert!(janus_base::testkit::system::is_owner_only(&app.values_path(&item.id).unwrap()));
 
     // The editor reads the values back, the declared ones only.
     assert_eq!(app.mcp_values_view(&item.id).unwrap(), json!({ "values": { "GITHUB_TOKEN": "ghp-secret" } }));
@@ -289,7 +288,7 @@ async fn git_sources_offer_import_and_update() {
     skill_folder(&upstream.join("skills/pdf/examples/inner"), "inner", "x"); // part of pdf
     std::fs::create_dir_all(upstream.join("node_modules/x")).unwrap();
     std::fs::write(upstream.join("node_modules/x/SKILL.md"), "no").unwrap();
-    std::os::unix::fs::symlink(upstream.join("skills"), upstream.join("linked")).unwrap();
+    janus_base::sys::link(upstream.join("skills"), upstream.join("linked")).unwrap();
     // MCP servers are added by hand or pasted, never taken from a repository.
     std::fs::write(upstream.join("mcp.json"), r#"{"mcpServers": {"search": {"command": "search-mcp"}}}"#).unwrap();
     sh(&upstream, &["init", "-q"]);

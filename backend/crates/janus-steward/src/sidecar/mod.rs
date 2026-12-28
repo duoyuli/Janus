@@ -222,15 +222,15 @@ impl Steward {
         cmd.arg(dir.join("sidecar.mjs"))
             .current_dir(&work)
             .env_clear()
-            .env("HOME", &work)
-            .env("TMPDIR", &work)
+            .envs(janus_base::sys::home_env(&work, &work))
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(log))
             .kill_on_drop(true);
         // A proxy the person set for Janus is the way out for the model's requests too.
-        for var in ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"] {
+        let proxy = ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"];
+        for var in proxy.iter().chain(janus_base::sys::PROGRAM_ENV) {
             if let Ok(v) = std::env::var(var) {
                 cmd.env(var, v);
             }

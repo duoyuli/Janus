@@ -111,9 +111,7 @@ pub fn open(path: &Path, l: Lang) -> Result<Connection> {
 /// start over and the last collection's mark says nothing about them. A file replaced while it was
 /// being opened is not read this time, so the rows read are always the file's they are said to be.
 pub fn open_file(path: &Path, l: Lang) -> Result<(Connection, i64)> {
-    use std::os::unix::fs::MetadataExt;
-    let inode =
-        || -> Result<i64> { Ok(std::fs::metadata(path).map_err(|e| no_access(&e.to_string(), l))?.ino() as i64) };
+    let inode = || janus_base::sys::file_number(path).map_err(|e| no_access(&e.to_string(), l));
     let before = inode()?;
     let conn = open(path, l)?;
     if inode()? != before {

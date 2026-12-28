@@ -44,7 +44,6 @@ fn times_of_day_become_minutes() {
 /// the key and stays private. Run again, it changes nothing; a key with its version is left alone.
 #[test]
 fn a_key_saved_before_versions_gets_one() {
-    use std::os::unix::fs::PermissionsExt;
     let path = temp_path("key-versions");
     let home = janus_migrations::testkit::home_of(&path).to_path_buf();
     drop(janus_migrations::testkit::open_db(&path).unwrap());
@@ -67,7 +66,7 @@ fn a_key_saved_before_versions_gets_one() {
     assert_eq!(key["key"], "sk-old");
     assert!(!version.is_empty());
     assert_eq!(janus_migrations::testkit::config(&conn, "steward", "steward")["keyVersion"], version);
-    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(janus_base::testkit::system::is_owner_only(&file));
 
     // Stopped after the file was written: the settings take the file's version.
     conn.execute("UPDATE configs SET data = json_set(data, '$.keyVersion', '') WHERE kind = 'steward'", []).unwrap();
