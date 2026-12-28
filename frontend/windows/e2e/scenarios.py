@@ -192,13 +192,14 @@ def window(ctx, c):
     c(drawn(app.picture("window-dark")), "深色（window-dark.png）")
     st = app.do()
     c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")
-    scale = st["place"]["scale"]
+    scale, room = st["place"]["scale"], st["room"]
 
     leave(app)
     c(ctx.api("GET", "/api/meta")["home"], "退出应用后，不是它启动的服务继续运行")
 
-    # In the screen's own pixels, and small enough for a laptop's screen at 150%.
-    left = {"x": 60, "y": 10, "width": round(740 * scale), "height": round(485 * scale), "scale": scale, "filled": False}
+    # In the screen's own pixels. At 200% the least the window can be may be all of a small screen.
+    width, height = min(round(740 * scale), room["width"]), min(round(485 * scale), room["height"])
+    left = {"x": min(60, room["width"] - width), "y": min(10, room["height"] - height), "width": width, "height": height, "scale": scale, "filled": False}
     app = ctx.open(size=None, **{"janus.window": left})
     at = app.ready("再打开一次")["place"]
     c(at == left, f"窗口回到上次关上时的位置和大小（{at}）")
