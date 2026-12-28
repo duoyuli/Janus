@@ -29,16 +29,30 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 <a id="computer_use"></a>
 ## Codex 操作电脑
 
-每个 Codex 的 Agent 默认带着 OpenAI 的 Computer Use 程序，能看见和操作这台 Mac 上的应用，不受隔离目录和工作目录限制。项目记忆的整理没有它。
+每个 Codex 的 Agent 默认带着 OpenAI 操作电脑的程序，能看见和操作这台电脑上的应用，不受隔离目录和工作目录限制。项目记忆的整理没有它。
 
-- 来自 ChatGPT 桌面应用的更新源，不跟随重定向，自动更新（[`OFFICIAL`](../../backend/crates/janus-agents/src/computer_use/feed.rs)）。下载后和放进每个 Agent 之前，都核对完整性、OpenAI 的签名和 Apple 公证（[`verified`](../../backend/crates/janus-agents/src/computer_use/mod.rs)）。
-- 要用户给它「屏幕录制」和「辅助功能」。授权按签名认，用户给过 ChatGPT 的，这里直接能用，反过来也一样。
+- 来自 ChatGPT 桌面应用的更新源，不跟随重定向（[`OFFICIAL`](../../backend/crates/janus-agents/src/computer_use/feed.rs)）。
 - **明确接受**：
+  - 许可没有写明可以这样接入，[用户知情后接受](../decisions/20261223-agent_runtimes.md#computer_use)。只给 Codex，只由用户的电脑从 OpenAI 下载，不随 Janus 分发。
   - Codex 默认的「完全访问」下，操作应用前不逐个询问，值班也一样；要先问就换权限模式。
   - 屏幕上的文字会进模型，可能是别人写给 Agent 的指令。
-  - 「始终允许」记在它自己的用户级目录里，对用户自己的 Codex 也生效，Janus 里看不到也撤不回。
-  - 后台服务整台 Mac 只有一个，和用户自己的 Codex 同时操作一个应用时可能点错。
-  - 开会话时不再核对签名：能改那个目录的进程已经有用户的全部权限。
+  - 几个会话或用户自己的 Codex 同时操作时，可能点错。
+
+**macOS**
+
+- 自动更新。下载后和放进每个 Agent 之前，都核对完整性、OpenAI 的签名和 Apple 公证（[`verified`](../../backend/crates/janus-agents/src/computer_use/mod.rs)）。
+- 要用户给它「屏幕录制」和「辅助功能」。授权按签名认，用户给过 ChatGPT 的，这里直接能用，反过来也一样。
+- **明确接受**：「始终允许」记在它自己的用户级目录里，对用户自己的 Codex 也生效，Janus 里看不到也撤不回；开会话时不再核对签名，能改那个目录的进程已经有用户的全部权限。
+
+<a id="computer_use_windows"></a>
+**Windows**：Janus 自己起 MCP 服务，转给那个程序，[为什么](../decisions/20261223-agent_runtimes.md#computer_use_windows)。
+
+- **只运行写在代码里的那一份**：文件名、SHA-256、Windows 认可的签名、证书里 OpenAI 的标识都要对上。下载后、放进每个 Agent 之前和每次启动之前都核对。标识是微软给签名者的固定编号，证书本身几天一换，不能用来认。
+- **Janus 不替用户同意。** 程序每次要碰一个应用时，都把它的请求原样交给 Codex，由权限模式决定放行、询问还是拒绝。用户选了「本次会话允许」才在这个会话里不再问同一个应用。没有「始终允许」。
+- **按 Esc 就停到这一轮结束。** 每个请求带着 Codex 的会话和轮次编号；没有编号的请求不转。
+- **只写隔离目录。** 没有 `CODEX_HOME` 时程序会改用户自己的 `~/.codex`，所以缺了就不启动。
+- 终端由程序自己拒绝。浏览器里的网页要先向 ChatGPT 查过才能看，没登录 ChatGPT 的 Agent 看不了，Janus 不绕过。
+- **明确接受**：操作时占用用户的鼠标和前台窗口；锁屏后仍能看到窗口里的内容，只是不能操作。
 
 <a id="app_updates"></a>
 ## 应用更新
