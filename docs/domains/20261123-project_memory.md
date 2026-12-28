@@ -54,7 +54,7 @@ Agent 自带的记忆不用：它按工作目录分开存，而每个任务的�
 <a id="consolidation_commits"></a>
 ### 读仓库的提交记录
 
-项目文件夹在 Git 仓库里、开着「从提交记录里学」时，整理还会拿到上次以来的提交。还没有记忆的项目，保存时或下次打开 Janus 时就从提交记录开始第一次整理，不等交付（[`Solos::first_due`](../../backend/crates/janus-solos/src/memory/consolidation.rs)）。
+项目文件夹在 Git 仓库里、开着「从提交记录里学」时，整理还会拿到上次以来的提交。还没有记忆的项目，保存时或下次打开 Janus 时就从提交记录开始第一次整理，不等交付（[`Solos::first_due`](../../backend/crates/janus-solos/src/memory/consolidation.rs)）。提交改了哪些文件从项目文件夹写，和记忆的依据写法相同；项目是仓库里的一个文件夹时，不列文件夹以外的文件。
 
 - **由 Janus 读，只读说明、日期和改了哪些文件**，不读代码、作者和邮箱。提交说明是别人写的，当外部内容处理：写下的记忆都带标记，不能写成「核对过」。
 - **从上次整理时检出的提交往后读**，不按提交时间（[`Start`](../../backend/crates/janus-solos/src/memory/commits.rs)）：从队友那拉来的提交时间可能更早，按时间读就漏了。那个提交已经不在当前历史里（rebase、换了分支）时只能退回按时间，这时会漏。90 天以前的一律不读。

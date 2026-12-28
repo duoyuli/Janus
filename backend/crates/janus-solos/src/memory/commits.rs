@@ -133,12 +133,14 @@ pub fn latest(dir: &Path) -> Option<Vec<Commit>> {
 }
 
 /// `git log range -- dir`, newest first, at most `READ_MAX`, none before `since` (ms) when given.
+/// The files are named from `dir`, not from the repository's top: that is how a memory names the
+/// files it rests on (`refs::take`).
 fn log(dir: &Path, range: &str, since: Option<i64>) -> Option<Vec<Commit>> {
     let max = format!("--max-count={READ_MAX}");
     let after = since.map(|at| format!("--since=@{}", at.div_euclid(1000)));
     let mut args = vec!["log", range, &max];
     args.extend(after.as_deref());
-    args.extend(["-z", "--no-color", "--format=%x1e%H%x1f%h%x1f%ct%x1f%B%x1f", "--name-only", "--", "."]);
+    args.extend(["-z", "--no-color", "--format=%x1e%H%x1f%h%x1f%ct%x1f%B%x1f", "--name-only", "--relative", "--", "."]);
     let Some(out) = janus_base::git::read(dir, &args) else {
         janus_base::config::log(format!("could not read the commits of {}: git failed", dir.display()));
         return None;
@@ -399,6 +401,21 @@ mod tests {
         for line in ["  改了：\"new\\nline.txt\"", "  改了：a b.txt", "  改了：预算.py"] {
             assert!(told.lines().any(|l| l == line), "{line} in {told}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// In a project that is a folder of its repository, a commit's files are named from the project's
+    /// folder and only those in it, so a memory can rest on them as they are told.
+    #[test]
+    fn a_commits_files_are_counted_from_the_projects_folder() {
+        let dir = repo("folder");
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::write(dir.join("lib/b.md"), "b").unwrap();
+        commit(&dir, "apps/client/docs/release.md", "both");
+        let project = dir.join("apps/client");
+        let all = read(&project, &Start::Since(week_ago()), now()).unwrap();
+        assert_eq!(all[0].files, ["docs/release.md"]);
+        assert!(super::super::refs::take(&project, &all[0].files, Lang::Zh).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
