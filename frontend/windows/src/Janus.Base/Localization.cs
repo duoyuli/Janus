@@ -59,7 +59,8 @@ public static partial class L
     /// <summary><paramref name="chinese"/> in the app's language.</summary>
     public static string Text(string chinese) => InEnglish ? Words(chinese, chinese) : chinese;
 
-    /// <summary>The same for words with values in them: <c>L.Text($"已删除 {name}")</c>.</summary>
+    /// <summary>The same for words with values in them: <c>L.Text($"已删除 {name}")</c>. Before the other: where every value is a constant the compiler makes one text of it, which is no key.</summary>
+    [OverloadResolutionPriority(1)]
     public static string Text(Phrase phrase) => phrase.Written(InEnglish);
 
     /// <summary>A word whose Chinese another concept shares but whose English it does not, looked up by

@@ -37,6 +37,9 @@ public sealed class BaseTests
         // Swift wrote this one with `%d`.
         Assert.Equal("The Janus service exited (code 7)", L.Text($"Janus 服务退出了（退出码 {7}）"));
         Assert.Equal("没有英文的话", L.Text("没有英文的话"));
+        // Every value a constant, as where a view goes in the sentence.
+        const string where = "\uFFFC", person = "\uFFFD";
+        Assert.Equal($"In {where} for {person}", L.Text($"在 {where} 里，交给 {person}"));
     }
 
     [Fact]

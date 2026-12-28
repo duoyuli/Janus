@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -185,6 +186,9 @@ def window(ctx, c):
     c({"New", "Inbox", "Steward", "Settings"} <= set(st["clickable"]) and st["language"] == "en", f"英文界面（{st['clickable'][:6]}）")
     app.do("shot window-english")
     c(drawn(app.picture("window-english")), "英文（window-english.png）")
+    # What the person named stays as they wrote it.
+    said = [t for t in app.do()["texts"] if re.search("[\u4e00-\u9fff]", re.sub("笔记|官网|账本|小周", "", t))]
+    c(not said, f"除了用户起的名字，页面上没有中文（{said}）")
 
 
 @scenario("settings")
