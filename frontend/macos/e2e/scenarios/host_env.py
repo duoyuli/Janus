@@ -27,7 +27,7 @@ def host_env(ctx, c):
     v = ctx.api("GET", "/api/host-env")
     hidden = {h["path"]: h for h in v["hidden"]}
     setups = {".agents", ".claude", ".claude.json", ".codex", ".config/opencode", ".gemini", ".pi"} | (set() if system.WINDOWS else {".grok"})
-    c(set(hidden) == setups and hidden[".claude.json"]["here"] and not hidden[".pi"]["here"],
+    c(set(hidden) == setups and hidden[".claude.json"]["here"] and not hidden.get(".grok", {}).get("here"),
       f"默认清单正好是能装的 Agent 的 {len(setups)} 项，不管本机有没有（{sorted(hidden)}）")
     said = lambda rel: os.path.join(host, *rel.split("/")) if system.WINDOWS else f"~/{rel}"
     c(all(system.same_path(h["said"], said(p)) if system.WINDOWS else h["said"] == said(p) for p, h in hidden.items()) and not (system.WINDOWS and "/" in "".join(h["said"] for h in v["hidden"])),
