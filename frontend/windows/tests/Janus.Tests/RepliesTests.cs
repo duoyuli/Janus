@@ -28,6 +28,12 @@ public sealed class RepliesTests
         Assert.Equal(("chat", Owner.Solo, "会话中", Tone.Blue, 1, "等你审批"), (chat.Id, chat.Owner, chat.Label.Text, chat.Label.Tone, chat.Waiting, chat.Time));
         Assert.Equal(["lead", "m1"], sidebar.Projects[1].Records.Single().People.Select(p => p.Name));
         Assert.Contains("等你", sidebar.ByState.Select(g => g.Name));
+
+        var list = sidebar.GetStarted;
+        Assert.Equal(("开始使用 Janus", "3 / 4"), (list?.Title, list?.Count));
+        Assert.Equal([true, true, true, false], list!.Steps.Select(s => s.Done));
+        Assert.Equal((true, new GetStarted.Go.Record("goal", Owner.Run)), (list.Steps[3].Next, list.Steps[3].To));
+        Assert.Equal(("", null), (list.Steps[0].Note, list.Steps[0].To));
     }
 
     [Fact]

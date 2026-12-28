@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Settings;
 
-/// <summary>Settings › 关于: the app itself: its version and its updates (`UpdatesView`), the guide again, and 反馈问题, a line or a few about a problem or a wish, sent on as a GitHub issue (`Feedback`). What was written stays while other pages
+/// <summary>Settings › 关于: the app itself: its version and its updates (`UpdatesView`), the guide and the first steps again, and 反馈问题, a line or a few about a problem or a wish, sent on as a GitHub issue (`Feedback`). What was written stays while other pages
 /// show and is cleared once it goes.</summary>
 public sealed partial class AboutPage : View
 {
@@ -25,7 +25,9 @@ public sealed partial class AboutPage : View
         feedback = Parts.Block(L.Text("反馈问题"), Parts.Column(12, field, Parts.Row(16, 0, goes, send)), note: L.Text("到 GitHub 上提。第一行做标题。"));
         Content = Parts.Page(L.Text("关于"), Parts.Column(0,
             new UpdatesView(root),
-            Parts.Block(L.Text("帮助"), Parts.Setting(L.Text("新手引导"), L.Text("复制一句话交给这台电脑上的 Agent，由它配好 Janus"), Parts.Plain(L.Text("重新看一遍"), root.ReplayGuide))), feedback));
+            Parts.Block(L.Text("帮助"), Parts.Column(0,
+                Parts.Setting(L.Text("新手引导"), L.Text("复制一句话交给这台电脑上的 Agent，由它配好 Janus"), Parts.Plain(L.Text("重新看一遍"), root.ReplayGuide)),
+                Parts.Setting(L.Text("开始使用清单"), L.Text("从接入 Agent 到看第一个结果的几步，做到哪了自动打勾"), Parts.Plain(L.Text("打开清单"), () => _ = root.ShowGetStarted())))), feedback));
         Watch(root, () =>
         {
             field.Show(root.FeedbackText);

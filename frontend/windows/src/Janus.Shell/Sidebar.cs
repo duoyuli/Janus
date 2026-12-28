@@ -35,7 +35,7 @@ internal sealed partial class Sidebar : View
             grid.Children.Add(part);
         }
         Content = grid;
-        Watch(Store, Draw, nameof(AppStore.Sidebar), nameof(AppStore.Screen), nameof(AppStore.ShowingSettings), nameof(AppStore.Renaming), nameof(AppStore.ServiceLostAt));
+        Watch(Store, Draw, nameof(AppStore.Sidebar), nameof(AppStore.Setup), nameof(AppStore.Screen), nameof(AppStore.ShowingSettings), nameof(AppStore.Renaming), nameof(AppStore.ServiceLostAt));
         Watch(Store.Inbox, Draw, nameof(InboxModel.View));
         Watch(stores.Steward, Draw, nameof(StewardStore.Read));
         Watch(Store.Services.Updater, Draw, nameof(Updater.Status));
@@ -59,6 +59,7 @@ internal sealed partial class Sidebar : View
         foot.Show([
             .. UpdateBadge.Of(Store) is { } update ? [update] : Array.Empty<Keyed>(),
             .. Store.ServerNotice is { } notice ? [new Keyed("notice", notice, () => new Border { Child = Parts.Text(notice, Face.Fine, Theme.You, wrap: true), Padding = new(8, 4, 8, 4) })] : Array.Empty<Keyed>(),
+            .. Store.Sidebar.GetStarted is { } steps && !Store.OnFirstPage ? [new Keyed("get-started", steps, () => GetStartedList.Card(Store, steps))] : Array.Empty<Keyed>(),
             Row(new("settings", L.Text("设置")) { On = Store.ShowingSettings, Mark = Icon.Settings, Trail = lost ? L.Text("服务没有应答") : L.Text("服务已连接") }, Store.OpenSettings),
         ]);
     }

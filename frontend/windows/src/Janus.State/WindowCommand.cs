@@ -47,6 +47,7 @@ public sealed record WindowCommand(WindowCommand.Places Place, Func<AppStores?, 
         new(Places.Task, _ => L.Text("导出审计日志…"), "Ctrl+Shift+E", s => Open(s) is not null, s => _ = Open(s)?.Export()),
 
         new(Places.Help, _ => L.Text("新手引导"), "", Always, s => s.Root.ReplayGuide()),
+        new(Places.Help, _ => L.Text("开始使用清单"), "", Always, s => _ = s.Root.ShowGetStarted()),
         new(Places.Help, _ => L.Text("反馈问题…"), "", Always, s => s.Root.OpenSettings(SettingsSection.Feedback)),
         new(Places.Settings, _ => L.Text("检查更新…"), "", Always, s => _ = s.Root.CheckForUpdates()),
         new(Places.Settings, _ => L.Text("设置…"), "Ctrl+,", Always, s => s.Root.OpenSettings()),
