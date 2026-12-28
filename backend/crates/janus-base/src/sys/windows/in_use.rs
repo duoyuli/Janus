@@ -33,9 +33,7 @@ pub fn remove_dir_all(dir: &Path) -> io::Result<()> {
 /// touched when it is not.
 pub fn wait_until_free(dir: &Path) -> io::Result<()> {
     if !std::fs::symlink_metadata(dir)?.is_dir() {
-        let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
-        let open = || OpenOptions::new().access_mode(DELETE).custom_flags(flags).open(dir).map(drop);
-        return patiently(dir, || false, open);
+        return patiently(dir, || false, || file_is_free(dir));
     }
     let mut name = std::ffi::OsString::from(".");
     name.push(dir.file_name().unwrap_or_default());
@@ -45,6 +43,11 @@ pub fn wait_until_free(dir: &Path) -> io::Result<()> {
     // Janus ended right here leaves the folder under that name, whole: next to it, with its own name in it. That is
     // accepted, for the two renames follow each other at once and Janus was about to remove it.
     back(&aside, dir)
+}
+
+pub fn file_is_free(file: &Path) -> io::Result<()> {
+    let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+    OpenOptions::new().access_mode(DELETE).custom_flags(flags).open(file).map(drop)
 }
 
 /// `aside` gets its name `dir` back, or it is said where the folder is now.

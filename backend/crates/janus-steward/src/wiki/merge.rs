@@ -693,18 +693,62 @@ pub(super) fn fits_here(dir: &Path, base: Option<&str>, head: &str, theirs: &str
     Ok(())
 }
 
+/// A file of the wiki that cannot be changed now: another program holds it open.
+#[derive(Clone, Debug)]
+pub(super) struct Held {
+    file: String,
+    /// What the system, or Git, said of it.
+    pub(super) why: String,
+}
+
+impl Held {
+    /// The file Git could not change, from what it said.
+    fn told(why: &str) -> Option<Held> {
+        let (_, rest) = why.split_once("unable to unlink old '")?;
+        let (file, _) = rest.split_once('\'')?;
+        Some(Held { file: file.to_string(), why: why.to_string() })
+    }
+
+    /// What is wrong, and what to do.
+    pub(super) fn said(&self, l: Lang) -> (String, String) {
+        (
+            tr!(l, "「{}」的文件改不了", "The file of {} cannot be changed", {
+                title(self.file.strip_suffix(".md").unwrap_or(&self.file))
+            }),
+            tr!(
+                l,
+                "可能有别的程序正打开着它：在那个程序里关掉。Janus 每分钟会再试。",
+                "Another program may have it open: close it there. Janus tries again every minute."
+            ),
+        )
+    }
+}
+
+impl std::fmt::Display for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}：{}", self.said(Lang::Zh).0, self.why)
+    }
+}
+
+impl std::error::Error for Held {}
+
 /// Move the wiki's files, all as `from` has them, to commit `to` with `args` (a fast-forward, a
-/// reset). A file another program holds open stops Git with the others written: those go back, or
-/// they would be taken for what the person wrote and every line in them theirs.
+/// reset); `Held` when another program has one of them open. That is looked at before any is
+/// written: tried every minute, the others would each time change and go back under whoever reads
+/// them. One opened since stops Git with the others written: those go back, or they would be taken
+/// for what the person wrote and every line in them theirs.
 pub(super) fn move_files(dir: &Path, args: &[&str], from: &str, to: &str) -> Result<()> {
     let sync = Author::Sync;
+    let changed = janus_base::git::files(dir, &["diff", "--no-renames", "--name-only", from, to]).unwrap_or_default();
+    for file in changed.iter().filter(|f| dir.join(f).is_file()) {
+        janus_base::sys::file_is_free(&dir.join(file)).map_err(|e| Held { file: file.clone(), why: e.to_string() })?;
+    }
     let moved = janus_base::git::write_as(dir, &[args, &[to]].concat(), sync.commit_name(), sync.as_str());
     let Err(why) = moved else { return Ok(()) };
     let object = |rev: &str, file: &str| {
         janus_base::git::read(dir, &["rev-parse", "-q", "--verify", &format!("{rev}:{file}")])
             .map(|s| s.trim().to_string())
     };
-    let changed = janus_base::git::files(dir, &["diff", "--no-renames", "--name-only", from, to]).unwrap_or_default();
     for file in &changed {
         let at = dir.join(file);
         let is = at.exists().then(|| janus_base::git::read(dir, &["hash-object", "--", file])).flatten();
@@ -717,7 +761,7 @@ pub(super) fn move_files(dir: &Path, args: &[&str], from: &str, to: &str) -> Res
         };
         janus_base::config::logged(back, "wiki file not put back");
     }
-    Err(why)
+    Err(Held::told(&format!("{why:#}")).map_or(why, Into::into))
 }
 
 /// The pages that differ between `from` and `to`.

@@ -439,6 +439,8 @@ async fn a_file_held_open_leaves_the_wiki_as_it_was() {
     push_from(&phone, "steward@janus.local", "另一台 Mac 的管家");
     let store = app.wiki();
     let before = git(&store.dir, &["rev-parse", "HEAD"]);
+    let changed = |page: &str| std::fs::metadata(store.dir.join(page)).unwrap().modified().unwrap();
+    let written = changed("主题/Rust.md");
     let free = janus_base::testkit::system::hold(&store.dir.join("人/张三.md"));
     app.wiki_sync(true).await.unwrap();
     let view = remote_view(&app);
@@ -446,6 +448,9 @@ async fn a_file_held_open_leaves_the_wiki_as_it_was() {
     assert!(store.pending().unwrap().is_empty(), "{:?}", store.pending());
     assert_eq!(git(&store.dir, &["rev-parse", "HEAD"]), before);
     assert_eq!(store.names(), ["主题/Rust", "人/张三"]);
+    if cfg!(windows) {
+        assert_eq!(changed("主题/Rust.md"), written, "looked at before any file is written");
+    }
     drop(free);
     app.wiki_sync(false).await.unwrap();
     assert_eq!(remote_view(&app)["tone"], "green");

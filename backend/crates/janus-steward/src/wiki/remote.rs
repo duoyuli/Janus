@@ -6,7 +6,7 @@
 //! is brought in by `merge`; the conflicts the code cannot settle go to the steward; what the
 //! person must say (many pages taken out, a history rewritten) waits for them.
 
-use super::merge::{Answers, BadNames, MERGE_TRIES, Merged, Merging, PageConflict, fits_here, move_files};
+use super::merge::{Answers, BadNames, Held, MERGE_TRIES, Merged, Merging, PageConflict, fits_here, move_files};
 use super::store::{Store, title};
 use crate::Steward;
 use crate::agent::work::Job;
@@ -107,13 +107,16 @@ enum Failure {
     /// What Git, or anything else on the way, said.
     Said(String),
     Names(BadNames),
+    Held(Held),
 }
 
-/// The page whose file Git could not change, from what it said: another program holds it open.
-fn held(why: &str) -> Option<&str> {
-    let (_, rest) = why.split_once("unable to unlink old '")?;
-    let (file, _) = rest.split_once('\'')?;
-    file.strip_suffix(".md")
+impl From<anyhow::Error> for Failure {
+    fn from(e: anyhow::Error) -> Failure {
+        e.downcast()
+            .map(Failure::Names)
+            .or_else(|e| e.downcast().map(Failure::Held))
+            .unwrap_or_else(|e| Failure::Said(format!("{e:#}")))
+    }
 }
 
 /// Conflicts with commit `theirs` the steward is to pick for, how many wakes tried, and the
@@ -568,8 +571,7 @@ impl Steward {
     /// Keep what went wrong in the sync begun at `era`.
     fn sync_failed(&self, era: u64, e: anyhow::Error) -> Result<()> {
         if let Some(mut s) = self.state.wiki_sync.state_since(era) {
-            let why = e.downcast::<BadNames>().map_or_else(|e| Failure::Said(format!("{e:#}")), Failure::Names);
-            s.failure = Some((now_ms(), why));
+            s.failure = Some((now_ms(), e.into()));
         }
         self.steward_changed();
         Ok(())
@@ -726,24 +728,17 @@ impl Steward {
                     let (what, fix) = names.said(l);
                     Problem::user(what, fix)
                 }
-                Failure::Said(why) => match held(why) {
-                    Some(page) => Problem::user(
-                        tr!(l, "「{}」的文件改不了", "The file of {} cannot be changed", title(page)),
-                        tr!(
-                            l,
-                            "可能有别的程序正打开着它：在那个程序里关掉。Janus 每分钟会再试。",
-                            "Another program may have it open: close it there. Janus tries again every minute."
-                        ),
-                    )
-                    .detail(why),
-                    None => match janus_base::problem::git::failed(why, l) {
-                        Some(p) if signed_out(why) => Problem { fix: sign_in(&url, l), ..p },
-                        Some(p) => p,
-                        None => {
-                            let first = why.lines().next().unwrap_or_default();
-                            Problem::new(Owner::Unknown, first, detail.clone()).detail(why)
-                        }
-                    },
+                Failure::Held(held) => {
+                    let (what, fix) = held.said(l);
+                    Problem::user(what, fix).detail(&held.why)
+                }
+                Failure::Said(why) => match janus_base::problem::git::failed(why, l) {
+                    Some(p) if signed_out(why) => Problem { fix: sign_in(&url, l), ..p },
+                    Some(p) => p,
+                    None => {
+                        let first = why.lines().next().unwrap_or_default();
+                        Problem::new(Owner::Unknown, first, detail.clone()).detail(why)
+                    }
                 },
             };
             problem = Some(p.action(tr!(l, "立即同步", "Sync now"), janus_base::problem::Target::Retry));

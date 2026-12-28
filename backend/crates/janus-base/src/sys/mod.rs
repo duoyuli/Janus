@@ -210,6 +210,12 @@ pub fn wait_until_free(dir: &Path) -> io::Result<()> {
     imp::wait_until_free(dir)
 }
 
+/// Whether `file` can be replaced or removed at this moment, without waiting for it; the error says why not.
+/// Always on macOS, as above.
+pub fn file_is_free(file: &Path) -> io::Result<()> {
+    imp::file_is_free(file)
+}
+
 /// Put folder `new` where `old` is and `old` where `new` was: at once on macOS; on Windows in three
 /// renames, taken back when one fails, as the first does at once while a file in `old` is in use.
 pub fn swap(new: &Path, old: &Path) -> io::Result<()> {

@@ -116,6 +116,10 @@ pub fn remove_dir_all(dir: &Path) -> io::Result<()> {
     std::fs::remove_dir_all(dir)
 }
 
+pub fn file_is_free(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 pub fn wait_until_free(_: &Path) -> io::Result<()> {
     Ok(())
 }
