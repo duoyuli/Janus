@@ -98,6 +98,8 @@ public sealed partial class Transcript : View
         var held = Following ? null : rows.Children.OfType<FrameworkElement>().FirstOrDefault(r => r.CanBeScrollAnchor && Place(r) + r.ActualHeight > 0);
         var was = held is null ? 0 : Place(held);
         rows.Show(all);
+        // Of the newest batch the oldest rows go as others come. As tall as before, nothing says its size changed, and the view's anchoring has moved it up by what went.
+        if (Following) ToEnd();
         if (held is not null && rows.Children.Contains(held))
         {
             scroll.UpdateLayout();
