@@ -2109,4 +2109,7 @@
 "设置 %@" = "Settings for %@";
 "找不到「%@」，它可能被移走或删除了。" = "Couldn't find “%@”. It may have been moved or deleted.";
 "没能打开「%@」，已在文件资源管理器中显示。" = "Couldn't open “%@”. It is shown in File Explorer.";
+"没打开 %@：没有能打开它的程序，在 Windows 设置的「默认应用」里选一个" = "Couldn't open %@: no app is set to open it. Choose one in Windows Settings, under Default apps.";
+"没能打开文件资源管理器" = "Couldn't open File Explorer";
+"没能打开选择文件的窗口，再试一次" = "Couldn't open the file picker. Try again.";
 "装不了，查看原因" = "Can't be installed. See why.";

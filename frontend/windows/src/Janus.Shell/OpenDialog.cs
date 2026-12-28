@@ -3,7 +3,7 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace Janus.Shell;
 
-/// <summary>Windows' dialog for opening, asked directly: the pickers of `Windows.Storage.Pickers` take one folder at a time and start where they were.</summary>
+/// <summary>Windows' dialog for opening, asked directly: the pickers of the Windows App SDK take one folder at a time and start where they were.</summary>
 internal static partial class OpenDialog
 {
     /// <summary>Let the person pick folders, or files, starting at <paramref name="start"/>; none when they do not.</summary>
