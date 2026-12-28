@@ -49,10 +49,11 @@ internal sealed partial class WechatSection : View
         var connect = w.State is WechatState.Off or WechatState.Lapsed ? Asks(Parts.Primary, w.Connect, store.ConnectWechat) : null;
         var end = w.State == WechatState.Binding ? Asks(Parts.Plain, w.Cancel, store.CancelWechat) : w.Linked ? Asks(Parts.Plain, w.Disconnect, () => store.DisconnectWechat(w)) : null;
         var dot = w.Linked ? new Ellipse { Width = 7, Height = 7, Fill = w.Tone.Brush(), VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 7, 0, 0) } : null;
-        var words = Lines.Two(w.Title, w.Line);
+        // The dot stands at the first of the two lines, and goes with them where the buttons are taller.
+        var words = Parts.Row(8, 1, dot, Lines.Two(w.Title, w.Line));
         var acts = Parts.Line(8, connect, end);
         (words.VerticalAlignment, acts.VerticalAlignment) = (VerticalAlignment.Center, VerticalAlignment.Center);
-        return Parts.Row(8, 1, dot, words, acts);
+        return Parts.Row(8, 0, words, acts);
     }
 
     private static Button Asks(Func<string, Action, Button> look, string words, Func<Task> run)
