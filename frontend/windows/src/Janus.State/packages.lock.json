@@ -8,7 +8,8 @@
       "janus.platform": {
         "type": "Project",
         "dependencies": {
-          "Janus.Base": "[1.0.0, )"
+          "Janus.Base": "[1.0.0, )",
+          "Velopack": "[1.2.161, )"
         }
       },
       "janus.wire": {
@@ -16,6 +17,12 @@
         "dependencies": {
           "Janus.Base": "[1.0.0, )"
         }
+      },
+      "Velopack": {
+        "type": "CentralTransitive",
+        "requested": "[1.2.161, )",
+        "resolved": "1.2.161",
+        "contentHash": "OpHNacIumnkhaaX3ZlQ/TCR4YPOJvud2/PAOoWb6o+mIrLwIVA275I5wAgt4q/1O2VrJeDwR1qFQyqzG4lUArg=="
       }
     }
   }

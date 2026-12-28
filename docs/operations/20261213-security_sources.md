@@ -86,10 +86,10 @@ Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户�
 <a id="hosted_runner"></a>
 ## GitHub 托管的 Windows 机器
 
-[`windows.yml`](../../.github/workflows/windows.yml)（后端）和 [`windows-app.yml`](../../.github/workflows/windows-app.yml)（应用）把仓库里的代码放到 GitHub 的机器上编译和测试，别的工作流都在维护者的机器上跑。那台机器不归我们管，所以只给它公开的东西：
+[`windows.yml`](../../.github/workflows/windows.yml)（后端）、[`windows-app.yml`](../../.github/workflows/windows-app.yml)（应用）和 [`windows-package.yml`](../../.github/workflows/windows-package.yml)（安装包）把仓库里的代码放到 GitHub 的机器上编译和测试，别的工作流都在维护者的机器上跑。那台机器不归我们管，所以只给它公开的东西：
 
 - **没有密钥，令牌只读。** 权限只有 `contents: read`，不引用任何 secret，也不用真实的 Agent 和模型账号，测试只用仓库里的替身。机器被攻破时，拿不到签名证书，也写不了仓库。加一个要密钥的步骤，先写决策。
-- **结果不进发布。** 编出来的程序只交给同一轮的测试任务，作为工作流附件留一天，发布不取用，也不看它们的结论。场景没过时的报告留 3 天，应用窗口的截图和报告留 7 天。附件任何人都能下载，所以里面只有测试编的内容。Windows 版怎样构建和签名还没有定。
+- **结果不进发布。** 编出来的程序只交给同一轮的测试任务，作为工作流附件留一天，发布不取用，也不看它们的结论。场景没过时的报告留 3 天，安装包、应用窗口的截图和报告留 7 天。附件任何人都能下载，所以里面只有公开的代码编出来的程序和测试编的内容。Windows 版怎样发布和签名还没有定。
 - **缓存只放依赖。** 第三方 crate 的源码包和编译结果存在 GitHub 的缓存里，下一轮直接用，不重新核对；键由锁文件和编译器版本决定。能写进去的只有本仓库分支上的运行，也就是能推送的人。
 - **只由推送触发**，和本机运行器一样；Pull Request 不触发。「外部贡献者的工作流先审批」也管着它，同样不批准。
 - 日志是公开的：不打印环境变量和密钥，测试里不写真实的账号和路径。
@@ -98,10 +98,23 @@ Mac 的 CI 和发布都跑在维护者自己的 Mac 上，以他自己的账户�
 <a id="nuget"></a>
 ## Windows 应用的 NuGet 包
 
-编进应用的有 .NET 和 Windows App SDK（都来自微软），以及读 Markdown 的 Markdig，它没有别的依赖；测试用 xUnit。
+编进应用的有 .NET 和 Windows App SDK（都来自微软），读 Markdown 的 Markdig，以及安装和更新用的 [Velopack](#windows_package)，后两个没有别的依赖；测试用 xUnit。
 
 - 只从 `nuget.org` 取（[`nuget.config`](../../frontend/windows/nuget.config)），版本写在 [`Directory.Packages.props`](../../frontend/windows/Directory.Packages.props)，选发布满两周的。每个项目的锁定文件记着直接和间接依赖的哈希，CI 里对不上就停。
 - **明确接受**：包能在构建时运行自己的程序，被篡改的版本会在编译它的机器上执行。编译应用的是没有密钥的托管机器和开发者自己的机器，和 Cargo、npm 的依赖一样信任。
+
+<a id="windows_package"></a>
+## Windows 安装包里别人的程序
+
+[`package.py`](../../frontend/windows/scripts/package.py) 打包时下载两样东西，版本和 SHA-256 都写在里面，每次使用前核对，对不上就停：
+
+- **Node.js**：来自 `nodejs.org`，和 Mac 版同一个版本，随应用装到用户的电脑上。
+- **Velopack 的打包工具 `vpk`**：来自 `nuget.org`。安装程序、更新程序和卸载程序都是它带的，在用户的电脑上以用户的权限运行；应用里链接的库是同一个版本，哈希在锁定文件里。
+
+- 安装、更新和卸载都不要管理员权限，也不改 `.janus`。
+- **明确接受**：
+  - 安装包没有签名。Windows 说不出它是谁发布的，被换掉的安装包也认不出来，只能靠 HTTPS 和发布页上的 SHA-256。
+  - 程序装在用户能写的目录里，同一用户的其他程序能改它；它们本来就有用户的全部权限。
 
 <a id="test_tools"></a>
 ## 只在开发机上用的

@@ -3,6 +3,7 @@ using Janus.Base;
 using Janus.Platform;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Velopack;
 
 namespace Janus.App;
 
@@ -11,6 +12,8 @@ public static class Program
     [STAThread]
     public static void Main()
     {
+        // First of all: the installer and the uninstaller run this program with arguments of their own, and it ends here.
+        VelopackApp.Build().Run();
         var env = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string)v.Value!, StringComparer.OrdinalIgnoreCase);
         using var only = OnlyOne.Claim(JanusHome.Current(env).Path);
         if (only is null) return;

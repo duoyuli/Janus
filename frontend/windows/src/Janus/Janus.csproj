@@ -5,6 +5,8 @@
     <AssemblyName>Janus</AssemblyName>
     <RootNamespace>Janus.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- docs/assets/icon.png in the sizes Windows asks for. -->
+    <ApplicationIcon>Assets/Janus.ico</ApplicationIcon>
     <!-- Carries .NET and the Windows App SDK with it, in a folder of its own, not a package of the Store's. -->
     <SelfContained>true</SelfContained>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>

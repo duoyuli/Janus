@@ -106,6 +106,10 @@ app:
 dmg:
     frontend/macos/scripts/package.sh
 
+# 在 Windows 上打安装包和更新文件，放在 dist/windows/（--version <版本>）
+windows-package *args:
+    python frontend/windows/scripts/package.py {{args}}
+
 # @project-doc docs/operations/20261031-deployment.md#install
 # 构建 release 二进制并安装到 JANUS_HOME/bin：服务 janus 和代码模式的 janus-code-mode（升级 Janus 也用它，之后 just restart）
 install:

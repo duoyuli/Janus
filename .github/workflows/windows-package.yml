@@ -1,0 +1,74 @@
+# The Windows installer: packed as it would be for people (frontend/windows/scripts/package.py), then installed, opened, used and
+# uninstalled for real on machines nobody used before. It publishes nothing. It runs on GitHub's own machines as
+# windows.yml does: by a push or by hand, it reads the repository and is given no secret; nothing waits for it.
+# The installer is kept for a week to be tried; it is unsigned, and signs in to everything but GitHub.
+# @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+name: Windows package
+
+on:
+  push:
+    branches: [main, "win/**"]
+    paths:
+      - "frontend/windows/scripts/**"
+      - "frontend/windows/e2e/install.py"
+      - "frontend/windows/src/Janus/**"
+      - "frontend/windows/src/Janus.Platform/**"
+      - "frontend/windows/Directory.Packages.props"
+      - "frontend/windows/Draws.props"
+      - ".github/workflows/windows-package.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "<year>.<month>.<day>[.<n>][-rc.<n>]"
+        default: "2000.01.02"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-package-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  PYTHONUTF8: "1"
+  VERSION: ${{ inputs.version || '2000.01.02' }}
+
+jobs:
+  package:
+    name: Pack
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      - name: Pack
+        run: python frontend/windows/scripts/package.py --version $env:VERSION
+      - uses: actions/upload-artifact@v7
+        with: { name: package, path: dist/windows, retention-days: 7, compression-level: 0 }
+
+  install:
+    name: Install, open, uninstall (${{ matrix.machine }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        # The second is Windows 11 as people have it, on Arm: it runs the x64 programs translated.
+        machine: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: package, path: package }
+      - name: Install, open, uninstall
+        run: python frontend/windows/e2e/install.py --package package --version $env:VERSION --out out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "install-${{ matrix.machine }}", path: out, retention-days: 7 }

@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
+    <PackageReference Include="Velopack" />
     <InternalsVisibleTo Include="Janus.Tests" />
   </ItemGroup>
 </Project>

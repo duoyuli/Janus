@@ -65,8 +65,8 @@ class App:
         host.write_settings(home, self.suite, {key: value for key, value in starts.items() if value is not None})
         # A server it starts on its own (no `Server` there) is reached with this home's token.
         HOMES.setdefault(addr, home)
-        e = dict(os.environ, JANUS_HOME=home, JANUS_ADDR=addr, JANUS_OTHER_DEVICES_HOST="::1", JANUS_SNAPSHOT_DIR=snap_dir,
-                 JANUS_DEFAULTS_SUITE=self.suite, **(env or {}))
+        e = {**os.environ, "JANUS_HOME": home, "JANUS_ADDR": addr, "JANUS_OTHER_DEVICES_HOST": "::1", "JANUS_SNAPSHOT_DIR": snap_dir,
+             "JANUS_DEFAULTS_SUITE": self.suite, **(env or {})}
         self.proc = subprocess.Popen([binary], env=e, stdout=open(log, "a"), stderr=subprocess.STDOUT)
 
     def hand(self, *lines):
@@ -88,9 +88,13 @@ class App:
             wait(lambda: not os.path.exists(cmd) or os.path.getsize(cmd) == 0, "应用读走上一批命令", timeout)
             self.hand(*lines, f"state {name}")
             out = os.path.join(self.dir, name + ".json")
-            wait(lambda: os.path.exists(out) and os.path.getsize(out) > 0, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
-            with open(out, encoding="utf-8") as f:
-                return json.load(f)
+
+            def told():
+                # Windows does not let it be read at the moment it is given its name either: `wait` tries again.
+                if os.path.exists(out) and os.path.getsize(out) > 0:
+                    with open(out, encoding="utf-8") as f:
+                        return json.load(f)
+            return wait(told, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
 
     def until(self, pred, what, *lines, timeout=60, show=None):
         """Repeat the commands until the state satisfies `pred`; the last state is returned. On
