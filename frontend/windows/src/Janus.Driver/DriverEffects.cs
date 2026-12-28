@@ -1,4 +1,5 @@
 using Janus.Platform;
+using Janus.Shell;
 
 namespace Janus.Driver;
 
@@ -58,9 +59,12 @@ public sealed class DriverEffects : ISystemEffects
     public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>(File is { } file ? [file] : []);
     public Task<string?> PickSave(string name) => Task.FromResult(Folder is { } folder ? Path.Combine(folder, name) : null);
 
+    /// <summary>What asks in the app's own dialog, for the test's keys to answer (`answer person`); null while the test answers in the person's place.</summary>
+    public WindowsEffects? Dialogs { get; set; }
+
     public Task<bool> Ask(Question question)
     {
         Asked = question;
-        return Task.FromResult(Answer);
+        return Dialogs?.Ask(question) ?? Task.FromResult(Answer);
     }
 }

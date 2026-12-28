@@ -38,7 +38,8 @@ internal static class Buttons
     private static IEnumerable<(string Name, Control Button)> All(IEnumerable<DependencyObject> of) =>
         of.OfType<Control>().Where(b => b is ButtonBase or MenuFlyoutItem or MenuFlyoutSubItem or ToggleSwitch && b.IsEnabled).Select(b => (Name(b), b)).Where(b => b.Item1.Length > 0);
 
-    private static string Name(Control b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b is MenuFlyoutItem item ? item.Text : b is MenuFlyoutSubItem more ? more.Text : (b as ButtonBase)?.Content as string ?? "";
+    /// <summary>The name given to it, else the words on it: the buttons of a dialog of WinUI have only those.</summary>
+    public static string Name(Control b) => AutomationProperties.GetName(b) is { Length: > 0 } name ? name : b is MenuFlyoutItem item ? item.Text : b is MenuFlyoutSubItem more ? more.Text : (b as ButtonBase)?.Content as string ?? "";
 
     public static IEnumerable<string> Labels(MainWindow window) => Labels(Everything(window));
 
