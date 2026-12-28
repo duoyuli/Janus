@@ -163,6 +163,7 @@ public sealed partial class WindowsServices : IServices
         public void End()
         {
             if (Ended) return;
+            // The service alone, never by a job object of the app's: what it opened for the person (an app, while it works the computer) stays open.
             TerminateProcess(process, 0);
             _ = WaitForSingleObject(process, 5000);
         }

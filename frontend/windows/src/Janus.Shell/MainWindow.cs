@@ -18,7 +18,7 @@ public sealed class MainWindow : Window
     private readonly AppModel model;
     private readonly Grid root = new();
     private readonly Border content = new();
-    private readonly TitleBar bar = new() { Title = "Janus", IsBackButtonVisible = true, IsPaneToggleButtonVisible = true };
+    private readonly TitleBar bar = new() { Title = "Janus" };
     private readonly Button menu;
     private AppStores? shown;
     private bool leaving;
@@ -82,6 +82,7 @@ public sealed class MainWindow : Window
     private void OnRoot(string _)
     {
         bar.IsBackButtonEnabled = shown?.Root.CanGoBack == true;
+        bar.IsBackButtonVisible = shown is not null;
         bar.IsPaneToggleButtonVisible = shown is { Root.ShowingSettings: false };
         // Under an editor nothing else is done until it is closed.
         menu.IsEnabled = shown?.Root.Sheet is null;

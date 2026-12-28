@@ -63,11 +63,18 @@ internal sealed partial class StartupPage : View
         return text;
     }
 
-    private static Border Detail(string log)
+    private static Border Detail(string said)
     {
-        var text = Parts.Text(log, Face.MonoText, Theme.Dim, wrap: true);
+        var text = Parts.Text(said, Face.MonoText, Theme.Dim, wrap: true);
         text.IsTextSelectionEnabled = true;
-        return new() { Child = new ScrollViewer { Content = text, MaxHeight = 220 }, Background = Theme.Up, CornerRadius = Radius.Field, Padding = new(12, 10, 12, 10), MaxWidth = 640 };
+        // What stopped it is at the end.
+        var log = new ScrollViewer { Content = text, MaxHeight = 220 };
+        log.Loaded += (_, _) =>
+        {
+            log.UpdateLayout();
+            log.ChangeView(null, log.ScrollableHeight, null, disableAnimation: true);
+        };
+        return new() { Child = Parts.Named(log, L.Text("详细信息")), Background = Theme.Up, CornerRadius = Radius.Field, Padding = new(12, 10, 12, 10), MaxWidth = 640 };
     }
 
     private static StackPanel Buttons(params ReadOnlySpan<UIElement?> buttons)
