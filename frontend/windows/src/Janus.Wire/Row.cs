@@ -8,9 +8,6 @@ public enum Gap { None, Round, Block, Half, Line, Loose }
 /// <summary>An event with the line it is told in, if it has one.</summary>
 public sealed record Piece(RecordEvent Event, Line? Line);
 
-/// <summary>A file a turn changed, with its lines added and removed.</summary>
-public sealed record EditedFile(string Path, int Added, int Removed);
-
 /// <summary>One row of a conversation as it shows now (`Row`, `backend/crates/janus-view/src/turns.rs`). The server groups and words it; the
 /// app applies only what the person opened and folded. Ids stay while events arrive.</summary>
 public abstract record Row(int Id, Gap Gap)
@@ -55,7 +52,7 @@ public abstract record Row(int Id, Gap Gap)
                     r["step"].Int is { } step ? piece(step) : null, Open(r)),
                 "activity" when r["events"].Array.Count > 0 => new Activity(id, gap, Pieces(r["events"]), r["summary"].Str, Open(r)),
                 "text" when Pieces(r["events"]) is { Count: > 0 } said => Said(id, gap, said, r, Open(r)),
-                "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => new EditedFile(f["path"].Str, f["added"].Int ?? 0, f["removed"].Int ?? 0))]),
+                "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => EditedFile.Of(f, Json.Null))]),
                 "post" => new Post(id, gap, new(r["post"]), Open(r)),
                 _ => null,
             };

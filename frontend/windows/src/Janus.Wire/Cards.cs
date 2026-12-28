@@ -101,10 +101,12 @@ public sealed record CallDiff(string Path, Many<(string Mark, string Text)> Line
     public static CallDiff Of(Json j) => new(j["path"].Str, [.. j["lines"].Array.Select(l => (l["mark"].Str, l["text"].Str))]);
 
     /// <summary>Its path from <paramref name="folder"/>, when it is in there. The service writes both ways of a slash.</summary>
-    public string In(string folder)
+    public string In(string folder) => In(Path, folder);
+
+    public static string In(string path, string folder)
     {
         var root = folder.TrimEnd('/', '\\');
-        return root.Length > 0 && Path.Length > root.Length && Path[root.Length] is '/' or '\\' && Path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? Path[(root.Length + 1)..] : Path;
+        return root.Length > 0 && path.Length > root.Length && path[root.Length] is '/' or '\\' && path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? path[(root.Length + 1)..] : path;
     }
 
     /// <summary>The lines with those of one kind in a row together, each with its mark.</summary>
