@@ -41,7 +41,7 @@ def loops(ctx, c):
     # Looked at once, now.
     app.do("click 现在看一次")
     log = f"/api/loops/{made['id']}/log?limit=20&lang=zh"
-    said = wait(lambda: next((w["summary"] for w in ctx.api("GET", log) if w["summary"]), None), "看完一次", 60)
+    said = wait(lambda: next((w["summary"] for w in ctx.api("GET", log) if w["state"] != "awake"), None), "看完一次", 60)
     st = app.until(lambda s: s["loopLog"] == {"loop": made["id"], "wakes": ctx.api("GET", log)} and said in texts(s), "记录里多了这一次，和服务端一致")
     c(True, f"记录写着它说了什么（{said}）")
 
