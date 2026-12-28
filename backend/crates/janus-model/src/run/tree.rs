@@ -267,7 +267,7 @@ mod tests {
     fn a_file_beside_the_projects_folder_is_in_the_tree() {
         let dir = repo("tree-beside", &["apps/client/a.py", "lib/b.py"]);
         let link = dir.with_file_name("tree-beside-link");
-        let _ = std::fs::remove_file(&link);
+        let _ = janus_base::sys::remove_link(&link);
         janus_base::sys::link(&dir, &link).unwrap();
         let tree = Tree::of(&dir.join("apps/client"), Some(&dir));
         let at = |p: &Path| tree.file(&p.to_string_lossy());
@@ -290,7 +290,7 @@ mod tests {
         let before = tree.files(true);
         write(&dir, "lib/b.py", "b\n");
         assert_eq!(tree.changed_since(&before, true), Some(vec![tree.file("../../lib/b.py")]));
-        std::fs::remove_file(&link).unwrap();
+        janus_base::sys::remove_link(&link).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -313,11 +313,11 @@ mod tests {
     fn a_folder_spelled_through_a_symlink_is_the_same_folder() {
         let dir = repo("tree-symlink", &["apps/client/a.py"]);
         let link = dir.with_file_name("tree-symlink-link");
-        let _ = std::fs::remove_file(&link);
+        let _ = janus_base::sys::remove_link(&link);
         janus_base::sys::link(&dir, &link).unwrap();
         let tree = Tree::of(&link.join("apps/client"), Some(&dir));
         assert_eq!(tree.file("a.py").as_str(), "apps/client/a.py");
-        std::fs::remove_file(&link).unwrap();
+        janus_base::sys::remove_link(&link).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
