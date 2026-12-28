@@ -31,6 +31,7 @@ public sealed partial class RunPage : View
     private SessionPage Page() => new(run, services, windows, new()
     {
         Above = new TimelineView(run, run.Panel, run.RevealTurn),
+        Note = () => L.Text($"发给 {run.Who(SessionTarget.Lead.Id).Name}。要和别人说，点时间线上那个人的一段"),
         Tools = new TeamTools(run),
         Tabs = [(new PanelTab.Plan(), L.Text("验收标准"), Icon.Plan)],
         Name = tab => tab switch

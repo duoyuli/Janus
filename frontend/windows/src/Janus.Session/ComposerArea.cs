@@ -21,14 +21,17 @@ public sealed partial class ComposerArea : View
     private readonly ScrollViewer dock;
     private readonly KeyedPanel over = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    /// <summary>Who hears what is written, or how the session stands: what the settings and the buttons leave room for.</summary>
+    private readonly TextBlock said = Parts.Text("", Face.Note, Theme.Faint);
+    private readonly Func<string>? note;
     private readonly Composer composer;
     private int called;
     private bool planOpen;
 
-    public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true)
+    public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true, Func<string>? note = null)
     {
-        (this.run, this.talk, this.effects) = (run, talk, services.Effects);
-        composer = new(Parts.Row(8, 0, settings, buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), () => services.SendKey, Took, deny => run.AnswerDocked(talk, deny));
+        (this.run, this.talk, this.effects, this.note) = (run, talk, services.Effects, note);
+        composer = new(Parts.Row(8, 0, Parts.Row(8, 1, settings, said), buttons), 40, services.Effects, t => talk.Draft = t, images => talk.Images = images, () => _ = run.Send(talk), () => services.SendKey, Took, deny => run.AnswerDocked(talk, deny));
         dock = new() { Content = asked };
         var column = Parts.Column(8, dock, over, new SuggestionsView(talk), composer);
         (column.MaxWidth, column.Padding) = (Transcript.Wide + 48, new(8, 6, 8, 14));
@@ -66,12 +69,15 @@ public sealed partial class ComposerArea : View
         var mode = Session.Mode;
         composer.Takes = mode.Enabled;
         var ready = run.Live && Session.ControlsState == SessionView.Settings.Ready;
+        var waits = mode.Tone is Tone.Red or Tone.Amber;
+        var words = mode.Enabled && !waits && note is not null ? note() : mode.State;
         // The field says it already once the session is over.
-        var state = mode.State == mode.Placeholder ? "" : mode.State;
+        said.Text = words == mode.Placeholder ? "" : words;
+        said.Foreground = waits ? Theme.You : Theme.Faint;
+        ToolTipService.SetToolTip(said, said.Text.Length > 0 ? said.Text : null);
         settings.Show([
             .. (Session.ControlsState == SessionView.Settings.Hidden ? [] : Session.Controls).Select(c => new Keyed($"control {c.Id}", (c, ready), () => ControlMenu.Make(c, ready, v => _ = run.Pick(talk, c, v)))),
             .. Session.Context is { } context ? [new Keyed("context", context, () => ContextMeter.Make(context))] : Array.Empty<Keyed>(),
-            .. state.Length > 0 ? [new Keyed("state", (state, mode.Tone), () => Parts.Text(state, Face.Note, mode.Tone is Tone.Red or Tone.Amber ? Theme.You : Theme.Faint))] : Array.Empty<Keyed>(),
         ]);
         buttons.Show(mode.Buttons.Select(b => new Keyed($"{b.Act}", b, () => b.Primary ? Parts.Primary(b.Label, () => _ = run.Send(talk)) : Parts.Plain(b.Label, () => Do(b.Act)))));
         DrawDraft();

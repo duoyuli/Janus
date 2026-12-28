@@ -10,11 +10,12 @@ public sealed partial class ConversationView : UserControl
 {
     /// <param name="windows">Where the documents an agent wrote open.</param>
     /// <param name="focus">The person writes in it as soon as it shows.</param>
-    public ConversationView(RecordModel run, Conversation talk, AppServices services, SideWindows windows, bool focus = false)
+    /// <param name="note">Who hears what is written, where that is worth saying.</param>
+    public ConversationView(RecordModel run, Conversation talk, AppServices services, SideWindows windows, bool focus = false, Func<string>? note = null)
     {
         (Talk, IsTabStop) = (talk, false);
         Transcript = new(run, talk, services.Effects, windows);
-        var composer = new ComposerArea(run, talk, services, focus);
+        var composer = new ComposerArea(run, talk, services, focus, note);
         SizeChanged += (_, e) => composer.Room = e.NewSize.Height;
         Grid.SetRow(composer, 1);
         Content = new Grid { RowDefinitions = { new(), new() { Height = GridLength.Auto } }, Children = { Transcript, composer } };

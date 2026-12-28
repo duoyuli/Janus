@@ -93,6 +93,8 @@ public sealed class SessionView(Json j) : Served(j)
     public bool Working { get; } = j["working"].Truthy;
     public Quiet? Quiet { get; } = j["quiet"] is { IsNull: false } q ? new(q["since"].Double ?? 0, q["from"].Double ?? 0, q["text"].Str, q["help"].Str) : null;
     public Mode Mode { get; } = Mode.Of(j["mode"]);
+    /// <summary>The repository, branch and commit it works from, in words; null without Git.</summary>
+    public string? Git { get; } = j["git"].String;
     public Many<Control> Controls { get; } = [.. j["controls"].Array.Select(Control.Of)];
     public Settings ControlsState { get; } = j["controlsState"].Named(Settings.Hidden);
     public Many<Pending> Pending { get; } = [.. j["pending"].Array.Select(p => new Pending(p["id"].Str, p["text"].Str, p["label"].Str, p["tone"].Named(Tone.Gray)))];

@@ -89,6 +89,7 @@ public sealed partial class SubtaskPane : View
         yield return new("from", lead, () => Bits.Quiet(L.Text($"{lead} 派的活。做完把结果交回给 {lead}。")));
         if (task.Description.Length > 0) yield return Markdown("description", task.Description);
         if (page.Structure.Length > 0) yield return Words("structure", page.Structure);
+        if (talk.Session.Git is { Length: > 0 } git) yield return Words("git", git);
         if (task.Accept.Count > 0)
         {
             yield return new("accept title", null, () => Bits.Title(L.Text("验收标准")));
