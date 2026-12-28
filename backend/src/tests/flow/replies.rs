@@ -1,0 +1,199 @@
+//! The answers the apps read, as the service gives them: `testdata/replies.json`, which the Mac
+//! app's and the Windows app's tests both decode, so what one of them reads by another name than
+//! the service writes fails in its own tests.
+
+use super::*;
+use janus_base::paths::Written;
+use std::collections::BTreeSet;
+
+/// Set to a file, the answers of this run are written there (`just replies`).
+const OUT: &str = "JANUS_REPLIES_OUT";
+
+/// The fields of the answers and the kinds of their values are those the apps' tests are given.
+/// What differs from run to run (times, ids, what an agent was quick enough to say in one piece)
+/// is no part of the comparison.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_apps_are_tested_on_what_the_service_answers() {
+    let h = harness("replies", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let answers = answers(&h).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+    if let Some(out) = std::env::var_os(OUT) {
+        std::fs::write(out, serde_json::to_string_pretty(&answers).unwrap() + "\n").unwrap();
+        return;
+    }
+    let kept = std::fs::read(janus_base::testkit::testdata("replies.json")).unwrap();
+    let kept = shape(&serde_json::from_slice(&kept).unwrap());
+    let now = shape(&answers);
+    let gone = beyond(&kept, &now);
+    let new = beyond(&now, &kept);
+    assert!(
+        gone.is_empty() && new.is_empty(),
+        "接口的回复变了：运行 just replies 更新 testdata/replies.json，再跑两个应用的测试。\n少了 {gone:#?}\n多了 {new:#?}"
+    );
+}
+
+/// Everything the first pages of an app read: what is set up, the sidebar, what starting would
+/// do, a chat with an answer, one that waits on the person, a team's work, and the two streams.
+async fn answers(h: &Harness) -> Value {
+    let mut news = Stream::open(h, "/api/stream").await;
+    // The scripted agent chats in a folder under a `chats` one.
+    let dir = h.dir.join("chats").join("notes");
+    std::fs::create_dir_all(&dir).unwrap();
+    let who = json!({ "agent": "fake" });
+    let project = json!({ "name": "笔记", "path": dir, "who": who });
+    let project = post_ok(h, "/api/setup/projects?lang=zh", project).await["id"].as_str().unwrap().to_string();
+    let projects = news.next(|name, _| name == "projects").await;
+
+    let begin = json!({ "project": project, "who": who, "text": "记一笔 [notice] [write todo.md]" });
+    let started = post_ok(h, "/api/start?lang=zh", begin).await;
+    let run = news.next(|name, _| name == "run").await;
+    let event = news.next(|name, _| name == "event").await;
+    let chat = started["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &chat, "the reply", |e| rests_after(e, 1)).await;
+    let at = format!("/api/solos/{chat}");
+    let record = read(h, &format!("{at}?events=0&lang=zh")).await;
+    let view = format!("{at}/view?session=member:lead&events=1&lang=zh");
+    let answered = read(h, &view).await;
+
+    let say = |text: &str| json!({ "type": "message", "member": "lead", "text": text });
+    let mut own = Stream::open(h, &format!("{at}/stream?after={}", record["seq"])).await;
+    act(h, &chat, say("写长一点 [stream]"));
+    let live = own.next(|name, d| name == "live" && d["previews"]["member:lead"]["text"].is_string()).await;
+    wait_until(&h.app, &chat, "the long reply", |e| rests_after(e, 2)).await;
+    act(h, &chat, say("写一份说明 [ask-diff]"));
+    wait_until(&h.app, &chat, "the request", |e| has(e, "approval.requested")).await;
+    let waiting = read(h, &view).await;
+
+    let goal = delivered_run(h).await;
+    let team =
+        json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
+    let answers = json!({
+        "setup": read(h, "/api/setup?lang=zh").await,
+        "sidebar": read(h, "/api/sidebar?lang=zh").await,
+        "inbox": read(h, "/api/inbox?lang=zh").await,
+        "draftForOne": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": project, "who": who })).await,
+        "draftForTeam": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": team })).await,
+        "started": started,
+        "record": record,
+        "chat": answered,
+        "chatWaiting": waiting,
+        "task": read(h, &format!("/api/runs/{goal}/view?session=member:lead&events=1&lang=zh")).await,
+        "live": live,
+        "notices": { "projects": projects, "run": run, "event": event },
+    });
+    stop(&h.app).await;
+    anywhere(answers, &h.dir, &[(project, "notes"), (chat, "chat"), (goal, "goal")])
+}
+
+/// Whether the agent has given `replies` replies and its turn is over.
+fn rests_after(evs: &[Event], replies: usize) -> bool {
+    count(evs, "member.message") == replies && evs.last().is_some_and(|e| e.kind.as_str() == "member.status")
+}
+
+async fn read(h: &Harness, path: &str) -> Value {
+    let (status, body) = get(&h.app, path).await;
+    assert_eq!(status, 200, "{path}: {body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+/// `answers` as any computer could have given them: the test's own folder `dir`, its program and
+/// the ids `made` are written as others, and of a text pages long the start is enough.
+fn anywhere(mut answers: Value, dir: &Path, made: &[(String, &str)]) -> Value {
+    use janus_base::sys::RealPath;
+    fn told(v: &mut Value, known: &[(String, &str)]) {
+        let as_known = |s: &str| known.iter().fold(s.to_string(), |s, (own, other)| s.replace(own, other));
+        match v {
+            Value::String(s) => *s = clip(&as_known(s), 600),
+            Value::Array(items) => items.iter_mut().for_each(|i| told(i, known)),
+            Value::Object(fields) => {
+                *fields = std::mem::take(fields).into_iter().map(|(name, f)| (as_known(&name), f)).collect();
+                fields.values_mut().for_each(|f| told(f, known));
+            }
+            _ => {}
+        }
+    }
+    let program = std::env::current_exe().unwrap();
+    let paths = [
+        (dir.real_path().unwrap(), "/work"),
+        (dir.into(), "/work"),
+        (program.real_path().unwrap(), "/work/janus"),
+        (program, "/work/janus"),
+    ];
+    let mut known = paths.map(|(own, other)| (own.written(), other)).to_vec();
+    known.extend_from_slice(made);
+    told(&mut answers, &known);
+    answers
+}
+
+/// An event stream of the service, as an app follows it.
+struct Stream {
+    answer: reqwest::Response,
+    read: String,
+}
+
+impl Stream {
+    async fn open(h: &Harness, path: &str) -> Self {
+        let answer = mac(&h.app).get(format!("http://{}{path}", h.app.k.cfg.addr)).send().await.unwrap();
+        assert_eq!(answer.status(), 200, "{path}");
+        Stream { answer, read: String::new() }
+    }
+
+    /// The content of the next message `wanted` takes, by its name (empty for one without).
+    async fn next(&mut self, wanted: impl Fn(&str, &Value) -> bool) -> Value {
+        let until = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            while let Some((one, rest)) = self.read.split_once("\n\n") {
+                let field = |name: &str| one.lines().find_map(|l| l.strip_prefix(name)).unwrap_or_default().trim();
+                let data = serde_json::from_str(field("data:")).unwrap_or(Value::Null);
+                let taken = wanted(field("event:"), &data);
+                self.read = rest.to_string();
+                if taken {
+                    return data;
+                }
+            }
+            let more = tokio::time::timeout_at(until, self.answer.chunk()).await;
+            let more = more.expect("the stream does not say it").unwrap().expect("the stream ended");
+            self.read.push_str(std::str::from_utf8(&more).unwrap());
+        }
+    }
+}
+
+/// What `one` has and `other` does not. A field that is null in one of them and something in the
+/// other is the same field: how far an agent is when it is read decides which.
+fn beyond<'a>(
+    one: &'a BTreeSet<(String, &'static str)>,
+    other: &BTreeSet<(String, &str)>,
+) -> Vec<&'a (String, &'static str)> {
+    let known =
+        |at: &str, is: &str| other.iter().any(|(o, was)| o == at && (is == "null" || *was == is || *was == "null"));
+    one.iter().filter(|(at, is)| !known(at, is)).collect()
+}
+
+/// Every field of `v` with the kind of its value, once each: those of a list's items together, of
+/// an object that says its `kind` by that kind, and of a map by event number as one.
+fn shape(v: &Value) -> BTreeSet<(String, &'static str)> {
+    fn walk(v: &Value, at: &str, out: &mut BTreeSet<(String, &'static str)>) {
+        let is = match v {
+            Value::Null => "null",
+            Value::Bool(_) => "bool",
+            Value::Number(_) => "number",
+            Value::String(_) => "string",
+            Value::Array(items) => {
+                items.iter().for_each(|i| walk(i, &format!("{at}[]"), out));
+                "list"
+            }
+            Value::Object(fields) => {
+                let at = v["kind"].as_str().map_or(at.to_string(), |kind| format!("{at}<{kind}>"));
+                for (name, field) in fields {
+                    let name = if name.parse::<u64>().is_ok() { "#" } else { name };
+                    walk(field, &format!("{at}.{name}"), out);
+                }
+                "object"
+            }
+        };
+        out.insert((at.to_string(), is));
+    }
+    let mut out = BTreeSet::new();
+    walk(v, "", &mut out);
+    out
+}

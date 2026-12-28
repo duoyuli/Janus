@@ -69,6 +69,10 @@ data-shape:
     cd backend && cargo run -q --bin janus -- migrate --shape > testdata/data_shape.json
     cd backend && cargo run -q --bin janus -- migrate --schema > testdata/schema.sql
 
+# 接口的回复改了字段后，更新 backend/testdata/replies.json（两个应用的测试都读它），再跑两个应用的测试
+replies:
+    JANUS_REPLIES_OUT="$PWD/backend/testdata/replies.json" just test -p janus replies
+
 # 按 backend/rustfmt.toml 格式化 Rust 代码
 fmt:
     cd backend && cargo fmt

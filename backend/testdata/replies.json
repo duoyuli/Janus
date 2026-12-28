@@ -1,0 +1,4181 @@
+{
+  "setup": {
+    "leads": [
+      {
+        "employee": "lead"
+      },
+      {
+        "agent": "fake"
+      }
+    ],
+    "agents": [
+      {
+        "id": "fake",
+        "kind": "claude",
+        "name": "Fake",
+        "auth": "apikey",
+        "commandPath": "",
+        "prompt": "",
+        "createdAt": 1,
+        "status": "ok",
+        "error": null,
+        "errorLog": null,
+        "env": {
+          "FAKE_DIR": "/work/fake"
+        },
+        "standIn": "",
+        "outOfQuotaAt": null,
+        "secretsSet": [],
+        "home": "/work/data/agents/fake/config",
+        "phase": "ok",
+        "options": {
+          "controls": [
+            {
+              "id": "mode",
+              "name": "Mode",
+              "category": "mode",
+              "type": "select",
+              "via": "config",
+              "current": "ask",
+              "permission": true,
+              "options": [
+                {
+                  "value": "read-only",
+                  "name": "read-only",
+                  "icon": "eye",
+                  "widens": false
+                },
+                {
+                  "value": "ask",
+                  "name": "ask",
+                  "icon": "checkmark.shield",
+                  "widens": false
+                },
+                {
+                  "value": "agent",
+                  "name": "agent",
+                  "icon": "checkmark.shield",
+                  "widens": false
+                },
+                {
+                  "value": "full",
+                  "name": "full",
+                  "icon": "exclamationmark.shield",
+                  "widens": true
+                }
+              ],
+              "default": "ask"
+            }
+          ],
+          "effortFor": {
+            "": null
+          }
+        },
+        "pill": {
+          "text": "可用",
+          "tone": "green"
+        },
+        "checkNote": "Fake 检查通过",
+        "problem": null,
+        "summary": "Claude，自定义 API，read-only / ask / agent / full",
+        "checks": [],
+        "envText": "FAKE_DIR=/work/fake",
+        "loginLabel": null,
+        "phaseNote": null,
+        "loginNote": null,
+        "loginLine": null,
+        "modelsHint": {
+          "text": "检查 Agent 以读取模型",
+          "tone": "gray",
+          "check": true
+        },
+        "permissionsHint": null,
+        "checkHint": {
+          "text": "重新检查",
+          "tone": "gray",
+          "check": true
+        },
+        "computerUse": null,
+        "quota": null,
+        "unavailable": null,
+        "permLabel": "ask",
+        "deleteNote": "这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：lead、m1"
+      }
+    ],
+    "employees": [
+      {
+        "id": "lead",
+        "name": "lead",
+        "duty": "",
+        "group": "",
+        "prompt": "",
+        "agent": "fake",
+        "model": "",
+        "effort": "",
+        "session": {
+          "mode": "read-only"
+        },
+        "lead": true,
+        "proposeEmployees": false,
+        "avatar": "",
+        "hue": "yellow",
+        "unavailable": null,
+        "permLabel": "read-only",
+        "setupLine": "Fake · read-only",
+        "memberChoice": true,
+        "line": "还没有填写职责 · read-only",
+        "modelLine": "默认模型",
+        "usage": {
+          "runs30": 1,
+          "lastUsedAt": 1798430922871,
+          "idle": false,
+          "last": "今天用过",
+          "line": "最近 30 天 1 件活，今天用过"
+        },
+        "inUse": {
+          "title": "「lead」还在用，删不了",
+          "fix": "项目「ws」默认交给它。先在这些地方换成别人，或者把它移出去，再来删除。",
+          "actions": [
+            {
+              "label": "项目「ws」的设置",
+              "to": {
+                "kind": "open",
+                "place": "project",
+                "item": "ws"
+              }
+            }
+          ],
+          "owner": "user",
+          "detail": ""
+        },
+        "presets": [],
+        "spare": true,
+        "archived": false
+      },
+      {
+        "id": "m1",
+        "name": "m1",
+        "duty": "",
+        "group": "",
+        "prompt": "",
+        "agent": "fake",
+        "model": "",
+        "effort": "",
+        "session": {},
+        "lead": false,
+        "proposeEmployees": false,
+        "avatar": "",
+        "hue": "orange",
+        "unavailable": null,
+        "permLabel": "ask",
+        "setupLine": "Fake · ask",
+        "memberChoice": true,
+        "line": "还没有填写职责 · ask",
+        "modelLine": "默认模型",
+        "usage": {
+          "runs30": 1,
+          "lastUsedAt": 1798430922969,
+          "idle": false,
+          "last": "今天用过",
+          "line": "最近 30 天 1 件活，今天用过"
+        },
+        "inUse": {
+          "title": "「m1」还在用，删不了",
+          "fix": "项目「ws」默认交给它。先在这些地方换成别人，或者把它移出去，再来删除。",
+          "actions": [
+            {
+              "label": "项目「ws」的设置",
+              "to": {
+                "kind": "open",
+                "place": "project",
+                "item": "ws"
+              }
+            }
+          ],
+          "owner": "user",
+          "detail": ""
+        },
+        "presets": [],
+        "spare": true,
+        "archived": false
+      }
+    ],
+    "projects": [
+      {
+        "id": "ws",
+        "name": "ws",
+        "path": "/work/repo",
+        "who": {
+          "team": {
+            "lead": {
+              "employee": "lead"
+            },
+            "seats": [
+              {
+                "employee": "lead"
+              },
+              {
+                "employee": "m1"
+              }
+            ]
+          }
+        },
+        "sharedContext": "",
+        "aboutYou": true,
+        "readCommits": false,
+        "whoName": "临时队伍",
+        "problems": [],
+        "sharedContextStatus": "还没写",
+        "aboutYouStatus": "带上"
+      },
+      {
+        "id": "notes",
+        "name": "笔记",
+        "path": "/work/chats/notes",
+        "who": {
+          "agent": "fake"
+        },
+        "sharedContext": "",
+        "aboutYou": true,
+        "readCommits": true,
+        "whoName": "Fake",
+        "problems": [],
+        "sharedContextStatus": "还没写",
+        "aboutYouStatus": "带上"
+      }
+    ],
+    "presets": [],
+    "getStarted": [
+      {
+        "id": "agent",
+        "text": "接入一个 Agent",
+        "done": true
+      },
+      {
+        "id": "employees",
+        "text": "定义数字员工（含一个负责人）",
+        "done": true
+      },
+      {
+        "id": "project",
+        "text": "新建项目",
+        "done": true
+      }
+    ],
+    "employeeGroups": [
+      {
+        "group": "",
+        "title": "未分组",
+        "employees": [
+          "lead",
+          "m1"
+        ]
+      }
+    ],
+    "limits": {
+      "clones": 8,
+      "sharedContext": 8000
+    },
+    "defaultWho": {
+      "temporary": {
+        "agent": "fake"
+      },
+      "project": {
+        "agent": "fake"
+      }
+    },
+    "byAgent": {
+      "command": "/work/janus",
+      "prompt": "帮我配置 Janus。先运行 `/work/janus guide` 看说明，照说明做。"
+    }
+  },
+  "sidebar": {
+    "cloning": [],
+    "kept": [],
+    "projects": [
+      {
+        "id": "notes",
+        "name": "笔记",
+        "waiting": 1,
+        "working": 1,
+        "loops": null,
+        "records": [
+          {
+            "id": "chat",
+            "goal": "记一笔 [notice] [write todo.md]",
+            "workdir": "/work/chats/notes",
+            "snapshot": {
+              "project": {
+                "id": "notes",
+                "name": "笔记",
+                "path": "/work/chats/notes"
+              }
+            },
+            "status": "running",
+            "createdAt": 1798430914123,
+            "kind": "chat",
+            "origin": "user",
+            "queuePosition": null,
+            "owner": "solo",
+            "title": "记一笔 [notice] [write todo.md]",
+            "people": [
+              {
+                "id": "fake",
+                "name": "Fake",
+                "hue": "grey",
+                "avatar": "",
+                "agentKind": "claude"
+              }
+            ],
+            "label": {
+              "text": "会话中",
+              "tone": "blue"
+            },
+            "waiting": 1,
+            "time": "等你审批",
+            "delete": {
+              "ok": true
+            },
+            "atWork": true,
+            "project": "notes",
+            "projectName": "笔记"
+          }
+        ],
+        "more": 0
+      },
+      {
+        "id": "ws",
+        "name": "ws",
+        "waiting": 1,
+        "working": 0,
+        "loops": null,
+        "records": [
+          {
+            "id": "goal",
+            "goal": "测试",
+            "workdir": "/work/work/goals/goal",
+            "snapshot": {
+              "project": {
+                "id": "ws",
+                "name": "ws",
+                "path": "/work/repo"
+              },
+              "who": {
+                "team": {
+                  "lead": {
+                    "employee": "lead"
+                  },
+                  "seats": [
+                    {
+                      "employee": "lead"
+                    },
+                    {
+                      "employee": "m1"
+                    }
+                  ]
+                }
+              },
+              "team": {
+                "name": "",
+                "changed": false
+              }
+            },
+            "status": "delivered",
+            "createdAt": 1798430922760,
+            "kind": "goal",
+            "origin": "user",
+            "queuePosition": null,
+            "owner": "run",
+            "title": "测试",
+            "people": [
+              {
+                "id": "lead",
+                "name": "lead",
+                "hue": "yellow",
+                "avatar": ""
+              },
+              {
+                "id": "m1",
+                "name": "m1",
+                "hue": "orange",
+                "avatar": ""
+              }
+            ],
+            "label": {
+              "text": "已交付",
+              "tone": "green"
+            },
+            "waiting": 1,
+            "time": "已交付",
+            "delete": {
+              "ok": true
+            },
+            "atWork": false,
+            "project": "ws",
+            "projectName": "ws"
+          }
+        ],
+        "more": 0
+      }
+    ],
+    "loose": [],
+    "looseMore": 0,
+    "leftovers": null,
+    "byState": [
+      {
+        "key": "waiting",
+        "label": "等你",
+        "records": [
+          {
+            "id": "goal",
+            "goal": "测试",
+            "workdir": "/work/work/goals/goal",
+            "snapshot": {
+              "project": {
+                "id": "ws",
+                "name": "ws",
+                "path": "/work/repo"
+              },
+              "who": {
+                "team": {
+                  "lead": {
+                    "employee": "lead"
+                  },
+                  "seats": [
+                    {
+                      "employee": "lead"
+                    },
+                    {
+                      "employee": "m1"
+                    }
+                  ]
+                }
+              },
+              "team": {
+                "name": "",
+                "changed": false
+              }
+            },
+            "status": "delivered",
+            "createdAt": 1798430922760,
+            "kind": "goal",
+            "origin": "user",
+            "queuePosition": null,
+            "owner": "run",
+            "title": "测试",
+            "people": [
+              {
+                "id": "lead",
+                "name": "lead",
+                "hue": "yellow",
+                "avatar": ""
+              },
+              {
+                "id": "m1",
+                "name": "m1",
+                "hue": "orange",
+                "avatar": ""
+              }
+            ],
+            "label": {
+              "text": "已交付",
+              "tone": "green"
+            },
+            "waiting": 1,
+            "time": "已交付",
+            "delete": {
+              "ok": true
+            },
+            "atWork": false,
+            "project": "ws",
+            "projectName": "ws"
+          },
+          {
+            "id": "chat",
+            "goal": "记一笔 [notice] [write todo.md]",
+            "workdir": "/work/chats/notes",
+            "snapshot": {
+              "project": {
+                "id": "notes",
+                "name": "笔记",
+                "path": "/work/chats/notes"
+              }
+            },
+            "status": "running",
+            "createdAt": 1798430914123,
+            "kind": "chat",
+            "origin": "user",
+            "queuePosition": null,
+            "owner": "solo",
+            "title": "记一笔 [notice] [write todo.md]",
+            "people": [
+              {
+                "id": "fake",
+                "name": "Fake",
+                "hue": "grey",
+                "avatar": "",
+                "agentKind": "claude"
+              }
+            ],
+            "label": {
+              "text": "会话中",
+              "tone": "blue"
+            },
+            "waiting": 1,
+            "time": "等你审批",
+            "delete": {
+              "ok": true
+            },
+            "atWork": true,
+            "project": "notes",
+            "projectName": "笔记"
+          }
+        ],
+        "more": 0
+      }
+    ]
+  },
+  "inbox": {
+    "pending": [
+      {
+        "key": "goal/delivered-1",
+        "run": "goal",
+        "runKind": "goal",
+        "owner": "run",
+        "goal": "测试",
+        "runTitle": "测试",
+        "project": "ws",
+        "projectName": "ws",
+        "kind": "delivered",
+        "label": "已交付",
+        "title": "已交付",
+        "text": "目标已完成",
+        "sub": "没有没解决的问题",
+        "ts": 1798430923463,
+        "canWait": true,
+        "tone": "green",
+        "actions": []
+      },
+      {
+        "key": "chat/o21approval",
+        "run": "chat",
+        "runKind": "chat",
+        "owner": "solo",
+        "goal": "记一笔 [notice] [write todo.md]",
+        "runTitle": "记一笔 [notice] [write todo.md]",
+        "project": "notes",
+        "projectName": "笔记",
+        "kind": "approval",
+        "label": "等你审批",
+        "title": "「Fake」等你拍板",
+        "text": "Write team.md",
+        "sub": "",
+        "ts": 1798430922752,
+        "canWait": false,
+        "tone": "red",
+        "actions": [
+          {
+            "label": "允许一次",
+            "help": "Agent 的原话：Allow once",
+            "prominent": true,
+            "kind": "allow_once",
+            "body": {
+              "type": "approve",
+              "key": "req-lead-0-1798430922752",
+              "subtask": "",
+              "member": "lead",
+              "allow": true,
+              "option": "a1",
+              "label": "Allow once"
+            }
+          },
+          {
+            "label": "拒绝",
+            "help": "Agent 的原话：Reject",
+            "prominent": false,
+            "deny": true,
+            "kind": "reject_once",
+            "body": {
+              "type": "approve",
+              "key": "req-lead-0-1798430922752",
+              "subtask": "",
+              "member": "lead",
+              "allow": false,
+              "option": "r1",
+              "label": "Reject"
+            }
+          }
+        ]
+      }
+    ],
+    "later": [],
+    "nextWake": null,
+    "byProject": {
+      "notes": [
+        {
+          "run": "chat",
+          "owner": "solo",
+          "title": "记一笔 [notice] [write todo.md]",
+          "label": "等你审批",
+          "tone": "red",
+          "entries": [
+            "chat/o21approval"
+          ]
+        }
+      ],
+      "ws": [
+        {
+          "run": "goal",
+          "owner": "run",
+          "title": "测试",
+          "label": "已交付",
+          "tone": "green",
+          "entries": [
+            "goal/delivered-1"
+          ]
+        }
+      ]
+    },
+    "projectCounts": {
+      "notes": 1,
+      "ws": 1
+    },
+    "byRun": {
+      "chat": {
+        "count": 1,
+        "label": {
+          "text": "1 件待处理",
+          "tone": "amber"
+        },
+        "people": [
+          {
+            "id": "fake",
+            "name": "Fake",
+            "hue": "grey",
+            "avatar": "",
+            "agentKind": "claude"
+          }
+        ]
+      },
+      "goal": {
+        "count": 1,
+        "label": {
+          "text": "1 件待处理",
+          "tone": "amber"
+        },
+        "people": [
+          {
+            "id": "lead",
+            "name": "lead",
+            "hue": "yellow",
+            "avatar": ""
+          },
+          {
+            "id": "m1",
+            "name": "m1",
+            "hue": "orange",
+            "avatar": ""
+          }
+        ]
+      }
+    },
+    "alerts": [
+      {
+        "key": "goal/delivered-1",
+        "run": "goal",
+        "owner": "run",
+        "title": "已交付",
+        "body": "测试 · 目标已完成"
+      },
+      {
+        "key": "chat/o21approval",
+        "run": "chat",
+        "owner": "solo",
+        "title": "「Fake」等你拍板",
+        "body": "记一笔 [notice] [write todo.md] · Write team.md"
+      }
+    ]
+  },
+  "draftForOne": {
+    "who": {
+      "agent": "fake"
+    },
+    "whoName": "Fake",
+    "team": false,
+    "place": {
+      "folder": "/work/chats/notes",
+      "branch": null,
+      "line": "不是 Git 仓库，直接改这个文件夹"
+    },
+    "uncommitted": null,
+    "controls": [
+      {
+        "id": "mode",
+        "name": "模式",
+        "via": "config",
+        "current": "ask",
+        "options": [
+          {
+            "value": "read-only",
+            "name": "read-only"
+          },
+          {
+            "value": "ask",
+            "name": "ask"
+          },
+          {
+            "value": "agent",
+            "name": "agent"
+          },
+          {
+            "value": "full",
+            "name": "full"
+          }
+        ],
+        "value": "ask",
+        "label": "模式：ask"
+      }
+    ],
+    "quota": [],
+    "swap": {},
+    "warnings": [
+      "这个文件夹里还开着对话「记一笔 [notice] [write todo.md]」，两边会改同一批文件。"
+    ],
+    "problems": []
+  },
+  "draftForTeam": {
+    "who": {
+      "team": {
+        "lead": {
+          "employee": "lead"
+        },
+        "seats": [
+          {
+            "employee": "lead"
+          },
+          {
+            "employee": "m1"
+          }
+        ]
+      }
+    },
+    "whoName": "临时队伍",
+    "team": true,
+    "place": {
+      "folder": "/work/repo",
+      "branch": "main",
+      "line": "在副本里做，交付时合并回 main"
+    },
+    "uncommitted": null,
+    "controls": [],
+    "quota": [],
+    "swap": {},
+    "warnings": [],
+    "problems": []
+  },
+  "started": {
+    "id": "chat",
+    "owner": "solo"
+  },
+  "record": {
+    "run": {
+      "id": "chat",
+      "goal": "记一笔 [notice] [write todo.md]",
+      "workdir": "/work/chats/notes",
+      "snapshot": {
+        "members": [
+          {
+            "id": "lead",
+            "name": "Fake",
+            "duty": "",
+            "agent": "fake",
+            "agentName": "Fake",
+            "lead": true,
+            "model": "",
+            "effort": "",
+            "session": {},
+            "permission": "ask",
+            "kind": "claude",
+            "prompt": "",
+            "employeePrompt": "",
+            "resources": [],
+            "employee": "",
+            "employeeVersion": null,
+            "proposeEmployees": false,
+            "ownAgent": "fake"
+          }
+        ],
+        "git": false,
+        "baseRef": "",
+        "language": "zh",
+        "project": {
+          "id": "notes",
+          "name": "笔记",
+          "path": "/work/chats/notes",
+          "sharedContext": ""
+        }
+      },
+      "status": "running",
+      "createdAt": 1798430914123,
+      "kind": "chat",
+      "origin": "user",
+      "queuePosition": null,
+      "label": {
+        "text": "会话中",
+        "tone": "blue"
+      }
+    },
+    "seq": 12,
+    "events": [],
+    "live": true
+  },
+  "chat": {
+    "run": {
+      "status": "running",
+      "goal": "",
+      "goalNow": null,
+      "images": [],
+      "start": 1798430914124,
+      "now": 1798430914160,
+      "paused": false,
+      "workdir": "/work/chats/notes",
+      "repo": "",
+      "branch": "",
+      "merged": false,
+      "target": "",
+      "ownBranch": "",
+      "carried": 0,
+      "git": false,
+      "baseRef": "",
+      "error": "",
+      "kind": "chat"
+    },
+    "subtasks": [],
+    "members": [
+      {
+        "id": "lead",
+        "name": "Fake",
+        "hue": "grey",
+        "setup": "Fake · 默认模型 · ask",
+        "lead": true,
+        "phase": "waiting_for_input",
+        "pill": {
+          "text": "等你输入",
+          "tone": "amber"
+        },
+        "line": "这一轮已结束，等待你的消息",
+        "beat": 1798430914160
+      }
+    ],
+    "inbox": [],
+    "outputs": [],
+    "answers": {},
+    "msgs": [
+      {
+        "id": "mmy6rbyh9",
+        "text": "记一笔 [notice] [write todo.md]",
+        "by": "user",
+        "to": "lead",
+        "subtask": null,
+        "seq": 2,
+        "images": [],
+        "delivery": "prompt",
+        "routedSubtask": null,
+        "routedSeq": 7,
+        "deliveredSeq": null,
+        "retracted": null
+      }
+    ],
+    "deliveries": [],
+    "leadReply": {
+      "seq": 11,
+      "ts": 1798430914160,
+      "text": "回复：记一笔 [notice] [write todo.md]"
+    },
+    "seq": 12,
+    "lines": {
+      "1": {
+        "kind": "divider",
+        "text": "对话 · Fake · 今天 22:08",
+        "sub": "在 /work/chats/notes 里直接改，不另建副本 · 删对话不影响这个文件夹"
+      },
+      "7": {
+        "kind": "bubbles",
+        "items": [
+          {
+            "text": "记一笔 [notice] [write todo.md]",
+            "images": [],
+            "via": "作为新一轮发送",
+            "insert": false
+          }
+        ]
+      },
+      "9": {
+        "kind": "note",
+        "text": "⚠ MCP server unavailable · Continuing without it.",
+        "tone": "amber"
+      },
+      "12": {
+        "kind": "note",
+        "text": "◌ 这一轮已结束，等待你的消息",
+        "tone": "amber"
+      }
+    },
+    "cards": [],
+    "board": {
+      "pending": []
+    },
+    "review": null,
+    "sessions": {
+      "member:lead": {
+        "events": [
+          1,
+          2,
+          3,
+          5,
+          6,
+          7,
+          9,
+          10,
+          11,
+          12
+        ],
+        "open": true,
+        "human": false,
+        "idle": true,
+        "converse": true,
+        "chat": true,
+        "composer": "converse",
+        "busy": false,
+        "working": false,
+        "quiet": null,
+        "plan": [],
+        "planLeft": false,
+        "controls": [
+          {
+            "id": "mode",
+            "name": "模式",
+            "via": "config",
+            "current": "ask",
+            "options": [
+              {
+                "value": "read-only",
+                "name": "Read-Only"
+              },
+              {
+                "value": "ask",
+                "name": "Ask"
+              },
+              {
+                "value": "agent",
+                "name": "Agent"
+              },
+              {
+                "value": "full",
+                "name": "Full"
+              }
+            ],
+            "value": "Ask",
+            "label": "模式：Ask"
+          }
+        ],
+        "controlsState": "ready",
+        "commands": [],
+        "usage": null,
+        "git": null,
+        "notes": {
+          "1": {
+            "note": "",
+            "git": null
+          }
+        },
+        "mode": {
+          "state": "等你回话",
+          "tone": "gray",
+          "buttons": [
+            {
+              "act": "message",
+              "label": "发送",
+              "primary": true,
+              "danger": false
+            }
+          ],
+          "placeholder": "发消息给 Fake",
+          "enabled": true
+        },
+        "pending": [],
+        "requests": [],
+        "retract": {
+          "id": "mmy6rbyh9",
+          "text": "记一笔 [notice] [write todo.md]",
+          "images": []
+        },
+        "rows": [
+          {
+            "kind": "section",
+            "id": 1,
+            "seq": 1,
+            "injected": [],
+            "gap": "none"
+          },
+          {
+            "kind": "item",
+            "id": 7,
+            "seq": 7,
+            "turn": 7,
+            "fold": false,
+            "gap": "round"
+          },
+          {
+            "kind": "head",
+            "id": -57,
+            "turn": 7,
+            "member": "lead",
+            "running": false,
+            "open": false,
+            "start": 1798430914158,
+            "end": 1798430914160,
+            "stats": "改 1 个文件",
+            "summary": "工作了 不到 1 秒 · 改 1 个文件",
+            "step": null,
+            "gap": "block"
+          },
+          {
+            "kind": "item",
+            "id": 9,
+            "seq": 9,
+            "turn": 7,
+            "fold": false,
+            "gap": "half"
+          },
+          {
+            "kind": "activity",
+            "id": -82,
+            "events": [
+              10
+            ],
+            "open": false,
+            "summary": "改 1 个文件",
+            "turn": 7,
+            "fold": true,
+            "gap": "line"
+          },
+          {
+            "kind": "text",
+            "id": 11,
+            "events": [
+              11
+            ],
+            "reply": true,
+            "turn": 7,
+            "fold": false,
+            "gap": "block"
+          },
+          {
+            "kind": "item",
+            "id": 12,
+            "seq": 12,
+            "turn": 7,
+            "fold": false,
+            "gap": "half"
+          }
+        ],
+        "edited": []
+      }
+    },
+    "diffs": {},
+    "capsule": {
+      "text": "团队干活中",
+      "tone": "blue"
+    },
+    "audit": [
+      {
+        "text": "每个子任务同一时间最多一个进行中的尝试",
+        "ok": true,
+        "note": "0 次尝试"
+      },
+      {
+        "text": "重试会新建尝试，旧记录保留",
+        "ok": true,
+        "note": "0 个子任务"
+      },
+      {
+        "text": "子任务状态只由 Janus 改变",
+        "ok": true,
+        "note": "Agent 只提交进度与结果"
+      },
+      {
+        "text": "标记完成前已交过结果",
+        "ok": true,
+        "note": "0 次完成"
+      },
+      {
+        "text": "等待输入时附带可回答的问题",
+        "ok": true,
+        "note": "0 个问题"
+      }
+    ],
+    "auditLine": {
+      "ok": true,
+      "text": "系统规则全部满足",
+      "note": "5 条，基于 12 条事件"
+    },
+    "live": true,
+    "atWork": true,
+    "actions": {
+      "cancel": {
+        "ok": true
+      },
+      "crew": {
+        "ok": true
+      },
+      "delete": {
+        "ok": true
+      },
+      "pause": {
+        "ok": false,
+        "why": "只有目标任务能暂停或继续"
+      },
+      "project": {
+        "ok": false,
+        "why": "这段对话已经在项目里了"
+      },
+      "resume": {
+        "ok": false,
+        "why": "只有目标任务能暂停或继续"
+      },
+      "resumeRun": {
+        "ok": false,
+        "why": "这个任务正在进行，不需要从中断处继续"
+      },
+      "start": {
+        "ok": false,
+        "why": "只有排队中的目标任务可以立即开始"
+      }
+    },
+    "title": "记一笔 [notice] [write todo.md]",
+    "readOnly": false,
+    "consolidated": null,
+    "page": {
+      "title": "记一笔 [notice] [write todo.md]",
+      "subtitle": null,
+      "unfinished": null,
+      "headings": {
+        "result": "成果",
+        "decisions": "要你决定的事"
+      },
+      "reviewLine": null,
+      "summary": null,
+      "progress": null,
+      "changes": {
+        "diff": null,
+        "files": "",
+        "reports": []
+      },
+      "issuesPage": null,
+      "inspector": {
+        "diffs": [],
+        "files": [],
+        "delivered": [],
+        "written": [
+          {
+            "path": "/work/chats/notes/todo.md",
+            "source": "written",
+            "seq": 11,
+            "label": "todo.md",
+            "name": "todo.md",
+            "dir": "/work/chats/notes"
+          }
+        ]
+      },
+      "subtasks": {},
+      "git": null
+    },
+    "timeline": null,
+    "feed": {
+      "topics": {},
+      "mentions": []
+    },
+    "events": [
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 1,
+        "ts": 1798430914124,
+        "type": "run.created",
+        "actor": "user",
+        "text": "和 Fake 开始对话",
+        "data": {
+          "kind": "chat",
+          "workdir": "/work/chats/notes",
+          "git": false,
+          "agent": {
+            "id": "fake",
+            "name": "Fake"
+          },
+          "project": {
+            "id": "notes",
+            "name": "笔记"
+          }
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 7,
+        "ts": 1798430914158,
+        "type": "message.routed",
+        "actor": "janus",
+        "to": "lead",
+        "text": "作为新的一轮发送",
+        "data": {
+          "id": "mmy6rbyh9",
+          "delivery": "prompt"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 9,
+        "ts": 1798430914159,
+        "type": "session.notice",
+        "actor": "lead",
+        "text": "MCP server unavailable",
+        "data": {
+          "severity": "warning",
+          "title": "MCP server unavailable",
+          "description": "Continuing without it."
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 11,
+        "ts": 1798430914160,
+        "type": "member.message",
+        "actor": "lead",
+        "text": "回复：记一笔 [notice] [write todo.md]",
+        "data": {
+          "text": "回复：记一笔 [notice] [write todo.md]"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 12,
+        "ts": 1798430914160,
+        "type": "member.status",
+        "actor": "lead",
+        "text": "这一轮已结束，等待你的消息",
+        "data": {
+          "status": "waiting_for_input",
+          "note": "turn_over"
+        }
+      }
+    ]
+  },
+  "chatWaiting": {
+    "run": {
+      "status": "running",
+      "goal": "",
+      "goalNow": null,
+      "images": [],
+      "start": 1798430914124,
+      "now": 1798430922752,
+      "paused": false,
+      "workdir": "/work/chats/notes",
+      "repo": "",
+      "branch": "",
+      "merged": false,
+      "target": "",
+      "ownBranch": "",
+      "carried": 0,
+      "git": false,
+      "baseRef": "",
+      "error": "",
+      "kind": "chat"
+    },
+    "subtasks": [],
+    "members": [
+      {
+        "id": "lead",
+        "name": "Fake",
+        "hue": "grey",
+        "setup": "Fake · 默认模型 · ask",
+        "lead": true,
+        "phase": "waiting_for_approval",
+        "pill": {
+          "text": "等你审批",
+          "tone": "amber"
+        },
+        "line": "1 件待处理，其他子任务照常推进",
+        "beat": 1798430922752
+      }
+    ],
+    "inbox": [
+      {
+        "kind": "approval",
+        "key": "req-lead-0-1798430922752",
+        "seq": 21,
+        "ts": 1798430922752,
+        "subtask": null,
+        "member": "lead",
+        "d": {
+          "key": "req-lead-0-1798430922752",
+          "member": "lead",
+          "command": "Write team.md",
+          "title": "Write team.md",
+          "toolCallId": "ask-diff",
+          "toolKind": "edit",
+          "content": [
+            {
+              "type": "diff",
+              "path": "/work/chats/notes/team.md",
+              "oldText": "",
+              "newText": "第 1 行：一位数字员工的说明，写得很长很长。\n第 2 行：一位数字员工的说明，写得很长很长。\n第 3 行：一位数字员工的说明，写得很长很长。\n第 4 行：一位数字员工的说明，写得很长很长。\n第 5 行：一位数字员工的说明，写得很长很长。\n第 6 行：一位数字员工的说明，写得很长很长。\n第 7 行：一位数字员工的说明，写得很长很长。\n第 8 行：一位数字员工的说明，写得很长很长。\n第 9 行：一位数字员工的说明，写得很长很长。\n第 10 行：一位数字员工的说明，写得很长很长。\n第 11 行：一位数字员工的说明，写得很长很长。\n第 12 行：一位数字员工的说明，写得很长很长。\n第 13 行：一位数字员工的说明，写得很长很长。\n第 14 行：一位数字员工的说明，写得很长很长。\n第 15 行：一位数字员工的说明，写得很长很长。\n第 16 行：一位数字员工的说明，写得很长很长。\n第 17 行：一位数字员工的说明，写得很长很长。\n第 18 行：一位数字员工的说明，写得很长很长。\n第 19 行：一位数字员工的说明，写得很长很长。\n第 20 行：一位数字员工的说明，写得很长很长。\n第 21 行：一位数字员工的说明，写得很长很长。\n第 22 行：一位数字员工的说明，写得很长很长。\n第 23 行：一位数字员工的说明，写得很长很长。\n第 24 行：一位数字员工的说明，写得很长很长。\n第 25 行：一位…"
+            }
+          ],
+          "rawInput": null,
+          "options": [
+            {
+              "optionId": "a1",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "r1",
+              "name": "Reject",
+              "kind": "reject_once"
+            }
+          ],
+          "meta": null
+        }
+      }
+    ],
+    "outputs": [],
+    "answers": {},
+    "msgs": [
+      {
+        "id": "mmy6rbyh9",
+        "text": "记一笔 [notice] [write todo.md]",
+        "by": "user",
+        "to": "lead",
+        "subtask": null,
+        "seq": 2,
+        "images": [],
+        "delivery": "prompt",
+        "routedSubtask": null,
+        "routedSeq": 7,
+        "deliveredSeq": null,
+        "retracted": null
+      },
+      {
+        "id": "mmy6rbyig",
+        "text": "写长一点 [stream]",
+        "by": "user",
+        "to": "lead",
+        "subtask": null,
+        "seq": 13,
+        "images": [],
+        "delivery": "prompt",
+        "routedSubtask": null,
+        "routedSeq": 14,
+        "deliveredSeq": null,
+        "retracted": null
+      },
+      {
+        "id": "mmy6rc54v",
+        "text": "写一份说明 [ask-diff]",
+        "by": "user",
+        "to": "lead",
+        "subtask": null,
+        "seq": 18,
+        "images": [],
+        "delivery": "prompt",
+        "routedSubtask": null,
+        "routedSeq": 19,
+        "deliveredSeq": null,
+        "retracted": null
+      }
+    ],
+    "deliveries": [],
+    "leadReply": {
+      "seq": 16,
+      "ts": 1798430922749,
+      "text": "第 1 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 2 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 3 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 4 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 5 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 6 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 7 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 8 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 9 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 10 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 11 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 12 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 13 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 14 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 15 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 16 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 17 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 18 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 19 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 20 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 21 行：一边写一边出现在会话里，视图跟着往下走。…"
+    },
+    "seq": 21,
+    "lines": {
+      "1": {
+        "kind": "divider",
+        "text": "对话 · Fake · 今天 22:08",
+        "sub": "在 /work/chats/notes 里直接改，不另建副本 · 删对话不影响这个文件夹"
+      },
+      "7": {
+        "kind": "bubbles",
+        "items": [
+          {
+            "text": "记一笔 [notice] [write todo.md]",
+            "images": [],
+            "via": "作为新一轮发送",
+            "insert": false
+          }
+        ]
+      },
+      "9": {
+        "kind": "note",
+        "text": "⚠ MCP server unavailable · Continuing without it.",
+        "tone": "amber"
+      },
+      "12": {
+        "kind": "note",
+        "text": "◌ 这一轮已结束，等待你的消息",
+        "tone": "amber"
+      },
+      "14": {
+        "kind": "bubbles",
+        "items": [
+          {
+            "text": "写长一点 [stream]",
+            "images": [],
+            "via": "作为新一轮发送",
+            "insert": false
+          }
+        ]
+      },
+      "17": {
+        "kind": "note",
+        "text": "◌ 这一轮已结束，等待你的消息",
+        "tone": "amber"
+      },
+      "19": {
+        "kind": "bubbles",
+        "items": [
+          {
+            "text": "写一份说明 [ask-diff]",
+            "images": [],
+            "via": "作为新一轮发送",
+            "insert": false
+          }
+        ]
+      },
+      "21": {
+        "kind": "request",
+        "key": "req-lead-0-1798430922752",
+        "open": true,
+        "text": "⚑ Fake：请求批准：Write team.md",
+        "tone": "amber",
+        "docked": "⚑ Fake：请求批准：Write team.md · 等你处理，在输入框上方"
+      }
+    },
+    "cards": [
+      {
+        "kind": "approval",
+        "key": "req-lead-0-1798430922752",
+        "seq": 21,
+        "ts": 1798430922752,
+        "pill": {
+          "text": "审批",
+          "tone": "red"
+        },
+        "member": "lead",
+        "title": "「Fake」等你拍板：Write team.md",
+        "facts": [
+          [
+            "来自",
+            "Fake · 负责人会话"
+          ],
+          [
+            "原因",
+            "这个数字员工的权限模式要求这一步由你决定"
+          ]
+        ],
+        "actions": [
+          {
+            "label": "允许一次",
+            "help": "Agent 的原话：Allow once",
+            "prominent": true,
+            "kind": "allow_once",
+            "body": {
+              "type": "approve",
+              "key": "req-lead-0-1798430922752",
+              "subtask": "",
+              "member": "lead",
+              "allow": true,
+              "option": "a1",
+              "label": "Allow once"
+            }
+          },
+          {
+            "label": "拒绝",
+            "help": "Agent 的原话：Reject",
+            "prominent": false,
+            "deny": true,
+            "kind": "reject_once",
+            "body": {
+              "type": "approve",
+              "key": "req-lead-0-1798430922752",
+              "subtask": "",
+              "member": "lead",
+              "allow": false,
+              "option": "r1",
+              "label": "Reject"
+            }
+          }
+        ],
+        "impact": "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。",
+        "answerable": true
+      }
+    ],
+    "board": {
+      "pending": [
+        {
+          "key": "o21approval",
+          "kind": "approval",
+          "seq": 21,
+          "ts": 1798430922752,
+          "you": true,
+          "title": "「Fake」等你拍板",
+          "sub": "",
+          "label": "等你审批",
+          "actions": [
+            {
+              "label": "允许一次",
+              "help": "Agent 的原话：Allow once",
+              "prominent": true,
+              "kind": "allow_once",
+              "body": {
+                "type": "approve",
+                "key": "req-lead-0-1798430922752",
+                "subtask": "",
+                "member": "lead",
+                "allow": true,
+                "option": "a1",
+                "label": "Allow once"
+              }
+            },
+            {
+              "label": "拒绝",
+              "help": "Agent 的原话：Reject",
+              "prominent": false,
+              "deny": true,
+              "kind": "reject_once",
+              "body": {
+                "type": "approve",
+                "key": "req-lead-0-1798430922752",
+                "subtask": "",
+                "member": "lead",
+                "allow": false,
+                "option": "r1",
+                "label": "Reject"
+              }
+            }
+          ],
+          "subtasks": [],
+          "members": [
+            "lead"
+          ],
+          "who": "lead",
+          "text": "Write team.md",
+          "decision": "req-lead-0-1798430922752",
+          "options": [
+            {
+              "optionId": "a1",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "r1",
+              "name": "Reject",
+              "kind": "reject_once"
+            }
+          ],
+          "byLead": false
+        }
+      ]
+    },
+    "review": null,
+    "sessions": {
+      "member:lead": {
+        "events": [
+          1,
+          2,
+          3,
+          5,
+          6,
+          7,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          16,
+          17,
+          18,
+          19,
+          21
+        ],
+        "open": true,
+        "human": false,
+        "idle": false,
+        "converse": true,
+        "chat": true,
+        "composer": "managed",
+        "busy": true,
+        "working": false,
+        "quiet": null,
+        "plan": [],
+        "planLeft": false,
+        "controls": [
+          {
+            "id": "mode",
+            "name": "模式",
+            "via": "config",
+            "current": "ask",
+            "options": [
+              {
+                "value": "read-only",
+                "name": "Read-Only"
+              },
+              {
+                "value": "ask",
+                "name": "Ask"
+              },
+              {
+                "value": "agent",
+                "name": "Agent"
+              },
+              {
+                "value": "full",
+                "name": "Full"
+              }
+            ],
+            "value": "Ask",
+            "label": "模式：Ask"
+          }
+        ],
+        "controlsState": "ready",
+        "commands": [],
+        "usage": null,
+        "git": null,
+        "notes": {
+          "1": {
+            "note": "",
+            "git": null
+          }
+        },
+        "mode": {
+          "state": "正在处理",
+          "tone": "blue",
+          "buttons": [
+            {
+              "act": "interrupt",
+              "label": "停止这一轮",
+              "primary": false,
+              "danger": true
+            },
+            {
+              "act": "message",
+              "label": "插话",
+              "primary": true,
+              "danger": false
+            }
+          ],
+          "placeholder": "补充或更正，会插入正在进行的这一轮",
+          "enabled": true
+        },
+        "pending": [],
+        "requests": [
+          {
+            "key": "req-lead-0-1798430922752",
+            "row": 21
+          }
+        ],
+        "retract": {
+          "id": "mmy6rc54v",
+          "text": "写一份说明 [ask-diff]",
+          "images": []
+        },
+        "rows": [
+          {
+            "kind": "section",
+            "id": 1,
+            "seq": 1,
+            "injected": [],
+            "gap": "none"
+          },
+          {
+            "kind": "item",
+            "id": 7,
+            "seq": 7,
+            "turn": 7,
+            "fold": false,
+            "gap": "round"
+          },
+          {
+            "kind": "head",
+            "id": -57,
+            "turn": 7,
+            "member": "lead",
+            "running": false,
+            "open": false,
+            "start": 1798430914158,
+            "end": 1798430914160,
+            "stats": "改 1 个文件",
+            "summary": "工作了 不到 1 秒 · 改 1 个文件",
+            "step": null,
+            "gap": "block"
+          },
+          {
+            "kind": "item",
+            "id": 9,
+            "seq": 9,
+            "turn": 7,
+            "fold": false,
+            "gap": "half"
+          },
+          {
+            "kind": "activity",
+            "id": -82,
+            "events": [
+              10
+            ],
+            "open": false,
+            "summary": "改 1 个文件",
+            "turn": 7,
+            "fold": true,
+            "gap": "line"
+          },
+          {
+            "kind": "text",
+            "id": 11,
+            "events": [
+              11
+            ],
+            "reply": true,
+            "turn": 7,
+            "fold": false,
+            "gap": "block"
+          },
+          {
+            "kind": "item",
+            "id": 12,
+            "seq": 12,
+            "turn": 7,
+            "fold": false,
+            "gap": "half"
+          },
+          {
+            "kind": "item",
+            "id": 14,
+            "seq": 14,
+            "turn": 14,
+            "fold": false,
+            "gap": "round"
+          },
+          {
+            "kind": "head",
+            "id": -113,
+            "turn": 14,
+            "member": "lead",
+            "running": false,
+            "open": null,
+            "start": 1798430914168,
+            "end": 1798430922750,
+            "stats": "",
+            "summary": "工作了 9 秒",
+            "step": null,
+            "gap": "block"
+          },
+          {
+            "kind": "text",
+            "id": 16,
+            "events": [
+              16
+            ],
+            "reply": true,
+            "turn": 14,
+            "fold": false,
+            "gap": "block"
+          },
+          {
+            "kind": "item",
+            "id": 17,
+            "seq": 17,
+            "turn": 14,
+            "fold": false,
+            "gap": "half"
+          },
+          {
+            "kind": "item",
+            "id": 19,
+            "seq": 19,
+            "turn": 19,
+            "fold": false,
+            "gap": "round"
+          },
+          {
+            "kind": "head",
+            "id": -153,
+            "turn": 19,
+            "member": "lead",
+            "running": true,
+            "open": null,
+            "start": 1798430922751,
+            "end": 1798430922752,
+            "stats": "",
+            "summary": "",
+            "step": null,
+            "gap": "block"
+          },
+          {
+            "kind": "item",
+            "id": 21,
+            "seq": 21,
+            "turn": 19,
+            "fold": false,
+            "gap": "half"
+          }
+        ],
+        "edited": []
+      }
+    },
+    "diffs": {
+      "21": [
+        {
+          "path": "/work/chats/notes/team.md",
+          "added": 301,
+          "removed": 0,
+          "lines": [
+            {
+              "mark": "+",
+              "text": "第 1 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 2 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 3 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 4 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 5 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 6 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 7 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 8 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 9 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 10 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 11 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 12 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 13 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 14 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 15 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 16 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 17 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 18 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 19 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 20 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 21 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 22 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 23 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 24 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 25 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 26 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 27 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 28 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 29 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 30 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 31 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 32 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 33 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 34 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 35 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 36 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 37 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 38 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 39 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 40 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 41 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 42 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 43 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 44 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 45 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 46 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 47 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 48 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 49 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 50 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 51 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 52 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 53 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 54 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 55 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 56 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 57 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 58 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 59 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 60 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 61 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 62 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 63 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 64 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 65 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 66 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 67 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 68 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 69 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 70 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 71 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 72 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 73 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 74 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 75 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 76 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 77 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 78 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 79 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 80 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 81 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 82 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 83 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 84 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 85 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 86 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 87 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 88 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 89 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 90 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 91 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 92 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 93 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 94 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 95 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 96 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 97 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 98 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 99 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 100 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 101 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 102 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 103 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 104 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 105 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 106 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 107 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 108 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 109 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 110 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 111 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 112 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 113 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 114 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 115 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 116 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 117 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 118 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 119 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 120 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 121 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 122 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 123 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 124 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 125 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 126 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 127 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 128 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 129 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 130 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 131 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 132 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 133 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 134 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 135 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 136 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 137 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 138 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 139 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 140 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 141 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 142 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 143 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 144 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 145 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 146 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 147 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 148 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 149 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 150 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 151 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 152 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 153 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 154 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 155 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 156 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 157 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 158 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 159 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 160 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 161 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 162 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 163 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 164 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 165 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 166 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 167 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 168 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 169 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 170 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 171 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 172 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 173 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 174 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 175 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 176 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 177 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 178 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 179 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 180 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 181 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 182 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 183 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 184 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 185 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 186 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 187 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 188 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 189 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 190 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 191 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 192 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 193 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 194 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 195 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 196 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 197 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 198 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 199 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 200 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 201 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 202 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 203 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 204 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 205 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 206 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 207 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 208 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 209 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 210 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 211 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 212 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 213 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 214 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 215 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 216 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 217 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 218 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 219 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 220 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 221 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 222 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 223 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 224 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 225 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 226 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 227 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 228 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 229 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 230 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 231 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 232 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 233 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 234 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 235 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 236 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 237 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 238 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 239 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 240 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 241 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 242 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 243 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 244 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 245 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 246 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 247 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 248 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 249 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 250 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 251 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 252 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 253 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 254 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 255 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 256 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 257 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 258 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 259 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 260 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 261 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 262 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 263 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 264 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 265 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 266 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 267 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 268 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 269 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 270 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 271 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 272 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 273 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 274 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 275 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 276 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 277 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 278 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 279 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 280 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 281 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 282 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 283 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 284 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 285 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 286 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 287 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 288 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 289 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 290 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 291 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 292 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 293 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 294 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 295 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 296 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 297 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 298 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 299 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "+",
+              "text": "第 300 行：一位数字员工的说明，写得很长很长。"
+            },
+            {
+              "mark": "",
+              "text": ""
+            }
+          ]
+        }
+      ]
+    },
+    "capsule": {
+      "text": "1 件待处理",
+      "tone": "amber"
+    },
+    "audit": [
+      {
+        "text": "每个子任务同一时间最多一个进行中的尝试",
+        "ok": true,
+        "note": "0 次尝试"
+      },
+      {
+        "text": "重试会新建尝试，旧记录保留",
+        "ok": true,
+        "note": "0 个子任务"
+      },
+      {
+        "text": "子任务状态只由 Janus 改变",
+        "ok": true,
+        "note": "Agent 只提交进度与结果"
+      },
+      {
+        "text": "标记完成前已交过结果",
+        "ok": true,
+        "note": "0 次完成"
+      },
+      {
+        "text": "等待输入时附带可回答的问题",
+        "ok": true,
+        "note": "0 个问题"
+      }
+    ],
+    "auditLine": {
+      "ok": true,
+      "text": "系统规则全部满足",
+      "note": "5 条，基于 21 条事件"
+    },
+    "live": true,
+    "atWork": true,
+    "actions": {
+      "cancel": {
+        "ok": true
+      },
+      "crew": {
+        "ok": false,
+        "why": "它还在忙，等这一轮说完再拉人"
+      },
+      "delete": {
+        "ok": true
+      },
+      "pause": {
+        "ok": false,
+        "why": "只有目标任务能暂停或继续"
+      },
+      "project": {
+        "ok": false,
+        "why": "这段对话已经在项目里了"
+      },
+      "resume": {
+        "ok": false,
+        "why": "只有目标任务能暂停或继续"
+      },
+      "resumeRun": {
+        "ok": false,
+        "why": "这个任务正在进行，不需要从中断处继续"
+      },
+      "start": {
+        "ok": false,
+        "why": "只有排队中的目标任务可以立即开始"
+      }
+    },
+    "title": "记一笔 [notice] [write todo.md]",
+    "readOnly": false,
+    "consolidated": null,
+    "page": {
+      "title": "记一笔 [notice] [write todo.md]",
+      "subtitle": null,
+      "unfinished": null,
+      "headings": {
+        "result": "成果",
+        "decisions": "要你决定的事"
+      },
+      "reviewLine": null,
+      "summary": null,
+      "progress": null,
+      "changes": {
+        "diff": null,
+        "files": "",
+        "reports": []
+      },
+      "issuesPage": null,
+      "inspector": {
+        "diffs": [],
+        "files": [],
+        "delivered": [],
+        "written": [
+          {
+            "path": "/work/chats/notes/todo.md",
+            "source": "written",
+            "seq": 11,
+            "label": "todo.md",
+            "name": "todo.md",
+            "dir": "/work/chats/notes"
+          }
+        ]
+      },
+      "subtasks": {},
+      "git": null
+    },
+    "timeline": null,
+    "feed": {
+      "topics": {},
+      "mentions": []
+    },
+    "events": [
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 1,
+        "ts": 1798430914124,
+        "type": "run.created",
+        "actor": "user",
+        "text": "和 Fake 开始对话",
+        "data": {
+          "kind": "chat",
+          "workdir": "/work/chats/notes",
+          "git": false,
+          "agent": {
+            "id": "fake",
+            "name": "Fake"
+          },
+          "project": {
+            "id": "notes",
+            "name": "笔记"
+          }
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 7,
+        "ts": 1798430914158,
+        "type": "message.routed",
+        "actor": "janus",
+        "to": "lead",
+        "text": "作为新的一轮发送",
+        "data": {
+          "id": "mmy6rbyh9",
+          "delivery": "prompt"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 9,
+        "ts": 1798430914159,
+        "type": "session.notice",
+        "actor": "lead",
+        "text": "MCP server unavailable",
+        "data": {
+          "severity": "warning",
+          "title": "MCP server unavailable",
+          "description": "Continuing without it."
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 11,
+        "ts": 1798430914160,
+        "type": "member.message",
+        "actor": "lead",
+        "text": "回复：记一笔 [notice] [write todo.md]",
+        "data": {
+          "text": "回复：记一笔 [notice] [write todo.md]"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 12,
+        "ts": 1798430914160,
+        "type": "member.status",
+        "actor": "lead",
+        "text": "这一轮已结束，等待你的消息",
+        "data": {
+          "status": "waiting_for_input",
+          "note": "turn_over"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 14,
+        "ts": 1798430914168,
+        "type": "message.routed",
+        "actor": "janus",
+        "to": "lead",
+        "text": "作为新的一轮发送",
+        "data": {
+          "id": "mmy6rbyig",
+          "delivery": "prompt"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 16,
+        "ts": 1798430922749,
+        "type": "member.message",
+        "actor": "lead",
+        "text": "第 1 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 2 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 3 行：一边写一边出现在会话里，视图跟着往下…",
+        "data": {
+          "text": "第 1 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 2 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 3 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 4 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 5 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 6 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 7 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 8 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 9 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 10 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 11 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 12 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 13 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 14 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 15 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 16 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 17 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 18 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 19 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 20 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 21 行：一边写一边出现在会话里，视图跟着往下走。…"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 17,
+        "ts": 1798430922750,
+        "type": "member.status",
+        "actor": "lead",
+        "text": "这一轮已结束，等待你的消息",
+        "data": {
+          "status": "waiting_for_input",
+          "note": "turn_over"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 19,
+        "ts": 1798430922751,
+        "type": "message.routed",
+        "actor": "janus",
+        "to": "lead",
+        "text": "作为新的一轮发送",
+        "data": {
+          "id": "mmy6rc54v",
+          "delivery": "prompt"
+        }
+      },
+      {
+        "recordId": "chat",
+        "owner": "solo",
+        "seq": 21,
+        "ts": 1798430922752,
+        "type": "approval.requested",
+        "actor": "lead",
+        "text": "请求批准：Write team.md",
+        "data": {
+          "key": "req-lead-0-1798430922752",
+          "member": "lead",
+          "command": "Write team.md",
+          "title": "Write team.md",
+          "toolCallId": "ask-diff",
+          "toolKind": "edit",
+          "content": [
+            {
+              "type": "diff",
+              "path": "/work/chats/notes/team.md",
+              "oldText": "",
+              "newText": "第 1 行：一位数字员工的说明，写得很长很长。\n第 2 行：一位数字员工的说明，写得很长很长。\n第 3 行：一位数字员工的说明，写得很长很长。\n第 4 行：一位数字员工的说明，写得很长很长。\n第 5 行：一位数字员工的说明，写得很长很长。\n第 6 行：一位数字员工的说明，写得很长很长。\n第 7 行：一位数字员工的说明，写得很长很长。\n第 8 行：一位数字员工的说明，写得很长很长。\n第 9 行：一位数字员工的说明，写得很长很长。\n第 10 行：一位数字员工的说明，写得很长很长。\n第 11 行：一位数字员工的说明，写得很长很长。\n第 12 行：一位数字员工的说明，写得很长很长。\n第 13 行：一位数字员工的说明，写得很长很长。\n第 14 行：一位数字员工的说明，写得很长很长。\n第 15 行：一位数字员工的说明，写得很长很长。\n第 16 行：一位数字员工的说明，写得很长很长。\n第 17 行：一位数字员工的说明，写得很长很长。\n第 18 行：一位数字员工的说明，写得很长很长。\n第 19 行：一位数字员工的说明，写得很长很长。\n第 20 行：一位数字员工的说明，写得很长很长。\n第 21 行：一位数字员工的说明，写得很长很长。\n第 22 行：一位数字员工的说明，写得很长很长。\n第 23 行：一位数字员工的说明，写得很长很长。\n第 24 行：一位数字员工的说明，写得很长很长。\n第 25 行：一位…"
+            }
+          ],
+          "rawInput": null,
+          "options": [
+            {
+              "optionId": "a1",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "r1",
+              "name": "Reject",
+              "kind": "reject_once"
+            }
+          ],
+          "meta": null
+        }
+      }
+    ]
+  },
+  "task": {
+    "run": {
+      "status": "delivered",
+      "goal": "测试",
+      "goalNow": null,
+      "images": [],
+      "start": 1798430922871,
+      "now": 1798430923463,
+      "paused": false,
+      "workdir": "/work/work/goals/goal",
+      "repo": "/work/repo",
+      "branch": "main",
+      "merged": false,
+      "target": "",
+      "ownBranch": "janus/goal",
+      "carried": 0,
+      "git": true,
+      "baseRef": "6fb380783ac61c68c1659191929dc2723df131ff",
+      "error": "",
+      "kind": "goal"
+    },
+    "subtasks": [
+      {
+        "id": "T1",
+        "title": "T1",
+        "description": "T1",
+        "member": "m1",
+        "deps": [],
+        "accept": [
+          "T1 的结果写清楚"
+        ],
+        "status": "succeeded",
+        "pill": {
+          "text": "已完成",
+          "tone": "green"
+        },
+        "attempts": [
+          {
+            "n": 1,
+            "session": "s-91474",
+            "start": 1798430922969,
+            "status": "succeeded",
+            "pill": {
+              "text": "成功",
+              "tone": "green"
+            },
+            "seq": 14,
+            "end": 1798430923042
+          }
+        ],
+        "progress": 100.0,
+        "outputs": [
+          {
+            "name": "T1-a1-report.md",
+            "kind": "report",
+            "path": "/work/data/goals/goal/outputs/T1/T1-a1-report.md",
+            "desc": "Agent 这一轮的最终回复",
+            "hash": "103deb137473",
+            "bytes": 9,
+            "subtask": "T1",
+            "attempt": 1,
+            "seq": 20,
+            "by": "m1"
+          }
+        ],
+        "session": null,
+        "blockedBy": "",
+        "error": "",
+        "question": null,
+        "amendments": [],
+        "summary": "T1 完成",
+        "owns": [],
+        "critiqued": false,
+        "continues": ""
+      }
+    ],
+    "members": [
+      {
+        "id": "lead",
+        "name": "lead",
+        "hue": "yellow",
+        "setup": "Fake · 默认模型 · read-only",
+        "lead": true,
+        "phase": "idle",
+        "pill": {
+          "text": "摸鱼中",
+          "tone": "gray"
+        },
+        "line": "已交付"
+      },
+      {
+        "id": "m1",
+        "name": "m1",
+        "hue": "orange",
+        "setup": "Fake · 默认模型 · ask",
+        "lead": false,
+        "phase": "idle",
+        "pill": {
+          "text": "摸鱼中",
+          "tone": "gray"
+        },
+        "line": "派给它的子任务都做完了",
+        "stats": "本次 1/1 一次做成"
+      }
+    ],
+    "inbox": [],
+    "outputs": [
+      {
+        "name": "T1-a1-report.md",
+        "kind": "report",
+        "path": "/work/data/goals/goal/outputs/T1/T1-a1-report.md",
+        "desc": "Agent 这一轮的最终回复",
+        "hash": "103deb137473",
+        "bytes": 9,
+        "subtask": "T1",
+        "attempt": 1,
+        "seq": 20,
+        "by": "m1"
+      }
+    ],
+    "answers": {},
+    "msgs": [],
+    "deliveries": [
+      {
+        "d": {
+          "headline": "",
+          "summary": "目标已完成",
+          "decisions": [],
+          "sharedContextSuggestions": [],
+          "deliverables": [],
+          "changed": [],
+          "issues": [],
+          "notDone": [],
+          "outcome": "git:c12d7c0ed49ad9c7aa938743ba6fdee54b6b7fe1",
+          "merge": {
+            "state": "nothing",
+            "note": "这个任务没有改动，分支 main没有变化。"
+          }
+        },
+        "seq": 25,
+        "ts": 1798430923463,
+        "n": 1,
+        "since": 0
+      }
+    ],
+    "leadReply": {
+      "seq": 23,
+      "ts": 1798430923140,
+      "text": "目标已完成"
+    },
+    "seq": 25,
+    "lines": {
+      "3": {
+        "kind": "divider",
+        "text": "目标 · 测试",
+        "git": "Git 仓库 /work/repo · 分支 main · 提交 6fb38078"
+      },
+      "9": {
+        "kind": "prompt",
+        "label": "目标提示",
+        "hint": "Janus 发给 Agent"
+      },
+      "24": {
+        "kind": "note",
+        "text": "◌ 目标已完成，可以继续对话或设置新的目标",
+        "tone": "amber"
+      }
+    },
+    "cards": [],
+    "board": {
+      "pending": []
+    },
+    "review": {
+      "stage": "delivered",
+      "conflict": false,
+      "full": true,
+      "tone": "green",
+      "mergeWaits": false,
+      "mergeNote": [
+        "这个任务没有改动，分支 main没有变化。"
+      ],
+      "held": false,
+      "unfinished": {
+        "failed": 0,
+        "notRun": 0,
+        "issues": 0,
+        "unconfirmed": 0
+      }
+    },
+    "sessions": {
+      "member:T1": {
+        "events": [],
+        "open": false,
+        "human": false,
+        "idle": false,
+        "converse": false,
+        "chat": false,
+        "composer": "ended",
+        "busy": false,
+        "working": false,
+        "quiet": null,
+        "plan": [],
+        "planLeft": false,
+        "controls": [],
+        "controlsState": "hidden",
+        "commands": [],
+        "usage": null,
+        "git": null,
+        "notes": {},
+        "mode": {
+          "state": "会话已结束",
+          "tone": "gray",
+          "buttons": [],
+          "placeholder": "会话已结束",
+          "enabled": false
+        },
+        "pending": [],
+        "requests": [],
+        "retract": null,
+        "rows": [],
+        "edited": []
+      },
+      "member:lead": {
+        "events": [
+          3,
+          5,
+          6,
+          7,
+          9,
+          10,
+          23,
+          24
+        ],
+        "open": false,
+        "human": false,
+        "idle": true,
+        "converse": true,
+        "chat": false,
+        "composer": "converse",
+        "busy": false,
+        "working": false,
+        "quiet": null,
+        "plan": [],
+        "planLeft": false,
+        "controls": [
+          {
+            "id": "mode",
+            "name": "模式",
+            "via": "config",
+            "current": "read-only",
+            "options": [
+              {
+                "value": "read-only",
+                "name": "Read-Only"
+              },
+              {
+                "value": "ask",
+                "name": "Ask"
+              },
+              {
+                "value": "agent",
+                "name": "Agent"
+              },
+              {
+                "value": "full",
+                "name": "Full"
+              }
+            ],
+            "value": "Read-Only",
+            "label": "模式：Read-Only"
+          }
+        ],
+        "controlsState": "ready",
+        "commands": [],
+        "usage": null,
+        "git": null,
+        "notes": {
+          "3": {
+            "note": "",
+            "git": "Git 仓库 /work/repo · 分支 main · 提交 6fb38078"
+          }
+        },
+        "mode": {
+          "state": "可以继续对话",
+          "tone": "gray",
+          "buttons": [
+            {
+              "act": "message",
+              "label": "发送",
+              "primary": true,
+              "danger": false
+            }
+          ],
+          "placeholder": "接下来做什么？也可以用 /goal 换个目标",
+          "enabled": true
+        },
+        "pending": [],
+        "requests": [],
+        "retract": null,
+        "rows": [
+          {
+            "kind": "section",
+            "id": 3,
+            "seq": 3,
+            "injected": [],
+            "gap": "none"
+          },
+          {
+            "kind": "post",
+            "id": -68,
+            "post": {
+              "seq": 8,
+              "ts": 1798430922925,
+              "kind": "dispatch",
+              "by": "lead",
+              "group": true,
+              "title": "派了 1 件事",
+              "subtasks": [
+                {
+                  "id": "T1",
+                  "scope": ""
+                }
+              ],
+              "you": false
+            },
+            "gap": "round"
+          },
+          {
+            "kind": "item",
+            "id": 9,
+            "seq": 9,
+            "turn": 9,
+            "fold": false,
+            "gap": "round"
+          },
+          {
+            "kind": "head",
+            "id": -73,
+            "turn": 9,
+            "member": "lead",
+            "running": false,
+            "open": false,
+            "start": 1798430922925,
+            "end": 1798430923181,
+            "stats": "用看板 1 次",
+            "summary": "工作了 不到 1 秒 · 用看板 1 次",
+            "step": null,
+            "gap": "block"
+          },
+          {
+            "kind": "activity",
+            "id": -82,
+            "events": [
+              10
+            ],
+            "open": null,
+            "summary": "用看板 1 次",
+            "turn": 9,
+            "fold": true,
+            "gap": "line"
+          },
+          {
+            "kind": "post",
+            "id": -116,
+            "post": {
+              "seq": 14,
+              "ts": 1798430922969,
+              "kind": "start",
+              "by": "m1",
+              "subtask": "T1",
+              "group": true,
+              "text": "m1 开始 T1",
+              "you": false
+            },
+            "gap": "round"
+          },
+          {
+            "kind": "post",
+            "id": -180,
+            "post": {
+              "seq": 22,
+              "ts": 1798430923042,
+              "kind": "result",
+              "by": "m1",
+              "subtask": "T1",
+              "group": true,
+              "title": "交了结果",
+              "text": "T1 完成",
+              "brief": "T1 完成",
+              "you": false,
+              "tone": "green"
+            },
+            "gap": "round"
+          },
+          {
+            "kind": "text",
+            "id": 23,
+            "events": [
+              23
+            ],
+            "reply": true,
+            "turn": 9,
+            "fold": false,
+            "gap": "block"
+          },
+          {
+            "kind": "item",
+            "id": 24,
+            "seq": 24,
+            "turn": 9,
+            "fold": false,
+            "gap": "half"
+          },
+          {
+            "kind": "post",
+            "id": -204,
+            "post": {
+              "seq": 25,
+              "ts": 1798430923463,
+              "kind": "delivery",
+              "by": "lead",
+              "group": true,
+              "text": "目标已完成",
+              "n": 1,
+              "you": false
+            },
+            "gap": "round"
+          }
+        ],
+        "edited": []
+      },
+      "member:m1": {
+        "events": [],
+        "open": false,
+        "human": false,
+        "idle": false,
+        "converse": false,
+        "chat": false,
+        "composer": "ended",
+        "busy": false,
+        "working": false,
+        "quiet": null,
+        "plan": [],
+        "planLeft": false,
+        "controls": [],
+        "controlsState": "hidden",
+        "commands": [],
+        "usage": null,
+        "git": null,
+        "notes": {},
+        "mode": {
+          "state": "会话已结束",
+          "tone": "gray",
+          "buttons": [],
+          "placeholder": "会话已结束",
+          "enabled": false
+        },
+        "pending": [],
+        "requests": [],
+        "retract": null,
+        "rows": [],
+        "edited": []
+      },
+      "subtask:T1": {
+        "events": [],
+        "open": false,
+        "human": false,
+        "idle": false,
+        "converse": false,
+        "chat": false,
+        "composer": "ended",
+        "busy": false,
+        "working": false,
+        "quiet": null,
+        "plan": [],
+        "planLeft": false,
+        "controls": [],
+        "controlsState": "hidden",
+        "commands": [],
+        "usage": null,
+        "git": null,
+        "notes": {},
+        "mode": {
+          "state": "会话已结束",
+          "tone": "gray",
+          "buttons": [],
+          "placeholder": "会话已结束",
+          "enabled": false
+        },
+        "pending": [],
+        "requests": [],
+        "retract": null,
+        "rows": [],
+        "edited": []
+      }
+    },
+    "diffs": {},
+    "capsule": {
+      "text": "已交付",
+      "tone": "green"
+    },
+    "audit": [
+      {
+        "text": "每个子任务同一时间最多一个进行中的尝试",
+        "ok": true,
+        "note": "1 次尝试"
+      },
+      {
+        "text": "重试会新建尝试，旧记录保留",
+        "ok": true,
+        "note": "1 个子任务"
+      },
+      {
+        "text": "子任务状态只由 Janus 改变",
+        "ok": true,
+        "note": "Agent 只提交进度与结果"
+      },
+      {
+        "text": "标记完成前已交过结果",
+        "ok": true,
+        "note": "1 次完成"
+      },
+      {
+        "text": "等待输入时附带可回答的问题",
+        "ok": true,
+        "note": "0 个问题"
+      }
+    ],
+    "auditLine": {
+      "ok": true,
+      "text": "系统规则全部满足",
+      "note": "5 条，基于 25 条事件"
+    },
+    "live": true,
+    "atWork": false,
+    "actions": {
+      "cancel": {
+        "ok": false,
+        "why": "任务现在是「delivered」，不能停止"
+      },
+      "crew": {
+        "ok": true
+      },
+      "delete": {
+        "ok": true
+      },
+      "pause": {
+        "ok": false,
+        "why": "任务现在是「delivered」，不能暂停"
+      },
+      "project": {
+        "ok": false,
+        "why": "只有临时对话能放进项目"
+      },
+      "resume": {
+        "ok": false,
+        "why": "任务现在是「delivered」，不能继续"
+      },
+      "resumeRun": {
+        "ok": false,
+        "why": "这个任务正在进行，不需要从中断处继续"
+      },
+      "start": {
+        "ok": false,
+        "why": "只有排队中的任务可以立即开始"
+      }
+    },
+    "title": "测试",
+    "readOnly": false,
+    "consolidated": null,
+    "page": {
+      "title": "测试",
+      "subtitle": null,
+      "unfinished": null,
+      "headings": {
+        "result": "成果",
+        "decisions": "要你决定的事"
+      },
+      "reviewLine": null,
+      "summary": "已完成：测试\n\n这个任务没有改动，分支 main没有变化。\n\n目标已完成",
+      "progress": "子任务 1 / 1",
+      "changes": {
+        "diff": null,
+        "files": "",
+        "reports": []
+      },
+      "issuesPage": null,
+      "inspector": {
+        "diffs": [],
+        "files": [
+          {
+            "name": "T1-a1-report.md",
+            "kind": "report",
+            "path": "/work/data/goals/goal/outputs/T1/T1-a1-report.md",
+            "desc": "Agent 这一轮的最终回复",
+            "hash": "103deb137473",
+            "bytes": 9,
+            "subtask": "T1",
+            "attempt": 1,
+            "seq": 20,
+            "by": "m1"
+          }
+        ],
+        "delivered": [],
+        "written": []
+      },
+      "subtasks": {
+        "T1": {
+          "trace": [],
+          "downstream": [],
+          "structure": "",
+          "env": [
+            {
+              "label": "Agent",
+              "value": "Fake · 权限 Ask · fake"
+            },
+            {
+              "label": "隔离方式",
+              "value": "权限 Ask：直接在工作目录中执行，能做什么由 Agent 的权限模式决定"
+            },
+            {
+              "label": "会话",
+              "value": "s-91474"
+            },
+            {
+              "label": "工作目录",
+              "value": "/work/work/goals/goal"
+            }
+          ],
+          "issues": []
+        }
+      },
+      "git": {
+        "from": "从分支 main 的 6fb38078 切出",
+        "to": "交付时合并回 main",
+        "look": null,
+        "targets": [
+          {
+            "label": "合并回原分支 main",
+            "chosen": true,
+            "body": {
+              "type": "mergeTarget",
+              "branch": "main"
+            }
+          },
+          {
+            "label": "放到新分支 janus/goal",
+            "chosen": false,
+            "body": {
+              "type": "mergeTarget",
+              "branch": "janus/goal"
+            }
+          }
+        ]
+      }
+    },
+    "timeline": {
+      "from": 1798430922871,
+      "to": 1798430923871,
+      "now": null,
+      "line": "2 个人一共做了 不到 1 秒",
+      "ticks": [
+        {
+          "at": 1798430922871,
+          "label": "00:00"
+        }
+      ],
+      "gaps": [],
+      "tracks": [
+        {
+          "member": "lead",
+          "name": "lead",
+          "person": {
+            "hue": "yellow",
+            "avatar": "",
+            "employee": "lead"
+          },
+          "kind": "claude",
+          "segments": [
+            {
+              "subtask": null,
+              "attempt": null,
+              "title": "收尾",
+              "startedAt": 1798430922925,
+              "endedAt": 1798430923181,
+              "state": "done",
+              "pill": {
+                "text": "做完",
+                "tone": "green"
+              }
+            }
+          ]
+        },
+        {
+          "member": "m1",
+          "name": "m1",
+          "person": {
+            "hue": "orange",
+            "avatar": "",
+            "employee": "m1"
+          },
+          "kind": "claude",
+          "segments": [
+            {
+              "subtask": "T1",
+              "attempt": 1,
+              "title": "T1",
+              "startedAt": 1798430922969,
+              "endedAt": 1798430923042,
+              "state": "done",
+              "pill": {
+                "text": "做完",
+                "tone": "green"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "feed": {
+      "topics": {
+        "T1": [
+          {
+            "seq": 14,
+            "ts": 1798430922969,
+            "kind": "start",
+            "by": "m1",
+            "subtask": "T1",
+            "group": true,
+            "text": "m1 开始 T1",
+            "you": false
+          },
+          {
+            "seq": 22,
+            "ts": 1798430923042,
+            "kind": "result",
+            "by": "m1",
+            "subtask": "T1",
+            "group": true,
+            "title": "交了结果",
+            "text": "T1 完成",
+            "brief": "T1 完成",
+            "you": false,
+            "tone": "green"
+          }
+        ]
+      },
+      "mentions": []
+    },
+    "events": [
+      {
+        "recordId": "goal",
+        "owner": "run",
+        "seq": 3,
+        "ts": 1798430922871,
+        "type": "run.created",
+        "actor": "user",
+        "text": "创建目标：测试",
+        "data": {
+          "goal": "测试",
+          "workdir": "/work/work/goals/goal",
+          "git": true,
+          "baseRef": "6fb380783ac61c68c1659191929dc2723df131ff",
+          "images": [],
+          "outcome": "git:c12d7c0ed49ad9c7aa938743ba6fdee54b6b7fe1",
+          "worktree": {
+            "repo": "/work/repo",
+            "included": [],
+            "carried": [],
+            "branch": "main"
+          }
+        }
+      },
+      {
+        "recordId": "goal",
+        "owner": "run",
+        "seq": 9,
+        "ts": 1798430922925,
+        "type": "session.prompt",
+        "actor": "janus",
+        "to": "lead",
+        "text": "向负责人发送目标提示",
+        "data": {
+          "channel": "goal",
+          "session": "s-91473",
+          "prompt": "/goal 测试"
+        }
+      },
+      {
+        "recordId": "goal",
+        "owner": "run",
+        "seq": 23,
+        "ts": 1798430923140,
+        "type": "member.message",
+        "actor": "lead",
+        "text": "目标已完成",
+        "data": {
+          "text": "目标已完成"
+        }
+      },
+      {
+        "recordId": "goal",
+        "owner": "run",
+        "seq": 24,
+        "ts": 1798430923181,
+        "type": "member.status",
+        "actor": "lead",
+        "text": "目标已完成，可以继续对话或设置新的目标",
+        "data": {
+          "status": "waiting_for_input",
+          "note": "goal_done"
+        }
+      }
+    ]
+  },
+  "live": {
+    "previews": {
+      "member:lead": {
+        "text": "第 1 行：一边写一边出现在会话里，视图跟着往下走。",
+        "thought": "",
+        "tools": {}
+      }
+    },
+    "seq": 15
+  },
+  "notices": {
+    "projects": {},
+    "run": {
+      "run": "chat",
+      "owner": "solo",
+      "status": "starting"
+    },
+    "event": {
+      "run": "chat",
+      "owner": "solo",
+      "seq": 2,
+      "type": "user.message"
+    }
+  }
+}
