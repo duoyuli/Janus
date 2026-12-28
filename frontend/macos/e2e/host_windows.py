@@ -29,6 +29,12 @@ def write_settings(home, suite, settings):
         json.dump(settings, f, ensure_ascii=False)
 
 
+def kept_settings(home, suite):
+    """The local settings an app of `suite` left."""
+    with open(_settings(home, suite), encoding="utf-8") as f:
+        return json.load(f)
+
+
 def drop_settings(home, suite):
     if os.path.exists(_settings(home, suite)):
         os.remove(_settings(home, suite))

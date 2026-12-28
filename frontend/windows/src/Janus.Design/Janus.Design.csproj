@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../Draws.props" />
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
     <ProjectReference Include="../Janus.Markdown/Janus.Markdown.csproj" />

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import zlib
 
+import host_windows
 import lib
 from app import App, drawn
 from lib import Fake, Server, free_addr, git_repo, wait
@@ -54,15 +55,15 @@ class Ctx(lib.Ctx):
                                             host_home=self.path("host"), env=env)
         self.server.start()
 
-    def open(self, **settings):
-        """The app; without `serve` it starts the service itself."""
+    def open(self, size="1100x720", **settings):
+        """The app; without `serve` it starts the service itself. `size` is what its window is made, None to leave it as it opens."""
         n = len(self.apps) + 1
         # A test's app is one run from source, so it takes the service this names.
         app = App(self.app_binary, self.home, self.addr, os.path.join(self.tmp, f"snapshots-{n}"), os.path.join(self.logs, f"app-{n}.log"),
                   env={"JANUS_SERVER_BIN": self.server_binary, "JANUS_HOST_HOME": self.path("host"), "JANUS_COMPUTER_USE_URL": "file:///nonexistent/"},
                   settings=settings)
         self.apps.append(app)
-        app.do("size 1100x720", timeout=120)
+        app.do(*([f"size {size}"] if size else []), timeout=120)
         return app
 
     def holder(self):
@@ -112,10 +113,10 @@ def names(state):
     return [p["name"] for p in state["sidebar"]["projects"]]
 
 
-def leave(app):
-    """Quit it as the person does, and what it exited with. It answers nothing after that, so `do` would wait in vain. A project's memory may
+def leave(app, *first):
+    """Quit it as the person does, right after `first`, and what it exited with. It answers nothing after that, so `do` would wait in vain. A project's memory may
     still be gathered since it was made, about which the app asks first: yes."""
-    app.hand("answer yes", "quit")
+    app.hand("answer yes", *first, "quit")
     try:
         return wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
     except lib.Failure as late:
@@ -193,6 +194,21 @@ def window(ctx, c):
 
     leave(app)
     c(ctx.api("GET", "/api/meta")["home"], "退出应用后，不是它启动的服务继续运行")
+
+    left = {"x": 60, "y": 40, "width": 860, "height": 600, "scale": 1, "filled": False}
+    app = ctx.open(size=None, **{"janus.window": left})
+    at = app.ready("再打开一次")["place"]
+    c(at == left, f"窗口回到上次关上时的位置和大小（{at}）")
+    app.do("size 800x560")
+    kept = app.until(lambda s: s["kept"] and s["kept"]["width"] != 860, "记下新的大小", show=lambda s: s["kept"])
+    c(kept["kept"] == kept["place"], f"改了大小就记下来（{kept['kept']}）")
+    leave(app, "size 900x640")
+    kept = host_windows.kept_settings(ctx.home, app.suite)["janus.window"]
+    c(0 <= kept["width"] - 900 < 40 and 0 <= kept["height"] - 640 < 60, f"改完大小马上退出，也记下来（{kept}）")
+    app = ctx.open(size=None, **{"janus.window": {"x": -9000, "y": 40, "width": 860, "height": 600, "scale": 1, "filled": True}})
+    at = app.ready("上次在一块已经拔掉的屏幕上，而且最大化")["place"]
+    c(at["filled"] and at["x"] > -100, f"在现有的屏幕上最大化（{at}）")
+    leave(app)
 
     app = ctx.open(**{"janus.language": "en"})
     st = app.ready("英文界面连上服务")

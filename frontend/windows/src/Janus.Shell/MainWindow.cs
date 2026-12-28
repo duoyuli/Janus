@@ -21,6 +21,7 @@ public sealed class MainWindow : Window
     private readonly TitleBar bar = new() { Title = "Janus" };
     private readonly Button menu;
     private readonly TrayIcon tray;
+    private readonly WindowMemory memory;
     private AppStores? shown;
     private bool leaving, front;
     /// <summary>The page has times in the zone from before; it is made anew once no editor is open, which would lose what is written in it.</summary>
@@ -44,7 +45,7 @@ public sealed class MainWindow : Window
         SetTitleBar(bar);
         Appearance.Apply(root, model.Services.Defaults);
         Theme.Follow(root);
-        AppWindow.Resize(new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)));
+        memory = new WindowMemory(this, model.Services.Defaults, "janus.window", new SizeInt32((int)(1180 * Scale), (int)(800 * Scale)));
         if (AppWindow.Presenter is OverlappedPresenter presenter) (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)(720 * Scale), (int)(480 * Scale));
         bar.BackRequested += (_, _) => model.Stores?.Root.GoBack();
         bar.PaneToggleRequested += (_, _) => { if (model.Stores is { Root.Sheet: null, Sidebar: var side }) side.Open = !side.Open; };
@@ -78,7 +79,7 @@ public sealed class MainWindow : Window
     public UIElement Front => (content.Child as MainPage)?.Front is { } front and not MainPage ? front : root;
 
     /// <summary>Physical pixels to one of the page's, before there is a page to ask.</summary>
-    private double Scale => root.XamlRoot?.RasterizationScale ?? NativeWindow.Scale(this);
+    private double Scale => root.XamlRoot?.RasterizationScale ?? Dpi.Of(AppWindow);
 
     /// <summary>The pages while there are stores, else what is known of the service. Not made again while the stores stay.</summary>
     private void Show()
@@ -245,6 +246,7 @@ public sealed class MainWindow : Window
     private void End()
     {
         tray.Dispose();
+        memory.Settle();
         AppWindow.Hide();
         model.Close();
         Application.Current.Exit();

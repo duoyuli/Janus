@@ -18,7 +18,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
     private readonly KeyedPanel cards = new() { Spacing = 12 };
     private readonly Asks asks;
     private readonly Reviews reviews;
-    private readonly SideWindows windows = new();
+    private readonly SideWindows windows;
     private readonly ChangesPane? changes;
     private readonly DeliveryReview delivery;
     private readonly Documents documents;
@@ -33,6 +33,7 @@ internal sealed partial class Bench : View, IRecord, IStreamListener
         asks = new(this);
         reviews = new(this);
         delivery = new(asks);
+        windows = new(root.Services.Defaults);
         documents = new(root, windows);
         // The panel is as wide as the conversation's gives it.
         if (part == "changes") changes = new(reviews, windows, owner == Owner.Solo) { Width = 480, HorizontalAlignment = HorizontalAlignment.Right };

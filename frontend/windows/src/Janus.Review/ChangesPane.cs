@@ -70,7 +70,7 @@ public sealed partial class ChangesPane : View
     private void OpenWindow(Output output)
     {
         var title = output.OfRun ? L.Text($"审阅整个任务的改动 · {output.Name}") : L.Text($"审阅 {output.Subtask} 的改动 · {output.Name}");
-        windows.Show(output.Path, title, this, new SizeInt32(1040, 760), new SizeInt32(720, 480), () => new DiffPane(reviews, reviews.Of(output)));
+        windows.Show("changes", output.Path, title, this, new SizeInt32(1040, 760), new SizeInt32(720, 480), () => new DiffPane(reviews, reviews.Of(output)));
     }
 
     private static TextBlock Newer()

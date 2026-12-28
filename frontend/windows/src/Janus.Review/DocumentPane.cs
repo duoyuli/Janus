@@ -15,7 +15,7 @@ public sealed class Documents(AppStore root, SideWindows windows)
     public void Open(DocSource source, string path, FrameworkElement from)
     {
         if (Shown(path) is { } there) _ = there.Document.Load();
-        windows.Show(path, Path.GetFileName(path), from, new SizeInt32(880, 720), new SizeInt32(480, 360), () => new DocumentPane(this, new(root, source, path)));
+        windows.Show("document", path, Path.GetFileName(path), from, new SizeInt32(880, 720), new SizeInt32(480, 360), () => new DocumentPane(this, new(root, source, path)));
     }
 
     /// <summary>Go where a link leads that an agent wrote in document <paramref name="doc"/>: only a document opens, any other file is shown in its folder.</summary>

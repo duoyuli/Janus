@@ -22,6 +22,7 @@ public sealed class Defaults
         }
     }
 
+    public Json this[string key] => kept[key];
     public string? String(string key) => kept[key].String;
     public bool Bool(string key) => kept[key].Truthy;
     public double? Double(string key) => kept[key].Double;

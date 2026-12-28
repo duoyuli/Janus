@@ -28,6 +28,7 @@ internal sealed partial class MainPage : View
     {
         this.stores = stores;
         sidebar = new(stores);
+        Windows = new(stores.Root.Services.Defaults);
         grid.ColumnDefinitions.Add(new());
         grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         Grid.SetColumn(page, 1);
@@ -44,7 +45,7 @@ internal sealed partial class MainPage : View
     }
 
     /// <summary>The windows opened from its pages: they stay while it goes from one page to another.</summary>
-    public SideWindows Windows { get; } = new();
+    public SideWindows Windows { get; }
 
     /// <summary>What takes the person's clicks: the editor while there is one.</summary>
     public UIElement Front => open is null ? this : cover;

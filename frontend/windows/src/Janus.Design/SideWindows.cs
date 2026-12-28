@@ -1,3 +1,4 @@
+using Janus.Base;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,22 +9,22 @@ using Windows.System;
 namespace Janus.Design;
 
 /// <summary>The app's windows besides the main one, one for each thing shown, brought forward when it is opened again.</summary>
-public sealed class SideWindows
+public sealed class SideWindows(Defaults defaults)
 {
-    private readonly Dictionary<string, Window> open = [];
+    private readonly Dictionary<string, (string Kind, Window Window)> open = [];
 
     /// <summary>What each shows.</summary>
     public IEnumerable<string> Shown => open.Keys;
 
     /// <summary>The page of the window that shows <paramref name="key"/>; null while there is none.</summary>
-    public FrameworkElement? Page(string key) => open.GetValueOrDefault(key)?.Content as FrameworkElement;
+    public FrameworkElement? Page(string key) => open.GetValueOrDefault(key).Window?.Content as FrameworkElement;
 
-    /// <summary>Show <paramref name="key"/> in a window of its own, in the look of the one <paramref name="from"/> is in.</summary>
-    public void Show(string key, string title, FrameworkElement from, SizeInt32 size, SizeInt32 least, Func<UIElement> make)
+    /// <summary>Show <paramref name="key"/> in a window of its own, in the look of the one <paramref name="from"/> is in, where the person left the last one of its <paramref name="kind"/>.</summary>
+    public void Show(string kind, string key, string title, FrameworkElement from, SizeInt32 size, SizeInt32 least, Func<UIElement> make)
     {
         if (open.TryGetValue(key, out var there))
         {
-            there.Activate();
+            there.Window.Activate();
             return;
         }
         var owner = (FrameworkElement)from.XamlRoot.Content;
@@ -46,10 +47,10 @@ public sealed class SideWindows
         };
         page.KeyboardAccelerators.Add(close);
         page.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        window.AppWindow.Resize(new((int)(size.Width * scale), (int)(size.Height * scale)));
         if (window.AppWindow.Presenter is OverlappedPresenter presenter)
             (presenter.PreferredMinimumWidth, presenter.PreferredMinimumHeight) = ((int)(least.Width * scale), (int)(least.Height * scale));
-        open[key] = window;
+        _ = new WindowMemory(window, defaults, $"janus.window.{kind}", new((int)(size.Width * scale), (int)(size.Height * scale)), (int)(28 * scale) * open.Values.Count(w => w.Kind == kind));
+        open[key] = (kind, window);
         window.Activate();
     }
 }
