@@ -467,10 +467,7 @@ impl Steward {
                 })?;
                 let title = if kind == PageKind::Me { super::me_name(l) } else { asked.clone() };
                 if !page::valid_name(&title) {
-                    bail!(
-                        "新页的名字最多 {} 个字，不能含 / \\ : * ? \" < > | # ^ [ ]，也不能叫 index 或 log",
-                        page::NAME_MAX
-                    );
+                    bail!("新页的名字最多 {} 个字，{}", page::NAME_MAX, page::NOT_IN_A_NAME);
                 }
                 if kind == PageKind::Journal && jiff::civil::Date::strptime("%Y-%m-%d", &title).is_err() {
                     bail!("日记一天一页，页名就是日期：YYYY-MM-DD");
@@ -605,10 +602,7 @@ impl Steward {
                     continue;
                 }
                 if !page::valid_name(a) {
-                    bail!(
-                        "别名「{a}」最多 {} 个字，不能含 / \\ : * ? \" < > | # ^ [ ]，也不能叫 index 或 log",
-                        page::NAME_MAX
-                    );
+                    bail!("别名「{a}」最多 {} 个字，{}", page::NAME_MAX, page::NOT_IN_A_NAME);
                 }
                 if let Some(base) = page::without_kind(a) {
                     bail!("别名里不写种类：写「{base}」");

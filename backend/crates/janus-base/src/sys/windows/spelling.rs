@@ -37,19 +37,6 @@ pub fn other_spellings(folder: &str) -> Vec<String> {
     [Some(folder.replace('\\', r"\\")), Some(slashes), bash].into_iter().flatten().collect()
 }
 
-/// Whether Windows takes `name` for a file: some characters, some endings and the names of devices are its
-/// own.
-pub fn takes_name(name: &str) -> bool {
-    const DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
-    let stem = name.split('.').next().unwrap_or(name).trim_end().to_ascii_uppercase();
-    let port = |of: &str| stem.strip_prefix(of).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
-    !name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
-        && !name.ends_with(['.', ' '])
-        && !DEVICES.contains(&stem.as_str())
-        && !port("COM")
-        && !port("LPT")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,15 +74,5 @@ mod tests {
     fn a_folder_is_known_by_every_spelling() {
         assert_eq!(other_spellings(r"C:\w\"), [r"C:\\w\\", "C:/w/", "/c/w/"]);
         assert_eq!(other_spellings(r"\\s\w\"), [r"\\\\s\\w\\", "//s/w/"]);
-    }
-
-    #[test]
-    fn windows_own_names_are_not_taken() {
-        for no in ["a:b", "a?", "NUL", "con.txt", "com1", "LPT9.log", "a.", "a ", "q\"t"] {
-            assert!(!takes_name(no), "{no}");
-        }
-        for ok in ["console", "com", "com10", "预算 (1).xlsx", ".env", "a.b"] {
-            assert!(takes_name(ok), "{ok}");
-        }
     }
 }

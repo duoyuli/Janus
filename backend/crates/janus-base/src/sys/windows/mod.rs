@@ -9,9 +9,10 @@ mod spelling;
 mod text;
 mod trash;
 
+pub use crate::paths::windows_takes as takes_name;
 pub use process::running_programs;
 pub use signature::signature;
-pub use spelling::{other_spellings, spelled, takes_name};
+pub use spelling::{other_spellings, spelled};
 pub use text::decoded;
 
 pub use access::{create_private, owner_only};

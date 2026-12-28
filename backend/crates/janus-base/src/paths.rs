@@ -72,6 +72,19 @@ pub fn is_file_name(name: &str) -> bool {
     one && sys::takes_name(name)
 }
 
+/// Whether Windows takes `name` for a file: some characters, some endings and the names of devices are its
+/// own. Asked on every system of a file that goes to the person's other computers.
+pub fn windows_takes(name: &str) -> bool {
+    const DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
+    let stem = name.split('.').next().unwrap_or(name).trim_end().to_ascii_uppercase();
+    let port = |of: &str| stem.strip_prefix(of).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
+    !name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*'])
+        && !name.ends_with(['.', ' '])
+        && !DEVICES.contains(&stem.as_str())
+        && !port("COM")
+        && !port("LPT")
+}
+
 /// The characters `is_file_name` turns away, as people are told.
 pub const NOT_IN_A_NAME: &str = sys::NOT_IN_A_NAME;
 
@@ -135,5 +148,15 @@ mod tests {
         let url = file_url(Path::new(&whole("/w/a b.rs")));
         assert!(url.starts_with("file:///") && url.ends_with("/w/a b.rs") && !url.contains('\\'), "{url}");
         assert_eq!((without_end("a/b/"), without_end("/")), ("a/b", "/"));
+    }
+
+    #[test]
+    fn windows_own_names_are_not_taken() {
+        for no in ["a:b", "a?", "NUL", "con.txt", "com1", "LPT9.log", "a.", "a ", "q\"t"] {
+            assert!(!windows_takes(no), "{no}");
+        }
+        for ok in ["console", "com", "com10", "预算 (1).xlsx", ".env", "a.b"] {
+            assert!(windows_takes(ok), "{ok}");
+        }
     }
 }

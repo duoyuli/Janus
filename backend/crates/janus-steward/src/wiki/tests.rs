@@ -141,7 +141,22 @@ fn sections_keep_their_kind_s_order() {
 #[test]
 fn names_are_checked_and_compared_loosely() {
     assert!(page::valid_name("张三") && page::valid_name("Janus 项目"));
-    for bad in ["", " 张三", "a/b", "..", ".hidden", "a#b", "a^b", "a[b]", "a:b", "index", "LOG", &"长".repeat(61)] {
+    for bad in [
+        "",
+        " 张三",
+        "a/b",
+        "..",
+        ".hidden",
+        "a#b",
+        "a^b",
+        "a[b]",
+        "a:b",
+        "index",
+        "LOG",
+        "con",
+        "Aux.v2",
+        &"长".repeat(61),
+    ] {
         assert!(!page::valid_name(bad), "{bad}");
     }
     assert!(

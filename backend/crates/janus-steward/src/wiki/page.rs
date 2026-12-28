@@ -551,8 +551,13 @@ impl Lines {
     }
 }
 
+/// What a name `valid_name` turns away has, as the person and the steward are told.
+pub const NOT_IN_A_NAME: &str =
+    r#"不能含 / \ : * ? " < > | # ^ [ ]，也不能叫 index、log 或 Windows 留用的名字（con、aux 等）"#;
+
 /// Whether `name` may be a new page's title: not empty, not too long, not a file Janus writes,
-/// nothing Obsidian's links or the file system read otherwise.
+/// nothing Obsidian's links or the file system read otherwise, on Windows either: the wiki may be
+/// synced to it.
 pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
     !n.is_empty()
@@ -561,6 +566,7 @@ pub fn valid_name(name: &str) -> bool {
         && !n.starts_with('.')
         && !RESERVED.iter().any(|r| r.eq_ignore_ascii_case(n))
         && !n.chars().any(|c| c.is_control() || "/\\:*?\"<>|#^[]".contains(c))
+        && janus_base::paths::windows_takes(&format!("{n}.md"))
 }
 
 /// Words cut at their links (`[[页名]]`, `[[页名#…]]`, `[[页名|写法]]`): each part's words as

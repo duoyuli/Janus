@@ -474,10 +474,7 @@ impl Steward {
                 let kind = ask.kind.unwrap_or_default();
                 let title = if kind == PageKind::Me { me_name(l) } else { name.clone() };
                 if !page::valid_name(&title) {
-                    bail!(
-                        "页名最多 {} 个字，不能含 / \\ : * ? \" < > | # ^ [ ]，也不能叫 index 或 log",
-                        page::NAME_MAX
-                    );
+                    bail!("页名最多 {} 个字，{}", page::NAME_MAX, page::NOT_IN_A_NAME);
                 }
                 edit::check_new_page(&store.pages(), &title, kind, &[])?;
                 let text = text.filter(|t| !t.trim().is_empty()).map(str::to_string);
