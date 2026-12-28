@@ -164,6 +164,11 @@ impl Tree {
         "../".repeat(at.count()) + path
     }
 
+    /// `said` for a file a saved diff names, as `diff` wrote it.
+    pub fn said_of_diff(&self, path: &str) -> String {
+        self.said(&TreePath(path.to_string()))
+    }
+
     /// `said` for each of `paths`.
     pub fn all_said<'a>(&self, paths: impl IntoIterator<Item = &'a TreePath>) -> Vec<String> {
         paths.into_iter().map(|p| self.said(p)).collect()
@@ -324,6 +329,7 @@ mod tests {
         assert_eq!(said("apps/web/a.py"), "../web/a.py");
         assert_eq!(said("lib/a.py"), "../../lib/a.py");
         assert_eq!(said("apps/clients/a.py"), "../clients/a.py");
+        assert_eq!(tree.said_of_diff("apps/client/src/a.py"), "src/a.py");
         let top = Tree::of(Path::new("/w"), Some(Path::new("/w")));
         assert_eq!(top.said(&top.file("lib/a.py")), "lib/a.py");
     }

@@ -299,8 +299,8 @@ pub(crate) struct ReviewBody {
 }
 
 /// The comments of a review of one of the run's diffs, written as one message to an agent in the
-/// run's language (`diff::message`); the client sends it as it sends any message. Only the files
-/// the comments are on are kept while the diff is read.
+/// run's language (`diff::message`), its files named from where the agent works; the client sends it
+/// as it sends any message. Only the files the comments are on are kept while the diff is read.
 pub(crate) async fn review_message(
     State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
@@ -311,15 +311,19 @@ pub(crate) async fn review_message(
     if !stored_for(&pages, &row, &real, false) {
         return Err(ApiError::forbidden("只能审阅这个任务的 diff"));
     }
-    let output = pages
+    let work = row.kind.dirs(&pages.k.cfg.layout, &id).work;
+    let (output, tree) = pages
         .views
-        .with_fold(&id, None, |f| f.state.outputs.iter().find(|a| a.path == b.path).cloned())?
+        .with_fold(&id, None, |f| Some((f.state.outputs.iter().find(|a| a.path == b.path).cloned()?, f.tree(&work))))?
         .flatten()
         .ok_or_else(|| ApiError::not_found("这个任务没有这个 diff"))?;
     let lang = janus_base::lang::Lang::of_snapshot(&row.snapshot);
     let text = janus_kernel::http::blocking(move || {
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
-        let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
+        let mut files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
+        for f in &mut files {
+            f.path = tree.said_of_diff(&f.path);
+        }
         let subject = (!output.subtask.is_empty()).then_some(output.subtask.as_str());
         Ok(janus_model::run::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
     })

@@ -88,6 +88,16 @@ def _work(ctx, c, name, folder):
       f"{name} 合并：全部改动都到了用户的仓库，没提交的改动还在")
     saved = [e["data"] for e in run.has("output.created") if e["data"]["kind"] == "run_changes"][-1]
     c(sorted(shown(saved["path"])) == every, f"{name} 改动页：列出改过的全部文件，写法一致（{shown(saved['path'])}；{saved['desc']}）")
+    # A review names the files as the agent it goes to writes them, new and tracked, in the folder and beside it.
+    said = []
+    for i in ("T1", "T2", "T6", "T7"):
+        path = [e["data"]["path"] for e in run.has("output.created", subtask=i) if e["data"]["kind"] == "subtask_changes"][-1]
+        files = ctx.api("GET", f"/api/runs/{run.id}/diff?path={quote(path)}")["files"]
+        own = next(f for f in files if f["path"] == WORK[i][1])
+        line = own["hunks"][0]["lines"][-1]["id"]
+        text = ctx.api("POST", f"{ctx.at(run.id)}/diff/message", {"path": path, "comments": [{"line": line, "text": "改一下"}]})["text"]
+        said.append((f"\n- {at(WORK[i][1])} " in text, text))
+    c(all(ok for ok, _ in said), f"{name} 审阅意见：文件从 Agent 干活的文件夹写（{[t.splitlines()[-2:] for _, t in said]}）")
     copy = run.workdir()[: -len(folder) - 1] if folder else run.workdir()
     docs = _delivered(ctx, run)
     notes = [f"{copy}/{SUB}/extra.md", f"{copy}/{SUB}/new.md"]

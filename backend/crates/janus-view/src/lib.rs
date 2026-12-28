@@ -171,6 +171,12 @@ impl Fold {
         self.docs.existing(docs::Places { workdir: &run.workdir, top: &top, home, moved: moved.as_ref() }, exists)
     }
 
+    /// Where the run's files are counted from, its own directory being `work`.
+    pub fn tree(&self, work: &std::path::Path) -> janus_model::run::tree::Tree {
+        let workdir = &self.state.run.workdir;
+        janus_model::run::tree::Tree::of(workdir.as_ref(), Some(docs::top_of(workdir, work).as_ref()))
+    }
+
     /// The commands the agent of conversation `key` offered and whether its session is open
     /// (`live`: the run is in the service's memory), with the member it talks to, for the
     /// composer's suggestions (`suggest::suggestions`), worked out outside the fold: finding files
