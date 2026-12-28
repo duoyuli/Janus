@@ -217,14 +217,17 @@ def main():
     how.add_argument("--build", action="store_true", help="build the test programs and run none")
     how.add_argument("--built", action="store_true", help="run the test programs built before")
     ap.add_argument("--prepare-python", action="store_true", help="first make this machine's Python run the stand-ins")
+    ap.add_argument("--only-prepare-python", action="store_true", help="that alone, and no test")
     ap.add_argument("--part", metavar="K/N", help="check the Kth of N equal parts of the tests alone")
     ap.add_argument("--list", default=KNOWN, help="the list of what does not pass yet")
     args = ap.parse_args()
     if args.build:
         build()
         return 0
-    if args.prepare_python:
+    if args.prepare_python or args.only_prepare_python:
         prepare_python()
+    if args.only_prepare_python:
+        return 0
     os.environ["PATH"] = os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"]
     with open(args.list, encoding="utf-8") as f:
         groups, wrong = read_known(f.read())

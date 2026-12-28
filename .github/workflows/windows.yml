@@ -112,3 +112,26 @@ jobs:
         run: python backend/e2e/windows/start.py backend/target/debug
       - name: Test
         run: python backend/e2e/windows/tests.py --built --prepare-python --part ${{ matrix.part }}/4
+
+  # The real agents, installed from where they are published and started against a stand-in model: by hand
+  # alone, since what is published changes by itself.
+  # @project-doc docs/operations/20261227-windows.md#real_agents
+  agents:
+    name: Real agents
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tests
+          path: backend/target
+      - name: Install, start and talk to them
+        run: |
+          python backend/e2e/windows/tests.py --only-prepare-python
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python backend/e2e/windows/agents.py backend/target/debug
