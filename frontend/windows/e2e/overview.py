@@ -190,5 +190,5 @@ def project(ctx, c):
     st = app.until(lambda s: "ledger" not in [p["id"] for p in s["projects"]] and s["screen"] != "project:ledger", "删掉后离开项目页", timeout=90)
     c(saved() is None and st["toasts"][-1:] != [], f"项目彻底删掉，应用说了结果（{st['toasts'][-1]}）")
     st = app.do("open project:ledger", "shot project-gone")
-    c("项目不在了" in texts(st), "再打开它的页面，写着项目不在了")
+    c("项目不在了" in texts(st) and not st["problems"], f"再打开它的页面，写着项目不在了，没有别的出错（{st['problems']}）")
     c(not st["unknown"], f"没有不认的命令，执行中没有出错（{st['unknown']}）")

@@ -125,6 +125,26 @@ public sealed class MemoryTests
     });
 
     [Fact]
+    public void A_deleted_projects_memory_is_not_read_again() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/setup", """{"agents":[],"employees":[],"projects":[{"id":"site","name":"网站"}],"presets":[]}""");
+        service.Says("/api/projects/site/memories", Three);
+        var store = service.Store();
+        var memory = new MemoryStore(store);
+        await store.ReadAll();
+        await memory.Load("site");
+        await memory.ReadAll();
+        await memory.Heard(new StreamNotice.Memory("site"));
+        Assert.Equal(3, service.Count("GET /api/projects/site/memories"));
+        service.Says("/api/setup", """{"agents":[],"employees":[],"projects":[],"presets":[]}""");
+        await store.ReadAll();
+        await memory.ReadAll();
+        await memory.Heard(new StreamNotice.Memory("site"));
+        Assert.Equal(3, service.Count("GET /api/projects/site/memories"));
+    });
+
+    [Fact]
     public void Only_a_consolidation_has_an_outcome()
     {
         static ConsolidationOutcome? Of(string view) => new RecordView(Json.Parse(view)).Consolidation;

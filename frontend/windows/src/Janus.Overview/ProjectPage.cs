@@ -35,7 +35,8 @@ public sealed partial class ProjectPage : View
         Watch(Store, Draw, nameof(AppStore.Setup));
         Watch(stores.Loops, DrawAside);
         Watch(stores.Memory, DrawAside);
-        _ = stores.Memory.Load(id);
+        // One that is gone has none to read.
+        if (Store.Project(id) is not null) _ = stores.Memory.Load(id);
     }
 
     private void Draw()

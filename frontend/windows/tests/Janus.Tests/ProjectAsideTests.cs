@@ -31,10 +31,13 @@ public sealed class ProjectAsideTests
     {
         var service = new FakeService();
         service.Says("/api/projects/site/memories", """{"memories":[{"id":"m1","title":"用 pnpm","kindLabel":"约定"}]}""");
-        var memory = new MemoryStore(service.Store());
+        service.Says("/api/setup", """{"projects":[{"id":"site","name":"网站"}]}""");
+        var store = service.Store();
+        await store.ReadAll();
+        var memory = new MemoryStore(store);
         await memory.Heard(new StreamNotice.Memory("site"));
         await memory.ReadAll();
-        Assert.Empty(service.Asked);
+        Assert.Equal(0, service.Count("GET /api/projects/site/memories"));
         await memory.Load("site");
         Assert.Equal(("用 pnpm", "约定"), memory.Of("site")!.All.Select(m => (m.Title, m.Kind)).Single());
         await memory.Heard(new StreamNotice.Memory("site"));
