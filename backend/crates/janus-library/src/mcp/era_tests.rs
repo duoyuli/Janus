@@ -2,7 +2,7 @@
 //! or badly (`testdata/fake_mcp_eras.py`), over stdio and Streamable HTTP: found out once, spoken to
 //! that way from then on, and found out again when it no longer fits.
 
-use super::client::{Backend, TurnedAway};
+use super::client::{Backend, LIST_FRESH, TurnedAway};
 use super::era::Era;
 use super::open::Opening;
 use super::web::Refused;
@@ -15,6 +15,7 @@ use janus_base::testkit::until;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,7 +44,10 @@ impl Drop for Stand {
 
 impl Stand {
     fn new(over: Over, kind: &str) -> Stand {
-        let dir = janus_base::testkit::scratch::dir(&format!("eras-{over:?}-{kind}"));
+        // Several tests stand up the same kind at once.
+        static STOOD: AtomicUsize = AtomicUsize::new(0);
+        let nth = STOOD.fetch_add(1, Ordering::Relaxed);
+        let dir = janus_base::testkit::scratch::dir(&format!("eras-{over:?}-{kind}-{nth}"));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("kind"), kind).unwrap();
         let script = janus_base::testkit::testdata("fake_mcp_eras.py");
@@ -285,8 +289,12 @@ async fn a_call_turned_away_by_a_changed_server_did_not_run() {
         let again = s.open(b.era()).await.unwrap();
         assert_eq!(again.era(), Some(is));
 
-        // Turned away as its tools are asked, it says so too.
+        // Turned away as its tools are asked, it says so too. A modern one listed them as it
+        // started, and what it just listed is not asked again.
         s.becomes(was);
+        if is == Era::Modern {
+            tokio::time::sleep(LIST_FRESH).await;
+        }
         let e = again.tools_anew(Duration::from_secs(20)).await.unwrap_err();
         assert!(e.is::<TurnedAway>() && !again.usable(), "{now} to {was}: {e:#}");
     }

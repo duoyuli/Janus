@@ -225,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(201, {"client_id": cid, "client_secret": "dcr-secret", "redirect_uris": req.get("redirect_uris", [])})
         if path == "/token":
             return self.token(parse_qs(self.read().decode()))
+        # Read whatever the answer: what is left of it would be taken for the connection's next request.
+        body = self.read()
         preset = path.strip("/")
         if preset not in TOOLS:
             return self.reply(404)
@@ -232,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(503, b"down")
         if not self.signed_in(preset):
             return
-        msg = json.loads(self.read() or b"null")
+        msg = json.loads(body or b"null")
         mid, method = msg.get("id"), msg.get("method")
         if mid is None:
             return self.reply(202)

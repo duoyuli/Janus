@@ -16,7 +16,9 @@
       "at": 7
     },
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   },
   {
     "id": "cx-api",
@@ -48,7 +50,9 @@
       }
     ],
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   },
   {
     "id": "cx-import",
@@ -65,7 +69,9 @@
     "env": {},
     "importedEnv": [],
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   },
   {
     "id": "cc-oauth",
@@ -130,7 +136,9 @@
       "at": 3
     },
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   },
   {
     "id": "cc-api",
@@ -165,7 +173,9 @@
       }
     ],
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   },
   {
     "id": "cc-import",
@@ -182,7 +192,9 @@
     "env": {},
     "importedEnv": [],
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   },
   {
     "id": "pi-api",
@@ -200,7 +212,9 @@
       "PI_X": null
     },
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   },
   {
     "id": "pi-import",
@@ -217,6 +231,8 @@
     "env": {},
     "importedEnv": [],
     "standIn": "",
-    "outOfQuotaAt": null
+    "outOfQuotaAt": null,
+    "signedOutAt": null,
+    "checkedByJanus": false
   }
 ]
