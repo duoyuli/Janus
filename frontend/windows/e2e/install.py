@@ -132,6 +132,7 @@ def opens(ctx, c):
     c(not rules, f"第一次打开后，防火墙没有为 Janus 添过规则，也就没有问过（{rules}）")
     ctx.app.do("shot installed-window")
     c(drawn(ctx.app.picture("installed-window")), "窗口画出来了（installed-window.png）")
+    c((entry() or {}).get("DisplayVersion") == ctx.version, "「已安装的应用」里是人认得的版本号")
 
     # Pi asks the endpoint for its models as it starts, and has none to work with when nothing answers.
     ctx.model = model = ModelApi("exit")

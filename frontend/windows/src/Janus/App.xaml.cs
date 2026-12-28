@@ -35,6 +35,7 @@ public sealed partial class App : Application, IDrawingWatch
         var driver = Snapshots.Of(env);
         var real = driver is null ? new WindowsEffects() : null;
         var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
+        InstalledApps.SayVersion(version, AppContext.BaseDirectory);
         var backend = new Backend(home, env, new WindowsServices(), Ask, version, AppContext.BaseDirectory);
         // One run from source is not where it was tomorrow: Windows is not asked to open it.
         IStartup? startup = driver is not null ? driver.Startup : version == "0" ? null : new WindowsStartup(Environment.ProcessPath!);
