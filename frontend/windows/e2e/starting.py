@@ -43,6 +43,7 @@ def start_team(ctx, c):
     app.until(picking, "选人的列表自己打开", show=lambda s: s["clickable"])
     st = app.do("key escape")
     c(st["start"]["who"] == HAN and "开始" in st["clickable"], "不选人就关掉，仍是韩松一个人，能开始")
+    c(st["focused"] == "拉人一起做", f"键盘回到列表下面的按钮（「{st['focused']}」）")
 
     app.do("click 谁来做：韩松", f"click {GATHER}")
     app.until(picking, "列表又打开了")
@@ -51,7 +52,8 @@ def start_team(ctx, c):
     st = app.do("fill 找人 苏禾", "click 苏禾")
     c("找人" in [f["name"] for f in st["fields"]] and {"移除韩松", "移除苏禾"} <= set(st["clickable"]) and "谁来做：临时队伍" in st["clickable"], "加了苏禾，成了临时队伍，列表还开着")
     c(st["start"]["hindrance"] == "队伍里要有一位能当负责人的" and "队伍里要有一位能当负责人的。" in st["texts"] and not {"开始", "设为负责人", "存为预设"} & set(st["clickable"]), "两位都不能带队：写明原因，不能开始")
-    st = app.do("key escape", "start-go")
+    c(app.do("key escape")["focused"] == "加人", "关掉后键盘在「加人」，不因为换了队伍回到页首")
+    st = app.do("start-go")
     c(st["screen"] == "start:ledger" and st["start"]["text"] == GOAL, "硬要开始也不会发出去，写的话还在")
     app.do("shot start-no-lead")
 
