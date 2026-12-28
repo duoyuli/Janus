@@ -224,6 +224,10 @@ pub fn terminal_shell() -> String {
     format!("{} -ilc", login_shell())
 }
 
+pub fn shell_env() -> Vec<(String, String)> {
+    vec![]
+}
+
 pub fn terminal_note(_: Lang) -> &'static str {
     ""
 }

@@ -39,11 +39,35 @@ pub fn in_shell(command: &str, home: &Path, env: Option<&[(String, String)]>) ->
     cmd
 }
 
+/// Where PowerShell looks for modules, its own first. Even `cat` and `dir` are in one, and it goes through each
+/// folder in turn until it finds them, reading every module on the way: with a hundred of Azure's before its own,
+/// 10 seconds and more for each command. The person's terminal keeps what it read in their home folder; an
+/// agent's home has none of that, and its commands end before it is written there.
+pub fn shell_env() -> Vec<(String, String)> {
+    const PATHS: &str = "PSModulePath";
+    let Ok(vars) = persons_env() else { return vec![] };
+    let paths = vars.into_iter().find(|(k, _)| k.eq_ignore_ascii_case(PATHS)).and_then(|(_, v)| v.into_string().ok());
+    let own = system_powershell().join("Modules");
+    paths.zip(own.to_str()).map(|(paths, own)| (PATHS.into(), first(own, &paths))).into_iter().collect()
+}
+
+/// `paths` with folder `own` at the front, and the others in the order they were.
+fn first(own: &str, paths: &str) -> String {
+    let is_own = |p: &&str| p.trim_end_matches('\\').eq_ignore_ascii_case(own);
+    let others = paths.split(';').filter(|p| !p.is_empty() && !is_own(p));
+    std::iter::once(own).chain(others).collect::<Vec<_>>().join(";")
+}
+
+/// The folder Windows PowerShell is in.
+fn system_powershell() -> PathBuf {
+    let system = std::env::var_os("SYSTEMROOT").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    system.join(r"System32\WindowsPowerShell\v1.0")
+}
+
 /// `command` in PowerShell, which answers with the exit code of the last thing in it, and with what it prints in
 /// UTF-8: left to itself it answers 1 for any failure, and prints in the system's code page.
 fn powershell(command: &str, args: &[&str]) -> Command {
-    let system = std::env::var_os("SYSTEMROOT").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    let mut cmd = Command::new(system.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
+    let mut cmd = Command::new(system_powershell().join("powershell.exe"));
     cmd.args(["-NoLogo", "-NonInteractive"]).args(args).arg("-Command").arg(format!(
         "try {{ [Console]::OutputEncoding = $OutputEncoding = New-Object Text.UTF8Encoding $false }} catch {{}}; \
          $ProgressPreference = 'SilentlyContinue'\n\
@@ -87,6 +111,18 @@ mod tests {
     use crate::process::Start;
     use crate::sys::decoded;
     use crate::testkit::scratch;
+
+    /// PowerShell's own modules come first, once, and none of the others is lost or changes places.
+    #[test]
+    fn powershell_looks_in_its_own_modules_first() {
+        let own = r"C:\Windows\System32\WindowsPowerShell\v1.0\Modules";
+        let had = r"C:\Modules\az;C:\Program Files\WindowsPowerShell\Modules;c:\windows\system32\WindowsPowerShell\v1.0\Modules\;;D:\sql\";
+        let others = r"C:\Modules\az;C:\Program Files\WindowsPowerShell\Modules;D:\sql\";
+        assert_eq!(first(own, had), format!("{own};{others}"));
+        let [(name, given)] = &shell_env()[..] else { panic!("nothing to look in") };
+        let own = system_powershell().join("Modules");
+        assert!(name == "PSModulePath" && given.split(';').next() == own.to_str(), "{given}");
+    }
 
     /// Whatever quotes and lines a command has arrives as it is, what it prints is UTF-8 whoever prints it, and
     /// its exit code is the last thing's own.

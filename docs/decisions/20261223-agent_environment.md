@@ -22,8 +22,9 @@ Agent 能看到用户电脑上的什么、用谁的登录、要不要停下来�
 - **文件夹用目录联接**，普通用户就能建，效果和 macOS 上的链接一样。
 - **单个文件**在普通用户那里只能用硬链接，任何一边整个换掉文件就断开。每次启动会话时查一遍（[`clear_broken`](../../backend/crates/janus-agents/src/host_env.rs)）：断开的重新链接，工具在隔离目录里写的那份改名留着。`.gitconfig` 和 `.npmrc` 会被 git 和 npm 整个换掉，所以不链接，用环境变量指到用户的原文件。放弃复制一份：工具刷新的令牌回不到用户那里。
 - **Codex 直接问系统用户目录在哪**，换了 `HOME` 也会读到 `~/.agents` 的 Skill，也没有开关能关掉整个目录。所以启动前在它自己的 `config.toml` 里逐个关掉（[`turn_off_skills`](../../backend/crates/janus-agents/src/kinds/codex.rs)）。
+- **PowerShell 先找自带的模块**（[`shell_env`](../../backend/crates/janus-base/src/sys/mod.rs)）：连 `cat`、`dir` 都在模块里，它按顺序逐个读，用户装了很多模块（例如 Azure 的）时每条命令要十几秒。用户自己的终端靠主目录里的缓存，隔离目录里没有。用户装的模块仍能用，只是和系统自带的同名时，Agent 用自带的。
 - **不设 XDG 目录**：GitHub CLI 等工具会改去那里找，反而找不到放在 `AppData` 的登录。
-- **代价**：会话开始后用户新装的 Skill，下次启动 Codex 才会被关掉；硬链接不能跨磁盘，用户目录和 Janus home 不在同一个盘时，单个文件链接不上。
+- **代价**：会话开始后用户新装的 Skill，下次启动 Codex 才会被关掉；硬链接不能跨磁盘，用户目录和 Janus home 不在同一个盘时，单个文件链接不上；装了很多模块时，Agent 试一条不存在的命令仍要读完全部模块，150 多个约半分钟。
 
 <a id="hidden_paths"></a>
 ## 默认只挡 Agent 的配置，不挡云凭据

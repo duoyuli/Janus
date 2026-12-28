@@ -35,6 +35,7 @@ pub fn sandbox_vars(sandbox: &janus_base::layout::Sandbox) -> Result<Vec<(String
     let mut env: Vec<(String, String)> =
         HOST_ENV.iter().chain(PROGRAM_ENV).filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v))).collect();
     env.extend(PROGRAM_SETTINGS.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    env.extend(janus_base::sys::shell_env());
     let paths = home_env(&root, &sandbox.tmp).into_iter().chain(settings);
     env.extend(paths.map(|(k, p)| (k.to_string(), p.written())));
     env.extend(sandbox.named.iter().cloned());

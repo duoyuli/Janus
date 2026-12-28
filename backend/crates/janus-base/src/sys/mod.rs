@@ -338,6 +338,11 @@ pub fn in_shell(command: &str, home: &Path, env: Option<&[(String, String)]>) ->
     imp::in_shell(command, home, env)
 }
 
+/// What a shell needs in an environment made for an agent to find its own commands without delay. Nothing on macOS.
+pub fn shell_env() -> Vec<(String, String)> {
+    imp::shell_env()
+}
+
 /// This machine's network addresses, each with the name of the interface it is on, of those that are up.
 /// Not read on Windows yet: none.
 pub fn network_addresses() -> Vec<(String, IpAddr)> {
