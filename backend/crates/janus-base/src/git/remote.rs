@@ -177,8 +177,8 @@ pub enum CloneError {
 
 /// Clone all of the repository at `url` (one `address` takes) into `dir`, an empty folder, with this
 /// Mac's own sign-ins, until `limit` passes or `stop` is ready. Its submodules, which are other
-/// addresses, are left out. When this returns, git has ended; what it left in `dir` is the
-/// caller's to remove.
+/// addresses, are left out. When this returns, git has ended; one ended early leaves `dir` empty, and what one
+/// that failed left there is the caller's to remove.
 pub async fn clone(
     url: &str,
     dir: &Path,
@@ -223,9 +223,22 @@ pub async fn clone(
         Err(why) => {
             family.stop();
             let _ = child.wait().await;
+            // Asked to end, git takes away what it had made; Windows cannot ask. What stays all the same is the
+            // caller's to find: why the clone ended says more than this would.
+            let _ = empty(dir);
             Err(why)
         }
     }
+}
+
+/// Remove what is in folder `dir`.
+fn empty(dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let folder = entry.file_type()?.is_dir();
+        if folder { crate::sys::remove_dir_all(entry.path())? } else { crate::sys::remove_file(entry.path())? }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -332,6 +345,7 @@ mod tests {
         let stop = tokio::time::sleep(Duration::from_millis(300));
         let stopped = clone(&url, &dir, Duration::from_secs(60), false, stop).await;
         assert!(matches!(stopped, Err(CloneError::Stopped)), "{stopped:?}");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing is left of either");
         assert!(started.elapsed() < Duration::from_secs(20));
     }
 }

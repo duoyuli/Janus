@@ -29,10 +29,3 @@ tests = [
   "janus_steward::tidy::tests::running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left_out",
   "janus_steward::tidy::tests::undo_names_what_it_could_not_put_back",
 ]
-
-[[group]]
-name = "被结束的 git 不收拾"
-why = "Windows 上结束 git 不给它收尾的机会，克隆到一半的内容留在目录里，再克隆就说目录不是空的。"
-tests = [
-  "janus_base::git::remote::tests::a_clone_that_hangs_is_ended",
-]
