@@ -6,6 +6,7 @@ use super::*;
 use crate::agent::tools::{Tool, log, tool};
 use crate::agent::work::Wake;
 use crate::store::activity::{ActivityData, RoutineChangedLog};
+use crate::store::projects::StewardProjectsDb;
 use crate::store::{Message, MessageKind, StewardDb};
 use janus_base::util::new_id;
 
@@ -211,7 +212,8 @@ impl Steward {
 
     /// When the person's message `said` agrees to a proposal or turns it down (「同意3」; a bare
     /// yes only for the one proposal `before`, their message before it, was answered with), do it and
-    /// say so without the model. None when it says nothing to the proposals.
+    /// say so without the model. None when it says nothing to the proposals: 「同意 #3」 answers what a
+    /// run asked as #3 where there is such a request, and so does 「同意3」 with no proposal 3 waiting.
     pub(crate) fn answer_routine_words(
         &self,
         said: &Message,
@@ -226,7 +228,16 @@ impl Steward {
         }
         let l = self.k.language();
         let proposal = match n {
-            Some(n) => self.k.db.routine(n)?.filter(|r| r.created_at <= said.at),
+            Some(n) => {
+                let of = self.k.db.routine(n)?.filter(|r| r.created_at <= said.at);
+                let waits = of.as_ref().is_some_and(|r| r.state == RoutineState::Proposed);
+                if (said.text.contains('#') || !waits)
+                    && self.k.db.team_message_numbered(n)?.is_some_and(|(asked, at, _)| asked.asks() && at <= said.at)
+                {
+                    return Ok(None);
+                }
+                of
+            }
             None => {
                 let mut waiting = self.proposals()?;
                 waiting.retain(|r| Some(r.said.as_str()) == before && r.created_at <= said.at);

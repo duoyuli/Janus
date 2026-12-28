@@ -17,6 +17,7 @@ use crate::agent::work::{Job, Task, Wake};
 use crate::held::{Flag, Raised};
 use crate::sidecar::{Ended, Process, Talk};
 use crate::store::StewardDb;
+use crate::store::projects::StewardProjectsDb;
 use crate::store::{Message, MessageKind};
 use crate::{ModelAsked, ThinkingLevel};
 use anyhow::{Result, anyhow};
@@ -367,7 +368,8 @@ impl Steward {
     }
 
     /// The person's message that a bare yes in `said` answers the answer to: the one before it,
-    /// said where that was, and only when that answer asked nothing else.
+    /// said where that was, and only when that answer asked nothing else and no run or chat has asked
+    /// them anything since.
     fn yes_to(&self, said: &Message) -> Result<Option<String>> {
         let earlier = self.k.db.messages(said.at - YES_WITHIN)?;
         let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
@@ -379,7 +381,13 @@ impl Steward {
                     && (m.text.contains('?') || m.text.contains('？'))
             })
         };
-        Ok(before.filter(|b| b.via == said.via && !asked(b)).map(|b| b.id.clone()))
+        let Some(before) = before.filter(|b| b.via == said.via && !asked(b)) else { return Ok(None) };
+        let since = |m: &&Message| m.kind == MessageKind::Team && m.at >= before.at && m.at <= said.at;
+        let since: Vec<&str> = earlier.iter().filter(since).map(|m| m.id.as_str()).collect();
+        if self.k.db.team_messages_of(&since)?.iter().any(|t| t.asks()) {
+            return Ok(None);
+        }
+        Ok(Some(before.id.clone()))
     }
 
     /// Give the line to the agent until it is empty (`driving` held meanwhile). A message that

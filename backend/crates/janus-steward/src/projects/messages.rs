@@ -545,8 +545,7 @@ impl Steward {
     }
 
     fn one_team_message_current(&self, t: TeamMessage) -> Result<bool> {
-        let asks = matches!(t.kind, TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input);
-        if !asks && holdup(t.kind).is_none() {
+        if !t.asks() && holdup(t.kind).is_none() {
             return Ok(true);
         }
         let Some(row) = self.k.db.record(&t.run)? else { return Ok(false) };

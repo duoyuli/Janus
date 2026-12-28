@@ -140,6 +140,47 @@ async fn a_bare_yes_to_a_draft_and_a_proposal_settles_neither() {
     assert!(say(&app, &format!("同意{n}")).await.contains("生效了"));
 }
 
+/// A run's approval and a proposal can have the same number, and both are answered with 「同意」: 「#N」 is the
+/// approval's, and a bare yes once a run has asked something is nobody's.
+#[tokio::test]
+async fn words_to_an_approval_do_not_agree_to_a_proposal() {
+    use crate::store::Message;
+    use crate::store::projects::{StewardProjectsDb, TeamMessage, TeamMessageKind};
+    let (app, _d) = ready("routine-approval");
+    let asks = |n: i64| {
+        let m = Message {
+            id: format!("t{n}"),
+            kind: MessageKind::Team,
+            text: format!("等你审批 #{n}"),
+            at: janus_base::util::now_ms(),
+            via: crate::store::Via::App,
+            images: vec![],
+            looked: vec![],
+            pages: vec![],
+        };
+        let of = TeamMessage {
+            message: m.id.clone(),
+            run: "r".into(),
+            seq: n,
+            kind: TeamMessageKind::Approval,
+            n,
+            key: Some("k".into()),
+            wechat: None,
+        };
+        assert!(app.k.db.add_team_messages(&m, &[of]).unwrap());
+    };
+    let n = proposed(&app, daily(DRAFTS)).await;
+    asks(n);
+    asks(n + 1);
+    // The bare yes first: only that one follows the proposal.
+    for words in ["同意".into(), format!("同意 #{n}"), format!("同意#{}", n + 1), format!("同意{}", n + 1)] {
+        let said = say(&app, &words).await;
+        assert!(!said.contains("提议") && !said.contains("生效"), "{words}: {said}");
+        assert_eq!(state(&app, n), RoutineState::Proposed, "{words}");
+    }
+    assert!(say(&app, &format!("同意{n}")).await.contains("生效了"), "the number as Janus gives it");
+}
+
 /// What cannot be a routine is refused with why, and leaves no proposal.
 #[tokio::test]
 async fn a_routine_that_would_not_do_is_refused() {

@@ -178,6 +178,13 @@ pub struct TeamMessage {
     pub wechat: Option<WechatDelivery>,
 }
 
+impl TeamMessage {
+    /// Whether it asks the person for an answer, which they give by its number.
+    pub fn asks(&self) -> bool {
+        matches!(self.kind, TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input)
+    }
+}
+
 const DISPATCH: &str = "SELECT id, said, via, said_at, words, project, who, goal, context, state, code, run_id,
     created_at, decided_at, chat_sends, source, follow_up FROM steward_dispatches";
 
