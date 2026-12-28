@@ -723,12 +723,13 @@ def lead_call(sid):
     while out():
         if wait_cancel(0.1):
             return True
-    upd({"sessionUpdate": "tool_call_update", "status": "completed"})
+    # Logged first: a test that hears the call ended reads the log.
     if ms is None:
         os.remove(os.path.join(DIR, "lead-call-end"))
         log("lead call ended")
     else:
         log("lead woke " + ("steered" if len(STEERED) > before else "by itself"))
+    upd({"sessionUpdate": "tool_call_update", "status": "completed"})
     return False
 
 
