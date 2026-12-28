@@ -19,4 +19,7 @@ public sealed record AppServices(ISystemEffects Effects, Defaults Defaults, stri
         get => ((Json)Defaults.String(SendKeyName)).Named(SendKey.Enter);
         set => Defaults.Set(SendKeyName, value.ToString());
     }
+
+    /// <summary>The app's own updates; one that does not update itself says so there.</summary>
+    public Updater Updater { get; init; } = new(Version, AppContext.BaseDirectory, Defaults);
 }

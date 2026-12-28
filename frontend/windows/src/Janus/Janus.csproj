@@ -16,6 +16,10 @@
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <SatelliteResourceLanguages>en-US;zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- Where a released app finds newer ones, as `owner/name`; a build that is no release updates itself from nowhere. -->
+  <ItemGroup Condition="'$(JanusUpdateRepo)' != ''">
+    <AssemblyMetadata Include="JanusUpdateRepo" Value="$(JanusUpdateRepo)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
     <ProjectReference Include="../Janus.Design/Janus.Design.csproj" />

@@ -12,8 +12,9 @@ public static class Program
     [STAThread]
     public static void Main()
     {
-        // First of all: the installer and the uninstaller run this program with arguments of their own, and it ends here.
-        VelopackApp.Build()
+        // First of all: the installer, the updater and the uninstaller run this program with arguments of their own, and it ends here. An
+        // update waiting on the disk is not installed by opening the app: when it is, is `Updater`'s to say.
+        VelopackApp.Build().SetAutoApplyOnStartup(false)
             .OnBeforeUninstallFastCallback(_ =>
             {
                 InstalledApps.ForgetLogin(Environment.ProcessPath!);

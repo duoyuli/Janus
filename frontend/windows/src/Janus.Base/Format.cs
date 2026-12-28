@@ -15,6 +15,15 @@ public static partial class Format
         return L.Text($"{s / 3600} 小时 {s % 3600 / 60} 分");
     }
 
+    /// <summary>A download's size: 「12.3 MB」.</summary>
+    public static string Bytes(long n) => n switch
+    {
+        < 1000 => $"{n.ToString(L.Culture)} B",
+        < 1_000_000 => $"{(n / 1e3).ToString("0", L.Culture)} KB",
+        < 1_000_000_000 => $"{(n / 1e6).ToString("0.0", L.Culture)} MB",
+        _ => $"{(n / 1e9).ToString("0.00", L.Culture)} GB",
+    };
+
     /// <summary>The time of day of <paramref name="at"/>, milliseconds since 1970.</summary>
     public static string Clock(double at) => Local(at).ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 

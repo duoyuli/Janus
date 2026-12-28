@@ -34,6 +34,17 @@
 - 注销和关机时不问，当场停下服务：Windows 只等几秒，数据已经在数据库里，没做完的任务下次接着做。
 - 安装包自带 Node.js（应用旁边的 `node`），服务和 Agent 用它；用户在 `config.toml` 或 `JANUS_NODE` 里指定了别的，就用指定的。
 
+<a id="updates"></a>
+## 更新自己
+
+渠道、多久检查一次、什么时候装，规则和 [Mac 应用](20261031-frontend.md#updates)一样，由 [`Updater`](../../frontend/windows/src/Janus.Platform/Updater.cs) 决定；换文件交给 Velopack（[`VelopackInstaller`](../../frontend/windows/src/Janus.Platform/VelopackInstaller.cs)）。校验什么、挡不住什么，见[安全边界](../operations/20261213-security_sources.md#windows_updates)。
+
+- **渠道是 Janus 自己分的，不用 Velopack 的。** 有哪些新版本由 [`Releases`](../../frontend/windows/src/Janus.Platform/Releases.cs) 问 GitHub，Velopack 只拿到选中的那一个。没有 Windows 文件的发布当作没有：Mac 版可以先发。
+- **先停服务，应用再退出，然后才换。** 更新程序等应用结束，把 `current` 文件夹整个换掉，再打开它。
+- **换不上就用旧版。** 有程序占着文件夹里的文件时，更新程序试十秒，然后打开旧版。旧版说明没换上，在下次打开之前不再自己试，否则会反复重启。
+- 装着的正好是上一个版本时只下载差别，跳过了版本就下载整个包。
+- 只有带版本号打出来的安装包才更新自己。端到端测试用 `JANUS_E2E_UPDATES` 换成自己的发布，只有被测试驱动的应用认它。
+
 <a id="windows_ui"></a>
 ## 界面
 

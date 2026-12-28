@@ -61,6 +61,9 @@ public sealed partial class AppStore
     /// <summary>What the root reads again on <paramref name="notice"/>.</summary>
     private void Heard(StreamNotice notice)
     {
+        // An update waits until the runs are quiet; what the steward does only makes it ask again.
+        if (notice is StreamNotice.Run or StreamNotice.Event) Services.Updater.RunNews();
+        else Services.Updater.LookAgain();
         switch (notice)
         {
             case StreamNotice.Run or StreamNotice.Event or StreamNotice.Thing { What: StreamNotice.Things.Inbox }: Note(News.Lists); break;

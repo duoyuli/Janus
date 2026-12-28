@@ -4,8 +4,7 @@ using Janus.Base;
 
 namespace Janus.SourceTests;
 
-/// <summary>The words the app shows, in both languages. The English is the Mac app's own file: one place for both
-/// (docs/architecture/20261227-windows_app.md#layers).</summary>
+/// <summary>The words the app shows, in both languages. The English is the Mac app's own file: one place for both.</summary>
 public sealed partial class WordTests
 {
     [Fact]

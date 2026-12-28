@@ -1,4 +1,4 @@
-# The Windows installer: packed as it would be for people (frontend/windows/scripts/package.py), then installed, opened, used and
+# The Windows installer: packed as it would be for people (frontend/windows/scripts/package.py), then installed, opened, updated and
 # uninstalled for real on machines nobody used before. It publishes nothing. It runs on GitHub's own machines as
 # windows.yml does: by a push or by hand, it reads the repository and is given no secret; nothing waits for it.
 # The installer is kept for a week to be tried; it is unsigned, and signs in to everything but GitHub.
@@ -11,6 +11,7 @@ on:
     paths:
       - "frontend/windows/scripts/**"
       - "frontend/windows/e2e/install.py"
+      - "frontend/macos/e2e/releases.py"
       - "frontend/windows/src/Janus/**"
       - "frontend/windows/src/Janus.Platform/**"
       - "frontend/windows/Directory.Packages.props"
@@ -35,6 +36,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   PYTHONUTF8: "1"
   VERSION: ${{ inputs.version || '2000.01.02' }}
+  # The release it is updated to: later than any date.
+  NEXT: "2999.01.01"
 
 jobs:
   package:
@@ -49,11 +52,15 @@ jobs:
         working-directory: backend
       - name: Pack
         run: python frontend/windows/scripts/package.py --version $env:VERSION
+      - name: Pack the release after it, to update to
+        run: python frontend/windows/scripts/package.py --version $env:NEXT --previous dist/windows --out dist/next
       - uses: actions/upload-artifact@v7
         with: { name: package, path: dist/windows, retention-days: 7, compression-level: 0 }
+      - uses: actions/upload-artifact@v7
+        with: { name: next, path: dist/next, retention-days: 7, compression-level: 0 }
 
   install:
-    name: Install, open, uninstall (${{ matrix.machine }})
+    name: Install, open, update, uninstall (${{ matrix.machine }})
     needs: package
     strategy:
       fail-fast: false
@@ -67,8 +74,10 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: package, path: package }
-      - name: Install, open, uninstall
-        run: python frontend/windows/e2e/install.py --package package --version $env:VERSION --out out
+      - uses: actions/download-artifact@v8
+        with: { name: next, path: next }
+      - name: Install, open, update, uninstall
+        run: python frontend/windows/e2e/install.py --package package --version $env:VERSION --next next --next-version $env:NEXT --out out
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "install-${{ matrix.machine }}", path: out, retention-days: 7 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The installer end to end, on a Windows that is thrown away after: install as a person does, open the installed app, let its
-service run an agent on the Node.js it brings, uninstall it while it runs, and look at what is left.
+service run an agent on the Node.js it brings, update it to the next release, uninstall it while it runs, and look at what is left.
 
-Usage: python install.py --package DIR --version V [--out DIR]     what scripts/package.py made
+Usage: python install.py --package DIR --version V --next DIR --next-version V [--out DIR]     what scripts/package.py made of two releases
 
 It installs into this account and works in its real Janus home. Where either is there already it refuses.
 """
@@ -11,8 +11,10 @@ import argparse
 import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
+import threading
 import time
 import winreg
 
@@ -27,7 +29,9 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "frontend", "windows", "scripts"), os.p
 import lib  # noqa: E402
 from app import App, drawn, run_scenario, write_report  # noqa: E402
 from model_api import MODEL, ModelApi  # noqa: E402
+from package import package_version  # noqa: E402
 from lib import free_addr, say, scratch, wait  # noqa: E402
+from releases import Releases  # noqa: E402
 from scenarios import leave, runs  # noqa: E402
 
 FOLDER = os.path.join(os.environ["LOCALAPPDATA"], "Janus")
@@ -65,12 +69,13 @@ def powershell(command):
     return json.loads(said) if said else []
 
 
-def processes():
-    """The programs that run from the installed folder: name to process ids."""
+def processes(hooks=True):
+    """The programs that run from the installed folder: name to process ids. The updater also starts the app for a moment
+    to tell it what happens to it (`--veloapp-…`); without `hooks` those are left out."""
     found = {}
-    asked = powershell("ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Where-Object ExecutablePath | Select-Object ProcessId,ExecutablePath)")
+    asked = powershell("ConvertTo-Json -Compress @(Get-CimInstance Win32_Process | Where-Object ExecutablePath | Select-Object ProcessId,ExecutablePath,CommandLine)")
     for p in asked:
-        if p["ExecutablePath"].lower().startswith(FOLDER.lower() + "\\"):
+        if p["ExecutablePath"].lower().startswith(FOLDER.lower() + "\\") and (hooks or "--veloapp-" not in (p["CommandLine"] or "")):
             found.setdefault(os.path.relpath(p["ExecutablePath"], FOLDER).lower(), []).append(p["ProcessId"])
     return found
 
@@ -94,16 +99,57 @@ def files(folder):
     return sorted(found)
 
 
+class Opened:
+    """A process this script did not start, as much of `Popen` as `App` uses."""
+
+    def __init__(self, pid):
+        self.pid, self.returncode = pid, None
+
+    def poll(self):
+        return None if runs(self.pid) else 0
+
+    def wait(self, timeout):
+        wait(lambda: not runs(self.pid), f"{self.pid} 结束", timeout)
+
+    def kill(self):
+        subprocess.run(["taskkill", "/F", "/PID", str(self.pid)], capture_output=True)
+
+
 class Ctx(lib.Ctx):
     def __init__(self, args, tmp, out):
-        super().__init__(tmp=tmp, addr=free_addr(), version=args.version, home=HOME, out=out, app=None, model=None)
+        super().__init__(tmp=tmp, addr=free_addr(), version=args.version, home=HOME, out=out, app=None, github=None, model=None,
+                         next=os.path.abspath(args.next), next_version=args.next_version)
         self.setup = os.path.join(os.path.abspath(args.package), f"Janus-{args.version}-setup.exe")
+
+    def publish(self):
+        """The next release, as GitHub would have it."""
+        self.github = Releases(self.path("releases"))
+        assets = []
+        for name in os.listdir(self.next):
+            if name.endswith((".nupkg", ".json")):
+                with open(os.path.join(self.next, name), "rb") as f:
+                    self.github.files[name] = f.read()
+                assets.append({"name": name, "browser_download_url": f"{self.github.url}/files/{name}"})
+        self.github.list.append({"tag_name": f"v{self.next_version}", "draft": False, "prerelease": False, "assets": assets, "body": "改了什么",
+                                 "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{self.next_version}"})
+
+    def restart_to_update(self):
+        """The page's 「重启并更新」. The app ends at once and answers nothing, so `do` would wait in vain."""
+        with open(os.path.join(self.app.dir, "cmd"), "w", encoding="utf-8") as f:
+            f.write("update restart\n")
+
+    def reopened(self, before):
+        """The app the updater opened, in place of the one that ended."""
+        now = lambda: [p for p in processes(hooks=False).get(os.path.join("current", "janus.exe"), []) if p != before]  # noqa: E731
+        self.app.proc = Opened(wait(now, "应用重新打开", 120)[0])
+        return self.app.ready("重新打开的应用连上服务")
 
     def open(self, name):
         """The installed app, on a computer with nothing but Windows to be found: no Node.js, no Python and no Git of this machine's."""
         bare = ";".join(os.path.join(SYSTEM, *p) for p in (("System32",), (), ("System32", "Wbem"), ("System32", "WindowsPowerShell", "v1.0")))
         self.app = App(os.path.join(FOLDER, "current", "Janus.exe"), HOME, self.addr, os.path.join(self.tmp, name), os.path.join(self.out, name + ".log"),
-                       env={"PATH": bare, "JANUS_COMPUTER_USE_URL": "file:///nonexistent/", "JANUS_OTHER_DEVICES_HOST": ""})
+                       env={"PATH": bare, "JANUS_COMPUTER_USE_URL": "file:///nonexistent/", "JANUS_OTHER_DEVICES_HOST": "",
+                            **({"JANUS_E2E_UPDATES": json.dumps({"releases": self.github.url, "install": True})} if self.github else {})})
         self.app.do("size 1100x720", timeout=120)
         return self.app.ready("装好的应用连上它自己的服务")
 
@@ -164,6 +210,79 @@ def opens(ctx, c):
     c(wait(lambda: not processes(), "安装目录里的程序都结束", 15), "没有留下进程")
 
 
+def updates(ctx, c):
+    """更新到下一个版本：被改过的下载不装；换不上时旧版自己回来并说明；重试后换成新版，数据还在"""
+    ctx.publish()
+    st = ctx.open("update")
+    packages = os.path.join(FOLDER, "packages")
+    [base] = glob.glob(os.path.join(packages, "*-full.nupkg"))
+    kept = shutil.copy(base, ctx.path("base"))
+    said = lambda s: s["update"]  # noqa: E731
+    c(st["autoUpdate"] and st["updateChannel"] == "stable" and said(st)["enabled"], "默认自动更新，跟随稳定版")
+    ctx.app.do("auto-update off", "check-updates")
+    st = ctx.app.until(lambda s: said(s)["action"] == "下载更新", "找到新版本")
+    c(said(st)["latest"] == ctx.next_version, f"找到新版本（{said(st)['title']}，{said(st)['note']}）")
+
+    ctx.github.broken = True
+    ctx.app.do("update download")
+    st = ctx.app.until(lambda s: said(s)["problem"], "说明下载的不对", timeout=180)
+    c("不完整" in said(st)["problem"]["title"] and not [n for n in os.listdir(packages) if package_version(ctx.next_version) in n], f"被改过的下载没有留下，也没有装（{said(st)['problem']['title']}）")
+    c(ctx.api("GET", "/api/meta")["version"] == ctx.version, "旧版照常在用")
+    ctx.github.broken = False
+    # Velopack clears its folder after a download that failed; most people's still have the package they installed from.
+    shutil.copy(kept, base)
+    ctx.github.asked.clear()
+    ctx.app.do("update retry")
+    ctx.app.until(lambda s: said(s)["action"] == "重启并更新", "下载并校验完", timeout=180)
+    asked = [p for p in ctx.github.asked if p.endswith(".nupkg")]
+    size = lambda paths: sum(len(ctx.github.files[p.rsplit("/", 1)[1]]) for p in paths)  # noqa: E731
+    c(len(asked) == 1 and asked[0].endswith("-delta.nupkg"), f"只下载了和装着的这一版的差别（{size(asked) / 1e6:.1f} MB）")
+
+    # A conversation at work: the model does not answer until it is let.
+    answer, go = ctx.model.chat, threading.Event()
+    ctx.model.chat = lambda body: go.wait(300) and answer(body)
+    ctx.api("POST", "/api/setup/employees", {"id": "e2e", "name": "小周", "duty": "记账", "agent": "pi-e2e", "prompt": "x"})
+    ctx.api("POST", "/api/start", {"who": {"employee": "e2e"}, "text": "你好"})
+    at_work = lambda: ctx.api("GET", "/api/meta")["atWork"]  # noqa: E731
+    wait(at_work, "对话开始做事", 90)
+    ctx.app.do("update restart")
+    st = ctx.app.until(lambda s: s["asked"], "更新前先问")
+    c(st["asked"]["title"] == "现在重启并更新？" and at_work() and said(st)["action"] == "重启并更新", f"有对话在做事时点「重启并更新」会先问，回答「取消」后它接着做（{st['asked']['text']}）")
+    ctx.app.do("auto-update on")
+    time.sleep(8)  # Four times as long as a driven app waits for quiet.
+    st = ctx.app.do("auto-update off")
+    c(at_work() and said(st)["action"] == "重启并更新", "自动更新也等着，不打断它")
+    go.set()
+    wait(lambda: not at_work(), "对话做完", 90)
+
+    # A file somebody has open in it keeps the folder from being swapped: a scanner, a terminal standing there.
+    first = ctx.app.proc.pid
+    services = processes()[os.path.join("current", "janus-server.exe")]
+    began = time.time()
+    with open(os.path.join(FOLDER, "current", "node", "LICENSE"), "rb"):
+        ctx.restart_to_update()
+        st = ctx.reopened(first)
+    c(ctx.api("GET", "/api/meta")["version"] == ctx.version and said(st)["title"] == f"没能更新到 {ctx.next_version}",
+      f"换不上时旧版自己重新打开，说明没换上（{time.time() - began:.0f} 秒；{said(st)['problem']['title']}）")
+    ctx.app.do("shot update-failed")
+    c(not any(runs(p) for p in services), "更新前先停下了原来的服务")
+
+    second = ctx.app.proc.pid
+    ctx.app.do("update retry")
+    ctx.app.until(lambda s: said(s)["action"] == "重启并更新", "重新下载并校验完", timeout=180)
+    began = time.time()
+    ctx.restart_to_update()
+    st = ctx.reopened(second)
+    meta = ctx.api("GET", "/api/meta")
+    c(said(st)["current"] == meta["version"] == ctx.next_version, f"应用和服务都是新版本 {meta['version']}（{time.time() - began:.0f} 秒后可用）")
+    c(entry().get("DisplayVersion") == ctx.next_version and os.path.exists(SHORTCUT), "「已安装的应用」里是新版本，快捷方式还在")
+    c(any(a["id"] == "pi-e2e" for a in ctx.api("GET", "/api/setup")["agents"]), "更新前添加的 Agent 还在")
+    st = ctx.app.until(lambda s: said(s)["title"] == "已是最新", "再检查一次", "check-updates")
+    c(not st["autoUpdate"], "关掉的自动更新仍然关着，没有更新的版本了")
+    ctx.app.do("shot updated")
+    c(drawn(ctx.app.picture("updated")), "新版本的窗口（updated.png）")
+
+
 def leaves(ctx, c):
     """应用和服务运行着时卸载：程序、进程、快捷方式和「已安装的应用」里的那一项都没了，用户的数据一个文件不少"""
     ctx.open("second")
@@ -193,6 +312,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--package", required=True)
     ap.add_argument("--version", required=True)
+    ap.add_argument("--next", required=True, help="what was packed of the release after, with --previous")
+    ap.add_argument("--next-version", required=True)
     ap.add_argument("--out", help="where the report, the pictures and the logs go")
     args = ap.parse_args()
     there = [p for p in (FOLDER, HOME) if os.path.exists(p)]
@@ -202,7 +323,7 @@ def main():
     out = os.path.abspath(args.out or os.path.join(tmp, "report"))
     os.makedirs(out, exist_ok=True)
     ctx, results = Ctx(args, tmp, out), []
-    stages = (("install", installs), ("open", opens), ("uninstall", leaves))
+    stages = (("install", installs), ("open", opens), ("update", updates), ("uninstall", leaves))
     for name, stage in stages:
         try:
             results.append(run_scenario(stage, ctx, name))

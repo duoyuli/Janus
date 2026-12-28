@@ -1,0 +1,273 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using Janus.Base;
+using Janus.Platform;
+using Janus.State;
+using Velopack.Locators;
+
+namespace Janus.Tests;
+
+public sealed class UpdaterTests
+{
+    private const string Now = "2026.12.07.3";
+
+    [Theory]
+    [InlineData("2026.12.07.3", "2026.1207.3")]
+    [InlineData("2026.01.07", "2026.107.0")]
+    [InlineData("2026.12.22.10-rc.2", "2026.1222.10-rc.2")]
+    [InlineData("0", null)]
+    [InlineData("2026.12.07.3-beta", null)]
+    [InlineData("2026.12.07.3/../x", null)]
+    public void A_version_has_the_form_the_packages_take(string version, string? packed) => Assert.Equal(packed, Versions.OfPackage(version));
+
+    [Fact]
+    public void Versions_are_in_the_order_they_came()
+    {
+        string[] inOrder = ["2026.11.30.9", "2026.12.01", "2026.12.01.2-rc.1", "2026.12.01.2-rc.10", "2026.12.01.2", "2026.12.01.10", "2027.01.01"];
+        for (var i = 0; i < inOrder.Length; i++)
+            for (var j = 0; j < inOrder.Length; j++)
+                Assert.Equal(i > j, Versions.IsNewer(inOrder[i], inOrder[j]));
+    }
+
+    [Fact]
+    public void Each_channel_finds_its_own_and_nothing_older() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        github.Publish("2026.12.09-rc.1");
+        github.Publish("2026.12.09-rc.2");
+        Assert.Equal("2026.12.08", (await github.Releases.Find(Channel.Stable, Now, TestContext.Current.CancellationToken)).Release?.Version);
+        Assert.Equal("2026.12.09-rc.2", (await github.Releases.Find(Channel.Rc, Now, TestContext.Current.CancellationToken)).Release?.Version);
+        // The candidate became a release: RC is only told of it.
+        github.Publish("2026.12.09");
+        Assert.Equal((null, "2026.12.09"), await github.Releases.Find(Channel.Rc, "2026.12.09-rc.2", TestContext.Current.CancellationToken));
+        Assert.Equal((null, null), await github.Releases.Find(Channel.Stable, "2026.12.10", TestContext.Current.CancellationToken));
+    });
+
+    [Fact]
+    public void A_release_without_files_for_windows_is_passed_over() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08", windows: false);
+        Assert.Equal((null, null), await github.Releases.Find(Channel.Stable, Now, TestContext.Current.CancellationToken));
+        github.Publish("2026.12.09-rc.1");
+        github.Publish("2026.12.09-rc.2", windows: false);
+        Assert.Equal("2026.12.09-rc.1", (await github.Releases.Find(Channel.Rc, Now, TestContext.Current.CancellationToken)).Release?.Version);
+    });
+
+    [Theory]
+    [InlineData("FileName", "..\\\\Janus-x.nupkg")]
+    [InlineData("FileName", "Janus-elsewhere.nupkg")]
+    [InlineData("SHA256", "")]
+    [InlineData("Version", "2026.1207.3")]
+    [InlineData("PackageId", "Other")]
+    public void A_manifest_that_says_something_else_is_refused(string field, string value) => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08", change: (field, value));
+        var e = await Assert.ThrowsAsync<UpdateException>(() => github.Releases.Find(Channel.Stable, Now, TestContext.Current.CancellationToken));
+        Assert.Equal("发布里的更新清单不完整", e.Message);
+    });
+
+    [Fact]
+    public void A_new_version_is_brought_and_installed_once_nothing_is_at_work() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        var (installer, left, busy) = (new Installer(), 0, true);
+        var updater = github.Updater(Now, new(), installer);
+        updater.IsBusy = () => Task.FromResult(busy);
+        updater.Leave = () => left++;
+        await updater.Check();
+        Assert.IsType<Updater.Phase.Ready>(updater.Now);
+        Assert.Equal((UpdateAction.Restart, "2026.12.08 已下载"), (updater.Status.Action, updater.Status.Title));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Null(installer.Replaced);
+        busy = false;
+        updater.RunNews();
+        await OneThread.Until(() => left == 1, "the app to end");
+        Assert.Equal("2026.12.08", installer.Replaced);
+        Assert.True(updater.Status.Busy);
+    });
+
+    [Fact]
+    public void With_automatic_updates_off_the_person_says_when() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        var (installer, defaults) = (new Installer(), new Defaults());
+        var updater = github.Updater(Now, defaults, installer);
+        updater.IsBusy = () => Task.FromResult(false);
+        updater.Automatic = false;
+        await updater.Check();
+        Assert.Equal(UpdateAction.Download, updater.Status.Action);
+        await updater.Download();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Null(installer.Replaced);
+        updater.Install();
+        Assert.Equal("2026.12.08", installer.Replaced);
+        Assert.False(github.Updater(Now, defaults, installer).Automatic);
+    });
+
+    [Fact]
+    public void One_that_could_not_be_put_in_place_says_so_and_is_not_tried_again_by_itself() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        var (installer, defaults) = (new Installer(), new Defaults());
+        var before = github.Updater(Now, defaults, installer);
+        await before.Check();
+        before.Install();
+        // The old version opens again.
+        (installer, var after) = (new(), github.Updater(Now, defaults, new Installer()));
+        after.IsBusy = () => Task.FromResult(false);
+        Assert.Equal("没能更新到 2026.12.08", after.Status.Title);
+        await after.Check();
+        Assert.Equal(("没能更新到 2026.12.08", UpdateAction.Retry), (after.Status.Title, after.Status.Action));
+        await after.Retry();
+        Assert.IsType<Updater.Phase.Ready>(after.Now);
+        // The new one says nothing of it.
+        defaults.Set("janus.updatingTo", "2026.12.08");
+        Assert.IsType<Updater.Phase.Idle>(github.Updater("2026.12.08", defaults, installer).Now);
+    });
+
+    [Fact]
+    public void Changing_the_channel_drops_what_the_other_one_had() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        var updater = github.Updater(Now, new(), new Installer());
+        await updater.Check();
+        updater.Following = Channel.Rc;
+        await OneThread.Until(() => updater.Now is Updater.Phase.UpToDate, "the look on the other channel");
+        Assert.Null(updater.Latest);
+        Assert.Equal("2026.12.08", updater.NewerStable);
+        Assert.Contains("稳定版已经有 2026.12.08", updater.ChannelNote, StringComparison.Ordinal);
+        updater.Install();
+        Assert.IsType<Updater.Phase.UpToDate>(updater.Now);
+    });
+
+    [Fact]
+    public void A_download_that_failed_says_why_and_where_to_get_it_by_hand() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        var installer = new Installer { Fails = new UpdateException("不一样") };
+        var updater = github.Updater(Now, new(), installer);
+        await updater.Check();
+        Assert.Equal(("没能更新到 2026.12.08", "不一样"), (updater.Status.Title, updater.Status.Problem?.Title));
+        Assert.Equal("打开发布页", Assert.Single(updater.Status.Problem!.Actions).Label);
+        github.Down = true;
+        updater = github.Updater(Now, new(), installer);
+        await updater.Check();
+        Assert.Equal(("没能检查更新", "连不上 GitHub"), (updater.Status.Title, updater.Status.Problem?.Title));
+    });
+
+    [Fact]
+    public void One_run_from_source_asks_nobody() => OneThread.Run(async () =>
+    {
+        var updater = new Updater("0", "nowhere", new());
+        await updater.Check();
+        Assert.False(updater.Enabled);
+        Assert.Equal("这个 Janus 不会自己更新", updater.Status.Title);
+        Assert.Empty(updater.VersionNotes);
+    });
+
+    [Fact]
+    public void Restarting_to_update_asks_first_when_the_steward_is_at_work() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        using var service = new FakeService();
+        var (installer, effects) = (new Installer(), new NoEffects());
+        var updater = github.Updater(Now, new(), installer);
+        updater.Automatic = false;
+        var store = new AppStore(new(new("http://127.0.0.1:1"), () => "token", service), new(effects, new(), Now) { Updater = updater });
+        updater.IsBusy = store.BusyForUpdate;
+        await updater.Check();
+        await updater.Download();
+        service.Says("/api/meta", """{"atWork":[],"stewardAtWork":true}""");
+        await store.Update(UpdateAction.Restart);
+        Assert.Equal("现在重启并更新？", effects.Asked?.Title);
+        Assert.Null(installer.Replaced);
+        service.Says("/api/meta", """{"atWork":[]}""");
+        await store.Update(UpdateAction.Restart);
+        Assert.Equal("2026.12.08", installer.Replaced);
+    });
+
+    /// <summary>Velopack's own part: a file changed on the way is not kept, and one left from before is not taken for it.</summary>
+    [Fact]
+    public async Task Only_what_the_release_says_stays_on_the_disk()
+    {
+        using var scratch = new Scratch();
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        var release = (await github.Releases.Find(Channel.Stable, Now, TestContext.Current.CancellationToken)).Release!;
+        var installer = new VelopackInstaller(github.Http, new TestVelopackLocator("Janus", "2026.1207.3", scratch.Path));
+        var file = Path.Combine(scratch.Path, release.Full.Name);
+        await File.WriteAllTextAsync(file, "left from before", TestContext.Current.CancellationToken);
+        github.Broken = true;
+        await Assert.ThrowsAsync<UpdateException>(() => installer.Bring(release, _ => { }, TestContext.Current.CancellationToken));
+        Assert.Empty(Directory.EnumerateFiles(scratch.Path, "*.nupkg*"));
+        github.Broken = false;
+        await installer.Bring(release, _ => { }, TestContext.Current.CancellationToken);
+        Assert.Equal("all of 2026.12.08", await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+    }
+
+    private sealed class Installer : IUpdateInstaller
+    {
+        public Exception? Fails { get; init; }
+        public string? Replaced { get; private set; }
+        public long Size(UpdateRelease release) => release.Full.Size;
+        public Task Bring(UpdateRelease release, Action<double> done, CancellationToken stop) => Fails is null ? Task.CompletedTask : Task.FromException(Fails);
+        public void Replace(UpdateRelease release) => Replaced = release.Version;
+    }
+
+    /// <summary>GitHub's API of a repository with releases.</summary>
+    private sealed class GitHub : HttpMessageHandler
+    {
+        private readonly List<(string Version, string Json)> releases = [];
+        private readonly Dictionary<string, string> files = [];
+
+        public GitHub() => Http = new(this, disposeHandler: false);
+        public HttpClient Http { get; }
+        public Releases Releases => new(Http, new("https://github.test/repo"));
+        public bool Down { get; set; }
+        public bool Broken { get; set; }
+
+        public Updater Updater(string version, Defaults defaults, IUpdateInstaller installer) =>
+            new(version, "nowhere", defaults, Releases, installer, new() { Quiet = TimeSpan.FromMilliseconds(20) });
+
+        public void Publish(string version, bool windows = true, (string Field, string Value)? change = null)
+        {
+            var name = $"Janus-{Versions.OfPackage(version)}-full.nupkg";
+            var content = $"all of {version}";
+            files[$"/{name}"] = content;
+            var said = new Dictionary<string, string>
+            {
+                ["PackageId"] = "Janus", ["Version"] = Versions.OfPackage(version)!, ["FileName"] = name, ["SHA256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content))),
+            };
+            if (change is { } c) said[c.Field] = c.Value;
+            files[$"/{version}.json"] = $$"""{"Assets":[{"Type":"Full","Size":{{content.Length}},{{string.Join(',', said.Select(s => $"\"{s.Key}\":\"{s.Value}\""))}}}]}""";
+            var manifest = windows ? $$""",{"name":"releases.win.json","browser_download_url":"https://files.test/{{version}}.json"}""" : "";
+            releases.Insert(0, (version, $$"""{"tag_name":"v{{version}}","body":"改了什么","html_url":"https://github.test/{{version}}","assets":[{"name":"{{name}}","browser_download_url":"https://files.test/{{name}}"}{{manifest}}]}"""));
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            if (Down) throw new HttpRequestException("refused");
+            var path = request.RequestUri!.AbsolutePath;
+            var body = path switch
+            {
+                "/repo/releases/latest" => releases.FirstOrDefault(r => !Versions.IsCandidate(r.Version)).Json,
+                "/repo/git/matching-refs/tags/v" => $"[{string.Join(',', releases.Select(r => $$"""{"ref":"refs/tags/v{{r.Version}}"}"""))}]",
+                _ when path.StartsWith("/repo/releases/tags/v", StringComparison.Ordinal) => releases.FirstOrDefault(r => path.EndsWith("/v" + r.Version, StringComparison.Ordinal)).Json,
+                _ => files.GetValueOrDefault(path),
+            };
+            if (Broken && path.EndsWith(".nupkg", StringComparison.Ordinal)) body = body!.ToUpperInvariant();
+            return body is null ? new(HttpStatusCode.NotFound) : new(HttpStatusCode.OK) { Content = new StringContent(body) };
+        }
+    }
+}

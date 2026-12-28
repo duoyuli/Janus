@@ -22,6 +22,7 @@ namespace Janus.Driver;
 ///     on the screen where it is, its menus too) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers, and where a file is saved) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
+///     update-channel stable|rc | auto-update on|off | check-updates (「检查更新…」 in the menus) | update check|download|restart|retry (the update page's button)
 ///     front (the app's window, before the others) | notice &lt;title&gt; (a click on that notification)
 ///     close-window (its ×) | tray (a click on the icon by the clock) | tray &lt;line of its menu&gt; | shot-tray &lt;name&gt; (its menu open, on the whole screen) | end-session (the person signs out)
 ///     mouse &lt;button&gt; (the click of a real mouse) | key &lt;name&gt; [times] (`ctrl-shift-m`) | letters &lt;text&gt; (the keyboard, to what has the focus)
@@ -46,6 +47,7 @@ public sealed partial class Snapshots
     private Snapshots(string dir) => this.dir = dir;
 
     public DriverEffects Effects { get; } = new();
+    public DriverUpdates Updates { get; } = new();
     public DriverStartup Startup { get; } = new();
     public DriverNotifications Notifications { get; } = new();
 
@@ -61,7 +63,8 @@ public sealed partial class Snapshots
         while (true)
         {
             await Task.Delay(100);
-            if (Take(cmd) is not { } lines) continue;
+            // A batch may be there before the app is, one the updater reopened; there is nothing to tell of until the page is on the screen.
+            if (window.Page.XamlRoot is null || Take(cmd) is not { } lines) continue;
             for (var i = 0; i < lines.Length; i++)
             {
                 try
@@ -144,6 +147,8 @@ public sealed partial class Snapshots
             case "click": await Buttons.Click(window, arg); return;
             case "mouse": await Buttons.ClickByMouse(window, arg); return;
             case "quit": await window.Quit(); return;
+            case "update-channel": model.Services.Updater.Following = arg == "rc" ? Channel.Rc : Channel.Stable; return;
+            case "auto-update": model.Services.Updater.Automatic = arg == "on"; return;
         }
         if (await FromWindows(name, arg)) return;
         // Not connected yet: only what the start page has answers.
@@ -156,6 +161,8 @@ public sealed partial class Snapshots
             case "front": Hand.Front(window); break;
             case "back": root.GoBack(); break;
             case "forward": root.GoForward(); break;
+            case "check-updates": _ = root.CheckForUpdates(); break;
+            case "update": _ = root.Update(Enum.Parse<UpdateAction>(arg, ignoreCase: true)); break;
             case "proposal" when arg.Split(' ') is [var chat, var n, .. var one]: await root.OpenProposal(chat, int.Parse(n, CultureInfo.InvariantCulture), one.FirstOrDefault()); break;
             case "reload": await root.ReadAll(); break;
             case "sidebar": Sidebar(stores.Sidebar, arg); break;

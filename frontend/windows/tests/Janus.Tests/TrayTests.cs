@@ -29,7 +29,7 @@ public sealed class TrayTests
         await stores.Root.LoadSidebar();
         Assert.Equal((true, "Janus，2 件待处理"), (Tray.Waits(stores), Tray.Hint(stores)));
         var menu = Tray.Menu(stores);
-        Assert.Equal(["收件箱：2 件待处理", "打开 Janus", "1 件事在干活", "", "新建", "新建临时对话", "设置…", "打开日志", "", "退出 Janus"], menu.Select(i => i.Text));
+        Assert.Equal(["收件箱：2 件待处理", "打开 Janus", "1 件事在干活", "", "新建", "新建临时对话", "设置…", "检查更新…", "打开日志", "", "退出 Janus"], menu.Select(i => i.Text));
         Assert.False(menu[2].On);
         stores.Close();
     });

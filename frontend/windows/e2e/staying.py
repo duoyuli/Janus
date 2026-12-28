@@ -78,6 +78,8 @@ def tray(ctx, c):
     app.until(lambda s: not s["tray"]["windowShown"], "又收起")
     st = app.do("tray 设置…")
     c(st["settings"] and st["tray"]["windowShown"], "菜单里的「设置…」打开窗口和设置")
+    st = app.do("close-window", "tray 检查更新…")
+    c(st["settings"] and st["settingsTab"] == "about" and st["tray"]["windowShown"], "菜单里的「检查更新…」打开窗口和更新那一页")
     st = app.do("tray 新建")
     c(st["screen"] == "start" and not st["settings"], "菜单里的「新建」打开新建页")
 

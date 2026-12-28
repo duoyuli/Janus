@@ -48,7 +48,7 @@ WINDOWS_10 = b"{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"
 
 def package_version(version):
     """A release as the installer's own format takes it: three numbers, none with a zero before it. 2026.12.07.3-rc.1 is
-    2026.1207.3-rc.1, so they stay in order."""
+    2026.1207.3-rc.1, so they stay in order. `Versions.OfPackage` in Janus.Platform is the same."""
     m = re.fullmatch(r"(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?(-rc\.\d+)?", version)
     if not m:
         raise SystemExit(f"{version} 不是 Janus 的版本号：<年>.<月>.<日>[.<序号>][-rc.<序号>]")
@@ -81,7 +81,7 @@ def sum_of(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(version, app):
+def build(version, app, repo):
     """The app in `app`, and the service built beside it: the two do not wait for each other."""
     flags = f"CARGO_TARGET_{TARGET.upper().replace('-', '_')}_RUSTFLAGS"
     # The C library inside the programs: a new Windows has no vcruntime140.dll, and without it they end before their first line.
@@ -90,7 +90,7 @@ def build(version, app):
     service = subprocess.Popen(["cargo", "build", "--release", "--locked", "--bins", "--target", TARGET], cwd=ROOT / "backend", env=env,
                                stdout=log, stderr=subprocess.STDOUT)
     try:
-        run(["dotnet", "publish", WINDOWS / "src" / "Janus", "-c", "Release", "-o", app, f"-p:JanusVersion={version}", "-v", "q", "--nologo"], cwd=WINDOWS)
+        run(["dotnet", "publish", WINDOWS / "src" / "Janus", "-c", "Release", "-o", app, f"-p:JanusVersion={version}", f"-p:JanusUpdateRepo={repo}", "-v", "q", "--nologo"], cwd=WINDOWS)
     finally:
         failed = service.wait()
         log.seek(0)
@@ -161,7 +161,7 @@ def vpk(cache, work):
 
 
 def describe(out, packed, before):
-    """Leave of what vpk made what a release carries: this version's own files, and the list of them, which
+    """Leave of what vpk made what a release carries: this version's own files, and the list of them the app reads (`Releases` in Janus.Platform), which
     says for the difference what it is the difference from. A difference put on any other version gives a broken package."""
     at = out / f"releases.{CHANNEL}.json"
     mine = [a for a in json.loads(at.read_text(encoding="utf-8-sig"))["Assets"] if a["Version"] == packed]
@@ -197,7 +197,8 @@ def main():
         # What is fetched comes first: a sum that does not match is said before minutes of compiling.
         pack = vpk(cache, work)
         add_node(app, cache)
-        build(version, app)
+        # Only a release updates itself, from the same place as the Mac app.
+        build(version, app, "duoyuli/Janus" if args.version else "")
         changed = notes(version)
         if changed:
             (app / "release-notes.md").write_text(changed, encoding="utf-8")

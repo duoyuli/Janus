@@ -204,6 +204,7 @@ public sealed class MainWindow : Window
             case TrayDoes.New: root?.Open(new Screen.Start(StartPlace.Anywhere)); break;
             case TrayDoes.NewLoose: root?.Open(new Screen.Start(StartPlace.InNone)); break;
             case TrayDoes.Settings: root?.OpenSettings(); break;
+            case TrayDoes.Updates: _ = root?.CheckForUpdates(); break;
             case TrayDoes.Logs: model.Services.Effects.Reveal(model.Backend.Home.Logs); break;
             case TrayDoes.Quit: _ = Quit(); break;
         }

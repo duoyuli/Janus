@@ -3,7 +3,7 @@ using Janus.Base;
 namespace Janus.State;
 
 /// <summary>What the menu of the icon by the clock does.</summary>
-public enum TrayDoes { Inbox, Window, New, NewLoose, Settings, Logs, Quit }
+public enum TrayDoes { Inbox, Window, New, NewLoose, Settings, Updates, Logs, Quit }
 
 /// <summary>A line of that menu: one that does nothing only says something, and one without words parts what is above it from what is below.</summary>
 public sealed record TrayItem(string Text, TrayDoes? Does = null, bool On = true)
@@ -32,6 +32,7 @@ public static class Tray
             new(L.Text("新建"), TrayDoes.New, on),
             new(L.Text("新建临时对话"), TrayDoes.NewLoose, on),
             new(L.Text("设置…"), TrayDoes.Settings, on),
+            new(L.Text("检查更新…"), TrayDoes.Updates, on),
             new(L.Text("打开日志"), TrayDoes.Logs),
             TrayItem.Line,
             new(L.Text("退出 Janus"), TrayDoes.Quit),

@@ -37,17 +37,32 @@ public sealed partial class App : Application, IDrawingWatch
         var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
         InstalledApps.SayVersion(version, AppContext.BaseDirectory);
         var backend = new Backend(home, env, new WindowsServices(), Ask, version, AppContext.BaseDirectory);
+        var updater = driver is null ? Updates(version, defaults) : driver.Updates.Of(env.GetValueOrDefault("JANUS_E2E_UPDATES"), version, AppContext.BaseDirectory, defaults);
         // One run from source is not where it was tomorrow: Windows is not asked to open it.
         IStartup? startup = driver is not null ? driver.Startup : version == "0" ? null : new WindowsStartup(Environment.ProcessPath!);
         // One run from source would leave its name with Windows, and nobody to take it away.
         INotifications? notifications = driver is not null ? driver.Notifications : version != "0" && new NotificationId(Environment.ProcessPath!).Register() ? new WindowsNotifications() : null;
-        model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup) { Notifier = new(notifications) }, address => new Api(address, home.Token));
+        model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup) { Updater = updater, Notifier = new(notifications) }, address => new Api(address, home.Token));
         window = new(model);
         if (real is not null) real.Window = window;
         window.Activate();
         only.Listen(() => window.DispatcherQueue.TryEnqueue(() => window.Come()));
+        updater.IsBusy = async () => model?.Stores is not { } stores || await stores.Root.BusyForUpdate();
+        updater.Leave = () => window.Leave();
+        updater.Start();
         driver?.Start(model, window);
         _ = model.Start();
+    }
+
+    /// <summary>Only a released Janus that was installed updates itself: one run from source or packed by hand names no place its releases are
+    /// (`JanusUpdateRepo`, set by scripts/package.py).</summary>
+    private static Updater Updates(string version, Defaults defaults)
+    {
+        var repo = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "JanusUpdateRepo")?.Value;
+        var http = new HttpClient();
+        return string.IsNullOrEmpty(repo) || VelopackInstaller.Running(http) is not { } installer
+            ? new(version, AppContext.BaseDirectory, defaults)
+            : new(version, AppContext.BaseDirectory, defaults, new(http, new($"https://api.github.com/repos/{repo}")), installer);
     }
 
     /// <summary>`/api/meta` of whatever answers at <paramref name="address"/>, asked with this home's token: a Janus of another home lets it not in.</summary>

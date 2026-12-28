@@ -42,7 +42,7 @@ public sealed partial class Snapshots
             ("sheetProblems", Json.List(root.Sheet is { } sheet ? root.ProblemsIn(sheet.Id).Select(p => p.Problem.Json) : [])),
             // macOS asks for its permissions over the window; Windows has none.
             ("permissionsReview", false),
-            ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("openedFiles", Strings(Effects.Files)), ("copied", Effects.Copied),
+            ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("openedFiles", Strings(Effects.Files)), ("copied", Effects.Copied), ("autoUpdate", model.Services.Updater.Automatic), ("updateChannel", model.Services.Updater.Following == Channel.Rc ? "rc" : "stable"), ("update", Update()),
             ("agents", Json.List(setup.Agents.Select(a => Json.Of(("id", a["id"]), ("phase", a["phase"]), ("pill", a["pill"]))))),
             ("employees", Json.List(setup.Employees.Select(e => Json.Of(("id", e.Id))))),
             ("projects", Json.List(setup.Projects.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("path", p.Path), ("who", p.Who?.Json ?? Json.Null), ("whoName", p.WhoName),
@@ -59,6 +59,15 @@ public sealed partial class Snapshots
             ("stewardDraft", stores.Steward.Draft), ("stewardImages", Json.List(stores.Steward.Images.Select(i => Json.Of(("name", i.Name))))), ("stewardWorking", stores.Steward.View?.Working?.Line(Format.NowMs())),
             ("stewardTest", stores.Steward.Tried is { } tried ? Json.Of(("ok", tried.Ok), ("text", tried.Text)) : Json.Null), ("stewardWikiPage", stores.Steward.Wiki.Page?.Json ?? Json.Null), ("stewardWikiRemote", stores.Steward.Wiki.Address is { } at ? Json.Of(("url", at.Url), ("testing", at.Testing), ("checks", Json.List(at.Checks.Select(k => Json.Of(("line", k.Line), ("detail", k.Detail), ("tone", $"{k.Tone}")))))) : Json.Null), ("stewardPage", StewardPage()), ("stewardConnect", Connecting(stores.Steward.Connecting)),
             ("inboxWaiting", root.Pending), ("windows", Strings(window.Windows?.Shown ?? [])), ("read", Strings((window.Windows?.Shown ?? []).SelectMany(w => Buttons.Texts(window.Windows!.Page(w)!)))), ("place", Place()), ("room", Room()), ("colors", Colors()), ("lineHeight", Buttons.Everything(window).OfType<TextBlock>().Where(t => t.FontSize == Face.Text.Size && t.FontFamily.Source == Face.Sans.Source && t.ActualHeight > 0).Select(t => t.ActualHeight).DefaultIfEmpty().Min()), ("kept", root.Services.Defaults["janus.window"]), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("beyond", Strings(Buttons.Beyond(window))), ("whole", Strings(Buttons.Whole(window.Page))), ("on", Strings(Buttons.On(window))), ("unknown", Strings(unknown)));
+    }
+
+    /// <summary>What the update page says and is set to, whether it is open or not.</summary>
+    private Json Update()
+    {
+        var (updater, said) = (model.Services.Updater, model.Services.Updater.Status);
+        return Json.Of(("enabled", updater.Enabled), ("current", updater.Current), ("title", said.Title), ("note", said.Note), ("progress", said.Progress is { } done ? done : Json.Null), ("busy", said.Busy), ("action", said.Action is { } action ? UpdateStatus.Label(action) : null),
+            ("problem", said.Problem?.Json ?? Json.Null), ("channelNote", updater.ChannelNote),
+            ("latest", updater.Latest?.Version), ("installed", Updates.Installed));
     }
 
     /// <summary>How the box with the end of the log stands: how far it goes and how much of it is below what is seen.</summary>
