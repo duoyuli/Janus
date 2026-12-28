@@ -139,4 +139,33 @@ public sealed class StartTests
         Assert.Equal((new Screen.Start(new("ledger")), Codex, "ledger"), (root.Screen, start.Who, start.Project?.Id));
         records.Close();
     });
+
+    /// <summary>Someone was missing: 招聘顾问 is asked, and who it makes joins what was being put together, back where that was.</summary>
+    [Fact]
+    public void Who_the_recruiter_makes_joins_what_was_about_to_start() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        service.Says("/api/solos/s1", """{"run":{},"seq":1,"live":true}""");
+        service.Says("/api/solos/s1/view", """{"seq":1,"live":true}""");
+        var records = new RecordStore(root);
+        var start = new StartStore(root, records);
+        root.Open(new Screen.Start(StartPlace.Anywhere));
+        start.PickProject("site");
+        start.Text = "做个网店";
+        await start.Recruit(new(One.Kind.Employee, "zhou"));
+        Assert.Equal((true, false), (start.Recruits("s1"), start.Recruits("s2")));
+        Assert.Contains("做个网店", records.Shown!.Lead.Draft, StringComparison.Ordinal);
+
+        service.Says("/api/setup", """
+            {"agents":[{"id":"codex"}],"employees":[{"id":"zhou","name":"小周"},{"id":"new","name":"文案"}],"presets":[],"leads":[{"agent":"codex"}],
+             "projects":[{"id":"ledger","name":"账本","who":{"employee":"zhou"}},{"id":"site","name":"官网","who":{"agent":"codex"}}]}
+            """);
+        await root.LoadSetup();
+        start.PickProject("ledger");
+        start.Join(["new"]);
+        var (codex, made) = (new One(One.Kind.Agent, "codex"), new One(One.Kind.Employee, "new"));
+        Assert.Equal((new Screen.Start(StartPlace.Anywhere), "site", "做个网店", false), (root.Screen, start.Project?.Id, start.Text, start.Recruits("s1")));
+        Assert.Equal(new Who.Team(new(codex, [new(codex), new(made)])), start.Who);
+        records.Close();
+    });
 }

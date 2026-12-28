@@ -51,6 +51,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
             Row.Post post => PostView.Drawn(run, post.News),
             Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
+            Row.Item { Piece.Line: Line.Proposal } => run.Root.StartsWork?.Recruits(run.Id),
             _ => null,
         };
         return new($"{row.Id}", (row, first, beside), () =>
@@ -223,6 +224,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 });
             case Line.Tool tool:
                 return Tool(piece, tool);
+            case Line.Proposal proposal:
+                return new ProposalCard(run, proposal);
             case Line.Card(var title, var status):
                 return new Border
                 {

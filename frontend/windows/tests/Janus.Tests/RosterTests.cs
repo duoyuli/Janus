@@ -171,6 +171,8 @@ public sealed class RosterTests
         public List<string> Did { get; } = [];
         public Task Chat(One one) { Did.Add("chat " + one.Id); return Task.CompletedTask; }
         public Task Recruit(One one) { Did.Add("recruit " + one.Id); return Task.CompletedTask; }
+        public bool Recruits(string chat) => false;
+        public void Join(IReadOnlyList<string> ids) => Did.Add("join");
         public void Prepare(Who who, string? project) => Did.Add("prepare");
     }
 

@@ -1,5 +1,6 @@
 """Starting work, and the conversation about it."""
 
+import json
 import os
 import time
 import uuid
@@ -309,4 +310,54 @@ def bring_in(ctx, c):
     c(drawn(app.picture("bring-in-task")), "变成任务以后（bring-in-task.png）")
     app.do("key escape")
     st = app.do()
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("hiring")
+def hiring(ctx, c):
+    """缺人时找招聘顾问：开始页写的事带进对话；提议在对话里是一张卡片，查看后创建，新的人加进刚才要开始的队伍；不要的一批点「不用了」"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    recruiter = next(e for e in ctx.api("GET", "/api/setup?lang=zh")["employees"] if e["id"] == "recruiter")
+    ctx.api("POST", "/api/setup/employees", {**{k: v for k, v in recruiter.items() if k != "seedUpdates"}, "agent": "claude-e2e"})
+    project = ctx.project("shop", "网店")["id"]
+
+    def team(*people):
+        with open(os.path.join(ctx.fake.dir, "team.json"), "w", encoding="ascii") as f:
+            json.dump(people, f)
+
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open start:{project}", "start-text 开一家网店")
+    st = app.until(lambda s: any(b.startswith("谁来做：") for b in s["clickable"]), "可以选谁来做")
+    app.do(f"click {next(b for b in st['clickable'] if b.startswith('谁来做：'))}", "click 没有合适的人？找招聘顾问")
+    st = app.until(lambda s: (s.get("run") or {}).get("chat") and "开一家网店" in lead(s).get("draft", ""), "和招聘顾问的对话打开，开始页写的事在输入框里", show=lead)
+    talk = st["run"]["id"]
+    team({"name": "文案", "duty": "写商品详情", "group": "电商", "instructions": "你写文案。"}, {"name": "客服", "duty": "回答买家", "group": "电商", "instructions": "你做客服。"})
+    app.do("draft member:lead 我想开一家网店 [team]", "press return")
+    st = app.until(lambda s: "查看并创建…" in s["clickable"], "提议的卡片出现在对话里")
+    c({"文案", "写商品详情", "客服", "回答买家"} <= set(st["texts"]) and {"点开修改 文案", "不用了"} <= set(st["clickable"]), "卡片列出两位，可以查看、修改或不要")
+    app.do("shot proposal-card", "appearance dark", "shot proposal-card-dark", "appearance light")
+    c(drawn(app.picture("proposal-card")) and drawn(app.picture("proposal-card-dark")), "提议的卡片，浅色和深色（proposal-card.png、proposal-card-dark.png）")
+    app.do("click 点开修改 文案")
+    app.until(lambda s: (s["sheet"] or "").startswith("proposal"), "确认的面板打开在文案上")
+    app.do("click 创建 2 位")
+    st = app.until(lambda s: s["sheet"] is None and "加进刚才的队伍，接着开始" in s["clickable"], "创建以后，卡片上能接着开始")
+    made = {e["name"]: e["id"] for e in ctx.api("GET", "/api/setup")["employees"]}
+    c({"文案", "客服"} <= set(made) and "查看并创建…" not in st["clickable"] and {"文案", "客服"} <= set(st["clickable"]), "服务端有了这两位，名字能点到设置里")
+    app.do("shot proposal-created", "click 加进刚才的队伍，接着开始")
+    c(drawn(app.picture("proposal-created")), "创建以后的卡片（proposal-created.png）")
+    st = app.until(lambda s: s["screen"] == f"start:{project}" and (s["start"]["who"] or {}).get("seats"), "回到开始页，队伍拼好了", show=lambda s: s["start"])
+    seats = [x["employee"] for x in st["start"]["who"]["seats"]]
+    c(sorted(seats) == sorted([ctx.employee, made["文案"], made["客服"]]) and st["start"]["text"] == "开一家网店", f"原来的小周加上新的两位，写好的事还在（{seats}）")
+
+    team({"name": "主播", "duty": "直播带货", "instructions": "你做直播。"})
+    app.do(f"open solo:{talk}")
+    app.until(lambda s: s["run"]["loaded"], "回到对话")
+    app.do("draft member:lead 再加个主播 [team]", "press return")
+    app.until(lambda s: "不用了" in s["clickable"], "第二批来了")
+    app.do("click 不用了")
+    st = app.until(lambda s: "不用了" not in s["clickable"] and "没有创建这一批" in s["texts"], "说不用以后，卡片写着没有创建")
+    c("主播" not in [e["name"] for e in ctx.api("GET", "/api/setup")["employees"]], "服务端也没有创建")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

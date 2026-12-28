@@ -16,6 +16,8 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     /// <summary>Who was picked for this once; null follows the project.</summary>
     private Who? picked;
     private Json controls = Json.Of();
+    /// <summary>The chat with 招聘顾问 opened from here, and what was being put together: who it creates can join that.</summary>
+    private (string Chat, StartPlace Place, string? Project, Who? Who)? recruiting;
     /// <summary>What <see cref="Draft"/> was said of.</summary>
     private Json? drafted;
 
@@ -145,6 +147,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
                 if (!said.Swap.IsNull) body = body.With("swap", said.Swap);
             }
             if (await Send(body) is null) return;
+            if (recruiting?.Place == place) recruiting = null;
             (Text, Images) = ("", []);
             Carry = true;
             Afresh();
@@ -182,10 +185,32 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
 
     public async Task Recruit(One one)
     {
-        var wanted = Text.Trim();
-        if (await Send(Json.Of(("who", new Who.Single(one).Json))) is not { } id || wanted.Length == 0) return;
+        var (wanted, from) = (Text.Trim(), (place, Project?.Id, picked));
+        if (await Send(Json.Of(("who", new Who.Single(one).Json))) is not { } id) return;
+        recruiting = (id, from.place, from.Id, from.picked);
+        if (wanted.Length == 0) return;
         // What it is wanted for, to go on from; the person sends it.
         if (records.Shown is { } shown && shown.Id == id && shown.Lead.Draft.Length == 0) shown.Lead.Draft = L.Text($"我想做的事：{wanted}\n现有的数字员工里没有合适的，帮我看看缺什么人。");
+    }
+
+    public bool Recruits(string chat) => recruiting?.Chat == chat;
+
+    public void Join(IReadOnlyList<string> ids)
+    {
+        if (recruiting is not var (_, at, project, who)) return;
+        recruiting = null;
+        root.Open(new Screen.Start(at));
+        Enter(at);
+        if (at == StartPlace.Anywhere) PickProject(project);
+        picked = who;
+        var made = ids.Select(id => new One(One.Kind.Employee, id)).ToList();
+        if (Project is null)
+        {
+            if (made.Count > 0) PickWho(new Who.Single(made[0]));
+            return;
+        }
+        var crew = Who is { } now ? root.CrewOf(now) ?? (now is Who.Single(var one) ? new Crew(one, [new(one)]) : Crew.Empty) : Crew.Empty;
+        PickWho(root.WhoOf(root.Settled(crew with { Seats = [.. crew.Seats, .. made.Where(m => !crew.Has(m)).Select(m => new Seat(m))] })));
     }
 
     public void Prepare(Who who, string? project)

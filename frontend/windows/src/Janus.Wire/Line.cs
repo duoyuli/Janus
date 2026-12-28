@@ -20,7 +20,27 @@ public abstract record Line
     public sealed record Request(string Key, bool Open, string Text, Tone? Tone, string Docked) : Line;
     /// <summary>A thought folded to how long the agent thought.</summary>
     public sealed record Thought(string Label) : Line;
-    /// <summary>Something with a page or a card of its own, by its name: a page the agent made, digital employees it proposed.</summary>
+    /// <summary>Digital employees the chat proposed, and what became of them. <paramref name="Number"/> is the proposal's: saving or declining names it.</summary>
+    /// <param name="Created">Those made from it, and with <paramref name="Updated"/> those it changed.</param>
+    public sealed record Proposal(int Number, string Title, string Status, Proposal.States State, Many<Proposal.Employee> Employees, Many<Proposal.Saved> Created, Many<Proposal.Saved> Updated) : Line
+    {
+        public enum States { Replaced, Open, Created, Declined }
+
+        /// <param name="N">Its number in the proposal.</param>
+        /// <param name="Change">A change to a saved one, not a new one.</param>
+        public sealed record Employee(string N, string Duty, Person Person, bool Lead, bool Change);
+        public sealed record Saved(string Id, string Name);
+
+        internal static Proposal Read(Json j)
+        {
+            static Many<Saved> All(Json of) => [.. of.Array.Select(e => new Saved(e["id"].Str, e["name"].Str))];
+            return new(j["proposal"].Int ?? 0, j["title"].Str, j["status"].Str, j["state"].Named(States.Replaced),
+                [.. j["employees"].Array.Select(e => new Employee(e["n"].Str, e["duty"].Str, new("", e["name"].Str, e["hue"].Named(Hue.Grey), true, null), e["lead"].Truthy, e["change"].Truthy))],
+                All(j["created"]), All(j["updated"]));
+        }
+    }
+
+    /// <summary>Something with a page or a card of its own, by its name: a page the agent made.</summary>
     public sealed record Card(string Title, string Status) : Line;
     public sealed record Tool(Json Said) : Line
     {
@@ -63,7 +83,8 @@ public abstract record Line
             "request" => new Request(j["key"].Str, j["open"].Truthy, j["text"].Str, tone, j["docked"].Str),
             "thought" => new Thought(j["label"].Str),
             "tool" => new Tool(j),
-            "proposal" or "artifact" => new Card(j["title"].Str, j["status"].Str),
+            "proposal" => Proposal.Read(j),
+            "artifact" => new Card(j["title"].Str, j["status"].Str),
             _ => null,
         };
     }
