@@ -21,11 +21,11 @@ public sealed partial class MemberPane : View
     private readonly ConversationView? session;
     private bool work;
 
-    public MemberPane(RecordModel run, SidePanel panel, AppServices services, string id)
+    public MemberPane(RecordModel run, SidePanel panel, AppServices services, SideWindows windows, string id)
     {
         (this.run, this.panel, this.id) = (run, panel, id);
         var target = new PanelTab.Member(id).Session;
-        if (target is not null) session = new(run, run.Talk(target), services);
+        if (target is not null) session = new(run, run.Talk(target), services, windows);
         work = target is null;
         read = PanelTabs.Scroll(list);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, shows } };

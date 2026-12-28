@@ -13,11 +13,12 @@ internal sealed partial class RecordPage : View
 {
     private readonly AppStores stores;
     private readonly RecordModel run;
+    private readonly SideWindows windows;
     private bool? consolidation;
 
-    public RecordPage(AppStores stores, RecordModel run)
+    public RecordPage(AppStores stores, RecordModel run, SideWindows windows)
     {
-        (this.stores, this.run) = (stores, run);
+        (this.stores, this.run, this.windows) = (stores, run, windows);
         Watch(run, Draw, nameof(RecordModel.View));
     }
 
@@ -27,7 +28,7 @@ internal sealed partial class RecordPage : View
         if (consolidation == now) return;
         consolidation = now;
         var services = stores.Root.Services;
-        Content = now ? new ConsolidationPage(stores, run, new Transcript(run, run.Lead, services.Effects))
-            : run.Owner == Owner.Run ? new RunPage(run, services) : new SessionPage(run, services);
+        Content = now ? new ConsolidationPage(stores, run, new Transcript(run, run.Lead, services.Effects, windows))
+            : run.Owner == Owner.Run ? new RunPage(run, services, windows) : new SessionPage(run, services, windows);
     }
 }

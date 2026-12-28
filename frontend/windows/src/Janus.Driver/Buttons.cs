@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 
 namespace Janus.Driver;
@@ -86,6 +87,17 @@ internal static class Buttons
     /// <summary>By more than a rounding.</summary>
     private static bool Over(FrameworkElement e, FrameworkElement edge) =>
         e.TransformToVisual(edge).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight)) is var at && (at.Left < -1 || at.Right > edge.ActualWidth + 1);
+
+    /// <summary>Goes where the words <paramref name="said"/> in a text lead, with Enter: such a link has nothing assistive technology's click can be made with here.</summary>
+    public static async Task Follow(MainWindow window, string said)
+    {
+        var link = Everything(window).OfType<TextBlock>().SelectMany(t => t.Inlines.OfType<Hyperlink>()).LastOrDefault(h => string.Concat(h.Inlines.OfType<Run>().Select(r => r.Text)) == said)
+            ?? throw new InvalidOperationException($"no link 「{said}」 on screen");
+        link.Focus(FocusState.Keyboard);
+        await Task.Delay(50);
+        Hand.Press(window, 0x0D);
+        await Task.Delay(300);
+    }
 
     /// <summary>Clicks the button named <paramref name="label"/>, once there is one (up to two seconds).</summary>
     public static Task Click(MainWindow window, string label) => Click(() => Everything(window), label);

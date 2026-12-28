@@ -16,7 +16,7 @@ namespace Janus.Driver;
 /// this app does not have yet stops the batch, and `state` says which (`unknown`).
 ///
 ///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;|host-env|feedback
-///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
+///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | link &lt;words&gt; (that lead somewhere in a text) | answer yes|no | quit
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | shot-screen &lt;name&gt; (what is
 ///     on the screen where it is, its menus too) | state &lt;name&gt; | stop-running
 ///     pick-folder &lt;path&gt; (what the folder picker answers, and where a file is saved) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
@@ -113,6 +113,7 @@ public sealed partial class Snapshots
             case "fill": Fill(arg); return;
             case "key": await Keys(arg); return;
             case "letters": await Letters(arg); return;
+            case "link": await Buttons.Follow(window, arg); return;
             case "bring": Buttons.Bring(window, arg); return;
             case "click": await Buttons.Click(window, arg); return;
             case "quit": await window.Quit(); return;

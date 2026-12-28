@@ -174,3 +174,34 @@ def documents(ctx, c):
     st = app.until(lambda s: doc(s).get("problem"), "文件不在了")
     c("读取文件失败" in " ".join(doc(st)["words"]) and "重试" in " ".join(doc(st)["words"]), f"读不到时写明原因，可以重试（{doc(st)['words']}）")
     app.do("shot-doc document-gone")
+
+
+@scenario("pages")
+def pages(ctx, c):
+    """对话里：Agent 发布的页面是一张卡片，在浏览器里打开；回复里的链接打开 Janus 里的文档窗口，切到别的页面窗口还在；程序只在文件夹里显示"""
+    ctx.serve()
+    ctx.hire()
+    chat = ctx.open_chat(ctx.employee)
+    folder = chat.workdir()
+    with open(os.path.join(folder, "run.exe"), "wb") as f:
+        f.write(b"MZ")
+    app = ctx.open()
+    app.ready()
+    app.do(f"open solo:{chat.id}", "appearance light", "size 1024x768")
+    chat.act("message", text="[artifact] [write guide.md] 见[说明](guide.md)和[程序](run.exe)", member="lead")
+    st = app.until(lambda s: "季度报告" in s["texts"] and any("见" in t for t in s["texts"]), "对话里出现页面的卡片")
+    published = chat.has("artifact.published")[0]["data"]["artifact"]
+    app.do("shot pages")
+    c(drawn(app.picture("pages")), "页面的卡片（pages.png）")
+    link = ctx.api("GET", f"{ctx.at(chat.id)}/artifacts/{published}/link")["path"]
+    app.do("click 打开")
+    st = app.until(lambda s: s["opened"], "在浏览器里打开")
+    c(st["opened"] == [f"http://{ctx.addr}{link}"], "「打开」打开的是服务端给的地址")
+    st = app.do("link 说明")
+    guide = os.path.join(folder, "guide.md")
+    c([os.path.normcase(p) for p in st["windows"]] == [os.path.normcase(guide)], f"回复里的链接在自己的窗口里打开文档（{st['windows']}）")
+    st = app.do("open inbox", f"open solo:{chat.id}", "link 说明")
+    c(len(st["windows"]) == 1, "离开再回来，还是那一个窗口")
+    st = app.do("link 程序")
+    c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(os.path.join(folder, "run.exe"))] and len(st["opened"]) == 1, "链接到程序时只在文件资源管理器中显示")
+    c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")

@@ -17,6 +17,16 @@ public sealed class Documents(AppStore root, SideWindows windows)
         windows.Show(path, Path.GetFileName(path), from, new SizeInt32(880, 720), new SizeInt32(480, 360), () => new DocumentPane(this, new(root, source, path)));
     }
 
+    /// <summary>Go where a link leads that an agent wrote in document <paramref name="doc"/>: only a document opens, any other file is shown in its folder.</summary>
+    public void Follow(DocSource source, string doc, string target, FrameworkElement from)
+    {
+        switch (DocLink.Of(doc, target))
+        {
+            case DocLink.Doc(var path): Open(source, path, from); break;
+            case DocLink.File(var path) when Path.Exists(path): root.Services.Effects.Reveal(path); break;
+        }
+    }
+
     public DocumentPane? Shown(string path) => windows.Page(path) is Panel { Children: [DocumentPane there] } ? there : null;
 }
 
@@ -92,12 +102,8 @@ public sealed partial class DocumentPane : View
     /// <summary>Go where a link in it leads.</summary>
     public void Follow(string target)
     {
-        switch (DocLink.Of(Document.Path, target))
-        {
-            case DocLink.Heading(var name): reading.GoTo(name); break;
-            case DocLink.Doc(var path): all.Open(Document.Source with { By = Document.Path }, path, this); break;
-            case DocLink.File(var path) when Path.Exists(path): Document.Root.Services.Effects.Reveal(path); break;
-        }
+        if (DocLink.Of(Document.Path, target) is DocLink.Heading(var name)) reading.GoTo(name);
+        else all.Follow(Document.Source with { By = Document.Path }, Document.Path, target, this);
     }
 
     private Task<byte[]?> Picture(string target) =>

@@ -1,6 +1,7 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.Platform;
+using Janus.Review;
 using Janus.State;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -44,11 +45,14 @@ public sealed partial class Transcript : View
     /// <summary>Older rows were asked for while the view still moved.</summary>
     private bool older;
 
-    public Transcript(RecordModel run, Conversation talk, ISystemEffects effects)
+    public Transcript(RecordModel run, Conversation talk, ISystemEffects effects, SideWindows windows)
     {
+        var documents = new Documents(run.Root, windows);
         (this.run, this.talk, sent, jumped) = (run, talk, talk.Sent, talk.Jump?.Times ?? 0);
-        paint = new(run, talk, effects);
-        writing = new(effects) { Margin = new(0, RowPainter.Space(Wire.Gap.Loose), 0, 0) };
+        // What an agent says of a file is seen from the folder it works in. A picture stays a link.
+        var beside = new Beside(target => documents.Follow(new(run.Root.Api, run.Path), run.Folder + "/", target, this), _ => Task.FromResult<byte[]?>(null));
+        paint = new(run, talk, effects, beside);
+        writing = new(effects, beside: beside) { Margin = new(0, RowPainter.Space(Wire.Gap.Loose), 0, 0) };
         thought.FontStyle = Windows.UI.Text.FontStyle.Italic;
         // As tall as it is, and only its end in view.
         var tail = new Grid { MaxHeight = Thinking, Children = { new StackPanel { Children = { thought }, VerticalAlignment = VerticalAlignment.Bottom } } };

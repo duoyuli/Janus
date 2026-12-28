@@ -54,6 +54,9 @@ public sealed class MainWindow : Window
     /// <summary>The window's page, whose theme and layer of dialogs are the window's.</summary>
     public FrameworkElement Page => root;
 
+    /// <summary>The windows opened from its pages; null before there is one.</summary>
+    public SideWindows? Windows => (content.Child as MainPage)?.Windows;
+
     /// <summary>What takes the person's clicks: the editor over the page while there is one, else the page.</summary>
     public UIElement Front => (content.Child as MainPage)?.Front is { } front and not MainPage ? front : root;
 

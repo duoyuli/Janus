@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.Review;
 using Janus.State;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -34,10 +35,11 @@ public sealed partial class SessionPage : View
     private readonly PanelBeside beside;
     private PanelTabs? tabs;
 
-    public SessionPage(RecordModel run, AppServices services, Around? around = null)
+    /// <param name="windows">Where the documents an agent wrote open.</param>
+    public SessionPage(RecordModel run, AppServices services, SideWindows windows, Around? around = null)
     {
         (this.run, this.around) = (run, around ??= new());
-        lead = new(run, run.Lead, services, focus: true);
+        lead = new(run, run.Lead, services, windows, focus: true);
         beside = new(middle);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() } };
         foreach (var (part, row) in new (UIElement?, int)[] { (new SessionBar(run, around.Tools, toggles), 0), (around.Above, 1), (beside, 2) })

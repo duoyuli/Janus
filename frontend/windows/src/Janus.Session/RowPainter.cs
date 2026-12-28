@@ -14,7 +14,7 @@ namespace Janus.Session;
 
 /// <summary>How the rows of a conversation look (`Row`): who speaks, one line for what the turn did, its calls, its words, the files it changed. The server groups
 /// and words them.</summary>
-internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffects effects)
+internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffects effects, Beside beside)
 {
     /// <summary>The newest calls of a group, drawn at first; one only a couple longer shows whole.</summary>
     private const int Calls = 6, Slack = 2;
@@ -226,11 +226,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 return Tool(piece, tool);
             case Line.Proposal proposal:
                 return new ProposalCard(run, proposal);
-            case Line.Card(var title, var status):
-                return new Border
-                {
-                    Child = Parts.Row(8, 0, Parts.Text(title, Face.Strong, wrap: true), Parts.Text(status, Face.Note, Theme.Faint)), Background = Theme.Up, CornerRadius = Radius.Pane, Padding = new(16, 12, 16, 12),
-                };
+            case Line.Artifact(var page):
+                return new ArtifactCard(run, page);
             default:
                 return e.Says ? Markdown(data["text"].Str.Trim(), Theme.Ink) : new Border();
         }
@@ -292,7 +289,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     private MarkdownView Markdown(string text, Brush ink)
     {
-        var view = new MarkdownView(effects, ink);
+        var view = new MarkdownView(effects, ink, beside: beside);
         view.Show(text);
         return view;
     }

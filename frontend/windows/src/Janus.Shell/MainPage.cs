@@ -42,6 +42,9 @@ internal sealed partial class MainPage : View
         Watch(stores.Root, Cover, nameof(AppStore.Sheet));
     }
 
+    /// <summary>The windows opened from its pages: they stay while it goes from one page to another.</summary>
+    public SideWindows Windows { get; } = new();
+
     /// <summary>What takes the person's clicks: the editor while there is one.</summary>
     public UIElement Front => open is null ? this : cover;
 
@@ -60,7 +63,7 @@ internal sealed partial class MainPage : View
         grid.Visibility = inSettings ? Visibility.Collapsed : Visibility.Visible;
         if (Equals(on, stores.Root.Screen)) return;
         on = stores.Root.Screen;
-        page.Child = Pages.Of(stores);
+        page.Child = Pages.Of(stores, Windows);
     }
 
     private void Cover()

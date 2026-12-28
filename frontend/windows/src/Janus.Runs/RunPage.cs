@@ -14,20 +14,21 @@ public sealed partial class RunPage : View
 {
     private readonly RecordModel run;
     private readonly AppServices services;
+    private readonly SideWindows windows;
     private readonly Border shows = new();
     private UIElement? team;
     private QueuedView? queued;
 
-    public RunPage(RecordModel run, AppServices services)
+    public RunPage(RecordModel run, AppServices services, SideWindows windows)
     {
-        (this.run, this.services) = (run, services);
+        (this.run, this.services, this.windows) = (run, services, windows);
         Content = shows;
         Watch(run, Draw, nameof(RecordModel.View));
     }
 
     private void Draw() => shows.Child = run.Loaded && TeamView.Of(run.View).Waits ? queued ??= new(run, services) : team ??= Page();
 
-    private SessionPage Page() => new(run, services, new()
+    private SessionPage Page() => new(run, services, windows, new()
     {
         Above = new TimelineView(run, run.Panel, run.RevealTurn),
         Tools = new TeamTools(run, services),
@@ -40,8 +41,8 @@ public sealed partial class RunPage : View
         },
         Pane = tab => tab switch
         {
-            PanelTab.Subtask(var id) => new SubtaskPane(run, run.Panel, services, id),
-            PanelTab.Member(var id) => new MemberPane(run, run.Panel, services, id),
+            PanelTab.Subtask(var id) => new SubtaskPane(run, run.Panel, services, windows, id),
+            PanelTab.Member(var id) => new MemberPane(run, run.Panel, services, windows, id),
             PanelTab.Plan => new PlanPane(run, run.Panel),
             _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, "no such tab in a task"),
         },

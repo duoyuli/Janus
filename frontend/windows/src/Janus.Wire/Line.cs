@@ -40,8 +40,8 @@ public abstract record Line
         }
     }
 
-    /// <summary>Something with a page or a card of its own, by its name: a page the agent made.</summary>
-    public sealed record Card(string Title, string Status) : Line;
+    /// <summary>A version of a page the agent published.</summary>
+    public sealed record Artifact(ArtifactLine Page) : Line;
     public sealed record Tool(Json Said) : Line
     {
         public enum States { Done, Waiting, Running, Failed, Cancelled }
@@ -84,7 +84,7 @@ public abstract record Line
             "thought" => new Thought(j["label"].Str),
             "tool" => new Tool(j),
             "proposal" => Proposal.Read(j),
-            "artifact" => new Card(j["title"].Str, j["status"].Str),
+            "artifact" => new Artifact(new(j)),
             _ => null,
         };
     }

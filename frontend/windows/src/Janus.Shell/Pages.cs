@@ -15,7 +15,7 @@ namespace Janus.Shell;
 /// <summary>Which page shows for where the window is: the one place that knows them all. A feature's page is put here once it is made.</summary>
 internal static class Pages
 {
-    public static UIElement? Of(AppStores stores) => stores.Root.Screen switch
+    public static UIElement? Of(AppStores stores, SideWindows windows) => stores.Root.Screen switch
     {
         Screen.Start(var place) => new StartPage(stores.Root, stores.Start, place),
         Screen.Inbox => new InboxPage(stores),
@@ -24,7 +24,7 @@ internal static class Pages
         Screen.Loops(var id) => new LoopsPage(stores, id),
         Screen.Memory(var id) => new MemoryPage(stores, id),
         // The record store follows the page shown: the record is there before its page is.
-        Screen.Record => stores.Records.Shown is { } record ? new RecordPage(stores, record) : null,
+        Screen.Record => stores.Records.Shown is { } record ? new RecordPage(stores, record, windows) : null,
         _ => null,
     };
 

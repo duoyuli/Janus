@@ -12,6 +12,9 @@ public sealed class SideWindows
 {
     private readonly Dictionary<string, Window> open = [];
 
+    /// <summary>What each shows.</summary>
+    public IEnumerable<string> Shown => open.Keys;
+
     /// <summary>The page of the window that shows <paramref name="key"/>; null while there is none.</summary>
     public FrameworkElement? Page(string key) => open.GetValueOrDefault(key)?.Content as FrameworkElement;
 

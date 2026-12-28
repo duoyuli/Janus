@@ -16,6 +16,7 @@ public sealed partial class SubtaskPane : View
     private readonly RecordModel run;
     private readonly SidePanel panel;
     private readonly AppServices services;
+    private readonly SideWindows windows;
     private readonly string id;
     private readonly Conversation talk;
     private readonly KeyedPanel head = new() { Spacing = 10, Padding = new(16, 14, 16, 10) }, words = new() { Spacing = 10 };
@@ -28,9 +29,9 @@ public sealed partial class SubtaskPane : View
     /// <summary>How many of the newest steps of its trace show.</summary>
     private int shown = TraceList.Batch;
 
-    public SubtaskPane(RecordModel run, SidePanel panel, AppServices services, string id)
+    public SubtaskPane(RecordModel run, SidePanel panel, AppServices services, SideWindows windows, string id)
     {
-        (this.run, this.panel, this.services, this.id) = (run, panel, services, id);
+        (this.run, this.panel, this.services, this.windows, this.id) = (run, panel, services, windows, id);
         talk = run.Talk(new(SessionTarget.Kind.Subtask, id));
         read = PanelTabs.Scroll(words);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, shows } };
@@ -64,7 +65,7 @@ public sealed partial class SubtaskPane : View
         ]);
         if (part == Part.Session)
         {
-            shows.Child = session ??= new(run, talk, services);
+            shows.Child = session ??= new(run, talk, services, windows);
             return;
         }
         words.Show(part switch { Part.Brief => Brief(team, task), Part.Result => Result(team, task), _ => Course(team) });

@@ -11,6 +11,10 @@ public sealed class DocumentTests
     private static readonly string Folder = Path.Combine(Path.GetTempPath(), "记 录");
     private static readonly string Doc = Path.Combine(Folder, "计划.md");
 
+    /// <summary>What an agent says in a conversation is in no document: it is seen from the folder it works in.</summary>
+    [Fact]
+    public void A_link_in_a_reply_is_seen_from_the_folder() => Assert.Equal(new DocLink.Doc(Path.GetFullPath("/work/books/a.md")), DocLink.Of("/work/books/", "a.md"));
+
     [Fact]
     public void A_link_leads_to_a_heading_a_document_or_a_file()
     {
