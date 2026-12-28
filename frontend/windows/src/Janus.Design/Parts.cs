@@ -303,7 +303,8 @@ public static partial class Parts
         clock.Interval = TimeSpan.FromSeconds(1);
         clock.Tick += (_, _) => text.Text = words();
         text.Loaded += (_, _) => clock.Start();
-        text.Unloaded += (_, _) => clock.Stop();
+        // Moved in the tree it can be told it left after it is back.
+        text.Unloaded += (_, _) => { if (!text.IsLoaded) clock.Stop(); };
         return text;
     }
 }
