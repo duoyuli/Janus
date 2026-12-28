@@ -163,8 +163,10 @@ public sealed class StartTests
         await made.Save();
         var bodies = service.Sent.Where(s => s.Path == "/api/setup/projects").Select(s => s.Body).ToList();
         Assert.Equal("~/code", bodies[0]["path"].Str);
-        Assert.Equal(Json.Parse("""{"git":{"url":"https://example.com/a.git","into":"~"}}"""), bodies[1]["from"]);
-        Assert.Equal(Json.Parse("""{"new":{"name":"笔记","into":"~"}}"""), bodies[2]["from"]);
+        // Where they go is written whole, as Windows has it.
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        Assert.Equal(Json.Of(("git", Json.Of(("url", "https://example.com/a.git"), ("into", home)))), bodies[1]["from"]);
+        Assert.Equal(Json.Of(("new", Json.Of(("name", "笔记"), ("into", home)))), bodies[2]["from"]);
 
         service.Says("/api/setup/projects", """{"message":"选一下默认交给谁"}""", HttpStatusCode.BadRequest);
         root.Show(new NewProjectSheet());

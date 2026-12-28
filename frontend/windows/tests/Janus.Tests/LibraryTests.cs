@@ -41,6 +41,16 @@ public sealed class LibraryTests
     });
 
     [Fact]
+    public void Updating_on_its_own_says_whether_it_was_kept() => With(async (root, store, service) =>
+    {
+        service.Says("/api/library/settings", "{}");
+        Assert.True(await store.SetAutoUpdate(false));
+        service.Says("/api/library/settings", """{"message":"没存上"}""", HttpStatusCode.InternalServerError);
+        Assert.False(await store.SetAutoUpdate(false));
+        Assert.Equal("没存上", Assert.Single(root.Problems).Problem.Title);
+    });
+
+    [Fact]
     public void Each_source_says_what_its_update_changed_or_why_not() => With(async (root, store, service) =>
     {
         service.Says("/api/library/sources/src/update", """{"text":"更新了 2 个"}""");

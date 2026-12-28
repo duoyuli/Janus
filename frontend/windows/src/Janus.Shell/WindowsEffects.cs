@@ -5,8 +5,8 @@ using Janus.Design;
 using Janus.Platform;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.Storage.Pickers;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage.Pickers;
 
 namespace Janus.Shell;
 
@@ -69,15 +69,18 @@ public sealed partial class WindowsEffects : ISystemEffects
         var what = new DataPackage();
         what.SetText(text);
         Clipboard.SetContent(what);
+        // Until then it is asked of this app when it is pasted, and gone once the app is.
+        try { Clipboard.Flush(); }
+        catch (COMException) { /* It is there for as long as the app runs. */ }
         return Task.FromResult(true);
     }
+
+    // The pickers of the Windows App SDK: those of `Windows.Storage.Pickers` throw in an app run as administrator.
 
     public async Task<string?> PickFolder()
     {
         if (Window is null) return null;
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
-        picker.FileTypeFilter.Add("*");
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Window));
+        var picker = new FolderPicker(Window.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.ComputerFolder };
         return (await picker.PickSingleFolderAsync())?.Path;
     }
 
@@ -91,9 +94,8 @@ public sealed partial class WindowsEffects : ISystemEffects
     private FileOpenPicker? Files(IReadOnlyList<string> types)
     {
         if (Window is null) return null;
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+        var picker = new FileOpenPicker(Window.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.ComputerFolder };
         foreach (var type in types) picker.FileTypeFilter.Add(type);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Window));
         return picker;
     }
 
@@ -101,9 +103,8 @@ public sealed partial class WindowsEffects : ISystemEffects
     {
         if (Window is null) return null;
         var type = Path.GetExtension(name);
-        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
+        var picker = new FileSavePicker(Window.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
         picker.FileTypeChoices.Add(type.TrimStart('.').ToUpperInvariant(), [type]);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Window));
         return (await picker.PickSaveFileAsync())?.Path;
     }
 

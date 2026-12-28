@@ -103,8 +103,8 @@ public sealed class LibraryStore : Observable, IStreamListener
     /// <summary>Whether a source with new commits is updated on its own; off until turned on.</summary>
     public bool AutoUpdate => Library.Value?["autoUpdate"].Truthy ?? false;
 
-    /// <summary>Turned on, the server updates the sources already waiting.</summary>
-    public Task SetAutoUpdate(bool on) => root.Mutate(a => a.Put("/api/library/settings", Json.Of(("autoUpdate", on))), then: Load);
+    /// <summary>Whether it was kept. Turned on, the server updates the sources already waiting.</summary>
+    public async Task<bool> SetAutoUpdate(bool on) => await root.Mutate(a => a.Put("/api/library/settings", Json.Of(("autoUpdate", on))), then: Load) is not null;
 
     public const string Checking = "check";
 

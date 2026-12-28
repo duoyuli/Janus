@@ -12,7 +12,7 @@ use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::config::DEFAULT_HOME;
 use janus_base::layout::Sandbox;
-use janus_base::paths::Written;
+use janus_base::paths::{Written, said_on};
 use janus_base::process::StartAsync;
 use janus_base::sys::{NAMED_FILES, Os, RealPath, file_number, is_systems_own, leads_to, remove_link};
 use janus_base::turn::Turns;
@@ -48,14 +48,6 @@ fn default_hidden_on(os: Os) -> Vec<&'static str> {
     let here = AgentKind::ALL.iter().map(|k| k.profile()).filter(|p| p.runtime.runs_on(os));
     let paths: BTreeSet<&str> = here.flat_map(|p| p.host_paths).copied().collect();
     paths.into_iter().collect()
-}
-
-/// Path `rel` of the home folder `home`, as people write it on `os`: `~/.codex`, `C:\Users\name\.codex`.
-fn said_on(os: Os, home: &Path, rel: &str) -> String {
-    match os {
-        Os::Macos => format!("~/{rel}"),
-        Os::Windows => home.at(rel).written(),
-    }
 }
 
 /// How the person changed the default list, as stored: what they added and which defaults they took

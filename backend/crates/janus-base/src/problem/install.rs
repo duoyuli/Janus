@@ -6,6 +6,7 @@
 use super::{Problem, Target, net, says};
 use crate::here;
 use crate::lang::Lang;
+use crate::sys::Os;
 use crate::tr;
 
 const NODE_URL: &str = "https://nodejs.org/";
@@ -131,10 +132,16 @@ pub fn problem(fault: Fault, raw: &str, log: &str, what: &str, title: &str, l: L
         ),
         Fault::NoPermission => Problem::user(
             tr!(l, "没有权限写入 {what} 的安装目录", "No permission to write {what}'s install folder"),
-            l.pick(
-                "Janus 把运行组件装在 ~/.janus 下。确认这个文件夹属于你自己（不是用 sudo 建的），再重试。",
-                "Janus installs runtimes under ~/.janus. Make sure that folder belongs to you (not created with sudo), then try again.",
-            ),
+            match Os::HERE {
+                Os::Macos => l.pick(
+                    "Janus 把运行组件装在 ~/.janus 下。确认这个文件夹属于你自己（不是用 sudo 建的），再重试。",
+                    "Janus installs runtimes under ~/.janus. Make sure that folder belongs to you (not created with sudo), then try again.",
+                ),
+                Os::Windows => l.pick(
+                    "Janus 把运行组件装在你用户文件夹里的 .janus 下。确认你能改动这个文件夹，再重试。",
+                    "Janus installs runtimes in the .janus folder in your user folder. Make sure you can change that folder, then try again.",
+                ),
+            },
         ),
         Fault::InUse => Problem::wait(
             tr!(l, "还有会话在用 {what} 的这个版本，没有替换它", "Sessions are still using this version of {what}, so it was not replaced"),
@@ -190,7 +197,8 @@ mod tests {
         assert_eq!(classify("npm error code EACCES\nnpm error syscall mkdir"), Fault::NoPermission);
         let unsigned = problem(Fault::NotOnWindows, "", "", "Grok", "", Lang::Zh);
         assert!(unsigned.title.contains("Grok 在 Windows 上装不了") && unsigned.fix.contains("签名"));
-        assert!(problem(Fault::NoPermission, "", "", "Codex", "", Lang::Zh).fix.contains("~/.janus"));
+        let denied = problem(Fault::NoPermission, "", "", "Codex", "", Lang::Zh).fix;
+        assert!(denied.contains(".janus") && denied.contains("~/") == (Os::HERE == Os::Macos), "{denied}");
         let net = "npm error code ETIMEDOUT\nnpm error network request to https://registry.npmjs.org/x failed";
         assert_eq!(classify(net), Fault::Network);
         assert_eq!(classify("安装命令失败（exit 1）"), Fault::Unknown);

@@ -277,6 +277,20 @@ public sealed class StewardTests
         Assert.Equal([FollowUpState.Done, FollowUpState.Closed], view.FollowUps.Settled.Select(f => f.State));
     }
 
+    /// <summary>The page makes room for it once each time it is asked for, though it is in the conversation no more.</summary>
+    [Fact]
+    public void A_draft_looked_for_twice_is_looked_for_again()
+    {
+        var store = new StewardStore(new FakeService().Store());
+        store.Seek("d1");
+        store.Seek("d1");
+        Assert.Equal(("d1", 2), (store.Sought, store.Seeks));
+        store.Found("d2");
+        Assert.Equal("d1", store.Sought);
+        store.Found("d1");
+        Assert.Equal((null, 2), (store.Sought, store.Seeks));
+    }
+
     [Fact]
     public void A_draft_goes_with_only_what_the_person_changed() => Run(async () =>
     {

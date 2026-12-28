@@ -7,7 +7,7 @@
 //! (`GET /api/runs/{id}/doc`).
 
 use super::text;
-use janus_base::paths::{Written, is_whole, read};
+use janus_base::paths::{Written, is_elsewhere, is_whole, read};
 use janus_base::sys::RealPath;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -163,7 +163,13 @@ impl DocsFold {
     /// first in each. Relative paths are read from the run's directory, a delivery's changed files from
     /// the top of its files; those of a worktree that is gone (a run left alone since it was merged) in
     /// the repository its result was brought back to, where they are now (FL-19).
+    ///
+    /// One on another computer that was only named (`\\server\share\a.md`) is not looked for, unless the run or the
+    /// person's own folder is there: that computer would learn who the person is.
     pub(super) fn existing(&self, places: Places, exists: impl Fn(&str) -> bool) -> Vec<Doc> {
+        let own = [Path::new(places.workdir), Path::new(places.top), places.home];
+        let ours = |p: &Path| own.iter().any(|dir| !dir.as_os_str().is_empty() && p.starts_with(dir));
+        let exists = |p: &str| (!is_elsewhere(Path::new(p)) || ours(Path::new(p))) && exists(p);
         let at = |raw: &str| places.at(raw, places.workdir);
         let mut docs: BTreeMap<String, (Source, i64)> = BTreeMap::new();
         for (raw, f) in &self.found {
@@ -197,9 +203,9 @@ pub struct Doc {
     pub source: Source,
     /// The latest event that delivered, saved or mentioned it.
     pub seq: i64,
-    /// Inside the run's directory, the path from there; elsewhere, the path with `~`.
+    /// Inside the run's directory, the path from there; elsewhere, the path as people write it (`tilde`).
     pub label: String,
-    /// Its file name, and the folder it is in (with `~`).
+    /// Its file name, and the folder it is in (`tilde`).
     pub name: String,
     pub dir: String,
 }
@@ -217,13 +223,8 @@ impl Doc {
     }
 }
 
-/// A home-relative path for display: `/Users/me/x` reads `~/x`, `C:\Users\me\x` reads `~\x`.
+/// A path for display: `/Users/me/x` reads `~/x`. One of Windows reads as it is, as people write them there.
 pub fn tilde(p: &str) -> String {
-    if let Some((user, tail)) = p.get(1..).and_then(|p| p.strip_prefix(r":\Users\")).and_then(|r| r.split_once('\\'))
-        && !user.is_empty()
-    {
-        return format!(r"~\{tail}");
-    }
     for root in ["/Users/", "/home/"] {
         if let Some(rest) = p.strip_prefix(root)
             && let Some((user, tail)) = rest.split_once('/')

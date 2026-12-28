@@ -11,6 +11,9 @@ public sealed partial class StewardStore
     /// <summary>Collecting and tidying take a while; the request waits for them.</summary>
     private static readonly TimeSpan Collecting = TimeSpan.FromSeconds(120);
 
+    /// <summary>The longest a change to one file waits for the program that has it open (`sys::once_free`), and a little more.</summary>
+    private static readonly TimeSpan InUse = TimeSpan.FromSeconds(6);
+
     /// <summary>The sources opened to what they read and brought in, by id.</summary>
     public ImmutableHashSet<string> Unfolded { get; private set => Set(ref field, value); } = [];
 
@@ -109,6 +112,32 @@ public sealed partial class StewardStore
             await Change(api => api.Post($"/api/steward/sources/{Api.Q(source.Id)}/sign-out", Json.Of()), L.Text("没退出"));
     }
 
+    /// <summary>What the person wrote of what they want of an account and did not save, by source, each with what was saved as they began.</summary>
+    private readonly Dictionary<string, (string From, string Text)> wants = [];
+
+    /// <summary>What they want of <paramref name="source"/> as the box has it: what they wrote, else what is <paramref name="saved"/>. What was added to the saved one since (「以后收这类」) goes on
+    /// what they wrote too, which would take it out again as it is saved.</summary>
+    public string Want(string source, string saved)
+    {
+        if (!wants.TryGetValue(source, out var mine)) return saved;
+        if (mine.From != saved && saved.StartsWith(mine.From.TrimEnd(), StringComparison.Ordinal))
+            wants[source] = mine = (saved, mine.Text == saved ? saved : mine.Text.TrimEnd() + saved[mine.From.TrimEnd().Length..]);
+        return mine.Text;
+    }
+
+    public void WriteWant(string source, string saved, string text)
+    {
+        if (text == saved) wants.Remove(source);
+        else wants[source] = (saved, text);
+    }
+
+    /// <summary>Save what they wrote. Not taken, it is there to save again.</summary>
+    public async Task SaveWant(string source)
+    {
+        if (!wants.Remove(source, out var mine)) return;
+        if (!await ChangeSource(source, ("want", mine.Text))) wants.TryAdd(source, mine);
+    }
+
     /// <summary>Collect what is like a skipped thing from now on.</summary>
     public async Task CollectLike(string source, StewardAccount.Left left)
     {
@@ -135,8 +164,10 @@ public sealed partial class StewardStore
     /// <summary>Do a plan but for what was taken out of it; what was done is said, and what could not be.</summary>
     public async Task Run(TidyPlan plan)
     {
+        // The service waits some seconds for each file another program has open, one after another.
+        var most = Collecting + plan.Groups.Sum(g => g.Changes.Count) * InUse;
         var skip = Json.List(Without(plan.Id).Order().Select(i => (Json)i));
-        if (await Change(api => api.Post($"/api/steward/tidy-plans/{Api.Q(plan.Id)}/run", Json.Of(("skip", skip)), Collecting), L.Text("没收拾成")) is not { } answer) return;
+        if (await Change(api => api.Post($"/api/steward/tidy-plans/{Api.Q(plan.Id)}/run", Json.Of(("skip", skip)), most), L.Text("没收拾成")) is not { } answer) return;
         Gone(plan);
         var skipped = string.Join(L.Text("；"), answer["skipped"].Strings);
         Root.Show(skipped.Length == 0 ? answer["line"].Str : L.Text($"{answer["line"].Str}：{skipped}"));

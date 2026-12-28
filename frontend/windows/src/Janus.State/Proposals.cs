@@ -14,8 +14,15 @@ public sealed class ProposalDraft(string chat, Json proposal, string agent) : Ob
     private readonly Dictionary<string, Json> edits = [];
 
     public string Chat { get; } = chat;
-    public Json Proposal { get; } = proposal;
+    public Json Proposal { get; private set => Set(ref field, value); } = proposal;
     public string Agent { get; set => Set(ref field, value); } = agent;
+
+    /// <summary>The same proposal as the service has it now: a name may have been taken since, or someone it changes deleted. What the person ticked and wrote stays, but for what can no longer be saved.</summary>
+    internal void Read(Json now)
+    {
+        Proposal = now;
+        if (picked.RemoveWhere(n => !Employees.Any(e => Number(e) == n && !Gone(e))) > 0) Tell(nameof(Picks));
+    }
 
     /// <summary>The one clicked on the chat's card: the sheet opens there.</summary>
     public string? Focus { get; set; }
@@ -96,8 +103,8 @@ public sealed partial class AppStore
             Show(L.Text("这一批数字员工已经处理过，或者被新的一批替换了"));
             return;
         }
-        // Someone in it may have been deleted since: what the service says now is drawn over what the person had.
-        var draft = proposals.GetValueOrDefault(chat) is { } kept && kept.Proposal == now ? kept : proposals[chat] = new(chat, now, WorkingAgent);
+        if (proposals.GetValueOrDefault(chat) is { } draft && draft.Proposal["proposal"] == now["proposal"]) draft.Read(now);
+        else proposals[chat] = draft = new(chat, now, WorkingAgent);
         draft.Focus = edit;
         if (edit is not null && draft.Employees.FirstOrDefault(e => ProposalDraft.Number(e) == edit) is { } one) draft.Edit(one, on: true);
         Show(new ProposalSheet(draft));

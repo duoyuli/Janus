@@ -164,14 +164,18 @@ internal sealed class NoEffects : ISystemEffects
     public Question? Asked { get; private set; }
     public List<Uri> Opened { get; } = [];
     public string? Copied { get; private set; }
-    public void Open(Uri address) => Opened.Add(address);
+    /// <summary>What Windows throws at whatever is opened, shown or picked.</summary>
+    public Exception? Refuses { get; set; }
+    private T Or<T>(T done) => Refuses is { } no ? throw no : done;
+
+    public void Open(Uri address) => Opened.Add(Or(address));
     /// <summary>An app has the kind of every file.</summary>
     public bool HasApp { get; set; } = true;
     public List<string> Files { get; } = [];
 
     public bool OpenFile(string path)
     {
-        Files.Add(path);
+        Files.Add(Or(path));
         return HasApp;
     }
 
@@ -179,7 +183,7 @@ internal sealed class NoEffects : ISystemEffects
 
     public bool OpenInObsidian(Uri address)
     {
-        if (HasObsidian) Opened.Add(address);
+        if (Or(HasObsidian)) Opened.Add(address);
         return HasObsidian;
     }
 
@@ -187,7 +191,7 @@ internal sealed class NoEffects : ISystemEffects
     public void LetInFront() => InFront++;
 
     public string? Revealed { get; private set; }
-    public void Reveal(string path) => Revealed = path;
+    public void Reveal(string path) => Revealed = Or(path);
     /// <summary>How many times more another program is found to hold the clipboard.</summary>
     public int HeldFor { get; set; }
 
@@ -203,13 +207,13 @@ internal sealed class NoEffects : ISystemEffects
     }
 
     public string? Folder { get; set; }
-    public Task<string?> PickFolder() => Task.FromResult(Folder);
-    public Task<IReadOnlyList<string>> PickInHome(bool folders) => Task.FromResult<IReadOnlyList<string>>([]);
-    public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult<string?>(null);
+    public Task<string?> PickFolder() => Task.FromResult(Or(Folder));
+    public Task<IReadOnlyList<string>> PickInHome(bool folders) => Task.FromResult<IReadOnlyList<string>>(Or<string[]>([]));
+    public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult(Or<string?>(null));
     /// <summary>The folder everything is saved in; null when the person does not say where.</summary>
     public string? SaveIn { get; set; }
-    public Task<string?> PickSave(string name) => Task.FromResult(SaveIn is { } folder ? Path.Combine(folder, name) : null);
-    public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>([]);
+    public Task<string?> PickSave(string name) => Task.FromResult(Or(SaveIn) is { } folder ? Path.Combine(folder, name) : null);
+    public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>(Or<string[]>([]));
 
     public Task<bool> Ask(Question question)
     {

@@ -36,7 +36,7 @@ public sealed partial class LoopDays : UserControl
         clock.Interval = TimeSpan.FromMinutes(1);
         clock.Tick += (_, _) => Mark();
         Loaded += (_, _) => clock.Start();
-        Unloaded += (_, _) => clock.Stop();
+        Unloaded += (_, _) => { if (!IsLoaded) clock.Stop(); };
     }
 
     private Button Line(AppStore store, Loop loop, bool on, Action<Loop> pick)

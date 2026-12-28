@@ -25,7 +25,7 @@ def card(s):
 
 @scenario("delivery")
 def delivery(ctx, c):
-    """交付卡：结论、报告、改的文件和服务端一致；「打开」在浏览器里打开服务端给的地址，能复制给别的设备的链接；又开始干活时折成一行；没完成的交付写明等你，留下的提问在卡片上答"""
+    """交付卡：结论、报告、改的文件和服务端一致；「打开」在浏览器里打开服务端给的地址，没有给别的设备的链接；又开始干活时折成一行；没完成的交付写明等你，留下的提问在卡片上答"""
     ctx.serve()
     t = ctx.team("delivery", lead="claude", members=("m1",), script={"T1": ["write:notes.md"]})
     run = t.run("写一份季度报告")
@@ -51,20 +51,12 @@ def delivery(ctx, c):
     app.do("appearance light", "size 1024x768", "shot delivery-light")
     c(drawn(app.picture("delivery-light")), "浅色，1024×768（delivery-light.png）")
 
-    # The page: at the address the service gives, and its links for other devices.
+    # The page: at the address the service gives.
     link = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{reports[0]['artifact']}/link")["path"]
     app.do("click 打开")
     st = app.until(lambda s: s["opened"], "在浏览器里打开报告")
     c(st["opened"][-1] == f"http://{ctx.addr}{link}", "「打开」打开的是服务端给的地址")
-    app.do("click 在别的设备上打开")
-    links = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{reports[0]['artifact']}/devices?lang=zh")
-    st = app.until(lambda s: links["about"] in s["texts"], "别的设备用的链接")
-    app.do("shot-frame delivery-devices")
-    copies = [b for b in st["clickable"] if b.startswith("复制链接")]
-    c(len(copies) == len(links["list"]), f"每个网络一条链接（{len(copies)} 条）")
-    if copies:
-        st = app.do(f"click {copies[0]}")
-        c(st["copied"] in [x["url"] for x in links["list"]] and st["toast"] == "已复制链接", "复制的是服务端给的链接")
+    c(not ctx.api("GET", "/api/meta")["system"]["features"]["otherDevices"] and "在别的设备上打开" not in st["clickable"], "Windows 上别的设备打不开它，卡片上没有那个按钮")
 
     st = app.do("click 看改动", "click 负责人的完整报告", "appearance dark", "shot delivery-dark")
     c(card(st)["askedForChanges"] and "notes.md 写了一份笔记 " in "".join(st["texts"]) + " ", "「看改动」去改动面板，完整报告能展开")

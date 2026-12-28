@@ -77,6 +77,26 @@ public sealed class ProposalTests
         Assert.False((await Opened(root)).Editing("1"));
     });
 
+    /// <summary>The service says a little else of the same proposal: a name was taken, someone it changes was deleted.</summary>
+    [Fact]
+    public void What_was_changed_stays_when_the_same_proposal_reads_differently() => With(async (root, service) =>
+    {
+        var draft = await Opened(root, edit: "1");
+        draft.Put("1", "name", "掌柜");
+        draft.Agent = "codex";
+        root.CloseSheet();
+        service.Says(Path, Four.Replace("""{"prompt":"旧。"}""", "null", StringComparison.Ordinal).Replace("""写。","existing":true""", """写。","existing":false""", StringComparison.Ordinal));
+        var again = await Opened(root);
+        Assert.Equal(("掌柜", "codex"), (again.Edits["1"]["name"].Str, again.Agent));
+        // The one deleted since cannot be saved, and is drawn so.
+        Assert.Equal(["1"], again.Picks);
+        Assert.True(ProposalDraft.Gone(again.Employees[2]) && !again.Employees[1]["existing"].Truthy);
+        // Another proposal starts anew.
+        service.Says(Path, Four.Replace("\"proposal\":7", "\"proposal\":8", StringComparison.Ordinal));
+        await root.OpenProposal("c1", 8);
+        Assert.False(Assert.IsType<ProposalSheet>(root.Sheet).Draft.Editing("1"));
+    });
+
     [Fact]
     public void One_acted_on_already_or_not_read_does_not_open() => With(async (root, service) =>
     {

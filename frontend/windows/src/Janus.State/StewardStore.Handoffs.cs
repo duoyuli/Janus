@@ -17,7 +17,23 @@ public sealed partial class StewardStore
     public ImmutableHashSet<string> Writing { get; private set => Set(ref field, value); } = [];
 
     /// <summary>The draft to bring into view in the conversation; null once it was.</summary>
-    public string? Sought { get; set => Set(ref field, value); }
+    public string? Sought { get; private set => Set(ref field, value); }
+
+    /// <summary>Counts what was looked for: one that is not in the conversation any more stays <see cref="Sought"/>.</summary>
+    public int Seeks { get; private set => Set(ref field, value); }
+
+    /// <summary>The person wants to see <paramref name="draft"/> in the conversation.</summary>
+    public void Seek(string draft)
+    {
+        Sought = draft;
+        Seeks++;
+    }
+
+    /// <summary>It is in view.</summary>
+    public void Found(string draft)
+    {
+        if (Sought == draft) Sought = null;
+    }
 
     /// <summary>A draft as it goes when sent: as the steward wrote it, but for what the person changed.</summary>
     public Handoff Choice(StewardDraft draft) => Changes.GetValueOrDefault(draft.Id) ?? draft.Written;

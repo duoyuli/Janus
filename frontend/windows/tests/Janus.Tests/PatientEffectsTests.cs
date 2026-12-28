@@ -48,6 +48,25 @@ public sealed class PatientEffectsTests
         Assert.Single(said);
     });
 
+    /// <summary>No program for the address, a picker Windows does not open: the person is told, and the app goes on.</summary>
+    [Fact]
+    public void What_does_not_open_is_told_and_nothing_is_thrown() => Run(async () =>
+    {
+        var (inner, effects, said) = Made();
+        inner.Refuses = new System.ComponentModel.Win32Exception(1155);
+        effects.Open(new("mailto:a@b.c"));
+        Assert.Contains("mailto:a@b.c", said[0], StringComparison.Ordinal);
+        effects.Reveal("/nowhere");
+        Assert.Equal(2, said.Count);
+        Assert.False(effects.OpenFile("/a.txt") || effects.OpenInObsidian(new("obsidian://open?path=a")));
+        Assert.Equal(2, said.Count);
+        inner.Refuses = Marshal.GetExceptionForHR(unchecked((int)0x80004005));
+        Assert.Equal((null, null, null), (await effects.PickFolder(), await effects.PickFile([".png"]), await effects.PickSave("a.txt")));
+        Assert.Empty(await effects.PickFiles([".md"]));
+        Assert.Empty(await effects.PickInHome(true));
+        Assert.Equal(7, said.Count);
+    });
+
     /// <summary>The app's own effects are these: whoever copies is told what came of it, and 「已复制」 only once it is so.</summary>
     [Fact]
     public void The_app_says_copied_only_when_it_is() => Run(async () =>

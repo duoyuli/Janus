@@ -50,6 +50,10 @@ public sealed class PreferencesTests
         await store.ReadAll();
         Assert.Equal(there, store.OtherDevices is not null);
         Assert.Equal(there ? 2 : 0, service.Count("GET /api/other-devices"));
+        // Whether it was kept: its switch goes back when it was not.
+        Assert.True(await store.SetOtherDevices(true));
+        service.Says("/api/other-devices", """{"message":"端口被占用"}""", System.Net.HttpStatusCode.Conflict);
+        Assert.False(await store.SetOtherDevices(false));
         root.Close();
     });
 
@@ -97,13 +101,13 @@ public sealed class PreferencesTests
         var startup = new Startups();
         var root = new AppStore(new Api(new("http://127.0.0.1:1"), () => "token", new FakeService()), new(new NoEffects(), new(), "1", startup));
         var store = new PreferencesStore(root);
-        store.OpenAtLogin(true);
+        Assert.True(store.OpenAtLogin(true));
         Assert.Equal(Startup.On, store.AtLogin);
         startup.Now = Startup.Blocked;
         store.LoadAtLogin();
         Assert.Equal(Startup.Blocked, store.AtLogin);
         startup.Refuses = true;
-        store.OpenAtLogin(false);
+        Assert.False(store.OpenAtLogin(false));
         Assert.Equal(Startup.Blocked, store.AtLogin);
         Assert.Equal("没能设好开机时打开", Assert.Single(root.Problems).Problem.Context);
     }
@@ -127,5 +131,15 @@ public sealed class PreferencesTests
         store.Copy();
         Assert.Equal("一共 10 万", service.Effects.Copied);
         Assert.Equal(UsagePeriod.LastMonth, new UsageStore(service.Store(defaults)).Period);
+        // The numbers of one period never stand under another's name.
+        service.Says("/api/usage", """{"message":"坏了"}""", System.Net.HttpStatusCode.InternalServerError);
+        await store.Pick(UsagePeriod.Week);
+        Assert.Equal((null, "读取用量失败"), (store.Summary.Value, store.Summary.Problem?.Context));
+        service.Says("/api/usage", """{"summary":{"text":"一共 1 万"}}""");
+        await store.Load();
+        // Read again and failed, the same period keeps what it had.
+        service.Says("/api/usage", "{}", System.Net.HttpStatusCode.InternalServerError);
+        await store.Load();
+        Assert.Equal("一共 1 万", store.Summary.Value?.Text);
     });
 }

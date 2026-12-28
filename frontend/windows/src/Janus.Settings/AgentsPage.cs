@@ -64,6 +64,7 @@ public sealed partial class AgentsPage : View
         var all = setup?.Agents ?? [];
         List<Keyed> shown = [];
         if (setup is not null && all.Count == 0) shown.Add(new("none", null, () => Parts.Empty(L.Text("还没有接入 Agent。从下面挑一个，把你在这台电脑上用的配置和凭据带过来。"))));
+        if (all.Count > 0 && agents.Runtimes.Problem is { } unread) shown.Add(new("runtimes", unread, () => new Border { Child = ProblemView.Note(unread, root, agents.LoadRuntimes, here: "agents"), Padding = new(0, 12, 0, 12) }));
         foreach (var a in all) shown.AddRange(Row(a));
         rows.Show(shown);
     }

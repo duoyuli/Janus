@@ -45,7 +45,7 @@ public sealed partial class TimelineView : View
         clock.Interval = TimeSpan.FromSeconds(1);
         clock.Tick += (_, _) => Move();
         Loaded += (_, _) => clock.Start();
-        Unloaded += (_, _) => clock.Stop();
+        Unloaded += (_, _) => { if (!IsLoaded) clock.Stop(); };
         lanes.SizeChanged += (_, _) => Draw();
         lanes.Tapped += (_, _) => { if (Folded) Turn(); };
         Watch(run, Draw, nameof(RecordModel.View));

@@ -13,6 +13,7 @@ use janus_base::util::which;
 use serde::Serialize;
 use serde_json::Value;
 use serde_json::json;
+use std::path::Path;
 
 /// One kind of agent in the "Add Agent" dialog: its kind and its sign-in methods.
 pub struct Kind {
@@ -107,7 +108,7 @@ impl Field {
 pub(crate) const API_KEY: Field =
     Field::new(FieldKey::ApiKey, "API Key", FieldType::Secret).required().placeholder("sk-...");
 
-/// The folder 「复制本机配置」 copies from; its placeholder is the kind's `Profile::home`.
+/// The folder 「复制本机配置」 copies from; its placeholder is the kind's `Profile::home` (`offered`).
 const SOURCE: &[Field] = &[Field::new(FieldKey::Source, "来源目录", FieldType::Text)];
 
 impl Auth {
@@ -133,10 +134,6 @@ impl Kind {
                 super::kinds::ConfigDir::Var(name) | super::kinds::ConfigDir::Flag(name) => name,
             }, "auths": self.auths,
         });
-        for auth in out["auths"].as_array_mut().into_iter().flatten().filter(|a| a["id"] == AuthMethod::Import.as_str())
-        {
-            auth["fields"][0]["placeholder"] = json!(profile.home);
-        }
         if profile.command_var.is_some() {
             let cmd = profile.command;
             out["commandPath"] =
@@ -166,6 +163,23 @@ impl Kind {
 /// why one is `unavailable`, which is in `l`.
 pub fn kinds(l: Lang) -> Value {
     kinds_on(Os::HERE, l)
+}
+
+/// `kinds`, with the folder 「复制本机配置」 copies from in its field, as people write it here.
+pub fn offered(home: &Path, l: Lang) -> Value {
+    offered_on(Os::HERE, home, l)
+}
+
+fn offered_on(os: Os, home: &Path, l: Lang) -> Value {
+    let mut out = kinds_on(os, l);
+    for (kind, shown) in AgentKind::ALL.iter().zip(out.as_array_mut().into_iter().flatten()) {
+        let imports = |a: &&mut Value| a["id"] == AuthMethod::Import.as_str();
+        for auth in shown["auths"].as_array_mut().into_iter().flatten().filter(imports) {
+            let from = kind.profile().home.trim_start_matches("~/");
+            auth["fields"][0]["placeholder"] = json!(janus_base::paths::said_on(os, home, from));
+        }
+    }
+    out
 }
 
 fn kinds_on(os: Os, l: Lang) -> Value {
@@ -215,6 +229,20 @@ pub(crate) fn parse_env<'a>(
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn the_folder_copied_from_is_said_as_people_write_it_there() {
+        let said = |os, home| {
+            let kinds = offered_on(os, Path::new(home), Lang::Zh);
+            let codex = kinds.as_array().unwrap().iter().find(|k| k["id"] == "codex").unwrap().clone();
+            let auths = codex["auths"].as_array().unwrap().clone();
+            let import = auths.into_iter().find(|a| a["id"] == AuthMethod::Import.as_str()).unwrap();
+            import["fields"][0]["placeholder"].as_str().unwrap().to_owned()
+        };
+        assert_eq!(said(Os::Macos, "/Users/me"), "~/.codex");
+        let there = said(Os::Windows, r"C:\Users\me");
+        assert!(there.starts_with(r"C:\Users\me") && !there.contains('~'), "{there}");
+    }
 
     /// Every string `v` holds, but its keys.
     fn texts(v: &Value, out: &mut BTreeSet<String>) {

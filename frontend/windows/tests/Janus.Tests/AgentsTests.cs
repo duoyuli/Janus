@@ -103,6 +103,23 @@ public sealed class AgentsTests
         Assert.Null(agents.Runtime("grok"));
     });
 
+    /// <summary>Not read at first, the page has why to show, and reads them once asked to again.</summary>
+    [Fact]
+    public void Runtimes_not_read_say_why() => Run(async () =>
+    {
+        var (service, store, agents) = await With("""
+            "phase":"ok"
+            """);
+        service.Says("/api/runtimes", """{"message":"坏了"}""", System.Net.HttpStatusCode.InternalServerError);
+        await agents.LoadRuntimes();
+        Assert.Equal(("坏了", "读取运行组件失败"), (agents.Runtimes.Problem!.Title, agents.Runtimes.Problem.Context));
+        Assert.Empty(store.Problems);
+        service.Says("/api/runtimes", Runtime("null", "{}"));
+        await agents.LoadRuntimes();
+        Assert.NotNull(agents.Runtime("claude"));
+        Assert.Null(agents.Runtimes.Problem);
+    });
+
     [Fact]
     public void A_version_chosen_goes_to_the_service_as_its_entry_says() => Run(async () =>
     {

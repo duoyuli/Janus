@@ -101,7 +101,7 @@ public sealed partial class FollowUpForm : SheetFrame
     private void Draw()
     {
         var (project, who) = (send.To.Project, send.To.Who);
-        Many<Option> places = [.. (store.Root.Setup?.Projects ?? []).Select(p => new Option(p.Id, p.Name, Format.Tilde(p.Path))), new("", store.Place(null), L.Text("不放进任何项目"))];
+        Many<Option> places = [.. (store.Root.Setup?.Projects ?? []).Select(p => new Option(p.Id, p.Name, Format.Path(p.Path), Place: true)), new("", store.Place(null), L.Text("不放进任何项目"))];
         where.Show([
             new("where", (places, project), () => Parts.FormField(L.Text("在哪个项目"), new ChoiceField(L.Text("在哪个项目"), places, project ?? "", id => send.Move(id.Length == 0 ? null : id), project ?? ""))),
             new("who", (project is null, who), () => Parts.FormField(L.Text("谁来做"), new WhoField(store.Root, L.Text("谁来做"), who, to => send.Who = to, teams: project is not null))),

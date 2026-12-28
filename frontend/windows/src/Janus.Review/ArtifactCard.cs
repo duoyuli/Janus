@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace Janus.Review;
 
 /// <summary>The card of a published version, as the server words it: what it is, its files and size, whether a newer one came since. 「打开」 opens its newest version in the
-/// browser, where the person comments on it; beside it are the links for other devices.</summary>
+/// browser, where the person comments on it; beside it are the links for other devices, on a system where they are let in.</summary>
 public sealed partial class ArtifactCard : UserControl
 {
     private readonly IRecord record;
@@ -18,8 +18,9 @@ public sealed partial class ArtifactCard : UserControl
     {
         (this.record, IsTabStop) = (record, false);
         var title = Words(card.Title, 2, Face.Strong, Theme.Ink);
-        Button devices = null!;
-        devices = Parts.Symbol(Icon.Phone, L.Text("在别的设备上打开"), () => _ = Devices(devices, card.Artifact));
+        Button? devices = null;
+        // Where the service lets no other device in, no link would open there.
+        if (record.Root.Has("otherDevices")) devices = Parts.Symbol(Icon.Phone, L.Text("在别的设备上打开"), () => _ = Devices(devices!, card.Artifact));
         var open = Parts.Plain(L.Text("打开"), () => _ = record.Root.OpenArtifact(record.Path, card.Artifact));
         var foot = Parts.Row(8, 1, Parts.Text(card.Meta, Face.Note, Theme.Faint), card.Status.Length > 0 ? Parts.Text(card.Status, Face.Note, Theme.Dim) : null);
         Content = new Border

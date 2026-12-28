@@ -3,8 +3,8 @@ using Janus.Platform;
 
 namespace Janus.State;
 
-/// <summary><paramref name="inner"/>, where the clipboard is concerned: Windows has one, and another program (a clipboard manager, a remote desktop) may hold it for a moment. It is tried
-/// again for a second; then the person is told (<paramref name="say"/>). Nothing thrown gets to a click, which would end the app with what is written in it.</summary>
+/// <summary><paramref name="inner"/>, with what Windows refuses told to the person (<paramref name="say"/>): nothing thrown gets to a click, which would end the app with what is written in it.
+/// The clipboard is tried again for a second first: there is one, and another program (a clipboard manager, a remote desktop) may hold it for a moment.</summary>
 public sealed class PatientEffects(ISystemEffects inner, Action<string> say) : ISystemEffects
 {
     /// <summary>How often it is tried, and how long it waits between.</summary>
@@ -36,15 +36,48 @@ public sealed class PatientEffects(ISystemEffects inner, Action<string> say) : I
         }
     }
 
-    public void Open(Uri address) => inner.Open(address);
-    public bool OpenFile(string path) => inner.OpenFile(path);
-    public bool OpenInObsidian(Uri address) => inner.OpenInObsidian(address);
+    public void Open(Uri address)
+    {
+        // Nothing here opens it: a computer with no mail program, or none set for the web.
+        try { inner.Open(address); }
+        catch (Exception) { say(L.Text($"没打开 {address.OriginalString}：没有能打开它的程序，在 Windows 设置的「默认应用」里选一个")); }
+    }
+
+    public bool OpenFile(string path)
+    {
+        try { return inner.OpenFile(path); }
+        catch (Exception) { return false; }
+    }
+
+    public bool OpenInObsidian(Uri address)
+    {
+        try { return inner.OpenInObsidian(address); }
+        catch (Exception) { return false; }
+    }
+
     public void LetInFront() => inner.LetInFront();
-    public void Reveal(string path) => inner.Reveal(path);
-    public Task<string?> PickFolder() => inner.PickFolder();
-    public Task<IReadOnlyList<string>> PickInHome(bool folders) => inner.PickInHome(folders);
-    public Task<string?> PickFile(IReadOnlyList<string> types) => inner.PickFile(types);
-    public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => inner.PickFiles(types);
-    public Task<string?> PickSave(string name) => inner.PickSave(name);
+
+    public void Reveal(string path)
+    {
+        try { inner.Reveal(path); }
+        catch (Exception) { say(L.Text("没能打开文件资源管理器")); }
+    }
+
+    public Task<string?> PickFolder() => Picked(inner.PickFolder, null);
+    public Task<IReadOnlyList<string>> PickInHome(bool folders) => Picked(() => inner.PickInHome(folders), []);
+    public Task<string?> PickFile(IReadOnlyList<string> types) => Picked(() => inner.PickFile(types), null);
+    public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Picked(() => inner.PickFiles(types), []);
+    public Task<string?> PickSave(string name) => Picked(() => inner.PickSave(name), null);
+
+    private async Task<T> Picked<T>(Func<Task<T>> pick, T none)
+    {
+        try { return await pick(); }
+        catch (Exception)
+        {
+            say(L.Text("没能打开选择文件的窗口，再试一次"));
+            return none;
+        }
+    }
+
     public Task<bool> Ask(Question question) => inner.Ask(question);
 }

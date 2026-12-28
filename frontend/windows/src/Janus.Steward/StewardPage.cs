@@ -20,11 +20,12 @@ public sealed partial class StewardPage : View
     private PanelBeside? desk;
     private StewardStart? start;
     private StewardPanel? panel;
-    private int written;
+    /// <summary>What was put into the box and looked for so far, as the page last made room for it.</summary>
+    private (int Written, int Seeks) made;
 
     public StewardPage(StewardStore store)
     {
-        (this.store, written) = (store, store.Written);
+        (this.store, made) = (store, (store.Written, store.Seeks));
         Grid.SetRow(middle, 1);
         Content = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { bar, middle } };
         // Wherever the keyboard is: what had it may have gone out of sight under the panel.
@@ -32,7 +33,7 @@ public sealed partial class StewardPage : View
         leave.Invoked += (_, e) => e.Handled = StepBack();
         KeyboardAccelerators.Add(leave);
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Sought));
+        Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Tab), nameof(StewardStore.Full), nameof(StewardStore.Written), nameof(StewardStore.Seeks));
         Watch(store.Root, Taken, nameof(AppStore.StewardAt));
         _ = store.Load();
     }
@@ -47,9 +48,9 @@ public sealed partial class StewardPage : View
     private void Draw()
     {
         // What is put into the box, or looked for in the conversation, is to be seen there: a panel over it steps aside.
-        if (written != store.Written || store.Sought is not null)
+        if (made != (store.Written, store.Seeks))
         {
-            written = store.Written;
+            made = (store.Written, store.Seeks);
             store.Full = false;
             if (desk is { Narrow: true }) store.Tab = null;
         }

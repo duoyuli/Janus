@@ -29,7 +29,7 @@ public sealed class NewProject : Observable
     /// <summary>The folder it is.</summary>
     public string Path { get; set { if (Fill(ref field, value)) _ = Look(); } } = "";
     /// <summary>The folder a clone or a new one goes into.</summary>
-    public string Into { get; set { if (Fill(ref field, value)) _ = Look(); } } = "~";
+    public string Into { get; set { if (Fill(ref field, value)) _ = Look(); } } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public string Url { get; set => Fill(ref field, value); } = "";
     public string Name { get; set => Fill(ref field, value); } = "";
     /// <summary>Who its work goes to by default.</summary>

@@ -176,7 +176,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         foreach (var file in files)
         {
             var link = Parts.Link(file.Label, () => { if (DocLink.To(View.Workdir, file.Path) is { } to) beside.Follow(to); });
-            ToolTipService.SetToolTip(link, Format.Tilde(file.Path));
+            ToolTipService.SetToolTip(link, Format.Path(file.Path));
             named.Children.Add(link);
         }
         return named;
@@ -312,7 +312,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             foreach (var file in all ? edits.Files : edits.Files.Take(Files))
             {
                 var path = Inside(file.Path);
-                var line = Fold($"file {edits.Id} {file.Path}", () => Told(FileLine.Of(path, file.Added, file.Removed), Format.Tilde(file.Path)), FileLine.Said(path, file.Added, file.Removed), () => Parts.Column(6, [.. file.Edits.Select(e => Code.Lines(e))]));
+                var line = Fold($"file {edits.Id} {file.Path}", () => Told(FileLine.Of(path, file.Added, file.Removed), Format.Path(file.Path)), FileLine.Said(path, file.Added, file.Removed), () => Parts.Column(6, [.. file.Edits.Select(e => Code.Lines(e))]));
                 list.Children.Add(new Border { Child = line, Padding = new(0, 4, 0, 4), BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0) });
             }
             if (!all && edits.Files.Count > Files)
@@ -323,7 +323,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>A path as from the folder the work is in.</summary>
-    private string Inside(string path) => Format.Tilde(CallDiff.In(path, View.Workdir));
+    private string Inside(string path) => Format.Path(CallDiff.In(path, View.Workdir));
 
     /// <summary><paramref name="line"/>, with the whole of what it cuts short in a tip.</summary>
     private static T Told<T>(T line, string whole) where T : FrameworkElement

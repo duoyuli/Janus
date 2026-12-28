@@ -21,7 +21,7 @@ public static class Shimmer
         if (!System.AnimationsEnabled || Contrast.HighContrast) return text;
         text.Loaded += (_, _) => Light(text);
         text.ActualThemeChanged += (_, _) => Light(text);
-        text.Unloaded += (_, _) => ElementCompositionPreview.SetElementChildVisual(text, null);
+        text.Unloaded += (_, _) => { if (!text.IsLoaded) ElementCompositionPreview.SetElementChildVisual(text, null); };
         return text;
     }
 

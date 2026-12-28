@@ -34,7 +34,10 @@ def first_path(ctx, c):
     app.do(f"pick-folder {folder}", "click 新建项目")
     st = app.until(lambda s: s["sheet"] == "new-project" and "选择…" in s["clickable"], "「新建项目」打开了")
     c("创建" not in st["clickable"], "还没选文件夹时不能创建")
-    app.do("click 选择…")
+    into = lambda s: next(f["text"] for f in s["fields"] if f["name"] == "放在哪个文件夹下")  # noqa: E731
+    st = app.until(into, "新建空文件夹", "click 新建空文件夹")
+    c(os.path.isdir(into(st)) and "~" not in into(st), f"默认的位置写的是完整路径（{into(st)}）")
+    app.do("click 已有的文件夹", "click 选择…")
     app.until(lambda s: "创建" in s["clickable"], "选了文件夹，可以创建")
     app.do("click 创建")
     st = app.until(lambda s: any("选一下默认交给谁" in t for t in s["texts"]), "面板里写着为什么没建成")
@@ -351,7 +354,10 @@ def session_bar(ctx, c):
     # From the keyboard: the sidebar has a button with that name too.
     app.do("key enter")
     st = app.until(lambda s: s["run"]["project"] == "账本" and "放进项目" not in s["clickable"], "放进了项目，标题前写着项目的名字")
-    c([r["title"] for r in st["sidebar"]["projects"][0]["records"]] == ["问好"] and st["run"]["title"] == "问好", "侧栏把它列在项目下面")
+    # The sidebar follows a stream of its own, and reads what changed a moment later.
+    listed = lambda s: [r["title"] for r in s["sidebar"]["projects"][0]["records"]]  # noqa: E731
+    st = app.until(listed, "侧栏在项目下面列出对话", show=listed)
+    c(listed(st) == ["问好"] and st["run"]["title"] == "问好", "侧栏把它列在项目下面")
     app.do("shot session-in-project", "appearance dark", "shot session-bar-dark")
     c(drawn(app.picture("session-in-project")) and drawn(app.picture("session-bar-dark")), "放进项目以后，浅色和深色（session-in-project.png、session-bar-dark.png）")
     st = app.do("click-bar 更多", "click 在这个项目里新建")

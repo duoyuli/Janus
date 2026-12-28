@@ -1,3 +1,4 @@
+using Janus.Base;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -11,10 +12,14 @@ namespace Janus.Design;
 public sealed record Keyed(string Key, object? Content, Func<UIElement> Make);
 
 /// <summary>A column of things read again and again: one that says the same as before keeps its element (its place, its focus, what is open in it), and only
-/// those that changed, came or moved are touched. A control in use whose element is made anew gives the focus to the one of its name there.</summary>
+/// those that changed, came or moved are touched. The row in use is not moved, and a control in
+/// use whose element is made anew gives the focus to the one of its name there.</summary>
 public sealed partial class KeyedPanel : StackPanel
 {
     private List<Keyed> shown = [];
+
+    /// <summary>When the row in use goes, nothing takes the keyboard in its place, whatever was used in it: the next one may hold a button that approves something. Elsewhere only a field leaves it so.</summary>
+    public bool Rests { get; init; }
 
     public void Show(IEnumerable<Keyed> next)
     {
@@ -22,29 +27,46 @@ public sealed partial class KeyedPanel : StackPanel
         var used = Used();
         var had = new Dictionary<string, (Keyed Of, UIElement Element)>(shown.Count);
         for (var i = 0; i < shown.Count; i++) had[shown[i].Key] = (shown[i], Children[i]);
-        for (var i = 0; i < wanted.Count; i++)
-        {
-            var element = had.Remove(wanted[i].Key, out var before) && Equals(before.Of.Content, wanted[i].Content) ? before.Element : wanted[i].Make();
-            if (i < Children.Count && ReferenceEquals(Children[i], element)) continue;
-            Children.Remove(element);
-            // One changed in place goes out first, so those after it stay where they are.
-            if (before.Element is { } old && !ReferenceEquals(old, element) && Children.IndexOf(old) is var at && at >= 0) Children.RemoveAt(at);
-            Children.Insert(Math.Min(i, Children.Count), element);
-        }
-        while (Children.Count > wanted.Count) Children.RemoveAt(Children.Count - 1);
+        List<UIElement> elements = [.. wanted.Select(k => had.Remove(k.Key, out var before) && Equals(before.Of.Content, k.Content) ? before.Element : k.Make())];
+        var goes = used is { } leaving && !elements.Contains(leaving.In);
+        // Before it goes: Windows gives the keyboard to whatever comes next, and the words being typed with it.
+        if (goes && (Rests || used!.Value.Control is TextBox or PasswordBox)) Rest();
+        Order.Put(Children, elements, used?.In);
         shown = wanted;
-        if (used is { } control && wanted.FindIndex(k => k.Key == control.Key) is var on && on >= 0 && Children[on] is var there && !ReferenceEquals(there, control.In)) Named(there, control.Name)?.Focus(FocusState.Programmatic);
+        if (goes && used is { Key: var key, Control: var control } && AutomationProperties.GetName(control) is { Length: > 0 } name && Of(key) is { } there) Named(there, name)?.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>The keyboard is with the part of the window this is in, which does nothing with it, until the person goes on somewhere.</summary>
+    private void Rest()
+    {
+        for (var at = VisualTreeHelper.GetParent(this); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is not UserControl around) continue;
+            var stop = around.IsTabStop;
+            void Left(object sender, RoutedEventArgs e)
+            {
+                // What had it before says so too, a moment later.
+                if (!ReferenceEquals(e.OriginalSource, around)) return;
+                around.LostFocus -= Left;
+                around.IsTabStop = stop;
+            }
+            around.IsTabStop = true;
+            around.LostFocus += Left;
+            if (around.Focus(FocusState.Programmatic)) return;
+            around.LostFocus -= Left;
+            around.IsTabStop = stop;
+        }
     }
 
     /// <summary>What shows the thing of <paramref name="key"/>; null when it is not in the list.</summary>
     public UIElement? Of(string key) => shown.FindIndex(k => k.Key == key) is var at && at >= 0 ? Children[at] : null;
 
-    /// <summary>The control in this list that has the focus: the element it is in, that one's key, and its name.</summary>
-    private (string Key, UIElement In, string Name)? Used()
+    /// <summary>The control in this list that has the focus, the element it is in, and that one's key.</summary>
+    private (string Key, UIElement In, DependencyObject Control)? Used()
     {
-        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused || AutomationProperties.GetName(focused) is not { Length: > 0 } name) return null;
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused) return null;
         for (var at = focused; at is not null; at = VisualTreeHelper.GetParent(at))
-            if (at is UIElement element && Children.IndexOf(element) is var i && i >= 0) return (shown[i].Key, element, name);
+            if (at is UIElement element && Children.IndexOf(element) is var i && i >= 0) return (shown[i].Key, element, focused);
         return null;
     }
 

@@ -108,6 +108,6 @@ internal sealed partial class DraftCard : View
         StartBringIntoView(new() { VerticalAlignmentRatio = 0.5 });
         await Task.Delay(1200);
         card.BorderBrush = Theme.Clear;
-        if (store.Sought == id) store.Sought = null;
+        store.Found(id);
     }
 }

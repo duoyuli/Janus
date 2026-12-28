@@ -15,7 +15,8 @@ public sealed class UsageStore(AppStore root) : Observable
 
     public Task Pick(UsagePeriod period)
     {
-        Period = period;
+        // The numbers of the last one are not this one's, which may not come.
+        (Period, Summary) = (period, new Loadable<UsageSummary>.Idle());
         root.Services.Defaults.Set(Key, Name(period));
         return Load();
     }

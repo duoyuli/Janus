@@ -133,6 +133,10 @@ def project(ctx, c):
     app = ctx.open()
     app.ready()
     st = app.until(lambda s: "怎么跑测试" in texts(s) and "看看有没有对不上的账" in texts(s) and "把旧的构建清掉" in texts(s), "项目页读完", "open project:ledger")
+    at = saved()["path"]
+    c({os.path.dirname(at) + os.sep, os.path.basename(at)} <= set(st["texts"]) and "~\\" not in texts(st), f"文件夹写的是完整路径（{at}）")
+    st = app.until(lambda s: s["copied"] == at and s["feedback"] == "已复制", "右键路径，复制路径", f"menu {at}", "click 复制路径")
+    c(not st["unknown"], "右键路径能复制完整的路径，说已复制")
     shown = st["texts"]
     c(shown.index("等你") < shown.index("把旧的构建清掉", shown.index("等你")) < shown.index("其他") and "金额都用分存。" in shown, "等你的排在前面，旁边有值班、记忆和共享资料")
     served = ctx.api("GET", "/api/loops?lang=zh")["loops"][0]
@@ -145,7 +149,7 @@ def project(ctx, c):
 
     # Its settings.
     st = app.do("click 项目操作", "shot-screen project-menu")
-    c({"项目设置…", "项目记忆", "在文件资源管理器中显示", "删除项目…"} <= set(st["clickable"]), "「项目操作」里的四项")
+    c({"项目设置…", "项目记忆", "在文件资源管理器中显示", "复制路径", "删除项目…"} <= set(st["clickable"]), "「项目操作」里的五项")
     st = app.do("click 项目设置…")
     c(st["sheet"] == "project:ledger" and "删除项目…" in st["clickable"], "项目设置打开了")
     app.do("shot project-settings", "fill 名字 总账", "click 整理记忆时读提交记录", "click 保存")

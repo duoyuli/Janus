@@ -3,7 +3,7 @@ using Janus.Base;
 namespace Janus.Wire;
 
 /// <summary>A document an agent wrote.</summary>
-/// <param name="Folder">Where it is, with `~`.</param>
+/// <param name="Folder">Where it is.</param>
 public sealed record WrittenDoc(string Path, string Name, string Folder);
 
 /// <summary>What the work of a record wrote (`page.inspector` of its view). Files only read are not in it.</summary>

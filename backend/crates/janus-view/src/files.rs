@@ -7,7 +7,7 @@ use crate::Pages;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use janus_base::paths::Written;
+use janus_base::paths::{Written, is_elsewhere};
 use janus_base::sys::RealPath;
 use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
 use janus_kernel::records::RecordRow;
@@ -191,9 +191,13 @@ pub(crate) async fn doc_asset(
     let doc = run_doc(&pages, &row, &q.doc)?;
     let real = real_file(Path::new(&q.path))?;
     let source = std::fs::read_to_string(&doc).unwrap_or_default();
+    let asked = Path::new(&q.path);
     let linked = link_targets(&source)
         .iter()
-        .any(|t| resolve(&doc, t, &pages.k.cfg.host_home).real_path().is_ok_and(|p| p == real));
+        .map(|t| resolve(&doc, t, &pages.k.cfg.host_home))
+        // The document's other links may name other computers, which hear of it when one is looked for.
+        .filter(|p| !is_elsewhere(p) || p == asked)
+        .any(|p| p.real_path().is_ok_and(|p| p == real));
     if !linked {
         return Err(ApiError::forbidden("文档里没有链到这个文件"));
     }

@@ -88,7 +88,7 @@ internal sealed partial class SkillTab : View
         var check = Parts.Plain(L.Text("检查更新"), () => _ = store.Check());
         Parts.Work(check, checking, checking ? L.Text("正在检查…") : L.Text("检查更新"));
         var row = Parts.Setting(title, L.Text("每 6 小时检查一次。关着时只提示有更新，由你来更新"), Parts.Line(8,
-            outdated.Count > 1 ? Parts.Plain(L.Text($"更新全部 {outdated.Count} 个来源"), () => _ = store.Update(outdated)) : null, check, new Switch(title, store.AutoUpdate, on => _ = store.SetAutoUpdate(on))));
+            outdated.Count > 1 ? Parts.Plain(L.Text($"更新全部 {outdated.Count} 个来源"), () => _ = store.Update(outdated)) : null, check, new Switch(title, store.AutoUpdate, store.SetAutoUpdate)));
         row.Margin = new(0, 0, 0, 20);
         return row;
     }

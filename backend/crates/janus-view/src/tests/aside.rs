@@ -490,6 +490,33 @@ fn places(dir: &str) -> Places<'_> {
     Places { workdir: dir, top: dir, home: Path::new("/h"), moved: None }
 }
 
+/// A document on another computer that an agent only named is never looked for: asking whether it is there would
+/// sign the person in to that computer. One where the run itself works is.
+#[cfg(windows)]
+#[test]
+fn a_document_on_another_computer_is_not_looked_for() {
+    let mut log = Log::default();
+    log.add(ev("member.message").actor("lead").text(r"见 `\\server\share\notes.md` 和 `C:\w\plan.md`"));
+    let mut docs = DocsFold::default();
+    docs.apply(&log.events[0], &Value::Null);
+    let looked = std::cell::RefCell::new(Vec::new());
+    let look = |p: &str| {
+        looked.borrow_mut().push(p.to_owned());
+        true
+    };
+    let found = |dir| docs.existing(places(dir), look).into_iter().map(|d| d.path).collect::<Vec<_>>();
+    assert_eq!(found(r"C:\w"), [r"C:\w\plan.md"]);
+    assert!(looked.borrow().iter().all(|p| !p.starts_with(r"\\")), "{looked:?}");
+    assert!(found(r"\\server\share").contains(&r"\\server\share\notes.md".to_owned()));
+}
+
+#[test]
+fn a_path_reads_as_people_write_it_on_its_system() {
+    use crate::docs::tilde;
+    assert_eq!(tilde("/Users/me/work/a.md"), "~/work/a.md");
+    assert_eq!(tilde(r"C:\Users\me\work\a.md"), r"C:\Users\me\work\a.md");
+}
+
 /// A delivery lists its files from the top of the worktree, also when the project is a folder in it:
 /// each is the file there, and none is taken for one of the same name in the project's folder.
 #[test]

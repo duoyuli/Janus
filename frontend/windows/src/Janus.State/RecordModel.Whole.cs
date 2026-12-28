@@ -54,8 +54,12 @@ public sealed partial class RecordModel
         return true;
     }
 
-    /// <summary>What was written for <paramref name="was"/> and not sent: the same record, opened as what it is now.</summary>
-    internal void TakeDrafts(RecordModel was) => (Lead.Draft, Lead.Images) = (was.Lead.Draft, was.Lead.Images);
+    /// <summary>What was written in <paramref name="was"/> and not sent, messages and answers alike: the same record, opened as what it is now.</summary>
+    internal void TakeDrafts(RecordModel was)
+    {
+        foreach (var talk in was.talks.Values.Where(t => !t.Empty)) (Talk(talk.Target).Draft, Talk(talk.Target).Images) = (talk.Draft, talk.Images);
+        Asks.TakeDrafts(was.Asks);
+    }
 
     public Task Delete() => root.Delete(Id, Owner, View.Title, Project?.Name, View.May("delete") is { Ok: false } may ? may.Why : null);
 

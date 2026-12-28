@@ -409,7 +409,8 @@ def employees(ctx, c):
     st = app.do("click 小周", "click 归档")
     st = app.until(lambda s: "已归档" in s["texts"], "小周归档")
     c(served(ctx, "employees")["zhou"]["archived"], "没人用的可以归档，列在最后")
-    st = app.do("click 小周 的更多操作", "click 删除…")
+    # The app reads the setup again before it asks.
+    st = app.until(lambda s: s["asked"], "删除先问", "click 小周 的更多操作", "click 删除…")
     c("小周" in st["asked"]["title"] and "zhou" in served(ctx, "employees"), "删除前先问，没答应就还在")
     app.do("answer yes", "click 小周 的更多操作", "click 删除…")
     app.until(lambda s: "小周" not in s["clickable"], "小周从列表里消失")
