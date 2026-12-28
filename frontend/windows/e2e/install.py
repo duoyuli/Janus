@@ -44,6 +44,7 @@ DESKTOP = os.path.join(os.environ["USERPROFILE"], "Desktop", "Janus.lnk")
 HOME = os.path.join(os.environ["USERPROFILE"], ".janus")
 ENTRY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Janus"
 SYSTEM = os.environ["SystemRoot"]
+DUMPS = r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Janus.exe"
 WINDOWS = r"Software\Microsoft\Windows\CurrentVersion"
 # What the app and Windows write for it as it is used: opening at sign-in, and notifications.
 WRITTEN = ((WINDOWS + r"\Run", "Janus"), (WINDOWS + r"\Explorer\StartupApproved\Run", "Janus"), (r"Software\Classes\AppUserModelId\velopack.Janus", "Program"),
@@ -99,6 +100,29 @@ def listening(pids):
 def firewall():
     """The firewall's rules about a Janus: Windows writes them as it asks whether to let one onto the network."""
     return powershell("ConvertTo-Json -Compress @(Get-NetFirewallApplicationFilter | Where-Object Program -like '*janus*' | Select-Object -ExpandProperty Program)")
+
+
+def keep_dumps(folder):
+    """Have Windows keep the memory of a Janus that crashes, in `folder`. That is a setting of the whole computer: only where it is thrown away after."""
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, DUMPS, 0, winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as key:
+            winreg.SetValueEx(key, "DumpFolder", 0, winreg.REG_EXPAND_SZ, folder)
+            winreg.SetValueEx(key, "DumpCount", 0, winreg.REG_DWORD, 2)
+            # The whole of it: what WinUI ends the app over (0xC000027B) lies in the heap.
+            winreg.SetValueEx(key, "DumpType", 0, winreg.REG_DWORD, 2)
+    except PermissionError:
+        say("不是管理员，应用崩溃时不会留下转储")
+
+
+def crashes():
+    """What Windows wrote down of a Janus that crashed since the computer started: in which module and where, and .NET's own words."""
+    try:
+        return powershell("ConvertTo-Json -Compress @(Get-WinEvent -ErrorAction SilentlyContinue -FilterHashtable @{LogName='Application';ProviderName='Application Error','Windows Error Reporting','.NET Runtime'} | "
+                          "Where-Object Message -like '*Janus*' | ForEach-Object { $_.TimeCreated.ToString('o') + ' ' + $_.ProviderName + \"`n\" + $_.Message })")
+    except (subprocess.CalledProcessError, ValueError) as e:
+        return [f"读不到 Windows 的记录：{e}"]
 
 
 def files(folder):
@@ -218,7 +242,7 @@ def opens(ctx, c):
 
     service = services()
     code = leave(ctx.app)
-    c(code == 0 and service and wait(lambda: not service & services(), "服务停下", 15), f"退出应用（退出码 {code}），服务也停下了")
+    c(code == 0 and service and wait(lambda: not service & services(), "服务停下", 15), f"退出应用（退出码 {code:#x}），服务也停下了")
     c(wait(lambda: not processes(), "安装目录里的程序都结束", 15), "没有留下进程")
 
 
@@ -394,6 +418,7 @@ def main():
     out = os.path.abspath(args.out or os.path.join(tmp, "report"))
     os.makedirs(out, exist_ok=True)
     ctx, results = Ctx(args, tmp, out), []
+    keep_dumps(os.path.join(out, "dumps"))
     stages = (("install", installs), ("open", opens), ("update", updates), ("uninstall", leaves))
     for name, stage in stages:
         try:
@@ -407,6 +432,10 @@ def main():
     for log in glob.glob(os.path.join(HOME, "logs", "*.log")) + glob.glob(os.path.join(os.environ["LOCALAPPDATA"], "velopack", "*.log")):
         with open(log, encoding="utf-8", errors="replace") as said, open(os.path.join(out, "log-" + os.path.basename(log)), "w", encoding="utf-8") as kept:
             kept.write(said.read())
+    if crashed := crashes():
+        say(f"Janus 崩溃的记录在 crashes.log（{len(crashed)} 条），内存在 dumps 里")
+        with open(os.path.join(out, "crashes.log"), "w", encoding="utf-8") as kept:
+            kept.write("\n\n".join(crashed))
     write_report(os.path.join(out, "report.md"), "Windows 安装包", results)
     failed = [r.name for r in results if not r.passed]
     say(f"{len(results) - len(failed)}/{len(stages)} 段通过" + (f"，没通过：{'、'.join(failed)}" if failed else "") + f"；报告在 {out}")
