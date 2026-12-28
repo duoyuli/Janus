@@ -72,6 +72,8 @@ pub const PROGRAM_SETTINGS: &[(&str, &str)] = &[
     ("GIT_CONFIG_VALUE_0", "true"),
 ];
 pub const GIT_SETTINGS: &[&str] = &["-c", "core.longpaths=true"];
+/// Git Credential Manager opens a window, and from it a browser.
+pub const SIGN_IN_TIME: std::time::Duration = std::time::Duration::from_secs(180);
 
 pub const SETTINGS_VARS: &[(&str, &str)] = &[("APPDATA", r"AppData\Roaming"), ("LOCALAPPDATA", r"AppData\Local")];
 pub const NAMED_FILES: &[(&str, &str)] = &[("GIT_CONFIG_GLOBAL", ".gitconfig"), ("NPM_CONFIG_USERCONFIG", ".npmrc")];

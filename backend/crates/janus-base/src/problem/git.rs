@@ -5,6 +5,23 @@ use super::{Problem, net, says};
 use crate::here;
 use crate::lang::Lang;
 
+/// What git says when the remote wants a sign-in it has none for, or not one it takes.
+const SIGNED_OUT: &[&str] = &[
+    "permission denied (publickey)",
+    "host key verification failed",
+    "authentication failed",
+    "could not read username",
+    "could not read password",
+    "terminal prompts disabled",
+    "invalid username or password",
+    "the requested url returned error: 403",
+];
+
+/// Whether git's words `raw` say that it lacks a sign-in.
+pub fn signed_out(raw: &str) -> bool {
+    says(raw, SIGNED_OUT)
+}
+
 /// What `raw`, git's own words, comes down to; none when it is none of the known ones.
 pub fn failed(raw: &str, l: Lang) -> Option<Problem> {
     let p = if says(raw, &["please tell me who you are", "empty ident", "unable to auto-detect email"]) {
@@ -15,19 +32,7 @@ pub fn failed(raw: &str, l: Lang) -> Option<Problem> {
                 "In a terminal, run git config --global user.name \"Your Name\" and git config --global user.email \"you@example.com\", then try again.",
             ),
         )
-    } else if says(
-        raw,
-        &[
-            "permission denied (publickey)",
-            "host key verification failed",
-            "authentication failed",
-            "could not read username",
-            "could not read password",
-            "terminal prompts disabled",
-            "invalid username or password",
-            "the requested url returned error: 403",
-        ],
-    ) {
+    } else if signed_out(raw) {
         Problem::user(
             l.pick("git 没能用你的身份连上远端仓库", "git could not sign in to the remote repository"),
             l.pick(

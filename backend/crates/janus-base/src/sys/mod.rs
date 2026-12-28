@@ -148,6 +148,10 @@ pub fn decoded(bytes: &[u8]) -> String {
 /// take paths over 260 characters, which a worktree in Janus home makes of a long one in the project.
 pub(crate) const GIT_SETTINGS: &[&str] = imp::GIT_SETTINGS;
 
+/// How long the person may take to sign in where Git asks them to in a window of its own; none where it has
+/// no window.
+pub(crate) const SIGN_IN_TIME: std::time::Duration = imp::SIGN_IN_TIME;
+
 /// Make a link at `at` that leads to `target`, a file or a folder; a relative `target` is taken
 /// from the folder `at` is in. No administrator is needed for either on any system, so on Windows
 /// a link to a folder is a junction, and one to a file may have to be a hard link: it then stops

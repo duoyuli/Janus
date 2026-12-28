@@ -1,10 +1,10 @@
 //! Repositories the person names by their address: the one the steward's wiki is kept in sync with
 //! (`remote`), and the ones they start a project from (`clone`).
 
-use super::{NO_UPKEEP, command, complaint, read, talk};
+use super::{NO_UPKEEP, command, complaint, read};
 use crate::here;
 use crate::lang::Lang;
-use crate::process::StartAsync;
+use crate::process::{STOP_GRACE, StartAsync};
 use crate::tr;
 use anyhow::{Context, Result, bail};
 use std::path::Path;
@@ -100,8 +100,12 @@ pub fn repo_name(url: &str) -> &str {
 /// How `remote` reaches a repository the person named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
-    /// With this Mac's own sign-ins (its SSH keys, the passwords the keychain keeps for Git).
+    /// With this Mac's own sign-ins (its SSH keys, the passwords the keychain keeps for Git), and no
+    /// question where there is none.
     Signed,
+    /// The same, for something the person asked for just now: where Git has a window to sign in with (Git
+    /// Credential Manager's, on Windows), it may open it.
+    Asked,
     /// With none: no setting of the person's, no helper that hands over a password. What answers
     /// then answers anyone.
     Anonymous,
@@ -117,7 +121,7 @@ fn reaching(cwd: &Path, reach: Reach, local: bool) -> Command {
     cmd.args(NO_UPKEEP).args(["-c", "core.hooksPath=/dev/null"]);
     cmd.env("GIT_ALLOW_PROTOCOL", if local { "https:ssh:file" } else { "https:ssh" });
     match reach {
-        Reach::Signed => {
+        Reach::Signed | Reach::Asked => {
             let own_ssh = read(cwd, &["config", "--get", "core.sshCommand"]).is_some_and(|s| !s.trim().is_empty());
             if std::env::var_os("GIT_SSH_COMMAND").is_none() && !own_ssh {
                 cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
@@ -159,10 +163,26 @@ fn without_sign_ins(text: &str) -> String {
 // @project-doc docs/operations/20261206-security_steward.md#steward_wiki_remote
 pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, local: bool) -> Result<String> {
     let mut cmd = reaching(cwd, reach, local);
-    // Git Credential Manager, which Git for Windows signs in with, would open its window again at every
-    // try once a sign-in ran out: nobody asked for one that runs by the clock. It fails, and the page says so.
-    cmd.env("GCM_INTERACTIVE", "never");
-    let out = talk(cmd, args, limit).await.context("连接仓库超时")?;
+    let mut limit = limit;
+    if reach == Reach::Asked {
+        limit = limit.max(crate::sys::SIGN_IN_TIME);
+    } else {
+        // Its window would open again at every try once a sign-in ran out: nobody asked for one that
+        // runs by the clock.
+        cmd.env("GCM_INTERACTIVE", "never");
+    }
+    cmd.args(args).env("GIT_LFS_SKIP_SMUDGE", "1");
+    let mut cmd = tokio::process::Command::from(cmd);
+    cmd.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    let (child, family) = cmd.start_family().context("运行 git 失败")?;
+    let mut ended = std::pin::pin!(child.wait_with_output());
+    let Ok(out) = tokio::time::timeout(limit, &mut ended).await else {
+        // Ending it also ends what it started: the ssh or https helper, the window to sign in with.
+        family.stop();
+        let _ = tokio::time::timeout(2 * STOP_GRACE, ended).await;
+        bail!("连接仓库超时");
+    };
+    let out = out?;
     if !out.status.success() {
         bail!("{}", on_one_line(&out));
     }
@@ -352,5 +372,26 @@ mod tests {
         assert!(matches!(stopped, Err(CloneError::Stopped)), "{stopped:?}");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing is left of either");
         assert!(started.elapsed() < Duration::from_secs(20));
+    }
+
+    /// What a try started goes with it when its time is over: a window to sign in with, a helper.
+    #[tokio::test]
+    async fn nothing_of_a_try_that_took_too_long_stays() {
+        let dir = crate::testkit::resolved_dir("git-remote-late");
+        git(&dir, &["init", "-q"]);
+        let pid = dir.join("pid");
+        let program = dir.join("helper.py");
+        crate::testkit::write(
+            &program,
+            "import os, sys, time\nopen(sys.argv[1], 'w').write(str(os.getpid()))\ntime.sleep(60)\n",
+        );
+        let shown = |p: &Path| p.display().to_string().replace('\\', "/");
+        git(&dir, &["config", "core.sshCommand", &format!("python3 '{}' '{}'", shown(&program), shown(&pid))]);
+        let started = std::time::Instant::now();
+        let late = remote(&dir, &["ls-remote", "git@h:x.git"], Duration::from_secs(3), Reach::Signed, false).await;
+        assert!(late.unwrap_err().to_string().contains("超时"));
+        assert!(started.elapsed() < Duration::from_secs(20));
+        let pid = std::fs::read_to_string(&pid).unwrap().parse().unwrap();
+        assert!(!crate::process::is_running(pid));
     }
 }

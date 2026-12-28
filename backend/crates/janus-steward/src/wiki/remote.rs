@@ -14,6 +14,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::git::{Address, Reach, address};
 use janus_base::here;
 use janus_base::lang::Lang;
+use janus_base::problem::git::signed_out;
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -187,6 +188,16 @@ fn needs_sign_in(why: &str) -> bool {
     SAID.iter().any(|s| why.contains(s))
 }
 
+/// How to give this Mac's Git the sign-in it lacks for the repository at `url`: Janus keeps none.
+fn sign_in(url: &str, l: Lang) -> String {
+    here!(
+        l,
+        "这台 Mac 上的 Git 还没登录这个仓库：在终端运行 git ls-remote {}，按提示登录或配好 SSH 密钥，能列出内容后回来再试。Janus 不保存密码。",
+        "Git on this Mac is not signed in to this repository: in a terminal, run git ls-remote {} and sign in or set up an SSH key as asked; once it answers, try again here. Janus keeps no password.",
+        url
+    )
+}
+
 /// One line of the test, as the app shows it: `state` is `ok`, `failed` or `unknown`, and its
 /// tone the colour it is shown in.
 fn check(line: String, state: &str, detail: String) -> Value {
@@ -201,7 +212,11 @@ fn check(line: String, state: &str, detail: String) -> Value {
 impl Steward {
     /// `git` talking to the wiki's repository with this Mac's sign-ins.
     async fn remote_git(&self, store: &Store, args: &[&str], limit: Duration) -> Result<String> {
-        janus_base::git::remote(&store.dir, args, limit, Reach::Signed, self.k.cfg.local_remotes).await
+        self.reach_git(store, args, limit, Reach::Signed).await
+    }
+
+    async fn reach_git(&self, store: &Store, args: &[&str], limit: Duration, reach: Reach) -> Result<String> {
+        janus_base::git::remote(&store.dir, args, limit, reach, self.k.cfg.local_remotes).await
     }
 
     /// Test `url` and, when it passes, keep the wiki in sync with it: the lines of the test, and
@@ -227,10 +242,15 @@ impl Steward {
         janus_base::git::write(&store.dir, &["config", "core.symlinks", "false"])?;
         let _one = self.state.wiki_sync.one.lock().await;
         let what = tr!(l, "能连上、能读", "Reachable and readable");
-        let refs = match self.remote_git(&store, &["ls-remote", &url], TEST_LIMIT).await {
+        // Signed in here, it is for what follows too.
+        let refs = match self.reach_git(&store, &["ls-remote", &url], TEST_LIMIT, Reach::Asked).await {
             Ok(r) => r,
             Err(e) => {
-                checks.push(check(what, "failed", format!("{e:#}")));
+                let mut why = format!("{e:#}");
+                if signed_out(&why) {
+                    why = format!("{}\n{why}", sign_in(&url, l));
+                }
+                checks.push(check(what, "failed", why));
                 return failed(checks);
             }
         };
@@ -355,7 +375,7 @@ impl Steward {
         if self.steward_settings()?.wiki_remote.is_none() {
             bail!("Wiki 还没有连接 Git 仓库");
         }
-        self.wiki_sync(true).await?;
+        self.sync_as(true, Reach::Asked).await?;
         Ok(json!({ "ok": true }))
     }
 
@@ -405,6 +425,11 @@ impl Steward {
     /// wrong is kept for the page to say, and tried again next time. The app hears of every change
     /// the page shows, the times it pushed and fetched too (`stamp`).
     pub async fn wiki_sync(self: &Arc<Self>, now: bool) -> Result<()> {
+        self.sync_as(now, Reach::Signed).await
+    }
+
+    /// `wiki_sync`, reaching the repository as `reach`.
+    async fn sync_as(self: &Arc<Self>, now: bool, reach: Reach) -> Result<()> {
         let _one = self.state.wiki_sync.one.lock().await;
         let settings = self.steward_settings()?;
         let Some(url) = settings.wiki_remote.clone() else { return Ok(()) };
@@ -422,7 +447,7 @@ impl Steward {
             Some(s) => now || s.fetch_soon || s.fetched_at.is_none_or(|t| now_ms() - t >= FETCH_EVERY),
         };
         if due {
-            match self.fetch_wiki(&store, &url).await {
+            match self.fetch_wiki(&store, &url, reach).await {
                 Err(e) => return self.sync_failed(era, e),
                 Ok(Some(ask)) => {
                     if let Some(mut s) = st() {
@@ -516,8 +541,8 @@ impl Steward {
     /// Fetch the repository's `main` and move the sync point to it; what the person must be asked
     /// when its history no longer holds what was synced, the sync point staying where it was until
     /// they answer. A repository with no `main` (emptied) is pushed to again.
-    async fn fetch_wiki(&self, store: &Store, url: &str) -> Result<Option<Ask>> {
-        let refs = self.remote_git(store, &["ls-remote", url, "refs/heads/main"], TALK_LIMIT).await?;
+    async fn fetch_wiki(&self, store: &Store, url: &str, reach: Reach) -> Result<Option<Ask>> {
+        let refs = self.reach_git(store, &["ls-remote", url, "refs/heads/main"], TALK_LIMIT, reach).await?;
         let Some(theirs) = refs.split_whitespace().next().map(str::to_string) else {
             forget_synced(store);
             return Ok(None);
@@ -711,10 +736,14 @@ impl Steward {
                         ),
                     )
                     .detail(why),
-                    None => janus_base::problem::git::failed(why, l).unwrap_or_else(|| {
-                        let first = why.lines().next().unwrap_or_default();
-                        Problem::new(Owner::Unknown, first, detail.clone()).detail(why)
-                    }),
+                    None => match janus_base::problem::git::failed(why, l) {
+                        Some(p) if signed_out(why) => Problem { fix: sign_in(&url, l), ..p },
+                        Some(p) => p,
+                        None => {
+                            let first = why.lines().next().unwrap_or_default();
+                            Problem::new(Owner::Unknown, first, detail.clone()).detail(why)
+                        }
+                    },
                 },
             };
             problem = Some(p.action(tr!(l, "立即同步", "Sync now"), janus_base::problem::Target::Retry));

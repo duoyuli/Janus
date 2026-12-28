@@ -513,6 +513,43 @@ async fn a_rewritten_history_is_asked_again_after_a_restart() {
     assert!(remote_view(&app)["ask"].is_null());
 }
 
+/// Git may open a window to sign in with only for what the person just asked for: the first word with
+/// the repository when they connect it or sync now, never a sync by the clock. Without a sign-in, both
+/// say where to get one.
+#[tokio::test]
+async fn only_the_person_s_own_click_may_ask_for_a_sign_in() {
+    let (app, d) = ready("wiki-remote-sign-in");
+    let store = app.wiki();
+    write(&app, "人/张三", ZHANG, Author::Steward);
+    // In ssh's place: what Git was told of its window, and no sign-in.
+    let log = d.join("asked.txt");
+    let ssh = format!(
+        "echo \"${{GCM_INTERACTIVE:-may}}\" >> '{}'; echo 'git@git.example.com: Permission denied (publickey).' >&2; false",
+        log.written().replace('\\', "/")
+    );
+    git(&store.dir, &["config", "core.sshCommand", &ssh]);
+    // Or Git first runs it once to see which ssh it is.
+    git(&store.dir, &["config", "ssh.variant", "ssh"]);
+    let asked = || std::fs::read_to_string(&log).unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" ");
+    let url = "git@git.example.com:me/wiki.git";
+
+    let v = connect(&app, url).await;
+    assert_eq!((states(&v), asked()), (vec!["ok".into(), "failed".into()], "may".into()), "{v}");
+    let how = format!("git ls-remote {url}");
+    assert!(v["checks"][1]["detail"].as_str().unwrap().contains(&how), "{v}");
+
+    let mut s = app.steward_settings().unwrap();
+    s.wiki_remote = Some(url.into());
+    app.k.db.put_app_setting(&s, janus_base::util::now_ms()).unwrap();
+    app.wiki_sync(false).await.unwrap();
+    app.wiki_sync(true).await.unwrap();
+    assert_eq!(asked(), "may never never");
+    app.sync_wiki_now().await.unwrap();
+    assert_eq!(asked(), "may never never may");
+    let view = remote_view(&app);
+    assert!(view["problem"]["fix"].as_str().unwrap().contains(&how), "{view}");
+}
+
 /// A push that fails is said on the wiki, this Mac keeps its changes, and the next sync tries
 /// again.
 #[tokio::test]
