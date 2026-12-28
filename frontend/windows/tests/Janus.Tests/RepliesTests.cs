@@ -73,6 +73,26 @@ public sealed class RepliesTests
     }
 
     [Fact]
+    public void How_a_row_stands_under_the_one_above_it()
+    {
+        static Row Post(string news, bool? whole = null) => new Row.Post(1, Gap.Loose, new(Json.Parse(news)), whole);
+        Row said = new Row.Text(2, Gap.Block, "接着说", true, null);
+        var head = new Row.Head(3, Gap.Round, "lead", true, 0, "", "", null, null);
+        Row start = Post("""{"kind":"start","by":"m1"}"""), folded = Post("""{"kind":"result","by":"m1"}""", false), open = Post("""{"kind":"result","by":"m1"}""", true), handed = Post("""{"kind":"dispatch","by":"lead"}""");
+        // The lead's name is said again after someone else's news, not after its own.
+        Assert.Equal(new(Gap.Round, true, false), said.Under(start));
+        Assert.Equal(new(Gap.Block, false, false), said.Under(handed));
+        Assert.Equal(new(Gap.Round, false, false), head.Under(start));
+        // What it hands out goes without its name only right under its own turn's line.
+        Assert.Equal(new(Gap.Block, false, true), handed.Under(head));
+        Assert.Equal(new(Gap.Loose, false, false), handed.Under(start));
+        Assert.Equal(new(Gap.Loose, false, false), handed.Under(head with { Member = "m1" }));
+        // One line after another is a list; an opened result is none.
+        Assert.Equal([Gap.Half, Gap.Half, Gap.Loose, Gap.Loose], new[] { folded.Under(start), start.Under(folded), open.Under(start), start.Under(open) }.Select(s => s.Gap));
+        Assert.Equal(new(Gap.None, false, false), said.Under(null));
+    }
+
+    [Fact]
     public void What_a_turn_changed_comes_with_its_lines()
     {
         var view = new RecordView(Json.Parse("""{"diffs":{"4":[{"path":"/w/a.md","lines":[{"mark":"+","text":"一"}]},{"path":"/w/b.md","lines":[{"mark":"-","text":"二"}]}]},"sessions":{"member:lead":{"rows":[{"kind":"edits","id":9,"files":[{"path":"/w/b.md","added":0,"removed":1,"changes":[{"seq":4,"index":1},{"seq":8,"index":0}]}]}]}}} """));

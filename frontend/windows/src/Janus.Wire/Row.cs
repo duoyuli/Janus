@@ -29,6 +29,23 @@ public abstract record Row(int Id, Gap Gap)
     /// <summary>News of the team in the lead's conversation. <paramref name="Whole"/> as for <see cref="Text"/>.</summary>
     public sealed record Post(int Id, Gap Gap, Wire.Post News, bool? Whole) : Row(Id, Gap);
 
+    /// <summary>How a row stands under the one above it.</summary>
+    /// <param name="Again">The lead goes on in its turn after someone else's news: its name is said again.</param>
+    /// <param name="Named">What the lead handed out, right under the line of its own turn, which names it already.</param>
+    public readonly record struct Stand(Gap Gap, bool Again, bool Named);
+
+    /// <summary>How this row stands under <paramref name="above"/>; null at the top of the conversation.</summary>
+    public Stand Under(Row? above)
+    {
+        var again = this is Text or Activity && above is Post { News.By: var by } && by != SessionTarget.Lead.Id;
+        var named = this is Post { News: { Kind: Wire.Post.Kinds.Dispatch } news } && above is Head head && head.Member == news.By;
+        // News of one line each, one after another, reads as a list.
+        return new(above is null ? Gap.None : named ? Gap.Block : again ? Gap.Round : Brief(this) && Brief(above) ? Gap.Half : Gap, again, named);
+    }
+
+    /// <summary>News that shows as one line: someone began, or a result that is not opened.</summary>
+    private static bool Brief(Row row) => row is Post { News.Kind: Wire.Post.Kinds.Start } or Post { News.Kind: Wire.Post.Kinds.Result, Whole: false };
+
     /// <summary>The rows <paramref name="served"/> of <paramref name="view"/>, with what the person opened and folded by hand (<paramref name="hand"/>, by row). One of a kind
     /// this app does not know is left out.</summary>
     public static IReadOnlyList<Row> All(Json served, RecordView view, IReadOnlyDictionary<int, bool> hand)

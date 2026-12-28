@@ -41,9 +41,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         _ => 0,
     };
 
-    /// <summary><paramref name="row"/> to draw; <paramref name="first"/>: at the top of the conversation, with nothing above it.</summary>
-    public Keyed Of(Row row, bool first)
+    /// <summary><paramref name="row"/> to draw under <paramref name="above"/>; null at the top of the conversation.</summary>
+    public Keyed Of(Row row, Row? above)
     {
+        var stand = row.Under(above);
         // What the row shows besides itself, so that it is drawn again when that changes.
         object? beside = row switch
         {
@@ -54,17 +55,18 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             Row.Item { Piece.Line: Line.Proposal } => run.Root.StartsWork?.Recruits(run.Id),
             _ => null,
         };
-        return new($"{row.Id}", (row, first, beside), () =>
+        return new($"{row.Id}", (row, stand, beside), () =>
         {
-            var drawn = Draw(row);
+            var drawn = Draw(row, stand.Named);
+            if (stand.Again) drawn = Parts.Column(6, SpeakerLine.Of(run.Root, run.Speaker(SessionTarget.Lead.Id)), drawn);
             // What the view holds on to while rows above it change.
             drawn.CanBeScrollAnchor = true;
-            drawn.Margin = new(0, first ? 0 : Space(row.Gap), 0, 0);
+            drawn.Margin = new(0, Space(stand.Gap), 0, 0);
             return drawn;
         });
     }
 
-    private FrameworkElement Draw(Row row) => row switch
+    private FrameworkElement Draw(Row row, bool named) => row switch
     {
         Row.Section section => Parts.Column(6, [Piece(section.Opening), .. section.Injected.Select(Piece)]),
         Row.Item item => Piece(item.Piece),
@@ -72,7 +74,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         Row.Activity activity => Activity(activity),
         Row.Text text => Words(text.Id, text.Words, text.Reply ? Theme.Ink : Theme.Dim, text.Whole),
         Row.Edits edits => Edits(edits),
-        Row.Post post => PostView.Of(run, post.News, effects, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
+        Row.Post post => PostView.Of(run, post.News, effects, named: named, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
         _ => new Border(),
     };
 
@@ -83,18 +85,25 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     private StackPanel Head(Row.Head head)
     {
-        FrameworkElement Line() => head.Running ? Shimmer.Over(Parts.Ticking(() => Running(head), Face.Note, Theme.Dim)) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
+        FrameworkElement Line() => head.Running ? Going(head) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
         return Parts.Column(6, SpeakerLine.Of(run.Root, Whose(head)),
             head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running ? Line() : null);
     }
 
-    /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running; after a while without a word, that too.</summary>
+    /// <summary>What the turn is at, a light passing over it; after a while without a word from the agent, that too.</summary>
+    private StackPanel Going(Row.Head head)
+    {
+        var quiet = talk.Session.Quiet is { } q ? Parts.Ticking(() => q.At(Format.NowMs()) ?? "", Face.Note, Theme.Faint) : null;
+        if (quiet is not null) ToolTipService.SetToolTip(quiet, talk.Session.Quiet!.Help);
+        return Parts.Line(8, Shimmer.Over(Parts.Ticking(() => Running(head), Face.Note, Theme.Dim)), quiet);
+    }
+
+    /// <summary>`正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log`, the clock running.</summary>
     private string Running(Row.Head head)
     {
-        var now = (DateTime.UtcNow - DateTime.UnixEpoch).TotalMilliseconds;
-        var took = Format.Dur(Math.Max(0, now - head.Start));
+        var took = Format.Dur(Math.Max(0, Format.NowMs() - head.Start));
         var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
-        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), head.Stats, step, talk.Session.Quiet?.At(now) }.Where(s => !string.IsNullOrEmpty(s)));
+        return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), head.Stats, step }.Where(s => !string.IsNullOrEmpty(s)));
     }
 
     // MARK: Calls

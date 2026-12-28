@@ -201,6 +201,9 @@ def writing(ctx, c):
 
     app.do("draft member:lead [hold] 对账", "press return")
     app.until(lambda s: "停止这一轮" in lead(s)["buttons"], "Agent 忙着", show=lead)
+    app.until(lambda s: any(t.startswith("正在工作 · ") for t in s["texts"]), "写着正在工作多久了", show=lambda s: s["texts"][-12:])
+    app.do("shot-screen turn-going")
+    c(drawn(app.picture("turn-going")), "正在工作的那一行，有光扫过（turn-going.png）")
     app.do("draft member:lead 顺便看看上个月的账，差的那一分是不是也从那里来的。" * 3, "press return")
     waiting = lambda: ctx.api("GET", f"{ctx.at(talk)}/view?session=member:lead&lang=zh")["sessions"]["member:lead"]["pending"]  # noqa: E731
     wait(lambda: waiting(), "消息在等这一轮", 20)

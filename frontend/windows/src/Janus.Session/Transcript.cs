@@ -94,7 +94,7 @@ public sealed partial class Transcript : View
         var all = new List<Keyed>();
         if (talk.Loaded && talk.Rows.Count == 0) all.Add(new("empty", null, () => Parts.Text(L.Text("开跑后，对话和工具调用会实时出现在这里"), color: Theme.Faint)));
         if (start > 0) all.Add(new("earlier", start, () => Earlier(start)));
-        for (var i = start; i < talk.Rows.Count; i++) all.Add(paint.Of(talk.Rows[i], first: i == 0));
+        for (var i = start; i < talk.Rows.Count; i++) all.Add(paint.Of(talk.Rows[i], i == 0 ? null : talk.Rows[i - 1]));
         // The view's own anchoring does nothing at the very top: what moved is put back here.
         var held = Following ? null : rows.Children.OfType<FrameworkElement>().FirstOrDefault(r => r.CanBeScrollAnchor && Place(r) + r.ActualHeight > 0);
         var was = held is null ? 0 : Place(held);

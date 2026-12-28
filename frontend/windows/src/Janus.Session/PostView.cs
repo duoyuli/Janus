@@ -24,9 +24,10 @@ public static class PostView
     private static bool Newest(RecordModel run, Post post) => post.Kind == Post.Kinds.Delivery && post.Number == run.Delivery.Delivery?.Count;
 
     /// <param name="within">In the course of its subtask: which one it is about goes without saying, and nothing is folded.</param>
+    /// <param name="named">What is above says who this is.</param>
     /// <param name="whole">Whether all of a result shows; null where the person has not folded or opened it and cannot.</param>
     /// <param name="turn">Folds and opens it.</param>
-    public static FrameworkElement Of(RecordModel run, Post post, ISystemEffects effects, bool within = false, bool? whole = null, Action? turn = null)
+    public static FrameworkElement Of(RecordModel run, Post post, ISystemEffects effects, bool within = false, bool named = false, bool? whole = null, Action? turn = null)
     {
         void Open() => run.Panel.Show(new PanelTab.Subtask(post.Subtask!));
         MarkdownView? Words() => post.Text.Length == 0 ? null : Markdown(post.Text, effects);
@@ -38,7 +39,7 @@ public static class PostView
                 var began = Parts.Text(post.Text, Face.Note, Theme.Faint);
                 return When(within || post.Subtask is null ? began : Parts.Bare(began, post.Text, Open), post);
             case Post.Kinds.Dispatch:
-                return Parts.Column(6, Head(null), Parts.Text(post.Title, wrap: true), Parts.Column(0, [.. post.Subtasks.Select(s => SubtaskLine.Of(run, s.Id, s.Scope))]));
+                return Parts.Column(6, named ? null : Head(null), Parts.Text(post.Title, wrap: true), Parts.Column(0, [.. post.Subtasks.Select(s => SubtaskLine.Of(run, s.Id, s.Scope))]));
             case Post.Kinds.Result:
                 var all = within || (whole ?? post.More);
                 var said = L.Text($"{run.Who(post.By).Name}：{(all || post.Brief.Length == 0 ? post.Title : post.Brief)}");
