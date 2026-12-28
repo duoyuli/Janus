@@ -23,7 +23,7 @@ use janus_kernel::{Change, Kernel};
 use janus_library::Library;
 use janus_model::record::events::EventKind;
 use janus_model::record::facts::OpFacts;
-use janus_model::record::status::{AfterRestart, RecordStatus};
+use janus_model::record::status::{AfterRestart, CutOff, RecordStatus};
 use janus_model::record::{LogOwner, RecordKind};
 use janus_ports::{GoalRuns, Holds, KeptMemories, RecordViews, SoloStarts};
 use janus_session::Sessions;
@@ -140,6 +140,12 @@ impl Holding {
         ids.extend(self.solos.at_work());
         ids.sort();
         ids
+    }
+
+    /// What of `at_work` the person is asked about before quitting cuts it off: all but the
+    /// consolidations Janus started on its own.
+    pub fn quit_cuts_off(&self) -> Option<CutOff> {
+        self.runs.quit_cuts_off().max(self.solos.quit_cuts_off())
     }
 
     /// What the action rule of its kind reads about the run or Solo `row` records: the memory of

@@ -134,8 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateNow
         }
         Task { @MainActor in
-            let quit = await s.mayQuit {
-                confirm(L.text("退出 Janus？"), L.text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"), ok: L.text("退出"))
+            let quit = await s.mayQuit { words in
+                confirm(L.text("退出 Janus？"), words, ok: L.text("退出"))
             }
             if quit { self.model.backend.stop() }
             sender.reply(toApplicationShouldTerminate: quit)

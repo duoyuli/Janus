@@ -184,6 +184,50 @@ def ended(app, what):
     return wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, what, 30)[0]
 
 
+@scenario("quit-consolidating")
+def quit_consolidating(ctx, c):
+    """退出时只有项目记忆在整理：Janus 自己开始的、打开后补做的都不问，直接退出；自己点的先问，说的是整理，答应才退出"""
+    app = ctx.open()
+    app.ready()
+    where = "/api/projects/ledger/memories?lang=zh"
+    ctx.team("ledger", lead="claude", read_commits=True)
+
+    def consolidating(other_than=()):
+        def at_work():
+            meta = ctx.api("GET", "/api/meta")
+            return [solo for solo in meta["atWork"] if solo not in other_than] and meta
+        meta = wait(at_work, "在整理项目记忆", 90)
+        running = ctx.api("GET", where)["consolidation"]["running"]
+        c(meta["atWork"] == [running], f"在做的只有这次整理（{meta['atWork']}）")
+        return running
+
+    def quits_unasked(what):
+        service = ctx.holder()
+        app.do("answer no")
+        app.hand("tray 退出 Janus")
+        code = ended(app, f"{what}，应用退出")
+        c(code == 0 and wait(lambda: not runs(service), "服务停下", 15), f"{what}：不问，直接退出（{code}），服务停下")
+
+    first = consolidating()
+    quits_unasked("Janus 自己开始的整理")
+    app = ctx.open()
+    app.ready()
+    again = consolidating([first])
+    quits_unasked("打开后补做的整理")
+
+    app = ctx.open()
+    app.ready()
+    service = ctx.holder()
+    ctx.api("POST", "/api/projects/ledger/memories/consolidate")
+    consolidating([first, again])
+    app.do("answer no", "tray 退出 Janus")
+    st = app.until(lambda s: s["asked"], "问要不要退出")
+    c("项目记忆整理还没完成" in st["asked"]["text"] and "任务" not in st["asked"]["text"] and runs(service), f"自己点的整理先问，说的是整理；答「取消」就不退（{st['asked']}）")
+    c(not st["unknown"] and not st["problems"], f"没有出错（{st['unknown']}{st['problems']}）")
+    code = leave(app)
+    c(code == 0 and wait(lambda: not runs(service), "服务停下", 15), f"答应后退出（{code}），服务停下")
+
+
 @scenario("only-one")
 def only_one(ctx, c):
     """再次打开 Janus：不多开一个，已有的窗口从任务栏回来、提到最前；服务还是那一个"""

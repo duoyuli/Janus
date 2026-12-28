@@ -245,24 +245,23 @@ package final class AppStore {
         for listener in listeners { await listener.listsRead() }
     }
 
-    /// Whether the server has a run at work now (`atWork` of `GET /api/meta`), asked afresh rather
-    /// than read from the lists, which may lag; no answer counts as at work.
-    package func runsAtWork(timeout: TimeInterval? = nil) async -> Bool {
-        guard let m = try? await api.get("/api/meta", timeout: timeout) else { return true }
-        return !m["atWork"].array.isEmpty
-    }
-
     /// Whether an app update has to wait: a run is at work, or the steward is (`stewardAtWork`).
     package func busyForUpdate() async -> Bool {
         guard let m = try? await api.get("/api/meta") else { return true }
         return !m["atWork"].array.isEmpty || m["stewardAtWork"].truthy
     }
 
-    /// Whether quitting the server Janus started may go ahead: nothing is at work as the server says
-    /// now (a goal, a chat answering or waiting on an approval, a Loop), or the person agrees to
-    /// interrupt it. The lists are not asked: they may lag behind a turn that just started.
-    package func mayQuit(confirm: () -> Bool) async -> Bool {
-        await !runsAtWork(timeout: 3) || confirm()
+    /// Whether quitting the server Janus started may go ahead: it cuts off nothing to ask about, as
+    /// the server says now (`quitCutsOff` of `GET /api/meta`), or the person agrees to it, asked with
+    /// the words `confirm` is given. The lists are not asked: they may lag behind a turn that just
+    /// started. No answer counts as work.
+    package func mayQuit(confirm: (String) -> Bool) async -> Bool {
+        let meta = try? await api.get("/api/meta", timeout: 3)
+        switch meta.map({ $0["quitCutsOff"].string }) ?? "work" {
+        case nil: return true
+        case "consolidation": return confirm(L.text("你开始的项目记忆整理还没完成。退出会中断它，没整理的留给下一次。"))
+        default: return confirm(L.text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"))
+        }
     }
     /// What is at work or in the queue, in every project: the inbox and the menu bar list them.
     package var working: [RecordRow] { sidebar.byState.first { $0.id == "working" }?.records ?? [] }

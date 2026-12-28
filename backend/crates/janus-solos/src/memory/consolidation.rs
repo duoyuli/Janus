@@ -229,7 +229,7 @@ impl Solos {
         }
         let last = consolidations.first();
         if let Some(d) = last.filter(|d| matches!(d.status, RecordStatus::Failed | RecordStatus::Interrupted))
-            && let Some(made_up) = self.own_try(d)
+            && let Some(made_up) = self.own_try(&d.id)
             && self.k.opening.makes_up(&Try { slot: d.created_at, at: d.created_at, made_up })
         {
             return Ok(Some(Ready { made_up: true, read: None }));
@@ -242,10 +242,10 @@ impl Solos {
         Ok(self.first_due(project_id)?.map(|outside| Ready { made_up: false, read: Some((None, outside)) }))
     }
 
-    /// Whether consolidation `d`, when Janus started it on its own, made up for one before it; none for
+    /// Whether consolidation `id`, when Janus started it on its own, made up for one before it; none for
     /// one the person asked for.
-    fn own_try(&self, d: &RecordRow) -> Option<bool> {
-        self.memories.created_data(&d.id).and_then(|c| c["madeUp"].as_bool())
+    pub(crate) fn own_try(&self, id: &str) -> Option<bool> {
+        self.memories.created_data(id).and_then(|c| c["madeUp"].as_bool())
     }
 
     /// The commits project `project_id`'s first consolidation is told, when it is due one without
@@ -561,7 +561,7 @@ impl Solos {
                     "solo": d.id,
                     "at": d.created_at,
                     "status": d.status,
-                    "label": last_label(d, self.own_try(d), lang),
+                    "label": last_label(d, self.own_try(&d.id), lang),
                 })),
                 "deliveredSince": delivered_since,
                 "canStart": can_start,

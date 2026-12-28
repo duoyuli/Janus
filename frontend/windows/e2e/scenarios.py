@@ -114,8 +114,8 @@ def names(state):
 
 
 def leave(app, *first):
-    """Quit it as the person does, right after `first`, and what it exited with. It answers nothing after that, so `do` would wait in vain. A project's memory may
-    still be gathered since it was made, about which the app asks first: yes."""
+    """Quit it as the person does, right after `first`, and what it exited with. It answers nothing after that, so `do` would wait in vain. It asks first about work
+    still going: yes."""
     app.hand("answer yes", *first, "quit")
     try:
         return wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]

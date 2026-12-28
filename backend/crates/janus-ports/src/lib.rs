@@ -19,7 +19,7 @@ use janus_model::memory::Corrections;
 use janus_model::pending::{LoggedPause, RecordAsks};
 use janus_model::record::facts::OpFacts;
 use janus_model::record::glance::RecordGlance;
-use janus_model::record::status::RunOrigin;
+use janus_model::record::status::{CutOff, RunOrigin};
 use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
@@ -161,6 +161,11 @@ pub trait Holds: Send + Sync {
 
     /// The records whose agents are at work now, which restarting the server would cut off.
     fn at_work(&self) -> Vec<String>;
+
+    /// What of them the person is asked about before quitting cuts it off.
+    fn quit_cuts_off(&self) -> Option<CutOff> {
+        (!self.at_work().is_empty()).then_some(CutOff::Work)
+    }
 
     /// Whether a record in memory holds agent `agent`: works with it or keeps a session of it
     /// open.

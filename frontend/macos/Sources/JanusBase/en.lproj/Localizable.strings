@@ -757,6 +757,7 @@
 "开始对话" = "Start Chat";
 
 "还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。" = "Runs or chats are still going. Quitting interrupts them; runs pick up on their own the next time Janus opens.";
+"你开始的项目记忆整理还没完成。退出会中断它，没整理的留给下一次。" = "The project memory consolidation you started isn't done. Quitting stops it; the next covers the same.";
 
 "%@（已删除）" = "%@ (deleted)";
 

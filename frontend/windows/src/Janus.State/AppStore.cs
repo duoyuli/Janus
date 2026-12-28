@@ -113,11 +113,18 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
         }
     }
 
-    /// <summary>Whether the server has something at work now, asked afresh rather than read from the lists, which may lag; no answer counts as at work.</summary>
-    public async Task<bool> AtWork()
+    /// <summary>What to ask the person before quitting cuts something off, as the server says now rather than the lists, which may lag; null: just quit. No answer counts as work.</summary>
+    public async Task<string?> AskedToQuit()
     {
-        try { return (await Api.Get("/api/meta", TimeSpan.FromSeconds(3)))["atWork"].Array.Count > 0; }
-        catch (ApiException) { return true; }
+        string? cutsOff;
+        try { cutsOff = (await Api.Get("/api/meta", TimeSpan.FromSeconds(3)))["quitCutsOff"].String; }
+        catch (ApiException) { cutsOff = "work"; }
+        return cutsOff switch
+        {
+            null => null,
+            "consolidation" => L.Text("你开始的项目记忆整理还没完成。退出会中断它，没整理的留给下一次。"),
+            _ => L.Text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"),
+        };
     }
 
     // MARK: Toast

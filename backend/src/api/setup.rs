@@ -8,6 +8,7 @@ use axum::extract::State;
 use janus_base::paths::Written;
 use janus_kernel::http::Wording;
 use janus_kernel::http::{ApiResult, reply};
+use janus_model::record::status::CutOff;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -22,8 +23,10 @@ pub(super) async fn meta(State(app): State<Arc<App>>, Wording(lang): Wording) ->
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
         "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().written()),
         // Restarting the server would cut these off, the runs and the projects being cloned: an app
-        // update waits until there are none, and quitting asks the person first.
+        // update waits until there are none.
         "atWork": (app.holding.at_work().into_iter().chain(app.library.cloning()).collect::<Vec<_>>()),
+        // What of these quitting asks the person about first (`CutOff`); null: it just quits.
+        "quitCutsOff": (!app.library.cloning().is_empty()).then_some(CutOff::Work).max(app.holding.quit_cuts_off()),
         // An app update waits for the steward too; quitting does not ask about it.
         "stewardAtWork": app.steward.at_work(),
         // The audit log's filter each event kind shows under (`EventKind::audit_category`).

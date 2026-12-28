@@ -1,6 +1,7 @@
 using System.Net;
 using Janus.Base;
 using Janus.Platform;
+using Janus.State;
 using static Janus.Tests.OneThread;
 
 namespace Janus.Tests;
@@ -82,6 +83,30 @@ public sealed class BackendTests
             ending.TrySetResult(1);
         }
     }
+
+    /// <summary>Quitting asks with the words for what the server says it cuts off, and not at all about what Janus does on its own; no answer counts as work.</summary>
+    [Theory]
+    [InlineData("""{"atWork":["c1"],"quitCutsOff":null}""", null)]
+    [InlineData("""{"atWork":["c1"],"quitCutsOff":"consolidation"}""", "项目记忆整理还没完成")]
+    [InlineData("""{"atWork":["c1","r1"],"quitCutsOff":"work"}""", "还有任务或对话在跑")]
+    [InlineData(null, "还有任务或对话在跑")]
+    public void Quitting_asks_about_what_it_cuts_off(string? meta, string? said) => Run(async () =>
+    {
+        using var m = new Machine();
+        m.OnStart = s => m.Answering[s.Address] = (m.Home.Path, "1.0");
+        using var service = new FakeService();
+        var model = new AppModel(m.Backend(), new(service.Effects, new()), _ => service.Api);
+        await model.Start();
+        if (meta is null) service.Gone = true;
+        else service.Says("/api/meta", meta);
+        var came = 0;
+        Assert.Equal(said is null, await model.MayQuit(() => came++));
+        Assert.Equal(said is null ? 0 : 1, came);
+        if (said is null) Assert.Null(service.Effects.Asked);
+        else Assert.Contains(said, service.Effects.Asked?.Text, StringComparison.Ordinal);
+        service.Effects.Yes = true;
+        Assert.True(await model.MayQuit(() => { }));
+    });
 
     [Fact]
     public void It_starts_its_own_and_ends_it() => Run(async () =>

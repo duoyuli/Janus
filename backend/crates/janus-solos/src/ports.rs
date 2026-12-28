@@ -13,8 +13,9 @@ use janus_library::loops::{LoopDef, LoopState};
 use janus_model::chat::NewChat;
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
+use janus_model::record::SoloKind;
 use janus_model::record::facts::OpFacts;
-use janus_model::record::status::RunOrigin;
+use janus_model::record::status::{CutOff, RunOrigin};
 use janus_model::session::SessionKey;
 use janus_model::session::status::Parked;
 use janus_model::tools::Tools;
@@ -121,6 +122,18 @@ impl Holds for Solos {
 
     fn at_work(&self) -> Vec<String> {
         self.all().iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn()).map(|s| s.hub.id.clone()).collect()
+    }
+
+    /// A consolidation Janus started on its own is not asked about: the person does not know of it,
+    /// what it changed stays, and what it did not get to is told to the next.
+    fn quit_cuts_off(&self) -> Option<CutOff> {
+        let cut_off = |s: &Arc<Solo>| match s.kind {
+            SoloKind::Consolidation if self.own_try(&s.hub.id).is_some() => None,
+            SoloKind::Consolidation => Some(CutOff::Consolidation),
+            _ => Some(CutOff::Work),
+        };
+        let at_work = self.all().into_iter().filter(|s| s.hub.st.lock().unwrap().main.in_turn());
+        at_work.filter_map(|s| cut_off(&s)).max()
     }
 
     fn holds_agent(&self, agent: &str) -> bool {

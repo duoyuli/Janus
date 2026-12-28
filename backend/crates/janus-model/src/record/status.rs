@@ -34,6 +34,18 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// What quitting Janus would cut off that the person is asked about first, as `GET /api/meta`
+    /// tells the apps (`quitCutsOff`); the later one stands when both are there.
+    #[derive(PartialOrd, Ord)]
+    pub enum CutOff {
+        /// Only consolidations of a project memory the person started.
+        Consolidation = "consolidation",
+        /// Work: a goal, a chat, a Loop.
+        Work = "work",
+    }
+}
+
 impl RecordStatus {
     /// The statuses of the runs that may ask the person something: the ones the inbox reads, and
     /// the other runs whose asks the steward's conversation is told of. A queued run asks nothing until it has waited long.

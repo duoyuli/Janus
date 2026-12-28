@@ -215,3 +215,53 @@ async fn only_what_janus_started_and_failed_is_made_up_for() {
     stays_at(&h.app, 4).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// What quitting is asked about first, once `id` is among what is at work: an app update waits for
+/// it all the same.
+async fn asked_about(app: &App, id: &str) -> Value {
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let (status, body) = get(app, "/api/meta").await;
+        assert_eq!(status, 200, "{body}");
+        let meta: Value = serde_json::from_str(&body).unwrap();
+        if meta["atWork"].as_array().unwrap().iter().any(|at| at == id) {
+            return meta["quitCutsOff"].clone();
+        }
+        assert!(std::time::Instant::now() < end, "{id} is at work: {body}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Quitting cuts off a consolidation Janus started, the first time or to make up for one, without
+/// asking; one the person started, or work beside it, is asked about.
+#[tokio::test(flavor = "multi_thread")]
+async fn quitting_asks_only_about_the_consolidation_the_person_started() {
+    let h = harness("memory-quit", &[("lead", false), ("m1", true)], json!({}));
+    delivered(&h, 5);
+    h.app.solos.run_delivered("r-done-4", RecordStatus::Delivered);
+    let first = grown_to(&h.app, 1).await[0].0.clone();
+    assert_eq!(asked_about(&h.app, &first).await, Value::Null);
+
+    // A goal at work beside it.
+    let goal = NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+    let run = h.app.runs.enqueue(goal).await.unwrap();
+    assert_eq!(asked_about(&h.app, &run).await, "work");
+    release(&h, "lead-go", "做完了");
+    wait_delivered(&h.app, &run).await;
+    let rested = settle(&h.app, Duration::from_secs(10), || h.app.holding.at_work() == [first.clone()]).await;
+    assert!(rested, "{:?}", h.app.holding.at_work());
+    assert_eq!(asked_about(&h.app, &first).await, Value::Null);
+
+    let app = restarted(&h, &h.app).await;
+    let second = grown_to(&app, 2).await[0].0.clone();
+    assert_eq!(asked_about(&app, &second).await, Value::Null);
+    assert_eq!(made_up(&app, &second), true);
+
+    let app = restarted(&h, &app).await;
+    stays_at(&app, 2).await;
+    let third = app.solos.consolidate("ws").await.unwrap();
+    assert_eq!(asked_about(&app, &third).await, "consolidation");
+    let chat = janus_solos::testkit::chat(&app.solos, "m1", "慢慢来 [slow]").await;
+    assert_eq!(asked_about(&app, &chat).await, "work");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

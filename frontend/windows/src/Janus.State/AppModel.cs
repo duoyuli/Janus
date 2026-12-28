@@ -46,13 +46,13 @@ public sealed class AppModel : Observable
         await Start();
     }
 
-    /// <summary>Whether the app may quit: the service is not its own and goes on without it, nothing is at work, or the person agrees to interrupt it.</summary>
+    /// <summary>Whether the app may quit: the service is not its own and goes on without it, quitting cuts off nothing to ask about, or the person agrees to interrupt it.</summary>
     /// <param name="come">Brings the window forward, for the question to be seen.</param>
     public async Task<bool> MayQuit(Action come)
     {
-        if (!Backend.Owned || Stores is not { } stores || !await stores.Root.AtWork()) return true;
+        if (!Backend.Owned || Stores is not { } stores || await stores.Root.AskedToQuit() is not { } words) return true;
         come();
-        return await Services.Effects.Ask(new(L.Text("退出 Janus？"), L.Text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"), L.Text("退出")));
+        return await Services.Effects.Ask(new(L.Text("退出 Janus？"), words, L.Text("退出")));
     }
 
     private const string ToldOfTray = "janus.trayTold";
