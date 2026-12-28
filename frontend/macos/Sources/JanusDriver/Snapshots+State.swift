@@ -163,10 +163,13 @@ extension Snapshots {
             "stewardSend": steward.stewardSend.map { s in
                 ["id": JSON(s.id), "goal": JSON(s.goal), "project": JSON(s.project), "who": s.who?.json ?? .null]
             } ?? .null,
-            // The guide: whether it shows and was seen, the line it gives to copy, the app's
-            // language, and the first steps the server counts.
-            "guide": ["shown": JSON(store.guideShown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage),
-                      "steps": JSON.array(store.getStarted.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
+            // The guide: whether it shows and was seen, the line it gives to copy, the app's language.
+            "guide": ["shown": JSON(store.guideShown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage)],
+            // 「开始使用 Janus」 as the app has it, and where it shows: on the first page or in the sidebar.
+            "getStarted": store.sidebar.getStarted.map { list in
+                ["title": JSON(list.title), "count": JSON(list.count), "place": JSON(store.onFirstPage ? "page" : "sidebar"),
+                 "steps": JSON.array(list.steps.map { ["id": JSON($0.id), "title": JSON($0.title), "note": JSON($0.note), "done": JSON($0.done), "next": JSON($0.next), "goes": JSON($0.go != nil)] })]
+            } ?? .null,
             // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
             "agentSetup": ["open": agents.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
             // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.

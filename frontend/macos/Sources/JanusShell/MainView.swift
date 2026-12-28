@@ -65,6 +65,8 @@ struct MainView: View {
             SheetRouter(stores: stores, sheet: sheet)
         }
         .disclosureGroupStyle(.row)
+        // Help was asked for the first steps, which the sidebar has.
+        .onChange(of: store.getStartedAsked) { side.open = true }
     }
 
     /// What a page's bar offers while the sidebar is away.
@@ -77,7 +79,7 @@ struct MainView: View {
         switch store.screen {
         case .start(let place):
             // A Janus without a project starts with one; what is asked for in a place of its own opens there.
-            if place == .anywhere && store.projects.isEmpty { FirstView(stores: stores) }
+            if store.onFirstPage { FirstView(stores: stores) }
             else { StartView(store: store, start: stores.start, place: place) }
         case .inbox:
             InboxView(stores: stores)

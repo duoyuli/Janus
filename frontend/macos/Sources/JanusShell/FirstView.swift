@@ -2,12 +2,15 @@ import JanusBase
 import JanusDesign
 import JanusSettings
 import JanusState
+import JanusWire
 import SwiftUI
 
-/// The start page of a Janus without a project yet: the one thing to do first, what can be done
-/// without it, and what is still missing before anyone can work.
+/// The start page of a Janus without a project yet: the steps of 「开始使用 Janus」 and what can be
+/// done without them; once that list is closed, the one thing to do first and what is still missing
+/// before anyone can work.
 struct FirstView: View {
     let stores: AppStores
+    @Local private var closeId = UUID()
     private var store: AppStore { stores.root }
 
     var body: some View {
@@ -16,14 +19,7 @@ struct FirstView: View {
             GeometryReader { page in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text(L.text("先加一个项目")).font(.display)
-                        Text(L.text("项目就是你电脑上的一个文件夹。之后在里面选一个人或几个人来做事。")).foregroundStyle(Color.dim)
-                        HStack(spacing: 8) {
-                            Button(L.text("选一个文件夹")) { store.show(.newProject) }.buttonStyle(.primary)
-                            Button(L.text("先随便聊一句")) { store.open(.start(.loose)) }.buttonStyle(.line)
-                            Button(L.text("看一次演示")) { stores.startTour() }.buttonStyle(.line)
-                        }
-                        missing.padding(.top, 6)
+                        if let list = store.sidebar.getStarted { steps(list) } else { project }
                     }
                     .frame(maxWidth: 740, alignment: .leading)
                     .padding(.horizontal, 20).padding(.top, min(max(20, page.size.height * 0.09), 110)).padding(.bottom, 30)
@@ -33,6 +29,46 @@ struct FirstView: View {
             .background(DotGrid())
             .pane()
         }
+    }
+
+    /// The steps to the first result, and the ways round them.
+    @ViewBuilder private func steps(_ list: GetStarted) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(list.title).font(.display)
+            Text(list.count).foregroundStyle(Color.faint).monospacedDigit()
+            Spacer(minLength: 0)
+            Button(L.text("关闭清单")) { close() }.buttonStyle(.textLink)
+                .probedButton(L.text("关闭清单"), id: closeId, action: close)
+        }
+        GetStartedSteps(store: store, list: list)
+            .padding(8)
+            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+        HStack(spacing: 8) {
+            chat
+            demo
+            AgentSetupButton(store: store, agents: stores.agents, place: .home).buttonStyle(.line)
+        }
+    }
+
+    private func close() { Task { await store.closeGetStarted() } }
+
+    @ViewBuilder private var project: some View {
+        Text(L.text("先加一个项目")).font(.display)
+        Text(L.text("项目就是你电脑上的一个文件夹。之后在里面选一个人或几个人来做事。")).foregroundStyle(Color.dim)
+        HStack(spacing: 8) {
+            Button(L.text("选一个文件夹")) { store.show(.newProject) }.buttonStyle(.primary)
+            chat
+            demo
+        }
+        missing.padding(.top, 6)
+    }
+
+    private var chat: some View {
+        Button(L.text("先随便聊一句")) { store.open(.start(.loose)) }.buttonStyle(.line)
+    }
+
+    private var demo: some View {
+        Button(L.text("看一次演示")) { stores.startTour() }.buttonStyle(.line)
     }
 
     /// The Agents there are, or how to get one.

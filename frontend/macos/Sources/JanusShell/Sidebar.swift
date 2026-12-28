@@ -114,6 +114,7 @@ struct Sidebar: View {
             }
             .scrollIndicators(.never)
             SidebarNotices(stores: stores)
+            if let list = store.sidebar.getStarted, !store.onFirstPage { GetStartedCard(store: store, list: list) }
             SidebarRow(title: L.text("设置"), help: L.text("设置（⌘,）"), action: { store.openSettings(store.settingsTab) }) {
                 Image(systemName: "gearshape").font(.icon(.large))
             } trail: {

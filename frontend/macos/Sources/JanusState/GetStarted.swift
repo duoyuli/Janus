@@ -1,34 +1,36 @@
-import Foundation
 import JanusBase
-
-/// One of the steps of 「开始使用 Janus」 (Get Started), as the server counts them (`getStarted` of
-/// `GET /api/setup`, `GetStartedStep` in `backend/crates/janus-setup/src/readiness.rs`): an Agent that passed
-/// its check, digital employees with a lead, a project.
-package enum GetStartedStep: String, CaseIterable {
-    case agent, employees, project
-}
-
-/// A Get Started step as the server words it, and whether it is done.
-package struct GetStartedProgress: Equatable {
-    package let step: GetStartedStep
-    package let text: String
-    package let done: Bool
-
-    init?(_ j: JSON) {
-        guard let step = GetStartedStep(rawValue: j["id"].str) else { return nil }
-        self.step = step
-        text = j["text"].str
-        done = j["done"].bool == true
-    }
-}
+import JanusWire
 
 extension AppStore {
-    /// Take the person where `step` is done.
-    package func take(_ step: GetStartedStep) {
-        switch step {
-        case .agent: openSettings(.agents)
-        case .employees: openSettings(.employees)
-        case .project: show(.newProject)
+    /// Whether the start page is the one of a Janus without a project, which has the steps of
+    /// 「开始使用 Janus」 itself: the sidebar leaves them to it.
+    package var onFirstPage: Bool { screen == .start(.anywhere) && projects.isEmpty }
+
+    /// Take the person where a step is done.
+    package func take(_ go: GetStarted.Go) {
+        switch go {
+        case .agents: openSettings(.agents)
+        case .newProject: show(.newProject)
+        case .start(let project): open(.start(.project(project)))
+        case .record(let id, let owner): open(.record(id, owner))
         }
+    }
+
+    /// The person closed the list: it stays away until Help brings it back, which is said.
+    package func closeGetStarted() async {
+        guard await openGetStarted(false) else { return }
+        show(L.text("需要时从「帮助 › 开始使用清单」再打开"))
+    }
+
+    /// The list, as the Help menu and Settings › 关于 open it: with the settings closed and the
+    /// sidebar open, where it is.
+    package func showGetStarted() async {
+        guard await openGetStarted(true) else { return }
+        showingSettings = false
+        getStartedAsked += 1
+    }
+
+    private func openGetStarted(_ open: Bool) async -> Bool {
+        await mutate(.put, "/api/get-started", ["open": .bool(open)], failed: L.text("改「开始使用」清单失败")) { await loadSidebar(told: false) } != nil
     }
 }

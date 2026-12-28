@@ -266,9 +266,9 @@ package final class AppStore {
     /// What is at work or in the queue, in every project: the inbox and the menu bar list them.
     package var working: [RecordRow] { sidebar.byState.first { $0.id == "working" }?.records ?? [] }
 
-    /// The steps of Get Started (`getStarted`) and the digital employees by group
-    /// (`employeeGroups`), as `GET /api/setup` says.
-    var servedGetStarted: [JSON] = []
+    /// How often Help was asked for the steps of 「开始使用 Janus」: each time the sidebar opens on them.
+    package var getStartedAsked = 0
+    /// The digital employees by group (`employeeGroups`), as `GET /api/setup` says.
     package var servedEmployeeGroups: [JSON] = []
     /// Who can lead a team (`leads`), in the order they take over one that has no lead.
     package var leads: [One] = []
@@ -299,7 +299,6 @@ package final class AppStore {
             employees = s["employees"].array.map(Employee.init)
             projects = s["projects"].array.map(Project.init)
             presets = s["presets"].array.map(Preset.init)
-            servedGetStarted = s["getStarted"].array
             servedEmployeeGroups = s["employeeGroups"].array
             leads = s["leads"].array.compactMap { One($0) }
             temporaryWho = One(s["defaultWho"]["temporary"])
@@ -398,10 +397,6 @@ package final class AppStore {
     package func inspect(folder path: String) async -> JSON? { try? await api.get("/api/projects/inspect?path=\(API.q(path))") }
     package func preset(_ id: String) -> Preset? { presets.first { $0.id == id } }
     package var okAgents: [JSON] { agents.filter { AgentPhase.of($0) == .ok } }
-
-    /// Get Started: what a first run needs, in order, and what of it is done (`take` goes where
-    /// each is done).
-    package var getStarted: [GetStartedProgress] { servedGetStarted.compactMap(GetStartedProgress.init) }
 
     // MARK: Setup objects
 
@@ -520,7 +515,7 @@ package struct TimeZonePick: Equatable {
     package var query = ""
 }
 
-/// Where 「让 Agent 来配置」 sits: the Get Started bar, or Settings › Agent.
+/// Where 「让 Agent 来配置」 sits: the start page, or Settings › Agent.
 package enum AgentSetupPlace: String {
     case home, settings
 }

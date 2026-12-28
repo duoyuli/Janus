@@ -1330,8 +1330,15 @@
 
 /* The guide */
 "最快的配法：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。" = "The quickest way: find an agent on this Mac (Claude Code or Codex in your terminal, say), send it the line below, and do as it says.";
-"配置时保持 Janus 开着。想自己配，在「设置 › Agent」里添加 Agent；想再看这一页，在「设置 › 关于 › 新手引导」。" = "Keep Janus open while it works. To set it up yourself, add an agent in Settings › Agents; to see this page again, go to Settings › About › Guide.";
+"配置时保持 Janus 开着。想自己配，照「开始使用 Janus」里的几步做；想再看这一页，在「设置 › 关于 › 新手引导」。" = "Keep Janus open while it works. To set it up yourself, follow the steps in Get Started with Janus; to see this page again, go to Settings › About › Guide.";
 "自己来配" = "I'll Do It Myself";
+"开始使用清单" = "Get Started Checklist";
+"从接入 Agent 到看第一个结果的几步，做到哪了自动打勾" = "The steps from connecting an Agent to your first result, ticked off as you go";
+"打开清单" = "Open Checklist";
+"关闭清单" = "Close Checklist";
+"需要时从窗口菜单的「开始使用清单」再打开" = "To see it again, choose Get Started Checklist in the window menu";
+"需要时从「帮助 › 开始使用清单」再打开" = "To see it again, choose Help › Get Started Checklist";
+"改「开始使用」清单失败" = "Could not change the Get Started checklist";
 "复制这句话" = "Copy the Line";
 "复制一句话交给你电脑上的 Agent，由它配好 Janus" = "Copy one line for an agent on this Mac, and it sets Janus up";
 "正在连…" = "Connecting…";

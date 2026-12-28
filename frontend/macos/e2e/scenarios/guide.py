@@ -11,7 +11,8 @@ def guide(ctx, c):
     """新手引导：新装的 Janus 第一次打开就弹出引导，只有一页：找一个本机的 Agent，把服务端写好的那句话（带这个 Janus 的完整路径）发给它；引导里能直接切换中英文，那句话跟着换；关上后记下看过，设置 › 关于的「重新看一遍」再打开"""
     with ctx.private("guide", settings={"janus.guideSeen": None}) as ctx:
         served = ctx.api("GET", "/api/setup?lang=zh")
-        c(not any(s["done"] for s in served["getStarted"]), f"新装的 Janus 一步都还没做：{[(s['id'], s['done']) for s in served['getStarted']]}")
+        first = ctx.api("GET", "/api/sidebar?lang=zh")["getStarted"]
+        c(not any(s["done"] for s in first["steps"]), f"新装的 Janus 一步都还没做：{[(s['id'], s['done']) for s in first['steps']]}")
         line = served["byAgent"]["prompt"]
         c(line.startswith("帮我配置 Janus。先运行 `") and line.endswith(" guide` 看说明，照说明做。") and served["byAgent"]["command"] in line,
           f"服务端写好交给 Agent 的那句话，带这个 Janus 的完整路径：{line}")
