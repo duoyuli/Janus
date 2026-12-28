@@ -11,9 +11,9 @@ struct ProseLinkTests {
 
     private func leads(_ text: String) -> [String] {
         let whole = MDInline.text(text, base: folder, font: .text), line = MD.inline(text, in: folder)
-        let links = [whole, line].map { $0.runs.compactMap { $0.link?.absoluteURL } }
-        #expect(links[0].map(\.standardizedFileURL.path) == links[1].map(\.standardizedFileURL.path), "a line leads where the whole text does")
-        return links[0].map { $0.isFileURL ? $0.standardizedFileURL.path : $0.absoluteString }
+        let links = [whole, line].map { $0.runs.compactMap { $0.link?.absoluteURL }.map { $0.isFileURL ? $0.standardizedFileURL.path : $0.absoluteString } }
+        #expect(links[0] == links[1], "a line leads where the whole text does")
+        return links[0]
     }
 
     @Test func aPathIsSeenFromTheFolder() {
