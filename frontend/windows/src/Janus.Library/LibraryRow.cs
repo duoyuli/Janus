@@ -28,8 +28,7 @@ internal sealed partial class LibraryRow : UserControl
         IsTabStop = false;
         about = Quiet(item["description"].Truthy ? item["description"].Str : item["endpoint"].Str);
         var warning = item["warning"].Truthy ? Parts.Text(item["warning"].Str, Face.Note, Theme.You, wrap: true) : null;
-        var badge = item["warmStatus"]["badge"];
-        head = Parts.Bare(Parts.Row(10, 0, Parts.Column(1, Parts.Text(item["name"].Str, Face.MonoText), about, warning), badge.IsNull ? null : Badge(Pill.Of(badge)), arrow), item["name"].Str, () =>
+        head = Parts.Bare(Parts.Row(10, 0, Parts.Column(1, Parts.Text(item["name"].Str, Face.MonoText), about, warning), Parts.WarmBadge(item["warmStatus"]["badge"]), arrow), item["name"].Str, () =>
         {
             if (!looking.Open.Remove(item["id"].Str)) looking.Open.Add(item["id"].Str);
             Lay();
@@ -53,29 +52,17 @@ internal sealed partial class LibraryRow : UserControl
 
     private static TextBlock Quiet(string words) => Parts.Text(words, Face.Note, Theme.Faint);
 
-    private static UIElement Badge(Pill pill) => pill.Tone == Tone.Red ? Parts.Text(pill.Text, Face.Note, pill.Tone.Brush()) : Parts.Tag(pill.Text, pill.Tone);
-
-    /// <summary>A line that can be copied out.</summary>
-    private static TextBlock Said(string words, Microsoft.UI.Xaml.Media.Brush color)
-    {
-        var line = Parts.Text(words, Face.Note, color, wrap: true);
-        line.IsTextSelectionEnabled = true;
-        return line;
-    }
-
     private StackPanel Details()
     {
         var column = Parts.Column(6);
         foreach (var line in new[] { item["description"].Truthy ? item["endpoint"].Str : "", item["originText"].Str, item["varsText"].Str, server ? "" : LibraryStore.Usage(item, Format.NowMs()) })
-            if (line.Length > 0) column.Children.Add(Said(line, Theme.Dim));
+            if (line.Length > 0) column.Children.Add(Parts.Copied(line, Theme.Dim));
         // How findable the skill is: the agent picks it by its description alone.
-        foreach (var hint in item["hintTexts"].Strings) column.Children.Add(Said(hint, Theme.You));
+        foreach (var hint in item["hintTexts"].Strings) column.Children.Add(Parts.Copied(hint, Theme.You));
         if (server)
         {
-            var status = item["warmStatus"];
-            var tone = status["tone"].Named(Tone.Gray);
-            column.Children.Add(Parts.Row(8, 0, Said(status["text"].Str, tone == Tone.Gray ? Theme.Dim : tone.Brush()), status["rewarm"].Truthy ? Parts.Link(L.Text("重新准备"), () => _ = store.Warm(item)) : null));
-            if (item["tools"].Array.Count > 0) column.Children.Add(Parts.Fold(() => Parts.Text(item["toolsTitle"].Str, Face.Note, Theme.Dim), item["toolsTitle"].Str, false, _ => { }, Tools));
+            column.Children.Add(Parts.WarmLine(item["warmStatus"], () => _ = store.Warm(item)));
+            if (Parts.ServerTools(item, false, _ => { }) is { } tools) column.Children.Add(tools);
             column.Children.Add(Act(L.Text("删除"), () => store.Remove(item)));
             return column;
         }
@@ -92,18 +79,5 @@ internal sealed partial class LibraryRow : UserControl
         var link = Parts.Link(words, () => _ = run());
         if (tip is not null) ToolTipService.SetToolTip(link, tip);
         return link;
-    }
-
-    /// <summary>What the server listed the last time it ran, each with what it says of itself.</summary>
-    private StackPanel Tools()
-    {
-        var tools = Parts.Column(3);
-        foreach (var tool in item["tools"].Array)
-        {
-            var says = Said(tool["description"].Str, Theme.Faint);
-            (says.MaxLines, says.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
-            tools.Children.Add(Parts.Row(8, 1, Parts.Text(tool["name"].Str, Face.MonoText), says));
-        }
-        return tools;
     }
 }

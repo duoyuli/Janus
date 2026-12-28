@@ -2,12 +2,14 @@
 
 import json
 import os
+import shutil
+import sys
 import time
 import uuid
 
 from app import drawn
-from lib import git_repo, wait
-from scenarios import fits, names, scenario
+from lib import ROOT, git_repo, wait
+from scenarios import fits, library_items, names, scenario
 
 
 def lead(state):
@@ -204,6 +206,54 @@ def writing(ctx, c):
     c(drawn(app.picture("session-skills")), "会话的资源，深色（session-skills.png）")
     st = app.do("key escape")
     c(lead(st)["janus"] is None, "按 Esc 关上")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("session-resources")
+def session_resources(ctx, c):
+    """会话的资源：/janus:mcp 写着服务器启动失败，在那里重新准备，好了自己变过来，工具点开就看到；/janus:skills 里查看 SKILL.md，只读；底下的链接去资源库对应的一页"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    ctx.api("POST", "/api/library/skills", {"name": "minutes", "description": "把会议记录整理成决定和待办", "content": "分三段写。\n"})
+    # The server's program comes later than the server: it fails first.
+    late = os.path.join(ctx.path("mcp"), "late.py")
+    ctx.api("POST", "/api/library/mcp", {"name": "probe", "description": "测试用", "transport": "stdio", "command": f'"{sys.executable}" "{late}"'})
+    wait(lambda: (library_items(ctx)["probe"].get("warm") or {}).get("state") == "failed", "服务器启动失败", 60)
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "你好"})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    app.until(lambda s: replies(s) == ["回复：你好"], "对话打开了")
+
+    failed = library_items(ctx)["probe"]["warmStatus"]
+    app.do("draft member:lead /janus:mcp", "press return")
+    st = app.until(lambda s: "重新准备" in s["clickable"], "面板里有这个服务器，可以重新准备", show=lead)
+    c({"probe", failed["badge"]["text"], failed["text"]} <= set(st["texts"]), f"名字旁写着「{failed['badge']['text']}」，下面是原因（{failed['text']}）")
+    app.do("shot-frame session-mcp-failed")
+    shutil.copy(os.path.join(ROOT, "backend", "testdata", "fake_mcp.py"), late)
+    app.do("click 重新准备")
+    st = app.until(lambda s: "8 个工具" in s["clickable"], "准备好以后面板自己变过来", show=lambda s: s["texts"][-12:])
+    ready = library_items(ctx)["probe"]["warmStatus"]["text"]
+    c(ready in st["texts"] and failed["badge"]["text"] not in st["texts"], f"写着「{ready}」，失败的标记没有了")
+    st = app.do("click 8 个工具")
+    c("echo" in st["texts"], "点开看到它的工具")
+    app.do("appearance dark", "shot-frame session-mcp", "appearance light")
+    c(drawn(app.picture("session-mcp-failed")) and drawn(app.picture("session-mcp")), "启动失败和准备好以后（session-mcp-failed.png、session-mcp.png）")
+    app.do("key escape", "draft member:lead /janus:skills", "press return")
+
+    st = app.until(lambda s: "查看" in s["clickable"], "列出会话拿到的 Skill", show=lead)
+    c({"minutes", "在 Janus 中新建 · 本会话还没用过"} <= set(st["texts"]), "写着从哪来、用过几次")
+    app.do("shot-frame session-skill", "click 查看")
+    st = app.until(lambda s: s["sheet"] == "skill-text", "打开 SKILL.md")
+    c("分三段写。" in " ".join(st["texts"]) and "保存" not in st["clickable"] and lead(st)["janus"] is None, "只能看，面板关上了")
+    app.do("shot session-skill-text", "click 关闭")
+    c(drawn(app.picture("session-skill")) and drawn(app.picture("session-skill-text")), "Skill 和它的 SKILL.md（session-skill.png、session-skill-text.png）")
+
+    app.do("draft member:lead /janus:mcp", "press return")
+    app.until(lambda s: "在设置 › 资源库里管理" in s["clickable"], "再打开 MCP 服务器")
+    st = app.do("click 在设置 › 资源库里管理")
+    st = app.until(lambda s: s["settings"] and s["settingsTab"] == "library" and "添加服务器" in s["clickable"], "到资源库的 MCP 一页")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 

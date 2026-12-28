@@ -154,8 +154,8 @@ public sealed class LibraryStore : Observable, IStreamListener
     /// <summary>Show a skill's SKILL.md: to change when it was written in Janus, else to read.</summary>
     public async Task OpenSkill(Json skill)
     {
-        if (await root.Mutate(a => a.Get($"/api/library/resources/{Api.Q(skill["id"].Str)}")) is not { } full) return;
-        root.Show(Written(skill) ? new SkillSheet(new(full["id"].Str, full["name"].Str, full["content"].Str)) : new SkillTextSheet(full["name"].Str, full["content"].Str));
+        if (!Written(skill)) await root.ReadSkill(skill["id"].Str);
+        else if (await root.Skill(skill["id"].Str) is { } full) root.Show(new SkillSheet(new(full["id"].Str, full["name"].Str, full["content"].Str)));
     }
 
     /// <summary>Whether it was written in Janus.</summary>
@@ -170,8 +170,7 @@ public sealed class LibraryStore : Observable, IStreamListener
         return true;
     }
 
-    /// <summary>Prepare a server again: a command started once in its sandbox, a URL reached; its tools counted.</summary>
-    public Task Warm(Json server) => root.Mutate(a => a.Post($"/api/library/mcp/{Api.Q(server["id"].Str)}/warm", Json.Of([])), then: Load);
+    public Task Warm(Json server) => root.WarmMcp(server["id"].Str, Load);
 
     /// <summary>Open the editor on a new server, or on a saved one (<paramref name="item"/>).</summary>
     public async Task EditMcp(Json? item)

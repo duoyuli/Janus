@@ -1,4 +1,5 @@
 using Janus.Base;
+using Janus.Wire;
 
 namespace Janus.State;
 
@@ -44,4 +45,19 @@ public sealed partial class AppStore
         LibraryKind = kind;
         OpenSettings(SettingsTab.Library);
     }
+
+    /// <summary>How often the library changed since the app opened: what shows a part of it elsewhere reads that again.</summary>
+    public int LibraryChanges { get; private set => Set(ref field, value); }
+
+    /// <summary>Show a skill's SKILL.md, to read.</summary>
+    public async Task ReadSkill(string id)
+    {
+        if (await Skill(id) is { } skill) Show(new SkillTextSheet(skill["name"].Str, skill["content"].Str));
+    }
+
+    /// <summary>A skill with its whole SKILL.md; null when it could not be read, which is said.</summary>
+    internal Task<Json?> Skill(string id) => Mutate(a => a.Get($"/api/library/resources/{Api.Q(id)}"));
+
+    /// <summary>Prepare a server again: a command started once in its sandbox, a URL reached; its tools counted. Then <paramref name="then"/>.</summary>
+    public Task WarmMcp(string id, Func<Task> then) => Mutate(a => a.Post($"/api/library/mcp/{Api.Q(id)}/warm", Json.Of([])), then: then);
 }

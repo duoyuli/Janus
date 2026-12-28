@@ -105,6 +105,25 @@ public sealed class LibraryTests
         Assert.Equal(1, service.Count("PUT /api/library/skills/s1"));
     });
 
+    /// <summary>A conversation's own panel shows skills and servers too, with no page of the library open.</summary>
+    [Fact]
+    public void Elsewhere_a_skill_is_read_by_its_id_and_a_server_prepared_again() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/library/resources/s1", """{"id":"s1","name":"notes","content":"写。"}""");
+        service.Says("/api/library/mcp/m1/warm", "{}");
+        var root = service.Store();
+        await root.ReadSkill("s1");
+        Assert.Equal(("notes", "写。"), root.Sheet is SkillTextSheet { } sheet ? (sheet.Name, sheet.Text) : default);
+        root.CloseSheet();
+        await root.ReadSkill("gone");
+        Assert.Null(root.Sheet);
+        Assert.Single(root.Problems);
+        var read = 0;
+        await root.WarmMcp("m1", () => Task.FromResult(read++));
+        Assert.Equal((1, 1), (read, service.Count("POST /api/library/mcp/m1/warm")));
+    });
+
     [Theory]
     [InlineData("---\r\nname: a\r\n---\r\n# A", "```yaml\nname: a\n```\n# A")]
     [InlineData("---\n---\n# A", "```yaml\n\n```\n# A")]

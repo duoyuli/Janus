@@ -67,6 +67,7 @@ public sealed partial class AppStore
             case StreamNotice.Agent or StreamNotice.Thing { What: StreamNotice.Things.Employees or StreamNotice.Things.Presets }: Note(News.Setup); break;
             case StreamNotice.Thing { What: StreamNotice.Things.Projects }: Note(News.Setup | News.Lists); break;
             case StreamNotice.Thing { What: StreamNotice.Things.TimeZone }: Note(News.All); break;
+            case StreamNotice.Thing { What: StreamNotice.Things.Library }: LibraryChanges++; break;
         }
     }
 
