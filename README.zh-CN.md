@@ -14,14 +14,15 @@
 [![Release](https://img.shields.io/github/v/release/duoyuli/Janus?label=release&color=b5553a)](https://github.com/duoyuli/Janus/releases/latest)
 [![CI](https://github.com/duoyuli/Janus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/duoyuli/Janus/actions/workflows/ci.yml)
 ![macOS 15 以上，Apple 芯片](https://img.shields.io/badge/macOS%2015%2B-Apple%20silicon-555)
+![Windows 11](https://img.shields.io/badge/Windows%2011-x64-555)
 
 [English](README.md) · [中文](README.zh-CN.md)
 
-**[下载 macOS 版](https://github.com/duoyuli/Janus/releases/latest)** · [官网](https://janus.liduoyu.site/zh/) · [上手](#上手) · [一件事，从头到尾](#一件事从头到尾) · [管家](#管家) · [常见问题](#常见问题) · [更新记录](CHANGELOG.md)
+**[下载 macOS 或 Windows 版](https://github.com/duoyuli/Janus/releases/latest)** · [官网](https://janus.liduoyu.site/zh/) · [上手](#上手) · [一件事，从头到尾](#一件事从头到尾) · [管家](#管家) · [常见问题](#常见问题) · [更新记录](CHANGELOG.md)
 
 </div>
 
-Janus 是一个原生的 macOS 应用，用你已有的 Agent 账号，在你自己的 Mac 上运行，不用注册，MIT 开源。接上 Agent，选一个文件夹，说一句要做的事，就开始了。
+Janus 是原生的 macOS 和 Windows 应用，用你已有的 Agent 账号，在你自己的电脑上运行，不用注册，MIT 开源。接上 Agent，选一个文件夹，说一句要做的事，就开始了。
 
 <p align="center">
   <picture>
@@ -46,10 +47,12 @@ Janus 自己也是 Agent 造出来的：从 2026 年 10 月底的第一行代码
 
 ## 上手
 
-需要 Apple 芯片的 Mac，macOS 15 以上。
+需要 Apple 芯片的 Mac（macOS 15 以上），或者 Windows 11 的电脑。
 
-1. **装上。** 在 [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) 下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。安装包没有用 Apple 证书签名，第一次打开被 macOS 拦下时，到「系统设置 › 隐私与安全性」点「仍要打开」。打开后它会引导你授权完整磁盘访问等系统权限，可以先跳过。
-2. **接上你的 Agent。** 第一次打开，Janus 给你一句话，发给终端里的 Claude Code 或 Codex，它给出方案，你确认后替你配好。想自己来，就在「设置 › Agent」里添加，可以复制这台 Mac 上已有的模型设置和登录。
+1. **装上。** 在 [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) 下载安装包。
+   - **Mac**：下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。安装包没有用 Apple 证书签名，第一次打开被 macOS 拦下时，到「系统设置 › 隐私与安全性」点「仍要打开」。打开后它会引导你授权完整磁盘访问等系统权限，可以先跳过。
+   - **Windows**：下载 `Janus-<版本>-setup.exe` 并打开，不需要管理员权限。安装包没有签名：浏览器拦下时选择保留；出现「Windows 已保护你的电脑」时点「更多信息」，再点「仍要运行」。Arm 电脑上通过系统自带的 x64 转译运行。[和 Mac 版有哪些不同](#windows-版和-mac-版有什么不同)。
+2. **接上你的 Agent。** 第一次打开，Janus 给你一句话，发给终端里的 Claude Code 或 Codex，它给出方案，你确认后替你配好。想自己来，就在「设置 › Agent」里添加，可以复制这台电脑上已有的模型设置和登录。
 3. **选一个文件夹，说一句要做的事。** 这个文件夹就是一个项目：选已有的，克隆一个 Git 仓库，或者新建一个空的。
 
 想先看看再说，点「观看演示」：两分钟，用演示数据走一遍，不连模型，也不花 token。
@@ -103,7 +106,7 @@ Janus 自己也是 Agent 造出来的：从 2026 年 10 月底的第一行代码
 只停下用那个 Agent 的人；停下的是负责人时，整个任务先等着。Janus 问你换成谁，同一种 Agent 的另一个账号排在最前面。Claude Code 和 Codex 用订阅登录时，设置里能看到每个额度窗口用了多少、什么时候重置。
 
 **要到界面上点一点 · 让 Codex 动手**<br>
-Codex 能看、能操作这台 Mac 上的应用：读窗口、点按钮、输入文字，不用你截图转述。第一次用时，macOS 会请你授权。
+Codex 能看、能操作这台电脑上的应用：读窗口、点按钮、输入文字，不用你截图转述。在 Mac 上第一次用时，macOS 会请你授权。
 
 ### 交付之前，先过挑错这一关
 
@@ -135,7 +138,7 @@ Codex 能看、能操作这台 Mac 上的应用：读窗口、点按钮、输入
 「一次最多导出一万行」这样的决定，和这次踩的坑，Agent 记进项目记忆，下次交给一个人还是一支团队，都查得到，你也随时能改。每个人开工前都该知道的背景，写进共享资料。
 
 **值班 · 到点自己来看一眼**<br>
-让一个人每小时看看新的 issue，或者每天早上看看 CI。没事就安静地走；发现「一张发票有两行税时，导出会重复」，就按你事先说好的交给团队去修，或者只告诉你。Mac 睡着时错过的，醒来补一次。
+让一个人每小时看看新的 issue，或者每天早上看看 CI。没事就安静地走；发现「一张发票有两行税时，导出会重复」，就按你事先说好的交给团队去修，或者只告诉你。电脑睡着时错过的，醒来补一次。
 
 <p align="center">
   <picture>
@@ -178,7 +181,7 @@ Codex 能看、能操作这台 Mac 上的应用：读窗口、点按钮、输入
 </p>
 <p align="center"><sub>在微信里派活、拍板、收交付（示意图）。</sub></p>
 
-用之前，先给它配一个你自己的模型接口。它读什么由你选：文件夹、你在各个 Agent 里说过的话、系统通知、日历、提醒事项、备忘录、GitHub、Gmail、Notion，或者你自己的 MCP 服务器。对应用和账号它只读，不读通讯录、短信和照片。你同意之后它才开始，随时可以撤回，或删掉它的全部数据。[这些内容会发到哪里](#安全吗数据会发到哪里)。
+用之前，先给它配一个你自己的模型接口。它读什么由你选：文件夹、你在各个 Agent 里说过的话、系统通知、日历、提醒事项、备忘录、GitHub、Gmail、Notion，或者你自己的 MCP 服务器（系统通知、日历、提醒事项和备忘录只在 Mac 版有）。对应用和账号它只读，不读通讯录、短信和照片。你同意之后它才开始，随时可以撤回，或删掉它的全部数据。[这些内容会发到哪里](#安全吗数据会发到哪里)。
 
 ## 常见问题
 
@@ -196,12 +199,21 @@ Codex 能看、能操作这台 Mac 上的应用：读窗口、点按钮、输入
 | Claude Code | 单独做、带队、协作 | 复制本机配置、登录 Claude 账号、Claude 订阅令牌或自定义 API | Bypass permissions |
 | OpenCode | 单独做、协作 | 复制本机配置（不含 `opencode auth login` 的登录）或自定义 API | build（允许全部工具） |
 | Grok | 单独做、带队、协作 | 复制本机配置（含 `grok login` 的登录）、登录 Grok 账号或 xAI API Key | Always-approve |
-| Antigravity | 单独做、协作 | 共用这台 Mac 上 Antigravity 登录的 Google 账号（可以在应用里登录或换账号），或 Gemini API Key | Skip permissions |
+| Antigravity | 单独做、协作 | 共用这台电脑上 Antigravity 登录的 Google 账号（可以在应用里登录或换账号），或 Gemini API Key | Skip permissions |
 | Pi | 单独做、协作 | 复制本机配置或自定义 API | 没有权限模式，直接执行 |
 
 权限沿用各 Agent 自己的模式，Janus 不另加开关。**按默认值，它们改文件、运行命令、访问网络时基本不会停下来问你。** 想让它先问，给 Codex、Claude Code、Antigravity 或 Grok 换一个更严格的模式。
 
 Agent 的程序不用另装：第一次用到时，Janus 下载并核对校验，装在 `~/.janus` 里。
+
+### Windows 版和 Mac 版有什么不同？
+
+用法一样，界面用 Windows 自己的控件。Windows 版还缺这几样：
+
+- 不能用 Grok。
+- 管家读不了系统通知、日历、提醒事项和备忘录，这些来自苹果的应用。
+- Artifact 只能在这台电脑上看，别的设备打不开。
+- 不支持放在 WSL 里的项目。
 
 ### 会改我的代码吗？
 
@@ -213,12 +225,12 @@ Agent 的程序不用另装：第一次用到时，Janus 下载并核对校验�
 
 ### 安全吗？数据会发到哪里？
 
-Janus 是单机、单用户的工具，服务只回答这台 Mac 上的应用，网页和别的设备都进不来；例外只有 Artifact 页面，别的设备有链接就能看（见下面）。用在真实项目之前，请先了解这些边界：
+Janus 是单机、单用户的工具，服务只回答这台电脑上的应用，网页和别的设备都进不来；例外只有 Mac 版的 Artifact 页面，别的设备有链接就能看（见下面）。用在真实项目之前，请先了解这些边界：
 
 - **没有操作系统级沙箱。** Agent 能读写你用户目录里的一切，`gh`、SSH 照常能用；它运行 `aws`、`kubectl` 这类命令时，用的就是你自己的登录。「设置 › 权限」里有一份不带给 Agent 的路径，默认只有各家 Agent 自己的配置和 Skill 目录，云服务凭据、浏览器数据这些不在里面，想挡就自己加。清单里的路径，Agent 用完整路径仍能读到。
-- **Codex 能操作你的应用。** 你在 macOS 里授权之后，它看得到窗口、能点击和输入，屏幕上的内容会发给模型。用默认的 Full access 时，操作前不会逐个问你。
+- **Codex 能操作你的应用。** 它看得到窗口、能点击和输入，在 Mac 上要你先在系统里授权；屏幕上的内容会发给模型。用默认的 Full access 时，操作前不会逐个问你。
 - **Artifact 的页面会运行脚本。** 它在浏览器的沙箱里，读不到 Janus 的凭据，但能访问网络。
-- **拿到链接就能看 Artifact。** 局域网和 Tailscale 里的设备打开链接就能看，不用登录，但不能评论。局域网里的流量没有加密，同一个网络里的人可能看得到页面。不需要的话，在「设置 › 通用」里关掉。
+- **拿到链接就能看 Artifact（只在 Mac 版）。** 局域网和 Tailscale 里的设备打开链接就能看，不用登录，但不能评论。局域网里的流量没有加密，同一个网络里的人可能看得到页面。不需要的话，在「设置 › 通用」里关掉。
 - **管家会把数据发出去。** 它读到的内容发给你配置的模型接口，在本机不加密存放；你的偏好和它派出去的目标，会发给做事的 Agent 的模型；连上微信后，你们说的话经过微信的服务器。
 - **管家的命令直接执行。** 它以你的账号运行终端命令、调用 MCP 工具，不先问你，也不能撤销。
 
@@ -238,7 +250,7 @@ Janus 不收费，模型的费用走你自己的 Agent 账号或 API。交给团
   <img src="docs/assets/architecture/architecture-zh.png" width="880" alt="Janus 技术架构图：上半是控制泳道，Mac 应用和 janus 命令经 REST 请求和 SSE 事件流连到 Rust 编排器，编排器经 ACP 引擎在独立子进程里启动六种编码 Agent，Agent 通过看板 MCP 交回结构化回执；下半是三条轨道：项目（一个人的对话、团队任务、worktree 交付、值班、项目记忆）、管家（信息源、个人 Wiki、简报与跟进）和事实账本（事件先写 SQLite，再推出视图和收件箱）">
 </p>
 
-- **一个编排器，接各家 Agent。** Rust 写的编排器通过 ACP（Agent Client Protocol）在独立的子进程里启动各个 Agent，Mac 应用只负责展示。
+- **一个编排器，接各家 Agent。** Rust 写的编排器通过 ACP（Agent Client Protocol）在独立的子进程里启动各个 Agent，应用只负责展示。
 - **交回的东西用工具，不靠解析回复。** 派活、交结果、报告问题都走 MCP 工具，Janus 拿到的是结构化的记录，再据此校验和发回。
 - **每一步都先记成事件。** 数据都在 `~/.janus`，任务可以回放到任意一步，服务重启后接着做。
 
@@ -251,6 +263,8 @@ Janus 不收费，模型的费用走你自己的 Agent 账号或 API。交给团
 Janus 是罗马神话中的门神，一张面孔望向未来的创造，一张回望做完的工作。它也是 Joint Adversarial Network for Unified Software 的缩写：一个 Agent 做出的成果，要经过另一方的检验，才交到你手上。
 
 ### 怎样从源码构建？
+
+下面是在 Mac 上；Windows 应用怎样构建和打包，见 [Windows 上的检查和打包](docs/operations/20261227-windows.md)。
 
 需要 Rust 工具链（edition 2024）、Swift 6（Xcode 或命令行工具）、[just](https://github.com/casey/just)，以及 Node.js 22.19 或更高和随它安装的 npm。
 

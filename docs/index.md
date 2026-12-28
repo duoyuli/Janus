@@ -2,7 +2,7 @@
 
 > 根索引，每个会话开始时读一遍。之后按「阅读时机」只读任务用得上的那篇，没有匹配的直接看代码。
 
-Janus 是本地优先的多 Agent 协作工作空间：经 ACP（Agent Client Protocol）连接 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，由一个负责人带着协作者完成用户的目标，每一步都记成能回放的事件。它是单机、单用户的工具：Rust 编排器在本机运行，macOS 应用是界面。
+Janus 是本地优先的多 Agent 协作工作空间：经 ACP（Agent Client Protocol）连接 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，由一个负责人带着协作者完成用户的目标，每一步都记成能回放的事件。它是单机、单用户的工具：Rust 编排器在本机运行，macOS 和 Windows 各有一个应用做界面。
 
 ## 常用的词
 
@@ -20,7 +20,7 @@ Janus 是本地优先的多 Agent 协作工作空间：经 ACP（Agent Client Pr
 | --- | --- |
 | `backend/` | 编排器：`src/` 是组合根，`crates/` 是各部分的包，`e2e/` 和 `testdata/` 是测试工具和替身 |
 | `frontend/macos/` | macOS 应用，`e2e/` 是它的端到端场景 |
-| `frontend/windows/` | Windows 应用，还没有发布 |
+| `frontend/windows/` | Windows 应用，`e2e/` 是它的端到端场景 |
 | `docs/` | 本文档库；`assets/`、`blog/`、`changelog/` 不属于它 |
 | `justfile`、`.github/` | 开发命令和工作流 |
 | `.agents/skills/`、`.claude/` | 给编码 Agent 的 skill、hook 和主会话说明 |
@@ -30,7 +30,7 @@ Janus 是本地优先的多 Agent 协作工作空间：经 ACP（Agent Client Pr
 
 ## 分类
 
-- [架构](architecture/index.md)：组件和数据流总览、分包、存储、运行组件、macOS 应用。阅读时机：改模块边界、启动、存储的数据、数据目录、运行组件，或 `frontend/` 的结构和界面。
+- [架构](architecture/index.md)：组件和数据流总览、分包、存储、运行组件、macOS 和 Windows 应用。阅读时机：改模块边界、启动、存储的数据、数据目录、运行组件，或 `frontend/` 的结构和界面。
 - [领域](domains/index.md)：产品原则，任务、对话、值班、项目记忆、数字员工和项目、资源库、Artifact、管家的规则。阅读时机：加功能，改这些功能的行为、状态或权限。
 - [接口](interfaces/index.md)：HTTP API、事件、ACP、用量、配置项和 `janus` 命令。阅读时机：加改路由、事件、ACP 行为、环境变量或命令，或新增一种 Agent。
 - [运维](operations/index.md)：安装和排查、发布、测试、威胁模型和安全边界。阅读时机：安装或升级，发布版本，跑或写测试，评估凭据、网络和隔离的风险。

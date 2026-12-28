@@ -1,6 +1,6 @@
 # Windows 应用
 
-`frontend/windows/` 是 Windows 上的客户端：C#、.NET 10 和 WinUI 3，还在做，没有发布。它和 Mac 应用用同一个服务、同一套信息结构和用词，窗口、菜单、快捷键和弹出层按 Windows 的习惯。
+`frontend/windows/` 是 Windows 上的客户端：C#、.NET 10 和 WinUI 3。它和 Mac 应用用同一个服务、同一套信息结构和用词，窗口、菜单、快捷键和弹出层按 Windows 的习惯。
 
 [由服务端写好的内容](20261031-frontend.md#event_derivation)、[和服务同步](20261031-frontend.md#server_sync)、[store](20261031-frontend.md#stores) 的规则两个应用都要守，本文只写 Windows 上不同的。为什么界面各写一份，见[决策](../decisions/20261223-mac_app.md#native)；怎样检查和驱动它，见[测试](../operations/20261227-windows.md#app)。
 

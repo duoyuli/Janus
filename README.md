@@ -14,14 +14,15 @@ and has someone else pick the result apart before it reaches you.
 [![Release](https://img.shields.io/github/v/release/duoyuli/Janus?label=release&color=b5553a)](https://github.com/duoyuli/Janus/releases/latest)
 [![CI](https://github.com/duoyuli/Janus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/duoyuli/Janus/actions/workflows/ci.yml)
 ![macOS 15 or later, Apple silicon](https://img.shields.io/badge/macOS%2015%2B-Apple%20silicon-555)
+![Windows 11](https://img.shields.io/badge/Windows%2011-x64-555)
 
 [English](README.md) · [中文](README.zh-CN.md)
 
-**[Download for macOS](https://github.com/duoyuli/Janus/releases/latest)** · [Website](https://janus.liduoyu.site/) · [Get started](#get-started) · [One job, start to finish](#one-job-start-to-finish) · [The Steward](#the-steward) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+**[Download for macOS or Windows](https://github.com/duoyuli/Janus/releases/latest)** · [Website](https://janus.liduoyu.site/) · [Get started](#get-started) · [One job, start to finish](#one-job-start-to-finish) · [The Steward](#the-steward) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 </div>
 
-Janus is a native macOS app. It runs on your own Mac, with the agent accounts you already have. There is nothing to sign up for, and it is open source under the MIT License. Connect an agent, pick a folder, say what needs doing, and you're off.
+Janus is a native app for macOS and Windows. It runs on your own computer, with the agent accounts you already have. There is nothing to sign up for, and it is open source under the MIT License. Connect an agent, pick a folder, say what needs doing, and you're off.
 
 <p align="center">
   <picture>
@@ -46,10 +47,12 @@ Janus itself was built by agents. Between the first line of code at the end of O
 
 ## Get started
 
-You need a Mac with Apple silicon, running macOS 15 or later.
+You need a Mac with Apple silicon running macOS 15 or later, or a PC running Windows 11.
 
-1. **Install it.** Download `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. The package isn't signed with an Apple certificate, so if macOS blocks it the first time, go to System Settings › Privacy & Security and click Open Anyway. Janus then walks you through system permissions such as Full Disk Access; you can skip them for now.
-2. **Connect your agents.** On first launch, Janus gives you a sentence to paste into Claude Code or Codex in your terminal. It proposes a setup, and carries it out once you agree. To do it by hand, add agents in Settings › Agents, where you can copy the model settings and sign-in already on this Mac.
+1. **Install it.** Get the installer from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest).
+   - **Mac**: download `Janus-<version>.dmg` and drag Janus into Applications. The package isn't signed with an Apple certificate, so if macOS blocks it the first time, go to System Settings › Privacy & Security and click Open Anyway. Janus then walks you through system permissions such as Full Disk Access; you can skip them for now.
+   - **Windows**: download `Janus-<version>-setup.exe` and open it; no administrator rights are needed. The installer is not signed: if the browser holds it back, choose to keep it; if "Windows protected your PC" appears, choose More info, then Run anyway. Arm PCs run it through Windows' own x64 translation. [What differs from the Mac version](#how-does-the-windows-version-differ-from-the-mac-version).
+2. **Connect your agents.** On first launch, Janus gives you a sentence to paste into Claude Code or Codex in your terminal. It proposes a setup, and carries it out once you agree. To do it by hand, add agents in Settings › Agents, where you can copy the model settings and sign-in already on this computer.
 3. **Pick a folder and say what needs doing.** That folder is your project: one you already have, a Git repository to clone, or a new empty one.
 
 Just want a look first? Click Watch the Demo: two minutes on demo data, start to finish, with no model and no tokens.
@@ -103,7 +106,7 @@ The lead settles technical trade-offs itself. This time it had just one question
 Only the people using that agent stop. If the lead is one of them, the whole task waits. Janus asks who should take over, with another account of the same agent at the top of the list. If you use Claude Code or Codex with a subscription, Settings shows how much of each quota window is used and when it resets.
 
 **It needs clicking through · let Codex do it**<br>
-Codex can see and operate the apps on this Mac: it reads windows, clicks buttons and types, so you don't have to describe the screen to it. macOS asks for your permission the first time.
+Codex can see and operate the apps on this computer: it reads windows, clicks buttons and types, so you don't have to describe the screen to it. On a Mac, macOS asks for your permission the first time.
 
 ### Before you see it, someone tries to break it
 
@@ -135,7 +138,7 @@ Reports, charts and clickable prototypes are published as an Artifact that opens
 A decision like "at most 10,000 rows per export", or the pitfall you just hit, goes into Project Memory. One agent or a whole team can look it up next time, and you can edit it whenever you like. Background that everyone should have before they start goes into Shared Context.
 
 **Loops · someone looks in on schedule**<br>
-Have someone check new issues every hour, or CI every morning. If all is well, they leave quietly. If they find that exports repeat a row when an invoice has two tax lines, they hand it to the team or just tell you, whichever you arranged beforehand. Checks missed while your Mac was asleep are made up once when it wakes.
+Have someone check new issues every hour, or CI every morning. If all is well, they leave quietly. If they find that exports repeat a row when an invoice has two tax lines, they hand it to the team or just tell you, whichever you arranged beforehand. Checks missed while your computer was asleep are made up once when it wakes.
 
 <p align="center">
   <picture>
@@ -178,7 +181,7 @@ The invoice export could just as well have started as small talk. Tell the Stewa
 </p>
 <p align="center"><sub>Handing out work, making the call and getting the delivery, all in WeChat (illustration; "派1" means "send draft 1").</sub></p>
 
-Before you use it, give it a model API of your own. You choose what it reads: folders, what you've said to your agents, system notifications, Calendar, Reminders, Notes, GitHub, Gmail, Notion, or your own MCP servers. Apps and accounts are read-only to it, and it never reads your contacts, text messages or photos. It starts only after you agree, and you can withdraw at any time or delete all of its data. [Where all this is sent](#is-it-safe-where-does-my-data-go).
+Before you use it, give it a model API of your own. You choose what it reads: folders, what you've said to your agents, system notifications, Calendar, Reminders, Notes, GitHub, Gmail, Notion, or your own MCP servers (system notifications, Calendar, Reminders and Notes on a Mac only). Apps and accounts are read-only to it, and it never reads your contacts, text messages or photos. It starts only after you agree, and you can withdraw at any time or delete all of its data. [Where all this is sent](#is-it-safe-where-does-my-data-go).
 
 ## FAQ
 
@@ -196,12 +199,21 @@ The way you work today isn't affected. Each agent has its own configuration dire
 | Claude Code | Work alone, lead, collaborate | Copy local settings, a Claude account sign-in, a Claude subscription token or a custom API | Bypass permissions |
 | OpenCode | Work alone, collaborate | Copy local settings (without the `opencode auth login` sign-in) or a custom API | build (allows all tools) |
 | Grok | Work alone, lead, collaborate | Copy local settings (with the `grok login` sign-in), a Grok account sign-in or an xAI API key | Always-approve |
-| Antigravity | Work alone, collaborate | The Google account Antigravity is signed in to on this Mac (sign in or switch from the app), or a Gemini API key | Skip permissions |
+| Antigravity | Work alone, collaborate | The Google account Antigravity is signed in to on this computer (sign in or switch from the app), or a Gemini API key | Skip permissions |
 | Pi | Work alone, collaborate | Copy local settings or a custom API | No permission modes; acts without asking |
 
 Permissions are each agent's own modes; Janus adds no switches on top. **With these defaults, agents will hardly ever stop to ask before they change files, run commands or use the network.** To be asked first, switch Codex, Claude Code, Antigravity or Grok to a stricter mode.
 
 You don't have to install the agents' programs. Janus downloads each one the first time it's needed, verifies its checksum, and keeps it in `~/.janus`.
+
+### How does the Windows version differ from the Mac version?
+
+It works the same way, with Windows' own controls. A few things are missing on Windows:
+
+- Grok isn't available.
+- The Steward can't read system notifications, Calendar, Reminders or Notes, which come from Apple's apps.
+- Artifacts can be viewed only on this computer, not from other devices.
+- Projects inside WSL aren't supported.
 
 ### Will it change my code?
 
@@ -213,13 +225,13 @@ Yes, and where you can see it.
 
 ### Is it safe? Where does my data go?
 
-Janus is a tool for one person on one machine. Its service answers only the app on this Mac; web pages and other devices can't get in. The one exception is Artifact pages, which other devices can view with a link (see below). Before you use it on a real project, know where the limits are:
+Janus is a tool for one person on one machine. Its service answers only the app on this computer; web pages and other devices can't get in. The one exception is Artifact pages in the Mac version, which other devices can view with a link (see below). Before you use it on a real project, know where the limits are:
 
 - **There is no OS-level sandbox.** Agents can read and write everything in your home folder, and `gh` and SSH work as usual. When an agent runs a command such as `aws` or `kubectl`, it uses your own sign-in. Settings › Permissions has a list of paths not shared with agents. By default it holds only the agents' own configuration and Skill directories; cloud credentials, browser data and the like are not on it, so add them if you want them kept out. Even then, an agent can still read anything on the list by using its full path.
-- **Codex can operate your apps.** Once you allow it in macOS, it can see windows, click and type, and what is on the screen is sent to the model. In the default Full access mode, it doesn't ask before each action.
+- **Codex can operate your apps.** It can see windows, click and type, on a Mac once you allow it in macOS, and what is on the screen is sent to the model. In the default Full access mode, it doesn't ask before each action.
 - **Artifact pages run scripts.** They run in the browser's sandbox and can't reach Janus's credentials, but they can use the network.
-- **Anyone with its link can view an Artifact.** Devices on your local network or Tailscale can open the link without signing in; they can only look, not comment. On a local network the traffic is unencrypted, so others on it may be able to see the page. Turn this off in Settings › General.
-- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this Mac. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
+- **Anyone with its link can view an Artifact (Mac version only).** Devices on your local network or Tailscale can open the link without signing in; they can only look, not comment. On a local network the traffic is unencrypted, so others on it may be able to see the page. Turn this off in Settings › General.
+- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this computer. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
 - **The Steward's commands run directly.** It runs terminal commands and calls MCP tools as you, without asking first, and they can't be undone.
 
 The full lists are in [security boundaries](docs/operations/20261031-security.md) and [the Steward's security boundaries](docs/operations/20261206-security_steward.md) (both in Chinese).
@@ -238,7 +250,7 @@ An error tells you what happened and what to do next. If it wasn't your doing, c
   <img src="docs/assets/architecture/architecture-en.png" width="880" alt="Architecture of Janus. The upper half is the control lane: the Mac app and the janus command reach the Rust orchestrator over REST requests and an SSE event stream; the orchestrator starts six kinds of coding agents in separate child processes through its ACP engine, and the agents hand back structured receipts through the board MCP. The lower half has three tracks: projects (chats with one person, team tasks, worktree delivery, Loops, Project Memory), the Steward (sources, personal wiki, briefs and follow-ups) and the ledger of facts (events are written to SQLite first, then turned into views and the inbox)">
 </p>
 
-- **One orchestrator for every agent.** Written in Rust, it starts each agent in a separate child process over ACP (Agent Client Protocol). The Mac app only displays.
+- **One orchestrator for every agent.** Written in Rust, it starts each agent in a separate child process over ACP (Agent Client Protocol). The app only displays.
 - **Work is handed in through tools, not parsed out of replies.** Assigning work, handing in results and reporting problems all go through MCP tools, so Janus gets structured records it can check and send back.
 - **Every step is recorded as an event first.** All data is in `~/.janus`. A task can be replayed to any step, and work picks up again after the service restarts.
 
@@ -251,6 +263,8 @@ Coding agents write the code following [AGENTS.md](AGENTS.md) and go through its
 Janus is the Roman god of gates, with one face turned to what is yet to be made and the other to what is done. It also stands for Joint Adversarial Network for Unified Software: what one agent makes has to stand up to another before it reaches you.
 
 ### How do I build it from source?
+
+This is for a Mac. Building and packaging the Windows app is covered in [checks and packaging on Windows](docs/operations/20261227-windows.md) (in Chinese).
 
 You need the Rust toolchain (edition 2024), Swift 6 (Xcode or the command line tools), [just](https://github.com/casey/just), and Node.js 22.19 or later with the npm that comes with it.
 

@@ -2,7 +2,7 @@
 
 > 上级索引：[工程文档](../index.md)
 
-Janus 由哪些进程和包组成，数据存在哪，Mac 应用怎样搭。业务规则归入[领域](../domains/index.md)，接口和事件归入[接口](../interfaces/index.md)。条目之后是一页总览，第一次改编排器时读。
+Janus 由哪些进程和包组成，数据存在哪，两个应用怎样搭。业务规则归入[领域](../domains/index.md)，接口和事件归入[接口](../interfaces/index.md)。条目之后是一页总览，第一次改编排器时读。
 
 ## 编排器
 
@@ -27,7 +27,7 @@ Janus 由哪些进程和包组成，数据存在哪，Mac 应用怎样搭。业�
 
 ```mermaid
 flowchart TB
-  app["macOS 应用（SwiftUI）"] -->|REST 和 SSE| janus
+  app["macOS 应用（SwiftUI）<br/>Windows 应用（WinUI 3）"] -->|REST 和 SSE| janus
   cli["janus 命令"] -->|REST| janus
   janus["编排器 janus（Rust，默认 127.0.0.1:7878）"] --> db[("SQLite")]
   janus -->|ACP，stdio| agent["Agent 进程：每个会话一个"]
@@ -39,7 +39,7 @@ flowchart TB
 - **编排器**是一个程序，管 HTTP 接口、调度、会话、记录和合并，也向 Agent 提供 MCP：看板一类的工具，和通往资源库的[路由](../domains/20261116-resource_library.md#delivery)。
 - **Agent 进程**由[运行组件](20261031-runtimes.md)启动，环境由 Janus 拼出；总数有上限，闲着的会回收，见[排队和并发](../domains/20261223-runs.md#queue)。
 - **管家**不走 ACP，它的 Agent 在[自己的 sidecar](../domains/20261202-steward.md#sidecar) 里。
-- **macOS 应用**只展示，安装包里带着编排器；没有服务在运行时由它启动，见[和服务的关系](20261031-frontend.md#server_process)。
+- **应用**只展示，安装包里带着编排器；没有服务在运行时由它启动，见[和服务的关系](20261031-frontend.md#server_process)。
 
 <a id="run_data_flow"></a>
 ## 一次任务的数据流
