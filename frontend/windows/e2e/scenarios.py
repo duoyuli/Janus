@@ -114,14 +114,17 @@ def names(state):
 
 
 def leave(app, *first):
-    """Quit it as the person does, right after `first`, and what it exited with. It answers nothing after that, so `do` would wait in vain. It asks first about work
-    still going: yes."""
+    """Quit it as the person does, right after `first`, and what it exited with, 0: anything else is a crash as it left. It answers nothing after that, so `do` would
+    wait in vain. It asks first about work still going: yes."""
     app.hand("answer yes", *first, "quit")
     try:
-        return wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
+        code = wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
     except lib.Failure as late:
         st = app.do()
         raise lib.Failure(f"{late}；它还在回应，问了 {st['asked']}，没做成的命令 {st['unknown']}") from late
+    if code:
+        raise lib.Failure(f"应用退出时崩溃了，退出码 {code:#x}")
+    return code
 
 
 def fits(app, c, what):
