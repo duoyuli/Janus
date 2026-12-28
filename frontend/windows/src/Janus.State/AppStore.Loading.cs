@@ -40,7 +40,11 @@ public sealed partial class AppStore
     public async Task<Json?> Mutate(Func<Api, Task<Json>> ask, string? failed = null, Func<Task>? then = null)
     {
         Json? answer = null;
-        try { answer = await ask(Api); }
+        try
+        {
+            answer = await ask(Api);
+            Reached(failed);
+        }
         catch (ApiException e)
         {
             Fail(e, failed);

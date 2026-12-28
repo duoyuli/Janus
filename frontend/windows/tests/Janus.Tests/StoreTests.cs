@@ -43,6 +43,10 @@ public sealed class StoreTests
         Assert.False(refused.IsCompleted);
         reading.SetResult();
         Assert.Null(await refused);
+        // Done after all, that nobody was reached is past; what was refused stays said.
+        service.Says("/api/setup/presets/p", "{}");
+        Assert.NotNull(await store.Mutate(a => a.Delete("/api/setup/presets/p")));
+        Assert.Equal("没有", Assert.Single(store.Problems).Problem.Title);
     });
 
     [Fact]
