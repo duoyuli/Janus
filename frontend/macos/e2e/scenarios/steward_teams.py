@@ -4,6 +4,7 @@ conversation, and a project whose work goes without that go, with the stand-in s
 
 import json
 
+import system
 from app import drawn
 from lib import subtask, wait
 from scenarios import listed as in_sidebar, scenario
@@ -98,7 +99,7 @@ def run(ctx, c):
     st = same_view(ctx, "应用的对话里有等你审批", notes, *page(""), want=lambda n: len(n) == 2)
     text, parts = notes(st["steward"])[1]
     c(parts["src"] == "等你审批 #2" and "rm -rf build" in text and "A. 允许一次" in text and "B. 始终允许" in text
-      and "回复时带上 #2" in text and "只能在 Mac" not in text,
+      and "回复时带上 #2" in text and system.here("只能在 Mac 上") not in text,
       f"批准写成「等你审批 #2」的团队消息：命令和带字母的选项，回复时带上 #2（{text[-80:]}）")
     shot(ctx, c, "steward-teams-approval", "应用：等你审批的卡片画出来了（steward-teams-approval.png）", "open steward", "steward-tab")
     said = ask(ctx, "#2 始终允许吧", call("answer_run", {"n": 2, "choice": "B"}))

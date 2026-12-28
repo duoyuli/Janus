@@ -187,7 +187,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
         "{}",
         form.text
     );
-    assert!(!form.text.contains("只能在 Mac"), "{}", form.text);
+    assert!(!form.text.contains(&janus_base::here!("只能在 Mac 上")), "{}", form.text);
     let missing = say(&h.app, &reply(n, json!({ "content": {} }))).await;
     assert!(missing.contains("还缺必填的 name"), "{missing}");
     let filled = say(&h.app, &format!("名字叫 janus\n{}", reply(n, json!({ "content": { "name": "janus" } })))).await;
