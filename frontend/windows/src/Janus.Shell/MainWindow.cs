@@ -18,7 +18,7 @@ public sealed class MainWindow : Window
     private readonly AppModel model;
     private readonly Grid root = new();
     private readonly Border content = new();
-    private readonly TitleBar bar = new() { Title = "Janus" };
+    private readonly TitleBar bar = new() { Title = "Janus", IsTabStop = false };
     private readonly Button menu;
     private readonly TrayIcon tray;
     private readonly WindowMemory memory;
@@ -45,6 +45,7 @@ public sealed class MainWindow : Window
         Content = root;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(bar);
+        bar.Loaded += (_, _) => NameBar();
         Appearance.Apply(root, model.Services.Defaults);
         Appearance.Frame(this, root);
         Theme.Follow(root);
@@ -109,8 +110,21 @@ public sealed class MainWindow : Window
     {
         stale = false;
         content.Child = null;
-        Parts.Named(menu, L.Text("窗口菜单"));
+        NameBar();
         Show();
+    }
+
+    /// <summary>The bar's buttons in the app's language: the ones it brings itself are called in that of Windows.</summary>
+    private void NameBar()
+    {
+        Name(menu, L.Text("窗口菜单"));
+        Name(bar.Descendant<Button>(b => b.Name == "PART_BackButton"), L.Text("返回"));
+        Name(bar.Descendant<Button>(b => b.Name == "PART_PaneToggleButton"), L.Text("侧栏"));
+
+        static void Name(Button? button, string label)
+        {
+            if (button is not null) ToolTipService.SetToolTip(Parts.Named(button, label), label);
+        }
     }
 
     private void OnRoot(string property)
@@ -122,8 +136,11 @@ public sealed class MainWindow : Window
             return;
         }
         bar.IsBackButtonEnabled = shown?.Root.CanGoBack == true;
-        bar.IsBackButtonVisible = shown is not null;
-        bar.IsPaneToggleButtonVisible = shown is { Root.ShowingSettings: false };
+        var toggles = shown is { Root.ShowingSettings: false };
+        // One shown for the first time is made then.
+        var made = !bar.IsBackButtonVisible && shown is not null || !bar.IsPaneToggleButtonVisible && toggles;
+        (bar.IsBackButtonVisible, bar.IsPaneToggleButtonVisible) = (shown is not null, toggles);
+        if (made) NameBar();
         // Under an editor nothing else is done until it is closed.
         menu.IsEnabled = shown?.Root.Sheet is null;
     }
