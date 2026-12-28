@@ -119,7 +119,7 @@ class App:
         # run to look at).
         st = st or {}
         shown = ({"screen": st.get("screen"), "sheet": st.get("sheet"), "projects": [p["id"] for p in st.get("projects") or []], "unknown": st.get("unknown"), "run": st.get("run")}
-                 if st.get("run") else st)
+                 if st.get("run") else {"unknown": st.get("unknown"), **st})
         compared = ""
         if show:
             try:
