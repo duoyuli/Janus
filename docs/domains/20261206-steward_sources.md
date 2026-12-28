@@ -35,6 +35,7 @@
 GitHub、Notion 和用户自己加的是远程 MCP 服务器，Gmail 走 IMAP（[`Connector`](../../backend/crates/janus-steward/src/connectors/mod.rs)）。用户自己加的默认只在回答时查，选了「也收」才收集。
 
 - **只有只读的工具能用。** 连接时服务器没标 `readOnlyHint` 的不能打开；收集和回答时由代码核对工具在不在允许的名单里，不看提示词怎么说（[`ToolInfo`](../../backend/crates/janus-steward/src/connectors/mod.rs)）。Gmail 的两个工具是 Janus 自己写的，用只读的方式打开邮箱，不改已读标记（[`mail.rs`](../../backend/crates/janus-steward/src/connectors/mail.rs)）。
+- **怎样和服务器说 MCP** 在连接时判断，和这个账号存在一起，对不上时在使用中改写，见[新旧两种服务器](20261116-resource_library.md#mcp_eras)。
 - **地址要 HTTPS**，只有本机回环地址能用 HTTP（[`check_server_url`](../../backend/crates/janus-steward/src/connectors/mod.rs)）。
 - **凭据只在登录文件里**：`data/secrets/steward/sources/<id>.json`，不进数据库、日志和接口的返回值；OAuth 的访问令牌由 rmcp 保存和刷新（[`oauth.rs`](../../backend/crates/janus-steward/src/connectors/oauth.rs)）。
 - **OAuth 的回调只在本机监听上**，`state` 由 Janus 给出，10 分钟内有效，只能用一次。

@@ -548,6 +548,88 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     assert!(!servers.log().contains("kb_delete"));
 }
 
+/// How a server of the person's own speaks MCP is found out as it is connected and kept with it: a
+/// later use asks nothing. One connected before this was kept, and one that changed since, are
+/// found out by the use itself, which works.
+#[tokio::test(flavor = "multi_thread")]
+async fn how_a_connected_server_speaks_is_kept_with_it() {
+    use crate::agent::tools::Tool;
+    use crate::connectors::Way;
+    use janus_library::mcp::era::Era;
+    use std::io::BufRead;
+    /// The stand-in, ended with the test.
+    struct Ended(std::process::Child);
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let (app, _servers) = ready("eras");
+    let dir = janus_base::testkit::scratch::dir("steward-connectors-eras-server");
+    std::fs::create_dir_all(&dir).unwrap();
+    let (log, kind) = (dir.join("log"), dir.join("kind"));
+    std::fs::write(&kind, "legacy").unwrap();
+    let mut child = std::process::Command::new("python3")
+        .arg(janus_base::testkit::testdata("fake_mcp_eras.py"))
+        .arg("http")
+        .args([&log, &kind])
+        .stdout(std::process::Stdio::piped())
+        .start()
+        .unwrap();
+    let mut port = String::new();
+    std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut port).unwrap();
+    let server = Ended(child);
+    let url = format!("http://127.0.0.1:{}/mcp", port.trim());
+
+    let view = app.connect_begin(ask(json!({ "preset": "custom", "url": url }))).await.unwrap();
+    assert_eq!(view["signed"], "done", "{view}");
+    let id = app.connect_finish(&flow_of(&view), choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
+    let stored = || app.k.db.get::<crate::Source>(&id).unwrap().unwrap();
+    let era = || match &stored().connector().unwrap().way {
+        Way::Mcp { era, .. } => *era,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(era(), Some(Era::Legacy), "found out as it was connected");
+
+    let l = janus_base::lang::Lang::Zh;
+    let look = async || {
+        std::fs::write(&log, "").unwrap();
+        let mut w = crate::agent::work::Wake::new(crate::agent::work::Task::Reply, None, None);
+        let args = json!({ "source": id, "tool": "echo", "arguments": { "text": "发布" } });
+        let said = app.connector_tool(&mut w, Tool::UseSource, &args, l).await;
+        let asked = std::fs::read_to_string(&log).unwrap().lines().filter(|m| *m == "server/discover").count();
+        (said, asked)
+    };
+    let (said, asked) = look().await;
+    assert!(said.unwrap().contains("发布"));
+    assert_eq!(asked, 0, "what is kept is gone by");
+
+    std::fs::write(&kind, "modern").unwrap();
+    let (said, asked) = look().await;
+    assert!(said.unwrap().contains("发布"), "the use that finds out works");
+    assert_eq!((asked, era()), (1, Some(Era::Modern)));
+    assert_eq!(look().await.1, 0);
+
+    // Stored before this was kept.
+    let mut old = stored();
+    if let Way::Mcp { era, .. } = &mut old.connector_mut().unwrap().way {
+        *era = None;
+    }
+    app.k.db.replace(&old, janus_base::util::now_ms()).unwrap();
+    assert_eq!(era(), None);
+    let (said, asked) = look().await;
+    assert!(said.unwrap().contains("发布"));
+    assert_eq!((asked, era()), (1, Some(Era::Modern)));
+
+    // A login that is due says nothing of how it speaks.
+    std::fs::write(&kind, "login").unwrap();
+    assert!(look().await.0.is_err());
+    assert_eq!(era(), Some(Era::Modern));
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The presets the add menu offers say where things go and what never happens.
 #[test]
 fn the_presets_say_what_they_read_and_never_do() {

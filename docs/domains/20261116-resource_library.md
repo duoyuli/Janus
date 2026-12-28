@@ -83,10 +83,22 @@ Agent 自带的 Skill 和 MCP，以及工作目录里的项目 Skill，由 Agent
 - **看介绍、找工具不用启动服务器**：每个服务器记着上次列出的工具（名片，[`Card`](../../backend/crates/janus-library/src/mcp/cards.rs)），只有从没列过的，或名片里找不到要调用的工具时，才启动去问。
 - **添加或修改后先准备一次**（[`Library::warm_mcp`](../../backend/crates/janus-library/src/mcp/cards.rs)）：把包下载好、写下名片，命令写错或密钥不对当场就能看到。
 - **工具执行的时限短于 Agent 自己的超时**，Agent 收到的是路由的回答。启动服务器的时间不算在内，所以要靠上面的准备让启动够快。超时和取消都会通知服务器停下。
-- 命令启动的服务器在自己的隔离环境里运行，工作目录是 Run 的；URL 服务器由 Janus 连接（[`Backend::start`](../../backend/crates/janus-library/src/mcp/client.rs)）。
+- 命令启动的服务器在自己的隔离环境里运行，工作目录是 Run 的；URL 服务器由 Janus 连接（[`Backend::start`](../../backend/crates/janus-library/src/mcp/open.rs)）。
 - 每次真实调用记一条事件，写明谁调用了什么、多久、怎样结束，不记参数。
 
 Agent 的逐个工具确认只管得到这三个工具，分不出背后是哪一个。经 MCP 写的文件也不在 Agent 上报的编辑里，越界提醒看不到。
+
+<a id="mcp_eras"></a>
+### 新旧两种服务器
+
+MCP 从 `2026-07-28` 起没有 `initialize` 和会话，每个请求自己带上版本和客户端信息。Janus 两种都会说，管家连接的账号也走同一个入口。SSE 只有旧版。
+
+- **第一次问，之后照着说。** 准备服务器时先问 `server/discover`，再决定用哪一种，结果记在名片的 `era` 里；名片按定义的版本存，所以改了命令或地址会重新问。没有这一项的旧名片，第一次用到时补上。
+- **认定新版要有明确的回答**（[`era::discovered`](../../backend/crates/janus-library/src/mcp/era.rs)）：列出的版本里有 `2026-07-28`，不看错误码和文字像不像。没有回答不算旧版的证据，因为第一次 `npx` 可能要下载几分钟。
+- **记下的会过时**：`npx`、`uvx` 和远程服务器升级时，定义不变。照记下的方式启动时，第一个请求不会改动任何东西；回应对不上就重新问，改写记录，这次使用照常完成。要登录、服务器出错、命令不存在，都不算对不上。
+- **工具调用不重复执行。** 只有服务器在执行之前就拒绝了的调用，才在重新判断之后再发一次。
+- 新版服务器在调用中途要信息时，Janus 只给得出工作目录；要用户填写或要调用模型的，告诉 Agent 服务器要什么（[`era::answered`](../../backend/crates/janus-library/src/mcp/era.rs)）。
+- 新版的工具列表按服务器给的有效期重新读，找不到要调用的工具时也重读，不订阅它的变更通知。
 
 <a id="mcp_router_code"></a>
 ### 代码模式

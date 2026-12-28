@@ -207,3 +207,103 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
     h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A server the library had before how it speaks MCP was kept (its card says nothing of it) is found
+/// out at its first use, its card keeps it, and the next run asks nothing; when a server changed
+/// since, or changes under a running run, the call still works, once, and the card says what it is
+/// now.
+#[tokio::test(flavor = "multi_thread")]
+async fn how_a_server_speaks_is_kept_and_kept_up_with() {
+    use janus_library::mcp::era::Era;
+    let h = harness(
+        "library-router-eras",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["slow"], "T2": ["slow"], "T3": ["slow"] }),
+    );
+    let script = janus_base::testkit::testdata("fake_mcp_eras.py");
+    let file = |name: &str| h.dir.join(name);
+    for f in ["local.kind", "remote.kind"] {
+        std::fs::write(file(f), "legacy").unwrap();
+    }
+    let http = {
+        use std::io::BufRead;
+        let mut child = std::process::Command::new("python3")
+            .arg(&script)
+            .arg("http")
+            .args([file("remote.log"), file("remote.kind")])
+            .stdout(std::process::Stdio::piped())
+            .start()
+            .unwrap();
+        let mut port = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut port).unwrap();
+        HttpServer { child, base: format!("http://127.0.0.1:{}", port.trim()) }
+    };
+    let library = &h.runs.library;
+    let local = json!({ "name": "local", "command": "python3", "args": [script, "stdio", file("local.log"), file("local.kind")] });
+    let remote = json!({ "name": "remote", "transport": "http", "url": format!("{}/mcp", http.base) });
+    let mut ids = vec![];
+    for body in [local, remote] {
+        let item = library.save_mcp(None, &body).await.unwrap();
+        let card = json!({ "tools": [{ "name": "echo", "inputSchema": { "type": "object" } }] });
+        library.remember_card(&item, &serde_json::from_value(card).unwrap());
+        ids.push(item.id);
+    }
+    let eras = || ids.iter().map(|id| library.card(&library.item(id).unwrap()).unwrap().era).collect::<Vec<_>>();
+    // What a server logged since this was last asked.
+    let logged = |name: &str| {
+        let path = file(&format!("{name}.log"));
+        let said = std::fs::read_to_string(&path).unwrap_or_default();
+        let _ = std::fs::write(&path, "");
+        said.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    let times = |log: &[String], line: &str| log.iter().filter(|l| *l == line).count();
+    assert_eq!(eras(), [None, None]);
+
+    // Found out at the first use; with what is kept, the next run's use asks nothing; changed since,
+    // the use that finds out works all the same.
+    let mut last = None;
+    for (subtask_id, kind, asked, era) in
+        [("T1", "legacy", 1, Era::Legacy), ("T2", "legacy", 0, Era::Legacy), ("T3", "modern", 1, Era::Modern)]
+    {
+        for f in ["local.kind", "remote.kind"] {
+            std::fs::write(file(f), kind).unwrap();
+        }
+        let run = start(&h, json!([subtask(subtask_id, "m1", json!({}))])).await;
+        wait_until(&h.runs, &run, subtask_id, |e| subtask_event(e, "attempt.started", subtask_id)).await;
+        let at = router_url(&h, subtask_id).await;
+        for name in ["local", "remote"] {
+            let said = router_tool(&h, &at, &format!("{name}__echo"), json!({ "text": "hi" })).await;
+            assert_eq!(text(&said), "hi", "{subtask_id} {name}: {said}");
+            let log = logged(name);
+            assert_eq!(times(&log, "server/discover"), asked, "{subtask_id} {name}: {log:?}");
+            assert_eq!(times(&log, "ran echo"), 1, "{subtask_id} {name}: {log:?}");
+        }
+        assert_eq!(eras(), [Some(era), Some(era)], "{subtask_id}");
+        if subtask_id == "T3" {
+            last = Some((run, at));
+        } else {
+            h.runs.action(&h.runs.run(&run).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
+        }
+    }
+    let (run, at) = last.unwrap();
+
+    // Put back and upgraded while the run uses it, again and again: whichever request it turns away
+    // (a call, or its tools being asked) is made once more, the other way.
+    for (kind, era) in [("legacy", Era::Legacy), ("modern", Era::Modern), ("legacy", Era::Legacy)] {
+        std::fs::write(file("remote.kind"), kind).unwrap();
+        let said = router_tool(&h, &at, "remote__echo", json!({ "text": "still" })).await;
+        assert_eq!(text(&said), "still", "{kind}: {said}");
+        assert_eq!(times(&logged("remote"), "ran echo"), 1, "{kind}: run once");
+        assert_eq!(eras(), [Some(Era::Modern), Some(era)], "{kind}");
+    }
+
+    // Down, it is said to be, and what is kept of it stays.
+    std::fs::write(file("remote.kind"), "down").unwrap();
+    let said = router_tool(&h, &at, "remote__echo", json!({ "text": "hi" })).await;
+    assert!(said["isError"] == true && text(&said).contains("503"), "{said}");
+    assert_eq!(eras(), [Some(Era::Modern), Some(Era::Legacy)]);
+
+    h.runs.action(&h.runs.run(&run).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
+    drop(http);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -58,7 +58,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         Ok(serde_json::to_value(serde_json::from_value::<T>(v.clone())?)?)
     }
     let connector = json!({
-        "preset": "custom", "url": "https://kb.example.com/mcp", "transport": "sse", "login": "token",
+        "preset": "custom", "url": "https://kb.example.com/mcp", "transport": "http", "era": "modern", "login": "token",
         "header": "Authorization", "uses": "collect", "tools": ["t"], "known": ["t"], "readOnly": ["t"], "account": "a@b.c",
         "me": ["a@b.c"], "want": "w", "signedAt": 1, "every": "1h",
     });

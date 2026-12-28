@@ -751,15 +751,18 @@ fn connectors_keep_only_their_own_way() {
     assert_eq!(kept("c5"), (Some(json!("sse")), Some(json!("token")), Some(json!("Authorization"))));
     assert_eq!(kept("c6"), (Some(json!("http")), Some(json!("none")), None));
     let way = |id: &str| db.get::<janus_steward::Source>(id).unwrap().unwrap().connector().unwrap().way.clone();
-    assert_eq!(way("c1"), Way::Mcp { transport: Transport::Http, login: McpLogin::Oauth });
-    assert_eq!(way("c2"), Way::Mcp { transport: Transport::Http, login: McpLogin::Token { header: "X-Token".into() } });
+    assert_eq!(way("c1"), Way::Mcp { transport: Transport::Http, login: McpLogin::Oauth, era: None });
+    assert_eq!(
+        way("c2"),
+        Way::Mcp { transport: Transport::Http, login: McpLogin::Token { header: "X-Token".into() }, era: None }
+    );
     assert_eq!(way("c3"), Way::Mail);
     assert_eq!(way("c4"), Way::Apple);
     assert_eq!(
         way("c5"),
-        Way::Mcp { transport: Transport::Sse, login: McpLogin::Token { header: "Authorization".into() } }
+        Way::Mcp { transport: Transport::Sse, login: McpLogin::Token { header: "Authorization".into() }, era: None }
     );
-    assert_eq!(way("c6"), Way::Mcp { transport: Transport::Http, login: McpLogin::None });
+    assert_eq!(way("c6"), Way::Mcp { transport: Transport::Http, login: McpLogin::None, era: None });
     drop(conn);
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();

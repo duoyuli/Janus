@@ -4,8 +4,11 @@
 
 pub mod cards;
 pub mod client;
+pub mod era;
+pub mod open;
 pub mod rpc;
 pub mod view;
+pub mod web;
 
 use super::reserved_mcp_name;
 use anyhow::{Context, Result, bail};
@@ -203,6 +206,9 @@ fn pairs(def: &Value, field: &str) -> BTreeMap<String, String> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod era_tests;
 
 #[cfg(test)]
 mod tests {
