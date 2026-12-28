@@ -19,7 +19,7 @@ public sealed partial class ComposerArea : View
     private readonly ISystemEffects effects;
     private readonly Func<SendKey> sendKey;
     /// <summary>What the agent waits on, right above where the person answers. A long one scrolls in its place and does not push the conversation out of the window.</summary>
-    private readonly KeyedPanel asked = new() { Spacing = 8, Padding = new(16, 0, 16, 0) };
+    private readonly KeyedPanel asked = new() { Spacing = 8, Padding = new(16, 0, 16, 0), Rests = true };
     private readonly ScrollViewer dock;
     /// <summary>All of it, which scrolls as one where the conversation is lower than it is, as in a panel of a small or enlarged window.</summary>
     private readonly ScrollViewer whole;
