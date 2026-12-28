@@ -56,6 +56,35 @@ public sealed class WindowsServicesTests
         Assert.NotNull(services.Free(IPAddress.Loopback, 0));
     }
 
+    [Fact]
+    public void Opening_with_windows_is_one_value_of_its_own_and_turned_off_in_windows_it_stays_off()
+    {
+        // The test's own keys: what Windows opens on this machine is not touched.
+        var root = $@"Software\JanusTests\{Guid.NewGuid():N}";
+        try
+        {
+            var startup = new WindowsStartup(@"C:\Program Files\Janus\Janus.exe", root);
+            using var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey($@"{root}\Run");
+            run.SetValue("Other", "other.exe");
+            Assert.Equal(Startup.Off, startup.Now);
+            startup.Set(true);
+            Assert.Equal((Startup.On, "\"C:\\Program Files\\Janus\\Janus.exe\""), (startup.Now, run.GetValue("Janus")));
+            using (var approved = Microsoft.Win32.Registry.CurrentUser.CreateSubKey($@"{root}\Explorer\StartupApproved\Run"))
+                approved.SetValue("Janus", new byte[] { 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+            startup.Set(true);
+            Assert.Equal(Startup.Blocked, startup.Now);
+            startup.Set(false);
+            Assert.Equal((Startup.Off, "Other"), (startup.Now, Assert.Single(run.GetValueNames())));
+            // Another copy of Janus wrote it.
+            run.SetValue("Janus", "\"D:\\Janus.exe\"");
+            Assert.Equal(Startup.Off, startup.Now);
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
     private static Dictionary<string, string> Env() =>
         Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string)v.Value!, StringComparer.OrdinalIgnoreCase);
 }

@@ -34,7 +34,9 @@ public sealed partial class App : Application
         var real = driver is null ? new WindowsEffects() : null;
         var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
         var backend = new Backend(home, env, new WindowsServices(), Ask, version, AppContext.BaseDirectory);
-        var model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version), address => new Api(address, home.Token));
+        // One run from source is not where it was tomorrow: Windows is not asked to open it.
+        IStartup? startup = driver is not null ? driver.Startup : version == "0" ? null : new WindowsStartup(Environment.ProcessPath!);
+        var model = new AppModel(backend, new((ISystemEffects?)real ?? driver!.Effects, defaults, version, startup), address => new Api(address, home.Token));
         window = new(model);
         if (real is not null) real.Window = window;
         window.Activate();

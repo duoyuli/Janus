@@ -37,6 +37,7 @@ public sealed partial class Snapshots
     private Snapshots(string dir) => this.dir = dir;
 
     public DriverEffects Effects { get; } = new();
+    public DriverStartup Startup { get; } = new();
 
     /// <summary>The driver when a test drives the app; null otherwise.</summary>
     public static Snapshots? Of(IReadOnlyDictionary<string, string> env) => env.GetValueOrDefault("JANUS_SNAPSHOT_DIR") is { Length: > 0 } dir ? new(dir) : null;
