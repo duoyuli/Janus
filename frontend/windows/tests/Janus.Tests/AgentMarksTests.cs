@@ -13,6 +13,7 @@ public sealed class AgentMarksTests
 
     [Theory]
     [InlineData("claude", 1, "#D97757"), InlineData("codex", 1, null), InlineData("grok", 1, null), InlineData("opencode", 1, null), InlineData("pi", 2, null)]
+    [InlineData("github", 1, null), InlineData("gmail", 1, null), InlineData("notion", 1, null)]
     public void Every_kind_has_its_mark(string kind, int shapes, string? color)
     {
         var mark = AgentMarks.Shapes(kind);

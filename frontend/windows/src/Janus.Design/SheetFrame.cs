@@ -91,6 +91,12 @@ public abstract partial class SheetFrame : View
     /// <summary>Something was changed: closing asks first.</summary>
     protected bool Dirty { get; set; }
 
+    /// <summary>What the main action says while it runs.</summary>
+    protected string Meanwhile { get; init; } = L.Text("正在保存…");
+
+    /// <summary>It can be closed while something of it runs, which is then given up.</summary>
+    protected bool Leaves { get; init; }
+
     /// <summary>Why the main action cannot run yet; null when it can.</summary>
     protected string? Blocked
     {
@@ -117,7 +123,7 @@ public abstract partial class SheetFrame : View
     /// <summary>取消 and Esc.</summary>
     public async Task Cancel()
     {
-        if (busy || Dirty && !await host.MayDiscard()) return;
+        if (busy && !Leaves || Dirty && !await host.MayDiscard()) return;
         host.CloseSheet();
     }
 
@@ -140,9 +146,9 @@ public abstract partial class SheetFrame : View
 
     private void Lay()
     {
-        main.Content = busy ? L.Text("正在保存…") : Primary;
+        main.Content = busy ? Meanwhile : Primary;
         main.IsEnabled = !busy && Blocked is null;
-        cancel.IsEnabled = !busy;
+        cancel.IsEnabled = !busy || Leaves;
         if (second is not null) second.IsEnabled = main.IsEnabled;
         if (remove is not null) remove.IsEnabled = !busy;
         // A button that takes no click shows no tip: the footer says why.

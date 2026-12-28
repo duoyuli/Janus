@@ -4,6 +4,8 @@
     <EmbeddedResource Include="../../../macos/Sources/JanusBase/en.lproj/Localizable.strings" LogicalName="en.strings" />
     <!-- The Agents' marks, one copy too. -->
     <EmbeddedResource Include="../../../macos/Sources/JanusDesign/AgentLogos/*" LogicalName="mark.%(Filename)%(Extension)" />
+    <!-- Those of the services the steward connects to (Simple Icons, CC0), as `SourceMark.swift` has them. -->
+    <EmbeddedResource Include="ServiceMarks/*.svg" LogicalName="mark.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Janus.Tests" />
     <InternalsVisibleTo Include="Janus.SourceTests" />
   </ItemGroup>

@@ -11,7 +11,7 @@ using Windows.UI;
 
 namespace Janus.Design;
 
-/// <summary>The mark of an Agent's kind (`codex`, `claude`…), wherever an Agent itself is shown. One of a single color takes the text's; a kind without a mark gets its
+/// <summary>The mark of an Agent's kind (`codex`, `claude`…), wherever an Agent itself is shown, or of a service (`github`…). One of a single color takes the text's; a kind without a mark gets its
 /// first letter.</summary>
 public sealed partial class AgentLogo : UserControl
 {
