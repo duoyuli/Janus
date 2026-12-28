@@ -42,7 +42,7 @@ public sealed partial class Snapshots
             case "press": await Press(first, rest); break;
             case "paste": await Paste(arg); break;
             case "point": await Rest(arg); break;
-            case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest == "code"); break;
+            case "wheel": await Wheel(int.Parse(first, System.Globalization.CultureInfo.InvariantCulture), rest); break;
             default: return Steward(stores.Steward, name, arg);
         }
         return true;
@@ -111,12 +111,12 @@ public sealed partial class Snapshots
         await Task.Delay(500);
     }
 
-    /// <summary>`wheel &lt;n&gt; [code]`: with the pointer on the conversation, or on the last code in it that is in view.</summary>
-    private async Task Wheel(int notches, bool onCode)
+    /// <summary>`wheel &lt;n&gt; [code|beside]`: with the pointer on the conversation, on the last code in it that is in view, or on the conversation in the panel.</summary>
+    private async Task Wheel(int notches, string where)
     {
-        var talk = Seen<Transcript>();
+        var talk = where == "beside" ? Buttons.Everything(window).OfType<Transcript>().Last() : Seen<Transcript>();
         double Middle(FrameworkElement e) => e.TransformToVisual(talk).TransformPoint(new(0, e.ActualHeight / 2)).Y;
-        var on = onCode ? Buttons.Everything(talk).OfType<CodeBox>().LastOrDefault(c => Middle(c) > 0 && Middle(c) < talk.ActualHeight) ?? throw new InvalidOperationException("no code in view") : (FrameworkElement)talk;
+        var on = where == "code" ? Buttons.Everything(talk).OfType<CodeBox>().LastOrDefault(c => Middle(c) > 0 && Middle(c) < talk.ActualHeight) ?? throw new InvalidOperationException("no code in view") : (FrameworkElement)talk;
         await Hand.Point(window, on);
         await Hand.Wheel(notches);
         // The view runs on for a moment.
@@ -164,7 +164,7 @@ public sealed partial class Snapshots
     {
         if (run is null) return Json.Null;
         var view = run.View;
-        var talk = Buttons.Everything(window).OfType<Transcript>().FirstOrDefault();
+        var talks = Buttons.Everything(window).OfType<Transcript>().ToList();
         var team = TeamView.Of(view);
         return Json.Of(
             ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("titleRoom", Math.Round(Buttons.Everything(window).OfType<SessionBar>().SelectMany(Buttons.Everything).OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == view.Title)?.ActualWidth ?? 0)), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
@@ -179,7 +179,9 @@ public sealed partial class Snapshots
                 ("open", log.Selected), ("ok", log.Rules.Ok), ("line", log.Rules.Text))),
             ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
-            ("conversation", talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made))));
+            ("conversation", Reading(talks.FirstOrDefault())), ("beside", Reading(talks.Skip(1).LastOrDefault())));
+
+        static Json Reading(Transcript? talk) => talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made));
     }
 
     private static Json Talk(RecordModel run, Conversation talk)

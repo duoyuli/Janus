@@ -2,6 +2,7 @@
 
 import json
 import os
+import uuid
 
 from app import drawn
 from lib import subtask, wait
@@ -272,6 +273,41 @@ def team_changes(ctx, c):
     app.do("shot plan-dark")
     c("秦越" in st["texts"] and "ledger-qin" not in st["texts"], "深色的计划页里有秦越（plan-dark.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("team-reading")
+def team_reading(ctx, c):
+    """在旁边的会话里往上翻着看、话写到一半，这时来了新消息：看着的地方、光标和写了一半的话都还在；子任务的会话和成员的会话都一样"""
+    t = team(ctx, {"T1": ["hold:t1-go:rich"], "T2": ["hold:t2-go"]}, fake_files=("steer",))
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1100x640", f"open run:{run.id}")
+    text, refused = run.lead().call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
+    c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
+    t.fake.board(run.id, "T1")
+
+    def say(words):
+        ctx.api("POST", f"/api/runs/{run.id}/actions", {"type": "message", "subtask": "T1", "member": "", "text": words, "commandId": str(uuid.uuid4())})
+        t.fake.wait_call(f"steer {words}")
+
+    for i in range(12):
+        say(f"第 {i + 1} 件要留意的事")
+    for what, page, session in (("子任务", "page subtask:T1", "subtask:T1"), ("成员", "page member:ledger-han", "member:ledger-han")):
+        app.do(page)
+        app.until(lambda s, session=session: session in s["run"]["onScreen"] and any("第 12 件" in x for x in s["texts"]) and s["run"]["beside"], f"{what}的会话打开了", show=lambda s: s["run"]["onScreen"])
+        st = app.do(f"focus {session}", "letters 写到一半", "wheel 3 beside")
+        was = st["run"]["beside"]
+        c(was["top"] > 0 and not was["following"] and st["typing"], f"{what}的会话翻到中间，光标在输入框里（{was}）")
+        say(f"{what}翻看时来的")
+        app.until(lambda s: "有新消息" in s["clickable"], "新消息来了，只提示", show=lambda s: s["clickable"])
+        st = app.do("letters 接着写")
+        now, draft = st["run"]["beside"], st["run"]["conversations"][session]["draft"]
+        c(abs(now["top"] - was["top"]) < 2 and not now["following"], f"{what}的会话来了新消息，看着的地方不动（{was['top']:.0f} 到 {now['top']:.0f}）")
+        c(st["typing"] and draft == "写到一半接着写", f"光标还在，接着写得下去（{draft}）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+    t.fake.touch("t1-go")
+    t.fake.touch("t2-go")
 
 
 @scenario("team-asks")
