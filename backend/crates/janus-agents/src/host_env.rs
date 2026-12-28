@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
+use std::process::Stdio;
 use std::time::Duration;
 
 /// The id of the one row that holds the person's `Changes`; there is none while they changed nothing.
@@ -355,17 +356,26 @@ fn mirror(sandbox: &Path, home: &Path, rules: &Rules, make: MakeLink) -> Vec<Str
     m.problems
 }
 
-/// A command's exit code and output, cut to a readable length.
-async fn run(command: &str, env: Option<&[(String, String)]>, cwd: &Path) -> Value {
-    let mut cmd = tokio::process::Command::new("/bin/sh");
-    cmd.args(["-c", command]).current_dir(cwd).kill_on_drop(true);
-    if let Some(env) = env {
-        cmd.env_clear().envs(env.iter().cloned());
-    }
-    match tokio::time::timeout(TRY_FOR, cmd.start_output()).await {
-        Err(_) => json!({ "code": null, "output": format!("{} 秒没有结束，已停止", TRY_FOR.as_secs()) }),
-        Ok(Err(err)) => json!({ "code": null, "output": format!("运行失败：{err}") }),
+/// A command's exit code and output, cut to a readable length: run in `env`, else Janus's own, with `home` as the
+/// home folder. Out of time, it is ended with what it started.
+async fn run(command: &str, env: Option<&[(String, String)]>, home: &Path) -> Value {
+    let mut cmd = tokio::process::Command::from(janus_base::sys::in_shell(command, home, env));
+    cmd.current_dir(home).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    let failed = |err: std::io::Error| json!({ "code": null, "output": format!("运行失败：{err}") });
+    let (child, family) = match cmd.start_family() {
+        Ok(started) => started,
+        Err(err) => return failed(err),
+    };
+    let ended = child.wait_with_output();
+    tokio::pin!(ended);
+    match tokio::time::timeout(TRY_FOR, &mut ended).await {
+        Err(_) => {
+            family.stop();
+            json!({ "code": null, "output": format!("{} 秒没有结束，已停止", TRY_FOR.as_secs()) })
+        }
+        Ok(Err(err)) => failed(err),
         Ok(Ok(out)) => {
+            family.let_go();
             let mut text = janus_base::sys::decoded(&out.stdout);
             text.push_str(&janus_base::sys::decoded(&out.stderr));
             let text: String = text.chars().take(4000).collect();
@@ -502,7 +512,7 @@ impl Agents {
         self.host_env()
     }
 
-    /// Run `command` (`/bin/sh -c`) twice: as this Mac's user (Janus's environment, in the home
+    /// Run `command` (`sys::in_shell`) twice: as this computer's user (Janus's environment, in the home
     /// folder) and as an agent would (a sandbox of its own, without what is on the list), and say how
     /// each went, so the person sees whether a tool works for agents.
     pub async fn try_host_command(&self, command: &str) -> Result<Value> {
@@ -512,10 +522,8 @@ impl Agents {
         let mut probe = self.k.cfg.layout.host_probe();
         self.link_host(&mut probe, None)?;
         let env = crate::sandbox::sandbox_vars(&probe)?;
-        let mut mine: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "HOME").collect();
-        mine.push(("HOME".into(), self.k.cfg.host_home.written()));
         let (host, agent) =
-            tokio::join!(run(command, Some(&mine), &self.k.cfg.host_home), run(command, Some(&env), &probe.home));
+            tokio::join!(run(command, None, &self.k.cfg.host_home), run(command, Some(&env), &probe.home));
         Ok(json!({ "host": host, "agent": agent }))
     }
 }
@@ -523,6 +531,7 @@ impl Agents {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_base::sys::Os;
 
     fn rules(hidden: &[&str]) -> Rules {
         Rules { hidden: hidden.iter().map(|s| s.to_string()).collect() }
@@ -1056,11 +1065,16 @@ mod tests {
         let app = crate::testkit::agents(&dir);
         std::fs::create_dir_all(app.k.cfg.host_home.join(".codex")).unwrap();
         std::fs::write(app.k.cfg.host_home.join(".codex/config.toml"), "codex").unwrap();
-        std::fs::write(app.k.cfg.host_home.join(".gitconfig"), "git").unwrap();
-        let v = app.try_host_command("cat ~/.gitconfig && cat ~/.codex/config.toml").await.unwrap();
-        assert_eq!((v["host"]["code"].as_i64(), v["host"]["output"].as_str()), (Some(0), Some("gitcodex")));
+        std::fs::write(app.k.cfg.host_home.join(".vimrc"), "vim").unwrap();
+        let both = match Os::HERE {
+            Os::Macos => "cat ~/.vimrc && cat ~/.codex/config.toml",
+            Os::Windows => "cat ~/.vimrc; if ($?) { cat ~/.codex/config.toml }",
+        };
+        let v = app.try_host_command(both).await.unwrap();
+        let said = v["host"]["output"].as_str().unwrap().replace(['\r', '\n'], "");
+        assert_eq!((v["host"]["code"].as_i64(), said.as_str()), (Some(0), "vimcodex"), "{v}");
         assert_eq!(v["agent"]["code"].as_i64(), Some(1), "~/.codex is hidden by default: {v}");
-        assert!(v["agent"]["output"].as_str().unwrap().starts_with("git"), "{v}");
+        assert!(v["agent"]["output"].as_str().unwrap().starts_with("vim"), "{v}");
         assert!(app.try_host_command("  ").await.is_err());
     }
 }

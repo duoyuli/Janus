@@ -8,10 +8,38 @@ use crate::store::StewardDb;
 use crate::store::activity::{ActivityData, RanEnd, RanLog};
 use crate::tests::ready;
 use janus_base::lang::Lang;
-use janus_base::sys::RealPath;
+use janus_base::sys::{Os, RealPath};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// What the tests run, in the shell of this system.
+struct Commands {
+    /// Say the home folder and the folder it is in, and something wrong.
+    where_it_is: &'static str,
+    env: &'static str,
+    fails: &'static str,
+    long: &'static str,
+    /// In a process of its own.
+    waits: &'static str,
+}
+
+const RUN: Commands = match Os::HERE {
+    Os::Macos => Commands {
+        where_it_is: "echo \"$HOME\"; pwd -P; echo 出错了 >&2",
+        env: "env",
+        fails: "sh -c 'exit 3'",
+        long: "echo 开头; seq 1 20000; echo 结尾",
+        waits: "sleep 30",
+    },
+    Os::Windows => Commands {
+        where_it_is: "\"$HOME\"; \"in $((Get-Location).Path)\"; [Console]::Error.WriteLine('出错了')",
+        env: "Get-ChildItem env: | % { \"$($_.Name)=$($_.Value)\" }",
+        fails: "cmd /c 'exit 3'",
+        long: "'开头'; 1..20000; '结尾'",
+        waits: "ping -n 30 127.0.0.1",
+    },
+};
 
 async fn tool_names(app: &Arc<crate::Steward>, job: Job) -> Vec<String> {
     let s = app.steward_settings().unwrap();
@@ -57,11 +85,14 @@ async fn the_conversation_alone_gets_the_shell() {
     let (_, tools) = app.steward_system(Job::Reply, &s, Lang::Zh).await.unwrap();
     assert!(about(&tools, "read_skill").contains("用 shell 运行"), "{}", about(&tools, "read_skill"));
     assert!(about(&tools, "shell").contains("一调用就执行"), "{}", about(&tools, "shell"));
+    // The model is told which shell it writes for.
+    let not_bash = about(&tools, "shell").contains("PowerShell，不是 bash");
+    assert_eq!(not_bash, Os::HERE == Os::Windows, "{}", about(&tools, "shell"));
 
     // A look over what came in may not run one, whatever the model was told.
     let mut look = Wake::new(Task::Organize { first_look: false }, None, None);
     let (text, error) = app.steward_tool(&mut look, "shell", &json!({ "command": "echo hi" }), Lang::Zh).await;
-    assert!(error && text.contains("shell") && !text.contains("hi\n"), "{text}");
+    assert!(error && text.contains("shell") && !text.lines().any(|line| line == "hi"), "{text}");
 
     // It has no switch, nor has the library or the other runs' news: a client that still sends one
     // is refused, not told it is off.
@@ -87,24 +118,23 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     let home = &app.k.cfg.host_home;
     std::fs::create_dir_all(home).unwrap();
     let mut w = Wake::new(Task::Reply, Some("m1".into()), None);
-    let (text, error) = app
-        .steward_tool(&mut w, "shell", &json!({ "command": "echo \"$HOME\"; pwd -P; echo 出错了 >&2" }), Lang::Zh)
-        .await;
-    let real = home.real_path().unwrap();
+    let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": RUN.where_it_is }), Lang::Zh).await;
+    // PowerShell says the folder as it was given, not with its links resolved.
+    let real = if Os::HERE == Os::Windows { home.clone() } else { home.real_path().unwrap() };
     assert!(!error && text.starts_with("退出码 0"), "{text}");
     assert!(text.contains(&home.display().to_string()) && text.contains(&real.display().to_string()), "{text}");
     // bash run interactively without a terminal says so on stderr first (Linux CI).
     assert!(text.split_once("[stderr]\n").is_some_and(|(_, err)| err.contains("出错了")), "{text}");
     // Janus's own variables stay behind; the person's shell sets up the rest.
-    let (text, _) = app.steward_tool(&mut w, "shell", &json!({ "command": "env" }), Lang::Zh).await;
+    let (text, _) = app.steward_tool(&mut w, "shell", &json!({ "command": RUN.env }), Lang::Zh).await;
     assert!(text.contains("TERM=dumb") && !text.contains("CARGO_MANIFEST_DIR"), "{text}");
-    let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": "sh -c 'exit 3'" }), Lang::Zh).await;
+    let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": RUN.fails }), Lang::Zh).await;
     assert!(error && text.starts_with("退出码 3"), "{text}");
 
     let rows = ran(&app);
     assert_eq!(rows.len(), 3);
     assert!(rows.iter().all(|(by, _)| by.as_deref() == Some("m1")), "under the reply: {rows:?}");
-    assert_eq!(rows[2].1.command, "sh -c 'exit 3'");
+    assert_eq!(rows[2].1.command, RUN.fails);
     assert_eq!(rows[2].1.end, RanEnd::Exited { code: 3 });
     // The output is the model's; the activity keeps only the command.
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -114,12 +144,12 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
         .iter()
         .flat_map(|d| d["rows"].as_array().unwrap().iter().map(|r| r["line"].as_str().unwrap().to_string()))
         .collect();
-    assert!(lines.iter().any(|l| l.starts_with("运行了 sh -c 'exit 3'：退出码 3")), "{lines:?}");
+    let failed = format!("运行了 {}：退出码 3", RUN.fails);
+    assert!(lines.iter().any(|l| l.starts_with(&failed)), "{lines:?}");
     assert!(!lines.iter().any(|l| l.contains(&real.display().to_string())), "no output kept: {lines:?}");
 
     // A long output keeps its start and its end.
-    let (text, _) =
-        app.steward_tool(&mut w, "shell", &json!({ "command": "echo 开头; seq 1 20000; echo 结尾" }), Lang::Zh).await;
+    let (text, _) = app.steward_tool(&mut w, "shell", &json!({ "command": RUN.long }), Lang::Zh).await;
     assert!(text.contains("开头") && text.contains("结尾") && text.contains("中间省略"), "{}", text.len());
 }
 
@@ -130,7 +160,7 @@ async fn a_command_stops_at_its_time_and_with_the_conversation() {
     let mut w = Wake::new(Task::Reply, None, None);
     let started = Instant::now();
     let (text, error) =
-        app.steward_tool(&mut w, "shell", &json!({ "command": "sleep 30", "timeout_secs": 1 }), Lang::Zh).await;
+        app.steward_tool(&mut w, "shell", &json!({ "command": RUN.waits, "timeout_secs": 1 }), Lang::Zh).await;
     assert!(error && text.contains("超过 1 秒"), "{text}");
     assert!(started.elapsed() < Duration::from_secs(15), "{:?}", started.elapsed());
 
@@ -140,7 +170,7 @@ async fn a_command_stops_at_its_time_and_with_the_conversation() {
             let app = app.clone();
             tokio::spawn(async move {
                 let mut w = Wake::new(Task::Reply, None, None);
-                app.steward_tool(&mut w, "shell", &json!({ "command": "sleep 30" }), Lang::Zh).await
+                app.steward_tool(&mut w, "shell", &json!({ "command": RUN.waits }), Lang::Zh).await
             })
         };
         tokio::time::sleep(Duration::from_millis(500)).await;

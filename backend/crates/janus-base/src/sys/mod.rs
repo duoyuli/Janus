@@ -27,6 +27,7 @@ use std::fs::{File, Metadata};
 use std::io;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// The variable that names the person's home folder.
 pub(crate) const HOME_VAR: &str = imp::HOME_VAR;
@@ -317,6 +318,24 @@ pub struct Words {
 
 pub fn words(l: Lang) -> Words {
     imp::words(l)
+}
+
+/// The shell `in_terminal` runs a command in, by name, and what whoever writes one for it has to know about it, a
+/// sentence or nothing.
+pub fn terminal_shell(l: Lang) -> (String, &'static str) {
+    (imp::terminal_shell(), imp::terminal_note(l))
+}
+
+/// `command` as the person would run it in a new terminal: their shell, its setup and their environment, with
+/// `home` as their home folder and nothing of Janus's own. What it prints is read by `decoded`.
+pub fn in_terminal(command: &str, home: &Path) -> io::Result<Command> {
+    imp::in_terminal(command, home)
+}
+
+/// `command` in the system's plain shell, without anybody's setup: in `env`, or Janus's own environment, with
+/// `home` as the home folder. What it prints is read by `decoded`.
+pub fn in_shell(command: &str, home: &Path, env: Option<&[(String, String)]>) -> Command {
+    imp::in_shell(command, home, env)
 }
 
 /// This machine's network addresses, each with the name of the interface it is on, of those that are up.

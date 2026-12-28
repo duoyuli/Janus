@@ -38,8 +38,8 @@ rustix = { version = "1.1", features = ["fs", "process", "time"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
 [target.'cfg(windows)'.dependencies]
-# The system's text encoding, job objects, a file's lock and its number, links to folders, who signed a program
-# and who may read a file; already in the tree.
+# The system's text encoding, job objects, a file's lock and its number, links to folders, who signed a program,
+# who may read a file, the environment of a new terminal; already in the tree.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Globalization",
@@ -51,6 +51,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security_WinTrust",
     "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Environment",
     "Win32_System_IO",
     "Win32_System_JobObjects",
     "Win32_System_Threading",

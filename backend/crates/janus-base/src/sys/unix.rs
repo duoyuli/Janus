@@ -8,6 +8,7 @@ use std::io;
 use std::net::{IpAddr, Ipv6Addr};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 pub const HOME_VAR: &str = "HOME";
 pub const TMP_VARS: &[&str] = &["TMPDIR"];
@@ -212,6 +213,41 @@ pub fn network_addresses() -> Vec<(String, IpAddr)> {
         Some((i.interface_name, ip))
     });
     found.collect()
+}
+
+/// The person's login shell: theirs, else zsh, macOS's own.
+fn login_shell() -> String {
+    std::env::var("SHELL").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "/bin/zsh".into())
+}
+
+pub fn terminal_shell() -> String {
+    format!("{} -ilc", login_shell())
+}
+
+pub fn terminal_note(_: Lang) -> &'static str {
+    ""
+}
+
+/// What of Janus's own environment a terminal's command gets: who and where the person is, and how to reach
+/// the network; their shell setup does the rest.
+const PASSED: &[&str] =
+    &["USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "http_proxy", "https_proxy", "all_proxy", "no_proxy"];
+
+pub fn in_terminal(command: &str, home: &Path) -> io::Result<Command> {
+    let mut cmd = Command::new(login_shell());
+    cmd.args(["-ilc", command]).env_clear().env("HOME", home).env("SHELL", login_shell()).env("TERM", "dumb");
+    cmd.envs(PASSED.iter().filter_map(|k| Some((k, std::env::var(k).ok()?))));
+    Ok(cmd)
+}
+
+pub fn in_shell(command: &str, home: &Path, env: Option<&[(String, String)]>) -> Command {
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args(["-c", command]);
+    if let Some(env) = env {
+        cmd.env_clear().envs(env.iter().map(|(k, v)| (k, v)));
+    }
+    cmd.env("HOME", home);
+    cmd
 }
 
 /// Processes: one started with what it starts leads a process group of its own, which is asked to end

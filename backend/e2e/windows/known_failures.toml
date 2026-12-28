@@ -1,12 +1,3 @@
 # The tests of the orchestrator that do not pass on Windows yet, by why. The Windows workflow is red when one
 # of them passes: whoever fixes it takes it off here. Nothing is added without its reason looked into.
 # How it is run: tests.py beside this file. A test for macOS alone is not listed: it is not built there.
-
-[[group]]
-name = "命令经过 /bin/sh 或 /bin/zsh"
-why = "管家的 Shell 和「命令行环境」里试运行的命令，在 Windows 上用哪个 shell 还没定。"
-tests = [
-  "janus_agents::host_env::tests::a_command_runs_as_the_person_and_as_an_agent",
-  "janus_steward::agent::shell_tests::a_command_runs_in_the_persons_home_and_is_logged_under_the_reply",
-  "janus_steward::agent::shell_tests::a_command_stops_at_its_time_and_with_the_conversation",
-]

@@ -3,6 +3,7 @@
 mod access;
 mod in_use;
 pub mod process;
+mod shell;
 mod signature;
 mod spelling;
 mod text;
@@ -15,6 +16,7 @@ pub use text::decoded;
 
 pub use access::{create_private, owner_only};
 pub use in_use::{is_in_use, remove_dir_all, remove_file, rename, wait_until_free};
+pub use shell::{in_shell, in_terminal, terminal_note, terminal_shell};
 pub use trash::{put_back, trash};
 
 use super::Words;
