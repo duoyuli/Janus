@@ -247,10 +247,10 @@ async fn a_chat_becoming_a_run_refuses_what_comes_meanwhile() {
     for answer in waiting {
         said.push(answer.await.unwrap());
     }
-    assert_eq!(said[0].0, 200, "{said:?}");
-    for (status, why) in &said[1..] {
-        assert!(*status == 409 && why.to_string().contains("已经是任务了"), "{said:?}");
-    }
+    // Either of the two may get there first on a busy machine; the message finds a run in any case.
+    let refused = |(status, why): &(_, Value)| *status == 409 && why.to_string().contains("已经是任务了");
+    assert_eq!(said[..2].iter().filter(|s| s.0 == 200).count(), 1, "{said:?}");
+    assert!(said[..2].iter().filter(|s| refused(s)).count() == 1 && refused(&said[2]), "{said:?}");
     assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().kind, RecordKind::Goal);
     let evs = events(&h.app, &id);
     assert_eq!(count(&evs, "run.crew"), 1);
