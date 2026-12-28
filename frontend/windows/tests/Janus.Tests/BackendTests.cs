@@ -48,7 +48,7 @@ public sealed class BackendTests
 
         public IRunning Start(string program, IReadOnlyDictionary<string, string> environment, string log)
         {
-            var service = new Service(environment["JANUS_ADDR"], log);
+            var service = new Service(environment, log);
             Started.Add(service);
             OnStart(service);
             return service;
@@ -62,15 +62,18 @@ public sealed class BackendTests
         }
     }
 
-    private sealed class Service(string address, string log) : IRunning
+    private sealed class Service(IReadOnlyDictionary<string, string> environment, string log) : IRunning
     {
         private readonly TaskCompletionSource<int> ending = new();
-        public string Address { get; } = address;
+        public IReadOnlyDictionary<string, string> Environment { get; } = environment;
+        public string Address => Environment["JANUS_ADDR"];
         public int Pid => 42;
         public long Since => 7;
         public bool Ended => ending.Task.IsCompleted;
         public Task<int> Ending => ending.Task;
         public void End() => ending.TrySetResult(0);
+
+        public void EndWith(int code) => ending.TrySetResult(code);
 
         public void Fail(string words)
         {
@@ -93,6 +96,41 @@ public sealed class BackendTests
         Assert.True(m.Started.Single().Ended);
         await Task.Delay(30);
         Assert.IsType<Backend.Phase.Ready>(backend.Now);
+    });
+
+    [Fact]
+    public void The_service_runs_on_the_node_the_app_brings_unless_the_person_chose_one() => Run(async () =>
+    {
+        using var m = new Machine();
+        m.OnStart = s => m.Answering[s.Address] = (m.Home.Path, "1.0");
+        var backend = m.Backend();
+        await backend.Start();
+        Assert.False(m.Started[^1].Environment.ContainsKey("JANUS_NODE"));
+        m.Answering.Clear();
+        var node = Path.Combine(m.Home.Path, "node", "node.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(node)!);
+        File.WriteAllText(node, "");
+        await backend.Start();
+        Assert.Equal(node, m.Started[^1].Environment["JANUS_NODE"]);
+        Assert.StartsWith(Path.GetDirectoryName(node) + ";", m.Started[^1].Environment["PATH"], StringComparison.Ordinal);
+        m.Answering.Clear();
+        File.WriteAllText(m.Home.Config, "node = \"other\"\n");
+        await backend.Start();
+        Assert.False(m.Started[^1].Environment.ContainsKey("JANUS_NODE"));
+    });
+
+    /// <summary>A computer without a library the service needs ends it before it writes a line (0xC0000135).</summary>
+    [Fact]
+    public void One_that_windows_could_not_run_is_said_to_miss_files() => Run(async () =>
+    {
+        using var m = new Machine();
+        Directory.CreateDirectory(m.Home.Logs);
+        File.WriteAllText(m.Home.ServiceLog, "a line of an earlier run\n");
+        m.OnStart = s => s.EndWith(unchecked((int)0xC0000135));
+        var backend = m.Backend();
+        await backend.Start();
+        var problem = Assert.IsType<Backend.Phase.Failed>(backend.Now).Problem;
+        Assert.Equal(("Windows 没能运行 Janus 服务，它缺少要用的文件", "janus-server.exe: 0xC0000135"), (problem.Title, problem.Detail));
     });
 
     [Fact]

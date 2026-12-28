@@ -1451,6 +1451,8 @@
 "点「重试」重新启动。又退出的话，原因多半在日志的最后几行（详细信息里），把它反馈给我们。" = "Click Retry to start it again. If it exits again, the reason is usually in the log's last lines (in the details); report them to us.";
 "Janus 服务程序没能运行" = "The Janus service couldn't run";
 "点「重试」。还不行的话重新下载安装 Janus，并把详细信息反馈给我们。" = "Click Retry. If it still fails, download and install Janus again, and report the details to us.";
+"Windows 没能运行 Janus 服务，它缺少要用的文件" = "Windows couldn't run the Janus service: a file it needs is missing";
+"重新下载安装 Janus。还不行的话，把详细信息反馈给我们。" = "Download and install Janus again. If it still fails, report the details to us.";
 "Janus 服务 30 秒内没有响应" = "The Janus service didn't respond within 30 seconds";
 "电脑很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。" = "This happens when the computer is busy or there is a lot of data; click Retry and wait a bit longer. If it keeps happening, the reason is usually in the log's last lines (in the details).";
 "Mac 很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。" = "This happens when the Mac is busy or there is a lot of data; click Retry and wait a bit longer. If it keeps happening, the reason is usually in the log's last lines (in the details).";

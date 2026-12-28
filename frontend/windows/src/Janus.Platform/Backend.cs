@@ -178,7 +178,7 @@ public sealed partial class Backend : Observable
             IRunning started;
             try
             {
-                started = services.Start(program, new Dictionary<string, string>(env, StringComparer.OrdinalIgnoreCase) { ["JANUS_ADDR"] = Address }, Home.ServiceLog);
+                started = services.Start(program, ServiceEnvironment(), Home.ServiceLog);
             }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
             {
@@ -216,7 +216,29 @@ public sealed partial class Backend : Observable
         if (running != started) return;
         running = null;
         LetGo();
+        if (NeverRan(code))
+        {
+            // It wrote nothing: the log's last lines are of an earlier run.
+            Now = new Phase.Failed(new(L.Text("Windows 没能运行 Janus 服务，它缺少要用的文件"), L.Text("重新下载安装 Janus。还不行的话，把详细信息反馈给我们。"), $"janus-server.exe: 0x{code:X8}"));
+            return;
+        }
         Now = new Phase.Failed(new(L.Text($"Janus 服务退出了（退出码 {code}）"), L.Text("点「重试」重新启动。又退出的话，原因多半在日志的最后几行（详细信息里），把它反馈给我们。"), LogTail()));
+    }
+
+    /// <summary>Whether Windows ended a program before its first line: a library it needs is missing, damaged or of another make
+    /// (STATUS_DLL_NOT_FOUND, STATUS_INVALID_IMAGE_FORMAT, STATUS_ENTRYPOINT_NOT_FOUND, STATUS_DLL_INIT_FAILED).</summary>
+    internal static bool NeverRan(int code) => unchecked((uint)code) is 0xC0000135 or 0xC000007B or 0xC0000139 or 0xC0000142;
+
+    /// <summary>What the service starts with. The app brings a Node.js of its own (`node` beside it), so the computer needs none: the agents' programs
+    /// run on it and are installed with its npm. One the person chose (`JANUS_NODE`, `node` in config.toml) wins.</summary>
+    private Dictionary<string, string> ServiceEnvironment()
+    {
+        var with = new Dictionary<string, string>(env, StringComparer.OrdinalIgnoreCase) { ["JANUS_ADDR"] = Address };
+        var node = Path.Combine(beside, "node", "node.exe");
+        if (!File.Exists(node)) return with;
+        with["PATH"] = Path.GetDirectoryName(node) + ";" + with.GetValueOrDefault("PATH");
+        if (string.IsNullOrEmpty(with.GetValueOrDefault("JANUS_NODE")) && Setting("node") is null) with["JANUS_NODE"] = node;
+        return with;
     }
 
     /// <summary>End the service the app started. One it found running is left alone.</summary>
