@@ -184,6 +184,10 @@ pub struct RunInfo {
     /// as paused, and continues where it stopped.
     #[serde(skip)]
     pub stopped_paused: bool,
+    /// Interrupted because Janus closed its session between turns, not cut off by a restart: it
+    /// has nothing to say of it.
+    #[serde(skip)]
+    pub parked: bool,
     pub workdir: String,
     /// The repository the run's own worktree was made from; empty for a run working in place.
     pub repo: String,
@@ -914,6 +918,7 @@ impl RunState {
             EventKind::SessionParked => {
                 if matches!(self.run.kind, RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop)) {
                     self.run.move_to(RecordStatus::Interrupted);
+                    self.run.parked = true;
                 }
                 let a = self.member("lead");
                 a.phase = MemberStatus::Idle;
@@ -1214,6 +1219,7 @@ impl RunState {
     fn on_interrupted(&mut self, e: &Event, d: &Value) {
         self.run.move_to(RecordStatus::Interrupted);
         self.run.stopped_paused = AfterRestart::keeps_pause(d);
+        self.run.parked = false;
         // A Loop's questions outlive its session: the answer wakes it whenever it comes.
         if self.run.kind == RecordKind::Solo(SoloKind::Loop) {
             self.inbox.retain(|r| r.kind == RequestKind::Question);

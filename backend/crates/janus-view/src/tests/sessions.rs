@@ -173,6 +173,20 @@ fn a_chats_controls_stay_and_grey_while_its_session_opens() {
     assert_eq!(sessions(&goal, false, false)["member:lead"].controls_state, ControlsState::Hidden, "not a chat");
 }
 
+/// A chat Janus closed between turns (idle, put in a project) was not cut off by a restart, and says
+/// nothing of one; one a restart did cut off does, also after it had been closed before.
+#[test]
+fn only_a_chat_a_restart_cut_off_says_so() {
+    let note = |log: &Log| log.view_in(Lang::Zh, false, &json!({})).resume_note;
+    let mut log = chat_opened();
+    log.add(ev("session.parked").actor("janus").to("lead").data(json!({ "reason": "project" })));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Interrupted));
+    assert_eq!(note(&log), None);
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "thinking", "session": "s1", "mode": "chat" })));
+    log.add(ev("run.interrupted").actor("janus").data(json!({ "after": "person" })));
+    assert!(note(&log).is_some_and(|n| n.starts_with("Janus 服务重启")));
+}
+
 /// A stopped chat takes no message, from the moment it is stopped: still in memory while its agent
 /// exits, and after; a closed one reopens on the next message.
 #[test]
