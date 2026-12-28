@@ -263,16 +263,16 @@ def team_changes(ctx, c):
     st = app.do("size 1000x700", "click 加人或换人")
     st = app.until(lambda s: "移除韩松" in s["clickable"], "弹层里是现在的队伍")
     c("就这样改" not in st["clickable"] and {"移除韩松", "移除苏禾"} <= set(st["clickable"]) and "移除林舟" not in st["clickable"], "队伍里现在的人都在，负责人不能换，没改时不能保存")
-    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "key escape", "shot-screen crew")
-    c("移除秦越" in st["clickable"], "加了秦越（crew.png）")
+    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "key escape", "shot-screen team-added")
+    c("移除秦越" in st["clickable"], "加了秦越（team-added.png）")
     app.do("click 就这样改")
     app.until(lambda s: "移除秦越" not in s["clickable"] and any(m["id"].startswith("ledger-qin") for m in s["run"]["members"]), "秦越进了任务")
     c([m["id"] for m in app.do()["run"]["members"]] == [m["id"] for m in served(ctx, run)["members"]], "成员和服务端一致")
     app.do("appearance dark", "page plan")
     # Who they are is read a moment after that they are there.
     st = app.until(lambda s: "秦越" in s["texts"], "计划页里有秦越的名字", show=lambda s: s["texts"])
-    app.do("shot plan-dark")
-    c("秦越" in st["texts"] and "ledger-qin" not in st["texts"], "深色的计划页里有秦越（plan-dark.png）")
+    app.do("shot team-plan-dark")
+    c("秦越" in st["texts"] and "ledger-qin" not in st["texts"], "深色的计划页里有秦越（team-plan-dark.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
