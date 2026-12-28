@@ -41,6 +41,8 @@ package struct DiffFile: Identifiable, Equatable {
         package let lines: [Line]
     }
     package let id: Int
+    /// What its row goes by in a list that has the lines too, which are numbered as the files are.
+    package var row: String { "file \(id)" }
     package let path: String
     /// Its hunks; nil when the list left them out (read with `?file=`).
     package let hunks: [Hunk]?

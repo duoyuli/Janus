@@ -1,7 +1,9 @@
-import Foundation
+import AppKit
 import JanusBase
+@testable import JanusSession
 @testable import JanusState
 @testable import JanusWire
+import SwiftUI
 import Testing
 
 // Reviewing a delivery: where the run stands after one and what to look at are the server's
@@ -38,6 +40,28 @@ import Testing
     #expect(review.draft(10) == "写到一半", "taken back, its comment is what it was")
     review.removeComment(10)
     #expect(!review.unsent)
+}
+
+/// Every file of a diff is drawn, whatever its number and those of the lines above it: the first
+/// one's lines are numbered from the diff's start, as the files are, and the lazy list drew only one
+/// of two rows with the same number.
+@Test @MainActor func everyFileOfADiffIsDrawn() throws {
+    func picture(linesFrom start: Int) throws -> Data {
+        let review = DiffReview(run: RecordModel(id: "r", owner: .run, store: testStore), output: Output(["kind": "run_changes", "path": "/a.diff"]))
+        let lines = JSON.array((0..<4).map { ["id": JSON(start + $0), "kind": "context", "text": "x", "old": JSON($0 + 1), "new": JSON($0 + 1)] })
+        let files = JSON.array((0..<6).map { n in
+            ["id": JSON(n), "path": JSON("lib/file\(n).py"), "added": 1, "removed": 0, "lines": 4,
+             "hunks": .array([["id": 0, "header": "@@ -1,4 +1,4 @@", "lines": n == 0 ? lines : .array([])]])]
+        })
+        review.list = .loaded(DiffList(["files": files, "total": 6, "matched": 6]))
+        let host = NSHostingView(rootView: DiffReviewView(run: review.run, review: review) { EmptyView() }.frame(width: 500, height: 500))
+        host.frame = NSRect(x: 0, y: 0, width: 500, height: 500)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return try #require(rep.tiffRepresentation)
+    }
+    #expect(try picture(linesFrom: 0) == picture(linesFrom: 1000), "the same rows, the numbers aside")
 }
 
 /// The whole task's diff is another file each time the work changes: while a comment on it is not

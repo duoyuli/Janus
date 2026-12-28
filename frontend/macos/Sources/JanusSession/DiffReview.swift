@@ -41,7 +41,8 @@ struct DiffReviewView<Top: View>: View {
                             TextField(L.text("按路径搜索文件"), text: $review.query).field().padding(.bottom, 6)
                             Text(list.heading(searching: !review.query.isEmpty)).font(.note).foregroundStyle(Color.faint).padding(.bottom, 6)
                         }
-                        ForEach(list.files) { file($0, first: $0.id == list.files.first?.id) }
+                        // Not by number, which is a line's too: the lazy list drops one of the two.
+                        ForEach(list.files, id: \.row) { file($0, first: $0.id == list.files.first?.id) }
                         if !list.files.isEmpty, takesComments, review.comments.isEmpty {
                             Text(L.text("点一行写评论，写完一起发过去。")).font(.note).foregroundStyle(Color.faint).padding(.top, 12)
                         }
@@ -81,7 +82,7 @@ struct DiffReviewView<Top: View>: View {
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.base)
-                        // Not the hunk's number, which is a line's too: the lazy list drops one of the two.
+                        // Not the hunk's number, for the same reason.
                         .id("hunk \(h.id)")
                     ForEach(h.lines) { row($0) }
                 }
