@@ -130,6 +130,7 @@ public sealed class BaseTests
         Assert.False(PanelRoom.Narrow(820));
         Assert.True(PanelRoom.Narrow(819));
         Assert.Equal(440, PanelRoom.Side(1000));
+        Assert.Equal(412, PanelRoom.Side(820));
         Assert.Equal(520, PanelRoom.Side(1600));
         Assert.Equal(480, PanelRoom.Side(700));
         Assert.Equal(400, PanelRoom.Side(400));

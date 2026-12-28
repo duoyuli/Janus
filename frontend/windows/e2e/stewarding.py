@@ -151,7 +151,7 @@ def steward(ctx, c):
     # And in what it did.
     app.do("click 记录")
     st = app.until(lambda s: s["stewardTab"] == "activity" and "管家做的每件事都记在这里，能撤销的在这里撤销。" in s["texts"], "打开「记录」")
-    c({"今天", "跟进", "简报", "Wiki", "信息源", "记录"} <= set(st["stewardPage"]["tabs"]), f"六个标签都看得到（{st['stewardPage']['tabs']}）")
+    c({"今天", "跟进", "例行", "简报", "Wiki", "信息源", "记录"} <= set(st["stewardPage"]["tabs"]), f"七个标签都看得到（{st['stewardPage']['tabs']}）")
     c(not st["stewardPage"]["over"] and HINT in [f["name"] for f in st["fields"]], "「记录」在对话旁边，不盖住它")
     c(all(r["line"] in st["texts"] for r in rows(st["steward"])[:4]), f"列出它做的每件事（{[r['line'] for r in rows(st['steward'])[:4]]}）")
     app.do("shot steward-log")
