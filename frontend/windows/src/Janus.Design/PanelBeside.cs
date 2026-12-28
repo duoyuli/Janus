@@ -1,6 +1,7 @@
 using Janus.Base;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace Janus.Design;
@@ -13,6 +14,8 @@ public sealed partial class PanelBeside : UserControl
     private readonly ColumnDefinition side = new() { Width = GridLength.Auto };
     private readonly Border panel = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed, BorderBrush = Theme.Line, Background = Theme.Pane };
     private bool full;
+    /// <summary>What had the keyboard when the panel opened.</summary>
+    private Control? before;
 
     public PanelBeside(UIElement main)
     {
@@ -33,8 +36,27 @@ public sealed partial class PanelBeside : UserControl
     public void Show(UIElement? beside, bool full)
     {
         this.full = full;
+        var had = panel.Child;
+        var used = XamlRoot is { } at ? FocusManager.GetFocusedElement(at) as Control : null;
+        if (had is null) before = used;
+        var left = beside is null && used is not null && Under(used, had);
         Parts.Put(panel, beside);
         Lay();
+        if (left) Back();
+    }
+
+    /// <summary>The keyboard was in the panel that closed: it goes back to where it was, or to where the person writes once that is gone.</summary>
+    private void Back()
+    {
+        if (before is { IsLoaded: true } && before.Focus(FocusState.Programmatic)) return;
+        (main.Descendant<TextBox>(_ => true) ?? FocusManager.FindFirstFocusableElement(main) as Control)?.Focus(FocusState.Programmatic);
+    }
+
+    private static bool Under(DependencyObject at, DependencyObject? of)
+    {
+        for (DependencyObject? up = at; up is not null; up = VisualTreeHelper.GetParent(up))
+            if (ReferenceEquals(up, of)) return true;
+        return false;
     }
 
     /// <summary>Gives the panel the page, or puts it back beside the conversation.</summary>
