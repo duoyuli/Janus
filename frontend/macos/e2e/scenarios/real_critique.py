@@ -2,8 +2,8 @@
 
 The same service and team as `real`. A real agent mostly gets a goal this small right at once, so
 the scenario puts a version that only covers the ordinary cases in place of the finished work: a
-real critic has to find what is missing, the one who did the work to fix it, and a critic in a new
-session to look again.
+real critic has to find what is missing, the one who did the work to fix it (or the lead, when the
+critic does not say whose it is), and a critic in a new session to look again.
 
 The lead may read the finished work before it ends its turn, and would send back what does not match
 the report. So the run is paused while its subtasks are at work: they and the lead go on to the end,
@@ -45,7 +45,7 @@ RIGHT = {"1h30m": 5400, "45m": 2700, "90s": 90, "1h1m1s": 3661}
 
 @scenario("real-critique", own=True, real=True, budget=None, takes=("codex", "claude", "pi"))
 def real_critique(ctx, c):
-    """真实 Agent 挑错：做好的实现换成只管正常输入的，没做这件事的人在新会话里找出漏掉的，发回去在原会话里改，再换一个新会话核对，最多两轮就交付；都确认改好了才合并"""
+    """真实 Agent 挑错：做好的实现换成只管正常输入的，没做这件事的人在新会话里找出漏掉的，点了名的发回去在原会话里改、没点名的交给负责人，再换一个新会话核对，最多两轮就交付；都确认改好了才合并"""
     with real_team(ctx, c, "real-critique") as (api, repo, _):
         run = api("POST", "/api/start", {"project": "calc", "who": {"preset": "calc"}, "text": GOAL})["id"]
         c(True, f"提交目标（Run {run}）")
@@ -93,11 +93,16 @@ def real_critique(ctx, c):
           f"每一轮挑错都是新会话（{len(critics)} 个）")
         found = [e["data"] for e in of("issue.raised") if e["data"].get("critique")]
         for i in found:
-            c(True, f"挑出的问题 {i['id']}：{i['what']}（{i['basis'][:200]}）")
+            c(True, f"挑出的问题 {i['id']}（算 {i.get('subtask')} 的，由 {i.get('fixBy')} 改）：{i['what']}（{i['basis'][:200]}）")
         c.must(found, "真实的 Agent 挑出了问题")
-        back = [x for e in of("issue.sent_back") for x in e["data"]["subtasks"]]
-        c(back and all(len(sessions[x["subtask"]]) > 1 and len(set(sessions[x["subtask"]])) == 1 for x in back),
-          f"问题发回做它的人，在原来的会话里改（{back}）")
+        # A critic may leave out whose an issue is, and then it is the lead's: each has to be where it was put.
+        sent = [e["data"] for e in of("issue.sent_back")]
+        back = [x for d in sent for x in d["subtasks"]]
+        named = {i["id"]: i.get("fixBy") or i.get("subtask") for i in found}
+        went = {i: x["subtask"] for x in back for i in x["issues"]} | {i: None for d in sent for i in d["lead"]}
+        c({i: went.get(i, "没有发回") for i in named} == named, f"点了名的问题发回那个人，没点名的交给负责人（点名 {named}，发回 {went}）")
+        c(all(len(sessions[x["subtask"]]) > 1 and len(set(sessions[x["subtask"]])) == 1 for x in back),
+          f"发回做它的人的，在原来的会话里改（{back}）")
         # Only what a critic named goes back: whatever an assignee says is missing stays on the list unless one asked for it.
         gaps = {e["data"]["id"] for e in of("issue.raised") if e["data"]["kind"] == "gap"} - {e["data"]["id"] for e in of("issue.required")}
         c(not gaps & {i for x in back for i in x["issues"]}, f"没有挑错的人点名的缺口不发回去（{sorted(gaps)}）")
