@@ -55,8 +55,8 @@ def main(folder):
 
 def listening(pid):
     """The addresses the process takes connections on, as Windows has them."""
-    rows = [row.split() for row in subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, check=True).stdout.splitlines()
-            + subprocess.run(["netstat", "-ano", "-p", "TCPv6"], capture_output=True, text=True, check=True).stdout.splitlines()]
+    rows = [row.split() for row in subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, errors="replace", check=True).stdout.splitlines()
+            + subprocess.run(["netstat", "-ano", "-p", "TCPv6"], capture_output=True, text=True, errors="replace", check=True).stdout.splitlines()]
     # A socket that listens is the one with no other end, whatever the language names its state.
     return {row[1].rsplit(":", 1)[0] for row in rows if len(row) == 5 and row[4] == str(pid) and row[2].endswith(":0")}
 

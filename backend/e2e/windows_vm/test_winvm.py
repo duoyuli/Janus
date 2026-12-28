@@ -4,7 +4,10 @@
 """
 
 import argparse
+import contextlib
+import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,12 +28,82 @@ class WinVm(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
         for name, value in {"HOME": self.home, "CLEAN": self.home / "clean", "RUN": self.home / "run", "WORK": self.home / "work",
-                            "GIVEN": self.home / "work/given.json"}.items():
+                            "GIVEN": self.home / "work/given.json", "COPIES": self.home / "copies", "COPY": None, "SAVED": None}.items():
             patch = mock.patch.object(winvm, name, value)
             patch.start()
             self.addCleanup(patch.stop)
         winvm.RUN.mkdir()
         winvm.WORK.mkdir()
+
+    def a_copy(self, name="other"):
+        """干净快照上一份真的副本，磁盘是空的。"""
+        if not winvm.CLEAN.exists():
+            (winvm.CLEAN / "tpm").mkdir(parents=True)
+            (winvm.CLEAN / "vars.fd").write_text("clean")
+            self.image("create", "-f", "qcow2", winvm.CLEAN / "disk.qcow2", "4M")
+        winvm.choose(name)
+        with contextlib.redirect_stdout(io.StringIO()):
+            winvm.new(None)
+
+    def image(self, *arguments):
+        return subprocess.run(["qemu-img", *map(str, arguments)], check=True, capture_output=True, text=True).stdout
+
+    def running(self, copy):
+        return mock.patch.object(winvm, "running", return_value={"copy": copy, "for": "someone"})
+
+    def test_a_copys_name_stays_inside_the_folder(self):
+        for name in ("../clean", "a/b", "", "A", "-x", "."):
+            with self.subTest(name), self.assertRaises(SystemExit):
+                winvm.choose(name)
+
+    def test_what_someone_else_runs_is_not_stopped_or_used(self):
+        winvm.choose("mine")
+        with self.running("other"), mock.patch.object(winvm, "take_lock"), mock.patch.object(winvm, "halt") as halted, \
+                mock.patch.object(winvm, "ssh") as reached:
+            for command in (["stop"], ["stop", "--force"], ["ssh", "dir"], ["give", __file__], ["put", __file__], ["shot", "x"]):
+                for chosen in ([], ["--copy", "mine"]):
+                    with self.subTest(command=command, chosen=chosen), mock.patch.object(sys, "argv", ["winvm.py", *chosen, *command]), \
+                            mock.patch.object(winvm, "COPY", None), self.assertRaisesRegex(SystemExit, "正在运行的是副本 other"):
+                        winvm.main()
+        halted.assert_not_called()
+        reached.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("qemu-img"), "要有 qemu-img")
+    def test_a_copy_goes_back_to_what_was_saved_and_leaves_the_rest_alone(self):
+        def write(folder, text):
+            subprocess.run(["qemu-io", "-c", f"write -P {ord(text)} 0 64k", str(folder / "disk.qcow2")], check=True, capture_output=True)
+
+        def holds(folder, text):
+            return "Pattern verification failed" not in subprocess.run(["qemu-io", "-r", "-c", f"read -P {ord(text)} 0 64k", str(folder / "disk.qcow2")],
+                                                                       check=False, capture_output=True, text=True).stdout
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.a_copy()
+            clean = (winvm.CLEAN / "disk.qcow2").read_bytes()
+            for text in "ab":
+                write(winvm.WORK, text)
+                winvm.save(None)
+                write(winvm.WORK, "x")
+                self.assertTrue(holds(winvm.WORK, "x"))
+                winvm.reset(None)
+                self.assertTrue(holds(winvm.WORK, text), text)
+            with self.running("someone-else"), mock.patch.object(winvm, "halt") as halted:
+                winvm.reset(None)
+            halted.assert_not_called()
+            self.assertEqual((winvm.CLEAN / "disk.qcow2").read_bytes(), clean)
+            with self.assertRaisesRegex(SystemExit, "已经有了"):
+                winvm.new(None)
+            with mock.patch.object(winvm, "COPY", None), self.assertRaisesRegex(SystemExit, "还有别人的副本：other"):
+                winvm.remove(argparse.Namespace(keep_downloads=False))
+            winvm.remove(None)
+        self.assertEqual((winvm.copies(), winvm.CLEAN.exists()), ([], True))
+
+    @unittest.skipUnless(shutil.which("qemu-img"), "要有 qemu-img")
+    def test_a_copy_that_was_given_credentials_is_not_saved(self):
+        self.a_copy()
+        winvm.GIVEN.write_text('["given/key"]')
+        with self.assertRaisesRegex(SystemExit, "given/key"):
+            winvm.save(None)
+        self.assertFalse(winvm.SAVED.exists())
 
     def test_a_reused_pid_is_not_ours(self):
         (winvm.RUN / "qemu.pid").write_text(str(os.getpid()))
@@ -57,14 +130,6 @@ class WinVm(unittest.TestCase):
         with mock.patch.object(winvm, "powershell", return_value="True"), self.assertRaisesRegex(SystemExit, "没删掉"):
             winvm.take_back(None)
         self.assertEqual(winvm.given_paths(), ["given/key"])
-
-    def test_it_has_a_folder_of_its_own_in_the_one_chosen(self):
-        asked = "import sys; sys.path.insert(0, sys.argv[1]); import winvm; print(winvm.HOME)"
-        for chosen, home in ((str(self.home), self.home / "windows-vm"), ("", Path.home() / ".local/share/janus/windows-vm")):
-            with self.subTest(chosen):
-                done = subprocess.run([sys.executable, "-I", "-c", asked, str(winvm.HERE)], env=dict(os.environ, JANUS_E2E_VM_HOME=chosen),
-                                      capture_output=True, text=True, check=True)
-                self.assertEqual(done.stdout.strip(), str(home))
 
     def test_the_changes_name_the_snapshot_wherever_the_folder_is(self):
         (winvm.CLEAN / "tpm").mkdir(parents=True)

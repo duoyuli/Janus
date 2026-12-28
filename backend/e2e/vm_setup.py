@@ -34,7 +34,7 @@ import system  # noqa: E402
 from lib import Failure, say  # noqa: E402
 from vm_home import vm_home  # noqa: E402
 
-DATA = vm_home("mac-vm")
+DATA = vm_home("macos")
 TART_HOME = os.path.join(DATA, "tart")
 DOWNLOADS = os.path.join(DATA, "downloads")
 KEY = os.path.join(DATA, "ssh", "key")
@@ -69,6 +69,7 @@ NEEDS_GB = 80
 LOCK = system.lock_file("janus-e2e-vm")
 NEW = "janus-e2e-new"
 BASE = "janus-e2e-base-"
+COPY = "copy-"
 REGISTRY_PORT = 5077
 
 
@@ -95,6 +96,11 @@ def known_hosts():
     return os.path.join(DATA, "ssh", base_name() + ".known_hosts")
 
 
+def kept_hosts():
+    """The host keys of the bases that copies were made from."""
+    return os.path.join(DATA, "ssh", "copies.known_hosts")
+
+
 def ready():
     """Fails, naming what is missing, unless a machine can be started."""
     missing = lacking()
@@ -104,10 +110,17 @@ def ready():
                       f"{'只下载变了的部分' if older else '下载约 31 GB，装好后占约 40 GB'}，不用管理员权限）。没有虚拟机时，产品测试和 Artifact 页面测试可以加 --this-mac 在本机跑，窗口开在你的桌面上；应用测试不能在本机跑")
 
 
+def copies():
+    """The copies other applications keep (macvm.py), by name."""
+    vms = os.path.join(TART_HOME, "vms")
+    return sorted(n[len(COPY):] for n in os.listdir(vms) if n.startswith(COPY)) if os.path.isdir(vms) else []
+
+
 def ssh_options():
-    """The key and the machine's own host key, both made with the base: every clone has them. SSH
+    """The key and the machine's own host key, both made with the base: every clone has them, and a copy
+    kept from an older base has that one's (`kept_hosts`). SSH
     splits an option's value at spaces unless it is in quotes."""
-    return ["-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", f'UserKnownHostsFile="{known_hosts()}"', "-o", "HostKeyAlias=janus-e2e-vm", "-o", "StrictHostKeyChecking=yes",
+    return ["-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", f'UserKnownHostsFile="{known_hosts()}" "{kept_hosts()}"', "-o", "HostKeyAlias=janus-e2e-vm", "-o", "StrictHostKeyChecking=yes",
             "-F", "none", "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=6"]
 
 
@@ -539,6 +552,8 @@ def remove():
         return
     with open(LOCK, "a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if copies():
+            raise Failure(f"里面还有别的应用的副本：{'、'.join(copies())}。确认都不要了，先用 python3 -I backend/e2e/macvm.py delete <名字> 逐个删掉")
         shutil.rmtree(DATA)
     say(f"已删掉 {DATA}")
 

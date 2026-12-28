@@ -32,6 +32,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")
 from lib import Failure  # noqa: E402
 import credentials  # noqa: E402
 import product  # noqa: E402
+import macvm  # noqa: E402
 import vm  # noqa: E402
 import vm_setup  # noqa: E402
 import window_tests  # noqa: E402
@@ -182,10 +183,11 @@ run) echo $$ > "$vms/$2/pid"; exec sleep 600 ;;
 ip) echo 192.0.2.1 ;;
 stop) kill "$(cat "$vms/$2/pid")" ;;
 delete) rm -r "$vms/$2" ;;
+rename) mv "$vms/$2" "$vms/$3" ;;
 esac
 """
 # The guard, with a lock of the test's own and a machine that is ready at once.
-GUARD = "import sys; sys.path.insert(0, sys.argv[1]); import vm; vm.LOCK = sys.argv[2]; vm._desktop = lambda ip: True; vm.guard(4, 8)"
+GUARD = "import sys; sys.path.insert(0, sys.argv[1]); import vm; vm.LOCK = sys.argv[2]; vm._desktop = lambda ip: True; vm.Machine.ssh = lambda m, *a, **kw: __import__('os').kill(int(open(vm.vm_dir(vm.NAME) + '/pid').read()), 15); vm.guard(4, 8, 'base', 'someone')"
 # Whoever asks for a machine: says it has one, then waits.
 ASKER = """import subprocess, sys, time
 p = subprocess.Popen([sys.executable, "-I", "-c", sys.argv[1], *sys.argv[2:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, start_new_session=True)
@@ -270,6 +272,28 @@ class Guard(unittest.TestCase):
         self.assertEqual(waits.wait(20), 0)
         self.assertEqual(os.listdir(self.vms), [])
 
+    def test_a_kept_machine_takes_the_place_of_the_earlier_one(self):
+        os.makedirs(os.path.join(self.vms, "copy-app"))
+        pathlib.Path(self.vms, "copy-app", "old").touch()
+        p = self.guard()
+        self.assertEqual(p.stdout.readline(), "ip 192.0.2.1\n")
+        p.stdin.write("keep copy-app\n")
+        p.stdin.close()
+        self.assertEqual(p.stdout.read(), "kept\n")
+        self.assertEqual(p.wait(20), 0)
+        self.assertEqual(os.listdir(self.vms), ["copy-app"])
+        self.assertEqual(os.listdir(os.path.join(self.vms, "copy-app")), ["pid"])
+
+    def test_who_uses_the_machine_is_told_to_who_waits(self):
+        has = self.guard()
+        self.assertEqual(has.stdout.readline(), "ip 192.0.2.1\n")
+        self.assertIn("someone", self.guard().stdout.readline())
+        with open(os.path.join(self.home, "running.json")) as f:
+            self.assertEqual(json.load(f), {"ip": "192.0.2.1", "for": "someone"})
+        has.stdin.close()
+        self.assertEqual(has.wait(20), 0)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "running.json")))
+
     def test_one_that_waits_leaves_the_running_one_alone(self):
         has = self.guard()
         self.assertEqual(has.stdout.readline(), "ip 192.0.2.1\n")
@@ -298,6 +322,43 @@ class Guard(unittest.TestCase):
         self.assertEqual(p.wait(20), 0)
 
 
+class Home(unittest.TestCase):
+    """Where the machines are: each script asked, with a home of its own."""
+    ASKED = "import sys; sys.path[:0] = sys.argv[1:]; import vm_setup, winvm; print(vm_setup.DATA); print(winvm.HOME)"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+        self.config = pathlib.Path(self.home, ".config/janus/vm.json")
+        self.config.parent.mkdir(parents=True)
+
+    def ask(self, chosen=""):
+        return subprocess.run([sys.executable, "-I", "-c", self.ASKED, HERE, os.path.join(HERE, "windows_vm")], env=dict(os.environ, HOME=self.home, JANUS_E2E_VM_HOME=chosen), capture_output=True, text=True)
+
+    def test_without_a_configuration_they_are_in_the_default_place(self):
+        self.assertEqual(self.ask().stdout.split(), [f"{self.home}/.local/share/janus/mac-vm", f"{self.home}/.local/share/janus/windows-vm"])
+
+    def test_the_configuration_places_each(self):
+        self.config.write_text(json.dumps({"macos": "/disk/vm/macos", "windows": "~/vm/windows"}))
+        self.assertEqual(self.ask().stdout.split(), ["/disk/vm/macos", f"{self.home}/vm/windows"])
+        self.config.write_text(json.dumps({"windows": "/disk/vm/windows"}))
+        self.assertEqual(self.ask().stdout.split(), [f"{self.home}/.local/share/janus/mac-vm", "/disk/vm/windows"])
+
+    def test_the_environment_goes_before_the_configuration(self):
+        self.config.write_text(json.dumps({"macos": "/disk/vm/macos"}))
+        self.assertEqual(self.ask("/other").stdout.split(), ["/other/mac-vm", "/other/windows-vm"])
+
+    def test_a_wrong_configuration_is_not_passed_over(self):
+        for text in ("{", "[]", '{"mac": "/disk/a"}', '{"macos": 1}', '{"macos": ""}', '{"macos": "vm/macos"}', '{"macos": "/"}', '{"macos": "~"}',
+                     '{"macos": "/disk/vm", "windows": "/disk/vm"}', '{"macos": "/disk/vm", "windows": "/disk/vm/windows"}'):
+            with self.subTest(text):
+                self.config.write_text(text)
+                done = self.ask()
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIn("vm.json", done.stderr)
+
+
 class Remove(unittest.TestCase):
     def test_what_else_is_in_the_chosen_folder_stays(self):
         with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as disk:
@@ -308,6 +369,49 @@ class Remove(unittest.TestCase):
                                   env=dict(os.environ, JANUS_E2E_VM_HOME=disk), capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual(sorted(os.listdir(disk)), ["lock", "photo", "windows-vm"])
+
+
+    def test_other_applications_copies_are_not_removed_with_it(self):
+        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as disk, mock.patch.object(vm_setup, "DATA", disk + "/mac-vm"), \
+                mock.patch.object(vm_setup, "TART_HOME", disk + "/mac-vm/tart"), mock.patch.object(vm_setup, "LOCK", disk + "/lock"):
+            os.makedirs(disk + "/mac-vm/tart/vms/copy-other")
+            with self.assertRaisesRegex(Failure, "other"):
+                vm_setup.remove()
+            self.assertTrue(os.path.isdir(disk + "/mac-vm/tart/vms/copy-other"))
+
+
+class OtherApplications(unittest.TestCase):
+    """macvm.py, with no machine."""
+
+    def test_it_reaches_the_machine_of_its_own_session_alone(self):
+        with mock.patch.object(vm, "running", return_value={"ip": "192.0.2.1", "for": "someone"}):
+            for mine in ({}, {"MACVM_IP": "192.0.2.9"}):
+                with self.subTest(mine), mock.patch.dict(os.environ, mine, clear=True), self.assertRaisesRegex(Failure, "someone"):
+                    macvm.machine()
+            with mock.patch.dict(os.environ, {"MACVM_IP": "192.0.2.1"}):
+                self.assertEqual(macvm.machine().ip, "192.0.2.1")
+        with mock.patch.object(vm, "running", return_value={}), self.assertRaisesRegex(Failure, "没有虚拟机在运行"):
+            macvm.machine()
+
+    def session(self, given, code):
+        """What a session that is to be kept closes its machine with."""
+        m = mock.Mock(ip="192.0.2.1")
+        m.ssh.return_value.returncode = 0 if given else 1
+        args = types.SimpleNamespace(copy=None, save="app", holder="", command=["sh", "-c", f"exit {code}"])
+        with mock.patch.object(vm, "start", return_value=m), mock.patch.object(macvm, "_keep_host_key"), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                self.assertEqual(macvm.session(args), code)
+            finally:
+                m.close.assert_called_once()
+        return m.close.call_args.args[0]
+
+    def test_a_machine_is_kept_only_when_the_command_succeeded(self):
+        self.assertEqual(self.session(given=False, code=0), "copy-app")
+        self.assertIsNone(self.session(given=False, code=3))
+
+    def test_one_that_was_given_credentials_is_not_kept(self):
+        with self.assertRaisesRegex(Failure, "凭据"):
+            self.session(given=True, code=0)
 
 
 class Report(unittest.TestCase):
@@ -627,7 +731,7 @@ class Options(unittest.TestCase):
     def test_a_folder_with_a_space_stays_one_name(self):
         with mock.patch.object(vm_setup, "DATA", "/Volumes/My Disk"):
             said = subprocess.run(["ssh", "-G", *vm_setup.ssh_options(), "host"], capture_output=True, text=True, check=True).stdout
-        self.assertIn(f"userknownhostsfile /Volumes/My Disk/ssh/{vm_setup.base_name()}.known_hosts\n", said.replace('"', ""))
+        self.assertIn(f"userknownhostsfile /Volumes/My Disk/ssh/{vm_setup.base_name()}.known_hosts /Volumes/My Disk/ssh/copies.known_hosts\n", said.replace('"', ""))
 
 
 class Ready(unittest.TestCase):

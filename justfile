@@ -48,6 +48,11 @@ e2e-product *args:
 e2e-vm do="setup":
     python3 -I backend/e2e/vm_setup.py {{do}}
 
+# 在本机的 Windows 虚拟机里编译一个提交并跑完 Windows 的测试，取回报告和截图：setup 准备（一次），run [提交]（--only <组[:一项]>、--out <目录>）
+[positional-arguments]
+e2e-windows *args:
+    @python3 -I backend/e2e/windows_vm/janus_tests.py "$@"
+
 # 数据升级的端到端测试：从最近 3 个发布版本（总有最新的稳定版）写入数据，再用当前版本升级并逐项核对（可加 --from <标签>）
 e2e-upgrade *args:
     python3 -I backend/e2e/upgrade.py {{args}}

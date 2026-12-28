@@ -21,12 +21,13 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 
 WINDOWS = sys.platform == "win32"
-# This machine as the agents' own programs on npm name their package for it.
-_ARM = platform.machine().lower() in ("arm64", "aarch64")
+# What Janus is built for, as the agents' own programs on npm name their package for it: on Windows x64 alone, also
+# on an Arm machine, which runs it translated.
+_ARM = not WINDOWS and platform.machine().lower() in ("arm64", "aarch64")
 NPM_PLATFORM = ("windows-" if WINDOWS else "darwin-") + ("arm64" if _ARM else "x64")
 # The program Codex operates the computer with, in the agent's folder for it, and the folder of the `codex` that comes
 # with its runtime, in the runtime's.
-COMPUTER_USE = ("Codex Computer Use/codex-computer-use" + ("-arm64" if _ARM else "") + ".exe" if WINDOWS else
+COMPUTER_USE = ("Codex Computer Use/codex-computer-use.exe" if WINDOWS else
                 "Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient")
 CODEX_BIN = "node_modules/@openai/codex-{}-{}/vendor/{}-{}/bin".format(
     "win32" if WINDOWS else "darwin", "arm64" if _ARM else "x64", "aarch64" if _ARM else "x86_64",
