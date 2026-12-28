@@ -2057,3 +2057,10 @@
 "共用这台电脑的 Google 登录" = "This Computer's Google Sign-in";
 "使用这台电脑上 Antigravity 登录的 Google 账号（所有 Antigravity Agent 共用），并复制默认模型。还没登录时，先在 Antigravity 里登录 Google 账号。" = "Uses the Google account Antigravity is signed in to on this computer (shared by every Antigravity Agent) and copies its default model. If there is none yet, sign in to Google in Antigravity first.";
 "使用这台电脑上 Antigravity 登录的 Google 账号，没有登录或想换账号时在浏览器里登录。登录会改变这台电脑上 Antigravity 当前的账号，所有 Antigravity Agent 一起变（用 API Key 的除外），登录前会先问你。" = "Uses the Google account Antigravity is signed in to on this computer; sign in through the browser when there is none or to switch. Signing in changes the account Antigravity uses on this computer, for every Antigravity Agent at once (except those with an API key). You are asked first.";
+/* The Windows app's own words, where the Mac app's English names the Mac */
+"这台电脑" = "This Computer";
+"同一条命令在这台电脑和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。" = "Runs one command on this computer and in the Agents' environment, to see whether a tool works. Waits up to 20 seconds.";
+"复制这台电脑上 %@ 的配置，或填一个密钥" = "Copy this computer's %@ settings, or enter a key";
+"还没有接入 Agent。从下面挑一个，把你在这台电脑上用的配置和凭据带过来。" = "No Agent yet. Pick one below to bring over the settings and credentials you use on this computer.";
+"把这段话发给你终端里的 Claude Code 或 Codex。它先看这台电脑和 Janus 的现状、给出方案，你确认后再动手。" = "Send this to Claude Code or Codex in your terminal. It looks at this computer and at Janus, proposes a plan, and changes nothing until you confirm it.";
+"读取这台电脑的环境失败" = "Couldn't Read This Computer's Environment";

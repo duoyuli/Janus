@@ -19,6 +19,25 @@ public sealed partial class WordTests
         Assert.Empty(missing.Distinct());
     }
 
+    /// <summary>The table is the Mac app's: what names a Mac there needs words of its own here.</summary>
+    [Fact]
+    public void No_word_shown_names_a_mac()
+    {
+        var table = L.Table(File.ReadAllText(Path.Combine(Sources.Repository, "frontend/macos/Sources/JanusBase/en.lproj/Localizable.strings")))
+            .GroupBy(pair => Shape(pair.Key)).ToDictionary(same => same.Key, same => string.Join("\n", same.Select(pair => pair.Value)));
+        var named = from file in Sources.Files("src", ".cs")
+                    from word in Words(file.Text)
+                    let said = $"{word} = {table.GetValueOrDefault(Shape(word))}"
+                    where OfAMac().IsMatch(said)
+                    select $"{file.Name}: {said}";
+        Assert.Empty(named.Distinct());
+        Assert.Matches(OfAMac(), "在这台 Mac 上");
+        Assert.DoesNotMatch(OfAMac(), "Machine");
+    }
+
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Mac|Finder|Trash)(?![A-Za-z0-9])|macOS|访达|钥匙串|系统设置|System Settings|废纸篓|[Kk]eychain|⌘|⌥")]
+    private static partial Regex OfAMac();
+
     [Fact]
     public void A_word_is_read_as_the_compiler_reads_it()
     {

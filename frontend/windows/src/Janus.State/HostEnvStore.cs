@@ -12,7 +12,7 @@ public sealed class HostEnvStore(AppStore root) : Observable
     /// <summary>The last command tried, as the person and as an agent.</summary>
     public Json? Tried { get; private set => Set(ref field, value); }
 
-    public Task Load() => root.Load("host-env", "/api/host-env", L.Text("读取本机环境失败"), () => Now, n => Now = n, j => j);
+    public Task Load() => root.Load("host-env", "/api/host-env", L.Text("读取这台电脑的环境失败"), () => Now, n => Now = n, j => j);
 
     /// <summary>The paths hidden now.</summary>
     public IReadOnlyList<string> Hidden => [.. (Now.Value?["hidden"].Array ?? []).Select(h => h["path"].Str)];

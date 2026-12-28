@@ -67,7 +67,7 @@ public sealed partial class AgentsPage : View
             var add = Parts.Plain(name, () => root.Show(new AgentSheet(null, id)));
             add.Content = Parts.Line(7, new AgentLogo(id, 15), Parts.Text(name));
             Parts.Named(add, L.Text($"添加 {name}"));
-            ToolTipService.SetToolTip(add, L.Text($"复制本机 {name} 的配置，或填一个密钥"));
+            ToolTipService.SetToolTip(add, L.Text($"复制这台电脑上 {name} 的配置，或填一个密钥"));
             kinds.Children.Add(add);
         }
     }
@@ -78,7 +78,7 @@ public sealed partial class AgentsPage : View
         ask.IsEnabled = setup?.SetupLine.Length > 0;
         var all = setup?.Agents ?? [];
         List<Keyed> shown = [];
-        if (setup is not null && all.Count == 0) shown.Add(new("none", null, () => Parts.Empty(L.Text("还没有接入 Agent。从下面挑一个，把你本机在用的配置和凭据带过来。"))));
+        if (setup is not null && all.Count == 0) shown.Add(new("none", null, () => Parts.Empty(L.Text("还没有接入 Agent。从下面挑一个，把你在这台电脑上用的配置和凭据带过来。"))));
         foreach (var a in all) shown.AddRange(Row(a));
         rows.Show(shown);
     }
@@ -241,7 +241,7 @@ public sealed partial class AgentsPage : View
         });
         copy.HorizontalAlignment = HorizontalAlignment.Right;
         var all = Parts.Column(10, Parts.Text(L.Text("让你的 Agent 来配置"), Face.Strong),
-            Parts.Text(L.Text("把这段话发给你终端里的 Claude Code 或 Codex。它先看本机和 Janus 的现状、给出方案，你确认后再动手。"), Face.Note, wrap: true), Parts.Inset(line),
+            Parts.Text(L.Text("把这段话发给你终端里的 Claude Code 或 Codex。它先看这台电脑和 Janus 的现状、给出方案，你确认后再动手。"), Face.Note, wrap: true), Parts.Inset(line),
             Parts.Text(L.Text("它能配 Agent 的凭据和登录、数字员工用哪个 Agent、管家的模型。项目、团队预设、管家的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。"), Face.Note, Theme.Dim, wrap: true), copy);
         all.Padding = new(8);
         return all;

@@ -99,14 +99,14 @@ internal sealed partial class HostEnvPart : View
             e.Handled = true;
             Try();
         };
-        return Parts.Column(10, Parts.Intro(L.Text("同一条命令在本机和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。")), Parts.Row(8, 0, field, run), results);
+        return Parts.Column(10, Parts.Intro(L.Text("同一条命令在这台电脑和 Agent 的环境里各跑一次，看工具能不能用。最多等 20 秒。")), Parts.Row(8, 0, field, run), results);
     }
 
     private void Results()
     {
         if (store.Tried is not { } said) return;
         var both = new Grid { ColumnSpacing = 12 };
-        foreach (var (title, r) in new[] { (L.Text("本机"), said["host"]), (L.Text("Agent"), said["agent"]) })
+        foreach (var (title, r) in new[] { (L.Text("这台电脑"), said["host"]), (L.Text("Agent"), said["agent"]) })
         {
             var code = r["code"].Int;
             var output = Parts.Text(r["output"].Str.Length == 0 ? L.Text("（没有输出）") : r["output"].Str, Face.MonoText, Theme.Dim, wrap: true);
