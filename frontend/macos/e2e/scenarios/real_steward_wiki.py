@@ -1,44 +1,23 @@
 """Who the steward makes a wiki page for, with a real model (`--real`): a made-up week of system
-notifications (`backend/testdata/steward_wiki_people.json`) is collected and looked over by the
-real sidecar and the model the person set for their steward in the Janus home `--real-from`
-(~/.janus). A private chat of one day, a text and a mail sent to the person get a page; a person
-only mentioned in a group, one talking every day in a group, verification texts, a service
-account, a mass mailing and CI notices do not, though most came on several days; and what was
-set aside takes fewer lines of log.md than there are of them. The model's answers differ from run to
-run; the case is the one a change of the look's rule is checked against."""
+notifications (`backend/testdata/steward_wiki_people.json`) is collected and looked over by the real
+sidecar and the model of these tests (credentials.py). A private chat of one day, a text and a mail
+sent to the person get a page; a person only mentioned in a group, one talking every day in a group,
+verification texts, a service account, a mass mailing and CI notices do not, though most came on
+several days; and what was set aside takes fewer lines of log.md than there are of them. The model's
+answers differ from run to run; the case is the one a change of the look's rule is checked against."""
 
 import copy
 import json
 import os
 import re
-import sqlite3
 from urllib.parse import quote
 
+from credentials import steward_model
 from lib import ROOT, Failure, wait
 from scenarios import scenario
 from scenarios.steward import notification_db, same_view, shot
 
 CASE = os.path.join(ROOT, "backend", "testdata", "steward_wiki_people.json")
-
-
-def person_model(home):
-    """The steward's model settings and key in the Janus home `home`, as the settings route takes
-    them; a Failure saying why when it has none."""
-    db = os.path.join(home, "data", "janus.db")
-    key = os.path.join(home, "data", "secrets", "steward", "key.json")
-    if not (os.path.exists(db) and os.path.exists(key)):
-        raise Failure(f"{home} 里没有配好管家的模型，用 --real-from 指定一个在「设置 › 管家」里选好模型、填了 Key 的 Janus home")
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    try:
-        row = con.execute("SELECT data FROM configs WHERE kind = 'steward'").fetchone()
-    finally:
-        con.close()
-    s = json.loads(row[0]) if row else {}
-    if not s.get("model"):
-        raise Failure(f"{home} 的管家没有选模型")
-    with open(key) as f:
-        return {"api": s["api"], "baseUrl": s.get("baseUrl", ""), "model": s["model"], "thinking": s.get("thinking", "high"),
-                "key": json.load(f)["key"], "briefAt": ""}
 
 
 def page_names(wiki):
@@ -62,7 +41,7 @@ def real_steward_wiki(ctx, c):
     """管家用真实模型归纳一周的系统通知（backend/testdata/steward_wiki_people.json）：一天的私聊、别人发给用户的短信和邮件建了页；只在群里被提到的人、天天在群里说话的人、验证码短信、服务号、群发邮件和 CI 通知没建，跳过的整类在 log.md 里合成几行；应用的 Wiki 列表和打开的一页与服务端一致"""
     with open(CASE) as f:
         case = json.load(f)
-    model = person_model(ctx.real_from)
+    model = steward_model()
     # A server of its own that installs the sidecar from npm, as the person's would, and a home
     # directory of its own: the shared one's Notification Center belongs to the steward scenario.
     real = copy.copy(ctx)
@@ -73,7 +52,7 @@ def real_steward_wiki(ctx, c):
             ctx.api("PUT", "/api/steward/settings", model)
             ctx.api("POST", "/api/steward/consent", {"agree": True})
             tried = ctx.api("POST", "/api/steward/test", {}, timeout=900)
-            c(bool(tried.get("reply")), f"装好 sidecar，用户的模型回答了一句（{model['model']}，{tried.get('took')}）")
+            c(bool(tried.get("reply")), f"装好 sidecar，模型回答了一句（{tried.get('took')}）")
 
             usernoted = os.path.join(ctx.host_home, "Library", "Group Containers", "group.com.apple.usernoted", "db2", "db")
             notification_db(usernoted, [dict(n, ago=n["hoursAgo"] * 3600) for n in case["notifications"]])
@@ -117,7 +96,7 @@ def real_steward_wiki(ctx, c):
                     c(any(sec["items"] for sec in served["sections"]), f"应用：打开「{name}」，内容和服务端一致，记着几条")
                     shot(ctx, c, "real-steward-wiki", "应用：这一页画出来了（real-steward-wiki.png）")
         finally:
-            # The key copied from the person's home goes, --keep or not.
+            # The key goes, --keep or not.
             key = os.path.join(ctx.home, "data", "secrets", "steward", "key.json")
             if os.path.exists(key):
                 os.remove(key)

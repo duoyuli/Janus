@@ -9,13 +9,11 @@ the board MCP endpoint the agents use. The app runs against the same server; aft
 its derived state is compared with what the server recorded, and its pages are pictured for review.
 
 The scenarios run in a virtual machine (backend/e2e/vm.py), where this script runs again on what was
-built here: no window opens on this Mac. What opens no app stays on it: `--no-app`, and the real
-agents' smoke tests. `--this-mac` keeps all of them here.
+built here: no window opens on this Mac. With `--no-app` they stay on it, and with `--this-mac`.
 
-Usage: frontend/macos/e2e/product.py [--packaged] [--real [--real-from HOME]] [--only NAME ...] [--no-app] [--this-mac] [--keep] [--list] [--jobs N]
+Usage: frontend/macos/e2e/product.py [--packaged] [--real] [--only NAME ...] [--no-app] [--this-mac] [--keep] [--list] [--jobs N]
 `--real` adds the scenarios with real agents, models and npm packages (network, tokens; see
-scenarios/real*.py), using a copy of what each needs of the Janus home given by `--real-from`
-(~/.janus); credentials.py is what of it goes into the machine.
+scenarios/real*.py) and the models set up for them in ~/.config/janus/e2e (credentials.py).
 """
 
 import argparse
@@ -229,7 +227,6 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--packaged", action="store_true", help="test dist/Janus.app (built by just app) instead of the source build")
     p.add_argument("--real", action="store_true", help="also run the scenarios with real agents and models (network, tokens)")
-    p.add_argument("--real-from", default="~/.janus", help="Janus home whose agents and steward model the --real scenarios copy; into the virtual machine goes only what the chosen ones need, and no signed-in account")
     p.add_argument("--only", action="append", help="run only these scenarios (repeatable)")
     p.add_argument("--no-app", action="store_true", help="skip the app: API and agents only")
     p.add_argument("--this-mac", action="store_true", help="run on this Mac instead of in the virtual machine: the app's windows open on your desktop, which must not be locked")
@@ -254,15 +251,16 @@ def main():
     machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
     lower_priority()
     in_guest = vm.GUEST in os.environ
-    # What opens the app runs in the virtual machine.
-    there = [] if in_guest or a.this_mac or a.no_app else [s for s in chosen if s.app]
-    here = [s for s in chosen if s not in there]
-    given, refused = credentials.pack(there, os.path.expanduser(a.real_from))
+    # The virtual machine, unless told otherwise.
+    there = [] if in_guest or a.this_mac or a.no_app else chosen
+    here = [] if there else chosen
+    given, refused = credentials.pack(there)
     there = [s for s in there if s.name not in refused]
     t0 = time.time()
     # The machine starts while the build runs.
     with vm.machine() if there else contextlib.nullcontext() as machine:
-        built = build(a.packaged, a.no_app)
+        # Not when each of them was refused.
+        built = build(a.packaged, a.no_app) if here or there else None
         tmp = scratch("janus-e2e-")
         if not in_guest:
             say(f"临时目录：{tmp}")
@@ -297,8 +295,6 @@ def run_there(machine, chosen, a, n_jobs, built, tmp, given):
     try:
         machine.push("product", entries)
         flags = [f for f, on in (("--packaged", a.packaged), ("--keep", a.keep), ("--real", a.real)) if on]
-        if given:
-            flags += ["--real-from", vm.guest_dir("product", vm.GIVEN)]
         machine.run_test("product", [f"{vm.CLT}/usr/bin/python3", "-I", "frontend/macos/e2e/product.py", "--jobs", str(n_jobs), *flags]
                          + [x for s in chosen for x in ("--only", s.name)], env, tmp, given)
         results = read_report(report)
@@ -329,11 +325,12 @@ def run_here(chosen, a, n_jobs, built, tmp):
     # The person's own home folder as the server sees it (本机环境): a stand-in, never the real one.
     host_home = os.path.join(tmp, "host-home")
     os.makedirs(host_home)
-    env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "JANUS_MAX_RUNNING_RUNS": "32"}
+    # The real scenarios install from npm side by side; one of so many downloads sometimes stalls,
+    # and npm waits 5 minutes before it asks again.
+    env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "npm_config_fetch_timeout": "60000", "JANUS_MAX_RUNNING_RUNS": "32"}
     server = Server(server_bin, home, os.path.join(report_dir, "janus.log"), env=dict(env, **SHORT_WAITS), host_home=host_home)
     ctx = scenarios.Ctx(tmp=tmp, home=home, host_home=host_home, addr=ADDR, server=server, report=report_dir, python=sys.executable, registry=registry,
-                        node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env, short_waits=SHORT_WAITS,
-                        real_from=os.path.expanduser(a.real_from))
+                        node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env, short_waits=SHORT_WAITS)
     results = []
     first = [s for s in chosen if s.first]
     parallel = [s for s in chosen if not s.first and not s.own]
@@ -358,7 +355,7 @@ def run_here(chosen, a, n_jobs, built, tmp):
     began = slots.add(Slots.BEGIN, begin) if shared else None
     # The scenarios with a server and app of their own wait for a slot beside the others, the real
     # agents' smoke test (the longest of them) first.
-    beside = [slots.add(Slots.rank(s), functools.partial(run_scenario, s.fn, ctx.beside(s), s.name, s.budget)) for s in own]
+    beside = [slots.add(Slots.rank(s), functools.partial(run_scenario, s.fn, ctx.with_app(None), s.name, s.budget)) for s in own]
     for s in own:
         say(f"\n== {s.name}（自带服务）：{s.doc}")
     try:

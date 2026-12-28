@@ -127,18 +127,23 @@ class Given:
     values in them, looked for whole and by the credentials inside them (`embedded`); `left`, paths
     in the step's `out`, is where its test keeps copies: they stay in the machine. Everything that
     comes back passes through `line` or `copy` before it is printed or written; `leaked` names where
-    a value was found."""
+    a value was found. `private` are values overwritten the same way that are no credentials (the
+    address of a model): finding one is no leak."""
 
     # What a value found in the output is overwritten with, as long as it was: the archive the
     # files come in, and a database in it, stay readable. Shorter values are not looked for.
-    MASK, SHORTEST = b"[secret]", 8
+    MASK, PRIVATE, SHORTEST = b"[secret]", b"[hidden]", 8
 
-    def __init__(self, files, secrets, left=()):
+    def __init__(self, files, secrets, left=(), private=()):
         self.files, self.left, self.leaked = files, list(left), []
+        self.secrets = self._forms({s for value in secrets for s in {value} | embedded(value)})
+        self.values = sorted({*self.secrets, *self._forms(private)}, key=len, reverse=True)
+
+    def _forms(self, values):
         # Also as they stand in JSON, a value itself in a text of JSON included.
-        forms = {form for value in secrets for s in {value} | embedded(value) for once in (s, json.dumps(s)[1:-1], json.dumps(s, ensure_ascii=False)[1:-1])
+        forms = {form for s in values for once in (s, json.dumps(s)[1:-1], json.dumps(s, ensure_ascii=False)[1:-1])
                  for form in (once, json.dumps(once)[1:-1])}
-        self.values = sorted((f.encode() for f in forms if len(f.encode()) >= self.SHORTEST), key=len, reverse=True)
+        return sorted((f.encode() for f in forms if len(f.encode()) >= self.SHORTEST), key=len, reverse=True)
 
     def spans(self, data):
         """Where values stand in `data`, [start, end] in order; those that overlap are one."""
@@ -167,14 +172,15 @@ class Given:
         return b"".join([*out, data[at:]])
 
     def over(self, value):
-        return self.MASK.ljust(len(value), b"*")
+        return (self.MASK if any(s in value for s in self.secrets) else self.PRIVATE).ljust(len(value), b"*")
 
     def found(self, data):
-        return any(self.over(v) in data for v in self.values)
+        return any(self.over(v) in data for v in self.secrets)
 
     def line(self, text):
-        masked = self.mask(text.encode()).decode()
-        if masked != text and "输出" not in self.leaked:
+        raw = text.encode()
+        masked = self.mask(raw).decode()
+        if any(s in raw for s in self.secrets) and "输出" not in self.leaked:
             self.leaked.append("输出")
         return masked
 

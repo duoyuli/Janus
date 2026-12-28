@@ -16,7 +16,6 @@ import os
 import pathlib
 import re
 import signal
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -533,61 +532,94 @@ class RunThere(unittest.TestCase):
         self.assertEqual(set(self.results(Failure("和虚拟机的连接断了"), [])), {"启动"})
 
 
-class Pack(unittest.TestCase):
-    """Which of a person's Janus home goes along (credentials.py)."""
+class Models(unittest.TestCase):
+    """What the real scenarios run on, and what of it goes along (credentials.py)."""
+    CLAUDE = {"auth": "apikey", "env": {"ANTHROPIC_BASE_URL": "https://claude.example.com/api", "ANTHROPIC_AUTH_TOKEN": "claude-token", "ANTHROPIC_MODEL": "some-model"}}
+    STEWARD = {"api": "anthropic", "baseUrl": "https://steward.example.com/api/", "model": "some-model", "key": "steward-key"}
 
-    def pack(self, *takes, auth="apikey"):
-        with tempfile.TemporaryDirectory(prefix="janus-e2e-test-") as home:
-            for path, value in {"secrets/agents/mine.json": {"env": {"ANTHROPIC_AUTH_TOKEN": "claude-token"}}, "secrets/agents/other.json": {"apiKey": "codex-token"},
-                                "secrets/steward/key.json": {"key": "steward-key"}, "secrets/steward/wechat.json": {"token": "wechat-token"}}.items():
-                file = pathlib.Path(home, "data", path)
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_text(json.dumps(value))
-            with contextlib.closing(sqlite3.connect(os.path.join(home, "data", "janus.db"))) as db:
-                db.execute("CREATE TABLE configs (kind TEXT, id TEXT, data TEXT)")
-                db.executemany("INSERT INTO configs VALUES (?, ?, ?)", [(k, i, json.dumps(d)) for k, i, d in (
-                    ("agent", "mine", {"id": "mine", "kind": "claude", "auth": auth, "status": "ok", "env": {"ANTHROPIC_AUTH_TOKEN": None}, "reply": "private"}),
-                    ("agent", "other", {"id": "other", "kind": "codex", "auth": "apikey"}),
-                    ("steward", "app", {"api": "openai", "model": "m", "aboutYou": "private"}))])
-                db.commit()
-            return credentials.pack([types.SimpleNamespace(name=f"real-{i}", takes=t) for i, t in enumerate(takes)], home)
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="janus-e2e-test-")
+        self.addCleanup(tmp.cleanup)
+        self.home = pathlib.Path(tmp.name)
+        for patch in (mock.patch.object(credentials, "HOME", tmp.name), mock.patch.dict(os.environ)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        os.environ.pop(vm.GUEST, None)
+        self.write("claude", self.CLAUDE)
+        self.write("steward", self.STEWARD)
+
+    def write(self, name, value):
+        (self.home / f"{name}.json").write_text(value if isinstance(value, str) else json.dumps(value))
+
+    def pack(self, *takes):
+        return credentials.pack([types.SimpleNamespace(name=f"real-{i}", takes=t) for i, t in enumerate(takes)])
 
     def test_only_what_the_chosen_ones_need(self):
-        given, refused = self.pack((), ("claude",))
-        self.assertEqual((set(given.files), refused), ({"data/janus.db", "data/secrets/agents/mine.json"}, {}))
-        self.assertEqual((given.values, given.left), ([b"claude-token"], ["real-1/home/data/agents", "real-1/home/data/secrets"]))
-        given, _ = self.pack(("steward",))
-        self.assertEqual(set(given.files), {"data/janus.db", "data/secrets/steward/key.json"})
-        packed = b"".join(given.files.values())
-        for other in (b"claude-token", b"codex-token", b"wechat-token", b"private", b"mine"):
-            self.assertNotIn(other, packed)
+        given, refused = self.pack((), ("claude",), ("claude",))
+        self.assertEqual((set(given.files), refused), ({"claude.json"}, {}))
+        self.assertEqual(json.loads(given.files["claude.json"]), self.CLAUDE)
+        self.assertEqual(given.left, [f"real-{i}/home/data/{part}" for i in (1, 2) for part in ("agents", "secrets")])
+        self.assertEqual(set(self.pack(("claude", "steward"))[0].files), {"claude.json", "steward.json"})
 
     def test_nothing_for_one_that_needs_none(self):
         self.assertEqual(self.pack(()), (None, {}))
 
-    def test_a_signed_in_account_stays_here(self):
-        for auth in ("import", "account"):
-            given, refused = self.pack(("claude",), auth=auth)
-            self.assertIsNone(given)
-            self.assertIn("登录的账号", refused["real-0"])
+    def test_a_key_that_comes_back_is_a_leak_and_an_address_is_only_hidden(self):
+        given, _ = self.pack(("claude", "steward"))
+        for text in ("POST https://steward.example.com/api/v1", "no host claude.example.com", json.dumps({"url": "https://claude.example.com/api"})):
+            self.assertNotIn("example.com", given.line(text))
+        self.assertEqual((given.line("some-model"), given.leaked), ("some-model", []))
+        for key in ("claude-token", "steward-key"):
+            given.leaked = []
+            self.assertNotIn(key, given.line(f"refused: {key}"))
+            self.assertEqual(given.leaked, ["输出"])
+
+    def test_what_is_missing_is_named_and_what_is_there_is_not(self):
+        for name, value, said in (
+            ("pi", None, "没有 .*pi.json.*baseUrl"),
+            ("steward", dict(self.STEWARD, model=" ", api=1), "缺 api、model。"),
+            ("claude", {"auth": "apikey", "env": {"ANTHROPIC_AUTH_TOKEN": "claude-token"}}, "缺 env.ANTHROPIC_BASE_URL。"),
+            ("claude", dict(self.CLAUDE, auth="account"), "auth 不是 apikey"),
+            ("steward", '{"key": "steward-key"', "读不出 .*JSONDecodeError"),
+            ("steward", ["steward-key"], "缺 api、baseUrl、model、key。"),
+        ):
+            with self.subTest(name=name, value=value):
+                if value is not None:
+                    self.write(name, value)
+                given, refused = self.pack((name,))
+                self.assertIsNone(given)
+                self.assertRegex(refused["real-0"], said)
+                self.assertNotRegex(refused["real-0"], "claude-token|steward-key|example.com")
+
+    def test_the_key_of_codex_is_not_in_the_settings_it_is_imported_from(self):
+        self.write("codex", {"baseUrl": "https://codex.example.com/v1", "model": 'some-"model"', "effort": "low", "key": "codex-key"})
+        agent = credentials.agent("codex", str(self.home))
+        said = (self.home / "config.toml").read_text()
+        self.assertIn('base_url = "https://codex.example.com/v1"', said)
+        self.assertIn(r'model = "some-\"model\""', said)
+        self.assertNotIn("codex-key", said)
+        self.assertEqual((agent["auth"], agent["envText"]), ("import", 'OPENAI_API_KEY="codex-key"'))
+
+    def test_in_the_machine_they_are_read_where_they_were_put(self):
+        os.environ[vm.GUEST] = "1"
+        with mock.patch.object(vm, "HOME", str(self.home / "guest")):
+            with self.assertRaises(Failure):
+                credentials.load("steward")
+            there = pathlib.Path(vm.guest_dir("product", vm.GIVEN))
+            there.mkdir(parents=True)
+            (there / "steward.json").write_text(json.dumps(dict(self.STEWARD, model="there")))
+            self.assertEqual(credentials.steward_model()["model"], "there")
 
     def test_every_scenario_says_what_it_takes(self):
-        """One in the machine that reads the person's home without saying so would find none."""
+        """One in the machine that uses a model without saying so would find none."""
         import inspect
         from scenarios import SCENARIOS
         for s in SCENARIOS:
-            if s.real and s.app:
-                self.assertEqual(bool(s.takes), "ctx.real_from" in inspect.getsource(s.fn), s.name)
-
-    def test_one_that_stays_on_this_mac_opens_no_app(self):
-        """Its own server comes with an app unless it is registered without one."""
-        import scenarios
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.multiple(scenarios, App=mock.DEFAULT, Server=mock.DEFAULT, stand_in_runtimes=mock.DEFAULT) as made:
-            ctx = scenarios.Ctx(tmp=tmp, report=tmp, python="", server_bin="", app_bin="", host_home=tmp, server_env={}, no_app=False)
-            for opens in (True, False):
-                made["App"].reset_mock()
-                with ctx.beside(types.SimpleNamespace(app=opens)).private("own") as own:
-                    self.assertEqual((made["App"].called, own.app is not None), (opens, opens))
+            source = inspect.getsource(s.fn)
+            self.assertEqual("steward" in s.takes, "steward_model()" in source, s.name)
+            self.assertEqual("claude" in s.takes, "real_team(" in source or "add_agents(" in source, s.name)
+            for kind in ("codex", "pi"):
+                self.assertEqual(kind in s.takes, "real_team(" in source, s.name)
 
 
 class Options(unittest.TestCase):

@@ -18,9 +18,9 @@ from lib import Server, free_addr, stand_in_runtimes
 
 
 class Scenario:
-    def __init__(self, fn, name, first, real, own, needs, budget, takes, app):
+    def __init__(self, fn, name, first, real, own, needs, budget, takes):
         self.fn, self.name, self.first, self.real, self.own, self.needs = fn, name, first, real, own, needs
-        self.takes, self.app = takes, app
+        self.takes = takes
         self.budget = budget
         self.doc = (fn.__doc__ or "").strip().splitlines()[0]
 
@@ -30,14 +30,12 @@ SCENARIOS = []
 BUDGET = 30
 
 
-def scenario(name, first=False, real=False, own=False, needs=None, budget=BUDGET, takes=(), app=True):
+def scenario(name, first=False, real=False, own=False, needs=None, budget=BUDGET, takes=()):
     """Register a scenario. `first` runs before all others (setup that others may rely on); `own`
     takes a slot beside the others without waiting for `first` (it brings its own server and app,
     `ctx.private`, and uses neither of the shared ones); `real` only with --real; `needs` names a
-    scenario whose data it reads, chosen along with it. `takes` names what it reads of the person's own
-    Janus home (`ctx.real_from`): `claude`, their Claude Code agent, or `steward`, the steward's model;
-    nothing else of that home goes into the virtual machine (`credentials.py`). Without `app` it opens
-    no app, and stays on this Mac.
+    scenario whose data it reads, chosen along with it. `takes` names the real models it
+    uses, by their files (`credentials.FILES`): only those go into the virtual machine.
 
     `budget` is the seconds it may take on a machine running the whole test: at most `--jobs`
     scenarios run at once, the largest budget first, so the longest never begins last; one that takes
@@ -45,7 +43,7 @@ def scenario(name, first=False, real=False, own=False, needs=None, budget=BUDGET
     that grows slower says so here, where a review sees it. None is no budget: for the ones whose
     time is a real agent's or npm's."""
     def add(fn):
-        SCENARIOS.append(Scenario(fn, name, first, real, own, needs, budget, takes, app))
+        SCENARIOS.append(Scenario(fn, name, first, real, own, needs, budget, takes))
         return fn
     return add
 
@@ -89,13 +87,6 @@ class Ctx(lib.Ctx):
         of their own, so what one leaves open (a sheet, a page) never meets another."""
         c = copy.copy(self)
         c.app = app
-        return c
-
-    def beside(self, scenario):
-        """This context for a scenario with a server and app of its own (`own`): one registered
-        without an app opens none in `private` either, for it runs on the person's Mac."""
-        c = self.with_app(None)
-        c.no_app = self.no_app or not scenario.app
         return c
 
     def replied(self, run_id, text):

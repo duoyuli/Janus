@@ -3,8 +3,8 @@ one (`backend/testdata/steward_long_talk.json`: dates and budgets changed on the
 only talked of, questions left open, and a line buried here and there in 56 long reports) is said to
 the real sidecar, folded two times or more, then asked about.
 
-A proxy on 127.0.0.1 stands between the sidecar and the model the person set for their steward in the
-Janus home `--real-from` (~/.janus): it goes by the name of a model with a small window, so the conversation is
+A proxy on 127.0.0.1 stands between the sidecar and the model of these tests
+(credentials.py): it goes by the name of a model with a small window, so the conversation is
 long soon; what the steward says while the conversation is told comes from the case, so tokens go only
 to the summaries and the questions. The answers differ from run to run; the case is the one a change
 of the summary's prompt or of `search_conversation` is checked against."""
@@ -20,15 +20,14 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from credentials import steward_model
 from lib import ROOT, wait
 from scenarios import scenario
 from scenarios.real_steward import stream
-from scenarios.real_steward_wiki import person_model
 
 CASE = os.path.join(ROOT, "backend", "testdata", "steward_long_talk.json")
 # How many of the questions may go wrong: the model's answers differ from run to run.
 WRONG_MAX = 2
-OFFICIAL = {"anthropic": "https://api.anthropic.com", "openai": "https://api.openai.com/v1", "openai_responses": "https://api.openai.com/v1"}
 
 
 def report(case, rng, n):
@@ -64,14 +63,14 @@ def told(case):
 
 
 class Proxy:
-    """The person's model by another name: `answer` set, that is what it says; else the request goes on
+    """The model by another name: `answer` set, that is what it says; else the request goes on
     to the model. `folds` counts the summaries asked for, `folding` those under way."""
 
     NAME = "gpt-4o"  # a window of 128K in pi's catalog
 
     def __init__(self, model):
         self.answer, self.folds, self.folding, self.failed = None, 0, 0, []
-        to = urlsplit(model["baseUrl"] or OFFICIAL[model["api"]])
+        to = urlsplit(model["baseUrl"])
         proxy = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -79,7 +78,7 @@ class Proxy:
                 pass
 
             def do_GET(self):
-                # It thinks at the person's level, whatever the catalog says of the name.
+                # It thinks at the level of the settings, whatever the catalog says of the name.
                 listed = {"id": proxy.NAME, "reasoning": True, "supported_reasoning_levels": [{"effort": e} for e in ("none", model["thinking"])]}
                 out = json.dumps({"data": [listed]}).encode()
                 self.send_response(200)
@@ -126,12 +125,12 @@ class Proxy:
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
 
-@scenario("real-steward-long", own=True, real=True, budget=None, takes=("steward",), app=False)
+@scenario("real-steward-long", own=True, real=True, budget=None, takes=("steward",))
 def real_steward_long(ctx, c):
     """管家用真实模型记住一段很长的对话（backend/testdata/steward_long_talk.json）：约定、改口、否决、随口讨论、等用户回答的问题和埋在长周报里的细节，折叠几次之后逐条提问，最多答错两题；对话里没有一次折叠让用户等"""
     with open(CASE) as f:
         case = json.load(f)
-    model = person_model(ctx.real_from)
+    model = steward_model()
     proxy = Proxy(model)
     real = copy.copy(ctx)
     real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
@@ -166,7 +165,7 @@ def real_steward_long(ctx, c):
             c(len(wrong) <= WRONG_MAX, f"{asked} 题答对 {asked - len(wrong)} 题" + "".join(f"\n    错：{w}" for w in wrong))
         finally:
             proxy.httpd.shutdown()
-            # The key copied from the person's home goes, --keep or not.
+            # The key goes, --keep or not.
             key = os.path.join(ctx.home, "data", "secrets", "steward", "key.json")
             if os.path.exists(key):
                 os.remove(key)

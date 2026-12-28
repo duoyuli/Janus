@@ -1,7 +1,7 @@
 """The recruiter's answer to a consolidation's follow-up, with a real agent (`--real`): a project whose
 collaborator the person corrected twice in a run (「别用 7878 端口」), a consolidation that keeps it as
-a preference, and the follow-up Janus notes from it passed to the recruiter (招聘顾问), who runs on a
-copy of the person's Claude Code agent (`--real-from`, ~/.janus). The recruiter must propose a change
+a preference, and the follow-up Janus notes from it passed to the recruiter (招聘顾问), who runs on the
+Claude Code of these tests (credentials.py). The recruiter must propose a change
 to that collaborator's instructions and leave it to the person: the app shows it on a card and in the
 form that asks, and nothing is saved.
 The team's own lead and collaborators
@@ -15,7 +15,7 @@ import shutil
 from app import drawn
 from lib import Failure, subtask, wait
 from scenarios import scenario
-from scenarios.real import _copy_agents
+from scenarios.real import add_agents, forget_agents
 
 # The collaborator the person corrected, the one they did not, and what was said and kept.
 CORRECTED = {"name": "韩梅梅", "duty": "实现后端接口、补单元测试", "prompt": "你负责后端：实现接口、补单元测试，跑通 `just test` 再交付。"}
@@ -29,22 +29,15 @@ KEPT = {"kind": "preference", "title": "测试别用 7878 端口", "hook": "用�
 @scenario("real-recruiter", own=True, real=True, budget=None, takes=("claude",))
 def real_recruiter(ctx, c):
     """招聘顾问用真实的 Claude Code 接手项目记忆整理的跟进：用户在任务里两次对韩梅梅说「别用 7878 端口」，整理记成偏好，Janus 记下交给招聘顾问的跟进；交出后招聘顾问提议改韩梅梅的指令（写进这条纠正），没提议改没被纠正的王芳和负责人，建议把人人要守的约定写进共享资料，应用的对话里有这份提议的卡片，点开的确认表单和服务端一致，等用户确认，数字员工没有被直接改掉"""
-    # A server of its own that installs Claude Code from npm, run in the person's own home folder
-    # (logins, keychain), as the real scenario's are.
+    # A server of its own that installs Claude Code from npm.
     real = copy.copy(ctx)
     real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
-    real.host_home = os.path.expanduser("~")
     with real.private("real-recruiter") as ctx:
         # Not the stand-in: the real Claude Code, installed by the first check. The team's own agents
         # are the scripted one on the Codex stand-in.
         shutil.rmtree(os.path.join(ctx.home, "cache", "runtimes", "claude"))
         try:
-            ids = _copy_agents(ctx.real_from, ctx.home, lambda m, p, b=None: ctx.api(m, p, b, timeout=60), c, kinds=["claude"])
-            def checked():
-                a = next(x for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == ids["claude"])
-                return a if a.get("phase") in ("ok", "error") else None
-            a = wait(checked, "Claude Code 的配置检查（含从 npm 安装运行组件）", 600, every=2)
-            c.must(a["phase"] == "ok", f"Claude Code 配置检查通过（{a.get('error') or 'ok'}）")
+            ids = add_agents(lambda m, p, b=None: ctx.api(m, p, b, timeout=60), c, ("claude",), ctx.path("real-recruiter", "codex"))
             employees = {e["id"]: e for e in ctx.api("GET", "/api/setup")["employees"]}
             c.must("recruiter" in employees, "默认的招聘顾问在")
             ctx.api("POST", "/api/setup/employees", dict(employees["recruiter"], agent=ids["claude"]))
@@ -114,9 +107,7 @@ def real_recruiter(ctx, c):
             c(after == before and not any(e["type"] == "employees.created" for e in evs),
               "提议等用户确认：数字员工一个都没有被直接改掉")
         finally:
-            # The copied credentials do not outlive the test, even with --keep.
-            for d in (("data", "agents"), ("data", "secrets")):
-                shutil.rmtree(os.path.join(ctx.home, *d), ignore_errors=True)
+            forget_agents(ctx.home)
 
 
 def shown(ctx, c, chat, reply):
