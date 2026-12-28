@@ -27,6 +27,12 @@ impl Stage for Harness {
     }
 }
 
+impl Drop for Harness {
+    fn drop(&mut self) {
+        show_if_failed(&self.dir);
+    }
+}
+
 impl GoalServing for App {
     fn goal_runs(&self) -> Arc<janus_runs::Runs> {
         self.runs.clone()

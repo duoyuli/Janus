@@ -53,6 +53,27 @@ pub trait Stage {
     }
 }
 
+/// What happened, printed when the test fails (each harness calls it as it is dropped): every
+/// record's events, and what the scripted agents logged. Read from the database in `dir` itself:
+/// the harness's own service has let go of it once the test restarted (`janus_store::testkit::detach`).
+pub fn show_if_failed(dir: &Path) {
+    let layout = janus_base::layout::Layout::new(dir.to_path_buf());
+    if !std::thread::panicking() || !layout.db().exists() {
+        return;
+    }
+    let Ok((db, ())) = janus_store::Db::open_with(&layout, |_, _| Ok(())) else { return };
+    for kind in janus_model::record::RecordKind::ALL {
+        for record in db.records(kind).unwrap_or_default() {
+            println!("== {} ({:?})", record.id, record.status);
+            for e in db.events(&record.id, 0).unwrap_or_default() {
+                let data = e.data.map(|d| d.to_string()).unwrap_or_default();
+                println!("#{} {} {} {} {:?} {} {data:.300}", e.seq, e.ts, e.kind, e.actor, e.subtask, e.text);
+            }
+        }
+    }
+    println!("== calls.log\n{}", std::fs::read_to_string(dir.join("fake/calls.log")).unwrap_or_default());
+}
+
 /// A scratch folder for test `name`: the scripted agents' folder with `script`, and a git
 /// repository with one commit, the project's folder. Returns both.
 pub fn scene(name: &str, script: Value) -> (PathBuf, PathBuf) {

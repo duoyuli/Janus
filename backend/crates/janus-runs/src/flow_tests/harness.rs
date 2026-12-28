@@ -6,7 +6,6 @@
 use super::*;
 use crate::testkit::Setup;
 pub(super) use crate::testkit::flow::*;
-use janus_kernel::records::RecordsDb;
 use janus_session::action::{ActionReply, ActionRequest};
 pub(super) use janus_session::testkit::flow::*;
 
@@ -28,20 +27,9 @@ impl Stage for Harness {
     }
 }
 
-/// A test that fails shows what happened: every goal run's events, and what the scripted agents logged.
 impl Drop for Harness {
     fn drop(&mut self) {
-        if !std::thread::panicking() {
-            return;
-        }
-        for run in self.runs.k.db.records(janus_model::record::RecordKind::Goal).unwrap_or_default() {
-            println!("== {} ({:?})", run.id, run.status);
-            for e in self.runs.k.db.events(&run.id, 0).unwrap_or_default() {
-                let data = e.data.map(|d| d.to_string()).unwrap_or_default();
-                println!("#{} {} {} {} {:?} {} {data:.300}", e.seq, e.ts, e.kind, e.actor, e.subtask, e.text);
-            }
-        }
-        println!("== calls.log\n{}", self.calls());
+        show_if_failed(&self.dir);
     }
 }
 

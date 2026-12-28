@@ -26,6 +26,12 @@ impl Stage for Harness {
     }
 }
 
+impl Drop for Harness {
+    fn drop(&mut self) {
+        show_if_failed(&self.dir);
+    }
+}
+
 /// The Solos serve their sessions' servers themselves (`tools`).
 impl Serving for Solos {
     fn secret(&self, id: &str) -> String {
