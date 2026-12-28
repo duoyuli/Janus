@@ -6,6 +6,9 @@ namespace Janus.State;
 /// <summary>What is about to start: where, who does it, what was written, and what the server says of it (`POST /api/start/draft`).</summary>
 public sealed class StartStore(AppStore root, RecordStore records) : Observable, IStartsWork
 {
+    /// <summary>How long it waits for the next change before it asks the server: every letter of what someone is there for is one.</summary>
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(60);
+
     private const string LastProject = "janus.startProject", LastChat = "janus.lastChat";
 
     private readonly Defaults defaults = root.Services.Defaults;
@@ -22,6 +25,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     private (string Chat, StartPlace Place, string? Project, Who? Who)? recruiting;
     /// <summary>What <see cref="Draft"/> was said of.</summary>
     private Json? drafted;
+    private int picks;
 
     public string Text { get; set => Set(ref field, value); } = "";
     /// <summary>The pictures that go with it.</summary>
@@ -36,7 +40,15 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     public void Picked()
     {
         Tell();
-        _ = ReadDraft();
+        Team.Moved();
+        _ = ReadSoon();
+    }
+
+    private async Task ReadSoon()
+    {
+        var mine = ++picks;
+        await Task.Delay(Pause);
+        if (mine == picks) await ReadDraft();
     }
 
     /// <summary>Where it starts; null for a loose chat.</summary>
@@ -61,8 +73,70 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         Who.Single({ What: One.Kind.Agent, Id: var id }) => root.Agent(id) is not null,
         Who.Single({ Id: var id }) => root.Employee(id) is { Archived: false },
         Who.Preset(var id) => root.Preset(id) is not null,
-        _ => true,
+        Who.Team(var crew) => crew.Seats.Count > 0,
+        _ => false,
     };
+
+    // MARK: The team, changed in place
+
+    /// <summary>Those it goes to, as a team to add to and take from. What is changed in it is who was picked.</summary>
+    public StartCrew Team => field ??= new(root, this);
+
+    /// <summary>What <see cref="Team"/> is: a preset's people with the preset they are from, one person as a team of one.</summary>
+    internal Crew Crew => Who switch
+    {
+        Who.Preset(var id) when root.Preset(id) is { } preset => preset.Crew with { Preset = id },
+        Who.Team(var crew) => crew,
+        Who.Single(var one) => root.Settled(new(null, [new(one)])),
+        _ => Crew.Empty,
+    };
+
+    /// <summary>The preset the team is, or was before it was changed for this once.</summary>
+    public Preset? From => Crew.Preset is { } id ? root.Preset(id) : null;
+
+    /// <summary>It is not as that preset has it.</summary>
+    public bool Altered => From is { } preset && !preset.Crew.Same(Crew);
+
+    /// <summary>It can be a preset as it stands: several, one of whom leads.</summary>
+    public bool Keepable => Crew is { Lead: not null, Sessions: > 1 };
+
+    internal void PickCrew(Crew crew)
+    {
+        // Who stands in was settled for the Agents these people are on: another lead or a word on what someone is there for changes none of that.
+        var settled = crew.Seats.Select(s => s.Who).ToHashSet().SetEquals(Crew.Seats.Select(s => s.Who)) ? swap : null;
+        Afresh();
+        (picked, swap) = (root.WhoOf(crew), settled);
+        Picked();
+    }
+
+    /// <summary>Start a team put together for this once from whoever is picked now: a preset's people stay, and are that preset no longer. One person is a team once another joins.</summary>
+    public void Gather()
+    {
+        if (Who is Who.Preset or Who.Team) PickCrew(Crew with { Preset = null });
+    }
+
+    /// <summary>The preset again, as it is saved.</summary>
+    public void Undo()
+    {
+        if (From is { } preset) PickWho(new Who.Preset(preset.Id));
+    }
+
+    /// <summary>Save what was changed here in the preset it came from.</summary>
+    public async Task UpdatePreset()
+    {
+        if (From is { } preset && Keepable && await root.SavePreset(preset.Id, preset.Name, Crew) is { } id) Kept(id);
+    }
+
+    /// <summary>Name the team to keep it as a new preset.</summary>
+    public void Keep() => root.Show(new PresetSheet("", "", Crew with { Preset = null }, Kept));
+
+    /// <summary>Preset <paramref name="id"/> was saved: work goes to it from here on, unless other people were put in one of the two meanwhile.</summary>
+    private void Kept(string id)
+    {
+        if (Who is not Who.Team(var now) || root.Preset(id)?.Crew.Same(now) != true) return;
+        picked = new Who.Preset(id);
+        Picked();
+    }
 
     /// <summary>The page shows <paramref name="to"/>. What was written stays; who it goes to follows the project again.</summary>
     public void Enter(StartPlace to)
@@ -227,8 +301,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
             if (made.Count > 0) PickWho(new Who.Single(made[0]));
             return;
         }
-        var crew = Who is { } now ? root.CrewOf(now) ?? (now is Who.Single(var one) ? new Crew(one, [new(one)]) : Crew.Empty) : Crew.Empty;
-        PickWho(root.WhoOf(root.Settled(crew with { Seats = [.. crew.Seats, .. made.Where(m => !crew.Has(m)).Select(m => new Seat(m))] })));
+        Team.Take(Crew with { Seats = [.. Crew.Seats, .. made.Where(m => !Crew.Has(m)).Select(m => new Seat(m))] });
     }
 
     public void Prepare(Who who, string? project)
@@ -240,4 +313,13 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         if (who is not Who.Single) loose = false;
         PickWho(who);
     }
+}
+
+/// <summary>The team of the start page as it is put together there. It is who the page's store has picked, and holds nothing of its own.</summary>
+public sealed class StartCrew(AppStore root, StartStore start) : CrewDraft(root, Crew.Empty)
+{
+    public override Crew Crew { get => start.Crew; protected set => start.PickCrew(value); }
+
+    /// <summary>Who is picked changed, here or elsewhere.</summary>
+    internal void Moved() => Tell(nameof(Crew));
 }

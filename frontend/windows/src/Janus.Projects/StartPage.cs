@@ -18,12 +18,14 @@ public sealed partial class StartPage : View
     private readonly StartPlace place;
     private readonly KeyedPanel sentence = new(), under = new() { Spacing = 6 };
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
+    private readonly StartTeam team;
     private readonly Button go;
     private readonly Composer composer;
 
     public StartPage(AppStore store, StartStore start, StartPlace place)
     {
         (this.store, this.start, this.place) = (store, start, place);
+        team = new(store, start) { Margin = new(0, 14, 0, 6) };
         go = Parts.Primary(L.Text("开始"), Go);
         composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go, () => store.Services.SendKey);
         var column = Parts.Column(0, sentence, composer, under);
@@ -45,7 +47,8 @@ public sealed partial class StartPage : View
         var name = who is null ? L.Text("还没有人") : store.Name(who);
         // Made anew only when something in it reads differently: a list open under it would close.
         Many<(string, string)> places = [.. (store.Setup?.Projects ?? []).Select(p => (p.Id, p.Name))];
-        sentence.Show([new("sentence", (places, project?.Id, who, name), () => Sentence(project, who, name))]);
+        // A team is told by its name: a letter written in it is no other sentence.
+        sentence.Show([new("sentence", (places, project?.Id, who is Who.Team ? null : who, name), () => Sentence(project, who, name))]);
         composer.Show(start.Text);
         composer.Images = start.Images;
         composer.Hint = who is Who.Preset or Who.Team ? L.Text("想要什么结果？写清楚怎样算完成，负责人会拆开派下去。") : L.Text($"想让 {name} 做什么？");
@@ -64,7 +67,13 @@ public sealed partial class StartPage : View
     {
         var (where, person) = (WorkSentence.Where, WorkSentence.Person);
         var line = project is not null ? L.Text($"在 {where} 里，交给 {person}") : place.Loose ? L.Text($"开一个临时对话，和 {person} 聊") : L.Text($"开一个 {where}，和 {person} 聊");
-        return WorkSentence.Of(line, Face.Display, () => Where(project?.Name ?? L.Text("临时对话")), () => WorkSentence.Doer(store, name, Face.Display, who, teams: project is not null, start.PickWho));
+        return WorkSentence.Of(line, Face.Display, () => Where(project?.Name ?? L.Text("临时对话")), () => WorkSentence.Doer(store, name, Face.Display, who, teams: project is not null, start.PickWho, project is null ? null : Gather));
+    }
+
+    private void Gather()
+    {
+        start.Gather();
+        team.Gather();
     }
 
     private FrameworkElement Where(string name) => place.ProjectId is not null ? Parts.Text(name, Face.Display) : WorkSentence.Place(name, Face.Display, Places());
@@ -93,6 +102,7 @@ public sealed partial class StartPage : View
                 if (draft.Uncommitted is { } changes) flow.Children.Add(Uncommitted(changes));
                 return flow;
             });
+        if (project is not null) yield return new("team", null, () => team);
         foreach (var warning in draft?.Warnings ?? []) yield return new("warning " + warning, null, () => Quiet(warning));
         foreach (var q in draft?.Quota ?? [])
         {

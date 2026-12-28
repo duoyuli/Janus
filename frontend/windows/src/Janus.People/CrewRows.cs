@@ -94,8 +94,13 @@ public static class AddPeople
     {
         var button = Parts.Plain(title, () => { });
         Call(button, title);
-        return Popover.Under(button, 330, close => new PeopleList(store, new(store, one => draft.Crew.Has(one)), draft.Toggle, close, draft));
+        button.Click += (_, _) => Open(store, button, draft);
+        return button;
     }
+
+    /// <summary>Open that list under <paramref name="under"/>.</summary>
+    public static void Open(AppStore store, FrameworkElement under, CrewDraft draft) =>
+        Popover.Open(under, 330, close => new PeopleList(store, new(store, one => draft.Crew.Has(one)), draft.Toggle, close, draft));
 
     /// <summary>Give the button another name. It stays the one the list is open under: made anew, the list would close.</summary>
     public static void Call(Button button, string title) => Parts.Named(button, title).Content = Parts.Line(6, Parts.Symbol(Icon.Plus, 12, Theme.Ink), Parts.Text(title));

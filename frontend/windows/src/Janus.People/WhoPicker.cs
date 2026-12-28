@@ -17,8 +17,12 @@ public static class WhoPicker
     /// <param name="teams">Teams are offered: not where only one person will do (a loose chat, who watches).</param>
     /// <param name="pick">Given null for <paramref name="none"/>.</param>
     /// <param name="gather">Starts a team put together for this once; null where that is not offered.</param>
-    public static void Open(AppStore store, FrameworkElement under, Who? who, bool teams, Action<Who?> pick, Action? gather = null, Nobody? none = null) =>
-        Popover.Open(under, 340, close => List(store, who, teams, pick, gather, none, close));
+    public static void Open(AppStore store, FrameworkElement under, Who? who, bool teams, Action<Who?> pick, Action? gather = null, Nobody? none = null)
+    {
+        // The team's own list opens once this one is gone: closing gives the focus back to what it was opened from, and would take it from the other.
+        var gathers = false;
+        Popover.Open(under, 340, close => List(store, who, teams, pick, gather is null ? null : () => gathers = true, none, close), closed: () => { if (gathers) gather?.Invoke(); });
+    }
 
     private static StackPanel List(AppStore store, Who? who, bool teams, Action<Who?> pick, Action? gather, Nobody? none, Action close)
     {
@@ -43,7 +47,11 @@ public static class WhoPicker
                 Add(PickList.Row(preset.Name, preset.Line, who == to, enabled: true, new Avatars(store, store.People(to), 20, 3), Then(() => pick(to))));
             }
             if (gather is not null)
-                Add(PickList.Row(L.Text("临时拉一支队伍"), L.Text("现在挑人，只用这一次，也能存成预设"), who is Who.Team, enabled: true, PeopleList.Lead(Icon.Plus), Then(gather)));
+                Add(PickList.Row(L.Text("临时拉一支队伍"), L.Text("现在挑人，只用这一次，也能存成预设"), who is Who.Team, enabled: true, PeopleList.Lead(Icon.Plus), () =>
+                {
+                    gather();
+                    close();
+                }));
             Add(PickList.Row(L.Text("管理团队预设"), "", on: false, enabled: true, PeopleList.Lead(Icon.Settings), Then(store.OpenPresets)));
             Add(PickList.Divider());
         }

@@ -6,7 +6,7 @@ namespace Janus.State;
 /// <summary>A team as the person puts it together: who is in it, who leads, how many of each work at once, what an Agent itself is there for.</summary>
 /// <param name="emptiable">Whether the last one may be taken out too (a preset not saved yet).</param>
 /// <param name="leadStays">The lead stays: the task is under way, and who leads it knows everything so far.</param>
-public sealed class CrewDraft(AppStore root, Crew crew, bool emptiable = false, bool leadStays = false) : Observable
+public class CrewDraft(AppStore root, Crew crew, bool emptiable = false, bool leadStays = false) : Observable
 {
     /// <summary>What a row of the team shows.</summary>
     /// <param name="Note">What they do, or why they cannot work now (<paramref name="Out"/>).</param>
@@ -14,7 +14,7 @@ public sealed class CrewDraft(AppStore root, Crew crew, bool emptiable = false, 
     /// <param name="Clones">How many of them work at once; null where that is not chosen.</param>
     public sealed record Row(One Who, Person Person, string Note, bool Out, bool Asks, bool Leads, bool MayLead, int? Clones, int MostClones, bool Removable);
 
-    public Crew Crew { get; private set => Set(ref field, value); } = crew;
+    public virtual Crew Crew { get; protected set => Set(ref field, value); } = crew;
 
     public void Take(Crew crew) => Crew = root.Settled(crew);
 

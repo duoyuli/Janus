@@ -607,6 +607,7 @@ def proposal(ctx, c):
 import delivering  # noqa: E402,F401  What an agent hands over.
 import reviewing  # noqa: E402,F401  What the person answers and reviews; it adds its scenarios here.
 import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.
+import starting  # noqa: E402,F401  A team put together on the start page.
 import overview  # noqa: E402,F401  The inbox and the projects; it adds its scenarios here.
 import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.
 import solos  # noqa: E402,F401  The Loops and the memory; it adds its scenarios here.
