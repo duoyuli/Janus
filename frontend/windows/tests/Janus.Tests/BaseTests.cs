@@ -91,4 +91,15 @@ public sealed class BaseTests
         Assert.Equal(["去设置"], p.Actions.Select(a => a.Label));
         Assert.Null(Problem.Of(Json.Parse("\"text\"")));
     }
+
+    [Fact]
+    public void A_panel_leaves_the_conversation_room_and_goes_over_it_where_there_is_none()
+    {
+        Assert.False(PanelRoom.Narrow(820));
+        Assert.True(PanelRoom.Narrow(819));
+        Assert.Equal(440, PanelRoom.Side(1000));
+        Assert.Equal(520, PanelRoom.Side(1600));
+        Assert.Equal(480, PanelRoom.Side(700));
+        Assert.Equal(400, PanelRoom.Side(400));
+    }
 }
