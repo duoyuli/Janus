@@ -142,6 +142,18 @@ pub struct Profile {
     /// The folders in its config directory where it keeps something of each session: what is
     /// removed with a session (`agent_records::forget`).
     pub session_dirs: &'static [&'static str],
+    /// Its folder in there for each directory its sessions worked in; `None` for one that keeps no such
+    /// folders.
+    pub project_folders: Option<ProjectFolders>,
+}
+
+/// Where an agent keeps a folder for each directory its sessions worked in, which stays, empty, when the
+/// sessions in it are gone.
+pub struct ProjectFolders {
+    /// Where they are, in its config directory.
+    pub dir: &'static str,
+    /// Whether folder `name` is that of directory `path` (as `Written` writes it), or of one below it.
+    pub within: fn(name: &str, path: &str) -> bool,
 }
 
 janus_base::wire_enum! {

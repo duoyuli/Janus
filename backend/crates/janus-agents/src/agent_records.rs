@@ -46,8 +46,8 @@ pub trait UsageRecords: Send {
 /// `projects/<project>/<session>.jsonl` (with `<session>/` beside it) and `session-env/<session>/`,
 /// Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`, Pi's
 /// `sessions/<project>/<time>_<session>.jsonl`, Antigravity's
-/// `antigravity-cli/{conversations,implicit,annotations,brain}/<session>…`. OpenCode's, in a database
-/// under its HOME, and Grok's, in its config folder, are left there.
+/// `antigravity-cli/{conversations,implicit,annotations,brain}/<session>…`, Grok's
+/// `sessions/<project>/<session>/`. OpenCode's, in a database under its HOME, are left there.
 pub fn forget(config: &Path, sessions: &HashSet<String>) {
     fn walk(dir: &Path, sessions: &HashSet<String>, depth: u8) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -71,32 +71,23 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
     }
 }
 
-/// Where Claude Code keeps its sessions, below its configuration directory: a folder for each
-/// directory they worked in, named after it (`project_of`).
-const PROJECTS: &str = "projects";
-
-/// What Claude Code names the folder of the sessions that worked in `dir`.
-fn project_of(dir: &Path) -> String {
-    dir.written().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
-}
-
 /// The folders in `config` of the sessions that worked in `dir`, a directory in Janus home, or below
-/// it. An agent names one after the path it was started with or the one the system resolves it to.
+/// it (`Profile::project_folders`). An agent names one after the path it was started with or the one the
+/// system resolves it to.
 fn projects_of(config: &Path, home: &Path, dir: &Path) -> Vec<PathBuf> {
     let Ok(below) = dir.strip_prefix(home) else { return vec![] };
     let resolved = home.real_path().unwrap_or_else(|_| home.to_path_buf()).join(below);
-    let names = [project_of(dir), project_of(&resolved)];
-    std::fs::read_dir(config.join(PROJECTS))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-        .filter(|e| {
+    let paths = [dir.written(), resolved.written()];
+    let mut found = vec![];
+    for folders in AgentKind::ALL.iter().filter_map(|k| k.profile().project_folders.as_ref()) {
+        for e in std::fs::read_dir(config.join(folders.dir)).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            names.iter().any(|n| name.strip_prefix(n.as_str()).is_some_and(|r| r.is_empty() || r.starts_with('-')))
-        })
-        .map(|e| e.path())
-        .collect()
+            if e.file_type().is_ok_and(|t| t.is_dir()) && paths.iter().any(|p| (folders.within)(&name, p)) {
+                found.push(e.path());
+            }
+        }
+    }
+    found
 }
 
 /// Remove the folders in `config` of sessions that worked in `dir`, a directory in Janus home, or
@@ -326,6 +317,11 @@ mod tests {
         .to_string()
     }
 
+    /// What Claude Code names the folder of the sessions that worked in `dir`.
+    fn claude_folder(dir: &Path) -> String {
+        dir.written().replace(|c: char| !c.is_ascii_alphanumeric(), "-")
+    }
+
     fn total(reading: &Value, model: &str) -> i64 {
         reading["models"].as_array().unwrap().iter().find(|r| r["model"] == model).unwrap()["totalTokens"]
             .as_i64()
@@ -350,7 +346,7 @@ mod tests {
         let home = dir("forget-dir").real_path().unwrap();
         let config = home.join("data/agents/a/config");
         let work = home.join("work/chats/c1");
-        let project = |path: &Path| config.join("projects").join(project_of(path));
+        let project = |path: &Path| config.join("projects").join(claude_folder(path));
         let gone = [project(&work), project(&work.join("repo.x"))];
         let theirs = Path::new("/Users/me/code/app");
         let kept = [
@@ -374,6 +370,52 @@ mod tests {
         assert!(kept[0].exists());
     }
 
+    /// Pi and Grok name the folders their own way, in `sessions`; the same ones go. What a check left goes
+    /// whole, also what no session's id is on.
+    #[test]
+    fn the_folders_of_pi_and_grok_go_too() {
+        let home = dir("forget-dir-others").real_path().unwrap();
+        let pi = |path: &str| format!("--{}--", path.trim_start_matches('/').replace(['/', '\\', ':'], "-"));
+        let grok = |path: &str| path.replace('%', "%25").replace('/', "%2F").replace('\\', "%5C").replace(':', "%3A");
+        for (agent, named) in [("pi", &pi as &dyn Fn(&str) -> String), ("grok", &grok)] {
+            let config = home.join("data/agents").join(agent).join("config");
+            let folder = |path: &Path| config.join("sessions").join(named(&path.written()));
+            let work = home.join("work/chats/c 1");
+            let gone = [folder(&work), folder(&work.join("repo.x"))];
+            let kept = [
+                folder(Path::new("/Users/me/code/app")),
+                folder(&home.join("work/chats/c 1b")),
+                folder(&work.join("kept")),
+            ];
+            for d in gone.iter().chain(&kept) {
+                std::fs::create_dir_all(d).unwrap();
+            }
+            std::fs::write(kept[2].join("theirs.jsonl"), "{}").unwrap();
+            forget_dir(&config, &home, &work);
+            assert!(gone.iter().all(|d| !d.exists()), "{agent}: {:?}", std::fs::read_dir(config.join("sessions")));
+            assert!(kept.iter().all(|d| d.exists()), "{agent}");
+
+            let probe = home.join("tmp/agents").join(agent).join("probe");
+            std::fs::create_dir_all(folder(&probe)).unwrap();
+            std::fs::write(folder(&probe).join("prompt_history.jsonl"), "{}").unwrap();
+            forget_checks(&config, &home, &probe);
+            assert!(!folder(&probe).exists() && kept.iter().all(|d| d.exists()), "{agent}");
+        }
+    }
+
+    /// Grok keeps a session in a folder named by its id, below that of the directory it worked in.
+    #[test]
+    fn a_grok_session_goes_with_its_folder() {
+        let config = dir("forget-grok");
+        let at = |sid: &str| config.join("sessions/%2Fw").join(sid);
+        for sid in ["s-1", "s-2"] {
+            std::fs::create_dir_all(at(sid)).unwrap();
+            std::fs::write(at(sid).join("updates.jsonl"), "{}").unwrap();
+        }
+        forget(&config, &HashSet::from(["s-1".to_string()]));
+        assert!(!at("s-1").exists() && at("s-2").join("updates.jsonl").exists());
+    }
+
     /// A home reached through a link: Claude Code may name the folder after either path.
     #[test]
     fn a_folder_named_after_the_resolved_path_goes_too() {
@@ -382,7 +424,7 @@ mod tests {
         std::fs::create_dir_all(&real).unwrap();
         janus_base::sys::link(&real, &link).unwrap();
         let config = link.join("config");
-        let named = |home: &Path| config.join("projects").join(project_of(&home.join("work/chats/c1")));
+        let named = |home: &Path| config.join("projects").join(claude_folder(&home.join("work/chats/c1")));
         for home in [&real, &link] {
             std::fs::create_dir_all(named(home)).unwrap();
         }
