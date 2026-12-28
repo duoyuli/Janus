@@ -36,7 +36,7 @@ use crate::Agents;
 use crate::kinds::AgentKind;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::process::Start;
-use janus_base::sys::RealPath;
+use janus_base::sys::{RealPath, npm, once_free, program};
 use janus_base::util::now_ms;
 use janus_kernel::Change;
 use janus_kernel::assets::Assets;
@@ -71,8 +71,8 @@ pub enum Source {
     Fixed(Fixed),
     /// The agent's own program on npm, built for each platform in a package of its own
     /// (`<package>-darwin-arm64`), which serves ACP itself: `program` in that package, started
-    /// with `args`. Follows npm's newest version.
-    NpmProgram { package: &'static str, program: &'static str, args: &'static [&'static str] },
+    /// with `args`. `windows` is what its maker calls Windows there. Follows npm's newest version.
+    NpmProgram { package: &'static str, windows: &'static str, program: &'static str, args: &'static [&'static str] },
     /// The agent's own program on npm, compressed in each platform's package and signed by its
     /// maker (Grok): Janus unpacks it into the version directory and keeps it once macOS confirms
     /// the signature (`Packed`). Follows npm's newest version.
@@ -176,7 +176,11 @@ impl Setting for PinnedRuntime {
 impl RuntimeState {
     /// Do `change` to `dir` unless a session holds it; none can take hold of it meanwhile. Whether
     /// it was done.
-    pub(crate) fn unless_pinned(&self, dir: &Path, change: impl FnOnce() -> Result<()>) -> Result<bool> {
+    pub(crate) fn unless_pinned<E: From<std::io::Error>>(
+        &self,
+        dir: &Path,
+        change: impl FnOnce() -> Result<(), E>,
+    ) -> Result<bool, E> {
         let pins = self.pins.lock().unwrap();
         if pins.contains_key(&dir.real_path()?) {
             return Ok(false);
@@ -392,7 +396,11 @@ impl Agents {
             return self.install_runtime(kind, Some(f.version));
         }
         if version.is_none() && self.runtime_version(kind).is_none() {
-            return self.restore_runtime(kind, |version| self.install_runtime(kind, version), offered);
+            return self.restore_runtime(
+                kind,
+                |version| self.install_runtime(kind, version),
+                |d, v| offered(&self.k.cfg.node, d, v),
+            );
         }
         let resume = version.is_none() && self.runtime_pinned(kind);
         self.unpin_runtime(kind)?;
@@ -475,7 +483,11 @@ impl Agents {
     /// (`restore_runtime`). An install already running (the person's, or an automatic update) is
     /// waited for rather than failed: it may be what installs it.
     pub fn ensure_runtime(&self, kind: AgentKind) -> Result<Option<String>> {
-        self.ensure_runtime_with(kind, |version| self.install_runtime(kind, version), offered)
+        self.ensure_runtime_with(
+            kind,
+            |version| self.install_runtime(kind, version),
+            |d, v| offered(&self.k.cfg.node, d, v),
+        )
     }
 
     /// `ensure_runtime`, with `install` and `offered` as `restore_runtime` takes them.
@@ -555,7 +567,7 @@ impl Agents {
 
     /// The newest version its source offers.
     fn latest_runtime_version(&self, kind: AgentKind) -> Result<String> {
-        let v = newest_version(kind)?;
+        let v = newest_version(&self.k.cfg.node, kind)?;
         self.runtime_state.latest.lock().unwrap().insert(kind, (v.clone(), now_ms()));
         let _ = self.k.changes.send(Change::Runtimes);
         Ok(v)
@@ -570,7 +582,8 @@ impl Agents {
     // @project-doc docs/architecture/20261031-runtimes.md#update_check
     pub fn check_runtime_updates(&self) {
         self.refresh_fixed_runtimes();
-        self.check_runtime_updates_with(newest_version, |kind, version| self.update_runtime(kind, version));
+        let newest = |kind| newest_version(&self.k.cfg.node, kind);
+        self.check_runtime_updates_with(newest, |kind, version| self.update_runtime(kind, version));
     }
 
     /// A fixed runtime that an older Janus installed is replaced by this one's versions, as an
@@ -630,12 +643,15 @@ impl Agents {
             Source::NpmPacked(p) => p.package,
         };
         check_node(&self.k.cfg.node, d.name)?;
+        if let Source::NpmPacked(_) = &d.source {
+            packed::check_signed_here(d.name)?;
+        }
         std::fs::write(staging.join("package.json"), r#"{ "name": "janus-runtime", "private": true }"#)?;
         let specs: Vec<String> = match d.fixed() {
             Some(f) => f.packages.iter().map(|p| p.to_string()).collect(),
             None => vec![format!("{package}@{}", version.unwrap_or("latest"))],
         };
-        npm_install(staging, Npm::Packages(&specs), log)?;
+        npm_install(&self.k.cfg.node, staging, Npm::Packages(&specs), log)?;
         if let Source::NpmPacked(p) = &d.source {
             packed::unpack(p, &self.k.cfg.node, staging, log)?;
         }
@@ -691,14 +707,15 @@ impl Agents {
     }
 
     /// Put the version installed in `staging` at `target`. A copy there already changes places with
-    /// it at once, unless a session runs from it: its files are never changed under one.
+    /// it at once, unless a session runs from it: its files are never changed under one. A program of it that
+    /// was just ended is waited for.
     fn put_in_place(&self, d: &RuntimeDef, staging: &Path, target: &Path) -> Result<()> {
         if !target.exists() {
-            return Ok(std::fs::rename(staging, target)?);
+            return Ok(once_free(|| std::fs::rename(staging, target))?);
         }
-        let swapped = self
-            .runtime_state
-            .unless_pinned(target, || janus_base::sys::swap(staging, target).context("没能换上新的一份"))?;
+        // Asked anew each time: a session may start from it meanwhile.
+        let swap = || self.runtime_state.unless_pinned(target, || janus_base::sys::swap(staging, target));
+        let swapped = once_free(swap).context("没能换上新的一份")?;
         if swapped { Ok(()) } else { Err(in_use(d)) }
     }
 
@@ -779,17 +796,18 @@ fn entry_in(d: &RuntimeDef, dir: &Path) -> Result<PathBuf> {
 /// than an npm package's script.
 pub(crate) fn program_in(d: &RuntimeDef, dir: &Path) -> Option<PathBuf> {
     match &d.source {
-        Source::NpmProgram { package, program, .. } => {
-            Some(dir.join("node_modules").join(format!("{package}-{}", npm_platform())).join(program))
+        Source::NpmProgram { package, windows, program: name, .. } => {
+            Some(dir.join("node_modules").join(format!("{package}-{}", npm_platform(windows))).join(program(name)))
         }
-        Source::NpmPacked(p) => Some(dir.join(p.program)),
-        Source::Release(r) => Some(dir.join(r.program)),
+        Source::NpmPacked(p) => Some(dir.join(program(p.program))),
+        Source::Release(r) => Some(dir.join(program(r.program))),
         Source::Npm(_) | Source::Fixed(_) => None,
     }
 }
 
-/// This machine as npm names a platform package's suffix (`darwin-arm64`).
-fn npm_platform() -> String {
+/// This machine as npm names a platform package's suffix (`darwin-arm64`); `windows` is what the package's
+/// maker calls Windows: `win32` as Node.js does, or a name of their own.
+fn npm_platform(windows: &str) -> String {
     let arch = match std::env::consts::ARCH {
         "aarch64" => "arm64",
         "x86_64" => "x64",
@@ -797,7 +815,7 @@ fn npm_platform() -> String {
     };
     let os = match std::env::consts::OS {
         "macos" => "darwin",
-        "windows" => "win32",
+        "windows" => windows,
         other => other,
     };
     format!("{os}-{arch}")
@@ -805,11 +823,11 @@ fn npm_platform() -> String {
 
 /// The newest version of what the runtime follows: the version npm's `latest` tag points at for
 /// its package, or its maker's newest release.
-fn newest_version(kind: AgentKind) -> Result<String> {
+fn newest_version(node: &str, kind: AgentKind) -> Result<String> {
     let d = kind.profile().runtime;
     let v = match (&d.source, d.package()) {
         (Source::Release(r), _) => release::newest(r)?.version,
-        (_, Some(package)) => run_text(Command::new("npm").args(["view", package, "version"]))?.trim().to_string(),
+        (_, Some(package)) => run_text(npm(node).args(["view", package, "version"]))?.trim().to_string(),
         (_, None) => bail!("没有查到最新版本"),
     };
     if v.is_empty() {
@@ -819,9 +837,9 @@ fn newest_version(kind: AgentKind) -> Result<String> {
 }
 
 /// Whether the runtime's package still has `version` on npm; an error when npm did not say.
-fn offered(d: &RuntimeDef, version: &str) -> Result<bool> {
+fn offered(node: &str, d: &RuntimeDef, version: &str) -> Result<bool> {
     let package = d.package().context("只有 npm 上的运行组件能查有哪些版本")?;
-    lists(&run_text(Command::new("npm").args(["view", package, "versions", "--json"]))?, version)
+    lists(&run_text(npm(node).args(["view", package, "versions", "--json"]))?, version)
 }
 
 /// Whether `version` is among a package's `versions` as `npm view --json` prints them: a list, or
@@ -870,9 +888,19 @@ pub(crate) fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &R
             continue;
         }
         let stale_staging = name.starts_with(".staging-") || name.starts_with(".current-");
-        if stale_staging || e.path().join(".janus-runtime.json").is_file() {
-            let link = e.path().is_symlink();
-            let _ = if link { janus_base::sys::remove_link(&e.path()) } else { std::fs::remove_dir_all(e.path()) };
+        if e.path().is_symlink() {
+            if stale_staging {
+                let _ = janus_base::sys::remove_link(&e.path());
+            }
+        } else if stale_staging {
+            let _ = std::fs::remove_dir_all(e.path());
+        } else if e.path().join(".janus-runtime.json").is_file() {
+            // Moved first: what cannot go yet (on Windows, a program still running) is then no version
+            // with half its files, and the next time has it go.
+            let gone = dir.join(format!(".staging-gone-{name}"));
+            if std::fs::rename(e.path(), &gone).is_ok() {
+                let _ = std::fs::remove_dir_all(gone);
+            }
         }
     }
 }
@@ -920,9 +948,9 @@ pub enum Npm<'a> {
 /// lifecycle scripts (they are not what Janus runs, and an update would otherwise execute
 /// package-provided code at install time). Optional dependencies stay: the agents' own programs come
 /// in them, one package per platform. It runs in Janus's own environment, for the person's npm
-/// settings and proxies. Output goes to `log`, as with `logged`.
-pub fn npm_install(dir: &Path, what: Npm, log: &Path) -> Result<()> {
-    let mut cmd = Command::new("npm");
+/// settings and proxies, with the npm that comes with `node`. Output goes to `log`, as with `logged`.
+pub fn npm_install(node: &str, dir: &Path, what: Npm, log: &Path) -> Result<()> {
+    let mut cmd = npm(node);
     match what {
         Npm::Lockfile => cmd.arg("ci"),
         Npm::Packages(specs) => cmd.arg("install").args(specs),
@@ -953,6 +981,7 @@ pub(crate) fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use crate::kinds::AgentKind::{Claude, Opencode, Pi};
+    use janus_base::sys::{Os, script};
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -1509,7 +1538,7 @@ mod tests {
         let (entry, _pin) = app.runtime_entry(Pi).unwrap();
         let version = app.runtimes_dir().join("pi").join(fixed.version).real_path().unwrap();
         let env: HashMap<String, String> = app.runtime_env(Pi, &entry).into_iter().collect();
-        assert_eq!(env["PI_ACP_PI_COMMAND"], version.join("janus-pi").to_string_lossy());
+        assert_eq!(env["PI_ACP_PI_COMMAND"], version.join(script("janus-pi")).to_string_lossy());
         assert_eq!(env["JANUS_NODE"], app.k.cfg.node);
         assert!(app.runtime_env(Claude, &app.runtime_entry(Claude).unwrap().0).is_empty());
         let pi = listed(&app, "pi");
@@ -1538,9 +1567,12 @@ mod tests {
             ..Default::default()
         };
         write_fixed_files(Pi.profile().runtime.fixed().unwrap(), &assets, &dir).unwrap();
-        let runs = |f: &str| janus_base::sys::is_executable(&std::fs::metadata(dir.join(f)).unwrap());
-        assert!(runs("janus-pi"), "pi-acp runs it as a command");
-        assert!(!runs("janus-pi.mjs"));
+        // Windows has no such mark: what runs there is told by its name.
+        if Os::HERE == Os::Macos {
+            let runs = |f: &str| janus_base::sys::is_executable(&std::fs::metadata(dir.join(f)).unwrap());
+            assert!(runs("janus-pi"), "pi-acp runs it as a command");
+            assert!(!runs("janus-pi.mjs"));
+        }
         assert_eq!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap(), "launch");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1551,10 +1583,13 @@ mod tests {
     fn a_program_comes_from_the_package_for_this_platform() {
         let dir = janus_base::testkit::scratch::dir("runtime-program");
         let d = Opencode.profile().runtime;
-        #[cfg(target_os = "macos")]
-        assert!(npm_platform().starts_with("darwin-"), "{}", npm_platform());
         assert!(entry_in(d, &dir).is_err(), "nothing installed yet");
-        let program = dir.join("node_modules").join(format!("@opencode/cli-{}", npm_platform())).join("bin/opencode");
+        let arch = if std::env::consts::ARCH == "aarch64" { "arm64" } else { "x64" };
+        let (package, name) = match Os::HERE {
+            Os::Macos => ("cli-darwin", "bin/opencode"),
+            Os::Windows => ("cli-windows", "bin/opencode.exe"),
+        };
+        let program = dir.join("node_modules/@opencode").join(format!("{package}-{arch}")).join(name);
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
         std::fs::write(&program, "").unwrap();
         assert_eq!(entry_in(d, &dir).unwrap(), program);

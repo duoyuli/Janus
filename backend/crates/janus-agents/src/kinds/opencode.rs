@@ -18,7 +18,12 @@ struct Opencode;
 
 const RUNTIME: RuntimeDef = RuntimeDef {
     name: "OpenCode",
-    source: Source::NpmProgram { package: "@opencode/cli", program: "bin/opencode", args: &["acp"] },
+    source: Source::NpmProgram {
+        package: "@opencode/cli",
+        windows: "windows",
+        program: "bin/opencode",
+        args: &["acp"],
+    },
 };
 
 /// The variable OpenCode reads a config from, above every config file: where a session's opening

@@ -21,6 +21,7 @@ const RELEASES: &str = "https://antigravity-cli-auto-updater-974169037036.us-cen
 fn manifest() -> Option<String> {
     let os = match std::env::consts::OS {
         "macos" => "darwin",
+        "windows" => "windows",
         "linux" => "linux",
         _ => return None,
     };

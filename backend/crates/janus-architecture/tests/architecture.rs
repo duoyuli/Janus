@@ -389,7 +389,11 @@ fn logs_are_opened_in_one_place() {
 /// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
 #[test]
 fn only_git_rs_runs_git() {
-    only_one_file_runs("git", "backend/crates/janus-base/src/git/mod.rs", "run git through janus_base::git");
+    only_one_file_runs(
+        "Command::new(\"git\")",
+        "backend/crates/janus-base/src/git/mod.rs",
+        "run git through janus_base::git",
+    );
 }
 
 /// Goal runs have git compare and list their files through `Tree`, which counts them all from one
@@ -464,27 +468,26 @@ let f = git::read(dir, &["worktree", "list", "--porcelain"]);"#;
 }
 
 /// npm installs never run a package's install scripts: every install goes through
-/// `runtimes::npm_install`, which adds `--ignore-scripts`.
+/// `runtimes::npm_install`, which adds `--ignore-scripts`. How npm is started is `janus_base::sys::npm`.
 #[test]
 fn only_runtimes_rs_runs_npm() {
-    only_one_file_runs(
-        "npm",
-        "backend/crates/janus-agents/src/runtimes/mod.rs",
-        "install with janus_agents::runtimes::npm_install",
-    );
+    let runtimes = "backend/crates/janus-agents/src/runtimes/mod.rs";
+    for started in ["Command::new(\"npm\")", " npm(", "::npm("] {
+        only_one_file_runs(started, runtimes, "install with janus_agents::runtimes::npm_install");
+    }
 }
 
-/// The service code outside `file` that starts `program` itself.
-fn only_one_file_runs(program: &str, file: &str, fix: &str) {
-    let started = format!("Command::new(\"{program}\")");
+/// The service code outside `file` that says `started`, which starts a program. Where the systems differ in how
+/// one is started (`janus_base::sys`) is no such place.
+fn only_one_file_runs(started: &str, file: &str, fix: &str) {
     let mut direct = Vec::new();
     for path in service_sources() {
-        if rel(&path) == file {
+        if rel(&path) == file || rel(&path).starts_with("backend/crates/janus-base/src/sys/") {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
-            if line.contains(&started) {
+            if line.contains(started) {
                 direct.push(format!("{}:{}", rel(&path), i + 1));
             }
         }

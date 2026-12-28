@@ -9,7 +9,9 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
-use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_PRIVILEGE_NOT_HELD};
+use windows_sys::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_DIR_NOT_EMPTY, ERROR_LOCK_VIOLATION, ERROR_PRIVILEGE_NOT_HELD, ERROR_SHARING_VIOLATION,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, GetFileInformationByHandle, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
@@ -44,6 +46,7 @@ pub const PROGRAM_ENV: &[&str] = &[
 
 pub const SETTINGS_VARS: &[(&str, &str)] = &[("APPDATA", r"AppData\Roaming"), ("LOCALAPPDATA", r"AppData\Local")];
 pub const NAMED_FILES: &[(&str, &str)] = &[("GIT_CONFIG_GLOBAL", ".gitconfig"), ("NPM_CONFIG_USERCONFIG", ".npmrc")];
+pub const SCRIPT_SUFFIX: &str = ".cmd";
 
 /// Git, ssh and the programs that came from Unix read `HOME` first; PowerShell takes `~` from the drive and the path of `HOMEDRIVE` and
 /// `HOMEPATH`, and without them asks Windows for the person's own.
@@ -61,6 +64,26 @@ pub fn is_systems_own(name: &str, of: &Metadata) -> bool {
     let marked = of.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
     name.to_ascii_lowercase().starts_with("ntuser.")
         || of.file_type().is_symlink() && marked == FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
+}
+
+pub fn npm(node: &str) -> std::process::Command {
+    let beside = Path::new(node).parent().filter(|dir| dir.is_absolute()).map(Path::to_path_buf);
+    let on_path = std::env::var_os("PATH").unwrap_or_default();
+    for dir in beside.into_iter().chain(std::env::split_paths(&on_path)) {
+        let (node, cli) = (dir.join("node.exe"), dir.join(r"node_modules\npm\bin\npm-cli.js"));
+        if node.is_file() && cli.is_file() {
+            let mut cmd = std::process::Command::new(node);
+            cmd.arg(cli);
+            return cmd;
+        }
+    }
+    // Not there: starting it says so.
+    std::process::Command::new("npm")
+}
+
+pub fn is_in_use(err: &io::Error) -> bool {
+    let held = [ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION, ERROR_DIR_NOT_EMPTY];
+    err.raw_os_error().is_some_and(|code| held.contains(&(code as u32)))
 }
 
 pub fn same_var(a: &str, b: &str) -> bool {

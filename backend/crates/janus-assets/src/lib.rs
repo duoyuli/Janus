@@ -58,6 +58,7 @@ pub const FACES: &[&[u8]] = &[
 /// Pi's version directory when Pi is installed: name, text, and whether it is run itself.
 pub const PI_FILES: &[(&str, &str, bool)] = &[
     ("janus-pi", include_str!("../pi/janus-pi"), true),
+    ("janus-pi.cmd", include_str!("../pi/janus-pi.cmd"), false),
     ("janus-pi.mjs", include_str!("../pi/janus-pi.mjs"), false),
     ("janus-pi-ext.mjs", include_str!("../pi/janus-pi-ext.mjs"), false),
     ("janus-pi-gateway.mjs", include_str!("../pi/janus-pi-gateway.mjs"), false),

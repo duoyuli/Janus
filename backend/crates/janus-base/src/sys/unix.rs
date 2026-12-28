@@ -16,12 +16,21 @@ pub const SETTINGS_VARS: &[(&str, &str)] = &[
     ("XDG_CACHE_HOME", ".cache"),
 ];
 pub const NAMED_FILES: &[(&str, &str)] = &[];
+pub const SCRIPT_SUFFIX: &str = "";
 
 pub fn home_vars(home: &Path) -> Vec<(&'static str, PathBuf)> {
     vec![(HOME_VAR, home.to_path_buf())]
 }
 
 pub fn is_systems_own(_: &str, _: &Metadata) -> bool {
+    false
+}
+
+pub fn npm(_: &str) -> std::process::Command {
+    std::process::Command::new("npm")
+}
+
+pub fn is_in_use(_: &io::Error) -> bool {
     false
 }
 

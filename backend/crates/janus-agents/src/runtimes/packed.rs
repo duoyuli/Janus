@@ -6,6 +6,7 @@
 
 use super::{logged, npm_platform};
 use anyhow::{Result, anyhow, bail};
+use janus_base::sys::{Os, program};
 use std::path::Path;
 use std::process::Command;
 
@@ -13,7 +14,7 @@ use std::process::Command;
 pub struct Packed {
     /// The npm package whose platform package (`<package>-darwin-arm64`) holds the program.
     pub package: &'static str,
-    /// The compressed program (brotli) inside the platform package.
+    /// The program inside the platform package, compressed (brotli): its name there without `.br`.
     pub packed: &'static str,
     /// The name it is unpacked under in the version directory.
     pub program: &'static str,
@@ -26,11 +27,12 @@ pub struct Packed {
 /// Unpack the program of an installed `staging` version directory and check its signature; the
 /// compressed copy goes once the program is in place.
 pub fn unpack(p: &Packed, node: &str, staging: &Path, log: &Path) -> Result<()> {
-    let from = staging.join("node_modules").join(format!("{}-{}", p.package, npm_platform())).join(p.packed);
+    let from = staging.join("node_modules").join(format!("{}-{}", p.package, npm_platform("win32")));
+    let from = from.join(format!("{}.br", program(p.packed)));
     if !from.is_file() {
         bail!("这台电脑的系统或芯片不在它支持的范围内");
     }
-    let program = staging.join(p.program);
+    let program = staging.join(program(p.program));
     const UNPACK: &str = "const z=require('zlib'),fs=require('fs'),{pipeline}=require('stream');\
         pipeline(fs.createReadStream(process.argv[1]),z.createBrotliDecompress(),\
         fs.createWriteStream(process.argv[2],{mode:0o755}),e=>{if(e){console.error(e.message);process.exit(1)}})";
@@ -43,6 +45,15 @@ pub fn unpack(p: &Packed, node: &str, staging: &Path, log: &Path) -> Result<()> 
     }
     std::fs::remove_file(&from)?;
     Ok(())
+}
+
+/// Refuse `name` where its maker's programs carry no signature to check, before it is downloaded: xAI signs
+/// Grok for macOS, not for Windows.
+pub fn check_signed_here(name: &str) -> Result<()> {
+    match Os::HERE {
+        Os::Macos => Ok(()),
+        Os::Windows => bail!("{name} 的 Windows 版没有发布方的签名，没法确认程序的来源，所以没有安装"),
+    }
 }
 
 /// Whether macOS confirms that `program` is intact and signed with a Developer ID of `team`, and

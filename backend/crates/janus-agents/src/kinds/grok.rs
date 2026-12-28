@@ -28,7 +28,7 @@ const RUNTIME: RuntimeDef = RuntimeDef {
     name: "Grok",
     source: Source::NpmPacked(Packed {
         package: "@xai-official/grok",
-        packed: "bin/grok.br",
+        packed: "bin/grok",
         program: "grok",
         team: XAI_TEAM,
         // Janus updates it, and each agent's process serves its own sessions, never a shared one.

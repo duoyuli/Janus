@@ -64,6 +64,35 @@ pub fn program(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
+/// The file name of the start script `name`: a shell script has none of its own, a batch file `.cmd`.
+pub fn script(name: &str) -> String {
+    format!("{name}{}", imp::SCRIPT_SUFFIX)
+}
+
+/// npm, as it comes with `node` (a path, or a name on `PATH`). On Windows `npm` is a batch file, which is not
+/// started by its name; the script it runs is, by the Node.js it stands beside.
+pub fn npm(node: &str) -> std::process::Command {
+    imp::npm(node)
+}
+
+/// Do `change`, again and again for a while as long as it fails for a file in use: on Windows a program that
+/// was just ended holds its files a moment longer, and so does what scans new ones. macOS lets them
+/// be moved and removed all the same.
+pub fn once_free<T>(mut change: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let until = std::time::Instant::now() + FREE_WITHIN;
+    loop {
+        match change() {
+            Err(err) if imp::is_in_use(&err) && std::time::Instant::now() < until => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            done => return done,
+        }
+    }
+}
+
+/// How long `once_free` waits: a program that was ended is gone well within it.
+const FREE_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Whether two names are the same environment variable.
 pub fn same_var(a: &str, b: &str) -> bool {
     imp::same_var(a, b)
@@ -245,6 +274,40 @@ mod tests {
                 std::fs::read_to_string(current.join("which")).unwrap();
             }
         });
+    }
+
+    /// npm answers, started with the Node.js on the path and with that one by its full path.
+    #[test]
+    fn npm_starts_by_its_node() {
+        use crate::process::Start;
+        let run = |cmd: &mut std::process::Command| {
+            let out = cmd.start_output().unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let whole = run(std::process::Command::new("node").args(["-p", "process.execPath"]));
+        let version = run(npm("node").arg("--version"));
+        assert!(version.contains('.'), "{version}");
+        assert_eq!(run(npm(&whole).arg("--version")), version);
+    }
+
+    /// A folder whose file a program still holds is moved once the program lets go. (Windows refuses it until
+    /// then; macOS never does.)
+    #[test]
+    fn a_folder_in_use_is_moved_once_it_is_free() {
+        let d = scratch::dir("sys_once_free");
+        std::fs::create_dir(d.join("old")).unwrap();
+        std::fs::write(d.join("old/program"), "").unwrap();
+        let held = File::open(d.join("old/program")).unwrap();
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                drop(held);
+            });
+            once_free(|| std::fs::rename(d.join("old"), d.join("new"))).unwrap();
+        });
+        assert!(d.join("new/program").is_file());
+        assert!(once_free(|| std::fs::rename(d.join("old"), d.join("new"))).is_err(), "what is not there is no wait");
     }
 
     /// Two folders change places with what is in them.

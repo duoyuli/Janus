@@ -23,7 +23,7 @@ pub struct Release {
     /// The program's name in a `.tar.gz` download; a download that is not an archive is the
     /// program itself.
     pub member: &'static str,
-    /// The name it is written under in the version directory.
+    /// The name it is written under in the version directory, less what Windows adds (`.exe`).
     pub program: &'static str,
     /// The arguments that start its ACP server.
     pub args: &'static [&'static str],
@@ -67,7 +67,7 @@ pub fn install(r: &Release, version: Option<&str>, staging: &Path, log: &Path) -
     if !sha512_of(&download)?.eq_ignore_ascii_case(&newest.sha512) {
         bail!("下载的文件和发布方给出的校验值不一致，没有安装");
     }
-    let program = staging.join(r.program);
+    let program = staging.join(janus_base::sys::program(r.program));
     if newest.url.split('?').next().unwrap_or_default().ends_with(".tar.gz") {
         logged(Command::new("tar").arg("-xzf").arg(&download).arg("-C").arg(staging).arg(r.member), log)?;
         std::fs::rename(staging.join(r.member), &program)?;

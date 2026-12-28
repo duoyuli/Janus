@@ -10,12 +10,13 @@ use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
 use crate::runtimes::{Fixed, RuntimeDef, Source};
 use crate::{Agent, AuthMethod, ModelApi};
 use anyhow::Result;
+use janus_base::sys::script;
 use serde_json::{Value, json};
 use std::path::Path;
 
 struct Pi;
 
-/// `pi-acp` starts `pi` with fixed arguments; Janus's launcher (`janus-pi`, run in its place)
+/// `pi-acp` starts `pi` with fixed arguments; Janus's launcher (`janus-pi`, on Windows `janus-pi.cmd`, run in its place)
 /// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
 const PI: Fixed = Fixed {
     package: "pi-acp",
@@ -24,7 +25,7 @@ const PI: Fixed = Fixed {
     files: |assets| assets.pi,
     env: |dir, node| {
         vec![
-            ("PI_ACP_PI_COMMAND".into(), dir.join("janus-pi").to_string_lossy().to_string()),
+            ("PI_ACP_PI_COMMAND".into(), dir.join(script("janus-pi")).to_string_lossy().to_string()),
             ("JANUS_NODE".into(), node.to_string()),
         ]
     },

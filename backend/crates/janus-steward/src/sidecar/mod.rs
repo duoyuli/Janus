@@ -187,7 +187,12 @@ impl Steward {
             std::fs::write(staging.join("package.json"), files.package)?;
             std::fs::write(staging.join("package-lock.json"), files.lock)?;
             // The lockfile pins every package and its hash.
-            janus_agents::runtimes::npm_install(&staging, janus_agents::runtimes::Npm::Lockfile, &log)?;
+            janus_agents::runtimes::npm_install(
+                &self.k.cfg.node,
+                &staging,
+                janus_agents::runtimes::Npm::Lockfile,
+                &log,
+            )?;
             std::fs::write(
                 staging.join(MARKER),
                 json!({ "version": version(&self.k.assets.sidecar), "installedAt": janus_base::util::now_ms() })
@@ -196,7 +201,7 @@ impl Steward {
             if dir.exists() {
                 janus_base::layout::remove(dir);
             }
-            std::fs::rename(&staging, dir)?;
+            janus_base::sys::once_free(|| std::fs::rename(&staging, dir))?;
             Ok(())
         })();
         if result.is_err() {
