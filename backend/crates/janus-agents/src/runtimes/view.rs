@@ -157,6 +157,23 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
     line_on(Os::HERE, a, now, lang)
 }
 
+/// How runtime `a` stands, for the steward to say: its version, whether it is at work on one or
+/// a newer one is there, and what went wrong with the last install.
+pub struct Said {
+    pub words: String,
+    pub problem: Option<Problem>,
+}
+
+pub fn said(a: &RuntimeView, now: i64, l: Lang) -> Said {
+    let line = line(a, now, l);
+    let mut words: Vec<String> = a.current.iter().filter(|v| !v.is_empty()).cloned().collect();
+    words.extend(line.failure.or(line.word).map(str::to_string));
+    if let (true, false, Some(latest)) = (a.update_available, line.running, &a.latest) {
+        words.push(tr!(l, "有新版本 {latest}", "{latest} is available"));
+    }
+    Said { words: words.join(" · "), problem: line.problem }
+}
+
 fn line_on(os: Os, a: &RuntimeView, now: i64, lang: Lang) -> Line {
     let refused = refused(a, os);
     let state = if refused { CardState::InstallFailed } else { state(a, now) };

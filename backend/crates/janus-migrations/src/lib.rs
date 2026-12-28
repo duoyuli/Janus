@@ -969,6 +969,15 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Home(relocate::folders_say_what_they_hold)],
     },
     Migration {
+        version: 158,
+        name: "管家告诉用户 Janus 自身的问题：新表 steward_troubles 记下看到的每个问题（哪一类、是谁的、哪个额度窗口）、从什么时候开始、告诉过没有，同一件事只说一次，以前的都没有；Agent 多记两项，会话里登录被拒是什么时候（signedOutAt，以前的都没有）、最近一次检查是不是 Janus 自己做的（checkedByJanus，以前的都不是）",
+        steps: &[
+            Step::Sql(steps::steward::TROUBLES),
+            Step::Add { at: Target::Config("agent"), field: "signedOutAt", default: || serde_json::Value::Null },
+            Step::Add { at: Target::Config("agent"), field: "checkedByJanus", default: || serde_json::json!(false) },
+        ],
+    },
+    Migration {
         version: 161,
         name: "新用户有一份「开始使用」清单：已经接入过 Agent、有项目，或者做过任务和对话的，不再显示它（get_started），从帮助里能打开",
         steps: &[Step::Sql(steps::settings::WHO_HAS_STARTED_IS_SHOWN_NO_FIRST_STEPS)],

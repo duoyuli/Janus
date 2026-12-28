@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 未发布 / Unreleased
+
+- 新功能：管家知道 Janus 自己好不好。问它「Janus 正常吗」「Codex 为什么用不了」「还剩多少额度」，它会说明各个 Agent、信息源、Wiki 同步和微信的状况，以及去哪里处理。
+- 新功能：Agent 登录失效、信息源连不上、Wiki 同步停了，或者 Agent 的额度快用完、用完了，Janus 会在管家的对话里告诉你，连着微信时也发过去。同一件事只说一次。
+- 改进：Agent 做事时发现登录已经失效，「设置 › Agent」会标出「登录失效」和处理办法。以前仍显示可用。
+
+- New: the Steward knows how Janus itself is. Ask "Is Janus all right?", "Why doesn't Codex work?" or "How much quota is left?", and it tells you how each agent, source, wiki sync and WeChat stand, and where to fix what is wrong.
+- New: when an agent's sign-in expires, a source can't be reached, wiki sync stops, or an agent's quota is almost or all used up, Janus tells you in the Steward's conversation, and in WeChat while it is connected. Each is said once.
+- Improved: when an agent finds its sign-in expired while working, Settings › Agents shows "Sign-in expired" and what to do. It used to stay marked as available.
+
 ## 2026.12.28
 
 **Windows（第一次发布）**

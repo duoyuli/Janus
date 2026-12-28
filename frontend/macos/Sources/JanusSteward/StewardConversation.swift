@@ -154,7 +154,7 @@ private struct DaySplit: View {
 }
 
 /// One message: the person's in a bubble on the right; a reply under the steward's name, across the
-/// conversation; what a run or a chat said back; the day's brief and a follow-up come due as a line;
+/// conversation; what a run or a chat said back; the day's brief, a follow-up come due and trouble with Janus itself as a line;
 /// the older conversation folded into one.
 private struct StewardMessage: View {
     let store: AppStore
@@ -165,7 +165,7 @@ private struct StewardMessage: View {
         switch StewardMessageKind.of(message) {
         case .summary: SummaryRow(message: message)
         case .team where !message["parts"].isNull: NewsCard(store: store, message: message).help(message["at"].str)
-        case .brief, .due: notice
+        case .brief, .due, .trouble: notice
         case .user: mine
         case .reply, .team, nil: reply
         }
@@ -261,18 +261,24 @@ private struct StewardMessage: View {
         .help(k["detail"].str)
     }
 
-    /// A line Janus wrote without the model: the day's brief, which opens in the panel, or a
-    /// follow-up whose time came.
+    /// A line Janus wrote without the model: the day's brief, which opens in the panel, a
+    /// follow-up whose time came, or trouble with Janus itself.
     private var notice: some View {
-        let due = StewardMessageKind.of(message) == .due
+        let kind = StewardMessageKind.of(message)
+        let waits = kind == .due || kind == .trouble
+        let symbol = switch kind {
+        case .due: "alarm"
+        case .trouble: "exclamationmark.circle"
+        default: "doc.text"
+        }
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: due ? "alarm" : "doc.text").foregroundStyle(due ? Color.you : .faint).accessibilityHidden(true)
+            Image(systemName: symbol).foregroundStyle(waits ? Color.you : .faint).accessibilityHidden(true)
             Text(message["text"].str).selectable().fixedSize(horizontal: false, vertical: true)
             if let open = message["parts"]["open"].string {
                 Button(open) { Task { await steward.showStewardBrief(message["parts"]["brief"].str) } }.buttonStyle(.textLink).foregroundStyle(Color.ink).fixedSize()
             }
         }
-        .font(.note).foregroundStyle(due ? Color.ink : .faint)
+        .font(.note).foregroundStyle(waits ? Color.ink : .faint)
         .help(message["at"].str)
     }
 }

@@ -128,12 +128,17 @@ impl Steward {
 
     /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
     /// waiting, written in the last 24 hours (older ones waiting no longer go), then the runs'
-    /// notes (several waiting together go as one message, `Reply::Digest`) and the follow-ups said
-    /// due waiting from those 24 hours, oldest first.
+    /// notes (several waiting together go as one message, `Reply::Digest`), the follow-ups said
+    /// due and what Janus told of itself waiting from those 24 hours, oldest first.
     pub(super) fn wechat_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
         let now = now_ms();
         let mut out = vec![];
-        for (kind, latest_only) in [(OutboxKind::Brief, true), (OutboxKind::Team, false), (OutboxKind::Due, false)] {
+        for (kind, latest_only) in [
+            (OutboxKind::Brief, true),
+            (OutboxKind::Team, false),
+            (OutboxKind::Due, false),
+            (OutboxKind::Trouble, false),
+        ] {
             match self.k.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
                 Ok(ids) if kind == OutboxKind::Team && ids.len() > 1 => {
                     out.push(Reply::Digest { ids, context: context.to_string(), at })
@@ -155,7 +160,12 @@ impl Steward {
     /// error: nothing is sent on a guess.
     pub(super) async fn send_wechat_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
         let Some((kind, m)) = self.k.db.outbox_to_go(id)? else { return Ok(()) };
-        if kind == OutboxKind::Team && !self.team_message_current(id)? {
+        let over = match kind {
+            OutboxKind::Team => !self.team_message_current(id)?,
+            OutboxKind::Trouble => !self.trouble_current(id)?,
+            OutboxKind::Answer | OutboxKind::Brief | OutboxKind::Due => false,
+        };
+        if over {
             self.k.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
             self.steward_changed();
             return Ok(());

@@ -562,6 +562,11 @@ impl Steward {
             other_runs.clone(),
             tr!(
                 l,
+                "Janus 自己出了要你处理的事（Agent 登录失效、信息源连不上、Wiki 同步停了），或者 Agent 的额度快用完、用完了，也会发到微信。",
+                "Trouble with Janus itself that needs you (an Agent's sign-in expired, a source out of reach, wiki sync stopped), and an Agent's quota almost or all used up, is sent to WeChat too."
+            ),
+            tr!(
+                l,
                 "只认你扫码的这个微信号发来的消息，别人发的不处理。",
                 "Only the WeChat account that scans is listened to; anyone else's messages are ignored."
             ),

@@ -44,6 +44,7 @@ impl Solos {
     /// `solo` failed on Agent `agent` with `error`: out of quota, the Agent is known to be, and a chat
     /// waits for the person to say how it goes on.
     pub(super) fn waits_for_quota(&self, solo: &Solo, agent: &str, error: &str) {
+        self.agents.broke_off(agent, error);
         if !janus_base::problem::agent::out_of_quota(error) {
             return;
         }

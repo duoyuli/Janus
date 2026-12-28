@@ -55,6 +55,9 @@ janus_base::wire_enum! {
     }
 }
 
+/// The percent used from which a window is almost used up, where the runtime does not say.
+const LOW: u32 = 90;
+
 /// A turn an Agent refused at `at` for want of quota: it can be tried again at `resets_at`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +83,22 @@ impl QuotaWindow {
     /// The window reported at `read_at` is over at `now`: what was used of it says nothing of the
     /// new one. Without a reset time it is once it can only have reset.
     pub fn over(&self, read_at: i64, now: i64) -> bool {
-        self.resets_at.unwrap_or(read_at.saturating_add(self.minutes.saturating_mul(60_000))) <= now
+        self.ends(read_at) <= now
+    }
+
+    /// When the window reported at `read_at` is over at the latest.
+    pub fn ends(&self, read_at: i64) -> i64 {
+        self.resets_at.unwrap_or(read_at.saturating_add(self.minutes.saturating_mul(60_000)))
+    }
+
+    /// Where it stands: as the runtime says, else by how much of it is used (Codex says no more).
+    pub fn standing(&self) -> WindowState {
+        match (self.state, self.used) {
+            (Some(WindowState::Exceeded), _) | (_, Some(100..)) => WindowState::Exceeded,
+            (Some(state), _) => state,
+            (None, Some(LOW..)) => WindowState::Warning,
+            (None, _) => WindowState::Ok,
+        }
     }
 }
 
@@ -314,6 +332,36 @@ mod tests {
         let Some(s) = shown(&Standing { quota, clock }, l) else { return vec![] };
         let line = |w: &crate::quota::view::Line| format!("{} | {} | {} | {:?}", w.name, w.used, w.resets, w.tone);
         s.windows.iter().map(line).chain([s.note]).collect()
+    }
+
+    /// Almost used up is what the runtime says; by the percent, only where it says nothing.
+    #[test]
+    fn a_window_is_short_by_the_runtime_or_from_ninety_percent() {
+        let window = |used, state| QuotaWindow {
+            of: None,
+            label: String::new(),
+            minutes: 300,
+            used,
+            resets_at: Some(NOW + HOUR),
+            state,
+        };
+        let stands = |used, state| window(used, state).standing();
+        assert_eq!(stands(Some(89), None), WindowState::Ok);
+        assert_eq!(stands(Some(90), None), WindowState::Warning);
+        assert_eq!(stands(Some(95), Some(WindowState::Ok)), WindowState::Ok, "the runtime knows better");
+        assert_eq!(stands(Some(80), Some(WindowState::Warning)), WindowState::Warning);
+        assert_eq!(stands(Some(100), None), WindowState::Exceeded);
+        assert_eq!(stands(None, None), WindowState::Ok, "never guessed");
+        let quota =
+            AgentQuota { id: "a".into(), read_at: NOW, windows: windows(&claude(), "plan").unwrap(), refused: None };
+        let at = |now| Standing {
+            quota: quota.clone(),
+            clock: Clock { now, zone: TimeZone::get("Asia/Shanghai").unwrap() },
+        };
+        let words =
+            |now| crate::quota::view::short(&at(now), Lang::Zh).into_iter().map(|s| s.words).collect::<Vec<_>>();
+        assert_eq!(words(NOW), ["每周还剩 9%，12月25日 14:02 重置", "Opus，每周用完了，12月25日 14:02 重置"]);
+        assert!(words(NOW + 48 * HOUR).is_empty(), "a window over says nothing of the new one");
     }
 
     #[test]

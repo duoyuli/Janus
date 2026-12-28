@@ -94,6 +94,13 @@ fn a_dressed_agent_carries_its_lines_and_permission_icons() {
     dress_agent(&mut failed, &janus_agents::catalog::kinds(Zh), Zh);
     assert_eq!(failed["checkNote"], "CX 检查未通过：401");
     assert_eq!(ok["checkNote"].as_str().map(|t| t.ends_with("passed the check")), Some(true));
+    // Its sign-in refused since the check passed: the card says so, and what to do.
+    let mut expired = json!({ "id": "c6", "name": "CX", "kind": "codex", "auth": "chatgpt", "status": "ok", "phase": "ok",
+        "signedOutAt": 5, "outOfQuotaAt": 4 });
+    dress_agent(&mut expired, &janus_agents::catalog::kinds(Zh), Zh);
+    assert_eq!(expired["pill"], json!({ "text": "登录失效", "tone": "amber" }));
+    assert!(expired["problem"]["fix"].as_str().unwrap().contains("重新登录"));
+    assert!(ok["problem"].is_null());
     let mut testing = json!({ "id": "c5", "kind": "claude", "auth": "apikey", "status": "checking" });
     dress_agent(&mut testing, &janus_agents::catalog::kinds(Zh), Zh);
     assert!(testing["checkNote"].is_null(), "nothing to say while it runs");

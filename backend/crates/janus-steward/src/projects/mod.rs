@@ -86,8 +86,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::Overview,
             tr!(
                 l,
-                "概况：所有项目在做的任务和值班、在做的对话、等用户处理的事（带对话里的 #N）和失败或中断的任务，每项带 id；你只能看、不能推进的，写着为什么：项目已经不在了，或者是值班、整理的会话。用户问「现在怎样」「有什么要我处理」时先用它。",
-                "An overview: the runs and Loops at work in every project, the chats at work, what waits on the person (with its #N in the conversation) and the runs that failed or stopped, each with its id; what you may only look at says why: its project is no longer there, or it is a Loop's or a consolidation's session. Use it first when the person asks how things stand or what waits on them."
+                "概况：所有项目在做的任务和值班、在做的对话、等用户处理的事（带对话里的 #N）和失败或中断的任务，每项带 id；你只能看、不能推进的，写着为什么：项目已经不在了，或者是值班、整理的会话。最后是 Janus 自身：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步，微信，出了问题的写着原因和去哪里处理。用户问「现在怎样」「有什么要我处理」「Janus 正常吗」「某个 Agent 为什么用不了」「还剩多少额度」时先用它。",
+                "An overview: the runs and Loops at work in every project, the chats at work, what waits on the person (with its #N in the conversation) and the runs that failed or stopped, each with its id; what you may only look at says why: its project is no longer there, or it is a Loop's or a consolidation's session. Last, Janus itself: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat, with why and where to put it right where something is wrong. Use it first when the person asks how things stand, what waits on them, whether Janus is all right, why an Agent does not work, or how much quota is left."
             ),
             json!({}),
             &[],

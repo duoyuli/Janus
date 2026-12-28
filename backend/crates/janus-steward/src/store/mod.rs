@@ -6,6 +6,7 @@ pub mod activity;
 pub mod notifications;
 pub mod projects;
 pub mod tidy;
+pub mod troubles;
 pub mod wechat;
 pub mod wiki;
 
@@ -173,6 +174,9 @@ wire_enum! {
         Team = "team",
         /// A follow-up whose due time came, told by Janus without the model.
         Due = "due",
+        /// Something of Janus itself went wrong or is about to (`crate::health`), told by Janus
+        /// without the model.
+        Trouble = "trouble",
     }
 }
 
@@ -983,12 +987,13 @@ impl StewardDb for Db {
             params![crate::store::wechat::OutboxKind::Answer.as_str()],
         )?;
         tx.execute(
-            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3) AND outcome = ?4",
+            "UPDATE steward_wechat_outbox SET outcome = ?1 WHERE kind IN (?2, ?3, ?5) AND outcome = ?4",
             params![
                 crate::store::wechat::WechatDelivery::Expired.as_str(),
                 crate::store::wechat::OutboxKind::Team.as_str(),
                 crate::store::wechat::OutboxKind::Due.as_str(),
-                crate::store::wechat::WechatDelivery::Pending.as_str()
+                crate::store::wechat::WechatDelivery::Pending.as_str(),
+                crate::store::wechat::OutboxKind::Trouble.as_str()
             ],
         )?;
         tx.commit()?;
@@ -1105,7 +1110,7 @@ impl StewardDb for Db {
              DELETE FROM steward_notification_cursors;
              DELETE FROM steward_wechat; DELETE FROM steward_wechat_seen; DELETE FROM steward_wechat_outbox;
              DELETE FROM steward_dispatches; DELETE FROM steward_team_messages; DELETE FROM steward_skips;
-             DELETE FROM steward_tidy_plans; DELETE FROM steward_conversation;",
+             DELETE FROM steward_tidy_plans; DELETE FROM steward_troubles; DELETE FROM steward_conversation;",
         )?;
         tx.commit()?;
         Ok(())

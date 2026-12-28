@@ -187,6 +187,9 @@ CREATE TABLE "steward_messages" (
            looked TEXT NOT NULL DEFAULT '[]',
            pages TEXT NOT NULL DEFAULT '[]'
          );
+CREATE TABLE steward_troubles (
+                   kind TEXT NOT NULL, subject TEXT NOT NULL, part TEXT NOT NULL, since INTEGER NOT NULL,
+                   told_at INTEGER, message TEXT, until INTEGER, PRIMARY KEY (kind, subject, part));
 CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL;
 CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq);
 CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in);

@@ -31,14 +31,7 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
             ),
         ))
     } else if signed_out(raw) {
-        settings(Problem::user(
-            tr!(l, "{name} 没有登录，或凭据失效了", "{name} is not signed in, or its credentials expired"),
-            tr!(
-                l,
-                "到「设置 › Agent」打开 {name}，重新登录或换一个 API 密钥，点「检查」通过后再重试。",
-                "In Settings › Agents, open {name}, sign in again or enter another API key, and run Check before trying again."
-            ),
-        ))
+        sign_in_refused(who, l)
     } else if program_missing(raw) {
         settings(Problem::user(
             tr!(l, "找不到 {name} 的程序", "Could not find {name}'s program"),
@@ -100,6 +93,20 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
     Some(p.detail(raw))
 }
 
+/// The Agent is not signed in, or its credentials are no good any more.
+pub fn sign_in_refused(who: Who, l: Lang) -> Problem {
+    let name = who.name;
+    Problem::user(
+        tr!(l, "{name} 没有登录，或凭据失效了", "{name} is not signed in, or its credentials expired"),
+        tr!(
+            l,
+            "到「设置 › Agent」打开 {name}，重新登录或换一个 API 密钥，点「检查」通过后再重试。",
+            "In Settings › Agents, open {name}, sign in again or enter another API key, and run Check before trying again."
+        ),
+    )
+    .open(open_label(Place::Agents, l), Place::Agents, who.agent)
+}
+
 /// Whether `raw` says the Agent's account has no quota left: asked again it answers the same, so
 /// the Agent is left alone until the person did something about it, or its members run on another
 /// (`janus_agents::quota`). A rate limit is not that: it passes by itself in minutes.
@@ -153,7 +160,7 @@ fn account_unverified(raw: &str) -> bool {
 }
 
 /// Whether `raw` says the Agent is not signed in, or its credentials are no good any more.
-fn signed_out(raw: &str) -> bool {
+pub fn signed_out(raw: &str) -> bool {
     says(
         raw,
         &[

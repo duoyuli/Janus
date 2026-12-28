@@ -15,6 +15,7 @@ use janus_base::git::{Address, Reach, address};
 use janus_base::here;
 use janus_base::lang::Lang;
 use janus_base::problem::git::signed_out;
+use janus_base::problem::{Owner, Problem};
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::now_ms;
@@ -102,12 +103,57 @@ pub(crate) struct SyncState {
     removes: Option<(String, bool)>,
 }
 
+#[cfg(test)]
+impl SyncState {
+    /// The last sync failed on what Git said, `why`; none, it went well.
+    pub(crate) fn ended(&mut self, why: Option<&str>) {
+        self.failure = why.map(|w| (1, Failure::Said(w.to_string())));
+        self.fetched_at = Some(1);
+    }
+}
+
 /// Why a sync did not go well.
 enum Failure {
     /// What Git, or anything else on the way, said.
     Said(String),
     Names(BadNames),
     Held(Held),
+}
+
+impl Failure {
+    /// What Git said, read for what to do; `otherwise` where its words say nothing Janus knows.
+    fn problem(&self, url: &str, otherwise: &str, l: Lang) -> Problem {
+        match self {
+            Failure::Names(names) => {
+                let (what, fix) = names.said(l);
+                Problem::user(what, fix)
+            }
+            Failure::Held(held) => {
+                let (what, fix) = held.said(l);
+                Problem::user(what, fix).detail(&held.why)
+            }
+            Failure::Said(why) => match janus_base::problem::git::failed(why, l) {
+                Some(p) if signed_out(why) => Problem { fix: sign_in(url, l), ..p },
+                Some(p) => p,
+                None => {
+                    let first = why.lines().next().unwrap_or_default();
+                    Problem::new(Owner::Unknown, first, otherwise).detail(why)
+                }
+            },
+        }
+    }
+}
+
+/// How the sync stands, for the steward to say (`crate::health`).
+pub(crate) enum SyncStanding {
+    /// The wiki is kept on this Mac only.
+    Off,
+    /// Not tried since Janus started, or the steward is settling a conflict: nothing to say yet.
+    Unsettled,
+    Fine,
+    Failed(Problem),
+    /// It waits for the person's word.
+    Asks(Problem),
 }
 
 impl From<anyhow::Error> for Failure {
@@ -568,6 +614,34 @@ impl Steward {
         Ok(None)
     }
 
+    pub(crate) fn sync_standing(&self, l: Lang) -> Result<SyncStanding> {
+        let Some(url) = self.steward_settings()?.wiki_remote else { return Ok(SyncStanding::Off) };
+        let s = self.state.wiki_sync.state.lock().unwrap();
+        Ok(if s.waiting.is_some() {
+            SyncStanding::Unsettled
+        } else if s.ask.is_some() {
+            SyncStanding::Asks(Problem::user(
+                tr!(l, "Wiki 的同步停下了，要你决定以哪边为准", "Wiki sync stopped: it needs your decision"),
+                here!(
+                    l,
+                    "在这台 Mac 上打开「管家 › Wiki」选一项，选之前不同步。",
+                    "On this Mac, open Steward › Wiki and choose; nothing syncs until then."
+                ),
+            ))
+        } else if let Some((_, why)) = &s.failure {
+            let otherwise = here!(
+                l,
+                "打开「管家 › Wiki」看原因，检查这台 Mac 上的 Git 能不能推送到这个仓库。",
+                "Open Steward › Wiki for the reason, and check that this Mac's Git can push to the repository."
+            );
+            SyncStanding::Failed(why.problem(&url, &otherwise, l))
+        } else if s.fetched_at.is_none() && s.pushed_at.is_none() {
+            SyncStanding::Unsettled
+        } else {
+            SyncStanding::Fine
+        })
+    }
+
     /// Keep what went wrong in the sync begun at `era`.
     fn sync_failed(&self, era: u64, e: anyhow::Error) -> Result<()> {
         if let Some(mut s) = self.state.wiki_sync.state_since(era) {
@@ -721,26 +795,7 @@ impl Steward {
                 "这台 Mac 照常记录，修好之后会自动同步。检查这台 Mac 上的 Git 能不能推送到这个仓库。",
                 "This Mac keeps recording; once fixed it syncs by itself. Check that this Mac's Git can push to the repository."
             );
-            use janus_base::problem::{Owner, Problem};
-            // What git said, read for what to do: the line says it is the sync that failed.
-            let p = match why {
-                Failure::Names(names) => {
-                    let (what, fix) = names.said(l);
-                    Problem::user(what, fix)
-                }
-                Failure::Held(held) => {
-                    let (what, fix) = held.said(l);
-                    Problem::user(what, fix).detail(&held.why)
-                }
-                Failure::Said(why) => match janus_base::problem::git::failed(why, l) {
-                    Some(p) if signed_out(why) => Problem { fix: sign_in(&url, l), ..p },
-                    Some(p) => p,
-                    None => {
-                        let first = why.lines().next().unwrap_or_default();
-                        Problem::new(Owner::Unknown, first, detail.clone()).detail(why)
-                    }
-                },
-            };
+            let p = why.problem(&url, &detail, l);
             problem = Some(p.action(tr!(l, "立即同步", "Sync now"), janus_base::problem::Target::Retry));
             ("red", line, detail)
         } else {

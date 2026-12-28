@@ -309,6 +309,10 @@ extension Snapshots {
                 ["id": a["id"], "pill": a["pill"]["text"], "note": a["phaseNote"], "ended": a["loginNote"], "page": a["loginLink"],
                  "menu": a["loginLine"]["menu"], "line": a["loginLine"]["text"]]
             }),
+            // What each Agent's row says is wrong with it: its check failed, or its sign-in expired since.
+            "agentProblems": JSON.array(store.agents.filter { $0["problem"].truthy }.map { a in
+                ["id": a["id"], "pill": a["pill"]["text"], "title": a["problem"]["title"]]
+            }),
             // Each Agent's 「操作电脑」 line as its details show it; none for one that has no such line.
             "computerUse": JSON.array(store.agents.filter { $0["computerUse"].truthy }.map { a in
                 let line = a["computerUse"]

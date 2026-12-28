@@ -49,6 +49,7 @@ mod corrections;
 #[cfg(test)]
 mod follow_up_due_tests;
 mod follow_ups;
+mod health;
 pub(crate) mod held;
 #[cfg(test)]
 mod made_up_tests;
