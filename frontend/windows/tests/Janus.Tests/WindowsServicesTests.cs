@@ -121,7 +121,8 @@ public sealed class WindowsServicesTests
     public async Task A_second_janus_of_a_home_calls_the_first_and_one_of_another_home_does_not()
     {
         using var scratch = new Scratch();
-        var called = new TaskCompletionSource();
+        // What follows the call is not done within it: letting the claim go waits for the call to end.
+        var called = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using (var first = OnlyOne.Claim(scratch.Path))
         {
             Assert.NotNull(first);

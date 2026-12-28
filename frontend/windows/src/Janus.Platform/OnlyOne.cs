@@ -11,7 +11,8 @@ namespace Janus.Platform;
 public sealed partial class OnlyOne : IDisposable
 {
     private readonly EventWaitHandle called;
-    private RegisteredWaitHandle? listening;
+    private readonly ManualResetEvent over = new(false);
+    private Thread? listening;
 
     private OnlyOne(EventWaitHandle called) => this.called = called;
 
@@ -29,13 +30,24 @@ public sealed partial class OnlyOne : IDisposable
         return null;
     }
 
-    /// <summary>Does <paramref name="come"/> each time Janus is opened again, on a thread of the pool; at once if it was before this.</summary>
-    public void Listen(Action come) => listening = ThreadPool.RegisterWaitForSingleObject(called, (_, _) => come(), null, Timeout.Infinite, executeOnlyOnce: false);
+    /// <summary>Does <paramref name="come"/> each time Janus is opened again, on a thread of its own; at once if it was before this. Not the pool's: that holds the event for a while
+    /// after it says it let it go, and a Janus opened right then would take the one that ended for running.</summary>
+    public void Listen(Action come)
+    {
+        listening = new(() =>
+        {
+            while (WaitHandle.WaitAny([called, over]) == 0) come();
+        }) { IsBackground = true };
+        listening.Start();
+    }
 
+    /// <summary>Lets the claim go: once this returns, the next Janus of the home is the first. Not from within what <see cref="Listen"/> does, which it waits for.</summary>
     public void Dispose()
     {
-        listening?.Unregister(null);
+        over.Set();
+        listening?.Join();
         called.Dispose();
+        over.Dispose();
     }
 
     [LibraryImport("user32")]
