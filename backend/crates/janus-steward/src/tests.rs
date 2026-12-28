@@ -1333,12 +1333,14 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
         ("stop_run", json!({ "run": "r-x" })),
         ("retry_run", json!({ "run": "r-x" })),
         ("wake_loop", json!({ "loop": "l-x" })),
-        ("propose_routine", json!({ "name": "周报", "words": ["登录"], "look": "新内容", "deliver": "草稿" })),
         ("set_routine", json!({ "routine": 1, "do": "delete" })),
     ] {
         let (text, error) = app.steward_tool(w.with(Job::Brief), tool, &args, Lang::Zh).await;
         assert!(error && text.contains("只有回答用户的消息时"), "{tool}: {text}");
     }
+    let weekly = json!({ "name": "周报", "words": ["登录"], "look": "新内容", "deliver": "草稿" });
+    let (text, error) = app.steward_tool(w.with(Job::Brief), "propose_routine", &weekly, Lang::Zh).await;
+    assert!(error && text.contains("只有用户在对话里要你做时"), "{text}");
     assert_eq!(app.k.db.activity(100).unwrap().len(), before);
     use crate::store::projects::StewardProjectsDb;
     assert!(app.k.db.dispatches(0).unwrap().is_empty());
