@@ -82,7 +82,7 @@ fn github_metadata() -> Result<AuthorizationMetadata> {
 
 /// The OAuth client `c` signs in with: Janus's own for GitHub (its secret only in a release
 /// build; a stand-in server on this Mac takes none), else the one registered for it.
-fn client(c: &Connector, secrets: &Secrets) -> Result<(String, String)> {
+fn client(c: &Connector, secrets: &Secrets, l: Lang) -> Result<(String, String)> {
     if c.preset != Preset::Github {
         let o = secrets.oauth().cloned().unwrap_or_default();
         return Ok((o.client_id, o.client_secret));
@@ -90,7 +90,11 @@ fn client(c: &Connector, secrets: &Secrets) -> Result<(String, String)> {
     let secret = GITHUB_CLIENT_SECRET.unwrap_or_default();
     let on_this_mac = reqwest::Url::parse(&c.url).is_ok_and(|u| is_loopback(&u));
     if secret.is_empty() && !on_this_mac {
-        anyhow::bail!("这个版本构建时没有带 GitHub 的客户端密钥（JANUS_GITHUB_CLIENT_SECRET），连不了 GitHub");
+        anyhow::bail!(tr!(
+            l,
+            "这个版本的 Janus 还不能登录 GitHub，其他来源照常能连",
+            "This version of Janus can't sign in to GitHub yet; the other sources still connect"
+        ));
     }
     Ok((GITHUB_CLIENT_ID.into(), secret.into()))
 }
@@ -141,10 +145,11 @@ pub(super) async fn begin(
     challenge: Option<&str>,
     store: Store,
     redirect: &str,
+    l: Lang,
 ) -> Result<(AuthorizationManager, String, String)> {
     let mut m = manager(c, challenge, store.clone()).await?;
     let scopes = c.preset.scopes();
-    let (id, secret) = client(c, &store.secrets.lock().unwrap())?;
+    let (id, secret) = client(c, &store.secrets.lock().unwrap(), l)?;
     let (id, secret) = if id.is_empty() {
         let registered = m.register_client("Janus", redirect, scopes).await.context("向服务器注册 Janus 失败")?;
         let secret = registered.client_secret.clone().unwrap_or_default();
@@ -184,7 +189,7 @@ impl Steward {
                 if !m.initialize_from_store().await? {
                     return Err(AuthError::AuthorizationRequired.into());
                 }
-                let (client_id, client_secret) = client(c, secrets)?;
+                let (client_id, client_secret) = client(c, secrets, self.k.language())?;
                 let mut config = OAuthClientConfig::new(&client_id, self.oauth_redirect());
                 if !client_secret.is_empty() {
                     config = config.with_client_secret(&client_secret);
@@ -221,4 +226,23 @@ pub(crate) fn callback_page(ok: bool, l: Lang) -> String {
          <body style=\"font:15px -apple-system,sans-serif;margin:15vh auto;max-width:28em;padding:0 1em\">\
          <h2>{title}</h2><p>{line}</p></body>"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A release packed without the secret says so in words for a person, who has no variable to set.
+    #[test]
+    fn a_janus_without_githubs_secret_says_it_cannot_sign_in() {
+        if GITHUB_CLIENT_SECRET.is_some_and(|s| !s.is_empty()) {
+            return;
+        }
+        let mut c = Connector::sample(Preset::Github);
+        c.url = "https://api.githubcopilot.com/mcp/".into();
+        for l in [Lang::Zh, Lang::En] {
+            let why = client(&c, &Secrets::default(), l).unwrap_err().to_string();
+            assert!(why.contains("GitHub") && !why.contains("JANUS_") && !why.contains("SECRET"), "{why}");
+        }
+    }
 }
