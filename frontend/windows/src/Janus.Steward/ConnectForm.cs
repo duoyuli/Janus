@@ -113,7 +113,7 @@ public sealed partial class ConnectForm : SheetFrame
             if (flow.Waits) yield return new("waits", null, () => Waiting(L.Text("等你在浏览器里完成…")));
             yield return new("login", flow.LoginLine, () =>
             {
-                login = Parts.Plain(flow.LoginLine, () => _ = connect.Login());
+                login = Parts.Plain(flow.LoginLine, () => _ = Do(connect.Login));
                 login.HorizontalAlignment = HorizontalAlignment.Left;
                 return login;
             });
@@ -121,7 +121,7 @@ public sealed partial class ConnectForm : SheetFrame
         if (!flow.Signed && flow.Login == ConnectLogin.Token)
             yield return new("token", null, () =>
             {
-                verify = Parts.Plain(L.Text("验证"), () => _ = connect.Verify());
+                verify = Parts.Plain(L.Text("验证"), () => _ = Do(connect.Verify));
                 var header = new TextField("header", connect.Header, t => connect.Header = t, "Authorization") { Width = 170 };
                 return Parts.Column(10, Said(L.Text("没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在这台电脑上。")),
                     Parts.Row(8, 1, header, new SecretField(L.Text("值"), connect.Token, t => connect.Token = t, L.Text("值")), verify));

@@ -683,6 +683,7 @@ def connecting(ctx, c, server, base):
     app.do("shot steward-connect-about", "click 下一步")
     st = app.until(sheet(lambda s: s["step"] == "login" and not s["busy"]), "到了登录")
     c("下一步" not in st["clickable"], "没登录不能往下走")
+    st = app.until(lambda s: s["focused"] == "在浏览器里登录 GitHub", "换了一步，键盘在这一步的按钮上，不在「取消」，也不在后面的页面")
     app.do("shot steward-connect-login")
     st = sign_in()
     flow = st["stewardConnect"]["flow"]["flow"]

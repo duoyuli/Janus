@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
 namespace Janus.Design;
@@ -58,7 +59,12 @@ public abstract partial class SheetFrame : View
         }
         Content = all;
         KeyDown += OnKey;
-        Loaded += (_, _) => TakeFocus();
+        Loaded += (_, _) =>
+        {
+            TakeFocus();
+            FocusManager.LostFocus += Moved;
+        };
+        Unloaded += (_, _) => FocusManager.LostFocus -= Moved;
         Primary = primary;
     }
 
@@ -133,6 +139,7 @@ public abstract partial class SheetFrame : View
     protected async Task Do(Func<Task> run)
     {
         if (busy) return;
+        var used = FocusManager.GetFocusedElement(XamlRoot) as Control;
         busy = true;
         host.ClearSheetProblems();
         Lay();
@@ -141,6 +148,7 @@ public abstract partial class SheetFrame : View
         {
             busy = false;
             Lay();
+            DispatcherQueue.TryEnqueue(() => Return(used));
         }
     }
 
@@ -173,6 +181,34 @@ public abstract partial class SheetFrame : View
     {
         var first = Form is null ? null : FocusManager.FindFirstFocusableElement(Form);
         ((first as Control) ?? (main.IsEnabled ? main : cancel)).Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>What had the keyboard went or takes nothing any more, and the system gave it to what comes next: 取消, or the page the sheet covers. It goes to what the sheet is at instead.</summary>
+    private void Moved(object? sender, FocusManagerLostFocusEventArgs e) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!IsLoaded) return;
+        var now = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        var lost = e.OldFocusedElement is Control had && !Takes(had);
+        if (lost && (now is null || now == cancel) || Covered(now)) TakeFocus();
+    });
+
+    /// <summary>The keyboard left <paramref name="used"/> while the sheet took nothing: it comes back, or goes to the start of the form when that is another one now.</summary>
+    private void Return(Control? used)
+    {
+        if (!IsLoaded || used is null || used == cancel) return;
+        var now = FocusManager.GetFocusedElement(XamlRoot);
+        if (now is not null && !ReferenceEquals(now, cancel)) return;
+        if (!Takes(used) || !used.Focus(FocusState.Programmatic)) TakeFocus();
+    }
+
+    private static bool Takes(Control control) => control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
+
+    /// <summary>In the page under the sheet; a menu or a question over it is not.</summary>
+    private bool Covered(DependencyObject? at)
+    {
+        for (; at is not null && at != this; at = VisualTreeHelper.GetParent(at))
+            if (at == XamlRoot.Content) return true;
+        return false;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
