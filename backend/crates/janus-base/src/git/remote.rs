@@ -158,7 +158,11 @@ fn without_sign_ins(text: &str) -> String {
 /// up after `limit`. A failure gives what git said, on one line.
 // @project-doc docs/operations/20261206-security_steward.md#steward_wiki_remote
 pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, local: bool) -> Result<String> {
-    let out = talk(reaching(cwd, reach, local), args, limit).await.context("连接仓库超时")?;
+    let mut cmd = reaching(cwd, reach, local);
+    // Git Credential Manager, which Git for Windows signs in with, would open its window again at every
+    // try once a sign-in ran out: nobody asked for one that runs by the clock. It fails, and the page says so.
+    cmd.env("GCM_INTERACTIVE", "never");
+    let out = talk(cmd, args, limit).await.context("连接仓库超时")?;
     if !out.status.success() {
         bail!("{}", on_one_line(&out));
     }
