@@ -75,6 +75,7 @@ def team_task(ctx, c):
     t.fake.wait_call("steer 先把导出做了")
     st = app.until(lambda s: "先把导出做了" in str(s["run"]["conversations"]["subtask:T1"]["rows"]) or any("先把导出做了" in x for x in s["texts"]), "会话里有刚说的话")
     talks = st["run"]["conversations"]
+    c("ledger-han" not in str(st["texts"]) and st["texts"].count("韩松") >= 3, "他这一轮刚开始，也写着是韩松在做")
     c(talks["subtask:T1"]["draft"] == "" and talks["member:lead"]["draft"] == "等会儿再说", "在 T1 的会话里说一句，韩松的 Agent 收到了；给负责人写了一半的还在")
     app.do("shot subtask-said")
     st = app.do("click 要求", "shot subtask-brief")
@@ -85,7 +86,7 @@ def team_task(ctx, c):
     st = app.do("click 韩松")
     st = app.until(lambda s: s["run"]["panel"] == "member:ledger-han" and "子任务 2" in s["clickable"], "右边换成韩松")
     st = app.do("click 子任务 2", "shot member")
-    c(sum(x == "导入旧账本" for x in st["texts"]) >= 1 and "写后端代码" in st["texts"], "韩松的职责、派给他的两件活（member.png）")
+    c("韩松" in st["texts"] and sum(x == "导入旧账本" for x in st["texts"]) >= 1 and "写后端代码" in st["texts"], "韩松的职责、派给他的两件活（member.png）")
     st = app.do("click 验收标准", "shot plan")
     c(st["run"]["panel"] == "plan" and {f"{id_} 的结果写清楚" for id_, *_ in WORK} <= set(st["texts"]), "「验收标准」列出每件活的标准和成员（plan.png）")
     st = app.do("click 铺满页面，收起对话")
@@ -99,7 +100,7 @@ def team_task(ctx, c):
     st = app.until(lambda s: s["run"]["paused"] and "继续" in s["clickable"], "暂停了")
     c(work()["run"]["paused"] is True, "点「暂停」，服务端也暂停了")
     t.fake.touch("t1-go")
-    wait(lambda: pills(work()["subtasks"])["T1"] == "完成" or work()["subtasks"][0]["status"] == "done", "T1 做完", 60)
+    wait(lambda: work()["subtasks"][0]["status"] == "succeeded", "T1 做完", 60)
     st = app.until(lambda s: pills(s["run"]["subtasks"]) == pills(work()["subtasks"]), "页面跟上")
     c(not any(x["id"] == "T3" and x["attempts"] for x in st["run"]["subtasks"]), f"暂停时已开工的 T1 照常做完，等它的 T3 不开工（{pills(st['run']['subtasks'])}）")
     app.do("shot paused")
@@ -211,7 +212,7 @@ def team_changes(ctx, c):
     app.until(lambda s: "移除秦越" not in s["clickable"] and any(m["id"].startswith("ledger-qin") for m in s["run"]["members"]), "秦越进了任务")
     c([m["id"] for m in app.do()["run"]["members"]] == [m["id"] for m in served(ctx, run)["members"]], "成员和服务端一致")
     st = app.do("appearance dark", "page plan", "shot plan-dark")
-    c("秦越" in st["texts"], "深色的计划页里有秦越（plan-dark.png）")
+    c("秦越" in st["texts"] and "ledger-qin" not in st["texts"], "深色的计划页里有秦越（plan-dark.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 

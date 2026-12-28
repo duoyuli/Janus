@@ -106,7 +106,7 @@ public sealed partial class SubtaskPane : View
     /// <summary>What happened to it: what was said about it, then its trace, which is long, folded until asked for.</summary>
     private IEnumerable<Keyed> Course(TeamView team)
     {
-        var (posts, trace) = (team.Course(id), team.Page(id).Trace);
+        var (posts, trace) = (team.Course(id), talk.Trace);
         if (posts.Count == 0 && trace.Count == 0) yield return new("none", null, () => Bits.Quiet(L.Text("还没有发生什么。")));
         foreach (var post in posts) yield return new($"post {post.Seq}", (post, PostView.Drawn(run, post)), () => PostView.Of(run, post, services.Effects, within: true));
         if (trace.Count > 0)
@@ -121,7 +121,8 @@ public sealed partial class SubtaskPane : View
     /// <summary>What came of it: each try and why it ended, the result in the words of who did it, and what was found wrong with it.</summary>
     private IEnumerable<Keyed> Result(TeamView team, Subtask task)
     {
-        if (task.Tries.Count == 0 && task.Summary.Length == 0) yield return new("none", null, () => Bits.Quiet(L.Text("还没有结果。")));
+        var issues = team.Page(id).Issues;
+        if (task.Tries.Count < 2 && task.Tries.All(t => t.Problem is null) && task.Summary.Length == 0 && issues.Count == 0 && task.Outputs.Count == 0) yield return new("none", null, () => Bits.Quiet(L.Text("还没有结果。")));
         // Told once tried more than once, or when a try failed.
         if (task.Tries.Count > 1 || task.Tries.Any(t => t.Problem is not null))
             foreach (var t in task.Tries)
@@ -129,7 +130,6 @@ public sealed partial class SubtaskPane : View
                     Parts.Row(8, 1, Parts.Text(L.Text($"第 {t.N} 次"), Face.Note), Bits.Standing(t.Pill.Text, t.Pill.Tone), Parts.Text(Format.When(t.Start, Format.NowMs()), Face.Fine, Theme.Faint)),
                     t.Problem is { } problem ? ProblemView.Note(problem, run.Root) : null));
         if (task.Summary.Length > 0) yield return Markdown("summary", task.Summary);
-        var issues = team.Page(id).Issues;
         if (issues.Count > 0) yield return new("issues title", null, () => Bits.Title(L.Text("问题")));
         foreach (var issue in issues)
             yield return new($"issue {issue.Id}", issue, () =>

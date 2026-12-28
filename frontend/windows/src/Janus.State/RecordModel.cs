@@ -154,6 +154,7 @@ public sealed partial class RecordModel : Observable, IRecord
             try
             {
                 var record = await root.Api.Get($"{Path}?events=0", stop: stop);
+                var others = members;
                 members = record["run"]["snapshot"]["members"];
                 given = Wire.Who.Of(record["run"]["snapshot"]["who"]);
                 Project = ProjectOf(record, root);
@@ -161,6 +162,8 @@ public sealed partial class RecordModel : Observable, IRecord
                 previews.Clear();
                 foreach (var talk in talks.Values) talk.Forget();
                 await LoadView(stop);
+                // The view may have had them before it was known who they are, and be the same still.
+                if (!members.Equals(others)) Tell(nameof(View));
                 (Live, Failure, Loaded, failures) = (record["live"].Truthy, null, true, 0);
                 read.TrySetResult();
                 again = await Hear(stop);
@@ -349,6 +352,9 @@ public sealed partial class RecordModel : Observable, IRecord
         Live && on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && Asks.AnswerDocked(on.Waiting[on.Showing].Card, deny);
 
     Speaker IRecord.Who(string member) => new(Who(member), members.Array.Any(m => m["id"].Str == member && m["lead"].Truthy));
+
+    /// <summary>Who <paramref name="target"/>'s conversation is with: a subtask's, the one it was given to.</summary>
+    public Person With(SessionTarget target) => Who(target.What == SessionTarget.Kind.Member ? target.Id : View.Team.Subtask(target.Id)?.Member ?? target.Id);
 
     /// <summary>The lead's is in the middle already; the others open in the panel.</summary>
     void IRecord.OpenSession(string session)

@@ -490,6 +490,50 @@ public sealed class RecordTests
         model.Close();
     });
 
+    /// <summary>The server puts the steps of a subtask only into the view that is asked for its conversation.</summary>
+    [Fact]
+    public void What_happened_to_a_subtask_comes_with_its_own_conversation()
+    {
+        var asked = new RecordView(Json.Parse("""{"seq":1,"page":{"subtasks":{"T1":{"trace":[{"seq":1,"text":"派出"},{"seq":2,"text":"开始"}]},"T2":{"trace":[{"seq":3,"text":"别的"}]}}}}"""));
+        var talk = new Conversation(new(SessionTarget.Kind.Subtask, "T1"));
+        Assert.Empty(talk.Trace);
+        talk.Take(asked);
+        Assert.Equal(["派出", "开始"], talk.Trace.Select(t => t.Text));
+        var lead = new Conversation(SessionTarget.Lead);
+        lead.Take(asked);
+        Assert.Empty(lead.Trace);
+    }
+
+    /// <summary>The view had them a moment before the record said who they are, and is the same after.</summary>
+    [Fact]
+    public void Someone_who_joined_goes_by_their_name_on_a_page_drawn_before_that_was_known() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => model.Loaded && service.Streams.Count == 1, "the chat");
+        var drawn = new List<string>();
+        model.Changed += what => { if (what == nameof(RecordModel.View)) drawn.Add(model.Who("qin").Name); };
+        await model.Reread();
+        Assert.Empty(drawn);
+        service.Says(Path, """{"run":{"snapshot":{"members":[{"id":"lead","name":"小周","employee":"zhou"},{"id":"qin","name":"秦越","employee":"qin"}]}},"seq":2,"live":true}""");
+        await model.Reread();
+        Assert.Equal(["秦越"], drawn);
+        model.Close();
+    });
+
+    [Fact]
+    public void A_subtasks_conversation_is_with_the_one_it_was_given_to() => OneThread.Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/runs/s1", """{"run":{"snapshot":{"members":[{"id":"lead","name":"林舟"},{"id":"han","name":"韩松"}]}},"seq":1,"live":true}""");
+        service.Says("/api/runs/s1/view", """{"seq":1,"live":true,"subtasks":[{"id":"T1","member":"han"}]}""");
+        var model = new RecordModel(service.Store(), "s1", Owner.Run);
+        _ = model.Follow();
+        await OneThread.Until(() => model.Loaded, "the task");
+        Assert.Equal(["韩松", "林舟", "T9"], new SessionTarget[] { new(SessionTarget.Kind.Subtask, "T1"), SessionTarget.Lead, new(SessionTarget.Kind.Subtask, "T9") }.Select(t => model.With(t).Name));
+        model.Close();
+    });
+
     [Fact]
     public void The_leads_conversation_is_never_beside_itself() => OneThread.Run(async () =>
     {

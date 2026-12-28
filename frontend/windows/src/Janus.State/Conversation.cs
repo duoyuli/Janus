@@ -21,6 +21,9 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>It was read at least once.</summary>
     public bool Loaded { get; private set; }
 
+    /// <summary>Everything that happened to the subtask it is about, from its hand-out on: only the view read for its conversation has it.</summary>
+    public Many<Trace> Trace => Target.What == SessionTarget.Kind.Subtask ? view.Team.Page(Target.Id).Trace : [];
+
     /// <summary>Every row there is.</summary>
     public IReadOnlyList<Row> Rows { get; private set; } = [];
 

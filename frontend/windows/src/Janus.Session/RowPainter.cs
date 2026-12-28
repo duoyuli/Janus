@@ -47,7 +47,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         // What the row shows besides itself, so that it is drawn again when that changes.
         object? beside = row switch
         {
-            Row.Head head => (run.Who(head.Member), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
+            Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
             Row.Post post => PostView.Drawn(run, post.News),
             Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
@@ -78,16 +78,16 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
 
     // MARK: Who speaks, and what the turn did
 
-    private Grid Speaker(string member)
-    {
-        var who = run.Who(member);
-        return Parts.Row(8, 1, new Avatar(run.Root, who), Parts.Text(who.Name, Face.Note, Theme.Dim));
-    }
+    private Grid Speaker(Person who) =>
+        Parts.Row(8, 1, new Avatar(run.Root, who), Parts.Text(who.Name, Face.Note, Theme.Dim));
+
+    /// <summary>A turn that just began has nothing yet that says whose it is.</summary>
+    private Person Whose(Row.Head head) => head.Member.Length > 0 ? run.Who(head.Member) : run.With(talk.Target);
 
     private StackPanel Head(Row.Head head)
     {
         FrameworkElement Line() => head.Running ? Parts.Ticking(() => Running(head), Face.Note, Theme.Dim) : Parts.Text(head.Summary, Face.Note, Theme.Faint);
-        return Parts.Column(6, Speaker(head.Member),
+        return Parts.Column(6, Speaker(Whose(head)),
             head.Open is { } open ? Parts.FoldLine(Line(), open ? L.Text("收起这一轮的工作过程") : L.Text("展开这一轮的工作过程"), open, () => run.Set(talk, head.Id, !open)) : head.Running ? Line() : null);
     }
 
