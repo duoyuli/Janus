@@ -12,7 +12,7 @@ use crate::sources::Pace;
 use crate::store::activity::{Activity, ActivityData, RoutineDraftedLog};
 use crate::store::routines::{RoutineEnd, RoutineOutcome, RoutineRun, RoutineRuns};
 use crate::store::wechat::{WechatDb, WechatDelivery};
-use crate::store::{Item, Message, MessageKind, Via};
+use crate::store::{Item, Message, MessageKind, StewardDb, Via};
 use janus_base::util::new_id;
 use janus_kernel::when::Try;
 
@@ -85,6 +85,15 @@ impl Drafting {
             (RoutineOutcome::Failed, why)
         }
     }
+}
+
+/// How a wake doing a routine ended.
+enum Woke {
+    /// It is over, with what it handed in.
+    Over(Drafting),
+    /// The person deleted a session it had read (`Wake::lost`), which its draft could repeat: it is
+    /// done again without it. The follow-ups it noted before that stay.
+    Lost(Vec<String>),
 }
 
 /// The items that came in for a routine since it read, each with when, oldest first, and up to when
@@ -221,7 +230,7 @@ impl Steward {
         // Before the routine is read: one paused or deleted after that stops this.
         let stops = self.state.routine_stops.times();
         let Some(r) = self.k.db.routine(n)?.filter(|r| r.state.kept()) else { return Ok(()) };
-        let (t, batch) = if by_person {
+        let (t, mut batch) = if by_person {
             (None, self.routine_batch_now(&r)?)
         } else {
             let Some(due) = self.routine_due(&r)? else { return Ok(()) };
@@ -245,14 +254,19 @@ impl Steward {
         }
         self.steward_changed();
         let by_items = matches!(r.terms.trigger, Trigger::Items { .. });
-        let (outcome, words) = if by_items && batch.items.is_empty() {
-            let none = tr!(l, "还没有收进符合的内容", "Nothing that fits has come in yet");
-            (RoutineOutcome::Nothing, none)
-        } else {
-            match self.routine_wake(&r, &run, &batch, stops).await {
-                Ok(drafting) => drafting.end(l),
-                Err(e) => (RoutineOutcome::Failed, format!("{e:#}")),
+        let mut noted = vec![];
+        let (outcome, words) = loop {
+            let drafting = Drafting { era: stops, noted, ..Drafting::default() };
+            if by_items && batch.items.is_empty() {
+                let none = tr!(l, "还没有收进符合的内容", "Nothing that fits has come in yet");
+                break if drafting.noted.is_empty() { (RoutineOutcome::Nothing, none) } else { drafting.end(l) };
             }
+            match self.routine_wake(&r, &run, &batch, drafting).await {
+                Ok(Woke::Over(drafting)) => break drafting.end(l),
+                Ok(Woke::Lost(kept)) => noted = kept,
+                Err(e) => break (RoutineOutcome::Failed, format!("{e:#}")),
+            }
+            batch.items = self.items_left(batch.items)?;
         };
         // Written as a tool writes, under `acting`: a consent withdrawn, or the routine paused or
         // deleted meanwhile, leaves no draft behind.
@@ -287,14 +301,25 @@ impl Steward {
         }
     }
 
-    /// Wake the agent for `run` of `r` on `batch`: what it handed in.
+    /// Those of `items` there still are.
+    fn items_left(&self, items: Vec<Item>) -> Result<Vec<Item>> {
+        let mut left = vec![];
+        for it in items {
+            if self.k.db.item(&it.id)?.is_some() {
+                left.push(it);
+            }
+        }
+        Ok(left)
+    }
+
+    /// Wake the agent for `run` of `r` on `batch`, to hand in what `drafting` takes.
     async fn routine_wake(
         self: &Arc<Self>,
         r: &Routine,
         run: &RoutineRun,
         batch: &Batch,
-        era: u64,
-    ) -> Result<Drafting> {
+        drafting: Drafting,
+    ) -> Result<Woke> {
         // By the clock, what this Mac holds is read first, so a report at five has the afternoon in
         // it; the accounts it looks into with its tools.
         if matches!(r.terms.trigger, Trigger::Schedule { .. }) {
@@ -303,11 +328,13 @@ impl Steward {
         }
         let prompt = self.routine_prompt(r, run, batch)?;
         let one = self.state.busy.lock().await;
-        let mut wake = Wake::new(Task::Routine(Drafting { era, ..Drafting::default() }), Some(run.id.clone()), None);
+        let mut wake = Wake::new(Task::Routine(drafting), Some(run.id.clone()), None);
         wake.note_seen(&batch.items);
         self.wake_held(&one, &mut wake, prompt).await?;
+        let lost = wake.lost(&self.k.db)?;
         match wake.task {
-            Task::Routine(d) => Ok(d),
+            Task::Routine(d) if lost => Ok(Woke::Lost(d.noted)),
+            Task::Routine(d) => Ok(Woke::Over(d)),
             _ => bail!("例行的唤醒变成了别的"),
         }
     }

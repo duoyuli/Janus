@@ -421,13 +421,7 @@ async fn a_look_whose_session_is_deleted_begins_again_without_it() {
         app.k.db.keep_items(&id, &[item], &[]).unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(3)).await;
     }
-    let prompt = || {
-        let text = std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap_or_default();
-        serde_json::from_str::<Value>(&text)
-            .ok()
-            .and_then(|v| v["prompt"].as_str().map(str::to_string))
-            .unwrap_or_default()
-    };
+    let prompt = || prompt(&app);
     app.steward_organize_now().unwrap();
     janus_base::testkit::until("the look has the session in hand", || prompt().contains("koalaword")).await;
     delete(&app, "g1");
@@ -437,6 +431,53 @@ async fn a_look_whose_session_is_deleted_begins_again_without_it() {
     let noted = app.k.db.follow_ups(0).unwrap();
     assert_eq!(noted.len(), 1, "written by the second look alone: {noted:?}");
     assert!(app.organized_until().unwrap().is_some());
+}
+
+/// What the last wake was asked.
+fn prompt(app: &Steward) -> String {
+    let text = std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap_or_default();
+    let v: Option<Value> = serde_json::from_str(&text).ok();
+    v.and_then(|v| v["prompt"].as_str().map(str::to_string)).unwrap_or_default()
+}
+
+/// A routine that has read a session the person deletes meanwhile drafts nothing from it: it is done
+/// again with what is left, and with nothing left there is no draft.
+#[tokio::test]
+async fn a_routine_whose_session_is_deleted_is_done_again_without_it() {
+    use crate::routines::RoutineAct;
+    use crate::store::routines::{RoutineDb, RoutineOutcome};
+    let (app, dir, _) = reading("own-routine");
+    let go = dir.ancestors().nth(3).unwrap().join("go");
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    begin(&app, "g1", RecordKind::Goal, "koalaword 甲");
+    begin(&app, "g2", RecordKind::Goal, "koalaword 乙");
+    app.collect_steward(SourceKind::ALL, Pace::Now).await.unwrap();
+    let look = format!("看看\nwait {}\ncall write_draft {{\"text\":\"草稿\"}}", go.display());
+    let terms = json!({ "name": "整理", "words": ["koalaword"], "look": look, "deliver": "一份草稿" });
+    let said = crate::tests::say(&app, &format!("call propose_routine {terms}")).await;
+    assert!(said.contains("已提议"), "{said}");
+    let n = app.proposals().unwrap()[0].n;
+    app.act_on_routine(n, RoutineAct::Agree).unwrap();
+    let last = || app.k.db.routine_runs(n, false, 1).unwrap()[0].end.clone().unwrap().outcome;
+
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    janus_base::testkit::until("both are in hand", || prompt(&app).contains("甲") && prompt(&app).contains("乙")).await;
+    delete(&app, "g1");
+    std::fs::write(&go, "").unwrap();
+    app.back_done().await;
+    assert!(prompt(&app).contains("乙") && !prompt(&app).contains("甲"), "done again: {}", prompt(&app));
+    assert_eq!(last(), RoutineOutcome::Drafted);
+
+    std::fs::remove_file(&go).unwrap();
+    std::fs::remove_file(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap();
+    app.act_on_routine(n, RoutineAct::Run).unwrap();
+    janus_base::testkit::until("the other is in hand", || prompt(&app).contains("乙")).await;
+    delete(&app, "g2");
+    std::fs::write(&go, "").unwrap();
+    app.back_done().await;
+    assert_eq!(last(), RoutineOutcome::Nothing);
+    let drafts = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == crate::store::MessageKind::Routine);
+    assert_eq!(drafts.count(), 1);
 }
 
 /// Once a session a background wake has seen is gone it writes neither the wiki nor a follow-up; the

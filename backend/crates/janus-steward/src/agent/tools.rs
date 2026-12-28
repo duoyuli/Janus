@@ -528,7 +528,7 @@ impl Steward {
                 if !ready() {
                     return withdrawn(l);
                 }
-                if matches!(p, Purpose::Wiki | Purpose::Skip | Purpose::FollowUp | Purpose::Keep) {
+                if matches!(p, Purpose::Wiki | Purpose::Skip | Purpose::FollowUp | Purpose::Keep | Purpose::Draft) {
                     match wake.lost(&self.k.db) {
                         Ok(false) => {}
                         Ok(true) => {
@@ -616,8 +616,8 @@ fn withdrawn(l: Lang) -> (String, bool) {
 /// The answer to a tool that would write, once a session this wake has read was deleted.
 fn lost(l: Lang) -> (String, bool) {
     let text = l.pick(
-        "这次看过的会话里有刚被用户删掉的，所以这一次不再改 Wiki 和跟进，不用重试。没看完的 Janus 会另外安排。",
-        "The person just deleted a session this wake has read, so this wake changes neither the wiki nor the follow-ups any more. Do not try again; Janus sees to what is left.",
+        "这次看过的会话里有刚被用户删掉的，所以这一次不再改 Wiki 和跟进，也不收草稿，不用重试。没看完的 Janus 会另外安排。",
+        "The person just deleted a session this wake has read, so this wake changes neither the wiki nor the follow-ups any more and hands in no draft. Do not try again; Janus sees to what is left.",
     );
     (text.to_string(), true)
 }
