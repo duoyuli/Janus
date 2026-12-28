@@ -257,7 +257,7 @@ def wiki_files(ctx, c):
     with pages.held("主题/rust"):
         app.do("click 保存")
         st = app.until(lambda s: s["sheetProblems"], "文件被占着", timeout=90)
-        c("使用" in str(st["sheetProblems"]), f"说明是被别的程序占着（{st['sheetProblems']}）")
+        c("「rust」的文件改不了" in str(st["sheetProblems"]) and ".md" not in str(st["sheetProblems"]), f"说明是哪一页、被别的程序占着（{st['sheetProblems']}）")
         c(st["sheet"] == "wiki-page" and any("两边都要的" in f["text"] for f in st["fields"]) and not pages.leftovers(), "写的还在，没有留下临时文件")
         app.do("shot steward-wiki-in-use")
     app.do("click 保存")

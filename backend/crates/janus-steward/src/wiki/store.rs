@@ -233,12 +233,29 @@ impl Store {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        put(&file, text)
+        put(&file, text).or_else(|e| self.free(name, &file).and(Err(e)))
     }
 
     pub fn remove(&self, name: &str) -> Result<()> {
         let file = self.file(name)?;
-        janus_base::sys::remove_file(&file).with_context(|| format!("没有「{name}」这一页"))
+        if !file.exists() {
+            bail!("没有「{name}」这一页");
+        }
+        janus_base::sys::remove_file(&file).or_else(|e| self.free(name, &file).and(Err(e.into())))
+    }
+
+    /// An error that says what to do when another program has the file of page `name` open: the
+    /// system's names the file and a number.
+    fn free(&self, name: &str, file: &Path) -> Result<()> {
+        if file.exists() && janus_base::sys::file_is_free(file).is_err() {
+            bail!(tr!(
+                self.lang,
+                "「{}」的文件改不了：可能有别的程序正打开着它，在那个程序里关掉再试",
+                "The file of {} cannot be changed: another program may have it open; close it there and try again",
+                title(name)
+            ));
+        }
+        Ok(())
     }
 
     /// Commit what changed at `paths` (relative to the folder; all of it when empty) as `author`,

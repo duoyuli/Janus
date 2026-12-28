@@ -202,6 +202,31 @@ fn a_page_not_written_leaves_nothing_behind() {
     assert!(!store.dir.join("占着.md.tmp").exists());
 }
 
+/// Who has a page's file open is not known, but that somebody does is what
+/// stands in the way: said of the page, and nothing is lost over it.
+#[test]
+fn a_page_held_open_says_so() {
+    let (app, _d) = ready("wiki-held-page");
+    let store = app.wiki();
+    store.ensure(Lang::Zh).unwrap();
+    store.write("咖啡", "# 咖啡\n旧的\n").unwrap();
+    let file = store.dir.join("咖啡.md");
+    let held = janus_base::testkit::system::hold(&file);
+    if cfg!(windows) {
+        let said = [store.write("咖啡", "# 咖啡\n新的\n").unwrap_err(), store.remove("咖啡").unwrap_err()];
+        for why in said {
+            let why = why.to_string();
+            assert!(why.contains("「咖啡」的文件改不了"), "{why}");
+            assert!(!why.contains(".md"), "{why}");
+        }
+        assert!(!store.dir.join("咖啡.md.tmp").exists());
+        assert!(std::fs::read_to_string(&file).unwrap().contains("旧的"));
+    }
+    drop(held);
+    store.write("咖啡", "# 咖啡\n新的\n").unwrap();
+    assert!(std::fs::read_to_string(&file).unwrap().contains("新的"));
+}
+
 /// A file that is there and is no UTF-8 text was not removed.
 #[tokio::test]
 async fn a_page_that_cannot_be_read_is_not_taken_for_gone() {
