@@ -113,8 +113,7 @@ def names(state):
 def leave(app):
     """Quit it as the person does, and what it exited with. It answers nothing after that, so `do` would wait in vain. A project's memory may
     still be gathered since it was made, about which the app asks first: yes."""
-    with open(os.path.join(app.dir, "cmd"), "w", encoding="utf-8") as f:
-        f.write("answer yes\nquit\n")
+    app.hand("answer yes", "quit")
     try:
         return wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
     except lib.Failure as late:

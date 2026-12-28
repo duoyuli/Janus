@@ -69,6 +69,14 @@ class App:
                  JANUS_DEFAULTS_SUITE=self.suite, **(env or {}))
         self.proc = subprocess.Popen([binary], env=e, stdout=open(log, "a"), stderr=subprocess.STDOUT)
 
+    def hand(self, *lines):
+        """Give the app a batch of commands, whole: it looks for one all the time. Windows does not let the file be replaced
+        at the moment the app has it open: `wait` tries again."""
+        cmd = os.path.join(self.dir, "cmd")
+        with open(cmd + ".new", "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        wait(lambda: os.replace(cmd + ".new", cmd) or True, "把命令交给应用", 10)
+
     def do(self, *lines, timeout=60):
         """Run commands and return the state the app writes after them."""
         with self.lock:
@@ -78,8 +86,7 @@ class App:
             name = f"state-{self.n}"
             cmd = os.path.join(self.dir, "cmd")
             wait(lambda: not os.path.exists(cmd) or os.path.getsize(cmd) == 0, "应用读走上一批命令", timeout)
-            with open(cmd, "w", encoding="utf-8") as f:
-                f.write("\n".join(list(lines) + [f"state {name}"]) + "\n")
+            self.hand(*lines, f"state {name}")
             out = os.path.join(self.dir, name + ".json")
             wait(lambda: os.path.exists(out) and os.path.getsize(out) > 0, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
             with open(out, encoding="utf-8") as f:

@@ -72,13 +72,13 @@ public sealed partial class Snapshots
         }
     }
 
-    /// <summary>The batch waiting in <paramref name="cmd"/>, taken; null while there is none, or the test still writes it.</summary>
+    /// <summary>The batch waiting in <paramref name="cmd"/>, taken; null while there is none. The test puts it there whole.</summary>
     private static string[]? Take(string cmd)
     {
         try
         {
             if (!File.Exists(cmd)) return null;
-            using var file = new FileStream(cmd, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var file = new FileStream(cmd, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
             if (file.Length == 0) return null;
             var text = new StreamReader(file).ReadToEnd();
             file.SetLength(0);
