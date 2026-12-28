@@ -1,0 +1,93 @@
+using System.Net;
+using Janus.Base;
+using Janus.State;
+using Janus.Wire;
+using static Janus.Tests.OneThread;
+
+namespace Janus.Tests;
+
+/// <summary>A delivery's card and the pages on it.</summary>
+public sealed class DeliveryTests
+{
+    private static Json View(string review = """{"stage":"delivered","full":true,"tone":"amber","mergeWaits":true,"mergeNote":["还没有合并"]}""", bool live = true) => Json.Parse($$$"""
+        {"live":{{{(live ? "true" : "false")}}},"review":{{{review}}},
+         "deliveries":[{"n":1,"ts":1,"d":{"headline":"旧的"}},{"n":2,"ts":5000,"d":{"headline":"写好了","summary":"## 报告","changed":["a.md"]}}],
+         "cards":[{"key":"k1","kind":"decision","title":"用哪个"},{"key":"k2","kind":"approval","title":"删除"}],
+         "page":{"reviewLine":"等你","headings":{"result":"成果","decisions":"要你定的"},"changes":{"files":"改了 1 个文件","reports":[{"artifact":"a1","version":2,"title":"季报","meta":"v2","status":""}]},"issuesPage":null}}
+        """);
+
+    [Fact]
+    public void The_card_is_the_latest_delivery_with_its_review()
+    {
+        var d = Delivery.Of(View())!;
+        Assert.Equal((2, 2, "写好了", true, true, true, false), (d.N, d.Count, d.Headline, d.Full, d.Waits, d.MergeWaits, d.Held));
+        Assert.Equal(("季报", 2, null), (Assert.Single(d.Reports).Title, d.Reports[0].Version, d.IssuesPage));
+        // An approval is not the delivery's to ask.
+        Assert.Equal("k1", Assert.Single(d.Decisions).Key);
+        Assert.Equal(d, Delivery.Of(View()));
+    }
+
+    [Fact]
+    public void Folded_it_draws_no_decision_and_a_finished_task_is_not_held()
+    {
+        const string held = """{"stage":"held","full":false,"tone":"blue"}""";
+        var d = Delivery.Of(View(held))!;
+        Assert.Equal((true, false), (d.Held, d.Waits));
+        Assert.Empty(d.Decisions);
+        Assert.False(Delivery.Of(View(held, live: false))!.Held);
+        Assert.Null(Delivery.Of(Json.Parse("""{"deliveries":[],"review":null}""")));
+        Assert.Null(Delivery.Of(Json.Parse("{}")));
+    }
+
+    [Fact]
+    public void Handing_back_goes_to_the_lead() => Run(async () =>
+    {
+        var record = new FakeRecord(new());
+        var review = new DeliveryReview(new(record));
+        await review.HandBack();
+        await review.Finish();
+        Assert.Equal([Json.Parse("""{"type":"handBack","subtask":"","member":"lead"}"""), Json.Parse("""{"type":"finish","subtask":"","member":"lead"}""")], record.Sent);
+    });
+
+    // MARK: Pages
+
+    private const string Link = "/api/runs/r/artifacts/a1/link";
+
+    [Fact]
+    public void A_page_opens_at_the_service() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says(Link, """{"path":"/artifact/run/r/a1/2/key/"}""");
+        var root = service.Store();
+        await root.OpenArtifact("/api/runs/r", "a1");
+        Assert.Equal("http://127.0.0.1:1/artifact/run/r/a1/2/key/", Assert.Single(service.Effects.Opened).AbsoluteUri);
+    });
+
+    [Theory]
+    [InlineData("""{"path":"//elsewhere.example/a"}""", HttpStatusCode.OK)]
+    [InlineData("""{"path":"https://elsewhere.example/a"}""", HttpStatusCode.OK)]
+    [InlineData("""{"path":"file:///C:/Windows/System32/calc.exe"}""", HttpStatusCode.OK)]
+    [InlineData("""{"message":"没有这一页"}""", HttpStatusCode.NotFound)]
+    public void Nothing_else_opens_and_the_person_is_told(string answer, HttpStatusCode status) => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says(Link, answer, status);
+        var root = service.Store();
+        await root.OpenArtifact("/api/runs/r", "a1");
+        Assert.Empty(service.Effects.Opened);
+        Assert.Equal("打不开这个页面", Assert.Single(root.Problems).Problem.Context);
+    });
+
+    [Fact]
+    public void The_links_for_other_devices_are_copied() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/runs/r/artifacts/a1/devices", """{"about":"同一个网络能打开","list":[{"network":"局域网","host":"10.0.0.2","url":"http://10.0.0.2:1/a"}]}""");
+        var root = service.Store();
+        var links = await root.LinksOf("/api/runs/r", "a1");
+        root.Copy(Assert.Single(links!.List));
+        Assert.Equal(("http://10.0.0.2:1/a", "已复制链接"), (service.Effects.Copied, root.Toast));
+        Assert.Null(await root.LinksOf("/api/runs/r", "gone"));
+        Assert.Single(root.Problems);
+    });
+}

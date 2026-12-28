@@ -2,8 +2,9 @@ using Janus.Base;
 
 namespace Janus.Markdown;
 
-/// <summary>Words in one look, with where a click on them goes.</summary>
-public sealed record Span(string Text, bool Strong = false, bool Slanted = false, bool Struck = false, bool Code = false, Uri? Link = null);
+/// <summary>Words in one look, with where a click on them goes: <paramref name="Link"/> on the web, or <paramref name="Target"/>, a place the document itself is beside,
+/// as it is written.</summary>
+public sealed record Span(string Text, bool Strong = false, bool Slanted = false, bool Struck = false, bool Code = false, Uri? Link = null, string? Target = null);
 
 public enum Align { Start, Center, End }
 
@@ -22,5 +23,7 @@ public abstract record Block
     public sealed record Code(string Language, string Text) : Block;
     public sealed record Quote(Many<Block> Blocks) : Block;
     public sealed record Table(Many<Align> Aligned, Many<Many<Span>> Head, Many<Many<Many<Span>>> Rows) : Block;
+    /// <summary>A picture by itself, with the words that stand for it.</summary>
+    public sealed record Picture(Span Words) : Block;
     public sealed record Rule : Block;
 }

@@ -51,6 +51,17 @@ public sealed class MarkdownTests
         Assert.Equal(("看", link), (word.Text, word.Link is not null));
     }
 
+    /// <summary>What is not on the web keeps where it points, for a document that is in a file.</summary>
+    [Fact]
+    public void A_link_to_a_file_says_where_it_points()
+    {
+        Assert.Equal([new("看", Target: "../a.md"), new(" 和 "), new("网页", Link: new("https://example.com/"))], Words("[看](../a.md) 和 [网页](https://example.com/)"));
+        Assert.Equal(new Block.Picture(new("图", Target: "a.png")), Assert.Single(Reader.Read("![图](a.png)")));
+        Assert.Equal(new Block.Picture(new("https://example.com/a.png", Link: new("https://example.com/a.png"))), Assert.Single(Reader.Read("![](https://example.com/a.png)")));
+        Assert.Equal(new("图", Target: "a.png"), Words("前面 ![图](a.png)")[1]);
+        Assert.Equal("第-1-节api_v2", Reader.Slug("第 1 节：API_v2！"));
+    }
+
     [Fact]
     public void Html_is_words_and_a_comment_nothing()
     {

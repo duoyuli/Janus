@@ -1,0 +1,75 @@
+using System.Net;
+using Janus.Base;
+using Janus.State;
+using static Janus.Tests.OneThread;
+
+namespace Janus.Tests;
+
+/// <summary>Reading a document, and where the links in it lead.</summary>
+public sealed class DocumentTests
+{
+    private static readonly string Folder = Path.Combine(Path.GetTempPath(), "记 录");
+    private static readonly string Doc = Path.Combine(Folder, "计划.md");
+
+    [Fact]
+    public void A_link_leads_to_a_heading_a_document_or_a_file()
+    {
+        Assert.Equal(new DocLink.Heading("第 1 节"), DocLink.Of(Doc, "#%E7%AC%AC%201%20%E8%8A%82"));
+        Assert.Equal(new DocLink.Heading("a"), DocLink.Of(Doc, "计划.md#a"));
+        Assert.Equal(new DocLink.Doc(Path.Combine(Folder, "b c.md")), DocLink.Of(Doc, "./b%20c.md#x"));
+        Assert.Equal(new DocLink.Doc(Path.GetFullPath(Path.Combine(Folder, "..", "上.markdown"))), DocLink.Of(Doc, "../上.markdown"));
+        Assert.Equal(new DocLink.File(Path.Combine(Folder, "run.exe")), DocLink.Of(Doc, "run.exe"));
+        Assert.Equal(new DocLink.File(Path.Combine(Folder, "图.png")), DocLink.Of(Doc, new Uri(Path.Combine(Folder, "图.png")).AbsoluteUri));
+    }
+
+    /// <summary>An agent wrote the link: another machine is not even asked, as Windows would tell it who the person is, and no app is started by its scheme.</summary>
+    [Theory]
+    [InlineData(@"\\server\share\a.md")]
+    [InlineData("//server/share/a.md")]
+    [InlineData("%5C%5Cserver%5Cshare%5Ca.md")]
+    [InlineData(@"/\server\share\a.md")]
+    [InlineData(@"\%3F%3F\UNC\server\share\a.md")]
+    [InlineData("file://server/share/a.md")]
+    [InlineData("file:////server/share/a.md")]
+    [InlineData("FILE:%5C%5Cserver%5Cshare%5Ca.md")]
+    [InlineData("ms-settings:privacy")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("a%00.md")]
+    [InlineData("#")]
+    [InlineData("")]
+    public void Some_are_not_gone_to(string target) => Assert.Null(DocLink.Of(Doc, target));
+
+    [Fact]
+    public void It_is_read_again_when_asked_and_keeps_what_it_shows_meanwhile() => Run(async () =>
+    {
+        var service = new FakeService();
+        service.Says("/api/runs/r/doc", "# 一");
+        var root = service.Store();
+        var source = new DocSource(root.Api, "/api/runs/r");
+        var document = new Document(root, source, Doc);
+        await document.Load();
+        Assert.Equal((true, "# 一"), (document.Markdown, document.Text.Value));
+        service.Says("/api/runs/r/doc", "# 二");
+        var again = document.Load();
+        Assert.Equal("# 一", document.Text.Value);
+        await again;
+        Assert.Equal("# 二", document.Text.Value);
+        service.Says("/api/runs/r/doc", """{"message":"文件不在了"}""", HttpStatusCode.NotFound);
+        await document.Load();
+        Assert.Equal("读取文件失败", document.Text.Problem?.Context);
+
+        // What it links to is asked for through it.
+        string? asked = null;
+        service.Answers["/api/runs/r/doc/asset"] = ask =>
+        {
+            asked = Uri.UnescapeDataString(ask.RequestUri!.Query);
+            return (HttpStatusCode.OK, "图");
+        };
+        Assert.NotNull(await source.Picture(Doc, "p.png"));
+        Assert.Contains($"doc={Doc}&path=p.png", asked, StringComparison.Ordinal);
+        Assert.Equal("图", await (source with { By = Doc }).Text("q.md"));
+        Assert.Contains("path=q.md", asked, StringComparison.Ordinal);
+        service.Says("/api/runs/r/doc/asset", "{}", HttpStatusCode.Forbidden);
+        Assert.Null(await source.Picture(Doc, "p.png"));
+    });
+}

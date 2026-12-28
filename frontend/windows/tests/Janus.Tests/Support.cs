@@ -125,6 +125,24 @@ internal sealed class FakeService : HttpMessageHandler
         new(new Api(new("http://127.0.0.1:1"), () => "token", this), new(Effects, defaults ?? new())) { Reconnect = TimeSpan.FromMilliseconds(20), Gather = TimeSpan.FromMilliseconds(20) };
 }
 
+/// <summary>An open task on <paramref name="service"/>, led by 小明.</summary>
+internal sealed class FakeRecord(FakeService service) : IRecord
+{
+    public List<Json> Sent { get; } = [];
+    public bool Arrives { get; set; } = true;
+    public AppStore Root { get; } = service.Store();
+    public string Path => "/api/runs/r";
+    public string Folder => "";
+    public Speaker Who(string member) => new(new(member, "小明", Hue.Grey, false, null), false);
+    public void OpenSession(string session) { }
+
+    public Task<bool> Act(Json body)
+    {
+        Sent.Add(body);
+        return Task.FromResult(Arrives);
+    }
+}
+
 /// <summary>An event stream a test writes to and ends.</summary>
 internal sealed class PipeStream
 {

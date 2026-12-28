@@ -33,10 +33,18 @@ public static class Reader
         ListBlock l => new Block.List(l.IsOrdered ? int.TryParse(l.OrderedStart, out var from) ? from : 1 : null, [.. l.OfType<ListItemBlock>().Select(ItemOf)]),
         Table t => TableOf(t),
         LinkReferenceDefinitionGroup => null,
+        ParagraphBlock { Inline: { FirstChild: LinkInline { IsImage: true, NextSibling: null } picture } } when !string.IsNullOrEmpty(picture.Url) => PictureOf(picture),
         LeafBlock { Inline: { } inline } => new Block.Paragraph(Words(inline)),
         ContainerBlock inner => new Block.Quote(Blocks(inner)),
         _ => null,
     };
+
+    private static Block.Picture PictureOf(LinkInline picture) =>
+        new(To(new(Plain(Words(picture)) is { Length: > 0 } said ? said : picture.Url!), picture.Url));
+
+    /// <summary>What a heading is linked to by (`#…`), given it or the link: GitHub's rule, close enough within one document.</summary>
+    public static string Slug(string heading) =>
+        string.Concat(heading.ToLowerInvariant().Where(c => c is ' ' or '-' or '_' || char.IsLetterOrDigit(c))).Replace(' ', '-');
 
     private static Item ItemOf(ListItemBlock item) =>
         new(item.FirstOrDefault() is ParagraphBlock { Inline.FirstChild: TaskList task } ? task.Checked : null, Blocks(item));
@@ -75,8 +83,8 @@ public static class Reader
                 case HtmlInline h: Put(h.Tag is "<br>" or "<br/>" or "<br />" ? "\n" : h.Tag); break;
                 case AutolinkInline a: made.Add(look with { Text = a.Url, Link = Safe(a.IsEmail ? "mailto:" + a.Url : a.Url) }); break;
                 case LineBreakInline end: Put(end.IsHard ? "\n" : Joint(made, end.NextSibling)); break;
-                case LinkInline { IsImage: true } i: Add(i, look with { Link = Safe(i.Url) }, made); break;
-                case LinkInline a: Add(a, look with { Link = Safe(a.Url) }, made); break;
+                case LinkInline { IsImage: true } i: Add(i, To(look, i.Url), made); break;
+                case LinkInline a: Add(a, To(look, a.Url), made); break;
                 case EmphasisInline { DelimiterChar: '~' } s: Add(s, look with { Struck = true }, made); break;
                 case EmphasisInline s: Add(s, s.DelimiterCount == 1 ? look with { Slanted = true } : look with { Strong = true }, made); break;
                 case ContainerInline c: Add(c, look, made); break;
@@ -100,6 +108,8 @@ public static class Reader
     }
 
     private static bool Chinese(char c) => c is >= '\u2E80' and <= '\u9FFF' or >= '\uF900' and <= '\uFAFF' or >= '\uFF00' and <= '\uFFEF';
+
+    private static Span To(Span words, string? url) => Safe(url) is { } link ? words with { Link = link } : words with { Target = string.IsNullOrEmpty(url) ? null : url };
 
     /// <summary>Only an address of the web or of a person is gone to: what an agent wrote does not start a program or open a file.</summary>
     private static Uri? Safe(string? url)

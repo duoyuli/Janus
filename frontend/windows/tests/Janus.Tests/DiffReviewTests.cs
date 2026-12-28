@@ -12,22 +12,6 @@ public sealed class DiffReviewTests
     private const string Diff = "/api/runs/r/diff";
     private const string Hunks = """[{"id":0,"header":"@@ -1 +1,2 @@","lines":[{"id":1,"kind":"removed","text":"a","old":1},{"id":2,"kind":"added","text":"b","new":1}]}]""";
 
-    private sealed class Record(FakeService service) : IRecord
-    {
-        public List<Json> Sent { get; } = [];
-        public bool Arrives { get; set; } = true;
-        public AppStore Root { get; } = service.Store();
-        public string Path => "/api/runs/r";
-        public string Folder => "";
-        public Speaker Who(string member) => new(new(member, "小明", Hue.Grey, false, null), false);
-        public void OpenSession(string session) { }
-        public Task<bool> Act(Json body)
-        {
-            Sent.Add(body);
-            return Task.FromResult(Arrives);
-        }
-    }
-
     private static string File(int id, string path, string hunks) => $$"""{"id":{{id}},"path":"{{path}}","hunks":{{hunks}},"added":1,"removed":1,"lines":2,"cut":0,"untracked":false}""";
 
     private static Json View(string diffs, bool heard = true) => Json.Parse("""
@@ -36,7 +20,7 @@ public sealed class DiffReviewTests
 
     private static string Of(string path, string kind = "subtask_changes", int seq = 1) => $$"""{"name":"n","path":"{{path}}","kind":"{{kind}}","subtask":"{{(kind == "run_changes" ? "" : "T1")}}","seq":{{seq}},"hash":"h{{seq}}"}""";
 
-    private static (FakeService, Record, Reviews) Opened(string diffs, bool heard = true)
+    private static (FakeService, FakeRecord, Reviews) Opened(string diffs, bool heard = true)
     {
         var service = new FakeService();
         service.Answers[Diff] = ask =>
@@ -47,7 +31,7 @@ public sealed class DiffReviewTests
                 : $$"""{"files":[{{File(1, "a.cs", Hunks)}},{{File(8, "src/b.cs", "null")}}],"total":900,"matched":900}""");
         };
         service.Says($"{Diff}/message", """{"text":"审阅意见"}""");
-        var record = new Record(service);
+        var record = new FakeRecord(service);
         var reviews = new Reviews(record) { Pause = TimeSpan.FromMilliseconds(5) };
         reviews.Show(new(View(diffs, heard)));
         return (service, record, reviews);

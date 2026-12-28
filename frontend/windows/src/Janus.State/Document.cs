@@ -1,0 +1,81 @@
+using System.Text;
+using Janus.Base;
+using Janus.Wire;
+
+namespace Janus.State;
+
+/// <summary>Where a document is read: a record's own (`GET {record}/doc`), or what one of them links to (`doc/asset`, <paramref name="By"/> the document with the link), which
+/// the service lets through only for a link that is there.</summary>
+public sealed record DocSource(Api Api, string Record, string? By = null)
+{
+    private string At(string path) => By is null ? $"{Record}/doc?path={Api.Q(path)}" : $"{Record}/doc/asset?doc={Api.Q(By)}&path={Api.Q(path)}";
+
+    public async Task<string> Text(string path) => Encoding.UTF8.GetString(await Api.Data(At(path)));
+
+    /// <summary>A picture document <paramref name="doc"/> shows; null when it cannot be read.</summary>
+    public async Task<byte[]?> Picture(string doc, string path)
+    {
+        try { return await Api.Data((this with { By = doc }).At(path)); }
+        catch (ApiException) { return null; }
+    }
+}
+
+/// <summary>Where a link in a document leads.</summary>
+public abstract record DocLink
+{
+    /// <summary>A heading of the same document, as the link names it.</summary>
+    public sealed record Heading(string Name) : DocLink;
+    /// <summary>Another Markdown file, read through this one.</summary>
+    public sealed record Doc(string Path) : DocLink;
+    /// <summary>A file of another kind: shown in its folder and not started, as an agent wrote the link.</summary>
+    public sealed record File(string Path) : DocLink;
+
+    /// <summary>What <paramref name="target"/>, as written in document <paramref name="doc"/>, leads to; null for what is not gone to. A path on another machine is none:
+    /// only looking for it would tell that machine who the person is.</summary>
+    public static DocLink? Of(string doc, string target)
+    {
+        var cut = target.IndexOf('#', StringComparison.Ordinal);
+        var (written, heading) = cut < 0 ? (target, "") : (target[..cut], Uri.UnescapeDataString(target[(cut + 1)..]));
+        if (written.Length == 0) return heading.Length > 0 ? new Heading(heading) : null;
+        string path;
+        if (written.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Uri.TryCreate(written, UriKind.Absolute, out var file) || file.IsUnc || file.Host.Length > 0) return null;
+            path = file.LocalPath;
+        }
+        else if (written.IndexOf(':', StringComparison.Ordinal) > 1) return null;
+        else path = Uri.UnescapeDataString(written.Split('?')[0]);
+        // `\\server`, `//server`, `\??\UNC\server`: more than one way to say another machine.
+        if (path.Length == 0 || path.Contains('\0', StringComparison.Ordinal) || path.Length > 1 && path[0] is '/' or '\\' && path[1] is '/' or '\\' or '?') return null;
+        doc = System.IO.Path.GetFullPath(doc);
+        var whole = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(doc) ?? "", path));
+        return heading.Length > 0 && whole.Equals(doc, StringComparison.OrdinalIgnoreCase) ? new Heading(heading) : IsMarkdown(whole) ? new Doc(whole) : new File(whole);
+    }
+
+    public static bool IsMarkdown(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() is ".md" or ".markdown";
+}
+
+/// <summary>A document in its window: what it says, read again when the person asks, as its agent may still be writing it.</summary>
+public sealed class Document(AppStore root, DocSource source, string path) : Observable
+{
+    private readonly ReadOrder order = new();
+
+    public AppStore Root { get; } = root;
+    public DocSource Source { get; } = source;
+    public string Path { get; } = path;
+    public bool Markdown { get; } = DocLink.IsMarkdown(path);
+
+    public Loadable<string> Text { get; private set => Set(ref field, value); } = new Loadable<string>.Loading();
+
+    /// <summary>As it is written rather than as it reads.</summary>
+    public bool Raw { get; set => Set(ref field, value); }
+
+    public async Task Load()
+    {
+        var n = order.Begin("text");
+        Loadable<string> read;
+        try { read = new Loadable<string>.Loaded(await Source.Text(Path)); }
+        catch (ApiException e) { read = new Loadable<string>.Failed(Problem.Of(e) with { Context = L.Text("读取文件失败") }); }
+        if (order.Land("text", n)) Text = read;
+    }
+}
