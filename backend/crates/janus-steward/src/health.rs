@@ -6,7 +6,6 @@
 //! conversation, and to WeChat while it is connected, by Janus without the model (`tell_troubles`,
 //! in the minute's tick): each once, and again only when it was right in between. The steward sees and
 //! tells; it changes nothing of these.
-// @project-doc docs/domains/20261202-steward.md#health
 
 use crate::connectors::connector_problem;
 use crate::sources::{Collected, Outcome};
@@ -76,7 +75,7 @@ fn key(kind: TroubleKind, subject: &str, part: &str) -> TroubleKey {
 
 /// What the person can put right is told at once; what may pass by itself once it went on a while.
 fn patience(p: &Problem) -> i64 {
-    if p.owner == Owner::User { 0 } else { PATIENCE }
+    if p.owner == Owner::User && !p.may_pass { 0 } else { PATIENCE }
 }
 
 /// `p` on one line, with nothing a credential could be in: a tool's own words may hold one, and
@@ -353,6 +352,7 @@ impl Steward {
     /// Tell the person of what went wrong with Janus itself since, once each: a line of Janus's in the
     /// conversation, without the model, and to WeChat while it is connected. What is right again is
     /// forgotten, to be told of anew.
+    // @project-doc docs/domains/20261202-steward.md#health
     pub(super) fn tell_troubles(&self) -> Result<()> {
         let (now, l) = (now_ms(), self.k.language());
         let found = self.check_up(l)?;
