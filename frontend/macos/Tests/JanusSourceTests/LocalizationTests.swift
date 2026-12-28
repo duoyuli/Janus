@@ -1,7 +1,8 @@
 import Foundation
 import Testing
 
-/// Every English string has a Chinese key still written somewhere: in the app (`L.text`), or in
+/// Every English string has a Chinese key still written somewhere: in the app (`L.text`), in the
+/// Windows app, which reads the same file (`L.Text` in `frontend/windows/src`), or in
 /// the backend, whose Chinese text the app translates when it shows it (`L.catalogText`). A key whose text left them all is
 /// dead weight that keeps a removed screen's wording around.
 ///
@@ -12,7 +13,7 @@ import Testing
     // The backend's Rust: the service's and its packages' sources.
     let crates = try FileManager.default.contentsOfDirectory(atPath: repo.appendingPathComponent("backend/crates").path)
         .map { ("backend/crates/\($0)/src", "rs") }
-    for (dir, ext) in [("frontend/macos/Sources", "swift"), ("backend/src", "rs")] + crates {
+    for (dir, ext) in [("frontend/macos/Sources", "swift"), ("frontend/windows/src", "cs"), ("backend/src", "rs")] + crates {
         let base = repo.appendingPathComponent(dir)
         for case let url as URL in FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)! where url.pathExtension == ext {
             sources.append(try String(contentsOf: url, encoding: .utf8))

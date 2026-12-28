@@ -1,0 +1,91 @@
+using Janus.Base;
+
+namespace Janus.Tests;
+
+public sealed class BaseTests
+{
+    [Fact]
+    public void Json_reads_what_is_there_and_null_for_what_is_not()
+    {
+        var j = Json.Parse("""{"n":3,"s":"x","list":[1,"a",null],"deep":{"b":true},"large":12345678901,"half":0.5}""");
+        Assert.Equal(3, j["n"].Int);
+        Assert.Equal("3", j["n"].Str);
+        Assert.Equal("12345678901", j["large"].Str);
+        Assert.Null(j["large"].Int);
+        Assert.Equal("0.5", j["half"].Str);
+        Assert.True(j["deep"]["b"].Truthy);
+        Assert.Equal(["1", "a", ""], j["list"].Strings);
+        Assert.True(j["nothing"]["at"][4]["all"].IsNull);
+        Assert.Null(j["n"].String);
+    }
+
+    [Fact]
+    public void Json_is_equal_by_what_it_holds_whatever_the_order_of_its_fields()
+    {
+        Assert.Equal(Json.Parse("""{"a":1,"b":[true,null]}"""), Json.Parse("""{"b":[true,null],"a":1.0}"""));
+        Assert.NotEqual(Json.Parse("""{"a":1}"""), Json.Parse("""{"a":1,"b":null}"""));
+        var round = Json.Of(("文字", "a\"\n\u2028"), ("n", 2), ("none", Json.Null));
+        Assert.Equal(round, Json.Parse(round.Utf8()));
+    }
+
+    [Fact]
+    public void Words_with_values_find_their_english_by_the_key_the_mac_app_writes()
+    {
+        using var english = new InLanguage(AppLanguage.English);
+        Assert.Equal("Retry", L.Text("重试"));
+        Assert.Equal("Sessions: 3", L.Text($"{3} 个会话"));
+        // Swift wrote this one with `%d`.
+        Assert.Equal("The Janus service exited (code 7)", L.Text($"Janus 服务退出了（退出码 {7}）"));
+        Assert.Equal("没有英文的话", L.Text("没有英文的话"));
+    }
+
+    [Fact]
+    public void Words_in_chinese_are_as_they_are_written()
+    {
+        using var chinese = new InLanguage(AppLanguage.Chinese);
+        Assert.Equal("展开 100% 的项目", L.Text($"展开 {"100% 的项目"}"));
+        Assert.Equal("进度 50%", L.Text($"进度 {50}%"));
+    }
+
+    [Fact]
+    public void A_translation_may_say_the_values_in_another_order()
+    {
+        Assert.Equal("b then a, 100%", L.Fill("%2$@ then %1$@, 100%%", ["a", "b"]));
+        var table = L.Table("/* note */\n\"第 %d 个\" = \"No. %d\";\n\"a\\\"b\\n\" = \"c\\\\\";\n");
+        Assert.Equal("No. %d", table["第 %lld 个"]);
+        Assert.Equal("c\\", table["a\"b\n"]);
+    }
+
+    [Fact]
+    public void Settings_come_back_and_a_broken_file_is_as_none()
+    {
+        using var home = new Scratch();
+        var path = Path.Combine(home.Path, "data", "app", "settings.json");
+        new Defaults(path).Set("janus.sidebarFolded", Json.List(["a", "b"]));
+        Assert.Equal(["a", "b"], new Defaults(path).Strings("janus.sidebarFolded"));
+        File.WriteAllText(path, "{ half");
+        var broken = new Defaults(path);
+        Assert.False(broken.Bool("janus.sidebarFolded"));
+        broken.Set("x", true);
+        Assert.True(new Defaults(path).Bool("x"));
+    }
+
+    [Fact]
+    public void An_older_read_does_not_land_over_a_newer_one()
+    {
+        var order = new ReadOrder();
+        int first = order.Begin("a"), second = order.Begin("a");
+        Assert.True(order.Land("a", second));
+        Assert.False(order.Land("a", first));
+        Assert.True(order.Land("b", order.Begin("b")));
+    }
+
+    [Fact]
+    public void A_problem_keeps_the_buttons_it_knows_and_leaves_out_the_others()
+    {
+        var p = Problem.Of(Json.Parse("""{"title":"额度用完","fix":"换一个","owner":"user","actions":[{"label":"去设置","to":{"kind":"open","place":"agents"}},{"label":"新做法","to":{"kind":"teleport"}},{"label":"坏链接","to":{"kind":"link","url":"no"}}],"extra":{}}"""));
+        Assert.Equal(Problem.Party.User, p!.Owner);
+        Assert.Equal(["去设置"], p.Actions.Select(a => a.Label));
+        Assert.Null(Problem.Of(Json.Parse("\"text\"")));
+    }
+}

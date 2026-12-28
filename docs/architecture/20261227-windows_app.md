@@ -1,0 +1,44 @@
+# Windows 应用
+
+`frontend/windows/` 是 Windows 上的客户端：C#、.NET 10 和 WinUI 3，还在做，没有发布。它和 Mac 应用用同一个服务、同一套信息结构和用词，窗口、菜单、快捷键和弹出层按 Windows 的习惯。
+
+[由服务端写好的内容](20261031-frontend.md#event_derivation)、[和服务同步](20261031-frontend.md#server_sync)、[store](20261031-frontend.md#stores) 的规则两个应用都要守，本文只写 Windows 上不同的。为什么界面各写一份，见[决策](../decisions/20261223-mac_app.md#native)；怎样检查和驱动它，见[测试](../operations/20261227-windows.md#app)。
+
+<a id="layers"></a>
+## 分层
+
+一层一个或几个项目，只能用下面各层的，不能用同一层的：
+
+| 层 | 项目 | 放什么 |
+| --- | --- | --- |
+| 0 | `Janus.Base` | 各处都用的值：JSON、文字、`Problem`、应用自己的设置 |
+| 1 | `Janus.Wire`、`Janus.Platform`、`Janus.Design` | 接口和服务端发来的东西；服务进程和系统；颜色、字体和组件 |
+| 2 | `Janus.State` | 全部 store，按功能分文件 |
+| 3 起 | 功能页面，`Janus.Shell`，`Janus.Driver`，`Janus` | 页面；窗口和组装；端到端测试的驱动；组合根 |
+
+- **`Base`、`Wire`、`Platform`、`State` 不碰 WinUI**，所以在 Mac 上也能编译和测试。要判断的事都放在这几层，画界面的项目只剩怎样画。Mac 应用把功能的 store 放在功能自己的模块里，这里合在 `Janus.State`，为的就是这一点。
+- 依赖表在 [`LayerTests`](../../frontend/windows/tests/Janus.SourceTests/LayerTests.cs)，加项目时在表里给它一个位置，再加进 `Janus.slnx`。
+- **英文译文只有一份**，是 Mac 应用的 `Localizable.strings`，编进程序。句子都经 [`L`](../../frontend/windows/src/Janus.Base/Localization.cs) 的 `Text`，带值的生成和 Swift 相同的键。新的句子要在那个文件里补英文。
+
+<a id="service"></a>
+## 和服务的关系
+
+找哪个服务、什么时候启动和停下，规则和 [Mac 应用](20261031-frontend.md#server_process)一样，由 [`Backend`](../../frontend/windows/src/Janus.Platform/Backend.cs) 决定，要问系统的都经 [`IServices`](../../frontend/windows/src/Janus.Platform/IServices.cs)。
+
+- Windows 没有 SIGTERM，停服务就是结束进程。Mac 上的服务收到 SIGTERM 也是直接结束，数据靠数据库的事务保住，所以两边一样安全。它启动的 Agent 在同一个作业对象里，跟着结束。
+- 关掉窗口就是退出。
+
+<a id="windows_ui"></a>
+## 界面
+
+- **页面用 C# 写，XAML 只有 `App.xaml`。** XAML 的编译器只能在 Windows 上运行，写成 C# 就能在 Mac 上查出编译错误。代价是没有设计器和热重载。
+- **颜色和字体只从 [`Theme`](../../frontend/windows/src/Janus.Design/Theme.cs) 取**，深浅色切换时由它换掉画刷的颜色，页面不用重画。高对比主题用系统的颜色。
+- **跟着变的部分继承 [`View`](../../frontend/windows/src/Janus.Design/View.cs)，用它的 `Watch`**，写明看哪几个属性；会增减的列表用 [`KeyedPanel`](../../frontend/windows/src/Janus.Design/KeyedPanel.cs)，内容没变的行保留原来的控件，不丢焦点和滚动位置。
+- **按钮都要有名字**，用 [`Parts`](../../frontend/windows/src/Janus.Design/Parts.cs) 造：读屏软件念的、端到端测试点的都是它。
+- **哪个位置显示哪一页只写在 [`Pages`](../../frontend/windows/src/Janus.Shell/Pages.cs)**，做好一页换掉一行。
+- **加一页的顺序**：`Janus.Wire` 读服务端给的内容；`Janus.State` 加 store，在 `AppStores` 里构造，要跟全局事件流的实现 `IStreamListener`；功能自己的项目画页面；驱动补命令和状态，端到端场景走一遍。
+
+查明过的坑，都有测试守住：
+
+- 清单要声明支持 Windows 10（`supportedOS`）。漏掉时，微软拼音打不进中文。
+- 不用 `ItemsRepeater`：会话各行的高度相差几百倍，它估不准，滚动时会跳。

@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Janus.Base/Janus.Base.csproj" />
+    <Project Path="src/Janus.Design/Janus.Design.csproj" />
+    <Project Path="src/Janus.Driver/Janus.Driver.csproj" />
+    <Project Path="src/Janus.Platform/Janus.Platform.csproj" />
+    <Project Path="src/Janus.Shell/Janus.Shell.csproj" />
+    <Project Path="src/Janus.State/Janus.State.csproj" />
+    <Project Path="src/Janus.Wire/Janus.Wire.csproj" />
+    <Project Path="src/Janus/Janus.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Janus.SourceTests/Janus.SourceTests.csproj" />
+    <Project Path="tests/Janus.Tests/Janus.Tests.csproj" />
+  </Folder>
+</Solution>

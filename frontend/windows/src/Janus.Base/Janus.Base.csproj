@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- The one English translation both apps read. -->
+    <EmbeddedResource Include="../../../macos/Sources/JanusBase/en.lproj/Localizable.strings" LogicalName="en.strings" />
+    <InternalsVisibleTo Include="Janus.Tests" />
+    <InternalsVisibleTo Include="Janus.SourceTests" />
+  </ItemGroup>
+</Project>

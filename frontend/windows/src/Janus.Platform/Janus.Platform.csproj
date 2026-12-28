@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
+    <InternalsVisibleTo Include="Janus.Tests" />
+  </ItemGroup>
+</Project>

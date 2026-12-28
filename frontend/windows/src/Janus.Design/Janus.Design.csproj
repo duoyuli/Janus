@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../Draws.props" />
+  <ItemGroup>
+    <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
+  </ItemGroup>
+</Project>

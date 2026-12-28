@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../Draws.props" />
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Janus</AssemblyName>
+    <RootNamespace>Janus.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Carries .NET and the Windows App SDK with it, in a folder of its own, not a package of the Store's. -->
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Without it `dotnet publish` leaves out the app's own resources, and the app ends as it opens (0xC000027B). -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <SatelliteResourceLanguages>en-US;zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
+    <ProjectReference Include="../Janus.Driver/Janus.Driver.csproj" />
+    <ProjectReference Include="../Janus.Platform/Janus.Platform.csproj" />
+    <ProjectReference Include="../Janus.Shell/Janus.Shell.csproj" />
+    <ProjectReference Include="../Janus.State/Janus.State.csproj" />
+    <ProjectReference Include="../Janus.Wire/Janus.Wire.csproj" />
+  </ItemGroup>
+</Project>

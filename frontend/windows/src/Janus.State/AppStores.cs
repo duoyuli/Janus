@@ -1,0 +1,19 @@
+using Janus.Wire;
+
+namespace Janus.State;
+
+/// <summary>The stores of one server: the shared root every page reads, and each feature's, registered with the root's stream. A page takes the ones it uses.
+/// A new feature adds its store here.</summary>
+public sealed class AppStores
+{
+    public AppStores(Api api, AppServices services, string? serverNotice)
+    {
+        Root = new(api, services) { ServerNotice = serverNotice };
+        Sidebar = new(services.Defaults);
+    }
+
+    public AppStore Root { get; }
+    public SidebarModel Sidebar { get; }
+
+    public void Close() => Root.Close();
+}

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Janus.Base/Janus.Base.csproj" />
+    <ProjectReference Include="../Janus.Platform/Janus.Platform.csproj" />
+    <ProjectReference Include="../Janus.Wire/Janus.Wire.csproj" />
+    <InternalsVisibleTo Include="Janus.Tests" />
+  </ItemGroup>
+</Project>

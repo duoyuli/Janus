@@ -1,0 +1,171 @@
+using System.Globalization;
+using Janus.Base;
+using Janus.Platform;
+using Janus.Shell;
+using Janus.State;
+using Microsoft.UI.Xaml;
+
+namespace Janus.Driver;
+
+/// <summary>
+/// With `JANUS_SNAPSHOT_DIR` set, the app reads one command per line from `&lt;dir&gt;/cmd`, writes what it shows to `&lt;name&gt;.json` and pictures of its window to
+/// `&lt;name&gt;.png`: the protocol of the Mac app's driver (`JanusDriver/Snapshots.swift`), so the same scripts drive both. A command means what it means there; one
+/// this app does not have yet stops the batch, and `state` says which (`unknown`).
+///
+///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;
+///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
+///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | state &lt;name&gt; | stop-running
+/// </summary>
+// @project-doc docs/operations/20261227-windows.md#app
+public sealed partial class Snapshots
+{
+    private readonly string dir;
+    private readonly List<string> unknown = [];
+    private AppModel model = null!;
+    private MainWindow window = null!;
+
+    private Snapshots(string dir) => this.dir = dir;
+
+    public DriverEffects Effects { get; } = new();
+
+    /// <summary>The driver when a test drives the app; null otherwise.</summary>
+    public static Snapshots? Of(IReadOnlyDictionary<string, string> env) => env.GetValueOrDefault("JANUS_SNAPSHOT_DIR") is { Length: > 0 } dir ? new(dir) : null;
+
+    /// <summary>Reads `cmd` every tenth of a second and runs its lines, in order.</summary>
+    public async void Start(AppModel driven, MainWindow shown)
+    {
+        (model, window) = (driven, shown);
+        FollowNotices();
+        var cmd = Path.Combine(dir, "cmd");
+        while (true)
+        {
+            await Task.Delay(100);
+            if (Take(cmd) is not { } lines) continue;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                try
+                {
+                    await Run(lines[i]);
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    // Said in the state the batch ends with, where the test reads it.
+                    unknown.Add($"{lines[i]}: {e}");
+                }
+                if (i + 1 < lines.Length && !lines[i].StartsWith("state", StringComparison.Ordinal))
+                    // A picture waits for the page to draw what the commands before it opened; anything else only lets the views update.
+                    await Task.Delay(lines[i + 1].StartsWith("shot", StringComparison.Ordinal) ? 900 : 200);
+            }
+        }
+    }
+
+    /// <summary>The batch waiting in <paramref name="cmd"/>, taken; null while there is none, or the test still writes it.</summary>
+    private static string[]? Take(string cmd)
+    {
+        try
+        {
+            if (!File.Exists(cmd)) return null;
+            using var file = new FileStream(cmd, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            if (file.Length == 0) return null;
+            var text = new StreamReader(file).ReadToEnd();
+            file.SetLength(0);
+            return text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private async Task Run(string line)
+    {
+        var (name, arg) = Cut(line, ' ');
+        switch (name)
+        {
+            case "state": Write(arg.Length > 0 ? arg : "state", State()); return;
+            case "stop-running": await model.StopRunningAndStart(); return;
+            case "shot": await Picture.Of(window.Page, Path.Combine(dir, arg + ".png")); return;
+            case "shot-frame": await Picture.OfFrame(window, Path.Combine(dir, arg + ".png")); return;
+            case "size": Size(arg); return;
+            case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
+            case "answer": Effects.Answer = arg == "yes"; return;
+            case "click": await Buttons.Click(window, arg); return;
+            case "quit": _ = window.Quit(); return;
+        }
+        // Not connected yet: only what the start page has answers.
+        if (model.Stores is not { } stores) return;
+        var root = stores.Root;
+        switch (name)
+        {
+            case "open": Open(root, arg); break;
+            case "back": root.GoBack(); break;
+            case "forward": root.GoForward(); break;
+            case "reload": await root.ReadAll(); break;
+            case "sidebar": Sidebar(stores.Sidebar, arg); break;
+            default: unknown.Add(line); break;
+        }
+    }
+
+    private void Open(AppStore root, string where)
+    {
+        var (what, id) = Cut(where, ':');
+        if (what == "settings") root.OpenSettings();
+        else if (To(what, id) is { } to) root.Open(to);
+        else unknown.Add("open " + where);
+    }
+
+    private static Screen? To(string what, string id) => what switch
+    {
+        "start" => new Screen.Start(id switch { "" => StartPlace.Anywhere, "loose" => StartPlace.InNone, _ => new(id) }),
+        "inbox" => new Screen.Inbox(),
+        "steward" => new Screen.Steward(),
+        "project" => new Screen.Project(id),
+        "loops" => new Screen.Loops(id),
+        "memory" => new Screen.Memory(id),
+        "run" => new Screen.Record(id, Owner.Run),
+        "solo" => new Screen.Record(id, Owner.Solo),
+        _ => null,
+    };
+
+    /// <summary>The page as `open` names it, the same on both systems.</summary>
+    private static string? Name(Screen? screen) => screen switch
+    {
+        Screen.Start(var place) => place.Loose ? "start:loose" : place.ProjectId is { } id ? $"start:{id}" : "start",
+        Screen.Inbox => "inbox",
+        Screen.Steward => "steward",
+        Screen.Project(var id) => $"project:{id}",
+        Screen.Loops(var id) => $"loops:{id}",
+        Screen.Memory(var id) => $"memory:{id}",
+        Screen.Record(var id, var owner) => $"{(owner == Owner.Solo ? "solo" : "run")}:{id}",
+        _ => null,
+    };
+
+    private static void Sidebar(SidebarModel side, string arg)
+    {
+        var (what, value) = Cut(arg, ' ');
+        switch (what)
+        {
+            case "group": side.Grouping = value == "state" ? SidebarModel.By.State : SidebarModel.By.Project; break;
+            case "fold": side.Fold(value); break;
+            default: side.Open = what != "closed"; break;
+        }
+    }
+
+    /// <summary>In the page's pixels, as on the Mac.</summary>
+    private void Size(string arg)
+    {
+        var (w, h) = Cut(arg, 'x');
+        var scale = window.Page.XamlRoot.RasterizationScale;
+        window.AppWindow.ResizeClient(new((int)(double.Parse(w, CultureInfo.InvariantCulture) * scale), (int)(double.Parse(h, CultureInfo.InvariantCulture) * scale)));
+    }
+
+    private static (string, string) Cut(string s, char at) => s.IndexOf(at, StringComparison.Ordinal) is var i && i < 0 ? (s, "") : (s[..i], s[(i + 1)..]);
+
+    /// <summary>Whole or not at all: the test reads it as soon as it is there.</summary>
+    private void Write(string name, Json what)
+    {
+        var to = Path.Combine(dir, name + ".json");
+        File.WriteAllBytes(to + ".new", what.Utf8(pretty: true));
+        File.Move(to + ".new", to, overwrite: true);
+    }
+}

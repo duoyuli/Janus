@@ -20,6 +20,7 @@ Janus 是本地优先的多 Agent 协作工作空间：经 ACP（Agent Client Pr
 | --- | --- |
 | `backend/` | 编排器：`src/` 是组合根，`crates/` 是各部分的包，`e2e/` 和 `testdata/` 是测试工具和替身 |
 | `frontend/macos/` | macOS 应用，`e2e/` 是它的端到端场景 |
+| `frontend/windows/` | Windows 应用，还没有发布 |
 | `docs/` | 本文档库；`assets/`、`blog/`、`changelog/` 不属于它 |
 | `justfile`、`.github/` | 开发命令和工作流 |
 | `.agents/skills/`、`.claude/` | 给编码 Agent 的 skill、hook 和主会话说明 |

@@ -1,0 +1,23 @@
+<Project>
+  <!-- What every project of the Windows app shares. The layers and who may use whom are written down in
+       docs/architecture/20261227-windows_app.md#layers and held by tests/Janus.SourceTests. -->
+  <PropertyGroup>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <!-- A project uses what it names, not what those bring along: the layers are what the files say. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <!-- "0" is an app run from source; a package sets its release (as the Mac app's Info.plist does). -->
+    <JanusVersion Condition="'$(JanusVersion)' == ''">0</JanusVersion>
+    <InformationalVersion>$(JanusVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- A project that draws is Windows' own instead (Draws.props). -->
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+</Project>

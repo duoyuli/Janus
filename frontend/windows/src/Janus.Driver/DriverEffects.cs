@@ -1,0 +1,33 @@
+using Janus.Platform;
+
+namespace Janus.Driver;
+
+/// <summary>The effects of an app a test drives: nothing reaches the browser, File Explorer or the clipboard of the machine. What the app would have opened, shown
+/// or copied is kept for `state`.</summary>
+public sealed class DriverEffects : ISystemEffects
+{
+    public List<Uri> Opened { get; } = [];
+    public List<string> Revealed { get; } = [];
+    public string? Copied { get; private set; }
+    /// <summary>The last question the app asked since the test said what it answers: no, until it says yes.</summary>
+    public Question? Asked { get; private set; }
+    /// <summary>The folder the person would have picked (`pick-folder`).</summary>
+    public string? Folder { get; set; }
+
+    public bool Answer
+    {
+        get;
+        set => (field, Asked) = (value, null);
+    }
+
+    public void Open(Uri address) => Opened.Add(address);
+    public void Reveal(string path) => Revealed.Add(path);
+    public void Copy(string text) => Copied = text;
+    public Task<string?> PickFolder() => Task.FromResult(Folder);
+
+    public Task<bool> Ask(Question question)
+    {
+        Asked = question;
+        return Task.FromResult(Answer);
+    }
+}

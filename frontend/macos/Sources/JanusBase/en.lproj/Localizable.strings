@@ -1423,6 +1423,7 @@
 "Janus 服务程序没能运行" = "The Janus service couldn't run";
 "点「重试」。还不行的话重新下载安装 Janus，并把详细信息反馈给我们。" = "Click Retry. If it still fails, download and install Janus again, and report the details to us.";
 "Janus 服务 30 秒内没有响应" = "The Janus service didn't respond within 30 seconds";
+"电脑很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。" = "This happens when the computer is busy or there is a lot of data; click Retry and wait a bit longer. If it keeps happening, the reason is usually in the log's last lines (in the details).";
 "Mac 很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。" = "This happens when the Mac is busy or there is a lot of data; click Retry and wait a bit longer. If it keeps happening, the reason is usually in the log's last lines (in the details).";
 "打开" = "Open";
 "打不开这个页面" = "Couldn't Open the Page";
@@ -2011,3 +2012,6 @@
 "只收测试版，可能不稳定" = "Release candidates only; they may be unstable";
 "只收测试版，可能不稳定。稳定版已经有 %@，想用就换到稳定版" = "Release candidates only; they may be unstable. Stable %@ is out: switch to Stable to get it";
 "只收测试版，可能不稳定。现在装的是稳定版 %@，有比它新的测试版时才更新" = "Release candidates only; they may be unstable. You have stable %@; it updates once a release candidate is newer";
+/* The Windows app (frontend/windows) */
+"Windows 版还没有这一页。" = "The Windows app does not have this page yet.";
+"当前页面" = "Current page";

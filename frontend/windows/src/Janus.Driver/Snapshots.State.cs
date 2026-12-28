@@ -1,0 +1,74 @@
+using Janus.Base;
+using Janus.Platform;
+using Janus.State;
+using Janus.Wire;
+
+namespace Janus.Driver;
+
+/// <summary>`state <name>`: what the app shows, under the Mac driver's keys (`Snapshots+State.swift`). One this app has nothing for is not written.</summary>
+public sealed partial class Snapshots
+{
+    private readonly List<string> toasts = [];
+
+    /// <summary>What the app told the person, for longer than it shows.</summary>
+    private void FollowNotices()
+    {
+        model.Changed += _ =>
+        {
+            if (model.Stores?.Root is not { } root) return;
+            root.Changed += property =>
+            {
+                if (property == nameof(AppStore.Toast) && root.Toast is { } said) toasts.Add(said);
+            };
+        };
+    }
+
+    private Json State()
+    {
+        if (model.Stores is not { } stores || stores.Root.Setup is not { } setup)
+            return Json.Of(("agents", Json.Null), ("backend", Phase(model.Backend.Now)), ("problem", model.Backend.Now is Backend.Phase.Failed(var why) ? why.Json : Json.Null),
+                ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("unknown", Strings(unknown)));
+        var root = stores.Root;
+        return Json.Of(
+            ("backend", Phase(model.Backend.Now)), ("owned", model.Backend.Owned), ("connected", root.ServiceLostAt is null),
+            ("screen", Name(root.Screen)), ("settings", root.ShowingSettings), ("language", L.ServerLanguage),
+            ("history", Json.Of(("back", Strings(root.BackStack.Select(s => Name(s)!))), ("forward", Strings(root.ForwardStack.Select(s => Name(s)!))), ("canGoBack", root.CanGoBack))),
+            ("toast", toasts.LastOrDefault()), ("toasts", Strings(toasts)),
+            ("asked", Effects.Asked is { } q ? Json.Of(("title", q.Title), ("text", q.Text), ("ok", q.Yes)) : Json.Null),
+            ("problems", Json.List(root.Problems.Select(p => p.Problem.Json))),
+            // macOS asks for its permissions over the window; Windows has none.
+            ("permissionsReview", false),
+            ("opened", Strings(Effects.Opened.Select(u => u.AbsoluteUri))), ("revealed", Strings(Effects.Revealed)), ("copied", Effects.Copied),
+            ("agents", Json.List(setup.Agents.Select(a => Json.Of(("id", a["id"]), ("phase", a["phase"]), ("pill", a["pill"]))))),
+            ("employees", Json.List(setup.Employees.Select(e => Json.Of(("id", e.Id))))),
+            ("projects", Json.List(setup.Projects.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("path", p.Path), ("who", p.Who?.Json ?? Json.Null), ("whoName", p.WhoName),
+                ("problems", Strings(p.Problems.Select(x => x.Text))))))),
+            ("presets", Json.List(setup.Presets.Select(p => Json.Of(("id", p.Id), ("name", p.Name), ("line", p.Line))))),
+            ("inboxWaiting", root.Pending), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("unknown", Strings(unknown)));
+    }
+
+    private static Json Sidebar(AppStores stores)
+    {
+        var (side, view) = (stores.Sidebar, stores.Root.Sidebar);
+        return Json.Of(("open", side.Open), ("grouping", side.Grouping == SidebarModel.By.State ? "state" : "project"), ("folded", Strings(side.Folded)),
+            ("projects", Json.List(view.Projects.Select(Group))), ("byState", Json.List(view.ByState.Select(Group))), ("loose", Json.List(view.Loose.Select(Row))), ("looseMore", view.LooseMore),
+            ("cloning", Json.List(view.Cloning.Select(c => Json.Of(("id", c.Id), ("name", c.Name), ("failed", c.Failed), ("line", c.Line), ("why", c.Why))))));
+    }
+
+    private static Json Group(SidebarView.Group g) => Json.Of(("id", g.Id), ("name", g.Name), ("waiting", g.Waiting), ("working", g.Working), ("more", g.More),
+        ("records", Json.List(g.Records.Select(Row))), ("loops", g.Loops is { } l ? Json.Of(("count", l.Count), ("waiting", l.Waiting), ("line", l.Line)) : Json.Null));
+
+    private static Json Row(RecordRow r) => Json.Of(("id", r.Id), ("owner", r.Owner == Owner.Solo ? "solo" : "run"), ("title", r.Title), ("label", r.Label.Text), ("waiting", r.Waiting),
+        ("time", r.Time), ("atWork", r.AtWork), ("people", Strings(r.People.Select(p => p.Name))));
+
+    private static Json Strings(IEnumerable<string> all) => Json.List(all.Select(s => (Json)s));
+
+    private static string Phase(Backend.Phase phase) => phase switch
+    {
+        Backend.Phase.Starting => "starting",
+        Backend.Phase.Ready => "ready",
+        Backend.Phase.Failed => "failed",
+        Backend.Phase.Stale => "stale",
+        _ => "held",
+    };
+}

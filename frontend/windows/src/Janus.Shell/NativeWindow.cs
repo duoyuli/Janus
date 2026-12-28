@@ -1,0 +1,13 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+
+namespace Janus.Shell;
+
+/// <summary>What the window is asked of the system itself.</summary>
+internal static partial class NativeWindow
+{
+    public static double Scale(Window window) => GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
+
+    [LibraryImport("user32")]
+    private static partial uint GetDpiForWindow(nint window);
+}

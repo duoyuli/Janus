@@ -1,0 +1,93 @@
+using Janus.Base;
+
+namespace Janus.Wire;
+
+/// <summary>One who works: a digital employee, or an Agent itself.</summary>
+public sealed record One(One.Kind What, string Id)
+{
+    public enum Kind { Employee, Agent }
+
+    public static One? Of(Json j) => j["employee"].String is { } employee ? new(Kind.Employee, employee) : j["agent"].String is { } agent ? new(Kind.Agent, agent) : null;
+
+    public Json Json => Json.Of((What == Kind.Employee ? "employee" : "agent", Id));
+}
+
+/// <summary>Who a piece of work goes to: one person, a preset, or a team put together for it (`backend/crates/janus-model/src/who.rs`).</summary>
+public abstract record Who
+{
+    private Who() { }
+    public sealed record Single(One One) : Who;
+    public sealed record Preset(string Id) : Who;
+    /// <summary>As the server sent it: the page that puts teams together reads what is in it.</summary>
+    public sealed record Team(Json Crew) : Who;
+
+    public static Who? Of(Json j) => One.Of(j) is { } one ? new Single(one) : j["preset"].String is { } preset ? new Preset(preset)
+        : j["team"].IsNull ? null : new Team(j["team"]);
+
+    public Json Json => this switch
+    {
+        Single(var one) => one.Json,
+        Preset(var id) => Json.Of(("preset", id)),
+        Team(var crew) => Json.Of(("team", crew)),
+        _ => Json.Null,
+    };
+}
+
+/// <summary>Something in the way, as the server words it, with the button and the settings pane that fix it.</summary>
+public sealed record Fix(string Text, string? Action, string? Tab)
+{
+    public static Fix Of(Json j) => new(j["text"].Str, j["action"].String, j["tab"].String);
+}
+
+/// <summary>A digital employee (`backend/crates/janus-library/src/employee/mod.rs`, `Employee`).</summary>
+public sealed class Employee(Json j) : Served(j)
+{
+    public string Id { get; } = j["id"].Str;
+    public string Name { get; } = j["name"].Str;
+    /// <summary>What it is responsible for.</summary>
+    public string Duty { get; } = j["duty"].Str;
+    /// <summary>Its face.</summary>
+    public Person Person { get; } = new(j["id"].Str, j["name"].Str, j["hue"].Named(Hue.Grey), j["avatar"].Str.Length > 0, null);
+    /// <summary>Out of use: in no picker, kept with its history.</summary>
+    public bool Archived { get; } = j["archived"].Truthy;
+    /// <summary>Why it cannot run now, as the server says; null when it can.</summary>
+    public string? Unavailable { get; } = j["unavailable"].String;
+}
+
+/// <summary>A folder, who its work goes to by default, and what everyone working in it is given
+/// (`backend/crates/janus-library/src/project.rs`).</summary>
+public sealed class Project(Json j) : Served(j)
+{
+    public string Id { get; } = j["id"].Str;
+    public string Name { get; } = j["name"].Str;
+    public string Path { get; } = j["path"].Str;
+    public Who? Who { get; } = Who.Of(j["who"]);
+    /// <summary>Who that is, in words.</summary>
+    public string WhoName { get; } = j["whoName"].Str;
+    /// <summary>What keeps its work from starting, with what fixes each.</summary>
+    public Many<Fix> Problems { get; } = [.. j["problems"].Array.Select(Fix.Of)];
+}
+
+/// <summary>A team kept to be used again, in any project (`backend/crates/janus-library/src/preset.rs`).</summary>
+public sealed class Preset(Json j) : Served(j)
+{
+    public string Id { get; } = j["id"].Str;
+    public string Name { get; } = j["name"].Str;
+    /// <summary>How many are in it and who leads, in words.</summary>
+    public string Line { get; } = j["line"].Str;
+}
+
+/// <summary>The setup objects (`GET /api/setup`).</summary>
+public sealed class Setup(Json j) : Served(j)
+{
+    public static readonly Setup Empty = new(Json.Null);
+
+    public Many<Json> Agents { get; } = [.. j["agents"].Array];
+    public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
+    public Many<Project> Projects { get; } = [.. j["projects"].Array.Select(p => new Project(p))];
+    public Many<Preset> Presets { get; } = [.. j["presets"].Array.Select(p => new Preset(p))];
+    /// <summary>Who a temporary chat goes to where nothing says otherwise; null while no Agent can work.</summary>
+    public One? TemporaryWho { get; } = One.Of(j["defaultWho"]["temporary"]);
+    /// <summary>Who a new project starts with.</summary>
+    public Who? NewProjectWho { get; } = Who.Of(j["defaultWho"]["project"]);
+}
