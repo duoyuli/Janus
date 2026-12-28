@@ -153,8 +153,10 @@ public sealed partial class CodeBox : UserControl
         var side = new Sideways(code).View;
         side.Padding = new(12, 10, 12, 12);
         var copy = Parts.Symbol(Icon.Copy, L.Text("复制代码"), () => effects.Copy(text), Theme.Faint, 12);
-        var head = Parts.Row(8, 0, Parts.Text(language, Face.Fine, Theme.Faint), copy);
-        head.Padding = new(12, 2, 4, 0);
-        Content = new Border { Child = Parts.Column(0, head, side), Background = Theme.Up2, CornerRadius = Radius.Field };
+        // Without a language there is no line for it: the button is beside the code.
+        var head = language.Length == 0 ? null : Parts.Row(8, 0, Parts.Text(language, Face.Fine, Theme.Faint), copy);
+        if (head is not null) head.Padding = new(12, 2, 4, 0);
+        else (copy.VerticalAlignment, copy.Margin) = (VerticalAlignment.Top, new(0, 2, 4, 0));
+        Content = new Border { Child = head is null ? Parts.Row(0, 0, side, copy) : Parts.Column(0, head, side), Background = Theme.Up2, CornerRadius = Radius.Field };
     }
 }

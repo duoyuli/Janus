@@ -18,7 +18,7 @@ public sealed partial class Composer : UserControl
         IsTabStop = false;
         input = new()
         {
-            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = height, MaxHeight = 240, FontSize = Face.Text.Size, FontFamily = Face.Sans, Foreground = Theme.Ink,
+            AcceptsReturn = true, IsSpellCheckEnabled = false, TextWrapping = TextWrapping.Wrap, MinHeight = height, MaxHeight = 240, FontSize = Face.Text.Size, FontFamily = Face.Sans, Foreground = Theme.Ink,
             PlaceholderForeground = Theme.Faint, BorderThickness = new(0), Padding = new(4, 2, 4, 2),
         };
         // The box round it is what is seen: the control's own ground and line go.

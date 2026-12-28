@@ -70,10 +70,14 @@ public static partial class Parts
         var row = new Grid { ColumnSpacing = spacing };
         for (var i = 0; i < parts.Length; i++)
         {
+            // One that is not there takes no space either, unless it is the one that keeps the others apart.
+            if (parts[i] is null && i != wide) continue;
+            if (parts[i] is { } part)
+            {
+                Grid.SetColumn((FrameworkElement)part, row.ColumnDefinitions.Count);
+                row.Children.Add(part);
+            }
             row.ColumnDefinitions.Add(new() { Width = i == wide ? new(1, GridUnitType.Star) : GridLength.Auto });
-            if (parts[i] is not { } part) continue;
-            Grid.SetColumn((FrameworkElement)part, i);
-            row.Children.Add(part);
         }
         return row;
     }
