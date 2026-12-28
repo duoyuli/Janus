@@ -100,6 +100,9 @@ public sealed partial class TextField : UserControl
     }
 
     public void TakeFocus() => input.Focus(FocusState.Programmatic);
+
+    /// <summary>Its own menu (paste, spelling) is open, which took the cursor for a moment.</summary>
+    internal bool MenuOpen => input.ContextFlyout is { IsOpen: true } || input.SelectionFlyout is { IsOpen: true };
 }
 
 /// <summary>A field for a key: dots in the place of what is typed, which only the person can uncover, while they hold its button.</summary>

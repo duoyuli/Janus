@@ -11,9 +11,11 @@ namespace Janus.Design;
 public static partial class Parts
 {
     /// <summary>One page: its bar with the title and what goes at its end, and the page under it, no wider than <paramref name="width"/>.</summary>
-    public static Grid Page(string title, UIElement content, UIElement? trail = null, double width = 720)
+    /// <param name="from">What it is a part of, ahead of the title (<see cref="Crumb"/>).</param>
+    public static Grid Page(string title, UIElement content, UIElement? trail = null, double width = 720, UIElement? from = null)
     {
-        var bar = Row(12, 0, Heading(Text(title, Face.Strong)), trail);
+        var name = Heading(Text(title, Face.Strong));
+        var bar = Row(12, 0, from is null ? name : Row(6, 1, from, name), trail);
         (bar.MinHeight, bar.Padding) = (48, new(20, 0, 16, 0));
         var inside = new Border { Child = content, MaxWidth = width + 60, Padding = new(30, 20, 30, 50) };
         var scroll = new ScrollViewer { Content = inside, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -25,6 +27,9 @@ public static partial class Parts
         page.Children.Add(scroll);
         return page;
     }
+
+    /// <summary>The page this one is a part of: a click goes there.</summary>
+    public static StackPanel Crumb(string title, Action open) => Line(6, Bare(Text(title, color: Theme.Dim), title, open), Text("/", color: Theme.Faint));
 
     /// <summary>A part of a page: its title with how many things are in it and its own actions; what it is about; then its rows. The first has no room over it.</summary>
     public static StackPanel Block(string title, UIElement content, int? count = null, string note = "", bool first = false, UIElement? actions = null)
