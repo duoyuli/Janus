@@ -3,9 +3,11 @@
 
 use super::*;
 use crate::testkit::{agents_config, kernel_with, test_agent};
+use janus_base::paths::file_url;
 use janus_base::process::Start;
 use janus_kernel::Change;
 use janus_store::ConfigKind;
+use std::process::Command;
 
 /// A stand-in is the program unless it says otherwise.
 fn stands_in(app: &Path, _log: &Path) -> Result<()> {
@@ -31,10 +33,10 @@ fn publish(dir: &Path, version: &str, more: &[&str]) {
     let files: Vec<(&str, u32, &[u8])> = files.iter().map(|(n, m, b)| (n.as_str(), *m, b.as_slice())).collect();
     let zip = zip::testkit::zip(&files);
     std::fs::write(feed.join(format!("app-{version}.zip")), &zip).unwrap();
+    let url = file_url(&feed.join(format!("app-{version}.zip")));
     let item = format!(
         "<item><sparkle:shortVersionString>{version}</sparkle:shortVersionString>\
-         <enclosure url=\"file://{}/app-{version}.zip\" length=\"{}\" /></item>",
-        feed.display(),
+         <enclosure url=\"{url}\" length=\"{}\" /></item>",
         zip.len()
     );
     for name in ["appcast.xml", "appcast-x64.xml"] {
@@ -42,9 +44,14 @@ fn publish(dir: &Path, version: &str, more: &[&str]) {
     }
 }
 
+/// The feed `publish` writes under `dir`, asked for its newest as macOS does.
+fn feed_of(dir: &Path) -> Source {
+    Source { base: format!("{}/", file_url(&dir.join("feed"))), only: None, verify: stands_in }
+}
+
 /// Agents over `dir`, their program from `dir/feed`: two of Codex and one of Claude Code.
 fn agents(dir: &Path) -> Arc<Agents> {
-    let source = Source { base: format!("file://{}/feed/", dir.display()), verify: stands_in };
+    let source = feed_of(dir);
     let k = kernel_with(dir, crate::shape::check, Box::leak(Box::default()), |_| {});
     let app = Agents::new(k, crate::AgentsConfig { computer_use: source, ..agents_config() });
     for (id, kind) in [("cx", "codex"), ("cx-2", "codex"), ("cc", "claude")] {
@@ -74,7 +81,7 @@ fn standing(app: &Agents, id: &str) -> Standing {
 fn a_system_without_it_has_none_of_it() {
     let dir = janus_base::testkit::scratch::dir("cu-not-here");
     publish(&dir, "26.1", &[]);
-    let source = Source { base: format!("file://{}/feed/", dir.display()), verify: stands_in };
+    let source = feed_of(&dir);
     let k = kernel_with(&dir, crate::shape::check, Box::leak(Box::default()), |c| c.features.computer_use = false);
     let app = Agents::new(k, crate::AgentsConfig { computer_use: source, ..agents_config() });
     app.k.db.put_config(ConfigKind::Agent, "cx", &test_agent("cx", "codex", json!({})), 1).unwrap();
@@ -83,7 +90,7 @@ fn a_system_without_it_has_none_of_it() {
     crate::testkit::stand_in_computer_use(&app.k.cfg.layout, "cx");
     assert!(app.computer_use_standing(&app.agent("cx").unwrap()).is_none());
     assert!(app.hold_computer_use("cx", AgentKind::Codex).is_none());
-    assert!(app.computer_use_server("cx", AgentKind::Codex).is_none());
+    assert!(app.computer_use_given("cx", AgentKind::Codex).is_none());
 }
 
 /// Every Codex agent gets a copy of its own, and only those; a newer version follows.
@@ -107,7 +114,8 @@ fn every_codex_agent_gets_its_own_copy_and_keeps_up() {
     }
     assert_eq!(told, ["cx", "cx-2", "cx", "cx-2"], "the app hears it start and end");
     let client = app.computer_use_home("cx").join(APP).join(CLIENT);
-    assert!(janus_base::sys::is_executable(&std::fs::metadata(&client).unwrap()));
+    // On Windows its name alone says that it can be run.
+    assert!(Os::HERE == Os::Windows || janus_base::sys::is_executable(&std::fs::metadata(&client).unwrap()));
 
     std::fs::remove_file(&client).unwrap();
     app.check_computer_use();
@@ -163,7 +171,7 @@ fn a_copy_left_halfway_is_made_anew() {
     let app = agents(&dir);
     let half = app.computer_use_home("cx").join(".staging-x").join(APP);
     std::fs::create_dir_all(half.join("Contents")).unwrap();
-    assert!(!standing(&app, "cx").ready && app.computer_use_server("cx", AgentKind::Codex).is_none());
+    assert!(!standing(&app, "cx").ready && app.computer_use_given("cx", AgentKind::Codex).is_none());
     publish(&dir, "26.1", &[]);
     app.check_computer_use();
     assert_eq!(placed(&app, "cx").as_deref(), Some("26.1"));
@@ -229,7 +237,7 @@ fn a_running_copy_outlives_its_agent() {
     publish(&dir, "26.1", &[]);
     app.check_computer_use();
     let home = app.computer_use_home("cx");
-    let service = home.join(APP).join("Contents/MacOS/service");
+    let service = home.join(APP).join("Contents/MacOS/service").with_extension(std::env::consts::EXE_EXTENSION);
     std::fs::create_dir_all(service.parent().unwrap()).unwrap();
     std::fs::copy(std::env::current_exe().unwrap(), &service).unwrap();
     let mut running = Command::new(&service)
@@ -297,4 +305,57 @@ fn a_program_openai_did_not_sign_is_refused() {
     }
     assert!(verified(&app, &dir.join("log")).unwrap_err().to_string().contains("没有通过核对"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Where one release is written in the code, that one is taken whatever is newest, and takes the place of any
+/// other, a newer one too: a Janus gone back to an older version has the one it knows.
+#[test]
+fn the_release_written_in_the_code_is_taken_and_no_other() {
+    const ONE: pinned::Pinned = pinned::Pinned {
+        version: "26.1",
+        package: "a.msix",
+        length: 0,
+        entry: "app/%40oai/operate.exe",
+        ..pinned::HERE
+    };
+    let dir = janus_base::testkit::scratch::dir("cu-pinned-release");
+    let beside = dir.join("feed/releases/26.1");
+    std::fs::create_dir_all(&beside).unwrap();
+    let zip = zip::testkit::zip(&[(ONE.entry, 0, b"the one"), ("app/other.exe", 0, b"another")]);
+    std::fs::write(beside.join("a.msix"), &zip).unwrap();
+    let sha256 = janus_base::util::hex(&<sha2::Sha256 as sha2::Digest>::digest(b"the one")).leak();
+    let only: &'static pinned::Pinned = Box::leak(Box::new(pinned::Pinned { length: zip.len() as u64, sha256, ..ONE }));
+    let source = Source { only: Some(only), ..feed_of(&dir) };
+    let k = kernel_with(&dir, crate::shape::check, Box::leak(Box::default()), |_| {});
+    let app = Agents::new(k, crate::AgentsConfig { computer_use: source, ..agents_config() });
+    app.k.db.put_config(ConfigKind::Agent, "cx", &test_agent("cx", "codex", json!({})), 1).unwrap();
+    let cache = app.k.cfg.layout.computer_use();
+    let newer = cache.join("27.0").join(APP).join(CLIENT);
+    std::fs::create_dir_all(newer.parent().unwrap()).unwrap();
+    std::fs::write(newer, "a newer one").unwrap();
+    std::fs::write(cache.join("27.0/.janus-runtime.json"), "{}").unwrap();
+    switch_current(&cache, "27.0").unwrap();
+
+    app.check_computer_use();
+    assert!(standing(&app, "cx").failure.is_none(), "{:?}", standing(&app, "cx").failure);
+    assert_eq!(std::fs::read(app.computer_use_home("cx").join(APP).join(CLIENT)).unwrap(), b"the one");
+    assert!(!cache.join("27.0").exists());
+    let (feed, away) = (dir.join("feed"), dir.join("away"));
+    std::fs::rename(&feed, &away).unwrap();
+    app.check_computer_use();
+    assert!(standing(&app, "cx").failure.is_none(), "it is here: nothing is asked for");
+
+    // A copy of another version, as after an update of Janus: not given, and not said to be ready.
+    let own = app.computer_use_home("cx").join(APP).join(CLIENT);
+    std::fs::write(&own, "the one before").unwrap();
+    assert!(!standing(&app, "cx").ready && app.computer_use_given("cx", AgentKind::Codex).is_none());
+    assert!(app.serve_computer_use("cx", AgentKind::Codex).is_err());
+    // The one kept to copy from is gone too, its folder is not: got again.
+    std::fs::remove_file(cache.join("26.1").join(APP).join(CLIENT)).unwrap();
+    app.check_computer_use();
+    assert!(standing(&app, "cx").failure.is_some(), "it cannot be had now");
+    std::fs::rename(&away, &feed).unwrap();
+    app.check_computer_use();
+    assert!(standing(&app, "cx").ready, "{:?}", standing(&app, "cx").failure);
+    assert_eq!(std::fs::read(own).unwrap(), b"the one");
 }

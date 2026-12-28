@@ -27,7 +27,7 @@ use tokio::sync::mpsc;
 pub const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// What a session opens with besides its working directory: the member's resources the way its
-/// agent takes them, Janus's own servers (the board), the program that operates this Mac
+/// agent takes them, Janus's own servers (the board), the program that operates this computer
 /// (`computer_use`), and the system layer. A reloaded session
 /// gets the same, so it keeps its skills, servers and instructions.
 // @project-doc docs/interfaces/20261031-acp_integration.md#opening
@@ -289,7 +289,7 @@ impl Sessions {
         }
         let mut mcp_servers = launch.mcp_servers;
         mcp_servers.extend(extra);
-        mcp_servers.extend(self.computer_use(h, m));
+        mcp_servers.extend(self.computer_use(h, seat, m));
         let mut resources = launch.delivered;
         resources.extend(given_apart);
         Opening { mcp_servers, own_server, meta, resources }

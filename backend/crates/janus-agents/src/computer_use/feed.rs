@@ -1,10 +1,11 @@
 //! OpenAI's update feed for the ChatGPT desktop app, and the one program Janus takes out of it.
-//! The app is a zip of some 750 MB; the server gives any range of it, so Janus reads the zip's
-//! directory and the stretch the program is in, some 33 MB, with `curl` in its own environment
-//! (its proxies apply).
+//! The app is a zip of some 750 MB, on Windows one too (a package, `.msix`); the server gives any range
+//! of it, so Janus reads the zip's directory and the stretch the program is in, some 33 MB and on Windows
+//! under 1 MB, with `curl` in its own environment (its proxies apply).
 
+use super::pinned::Pinned;
 use super::zip::{self, Entry};
-use super::{APP, logged, run_text};
+use super::{APP, CLIENT, logged, run_text};
 use crate::runtimes::newer;
 use anyhow::{Context, Result, bail};
 use std::ops::Range;
@@ -18,12 +19,24 @@ pub const OFFICIAL: &str = "https://persistent.oaistatic.com/codex-app-prod/";
 /// answered with the whole app instead is stopped here.
 const MOST: u64 = 200 << 20;
 
-/// One release of the app, as the feed lists it.
+/// One release of the app, as the feed lists it or `Pinned` names it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
     url: String,
     length: u64,
+    /// The one file of it that is the program; none where the program is a folder, `APP`.
+    entry: Option<&'static str>,
+}
+
+/// The release `of` under `base`: OpenAI keeps each in a folder of its version.
+pub fn pinned(base: &str, of: &Pinned) -> Release {
+    Release {
+        version: of.version.into(),
+        url: format!("{base}releases/{}/{}", of.version, of.package),
+        length: of.length,
+        entry: Some(of.entry),
+    }
 }
 
 /// The newest release for this machine's chip, from the feed under `base`. No redirect is followed,
@@ -62,7 +75,7 @@ fn release(item: &str, base: &str) -> Option<Release> {
         && version.chars().all(|c| c.is_ascii_digit() || c == '.')
         && !version.contains("..");
     let ours = url.strip_prefix(base).is_some_and(|f| f.ends_with(".zip") && !f.contains(['/', '\\', '?', '#']));
-    (plain && ours && !item.contains("<sparkle:channel>")).then_some(Release { version, url, length })
+    (plain && ours && !item.contains("<sparkle:channel>")).then_some(Release { version, url, length, entry: None })
 }
 
 fn between<'a>(text: &'a str, from: &str, to: &str) -> Option<&'a str> {
@@ -79,7 +92,7 @@ pub fn fetch(release: &Release, into: &Path, log: &Path) -> Result<()> {
     let end = zip::directory(&range(release, tail, &part, log)?)?;
     let directory = range(release, end.clone(), &part, log)?;
     let entries = zip::entries(&directory)?;
-    let (found, stretch) = stretch(&entries, end.start)?;
+    let (found, stretch) = stretch(&entries, release.entry, end.start)?;
     let data = range(release, stretch.clone(), &part, log)?;
     zip::unpack(&found, &data, stretch.start, into)?;
     std::fs::remove_file(&part)?;
@@ -87,22 +100,20 @@ pub fn fetch(release: &Release, into: &Path, log: &Path) -> Result<()> {
 }
 
 /// The entries of the program, each named from `APP` on, and the stretch of the zip they lie in: from
-/// the first of them to whatever comes after the last (the directory, at `end`, at the latest).
-fn stretch(entries: &[Entry], end: u64) -> Result<(Vec<Entry>, Range<u64>)> {
+/// the first of them to whatever comes after the last (the directory, at `end`, at the latest). The program is
+/// the one file `entry`, else the folder `APP`.
+fn stretch(entries: &[Entry], entry: Option<&str>, end: u64) -> Result<(Vec<Entry>, Range<u64>)> {
     let folder = format!("/{APP}/");
-    let at = |e: &Entry| e.name.find(&folder).map(|i| i + 1);
-    let Some(home) = entries.iter().find_map(|e| at(e).map(|i| e.name[..i].to_string())) else {
-        bail!("下载的应用里没有这个程序");
+    let home = entries.iter().find_map(|e| Some(e.name[..e.name.find(&folder)? + 1].to_string()));
+    let named = |name: &str| match (entry, &home) {
+        (Some(entry), _) => (name == entry).then(|| format!("{APP}/{CLIENT}")),
+        (None, Some(home)) => name.strip_prefix(home).filter(|n| n.starts_with(&folder[1..])).map(str::to_string),
+        (None, None) => None,
     };
-    let found: Vec<Entry> = entries
-        .iter()
-        .filter_map(|e| {
-            let name = e.name.strip_prefix(&home).filter(|n| n.starts_with(&folder[1..]))?.to_string();
-            let mut e = e.clone();
-            e.name = name;
-            Some(e)
-        })
-        .collect();
+    let found: Vec<Entry> = entries.iter().filter_map(|e| Some(e.called(named(&e.name)?))).collect();
+    if found.is_empty() {
+        bail!("下载的应用里没有这个程序");
+    }
     let first = found.iter().map(|e| e.at).min().unwrap_or(end);
     let last = found.iter().map(|e| e.at).max().unwrap_or(end);
     let after = entries.iter().map(|e| e.at).filter(|at| *at > last).min().unwrap_or(end);
@@ -161,5 +172,41 @@ mod tests {
         assert_eq!((found.version.as_str(), found.length), ("26.10.2", 12));
         assert_eq!(found.url, format!("{BASE}a-26.10.2.zip"), "the whole app, not an update from an older version");
         assert!(newest_in("<html>sign in to the network</html>", BASE).is_err());
+    }
+
+    /// From a package of Windows only the one file comes, under the name it is started by; nothing beside it,
+    /// however alike its name, and a package without it is refused.
+    #[test]
+    fn the_one_program_of_a_package_is_taken() {
+        let dir = janus_base::testkit::scratch::dir("cu-package");
+        let entry = "app/%40oai/sky/operate.exe";
+        let zip = |name: &str| {
+            let files: [(&str, u32, &[u8]); 3] =
+                [("app/node.exe", 0, b"node"), (name, 0, b"operates"), ("app/%40oai/sky/operate.exe.txt", 0, b"about")];
+            zip::testkit::zip(&files)
+        };
+        let release = |file: &str, length: usize| Release {
+            version: "1".into(),
+            url: janus_base::paths::file_url(&dir.join(file)),
+            length: length as u64,
+            entry: Some(entry),
+        };
+        let whole = zip(entry);
+        std::fs::write(dir.join("a.msix"), &whole).unwrap();
+        std::fs::create_dir(dir.join("into")).unwrap();
+        fetch(&release("a.msix", whole.len()), &dir.join("into"), &dir.join("log")).unwrap();
+        assert_eq!(std::fs::read(dir.join("into").join(APP).join(CLIENT)).unwrap(), b"operates");
+        assert_eq!(std::fs::read_dir(dir.join("into")).unwrap().count(), 1, "nothing else");
+        let other = zip("app/%40oai/sky/other.exe");
+        std::fs::write(dir.join("b.msix"), &other).unwrap();
+        let err = fetch(&release("b.msix", other.len()), &dir.join("into"), &dir.join("log")).unwrap_err();
+        assert!(err.to_string().contains("没有这个程序"));
+    }
+
+    /// Where the pinned release is: in the folder of its version, under the feed's own address.
+    #[test]
+    fn the_pinned_release_is_beside_the_feed() {
+        let r = pinned(OFFICIAL, &super::super::pinned::HERE);
+        assert!(r.url.starts_with(&format!("{OFFICIAL}releases/{}/ChatGPT-", r.version)) && r.url.ends_with(".msix"));
     }
 }

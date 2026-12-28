@@ -6,9 +6,12 @@ use std::io::Read;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
-/// The end of a zip that is sure to hold the record of where its directory is: the record and the
-/// longest comment after it.
-pub const END_AT_MOST: u64 = 22 + 0xffff;
+/// The end of a zip that is sure to hold the record of where its directory is: the record, the longest
+/// comment after it and, before it, the larger record a package of Windows has as well (`BIG`).
+pub const END_AT_MOST: u64 = 22 + 0xffff + BIG + 20;
+
+/// How long the record is that says where the directory of a large zip is (zip64).
+const BIG: u64 = 56;
 
 /// The most one entry may unpack to: a zip that says more is not the program Janus knows.
 const LARGEST: u64 = 300 << 20;
@@ -27,6 +30,13 @@ pub struct Entry {
     mode: u32,
 }
 
+impl Entry {
+    /// The same entry under another name, to unpack it as.
+    pub fn called(&self, name: String) -> Entry {
+        Entry { name, ..self.clone() }
+    }
+}
+
 fn u16_at(b: &[u8], at: usize) -> Result<u16> {
     let v = b.get(at..at + 2).context("压缩包不完整")?;
     Ok(u16::from_le_bytes([v[0], v[1]]))
@@ -37,14 +47,22 @@ fn u32_at(b: &[u8], at: usize) -> Result<u32> {
     Ok(u32::from_le_bytes([v[0], v[1], v[2], v[3]]))
 }
 
+fn u64_at(b: &[u8], at: usize) -> Result<u64> {
+    Ok(u64::from(u32_at(b, at)?) | u64::from(u32_at(b, at + 4)?) << 32)
+}
+
 /// Where the directory is in the zip whose end is `tail`.
 pub fn directory(tail: &[u8]) -> Result<Range<u64>> {
     let end = tail.windows(4).rposition(|w| w == b"PK\x05\x06").context("下载的文件不是压缩包")?;
     let (size, at) = (u32_at(tail, end + 12)?, u32_at(tail, end + 16)?);
-    if at == u32::MAX || size == u32::MAX {
-        bail!("压缩包的格式不认识");
-    }
-    Ok(u64::from(at)..u64::from(at) + u64::from(size))
+    let (size, at) = if at == u32::MAX || size == u32::MAX {
+        // Said by the larger record instead, which Windows' packages have whatever their size.
+        let big = tail[..end].windows(4).rposition(|w| w == b"PK\x06\x06").context("压缩包的格式不认识")?;
+        (u64_at(tail, big + 40)?, u64_at(tail, big + 48)?)
+    } else {
+        (size.into(), at.into())
+    };
+    Ok(at..at.checked_add(size).context("压缩包的格式不认识")?)
 }
 
 /// What the directory lists.
@@ -187,10 +205,25 @@ pub mod testkit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_base::sys::Os;
 
     fn read(zip: &[u8], into: &Path) -> Result<()> {
         let at = directory(zip)?;
         unpack(&entries(&zip[at.start as usize..at.end as usize])?, zip, 0, into)
+    }
+
+    /// Where a large zip's directory is, is read from the record before the usual one, which then says
+    /// nothing; one that has neither is refused.
+    #[test]
+    fn a_large_zips_directory_is_found() {
+        let numbers = |n: &[u64]| n.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<u8>>();
+        let usual = [&b"PK\x05\x06\0\0\0\0"[..], &[0xff; 12], &[0; 2]].concat();
+        let big =
+            [&b"PK\x06\x06"[..], &numbers(&[44]), &[45, 0, 45, 0], &[0; 8], &numbers(&[2, 2, 300, 5 << 32])].concat();
+        assert_eq!(big.len() as u64, BIG);
+        let tail = [&b"what is packed"[..], &big, b"PK\x06\x07", &[0; 16], &usual].concat();
+        assert_eq!(directory(&tail).unwrap(), (5 << 32)..(5 << 32) + 300);
+        assert!(directory(&usual).is_err());
     }
 
     /// Files come out as they went in, with who may run them, folders and links too.
@@ -207,7 +240,8 @@ mod tests {
         read(&zip, &dir).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("a/run")).unwrap(), long);
         let runs = |name: &str| janus_base::sys::is_executable(&std::fs::metadata(dir.join(name)).unwrap());
-        assert!(runs("a/run") && !runs("a/plain"));
+        // On Windows nothing in a file says that it is a program.
+        assert_eq!((runs("a/run"), runs("a/plain")), (Os::HERE == Os::Macos, false));
         assert_eq!(std::fs::read_to_string(dir.join("a/link")).unwrap(), "kept as it is");
         assert!(dir.join("a/empty").is_dir());
         let _ = std::fs::remove_dir_all(&dir);

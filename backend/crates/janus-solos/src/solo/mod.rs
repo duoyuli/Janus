@@ -201,7 +201,7 @@ impl Holder for Solo {
     }
 
     /// The person reads what a chat and a Loop do; a consolidation only reads and writes memory.
-    fn operates_mac(&self) -> bool {
+    fn operates_computer(&self) -> bool {
         self.kind != SoloKind::Consolidation
     }
 }

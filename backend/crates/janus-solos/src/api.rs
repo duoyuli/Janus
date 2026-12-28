@@ -49,6 +49,11 @@ pub fn routes() -> Router<Arc<Solos>> {
         .route("/mcp/solo/{id}/{token}/subtask/{subtask}", post(serve::janus::<Solos>).get(serve::no_stream))
         .route("/mcp/solo/{id}/{token}/lead/tools", post(serve::routed::<Solos>).get(serve::no_stream))
         .route("/mcp/solo/{id}/{token}/subtask/{subtask}/tools", post(serve::routed::<Solos>).get(serve::no_stream))
+        .route("/mcp/solo/{id}/{token}/lead/computer-use", post(serve::computer_use::<Solos>).get(serve::no_stream))
+        .route(
+            "/mcp/solo/{id}/{token}/subtask/{subtask}/computer-use",
+            post(serve::computer_use::<Solos>).get(serve::no_stream),
+        )
 }
 
 // Chats.

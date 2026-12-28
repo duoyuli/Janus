@@ -56,7 +56,7 @@ pub struct Settings {
     /// `JANUS_MAIL_URL` (`imap://127.0.0.1:<port>` takes plain IMAP on the loopback). Empty, the
     /// default, for Gmail's own. Only the tests set it, to a stand-in on the loopback.
     pub mail_url: String,
-    /// Where the program that lets Codex operate this Mac comes from instead of OpenAI's update
+    /// Where the program that lets Codex operate this computer comes from instead of OpenAI's update
     /// feed: `JANUS_COMPUTER_USE_URL`, the folder the feed and its files are in. Empty, the
     /// default, for OpenAI's own. Only the tests set it; what comes from there is checked alike.
     pub computer_use_url: String,

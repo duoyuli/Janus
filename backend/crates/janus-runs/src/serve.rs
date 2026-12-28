@@ -14,6 +14,7 @@ use janus_session::mcp::{JanusTools, let_in, no_such_tool};
 use janus_session::serve::{Calling, SessionServers, tool_instructions, tool_list};
 use serde_json::Value;
 use std::sync::Arc;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 impl Runs {
     /// Every tool a session of a goal run with `tools` has (`tools/list`), described in `lang`:
@@ -96,6 +97,17 @@ impl SessionServers for Runs {
     async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
         let run = self.let_in(id, token, seat)?;
         self.sessions.router_request(&run, seat, req).await
+    }
+
+    fn computer_use(
+        &self,
+        id: &str,
+        token: &str,
+        seat: &SessionKey,
+        message: Value,
+    ) -> Result<Option<UnboundedReceiver<Value>>> {
+        let run = self.let_in(id, token, seat)?;
+        self.sessions.computer_use_request(&*run, seat, message)
     }
 }
 

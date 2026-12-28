@@ -3,24 +3,6 @@
 # How it is run: tests.py beside this file. A test for macOS alone is not listed: it is not built there.
 
 [[group]]
-name = "操作电脑还没有"
-why = "Codex 操作电脑在 Windows 上还没做，`computer_use::HERE` 如实说没有；做出来时一起过。"
-tests = [
-  "janus::tests::flow::computer_use::a_codex_chat_operates_the_mac_and_shows_how_that_goes",
-  "janus::tests::flow::computer_use::a_runs_and_a_loops_sessions_have_it_and_a_consolidation_does_not",
-  "janus::tests::flow::computer_use::a_session_opens_without_it_when_there_is_none",
-  "janus::tests::flow::computer_use::the_librarys_copy_is_not_given_beside_the_agents_own",
-  "janus_agents::computer_use::tests::a_copy_in_use_is_not_replaced",
-  "janus_agents::computer_use::tests::a_copy_left_halfway_is_made_anew",
-  "janus_agents::computer_use::tests::a_download_that_fails_leaves_nothing_and_takes_nothing_away",
-  "janus_agents::computer_use::tests::a_running_copy_outlives_its_agent",
-  "janus_agents::computer_use::tests::an_agent_saved_during_the_download_gets_its_copy_too",
-  "janus_agents::computer_use::tests::every_codex_agent_gets_its_own_copy_and_keeps_up",
-  "janus_agents::computer_use::tests::what_a_session_showed_stands_until_the_next_shows_otherwise",
-  "janus_agents::computer_use::zip::tests::what_was_packed_comes_out",
-]
-
-[[group]]
 name = "命令经过 /bin/sh 或 /bin/zsh"
 why = "管家的 Shell 和「命令行环境」里试运行的命令，在 Windows 上用哪个 shell 还没定。"
 tests = [

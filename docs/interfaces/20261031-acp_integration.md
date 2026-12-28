@@ -20,7 +20,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 
 - Codex 的系统层在启动进程时的配置里。Pi 的整个开场，OpenCode 的 Skill 和系统层，也要在启动时给（[`Opening::at_launch`](../../backend/crates/janus-session/src/open.rs)）。
 - 会话的令牌不放在 Agent 运行的命令读得到的地方：它的命令继承进程的环境变量。所以 Pi 的启动器读完就删掉变量，OpenCode 的变量里不写 MCP 地址。
-- 资源库的 MCP 服务器和它们的值不交给 Agent，都经 Janus 的[路由](../domains/20261116-resource_library.md#delivery)。例外是操作电脑的程序，它只认 Codex 作父进程（[`computer_use.rs`](../../backend/crates/janus-session/src/computer_use.rs)）。
+- 资源库的 MCP 服务器和它们的值不交给 Agent，都经 Janus 的[路由](../domains/20261116-resource_library.md#delivery)。例外是操作电脑的程序：它在 macOS 上只认 Codex 作父进程，在 Windows 上要靠 Codex 随请求带的轮次编号（[`computer_use.rs`](../../backend/crates/janus-session/src/computer_use.rs)）。
 
 <a id="system_layer"></a>
 ## 系统层

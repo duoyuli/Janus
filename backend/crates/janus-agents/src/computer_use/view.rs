@@ -1,9 +1,10 @@
-//! What an Agent's 「操作电脑」 line says: whether its sessions can operate this Mac, what is still
+//! What an Agent's 「操作电脑」 line says: whether its sessions can operate this computer, what is still
 //! missing, and what was asked of it. Clients only lay it out.
 
 use super::{LOG, Standing};
 use janus_base::lang::Lang;
 use janus_base::problem::{Logs, Problem};
+use janus_base::sys::Os;
 use serde::Serialize;
 
 janus_base::wire_enum! {
@@ -35,19 +36,25 @@ pub struct Line {
     pub retry: bool,
 }
 
-/// Agent's line in `l`.
-pub fn line(s: &Standing, l: Lang) -> Line {
-    let later = l.pick(
-        "Janus 在后台从 OpenAI 下载这个程序，约 33 MB。现在开的会话还不能操作电脑，之后的可以。",
-        "Janus is downloading OpenAI's program for this in the background, about 33 MB. Sessions opened now can't operate the Mac yet; later ones can.",
-    );
+/// Agent's line in `l`, on system `os`.
+pub fn line(s: &Standing, os: Os, l: Lang) -> Line {
+    let later = match os {
+        Os::Macos => l.pick(
+            "Janus 在后台从 OpenAI 下载这个程序，约 33 MB。现在开的会话还不能操作电脑，之后的可以。",
+            "Janus is downloading OpenAI's program for this in the background, about 33 MB. Sessions opened now can't operate the computer yet; later ones can.",
+        ),
+        Os::Windows => l.pick(
+            "Janus 在后台从 OpenAI 下载这个程序，约 1 MB。现在开的会话还不能操作电脑，之后的可以。",
+            "Janus is downloading OpenAI's program for this in the background, about 1 MB. Sessions opened now can't operate the computer yet; later ones can.",
+        ),
+    };
     let without =
-        l.pick("会话照常进行，只是不能操作电脑。", "Sessions work as usual; they just can't operate the Mac.");
+        l.pick("会话照常进行，只是不能操作电脑。", "Sessions work as usual; they just can't operate the computer.");
     if !s.ready {
         return match &s.failure {
             Some(f) if !s.preparing => {
-                let title = l.pick("操作电脑的程序没准备好", "The program for operating the Mac isn't ready");
-                let what = l.pick("操作电脑的程序", "the program for operating the Mac");
+                let title = l.pick("操作电脑的程序没准备好", "The program for operating the computer isn't ready");
+                let what = l.pick("操作电脑的程序", "the program for operating the computer");
                 let problem = janus_base::problem::install::problem(f.fault, &f.detail, "", what, title, l);
                 Line {
                     state: LineState::Failed,
@@ -69,7 +76,7 @@ pub fn line(s: &Standing, l: Lang) -> Line {
     if let Some(why) = &s.not_started {
         let title = l.pick(
             "上次会话没能启动操作电脑的程序",
-            "The last session couldn't start the program for operating the Mac",
+            "The last session couldn't start the program for operating the computer",
         );
         return Line {
             state: LineState::NotStarted,
@@ -94,16 +101,30 @@ pub fn line(s: &Standing, l: Lang) -> Line {
             retry: false,
         };
     }
-    Line {
-        state: LineState::Ready,
-        text: l.pick("能看和操作这台 Mac 上的应用", "Can See and Operate Apps on This Mac"),
-        note: l.pick(
-            "权限是「完全访问」时，它操作应用前不会逐个问你；换成会先问的权限，就在 Janus 里问。第一次用时，macOS 会请你给「Codex Computer Use」打开「屏幕录制」和「辅助功能」。",
-            "With full access it doesn't ask before operating each app; with a permission mode that asks, it asks in Janus. The first time, macOS has you turn on Screen Recording and Accessibility for Codex Computer Use.",
+    let (text, note) = match os {
+        Os::Macos => (
+            l.pick("能看和操作这台 Mac 上的应用", "Can See and Operate Apps on This Mac"),
+            l.pick(
+                "权限是「完全访问」时，它操作应用前不会逐个问你；换成会先问的权限，就在 Janus 里问。第一次用时，macOS 会请你给「Codex Computer Use」打开「屏幕录制」和「辅助功能」。",
+                "With full access it doesn't ask before operating each app; with a permission mode that asks, it asks in Janus. The first time, macOS has you turn on Screen Recording and Accessibility for Codex Computer Use.",
+            ),
         ),
-        problem: None,
-        retry: false,
-    }
+        Os::Windows if s.no_web => (
+            l.pick("能看和操作这台电脑上的应用，网页除外", "Can See and Operate Apps on This PC, Except Web Pages"),
+            l.pick(
+                "要看浏览器里的网页，先用 ChatGPT 账号登录这个 Agent；API Key 不行。它操作时会占用鼠标和键盘，按 Esc 就停下。权限是「完全访问」时，它操作应用前不会逐个问你；换成会先问的权限，就在 Janus 里问。",
+                "To let it look at web pages in a browser, sign this agent in with a ChatGPT account; an API key isn't enough. It takes over the mouse and keyboard while it works; press Esc to stop it. With full access it doesn't ask before operating each app; with a permission mode that asks, it asks in Janus.",
+            ),
+        ),
+        Os::Windows => (
+            l.pick("能看和操作这台电脑上的应用", "Can See and Operate Apps on This PC"),
+            l.pick(
+                "它操作时会占用鼠标和键盘，按 Esc 就停下。权限是「完全访问」时，它操作应用前不会逐个问你；换成会先问的权限，就在 Janus 里问。",
+                "It takes over the mouse and keyboard while it works; press Esc to stop it. With full access it doesn't ask before operating each app; with a permission mode that asks, it asks in Janus.",
+            ),
+        ),
+    };
+    Line { state: LineState::Ready, text, note, problem: None, retry: false }
 }
 
 #[cfg(test)]
@@ -116,24 +137,36 @@ mod tests {
     /// it asks, and what failed earlier no longer shows.
     #[test]
     fn the_line_says_what_is_missing_first() {
-        let state = |s: &Standing| line(s, Lang::Zh).state;
+        let state = |s: &Standing| line(s, Os::Macos, Lang::Zh).state;
         let failure = Some(Failure { detail: "没能连上下载服务器".into(), fault: Fault::Network });
         assert_eq!(state(&Standing { preparing: true, ..Default::default() }), LineState::Preparing);
         let failed = Standing { failure: failure.clone(), ..Default::default() };
-        let l = line(&failed, Lang::Zh);
+        let l = line(&failed, Os::Macos, Lang::Zh);
         assert_eq!(l.state, LineState::Failed);
         assert!(l.problem.unwrap().title.contains("连不上"), "the reason, and what to do");
         assert_eq!(state(&Standing { preparing: true, ..failed }), LineState::Preparing, "being tried again");
 
         let ready = Standing { ready: true, failure, ..Default::default() };
-        let l = line(&ready, Lang::Zh);
+        let l = line(&ready, Os::Macos, Lang::Zh);
         assert!(l.state == LineState::Ready && l.problem.is_none(), "an update that failed takes nothing away");
         assert!(l.note.contains("完全访问") && l.note.contains("不会逐个问你"), "{}", l.note);
         let refused = Standing { not_permitted: true, ..ready.clone() };
-        let l = line(&refused, Lang::Zh);
+        let l = line(&refused, Os::Macos, Lang::Zh);
         assert!(l.state == LineState::NotPermitted && l.note.contains("屏幕录制") && l.note.contains("辅助功能"));
         let broken = Standing { not_started: Some("exited".into()), ..refused };
-        let l = line(&broken, Lang::En);
+        let l = line(&broken, Os::Macos, Lang::En);
         assert_eq!((l.state, l.problem.unwrap().detail.as_str()), (LineState::NotStarted, "exited"));
+    }
+    /// On Windows nothing is asked of the system's settings. What it says instead: how to stop it, and, for
+    /// an agent that is not signed in to ChatGPT, that web pages need that.
+    #[test]
+    fn on_windows_the_line_says_how_to_stop_it_and_what_web_pages_need() {
+        let ready = Standing { ready: true, ..Default::default() };
+        let l = line(&ready, Os::Windows, Lang::Zh);
+        assert!(l.note.contains("Esc") && l.note.contains("不会逐个问你") && !l.note.contains("ChatGPT"));
+        assert!(!l.note.contains("macOS") && !l.text.contains("Mac"));
+        let l = line(&Standing { no_web: true, ..ready }, Os::Windows, Lang::Zh);
+        assert_eq!(l.state, LineState::Ready, "everything else works");
+        assert!(l.text.contains("网页除外") && l.note.contains("用 ChatGPT 账号登录"), "{} {}", l.text, l.note);
     }
 }

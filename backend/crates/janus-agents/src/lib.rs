@@ -61,7 +61,7 @@ pub struct AgentsConfig {
     /// How long after start the runtimes are first checked for a newer version
     /// (`runtimes::FIRST_CHECK_AFTER`).
     pub runtime_check_after: std::time::Duration,
-    /// Where the program that operates this Mac comes from (`computer_use`).
+    /// Where the program that operates this computer comes from (`computer_use`).
     pub computer_use: computer_use::Source,
     /// macOS's program for the keychain (`security`), which removes what an agent's sign-in left there.
     pub security: String,
@@ -74,7 +74,7 @@ pub struct Agents {
     pub cfg: AgentsConfig,
     /// What each runtime's install or update is doing, and the newest versions known (`runtimes`).
     pub(crate) runtime_state: runtimes::RuntimeState,
-    /// Getting the program that operates this Mac, and how it went in sessions (`computer_use`).
+    /// Getting the program that operates this computer, and how it went in sessions (`computer_use`).
     pub(crate) computer_use: computer_use::State,
     /// One mirror of the person's home into a sandbox at a time (`host_env`).
     pub(crate) host_mirror: host_env::HostMirror,
@@ -946,7 +946,7 @@ impl Agents {
         }
         self.forget_quota(id)?;
         self.no_longer_stands_in(id)?;
-        // Its copy of the program that operates this Mac is never taken from under a running one.
+        // Its copy of the program that operates this computer is never taken from under a running one.
         let running = self.computer_use_runs(id);
         for path in self.k.cfg.layout.agent_paths(id).into_iter().filter(|p| !running || *p != self.agent_dir(id)) {
             janus_base::layout::remove(&path);

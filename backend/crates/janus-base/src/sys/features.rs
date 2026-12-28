@@ -19,7 +19,7 @@ crate::wire_enum! {
 pub struct Features {
     /// Calendar, Reminders, Notes and the system's notifications as the steward's sources: Apple's own.
     pub apple_apps: bool,
-    /// Codex operating the computer. OpenAI has it for Windows too; Janus does not get it there yet.
+    /// Codex operating the computer.
     pub computer_use: bool,
     /// The login keychain, where an agent's program may keep its sign-in.
     pub keychain: bool,
@@ -31,7 +31,7 @@ impl Features {
     /// What the system this Janus was built for has.
     pub const HERE: Features = match Os::HERE {
         Os::Macos => Features { apple_apps: true, computer_use: true, keychain: true, trash: true },
-        Os::Windows => Features { apple_apps: false, computer_use: false, keychain: false, trash: false },
+        Os::Windows => Features { apple_apps: false, computer_use: true, keychain: false, trash: false },
     };
 }
 

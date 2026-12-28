@@ -292,7 +292,7 @@ impl Layout {
         self.cache().join("runtimes")
     }
 
-    /// The program that operates this Mac, Codex Computer Use, a directory per version; each agent
+    /// The program that operates this computer, Codex Computer Use, a directory per version; each agent
     /// that uses it has a copy of its own in its configuration directory.
     pub fn computer_use(&self) -> PathBuf {
         self.cache().join("codex-computer-use")

@@ -49,12 +49,12 @@ pub fn routes() -> Router<Arc<Agents>> {
 
 async fn save_agent(State(agents): State<Arc<Agents>>, Body(input): Body<crate::AgentInput>) -> ApiResult {
     let saved = agents.save_agent(&input)?;
-    // A new one's copy of the program that operates this Mac, if its kind has one.
+    // A new one's copy of the program that operates this computer, if its kind has one.
     agents.prepare_computer_use();
     reply(saved)
 }
 
-/// Get the program that operates this Mac again, now: 「重试」 on an Agent's line about it. It goes
+/// Get the program that operates this computer again, now: 「重试」 on an Agent's line about it. It goes
 /// on in the background; the line follows the agents on the global stream.
 async fn prepare_computer_use(State(agents): State<Arc<Agents>>) -> ApiResult {
     agents.prepare_computer_use();

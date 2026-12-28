@@ -43,7 +43,7 @@ pub struct AgentSpec {
     /// only these variables, so the user's shell setup, credentials and agent settings cannot leak in.
     pub env: Vec<(String, String)>,
     /// The runtime version the session runs from and its agent's copy of the program that operates
-    /// this Mac, kept as they are while the session lives.
+    /// this computer, kept as they are while the session lives.
     pub pins: Vec<Arc<janus_agents::runtimes::VersionPin>>,
     /// Takes what it reports of its account's quota; none for a kind whose runtime does not.
     pub quota: Option<Arc<QuotaReporter>>,
@@ -79,6 +79,8 @@ pub struct AcpConn {
     /// The place this process takes among the open agent processes (`seats`), given back when it is
     /// killed or dropped.
     seat: StdMutex<Option<janus_model::seats::Seat>>,
+    /// The server it operates this computer through, from its first message on; it ends with the session.
+    computer_use: StdMutex<Option<janus_agents::computer_use::relay::Served>>,
     /// Where its messages go, for one taken out that was not the startup banner. Weak: the
     /// orchestrator learns the session ended when every sender is gone (`kill` aborts the reader).
     incoming: mpsc::WeakUnboundedSender<Incoming>,
@@ -224,9 +226,23 @@ impl AcpConn {
             kind: spec.kind,
             _pins: spec.pins.clone(),
             seat: StdMutex::new(None),
+            computer_use: StdMutex::new(None),
             incoming,
         };
         Ok((Arc::new(conn), rx))
+    }
+
+    /// Hand `message` to the server it operates this computer through, which `start` starts when it is the first.
+    pub(crate) fn computer_use(
+        &self,
+        start: impl FnOnce() -> Result<janus_agents::computer_use::relay::Served>,
+        message: Value,
+    ) -> Result<Option<mpsc::UnboundedReceiver<Value>>> {
+        let mut served = self.computer_use.lock().unwrap();
+        if served.is_none() {
+            *served = Some(start()?);
+        }
+        Ok(served.as_ref().and_then(|s| s.take(message)))
     }
 
     /// Swallow the startup banner a runtime sends right after `session/new` (`session`, its
@@ -361,6 +377,7 @@ impl AcpConn {
         if let Some(task) = self.task.lock().unwrap().take() {
             task.abort();
         }
+        drop(self.computer_use.lock().unwrap().take());
         let mut child = self.child.lock().await;
         // The agent does not outlive its runtime (AT-02), even when the runtime goes first.
         if child.id().is_some() {

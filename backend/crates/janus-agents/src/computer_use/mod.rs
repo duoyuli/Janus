@@ -1,15 +1,20 @@
-//! Letting an agent operate this Mac: OpenAI's own program for it, Codex Computer Use, which only
-//! comes inside the ChatGPT desktop app. Janus takes it from OpenAI's update feed (`feed`), keeps
-//! it only once macOS confirms whose it is, and puts a copy in the configuration directory of every
-//! agent of a kind that can use it (`Profile::computer_use`), where that agent's own copy must be:
-//! the program finds itself through `CODEX_HOME`. A session gets it as a command MCP server when it
-//! opens. Janus writes nothing in any agent's configuration; the program itself adds a `notify` line
-//! to the agent's `config.toml`, which its sessions do not depend on.
+//! Letting an agent operate this computer: OpenAI's own program for it, which only comes inside the
+//! ChatGPT desktop app. Janus takes it from OpenAI's update feed (`feed`), keeps it only once the system
+//! confirms whose it is, and puts a copy in the configuration directory of every agent of a kind that can
+//! use it (`Profile::computer_use`). A session gets it as a command MCP server when it opens. Janus writes
+//! nothing in any agent's configuration; the program itself adds a `notify` line to the agent's
+//! `config.toml`, which its sessions do not depend on.
+//!
+//! On macOS the program is an MCP server, Codex Computer Use, and finds itself through `CODEX_HOME`, so an
+//! agent's copy must be where it is. On Windows it is a program of one file, always the version `pinned`
+//! names, and the MCP server is Janus's own (`relay`).
 //!
 //! All of it happens in the background. A session never waits for it: without a copy it opens
 //! without the tools (docs/decisions/20261223-agent_runtimes.md#computer_use).
 
 pub mod feed;
+mod pinned;
+pub mod relay;
 pub mod view;
 mod zip;
 
@@ -18,20 +23,31 @@ use crate::runtimes::jobs::Failure;
 use crate::runtimes::{VersionPin, logged, newer, note, packed::signed_by, prune, run_text, switch_current};
 use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
-use janus_base::sys::RealPath;
+use janus_base::sys::{Os, RealPath};
 use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// The program, as OpenAI names it.
-pub const APP: &str = "Codex Computer Use.app";
+/// The folder the program is in: on macOS the app, as OpenAI names it.
+pub const APP: &str = match Os::HERE {
+    Os::Macos => "Codex Computer Use.app",
+    Os::Windows => "Codex Computer Use",
+};
 
-/// Its part that a session starts: the MCP server.
-pub(crate) const CLIENT: &str = "Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient";
+/// Its part that a session starts: the MCP server, or on Windows what `relay` starts.
+pub(crate) const CLIENT: &str = match Os::HERE {
+    Os::Macos => "Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient",
+    Os::Windows => pinned::HERE.name,
+};
+
+/// Its file that is another one in every build: what carries the build's number, or the one file it is.
+const BUILD: &str = match Os::HERE {
+    Os::Macos => "Contents/Info.plist",
+    Os::Windows => CLIENT,
+};
 
 /// Beside an agent's copy: a newer one, checked, that waits until nothing uses the copy.
 const NEXT: &str = ".next";
@@ -57,14 +73,34 @@ const LEFT_CHECKS: (u32, Duration) = (60, Duration::from_secs(10));
 pub struct Source {
     /// The folder of OpenAI's update feeds (`feed::OFFICIAL`); empty in tests that take nothing.
     pub base: String,
+    /// The one release to take, when the feed is not asked for the newest.
+    only: Option<&'static pinned::Pinned>,
     /// Whether an unpacked copy is the program (`verified`); its output goes to the log.
     pub verify: fn(&Path, &Path) -> Result<()>,
 }
 
+/// How a session is given the program.
+pub enum Given {
+    /// Its own MCP server, in ACP's shape, which Codex starts.
+    Program(Value),
+    /// Through Janus's server of it (`Agents::serve_computer_use`).
+    Served,
+}
+
 impl Source {
-    /// The feeds under `base`, what comes from them checked with macOS.
+    /// Nothing to get, and any copy there is will do: in tests.
+    pub fn none() -> Source {
+        Source { base: String::new(), only: None, verify: verified }
+    }
+
+    /// What OpenAI publishes under `base`, and what comes from there checked with the system.
     pub fn at(base: String) -> Source {
-        Source { base, verify: verified }
+        match Os::HERE {
+            Os::Macos => Source { base, only: None, verify: verified },
+            Os::Windows => {
+                Source { base, only: Some(&pinned::HERE), verify: |app, _| pinned::verified(&app.join(CLIENT)) }
+            }
+        }
     }
 }
 
@@ -114,6 +150,9 @@ pub struct Standing {
     pub(crate) failure: Option<Failure>,
     pub not_started: Option<String>,
     pub not_permitted: bool,
+    /// Pages in a browser are kept from it: it asks ChatGPT about each first, and the agent is not signed in
+    /// there.
+    pub no_web: bool,
 }
 
 impl Agents {
@@ -136,6 +175,16 @@ impl Agents {
         self.k.cfg.layout.computer_use().join("current").real_path().ok().filter(|dir| dir.join(APP).is_dir())
     }
 
+    /// Whether the copy `app` has the program, and the one version sessions may start where that is written in the
+    /// code: a copy from before an update of Janus, or a damaged one, is none.
+    fn is_whole(&self, app: &Path) -> bool {
+        let client = app.join(CLIENT);
+        match self.cfg.computer_use.only {
+            Some(only) => std::fs::read(client).is_ok_and(|content| only.is(&content)),
+            None => client.is_file(),
+        }
+    }
+
     fn computer_use_log(&self) -> PathBuf {
         self.k.cfg.layout.runtime_log(LOG)
     }
@@ -147,7 +196,7 @@ impl Agents {
         }
         let preparing = self.computer_use.preparing.lock().unwrap().clone();
         Some(Standing {
-            ready: self.computer_use_home(&c.id).join(APP).join(CLIENT).is_file(),
+            ready: self.is_whole(&self.computer_use_home(&c.id).join(APP)),
             preparing: !matches!(preparing, Preparing::Ended { .. }),
             failure: match preparing {
                 Preparing::Ended { failure, .. } => failure,
@@ -155,6 +204,9 @@ impl Agents {
             },
             not_started: self.computer_use.not_started.lock().unwrap().get(&c.id).cloned(),
             not_permitted: *self.computer_use.not_permitted.lock().unwrap(),
+            no_web: Os::HERE == Os::Windows
+                && (c.auth == crate::AuthMethod::Apikey
+                    || !crate::kinds::codex::signed_in_to_chatgpt(&self.agent_config(&c.id))),
         })
     }
 
@@ -185,7 +237,7 @@ impl Agents {
         janus_base::config::logged(done, "getting Codex Computer Use");
     }
 
-    /// The newest version, downloaded unless it is here, in the place of every agent, those saved
+    /// The version to have, downloaded unless it is here, in the place of every agent, those saved
     /// meanwhile too, which join `ids`. A copy already here is put in place even when there is no
     /// newer one to be had.
     fn get_computer_use(&self, ids: &mut Vec<String>) -> Result<()> {
@@ -209,13 +261,21 @@ impl Agents {
         got.and(placed)
     }
 
-    /// Download the newest version when it is newer than the one here: into a staging folder,
-    /// checked there, and only then under its version.
+    /// Download the newest version when it is newer than the one here, or the one there is to take when it
+    /// is another: into a staging folder, checked there, and only then under its version.
     fn install_computer_use(&self, log: &Path) -> Result<()> {
         let dir = self.k.cfg.layout.computer_use();
-        let newest = feed::newest(&self.cfg.computer_use.base)?;
+        let source = &self.cfg.computer_use;
+        let newest = match source.only {
+            Some(only) => feed::pinned(&source.base, only),
+            None => feed::newest(&source.base)?,
+        };
         let here = self.computer_use_current().and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
-        if here.as_deref().is_some_and(|here| !newer(&newest.version, here)) {
+        let enough = |here: &str| match source.only {
+            Some(only) => here == only.version && self.is_whole(&dir.join(here).join(APP)),
+            None => !newer(&newest.version, here),
+        };
+        if here.as_deref().is_some_and(enough) {
             return Ok(());
         }
         note(log, &format!("开始下载 {}", newest.version));
@@ -229,7 +289,7 @@ impl Agents {
         if target.exists() {
             std::fs::remove_dir_all(&target)?;
         }
-        std::fs::rename(staging.path(), &target)?;
+        janus_base::sys::once_free(|| std::fs::rename(staging.path(), &target))?;
         switch_current(&dir, &newest.version)?;
         prune(&dir, &newest.version, None, &self.runtime_state);
         note(log, &format!("已下载并核对 {}", newest.version));
@@ -260,11 +320,10 @@ impl Agents {
             let log = self.computer_use_log();
             let staging = tempfile::Builder::new().prefix(".staging-").tempdir_in(&home)?;
             let copy = staging.path().join(APP);
-            // `-c` clones on APFS, and copies where that cannot be done.
-            logged(Command::new("cp").args(["-c", "-R", "-p"]).arg(&from).arg(&copy), &log)?;
+            janus_base::sys::copy_program(&from, &copy).context("没能复制一份")?;
             (self.cfg.computer_use.verify)(&copy, &log)?;
             janus_base::layout::remove(&next);
-            std::fs::rename(staging.path(), &next)?;
+            janus_base::sys::once_free(|| std::fs::rename(staging.path(), &next))?;
         }
         self.swap_in_computer_use(&home)
     }
@@ -282,7 +341,7 @@ impl Agents {
             if to.exists() {
                 janus_base::sys::swap(&copy, &to).context("没能换上新的一份")
             } else {
-                Ok(std::fs::rename(&copy, &to)?)
+                Ok(janus_base::sys::once_free(|| std::fs::rename(&copy, &to))?)
             }
         })?;
         if swapped {
@@ -303,7 +362,7 @@ impl Agents {
         if let Ok(_one) = self.computer_use.placing.try_lock() {
             janus_base::config::logged(self.swap_in_computer_use(&home), "putting Codex Computer Use in place");
         }
-        if !home.join(APP).join(CLIENT).is_file() {
+        if !self.is_whole(&home.join(APP)) {
             let lately = match &*self.computer_use.preparing.lock().unwrap() {
                 Preparing::Ended { failure: Some(_), at } => now_ms() - at < TRY_AGAIN_AFTER,
                 Preparing::Ended { failure: None, .. } | Preparing::NotYet | Preparing::Running => false,
@@ -316,32 +375,51 @@ impl Agents {
         Some(self.runtime_state.pin(home.real_path().ok()?))
     }
 
-    /// The program as an MCP server of a session of agent `id`, in ACP's shape; none while the
-    /// agent has no copy. Two things it cannot do without: `CODEX_HOME`, where it finds its own
-    /// background part (without it, it starts the one in the person's `~/.codex`), and a `codex`
-    /// on `PATH`, which it asks for the person's policies: the one the runtime brings.
+    /// How a session of agent `id` is given the program; `None` while the agent has no copy. Two things it cannot do
+    /// without: `CODEX_HOME`, where it keeps its files and, on macOS, finds its own background part (without it,
+    /// that is the person's `~/.codex`), and a `codex`, which it asks for the person's policies: the one the runtime
+    /// brings.
     ///
-    /// The program calls being started this way its old one, and OpenAI's newer plugin goes another
+    /// On macOS the program calls being started this way its old one, and OpenAI's newer plugin goes another
     /// way: when it stops starting, look there first.
-    pub fn computer_use_server(&self, id: &str, kind: AgentKind) -> Option<Value> {
+    pub fn computer_use_given(&self, id: &str, kind: AgentKind) -> Option<Given> {
+        let (client, bin) = self.computer_use_parts(id, kind)?;
+        let home = json!({ "name": "CODEX_HOME", "value": self.agent_config(id) });
+        Some(match Os::HERE {
+            Os::Macos => Given::Program(json!({
+                "name": SERVER, "command": client, "args": ["mcp"],
+                "env": [home, { "name": "PATH", "value": format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", bin.display()) }],
+            })),
+            Os::Windows => Given::Served,
+        })
+    }
+
+    /// Agent `id`'s copy of the program and the folder with the runtime's `codex`; `None` without either.
+    fn computer_use_parts(&self, id: &str, kind: AgentKind) -> Option<(PathBuf, PathBuf)> {
         let cli = kind.profile().computer_use.filter(|_| self.k.cfg.features.computer_use)?;
-        let client = self.computer_use_home(id).join(APP).join(CLIENT);
-        if !client.is_file() {
+        let app = self.computer_use_home(id).join(APP);
+        if !self.is_whole(&app) {
             return None;
         }
         let Some(bin) = self.runtime_ready(kind).and_then(|version| cli(&version)) else {
             janus_base::config::log(format!("{kind}'s runtime has no command of its own: no computer use"));
             return None;
         };
-        Some(json!({
-            "name": SERVER,
-            "command": client,
-            "args": ["mcp"],
-            "env": [
-                { "name": "CODEX_HOME", "value": self.agent_config(id) },
-                { "name": "PATH", "value": format!("{}:/usr/bin:/bin:/usr/sbin:/sbin", bin.display()) },
-            ],
-        }))
+        Some((app.join(CLIENT), bin))
+    }
+
+    /// Start the server a session of agent `id` operates this computer through (`Given::Served`).
+    pub fn serve_computer_use(self: &Arc<Self>, id: &str, kind: AgentKind) -> Result<relay::Served> {
+        let (client, bin) = self.computer_use_parts(id, kind).context("this agent has no Computer Use")?;
+        let (agents, of) = (self.clone(), id.to_string());
+        let setting = relay::Setting::new(
+            client,
+            self.agent_config(id),
+            bin.join(janus_base::sys::program("codex")),
+            self.k.cfg.host_home.clone(),
+            move |why| agents.computer_use_seen(&of, Seen::NotStarted(why.to_string())),
+        )?;
+        Ok(relay::Served::start(setting))
     }
 
     /// A session of agent `id` showed how the program stands; the settings page says so.
@@ -463,21 +541,20 @@ impl Drop for PrepareGuard<'_> {
     }
 }
 
-/// Whether `copy` is the same build of the program as `of`: their `Info.plist`, which carries the
-/// build's number, is the same, and what a session starts is there.
+/// Whether `copy` is the same build of the program as `of` (`BUILD`), and what a session starts is there.
 fn same_build(of: &Path, copy: &Path) -> bool {
-    let plist = |app: &Path| std::fs::read(app.join("Contents/Info.plist")).ok();
-    copy.join(CLIENT).is_file() && plist(of).is_some_and(|p| Some(p) == plist(copy))
+    let build = |app: &Path| std::fs::read(app.join(BUILD)).ok();
+    copy.join(CLIENT).is_file() && build(of).is_some_and(|b| Some(b) == build(copy))
 }
 
 /// Whether any process runs a program in `dir`; when that cannot be told, it is taken to. A pin is
-/// not enough to tell: the program's background part is one for the whole Mac. A session joins the
+/// not enough to tell on macOS: the program's background part is one for the whole Mac. A session joins the
 /// one already running, another agent's or the person's own, and it stays some seconds after its last
 /// session.
 fn runs_from(dir: &Path) -> bool {
-    let Ok(listed) = run_text(Command::new("ps").args(["-axww", "-o", "comm="])) else { return true };
+    let Ok(running) = janus_base::sys::running_programs() else { return true };
     let whole = dir.real_path().unwrap_or_else(|_| dir.to_path_buf());
-    listed.lines().any(|program| Path::new(program).starts_with(dir) || Path::new(program).starts_with(&whole))
+    running.iter().any(|program| program.starts_with(dir) || program.starts_with(&whole))
 }
 
 /// Whether macOS confirms that `app` is OpenAI's program as they built it: whole, signed by them,

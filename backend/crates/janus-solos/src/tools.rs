@@ -16,6 +16,7 @@ use janus_session::mcp::{JanusTools, let_in, no_such_tool};
 use janus_session::serve::{Calling, SessionServers, tool_instructions, tool_list};
 use serde_json::Value;
 use std::sync::Arc;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 /// The tools of `set`, described in `lang`; what a goal's sessions have is not a Solo's.
 pub fn definitions(set: Toolset, lang: Lang) -> Vec<Value> {
@@ -144,5 +145,16 @@ impl SessionServers for Solos {
     async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
         let solo = self.let_in(id, token, seat)?;
         self.sessions.router_request(&solo, seat, req).await
+    }
+
+    fn computer_use(
+        &self,
+        id: &str,
+        token: &str,
+        seat: &SessionKey,
+        message: Value,
+    ) -> Result<Option<UnboundedReceiver<Value>>> {
+        let solo = self.let_in(id, token, seat)?;
+        self.sessions.computer_use_request(&*solo, seat, message)
     }
 }

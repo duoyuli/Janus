@@ -45,9 +45,9 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 - **明确接受**：「始终允许」记在它自己的用户级目录里，对用户自己的 Codex 也生效，Janus 里看不到也撤不回；开会话时不再核对签名，能改那个目录的进程已经有用户的全部权限。
 
 <a id="computer_use_windows"></a>
-**Windows**：Janus 自己起 MCP 服务，转给那个程序，[为什么](../decisions/20261223-agent_runtimes.md#computer_use_windows)。
+**Windows**：Janus 自己起 MCP 服务（[`relay`](../../backend/crates/janus-agents/src/computer_use/relay/mod.rs)），转给那个程序，[为什么](../decisions/20261223-agent_runtimes.md#computer_use_windows)。
 
-- **只运行写在代码里的那一份**：文件名、SHA-256、Windows 认可的签名、证书里 OpenAI 的标识都要对上。下载后、放进每个 Agent 之前和每次启动之前都核对。标识是微软给签名者的固定编号，证书本身几天一换，不能用来认。
+- **只运行写在代码里的那一份**（[`pinned.rs`](../../backend/crates/janus-agents/src/computer_use/pinned.rs)）：文件名、SHA-256、Windows 认可的签名、证书里 OpenAI 的标识都要对上。下载后、放进每个 Agent 之前和每次启动之前都核对。标识是微软给签名者的固定编号，证书本身几天一换，不能用来认。
 - **Janus 不替用户同意。** 程序每次要碰一个应用时，都把它的请求原样交给 Codex，由权限模式决定放行、询问还是拒绝。用户选了「本次会话允许」才在这个会话里不再问同一个应用。没有「始终允许」。
 - **按 Esc 就停到这一轮结束。** 每个请求带着 Codex 的会话和轮次编号；没有编号的请求不转。
 - **只写隔离目录。** 没有 `CODEX_HOME` 时程序会改用户自己的 `~/.codex`，所以缺了就不启动。

@@ -150,7 +150,7 @@ pub fn defs() -> impl Iterator<Item = (AgentKind, &'static RuntimeDef)> {
 
 /// Held by a session started from a runtime version, for as long as it runs (`AgentSpec::pins`):
 /// the version's files stay while a session still needs them, however many upgrades come. The same
-/// for the agent's copy of the program that operates this Mac (`Agents::hold_computer_use`).
+/// for the agent's copy of the program that operates this computer (`Agents::hold_computer_use`).
 #[derive(Debug)]
 pub struct VersionPin {
     dir: PathBuf,

@@ -205,7 +205,7 @@ pub async fn main() -> Result<()> {
         |app| async move {
             Ok(tokio::task::spawn_blocking(move || {
                 app.agents.check_runtime_updates();
-                // And the program that lets Codex operate this Mac, which has no runtime of its own.
+                // And the program that lets Codex operate this computer, which has no runtime of its own.
                 app.agents.check_computer_use();
             })
             .await?)

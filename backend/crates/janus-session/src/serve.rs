@@ -10,6 +10,7 @@ use anyhow::Result;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::http::{ApiError, ApiResult, Body, reply};
@@ -20,6 +21,9 @@ use serde_json::Value;
 use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio_stream::StreamExt;
+use tokio_stream::wrappers::UnboundedReceiverStream;
 
 /// A session's holder as a `janus` tool every kind of holder offers sees it (the project memory's),
 /// whatever its kind: a part that names neither kind is handed one (`Calling`).
@@ -115,6 +119,16 @@ pub trait SessionServers: Send + Sync + 'static {
         seat: &SessionKey,
         req: Value,
     ) -> impl Future<Output = Result<Option<Value>>> + Send;
+
+    /// One MCP message to the server the session in `seat` of record `id` operates this computer through; for a
+    /// request, what comes of it.
+    fn computer_use(
+        &self,
+        id: &str,
+        token: &str,
+        seat: &SessionKey,
+        message: Value,
+    ) -> Result<Option<UnboundedReceiver<Value>>>;
 }
 
 impl<T: SessionServers> SessionServers for Arc<T> {
@@ -137,6 +151,16 @@ impl<T: SessionServers> SessionServers for Arc<T> {
     ) -> impl Future<Output = Result<Option<Value>>> + Send {
         (**self).routed(id, token, seat, req)
     }
+
+    fn computer_use(
+        &self,
+        id: &str,
+        token: &str,
+        seat: &SessionKey,
+        message: Value,
+    ) -> Result<Option<UnboundedReceiver<Value>>> {
+        (**self).computer_use(id, token, seat, message)
+    }
 }
 
 /// The answer to one MCP message: its response, or 202 for a notification. A request whose
@@ -150,7 +174,8 @@ fn mcp_reply(answer: Result<Option<Value>>) -> ApiResult {
 }
 
 /// Whose session a request to one of the sessions' MCP servers is from, as its path says
-/// (`/mcp/<owner>/<id>/<token>/lead` or `…/subtask/<subtask>`, with `/tools` for the router).
+/// (`/mcp/<owner>/<id>/<token>/lead` or `…/subtask/<subtask>`, with `/tools` for the router and
+/// `/computer-use` for operating this computer).
 #[derive(serde::Deserialize)]
 pub struct Seat {
     id: String,
@@ -185,6 +210,24 @@ pub async fn routed<S: SessionServers>(
     Body(b): Body<Value>,
 ) -> ApiResult {
     mcp_reply(a.routed(&at.id, &at.token, &at.key(), b).await)
+}
+
+/// A message to the server a session operates this computer through. A request is answered with a stream: the call may
+/// first ask the client whether an app may be used (`elicitation/create`), and that answer is a message of its own.
+pub async fn computer_use<S: SessionServers>(
+    State(a): State<Arc<S>>,
+    UrlPath(at): UrlPath<Seat>,
+    Body(b): Body<Value>,
+) -> ApiResult {
+    match a.computer_use(&at.id, &at.token, &at.key(), b) {
+        Ok(Some(said)) => {
+            let events = UnboundedReceiverStream::new(said)
+                .map(|message| Ok::<_, std::convert::Infallible>(Event::default().data(message.to_string())));
+            Ok(Sse::new(events).keep_alive(KeepAlive::default()).into_response())
+        }
+        Ok(None) => mcp_reply(Ok(None)),
+        Err(err) => mcp_reply(Err(err)),
+    }
 }
 
 /// No server-initiated stream: every response comes back on its POST.

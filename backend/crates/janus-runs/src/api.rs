@@ -23,4 +23,9 @@ pub fn routes() -> Router<Arc<Runs>> {
         .route("/mcp/run/{id}/{token}/subtask/{subtask}", post(serve::janus::<Runs>).get(serve::no_stream))
         .route("/mcp/run/{id}/{token}/lead/tools", post(serve::routed::<Runs>).get(serve::no_stream))
         .route("/mcp/run/{id}/{token}/subtask/{subtask}/tools", post(serve::routed::<Runs>).get(serve::no_stream))
+        .route("/mcp/run/{id}/{token}/lead/computer-use", post(serve::computer_use::<Runs>).get(serve::no_stream))
+        .route(
+            "/mcp/run/{id}/{token}/subtask/{subtask}/computer-use",
+            post(serve::computer_use::<Runs>).get(serve::no_stream),
+        )
 }

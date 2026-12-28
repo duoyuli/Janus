@@ -1,13 +1,16 @@
-//! Operating this Mac in a session (`janus_agents::computer_use`): the session of an agent that can
+//! Operating this computer in a session (`janus_agents::computer_use`): the session of an agent that can
 //! gets OpenAI's program as a server of its own when it opens, and what its calls showed of the
 //! program goes to the agent's line on the settings page.
 
 use crate::ctx::Ctx;
 use crate::{Holder, Member, Sessions};
-use janus_agents::computer_use::{SERVER, Seen};
+use anyhow::{Context, Result, bail};
+use janus_agents::computer_use::{Given, SERVER, Seen};
 use janus_library::{Body, Delivery, McpServer, Resource};
+use janus_model::session::SessionKey;
 use janus_model::tools::CallEnd;
 use serde_json::Value;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 /// The start of what the program answers while macOS has not let it look at the screen or operate
 /// apps: "… are not granted", "… are still pending". It does not say which of the two is missing, so
@@ -15,17 +18,43 @@ use serde_json::Value;
 const NOT_PERMITTED: &str = "Computer Use permissions are";
 
 impl Sessions {
-    /// The server a session of `m` operates this Mac with; none for an agent that cannot or has no
+    /// The server a session of `m` operates this computer with; none for an agent that cannot or has no
     /// copy yet, and for a holder nobody follows.
-    pub(crate) fn computer_use<H: Holder + ?Sized>(&self, h: &H, m: &Member) -> Option<Value> {
-        if h.operates_mac() { self.agents.computer_use_server(&m.agent, m.kind) } else { None }
+    pub(crate) fn computer_use<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, m: &Member) -> Option<Value> {
+        if !h.operates_computer() {
+            return None;
+        }
+        Some(match self.agents.computer_use_given(&m.agent, m.kind)? {
+            Given::Program(server) => server,
+            Given::Served => self.session_server(h, seat, SERVER, "/computer-use"),
+        })
+    }
+
+    /// A message to the server the open session in `seat` of `h` operates this computer through, which starts with
+    /// its first and ends with the session (`AcpConn`). For a request, what comes of it.
+    pub fn computer_use_request<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        seat: &SessionKey,
+        message: Value,
+    ) -> Result<Option<UnboundedReceiver<Value>>> {
+        let (conn, member) = {
+            let st = h.hub().st.lock().unwrap();
+            let open = st.sessions.get(seat).context("the session is not open")?;
+            (open.conn.clone(), open.member.clone())
+        };
+        let m = h.hub().member(&member).context("no such member")?;
+        if !h.operates_computer() || !matches!(self.agents.computer_use_given(&m.agent, m.kind), Some(Given::Served)) {
+            bail!("this session does not operate the computer");
+        }
+        conn.computer_use(|| self.agents.serve_computer_use(&m.agent, m.kind), message)
     }
 
     /// The library items of `m` its session reaches through Janus's routers, and those it does
     /// not, with why: the same program from the library, when the session has its own. Through the
     /// router it would not work anyway: it only answers to OpenAI's `codex`.
     pub(crate) fn routed_items<H: Holder + ?Sized>(&self, h: &H, m: &Member) -> (Vec<Resource>, Vec<Delivery>) {
-        let (rest, own) = self.items_given(m, h.operates_mac());
+        let (rest, own) = self.items_given(m, h.operates_computer());
         let why = h
             .hub()
             .lang
@@ -34,11 +63,11 @@ impl Sessions {
     }
 
     /// The library items of `m` a session of theirs is given, and those it is not since it has the
-    /// same program as its own; `operates_mac` says whether it may (`Holder::operates_mac`).
-    pub fn items_given(&self, m: &Member, operates_mac: bool) -> (Vec<Resource>, Vec<Resource>) {
-        let own = operates_mac
+    /// same program as its own; `operates_computer` says whether it may (`Holder::operates_computer`).
+    pub fn items_given(&self, m: &Member, operates_computer: bool) -> (Vec<Resource>, Vec<Resource>) {
+        let own = operates_computer
             && m.resources.iter().any(same_program)
-            && self.agents.computer_use_server(&m.agent, m.kind).is_some();
+            && self.agents.computer_use_given(&m.agent, m.kind).is_some();
         m.resources.iter().cloned().partition(|i| !(own && same_program(i)))
     }
 

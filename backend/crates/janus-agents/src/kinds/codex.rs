@@ -129,6 +129,12 @@ pub(super) static PROFILE: Profile = Profile {
     session_dirs: &["sessions"],
 };
 
+/// Whether the Codex set up in `config` is signed in with a ChatGPT account, not with a key.
+pub(crate) fn signed_in_to_chatgpt(config: &Path) -> bool {
+    let auth = std::fs::read(config.join("auth.json")).ok();
+    auth.and_then(|a| serde_json::from_slice::<Value>(&a).ok()).is_some_and(|a| a["auth_mode"] == "chatgpt")
+}
+
 /// The folder with the `codex` that the runtime's version `dir` brings.
 fn bundled_cli(dir: &Path) -> Option<PathBuf> {
     let bin = codex_bin(dir);

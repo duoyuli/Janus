@@ -49,6 +49,19 @@ impl SessionServers for App {
             None => self.solos.routed(id, token, seat, req).await,
         }
     }
+
+    fn computer_use(
+        &self,
+        id: &str,
+        token: &str,
+        seat: &SessionKey,
+        message: Value,
+    ) -> Result<Option<tokio::sync::mpsc::UnboundedReceiver<Value>>> {
+        match self.runs.run(id) {
+            Some(_) => self.runs.computer_use(id, token, seat, message),
+            None => self.solos.computer_use(id, token, seat, message),
+        }
+    }
 }
 
 impl Serving for App {

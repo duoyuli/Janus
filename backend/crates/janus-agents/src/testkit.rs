@@ -77,7 +77,7 @@ pub fn stand_in_runtimes(layout: &Layout) {
     }
 }
 
-/// Agent `id` has a copy of the program that operates this Mac, and Codex's stand-in runtime the
+/// Agent `id` has a copy of the program that operates this computer, and Codex's stand-in runtime the
 /// command it needs (`computer_use`); neither can be run.
 pub fn stand_in_computer_use(layout: &Layout, id: &str) {
     let client =
@@ -104,11 +104,11 @@ pub fn config(dir: &Path) -> Config {
     }
 }
 
-/// The agents' waits as the service has them; the program that operates this Mac is not got.
+/// The agents' waits as the service has them; the program that operates this computer is not got.
 pub fn agents_config() -> AgentsConfig {
     AgentsConfig {
         runtime_check_after: crate::runtimes::FIRST_CHECK_AFTER,
-        computer_use: crate::computer_use::Source::at(String::new()),
+        computer_use: crate::computer_use::Source::none(),
         // Never the person's keychain.
         security: "false".into(),
     }

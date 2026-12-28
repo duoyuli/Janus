@@ -1025,7 +1025,7 @@ impl Holder for Run {
         self.going_on(&self.hub.st.lock().unwrap())
     }
 
-    fn operates_mac(&self) -> bool {
+    fn operates_computer(&self) -> bool {
         true
     }
 }

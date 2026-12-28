@@ -82,9 +82,9 @@ pub trait Holder {
         None
     }
 
-    /// Its sessions may operate this Mac where their agent can (`computer_use`): not those of a
+    /// Its sessions may operate this computer where their agent can (`computer_use`): not those of a
     /// consolidation, background work nobody follows.
-    fn operates_mac(&self) -> bool;
+    fn operates_computer(&self) -> bool;
 }
 
 /// The holder's own state, as far as its sessions care.
@@ -166,8 +166,8 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).missed_while_held(ctx)
     }
 
-    fn operates_mac(&self) -> bool {
-        (**self).operates_mac()
+    fn operates_computer(&self) -> bool {
+        (**self).operates_computer()
     }
 }
 
@@ -238,8 +238,8 @@ impl<H: Holder + ?Sized> Holder for &H {
         (**self).missed_while_held(ctx)
     }
 
-    fn operates_mac(&self) -> bool {
-        (**self).operates_mac()
+    fn operates_computer(&self) -> bool {
+        (**self).operates_computer()
     }
 }
 
