@@ -68,7 +68,18 @@ impl Web {
     }
 
     async fn sent(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
-        let resp = req.send().await.with_context(|| tr!(self.lang, "连不上服务器", "Could not reach the server"))?;
+        let resp = req.send().await.map_err(|e| {
+            // Once sent, the server may have done what was asked before the connection dropped.
+            let said = if e.is_connect() {
+                self.lang.pick("连不上服务器", "Could not reach the server")
+            } else {
+                self.lang.pick(
+                    "连接断了，没有收到服务器的回应，它可能已经执行了请求",
+                    "The connection dropped without an answer; the server may have done what was asked",
+                )
+            };
+            anyhow::Error::new(e).context(said)
+        })?;
         let status = resp.status();
         if status.is_success() {
             return Ok(resp);

@@ -300,6 +300,32 @@ async fn a_call_turned_away_by_a_changed_server_did_not_run() {
     }
 }
 
+/// The server goes down with a call under way: not made again, and not said to be out of reach, for
+/// it may have run; a call made while it is down says that it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_cut_off_is_not_said_to_have_missed_the_server() {
+    for kind in ["legacy", "modern"] {
+        let mut s = Stand::new(Over::Http, kind);
+        let b = s.open(None).await.unwrap();
+        s.logged();
+        let calling = tokio::spawn({
+            let b = b.clone();
+            async move { call(&b, "hang", json!({})).await }
+        });
+        let log = s.dir.join("log");
+        until("the call is there", || std::fs::read_to_string(&log).unwrap_or_default().contains("tools/call")).await;
+        let mut child = s.child.take().unwrap();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let cut = format!("{:#}", calling.await.unwrap().unwrap_err());
+        assert!(!cut.contains("连不上服务器"), "{kind}: {cut}");
+        assert!(cut.contains("连接"), "{kind}: {cut}");
+        assert_eq!(s.logged(), ["tools/call"], "{kind}: asked once");
+        let down = format!("{:#}", call(&b, "echo", json!({ "text": "hi" })).await.unwrap_err());
+        assert!(down.contains("连不上服务器"), "{kind}: {down}");
+    }
+}
+
 /// Added, a server is found out and its card keeps it; changed, it is a revision without a card,
 /// found out anew.
 #[tokio::test(flavor = "multi_thread")]
