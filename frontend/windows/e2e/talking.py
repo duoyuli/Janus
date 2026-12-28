@@ -189,6 +189,24 @@ def writing(ctx, c):
     app.do("shot pictured")
     c(drawn(app.picture("pictured")), "消息里的图片（pictured.png）")
 
+    # Before a message is taken back: the next one tells the agent which it was, and the scripted one would do as that says.
+    app.do("draft member:lead [hold] 对账", "press return")
+    app.until(lambda s: "停止这一轮" in lead(s)["buttons"], "Agent 忙着", show=lead)
+    app.until(lambda s: any(t.startswith("正在工作 · ") for t in s["texts"]), "写着正在工作多久了", show=lambda s: s["texts"][-12:])
+    app.do("shot-screen turn-going")
+    c(drawn(app.picture("turn-going")), "正在工作的那一行，有光扫过（turn-going.png）")
+    app.do("draft member:lead " + "顺便看看上个月的账，差的那一分是不是也从那里来的。" * 6, "press return")
+    waiting = lambda: ctx.api("GET", f"{ctx.at(talk)}/view?session=member:lead&lang=zh")["sessions"]["member:lead"]["pending"]  # noqa: E731
+    wait(lambda: waiting(), "消息在等这一轮", 20)
+    st = app.until(lambda s: {waiting()[0]["label"], waiting()[0]["text"]} <= set(s["texts"]), "输入框上方写着在等的消息")
+    app.do("shot on-its-way")
+    c(drawn(app.picture("on-its-way")), f"等着的消息最多两行（{waiting()[0]['label']}，on-its-way.png）")
+    st = app.do("size 720x640", "shot narrow")
+    c("停止这一轮" in st["clickable"] and "插话" in st["texts"] and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到（narrow.png，{st['beyond']}）")
+    app.do("size 1100x720")
+    open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
+    app.until(lambda s: len(replies(s)) == 4, "这一轮结束，那条消息也有了回复", show=replies)
+
     app.do("draft member:lead [slow] 写错了", f"paste {picture}", "press return")
     app.until(lambda s: lead(s)["bubbles"][-1]["text"] == "[slow] 写错了" and lead(s)["retract"] and lead(s)["draft"] == "" and "Esc 撤回上一条" in lead(s)["placeholder"] + " ".join(f["name"] for f in s["fields"]), "输入框写着可以撤回", show=lead)
     app.do("press escape")
@@ -199,22 +217,6 @@ def writing(ctx, c):
     c(lead(st)["images"] == ["1.png"], f"回来的图片按位置起名，不写服务端存的名字（{lead(st)['images']}）")
     app.do("click 移除 1.png")
 
-    app.do("draft member:lead [hold] 对账", "press return")
-    app.until(lambda s: "停止这一轮" in lead(s)["buttons"], "Agent 忙着", show=lead)
-    app.until(lambda s: any(t.startswith("正在工作 · ") for t in s["texts"]), "写着正在工作多久了", show=lambda s: s["texts"][-12:])
-    app.do("shot-screen turn-going")
-    c(drawn(app.picture("turn-going")), "正在工作的那一行，有光扫过（turn-going.png）")
-    app.do("draft member:lead 顺便看看上个月的账，差的那一分是不是也从那里来的。" * 3, "press return")
-    waiting = lambda: ctx.api("GET", f"{ctx.at(talk)}/view?session=member:lead&lang=zh")["sessions"]["member:lead"]["pending"]  # noqa: E731
-    wait(lambda: waiting(), "消息在等这一轮", 20)
-    st = app.until(lambda s: {waiting()[0]["label"], waiting()[0]["text"]} <= set(s["texts"]), "输入框上方写着在等的消息")
-    app.do("shot on-its-way")
-    c(drawn(app.picture("on-its-way")), f"等着的消息最多两行（{waiting()[0]['label']}，on-its-way.png）")
-    st = app.do("size 720x640", "shot narrow")
-    c({"停止这一轮", "插话"} <= set(st["clickable"]) and not st["beyond"], f"最窄的窗口里，设置让出地方，按钮都看得到（narrow.png，{st['beyond']}）")
-    app.do("size 1100x720")
-    open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
-    app.until(lambda s: len(replies(s)) == 4, "这一轮结束，那条消息也有了回复", show=replies)
     app.do("draft member:lead /janus:skills")
 
     app.do("press return")
