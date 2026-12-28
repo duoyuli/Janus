@@ -225,6 +225,34 @@ pub fn lock(file: &File) -> io::Result<bool> {
     imp::lock(file)
 }
 
+/// Who signed a program, once the system confirms that it is whole and that it trusts the certificate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signature {
+    /// The organization the certificate names. Others may go by the same name.
+    pub organization: String,
+    /// What the certificate is for, as object identifiers. One that Microsoft issued to a signer of its
+    /// signing service carries a number of that signer's own, the same in each of their certificates, while the
+    /// certificates change every few days.
+    pub purposes: Vec<String>,
+}
+
+/// The signature in the program `file` itself (Authenticode); an error when there is none or it does not
+/// hold. For Windows: a program of macOS is checked with `codesign`.
+pub fn signature(file: &Path) -> io::Result<Signature> {
+    imp::signature(file)
+}
+
+/// The programs that run now, by their files. One the system does not tell this account about is left out.
+pub fn running_programs() -> io::Result<Vec<PathBuf>> {
+    imp::running_programs()
+}
+
+/// Copy the folder `from`, a program with all that is in it, to `to`, which is not there yet: on
+/// macOS with its links and permission bits, and without taking disk space where the disk can share it.
+pub fn copy_program(from: &Path, to: &Path) -> io::Result<()> {
+    imp::copy_program(from, to)
+}
+
 /// Move a file or folder to the person's Trash; where it went.
 pub fn trash(path: &Path) -> anyhow::Result<PathBuf> {
     imp::trash(path)
@@ -371,6 +399,20 @@ mod tests {
         assert_eq!(names_of(&open).unwrap(), 2);
         std::fs::write(d.join("next"), "b").unwrap();
         assert_ne!(file_number(&d.join("next")).unwrap(), first);
+    }
+
+    /// This test is among the programs that run, and a folder is copied with what is in it.
+    #[test]
+    fn a_program_is_seen_running_and_copied() {
+        let me = std::env::current_exe().unwrap().real_path().unwrap();
+        let running = running_programs().unwrap();
+        assert!(running.iter().any(|p| p.real_path().is_ok_and(|p| p == me)), "{} is not in {running:?}", me.display());
+        let d = scratch::dir("sys_copy_program");
+        std::fs::create_dir_all(d.join("a/in 里")).unwrap();
+        std::fs::write(d.join("a/in 里/file"), "kept").unwrap();
+        copy_program(&d.join("a"), &d.join("b")).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("b/in 里/file")).unwrap(), "kept");
+        assert!(copy_program(&d.join("missing"), &d.join("c")).is_err());
     }
 
     /// A real path is one other programs take.

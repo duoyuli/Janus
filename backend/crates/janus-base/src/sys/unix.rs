@@ -118,6 +118,27 @@ pub fn lock(file: &File) -> io::Result<bool> {
     }
 }
 
+pub fn signature(_: &Path) -> io::Result<super::Signature> {
+    Err(io::Error::new(io::ErrorKind::Unsupported, "only Windows programs carry this signature"))
+}
+
+/// What `cmd` prints; its error output when it fails.
+fn printed(cmd: &mut std::process::Command) -> io::Result<Vec<u8>> {
+    use crate::process::Start;
+    let out = cmd.start_output()?;
+    if out.status.success() { Ok(out.stdout) } else { Err(io::Error::other(String::from_utf8_lossy(&out.stderr))) }
+}
+
+pub fn running_programs() -> io::Result<Vec<PathBuf>> {
+    let listed = printed(std::process::Command::new("ps").args(["-axww", "-o", "comm="]))?;
+    Ok(String::from_utf8_lossy(&listed).lines().map(PathBuf::from).collect())
+}
+
+/// `-c` clones on APFS, and copies where that cannot be done.
+pub fn copy_program(from: &Path, to: &Path) -> io::Result<()> {
+    printed(std::process::Command::new("cp").args(["-c", "-R", "-p"]).arg(from).arg(to)).map(drop)
+}
+
 /// The Trash of macOS (`NSFileManager.trashItem`), so the Finder can put it back.
 #[cfg(target_os = "macos")]
 pub fn trash(path: &Path) -> anyhow::Result<PathBuf> {

@@ -5,13 +5,16 @@
 
 use super::done;
 use std::io;
+use std::os::windows::ffi::OsStringExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{INVALID_HANDLE_VALUE, WAIT_TIMEOUT};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD,
+    THREADENTRY32, Thread32First, Thread32Next,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -19,8 +22,9 @@ use windows_sys::Win32::System::JobObjects::{
     TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenProcess, OpenThread, PROCESS_SYNCHRONIZE, ResumeThread,
-    THREAD_SUSPEND_RESUME, TerminateProcess, WaitForSingleObject,
+    CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenProcess, OpenThread, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, ResumeThread, THREAD_SUSPEND_RESUME, TerminateProcess,
+    WaitForSingleObject,
 };
 
 /// A process just started, of the standard library or of tokio.
@@ -167,6 +171,43 @@ pub fn is_running(pid: u32) -> bool {
         let process = OwnedHandle::from_raw_handle(process);
         WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_TIMEOUT
     }
+}
+
+pub fn running_programs() -> io::Result<Vec<PathBuf>> {
+    let mut found = vec![];
+    // SAFETY: the handle is checked before it is owned; `process` says its own size, as the calls that fill it
+    // ask.
+    unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if all == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        let all = OwnedHandle::from_raw_handle(all);
+        let mut process = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(all.as_raw_handle(), &mut process);
+        while more != 0 {
+            found.extend(program_of(process.th32ProcessID));
+            more = Process32NextW(all.as_raw_handle(), &mut process);
+        }
+    }
+    Ok(found)
+}
+
+/// The file process `pid` runs; none for one that ended or that this account may not ask about.
+fn program_of(pid: u32) -> Option<PathBuf> {
+    // The longest path Windows has.
+    let mut name = vec![0u16; 32768];
+    let mut len = name.len() as u32;
+    // SAFETY: the handle is checked before it is owned, and `name` is as long as `len` says.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let process = OwnedHandle::from_raw_handle(process);
+        done(QueryFullProcessImageNameW(process.as_raw_handle(), 0, name.as_mut_ptr(), &mut len)).ok()?;
+    }
+    Some(std::ffi::OsString::from_wide(name.get(..len as usize)?).into())
 }
 
 #[cfg(test)]

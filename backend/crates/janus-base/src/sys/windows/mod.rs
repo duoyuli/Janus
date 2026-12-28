@@ -1,9 +1,12 @@
 //! `sys` on Windows.
 
 pub mod process;
+mod signature;
 mod spelling;
 mod text;
 
+pub use process::running_programs;
+pub use signature::signature;
 pub use spelling::{other_spellings, spelled, takes_name};
 pub use text::decoded;
 
@@ -232,6 +235,21 @@ pub fn lock(file: &File) -> io::Result<bool> {
         Err(e) if e.raw_os_error() == Some(ERROR_LOCK_VIOLATION as i32) => Ok(false),
         answer => answer.map(|()| true),
     }
+}
+
+pub fn copy_program(from: &Path, to: &Path) -> io::Result<()> {
+    let within = std::fs::read_dir(from)?;
+    std::fs::create_dir(to)?;
+    for e in within {
+        let e = e?;
+        let at = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_program(&e.path(), &at)?;
+        } else {
+            std::fs::copy(e.path(), at)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn trash(_: &Path) -> anyhow::Result<PathBuf> {
