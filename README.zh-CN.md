@@ -12,7 +12,6 @@
 <sub>始于构想，淬于交锋</sub>
 
 [![Release](https://img.shields.io/github/v/release/duoyuli/Janus?label=release&color=b5553a)](https://github.com/duoyuli/Janus/releases/latest)
-[![CI](https://github.com/duoyuli/Janus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/duoyuli/Janus/actions/workflows/ci.yml)
 ![macOS 15 以上，Apple 芯片](https://img.shields.io/badge/macOS%2015%2B-Apple%20silicon-555)
 ![Windows 11](https://img.shields.io/badge/Windows%2011-x64-555)
 

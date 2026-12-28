@@ -55,15 +55,13 @@ public sealed partial class ReleaseTests
             Assert.DoesNotContain("package.", jobs[name], StringComparison.Ordinal);
             Assert.DoesNotContain("cargo", jobs[name], StringComparison.Ordinal);
         }
-        Assert.Contains("    needs: [tested, mac-sign]\n", jobs["mac-publish"], StringComparison.Ordinal);
-        // Windows' go only to a release that is out, and ask for the mark themselves, before the key is there.
+        // Windows' go only to a release that is out, and the key is there only then.
         var windows = jobs["windows-publish"];
-        Assert.InRange(windows.IndexOf("release-tested.sh", StringComparison.Ordinal), windows.IndexOf("wait-for-mac", StringComparison.Ordinal), windows.IndexOf("secrets.", StringComparison.Ordinal));
+        Assert.InRange(windows.IndexOf("wait-for-mac", StringComparison.Ordinal), 0, windows.IndexOf("secrets.", StringComparison.Ordinal));
         Assert.Contains($"    if: {Tag}\n", jobs["mac-publish"], StringComparison.Ordinal);
     }
 
-    /// <summary>The others only read. CI's last job may say of a commit that it was tested, and has nothing of the repository's to run; what queues a release
-    /// again may start it.</summary>
+    /// <summary>The others only read; what queues a release again may start it.</summary>
     [Fact]
     public void Only_what_publishes_may_write()
     {
@@ -73,17 +71,30 @@ public sealed partial class ReleaseTests
             Assert.Contains("\npermissions:\n  contents: read\n", text[..text.IndexOf("\njobs:\n", StringComparison.Ordinal)], StringComparison.Ordinal);
         });
         Assert.Equal([
-            "ci.yml tested statuses: write",
             "release-retry.yml retry actions: write",
             "release-windows.yml windows-publish contents: write",
             "release.yml mac-publish contents: write",
         ], (from job in Jobs() from Match write in Write().Matches(job.Text) select $"{job.Workflow} {job.Job} {write.Value.Trim()}").Order(StringComparer.Ordinal));
-        Assert.DoesNotMatch(Uses(), Assert.Single(Jobs(), job => (job.Workflow, job.Job) == ("ci.yml", "tested")).Text);
     }
 
-    /// <summary>No job of a release waits for the maintainer's own Mac.</summary>
+    /// <summary>The repository is public: what gets a job onto a machine of ours runs anything there.</summary>
     [Fact]
-    public void A_release_needs_no_machine_of_ours() => Assert.DoesNotContain(Release(), job => RunsOn().Match(job.Value).Value.Contains("self-hosted", StringComparison.Ordinal));
+    public void No_job_runs_on_a_machine_of_ours() =>
+        Assert.All(Jobs(), job => Assert.Matches(@"^(ubuntu-24\.04|xcode-27|macos-26-intel|windows-2025|\$\{\{ matrix\.\w+ \}\})$", RunsOn().Match(job.Text).Groups[1].Value));
+
+    /// <summary>A commit without the mark is refused before anything is packed: every job of a release comes after the one that asks for it.</summary>
+    [Fact]
+    public void A_release_begins_with_whether_the_commit_was_tested()
+    {
+        foreach (var workflow in new[] { "release.yml", "release-windows.yml" })
+        {
+            var jobs = Jobs().Where(job => job.Workflow == workflow).ToDictionary(job => job.Job, job => job.Text);
+            Assert.Contains("release-tested.sh \"$GITHUB_SHA\"", Step(jobs["check"], "Tested"), StringComparison.Ordinal);
+            Assert.DoesNotContain("continue-on-error", jobs["check"], StringComparison.Ordinal);
+            Assert.All(jobs.Where(job => job.Key != "check"), job => Assert.Matches("(?m)^    needs: ", job.Value));
+            Assert.All(jobs.Values, job => Assert.DoesNotMatch(@"(?m)^    if: .*(always|failure|cancelled)\(", job));
+        }
+    }
 
     /// <summary>What people get is packed with Janus's own keys: a test's come in by `--trial`, and what they made is not what is published.</summary>
     [Fact]

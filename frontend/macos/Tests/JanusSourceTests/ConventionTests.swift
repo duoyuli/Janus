@@ -102,12 +102,11 @@ import Testing
     #expect(inside > 0, "no test shows a window any more, or this check no longer finds them")
 }
 
-/// Running plain swift test on the self-hosted runner would open windows on the maintainer's desktop.
-@Test func ciRunsAppTestsInTheVirtualMachine() throws {
-    let workflow = try String(contentsOf: repo.appendingPathComponent(".github/workflows/ci.yml"), encoding: .utf8)
-    let commands = workflow.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-    #expect(commands.contains("run: just test-mac"))
-    #expect(!commands.contains { !$0.hasPrefix("#") && $0.contains("swift test") })
+/// Plain `swift test` opens windows on the desktop of whoever runs it: the recipe runs the tests in the virtual machine.
+@Test func appTestsRunInTheVirtualMachine() throws {
+    let just = try String(contentsOf: repo.appendingPathComponent("justfile"), encoding: .utf8)
+    #expect(just.contains("\ntest-mac *args:\n    python3 -I frontend/macos/e2e/window_tests.py \"$@\"\n"))
+    #expect(!just.contains("swift test"))
 }
 
 /// Where `name` is called in `code`: the index just past each `name` that is not the end of a

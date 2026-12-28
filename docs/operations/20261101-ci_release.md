@@ -1,21 +1,16 @@
 # CI 与发布
 
-推送怎样被检查，怎样发一个稳定版或测试版。Mac 的 CI 在维护者 Mac 上的[本机运行器](#local_runner)上跑，[Windows 的检查](20261227-windows.md#ci)和[发布的全部任务](20261228-release_flow.md#release_flow)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
+改动怎样被检查，怎样发一个稳定版或测试版。测试在维护者的 Mac 上跑，[Windows 的检查](20261227-windows.md#ci)和[发布的全部任务](20261228-release_flow.md#release_flow)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
 
 <a id="ci"></a>
-## 持续集成
+## 检查
 
-[`ci.yml`](../../.github/workflows/ci.yml) 在推送到 `main` 和 `rc/` 分支时跑：编排器的格式、Clippy 和测试，应用的构建和测试。都通过后，最后一个任务给提交打上[测过的标记](20261228-release_flow.md#tested)。
-
-- Pull Request 不跑，由维护者在本机验证后合并。只改 `.claude/` 的推送也不跑，给这样的提交打标签之前，先自己[打标记](20261228-release_flow.md#tested)。
-- 推送之间互不取消：标签所在的提交总有自己的结果。
-- `just test-mac` 在本机构建应用和测试包，在[虚拟机](20261223-e2e_vm.md#vm_run)里跑全部 Swift 测试。虚拟机不可用时 CI 失败。
-- 发布前在本机跑完整的 `just e2e`。
+推送到 `main` 和 `rc/` 分支不触发 Mac 的检查，合并前[跑多少](20261031-testing.md#running_tests)由改动的大小决定。发布前跑完整的 `just e2e`，凭它的报告给提交[打标记](20261228-release_flow.md#tested)，没有标记的提交发不出去。Pull Request 也不触发，由维护者在本机验证后合并。
 
 <a id="rust_toolchain"></a>
 ### Rust 版本
 
-[`rust-toolchain.toml`](../../backend/rust-toolchain.toml) 写定一个版本，本地、CI 和打包都用它，新的稳定版不会让本地通过的提交在 CI 上被新的诊断挡住。升级：改 `channel`，跑 `just lint` 和 `just test`，修掉新的诊断，单独一个提交。
+[`rust-toolchain.toml`](../../backend/rust-toolchain.toml) 写定一个版本，本地、托管机器和打包都用它，新的稳定版不会让本地通过的提交在别处被新的诊断挡住。升级：改 `channel`，跑 `just lint` 和 `just test`，修掉新的诊断，单独一个提交。
 
 <a id="dependency_updates"></a>
 ### 依赖更新
@@ -32,12 +27,12 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 | 渠道 | 标签 | 打在哪里 | 发布为 |
 | --- | --- | --- | --- |
 | 稳定版 | `v<年>.<月>.<日>[.<序号>]` | main 上的提交 | GitHub 的最新 Release |
-| 测试版（RC） | 同上加 `-rc.<序号>` | `rc/<名字>` 分支；提交要有[测过的标记](20261228-release_flow.md#tested)，在它或 main 上推送过就由 CI 打 | prerelease |
+| 测试版（RC） | 同上加 `-rc.<序号>` | `rc/<名字>` 分支 | prerelease |
 
 - 两个渠道互不更新，用户自己换渠道才跨过去。
 - 日期用发布当天的真实日期，同一天再发就加序号。推送过的标签不再用，没发布成功的也一样。
 - 测试版的版本号必须比最新的稳定版新，否则换到测试版渠道的应用收不到。改了数据迁移的，还必须在最新的 main 之上。
-- 标签不合规矩、缺更新记录时，打包之前就失败（[`release-channel.sh`](../../.github/scripts/release-channel.sh)）。
+- 标签不合规矩、缺更新记录、提交没有[测过的标记](20261228-release_flow.md#tested)时，打包之前就失败（[`release-channel.sh`](../../.github/scripts/release-channel.sh)）。
 
 <a id="release"></a>
 ## 更新记录
@@ -68,9 +63,9 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
    ```
 
 3. 审查上次发布之后的全部改动：`/code-review medium`，照 [`REVIEW.md`](../../REVIEW.md)。修掉确认的问题，只复看修的那几处，不整轮重审。
-4. 验证：`just e2e`，发布前再加 `just e2e --packaged --real`。用户说不跑时，在提交说明里写明跳过了什么。偶发失败先对照 `LESSONS.md` 的未解决项。
-5. 写更新记录，单独一个提交：`Write the change log for <版本>`。
-6. 先推提交，再打标签。推之前再 `git fetch`，main 动过就 rebase。
+4. 写更新记录，单独一个提交：`Write the change log for <版本>`。
+5. 验证：`just e2e --packaged --real`。用户说不跑 `--packaged` 或 `--real` 时，在提交说明里写明跳过了什么；完整的 `just e2e` 不能省，标记要凭它的报告打。偶发失败先对照 `LESSONS.md` 的未解决项。
+6. 推提交，[打测过的标记](20261228-release_flow.md#tested)，再打标签。推之前再 `git fetch`，main 动过就 rebase，换了提交要重新测。
 7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。Mac 一直排不到时，[在本机发](20261228-release_flow.md#release_mac)。
 
 ### 稳定版
@@ -102,32 +97,3 @@ git tag v2026.11.27 && git push origin v2026.11.27
 4. 删掉 `rc/<名字>` 分支，RC 的标签和发布留着。
 
 打标签之后的事由工作流做：怎样算测过，排队、重跑和失败时怎么办，Mac 排不到时怎样在本机发，见[发布工作流和签名](20261228-release_flow.md)。
-
-<a id="local_runner"></a>
-## 本机运行器
-
-只跑 Mac 的 CI。风险和为什么不跑 Pull Request，见[安全边界](20261213-security_sources.md#local_runner)。换机器或重装时：
-
-```sh
-# 在仓库根目录用运行器的账号准备应用测试的虚拟机
-just e2e-vm setup
-
-# 先让外部贡献者的工作流一律先审批，再让运行器上线
-gh api -X PUT repos/duoyuli/Janus/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
-
-# 路径会出现在公开的日志里，装在不带用户名的地方
-mkdir -m 700 /Users/Shared/janus-actions-runner && cd /Users/Shared/janus-actions-runner
-V=2.338.2
-curl -fsSL -o runner.tar.gz https://github.com/actions/runner/releases/download/v$V/actions-runner-osx-arm64-$V.tar.gz
-shasum -a 256 runner.tar.gz   # 和 https://github.com/actions/runner/releases/tag/v$V 里 osx-arm64 的核对
-tar xzf runner.tar.gz && rm runner.tar.gz
-./config.sh --url https://github.com/duoyuli/Janus --name janus-local-mac --labels janus-local --unattended --replace \
-  --token "$(gh api -X POST repos/duoyuli/Janus/actions/runners/registration-token --jq .token)"
-./svc.sh install
-plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.duoyuli-Janus.janus-local-mac.plist
-./svc.sh start
-```
-
-- 关掉 `SessionCreate`，让运行器使用登录用户的会话。重装服务后要再改一次。
-- 运行 `config.sh` 时的 `PATH` 会被记下来，要能找到 `just`、`cargo`、`swift`、`node`、`gh` 和 `python3`。
-- 查看状态：`./svc.sh status`。撤掉：`./svc.sh stop && ./svc.sh uninstall`，再 `./config.sh remove --token <移除令牌>`。撤掉后 CI 没有机器可用，发布的标记要用 `just mark-tested` 打。

@@ -3,8 +3,7 @@
 # (v<YYYY.MM.DD>[.N], from main) becomes the latest release, a release candidate (v<YYYY.MM.DD>[.N]-rc.K, from any
 # branch) a prerelease that only the RC channel installs. release-windows.yml adds the Windows installer to it.
 #
-#   check ─┬─ mac-build ─ mac-sign ─┬─ mac-publish
-#          └─ tested ───────────────┘
+#   check ─ mac-build ─ mac-sign ─ mac-publish
 #
 # GitHub cancels a job that got no machine within 15 minutes, and its Apple silicon Macs are often short: only
 # mac-build needs one, release-retry.yml queues it again, and `just release-mac <tag>` does all of this on the
@@ -29,11 +28,14 @@ permissions:
   contents: read
 
 jobs:
-  # What is wrong with a tag is said before anything is built.
+  # What is wrong with a tag is said before anything is built: a commit without the mark `janus/tested`, too.
   check:
     name: Check the tag
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: read
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
@@ -56,26 +58,11 @@ jobs:
       - name: Change log
         if: github.ref_type == 'tag'
         run: .github/scripts/publish_release.py notes "$GITHUB_REF_NAME"
-
-  # The one condition of publishing: this commit has the mark `janus/tested`. It is waited for here, beside the
-  # packing, so a mark that comes while that goes on costs no time, and one that never comes stops the release
-  # before anything is out: Windows' files go only where the Mac's are.
-  tested:
-    name: Tested
-    needs: check
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    permissions:
-      contents: read
-      statuses: read
-    steps:
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false }
-      - name: Wait for the mark
+      - name: Tested
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/release-tested.sh "$GITHUB_SHA" --wait 60
+        run: .github/scripts/release-tested.sh "$GITHUB_SHA"
 
   mac-build:
     name: Build Janus.app
@@ -156,7 +143,7 @@ jobs:
   # Only a pushed tag publishes.
   mac-publish:
     name: Publish
-    needs: [tested, mac-sign]
+    needs: mac-sign
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -14,7 +14,7 @@ The product test runs that many scenarios at once too.
 The app's tests and the ones with a user interface run in one virtual machine (vm.py), started here beside the builds. Everything runs at a lower priority
 (lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
 as it ends, with its time, the end of the log of any that failed, and the product test's summary,
-and leaves the times in `summary.json` there. Arguments other than `--jobs` go to the product test.
+and leaves in `summary.json` there the times and which commit was tested, which `just mark-tested` goes by. Arguments other than `--jobs` go to the product test.
 
 Usage: just e2e [--jobs N] [product test arguments …]
 """
@@ -33,8 +33,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from app import APP_BUILT, build_app  # noqa: E402
-from lib import JOBS, ROOT, SERVER_BUILT, Failure, build_server, jobs, lower_priority, machine_lock, scratch  # noqa: E402
+from lib import JOBS, ROOT, SERVER_BUILT, Failure, build_server, clean_commit, jobs, lower_priority, machine_lock, scratch  # noqa: E402
 import vm  # noqa: E402
+
+
+# Arguments that leave no test out.
+WHOLE = {"--packaged", "--real", "--keep"}
 
 
 def main():
@@ -58,7 +62,7 @@ def main():
 
 def verify(args, n_jobs, machine):
     logs = scratch("janus-e2e-all-")
-    t0 = time.time()
+    t0, commit = time.time(), clean_commit()
     print("构建服务（cargo build）和应用及其测试（swift build --build-tests）…", flush=True)
     with open(os.path.join(logs, "build.log"), "w") as log:
         # Neither needs the other: they build side by side.
@@ -117,14 +121,19 @@ def verify(args, n_jobs, machine):
             print(f"\n== {name}没通过，日志最后 40 行（{log}）：\n" + "\n".join(lines[-40:]))
     failed = [name for name, _ in steps if results[name][0] != 0]
     total = time.time() - t0
-    with open(os.path.join(logs, "summary.json"), "w") as f:
-        json.dump({"seconds": round(total, 1), "passed": not failed,
+    # Something changed while it ran: no commit is what was tested.
+    commit = commit if commit == clean_commit() else None
+    summary = os.path.join(logs, "summary.json")
+    with open(summary, "w") as f:
+        json.dump({"system": "mac", "commit": commit, "whole": set(args) <= WHOLE, "command": " ".join(["just e2e"] + args), "seconds": round(total, 1), "passed": not failed,
                    "build": {"seconds": round(build_seconds, 1)},
                    "steps": [{"name": name, "command": cmd, "seconds": round(results[name][1], 1), "passed": results[name][0] == 0}
                              for name, cmd in steps]}, f, ensure_ascii=False, indent=1)
     print(f"\n端到端验证：{len(steps) - len(failed)}/{len(steps)} 步通过，用时 {total:.0f} 秒"
           f"（构建 {build_seconds:.0f} 秒，各步 {time.time() - t2:.0f} 秒）"
           + (f"；没通过：{'、'.join(failed)}" if failed else ""))
+    if commit and not failed and set(args) <= WHOLE:
+        print(f"要用这个提交发版，就给它打上测过的标记：just mark-tested {summary}")
     sys.exit(1 if failed else 0)
 
 

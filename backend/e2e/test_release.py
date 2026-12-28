@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of how a release goes out (`.github/scripts/`): what publish_release.py puts on a release and what it refuses to change, the mark
-`janus/tested` that a release waits for, and what stops `just release-mac` before it builds. GitHub is a stand-in `gh` that keeps one
+`janus/tested` that a release asks for, and what stops `just release-mac` before it builds. GitHub is a stand-in `gh` that keeps one
 release in a file, and the keys are made for the test. Run: `python3 -I backend/e2e/test_release.py`.
 """
 
@@ -21,7 +21,8 @@ from unittest import mock
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / ".github" / "scripts"
-sys.path[:0] = [str(ROOT / "frontend" / "windows" / "scripts"), str(SCRIPTS)]
+sys.path[:0] = [str(ROOT / "frontend" / "windows" / "scripts"), str(SCRIPTS), str(ROOT / "backend" / "e2e")]
+import lib  # noqa: E402
 import publish_release  # noqa: E402
 import update_signing as u  # noqa: E402
 
@@ -264,59 +265,68 @@ class Marking(Release):
         super().setUp()
         self.repo = self.tmp / "repo"
         self.repo.mkdir()
-        for cmd in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one"]):
-            subprocess.run(["git", *cmd], cwd=self.repo, check=True)
-        self.sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
+        self.git("init", "-q")
+        self.sha = self.commit("one")
         (self.home / "commit").write_text(self.sha)
-        self.just("true")
 
-    def just(self, does):
-        self.program("just", f'#!/bin/bash\necho "$@" >>"$GH_HOME/ran"\n{does}\n')
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
 
-    def ran(self):
-        at = self.home / "ran"
-        return at.read_text().splitlines() if at.exists() else []
+    def commit(self, said):
+        self.git("commit", "-q", "--allow-empty", "-m", said)
+        return self.git("rev-parse", "HEAD")
 
-    def mark(self, *args):
-        return [SCRIPTS / "mark-tested.sh", *args]
+    def report(self, **changed):
+        """As `just e2e` leaves it."""
+        at = self.tmp / "summary.json"
+        at.write_text(json.dumps({"system": "mac", "commit": self.sha, "whole": True, "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
+                                  "steps": [{"name": "应用测试", "passed": True}], **changed}))
+        return at
 
-    def marked(self):
-        return (self.home / "status").exists()
+    def mark(self, *reports):
+        return [sys.executable, "-I", SCRIPTS / "mark_tested.py", *reports]
 
-    def test_it_is_put_on_the_commit_after_every_test(self):
+    def test_a_commit_whose_tests_all_passed_is_marked(self):
         self.refused("没有 janus/tested 标记", SCRIPTS / "release-tested.sh", self.sha)
-        self.passes(*self.mark(), cwd=self.repo)
-        self.assertEqual(self.ran(), ["lint", "test", "test-mac"])
+        self.passes(*self.mark(self.report()), cwd=self.repo)
         said = (self.home / "status").read_text().splitlines()
-        self.assertTrue(said[0].startswith("success just lint、just test、just test-mac"))
-        self.assertEqual(said[1], "janus/tested")
+        self.assertEqual(said[:2], ["success just e2e --packaged --real 通过", "janus/tested"])
         self.assertTrue(said[2].endswith(self.sha))
         self.passes(SCRIPTS / "release-tested.sh", self.sha)
 
-    def test_an_e2e_run_stands_for_them(self):
-        self.passes(*self.mark("--e2e", "--packaged", "--real"), cwd=self.repo)
-        self.assertEqual(self.ran(), ["e2e --packaged --real"])
-        self.assertTrue(self.marked())
-
-    def test_nothing_else_is_marked(self):
-        self.just('[ "$1" != test ]')
-        self.refused("just test 没有通过", *self.mark(), cwd=self.repo)
-        self.just("echo x >left-behind")
-        self.refused("没提交的改动", *self.mark(), cwd=self.repo)
-        ran = len(self.ran())
-        self.refused("没提交的改动", *self.mark(), cwd=self.repo)
-        (self.repo / "left-behind").unlink()
+    def test_nothing_else_is(self):
+        for why, changed in (
+            ("不能算数", {"commit": None}),
+            ("这份报告测的是", {"commit": "0" * 40}),
+            ("只跑了一部分", {"whole": False}),
+            ("应用测试", {"passed": False, "steps": [{"name": "应用测试", "passed": False}]}),
+            ("应用测试", {"steps": [{"name": "应用测试", "passed": False}]}),
+            ("没有结果", {"steps": []}),
+            ("不认识的系统", {"system": "amiga"}),
+        ):
+            with self.subTest(changed):
+                self.refused(why, *self.mark(self.report(**changed)), cwd=self.repo)
+        self.refused("用法", *self.mark(), cwd=self.repo)
+        self.refused("不是 just e2e 的报告", *self.mark(self.tmp / "nowhere.json"), cwd=self.repo)
+        (self.repo / "x").write_text("x")
+        self.refused("没提交的改动", *self.mark(self.report()), cwd=self.repo)
+        (self.repo / "x").unlink()
         (self.home / "commit").unlink()
-        self.refused("先推送", *self.mark(), cwd=self.repo)
-        self.assertEqual(len(self.ran()), ran)
+        self.refused("先推送", *self.mark(self.report()), cwd=self.repo)
         (self.home / "commit").write_text(self.sha)
-        self.just("git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m two")
-        self.refused("换了提交", *self.mark(), cwd=self.repo)
-        self.assertFalse(self.marked())
+        self.commit("two")
+        self.refused("这份报告测的是", *self.mark(self.report()), cwd=self.repo)
+        self.assertFalse((self.home / "status").exists())
 
-    def test_a_failure_ends_the_wait(self):
-        (self.home / "status").write_text("failure CI")
-        self.refused("没有通过", SCRIPTS / "release-tested.sh", self.sha, "--wait", "60")
+    def test_a_run_says_which_commit_it_tested(self):
+        with mock.patch.object(lib, "ROOT", str(self.repo)):
+            self.assertEqual(lib.clean_commit(), self.sha)
+            (self.repo / "x").write_text("x")
+            self.assertIsNone(lib.clean_commit())
+
+    def test_a_mark_that_is_no_success_is_none(self):
+        (self.home / "status").write_text("failure x")
+        self.refused("不能发布", SCRIPTS / "release-tested.sh", self.sha)
 
     def test_the_mac_s_way_out_stops_before_it_builds(self):
         cmd = [SCRIPTS / "release-mac.sh", TAG]

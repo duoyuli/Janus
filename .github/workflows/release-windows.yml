@@ -16,6 +16,9 @@ jobs:
     name: Check the tag
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: read
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0, persist-credentials: false }
@@ -25,6 +28,10 @@ jobs:
         run: .github/scripts/release-channel.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Change log
         run: .github/scripts/publish_release.py notes "$GITHUB_REF_NAME"
+      - name: Tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-tested.sh "$GITHUB_SHA"
 
   # Windows: packed, then installed, opened, updated and uninstalled for real, as windows-package.yml does on a push. What is packed is
   # built with other people's code: these jobs only read, and the one secret there is what goes into the installer anyway.
@@ -136,7 +143,6 @@ jobs:
     environment: release
     permissions:
       contents: write
-      statuses: read
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -146,11 +152,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/publish_release.py wait-for-mac "$GITHUB_REF_NAME" 180
-      # What the Mac's was published on is asked again: this publishes, too.
-      - name: Tested
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/release-tested.sh "$GITHUB_SHA"
       # The private key is in this one step, and in no file.
       - name: Sign the list of update files
         env:

@@ -77,7 +77,7 @@ replies:
 fmt:
     cd backend && cargo fmt
 
-# 与 CI 相同的格式和 Clippy 检查，提交前运行
+# 格式和 Clippy 检查，提交前运行
 lint:
     cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
 
@@ -106,9 +106,9 @@ app:
 dmg:
     frontend/macos/scripts/package.sh
 
-# 在检出的提交上跑发布要的测试（just lint、just test、just test-mac），都通过就给它打上发布要看的标记 janus/tested；--e2e [参数] 改跑 just e2e，它包含这三样。提交要先推送，工作区要干净
-mark-tested *args:
-    .github/scripts/mark-tested.sh {{args}}
+# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e 最后写出的 summary.json：要是这个提交的、全部测试都跑了也都通过。提交要先推送，工作区要干净
+mark-tested *reports:
+    python3 -I .github/scripts/mark_tested.py {{reports}}
 
 # GitHub 的 Mac 排不到时，在本机打包、签名并发布 Mac 版：检出标签的提交后运行，不覆盖已经发布的；--dry-run 只打包不发布
 release-mac tag *args:

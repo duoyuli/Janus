@@ -10,11 +10,10 @@
 ```mermaid
 flowchart LR
   subgraph mac[Mac]
-    check[核对标签和更新记录] --> build[编译 Janus.app] --> sign[签名、打 DMG] --> out[发布]
-    check --> tested[等测过的标记] --> out
+    check[核对标签、更新记录和测过的标记] --> build[编译 Janus.app] --> sign[签名、打 DMG] --> out[发布]
   end
   subgraph win[Windows]
-    check2[核对标签和更新记录] --> pack[打安装包] --> try[真的装一遍] --> add[签更新清单，加进 Release]
+    check2[同样的核对] --> pack[打安装包] --> try[真的装一遍] --> add[签更新清单，加进 Release]
   end
   out -. Release 出现 .-> add
 ```
@@ -27,10 +26,16 @@ flowchart LR
 <a id="tested"></a>
 ## 测过的标记
 
-发布只认一个条件：标签所在的提交有状态 `janus/tested`，而且是 `success`（[`release-tested.sh`](../../.github/scripts/release-tested.sh)）。
+发布只认一个条件：标签所在的提交有状态 `janus/tested`，而且是 `success`（[`release-tested.sh`](../../.github/scripts/release-tested.sh)）。没有就在打包之前拒绝。
 
-- **谁来打**：`just mark-tested` 在检出的提交上跑 `just lint`、`just test` 和 `just test-mac`，都通过才打；加 `--e2e [参数]` 就改跑 `just e2e`，它包含这三样。提交要先推送到任意分支，工作区前后都要干净。CI 还在时，它也会打同一个标记。以后测试只在本机跑时，删掉 `ci.yml` 的 `tested` 任务，发布不用改。
-- **没有标记时停在发布之前**，不停在打包之前。测试和打包同时进行，标记晚到不耽误时间；代价是忘了测的时候白打一次包。最多等 1 小时，测试失败的标记让它马上停下。
+```sh
+just e2e --packaged --real              # 都通过时，最后一行就是下面这条命令
+just mark-tested <报告目录>/summary.json
+```
+
+- **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，没有挑着跑，每一步都通过。提交要先推送到任意分支。
+- 报告在系统的临时目录里，过一天会被下一次运行清掉，测完就打。
+- 要哪些系统的报告写在 `mark_tested.py` 的 `SYSTEMS` 里。
 
 <a id="publish"></a>
 ## 重跑和覆盖
@@ -45,9 +50,9 @@ flowchart LR
 **排满 15 分钟还没分到机器，GitHub 就取消那个任务**，注明「not acquired by Runner」，工作流里改不了，`timeout-minutes` 只管跑起来之后。
 
 - **Mac 排不到**：[`release-retry.yml`](../../.github/workflows/release-retry.yml) 只对这一种原因自动重新排队，最多排 10 次，约两个半小时。急着发就[在本机发](#release_mac)，Windows 版会自己接上；还在排的那次运行取消掉，忘了取消也只会发现已经发布而失败，不覆盖。
-- **没有标记或 CI 偶发失败**：`just mark-tested`，或 `gh run rerun <CI 的 run id> --failed`；通过后再 `gh run rerun <Release 的 run id> --failed`，用已经打好的包。
+- **没有标记**：打上[标记](#tested)后，两次运行都 `gh run rerun <run id> --failed`。
 - **测试真的没通过**：在分支上修好，用下一个序号重发，把没发出去的一节并进新的一节。旧标签确认没有 Release、用户同意后再删。
-- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条 `--failed` 命令重跑 Release for Windows 那次运行；试更新用的包只留一天，别的包留 7 天，过后要用 `--job` 从打包重跑。真的有问题就等下一版。
+- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条命令重跑 Release for Windows 那次运行；试更新用的包只留一天，别的包留 7 天，过后要用 `--job` 从打包重跑。真的有问题就等下一版。
 - **取消了**：用 `--failed` 重跑取消掉的任务。已经发布的平台不要整次重跑，重新打的包会被拒绝。
 
 手动运行 Release 工作流只打 Mac 的包，不发布，用来试打包；证书只在 `release` 环境里时，它是 ad-hoc 签名。试 Windows 安装包运行 [`windows-package.yml`](../../.github/workflows/windows-package.yml)。
