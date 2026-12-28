@@ -92,7 +92,7 @@ public sealed partial class StewardPage : View
         var name = Parts.Heading(Parts.Text(store.Name, Face.Strong));
         if (!ready) return Sized(Parts.Row(10, 1, StewardParts.Face(), name));
         var open = store.Tab is not null;
-        var side = Parts.Symbol(Icon.Panel, open ? L.Text("关上右边一栏") : L.Text("打开今天、跟进、简报和 Wiki"), () => store.Tab = open ? null : StewardTab.Today, open ? Theme.Ink : Theme.Dim);
+        var side = Parts.Symbol(Icon.Panel, open ? L.Text("关上右边一栏") : L.Text("打开今天、跟进、例行、简报和 Wiki"), () => store.Tab = open ? null : StewardTab.Today, open ? Theme.Ink : Theme.Dim);
         AutomationProperties.SetItemStatus(side, open ? L.Text("已展开") : L.Text("已收起"));
         var wechat = store.View!.Wechat;
         var says = wechat.Linked ? L.Text($"微信 · {wechat.Title}") : L.Text("连接微信");

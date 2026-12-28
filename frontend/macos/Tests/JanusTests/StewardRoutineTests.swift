@@ -1,0 +1,51 @@
+@testable import JanusBase
+@testable import JanusShell
+@testable import JanusState
+@testable import JanusSteward
+import JanusWire
+import Testing
+
+/// A routine's form: what it opens with, what it still asks for and what it sends.
+@MainActor struct StewardRoutineTests {
+    private let weekly: JSON = ["n": 3, "name": "周报", "trigger": ["kind": "schedule", "cron": "0 17 * * 5"],
+                                "shape": ["kind": "weekly", "hour": 17, "minute": 0, "day": 5], "look": "这周的改动", "deliver": "一份周报"]
+    private let issues: JSON = ["n": 4, "name": "登录", "trigger": ["kind": "items", "sources": ["s1"], "words": ["登录", "sign in"]],
+                                "look": "提到登录的", "deliver": "一份回复"]
+
+    /// Opened and saved untouched, it sends the routine as it is.
+    @Test func aFormSendsWhatItOpenedWith() {
+        for r in [weekly, issues] {
+            let d = RoutineDraft(r)
+            #expect(d.missing == nil)
+            #expect(d.body["trigger"] == r["trigger"])
+            for field in ["name", "look", "deliver"] { #expect(d.body[field] == r[field]) }
+        }
+    }
+
+    /// Words are parted by a comma of either width or a new line, and blank ones are none.
+    @Test func wordsArePartedAsPeopleTypeThem() {
+        var d = RoutineDraft(issues)
+        d.words = " 登录，sign in, ,\n密码 "
+        #expect(d.body["trigger"]["words"].strings == ["登录", "sign in", "密码"])
+    }
+
+    /// One by items with neither a source nor a word would be done for everything: it is not saved.
+    @Test func oneByItemsNeedsSomethingToGoBy() {
+        var d = RoutineDraft(issues)
+        (d.sources, d.words) = ([], " ， ")
+        #expect(d.missing != nil)
+        d.sources = ["s1"]
+        #expect(d.missing == nil)
+        d.deliver = "  "
+        #expect(d.missing != nil)
+    }
+
+    /// Its sheet opens on the routine and closes with it.
+    @Test func aRoutineOpensInASheet() {
+        let stores = AppStores.forTests()
+        stores.steward.stewardRoutine = weekly
+        #expect(stores.root.sheet?.id == "routine:3" && stores.steward.stewardRoutine == weekly)
+        stores.steward.stewardRoutine = nil
+        #expect(stores.root.sheet == nil)
+    }
+}

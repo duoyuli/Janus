@@ -3,17 +3,18 @@ import JanusBase
 import JanusWire
 
 /// What the panel beside the steward's conversation shows, in the order of its tabs: what the day
-/// asks of the person, the follow-ups, the briefs, the wiki, where it reads and what it did. The
+/// asks of the person, the follow-ups, the routines, the briefs, the wiki, where it reads and what it did. The
 /// steward as a whole (its name, model, WeChat, what it may use, privacy) is set in Settings › 管家
 /// (`StewardSettingsView`).
 package enum StewardTab: String, CaseIterable, Identifiable {
-    case today, followUps, briefs, wiki, sources, activity
+    case today, followUps, routines, briefs, wiki, sources, activity
     package var id: String { rawValue }
 
     package var title: String {
         switch self {
         case .today: L.text("今天")
         case .followUps: L.text("跟进")
+        case .routines: L.text("例行")
         case .briefs: L.text("简报")
         case .wiki: "Wiki"
         case .sources: L.text("信息源")

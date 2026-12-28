@@ -1104,7 +1104,7 @@
 "开一个 %@，和 %@ 聊" = "Open a %1$@ with %2$@";
 "怎么加" = "How to add it";
 "想收什么，收了什么" = "What to collect, and what came in";
-"打开今天、跟进、简报和 Wiki" = "Open today, follow-ups, briefs and the wiki";
+"打开今天、跟进、例行、简报和 Wiki" = "Open today, follow-ups, routines, briefs and the wiki";
 "打开几个它能读的地方：编码会话、文件夹、通知、日历或邮箱。" = "Turn on a few places it can read: coding sessions, folders, notifications, your calendar or mail.";
 "收进来的内容只存在这台 Mac 上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this Mac, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
 "收进来的内容只存在这台电脑上，不加密，随时能全部删掉。收拾你的文件夹要你先点头。" = "What comes in stays on this computer, not encrypted, and can all be deleted at any time. It tidies a folder only once you say so.";
@@ -1185,7 +1185,7 @@
 "没测成" = "Couldn't test it";
 "没同步成" = "Couldn't sync";
 "删除管家的全部数据？" = "Delete all of the steward's data?";
-"模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。" = "The model settings, key, sources, collected items, personal wiki, follow-ups, conversation and activity all go, for good. Your original files and the Git repository the wiki syncs to stay as they are.";
+"模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。" = "The model settings, key, sources, collected items, personal wiki, follow-ups, routines, conversation and activity all go, for good. Your original files and the Git repository the wiki syncs to stay as they are.";
 "全部删除" = "Delete All";
 "管家" = "Steward";
 "接口类型" = "Endpoint type";
@@ -1238,7 +1238,7 @@
 "没清空" = "Couldn't clear it";
 "清空对话" = "Clear Conversation";
 "清空和管家的对话？" = "Clear the conversation with the steward?";
-"对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。" = "Its messages are deleted and not sent with later questions. What it already wrote (the wiki, follow-ups, briefs) stays.";
+"对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进、简报和例行都留着。" = "Its messages are deleted and not sent with later questions. What it already wrote (the wiki, follow-ups, briefs) and its routines stay.";
 "清空" = "Clear";
 "搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
 "没有找到这个时区" = "No such time zone";
@@ -2093,6 +2093,34 @@
 "目标不能空着。" = "The goal can't be empty.";
 "窗口里有一处没能显示" = "Part of the window couldn't be shown";
 "别的地方照常能用。换一页再回来，还是这样的话，把详细信息反馈给我们。" = "The rest still works. Go to another page and back; if it's still like this, report the details to us.";
+/* The steward's routines */
+"例行" = "Routines";
+"例行怎么用" = "How routines work";
+"等你同意" = "Waiting for Your OK";
+"例行提议 %lld：%@" = "Proposed routine %lld: %@";
+"例行提议 %lld：" = "Proposed routine %lld: ";
+"不要" = "No";
+"要改，跟它说" = "Tell it what to change";
+"看什么" = "Looks at";
+"交什么" = "Writes";
+"现在做一次" = "Do It Now";
+"做过的" = "Done before";
+"打开这条例行" = "Open this routine";
+"删除例行「%@」？" = "Delete the routine “%@”?";
+"以后不再做，它的历史也不再显示。已经放进对话的草稿留着。" = "It is not done any more, and its history is no longer shown. Drafts already in the conversation stay.";
+"修改例行" = "Edit Routine";
+"比如：周报" = "For example: Weekly report";
+"按时间" = "On a schedule";
+"收进新内容时" = "When new items come in";
+"关键词" = "Keywords";
+"关键词，用逗号分开；有任何一个就算" = "Keywords, separated by commas; any one counts";
+"按 %@ 的时间，在设置 › 通用里改。Mac 睡着错过的，醒来补一次。" = "In %@ time; change it in Settings › General. One missed while the Mac sleeps is done once when it wakes.";
+"管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。" = "Looked at once the steward has organized what came in, everything that fits together. With no source picked, any source counts.";
+"先选信息源，或写几个关键词" = "Pick a source, or write some keywords";
+"先写交什么" = "Say what to write first";
+"没能生效" = "Couldn't Turn It On";
+"没开始做" = "Couldn't Start";
+"以后每周五帮我写一份周报草稿" = "Every Friday from now on, draft my weekly report";
 /* What the service says of Windows, where the Mac's text names the Mac */
 "共用这台电脑的 Google 登录" = "This Computer's Google Sign-in";
 "使用这台电脑上 Antigravity 登录的 Google 账号（所有 Antigravity Agent 共用），并复制默认模型。还没登录时，先在 Antigravity 里登录 Google 账号。" = "Uses the Google account Antigravity is signed in to on this computer (shared by every Antigravity Agent) and copies its default model. If there is none yet, sign in to Google in Antigravity first.";

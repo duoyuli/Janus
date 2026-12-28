@@ -6,7 +6,7 @@ import SwiftUI
 
 /// The conversation with the steward: the person's messages and its replies by day, each reply with
 /// what it noted (to take back right there), what Janus wrote between them (a run's question, the
-/// day's brief, a follow-up come due), then the drafts waiting for the person's go, and the box to
+/// day's brief, a follow-up come due), then the drafts and the routines proposed waiting for the person's go, and the box to
 /// write in. A reply takes as long as the steward's work; the box stays open meanwhile, and what is
 /// sent then goes into that work.
 package struct StewardConversation: View {
@@ -37,6 +37,7 @@ package struct StewardConversation: View {
     private var thread: some View {
         let messages = view["messages"].array
         let drafts = view["projects"]["drafts"].array
+        let routines = view["routines"]["proposals"].array
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -53,6 +54,7 @@ package struct StewardConversation: View {
                         DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
                             .id("draft-" + d["id"].str)
                     }
+                    ForEach(routines, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
                     if view["working"].string != nil {
                         HStack(spacing: 8) {
                             StewardFace(size: 20)
@@ -73,7 +75,7 @@ package struct StewardConversation: View {
             // A long conversation opens at its end; a short one starts at the top.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onChange(of: messages.count + drafts.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: messages.count + drafts.count + routines.count) { withAnimation(Motion.quick) { proxy.scrollTo("end", anchor: .bottom) } }
             .task(id: steward.stewardPanels.draftSought) {
                 guard let id = steward.stewardPanels.draftSought else { return }
                 withAnimation(Motion.quick) { proxy.scrollTo("draft-" + id, anchor: .center) }
@@ -88,7 +90,7 @@ package struct StewardConversation: View {
     /// be made the person's own before it is sent.
     private var examples: some View {
         FlowLayout(spacing: 6) {
-            ForEach([L.text("这周我答应过谁什么？"), L.text("有什么在等我处理？"), L.text("记一下：周五下午不安排会")], id: \.self) { e in
+            ForEach([L.text("这周我答应过谁什么？"), L.text("有什么在等我处理？"), L.text("记一下：周五下午不安排会"), L.text("以后每周五帮我写一份周报草稿")], id: \.self) { e in
                 Button(e) { steward.write(e) }
                 .buttonStyle(.line).controlSize(.small)
             }
@@ -116,7 +118,7 @@ package struct StewardConversation: View {
     }
 
     private func clear() {
-        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
+        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进、简报和例行都留着。"), ok: L.text("清空")) {
             Task { await steward.clearStewardMessages() }
         }
     }
@@ -154,7 +156,7 @@ private struct DaySplit: View {
 }
 
 /// One message: the person's in a bubble on the right; a reply under the steward's name, across the
-/// conversation; what a run or a chat said back; the day's brief and a follow-up come due as a line;
+/// conversation; what a run or a chat said back; a draft a routine wrote; the day's brief and a follow-up come due as a line;
 /// the older conversation folded into one.
 private struct StewardMessage: View {
     let store: AppStore
@@ -165,6 +167,7 @@ private struct StewardMessage: View {
         switch StewardMessageKind.of(message) {
         case .summary: SummaryRow(message: message)
         case .team where !message["parts"].isNull: NewsCard(store: store, message: message).help(message["at"].str)
+        case .routine: RoutineDraftCard(steward: steward, message: message)
         case .brief, .due: notice
         case .user: mine
         case .reply, .team, nil: reply

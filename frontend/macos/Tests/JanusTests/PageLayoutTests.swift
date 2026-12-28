@@ -108,7 +108,7 @@ private let smallestWindow = CGSize(width: 980, height: 640)
 /// named, and `everySheetFitsTheSmallestWindow` fails until it has a sample.
 private enum SheetKind: CaseIterable {
     case guide, newProject, project, sharedContext, preset, loop, memory, employee, agent, skill, mcp, proposal
-    case followUpSend, wikiPage, connect, goal, whatsNew
+    case followUpSend, routine, wikiPage, connect, goal, whatsNew
 }
 
 private func kind(_ sheet: AppSheet) -> SheetKind {
@@ -126,6 +126,7 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     case .mcp: .mcp
     case .proposal: .proposal
     case .followUpSend: .followUpSend
+    case .routine: .routine
     case .wikiPage: .wikiPage
     case .connect: .connect
     case .goal: .goal
@@ -147,7 +148,7 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
         .guide, .newProject, .project(Project(record)), .sharedContext(SharedContextDraft(project: "p1", text: longSummary)),
         .preset(PresetDraft(id: "d1", name: longSummary, crew: crew)), .loop(record), .memory(record), .employee(record), .agent(record), .skill(record),
         .mcp(.init(edit: McpEdit(["draft": record, "line": long, "text": long]), item: record, note: longSummary)), .proposal(proposal),
-        .followUpSend(FollowUpSend(id: "f1", project: longSummary, who: .preset(longSummary), goal: longSummary)), .wikiPage(record),
+        .followUpSend(FollowUpSend(id: "f1", project: longSummary, who: .preset(longSummary), goal: longSummary)), .routine(record), .wikiPage(record),
         .connect(StewardConnect(preset: ["preset": "github", "title": long, "lead": long, "steps": [["key": "about"], ["key": "login"]]])), .goal(run),
         .whatsNew(WhatsNew([VersionNotes(version: "2026.12.24-rc.1", notes: "- 改进：\(longSummary)", page: URL(string: "https://example.com")), VersionNotes(version: "2026.12.23", notes: longSummary)])),
     ]

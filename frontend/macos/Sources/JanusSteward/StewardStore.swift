@@ -43,6 +43,10 @@ package final class StewardStore {
     /// can't be read (`problem`).
     package var notificationApps: [String: JSON] = [:]
 
+    /// What each routine opened in the panel has done, by its number (`GET
+    /// /api/steward/routines/{n}/runs`), read again with the steward's view.
+    package internal(set) var routineRuns: [Int: JSON] = [:]
+
     /// A follow-up opened to pass on: its goal, where it goes and who does it.
     package var stewardSend: FollowUpSend? {
         get { root.sheet { if case .followUpSend(let s) = $0 { s } else { nil } } }
@@ -63,6 +67,7 @@ package final class StewardStore {
         let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? ""
         await root.load(self, \.read, "/api/steward\(brief)", context: L.text("读取管家失败")) { $0 }
         if stewardWikiName != nil { await loadWikiPage() }
+        await loadRoutineRuns()
         if stewardConnect?.flowId != nil { await reloadConnect() }
     }
 
@@ -448,13 +453,14 @@ package final class StewardStore {
     }
 
     func forgetSteward() async {
-        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
+        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
         await root.mutate(.delete, "/api/steward", failed: L.text("没删掉"), then: loadSteward)
         root.stewardTab = .today
         stewardBrief = nil
         stewardWikiName = nil
         stewardWikiPage = nil
         stewardSend = nil
+        stewardRoutine = nil
         stewardWikiRemote = nil
     }
 }
@@ -521,6 +527,8 @@ package final class StewardPanels {
     package private(set) var writes = 0
     /// The tidying plans opened to their changes, by id.
     package var plansOpen: Set<String> = []
+    /// The routines opened to what they say and did, by number.
+    package var routinesOpen: Set<Int> = []
     /// The changes of a plan the person left out, by plan.
     package var changesLeft: [String: Set<Int>] = [:]
     /// The sources opened to what they read and brought in, by id.
@@ -587,7 +595,7 @@ enum TidyChangeKind: String, CaseIterable {
 /// What a row of the steward's conversation is (`MessageKind` in `backend/crates/janus-steward/src/store/mod.rs`),
 /// or the row where the older conversation was folded into a summary (`summary`, from the view).
 enum StewardMessageKind: String, CaseIterable {
-    case user, reply, brief, team, due, summary
+    case user, reply, brief, team, due, routine, summary
 
     /// Of message `m`; nil for one this app does not know, shown as a reply.
     static func of(_ m: JSON) -> StewardMessageKind? { StewardMessageKind(rawValue: m["kind"].str) }

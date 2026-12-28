@@ -27,6 +27,8 @@ package enum AppSheet: Identifiable {
     case proposal(AppStore.ProposalSheet)
     /// A steward's follow-up going to a project or a chat.
     case followUpSend(FollowUpSend)
+    /// A routine of the steward's being changed, as its row was when opened.
+    case routine(JSON)
     /// A wiki page's Markdown, as it was when opened.
     case wikiPage(JSON)
     /// An account being connected to the steward, as its sheet goes through it.
@@ -52,6 +54,7 @@ package enum AppSheet: Identifiable {
         case .mcp(let e): "mcp:\(e.id)"
         case .proposal(let p): "proposal:\(p.chat):\(p.proposal.id)"
         case .followUpSend(let s): "follow-up:\(s.id)"
+        case .routine(let r): "routine:\(r["n"].int ?? 0)"
         case .wikiPage(let p): "wiki:\(p["name"].str)"
         case .connect(let c): "connect:\(c.preset["preset"].str)"
         case .goal(let run): "goal:\(run.id)"
