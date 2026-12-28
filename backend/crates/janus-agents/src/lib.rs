@@ -18,6 +18,7 @@ pub mod quota;
 pub mod runtimes;
 pub mod sandbox;
 pub mod session_options;
+pub mod session_records;
 pub mod shape;
 pub mod testkit;
 pub mod usage;

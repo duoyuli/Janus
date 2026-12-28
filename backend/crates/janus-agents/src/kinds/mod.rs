@@ -8,7 +8,9 @@
 
 mod antigravity;
 mod claude;
+mod claude_sessions;
 pub(crate) mod codex;
+mod codex_sessions;
 mod grok;
 mod opencode;
 mod pi;

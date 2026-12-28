@@ -345,6 +345,12 @@ impl Layout {
         self.data().join("steward").join("wiki")
     }
 
+    /// The agent sessions the steward keeps whole (`0600`): a database of its own, so the backup before
+    /// each upgrade does not copy it. Removed when they forget the steward.
+    pub fn steward_sessions(&self) -> PathBuf {
+        self.data().join("steward").join("sessions.db")
+    }
+
     /// The steward's sidecar, one directory per version (`<version>/` with its `node_modules`),
     /// installed the first time the steward wakes; installing a new version removes the others.
     pub fn steward_sidecar(&self) -> PathBuf {
