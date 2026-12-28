@@ -121,6 +121,14 @@ def leave(app):
         raise lib.Failure(f"{late}；它还在回应，问了 {st['asked']}，没做成的命令 {st['unknown']}") from late
 
 
+def fits(app, c, what):
+    """No words and no button of the page in front reach over its edge, in a window wider than the page's column, in a usual one and in the smallest."""
+    for size in ("1440x900", "1280x800", "1024x768"):
+        over = app.do(f"size {size}")["beyond"]
+        c(not over, f"{what}在 {size} 的窗口里没有被切掉的字和按钮" + (f"（切掉了 {over[:8]}）" if over else ""))
+    app.do("size 1100x720")
+
+
 @scenario("service")
 def service(ctx, c):
     """应用自己启动服务；服务意外退出时说明原因，点「重试」恢复；退出应用时服务一起停下"""

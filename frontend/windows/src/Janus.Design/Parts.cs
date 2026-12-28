@@ -65,6 +65,15 @@ public static partial class Parts
         return stack;
     }
 
+    /// <summary>What scrolls down a page: <paramref name="column"/>, no wider than <paramref name="width"/> and in the middle of the room.</summary>
+    /// <remarks>A ScrollViewer places its content by the width the content asks for. A column with a MaxWidth of its own that asks for less than it is given stands too far to
+    /// the right and is cut off; a panel as wide as the room has none, and places the column as it is drawn.</remarks>
+    public static Grid Middle(FrameworkElement column, double width)
+    {
+        column.MaxWidth = width;
+        return new() { Children = { column } };
+    }
+
     /// <summary>A row whose part <paramref name="wide"/> takes the room the others leave.</summary>
     public static Grid Row(double spacing, int wide, params ReadOnlySpan<UIElement?> parts)
     {

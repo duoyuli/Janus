@@ -7,7 +7,7 @@ import uuid
 
 from app import drawn
 from lib import git_repo, wait
-from scenarios import names, scenario
+from scenarios import fits, names, scenario
 
 
 def lead(state):
@@ -62,6 +62,7 @@ def first_path(ctx, c):
     c(st["start"]["text"] == "记一笔午饭" and st["start"]["hindrance"] is None, "用键盘写下要做的事，可以开始了")
     app.do("shot start")
     c(drawn(app.picture("start")), "开始页（start.png）")
+    fits(app, c, "开始页")
     app.do("click 开始")
     st = app.until(lambda s: replies(s) == ["回复：记一笔午饭"], "对话打开了，看到回复")
     talk = st["run"]["id"]
@@ -98,6 +99,7 @@ def first_path(ctx, c):
     app.until(lambda s: s["run"]["lastReply"] == want, "表格和代码块按块显示", show=lambda s: s["run"]["lastReply"])
     app.do("appearance light", "shot conversation")
     c(drawn(app.picture("conversation")), f"对话（conversation.png，{want}）")
+    fits(app, c, "对话")
 
     # Long enough that not every row is made, with code all the way up.
     for i in range(30):

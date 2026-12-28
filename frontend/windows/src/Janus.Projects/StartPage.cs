@@ -27,9 +27,9 @@ public sealed partial class StartPage : View
         go = Parts.Primary(L.Text("开始"), Go);
         composer = new(Parts.Row(8, 0, settings, go), 76, store.Services.Effects, t => start.Text = t, images => start.Images = images, Go, () => store.Services.SendKey);
         var column = Parts.Column(0, sentence, composer, under);
-        (column.MaxWidth, column.Padding) = (740 + 40, new(20, 72, 20, 30));
+        column.Padding = new(20, 72, 20, 30);
         (composer.Margin, under.Margin) = (new(0, 18, 0, 8), new(4, 0, 4, 0));
-        Content = new ScrollViewer { Content = column };
+        Content = new ScrollViewer { Content = Parts.Middle(column, 740 + 40) };
         start.Enter(place);
         Watch(start, Draw);
         // Who and what can be picked, and what was put right in the settings.

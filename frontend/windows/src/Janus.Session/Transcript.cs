@@ -56,8 +56,8 @@ public sealed partial class Transcript : View
         working.Margin = new(0, RowPainter.Space(Wire.Gap.Block), 0, 0);
         working.MinHeight = 18;
         var column = Parts.Column(0, rows, writing, working);
-        (column.MaxWidth, column.Padding) = (Wide + 48, new(24, 22, 24, 14));
-        scroll = new() { Content = column, VerticalAnchorRatio = 0, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        column.Padding = new(24, 22, 24, 14);
+        scroll = new() { Content = Parts.Middle(column, Wide + 48), VerticalAnchorRatio = 0, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         page.Children.Add(scroll);
         Content = page;
         FollowHand();

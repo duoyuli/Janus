@@ -57,7 +57,7 @@ public sealed partial class Snapshots
             ("steward", stores.Steward.View?.Json ?? Json.Null), ("stewardTab", stores.Steward.Tab?.ToString().ToLowerInvariant()), ("stewardPanelFull", stores.Steward.Full),
             ("stewardDraft", stores.Steward.Draft), ("stewardImages", Json.List(stores.Steward.Images.Select(i => Json.Of(("name", i.Name))))), ("stewardWorking", stores.Steward.View?.Working?.Line(Format.NowMs())),
             ("stewardTest", stores.Steward.Tried is { } tried ? Json.Of(("ok", tried.Ok), ("text", tried.Text)) : Json.Null), ("stewardPage", StewardPage()),
-            ("inboxWaiting", root.Pending), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("unknown", Strings(unknown)));
+            ("inboxWaiting", root.Pending), ("part", bench?.State ?? Json.Null), ("sidebar", Sidebar(stores)), ("clickable", Strings(Buttons.Labels(window))), ("texts", Strings(Buttons.Texts(window))), ("beyond", Strings(Buttons.Beyond(window))), ("unknown", Strings(unknown)));
     }
 
     /// <summary>How the box with the end of the log stands: how far it goes and how much of it is below what is seen.</summary>

@@ -4,7 +4,7 @@ import json
 
 from app import drawn
 from lib import subtask, wait
-from scenarios import leave, scenario
+from scenarios import fits, leave, scenario
 
 
 def texts(state):
@@ -52,6 +52,7 @@ def inbox(ctx, c):
     c(st["working"] == [busy.id] and "干活中" in shown and "整理旧账本" in shown and "需要你时会出现在上面。" in shown, "正在做的列在下面")
     app.do("appearance light", "shot inbox-light", "size 1024x768", "shot inbox-small")
     c(drawn(app.picture("inbox-light")) and drawn(app.picture("inbox-small")), "浅色（inbox-light.png），1024×768（inbox-small.png）")
+    fits(app, c, "收件箱")
     question = next(e for e in st["pending"] if e["canWait"])
     held = [e for e in st["pending"] if not e["canWait"]]
     c(len(held) == 2 and st["clickable"].count("推迟") == 1, "没人在等的决定可以推迟，卡住 Agent 的审批不能")
@@ -102,6 +103,7 @@ def inbox(ctx, c):
     c(st["screen"] == "inbox" and {"Take a Look", "Snooze"} <= set(st["clickable"]), "英文的收件箱")
     app.do("shot inbox-english")
     c(drawn(app.picture("inbox-english")), "英文（inbox-english.png）")
+    fits(app, c, "英文的收件箱")
 
 
 @scenario("project")
@@ -135,6 +137,7 @@ def project(ctx, c):
     app.do("appearance light", "shot project-light", "size 1024x768", "shot project-small", "appearance dark", "shot project-dark", "size 1100x720", "appearance light", "size 1440x900", "shot project-wide", "size 1100x720")
     c(width(app.picture("project-wide")) >= 1440, "宽窗口真有那么宽")
     c(all(drawn(app.picture(f"project-{x}")) for x in ("light", "small", "dark", "wide")), "浅色、1024×768、深色，宽窗口里两栏（project-light/small/dark/wide.png）")
+    fits(app, c, "项目页")
 
     # Its settings.
     st = app.do("click 项目操作", "shot-screen project-menu")

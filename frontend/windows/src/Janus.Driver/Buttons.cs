@@ -63,6 +63,26 @@ internal static class Buttons
         (Everything(window).OfType<Control>().FirstOrDefault(c => AutomationProperties.GetName(c) == label) ?? throw new InvalidOperationException($"no 「{label}」 on screen"))
             .StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 1 });
 
+    /// <summary>The words and the buttons that reach over an edge of what they are in and cannot be scrolled to: the person sees them cut off, or not at all.</summary>
+    public static IEnumerable<string> Beyond(MainWindow window) =>
+        Under(window.Front).OfType<FrameworkElement>().Where(e => e.ActualWidth > 0 && Cut(e, window.Page)).Select(e => e is TextBlock text ? text.Text.Trim() : e is ButtonBase or ToggleSwitch ? Name((Control)e) : "")
+            .Where(name => name.Length > 0).Distinct();
+
+    private static bool Cut(FrameworkElement e, FrameworkElement page)
+    {
+        for (var over = VisualTreeHelper.GetParent(e); over is not null; over = VisualTreeHelper.GetParent(over))
+        {
+            if (over is not ScrollViewer view) continue;
+            if (view.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled) return false;
+            if (Over(e, view)) return true;
+        }
+        return Over(e, page);
+    }
+
+    /// <summary>By more than a rounding.</summary>
+    private static bool Over(FrameworkElement e, FrameworkElement edge) =>
+        e.TransformToVisual(edge).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight)) is var at && (at.Left < -1 || at.Right > edge.ActualWidth + 1);
+
     /// <summary>Clicks the button named <paramref name="label"/>, once there is one (up to two seconds).</summary>
     public static async Task Click(MainWindow window, string label)
     {

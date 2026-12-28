@@ -17,8 +17,8 @@ public static partial class Parts
         var name = Heading(Text(title, Face.Strong));
         var bar = Row(12, 0, from is null ? name : Row(6, 1, from, name), trail);
         (bar.MinHeight, bar.Padding) = (48, new(20, 0, 16, 0));
-        var inside = new Border { Child = content, MaxWidth = width + 60, Padding = new(30, 20, 30, 50) };
-        var scroll = new ScrollViewer { Content = inside, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var inside = new Border { Child = content, Padding = new(30, 20, 30, 50) };
+        var scroll = new ScrollViewer { Content = Middle(inside, width + 60), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var page = new Grid();
         page.RowDefinitions.Add(new() { Height = GridLength.Auto });
         page.RowDefinitions.Add(new());

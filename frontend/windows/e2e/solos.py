@@ -3,7 +3,7 @@
 from app import drawn
 from lib import wait
 from overview import texts
-from scenarios import leave, scenario
+from scenarios import fits, leave, scenario
 
 
 @scenario("loops")
@@ -65,6 +65,7 @@ def loops(ctx, c):
     app.do("appearance light", "shot loops-light", "size 1024x768", "shot loops-small", "appearance dark", "shot loops-dark", "appearance light", "size 1440x900", "shot loops-wide",
            "size 1100x720")
     c(all(drawn(app.picture(f"loops-{x}")) for x in ("light", "small", "dark", "wide")), "浅色、1024×768、深色，宽窗口里两栏（loops-light/small/dark/wide.png）")
+    fits(app, c, "值班页")
     sent = next(d for w in ctx.api("GET", log) for d in w["dispatched"])
     st = app.do(f"click {next(w['summary'] for w in ctx.api('GET', log) if w['dispatched'])}")
     c(st["screen"] == f"{sent['owner']}:{sent['id']}", "点那一次打开派出的活")
@@ -125,6 +126,7 @@ def memory(ctx, c):
     c(all(m[k] in shown for m in server for k in ("title", "hook", "kindLabel")) and f"{howto['basisLabel']}，来自" in shown and "整理测试命令" in st["clickable"], "每条写着种类、摘要和从哪件事来，能点过去")
     app.do("shot memory-light", "size 1024x768", "shot memory-small", "appearance dark", "shot memory-dark", "appearance light", "size 1100x720", "click 项目记忆怎么工作", "shot-frame memory-how", "key escape")
     c(all(drawn(app.picture(f"memory-{x}")) for x in ("light", "small", "dark", "how")), "浅色、1024×768、深色，「怎么工作」（memory-light/small/dark/how.png）")
+    fits(app, c, "记忆页")
 
     st = app.do(f"click {pitfall['kindLabel']}")
     c(st["memory"]["listed"] == [pitfall["id"]] and "怎么跑测试" not in st["texts"], "只看一类")
@@ -189,6 +191,7 @@ def memory(ctx, c):
     c(st["screen"] == f"solo:{solo}" and all(x["did"] in s for s in [st["texts"]] for x in changes["changes"]) and "撤销这次整理…" in st["clickable"], "逐条列出改了什么，和服务端一致，能撤销")
     st = app.do("click 怎么跑测试（合并后）" if "怎么跑测试（合并后）" in st["clickable"] else f"click {changes['changes'][0]['title']}", "shot consolidation", "size 1024x768", "shot consolidation-small", "size 1100x720")
     c("之前" in st["texts"] and "先装依赖，再跑 just test。" in st["texts"] and "运行 just setup，再运行 just test。" in st["texts"], "展开后看得到改之前和之后")
+    fits(app, c, "整理的页面")
     app.do("click 撤销这次整理…")
     st = app.until(lambda s: "撤销这次整理…" not in s["clickable"], "撤销后不能再撤销")
     c(next(m for m in served() if m["id"] == howto["id"])["title"] == "怎么跑测试" and st["asked"]["title"] == "撤销这次整理？", "撤销先问，之后记忆回到整理之前")
