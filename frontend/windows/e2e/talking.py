@@ -351,7 +351,10 @@ def session_bar(ctx, c):
     # From the keyboard: the sidebar has a button with that name too.
     app.do("key enter")
     st = app.until(lambda s: s["run"]["project"] == "账本" and "放进项目" not in s["clickable"], "放进了项目，标题前写着项目的名字")
-    c([r["title"] for r in st["sidebar"]["projects"][0]["records"]] == ["问好"] and st["run"]["title"] == "问好", "侧栏把它列在项目下面")
+    # The sidebar follows a stream of its own, and reads what changed a moment later.
+    listed = lambda s: [r["title"] for r in s["sidebar"]["projects"][0]["records"]]  # noqa: E731
+    st = app.until(listed, "侧栏在项目下面列出对话", show=listed)
+    c(listed(st) == ["问好"] and st["run"]["title"] == "问好", "侧栏把它列在项目下面")
     app.do("shot session-in-project", "appearance dark", "shot session-bar-dark")
     c(drawn(app.picture("session-in-project")) and drawn(app.picture("session-bar-dark")), "放进项目以后，浅色和深色（session-in-project.png、session-bar-dark.png）")
     st = app.do("click-bar 更多", "click 在这个项目里新建")
