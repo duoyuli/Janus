@@ -175,6 +175,13 @@ def drawn(path):
 OVER_BUDGET = 2
 
 
+def _where(e):
+    """The scenario's own line `e` came out of, not that of a helper every scenario shares."""
+    lines = [(os.path.basename(f.filename), f.lineno) for f in traceback.extract_tb(e.__traceback__) if "e2e" in f.filename.replace("\\", "/").split("/")]
+    file, line = next((at for at in reversed(lines) if at[0] not in ("app.py", "lib.py")), lines[-1])
+    return f"{file}:{line}"
+
+
 def run_scenario(fn, ctx, name, budget=None):
     """Run one scenario; an exception ends it as failed and is kept for the report. With a
     `budget` (seconds), taking more than `OVER_BUDGET` times as long fails it too."""
@@ -185,10 +192,10 @@ def run_scenario(fn, ctx, name, budget=None):
         fn(ctx, c)
     except Failure as e:
         c.error = str(e)
-        say(f"  ✗ [{name}] 中止：{e}")
+        say(f"  ✗ [{name}] 中止（{_where(e)}）：{e}")
     except Exception as e:  # noqa: BLE001 - a crash in one scenario must not hide the others
         c.error = f"{type(e).__name__}: {e}\n{traceback.format_exc()}"
-        say(f"  ✗ [{name}] 出错：{type(e).__name__}: {e}")
+        say(f"  ✗ [{name}] 出错（{_where(e)}）：{type(e).__name__}: {e}")
     c.seconds = time.time() - t0
     if budget and c.seconds > OVER_BUDGET * budget:
         c(False, f"用时 {c.seconds:.0f} 秒，超过预算 {budget} 秒的 {OVER_BUDGET} 倍：看报告里每项检查的时刻找出慢在哪一步，或改这个场景的预算")
