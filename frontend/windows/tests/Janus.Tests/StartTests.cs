@@ -221,4 +221,17 @@ public sealed class StartTests
         Assert.Equal(new Who.Team(new(codex, [new(codex), new(made)])), start.Who);
         records.Close();
     });
+
+    [Fact]
+    public void What_is_in_the_way_opens_where_it_is_put_right() => OneThread.Run(async () =>
+    {
+        var (_, root) = await Service();
+        root.SettingsPeople = AppStore.PeoplePane.Presets;
+        root.WayTo(new("Codex 还没登录", "去检查", "agents"))!();
+        Assert.Equal((true, SettingsTab.Agents, AppStore.PeoplePane.Presets), (root.ShowingSettings, root.SettingsTab, root.SettingsPeople));
+        root.WayTo(new("还没绑 Agent：小周", "打开数字员工设置", "employees"))!();
+        Assert.Equal((SettingsTab.Employees, AppStore.PeoplePane.Employees), (root.SettingsTab, root.SettingsPeople));
+        Assert.Null(root.WayTo(new("以后的服务说的", "去看看", "elsewhere")));
+        Assert.Null(root.WayTo(new("没有去处", null, null)));
+    });
 }

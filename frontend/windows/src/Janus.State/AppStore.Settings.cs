@@ -1,4 +1,5 @@
 using Janus.Base;
+using Janus.Wire;
 
 namespace Janus.State;
 
@@ -56,6 +57,14 @@ public sealed partial class AppStore
             _ => SettingsTab.Steward,
         });
     }
+
+    /// <summary>Opens the page of the settings where <paramref name="fix"/> is put right; null when it names none this app has.</summary>
+    public Action? WayTo(Fix fix) => !Enum.TryParse<SettingsTab>(fix.Tab, ignoreCase: true, out var tab) ? null : () =>
+    {
+        // That page has the presets beside the digital employees, and what is wrong is with who is in them.
+        if (tab == SettingsTab.Employees) SettingsPeople = PeoplePane.Employees;
+        OpenSettings(tab);
+    };
 
     /// <summary>The part asked for, if any, once: the person scrolls freely after.</summary>
     public SettingsSection? TakeSection()

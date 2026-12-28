@@ -104,7 +104,7 @@ public sealed partial class StartPage : View
                 return said;
             });
         }
-        foreach (var problem in draft?.Problems ?? []) yield return new("problem " + problem.Text, null, () => Parts.Text(problem.Text, Face.Note, Theme.You, wrap: true));
+        foreach (var problem in draft?.Problems ?? []) yield return new("problem " + problem.Text, problem, () => FixLine.Of(store, problem));
     }
 
     private FrameworkElement Uncommitted(StartDraft.Changes changes)
