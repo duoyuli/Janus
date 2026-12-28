@@ -19,7 +19,7 @@ namespace Janus.Driver;
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | back | forward | reload | click &lt;label&gt; | answer yes|no | quit
 ///     appearance light|dark|system | size &lt;w&gt;x&lt;h&gt; | shot &lt;name&gt; | shot-frame &lt;name&gt; (with the title bar, as Windows draws it) | shot-screen &lt;name&gt; (what is
 ///     on the screen where it is, its menus too) | state &lt;name&gt; | stop-running
-///     pick-folder &lt;path&gt; (what the folder picker answers) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
+///     pick-folder &lt;path&gt; (what the folder picker answers, and where a file is saved) | pick-file &lt;path&gt; | fill &lt;field&gt; &lt;text&gt; (a field by its name)
 ///     proposal &lt;chat&gt; &lt;n&gt; [employee] (what a click on the card in the chat does)
 ///     key &lt;name&gt; [times] | letters &lt;text&gt; (the keyboard, to what has the focus)
 ///     start-project &lt;id&gt;|loose | start-who &lt;who, as JSON&gt; | start-control &lt;id&gt; &lt;value&gt; | start-carry on|off | start-text &lt;text&gt; | start-go | new-project | close-sheet

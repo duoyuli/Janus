@@ -15,6 +15,12 @@ public sealed record SessionTarget(SessionTarget.Kind What, string Id)
     public Json Action(string type) => Json.Of(("type", type), ("subtask", What == Kind.Subtask ? Id : ""), ("member", What == Kind.Member ? Id : ""));
 }
 
+/// <summary>Whether something can be done now, as the server says, and the reason when it cannot.</summary>
+public readonly record struct Allowed(bool Ok, string Why);
+
+/// <summary>A branch the result can go to, and the action that sends it there.</summary>
+public sealed record MergeTarget(string Label, bool Chosen, Json Action);
+
 /// <summary>An event of a record's log.</summary>
 public sealed class RecordEvent(Json j) : Served(j)
 {
@@ -104,6 +110,15 @@ public sealed class RecordView(Json j) : Served(j)
     /// <summary>How it stands where its title is. A chat that waits for nothing but the next message says nothing; the server words a chat as it does a team's task.</summary>
     public Pill? Standing => !Chat ? Label
         : Label.Tone is Tone.Amber or Tone.Red && (Status == "failed" || Json["cards"].Array.Count + Json["board"]["pending"].Array.Count > 0) ? Label : null;
+
+    /// <summary>Whether <paramref name="action"/> can be done to it now, and why not.</summary>
+    public Allowed May(string action) => new(Json["actions"][action]["ok"].Truthy, Json["actions"][action]["why"].Str);
+
+    /// <summary>The delivery to look over, as text to pass on; null while there is none.</summary>
+    public string? Summary { get; } = j["page"]["summary"].String;
+
+    /// <summary>The branches the result can go to.</summary>
+    public Many<MergeTarget> MergeTargets { get; } = [.. j["page"]["git"]["targets"].Array.Select(t => new MergeTarget(t["label"].Str, t["chosen"].Truthy, t["body"]))];
 
     /// <summary>The conversation <paramref name="target"/>.</summary>
     public SessionView Session(SessionTarget target) => new(Json["sessions"][target.Key]);

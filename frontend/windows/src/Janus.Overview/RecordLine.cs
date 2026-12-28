@@ -32,8 +32,7 @@ public static class RecordLine
     }
 
     /// <summary>The field its title is edited in, in place of its line.</summary>
-    public static RenameField Rename(AppStore store, RecordRow record) => new(record.Title,
-        title => store.Services.Effects.Ask(new(L.Text("保存新标题？"), L.Text($"改成「{title}」。"), L.Text("保存")) { No = L.Text("不保存") }),
+    public static RenameField Rename(AppStore store, RecordRow record) => new(record.Title, store.KeepTitle,
         title => _ = store.Rename(record.Id, record.Owner, title), () => store.Renaming = null);
 
     /// <summary>What can be done to a task or a chat from a list.</summary>

@@ -58,6 +58,16 @@ public sealed class WindowsEffects : ISystemEffects
         return picker;
     }
 
+    public async Task<string?> PickSave(string name)
+    {
+        if (Window is null) return null;
+        var type = Path.GetExtension(name);
+        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
+        picker.FileTypeChoices.Add(type.TrimStart('.').ToUpperInvariant(), [type]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(Window));
+        return (await picker.PickSaveFileAsync())?.Path;
+    }
+
     /// <summary>A question is open: Windows shows one at a time.</summary>
     private bool asking;
 

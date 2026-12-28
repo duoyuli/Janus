@@ -80,6 +80,9 @@ public sealed partial class RecordModel : Observable
 
     public RecordView View { get; private set => Set(ref field, value); } = RecordView.Empty;
 
+    /// <summary>The project it works in, by the name it had then where that one is gone; null for a loose chat.</summary>
+    public (string Id, string Name)? Project { get; private set => Set(ref field, value); }
+
     /// <summary>It was read at least once.</summary>
     public bool Loaded { get; private set => Set(ref field, value); }
 
@@ -114,6 +117,8 @@ public sealed partial class RecordModel : Observable
             {
                 var record = await root.Api.Get($"{path}?events=0", stop: stop);
                 members = record["run"]["snapshot"]["members"];
+                var project = record["run"]["snapshot"]["project"];
+                Project = project["id"].Str is { Length: > 0 } of ? (of, root.Project(of)?.Name ?? project["name"].Str) : null;
                 last = record["seq"].Int ?? 0;
                 previews.Clear();
                 foreach (var talk in talks.Values) talk.Forget();
@@ -163,6 +168,8 @@ public sealed partial class RecordModel : Observable
                 if (seq <= last) continue;
                 if (seq != last + 1) return true;
                 last = seq;
+                // Its project is the record's own, which the view does not say.
+                if (item.Content["type"].Str == "run.in_project") return true;
                 // The session offers other commands now.
                 if (item.Content["type"].Str == "session.commands")
                     foreach (var talk in Shown.Where(t => t.Draft.StartsWith('/'))) Suggest(talk);
@@ -224,7 +231,7 @@ public sealed partial class RecordModel : Observable
     private async Task Load(Conversation talk, CancellationToken stop)
     {
         var opened = string.Join(',', talk.Opened);
-        var view = new RecordView(await root.Api.Get($"{path}/view?session={Api.Q(talk.Target.Key)}&events=1{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop));
+        var view = new RecordView(await root.Api.Get($"{path}/view?session={Api.Q(talk.Target.Key)}&events=1{(root.WholeProcess ? "&detail=1" : "")}{(opened.Length > 0 ? $"&open={opened}" : "")}", stop: stop));
         if (talk != Lead)
         {
             talk.Take(view);

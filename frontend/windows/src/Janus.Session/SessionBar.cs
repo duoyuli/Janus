@@ -1,0 +1,124 @@
+using Janus.Base;
+using Janus.Design;
+using Janus.State;
+using Janus.Wire;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Janus.Session;
+
+/// <summary>Over a task or a chat: the project it is in and its title, how it stands, and what can be done to the whole of it.</summary>
+public sealed partial class SessionBar : View
+{
+    private readonly RecordModel run;
+    private readonly KeyedPanel line = new();
+    /// <summary>The title is being changed here. The lists have a field of their own for it (`AppStore.Renaming`).</summary>
+    private bool renaming;
+
+    public SessionBar(RecordModel run)
+    {
+        this.run = run;
+        Content = Menus.On(new Border { Child = line, Padding = new(24, 8, 14, 8), MinHeight = 49, Background = Theme.Clear, BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) }, Items);
+        Watch(run, Draw, nameof(RecordModel.View), nameof(RecordModel.Loaded), nameof(RecordModel.Project));
+    }
+
+    private void Draw()
+    {
+        var (view, project) = (run.View, run.Project);
+        var place = view.May("project");
+        // What is typed in the field stays while the record goes on.
+        var shows = renaming ? (object)"renaming" : (view.Title, view.Standing, project, place, run.Loaded);
+        line.Show([new("bar", shows, () => Parts.Row(8, 1,
+            project is { } at ? Parts.Crumb(at.Name, () => run.Root.Open(new Screen.Project(at.Id))) : null,
+            renaming ? Field() : Title(view.Title),
+            view.Standing is { } standing ? Parts.Text(standing.Text, Face.Note, standing.Tone.Brush()) : null,
+            run.Loaded && project is null && view.Chat ? Place(place) : null,
+            run.Loaded ? Menus.More(L.Text("更多"), Items) : null))]);
+    }
+
+    /// <summary>A click on the title changes it: the name alone, what is worked toward stays.</summary>
+    private Button Title(string title)
+    {
+        var words = Parts.Heading(Parts.Text(title, Face.Strong));
+        var button = Parts.Bare(words, title, () => Rename(true));
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        button.IsEnabled = run.Loaded;
+        ToolTipService.SetToolTip(button, L.Text($"{title}\n点一下改名字，目标不变"));
+        return button;
+    }
+
+    private RenameField Field() => new(run.View.Title, run.Root.KeepTitle, title =>
+    {
+        Rename(false);
+        _ = run.Root.Rename(run.Id, run.Owner, title);
+    }, () => Rename(false)) { MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch };
+
+    private void Rename(bool on)
+    {
+        renaming = on;
+        Draw();
+    }
+
+    // MARK: Into a project
+
+    /// <summary>A loose chat goes into a project; while it cannot, the reason is under the pointer.</summary>
+    private Grid Place(Allowed may)
+    {
+        var button = Popover.Under(Parts.Bare(Parts.Line(6, Parts.Symbol(Icon.Folder, 13, Theme.Dim), Parts.Text(L.Text("放进项目"), Face.Note, Theme.Dim)), L.Text("放进项目"), () => { }), 290, Projects);
+        button.IsEnabled = may.Ok;
+        // A button that is off has no tip of its own.
+        var held = new Grid { Background = Theme.Clear, Children = { button } };
+        if (may.Why.Length > 0) ToolTipService.SetToolTip(held, may.Why);
+        return held;
+    }
+
+    private StackPanel Projects(Action close)
+    {
+        var said = Parts.Text(L.Text("聊过的内容和写好的文件一起带过去，之后就在项目的文件夹里干活。"), Face.Note, Theme.Dim, wrap: true);
+        said.Margin = new(9, 0, 9, 6);
+        var list = Parts.Column(0, PickList.Section(L.Text("放进哪个项目")), said);
+        foreach (var project in run.Root.Projects)
+        {
+            list.Children.Add(PickList.Row(project.Name, project.Path, on: false, enabled: true, lead: null, () =>
+            {
+                close();
+                _ = run.MoveTo(project);
+            }));
+        }
+        if (run.Root.Projects.Count == 0) list.Children.Add(new Border { Padding = new(9), Child = Parts.Text(L.Text("还没有项目，先在侧栏新建一个。"), Face.Note, Theme.Faint, wrap: true) });
+        return list;
+    }
+
+    // MARK: The menu
+
+    private IEnumerable<MenuFlyoutItemBase> Items()
+    {
+        if (!run.Loaded) yield break;
+        var (view, root) = (run.View, run.Root);
+        yield return Menus.Item(L.Text("重命名"), () => Rename(true));
+        if (view.MergeTargets.Count > 1)
+        {
+            var into = new MenuFlyoutSubItem { Text = L.Text("结果合并到哪里") };
+            foreach (var target in view.MergeTargets) into.Items.Add(Parts.Pick(target.Label, target.Chosen, () => { if (!target.Chosen) _ = run.Act(target.Action); }));
+            yield return into;
+        }
+        if (run.Project is { } project && root.Project(project.Id) is not null)
+            yield return Menus.Item(L.Text("在这个项目里新建"), () => root.Open(new Screen.Start(new(project.Id))));
+        yield return Menus.Item(L.Text("在文件资源管理器中显示"), () => root.Services.Effects.Reveal(view.Workdir), enabled: Directory.Exists(view.Workdir));
+        yield return new MenuFlyoutSeparator();
+        var whole = new ToggleMenuFlyoutItem { Text = L.Text("显示全部过程"), IsChecked = root.WholeProcess };
+        whole.Click += (_, _) => root.WholeProcess = !root.WholeProcess;
+        yield return whole;
+        if (view.Summary is { } summary)
+        {
+            yield return Menus.Item(L.Text("复制交付摘要"), () =>
+            {
+                root.Services.Effects.Copy(summary);
+                root.Show(L.Text("已复制交付摘要"));
+            });
+        }
+        yield return Menus.Item(L.Text("导出审计日志…"), () => _ = run.Export());
+        yield return new MenuFlyoutSeparator();
+        yield return Menus.Item(L.Text("删除…"), () => _ = run.Delete(), destroys: true, enabled: view.May("delete").Ok);
+    }
+}

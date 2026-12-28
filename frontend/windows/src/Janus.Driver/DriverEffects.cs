@@ -28,6 +28,7 @@ public sealed class DriverEffects : ISystemEffects
     public Task<string?> PickFolder() => Task.FromResult(Folder);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult(File);
     public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>(File is { } file ? [file] : []);
+    public Task<string?> PickSave(string name) => Task.FromResult(Folder is { } folder ? Path.Combine(folder, name) : null);
 
     public Task<bool> Ask(Question question)
     {

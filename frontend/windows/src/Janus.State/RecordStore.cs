@@ -10,7 +10,11 @@ public sealed class RecordStore : Base.Observable, IStreamListener
     public RecordStore(AppStore root)
     {
         this.root = root;
-        root.Changed += what => { if (what == nameof(AppStore.Screen)) Follow(); };
+        root.Changed += what =>
+        {
+            if (what == nameof(AppStore.Screen)) Follow();
+            else if (what == nameof(AppStore.WholeProcess)) Shown?.News();
+        };
         Follow();
     }
 

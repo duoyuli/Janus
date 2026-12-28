@@ -89,7 +89,7 @@ public sealed partial class Snapshots
         var view = run.View;
         var talk = Buttons.Everything(window).OfType<Transcript>().FirstOrDefault();
         return Json.Of(
-            ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
+            ("id", run.Id), ("loaded", run.Loaded), ("live", run.Live), ("chat", view.Chat), ("status", view.Status), ("title", view.Title), ("project", run.Project?.Name), ("label", view.Label.Text), ("failure", run.Failure?.Json ?? Json.Null),
             ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(t)))])),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", talk is null ? Json.Null : Json.Of(("following", talk.Following), ("below", talk.Below), ("top", talk.Top), ("made", talk.Made))));

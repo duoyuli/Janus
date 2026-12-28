@@ -10,10 +10,25 @@ public sealed partial class AppStore
     /// <summary>Which list a title is edited in: a page can list one the sidebar lists too, and only the row that was clicked opens.</summary>
     public enum ListPlace { Sidebar, Page }
 
+    private const string WholeKey = "janus.sessionDensity";
+
+    /// <summary>The conversations lay out all the work of a turn that is over, not folded. One choice for all of them, kept on this machine.</summary>
+    public bool WholeProcess
+    {
+        get;
+        set
+        {
+            if (Set(ref field, value)) Services.Defaults.Set(WholeKey, value ? "detail" : "summary");
+        }
+    } = services.Defaults.String(WholeKey) == "detail";
+
     private const string DeleteUnasked = "janus.deleteRunNoConfirm";
 
     /// <summary>The record whose title is being edited, and in which list.</summary>
     public (string Id, ListPlace In)? Renaming { get; set => Set(ref field, value); }
+
+    /// <summary>Whether to keep <paramref name="title"/>, which the person typed and left without Enter.</summary>
+    public Task<bool> KeepTitle(string title) => Services.Effects.Ask(new(L.Text("保存新标题？"), L.Text($"改成「{title}」。"), L.Text("保存")) { No = L.Text("不保存") });
 
     /// <summary>Give record <paramref name="id"/> the title <paramref name="title"/>. One the server refuses (empty, too long) shows as a problem with its reason.</summary>
     public async Task Rename(string id, Owner owner, string title)
@@ -31,20 +46,22 @@ public sealed partial class AppStore
         await LoadSidebar();
     }
 
-    /// <summary>Delete <paramref name="record"/> with everything Janus kept for it, once the person agrees; one the server says cannot go now says why instead. The project's
-    /// own files stay.</summary>
-    public async Task Delete(RecordRow record)
+    public Task Delete(RecordRow record) => Delete(record.Id, record.Owner, record.Title, record.ProjectName, record.Undeletable);
+
+    /// <summary>Delete record <paramref name="id"/> with everything Janus kept for it, once the person agrees; one the server says cannot go now says why instead
+    /// (<paramref name="undeletable"/>). The project's own files stay.</summary>
+    public async Task Delete(string id, Owner owner, string title, string? project, string? undeletable)
     {
-        if (record.Undeletable is { } why)
+        if (undeletable is { } why)
         {
             Show(why);
             return;
         }
-        if (!await MayDelete(record)) return;
+        if (!await MayDelete(owner, title, project)) return;
         Json answer;
         try
         {
-            answer = await Api.Delete(record.Owner.Path(record.Id));
+            answer = await Api.Delete(owner.Path(id));
         }
         catch (ApiException e)
         {
@@ -52,22 +69,22 @@ public sealed partial class AppStore
             return;
         }
         await LoadSidebar();
-        Leave(new Screen.Record(record.Id, record.Owner));
+        Leave(new Screen.Record(id, owner));
         // Where its uncommitted changes were kept, if it had some.
-        Show(answer["note"].String ?? (record.Owner == Owner.Solo ? L.Text("已删除对话") : L.Text("已删除任务")));
+        Show(answer["note"].String ?? (owner == Owner.Solo ? L.Text("已删除对话") : L.Text("已删除任务")));
     }
 
-    private Task<bool> MayDelete(RecordRow record)
+    private Task<bool> MayDelete(Owner owner, string title, string? inProject)
     {
-        if (record.Owner == Owner.Solo)
+        if (owner == Owner.Solo)
         {
-            var chat = record.Title.Length == 0 ? L.Text("这个对话") : L.Text($"「{record.Title}」");
-            return Services.Effects.Ask(new(L.Text("删除对话？"), record.ProjectName is { } project
+            var chat = title.Length == 0 ? L.Text("这个对话") : L.Text($"「{title}」");
+            return Services.Effects.Ask(new(L.Text("删除对话？"), inProject is { } project
                 ? L.Text($"{chat}的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 {project} 里的文件不受影响。")
                 : L.Text($"{chat}的聊天记录、日志和专属工作目录（含 Agent 留下的文件）都会删除，找不回来；进行中的会话会停止。"), L.Text("删除")));
         }
         if (Services.Defaults.Bool(DeleteUnasked)) return Task.FromResult(true);
-        var name = record.Title.Length == 0 ? L.Text("这个任务") : L.Text($"「{record.Title}」");
+        var name = title.Length == 0 ? L.Text("这个任务") : L.Text($"「{title}」");
         return Services.Effects.Ask(new(L.Text("删除任务？"), L.Text($"{name}的记录、子任务、输出和日志都会删除，找不回来。还没合并回分支的改动先存成补丁；你的目录和已合并的结果不受影响。"),
             L.Text("删除")) { NeverAgain = () => Services.Defaults.Set(DeleteUnasked, true) });
     }

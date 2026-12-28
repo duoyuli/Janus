@@ -286,6 +286,72 @@ public sealed class RecordTests
         model.Close();
     });
 
+    [Fact]
+    public void A_loose_chat_knows_its_project_once_it_is_moved_into_one() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var model = Open(service, out _);
+        await OneThread.Until(() => service.Streams.Count == 1, "the stream");
+        Assert.Null(model.Project);
+        service.Says(Path + "/actions", "{}");
+        Assert.True(await model.MoveTo(new(Json.Parse("""{"id":"p1","name":"账本"}"""))));
+        Assert.Equal(("project", "p1"), (service.Sent[^1].Body["type"].Str, service.Sent[^1].Body["project"].Str));
+        service.Says(Path, """{"run":{"snapshot":{"project":{"id":"p1","name":"账本"}}},"seq":3,"live":true}""");
+        await service.Streams[0].Write("""data: {"seq":3,"type":"run.in_project"}""" + "\n\n");
+        await OneThread.Until(() => model.Project is not null, "the project");
+        Assert.Equal(("p1", "账本"), model.Project);
+        model.Close();
+    });
+
+    [Fact]
+    public void All_the_work_is_asked_for_once_the_person_wants_it() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        var asked = new List<string>();
+        service.Answers[Path + "/view"] = r =>
+        {
+            asked.Add(r.RequestUri!.Query);
+            return (HttpStatusCode.OK, View(2, true, "你好"));
+        };
+        var root = service.Store();
+        var records = new RecordStore(root);
+        root.Open(new Screen.Record("s1", Owner.Solo));
+        await OneThread.Until(() => asked.Count > 0, "the chat");
+        Assert.DoesNotContain("detail=1", asked[0], StringComparison.Ordinal);
+        root.WholeProcess = true;
+        await OneThread.Until(() => asked[^1].Contains("detail=1", StringComparison.Ordinal), "all the work");
+        Assert.True(service.Store(root.Services.Defaults).WholeProcess);
+        Assert.False(service.Store().WholeProcess);
+        records.Close();
+    });
+
+    [Fact]
+    public void The_log_is_saved_where_the_person_says_and_nowhere_when_they_do_not() => OneThread.Run(async () =>
+    {
+        using var folder = new Scratch();
+        var service = Service(2, "你好");
+        var model = Open(service, out var root);
+        await OneThread.Until(() => model.Loaded, "the chat");
+        service.Says(Path + "/export", """{"seq":1}""");
+        await model.Export();
+        Assert.Equal(0, service.Count($"GET {Path}/export"));
+        service.Effects.SaveIn = folder.Path;
+        await model.Export();
+        Assert.Equal("""{"seq":1}""", File.ReadAllText(System.IO.Path.Combine(folder.Path, "janus-s1.jsonl")));
+        service.Says(Path + "/export", """{"message":"不行"}""", HttpStatusCode.BadRequest);
+        await model.Export();
+        Assert.Equal("不行", root.Problems.Single().Problem.Title);
+        model.Close();
+    });
+
+    [Fact]
+    public void What_cannot_be_done_says_why()
+    {
+        var view = new RecordView(Json.Parse("""{"actions":{"project":{"ok":false,"why":"等这一轮结束"},"delete":{"ok":true}},"page":{"git":{"targets":[{"label":"main","chosen":true,"body":{"type":"merge_target"}}]}}}"""));
+        Assert.Equal((new(false, "等这一轮结束"), new(true, ""), new Allowed(false, "")), (view.May("project"), view.May("delete"), view.May("来自以后")));
+        Assert.Equal(("main", "merge_target", null), (view.MergeTargets[0].Label, view.MergeTargets[0].Action["type"].Str, view.Summary));
+    }
+
     private static readonly SessionTarget Part = new(SessionTarget.Kind.Subtask, "t1");
 
     /// <summary>What the service has of <see cref="Part"/> at event <paramref name="seq"/>.</summary>

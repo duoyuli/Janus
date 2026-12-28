@@ -195,3 +195,71 @@ def writing(ctx, c):
     st = app.do("key escape")
     c(lead(st)["janus"] is None, "按 Esc 关上")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
+@scenario("session-bar")
+def session_bar(ctx, c):
+    """对话的标题栏：改名，看全部过程，导出审计日志，在文件资源管理器中显示，放进项目，从那里回到项目，删除；对话忙着时不能放进项目"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    out = ctx.path("导出")
+    project = ctx.project("books", "账本")["id"]
+    talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "你好"})["id"]
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", f"open solo:{talk}")
+    st = app.until(lambda s: replies(s) == ["回复：你好"] and "放进项目" in s["clickable"], "对话打开了，标题栏有「放进项目」")
+    c(st["run"]["project"] is None, "临时对话不写项目")
+
+    # Clicked on the title; then from the menu, which takes the focus back as it closes.
+    app.do("click 你好", "fill 标题 问好", "key enter")
+    app.until(lambda s: s["run"]["title"] == "问好" and "问好" in s["clickable"], "点标题改名")
+    app.do("click 更多", "shot-screen session-menu")
+    c(drawn(app.picture("session-menu")), "「…」菜单（session-menu.png）")
+    st = app.do("click 重命名")
+    c("标题" in [f["name"] for f in st["fields"]], "从菜单也能改名，输入框留着")
+    app.do("shot session-rename", "fill 标题 改了又不要", "key escape")
+    st = app.do()
+    c(st["run"]["title"] == "问好" and "问好" in st["clickable"], "按 Esc 不改")
+
+    app.do("click 更多", "click 在文件资源管理器中显示", f"pick-folder {out}", "click 更多", "click 导出审计日志…")
+    st = app.until(lambda s: any("已导出" in t for t in s["texts"]), "审计日志导出了")
+    with open(os.path.join(out, f"janus-{talk}.jsonl"), encoding="utf-8") as f:
+        log = f.read()
+    c('"run.created"' in log and "回复：你好" in log, "导出的文件里是这个对话的事件")
+    folder = ctx.api("GET", ctx.at(talk))["run"]["workdir"]
+    c([os.path.normcase(p) for p in st["revealed"]] == [os.path.normcase(folder)], f"显示的是它的工作目录（{st['revealed']}）")
+
+    # A turn that is over folds its work; asked for, every conversation shows it.
+    app.do("type [work] 看看文件", "press return")
+    st = app.until(lambda s: len(replies(s)) == 2, "第二轮结束")
+    folded = [r["kind"] for r in lead(st)["rows"]]
+    app.do("click 更多", "click 显示全部过程")
+    st = app.until(lambda s: all(r.get("open") for r in lead(s)["rows"] if r["kind"] == "head" and r["open"] is not None), "过程都展开了", show=lead)
+    c(len(lead(st)["rows"]) >= len(folded), f"展开以后行数不少于原来（{len(folded)} 到 {len(lead(st)['rows'])}）")
+    app.do("shot whole-process", "click 更多", "click 显示全部过程")
+
+    app.do("draft member:lead [hold] 忙一会儿", "press return")
+    app.until(lambda s: lead(s)["working"] and "放进项目" not in s["clickable"], "忙着的时候不能放进项目", show=lead)
+    open(os.path.join(ctx.fake.dir, "chat-go"), "w").close()
+    app.until(lambda s: not lead(s)["working"] and "放进项目" in s["clickable"], "这一轮结束，又能放了", show=lead)
+    st = app.do("click 放进项目", "shot-screen session-move")
+    c("账本" in st["clickable"], "列出项目（session-move.png）")
+    # From the keyboard: the sidebar has a button with that name too.
+    app.do("key enter")
+    st = app.until(lambda s: s["run"]["project"] == "账本" and "放进项目" not in s["clickable"], "放进了项目，标题前写着项目的名字")
+    c([r["title"] for r in st["sidebar"]["projects"][0]["records"]] == ["问好"] and st["run"]["title"] == "问好", "侧栏把它列在项目下面")
+    app.do("shot session-in-project", "appearance dark", "shot session-bar-dark")
+    c(drawn(app.picture("session-in-project")) and drawn(app.picture("session-bar-dark")), "放进项目以后，浅色和深色（session-in-project.png、session-bar-dark.png）")
+    st = app.do("click 更多", "click 在这个项目里新建")
+    c(st["screen"] == f"start:{project}", "从菜单在同一个项目里新建")
+
+    app.do(f"open solo:{talk}")
+    app.until(lambda s: s["run"]["loaded"] and s["run"]["title"] == "问好", "回到对话")
+    app.do("answer no", "click 更多", "click 删除…")
+    c(ctx.api_error("GET", ctx.at(talk))[0] == 200, "先问一句，说不就还在")
+    app.do("answer yes", "click 更多", "click 删除…")
+    st = app.until(lambda s: not s["sidebar"]["projects"][0]["records"], "删除以后侧栏里没有了")
+    c(ctx.api_error("GET", ctx.at(talk))[0] == 404 and st["screen"] != f"solo:{talk}", f"服务端也没有了，页面离开了它（{st['screen']}）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")

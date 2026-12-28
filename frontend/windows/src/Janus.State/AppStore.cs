@@ -25,6 +25,7 @@ public sealed partial class AppStore(Api api, AppServices services) : Observable
 
     public Employee? Employee(string id) => Known.Employees.FirstOrDefault(e => e.Id == id);
     public Project? Project(string id) => Known.Projects.FirstOrDefault(p => p.Id == id);
+    public IReadOnlyList<Project> Projects => Known.Projects;
     public Preset? Preset(string id) => Known.Presets.FirstOrDefault(p => p.Id == id);
     public Json? Agent(string id) => Known.Agents.FirstOrDefault(a => a["id"].Str == id);
 

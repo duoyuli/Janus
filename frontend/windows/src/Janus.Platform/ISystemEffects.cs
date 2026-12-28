@@ -16,6 +16,8 @@ public interface ISystemEffects
     Task<string?> PickFile(IReadOnlyList<string> types);
     /// <summary>Let the person pick files of <paramref name="types"/>; none when they do not.</summary>
     Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types);
+    /// <summary>Let the person say where to save a file called <paramref name="name"/>; null when they do not.</summary>
+    Task<string?> PickSave(string name);
     /// <summary>Ask something that needs a yes, over the page. Whether they said it.</summary>
     Task<bool> Ask(Question question);
 }

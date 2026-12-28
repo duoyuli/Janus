@@ -148,6 +148,9 @@ internal sealed class NoEffects : ISystemEffects
     public string? Folder { get; set; }
     public Task<string?> PickFolder() => Task.FromResult(Folder);
     public Task<string?> PickFile(IReadOnlyList<string> types) => Task.FromResult<string?>(null);
+    /// <summary>The folder everything is saved in; null when the person does not say where.</summary>
+    public string? SaveIn { get; set; }
+    public Task<string?> PickSave(string name) => Task.FromResult(SaveIn is { } folder ? Path.Combine(folder, name) : null);
     public Task<IReadOnlyList<string>> PickFiles(IReadOnlyList<string> types) => Task.FromResult<IReadOnlyList<string>>([]);
 
     public Task<bool> Ask(Question question)
