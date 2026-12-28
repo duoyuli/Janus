@@ -151,7 +151,7 @@ impl Steward {
             }
         };
         self.steward_changed();
-        Ok(json!({ "ok": true, "left": left }))
+        Ok(json!({ "ok": true, "left": crate::tidy::few(left, self.k.language()) }))
     }
 
     /// What undoing activity rows needs to know of the wiki, read once for a page of rows.
