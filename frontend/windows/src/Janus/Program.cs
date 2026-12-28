@@ -1,3 +1,6 @@
+using System.Collections;
+using Janus.Base;
+using Janus.Platform;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
@@ -8,12 +11,15 @@ public static class Program
     [STAThread]
     public static void Main()
     {
+        var env = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string)v.Value!, StringComparer.OrdinalIgnoreCase);
+        using var only = OnlyOne.Claim(JanusHome.Current(env).Path);
+        if (only is null) return;
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(started =>
         {
             // What a store awaits goes on on the window's thread.
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            _ = new App();
+            _ = new App(env, only);
         });
     }
 }

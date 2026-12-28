@@ -8,7 +8,7 @@ namespace Janus.Platform;
 /// The orchestrator behind the window. On launch the app looks for a Janus serving this Janus home: at the configured address
 /// (`JANUS_ADDR`, else `addr` in config.toml, else 127.0.0.1:7878), then at the one the Janus holding the lock on `janus.pid`
 /// logged. Otherwise it starts the service beside it, on the configured port or the next free one, and ends it when the app
-/// quits. A running Janus of another release is not used: its data may not be upgraded. The app says so and offers to
+/// quits; one that an app before it started and left behind (it crashed, or was ended) is taken as its own. A running Janus of another release is not used: its data may not be upgraded. The app says so and offers to
 /// stop it and start its own, as it does for one that holds the home and does not answer.
 /// </summary>
 // @project-doc docs/architecture/20261227-windows_app.md#service
@@ -50,6 +50,8 @@ public sealed partial class Backend : Observable
     private readonly string configured;
     private Phase phase = new Phase.Starting(L.Text("正在启动 Janus 服务…"));
     private IRunning? running;
+    /// <summary>Open while this app has a service of its own, which it names: the system closes it with the app, however that ends, so another app can take the service over only then.</summary>
+    private FileStream? claim;
 
     /// <param name="version">This app's release; "0" when it runs from source.</param>
     /// <param name="beside">The folder the app is in, where its service is too.</param>
@@ -151,6 +153,7 @@ public sealed partial class Backend : Observable
     private void Use(Json meta)
     {
         var server = meta["version"].String;
+        if (FromSource || server == version) TakeOver();
         Now = FromSource || server == version
             ? new Phase.Ready()
             : new Phase.Stale(L.Text($"正在运行的是另一个版本的 Janus 服务（{server ?? L.Text("旧版本")}），应用是 {version}。停掉它，应用就启动这个版本自带的服务。"));
@@ -182,8 +185,7 @@ public sealed partial class Backend : Observable
                 Now = new Phase.Failed(new(L.Text("Janus 服务程序没能运行"), L.Text("点「重试」。还不行的话重新下载安装 Janus，并把详细信息反馈给我们。"), e.Message));
                 return;
             }
-            running = started;
-            _ = Watch(started);
+            Own(started);
             var until = DateTime.UtcNow + waits.Start;
             while (running == started && !started.Ended && DateTime.UtcNow < until)
             {
@@ -213,6 +215,7 @@ public sealed partial class Backend : Observable
         var code = await started.Ending;
         if (running != started) return;
         running = null;
+        LetGo();
         Now = new Phase.Failed(new(L.Text($"Janus 服务退出了（退出码 {code}）"), L.Text("点「重试」重新启动。又退出的话，原因多半在日志的最后几行（详细信息里），把它反馈给我们。"), LogTail()));
     }
 
@@ -222,6 +225,51 @@ public sealed partial class Backend : Observable
         var started = running;
         running = null;
         started?.End();
+        LetGo();
+    }
+
+    private void Own(IRunning started)
+    {
+        running = started;
+        claim ??= Claim();
+        if (claim is not null)
+        {
+            claim.SetLength(0);
+            claim.Write(System.Text.Encoding.ASCII.GetBytes($"{Text(started.Pid)} {started.Since.ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+            claim.Flush();
+        }
+        _ = Watch(started);
+    }
+
+    /// <summary>The service that answers was started by an app that is gone: it is this one's now, and stops with it. One started in another way is not in the file, and is left alone.</summary>
+    private void TakeOver()
+    {
+        if (Claim() is not { } left) return;
+        claim = left;
+        var said = new StreamReader(left).ReadToEnd().Split(' ');
+        if (said.Length == 2 && int.TryParse(said[0], out var pid) && long.TryParse(said[1], out var since) && services.LockHolder(Home.PidFile) == pid && services.Find(pid, since) is { } found) Own(found);
+        else LetGo();
+    }
+
+    /// <summary>The file that says whose the service is; null while another app has it open, or it cannot be written.</summary>
+    private FileStream? Claim()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Home.OwnService)!);
+            return new(Home.OwnService, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private void LetGo()
+    {
+        claim?.SetLength(0);
+        claim?.Dispose();
+        claim = null;
     }
 
     /// <summary>End the Janus that holds this home, and wait for it to let go. Only the lock's holder is ended, never a process the pid of a file left
@@ -254,7 +302,8 @@ public sealed partial class Backend : Observable
 
     internal static bool SamePath(string a, string b) => string.Equals(Plain(a), Plain(b), StringComparison.OrdinalIgnoreCase);
 
-    private static string Plain(string path)
+    /// <summary>One way to write a folder's path, whatever links lead there.</summary>
+    internal static string Plain(string path)
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         try { return Directory.ResolveLinkTarget(full, returnFinalTarget: true)?.FullName ?? full; }

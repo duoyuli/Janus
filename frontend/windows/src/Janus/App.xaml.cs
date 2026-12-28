@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Reflection;
 using Janus.Base;
 using Janus.Design;
@@ -15,13 +14,14 @@ namespace Janus.App;
 public sealed partial class App : Application, IDrawingWatch
 {
     private readonly IReadOnlyDictionary<string, string> env;
+    private readonly OnlyOne only;
     private readonly JanusHome home;
     private AppModel? model;
     private MainWindow? window;
 
-    public App()
+    public App(IReadOnlyDictionary<string, string> env, OnlyOne only)
     {
-        env = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string)v.Value!, StringComparer.OrdinalIgnoreCase);
+        (this.env, this.only) = (env, only);
         home = JanusHome.Current(env);
         InitializeComponent();
         UnhandledException += (_, e) => Note(e.Exception);
@@ -44,6 +44,7 @@ public sealed partial class App : Application, IDrawingWatch
         window = new(model);
         if (real is not null) real.Window = window;
         window.Activate();
+        only.Listen(() => window.DispatcherQueue.TryEnqueue(window.Come));
         driver?.Start(model, window);
         _ = model.Start();
     }

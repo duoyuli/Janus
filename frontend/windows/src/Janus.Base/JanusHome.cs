@@ -23,6 +23,8 @@ public sealed record JanusHome(string Path)
     public string JanusLog => At("logs", "janus.log");
     /// <summary>Output of a service the app started.</summary>
     public string ServiceLog => At("logs", "janus.out.log");
+    /// <summary>Which service the app that has this file open started.</summary>
+    public string OwnService => At("data", "app", "service");
     /// <summary>What stopped the app itself.</summary>
     public string AppLog => At("logs", "app.log");
 

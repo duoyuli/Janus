@@ -14,6 +14,9 @@ public interface IServices
     /// <paramref name="log"/>.</summary>
     IRunning Start(string program, IReadOnlyDictionary<string, string> environment, string log);
 
+    /// <summary>The process <paramref name="pid"/> that began at <paramref name="since"/> (<see cref="IRunning.Since"/>), started by an app before this one; null when it is gone, and its number another's.</summary>
+    IRunning? Find(int pid, long since);
+
     /// <summary>End process <paramref name="pid"/>, which holds a Janus home.</summary>
     void End(int pid);
 
@@ -25,6 +28,8 @@ public interface IServices
 public interface IRunning
 {
     int Pid { get; }
+    /// <summary>When it began, as the system counts: with its pid it names one process for good.</summary>
+    long Since { get; }
     bool Ended { get; }
     /// <summary>Its exit code, once it ends.</summary>
     Task<int> Ending { get; }

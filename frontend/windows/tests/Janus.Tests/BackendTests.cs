@@ -11,6 +11,7 @@ public sealed class BackendTests
     private sealed class Machine : IServices, IDisposable
     {
         private readonly Scratch scratch = new();
+        private readonly List<Backend> apps = [];
         public JanusHome Home => new(scratch.Path);
         public int? Holder { get; set; }
         public HashSet<int> Taken { get; } = [];
@@ -27,12 +28,16 @@ public sealed class BackendTests
             File.WriteAllText(Path.Combine(scratch.Path, "janus-server.exe"), "");
             var env = new Dictionary<string, string> { ["JANUS_HOME"] = Home.Path };
             if (addr is not null) env["JANUS_ADDR"] = addr;
-            return new(Home, env, this, address => Task.FromResult(Answering.TryGetValue(address.Authority, out var a)
+            Backend made = new(Home, env, this, address => Task.FromResult(Answering.TryGetValue(address.Authority, out var a)
                 ? Json.Of(("home", a.Home), ("version", a.Version)) : null), version, scratch.Path,
                 new() { Owner = TimeSpan.FromMilliseconds(200), Start = TimeSpan.FromMilliseconds(400), Letting = TimeSpan.FromMilliseconds(200), Between = TimeSpan.FromMilliseconds(10) });
+            apps.Add(made);
+            return made;
         }
 
         public int? LockHolder(string pidFile) => pidFile == Home.PidFile ? Holder : null;
+        /// <summary>The service that runs under a pid, for an app after the one that started it.</summary>
+        public IRunning? Find(int pid, long since) => Started.LastOrDefault(s => s.Pid == pid && s.Since == since && !s.Ended);
         public int? Free(IPAddress host, int port) => port == 0 ? 50000 : Taken.Contains(port) ? null : port;
 
         public void End(int pid)
@@ -49,7 +54,12 @@ public sealed class BackendTests
             return service;
         }
 
-        public void Dispose() => scratch.Dispose();
+        public void Dispose()
+        {
+            // As at the app's end: a file it has open keeps its folder.
+            foreach (var app in apps) app.Stop();
+            scratch.Dispose();
+        }
     }
 
     private sealed class Service(string address, string log) : IRunning
@@ -57,6 +67,7 @@ public sealed class BackendTests
         private readonly TaskCompletionSource<int> ending = new();
         public string Address { get; } = address;
         public int Pid => 42;
+        public long Since => 7;
         public bool Ended => ending.Task.IsCompleted;
         public Task<int> Ending => ending.Task;
         public void End() => ending.TrySetResult(0);
@@ -95,6 +106,53 @@ public sealed class BackendTests
         Assert.Empty(m.Started);
         backend.Stop();
         Assert.Empty(m.Ended);
+    });
+
+    [Fact]
+    public void One_left_by_an_app_that_is_gone_is_taken_over_and_ended() => Run(async () =>
+    {
+        using var m = new Machine();
+        m.OnStart = s => (m.Answering[s.Address], m.Holder) = ((m.Home.Path, "1.0"), s.Pid);
+        var first = m.Backend();
+        await first.Start();
+        // While its app runs, another only uses it.
+        var beside = m.Backend();
+        await beside.Start();
+        Assert.False(beside.Owned);
+        beside.Stop();
+        Assert.False(m.Started.Single().Ended);
+
+        // It crashed: the file is as it was, and nobody has it open.
+        first.Stop();
+        Assert.Equal(0, new FileInfo(m.Home.OwnService).Length);
+        m.Started.Clear();
+        m.Start("", new Dictionary<string, string> { ["JANUS_ADDR"] = "127.0.0.1:7878" }, "");
+        File.WriteAllText(m.Home.OwnService, "42 7");
+        var next = m.Backend();
+        await next.Start();
+        Assert.IsType<Backend.Phase.Ready>(next.Now);
+        Assert.True(next.Owned);
+        Assert.Single(m.Started);
+        next.Stop();
+        Assert.True(m.Started.Single().Ended);
+    });
+
+    [Theory]
+    [InlineData("42 8", 42)] // The pid is another process's by now.
+    [InlineData("42 7", 9)] // Another service holds the home.
+    [InlineData("", 42)]
+    public void One_the_file_does_not_name_is_left_running(string said, int holder) => Run(async () =>
+    {
+        using var m = new Machine { Holder = holder };
+        m.Start("", new Dictionary<string, string> { ["JANUS_ADDR"] = "127.0.0.1:7878" }, "");
+        m.Answering["127.0.0.1:7878"] = (m.Home.Path, "1.0");
+        Directory.CreateDirectory(Path.GetDirectoryName(m.Home.OwnService)!);
+        File.WriteAllText(m.Home.OwnService, said);
+        var backend = m.Backend();
+        await backend.Start();
+        Assert.False(backend.Owned);
+        backend.Stop();
+        Assert.False(m.Started.Single().Ended);
     });
 
     [Fact]

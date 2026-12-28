@@ -103,6 +103,37 @@ public sealed class WindowsServicesTests
         }
     }
 
+    [Fact]
+    public void A_process_is_found_again_by_its_pid_and_when_it_began()
+    {
+        using var scratch = new Scratch();
+        var services = new WindowsServices();
+        var started = services.Start(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Env(), Path.Combine(scratch.Path, "log"));
+        Assert.Null(services.Find(Environment.ProcessId, 1));
+        started.End();
+        Assert.True(started.Since > 0);
+        Assert.Null(services.Find(started.Pid, started.Since));
+        using var me = System.Diagnostics.Process.GetCurrentProcess();
+        Assert.Equal(Environment.ProcessId, services.Find(Environment.ProcessId, me.StartTime.ToFileTimeUtc())?.Pid);
+    }
+
+    [Fact]
+    public async Task A_second_janus_of_a_home_calls_the_first_and_one_of_another_home_does_not()
+    {
+        using var scratch = new Scratch();
+        var called = new TaskCompletionSource();
+        using (var first = OnlyOne.Claim(scratch.Path))
+        {
+            Assert.NotNull(first);
+            using (var other = OnlyOne.Claim(scratch.Path + "-other")) Assert.NotNull(other);
+            Assert.Null(OnlyOne.Claim(scratch.Path.ToUpperInvariant() + Path.DirectorySeparatorChar));
+            first.Listen(() => called.TrySetResult());
+            await called.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
+        using var next = OnlyOne.Claim(scratch.Path);
+        Assert.NotNull(next);
+    }
+
     private static Dictionary<string, string> Env() =>
         Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>().ToDictionary(v => (string)v.Key, v => (string)v.Value!, StringComparer.OrdinalIgnoreCase);
 }

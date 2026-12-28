@@ -53,6 +53,19 @@ public sealed partial class WindowsServices : IServices
         }
     }
 
+    public IRunning? Find(int pid, long since)
+    {
+        const uint terminate = 0x1, queryLimited = 0x1000, synchronize = 0x100000;
+        var process = OpenProcess(terminate | queryLimited | synchronize, false, pid);
+        if (process.IsInvalid)
+        {
+            process.Dispose();
+            return null;
+        }
+        var found = new Running(process, pid);
+        return found.Since == since && !found.Ended ? found : null;
+    }
+
     public int? Free(IPAddress host, int port)
     {
         using var listener = new TcpListener(host, port) { ExclusiveAddressUse = true };
@@ -157,6 +170,7 @@ public sealed partial class WindowsServices : IServices
         }
 
         public int Pid { get; }
+        public long Since => GetProcessTimes(process, out var began, out _, out _, out _) ? began : 0;
         public bool Ended => WaitForSingleObject(process, 0) == 0;
         public Task<int> Ending => ending.Task;
 
@@ -216,6 +230,13 @@ public sealed partial class WindowsServices : IServices
     [LibraryImport("kernel32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetExitCodeProcess(SafeProcessHandle process, out uint code);
+
+    [LibraryImport("kernel32")]
+    private static partial SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int pid);
+
+    [LibraryImport("kernel32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetProcessTimes(SafeProcessHandle process, out long began, out long ended, out long kernel, out long user);
 
     [LibraryImport("kernel32")]
     private static partial uint WaitForSingleObject(SafeProcessHandle process, uint milliseconds);

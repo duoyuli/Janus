@@ -1,5 +1,7 @@
 """Janus by the clock of the taskbar: the window put away, the notifications, and the ways the app ends."""
 
+import os
+import subprocess
 import time
 
 from app import drawn
@@ -91,3 +93,78 @@ def tray(ctx, c):
     app.hand("answer yes", "tray 退出 Janus")
     code = wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, "应用退出", 30)[0]
     c(code == 0 and wait(lambda: not runs(service), "服务停下", 15), f"答应后退出（{code}），它启动的服务也停下")
+
+
+def working(ctx, app):
+    """A task at work, its one subtask held open: the task, and the stand-in agents' directory."""
+    app.ready()
+    t = ctx.team("ledger", lead="claude", members=("m1",), script={"T1": ["hold:t1-go"]})
+    run = t.run("做一个账本")
+    run.lead()
+    run.orchestrate(subtask("T1", t.member("m1")))
+    app.until(lambda s: run.id in s["working"], "任务在做", show=lambda s: s["working"])
+    return run, t.fake
+
+
+def ended(app, what):
+    return wait(lambda: [app.proc.poll()] if app.proc.poll() is not None else None, what, 30)[0]
+
+
+@scenario("only-one")
+def only_one(ctx, c):
+    """再次打开 Janus：不多开一个，已有的窗口从任务栏回来、提到最前；服务还是那一个"""
+    app = ctx.open()
+    app.ready()
+    service = ctx.holder()
+    app.do("answer yes", "close-window")
+    app.until(lambda s: not s["tray"]["windowShown"], "窗口收起")
+    again = subprocess.run([ctx.app_binary], env={**os.environ, "JANUS_HOME": ctx.home, "JANUS_ADDR": ctx.addr}, timeout=30)
+    st = app.until(lambda s: s["inFront"], "窗口提到最前", show=lambda s: s["tray"])
+    c(again.returncode == 0 and st["tray"]["windowShown"], f"第二个应用自己退出（{again.returncode}），已有的窗口回到最前")
+    c(ctx.holder() == service and st["owned"], "服务还是原来那一个")
+    leave(app)
+    c(wait(lambda: not runs(service), "服务停下", 15), "退出后服务停下")
+    app = ctx.open()
+    c(app.ready()["owned"], "退出后能重新打开")
+
+
+@scenario("app-killed")
+def app_killed(ctx, c):
+    """应用被强行结束：服务和正在做的任务继续；再次打开接着用原来的服务；这次退出把它停掉"""
+    app = ctx.open()
+    run, fake = working(ctx, app)
+    service = ctx.holder()
+    app.proc.kill()
+    ended(app, "应用被结束")
+    c(runs(service) and run.status() == "running", f"应用没了，服务和任务都还在（{run.status()}）")
+    fake.touch("t1-go")
+    run.wait_event("subtask.succeeded", subtask="T1")
+    c(True, "没有应用时，子任务照样做完")
+    app = ctx.open()
+    st = app.ready()
+    st = app.until(lambda s: run.id in s["working"], "任务还在列表里", show=lambda s: s["working"])
+    c(ctx.holder() == service and st["owned"], "再次打开，用的是原来的服务，而且算自己启动的")
+    code = leave(app)
+    c(code == 0 and wait(lambda: not runs(service), "服务停下", 15), f"这次退出（{code}）把它停掉了，没有一直留在后台")
+
+
+@scenario("session-end")
+def session_end(ctx, c):
+    """注销或关机：任务正在做也不拦、不问，服务停下；下次打开任务接着做，做完能交付"""
+    app = ctx.open()
+    run, fake = working(ctx, app)
+    service = ctx.holder()
+    app.do("answer no")
+    app.hand("end-session")
+    code = ended(app, "应用退出")
+    c(code == 0 and wait(lambda: not runs(service), "服务停下", 15), f"Windows 结束会话时应用直接退出（{code}），服务停下")
+    app = ctx.open()
+    app.ready()
+    app.until(lambda s: run.id in s["working"], "任务自动接着做", show=lambda s: s["working"])
+    fake.touch("t1-go")
+    run.wait_event("subtask.succeeded", subtask="T1", timeout=120)
+    run.finish("账本做好了")
+    c(ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh")["run"]["status"] == "delivered", "接着做完，交付了，什么都没丢")
+    st = app.do()
+    c(not st["unknown"] and not st["problems"], f"没有出错（{st['unknown']}{st['problems']}）")
+    leave(app)
