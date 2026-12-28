@@ -212,10 +212,10 @@ def changes(ctx, c):
     chat = ctx.open_chat(t.member("m1"))
     st = app.do(f"part changes solo:{chat.id} member:lead", "shot changes-none")
     c(review(st) == {"edited": []}, "还没改文件的对话是空状态（changes-none.png）")
-    chat.act("message", text="记一笔 [write notes.md]", member="lead")
+    chat.act("message", text="记一笔 [edit notes.md]", member="lead")
     st = app.until(lambda s: review(s).get("edited"), "对话列出它改的文件")
     edited = ctx.api("GET", f"{ctx.at(chat.id)}/view?session=member:lead")["sessions"]["member:lead"]["edited"]
-    c([(f["path"], f["added"], f["removed"]) for f in review(st)["edited"]] == [(f["path"], f["added"], f["removed"]) for f in edited], f"和服务端一致（{edited}）")
+    c([(f["path"], f["added"], f["removed"]) for f in review(st)["edited"]] == [(f["path"], f["added"], f["removed"]) for f in edited] and "notes.md" in " ".join(st["texts"]), f"和服务端一致（{edited}）")
     st = app.do("shot changes-chat")
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
 
