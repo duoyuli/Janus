@@ -134,23 +134,24 @@ public sealed record Face(double Size, FontWeight Weight, bool Mono = false)
     public static readonly FontFamily Code = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
     public static readonly FontFamily Symbols = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
-    private static readonly FontWeight Regular = new(400), Semibold = new(600);
+    // YaHei has no 600: asked for it, Windows takes the light one and smears it, thinner than the text around.
+    private static readonly FontWeight Regular = new(400), Bold = new(700);
 
     /// <summary>A page's title.</summary>
-    public static readonly Face Display = new(28, Semibold);
+    public static readonly Face Display = new(28, Bold);
     /// <summary>A sheet's or a pane's title.</summary>
-    public static readonly Face PaneTitle = new(20, Semibold);
-    public static readonly Face Heading = new(17, Semibold);
-    public static readonly Face Section = new(15, Semibold);
+    public static readonly Face PaneTitle = new(20, Bold);
+    public static readonly Face Heading = new(17, Bold);
+    public static readonly Face Section = new(15, Bold);
     /// <summary>The text of the interface, and what is read.</summary>
     public static readonly Face Text = new(14, Regular);
-    public static readonly Face Strong = new(14, Semibold);
+    public static readonly Face Strong = new(14, Bold);
     /// <summary>What stands beside the text: a second line, a description.</summary>
     public static readonly Face Note = new(13, Regular);
-    public static readonly Face NoteStrong = new(13, Semibold);
+    public static readonly Face NoteStrong = new(13, Bold);
     /// <summary>The smallest: a tag, a time at the end of a row.</summary>
     public static readonly Face Fine = new(12, Regular);
-    public static readonly Face FineStrong = new(12, Semibold);
+    public static readonly Face FineStrong = new(12, Bold);
     public static readonly Face MonoText = new(13, Regular, Mono: true);
 
     public FontFamily Family => Mono ? Code : Sans;
