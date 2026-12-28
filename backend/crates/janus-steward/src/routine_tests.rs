@@ -109,6 +109,37 @@ async fn a_bare_yes_to_two_proposals_agrees_to_none() {
     assert!(made.iter().all(|&n| state(&app, n) == RoutineState::Proposed));
 }
 
+/// A draft to dispatch and a proposed routine waiting for the same answer: a bare yes settles
+/// neither, and each has words of its own that leave the other alone.
+#[tokio::test]
+async fn a_bare_yes_to_a_draft_and_a_proposal_settles_neither() {
+    use crate::store::projects::{Asked, Dispatch, DispatchState, DispatchTo, Said, StewardProjectsDb};
+    let (app, _d) = ready("routine-draft");
+    let n = proposed(&app, daily(DRAFTS)).await;
+    let said = app.k.db.messages(0).unwrap().into_iter().find(|m| m.kind == MessageKind::User).unwrap();
+    let draft = Dispatch {
+        id: "d1".into(),
+        asked: Asked::Message(Said { id: said.id, via: said.via, at: said.at, words: said.text }),
+        to: DispatchTo { project: String::new(), who: janus_model::who::Who::Agent("a".into()) },
+        goal: "整理笔记".into(),
+        context: String::new(),
+        state: DispatchState::Draft,
+        code: Some(1),
+        run: None,
+        created_at: said.at,
+        decided_at: None,
+        chat_sends: 0,
+    };
+    app.k.db.put_dispatch(&draft).unwrap();
+    let state_of_draft = || app.k.db.drafts().unwrap().iter().find(|d| d.id == "d1").map(|d| d.state);
+    say(&app, "好").await;
+    assert_eq!((state(&app, n), state_of_draft()), (RoutineState::Proposed, Some(DispatchState::Draft)));
+    let turned_down = say(&app, "不派1").await;
+    assert_ne!(state_of_draft(), Some(DispatchState::Draft), "{turned_down}");
+    assert_eq!(state(&app, n), RoutineState::Proposed, "the number is the draft's");
+    assert!(say(&app, &format!("同意{n}")).await.contains("生效了"));
+}
+
 /// What cannot be a routine is refused with why, and leaves no proposal.
 #[tokio::test]
 async fn a_routine_that_would_not_do_is_refused() {

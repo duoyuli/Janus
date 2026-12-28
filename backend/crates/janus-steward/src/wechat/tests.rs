@@ -642,6 +642,34 @@ async fn a_cleared_conversation_does_not_come_back_from_wechat() {
     assert!(app.k.db.messages(0).unwrap().is_empty());
 }
 
+/// Whatever Janus was still to tell in WeChat goes with the conversation it was told in.
+#[test]
+fn what_waits_for_wechat_goes_with_a_cleared_conversation() {
+    use crate::store::wechat::{OutboxKind, WechatDelivery, put_outbox_in};
+    use crate::store::{Message, MessageKind, Via};
+    let app = ready("clear-outbox", "http://127.0.0.1:9");
+    let told = [
+        (OutboxKind::Team, MessageKind::Team),
+        (OutboxKind::Due, MessageKind::Due),
+        (OutboxKind::Trouble, MessageKind::Trouble),
+        (OutboxKind::Upgrade, MessageKind::Upgrade),
+        (OutboxKind::Routine, MessageKind::Routine),
+    ];
+    let id = |k: OutboxKind| format!("m-{}", k.as_str());
+    for (kind, as_message) in told {
+        let m = Message {
+            kind: as_message, id: id(kind), ..Steward::steward_said("说给用户的", Via::App, 0).unwrap()
+        };
+        app.k.db.add_message(&m).unwrap();
+        put_outbox_in(&app.k.db.conn(), &m.id, kind, WechatDelivery::Pending, m.at).unwrap();
+        assert!(app.k.db.outbox_to_go(&m.id).unwrap().is_some(), "{kind:?} waits to go");
+    }
+    app.clear_steward_messages().unwrap();
+    for (kind, _) in told {
+        assert!(app.k.db.outbox_to_go(&id(kind)).unwrap().is_none(), "{kind:?} no longer goes");
+    }
+}
+
 /// Disconnecting while an answer is being written: it is kept on the Mac, not sent, and says why.
 #[tokio::test]
 async fn an_answer_half_written_when_disconnected_stays_on_the_mac() {
