@@ -100,8 +100,11 @@ public sealed class RepliesTests
 
         var chat = new RecordRow(Replies["rowDispatching"]);
         Assert.Equal((0, 0, item.Id), (chat.Under!.Waiting, chat.Under.More, chat.Under.Records.Single().Id));
-        var from = new RecordView(Replies["chatDispatched"]).From!;
-        Assert.Equal((chat.Id, Owner.Solo), (from.Id, from.Owner));
+        Assert.Equal("", chat.Under.Label);
+        var work = new RecordView(Replies["chatDispatched"]);
+        Assert.Equal((chat.Id, Owner.Solo, "接口人派给m1"), (work.From!.Id, work.From.Owner, work.From.By!.Line));
+        var told = Row.All(work.Session(SessionTarget.Lead).Rows, work, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).OfType<Line.Bubbles>().First().Items[0];
+        Assert.Equal(("接口人派给m1", "接口人"), (told.By!.Line, told.By.People.Single().Name));
     }
 
     [Fact]
