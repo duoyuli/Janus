@@ -508,7 +508,8 @@ package enum ServedLine {
         case divider, attempt, note, prompt, bubbles, result, request, tool, thought, proposal, artifact, dispatched, handedBack
     }
 
-    package struct Bubble { package let text: String; package let images: [String]; package let via: String; package let insert: Bool }
+    /// `by`: handed over by the conversation that handed the work out, not said by the person.
+    package struct Bubble { package let text: String; package let images: [String]; package let via: String; package let insert: Bool; package let by: HandedOut? }
     package struct Tool {
         /// Where the call stands, as the server says.
         package enum State: String {
@@ -565,7 +566,7 @@ package enum ServedLine {
         case .attempt: self = .attempt(title: j["title"].str, git: j["git"].string, promptLabel: j["promptLabel"].str)
         case .note: self = .note(j["text"].str, tone)
         case .prompt: self = .prompt(label: j["label"].str, hint: j["hint"].str)
-        case .bubbles: self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false) })
+        case .bubbles: self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false, by: HandedOut($0["by"])) })
         case .result:
             self = .result(title: j["title"].str, unresolved: j["unresolved"].strings)
         case .request: self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)

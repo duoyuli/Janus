@@ -39,16 +39,26 @@ private func hub(_ items: [JSON], asks: Bool = false) -> JSON {
     if case .handedBack(let back)? = st.lines[2] { #expect(back.line == "求伯君交回给接口人：改好了" && back.text.contains("- 一处") && back.people.map(\.name) == ["求伯君"]) } else { Issue.record("what came back") }
     let of = try #require(st.cards[0].of)
     #expect(of.ref.id == "w1" && of.ref.owner == .solo && of.by?.name == "雷军" && of.folder == "/w" && st.cards[0].diffs.map(\.path) == ["/w/a.md"])
+    #expect(st.page.from == nil)
     #expect(Served.Record(["page": [:]]).page.dispatched == nil, "one that never handed anything out")
+}
+
+/// What the agent was handed is told from what the person said to it.
+@Test func whoHandedItOutIsSaid() {
+    let st = Served.Record(["page": ["from": ["id": "hub", "title": "对账", "who": "接口人", "line": "接口人派给求伯君", "people": [bojun]]],
+                            "lines": ["2": ["kind": "bubbles", "items": [["text": "改导出", "by": ["line": "接口人派给求伯君", "people": [bojun]]], ["text": "列名用中文", "by": .null]]]]])
+    #expect(st.page.from?.id == "hub" && st.page.from?.title == "对账" && st.page.from?.by?.line == "接口人派给求伯君")
+    guard case .bubbles(let said)? = st.lines[2] else { Issue.record("the bubbles"); return }
+    #expect(said.map { $0.by?.line } == ["接口人派给求伯君", nil] && said[0].by?.people.map(\.name) == ["求伯君"])
 }
 
 @Test func whatWasHandedOutIsListedUnderWhoDid() {
     let row = { (id: String) -> JSON in ["id": JSON(id), "owner": "solo", "title": JSON(id)] }
     var hub = row("hub")
-    hub["under"] = ["waiting": 1, "records": [row("w1"), row("w2")], "more": 3]
+    hub["under"] = ["waiting": 1, "label": "等你审批", "records": [row("w1"), row("w2")], "more": 3]
     let side = SidebarView(["projects": [["id": "p", "name": "p", "records": [hub, row("other")]]]])
     let under = side.projects[0].records[0].under
-    #expect(under?.records.map(\.id) == ["w1", "w2"] && under?.waiting == 1 && under?.more == 3)
+    #expect(under?.records.map(\.id) == ["w1", "w2"] && under?.label == "等你审批" && under?.more == 3)
     #expect(side.projects[0].records[1].under == nil)
     #expect(side.rows.map(\.id) == ["hub", "w1", "w2", "other"], "found by its id wherever it is listed")
 }
@@ -56,17 +66,14 @@ private func hub(_ items: [JSON], asks: Bool = false) -> JSON {
 /// A service with a chat, `hub`, that handed out two pieces of work; it keeps what is asked of it.
 private final class HubServer: ServedReplay, @unchecked Sendable {
     private let lock = NSLock()
-    private var asked: [String] = []
     private var sent: [(path: String, body: JSON)] = []
     private var items = [item("w1", waiting: true), item("w2", owner: "run")]
 
     var written: [(path: String, body: JSON)] { lock.withLock { sent } }
-    func views(of path: String) -> Int { lock.withLock { asked.filter { $0.hasPrefix(path + "/view") }.count } }
     func drop(_ id: String) { lock.withLock { items.removeAll { $0["id"].str == id } } }
 
     func answer(_ path: String) -> JSON {
         lock.withLock {
-            asked.append(path)
             if path.hasPrefix("/api/solos/hub/view") { return hub(items, asks: true) }
             if path.hasPrefix("/api/solos/hub") { return ["run": ["id": "hub", "kind": "chat"], "seq": 3, "live": true] }
             if path.contains("/view") { return ["run": ["status": "running", "kind": path.contains("solos") ? "chat" : "goal"], "seq": 1, "live": true] }
@@ -116,25 +123,11 @@ struct WorkBesideTests {
         #expect(run.work === first && first.sessionDrafts[.member("lead")] == "写了一半")
 
         server.drop("w1")
-        run.heardOf("w1")
+        run.relisted()
         try await until { run.panel == nil }
         #expect(run.panel == nil && run.work == nil)
         run.panel = .work("nothing")
         #expect(run.panel == nil && run.work == nil, "what was not handed out here does not open")
-    }
-
-    /// News of a piece of work reads this conversation again, whose cards say how it stands; news of anything else does not.
-    @Test func newsOfTheWorkReadsTheConversationAgain() async throws {
-        let (_, run, server) = try await opened()
-        defer { run.close() }
-        try await Task.sleep(for: .milliseconds(400))
-        let before = server.views(of: "/api/solos/hub")
-        run.heardOf("elsewhere")
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(server.views(of: "/api/solos/hub") == before)
-        run.heardOf("w1")
-        try await until { server.views(of: "/api/solos/hub") > before }
-        #expect(server.views(of: "/api/solos/hub") == before + 1)
     }
 
     /// What is answered or stopped here goes to the record that asked, without this one's position.

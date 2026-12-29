@@ -24,7 +24,7 @@ struct SessionItem: View {
         // conversation is a line across it.
         case .divider(let text, let sub, let git, let images)?:
             if e.type == .runCreated, st.run.kind == .goal {
-                UserBubble(run: run, text: st.run.goal, images: images)
+                Asked(run: run, st: st, text: st.run.goal, images: images, by: st.page.from?.by)
                     .help([text, sub, git].compactMap { $0 }.joined(separator: "\n"))
             } else {
                 VStack(spacing: 4) {
@@ -52,7 +52,7 @@ struct SessionItem: View {
             .help(hint)
         case .bubbles(let items)?:
             VStack(alignment: .trailing, spacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, b in UserBubble(run: run, text: b.text, images: b.images, via: b.via) }
+                ForEach(Array(items.enumerated()), id: \.offset) { _, b in Asked(run: run, st: st, text: b.text, images: b.images, via: b.via, by: b.by) }
             }
         // What was handed in, folded to a line; what it says is missing is said beside it.
         case .result(let title, let unresolved)?:

@@ -36,7 +36,7 @@ package struct RecordRow: Hashable, Identifiable {
     }
 
     package struct Under {
-        package let waiting: Int
+        package let label: String
         package let records: [RecordRow]
         /// How many are not listed.
         package let more: Int
@@ -61,7 +61,7 @@ package struct RecordRow: Hashable, Identifiable {
         let copy = j["inCopy"]
         inCopy = copy.isNull ? nil : InCopy(files: copy["files"].int ?? 0, hint: copy["hint"].str)
         let u = j["under"]
-        under = u.isNull ? nil : Under(waiting: u["waiting"].int ?? 0, records: u["records"].array.map(RecordRow.init), more: u["more"].int ?? 0)
+        under = u.isNull ? nil : Under(label: u["label"].str, records: u["records"].array.map(RecordRow.init), more: u["more"].int ?? 0)
     }
 
     package static func == (a: RecordRow, b: RecordRow) -> Bool { a.json == b.json }

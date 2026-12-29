@@ -1626,6 +1626,7 @@
 "干活的是你自己的 Codex、Claude Code 这样的 Agent。接入一个就能开始，可以自己接，也可以让你终端里的 Agent 来配。" = "The work is done by your own agents, such as Codex or Claude Code. Connect one to start: do it yourself, or let the agent in your terminal set it up.";
 "已经接入的 Agent" = "Connected Agents";
 "来自值班" = "From a Loop";
+"来自对话" = "From a chat";
 "在这个项目里新建" = "New in This Project";
 "项目设置…" = "Project Settings…";
 "项目记忆" = "Project Memory";

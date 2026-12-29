@@ -71,10 +71,37 @@ package struct DispatchedItem: Identifiable {
     }
 }
 
+/// Who handed a piece of work out, in words: 「接口人派给求伯君」.
+package struct HandedOut {
+    package let line: String
+    package let people: [Person]
+
+    init?(_ j: JSON) {
+        guard let line = j["line"].string else { return nil }
+        self.line = line
+        people = j["people"].array.map(Person.init)
+    }
+}
+
+/// The conversation that handed out the work a page is of, and how the page says so.
+package struct DispatchedFrom {
+    package let id: String
+    package let title: String
+    package let by: HandedOut?
+
+    init?(_ j: JSON) {
+        guard let id = j["id"].string else { return nil }
+        self.id = id
+        title = j["title"].str
+        by = HandedOut(j)
+    }
+}
+
 /// What came back from a piece of work: a line while folded, the whole of it as Markdown.
 package struct HandedBack {
     package let id: String
     package let people: [Person]
+    package let who: String
     package let title: String
     package let line: String
     package let text: String
@@ -82,6 +109,7 @@ package struct HandedBack {
     init(_ j: JSON) {
         id = j["id"].str
         people = j["people"].array.map(Person.init)
+        who = j["who"].str
         title = j["title"].str
         line = j["line"].str
         text = j["text"].str

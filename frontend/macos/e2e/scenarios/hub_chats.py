@@ -81,7 +81,7 @@ def in_app(ctx, c, chat, asks, goes, page, item, shown):
     c(len(of) == 1 and of[0]["from"] == "写团队说明", "应用：审批在接口人的对话里，写着来自哪件活")
 
     row = listed(st, "hub-chats")
-    c(asks not in row and [x["id"] for x in row[chat.id]["under"]["records"]] == [asks, goes] and row[chat.id]["under"]["waiting"] == 1
+    c(asks not in row and [x["id"] for x in row[chat.id]["under"]["records"]] == [asks, goes] and row[chat.id]["under"]["label"] == "等你审批"
       and chat.id not in st["sidebar"]["unfolded"], "应用：侧栏收在接口人下面，默认折叠，折着也看得出有事等你")
     app.do("shot hub-side-folded")
     st = app.until(lambda s: chat.id in s["sidebar"]["unfolded"], "展开派出的活", "click 展开派出的活 " + row[chat.id]["title"], "shot hub-side-open")

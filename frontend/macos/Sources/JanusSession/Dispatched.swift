@@ -70,6 +70,46 @@ private struct WorkState: View {
     }
 }
 
+/// What an agent was asked: said by the person, or handed over by the conversation that handed the work
+/// out, which is never drawn as the person's words.
+struct Asked: View {
+    let run: RecordModel
+    let st: Served.Record
+    let text: String
+    var images: [String] = []
+    var via = ""
+    let by: HandedOut?
+    @Local private var id = UUID()
+
+    var body: some View {
+        if let by {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    if let first = by.people.first { Face(first, size: 20) }
+                    // On the work's own page it leads back; in the panel that conversation is right beside it.
+                    if let from = st.page.from, run.store.run === run {
+                        Button(by.line) { back(to: from) }.buttonStyle(.textLink).help(from.title)
+                            .probedButton(by.line, id: id) { back(to: from) }
+                    } else {
+                        Text(verbatim: by.line)
+                    }
+                }
+                .font(.note).foregroundStyle(Color.dim)
+                VStack(alignment: .leading, spacing: 8) {
+                    StoredImages(run: run, paths: images)
+                    if !text.isEmpty { Text(text).lineSpacing(Reading.lineSpacing).selectable().fixedSize(horizontal: false, vertical: true) }
+                }
+                .slab(waits: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            UserBubble(run: run, text: text, images: images, via: via)
+        }
+    }
+
+    private func back(to from: DispatchedFrom) { run.store.open(.solo(from.id)) }
+}
+
 /// What came back from a piece of work: a line with the face of who did it, all of it once opened.
 /// On the side of what the agents say, never as something the person said.
 struct HandedBackRow: View {
@@ -84,7 +124,7 @@ struct HandedBackRow: View {
             FoldLine(open: open, action: fold) {
                 if let first = back.people.first { Face(first, size: 16) }
                 // Opened, it names the work: what it says is right under it.
-                Text(verbatim: open ? L.text("\(back.people.first?.name ?? "")：\(back.title)") : back.line).lineLimit(1)
+                Text(verbatim: open ? L.text("\(back.who)：\(back.title)") : back.line).lineLimit(1)
             }
             .probedButton(back.line, id: foldId, action: fold)
             if open {

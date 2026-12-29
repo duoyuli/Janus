@@ -48,9 +48,9 @@ extension Owner {
 }
 
 /// Who asked for a goal run (`backend/crates/janus-model/src/run/status.rs`, `RunOrigin`, `runs.origin`): the person,
-/// a Loop that dispatched it, or the steward passing on what the person asked of it.
+/// a Loop or a chat that dispatched it, or the steward passing on what the person asked of it.
 package enum RunOrigin: String, CaseIterable {
-    case user, loop, steward
+    case user, loop, steward, chat
 
     package init(_ raw: String) { self = RunOrigin(rawValue: raw) ?? .user }
 }

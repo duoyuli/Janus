@@ -221,12 +221,12 @@ struct Sidebar: View {
         }
     }
 
-    /// A record, and the work it handed out under it once unfolded. Folded, its own row says what
-    /// in there waits on the person (the server words it), and is lit for a page in there.
+    /// A record, and the work it handed out under it once unfolded. Folded, its own row is lit for a
+    /// page in there.
     @ViewBuilder private func withUnder(_ r: RecordRow, project: Bool, inside: Bool) -> some View {
         if inside, let under = r.under {
             let open = model.unfolded.contains(r.id)
-            row(r, inside: true, holds: !open && under.records.contains { $0.id == store.shownRun })
+            row(r, inside: true, open: open, holds: !open && under.records.contains { $0.id == store.shownRun })
                 .overlay(alignment: .leading) { UnderFold(title: r.title, open: open) { model.unfold(r.id) } }
             if open {
                 ForEach(under.records) { row($0, inside: true, deeper: true) }
@@ -251,8 +251,9 @@ struct Sidebar: View {
         }
     }
 
-    /// `holds`: the page shown is folded away under it. `deeper`: it was handed out by the record over it.
-    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false, inside: Bool = false, holds: Bool = false, deeper: Bool = false) -> some View {
+    /// `open`: the work it handed out is listed under it; otherwise what waits on the person in there is said
+    /// at its end, unless it waits itself. `holds`: the page shown is folded away under it. `deeper`: it was handed out by the record over it.
+    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false, inside: Bool = false, open: Bool = false, holds: Bool = false, deeper: Bool = false) -> some View {
         if store.renaming == .init(r.id, in: .sidebar) {
             // The mark and the words stay where they were: the box opens round the words.
             HStack(spacing: 1) {
@@ -262,7 +263,9 @@ struct Sidebar: View {
             .padding(.leading, 9 + sidebarInset * (deeper ? 2 : inside ? 1 : 0))
         } else {
             let selected = store.shownRun == r.id || holds
-            SidebarRow(title: r.title, selected: selected, bright: r.waiting > 0 || r.atWork,
+            let below = open || r.waiting > 0 ? "" : r.under?.label ?? ""
+            let waits = r.waiting > 0 || !below.isEmpty
+            SidebarRow(title: r.title, selected: selected, bright: waits || r.atWork,
                        help: [r.inCopy?.hint ?? r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
                        inside: inside, deeper: deeper, action: { store.open(.record(r.id, r.owner)) }) {
                 PeopleDots(r.people, pace: r.pace)
@@ -275,7 +278,7 @@ struct Sidebar: View {
                             Text(verbatim: "\(copy.files)").accessibilityLabel(L.text("\(copy.files) 个文件还在副本里"))
                         }
                     }
-                    Text(r.time).fontWeight(r.waiting > 0 ? .semibold : .regular).foregroundStyle(r.waiting > 0 ? Color.you : .faint(on: selected))
+                    Text(verbatim: below.isEmpty ? r.time : below).fontWeight(waits ? .semibold : .regular).foregroundStyle(waits ? Color.you : .faint(on: selected))
                 }
             }
             .contextMenu { RecordMenu(store: store, record: r, list: .sidebar) }

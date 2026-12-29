@@ -69,6 +69,20 @@ struct RepliesTests {
         #expect(SidebarView(replies["sidebar"]).projects.flatMap(\.records).allSatisfy { $0.inCopy == nil })
     }
 
+    @Test func whatAChatHandedOut() {
+        let desk = Served.Record(replies["chatDispatching"])
+        let item = desk.page.dispatched?.items.first
+        #expect(desk.page.dispatched?.items.count == 1 && item?.ref.title == "改 CSV 导出" && item?.ref.owner == .solo && item?.who == "m1" && item?.canStop == false)
+        #expect(desk.page.dispatched?.line == "" && desk.page.note == "只看不改，要改的派出去" && item?.state.0 == "还没合并")
+        #expect(desk.lines.values.contains { if case .dispatched(let id) = $0 { id == item?.id } else { false } })
+        #expect(desk.lines.values.contains { if case .handedBack(let b) = $0 { b.id == item?.id && b.who == "m1" && b.line == "m1交回给接口人：改好了。" && b.text.hasSuffix("测试都过了。") } else { false } })
+
+        let work = Served.Record(replies["chatDispatched"])
+        #expect(work.page.from?.id == replies["rowDispatching"]["id"].string && work.page.from?.title == "对账的两个问题" && work.page.dispatched == nil)
+        let row = RecordRow(replies["rowDispatching"])
+        #expect(row.under?.records.first?.id == item?.id && row.under?.records.first?.origin == .chat)
+    }
+
     @Test func aTeamsWork() {
         let task = Served.Record(replies["task"])
         #expect(task.run.kind == .goal && task.run.status == .delivered && task.run.goal == "测试")
@@ -104,7 +118,7 @@ struct RepliesTests {
         for draft in [StartDraft(replies["draftForOne"]), StartDraft(replies["draftForTeam"])] {
             told.append("\(String(describing: draft.place)) \(draft.controls.count) \(draft.warnings) \(draft.problems.count)")
         }
-        for record in ["chat", "chatWaiting", "task"].map({ Served.Record(replies[$0]) }) {
+        for record in ["chat", "chatWaiting", "chatDispatching", "chatDispatched", "task"].map({ Served.Record(replies[$0]) }) {
             told.append("\(record.title) \(record.capsule) \(record.run.status) \(record.order) \(record.deliveries.count) \(record.members.map(\.id))")
             let session = record.session(.member("lead"))
             told.append("\(session.mode.state) \(session.mode.placeholder) \(session.mode.buttons.map(\.label)) \(session.requests.count) \(session.controlsState)")

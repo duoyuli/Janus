@@ -58,7 +58,6 @@ extension AppStore {
             // The open run's page reads its view again: it may have left the server's memory with
             // no event of its own.
             for r in [run, run?.work].compactMap({ $0 }) where r.id == id { r.relisted() }
-            run?.heardOf(id)
         // Read again if it has shown.
         case .library: libraryChanges += 1
         // Its check may be the first step of 「开始使用 Janus」 done.
@@ -77,7 +76,6 @@ extension AppStore {
             if EventKind(wire: n["type"].str) == .artifactPublished, n["version"].int != nil {
                 await openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str)
             }
-            run?.heardOf(n["run"].str)
             // A record's own line changes with a `run` notice; who waits or is at work, with any.
             note { $0.sidebar = true }
         // What the features' stores read again.

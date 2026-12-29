@@ -33,7 +33,7 @@ extension Snapshots {
         let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"]] }) }
         // Records as the sidebar draws them.
         func records(_ xs: [RecordRow]) -> JSON {
-            JSON.array(xs.map { ["under": $0.under.map { ["waiting": JSON($0.waiting), "more": JSON($0.more), "records": records($0.records)] } ?? .null,
+            JSON.array(xs.map { ["under": $0.under.map { ["label": JSON($0.label), "more": JSON($0.more), "records": records($0.records)] } ?? .null,
                                  "id": JSON($0.id), "owner": JSON($0.owner.rawValue), "title": JSON($0.title), "label": JSON($0.label.0), "waiting": JSON($0.waiting),
                                  "time": JSON($0.time), "atWork": JSON($0.atWork), "inCopy": JSON($0.inCopy?.files ?? 0), "project": JSON($0.project), "origin": JSON($0.origin?.rawValue),
                                  "people": JSON.array($0.people.map { JSON($0.name) })] })
@@ -488,7 +488,7 @@ extension Snapshots {
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .item(let e, _) = row, case .bubbles(let items)? = s.lines[e.seq] else { return [] }
-                            return items.map { ["text": JSON($0.text), "via": JSON($0.via)] }
+                            return items.map { ["text": JSON($0.text), "via": JSON($0.via), "by": JSON($0.by?.line)] }
                         }),
                         // Janus's own one-line notes shown, as the server words and colours them.
                         "notes": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in

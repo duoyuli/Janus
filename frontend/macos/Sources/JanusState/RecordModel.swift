@@ -750,16 +750,10 @@ package final class RecordModel {
     }
 
     /// The global stream says the lists show this run differently (`run`): it may have changed
-    /// with no event of its own (it left the server's memory after its last event), so the page
-    /// reads its view again.
+    /// with no event of its own (it left the server's memory after its last event, or work it handed out
+    /// moved on), so the page reads its view again.
     func relisted() {
         scheduleLoad()
-    }
-
-    /// The global stream says something happened in record `id`: one this conversation handed out
-    /// stands on its cards here, with no event of this record's own.
-    func heardOf(_ id: String) {
-        if state.page.dispatched?.item(id) != nil { scheduleLoad() }
     }
 
     /// Read the whole run again from outside the stream task: `read` cancels `streamTask`, so
