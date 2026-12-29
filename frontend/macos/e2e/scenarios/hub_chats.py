@@ -1,31 +1,42 @@
 """A chat that hands work out: what the person sees of it without leaving the chat. What the work itself
 does with the repository is in chat_copies.py and worktrees.py."""
 
-import os
+import json
 
 from app import drawn
-from lib import wait
+from lib import Failure, git_repo, wait
 from scenarios import listed, scenario
 
 
 def hand_out(desk_board, who, title, text):
     """The chat's agent hands a piece of work out with its own tool; the record it became."""
-    return desk_board.call("dispatch", {"to": who, "title": title, "goal": text})["id"]
+    said, refused = desk_board.call("dispatch", {"to": who, "title": title, "goal": text})
+    if refused:
+        raise Failure(f"没派出去：{said}")
+    return json.loads(said)["id"]
+
+
+def desk_project(ctx, name, desk):
+    """A project of a repository with nothing uncommitted, whose chats are the stand-in agent's to
+    answer (it knows one by its folder); `desk` may hand out work."""
+    saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
+    ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
+    repo = git_repo(ctx.path(name, "chats", "ledger"), {"README.md": "ledger\n"})
+    return ctx.api("POST", "/api/setup/projects", {"name": "ledger", "path": repo, "who": {"employee": desk}, "readCommits": False})["id"]
 
 
 @scenario("hub-chats", own=True, budget=120)
 def hub_chats(ctx, c):
     """接口人对话把活派出去：打开「可以派活」以后才派得出去，输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在接口人下面；那件活的审批显示在接口人的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
     with ctx.private("hub-chats") as ctx:
-        t = ctx.team("hub-chats", members=("desk", "worker"), clean=True)
+        t = ctx.team("hub-chats", members=("desk", "worker"))
         desk, worker = t.member("desk"), t.member("worker")
-        saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
         if ctx.app:
             st = ctx.app.until(lambda s: s["employeeEdit"] and s["employeeEdit"]["id"] == desk, "数字员工的设置", "reload", f"employee {desk}", "shot hub-employee")
             c(not st["employeeEdit"]["draft"].get("canDispatch") and drawn(ctx.app.picture("hub-employee")), "应用：「可以派活」默认关着（hub-employee.png）")
-        ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
+        pid = desk_project(ctx, "hub-chats", desk)
 
-        chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": t.project["id"], "text": "对账的两个问题"})["id"])
+        chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "对账的两个问题"})["id"])
         wait(lambda: ctx.replied(chat.id, "对账的两个问题"), "接口人回复", 60)
         board = t.fake.board(chat.id, "lead")
 
@@ -43,8 +54,9 @@ def hub_chats(ctx, c):
 
         # Two at once: one waits for the person's word before it writes, one keeps going.
         asks = hand_out(board, worker, "写团队说明", "[ask-diff] 写团队说明")
-        goes = hand_out(board, worker, "改 CSV 导出", "[hold] 改 CSV 导出")
+        goes = hand_out(board, worker, "改 CSV 导出", "[slow] 改 CSV 导出")
         wait(lambda: (item(asks) or {}).get("waiting") and item(goes), "两件都派出去了，一件在等审批", 60)
+        wait(lambda: ctx.run(goes).has("message.routed", data__delivery="prompt"), "另一件开始做了", 60)
         now = page()
         c([i["id"] for i in now["dispatched"]["items"]] == [asks, goes] and now["dispatched"]["running"] == 1 and now["dispatched"]["waiting"] == 1,
           f"等用户的排最前，顶部写着「{now['dispatched']['line']}」")
@@ -53,7 +65,7 @@ def hub_chats(ctx, c):
         c(card["of"]["title"] == "写团队说明" and card["kind"] == "approval", "审批显示在接口人的对话里，写着来自哪件活")
 
         if ctx.app:
-            in_app(ctx, c, chat, asks, goes, page, item, shown)
+            in_app(ctx, c, pid, chat, asks, goes, page, item, shown)
         else:
             key = card["key"].split("/", 1)[1]
             ctx.run(asks).act("approve", key=key, member="lead", allow=True, option="a1", label="Allow once")
@@ -61,7 +73,7 @@ def hub_chats(ctx, c):
         wait(lambda: not item(asks)["waiting"] and not [x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if x.get("of")], "答掉以后，两处都收", 60)
         wait(lambda: page()["dispatched"]["line"] == "", "都停下以后，顶部那一行没有了", 60)
         c(True, "都停下以后，顶部那一行没有了")
-        back = [e for e in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if e["kind"] == "handedBack" and e["id"] == asks]
+        back = wait(lambda: [e for e in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if e["kind"] == "handedBack" and e["id"] == asks], "做完的交回来了", 60)
         c(len(back) == 1 and "\n" not in back[0]["line"] and "回复" in back[0]["text"], f"交回来的收成一行（{back}）")
         ctx.ui(c, chat.id, lambda r, s: [b["line"] for b in r["dispatched"]["handedBack"] if b["id"] == asks] == [back[0]["line"]] and not r["dispatched"]["line"],
                "交回来的是一行，顶部那一行没有了", pages=("talk",))
@@ -70,7 +82,7 @@ def hub_chats(ctx, c):
             c(drawn(ctx.app.picture("hub-back-open")), "应用：点开看全文（hub-back-open.png）")
 
 
-def in_app(ctx, c, chat, asks, goes, page, item, shown):
+def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     """The same work in the Mac app: every place it shows, and what the person does there."""
     app, here = ctx.app, f"open solo:{chat.id}"
     st = app.until(lambda s: s["run"]["loaded"] and s["run"]["dispatched"] and shown(s["run"], asks)["waiting"], "派出的活在对话里", here)
@@ -80,12 +92,12 @@ def in_app(ctx, c, chat, asks, goes, page, item, shown):
     of = [x for x in st["run"]["cards"] if x["of"] == asks]
     c(len(of) == 1 and of[0]["from"] == "写团队说明", "应用：审批在接口人的对话里，写着来自哪件活")
 
-    row = listed(st, "hub-chats")
+    row = listed(st, pid)
     c(asks not in row and [x["id"] for x in row[chat.id]["under"]["records"]] == [asks, goes] and row[chat.id]["under"]["label"] == "等你审批"
       and chat.id not in st["sidebar"]["unfolded"], "应用：侧栏收在接口人下面，默认折叠，折着也看得出有事等你")
     app.do("shot hub-side-folded")
     st = app.until(lambda s: chat.id in s["sidebar"]["unfolded"], "展开派出的活", "click 展开派出的活 " + row[chat.id]["title"], "shot hub-side-open")
-    c(all(x["inCopy"] is None for x in listed(st, "hub-chats")[chat.id]["under"]["records"]), "应用：派出的活不放副本标记")
+    c(all(x["inCopy"] is None for x in listed(st, pid)[chat.id]["under"]["records"]), "应用：派出的活不放副本标记")
 
     for look, size in (("light", "1280x860"), ("dark", "1280x860"), ("light", "820x700")):
         name = f"hub-{look}-{size.split('x')[0]}"
@@ -127,11 +139,10 @@ def in_app(ctx, c, chat, asks, goes, page, item, shown):
 def hub_english(ctx, c):
     """英文界面里派活的卡片、顶部一行、设置开关都是英文，窄窗口也放得下"""
     with ctx.private("hub-english", settings={"janus.language": "en"}) as ctx:
-        t = ctx.team("hub-english", members=("desk", "worker"), clean=True)
+        t = ctx.team("hub-english", members=("desk", "worker"))
         desk, worker = t.member("desk"), t.member("worker")
-        saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
-        ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
-        chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": t.project["id"], "text": "Two things"})["id"])
+        pid = desk_project(ctx, "hub-english", desk)
+        chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "Two things"})["id"])
         wait(lambda: ctx.replied(chat.id, "Two things"), "接口人回复", 60)
         work = hand_out(t.fake.board(chat.id, "lead"), worker, "Write the team page", "[ask-diff] Write the team page")
         st = ctx.app.until(lambda s: s["run"]["loaded"] and s["run"]["dispatched"] and s["run"]["dispatched"]["waiting"], "派出的活", f"open solo:{chat.id}",
