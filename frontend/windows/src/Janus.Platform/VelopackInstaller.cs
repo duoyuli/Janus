@@ -28,9 +28,10 @@ public sealed class VelopackInstaller(HttpClient http, IVelopackLocator locator)
 
     private IEnumerable<string> Packages() => locator.PackagesDir is { } folder && Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*.nupkg") : [];
 
+    // Velopack compares the SHA-256 letter by letter with one in capitals; the list has it in small letters.
     private static VelopackAsset Asset(UpdateFile file, UpdateRelease release) => new()
     {
-        PackageId = "Janus", Version = SemanticVersion.Parse(Versions.OfPackage(release.Version)!), FileName = file.Name, SHA256 = file.Sha256, Size = file.Size,
+        PackageId = "Janus", Version = SemanticVersion.Parse(Versions.OfPackage(release.Version)!), FileName = file.Name, SHA256 = file.Sha256.ToUpperInvariant(), Size = file.Size,
         Type = file.From is null ? VelopackAssetType.Full : VelopackAssetType.Delta,
     };
 

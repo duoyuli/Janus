@@ -116,22 +116,36 @@ private actor Gate {
     nonisolated private static func release(_ version: String, in dir: URL, api: URL, store: Files) throws -> JSON {
         let at = dir.appendingPathComponent(version)
         _ = try signedApp(at, version: version)
-        let file = "Janus-\(version)-app.tar.gz"
+        let file = "Janus-Update-macOS-\(version)-app.tar.gz"
         try Updater.run("/usr/bin/tar", ["-czf", at.appendingPathComponent(file).path, "-C", at.path, "Janus.app"])
         let data = try Data(contentsOf: at.appendingPathComponent(file))
-        let part: JSON = ["name": "app", "file": JSON(file), "sha256": JSON(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()),
+        let part: JSON = ["kind": "app", "name": JSON(file), "sha256": JSON(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()),
                           "size": JSON(data.count), "content": JSON(version)]
         store["/repo/files/\(file)"] = data
-        store["/repo/files/\(version)/update.json"] = JSON.object(["version": JSON(version), "minimumSystemVersion": "14.0", "parts": .array([part])]).data()
+        let mine = String(decoding: JSON.object(["version": JSON(version), "minimumSystemVersion": "14.0", "files": .array([part])]).data(), as: UTF8.self)
+        store["/repo/files/\(version)/list"] = JSON.object(["platforms": ["plan9": ["manifest": "?"], "mac": ["manifest": JSON(mine)]]]).data()
         let asset = { (name: String, path: String) -> JSON in ["name": JSON(name), "browser_download_url": JSON(api.appendingPathComponent("files/\(path)").absoluteString)] }
         let release: JSON = ["tag_name": JSON("v\(version)"), "draft": false, "prerelease": JSON(version.contains("-rc.")), "body": JSON("- 改进：\(version)"),
-                             "assets": .array([asset(file, file), asset("update.json", "\(version)/update.json")])]
+                             "assets": .array([asset(file, file), asset("Janus-Update-manifest.json", "\(version)/list")])]
         store["/repo/releases/tags/v\(version)"] = release.data()
         return release
     }
 
     /// The part a release has, not what its checksum was taken of.
-    func breakRelease(_ version: String) { store["/repo/files/Janus-\(version)-app.tar.gz"] = Data("no archive".utf8) }
+    func breakRelease(_ version: String) { store["/repo/files/Janus-Update-macOS-\(version)-app.tar.gz"] = Data("no archive".utf8) }
+
+    /// Takes the list of a release's files away, or the Mac's part of it; what it returns puts all back.
+    func withoutList(_ version: String, _ how: String) -> () -> Void {
+        let list = "/repo/files/\(version)/list", pages = ["/repo/releases/latest", "/repo/releases/tags/v\(version)"]
+        let before = ([list] + pages).map { ($0, store[$0]) }
+        switch how {
+        case "gone since": store[list] = nil
+        case "no part": store[list] = Data(#"{"platforms":{"windows":{"manifest":"{}"}}}"#.utf8)
+        default:
+            for page in pages { store[page] = store[page].map { Data(String(decoding: $0, as: UTF8.self).replacingOccurrences(of: "Janus-Update-manifest.json", with: "update.json").utf8) } }
+        }
+        return { [store] in for (path, data) in before { store[path] = data } }
+    }
 
     /// The versions waiting on disk to be put in place.
     var onDisk: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("home/cache/updates").path)) ?? []).sorted() }
@@ -148,10 +162,10 @@ private actor Gate {
 /// With automatic updates off, the person downloads a new version and it waits for them to restart:
 /// nothing is swapped in on its own, and what they restart into is what was downloaded and verified.
 @MainActor @Test func aVersionIsDownloadedThenSwappedInWhenAsked() async throws {
-    let rig = try await Rig(running: "2026.12.22", notes: "- 改进：现在这一版\n\n- Improved: this one", releases: ["2026.12.23"])
+    let rig = try await Rig(running: "2026.12.22", notes: "### 改进\n\n- 现在这一版\n\n<!-- --><details><summary>English</summary><!-- -->\n\n### Improved\n\n- This one\n\n<!-- --></details><!-- -->", releases: ["2026.12.23"])
     let u = rig.updater!
     #expect(u.status.action == .check)
-    #expect(u.currentNotes.map { ReleaseNotes.text($0, english: false) } == "- 改进：现在这一版")
+    #expect(u.currentNotes.map { ReleaseNotes.text($0, english: false) } == "### 改进\n\n- 现在这一版")
     #expect(u.versionNotes.map(\.version) == ["2026.12.22"])
     await u.check()
     #expect(u.versionNotes.map(\.version) == ["2026.12.23", "2026.12.22"], "the newer one first")
@@ -325,6 +339,21 @@ private actor Gate {
     await rig.updater.check()
     rig.updater.installStaged()
     #expect(rig.updater.state == .upToDate && rig.swapped.isEmpty)
+}
+
+/// The list of a release's files is away for a moment while another platform's part is added to it, and one may be there without
+/// the Mac's: neither is an update, nor a failure.
+@MainActor @Test(arguments: ["no asset", "gone since", "no part"]) func aReleaseWhoseListIsAwayIsNoUpdateYet(how: String) async throws {
+    for channel in [Updater.Channel.stable, .rc] {
+        let version = channel == .rc ? "2026.11.28-rc.1" : "2026.11.28"
+        let rig = try await Rig(running: "2026.11.27", releases: [version], channel: channel)
+        let kept = rig.withoutList(version, how)
+        await rig.updater.check()
+        #expect(rig.updater.state == .upToDate)
+        kept()
+        await rig.updater.check()
+        #expect(rig.updater.latest?.version == version)
+    }
 }
 
 /// The changes of a version in the interface's language alone, without the tags GitHub folds them by and without the

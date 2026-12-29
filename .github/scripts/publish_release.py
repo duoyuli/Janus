@@ -7,45 +7,36 @@ platform, and release-mac.sh for the Mac's from the maintainer's own Mac.
     publish_release.py wait-for-mac TAG MINUTES  returns once the Mac's files are out, whoever put them there
     publish_release.py unpublished TAG           fails when the Mac's files are already out
     publish_release.py notes TAG                 fails when CHANGELOG.md has no section for it
+    publish_release.py before TAG DIR            fetches what Windows' difference is made from into DIR, and says which release it is of
 
-An installed Janus finds an update by one file of the release (`LAST`): it goes up last, and once it is there the platform is published.
-What is published stays as it is: the same files again change nothing, and others are refused. A release that stopped halfway is
-completed. The text is made anew each time from CHANGELOG.md and the files that are there, so neither platform undoes the other's.
+What a platform has published stays as it is: the same files again change nothing, and others are refused. A release that stopped halfway is
+completed. The text (release_page.py) is made anew each time from CHANGELOG.md and the files that are there, so neither platform undoes the other's.
+
+The list of update files (release_files.py) is one for all platforms: it goes up last, and a platform that comes later adds its part to it.
+The lists that apps of 2026.12.28.1 or before look for go out beside it with the first `LEGACY_FOR` stable releases that have it.
 
 Needs `gh`, with GH_TOKEN or signed in.
 """
 # @project-doc docs/operations/20261228-release_flow.md#publish
 
-import hashlib
 import json
-import os
+import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 import release_notes  # noqa: E402
+from release_files import LEGACY, MANIFEST, PENDING, names, read, sum_of, write  # noqa: E402
+from release_page import REPO, body  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-REPO = os.environ.get("GITHUB_REPOSITORY") or "duoyuli/Janus"
-LAST = {"mac": "update.json", "windows": "releases.win.json"}
-SUMS = {"mac": "SHA256SUMS.txt", "windows": "SHA256SUMS-windows.txt"}
-
-MAC = (
-    "下载 Janus-{v}.dmg，打开后把 Janus 拖进「应用程序」。安装包没有用 Apple 开发者证书签名，第一次打开时需要在「系统设置 › 隐私与安全性」中点「仍要打开」；之后可在应用内一键更新。macOS 的资源访问权限仍可能需要重新授权，可在「设置 › 权限」逐项处理。只支持 Apple 芯片（M 系列）的 Mac，macOS 15 以上。Node.js 已经打包在应用里，各种 Agent 的程序由 Janus 在用到时下载，不用另装。",
-    "Download Janus-{v}.dmg, open it and drag Janus into Applications. The package is not signed with an Apple developer certificate, so on first launch choose Open Anyway under System Settings › Privacy & Security; later versions update inside the app. macOS resource permissions may still need renewed authorization; use Settings › Permissions to review them. Apple silicon Macs (M series) only, macOS 15 or later. Node.js comes with the app, and Janus downloads each agent when it is first used, so there is nothing else to install.",
-)
-WINDOWS = (
-    "**Windows**：下载 Janus-{v}-setup.exe 并打开，不需要管理员权限。安装包没有签名：浏览器拦下时选择保留；出现「Windows 已保护你的电脑」时点「更多信息」，再点「仍要运行」。之后可在应用内更新。支持 Windows 11；Arm 电脑上通过系统自带的 x64 转译运行。Node.js 已经打包在应用里，各种 Agent 的程序由 Janus 在用到时下载。",
-    "**Windows**: Download Janus-{v}-setup.exe and open it; no administrator rights are needed. The installer is not signed: if the browser holds it back, choose to keep it; if “Windows protected your PC” appears, choose More info, then Run anyway. Later versions update inside the app. Windows 11 is required; Arm PCs run it through Windows' own x64 translation. Node.js comes with the app, and Janus downloads each agent when it is first used.",
-)
-CANDIDATE = (
-    "这是测试版（RC）：只有在「设置 › 关于 › 更新」里选了「测试版」渠道的 Janus 会更新到它。",
-    "This is a release candidate: only a Janus that follows the RC channel (Settings › About › Updates) updates to it.",
-)
+LEGACY_FOR = 3
+# How long another's half-done change of the list is left alone, and how long until the next look, in seconds.
+PATIENCE, PAUSE = 60, 5
 
 
 def gh(*args, given=None):
@@ -56,7 +47,7 @@ def gh(*args, given=None):
 
 
 def release(tag):
-    """The release of `tag`, a draft that was not finished too; None when there is none. Its files are {name: sha256}."""
+    """The release of `tag`, a draft that was not finished too; None when there is none. Its files are {name: sha256}, and `at` where each is."""
     done = subprocess.run(["gh", "release", "view", tag, "--repo", REPO, "--json", "assets,isDraft,body"], capture_output=True, text=True, encoding="utf-8")
     if done.returncode:
         # Any other failure is not taken for "there is none": what is there would be made again.
@@ -64,36 +55,88 @@ def release(tag):
             return None
         raise SystemExit(f"读不到 {tag} 的 Release：{done.stderr.strip()}")
     said = json.loads(done.stdout)
-    # A file whose upload broke off is not there.
+    # A file whose upload broke off is not there, though its name is taken.
     files = {a["name"]: (a.get("digest") or "").removeprefix("sha256:") for a in said["assets"] if a.get("state", "uploaded") == "uploaded"}
-    return {"draft": said["isDraft"], "body": said["body"], "files": files}
+    return {"draft": said["isDraft"], "body": said["body"], "files": files, "at": {a["name"]: a["apiUrl"] for a in said["assets"]}}
+
+
+def releases():
+    """Every release that is out, newest first: its `tag`, whether it is a candidate (`pre`), and its files, {name: where it is}."""
+    said = gh("api", "--paginate", f"repos/{REPO}/releases?per_page=100", "--jq",
+              '.[] | select(.draft | not) | {tag: .tag_name, pre: .prerelease, at: ([.assets[] | select(.state == "uploaded") | {(.name): .url}] | add // {})}')
+    return [json.loads(line) for line in said.splitlines() if line.strip()]
+
+
+def list_in(at, files):
+    """The parts of the list of update files, by platform. While it is being replaced there is only the next one."""
+    name = next((n for n in (MANIFEST, PENDING) if n in files), None)
+    return read(gh("api", "-H", "Accept: application/octet-stream", at[name])) if name else {}
 
 
 def published(there, platform):
-    return bool(there) and not there["draft"] and LAST[platform] in there["files"]
+    """Whether the platform is out: people may have it. One whose files are only partly there is not."""
+    if not there or there["draft"]:
+        return False
+    if LEGACY[platform][-1] in there["files"]:
+        return True
+    # The Mac's comes first, and a release stops being a draft when all of it is there.
+    if platform == "mac":
+        return any(re.fullmatch(r"Janus-.*\.dmg", name) for name in there["files"])
+    return platform in list_in(there["at"], there["files"])
 
 
-def sum_of(path):
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+def numbers(version):
+    dotted, _, candidate = version.removeprefix("v").partition("-rc.")
+    return [int(n) for n in dotted.split(".")], int(candidate) if candidate else None
+
+
+def with_legacy(tag, there):
+    """Whether the lists for apps of 2026.12.28.1 or before go out with `tag`: with the first `LEGACY_FOR` stable releases that have the list for
+    all. A candidate does as the stable release it comes after. Once the Mac's part is out, what it did is what the release does. When the
+    releases cannot be read, they go out: an app that does not find them gets no update."""
+    if there and LEGACY["mac"][-1] in there["files"]:
+        return True
+    if published(there, "mac"):
+        return False
+    mine, candidate = numbers(tag)
+    try:
+        before = [r["tag"] for r in releases() if not r["pre"] and r["at"].keys() & {MANIFEST, PENDING} and numbers(r["tag"])[0] < mine]
+    except (SystemExit, ValueError, KeyError, TypeError) as e:
+        print(f"读不全以前的 Release，带上给旧版应用的清单：{e}")
+        return True
+    return len(before) < LEGACY_FOR + (candidate is not None)
 
 
 def files_of(platform, folder, version):
-    """What goes out from `folder`, {name: sha256}: exactly the files that make the platform's release, and as its list of sums has them."""
-    listed = dict(reversed(line.split(maxsplit=1)) for line in (folder / SUMS[platform]).read_text(encoding="utf-8").splitlines())
-    listed = {name.strip().removeprefix("*"): said for name, said in listed.items()}
-    if platform == "mac":
-        want = {f"Janus-{version}.dmg", f"Janus-{version}-app.tar.gz", f"Janus-{version}-node.tar.gz", LAST[platform]}
-    else:
-        packages = {a["FileName"] for a in json.loads((folder / LAST[platform]).read_text(encoding="utf-8"))["Assets"]}
-        want = {f"Janus-{version}-setup.exe", LAST[platform], *packages}
-    if set(listed) != want:
-        raise SystemExit(f"{SUMS[platform]} 里的文件不对：应该是 {'、'.join(sorted(want))}")
-    for name, said in listed.items():
-        if sum_of(folder / name) != said:
-            raise SystemExit(f"{name} 和 {SUMS[platform]} 里的不一样")
-    extra = [SUMS[platform]] + ([LAST[platform] + ".sig"] if platform == "windows" else [])
-    return {**listed, **{name: sum_of(folder / name) for name in extra}}
+    """What goes out from `folder`, {name: sha256}, and its part of the list: exactly the files that make the platform's release, as they were
+    when they were packed. The lists say so of each, the installer too."""
+    called = names(platform, version)
+    if not (folder / MANIFEST).is_file():
+        raise SystemExit(f"缺少 {MANIFEST}")
+    parts = read((folder / MANIFEST).read_text(encoding="utf-8"))
+    said = json.loads(parts[platform]["manifest"]) if set(parts) == {platform} else {}
+    if (said.get("platform"), said.get("version")) != (platform, version):
+        raise SystemExit(f"{MANIFEST} 不是 {platform} {version} 的")
+    kinds = {f["kind"]: f for f in said["files"]}
+    if len(kinds) != len(said["files"]) or set(kinds) | {"delta"} != set(called) | {"delta"} or any(f["name"] != called[kind] for kind, f in kinds.items()):
+        raise SystemExit(f"{MANIFEST} 里的文件不对：应该是 {'、'.join(called.values())}")
+    files = {}
+    for f in said["files"]:
+        at = folder / f["name"]
+        if not at.is_file():
+            raise SystemExit(f"缺少 {f['name']}")
+        files[f["name"]] = sum_of(at)
+        if (at.stat().st_size, files[f["name"]]) != (f["size"], f["sha256"]):
+            raise SystemExit(f"{f['name']} 和 {MANIFEST} 里的不一样")
+    for name in LEGACY[platform]:
+        if not (folder / name).is_file():
+            raise SystemExit(f"缺少 {name}")
+        files[name] = sum_of(folder / name)
+    old = json.loads((folder / LEGACY[platform][-1]).read_text(encoding="utf-8"))
+    old = {(p["file"], p["sha256"], p["size"]) for p in old["parts"]} if platform == "mac" else {(a["FileName"], a["SHA256"].lower(), a["Size"]) for a in old["Assets"]}
+    if old != {(f["name"], f["sha256"], f["size"]) for f in said["files"] if f["kind"] != "installer"}:
+        raise SystemExit(f"{LEGACY[platform][-1]} 和 {MANIFEST} 里的更新文件不一样")
+    return files, parts[platform]
 
 
 def notes(version):
@@ -108,27 +151,76 @@ def notes(version):
     return said
 
 
-def body(version, names):
-    """An app shows only what stands above the line."""
-    parts = [notes(version), "---"]
-    if "-rc." in version:
-        parts += CANDIDATE
-    if LAST["mac"] in names:
-        parts += MAC
-    if LAST["windows"] in names:
-        parts += WINDOWS
-    return "\n\n".join(part.replace("{v}", version) if i else part for i, part in enumerate(parts))
+def add_to_list(tag, platform, part):
+    """Add the platform's part to the release's list of update files, leaving the others' as they are.
+
+    GitHub changes no file: the next list goes up under a name of its own, the one before is taken away, and the next gets its name. In between
+    an app finds no list, and takes that for no update. A name can be taken once, so whoever has put the next one up is alone at it; what
+    somebody who stopped left there is finished or cleared away after `PATIENCE`."""
+    waited = {}
+    for _ in range(60):
+        there = release(tag)
+        at = there["at"]
+        if PENDING in at:
+            waited[at[PENDING]] = waited.get(at[PENDING], -PAUSE) + PAUSE
+            if waited[at[PENDING]] < PATIENCE:
+                time.sleep(PAUSE)
+            elif MANIFEST not in at and PENDING in there["files"]:
+                gh("api", "-X", "PATCH", at[PENDING], "-f", f"name={MANIFEST}", "--silent")
+            else:
+                gh("api", "-X", "DELETE", at[PENDING], "--silent")
+            continue
+        parts = list_in(at, there["files"])
+        if platform in parts:
+            if parts[platform]["manifest"] != part["manifest"]:
+                raise SystemExit(f"{tag} 的 {MANIFEST} 里已经有 {platform} 的另一段，不覆盖")
+            return
+        if platform != "mac" and "mac" not in parts:
+            # Seen a moment too early, or lost: without it no Mac would update.
+            waited["mac"] = waited.get("mac", 0) + 1
+            if waited["mac"] > 3:
+                raise SystemExit(f"{tag} 的 {MANIFEST} 里没有 Mac 的一段：先重跑 Mac 的发布")
+            time.sleep(PAUSE)
+            continue
+        with tempfile.TemporaryDirectory(prefix="janus-list-") as tmp:
+            write(Path(tmp) / PENDING, {**parts, platform: part})
+            try:
+                gh("release", "upload", tag, Path(tmp) / PENDING, "--repo", REPO)
+            except SystemExit as e:
+                waited["upload"] = waited.get("upload", 0) + 1
+                if waited["upload"] > 3 and PENDING not in release(tag)["at"]:
+                    raise e
+                time.sleep(PAUSE)
+                continue
+        now = release(tag)["at"]
+        if now.get(MANIFEST) != at.get(MANIFEST):
+            # Another's went in since it was read.
+            gh("api", "-X", "DELETE", now[PENDING], "--silent")
+            continue
+        if MANIFEST in now:
+            gh("api", "-X", "DELETE", now[MANIFEST], "--silent")
+        gh("api", "-X", "PATCH", now[PENDING], "-f", f"name={MANIFEST}", "--silent")
+    raise SystemExit(f"{tag} 的 {MANIFEST} 一直有别的任务在改，重跑这个任务")
 
 
 def publish(platform, folder, tag):
     version = tag.removeprefix("v")
     if platform == "windows":
         check_signature(folder, tag)
-    files, last = files_of(platform, folder, version), LAST[platform]
+    files, part = files_of(platform, folder, version)
     there = release(tag)
+    if not with_legacy(tag, there):
+        files = {name: said for name, said in files.items() if name not in LEGACY[platform]}
     candidate = "--prerelease=" + ("true" if "-rc." in version else "false")
-    if published(there, platform):
-        changed = sorted(name for name, said in files.items() if there["files"].get(name) != said)
+    out = published(there, platform)
+
+    def differs(now):
+        """The files that are not there as they are here. A signature is another each time it is made: the one that is out stays."""
+        return sorted(name for name, said in files.items() if now["files"].get(name) != said and not (out and name.endswith(".sig") and name in now["files"]))
+
+    if out:
+        parts = list_in(there["at"], there["files"])
+        changed = differs(there) + ([MANIFEST] if platform in parts and parts[platform]["manifest"] != part["manifest"] else [])
         if changed:
             raise SystemExit(f"{tag} 已经发布，不覆盖：{'、'.join(changed)} 和发出去的不一样。要改就用下一个序号重发。")
         print(f"{tag} 的这些文件已经发布了")
@@ -136,20 +228,34 @@ def publish(platform, folder, tag):
         if platform != "mac":
             raise SystemExit(f"{tag} 还没有 Release：先发 Mac 版")
         # gh fills a draft and publishes it when all of it is there.
-        gh("release", "create", tag, *(folder / name for name in files), "--repo", REPO, "--verify-tag", "--title", f"Janus {version}", "--notes-file", "-", candidate,
-           given=body(version, files))
+        gh("release", "create", tag, *(folder / name for name in (*files, MANIFEST)), "--repo", REPO, "--verify-tag", "--title", f"Janus {version}", "--notes-file", "-", candidate,
+           given=body(version, [platform], [*files, MANIFEST], notes(version)))
     else:
-        gh("release", "upload", tag, *(folder / name for name in files if name != last), "--repo", REPO, "--clobber")
-        gh("release", "upload", tag, folder / last, "--repo", REPO, "--clobber")
+        last = [name for name in files if name == LEGACY[platform][-1]]
+        gh("release", "upload", tag, *(folder / name for name in files if name not in last), "--repo", REPO, "--clobber")
+        # In a draft nobody sees it: what another build left of it is not kept.
+        for name in last + ([MANIFEST] if there["draft"] else []):
+            gh("release", "upload", tag, folder / name, "--repo", REPO, "--clobber")
+    add_to_list(tag, platform, part)
     now = release(tag)
-    said = body(version, now["files"])
+    said = body(version, [p for p in LEGACY if p == platform or published(now, p)], now["files"], notes(version))
     if now["draft"] or now["body"].replace("\r\n", "\n").strip() != said.strip():
         gh("release", "edit", tag, "--repo", REPO, "--draft=false", candidate, "--notes-file", "-", given=said)
         now = release(tag)
-    wrong = sorted(name for name, sha in files.items() if now["files"].get(name) != sha)
+    wrong = differs(now) + ([] if MANIFEST in now["files"] else [MANIFEST])
     if wrong or now["draft"]:
         raise SystemExit(f"{tag} 的 Release 不完整：{'、'.join(wrong) or '还是草稿'}。重跑这个任务")
-    print(f"{tag} 已发布：{'、'.join(files)}")
+    print(f"{tag} 已发布：{'、'.join([*files, MANIFEST])}")
+
+
+def before(tag, folder):
+    """The newest release of the same channel that has Windows' files, and those of it that the next is made from. The first has none before it."""
+    found = next((r["tag"] for r in releases() if r["tag"] != tag and r["pre"] == ("-rc." in tag)
+                  and (LEGACY["windows"][-1] in r["at"] or "windows" in list_in(r["at"], r["at"]))), None)
+    if found:
+        folder.mkdir(parents=True, exist_ok=True)
+        gh("release", "download", found, "--repo", REPO, "--dir", folder, "--pattern", "Janus-*-full.nupkg", "--pattern", MANIFEST, "--pattern", "releases.win.json*")
+        print(found)
 
 
 def check_signature(folder, tag):
@@ -177,6 +283,7 @@ def main(argv):
                 raise SystemExit(f"{tag} 已经发布，不覆盖。要改就用下一个序号重发。")
         case ["wait-for-mac", tag, minutes]: wait_for_mac(tag, int(minutes))
         case ["notes", tag]: notes(tag.removeprefix("v"))
+        case ["before", tag, folder]: before(tag, Path(folder))
         case _: raise SystemExit(__doc__)
 
 

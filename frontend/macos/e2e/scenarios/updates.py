@@ -19,7 +19,9 @@ OLD_NOTES = """- 改进：默认团队里的产品经理换了新头像，职责
 - Improved: the product manager in the default team has a new picture. The duty, instructions and group stay the same.
 - Improved: the default digital employees have English names, such as Yiming (张一鸣) and Pony (马化腾); `janus employee bind` accepts both.
 - Fixed: people in one task had the same color in the sidebar."""
-NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个人什么时候在做什么，没人干活的时间缩成窄带，也可以收起成一行。
+NEW_NOTES = """**Mac 和 Windows**
+
+- 新功能：任务页有一条**时间线**，看得到每个人什么时候在做什么，没人干活的时间缩成窄带，也可以收起成一行。
 - 改进：负责人派完活、只是在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。
 - 改进：你自己暂停的任务不再出现在提醒里，重启 Janus 之后也一样；什么时候继续由你决定。
 - 改进：负责人空闲时也能接管。接管期间协作者交回的结果和提问会留着，放开后由负责人接着处理。
@@ -30,6 +32,16 @@ NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个�
 - 修复：短时间内改动很多数字员工时，之后的变化要过几十秒才显示。
 - 修复：资源库的来源更新到一半中断，再更新补不齐。
 
+**Windows**
+
+- 安全：不再去查网络路径上的文档。
+
+**Mac**
+
+- 修复：窄窗口里页签放不下。
+
+**Mac and Windows**
+
 - New: a task has a **timeline** of who was doing what, and when. Time when nobody worked shrinks to a narrow band.
 - Improved: when the lead is only waiting for its collaborators, you are no longer told that it is waiting for your reply.
 - Improved: a task you paused yourself no longer shows up as a reminder, also after Janus restarts.
@@ -39,7 +51,15 @@ NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个�
 - Fixed: the Steward could not see a task that was still paused after a restart.
 - Fixed: tidying memories left out tasks that started early and were delivered late.
 - Fixed: after many changes to digital employees in a short time, later ones took tens of seconds to show.
-- Fixed: a library source interrupted halfway through an update could not be completed by updating again."""
+- Fixed: a library source interrupted halfway through an update could not be completed by updating again.
+
+**Windows**
+
+- Security: documents on network paths are no longer looked for.
+
+**Mac**
+
+- Fixed: tabs that did not fit a narrow window."""
 
 
 @scenario("updates", app=True, own=True, budget=60)
@@ -103,9 +123,11 @@ def walk(ctx, c, source, installed):
     c(st["action"] == "下载更新" and st["latest"] == NEW, "关着自动更新时，由你点「下载更新」")
     shot("updates-available")
     w, kinds, said = notes("有新版本时点「更新内容」", "click 更新内容")
-    c(w["versions"] == [NEW, OLD] and w["shown"] == NEW and list(kinds) == ["新功能", "改进", "修复"] and [len(v) for v in kinds.values()] == [1, 5, 4],
-      "先是新版本的，新功能、改进、修复依次分开")
+    c(w["versions"] == [NEW, OLD] and w["shown"] == NEW and list(kinds) == ["新功能", "改进", "修复", "其他"] and [len(v) for v in kinds.values()] == [1, 5, 5, 1],
+      "先是新版本的，新功能、改进、修复和其他依次分开")
     c("Improved" not in said and "拖进" not in said and w["text"] == "" and w["page"].endswith(NEW), "只有中文，不带安装说明，能去 GitHub 上看")
+    c(kinds["修复"][-1]["title"].startswith("**macOS** · 窄窗口") and kinds["其他"][0]["title"].startswith("**Windows** · 安全") and "**" not in kinds["改进"][0]["title"], "只在一个平台上有的写明是哪个，都有的不写")
+    c("details" not in said and "###" not in said and "**Mac" not in said, "没有折叠用的标记，也没有多出来的小标题")
     first = kinds["改进"][0]
     c(first["title"].endswith("「等你回话」") and first["detail"].startswith("只有没有你"), f"每条先是第一句，其余在下面（{first['title']}）")
     shot("updates-notes-new")
@@ -143,7 +165,7 @@ def walk(ctx, c, source, installed):
     st = until(lambda u: u["action"] == "Restart and Update", "换成英文")
     shot("updates-ready-en")
     w, kinds, said = notes("英文的更新内容", "click What's New")
-    c(list(kinds) == ["New", "Improved", "Fixed"] and "改进" not in said and "Time when nobody worked" in said, "英文界面只显示英文的更新内容")
+    c(list(kinds) == ["New", "Improved", "Fixed", "Other"] and w["text"] == "" and "details" not in said and "改进" not in said and "Time when nobody worked" in said, "英文界面只显示英文的更新内容")
     c({"New Version", "Current Version"} <= set(app.do()["clickable"]), "切换版本的两项也是英文")
     shot("updates-notes-en")
     app.do("press-sheet escape", "guide-language zh-Hans", "appearance light")

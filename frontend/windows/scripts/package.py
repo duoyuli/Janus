@@ -5,10 +5,11 @@
     python frontend/windows/scripts/package.py [--version 2026.12.27] [--previous DIR] [--out DIR] [--trial DIR]
 
 What it makes:
-  Janus-<version>-setup.exe      installs into the person's own folder, asking for no administrator
-  Janus-<package version>-full.nupkg, ...-delta.nupkg and releases.win.json   what an installed Janus updates from; the
-                                 difference is made when --previous names the folder of the release before
-  SHA256SUMS.txt
+  Janus-Installer-Windows-<version>.exe    installs into the person's own folder, asking for no administrator
+  Janus-Update-Windows-<version>-full.nupkg, ...-delta.nupkg   what an installed Janus updates from; the difference is made when --previous
+                                           names the folder of the release before
+  Janus-Update-manifest.json               Windows' part of the list of a release's files (.github/scripts/release_files.py)
+  releases.win.json                        the same for apps of 2026.12.28.1 or before
 
 The folder that is packed is the app with .NET and the Windows App SDK in it, the service and its code mode helper with the C
 library in them, and Node.js. `check` holds it to that: whatever a program in it loads is in the folder or is Windows' own.
@@ -21,7 +22,6 @@ JANUS_GITHUB_CLIENT_SECRET, when set, goes into the service as in the Mac's pack
 # @project-doc docs/operations/20261227-windows.md#package
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -37,6 +37,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[3] / ".github" / "scripts")]
 
 import pe  # noqa: E402
+import release_files  # noqa: E402
 import release_notes  # noqa: E402
 import update_signing  # noqa: E402
 
@@ -48,6 +49,8 @@ NODE = ("24.22.0", "f9683a19877e12a9b167305c8db71040d812876359de21f0d2e97c3f321f
 VPK = ("1.2.161", "ac9be73846d9a7a76483f8684abd1503cd50703b992727429dcdc045589c5e08")
 TARGET = "x86_64-pc-windows-msvc"
 APP_ID, CHANNEL = "Janus", "win"
+# The same as `TargetPlatformMinVersion` in Draws.props.
+WINDOWS_11 = "10.0.22000"
 WINDOWS_10 = b"{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"
 
 
@@ -59,6 +62,16 @@ def package_version(version):
         raise SystemExit(f"{version} 不是 Janus 的版本号：<年>.<月>.<日>[.<序号>][-rc.<序号>]")
     year, month, day, nth, candidate = m.groups()
     return f"{year}.{int(month) * 100 + int(day)}.{int(nth or 0)}{candidate or ''}"
+
+
+def release_version(packed):
+    """The other way: the release a package's version is."""
+    year, day, nth = packed.partition("-")[0].split(".")
+    candidate = packed.partition("-")[2]
+    said = f"{year}.{int(day) // 100:02}.{int(day) % 100:02}" + (f".{nth}" if nth != "0" else "") + (f"-{candidate}" if candidate else "")
+    if package_version(said) != packed:
+        raise SystemExit(f"{packed} 不是 Janus 的安装包的版本号")
+    return said
 
 
 def run(cmd, **kw):
@@ -75,15 +88,10 @@ def fetch(url, sha256, into):
         with urllib.request.urlopen(url, timeout=120) as answer, open(part, "wb") as f:
             shutil.copyfileobj(answer, f)
         os.replace(part, at)
-    if sum_of(at) != sha256:
+    if release_files.sum_of(at) != sha256:
         at.unlink()
         raise SystemExit(f"校验失败：{at.name}")
     return at
-
-
-def sum_of(path):
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def build(version, app, repo, keys, secret):
@@ -163,20 +171,34 @@ def vpk(cache, work):
     return work / "tools" / "vpk.exe"
 
 
-def describe(out, packed, before):
-    """Leave of what vpk made what a release carries: this version's own files, and the list of them the app reads (`Releases` in Janus.Platform), which
-    says for the difference what it is the difference from. A difference put on any other version gives a broken package."""
-    at = out / f"releases.{CHANNEL}.json"
-    mine = [a for a in json.loads(at.read_text(encoding="utf-8-sig"))["Assets"] if a["Version"] == packed]
+def version_in(package):
+    """The version a package is of, as it says itself: its name has been written in more than one way."""
+    with zipfile.ZipFile(package) as z:
+        [spec] = [n for n in z.namelist() if n.endswith(".nuspec") and "/" not in n]
+        return re.search(r"<version>([^<]+)</version>", z.read(spec).decode("utf-8-sig"))[1]
+
+
+def describe(out, version, before):
+    """Leave of what vpk made what a release carries: this version's own files, called as a release's are, and the two lists of them the apps read. Those say
+    for the difference what it is the difference from: put on any other version it gives a broken package."""
+    at, called = out / f"releases.{CHANNEL}.json", release_files.names("windows", version)
+    mine = [a for a in json.loads(at.read_text(encoding="utf-8-sig"))["Assets"] if a["Version"] == package_version(version)]
+    kinds = {"installer": {}}
+    (out / f"{APP_ID}-{CHANNEL}-Setup.exe").rename(out / called["installer"])
     for one in mine:
-        if one["Type"] == "Delta":
-            one["From"] = re.fullmatch(rf"{APP_ID}-(.+)-full\.nupkg", next(iter(before)))[1]
-        if one["SHA256"].lower() != sum_of(out / one["FileName"]):
+        kind = one["Type"].lower()
+        kinds[kind] = {}
+        if kind == "delta":
+            one["From"] = version_in(out / next(iter(before)))
+            kinds[kind]["from"] = release_version(one["From"])
+        if one["SHA256"].lower() != release_files.sum_of(out / one["FileName"]):
             raise SystemExit(f"清单里 {one['FileName']} 的校验值不对")
+        one["FileName"] = (out / one["FileName"]).rename(out / called[kind]).name
     if sorted(a["Type"] for a in mine) != (["Delta", "Full"] if before else ["Full"]):
         raise SystemExit(f"更新文件不全：{[a['FileName'] for a in mine]}")
     at.write_text(json.dumps({"Assets": mine}, indent=1), encoding="utf-8")
-    keep = {at.name, f"{APP_ID}-{CHANNEL}-Setup.exe", *(a["FileName"] for a in mine)}
+    release_files.write(out / release_files.MANIFEST, {"windows": release_files.part("windows", version, WINDOWS_11, out, kinds)})
+    keep = {at.name, release_files.MANIFEST, *(called[kind] for kind in kinds)}
     for other in out.iterdir():
         if other.name not in keep:
             other.unlink()
@@ -206,6 +228,7 @@ def main():
         add_node(app, cache)
         # Only a release updates itself, from the same place as the Mac app.
         build(version, app, "duoyuli/Janus" if args.version else "", keys, secret)
+        # What it changed; nothing for a build that is no release.
         changed = release_notes.written(release_notes.section(version))
         if changed:
             (app / "release-notes.md").write_text(changed + "\n", encoding="utf-8")
@@ -219,14 +242,14 @@ def main():
         run([pack, "pack", "--packId", APP_ID, "--packTitle", "Janus", "--packAuthors", "Janus", "--packVersion", packed, "--packDir", app,
              "--mainExe", "Janus.exe", "--icon", WINDOWS / "src" / "Janus" / "Assets" / "Janus.ico", "--channel", CHANNEL, "--runtime", "win-x64",
              "--shortcuts", "StartMenuRoot", "--noPortable", "--outputDir", out], cwd=work)
-        describe(out, packed, before)
+        describe(out, version, before)
         if args.trial:
-            for name, key in ((update_signing.SIGNATURE, "in-use.pem"), ("strange.sig", "stranger.pem")):
-                (out / name).write_bytes(update_signing.signature(args.trial / key, (out / update_signing.MANIFEST).read_bytes()))
+            update_signing.put(out, args.trial / "in-use.pem")
+            # A stranger's signature of the same, for the tests of what is refused.
+            [(said, _), *_] = update_signing.lists(out)
+            (out / "strange.sig").write_bytes(update_signing.signature(args.trial / "stranger.pem", said))
         size = sum(p.stat().st_size for p in app.rglob("*") if p.is_file())
-    (out / f"{APP_ID}-{CHANNEL}-Setup.exe").rename(out / f"Janus-{version}-setup.exe")
     made = sorted(p for p in out.iterdir() if p.is_file())
-    (out / "SHA256SUMS.txt").write_text("".join(f"{sum_of(p)}  {p.name}\n" for p in made), encoding="utf-8", newline="\n")
     print(f"装好后的程序 {size / 1e6:.0f} MB；产物在 {out}：")
     for p in made:
         print(f"  {p.name}  {p.stat().st_size / 1e6:.1f} MB")

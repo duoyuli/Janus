@@ -43,8 +43,42 @@ just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 ## 重跑和覆盖
 
 - **已经发出去的文件不改**（[`publish_release.py`](../../.github/scripts/publish_release.py)）。同样的文件再发一次，什么也不做；重新打的包和发出去的不一样，会被拒绝，要用下一个序号重发。传到一半断掉的，重跑会补齐。
-- 应用靠 `update.json` 和 `releases.win.json` 认出更新，它们最后传，看到时别的文件已经齐了。
-- Release 的说明每次按更新记录和已有的附件重新写，重跑哪一边都不会抹掉另一边的安装说明。
+- **打好的包到上传之间不能变。** 打包时把每个文件的 SHA-256 写进清单，安装包也在内；上传前逐个核对，上传后再和 GitHub 算出的比。
+- 清单最后传，应用看到更新时别的文件已经齐了。
+- Release 的说明每次按[更新记录](20261101-ci_release.md#release)和已有的附件重新写（[`release_page.py`](../../.github/scripts/release_page.py)）：下载表只列已经发出去的平台，重跑哪一边都不会抹掉另一边的。
+
+<a id="files"></a>
+### 附件的名字
+
+用途写在最前面，一眼分得出哪个是人下载的（[`release_files.py`](../../.github/scripts/release_files.py)）。`<版本>` 都是发布的版本号，和包内部的版本写法无关。
+
+| 文件 | 用途 |
+| --- | --- |
+| `Janus-Installer-macOS-<版本>.dmg`、`Janus-Installer-Windows-<版本>.exe` | 第一次安装 |
+| `Janus-Update-macOS-<版本>-app.tar.gz`、`…-nodejs.tar.gz` | Mac 自动更新：Janus 本身，自带的 Node.js |
+| `Janus-Update-Windows-<版本>-full.nupkg`、`…-delta.nupkg` | Windows 自动更新：完整包，和上一版的差别 |
+| `Janus-Update-manifest.json` | 自动更新的清单，所有平台共用 |
+| `update.json`、`releases.win.json`、`releases.win.json.sig` | 给 2026.12.28.1 及以前的应用看的清单，[过渡几版](#old_lists)后不再有 |
+
+`.nupkg` 的头尾不能改：Windows 应用只收 `Janus-*.nupkg`，它和 Velopack 的更新程序按 `-full.nupkg` 找装着的那一版。
+
+<a id="manifest"></a>
+### 更新清单
+
+- **每个平台一段，互不相干。** 应用只读自己那段，不认识的平台和文件种类都忽略，所以加平台只是加一段。
+- **一段是一整块文字，签名签的就是这块文字。** Windows 应用先验签名再读内容，缺签名、签得不对都拒绝。Mac 那段还没有签名，以后加在同样的位置；Mac 更新靠应用自己的[代码签名](#signing)核对。
+- **后发布的平台把自己那段加进去，不动别人的。** GitHub 不能改附件的内容，所以先用另一个名字传好新的，删掉旧的，再改名。中间那一刻没有清单，应用当作没有更新。停在哪一步都能重跑；两边同时写时，那个名字只有一方占得到，另一方等它。
+
+<a id="old_lists"></a>
+### 给旧版应用的清单
+
+2026.12.28.1 及以前的应用只认旧的三个文件名。从第一个带新清单的稳定版算起，前 3 个稳定版两种都带，第 4 个起只留新的（`publish_release.py` 的 `with_legacy`）。
+
+- **按已经发布的稳定版数，不用人记。** 测试版不计数，跟着它之前的稳定版。Mac 版发布时定下，补 Windows 和重跑都照它做。读不到以前的 Release 就带上。
+- **代价**：到那时还没更新过的旧版收不到更新，要手动装一次。旧的 Windows 版显示「已是最新」；旧的 Mac 版显示没能检查更新，让人下载 DMG。
+- 没有长期保留，是因为每个平台一份清单会越加越多，附件里分不出哪个有用。
+
+**旧版应用显示的是新版的说明**：它们取第一行 `---` 以上的内容，HTML 原样显示，只有注释行不显示。所以折叠英文的标签夹在两个注释之间，写成一行。
 
 <a id="queueing"></a>
 ## 排队、取消和失败
@@ -75,11 +109,11 @@ git checkout v2026.11.27 && just release-mac v2026.11.27
 <a id="windows_release"></a>
 ## Windows 安装包
 
-打标签后不用另做什么：工作流打包、真的装一遍，等 Mac 的 Release 建好，再给更新清单签名，加上安装包、更新文件、`SHA256SUMS-windows.txt` 和安装说明。
+打标签后不用另做什么：工作流打包、真的装一遍，等 Mac 的 Release 建好，再给更新清单签名，加上安装包和更新文件，把 Windows 加进下载表。
 
-- 没有 `releases.win.json` 的 Release，Windows 应用当作没有。
+- 清单里没有 Windows 一段的 Release，Windows 应用当作没有。
 - 会多打两个带临时钥匙的包，只用来试更新，不发布。正式包不收它们签的更新，所以对它只试安装和拒绝。
-- 差分是和同一渠道里上一个有 Windows 文件的版本比的，第一次没有。
+- 差分是和同一渠道里上一个有 Windows 文件的版本比的，第一次没有。那一版只有旧清单也行。
 
 <a id="windows_keys"></a>
 **更新签名的钥匙**：第一次发 Windows 版之前，由维护者在自己的 Mac 上做一次。没有公钥时，打标签后 Windows 的任务在第一步就停下，Mac 版不受影响。
@@ -96,5 +130,5 @@ git add frontend/windows/update-keys.json   # 只有公钥
 ## 签名和更新部分
 
 - 每个版本用同一张自签名证书签名，由 [`make-signing-cert.sh`](../../frontend/macos/scripts/make-signing-cert.sh) 生成一次，私钥在维护者的 `~/.config/janus/signing/` 和 Actions secrets 里。换证书后，已装的应用会拒绝更新，要手动装一次，所以发布前核对是不是那一张（[`check-release.sh`](../../frontend/macos/scripts/check-release.sh)）。没有证书时是 ad-hoc 签名，更新器无从核对签名者。
-- 应用更新时分两部分下载：不含 Node.js 的应用和 Node.js，`update.json` 写着各自的哈希，Node.js 没变就沿用本机的（[`sign-app.sh`](../../frontend/macos/scripts/sign-app.sh)）。
+- 应用更新时分两部分下载：不含 Node.js 的应用和 Node.js，清单写着各自的哈希，Node.js 没变就沿用本机的（[`sign-app.sh`](../../frontend/macos/scripts/sign-app.sh)）。
 - 打标签发布时必须有 `JANUS_GITHUB_CLIENT_SECRET`，它编进服务，给管家的 GitHub 连接器用。

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Janus.app (the native workbench with the Janus server inside) and Janus-<version>.dmg into dist/. Used by `just app` / `just dmg` and by the
+# Builds Janus.app (the native workbench with the Janus server inside) and Janus-Installer-macOS-<version>.dmg into dist/. Used by `just app` / `just dmg` and by the
 # release workflow.
 #
 #   frontend/macos/scripts/package.sh [--version 2026.11.01] [--no-dmg] [--no-sign]

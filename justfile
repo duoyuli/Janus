@@ -107,7 +107,7 @@ test-mac-window:
 app:
     frontend/macos/scripts/package.sh --no-dmg
 
-# 构建 dist/Janus.app 和 dist/Janus-<版本>.dmg（Apple 芯片，内置 Janus 服务和 Node.js）；正式发布由 Release 工作流构建
+# 构建 dist/Janus.app 和 dist/Janus-Installer-macOS-<版本>.dmg（Apple 芯片，内置 Janus 服务和 Node.js）；正式发布由 Release 工作流构建
 dmg:
     frontend/macos/scripts/package.sh
 
