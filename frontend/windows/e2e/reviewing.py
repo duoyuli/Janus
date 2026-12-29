@@ -199,7 +199,8 @@ def settled_elsewhere(ctx, c):
     run = t.run("先问清楚再做")
     lead = run.lead()
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
-    form = [run.wait_event("input.requested", subtask=id_)["data"]["key"] for id_ in ("T1", "T2")][0]
+    # Both ask at once: the one that asked first is above.
+    first = min((run.wait_event("input.requested", subtask=id_) for id_ in ("T1", "T2")), key=lambda e: e["seq"])
     app = ctx.open()
     app.ready()
 
@@ -216,7 +217,7 @@ def settled_elsewhere(ctx, c):
     app.until(lambda s: written(s, "Name") == ["", ""], "两个成员的表单在负责人的对话里", "appearance light", f"open run:{run.id}", show=lambda s: s["fields"])
     st = app.do("draft member:lead 还有一件", "fill Name 写到一半", "shot settled-writing")
     c(written(st, "Name") == ["写到一半", ""], f"写在第一张里（{written(st, 'Name')}）")
-    run.act("input", key=form, subtask="T1", action="decline")
+    run.act("input", key=first["data"]["key"], subtask=first["subtask"], action="decline")
     st = app.until(lambda s: written(s, "Name") == [""], "别处答掉的那张消失，另一张还空着", show=lambda s: s["fields"])
     draft = "还有一件\nName：写到一半"
     c(talk(st)["draft"] == draft, f"写了一半的字移到输入框，接在原来那句后面（{talk(st)['draft']!r}）")
