@@ -171,6 +171,8 @@ def in_folder(ctx, c):
     second = t.run("第二件事")
     second.orchestrate(subtask("T2", t.member("m1")))
     wait(lambda: any("same.txt" in e["data"]["changed"] for e in second.has("run.own_files")), "任务改了 same.txt")
+    # Written before Janus heard the command is over, it would count as the command's.
+    second.wait_event("tool.call", subtask="T2")
     with open(os.path.join(t.repo, "same.txt"), "a", encoding="utf-8") as f:
         f.write("mine\n")
     t.fake.touch("t2-go")

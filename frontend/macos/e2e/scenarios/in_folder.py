@@ -53,7 +53,8 @@ def in_folder(ctx, c):
     first.orchestrate(subtask("T1", t.member("m1")))
     second.orchestrate(subtask("T1", other.member("m1")))
     second.wait_event("subtask.succeeded", subtask="T1")
-    first.wait_event("run.own_files")
+    # What the person writes before Janus heard the command is over would count as the command's.
+    first.wait_event("tool.call", subtask="T1")
     wait(lambda: os.path.exists(f"{t.repo}/a.txt"), "第一个任务写了 a.txt")
     c(not os.path.exists(f"{t.repo}/b.txt"), "第二个任务的文件不在项目的文件夹里")
     # The person writes meanwhile, one file staged and one not.
@@ -91,6 +92,7 @@ def in_folder(ctx, c):
     c(third.wait_event("run.created")["data"]["place"] == {"why": "clean"}, "文件夹空出来、也没有没提交的内容了，下一个任务又直接改")
     third.orchestrate(subtask("T2", t.member("m1")))
     wait(lambda: any("same.txt" in e["data"]["changed"] for e in third.has("run.own_files")), "任务改了 same.txt")
+    third.wait_event("tool.call", subtask="T2")
     with open(f"{t.repo}/same.txt", "a") as f:
         f.write("mine\n")
     t.fake.touch("t2-go")
