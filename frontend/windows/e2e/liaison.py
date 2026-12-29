@@ -92,7 +92,9 @@ def employees_fixed(ctx, c):
     st = app.until(lambda s: s["employeeEdit"] and "历史版本" in s["clickable"], "接口人的设置", "appearance light", "size 1100x720", "open settings:employees", "click 小林", "shot employees-fixed")
     group = ctx.api("GET", "/api/setup?lang=zh")["employeeGroups"][0]
     c(group["title"] == "对话" and group["fixed"] and [t for t in st["texts"] if t in ("对话", "产品研发")][0] == "对话", "「对话」组排在最上面（employees-fixed.png）")
-    c("归档" not in st["clickable"] and "分组" not in st["clickable"] and "试聊" in st["clickable"], "页面上没有归档，分组不是按钮")
+    # What stands beside each is there: 试聊, to read only (its Agent is not chosen, so it cannot be clicked), and 换头像 before the words 分组.
+    c("试聊" in st["texts"] and "归档" not in st["clickable"], "页面上有试聊，没有归档")
+    c("换头像" in st["clickable"] and "分组" in st["texts"] and "分组" not in st["clickable"], "分组只写着，不是按钮")
     st = app.do("click 小林 的更多操作")
     c("导出为文件…" in st["clickable"] and not {"归档", "删除…"} & set(st["clickable"]), "它的菜单里没有归档和删除")
     st = app.do("key escape", "click 对话 的整组操作")
