@@ -628,3 +628,88 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     assert_eq!(borrowed.note.as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Why a turn failed stays in the chat, whatever the Agent: opened again by looking at it, and after a restart,
+/// the notice still says it; once a turn gets through, only the line at that turn does.
+#[tokio::test(flavor = "multi_thread")]
+async fn why_a_turn_failed_is_still_there_when_the_chat_is_opened_again() {
+    let agents = [
+        ("claude", "[fail]", "Model is unavailable"),
+        ("codex", "[fail]", "Model is unavailable"),
+        ("opencode", "[fail]", "Model is unavailable"),
+        ("pi", "[pi-fail:badkey]", "凭据失效"),
+    ];
+    let crew: Vec<_> = [("lead", false)].into_iter().chain(agents.map(|(kind, ..)| (kind, true))).collect();
+    let h = harness("chat-failed-reopened", &crew, json!({}));
+    let mut chats = vec![];
+    for (kind, message, why) in agents {
+        match kind {
+            "pi" => on_pi(&h, kind),
+            _ => {
+                account(&h, &format!("on-{kind}"), kind);
+                on_agent(&h, kind, &format!("on-{kind}"));
+            }
+        }
+        let id = chat(&h.app.solos, kind, message).await;
+        wait_until(&h.app, &id, "the turn fails", |e| has(e, "run.failed")).await;
+        chats.push((kind, id, why));
+    }
+    let act = |app: &Arc<App>, id: &str, a: Value| {
+        let (app, id) = (app.clone(), id.to_owned());
+        async move {
+            let row = app.k.db.record(&id).unwrap().unwrap();
+            app.solos.act_on_solo(&row, &action_of(a)).await.unwrap();
+        }
+    };
+    // The notice over the composer, and the lines in the conversation that say why.
+    let told = |app: &Arc<App>, id: &str| {
+        let (app, path) = (app.clone(), format!("/api/solos/{id}/view?session=member:lead&events=1&lang=zh"));
+        async move {
+            let (status, body) = get(&app, &path).await;
+            assert_eq!(status, 200, "{body}");
+            let page: Value = serde_json::from_str(&body).unwrap();
+            let lines = page["lines"].as_object().unwrap().values().filter_map(|l| l["text"].as_str());
+            let lines: Vec<String> = lines.filter(|t| t.starts_with('✕')).map(str::to_owned).collect();
+            (page["run"]["problem"].clone(), lines)
+        }
+    };
+    let opened = |app: &Arc<App>, id: &str, n: usize| {
+        let (app, id) = (app.clone(), id.to_owned());
+        async move {
+            wait_until(&app, &id, "the session opened again", |e| {
+                data_of(e, "member.status").iter().filter(|d| d["note"] == "session_open").count() >= n
+            })
+            .await;
+        }
+    };
+    let mut app = h.app.clone();
+    for time in 1..=2 {
+        for (kind, id, why) in &chats {
+            let before =
+                data_of(&events(&app, id), "member.status").iter().filter(|d| d["note"] == "session_open").count();
+            act(&app, id, json!({ "type": "open" })).await;
+            opened(&app, id, before + 1).await;
+            let (problem, lines) = told(&app, id).await;
+            assert!(problem["title"].as_str().is_some_and(|t| t.contains(why)), "{kind} {time}: {problem}");
+            assert_eq!(problem["context"], "上一轮没有成功", "{kind} {time}");
+            assert!(lines.len() == 1 && lines[0].contains(why), "{kind} {time}: {lines:?}");
+        }
+        if time == 1 {
+            stop(&app).await;
+            app = served_app(&h.dir, |_| {});
+            app.recover().unwrap();
+        }
+    }
+    for (kind, id, why) in &chats {
+        act(&app, id, json!({ "type": "message", "member": "lead", "text": "好了吗" })).await;
+        wait_until(&app, id, "a turn got through", |e| {
+            data_of(e, "member.status").iter().any(|d| d["note"] == "turn_over")
+        })
+        .await;
+        let (problem, lines) = told(&app, id).await;
+        assert!(problem.is_null(), "{kind}: {problem}");
+        assert!(lines.len() == 1 && lines[0].contains(why), "{kind}: {lines:?}");
+    }
+    stop(&app).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

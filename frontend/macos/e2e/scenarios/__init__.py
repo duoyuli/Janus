@@ -126,6 +126,19 @@ def listed(s, project):
     return {r["id"]: r for g in s["sidebar"]["projects"] if g["id"] == project for r in g["records"]}
 
 
+def why_failed(s):
+    """What the app says of the open chat's failed turn: the notice over the composer (none when it shows none), and
+    the lines where such turns were."""
+    r = s["run"]
+    lead = (r.get("conversations") or {}).get("member:lead") or {"notes": []}
+    return r.get("problem") or {}, [n["text"] for n in lead["notes"] if n["text"].startswith("✕ ")]
+
+
+def openings(chat):
+    """How many times the session of `chat` was opened and waited for the person to speak first."""
+    return len(chat.has("member.status", data__note="session_open"))
+
+
 def same_actions(ctx, c, st, run_id, what):
     """The run menu and card offer what the server's view allows (`actions`), and the note above
     the card is the server's, item by item."""

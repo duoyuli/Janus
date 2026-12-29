@@ -511,7 +511,9 @@ extension Snapshots {
                     ] as JSON)
                 })),
                 "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.latestDelivery != nil),
-                "goal": JSON(s.run.goal), 
+                "goal": JSON(s.run.goal),
+                // The failure over the composer, as drawn.
+                "problem": Notices.failure(r, s).map(\.json) ?? .null,
                 "events": JSON(r.replay ?? r.lastSeq),
                 // The delivery under review as its card shows it.
                 "review": s.latestDelivery.map { res -> JSON in

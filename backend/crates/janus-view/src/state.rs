@@ -1010,6 +1010,8 @@ impl RunState {
                 self.run.move_to(RecordStatus::Failed);
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
+            // The person dealt with it, or a stand-in took over: the quota is no reason any more.
+            EventKind::QuotaSettled if self.run.kind.solo().is_some() => self.run.error.clear(),
             EventKind::RunInterrupted => self.on_interrupted(e, d),
             // The lead's agent closed while idle to give its seat back: a chat or a Loop's session
             // reads as closed, as after a restart; a goal keeps its status.
@@ -1181,9 +1183,13 @@ impl RunState {
             x.progress = p;
         }
         // A chat's session opened (again): the conversation is going, whatever ended the
-        // last one.
+        // last one. Why that one failed is still to be dealt with (`Words::problems`).
         if single && !d["session"].is_null() {
             self.run.move_to(RecordStatus::Running);
+        }
+        // A turn that ended in its own time got through; a session that opened and waits has yet to try.
+        let opened = StatusNote::parse(&text(&d["note"])) == Some(StatusNote::SessionOpen);
+        if single && turn_over(d) && !opened {
             self.run.error.clear();
         }
         // A chat (or a Loop) waiting for the next message is its normal state, not

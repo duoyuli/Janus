@@ -157,12 +157,28 @@ pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) 
         .map(|e| format!("{}:{}", e.actor, text(&data(e)["callId"])))
         .collect();
     let repeated = repeated_modes(evs);
+    let told = told_beside(evs);
     evs.iter()
         .copied()
         .filter(|e| match e.kind() {
+            EventKind::RunFailed => !told.contains(&e.seq),
             EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => !tool_hidden(e, &done),
             EventKind::SessionControl => !repeated.contains(&e.seq),
             _ => visible(e, st, conflicts),
+        })
+        .collect()
+}
+
+/// The failures an event right beside them says: a Loop's wake that failed on the same error, an Agent out of
+/// quota.
+fn told_beside(evs: &[&Event]) -> HashSet<i64> {
+    evs.windows(2)
+        .filter_map(|w| match (w[0].kind(), w[1].kind()) {
+            (EventKind::LoopFailed, EventKind::RunFailed) => {
+                (data(w[0])["error"] == data(w[1])["error"]).then_some(w[1].seq)
+            }
+            (EventKind::RunFailed, EventKind::QuotaRanOut) => Some(w[0].seq),
+            _ => None,
         })
         .collect()
 }
