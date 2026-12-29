@@ -348,6 +348,23 @@ impl Fold {
         page::page(&self.state, &self.traces, view, words, only)
     }
 
+    /// The cards of what the run waits on the person for, for the page of the chat that dispatched it
+    /// (`cards::dispatched_cards`).
+    fn cards_elsewhere(
+        &self,
+        live: bool,
+        words: &Words,
+        of: &cards::Of,
+        asks: impl Fn(&str) -> Option<janus_library::employee::Face>,
+    ) -> Vec<cards::RequestCard> {
+        let mut open = self.board.yours(&self.state);
+        for o in &mut open {
+            words.pending_fact(o, &self.state);
+        }
+        let cards = cards::cards(&self.state, &open, words, live, false);
+        cards::dispatched_cards(cards, &self.state, of, &self.diffs, asks)
+    }
+
     /// Only what the inbox reads: what waits on the person and the latest delivery's review,
     /// without copying the run's state or working out the rest of the board and the sessions.
     pub fn asks(&self, live: bool, words: &Words) -> Asks {

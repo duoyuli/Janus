@@ -144,6 +144,13 @@ async fn dispatching(h: &Harness) -> Dispatching {
     let back = sessions.post_handed_back(&*solo(&desk), &back, "m1 交回来了");
     sessions.send_steer(&*solo(&desk), SendTo::LEAD, Steer::Message(back)).unwrap();
     wait_until(&h.app, &desk, "the reply to it", |e| rests_after(e, 2)).await;
+    // Another piece waits for the person: they answer it on the chat's page or on its own.
+    let asks = NewChat { who: One::Employee("m1".into()), project: "ws".into(), ..Default::default() };
+    let asks = h.app.solos.start_chat(asks, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
+    h.app.k.db.set_title(&asks, LogOwner::Solo, "写说明").unwrap();
+    let said = sessions.post_from_chat(&*solo(&asks), "写说明 [ask-diff]");
+    sessions.send_steer(&*solo(&asks), SendTo::LEAD, Steer::Message(said)).unwrap();
+    wait_until(&h.app, &asks, "the approval", |e| has(e, "approval.requested")).await;
     let page = |id: &str| format!("/api/solos/{id}/view?session=member:lead&events=1&lang=zh");
     let rows = read(h, "/api/sidebar?lang=zh").await;
     let mut rows = rows["projects"].as_array().unwrap().iter().flat_map(|p| p["records"].as_array().unwrap());

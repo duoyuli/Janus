@@ -32,6 +32,25 @@ pub enum InboxKind {
 }
 
 impl InboxKind {
+    /// Whether it is a request of a session that the page of the chat which dispatched the record shows
+    /// too, to be answered on either.
+    pub fn shown_by_dispatcher(self) -> bool {
+        matches!(self, InboxKind::Pending(PendingKind::Question | PendingKind::Approval | PendingKind::Input))
+    }
+
+    /// Whether it says how the work went, which the chat that dispatched it is told and takes on. One that
+    /// broke off with Janus goes on by itself, or waits for the person to say so.
+    pub fn told_to_dispatcher(self) -> bool {
+        matches!(
+            self,
+            InboxKind::Delivered { .. }
+                | InboxKind::MergeBlocked
+                | InboxKind::LeftInCopy
+                | InboxKind::Held
+                | InboxKind::Failed
+        )
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             InboxKind::Pending(k) => k.as_str(),
@@ -76,6 +95,13 @@ pub fn delivered_key(run: &str, n: usize) -> String {
     format!("{run}/delivered-{n}")
 }
 
+/// A record an entry opens.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct At {
+    pub id: String,
+    pub owner: LogOwner,
+}
+
 /// One thing waiting on the person.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +112,10 @@ pub struct InboxEntry {
     pub run_kind: RecordKind,
     /// Whose it is, so a client opens it where it lives (`/api/runs/…` or `/api/solos/…`).
     pub owner: LogOwner,
+    /// Where it opens when that is not `run`: the chat that dispatched it shows what it waits for too,
+    /// with what led to it. The answer still goes to `run`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<At>,
     pub goal: String,
     /// What the run is called in the lists (`card::row_title`).
     pub run_title: String,
@@ -142,9 +172,8 @@ impl Alert {
     /// Inbox entry `e`, which the person has not put off or ignored.
     pub fn of(e: &InboxEntry) -> Alert {
         let body = [e.run_title.as_str(), e.text.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>();
-        Alert {
-            key: e.key.clone(), run: e.run.clone(), owner: e.owner, title: e.title.clone(), body: body.join(" · ")
-        }
+        let (run, owner) = e.at.as_ref().map_or((&e.run, e.owner), |at| (&at.id, at.owner));
+        Alert { key: e.key.clone(), run: run.clone(), owner, title: e.title.clone(), body: body.join(" · ") }
     }
 }
 

@@ -6,7 +6,9 @@
 pub mod marks;
 mod ports;
 
-use janus_model::inbox::{Alert, InboxEntry, RecordEntries};
+use janus_model::inbox::{Alert, At, InboxEntry, InboxKind, RecordEntries};
+use janus_model::pending::PendingKind;
+use janus_model::solo::ops::resumes_after;
 
 use crate::Holding;
 use crate::inbox::marks::InboxMark;
@@ -151,6 +153,11 @@ impl Holding {
             .map(|(project, rows)| (project.clone(), rows.iter().map(|w| w.entries.len()).sum()))
             .collect();
         let by_run = self.waiting_by_run(&pending, &candidates, lang)?;
+        // A chat that left a question to the person says so in its reply: one notice for both.
+        let question = InboxKind::Pending(PendingKind::Question);
+        let asks_there =
+            |run: &str| pending.iter().any(|e| e.kind == question && e.at.as_ref().is_some_and(|at| at.id == run));
+        replies.retain(|r: &Alert| !asks_there(&r.run));
         let alerts = pending.iter().map(Alert::of).chain(replies).collect();
         Ok(Inbox { pending, later, next_wake, by_project, project_counts, by_run, alerts })
     }
@@ -207,7 +214,28 @@ impl Holding {
         } else {
             names.get(&project_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["project"]["name"]))
         };
-        self.views.inbox_entries(row, project_name, self.live(&row.id), lang)
+        let mut read = self.views.inbox_entries(row, project_name, self.live(&row.id), lang)?;
+        if let Some(chat) = self.taken_care_of_by(row)? {
+            // The chat hears how it went and goes on with it, so the person is not told twice.
+            read.entries.retain(|e| !e.kind.told_to_dispatcher());
+            read.reply = None;
+            for e in read.entries.iter_mut().filter(|e| e.kind.shown_by_dispatcher()) {
+                e.at = Some(At { id: chat.id.clone(), owner: chat.kind.owner() });
+            }
+        }
+        Ok(read)
+    }
+
+    /// The chat that dispatched `row` and hears what comes of it: none once the person stopped or
+    /// deleted that chat, or took `row` over.
+    fn taken_care_of_by(&self, row: &RecordRow) -> Result<Option<RecordRow>> {
+        let Some(chat) = row.origin.chat_id().map(|id| self.k.db.record(id)).transpose()?.flatten() else {
+            return Ok(None);
+        };
+        let hears = chat.kind == RecordKind::Solo(SoloKind::Chat)
+            && resumes_after(SoloKind::Chat, chat.status).is_ok()
+            && !self.k.db.taken_over(&row.id)?;
+        Ok(hears.then_some(chat))
     }
 
     /// Forget the marks whose entries are gone (answered elsewhere, a run that moved on), so an
