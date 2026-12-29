@@ -23,6 +23,9 @@ pub struct StewardConfig {
     /// The program that reads Calendar, Reminders and Notes; empty for the `janus-apple` beside
     /// the server, a stand-in in tests (`steward::connectors::apple`).
     pub apple_helper: String,
+    /// The secret of Janus's OAuth app on GitHub (`steward::connectors::oauth`), which only a release
+    /// is built with (`JANUS_GITHUB_CLIENT_SECRET`); empty in any other build.
+    pub github_secret: &'static str,
     /// Where the steward's plans move files to the Trash; empty for the system's, a folder in
     /// tests (`steward::tidy::trash`).
     pub trash_dir: String,

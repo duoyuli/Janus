@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""在 Windows 虚拟机里编译一个提交，跑完它的测试，把报告和截图取回来。
+"""在 Windows 虚拟机里编译一个提交，跑完要启动整个产品的测试，把报告和截图取回来。Clippy、后端测试和应用的单元测试由 GitHub 的 CI 跑，
+这里点名才跑。
 
     just e2e-windows setup            # 第一次，或工具换了版本：在副本 `janus` 里装好工具，预先编译依赖
     just e2e-windows run [提交]       # 默认是当前提交；没提交的改动不带进去
     just e2e-windows run --only window --only scenarios:service-restart   # 只跑几组，冒号后面只跑其中一项
+    just e2e-windows run --only backend     # CI 跑过的，在中文的 Windows 上再跑一遍
 
 每次从装好工具的样子开始，结束时停掉并还原。编译出的是 x64 程序，和发布的一样；虚拟机是 Arm 的，它们靠转译运行。
 """
@@ -27,21 +29,26 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent)]
+sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parents[2] / "frontend" / "windows" / "scripts")]
 
 import fetch  # noqa: E402
 import lib  # noqa: E402
+import package  # noqa: E402
 import winvm  # noqa: E402
 
 ROOT = HERE.parents[2]
 COPY = "janus"
-# 编译和三组测试同时跑，比手动看界面时要得多；本机忙的时候可以用 --memory 少给一点。
+# 编译和几组测试同时跑，比手动看界面时要得多；本机忙的时候可以用 --memory 少给一点。
 MEMORY_GB, CPUS = 16, 12
 RUN = "C:/janus-run"
+# 打安装包用的另一份检出：同一份里编译应用的那几步会和它抢中间文件。
+PACKING = f"{RUN}/packing"
 REPO, TARGET, OUT = f"{RUN}/repo", f"{RUN}/repo/backend/target", f"{RUN}/out"
 X64 = "x86_64-pc-windows-msvc"
 DEBUG = f"{TARGET}/{X64}/debug"
 PYTHON = "C:/dev/python/python.exe"
+# 试安装的版本，和更新到的下一版：比哪一天都晚。
+PACKED, NEXT = "2000.01.02", "2999.01.01"
 
 # 名字 → (地址, SHA-256)。.NET、Python、Node.js 和 rustup 的摘要和各自官方公布的核对过；Visual Studio 的在它自己的地址里，签名另在虚拟机里查。
 TOOLS = {
@@ -80,7 +87,7 @@ TOOLCHAIN = [(["rustup", "toolchain", "install", "--no-self-update"], "backend")
 
 @dataclass
 class Step:
-    """一步：`commands` 依次执行，每条是 (命令, 在仓库的哪个目录)；`after` 里的都通过才跑；`window` 的会打开窗口、按键。"""
+    """一步：`commands` 依次执行，每条是 (命令, 在仓库的哪个目录)；`after` 里的都通过才跑；`window` 的会打开窗口、按键，或者看有没有窗口打开，一次只跑一步。"""
     name: str
     title: str
     commands: list
@@ -93,7 +100,7 @@ class Step:
 
 
 def steps(only=()):
-    """要跑的各步。`only` 是组名，可以带一项：`backend:1/40`、`scenarios:名字`、`window:名字`。"""
+    """要跑的各步，不点名时是 `IN_CI` 以外的各组。`only` 是组名，可以带一项：`backend:1/40`、`scenarios:名字`、`window:名字`。"""
     chosen = {}
     for asked in only:
         group, _, one = asked.partition(":")
@@ -113,7 +120,7 @@ def steps(only=()):
              (["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app"], "frontend/windows")]),
         Step("app-tests", "应用的单元测试", [(["dotnet", "test", "--solution", "Janus.slnx", "-c", "Release", "--no-build"], "frontend/windows")], ("app",), "app"),
         Step("start", "启动服务，核对别的账户读不到数据", [([PYTHON, "backend/e2e/windows/start.py", DEBUG], ""),
-             ([PYTHON, "backend/e2e/windows/other_account.py", DEBUG], "")], ("service",), "backend", 300, admin=True),
+             ([PYTHON, "backend/e2e/windows/other_account.py", DEBUG], "")], ("service",), "scenarios", 300, admin=True),
         Step("backend", "后端测试", [([PYTHON, "backend/e2e/windows/tests.py", "--built", *(["--part", parts[0]] if parts else [])], "")], ("service",), "backend"),
         Step("scenarios", "不开界面的场景", [([PYTHON, "backend/e2e/windows/run_scenarios.py", DEBUG, "--report", f"{OUT}/scenarios",
              *[x for name in ones("scenarios") for x in ("--only", name)]], "")], ("service",), "scenarios"),
@@ -121,19 +128,43 @@ def steps(only=()):
              env={"JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
         Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", "--beside", "3", *(["--only", *ones("window")] if ones("window") else [])], "")],
              ("service", "app"), "window", 60 * 60, {"JANUS_APP_BUILT": f"{REPO}/frontend/windows/bin/app/Janus.exe", "JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}, window=True),
+        # 每次都是装好就卸，但用户的数据会留下，下一个安装包要在没有它的电脑上试。
+        Step("pack", "打安装包", packing(), limit=60 * 60),
+        Step("install", "安装、打开、更新、卸载", [*trying("trial"), (["cmd", "/c", "rmdir /s /q %USERPROFILE%\\.janus"], ""), *trying("official", "--official")],
+             ("pack",), "install", env={"__COMPAT_LAYER": ""}, window=True),
+        Step("agents", "真实 Agent 接本机的替身模型", [([PYTHON, "backend/e2e/windows/agents.py", DEBUG], "")], ("service",), "agents", window=True),
         Step("lint", "Clippy", [*TOOLCHAIN, (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")], (), "lint",
              env={"CARGO_TARGET_DIR": f"{RUN}/clippy"}),
     ]
-    wanted = [s for s in all_steps if s.group and (not chosen or s.group in chosen)]
+    wanted = [s for s in all_steps if s.group and (s.group in chosen if chosen else s.group not in IN_CI)]
     needed = {name for s in wanted for name in s.after}
-    # Clippy 和编译各下载同一个工具链会撞上，排在编译后面；它编译的东西和测试的不共用。
-    for s in wanted:
-        if s.name == "lint" and "service" in needed:
+    chosen_steps = [s for s in all_steps if s in wanted or s.name in needed]
+    # 同时下载同一个工具链会撞上，Clippy 和打包都排在编译后面；它们编译的东西和测试的不共用。
+    for s in chosen_steps:
+        if s.name in ("lint", "pack") and "service" in needed:
             s.after = ("service",)
-    return [s for s in all_steps if s in wanted or s.name in needed]
+    return chosen_steps
 
 
-GROUPS = ("lint", "app", "backend", "scenarios", "window")
+GROUPS = ("lint", "app", "backend", "scenarios", "window", "install", "agents")
+# 推送后 CI 已经查过，发布前不再跑：打标记时核对它通过了（mark_tested.py）。
+IN_CI = ("lint", "app", "backend")
+
+
+def packing():
+    """打三个安装包：给人用的那种公钥的，和用测试钥匙的两个版本，后一个用来试更新。前两个版本号相同，服务只编译一次。"""
+    keys = f"{RUN}/keys"
+    command = [PYTHON, "frontend/windows/scripts/package.py", "--version"]
+    trial = f"{PACKING}/dist/trial"
+    return [*((argv, f"../packing/{cwd}") for argv, cwd in TOOLCHAIN), *(([*argv], "../packing") for argv in (
+        [PYTHON, "frontend/windows/scripts/update_signing.py", "trial", keys],
+        [*command, PACKED, "--trial", keys, "--out", trial], [*command, PACKED, "--out", f"{PACKING}/dist/official"],
+        [*command, NEXT, "--trial", keys, "--previous", trial, "--out", f"{PACKING}/dist/next"]))]
+
+
+def trying(which, *more):
+    return [([PYTHON, "frontend/windows/e2e/install.py", "--package", f"{PACKING}/dist/{which}", "--version", PACKED, "--next", f"{PACKING}/dist/next",
+              "--next-version", NEXT, "--out", f"{OUT}/install-{which}", *more], "")]
 
 
 # ---- 虚拟机 ----
@@ -170,6 +201,15 @@ def put_checkout(commit):
         if (Test-Path target) {{ Move-Item target repo/backend/target }}
         Set-Location repo; git init -q; git add -A; git -c user.name=test -c user.email=test@example.invalid commit -qm checkout
         if ($LASTEXITCODE) {{ throw 'git' }}""")
+
+
+def put_packing():
+    """打包用的检出，和打包要下载的东西：新的 Windows 里，Python 认不得有的网站的证书，所以在这里下好。"""
+    cache = ROOT / "dist" / "cache"
+    package.fetch_node(cache)
+    package.fetch_vpk(cache)
+    winvm.powershell(winvm.USER, f"git clone -q {REPO} {PACKING}; if ($LASTEXITCODE) {{ throw 'git' }}; New-Item -ItemType Directory {PACKING}/dist | Out-Null")
+    winvm.scp(winvm.USER, cache, f"{PACKING}/dist/cache")
 
 
 def keep_dumps():
@@ -229,8 +269,9 @@ def run_step(step):
 
 
 def run_all(todo, run=run_step, say=print):
-    """按 `after` 的先后跑，互不相干的同时跑：{名字: (退出码, 秒数)}，前面没通过、没有跑的是 None。"""
+    """按 `after` 的先后跑，互不相干的同时跑，会打开窗口的除外：{名字: (退出码, 秒数)}，前面没通过、没有跑的是 None。"""
     came, left, running = {}, list(todo), {}
+    shown = lambda step: step.window and any(other.window for other in running.values())  # noqa: E731
     pool = concurrent.futures.ThreadPoolExecutor(max(1, len(left)))
     try:
         while left or running:
@@ -240,7 +281,7 @@ def run_all(todo, run=run_step, say=print):
                     came[step.name] = None
                     say(f"－ {step.title}：没跑，前面的没通过")
                     left.remove(step)
-                elif all(name in came for name in step.after):
+                elif all(name in came for name in step.after) and not shown(step):
                     say(f"… {step.title}")
                     running[pool.submit(run, step)] = step
                     left.remove(step)
@@ -350,7 +391,7 @@ def warm(memory):
     with machine(memory):
         put_checkout("HEAD")
         print("预先编译依赖", flush=True)
-        todo = [s for s in steps() if s.name in ("service", "app", "lint")]
+        todo = [s for s in steps(GROUPS) if s.name in ("service", "app", "lint")]
         came = run_all(todo)
         if any(at is None or at[0] for at in came.values()):
             out = Path(tempfile.mkdtemp(prefix="janus-windows-setup-"))
@@ -398,6 +439,8 @@ def run(args):
         began = time.monotonic()
         put_checkout(commit)
         keep_dumps()
+        if any(s.name == "pack" for s in todo):
+            put_packing()
         came = run_all(todo)
         collect(out)
         seconds = time.monotonic() - began

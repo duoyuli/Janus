@@ -1,0 +1,32 @@
+# Runs again what GitHub had no Mac for: a job that got no machine within 15 minutes is cancelled, and nothing in a workflow can make it
+# wait longer. What failed for any other reason stays as it is.
+#
+# A release queues again. CI (Mac) does not: started from here, it leaves its tests out and says so, which turns a cancelled run into a green one
+# (ci-mac.yml).
+# @project-doc docs/operations/20261228-release_flow.md#queueing
+# @project-doc docs/operations/20261101-ci_release.md#ci_mac
+name: No Mac was free
+
+on:
+  workflow_run:
+    workflows: [Release, CI (Mac)]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Run again what got no machine
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/rerun-unmet.sh ${{ github.event.workflow_run.id }}

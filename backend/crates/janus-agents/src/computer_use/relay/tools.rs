@@ -51,7 +51,7 @@ pub fn about(wanted: &Value) -> Value {
     json!({
         "protocolVersion": known.unwrap_or(PROTOCOL),
         "capabilities": { "tools": {} },
-        "serverInfo": { "name": "janus-computer-use", "version": janus_base::config::VERSION },
+        "serverInfo": { "name": "janus-computer-use", "version": janus_base::config::version() },
         "instructions": HOW,
     })
 }

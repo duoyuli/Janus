@@ -259,7 +259,7 @@ fn opening() -> Value {
     json!({
         "protocolVersion": VERSIONS[0],
         "capabilities": { "roots": { "listChanged": false } },
-        "clientInfo": { "name": "janus", "version": janus_base::config::VERSION }
+        "clientInfo": { "name": "janus", "version": janus_base::config::version() }
     })
 }
 

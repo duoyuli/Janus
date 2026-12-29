@@ -1,0 +1,90 @@
+# Whether the code is right on a Mac, by the same rules as ci.yml: a push to main and to a ci/ branch, no pull request, no secret, no cache. The
+# machine is the one releases are built on, with Apple silicon, the only one Janus runs on, and the same Xcode.
+#
+# There may be no such machine: after some 15 minutes in the queue GitHub cancels the job. That says nothing of the code, so it is not to
+# look like a failure. no-mac.yml then runs the cancelled job again; started by GitHub's own hand it does not queue a second time but is
+# left out, and `no-mac` says that nothing was tested. The commit is green, and `just mark-tested` tells the difference. Whatever fails, or
+# takes too long, on a machine that was there stays red. To queue once more, press "Re-run all jobs".
+#
+# One job, so that one place in the queue is enough, and a workflow of its own, so that nobody waits for it to read what ci.yml found.
+# `just e2e` runs all of this again before a release.
+# @project-doc docs/operations/20261101-ci_release.md#ci_mac
+name: CI (Mac)
+
+on:
+  push:
+    branches: [main, "ci/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-mac-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # As in ci.yml, of this workflow's own runs.
+  before:
+    name: Tested before
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        timeout-minutes: 3
+        with: { persist-credentials: false }
+      - name: Look for a run of this commit
+        id: look
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/ci_passed.py --workflow ci-mac.yml
+
+  mac:
+    name: Lint, build and test (Mac)
+    needs: before
+    if: needs.before.outputs.tested != 'true' && github.triggering_actor != 'github-actions[bot]'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: backend
+      - name: Tests of the service
+        if: ${{ !cancelled() }}
+        run: cargo test --locked
+        working-directory: backend
+      # What shows a window is left to `just e2e`, in a machine with a desktop.
+      - name: Tests of the app
+        if: ${{ !cancelled() }}
+        run: swift test --skip 'JanusTests\.RealWindow/'
+        working-directory: frontend/macos
+      - name: The scripts that only a Mac runs
+        if: ${{ !cancelled() }}
+        run: python3 -I backend/e2e/script_tests.py --mac
+
+  # Its name is what ci_passed.py goes by.
+  no-mac:
+    name: No Mac was free
+    needs: [before, mac]
+    if: ${{ !cancelled() && github.triggering_actor == 'github-actions[bot]' && needs.mac.result == 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo '**没排到 Mac，这次没测。** GitHub 约 15 分钟没有分到 Apple 芯片的机器，这个提交在 Mac 上没有编译，也没有测试。绿色只表示没有发现问题。要再排一次，点「Re-run all jobs」。' >> "$GITHUB_STEP_SUMMARY"

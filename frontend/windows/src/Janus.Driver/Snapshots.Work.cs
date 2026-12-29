@@ -38,7 +38,7 @@ public sealed partial class Snapshots
             case "click-bar": await Buttons.Click(Buttons.Everything(window).OfType<SessionBar>().FirstOrDefault() ?? throw new InvalidOperationException("no title on screen"), arg); break;
             case "page": if (stores.Records.Shown is { } run) Page(run, arg); break;
             case "focus": Composing(arg).Focus(FocusState.Keyboard); await Task.Delay(50); break;
-            case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
+            case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); await Letters(arg); break;
             case "press": await Press(first, rest); break;
             case "paste": await Paste(arg); break;
             case "point": await Rest(arg); break;
@@ -99,7 +99,7 @@ public sealed partial class Snapshots
         var pressed = key == "escape" ? escape : key.StartsWith("command-backspace", StringComparison.Ordinal) ? back : enter;
         ushort[] with = key == "shift-return" ? [shift] : key.StartsWith("command-", StringComparison.Ordinal) ? [control] : [];
         if (key.EndsWith("-held", StringComparison.Ordinal)) await Hand.Hold(window, pressed, with);
-        else Hand.Press(window, pressed, with);
+        else await Hand.Press(window, pressed, with);
         await Task.Delay(200);
     }
 
@@ -111,7 +111,7 @@ public sealed partial class Snapshots
         Clipboard.SetContent(copied);
         Composing().Focus(FocusState.Programmatic);
         await Task.Delay(50);
-        Hand.Press(window, 0x56, Control);
+        await Hand.Press(window, 0x56, Control);
         await Task.Delay(500);
     }
 

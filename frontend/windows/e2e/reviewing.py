@@ -234,7 +234,7 @@ def settled_elsewhere(ctx, c):
     run.act("answer", key=asked[written(st, NOTE).index("abc")], answer="甲")
     st = app.until(lambda s: written(s, NOTE) == [""], "别处答掉的提问不能再写，另一个还空着", show=lambda s: s["fields"])
     c(talk(st)["draft"] == draft + "\nabc", f"写的字也移到输入框（{talk(st)['draft']!r}）")
-    st = app.do("letters xyz", "shot settled-kept")
+    st = app.do("letters-anywhere xyz", "shot settled-kept")
     c(written(st, NOTE) == [""], f"接着打的字没有进另一个提问（{written(st, NOTE)}，settled-writing.png、settled-asked.png、settled-kept.png）")
     c(all(drawn(app.picture(p)) for p in ("settled-writing", "settled-asked", "settled-kept")) and not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']} {st['problems']}）")
     leave(app)

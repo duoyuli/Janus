@@ -1185,6 +1185,8 @@ fn running_state_is_held_by_the_kernel_or_a_service_object() {
         ("backend/crates/janus-base/src/util.rs", "LAST"),
         // Janus's own log file, named once when the server starts; lines are logged without an `App`.
         ("backend/crates/janus-base/src/config.rs", "LOG_FILE"),
+        // The release this program is, said once by `main.rs`; every package may name it to whom it talks to.
+        ("backend/crates/janus-base/src/config.rs", "RELEASE"),
         // Held while a process starts: what it guards, the table of descriptors, is the process's own.
         ("backend/crates/janus-base/src/process.rs", "STARTING"),
     ];
@@ -1206,6 +1208,19 @@ fn running_state_is_held_by_the_kernel_or_a_service_object() {
         "keep running state on the Kernel, a service object or App (rule 10):\n{}",
         found.join("\n")
     );
+}
+
+/// What a package is built with is read in `main.rs` alone. Read further down, every package would be compiled
+/// again for each release, and the secret would be there while others' code is compiled
+/// (docs/decisions/20261228-release_machines.md#windows_secret).
+#[test]
+fn only_the_program_itself_reads_what_a_package_is_built_with() {
+    let reading: Vec<String> = service_sources()
+        .iter()
+        .filter(|path| fs::read_to_string(path).unwrap().contains("env!(\"JANUS_"))
+        .map(|path| rel(path))
+        .collect();
+    assert_eq!(reading, ["backend/src/main.rs"]);
 }
 
 /// `App` only puts the parts together: each of its fields is a part's service object (or the

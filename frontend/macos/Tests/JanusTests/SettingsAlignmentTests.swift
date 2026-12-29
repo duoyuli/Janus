@@ -99,14 +99,6 @@ private let reach: CGFloat = 220
 /// room on its own left.
 @Test @MainActor func everythingInTheSettingsStartsOnOneLine() throws {
     Typeface.register()
-    // The app's own icon, drawn to the margin of one; the tests' process has another.
-    let icon = NSApplication.shared.applicationIconImage
-    defer { NSApp.applicationIconImage = icon }
-    NSApp.applicationIconImage = NSImage(size: CGSize(width: 100, height: 100), flipped: false) {
-        NSColor.brown.setFill()
-        $0.insetBy(dx: 10, dy: 10).fill()
-        return true
-    }
     let stores = filled(), s = stores.root
     func check(_ page: String, _ view: some View, width: CGFloat = 720) throws {
         let m = try marks(view, width: width)

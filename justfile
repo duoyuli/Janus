@@ -111,7 +111,7 @@ app:
 dmg:
     frontend/macos/scripts/package.sh
 
-# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e --packaged --real 和 just e2e-windows run 各自写出的 summary.json：都要是这个提交的、全部测试都跑了也都通过。提交要先推送，工作区要干净
+# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e --packaged --real 和 just e2e-windows run 各自写出的 summary.json：都要是这个提交的、全部测试都跑了也都通过；GitHub 的 CI 也要在这个提交上整套通过，没排到 Mac 除外。提交要先推送，工作区要干净
 mark-tested *reports:
     python3 -I .github/scripts/mark_tested.py {{reports}}
 

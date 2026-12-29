@@ -196,6 +196,24 @@ pub fn lead_to(target: impl AsRef<Path>, at: &Path) -> io::Result<()> {
     })
 }
 
+/// How often `through_link` reads again, and how long it waits between.
+const LINK_TRIES: usize = 20;
+const LINK_PAUSE: std::time::Duration = std::time::Duration::from_millis(1);
+
+/// Read through a link that `lead_to` may point elsewhere meanwhile. Whoever is on it as it is replaced may get
+/// "invalid argument", though the link was there all along: so did an Intel Mac with macOS 26.7, once in some hundred
+/// to a thousand reads. One of Apple silicon with macOS 27.3 did not, and with macOS 26 none was tried. That error
+/// alone is read again, some times. Any other, one that nothing is there above all, is the answer.
+pub fn through_link<T>(read: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    for _ in 1..LINK_TRIES {
+        match read() {
+            Err(e) if e.kind() == io::ErrorKind::InvalidInput => std::thread::sleep(LINK_PAUSE),
+            told => return told,
+        }
+    }
+    read()
+}
+
 /// Move the file or folder `from` to `to`, over a file that is there. What another program has open cannot be
 /// moved on Windows: there this waits for it (`once_free`), blocking the thread, and then
 /// says so, with everything as it was. So do `remove_file` and `remove_dir_all`; on macOS each is the
@@ -449,9 +467,31 @@ mod tests {
                 }
             });
             while !turning.is_finished() {
-                std::fs::read_to_string(current.join("which")).unwrap();
+                through_link(|| std::fs::read_to_string(current.join("which"))).unwrap();
+                through_link(|| current.real_path()).unwrap();
+                through_link(|| std::fs::read_link(&current)).unwrap();
             }
         });
+    }
+
+    /// Only the error of a link being replaced is read again, and not for ever.
+    #[test]
+    fn a_link_being_replaced_is_read_again() {
+        let tried = std::cell::Cell::new(0);
+        let read = |wrong: usize, kind: io::ErrorKind| {
+            tried.set(0);
+            through_link(|| {
+                tried.set(tried.get() + 1);
+                if tried.get() <= wrong { Err(io::Error::from(kind)) } else { Ok(()) }
+            })
+        };
+        read(3, io::ErrorKind::InvalidInput).unwrap();
+        assert_eq!(tried.get(), 4);
+        assert_eq!(read(usize::MAX, io::ErrorKind::InvalidInput).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(tried.get(), LINK_TRIES);
+        // What is not there is not waited for.
+        assert_eq!(read(usize::MAX, io::ErrorKind::NotFound).unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert_eq!(tried.get(), 1);
     }
 
     /// npm answers, started with the Node.js on the path and with that one by its full path.

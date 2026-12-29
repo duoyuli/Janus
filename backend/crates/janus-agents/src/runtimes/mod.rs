@@ -37,7 +37,7 @@ use crate::kinds::AgentKind;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::paths::Written;
 use janus_base::process::Start;
-use janus_base::sys::{Os, RealPath, npm, once_free, program};
+use janus_base::sys::{Os, RealPath, npm, once_free, program, through_link};
 use janus_base::util::now_ms;
 use janus_kernel::Change;
 use janus_kernel::assets::Assets;
@@ -268,7 +268,7 @@ impl Agents {
 
     /// The version directory `current` points to, if the runtime is installed.
     fn runtime_current(&self, kind: AgentKind) -> Option<PathBuf> {
-        self.runtime_dir(kind).join("current").real_path().ok().filter(|p| p.is_dir())
+        current_in(&self.runtime_dir(kind)).filter(|p| p.is_dir())
     }
 
     /// Whether the runtime is installed in a version sessions may start from: any, or for a fixed
@@ -727,7 +727,7 @@ impl Agents {
     /// back to.
     fn make_current(&self, kind: AgentKind, v: &str) -> Result<()> {
         let dir = self.runtime_dir(kind);
-        let previous = std::fs::read_link(dir.join("current"))
+        let previous = through_link(|| std::fs::read_link(dir.join("current")))
             .ok()
             // The version folder's name: a link to a folder is a full path on Windows.
             .and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
@@ -881,6 +881,11 @@ pub(crate) fn newer(a: &str, b: &str) -> bool {
 /// Point `current` at `version`.
 pub(crate) fn switch_current(dir: &Path, version: &str) -> Result<()> {
     Ok(janus_base::sys::lead_to(version, &dir.join("current"))?)
+}
+
+/// The version directory `current` in `dir` points to; none when there is no such link or it leads nowhere.
+pub(crate) fn current_in(dir: &Path) -> Option<PathBuf> {
+    through_link(|| dir.join("current").real_path()).ok()
 }
 
 /// Keep the current and the previous version, and any a session still runs from; remove older ones

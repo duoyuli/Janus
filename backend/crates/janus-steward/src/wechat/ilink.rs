@@ -36,7 +36,7 @@ const PICTURE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// `base_info.channel_version`: the protocol, then which host speaks it.
 fn channel_version() -> String {
-    format!("{PROTOCOL}/janus-{}", janus_base::config::VERSION)
+    format!("{PROTOCOL}/janus-{}", janus_base::config::version())
 }
 
 /// Whether `url` may be talked to, when Janus starts from `start` (`JANUS_WECHAT_URL`): an
@@ -297,7 +297,7 @@ impl Ilink {
             .header("X-WECHAT-UIN", base64::engine::general_purpose::STANDARD.encode(uin.to_string()));
         if let Some(t) = token {
             rb = rb.header("Authorization", format!("Bearer {t}"));
-            body["base_info"] = json!({ "channel_version": channel_version(), "bot_agent": format!("Janus/{}", janus_base::config::VERSION) });
+            body["base_info"] = json!({ "channel_version": channel_version(), "bot_agent": format!("Janus/{}", janus_base::config::version()) });
         }
         Self::read(rb.body(body.to_string()).send().await, path).await
     }

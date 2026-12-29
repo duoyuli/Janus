@@ -63,12 +63,11 @@ impl CredentialStore for Store {
     }
 }
 
-/// Janus's OAuth app on GitHub, which the GitHub preset signs in with.
+/// Janus's OAuth app on GitHub, which the GitHub preset signs in with. Its secret is given to the
+/// release build and never written in the repository (`StewardConfig::github_secret`). An app on the
+/// person's Mac keeps no secret truly secret (RFC 8252 §8.5): PKCE and the loopback redirect are what
+/// protect the code.
 const GITHUB_CLIENT_ID: &str = "Ov23liBI986NLPyKNDmL";
-/// Its secret, given to the release build (`JANUS_GITHUB_CLIENT_SECRET`), never written in the
-/// repository. An app on the person's Mac keeps no secret truly secret (RFC 8252 §8.5): PKCE and
-/// the loopback redirect are what protect the code.
-const GITHUB_CLIENT_SECRET: Option<&str> = option_env!("JANUS_GITHUB_CLIENT_SECRET");
 
 /// GitHub's endpoints, for when its server does not name its authorization server.
 fn github_metadata() -> Result<AuthorizationMetadata> {
@@ -81,22 +80,21 @@ fn github_metadata() -> Result<AuthorizationMetadata> {
 }
 
 /// The OAuth client `c` signs in with: Janus's own for GitHub (its secret only in a release
-/// build; a stand-in server on this Mac takes none), else the one registered for it.
-fn client(c: &Connector, secrets: &Secrets, l: Lang) -> Result<(String, String)> {
+/// build, `github_secret`; a stand-in server on this Mac takes none), else the one registered for it.
+fn client(c: &Connector, secrets: &Secrets, github_secret: &str, l: Lang) -> Result<(String, String)> {
     if c.preset != Preset::Github {
         let o = secrets.oauth().cloned().unwrap_or_default();
         return Ok((o.client_id, o.client_secret));
     }
-    let secret = GITHUB_CLIENT_SECRET.unwrap_or_default();
     let on_this_mac = reqwest::Url::parse(&c.url).is_ok_and(|u| is_loopback(&u));
-    if secret.is_empty() && !on_this_mac {
+    if github_secret.is_empty() && !on_this_mac {
         anyhow::bail!(tr!(
             l,
             "这个版本的 Janus 还不能登录 GitHub，其他来源照常能连",
             "This version of Janus can't sign in to GitHub yet; the other sources still connect"
         ));
     }
-    Ok((GITHUB_CLIENT_ID.into(), secret.into()))
+    Ok((GITHUB_CLIENT_ID.into(), github_secret.into()))
 }
 
 /// A manager for `c`'s server keeping its tokens in `store`, its authorization server found
@@ -145,11 +143,12 @@ pub(super) async fn begin(
     challenge: Option<&str>,
     store: Store,
     redirect: &str,
+    github_secret: &str,
     l: Lang,
 ) -> Result<(AuthorizationManager, String, String)> {
     let mut m = manager(c, challenge, store.clone()).await?;
     let scopes = c.preset.scopes();
-    let (id, secret) = client(c, &store.secrets.lock().unwrap(), l)?;
+    let (id, secret) = client(c, &store.secrets.lock().unwrap(), github_secret, l)?;
     let (id, secret) = if id.is_empty() {
         let registered = m.register_client("Janus", redirect, scopes).await.context("向服务器注册 Janus 失败")?;
         let secret = registered.client_secret.clone().unwrap_or_default();
@@ -189,7 +188,7 @@ impl Steward {
                 if !m.initialize_from_store().await? {
                     return Err(AuthError::AuthorizationRequired.into());
                 }
-                let (client_id, client_secret) = client(c, secrets, self.k.language())?;
+                let (client_id, client_secret) = client(c, secrets, self.cfg.github_secret, self.k.language())?;
                 let mut config = OAuthClientConfig::new(&client_id, self.oauth_redirect());
                 if !client_secret.is_empty() {
                     config = config.with_client_secret(&client_secret);
@@ -235,14 +234,12 @@ mod tests {
     /// A release packed without the secret says so in words for a person, who has no variable to set.
     #[test]
     fn a_janus_without_githubs_secret_says_it_cannot_sign_in() {
-        if GITHUB_CLIENT_SECRET.is_some_and(|s| !s.is_empty()) {
-            return;
-        }
         let mut c = Connector::sample(Preset::Github);
         c.url = "https://api.githubcopilot.com/mcp/".into();
         for l in [Lang::Zh, Lang::En] {
-            let why = client(&c, &Secrets::default(), l).unwrap_err().to_string();
+            let why = client(&c, &Secrets::default(), "", l).unwrap_err().to_string();
             assert!(why.contains("GitHub") && !why.contains("JANUS_") && !why.contains("SECRET"), "{why}");
+            assert_eq!(client(&c, &Secrets::default(), "given", l).unwrap(), (GITHUB_CLIENT_ID.into(), "given".into()));
         }
     }
 }

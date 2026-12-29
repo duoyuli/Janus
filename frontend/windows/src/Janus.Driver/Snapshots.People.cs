@@ -36,15 +36,24 @@ public sealed partial class Snapshots
         };
         for (var i = 0; i < (int.TryParse(times, out var n) ? n : 1); i++)
         {
-            Hand.Press(window, key, with);
+            await Hand.Press(window, key, with);
             await Task.Delay(120);
         }
     }
 
-    /// <summary>`letters &lt;text&gt;`: typed where the focus is.</summary>
+    /// <summary>`letters &lt;text&gt;`: typed into the field that has the focus, and seen there. `letters-anywhere` types where there may be none.</summary>
     private async Task Letters(string text)
     {
-        Hand.Type(window, text);
+        var into = FocusManager.GetFocusedElement(window.Page.XamlRoot);
+        string? Holds() => into switch { TextBox field => field.Text, PasswordBox field => field.Password, _ => null };
+        if (Holds() is not { } before) throw new Missed($"「{text}」 was not typed: no field has the focus, {Focused() ?? "nothing"} has");
+        await Hand.Type(window, text);
+        for (var waited = 0; Holds() is not { } now || now == before || !now.Contains(text, StringComparison.Ordinal); waited++)
+        {
+            if (waited == 20) throw new Missed($"「{text}」 was not typed in: 「{AutomationProperties.GetName((DependencyObject)into)}」 has 「{Holds()}」, the focus is on {Focused() ?? "nothing"}, in front is {Hand.InFront()}");
+            await Task.Delay(100);
+        }
+        // What goes by it is looked for a moment later.
         await Task.Delay(300);
     }
 

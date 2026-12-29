@@ -491,8 +491,15 @@ impl Steward {
             (p.connector.clone(), p.secrets.clone(), p.challenge.clone())
         };
         let store = Store { secrets, file: None };
-        let (m, url, state) =
-            oauth::begin(&c, challenge.as_deref(), store, &self.oauth_redirect(), self.k.language()).await?;
+        let (m, url, state) = oauth::begin(
+            &c,
+            challenge.as_deref(),
+            store,
+            &self.oauth_redirect(),
+            self.cfg.github_secret,
+            self.k.language(),
+        )
+        .await?;
         let st = &self.state.connectors;
         let mut all = st.pending.lock().unwrap();
         let p = all.get_mut(flow).context("这次连接已经过期了，重新开始")?;

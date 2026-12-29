@@ -12,7 +12,8 @@ What it makes:
   releases.win.json                        the same for apps of 2026.12.28.1 or before
 
 The folder that is packed is the app with .NET and the Windows App SDK in it, the service and its code mode helper with the C
-library in them, and Node.js. `check` holds it to that: whatever a program in it loads is in the folder or is Windows' own.
+library in them, and Node.js. `check` holds it to that: whatever a program in it loads is in the folder or is Windows' own. Then what was made of it is
+looked at: that nothing of it is missing (`whole`), and that the difference gives the same package (`rebuilds`). A release is not installed to see that.
 
 A version is packed with the public keys its updates are signed with (update-keys.json), and not at all without them. With --trial
 it takes a test's own (`update_signing.py trial DIR`), and its files are signed on the spot: such an app never takes a real release.
@@ -31,6 +32,7 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -105,15 +107,14 @@ def fetch_vpk(cache):
 
 
 def build(version, app, repo, keys, secret):
-    """The app in `app`, and the service built beside it: the two do not wait for each other. The service alone is given `secret`."""
+    """The app in `app`, and the service built beside it: the two do not wait for each other. The service alone is given `secret`,
+    and only once all but its last file is built: the programs that others' code runs as it is compiled are not beside it."""
     flags = f"CARGO_TARGET_{TARGET.upper().replace('-', '_')}_RUSTFLAGS"
     # The C library inside the programs: a new Windows has no vcruntime140.dll, and without it they end before their first line.
     env = {**os.environ, "JANUS_VERSION": version, flags: "-C target-feature=+crt-static"}
-    if secret:
-        env["JANUS_GITHUB_CLIENT_SECRET"] = secret
+    cargo = ["cargo", "build", "--release", "--locked", "--bins", "--target", TARGET]
     log = tempfile.TemporaryFile()
-    service = subprocess.Popen(["cargo", "build", "--release", "--locked", "--bins", "--target", TARGET], cwd=ROOT / "backend", env=env,
-                               stdout=log, stderr=subprocess.STDOUT)
+    service = subprocess.Popen(cargo, cwd=ROOT / "backend", env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         run(["dotnet", "publish", WINDOWS / "src" / "Janus", "-c", "Release", "-o", app, f"-p:JanusVersion={version}", f"-p:JanusUpdateRepo={repo}",
              *(f"-p:{name}={key}" for name, key in zip(("JanusUpdateKey", "JanusUpdateKeySpare"), keys, strict=False)), "-v", "q", "--nologo"], cwd=WINDOWS)
@@ -124,6 +125,8 @@ def build(version, app, repo, keys, secret):
         print(said if failed else said[-300:], flush=True)
     if failed:
         raise SystemExit("Janus 服务没有编译成功")
+    if secret:
+        run(cargo, cwd=ROOT / "backend", env={**env, "JANUS_GITHUB_CLIENT_SECRET": secret})
     built = ROOT / "backend" / "target" / TARGET / "release"
     shutil.copy2(built / "janus.exe", app / "janus-server.exe")
     # The service starts it from beside itself.
@@ -146,6 +149,9 @@ def add_node(app, cache):
                     shutil.copyfileobj(src, dst)
 
 
+REPO = "duoyuli/Janus"
+
+
 def check(app, version, keys):
     """What a computer with nothing but Windows on it needs of the folder."""
     wrong = pe.missing(app)
@@ -155,7 +161,12 @@ def check(app, version, keys):
     for name in ("Janus.exe", "janus-server.exe", "janus-code-mode.exe", "node/node.exe"):
         if pe.machine(app / name) != pe.X64:
             wrong.append(f"{name} 不是 x64 的")
-    if not all(key.encode() in (app / "Janus.dll").read_bytes() for key in keys):
+    said = (app / "Janus.dll").read_bytes()
+    if version.encode() not in said:
+        wrong.append(f"Janus.dll 里没有版本号 {version}")
+    if keys and REPO.encode() not in said:
+        wrong.append("Janus.dll 里没有写从哪里更新")
+    if not all(key.encode() in said for key in keys):
         wrong.append("Janus.dll 里没有更新签名的公钥，它收不到更新")
     if not (app / "icon.png").is_file():
         wrong.append("没有 icon.png，通知和更新页上会没有图标")
@@ -213,6 +224,25 @@ def describe(out, version, before):
             other.unlink()
 
 
+def whole(app, out, version):
+    """Stop unless the package has every file of the folder as it was looked at, and the updater, and the installer that very package."""
+    called = release_files.names("windows", version)
+    with zipfile.ZipFile(out / called["full"]) as z:
+        packed = {i.filename.removeprefix("lib/app/"): (i.file_size, i.CRC) for i in z.infolist() if i.filename.startswith("lib/app/")}
+    wrong = []
+    for at in (p for p in app.rglob("*") if p.is_file() and p.suffix != ".pdb" and p.name != "createdump.exe"):  # For debugging .NET: vpk leaves them out.
+        said = at.read_bytes()
+        if packed.get(name := at.relative_to(app).as_posix()) != (len(said), zlib.crc32(said)):
+            wrong.append(name)
+    if "Squirrel.exe" not in packed:  # What it is called in there; installed, it is Update.exe.
+        wrong.append("Squirrel.exe")
+    if wrong:
+        raise SystemExit(f"更新包里缺少或不一样的文件 {len(wrong)} 个：{'、'.join(sorted(wrong)[:5])}")
+    if (out / called["full"]).read_bytes() not in (out / called["installer"]).read_bytes():
+        raise SystemExit("安装包里装的不是同一个更新包")
+    print(f"更新包和安装包里的文件齐全（{len(packed)} 个）")
+
+
 def differences(one, other):
     """The files that are not the same in two packages, or only in one."""
     with zipfile.ZipFile(one) as a, zipfile.ZipFile(other) as b:
@@ -252,7 +282,7 @@ def main():
         pack = vpk(cache, work)
         add_node(app, cache)
         # Only a release updates itself, from the same place as the Mac app.
-        build(version, app, "duoyuli/Janus" if args.version else "", keys, secret)
+        build(version, app, REPO if args.version else "", keys, secret)
         # What it changed; nothing for a build that is no release.
         changed = release_notes.written(release_notes.section(version))
         if changed:
@@ -268,6 +298,7 @@ def main():
              "--mainExe", "Janus.exe", "--icon", WINDOWS / "src" / "Janus" / "Assets" / "Janus.ico", "--channel", CHANNEL, "--runtime", "win-x64",
              "--shortcuts", "StartMenuRoot", "--noPortable", "--outputDir", out], cwd=work)
         describe(out, version, before)
+        whole(app, out, version)
         if before:
             called = release_files.names("windows", version)
             rebuilds(pack, work, args.previous.resolve() / next(iter(before)), out / called["delta"], out / called["full"])

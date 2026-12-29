@@ -5,7 +5,9 @@
 A report is the summary.json that `just e2e` (the Mac's) and `just e2e-windows run` leave and name at their end. It counts when every test was in the run and passed, and
 when it was of this very commit, with nothing uncommitted beside it, and with the arguments a release asks for. There has to be one of every system in `SYSTEMS`. What
 a report lists as not passing yet, which it does not count as failed, is printed for whoever marks. The commit has to be on GitHub
-already, on any branch.
+already, on any branch, and ci.yml has to have passed on it as a whole (ci_passed.py): the report of the Windows machine does not repeat what it checks.
+So has ci-mac.yml, or GitHub had no Mac for it, which is said: the Mac's report has all of that in it. When GitHub does not say, nothing is marked,
+and no argument leaves this out.
 """
 # @project-doc docs/operations/20261228-release_flow.md#tested
 
@@ -16,6 +18,10 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import ci_passed  # noqa: E402
+
 REPO = os.environ.get("GITHUB_REPOSITORY") or "duoyuli/Janus"
 # Whose tests a release needs, and the arguments they have to have run with: without the Mac's two the app is not the packed one and no
 # real model answers. The run in the Windows machine has none to ask for.
@@ -87,6 +93,18 @@ def main(reports):
         raise SystemExit(f"还缺 {'、'.join(missing)} 的测试报告")
     if run("gh", "api", f"repos/{REPO}/commits/{commit}", "--jq", ".sha") != (0, commit):
         raise SystemExit(f"GitHub 上还没有提交 {commit}：先推送它所在的分支")
+    try:
+        run_, why = ci_passed.proof(REPO, commit)
+        mac, mac_why = ci_passed.proof(REPO, commit, ci_passed.CI_MAC)
+        no_mac = not mac and ci_passed.no_mac(REPO, commit)
+    except ci_passed.UNKNOWN as e:
+        raise SystemExit(f"查不到 CI 在 {commit} 上的结果，不打标记（{type(e).__name__}：{e}）。GitHub 恢复后再运行一次") from None
+    if not run_:
+        raise SystemExit(f"CI 没有在这个提交上整套通过，不打标记：{why}。等它跑完；红了就修好，换了提交要重新测")
+    if not mac and not no_mac:
+        raise SystemExit(f"CI 在 Mac 上没有通过，也不是没排到机器，不打标记：{mac_why}。等它跑完；红了就修好，换了提交要重新测")
+    print(why)
+    print("没排到 Mac：CI 没有在 Mac 上测过这个提交，只有本机的报告测过" if no_mac else f"Mac：{mac_why}")
     # GitHub takes 140 characters.
     what = "、".join(one["command"] for one in said)[:100] + " 通过"
     code, _ = run("gh", "api", "-X", "POST", f"repos/{REPO}/statuses/{commit}", "-f", "state=success", "-f", "context=janus/tested", "-f", f"description={what}")

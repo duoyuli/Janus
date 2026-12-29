@@ -14,7 +14,7 @@ namespace Janus.Driver;
 /// <summary>
 /// With `JANUS_SNAPSHOT_DIR` set, the app reads one command per line from `&lt;dir&gt;/cmd`, writes what it shows to `&lt;name&gt;.json` and pictures of its window to
 /// `&lt;name&gt;.png`: the protocol of the Mac app's driver (`JanusDriver/Snapshots.swift`), so the same scripts drive both. A command means what it means there; one
-/// this app does not have yet stops the batch, and `state` says which (`unknown`).
+/// this app does not have yet stops the batch, and `state` says which (`unknown`), and which keys or clicks did not get to the app (`missed`).
 ///
 ///     open start|start:loose|start:&lt;project&gt;|inbox|steward|project:&lt;id&gt;|loops:&lt;project&gt;|memory:&lt;project&gt;|run:&lt;id&gt;|solo:&lt;id&gt;|settings:&lt;tab&gt;|host-env|feedback
 ///     sidebar open|closed | sidebar group project|state | sidebar fold &lt;project&gt; | sidebar unfold &lt;chat&gt; (what it handed out) | back | forward | reload | click &lt;label&gt; | link &lt;words&gt; (that lead somewhere in a text) | answer yes|no|person (the app's own dialog asks, for keys to answer) | quit
@@ -42,6 +42,7 @@ public sealed partial class Snapshots
 {
     private readonly string dir;
     private readonly List<string> unknown = [];
+    private readonly List<string> missed = [];
     private AppModel model = null!;
     private MainWindow window = null!;
 
@@ -71,6 +72,12 @@ public sealed partial class Snapshots
                 try
                 {
                     await Run(lines[i]);
+                }
+                catch (Missed e)
+                {
+                    // The test ends on it (`App.do`). Only the state is still written.
+                    missed.Add($"{lines[i]}: {e.Message}");
+                    i = Math.Max(i, lines.Length - 2);
                 }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
@@ -131,7 +138,7 @@ public sealed partial class Snapshots
             case "stop-running": await model.StopRunningAndStart(); return;
             case "shot": await Picture.Of(window.Page, Path.Combine(dir, arg + ".png")); return;
             case "shot-frame": await Picture.OfFrame(window, Path.Combine(dir, arg + ".png")); return;
-            case "shot-screen": Hand.Front(window); await Picture.OfScreen(window, Path.Combine(dir, arg + ".png")); return;
+            case "shot-screen": await Hand.Front(window); await Picture.OfScreen(window, Path.Combine(dir, arg + ".png")); return;
             case "size": Size(arg); return;
             case "appearance": Appearance.Choose(arg, window.Page, model.Services.Defaults); return;
             case "notice": Notifications.Click(arg); return;
@@ -143,6 +150,7 @@ public sealed partial class Snapshots
             case "fill": await Fill(arg); return;
             case "key": await Keys(arg); return;
             case "letters": await Letters(arg); return;
+            case "letters-anywhere": await Hand.Type(window, arg); await Task.Delay(300); return;
             case "link": await Buttons.Follow(window, arg); return;
             case "legible": await Legible(arg); return;
             case "bring": Buttons.Bring(window, arg); return;
@@ -162,7 +170,7 @@ public sealed partial class Snapshots
         {
             case "open": Open(root, arg); break;
             case "close-sheet": root.CloseSheet(); break;
-            case "front": Hand.Front(window); break;
+            case "front": await Hand.Front(window); break;
             case "back": root.GoBack(); break;
             case "forward": root.GoForward(); break;
             case "check-updates": _ = root.CheckForUpdates(); break;

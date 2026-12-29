@@ -58,6 +58,10 @@ def add(paths):
         rel["assets"].append({"name": p.name, "state": "uploaded", "digest": "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest(), "apiUrl": "https://api/assets/" + str(n)})
 def broken(what):
     if os.environ.get("GH_BREAKS_AT") == what: sys.exit("HTTP 502")
+if args[0] == "api" and len(args) == 2 and (home / "ci").exists():
+    said = json.loads((home / "ci").read_text()).get(args[1])
+    if said is not None: print(json.dumps(said)); sys.exit()
+    if "/ci.yml/" in args[1] or "/ci-mac.yml/" in args[1] or "?filter=latest" in args[1]: sys.exit("HTTP 502")
 if args[0] == "api" and "/assets/" in " ".join(args):
     at_ = next(a for a in args if "/assets/" in a)
     if rel is None or not any(a["apiUrl"] == at_ for a in rel["assets"]):
@@ -553,6 +557,22 @@ class Marking(Release):
         self.git("init", "-q")
         self.sha = self.commit("one")
         (self.home / "commit").write_text(self.sha)
+        self.ci()
+
+    def ci(self, jobs=("success", "success"), listed=True, mac=(("success", "success", "skipped"),), **run):
+        """What GitHub says of ci.yml on the commit, and of each run of ci-mac.yml: how its jobs ended, or how the run did."""
+        def of_mac(at, ended):
+            whole = isinstance(ended, tuple)
+            names = ("Tested before", "Lint, build and test (Mac)", "No Mac was free")
+            return ({"id": at, "status": "completed" if ended else "queued", "conclusion": "success" if whole else ended, "head_sha": self.sha, "event": "push", "head_branch": "ci/next", "html_url": f"https://github.com/o/r/actions/runs/{at}"},
+                    {f"repos/duoyuli/Janus/actions/runs/{at}/jobs?filter=latest&per_page=100": {"total_count": 3, "jobs": [{"name": n, "conclusion": c} for n, c in zip(names, ended)]}} if whole else {})
+        macs = [of_mac(at, ended) for at, ended in enumerate(mac, 20)]
+        of = f"repos/duoyuli/Janus/actions/workflows/ci.yml/runs?head_sha={self.sha}&event=push&per_page=100"
+        one = {"id": 7, "status": "completed", "conclusion": "success", "head_sha": self.sha, "event": "push", "head_branch": "ci/next", "html_url": "https://github.com/o/r/actions/runs/7", **run}
+        (self.home / "ci").write_text(json.dumps({
+            of: {"workflow_runs": [one] if listed else []},
+            of.replace("/ci.yml/", "/ci-mac.yml/"): {"workflow_runs": [said for said, _ in macs]}, **{path: said for _, jobs_ in macs for path, said in jobs_.items()},
+            "repos/duoyuli/Janus/actions/runs/7/jobs?filter=latest&per_page=100": {"total_count": len(jobs), "jobs": [{"name": f"job {n}", "conclusion": said} for n, said in enumerate(jobs)]}}))
 
     def git(self, *args):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
@@ -565,7 +585,7 @@ class Marking(Release):
         """As `just e2e` leaves it."""
         at = self.tmp / "summary.json"
         at.write_text(json.dumps({"system": "mac", "commit": self.sha, "whole": True, "args": ["--packaged", "--real"], "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
-                                  "steps": [{"name": "应用测试", "passed": True}], **changed}))
+                                  "steps": [{"name": "数据升级测试", "passed": True}], **changed}))
         return at
 
     def windows(self, only=(), failed=None, known=(), **changed):
@@ -597,8 +617,8 @@ class Marking(Release):
             ("just e2e 缺 --packaged、--real，", {"args": [], "command": "just e2e"}),
             ("缺 --real，", {"args": ["--packaged"]}),
             ("缺 --packaged，", {"args": ["--real", "--keep"]}),
-            ("应用测试", {"passed": False, "steps": [{"name": "应用测试", "passed": False}]}),
-            ("应用测试", {"steps": [{"name": "应用测试", "passed": False}]}),
+            ("数据升级测试", {"passed": False, "steps": [{"name": "数据升级测试", "passed": False}]}),
+            ("数据升级测试", {"steps": [{"name": "数据升级测试", "passed": False}]}),
             ("没有结果", {"steps": []}),
             ("不认识的系统", {"system": "amiga"}),
         ):
@@ -617,6 +637,46 @@ class Marking(Release):
         self.refused("这份报告测的是", *self.mark(*old), cwd=self.repo)
         self.assertFalse((self.home / "status").exists())
 
+    def test_nor_is_one_that_ci_did_not_pass(self):
+        for why, ci in (
+            ("没有整套通过的检查", {"listed": False}),
+            ("还没跑完", {"status": "in_progress", "conclusion": None}),
+            ("没有通过：failure", {"conclusion": "failure"}),
+            ("没有通过：cancelled", {"conclusion": "cancelled"}),
+            # As on main, where it is left out once it passed on a branch, or only builds.
+            ("没有跑：job 1", {"jobs": ("success", "skipped"), "head_branch": "main"}),
+        ):
+            with self.subTest(why):
+                self.ci(**ci)
+                self.refused(why, *self.mark(self.report(), self.windows()), cwd=self.repo)
+        not_there = ("success", "skipped", "success")
+        for why, mac in (
+            ("没有整套通过的检查", ()),
+            ("还没跑完", (None,)),
+            ("没有通过：failure", ("failure",)),
+            ("没有通过：timed_out", ("timed_out",)),
+            ("没有通过：cancelled", ("cancelled",)),
+            ("没有跑：Lint, build and test (Mac)", (("success", "skipped", "skipped"),)),
+            # Another run of the same commit had a Mac, and failed there.
+            ("没有通过：failure", (not_there, "failure")),
+        ):
+            with self.subTest(why, mac=mac):
+                self.ci(mac=mac)
+                self.refused("CI 在 Mac 上没有通过，也不是没排到机器", *self.mark(self.report(), self.windows()), cwd=self.repo)
+                self.refused(why, *self.mark(self.report(), self.windows()), cwd=self.repo)
+        (self.home / "ci").write_text("{}")
+        self.refused("上的结果，不打标记（OSError：HTTP 502）", *self.mark(self.report(), self.windows()), cwd=self.repo)
+        self.assertFalse((self.home / "status").exists())
+        # No argument leaves it out.
+        self.refused("不是 just e2e 或 just e2e-windows 的报告", *self.mark(self.report(), self.windows(), "--force"), cwd=self.repo)
+
+    def test_one_github_had_no_mac_for_is_and_says_so(self):
+        self.ci(mac=(("success", "skipped", "success"),))
+        self.assertIn("没排到 Mac", self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo))
+        self.assertTrue((self.home / "status").exists())
+        self.ci()
+        self.assertNotIn("没排到", self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo))
+
     def test_nor_is_one_the_windows_tests_do_not_vouch_for(self):
         without = self.windows()
         without.write_text(json.dumps({k: v for k, v in json.loads(without.read_text()).items() if k != "known"}))
@@ -626,7 +686,7 @@ class Marking(Release):
             ("不能算数", self.report(), self.windows(commit=None)),
             ("这份报告测的是", self.report(), self.windows(commit="0" * 40)),
             ("just e2e-windows run --only window 只跑了一部分", self.report(), self.windows(only=["window"])),
-            ("没有全部通过：后端测试", self.report(), self.windows(failed="backend")),
+            ("没有全部通过：不开界面的场景", self.report(), self.windows(failed="scenarios")),
             ("没有全部通过", self.report(), self.windows(failed="service")),
             ("不是 just e2e 或 just e2e-windows 的报告", self.report(), without),
         ):
@@ -921,11 +981,12 @@ class Retrying(Release):
 
     def retry(self, *stopped, attempt=1):
         (self.home / "run").write_text(json.dumps({"attempt": attempt, "stopped": stopped}))
-        return [SCRIPTS / "retry-release.sh", "7"]
+        return [SCRIPTS / "rerun-unmet.sh", "7"]
 
     def test_only_a_run_that_got_no_machine_is_queued_again(self):
         self.passes(*self.retry((9, "Process completed with exit code 1.")))
         self.passes(*self.retry((0, "The run was canceled by a person.")))
+        self.passes(*self.retry((9, "The job has exceeded the maximum execution time of 1h0m0s")))
         self.passes(*self.retry(self.NO_MACHINE, (9, "Process completed with exit code 1.")))
         self.refused("just release-mac", *self.retry(self.NO_MACHINE, attempt=10))
         self.assertEqual(self.asked("rerun-failed-jobs"), [])

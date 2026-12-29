@@ -1,11 +1,39 @@
 # CI 与发布
 
-改动怎样被检查，怎样发一个稳定版或测试版。测试在维护者的 Mac 上跑，Windows 的在[虚拟机](20261228-windows_vm.md#tests)里；[发布的全部任务](20261228-release_flow.md#release_flow)和日常另跑一遍的 [Windows 检查](20261227-windows.md#ci)在 GitHub 托管的机器上；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
+推送后自动检查什么，怎样发一个稳定版或测试版。检查、发布前的验收和发布各管什么，见[三关](20261031-testing.md#where_tests_run)；为什么这样发布，见[决策：怎样发布和更新](../decisions/20261223-releases.md)。
 
 <a id="ci"></a>
 ## 检查
 
-推送到 `main` 和 `rc/` 分支不触发 Mac 的检查，合并前[跑多少](20261031-testing.md#running_tests)由改动的大小决定。发布前跑 `just e2e --packaged --real` 和 `just e2e-windows run`，凭两份报告给提交[打标记](20261228-release_flow.md#tested)，没有标记的提交发不出去。Pull Request 也不触发，由维护者在本机验证后合并。
+[`ci.yml`](../../.github/workflows/ci.yml) 在推送到 `main` 和 `ci/` 开头的分支时跑，不启动整个产品：
+
+```mermaid
+flowchart LR
+  repo[Ubuntu：文档库、格式、架构测试、脚本的测试]
+  clippy[Windows：Clippy]
+  build[Windows：编译服务和测试] --> tests[后端测试，分 4 份]
+  app[Windows：编译应用，单元测试和源码测试]
+```
+
+- **每个提交都跑全部**，不按改了哪些文件挑：挑错了就漏测。
+- 合并前想先看结果，推到 `ci/<名字>` 分支；再推一次，旧的一轮自动取消。`main` 上的每一轮都跑完。
+- **同一个提交在 `ci/` 分支上整套通过，快进到 `main` 时不再跑**（[`ci_passed.py`](../../.github/scripts/ci_passed.py)）。跳过的运行也显示成功，但不算证据：每个任务都真的跑过才算。查不到就照常跑。要再跑一遍，点「Re-run all jobs」。
+- **红了就发不了版**：[测过的标记](20261228-release_flow.md#tested)要它在同一个提交上整套通过，Windows 的验收不重跑它查的东西。
+- 别人的 crate 编译出来的留到下一轮用，只有 `main` 写得进去。所以改了依赖或编译器后，`main` 上即使跳过测试，也会编译一次把缓存填上。Janus 自己的每次重新编译。
+- Pull Request 不触发，由维护者在本机验证后合并。
+
+<a id="ci_mac"></a>
+### Mac 的检查
+
+[`ci-mac.yml`](../../.github/workflows/ci-mac.yml) 和上面同时开始，单独一个工作流，Windows 和 Ubuntu 的结论不等它。只有一个任务，排到一次就跑完：Clippy、后端测试、应用测试（要窗口真的显示的除外）、只有 Mac 能跑的脚本测试。机器和 Xcode 跟打正式包的一样。
+
+**这种机器不一定排得到。** 约 15 分钟没排到，GitHub 就取消任务。[`no-mac.yml`](../../.github/workflows/no-mac.yml) 随后重跑一次，这次不再排队，直接通过：
+
+- **绿色不等于在 Mac 上测过。** 没排到时，运行里有一个成功的「No Mac was free」，摘要写着「没排到 Mac，这次没测」。`just mark-tested` 也会说。
+- **只有没排到机器才这样。** 排到以后编译失败、测试失败或超时，都是红的。
+- 不自动再排。想再排一次，点「Re-run all jobs」。
+- 漏掉的由发布前的 `just e2e` 补：它在本机跑全部 Mac 测试，不论这里排到没有。
+- 不用 Intel 的机器，[为什么](../decisions/20261228-release_machines.md#mac_checks)。
 
 <a id="rust_toolchain"></a>
 ### Rust 版本
@@ -74,7 +102,7 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 
 3. 审查上次发布之后的全部改动：`/code-review medium`，照 [`REVIEW.md`](../../REVIEW.md)。修掉确认的问题，只复看修的那几处，不整轮重审。
 4. 写更新记录，单独一个提交：`Write the change log for <版本>`。
-5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
+5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。先把它推到 `ci/<名字>`，CI 和它们同时跑。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
 6. 推提交，[打测过的标记](20261228-release_flow.md#tested)，再打标签。推之前再 `git fetch`，main 动过就 rebase，换了提交要重新测。
 7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。GitHub 一直排不到或用不了时，[在本机发](20261229-release_local.md)。
 

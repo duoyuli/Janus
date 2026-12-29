@@ -30,9 +30,10 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "testdata"), os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from lib import Failure  # noqa: E402
+from local_http import LocalServer  # noqa: E402
 import credentials  # noqa: E402
 import product  # noqa: E402
 import macvm  # noqa: E402
@@ -88,7 +89,7 @@ class Registry:
             def log_message(self, *a):
                 pass
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = LocalServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

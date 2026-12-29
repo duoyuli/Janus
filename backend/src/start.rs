@@ -36,7 +36,11 @@ fn lock_home(layout: &janus_base::layout::Layout) -> Result<std::fs::File> {
     let mut file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&pid)?;
     if !janus_base::sys::lock(&file)? {
         let owner = std::fs::read_to_string(&pid).unwrap_or_default();
-        anyhow::bail!(held_elsewhere(owner.trim(), &layout.home().display().to_string(), PACKAGED));
+        anyhow::bail!(held_elsewhere(
+            owner.trim(),
+            &layout.home().display().to_string(),
+            janus_base::config::packaged()
+        ));
     }
     file.set_len(0)?;
     write!(file, "{}", std::process::id())?;
@@ -55,12 +59,19 @@ fn held_elsewhere(owner: &str, home: &str, packaged: bool) -> String {
     }
 }
 
-/// Whether this is a package build (the installer's), not one from source.
-const PACKAGED: bool = option_env!("JANUS_VERSION").is_some();
+/// What a package is built with; nothing in a build from source.
+pub struct Build {
+    pub version: Option<&'static str>,
+    /// `StewardConfig::github_secret`.
+    pub github_secret: &'static str,
+}
 
 /// What `janus` does with its arguments: a command, or with none, the service until it stops.
 // @project-doc docs/architecture/20261116-modules.md#startup
-pub async fn main() -> Result<()> {
+pub async fn main(build: Build) -> Result<()> {
+    if let Some(version) = build.version {
+        janus_base::config::release_is(version);
+    }
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         // Setting Janus up from a terminal: a client of the running service (`cli`).
@@ -68,7 +79,7 @@ pub async fn main() -> Result<()> {
             std::process::exit(crate::cli::main(std::env::args().skip(1).collect()).await)
         }
         Some("--version" | "-V") => {
-            println!("janus {}", janus_base::config::VERSION);
+            println!("janus {}", janus_base::config::version());
             return Ok(());
         }
         Some("migrate") => {
@@ -98,7 +109,7 @@ pub async fn main() -> Result<()> {
         Some("--help" | "-h") => {
             println!(
                 "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_COMPUTER_USE_URL (computer_use_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_LOCAL_REMOTES (local_remotes), JANUS_OTHER_DEVICES_HOST (other_devices_host) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
-                janus_base::config::VERSION
+                janus_base::config::version()
             );
             return Ok(());
         }
@@ -170,6 +181,7 @@ pub async fn main() -> Result<()> {
             connectors_url: settings.connectors_url.clone(),
             mail_url: settings.mail_url.clone(),
             apple_helper: settings.apple_helper.clone(),
+            github_secret: build.github_secret,
             trash_dir: settings.trash_dir.clone(),
         },
         other_devices: janus_access::other_devices::OtherDevicesConfig {
@@ -322,7 +334,7 @@ pub async fn main() -> Result<()> {
     app.solos.consolidations_due();
     janus_base::config::log(format!(
         "{} · http://{addr}  ·  home {}",
-        janus_base::config::VERSION,
+        janus_base::config::version(),
         app.k.cfg.layout.home().display()
     ));
     crate::api::other_devices::follow(&app).await;

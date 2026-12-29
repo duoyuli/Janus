@@ -56,7 +56,7 @@ pub(crate) fn legacy_version(said: &Value) -> Option<&'static str> {
 fn meta() -> Value {
     json!({
         PROTOCOL_KEY: MODERN,
-        "io.modelcontextprotocol/clientInfo": { "name": "janus", "version": janus_base::config::VERSION },
+        "io.modelcontextprotocol/clientInfo": { "name": "janus", "version": janus_base::config::version() },
         "io.modelcontextprotocol/clientCapabilities": { "roots": {} },
     })
 }

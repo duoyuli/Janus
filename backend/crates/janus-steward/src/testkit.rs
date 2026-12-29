@@ -72,6 +72,7 @@ pub fn config(dir: &Path) -> StewardConfig {
         connectors_url: String::new(),
         mail_url: String::new(),
         apple_helper: String::new(),
+        github_secret: "",
         // Never the person's Trash.
         trash_dir: dir.join("trash").written(),
     }

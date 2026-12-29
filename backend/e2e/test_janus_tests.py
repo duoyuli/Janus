@@ -28,16 +28,28 @@ def quiet(_):
 
 
 class Steps(unittest.TestCase):
-    def test_all_of_them_by_default_and_a_group_with_what_it_needs(self):
-        everything = {s.group for s in t.steps() if s.group}
-        self.assertEqual(everything, set(t.GROUPS))
+    def test_what_ci_does_not_run_by_default_and_a_group_with_what_it_needs(self):
+        self.assertEqual({s.group for s in t.steps() if s.group}, {"scenarios", "window", "install", "agents"})
+        self.assertEqual({s.group for s in t.steps(t.GROUPS) if s.group}, set(t.GROUPS))
+        self.assertEqual([s.name for s in t.steps(["backend"])], ["service", "backend"])
+        self.assertIn("start", [s.name for s in t.steps()], "whether another account reads the data is asked nowhere else")
         self.assertEqual([s.name for s in t.steps(["app"])], ["app", "app-tests"])
         self.assertEqual([s.name for s in t.steps(["window:a", "window:b"])], ["service", "app", "window"])
         window = t.steps(["window:a", "window:b"])[-1].commands[0][0]
         self.assertEqual(window[-3:], ["--only", "a", "b"])
 
-    def test_only_the_step_with_windows_presses_keys(self):
-        self.assertEqual([s.name for s in t.steps() if s.window], ["window"])
+    def test_installing_needs_what_is_packed_and_nothing_else(self):
+        self.assertEqual([(s.name, s.after) for s in t.steps(["install"])], [("pack", ()), ("install", ("pack",))])
+        # rustup goes by the file in the folder it runs in.
+        self.assertEqual({cwd for argv, cwd in t.steps(["install"])[0].commands if argv[0] == "rustup"}, {"../packing/backend"})
+        # Both would fetch the toolchain at once.
+        self.assertEqual(next(s for s in t.steps() if s.name == "pack").after, ("service",))
+
+    def test_the_one_for_people_is_installed_where_the_other_left_nothing(self):
+        said = [" ".join(argv) for argv, _ in t.steps(["install"])[-1].commands]
+        self.assertEqual([("install.py" in one, "--official" in one, ".janus" in one) for one in said], [(True, False, False), (False, False, True), (True, True, False)])
+        official = [" ".join(argv) for argv, _ in t.steps(["install"])[0].commands if "dist/official" in " ".join(argv)]
+        self.assertEqual([("--trial" in one) for one in official], [False])
 
     def test_a_group_that_is_none_is_refused(self):
         for asked in ("windows", "app:one", "lint:x"):
@@ -52,7 +64,7 @@ class Order(unittest.TestCase):
         def run(step):
             ran.append(step.name)
             return (1 if step.name == "service" else 0), 1.0
-        came = t.run_all(t.steps(), run, quiet)
+        came = t.run_all(t.steps(["app", "window"]), run, quiet)
         self.assertEqual(sorted(ran), ["app", "app-tests", "service"])
         self.assertEqual(came["window"], None)
         self.assertEqual(came["app-tests"], (0, 1.0))
@@ -65,6 +77,22 @@ class Order(unittest.TestCase):
             with self.subTest(said), self.assertRaisesRegex(SystemExit, said):
                 t.run_all(steps, run, say=lambda _: None)
         self.assertEqual([c.args[0].name for c in run.call_args_list], ["app"])
+
+    def test_only_one_step_at_a_time_has_the_screen(self):
+        self.assertEqual([s.name for s in t.steps() if s.window], ["window", "install", "agents"])
+        at_it, lock, most = [], threading.Lock(), []
+
+        def run(step):
+            with lock:
+                at_it.append(step)
+                most.append(sum(s.window for s in at_it))
+            time.sleep(0.02)
+            with lock:
+                at_it.remove(step)
+            return (1 if step.name == "window" else 0), 1.0
+        came = t.run_all(t.steps(), run, quiet)
+        self.assertEqual(max(most), 1)
+        self.assertEqual((came["install"], came["agents"]), ((0, 1.0), (0, 1.0)))
 
     def test_stopping_does_not_wait_for_what_runs(self):
         going, ended = threading.Event(), threading.Event()
@@ -96,7 +124,7 @@ class Order(unittest.TestCase):
 class Report(unittest.TestCase):
     def report(self, only=(), code=0, commit="c", known=()):
         todo = t.steps(only)
-        came = {s.name: (code if s.name == "backend" else 0, 60.0) for s in todo}
+        came = {s.name: (code if s.name == "scenarios" else 0, 60.0) for s in todo}
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             fine = t.summary("c", todo, came, 100, list(known), out)
@@ -119,7 +147,7 @@ class Report(unittest.TestCase):
         fine, text, said = self.report(code=3)
         self.assertFalse(fine or said["passed"])
         self.assertIn("没通过（3）", text)
-        self.assertEqual([s["name"] for s in said["steps"] if not s["passed"]], ["后端测试"])
+        self.assertEqual([s["name"] for s in said["steps"] if not s["passed"]], ["不开界面的场景"])
 
     def test_what_is_known_to_fail_is_told(self):
         _, text, said = self.report(known=[{"name": "a::b", "why": "还没做"}])
@@ -158,13 +186,15 @@ class Whole(unittest.TestCase):
             (Path(tmp) / t.COPY).mkdir()
             (Path(tmp) / t.COPY / "saved").touch()
             out = Path(tmp) / "out"
-            for name, value in (("machine", lambda *_: contextlib.nullcontext()), ("put_checkout", mock.Mock()), ("collect", mock.Mock()), ("known", lambda _: []),
+            for name, value in (("machine", lambda *_: contextlib.nullcontext()), ("put_checkout", mock.Mock()), ("put_packing", mock.Mock()), ("collect", mock.Mock()), ("known", lambda _: []),
                                 ("run_all", lambda todo: {s.name: (0, 1.0) for s in todo})):
                 patched.enter_context(mock.patch.object(t, name, value))
             patched.enter_context(mock.patch.object(t.winvm, "COPIES", Path(tmp)))
             patched.enter_context(mock.patch.object(t.lib, "clean_commit", mock.Mock(side_effect=seen)))
             patched.enter_context(mock.patch.object(t.subprocess, "run", return_value=found))
             self.assertEqual(t.run(argparse.Namespace(commit="HEAD", only=list(only), out=out, memory=8)), 0)
+            # What it needs is fetched for the step that packs alone.
+            self.assertEqual(t.put_packing.called, not only or "install" in only)
             return printed.getvalue(), json.loads((out / "summary.json").read_text(encoding="utf-8"))
 
     def test_it_counts_for_the_commit_checked_out_all_along(self):

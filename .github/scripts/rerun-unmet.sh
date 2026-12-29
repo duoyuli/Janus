@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the failed jobs of a run again if all that stopped it is that GitHub had no machine for a job, for up to 10
-# attempts, some two and a half hours.
+# attempts, some two and a half hours. (A run of ci-mac.yml started again this way does not queue: one is all it takes.)
 #
-#   retry-release.sh <run id>
+#   rerun-unmet.sh <run id>
 set -euo pipefail
 
 repo="${GITHUB_REPOSITORY:-duoyuli/Janus}"
@@ -23,4 +23,4 @@ if [ "$attempt" -ge 10 ]; then
   exit 1
 fi
 gh api -X POST "repos/$repo/actions/runs/$run/rerun-failed-jobs" --silent
-echo "GitHub 没有分到机器，重新排队（第 $((attempt + 1)) 次）"
+echo "GitHub 没有分到机器，重新运行（第 $((attempt + 1)) 次）"

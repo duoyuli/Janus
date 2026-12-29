@@ -7,7 +7,7 @@ is thrown away, as an administrator.
 
 Usage: python other_account.py <folder with janus.exe>
 """
-# @project-doc docs/operations/20261227-windows.md#ci
+# @project-doc docs/operations/20261228-windows_vm.md#tests
 
 import contextlib
 import ctypes
