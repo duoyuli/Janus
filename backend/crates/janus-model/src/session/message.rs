@@ -2,6 +2,7 @@
 //! delivery (`MsgView`), and the newest one they said in a conversation, as taking it back reads it
 //! (`LastSaid`, which the record view answers through `janus_session::SaidSource`).
 
+use crate::dispatch::HandedBack;
 use crate::record::Actor;
 use crate::session::delivery::Delivery;
 use janus_base::wire_enum;
@@ -27,6 +28,9 @@ pub struct MsgView {
     pub delivered_seq: Option<i64>,
     /// The person took it back (`message.retracted`), and whether the agent had read it by then.
     pub retracted: Option<Retraction>,
+    /// What came of work this conversation dispatched, when that is what it tells.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handed: Option<HandedBack>,
 }
 
 wire_enum! {

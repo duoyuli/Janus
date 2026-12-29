@@ -13,10 +13,12 @@ use serde::{Deserialize, Serialize};
 pub enum StartedBy {
     /// The person, themselves or through the steward.
     Person,
-    /// A Loop: nobody watches it.
+    /// A Loop, or a chat whose digital employee hands work out: nobody watches it.
     Dispatch,
     /// A chat others were brought into, whose changes are in the folder already.
     Chat,
+    /// The person, for a chat whose digital employee hands out what needs changing: it changes nothing.
+    Dispatcher,
 }
 
 wire_enum! {
@@ -34,6 +36,8 @@ wire_enum! {
         AtWork = "at_work",
         /// Nobody watches it.
         Dispatched = "dispatched",
+        /// It changes nothing itself: what needs changing it hands out.
+        Dispatcher = "dispatcher",
         /// It takes over a chat's changes.
         FromChat = "from_chat",
         /// No branch is checked out to commit to.
@@ -69,7 +73,7 @@ impl From<PlaceWhy> for Placed {
 impl Placed {
     /// Whether the work gets a copy of its own; otherwise it changes the person's folder itself.
     pub fn in_copy(&self) -> bool {
-        !matches!(self.why, PlaceWhy::NoGit | PlaceWhy::NoCommit | PlaceWhy::Clean)
+        !matches!(self.why, PlaceWhy::NoGit | PlaceWhy::NoCommit | PlaceWhy::Clean | PlaceWhy::Dispatcher)
     }
 
     /// Whether it changes the folder of a repository itself, and commits there what it did.
@@ -98,6 +102,11 @@ impl Placed {
                     .into();
             }
             PlaceWhy::Clean => return l.pick("直接改这个文件夹", "Works in this folder itself").into(),
+            PlaceWhy::Dispatcher => {
+                return l
+                    .pick("只看不改，要改的派出去", "Looks but changes nothing; what needs changing is dispatched")
+                    .into();
+            }
             PlaceWhy::Team => return l.pick("在副本里改", "Works in a copy").into(),
             PlaceWhy::Uncommitted if n == 1 => l.pick("有 1 个文件没提交", "1 file is not committed").to_string(),
             PlaceWhy::Uncommitted => tr!(l, "有 {n} 个文件没提交", "{n} files are not committed"),
@@ -105,7 +114,7 @@ impl Placed {
                 let other = self.other.as_deref().unwrap_or_default();
                 tr!(l, "「{other}」正在直接改", "“{other}” is working in this folder")
             }
-            PlaceWhy::Dispatched => l.pick("是值班派出的", "a Loop dispatched it").into(),
+            PlaceWhy::Dispatched => l.pick("是派出去的活", "it was dispatched").into(),
             PlaceWhy::FromChat => l.pick("是从对话接着做的", "it goes on from a chat").into(),
             PlaceWhy::NoBranch => l.pick("没有检出分支", "no branch is checked out").into(),
             PlaceWhy::Halfway => {
@@ -121,6 +130,9 @@ impl Placed {
 /// works in the folder itself now. Read, asked and put on record while `WorktreeWrites` is held.
 // @project-doc docs/decisions/20261228-where_work_happens.md#where
 pub fn judge(checkout: Option<&Checkout>, by: StartedBy, other: Option<String>) -> Result<Placed> {
+    if by == StartedBy::Dispatcher {
+        return Ok(PlaceWhy::Dispatcher.into());
+    }
     let Some(checkout) = checkout else { return Ok(PlaceWhy::NoGit.into()) };
     if checkout.head.is_empty() {
         return Ok(PlaceWhy::NoCommit.into());
@@ -128,7 +140,7 @@ pub fn judge(checkout: Option<&Checkout>, by: StartedBy, other: Option<String>) 
     match by {
         StartedBy::Dispatch => return Ok(PlaceWhy::Dispatched.into()),
         StartedBy::Chat => return Ok(PlaceWhy::FromChat.into()),
-        StartedBy::Person => {}
+        StartedBy::Person | StartedBy::Dispatcher => {}
     }
     let top = &checkout.top;
     if let Some(Stop::Unfinished { what, .. }) = unfinished(top) {
@@ -179,6 +191,8 @@ mod tests {
         assert_eq!(asked(&dir.join("sub"), Person, None).why, PlaceWhy::Clean);
         assert_eq!(asked(&dir, Dispatch, None).why, PlaceWhy::Dispatched);
         assert_eq!(asked(&dir, Chat, None).why, PlaceWhy::FromChat);
+        let looks = asked(&dir, Dispatcher, Some("改首页"));
+        assert!(!looks.in_copy() && !looks.commits_there());
         let busy = asked(&dir, Person, Some("改首页"));
         assert!(busy.in_copy());
         assert_eq!(busy.words(Lang::Zh), "在副本里改，因为「改首页」正在直接改");

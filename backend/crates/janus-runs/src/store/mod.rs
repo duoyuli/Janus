@@ -22,12 +22,15 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 use std::path::PathBuf;
 
-/// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
+/// Who a goal run is for, as `runs` records it: the person's own, or a dispatch of a Loop, the
+/// steward or a chat.
+#[derive(Clone, Copy)]
 pub struct OriginRow<'a> {
     pub origin: RunOrigin,
     pub loop_id: Option<&'a str>,
     pub key: Option<&'a str>,
     pub source: Option<&'a str>,
+    pub chat_id: Option<&'a str>,
 }
 
 /// What changed about an attempt besides its status: whichever of these are known now.
@@ -192,8 +195,8 @@ impl RunsDb for Db {
         let tx = conn.transaction()?;
         in_open_project(&tx, snapshot)?;
         tx.execute(
-            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
-             VALUES (?1, ?2, ?3, ?4, ?10, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url, chat_id)
+             VALUES (?1, ?2, ?3, ?4, ?10, ?5, ?6, ?7, ?8, ?9, ?11)",
             params![
                 first.record_id,
                 goal,
@@ -204,7 +207,8 @@ impl RunsDb for Db {
                 origin.loop_id,
                 origin.key,
                 origin.source,
-                RecordStatus::Queued.as_str()
+                RecordStatus::Queued.as_str(),
+                origin.chat_id
             ],
         )?;
         insert_event_in(&tx, first)?;
@@ -217,8 +221,8 @@ impl RunsDb for Db {
         let tx = conn.transaction()?;
         in_open_project(&tx, a.snapshot)?;
         let made = tx.execute(
-            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url, title)
-             SELECT id, ?2, ?3, ?4, ?5, ?6, origin, loop_id, dispatch_key, source_url, title FROM solos WHERE id = ?1 AND kind = ?7",
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url, chat_id, title)
+             SELECT id, ?2, ?3, ?4, ?5, ?6, origin, loop_id, dispatch_key, source_url, chat_id, title FROM solos WHERE id = ?1 AND kind = ?7",
             params![
                 a.id,
                 a.goal,

@@ -225,6 +225,9 @@ pub struct RunInfo {
     /// What a chat's copy has that the person's branch does not, as last told.
     #[serde(skip)]
     pub left: Option<ChatChanges>,
+    /// What it last had there before all of it went to the branch; none while something is left.
+    #[serde(skip)]
+    pub brought: Option<ChatChanges>,
     pub git: bool,
     pub base_ref: String,
     pub error: String,
@@ -1218,6 +1221,7 @@ impl RunState {
                 routed_seq: None,
                 delivered_seq: None,
                 retracted: None,
+                handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
             });
         } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);
@@ -1344,7 +1348,9 @@ impl RunState {
     /// What a chat's copy has that the branch does not: its diff is the chat's changes to review. One told
     /// before stays among the outputs, so comments begun on it can still be sent.
     fn on_left(&mut self, e: &Event, d: &Value) {
+        let had = self.run.left.take().or(self.run.brought.take());
         self.run.left = ChatChanges::deserialize(d).ok().filter(|c| c.files > 0);
+        self.run.brought = had.filter(|_| self.run.left.is_none());
         if let Some(c) = &self.run.left {
             self.outputs.push(OutputView {
                 name: c.name.clone(),

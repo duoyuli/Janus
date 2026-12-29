@@ -164,7 +164,7 @@ impl Solos {
             return Ok(ChatPlace { workdir: folder, placed, copy: None });
         };
         let carried = match by {
-            StartedBy::Dispatch => None,
+            StartedBy::Dispatch | StartedBy::Dispatcher => None,
             StartedBy::Person | StartedBy::Chat => worktrees::commit_uncommitted(&checkout.top, &checkout.head, l)?,
         };
         let snap = WorktreeSnap { repo: checkout.top.clone(), branch: checkout.branch.clone(), carried };
@@ -402,7 +402,7 @@ impl Solo {
     }
 
     pub(super) fn in_persons_folder(&self) -> bool {
-        self.kind == SoloKind::Chat && self.project.is_some() && self.copy.is_none()
+        self.kind == SoloKind::Chat && self.project.is_some() && self.copy.is_none() && !self.dispatches
     }
 
     /// The top of the repository whose folder it works in itself, asked of git once.

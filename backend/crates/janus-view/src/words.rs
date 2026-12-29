@@ -11,6 +11,7 @@ use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, span};
 use janus_base::tr;
+use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::hue::Hue;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
@@ -50,6 +51,10 @@ pub struct Words {
     /// How those who wait for an Agent's quota can go on, by the wait's key (`Views::quota_choices`):
     /// the Agents as they are now, not as the log left them.
     pub quota: HashMap<String, QuotaNow>,
+    /// Who works on each record this chat dispatched, by its id.
+    pub dispatched: HashMap<String, Vec<Face>>,
+    /// A chat another one dispatched, which hears what comes of it until the person writes here.
+    pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
     pub zone: jiff::tz::TimeZone,
 }
@@ -106,6 +111,8 @@ impl Words {
             title: String::new(),
             loop_title: None,
             quota: HashMap::new(),
+            dispatched: HashMap::new(),
+            reports: false,
             zone,
         }
     }

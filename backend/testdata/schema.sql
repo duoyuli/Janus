@@ -6,7 +6,7 @@ CREATE TABLE runs (
   snapshot TEXT NOT NULL,
   status TEXT NOT NULL,
   created_at INTEGER NOT NULL
-, origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '');
+, origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', chat_id TEXT);
 CREATE TABLE attempts (
   run_id TEXT NOT NULL REFERENCES runs(id),
   subtask TEXT NOT NULL,
@@ -122,7 +122,7 @@ CREATE TABLE solos (
            snapshot TEXT NOT NULL,
            status TEXT NOT NULL,
            created_at INTEGER NOT NULL
-         , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT);
+         , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, chat_id TEXT);
 CREATE TABLE "events" (
            record_id TEXT NOT NULL,
            seq INTEGER NOT NULL,
@@ -220,20 +220,22 @@ CREATE INDEX steward_team_messages_message ON steward_team_messages (message);
 CREATE INDEX memories_project ON memories (project, updated_at);
 CREATE INDEX memory_revisions_project ON memory_revisions (project, change);
 CREATE INDEX solos_loop ON solos (loop_id, created_at) WHERE loop_id IS NOT NULL;
-CREATE INDEX runs_heads
-               ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status);
-CREATE INDEX solos_heads
-               ON solos (kind, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status);
 CREATE UNIQUE INDEX runs_dispatch_key
                ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 CREATE UNIQUE INDEX solos_dispatch_key
                ON solos (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
 CREATE INDEX steward_messages_at ON steward_messages (at);
 CREATE INDEX steward_routine_runs_at ON steward_routine_runs (routine, at);
+CREATE INDEX runs_heads
+           ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status, chat_id);
+CREATE INDEX solos_heads
+           ON solos (kind, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status, chat_id);
+CREATE INDEX runs_chat ON runs (chat_id) WHERE chat_id IS NOT NULL;
+CREATE INDEX solos_chat ON solos (chat_id) WHERE chat_id IS NOT NULL;
 INSERT INTO "configs" VALUES('other_devices','app','{"enabled":true}',0);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 160;
+PRAGMA user_version = 162;
 COMMIT;

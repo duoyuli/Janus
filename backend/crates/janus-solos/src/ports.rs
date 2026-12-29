@@ -34,7 +34,7 @@ impl SoloStarts for Solos {
         let origin = match origin {
             RunOrigin::User => RecordOrigin::User,
             RunOrigin::Steward => RecordOrigin::Steward { dispatch_key: None },
-            RunOrigin::Loop => bail!("a Loop opens its chats itself"),
+            RunOrigin::Loop | RunOrigin::Chat => bail!("what dispatches opens its chats itself"),
         };
         solos.start_chat(c, origin)
     }

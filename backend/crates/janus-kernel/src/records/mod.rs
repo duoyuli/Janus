@@ -8,7 +8,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::status::RunOrigin;
-use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
 use janus_model::who::Who;
 use janus_store::{ConfigKind, Db, sql_status, wire};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -99,7 +99,7 @@ pub fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
 pub fn select_runs(rest: &str) -> String {
     let queued = sql_status(RecordStatus::Queued.as_str());
     format!(
-        "SELECT id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url,
+        "SELECT id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url, chat_id,
                 CASE WHEN status = {queued} THEN (
                   SELECT COUNT(*) FROM runs q WHERE q.status = {queued}
                     AND (q.created_at < runs.created_at OR (q.created_at = runs.created_at AND q.id <= runs.id))
@@ -125,16 +125,16 @@ pub fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Goal,
-        origin: RecordOrigin::read(wire(r, 6, RunOrigin::parse)?, r.get(7)?, r.get(8)?, r.get(9)?)?,
-        queue_position: r.get(10)?,
-        title: r.get(11)?,
+        origin: RecordOrigin::read(r, 6)?,
+        queue_position: r.get(11)?,
+        title: r.get(12)?,
     })
 }
 
 /// A query over `solos` that reads whole rows (`solo_row`): `rest` follows `FROM solos`.
 pub fn select_solos(rest: &str) -> String {
     format!(
-        "SELECT id, title, workdir, snapshot, status, created_at, kind, origin, loop_id, dispatch_key, source_url
+        "SELECT id, title, workdir, snapshot, status, created_at, kind, origin, loop_id, dispatch_key, source_url, chat_id
          FROM solos {rest}"
     )
 }
@@ -149,15 +149,15 @@ pub fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Solo(wire(r, 6, SoloKind::parse)?),
-        origin: RecordOrigin::read(wire(r, 7, RunOrigin::parse)?, r.get(8)?, r.get(9)?, r.get(10)?)?,
+        origin: RecordOrigin::read(r, 7)?,
         queue_position: None,
         title: r.get(1)?,
     })
 }
 
 /// A row of `runs` (a goal) or of `solos`, as the API sends it. A Solo has no place in the queue;
-/// its origin is the person's, a Loop's for a chat it dispatched, or the steward's (no key) for a
-/// chat it started.
+/// its origin is the person's, a Loop's or another chat's for a chat it dispatched, or the
+/// steward's (no key) for a chat it started.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordRow {
@@ -183,9 +183,17 @@ pub struct RecordRow {
     pub title: String,
 }
 
-/// Who asked for a record and what came with it (`origin`, `loop_id`, `dispatch_key` and
-/// `source_url` of `runs` and `solos`), sent as `origin` with `loopId`, `dispatchKey` and
-/// `sourceUrl`. The dispatch key is unique among the runs one kind of origin dispatched to a
+impl RecordRow {
+    /// A chat whose digital employee hands work out (`canDispatch` as it was taken): in a project,
+    /// and the person's own. Whoever was dispatched dispatches nobody further.
+    pub fn dispatches(&self) -> bool {
+        self.kind == RecordKind::Solo(SoloKind::Chat) && self.origin.dispatches(&self.snapshot)
+    }
+}
+
+/// Who asked for a record and what came with it (`origin`, `loop_id`, `dispatch_key`, `source_url`
+/// and `chat_id` of `runs` and `solos`), sent as `origin` with `loopId`, `dispatchKey`,
+/// `sourceUrl` and `chatId`. The dispatch key is unique among the runs one kind of origin dispatched to a
 /// project (`runs_dispatch_key`) and among the chats (`solos_dispatch_key`), so a Loop's key and
 /// the steward's never meet.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -198,14 +206,24 @@ pub enum RecordOrigin {
     Loop { loop_id: String, dispatch_key: String, source_url: Option<String> },
     /// The steward: a goal it dispatched, with its key, or a chat it started (none).
     Steward { dispatch_key: Option<String> },
+    /// A chat's dispatch: the chat whose digital employee handed it out and hears what comes of it.
+    Chat { chat_id: String },
 }
 
 impl RecordOrigin {
+    /// Whether a chat of `snapshot` with this origin dispatches (`RecordRow::dispatches`).
+    pub fn dispatches(&self, snapshot: &Value) -> bool {
+        matches!(self, RecordOrigin::User | RecordOrigin::Steward { .. })
+            && snapshot["project"].is_object()
+            && snapshot["members"].as_array().into_iter().flatten().any(|m| m["canDispatch"] == true)
+    }
+
     pub fn kind(&self) -> RunOrigin {
         match self {
             RecordOrigin::User => RunOrigin::User,
             RecordOrigin::Loop { .. } => RunOrigin::Loop,
             RecordOrigin::Steward { .. } => RunOrigin::Steward,
+            RecordOrigin::Chat { .. } => RunOrigin::Chat,
         }
     }
 
@@ -217,12 +235,20 @@ impl RecordOrigin {
         }
     }
 
+    /// The chat that dispatched it.
+    pub fn chat_id(&self) -> Option<&str> {
+        match self {
+            RecordOrigin::Chat { chat_id } => Some(chat_id),
+            _ => None,
+        }
+    }
+
     /// The key it was dispatched under, by a Loop or the steward.
     pub fn dispatch_key(&self) -> Option<&str> {
         match self {
             RecordOrigin::Loop { dispatch_key, .. } => Some(dispatch_key),
             RecordOrigin::Steward { dispatch_key } => dispatch_key.as_deref(),
-            RecordOrigin::User => None,
+            RecordOrigin::User | RecordOrigin::Chat { .. } => None,
         }
     }
 
@@ -234,26 +260,26 @@ impl RecordOrigin {
         }
     }
 
-    /// The origin of a stored row: its kind, and the columns that go with it. A Loop's run
-    /// without its Loop or key is an error, not a default.
-    fn read(
-        kind: RunOrigin,
-        loop_id: Option<String>,
-        key: Option<String>,
-        source_url: Option<String>,
-    ) -> rusqlite::Result<RecordOrigin> {
-        Ok(match kind {
+    /// The origin of a stored row: its kind (column `at`), and the columns that go with it, in the
+    /// order `loop_id`, `dispatch_key`, `source_url`, `chat_id`. One dispatched without what
+    /// dispatched it is an error, not a default.
+    fn read(r: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<RecordOrigin> {
+        let lacks = |what: &str| {
+            Err(rusqlite::Error::FromSqlConversionFailure(at, rusqlite::types::Type::Text, what.to_string().into()))
+        };
+        let key: Option<String> = r.get(at + 2)?;
+        Ok(match wire(r, at, RunOrigin::parse)? {
             RunOrigin::User => RecordOrigin::User,
             RunOrigin::Steward => RecordOrigin::Steward { dispatch_key: key },
-            RunOrigin::Loop => match (loop_id, key) {
-                (Some(loop_id), Some(dispatch_key)) => RecordOrigin::Loop { loop_id, dispatch_key, source_url },
-                _ => {
-                    return Err(rusqlite::Error::FromSqlConversionFailure(
-                        6,
-                        rusqlite::types::Type::Text,
-                        "值班派出的任务缺少值班或派发的 key".into(),
-                    ));
+            RunOrigin::Loop => match (r.get(at + 1)?, key) {
+                (Some(loop_id), Some(dispatch_key)) => {
+                    RecordOrigin::Loop { loop_id, dispatch_key, source_url: r.get(at + 3)? }
                 }
+                _ => return lacks("值班派出的任务缺少值班或派发的 key"),
+            },
+            RunOrigin::Chat => match r.get(at + 4)? {
+                Some(chat_id) => RecordOrigin::Chat { chat_id },
+                None => return lacks("对话派出的记录缺少那个对话"),
             },
         })
     }
@@ -281,6 +307,8 @@ pub struct RecordHead {
     /// The project it was made in, by id; `None` for a temporary chat.
     pub project: Option<String>,
     pub status: RecordStatus,
+    /// The chat that dispatched it.
+    pub chat_id: Option<String>,
 }
 
 /// Event kinds as a SQL list, `'a', 'b'`: queries name kinds through `EventKind`, never as text.
@@ -468,6 +496,13 @@ pub trait RecordsDb {
     /// The goal runs and the chats a Loop dispatched at `since` (ms) or later, newest first.
     fn dispatched_by(&self, loop_id: &str, since: i64, limit: usize) -> Result<Vec<RecordRow>>;
 
+    /// Every goal run and chat that chat `chat_id` dispatched, the oldest first.
+    fn dispatched_by_chat(&self, chat_id: &str) -> Result<Vec<RecordRow>>;
+
+    /// Whether the person has taken record `id` over from the chat that dispatched it: they wrote in
+    /// it since that chat last did. From then on what comes of it is theirs, and the chat is not told.
+    fn taken_over(&self, id: &str) -> Result<bool>;
+
     /// The goal runs of project `project` with a delivery (`run.delivered`) after `after` (ms), by
     /// their log and whenever they were made, latest delivery first; not the cancelled ones.
     fn delivered_after(&self, project: &str, after: i64, limit: usize) -> Result<Vec<RecordRow>>;
@@ -499,8 +534,8 @@ impl RecordsDb for Db {
         let conn = self.conn();
         in_open_project(&conn, snapshot)?;
         conn.execute(
-            "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url, chat_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 id,
                 kind.as_str(),
@@ -512,7 +547,8 @@ impl RecordsDb for Db {
                 origin.kind().as_str(),
                 origin.loop_id(),
                 origin.dispatch_key(),
-                origin.source_url()
+                origin.source_url(),
+                origin.chat_id()
             ],
         )?;
         Ok(())
@@ -716,6 +752,7 @@ impl RecordsDb for Db {
                     owner: wire(r, 1, LogOwner::parse)?,
                     project: r.get::<_, Option<String>>(2)?.filter(|id| !id.is_empty()),
                     status: wire(r, 3, RecordStatus::parse)?,
+                    chat_id: r.get(4)?,
                 })
             },
         )
@@ -823,6 +860,24 @@ impl RecordsDb for Db {
         Ok(rows)
     }
 
+    fn dispatched_by_chat(&self, chat_id: &str) -> Result<Vec<RecordRow>> {
+        let mut rows: Vec<RecordRow> = self.rows(&select_runs("WHERE chat_id = ?1"), [chat_id], run_row)?;
+        rows.extend(self.rows::<_, Vec<_>>(&select_solos("WHERE chat_id = ?1"), [chat_id], solo_row)?);
+        rows.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        Ok(rows)
+    }
+
+    fn taken_over(&self, id: &str) -> Result<bool> {
+        // What the chat says there is Janus's to send, and marked (`Sessions::post_from_chat`).
+        Ok(self.conn().query_row(
+            "SELECT EXISTS (SELECT 1 FROM events WHERE record_id = ?1 AND type = ?2 AND actor = ?3
+               AND seq > COALESCE((SELECT MAX(seq) FROM events WHERE record_id = ?1 AND type = ?2 AND actor = ?4
+                                     AND data ->> '$.by' IS NOT NULL), 0))",
+            params![id, EventKind::UserMessage.as_str(), Actor::User.as_str(), Actor::Janus.as_str()],
+            |r| r.get(0),
+        )?)
+    }
+
     fn delivered_after(&self, project: &str, after: i64, limit: usize) -> Result<Vec<RecordRow>> {
         let rest = format!(
             "JOIN (SELECT record_id, MAX(ts) AS delivered FROM events WHERE type = ?2 AND ts > ?3 GROUP BY record_id)
@@ -915,9 +970,9 @@ fn dispatched_sql(table: &str) -> String {
 /// every snapshot.
 fn heads_sql() -> String {
     format!(
-        "SELECT id, ?1 AS owner, {PROJECT_OF} AS project, status, created_at FROM runs INDEXED BY runs_heads
+        "SELECT id, ?1 AS owner, {PROJECT_OF} AS project, status, chat_id, created_at FROM runs INDEXED BY runs_heads
          UNION ALL
-         SELECT id, ?2, {PROJECT_OF}, status, created_at FROM solos INDEXED BY solos_heads WHERE kind = ?3
+         SELECT id, ?2, {PROJECT_OF}, status, chat_id, created_at FROM solos INDEXED BY solos_heads WHERE kind = ?3
          ORDER BY created_at DESC, id DESC"
     )
 }
