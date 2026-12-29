@@ -193,7 +193,7 @@ def answering(ctx, c):
 
 @scenario("settled-elsewhere")
 def settled_elsewhere(ctx, c):
-    """回答写到一半，在别处答掉了：对话里成员的表单、输入框上方负责人的提问都会消失，写了的字移到输入框，接在原来那句后面，并说一句；接着打的字不进下一张卡片"""
+    """回答写到一半，在别处答掉了：对话里成员的表单、负责人的提问都不能再写，写了的字移到输入框，接在原来那句后面，并说一句；接着打的字不进另一个提问"""
     ctx.serve()
     t = ctx.team("settled", lead="claude", members=("m1", "m2"), script={"T1": ["elicit"], "T2": ["elicit"]})
     run = t.run("先问清楚再做")
@@ -205,10 +205,7 @@ def settled_elsewhere(ctx, c):
     app.ready()
 
     def talk(s):
-        return s["run"]["conversations"]["member:lead"] if s["run"] and s["run"]["loaded"] else {"requests": [], "draft": ""}
-
-    def waits(s):
-        return [r["key"] for r in talk(s)["requests"]]
+        return s["run"]["conversations"]["member:lead"] if s["run"] and s["run"]["loaded"] else {"draft": ""}
 
     def written(s, name):
         return [f["text"] for f in s["fields"] if f["name"] == name]
@@ -223,22 +220,22 @@ def settled_elsewhere(ctx, c):
     c(talk(st)["draft"] == draft, f"写了一半的字移到输入框，接在原来那句后面（{talk(st)['draft']!r}）")
     c("这个请求不用回答了，你写的已移到输入框" in st["toasts"], "说了一句字到哪去了")
 
-    # What the lead asks is over the composer, one at a time: the next one takes its place under the person's fingers.
+    # What the lead asks is in the conversation too, each where it asked.
     asked = []
     for question in ("部署到哪个环境？", "什么时候发？"):
         _, err = lead.call("ask_user", {"question": question, "why": "只有你能定", "options": ["甲", "乙"]})
         c(not err, f"负责人提问：{question}")
         asked.append(run.wait_event("question.escalated", data__question=question)["data"]["key"])
-    st = app.until(lambda s: set(waits(s)) == set(asked) and written(s, NOTE), "两个提问在输入框上方", show=waits)
-    front, behind = waits(st)
-    tab_to(app, NOTE)
+    app.until(lambda s: written(s, NOTE) == ["", ""], "负责人的两个提问在对话里", show=lambda s: s["fields"])
+    app.do("focus member:lead")
+    tab_to(app, NOTE, "shift-tab")
     st = app.do("letters abc", "shot settled-asked")
-    c(written(st, NOTE) == ["abc"], f"正写着第一个的回答（{written(st, NOTE)}）")
-    run.act("answer", key=front, answer="甲")
-    st = app.until(lambda s: waits(s) == [behind], "别处答掉的提问消失，换成下一个", show=waits)
+    c(sorted(written(st, NOTE)) == ["", "abc"], f"正写着其中一个的回答（{written(st, NOTE)}）")
+    run.act("answer", key=asked[written(st, NOTE).index("abc")], answer="甲")
+    st = app.until(lambda s: written(s, NOTE) == [""], "别处答掉的提问不能再写，另一个还空着", show=lambda s: s["fields"])
     c(talk(st)["draft"] == draft + "\nabc", f"写的字也移到输入框（{talk(st)['draft']!r}）")
     st = app.do("letters xyz", "shot settled-kept")
-    c(not any("xyz" in text for text in written(st, NOTE)), f"接着打的字没有进下一张（{written(st, NOTE)}，settled-writing.png、settled-asked.png、settled-kept.png）")
+    c(written(st, NOTE) == [""], f"接着打的字没有进另一个提问（{written(st, NOTE)}，settled-writing.png、settled-asked.png、settled-kept.png）")
     c(all(drawn(app.picture(p)) for p in ("settled-writing", "settled-asked", "settled-kept")) and not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']} {st['problems']}）")
     leave(app)
     t.fake.finish_lead("停在这里")
