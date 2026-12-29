@@ -263,6 +263,7 @@ mod tests {
         let mut events = vec![ev(1, "user.message", "janus", "lead", said)];
         let mut st = HubState::new(());
         restore_notes(&mut st, &events, Lang::Zh);
+        assert!(st.notes["lead"][0].msg.from == Sender::Dispatcher);
         assert_eq!(st.notes["lead"][0].msg.text, "（来自接口人「接口人」，不是用户本人）\n列名也改成中文");
         events[0].text = "列名也改成中文".into();
         events.push(ev(2, "message.delivered", "janus", "lead", json!({ "ids": ["m1"] })));
