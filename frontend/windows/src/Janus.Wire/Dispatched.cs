@@ -37,7 +37,7 @@ public sealed record DispatchedWork(string Line, string WaitingLine, int Waiting
     public static DispatchedWork Of(Json j) => new(j["line"].Str, j["waitingLine"].Str, j["waiting"].Int ?? 0, [.. j["items"].Array.Select(i => new Dispatched(i))]);
 
     /// <summary>Both in one; empty once all of it is done.</summary>
-    public string Lines => string.Join(" · ", new[] { Line, WaitingLine }.Where(s => s.Length > 0));
+    public string Lines => string.Join(L.Text("，"), new[] { Line, WaitingLine }.Where(s => s.Length > 0));
 
     public Dispatched? Item(string id) => Items.FirstOrDefault(i => i.Id == id);
 }

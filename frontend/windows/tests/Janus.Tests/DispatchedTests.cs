@@ -57,12 +57,12 @@ public sealed class DispatchedTests
     public void A_chat_shows_what_it_handed_out_as_it_stands_and_what_came_back()
     {
         var view = new RecordView(Json.Parse(View));
-        Assert.Equal(("1 件在做 · 1 件等你", 1, "只看不改，要改的派出去"), (view.Dispatched.Lines, view.Dispatched.Waiting, view.Note));
+        Assert.Equal(("1 件在做，1 件等你", 1, "只看不改，要改的派出去"), (view.Dispatched.Lines, view.Dispatched.Waiting, view.Note));
         Assert.Equal([("w1", Owner.Solo, "求伯君", true), ("w2", Owner.Run, "产品研发", false)], view.Dispatched.Items.Select(i => (i.Id, i.Owner, i.Who, i.Waiting)));
         // One deleted since has no card.
         Assert.Collection(Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()),
             row => Assert.Equal(new Line.Dispatched("w1"), Assert.IsType<Row.Item>(row).Piece.Line),
-            row => Assert.Equal(new Line.HandedBack("w2", [new("a", "甲", Hue.Grey, false, null)], "甲交回给接口人：升好了", "# 升好了"), Assert.IsType<Row.Item>(row).Piece.Line));
+            row => Assert.Equal(new Line.HandedBack("w2", [new("a", "甲", Hue.Grey, false, null)], "产品研发", "升级依赖", "甲交回给接口人：升好了", "# 升好了"), Assert.IsType<Row.Item>(row).Piece.Line));
         var none = new RecordView(Json.Parse("""{"page":{"dispatched":null,"copy":{"note":"在副本里改"}}}"""));
         Assert.Equal(("", 0, "在副本里改"), (none.Dispatched.Lines, none.Dispatched.Items.Count, none.Note));
     }

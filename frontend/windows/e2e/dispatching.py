@@ -52,13 +52,15 @@ def dispatch(ctx, c):
     c({"修正合计", "升级依赖", given["line"], given["waitingLine"], now["修正合计"]["state"]["text"]} <= set(st["texts"]) and given["waitingLine"], f"卡片和顶部一行跟服务端说的一样（{given['line']}，{given['waitingLine']}）")
     c(given["items"][0]["title"] == "升级依赖", "等用户的排在最前面")
     c("来自：升级依赖" in st["texts"] and "打开这件活" in st["clickable"], "审批写着来自哪件活")
+    asking = st["asking"][0]
+    c("来自：升级依赖" in asking["read"] and "打开这件活" in asking["whole"], f"不滚动就看得到来自哪件活，也打得开（{asking}）")
     label = next(r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"] if r["id"] == hub)["under"]["label"]
     c(label and app.until(lambda s: label in s["texts"], "侧栏收起时，接口人那一行写着有事等你", show=lambda s: s["texts"]), f"侧栏行尾是「{label}」")
     app.do("shot dispatch", "appearance dark", "shot dispatch-dark", "appearance light")
     c(drawn(app.picture("dispatch")) and drawn(app.picture("dispatch-dark")), "卡片、顶部一行和审批，浅色、深色（dispatch.png、dispatch-dark.png）")
     fits(app, c, "派活的卡片、顶部一行和审批")
 
-    line = " · ".join((given["line"], given["waitingLine"]))
+    line = "，".join((given["line"], given["waitingLine"]))
     each = [f"{i['title']} · {i['who']} · {i['state']['text']}" for i in now.values()]
     st = app.until(lambda s: set(each) <= set(s["clickable"]), "顶部一行点开，列出全部", f"click {line}", show=lambda s: s["clickable"])
     app.do("shot dispatch-all")
@@ -90,7 +92,7 @@ def dispatch(ctx, c):
     st = app.until(lambda s: any(r["work"] == up for r in back(s)), "升级依赖交回来，是一行", show=lambda s: lead(s)["rows"][-6:])
     row = next(r for r in back(st) if r["work"] == up)
     st = app.do("shot dispatch-back", f"click {row['line']}", "shot dispatch-back-open")
-    c(row["line"] in st["texts"] and "打开这件活" in st["clickable"], f"收成一行，点开看全文，也能打开那件活（{row['line']}，dispatch-back.png、dispatch-back-open.png）")
+    c("小周：升级依赖" in st["texts"] and row["line"] not in st["texts"] and "打开这件活" in st["clickable"], f"收成一行，点开写着是哪件活、看全文，也能打开那件活（{row['line']}，dispatch-back.png、dispatch-back-open.png）")
     c(not any(row["text"] == b["text"] for b in lead(st)["bubbles"]), "交回的结果不画成用户说的话")
 
     rows = {r["id"]: r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"]}
@@ -135,7 +137,7 @@ def may_dispatch(ctx, c):
     c("可以派活" in st["on"] and st["employeeEdit"]["dirty"] and not served(ctx, "employees")["zhou"].get("canDispatch"), "打开以后等着保存（may-dispatch.png）")
     st = app.do("click 放弃")
     c("可以派活" not in st["on"], "放弃就回到关着")
-    app.do("click 可以派活", "key ctrl-s")
+    app.do("click 可以派活", "click 保存")
     app.until(lambda s: not s["employeeEdit"]["dirty"], "保存好了")
     c(served(ctx, "employees")["zhou"]["canDispatch"], "保存以后服务端记下来")
     preset = [e for e in served(ctx, "employees").values() if e.get("canDispatch") and e["id"] != "zhou"]

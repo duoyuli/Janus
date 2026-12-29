@@ -42,7 +42,8 @@ def dispatch_asks(ctx, c):
     st = app.until(lambda s: "一起对" in s["clickable"], "接口人没答，收件箱里出现一条", "open inbox", "shot dispatch-asks-inbox", show=lambda s: s["clickable"])
     c(st["clickable"].count("一起对") == 1 and drawn(app.picture("dispatch-asks-inbox")), "同一个问题只有一条（dispatch-asks-inbox.png）")
     waiting = lambda s: [r for r in lead(s).get("requests", []) if r["of"]]  # noqa: E731
-    st = app.until(waiting, "接口人的对话里有这张卡片", f"open solo:{chat.id}", "shot dispatch-asks-card", show=lambda s: lead(s).get("requests"))
+    st = app.until(waiting, "接口人的对话里有这张卡片", f"open solo:{chat.id}", show=lambda s: lead(s).get("requests"))
+    st = app.do("shot dispatch-asks-card")
     c(any("留给你回答" in x for x in st["texts"]) and drawn(app.picture("dispatch-asks-card")), "卡片写着为什么轮到用户（dispatch-asks-card.png）")
     app.until(lambda s: not waiting(s), "在接口人的对话里答，卡片收了", "click 一起对", show=lambda s: lead(s).get("requests"))
     c("一起对" in str(run.wait_event("question.answered", data__key=key)["data"]), "任务收到回答")
