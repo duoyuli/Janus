@@ -80,6 +80,18 @@ public sealed class StewardRoutineTests
     });
 
     [Fact]
+    public void The_hint_says_that_the_source_is_gone_until_another_is_picked() => Run(async () =>
+    {
+        var (_, store) = await Opened();
+        var draft = RoutineDraft.Of(store.View!.Routines.List[1], ["s2"]);
+        const string gone = "原来选的信息源不在了，先重新选一个", usual = "管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。";
+        Assert.Equal(gone, draft.SourcesHint);
+        Assert.Equal(usual, draft.With("s2", true).SourcesHint);
+        Assert.Equal(gone, draft.With("s2", true).With("s2", false).SourcesHint);
+        Assert.Equal(usual, RoutineDraft.Of(store.View.Routines.List[1], ["s1"]).SourcesHint);
+    });
+
+    [Fact]
     public void Deleting_one_asks_first_and_the_rest_is_done_at_once() => Run(async () =>
     {
         var (service, store) = await Opened();

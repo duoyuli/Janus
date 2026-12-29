@@ -39,9 +39,15 @@ public sealed record RoutineDraft
         _ => Json.Of(("kind", "items"), ("sources", Json.List(Sources.Select(s => (Json)s))), ("words", Json.List(Picks.Select(w => (Json)w)))),
     }));
 
+    /// <summary>The sources it was for are gone and no other is picked yet.</summary>
+    private bool NeedsSource => SourcesGone && Sources.Count == 0;
+
+    /// <summary>What the form says under its sources: what picking none means, or that one must be picked.</summary>
+    public string SourcesHint => NeedsSource ? L.Text("原来选的信息源不在了，先重新选一个") : L.Text("管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。");
+
     /// <summary>What is still to fill in; null when only the schedule is left to check.</summary>
     public string? Missing => string.IsNullOrWhiteSpace(Name) ? L.Text("先起个名字")
-        : Trigger == RoutineTrigger.Items && Sources.Count == 0 && SourcesGone ? L.Text("原来选的信息源不在了，先重新选一个")
+        : Trigger == RoutineTrigger.Items && NeedsSource ? SourcesHint
         : Trigger == RoutineTrigger.Items && Sources.Count == 0 && !Picks.Any() ? L.Text("先选信息源，或写几个关键词")
         : string.IsNullOrWhiteSpace(Look) ? L.Text("先写看什么") : string.IsNullOrWhiteSpace(Deliver) ? L.Text("先写交什么") : null;
 }

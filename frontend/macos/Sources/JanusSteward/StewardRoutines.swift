@@ -251,7 +251,7 @@ package struct StewardRoutineSheet: View {
     private var hint: String {
         switch draft.trigger {
         case .schedule: L.text("按 \(store.scheduleZone) 的时间，在设置 › 通用里改。Mac 睡着错过的，醒来补一次。")
-        case .items: L.text("管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。")
+        case .items: draft.sourcesHint
         }
     }
 
