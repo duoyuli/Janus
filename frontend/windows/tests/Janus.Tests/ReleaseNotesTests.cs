@@ -21,8 +21,8 @@ public sealed class ReleaseNotesTests
         if (how == "from the app's folder") raw = raw.Split("\n\n---\n")[0];
         var (text, groups) = ReleaseNotes.Grouped(ReleaseNotes.Text(raw, english: language == "en"));
         Assert.Equal(expected["text"].Str, text);
-        Assert.Equal(expected["groups"].Array.Select(g => (g["kind"].Str, string.Join('|', g["changes"].Array.Select(c => $"{c["title"].Str}>{c["detail"].Str}")))),
-            groups.Select(g => (g.Kind.ToString().ToLowerInvariant(), string.Join('|', g.Changes.Select(c => $"{c.Title}>{c.Detail}")))));
+        Assert.Equal(expected["groups"].Array.Select(g => (g["kind"].Str, string.Join('|', g["changes"].Array.Select(c => c.Str)))),
+            groups.Select(g => (g.Kind.ToString().ToLowerInvariant(), string.Join('|', g.Changes))));
         Assert.Equal(4, groups.Count);
     }
 
@@ -40,5 +40,13 @@ public sealed class ReleaseNotesTests
         var (text, groups) = ReleaseNotes.Grouped(ReleaseNotes.Text(said, english: false));
         Assert.Equal(said, text);
         Assert.Empty(groups);
+    }
+
+    /// <summary>2026.12.29 was released with each change's first sentence on a line of its own: it is still one change, all of it read.</summary>
+    [Fact]
+    public void Notes_of_2026_12_29_still_read()
+    {
+        var group = Assert.Single(ReleaseNotes.Grouped("### 修复\n\n- **Windows** · 会留着  \n  以前看不到。\n- 点得开").Groups);
+        Assert.Equal(["**Windows** · 会留着  \n以前看不到。", "点得开"], group.Changes);
     }
 }
