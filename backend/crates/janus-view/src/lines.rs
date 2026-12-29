@@ -23,7 +23,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
-use janus_model::tools::CalledTool;
+use janus_model::tools::{CalledTool, JanusTool};
 use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_session::acp::updates::StopReason;
 use serde::{Deserialize, Serialize};
@@ -1211,6 +1211,11 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
         let tag = if c.st.run.kind == RecordKind::Solo(SoloKind::Loop) {
             l.pick("值班", "Loop")
+        } else if [JanusTool::Dispatch, JanusTool::Dispatched, JanusTool::Stop]
+            .into_iter()
+            .any(|t| CalledTool::of(&name).is(t))
+        {
+            l.pick("派活", "Dispatch")
         } else {
             l.pick("看板", "Board")
         };
@@ -1295,6 +1300,8 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
     let and = w.and();
     let first = out.split('\n').next().unwrap_or("").to_string();
     let t = |k: &str| text(&a[k]);
+    // What a call about dispatched work gives back is for the agent; why it was refused is in words.
+    let refused = if first.starts_with('{') { String::new() } else { first.clone() };
     match call {
         "orchestrate" => {
             let semi = l.pick("；", " · ");
@@ -1305,6 +1312,17 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
                 .join(semi);
             (tr!(l, "派出子任务：{subtasks}", "Dispatched subtasks: {subtasks}"), first)
         }
+        "dispatch" => {
+            let title = if t("title").is_empty() { t("goal") } else { t("title") };
+            let title = janus_base::text::first_line(&title);
+            let what = match t("id").is_empty() {
+                true => tr!(l, "派出「{title}」", "Dispatched “{title}”"),
+                false => tr!(l, "接着说：{title}", "Added: {title}"),
+            };
+            (what, refused)
+        }
+        "dispatched" => (l.pick("看派出的活做到哪了", "Checked on the dispatched work").into(), refused),
+        "stop" => (l.pick("停下一件派出的活", "Stopped a piece of dispatched work").into(), refused),
         "wait" => (l.pick("等待看板上的进展", "Wait for board activity").into(), first),
         "reply" => {
             let (subtask, said) = (t("subtask"), t("text"));
@@ -1486,6 +1504,17 @@ mod tests {
         ] });
         assert_eq!(said(&zh, "orchestrate", dispatch.clone()).0, "派出子任务：T1 Build → Ada；T2 Test → m2");
         assert_eq!(said(&en, "orchestrate", dispatch).0, "Dispatched subtasks: T1 Build → Ada · T2 Test → m2");
+        let given = json!({ "goal": "改 CSV 导出\n带上表头" });
+        assert_eq!(said(&zh, "dispatch", given.clone()).0, "派出「改 CSV 导出」");
+        assert_eq!(
+            said(&en, "dispatch", given),
+            ("Dispatched “改 CSV 导出”".into(), "done".into()),
+            "why it was refused"
+        );
+        assert_eq!(said(&zh, "dispatch", json!({ "id": "c1", "goal": "列名也改" })).0, "接着说：列名也改");
+        let answer = |call| janus_label(&zh, call, &json!({ "id": "c1" }), r#"{"id":"c1"}"#);
+        assert_eq!(answer("dispatched"), ("看派出的活做到哪了".into(), String::new()));
+        assert_eq!(answer("stop"), ("停下一件派出的活".into(), String::new()));
         assert_eq!(said(&en, "wait", json!({})), ("Wait for board activity".into(), "done".into()));
         assert_eq!(said(&en, "reply", json!({ "subtask": "T1", "text": "ok" })).0, "Reply to T1: ok");
         assert_eq!(said(&en, "retry", json!({ "subtask": "T1" })).0, "Retry T1");

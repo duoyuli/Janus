@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 
 wire_enum! {
     /// The `janus` tools whose recorded calls the view reads for what they mean: the lead waiting
-    /// on or coordinating its collaborators, the board read, the artifacts. Each is spelled as its
-    /// own set names it (`LeadTool`, `ArtifactTool`), which their tests hold to.
+    /// on or coordinating its collaborators, the board read, the artifacts, work dispatched to others.
+    /// Each is spelled as its own set names it (`LeadTool`, `ArtifactTool`, `WorkTool`), which their
+    /// tests hold to.
     pub enum JanusTool {
         Board = "board",
         Wait = "wait",
@@ -17,6 +18,9 @@ wire_enum! {
         Orchestrate = "orchestrate",
         PublishArtifact = "publish_artifact",
         ReadArtifact = "read_artifact",
+        Dispatch = "dispatch",
+        Dispatched = "dispatched",
+        Stop = "stop",
     }
 }
 
