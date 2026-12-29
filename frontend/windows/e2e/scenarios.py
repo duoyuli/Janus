@@ -158,8 +158,9 @@ def service(ctx, c):
     first = ctx.holder()
     ctx.hire()
     project = ctx.project("ledger", "账本")
-    st = app.until(lambda s: names(s) == ["账本"], "别的客户端建的项目出现在侧栏")
-    c(st["projects"][0]["id"] == project["id"], "别的客户端建的项目不用刷新就出现在侧栏")
+    # The sidebar and the projects set up are two reads: made in between, it is in one a moment before the other.
+    st = app.until(lambda s: names(s) == ["账本"] and s["projects"], "别的客户端建的项目出现在侧栏和设置里", show=lambda s: (names(s), s["projects"]))
+    c([p["id"] for p in st["projects"]] == [project["id"]], "别的客户端建的项目不用刷新就出现在侧栏")
 
     subprocess.run(["taskkill", "/F", "/PID", str(first)], capture_output=True, check=True)
     st = app.until(lambda s: s["backend"] == "failed", "应用说服务退出了")
