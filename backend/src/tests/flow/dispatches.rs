@@ -183,6 +183,45 @@ async fn a_team_sent_back_after_its_delivery_is_stopped_for_that_round_alone() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What a lead says while its work is critiqued is not its result: the chat is told of that round once, at its
+/// delivery.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_word_while_the_work_is_critiqued_is_not_its_result() {
+    let members = &[("lead", false), ("m1", true), ("m2", true)];
+    let mut h = harness("dispatch-word", members, json!({ "T1": ["write:a.txt"], "C1": ["hold:C1-go"] }));
+    let hub = hub_chat(&mut h).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "to": "crew" })).await;
+    let run = made["id"].as_str().unwrap().to_string();
+    let prompts = || count(&events(&h.app, &run), "session.prompt");
+    wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
+
+    let before = prompts();
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "补上 a.txt" })).await;
+    wait_until(&h.app, &run, "its lead goes on", |_| prompts() > before).await;
+    let subtasks = json!([subtask("T1", "m1", json!({}))]);
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &run, "the critique at work", |e| subtask_event(e, "attempt.started", "C1")).await;
+
+    let overs = || data_of(&events(&h.app, &run), "member.status").iter().filter(|d| d["note"] == "turn_over").count();
+    let before = overs();
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "到哪一步了" })).await;
+    wait_until(&h.app, &run, "its word", |_| overs() > before).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(heard(&h, &hub, &run).len(), 1, "{:?}", heard(&h, &hub, &run));
+    let seen = call(&h, &hub, "dispatched", json!({ "id": run })).await;
+    assert_eq!(seen["state"], "working", "{seen}");
+
+    release(&h, "C1-go", "");
+    wait_until(&h.app, &run, "its delivery", |e| count(e, "run.delivered") == 2).await;
+    wait_until(&h.app, &hub, "the chat told of it", |_| heard(&h, &hub, &run).len() == 2).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Stopped while others find fault with what it did, that critique is over too: the next round is
 /// critiqued anew and delivered.
 #[tokio::test(flavor = "multi_thread")]
