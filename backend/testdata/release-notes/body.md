@@ -4,15 +4,14 @@
 
 ### 新功能
 
-- **时间线**，看得到谁在做什么
-- **Windows** · 装得上了  
-  升级到 v2.1 更快（不用等。真的）。以前要等「下载好。」才行。
+- **时间线**，看得到谁在做什么。
+- **Windows** · 装得上了。升级到 v2.1 更快（不用等。真的）。以前要等「下载好。」才行。
   - 小的也快
 
 ### 改进
 
-- （内部）少读一次盘
-- **Windows** · `janus employee bind` 认 Pony、Robin、Yiming 这些英文名
+- （内部）少读一次盘。
+- **Windows** · `janus employee bind` 认 Pony、Robin、Yiming 这些英文名。
 
 ### 修复
 
@@ -20,13 +19,12 @@
   - 小的一处
 
   还有一段。
-- **macOS** · Pi、Grok 和 Codex CLI 的 MCP server 都能 reload
+- **macOS** · Pi、Grok 和 Codex CLI 的 MCP server 都能 reload。
 
 ### 其他
 
-- 开发：换了 `a. B`
-- **Windows** · 安全：不再去查 `\\host\share` 上的文档  
-  以前会。
+- 开发：换了 `a. B`。
+- **Windows** · 安全：不再去查 `\\host\share` 上的文档。以前会。
 
 <!-- --><details><summary>English</summary><!-- -->
 
@@ -36,15 +34,14 @@ Back up first.
 
 ### New
 
-- A **timeline** of who is doing what
-- **Windows** · It installs  
-  Faster to v2.1, e.g. at night (no wait. Really). It used to wait.
+- A **timeline** of who is doing what.
+- **Windows** · It installs. Faster to v2.1, e.g. at night (no wait. Really). It used to wait.
   - The small ones too
 
 ### Improved
 
-- (internal) One read less
-- **Windows** · `janus employee bind` takes Pony (马化腾) and Yiming (张一鸣)
+- (internal) One read less.
+- **Windows** · `janus employee bind` takes Pony (马化腾) and Yiming (张一鸣).
 
 ### Fixed
 
@@ -52,13 +49,12 @@ Back up first.
   - a small one
 
   And a paragraph.
-- **macOS** · macOS asked twice
+- **macOS** · macOS asked twice.
 
 ### Other
 
-- Development: `a. B` instead of `b`
-- **Windows** · Security: documents on `\\host\share` are no longer looked for  
-  They were.
+- Development: `a. B` instead of `b`.
+- **Windows** · Security: documents on `\\host\share` are no longer looked for. They were.
 
 <!-- --></details><!-- -->
 

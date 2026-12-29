@@ -2,7 +2,8 @@
 # product's scenarios that need no app, each against the list of what does not pass there yet (in
 # backend/e2e/windows/). It runs on GitHub's own machines, as windows-app.yml does, on every push to main and to a
 # win/ branch; pull requests run nothing. It reads the repository and is given no secret, and nothing waits for it:
-# a release goes by the mark `janus/tested` alone. A push of nothing but the apps' sources and the documents runs nothing: only
+# a release goes by the mark `janus/tested` alone. A commit that passed on a win/ branch is not tested again on main
+# (tested-before.yml). A push of nothing but the apps' sources and the documents runs nothing: only
 # the tests that check the repository's own files read them, and what those say on the Mac holds here.
 # @project-doc docs/operations/20261227-windows.md#ci
 # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
@@ -17,8 +18,8 @@ on:
 permissions:
   contents: read
 
-# A push to a win/ branch ends that branch's earlier run: GitHub runs only so many jobs at once. Every push to
-# main is checked to the end, in a group of its own, for in a shared one a newer run also takes a waiting one's place.
+# A push to a win/ branch ends that branch's earlier run: GitHub runs only so many jobs at once. A run
+# on main goes on to its end, in a group of its own, for in a shared one a newer run also takes a waiting one's place.
 concurrency:
   group: windows-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
@@ -28,8 +29,16 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  before:
+    name: Tested before
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/tested-before.yml
+    with: { by-hand: Real agents }
+
   lint:
     name: Clippy
+    needs: before
+    if: needs.before.outputs.tested != 'true'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -45,6 +54,8 @@ jobs:
   # only with the lock file and the compiler. Janus's own is taken out of it, being built each time.
   build:
     name: Build
+    needs: before
+    if: needs.before.outputs.tested != 'true'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:

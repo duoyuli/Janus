@@ -1,0 +1,41 @@
+# Whether the workflow that calls this one has already passed as a whole on the same commit: a commit tested on a win/ branch and then
+# pushed to main is not tested twice. The page of the run says which run tested it. What counts is in tested_before.py. When it cannot be told, for whatever
+# reason, a step that fails says nothing, and the tests run. It reads the repository and its runs, and is given no secret.
+name: Tested before
+
+on:
+  workflow_call:
+    inputs:
+      by-hand:
+        description: The job of the caller that no push runs
+        type: string
+        default: ""
+    outputs:
+      tested:
+        description: "'true' if it has"
+        value: ${{ jobs.look.outputs.tested }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  look:
+    name: Look for a run of this commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        timeout-minutes: 3
+        with: { persist-credentials: false }
+      - name: Look
+        id: look
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BY_HAND: ${{ inputs.by-hand }}
+        run: python3 -I .github/scripts/tested_before.py --by-hand "$BY_HAND"

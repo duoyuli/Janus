@@ -2,8 +2,8 @@ import Foundation
 import JanusBase
 
 /// What a version changed, as its page (「更新内容」) shows it. The text is release_notes.py's, from CHANGELOG.md: the changes
-/// by kind, each its first sentence on a line and the rest under it, Chinese, then English folded. It comes from the GitHub release for a newer version, where the downloads
-/// follow, and from the app's own resources for the one running (package.sh).
+/// by kind, each a paragraph, Chinese, then English folded. It comes from the GitHub release for a newer version, where the
+/// downloads follow, and from the app's own resources for the one running (package.sh).
 package enum ReleaseNotes {
     /// The changes in `raw` (Markdown) in one language: without the tags that fold the English on GitHub, and what
     /// follows. Notes written in one language only are shown as they are.
@@ -46,15 +46,10 @@ package enum ReleaseNotes {
         }
     }
 
-    /// One change: its first sentence, which names the platform (`**Windows** · `) when it is of one alone, and what else is said of it (Markdown both).
-    package struct Change: Equatable {
-        package let title: String
-        package let detail: String
-    }
-
     package struct Group: Equatable {
         package let kind: Kind
-        package let changes: [Change]
+        /// Each as written (Markdown), after its platform (`**Windows** · `) when it is of one alone.
+        package let changes: [String]
     }
 
     /// The changes in `text` (`text(_:english:)`) under each heading, and what is said before the first of them.
@@ -73,9 +68,7 @@ package enum ReleaseNotes {
             }
         }
         return (words.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), found.filter { !$0.items.isEmpty }.map { kind, items in
-            Group(kind: kind, changes: items.map { lines in
-                Change(title: lines[0].trimmingCharacters(in: .whitespaces), detail: lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
-            })
+            Group(kind: kind, changes: items.map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) })
         })
     }
 }

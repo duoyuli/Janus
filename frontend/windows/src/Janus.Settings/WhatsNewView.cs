@@ -7,8 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Settings;
 
-/// <summary>What a version changed: new things, improvements and fixes apart, each change by its first sentence with the rest under it. With a newer version out it opens on
-/// that one, and the one running is a click away.</summary>
+/// <summary>What a version changed: new things, improvements and fixes apart, each change a paragraph. With a newer version out it opens on that one, and the one running is a click away.</summary>
 public sealed partial class WhatsNewView : SheetFrame
 {
     private readonly AppStore root;
@@ -52,16 +51,16 @@ public sealed partial class WhatsNewView : SheetFrame
             {
                 var dot = Parts.Text("•", color: Theme.Faint);
                 (dot.VerticalAlignment, dot.LineHeight) = (VerticalAlignment.Top, Reading.LineHeight);
-                part.Children.Add(Parts.Row(8, 1, dot, Parts.Column(3, Markdown(change.Title), change.Detail.Length == 0 ? null : Markdown(change.Detail, Theme.Dim))));
+                part.Children.Add(Parts.Row(8, 1, dot, Markdown(change)));
             }
             column.Children.Add(part);
         }
         return column;
     }
 
-    private MarkdownView Markdown(string text, Microsoft.UI.Xaml.Media.Brush? ink = null)
+    private MarkdownView Markdown(string text)
     {
-        var view = new MarkdownView(root.Services.Effects, ink);
+        var view = new MarkdownView(root.Services.Effects);
         view.Show(text);
         return view;
     }

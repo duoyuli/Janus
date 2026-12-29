@@ -4,9 +4,8 @@ import JanusPlatform
 import JanusState
 import SwiftUI
 
-/// 「更新内容」: what a version changed, new things, improvements and fixes apart, each change by its
-/// first sentence with the rest under it. With a newer version out it opens on that one, and the one
-/// running is a click away.
+/// 「更新内容」: what a version changed, new things, improvements and fixes apart, each change a
+/// paragraph. With a newer version out it opens on that one, and the one running is a click away.
 package struct WhatsNewSheet: View {
     let store: AppStore
     let whatsNew: WhatsNew
@@ -61,10 +60,7 @@ private struct VersionChanges: View {
                     ForEach(group.changes.indices, id: \.self) { n in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(verbatim: "•").foregroundStyle(Color.faint).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 3) {
-                                markdown(group.changes[n].title)
-                                if !group.changes[n].detail.isEmpty { markdown(group.changes[n].detail).foregroundStyle(Color.dim) }
-                            }
+                            markdown(group.changes[n])
                         }
                     }
                 }

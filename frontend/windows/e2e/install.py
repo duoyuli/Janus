@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""The installer end to end, on a Windows that is thrown away after: install as a person does, open the installed app, let its
-service run an agent on the Node.js it brings, update it to the next release, uninstall it while it runs, and look at what is left.
+"""The installer end to end, on a Windows that is thrown away after. DIR is what scripts/package.py made of a release.
 
-Usage: python install.py --package DIR --version V --next DIR --next-version V [--out DIR] [--official]     what scripts/package.py made of two releases
+    python install.py --package DIR --version V [--out DIR]
+        whether it works at all, as a release is looked at before it goes out: install as a person does, open the installed app with its service,
+        uninstall it while it runs, and look at what is left
 
-Both were packed with --trial, so that the second is signed as the first asks. With --official the first is one for people, which asks for
+    python install.py --package DIR --version V --next DIR --next-version V [--out DIR] [--official]
+        what it does for people too, as `just e2e-windows run` tests it: its service runs an agent on the Node.js it brings, and it updates to the next release
+
+Both were packed with --trial, so that the second is signed as the first asks. With --official the first has the keys of the ones for people, which ask for
 Janus's own signature: it is held to refusing that second one, however it is signed.
 
 It installs into this account and works in its real Janus home. Where either is there already it refuses.
@@ -155,7 +159,7 @@ class Opened:
 class Ctx(lib.Ctx):
     def __init__(self, args, tmp, out):
         super().__init__(tmp=tmp, addr=free_addr(), version=args.version, home=HOME, out=out, app=None, github=None, model=None,
-                         next=os.path.abspath(args.next), next_version=args.next_version, official=args.official)
+                         next=args.next and os.path.abspath(args.next), next_version=args.next_version, official=args.official)
         self.setup = os.path.join(os.path.abspath(args.package), release_files.names("windows", args.version)["installer"])
 
     def publish(self):
@@ -213,8 +217,16 @@ def installs(ctx, c):
     c(not processes(), "静默安装之后没有自己打开")
 
 
+def quits(ctx, c):
+    """Quit the app, and nothing of it stays."""
+    service = services()
+    code = leave(ctx.app)
+    c(code == 0 and service and wait(lambda: not service & services(), "服务停下", 15), f"退出应用（退出码 {code:#x}），服务也停下了")
+    c(wait(lambda: not processes(), "安装目录里的程序都结束", 15), "没有留下进程")
+
+
 def opens(ctx, c):
-    """装好的应用打开窗口，启动自带的服务，用自带的 Node.js 装上并启动一个 Agent；退出时服务一起停下"""
+    """装好的应用打开窗口，启动自带的服务；退出时服务一起停下"""
     st = ctx.open("first")
     c(st["owned"] and st["backend"] == "ready", "应用启动了自带的服务并连上")
     meta = ctx.api("GET", "/api/meta")
@@ -229,7 +241,12 @@ def opens(ctx, c):
     ctx.app.do("shot installed-window")
     c(drawn(ctx.app.picture("installed-window")), "窗口画出来了（installed-window.png）")
     c((entry() or {}).get("DisplayVersion") == ctx.version, "「已安装的应用」里是人认得的版本号")
+    quits(ctx, c)
 
+
+def runs_an_agent(ctx, c):
+    """用自带的 Node.js 装上并启动一个 Agent；退出时它们一起停下"""
+    ctx.open("agent")
     # Pi asks the endpoint for its models as it starts, and has none to work with when nothing answers.
     ctx.model = model = ModelApi("exit")
     agent = ctx.api("POST", "/api/setup/agents", {"id": "pi-e2e", "kind": "pi", "name": "Pi", "auth": "apikey", "api": "openai-completions", "apiKey": "stand-in",
@@ -241,11 +258,7 @@ def opens(ctx, c):
     after = row()
     c(os.path.join("current", "node", "node.exe") in ran, "装和启动 Agent 时运行的是安装目录里的 Node.js")
     c(after["phase"] == "ok", f"路径里没有 Node.js 时，装上并启动了一个 Agent（{after['phase']}：{str(after.get('problem') or after.get('line'))[:300]}）")
-
-    service = services()
-    code = leave(ctx.app)
-    c(code == 0 and service and wait(lambda: not service & services(), "服务停下", 15), f"退出应用（退出码 {code:#x}），服务也停下了")
-    c(wait(lambda: not processes(), "安装目录里的程序都结束", 15), "没有留下进程")
+    quits(ctx, c)
 
 
 def unsigned(ctx, c, packages):
@@ -405,15 +418,25 @@ def leaves(ctx, c):
     c(before and not lost and os.path.isfile(os.path.join(HOME, "data", "janus.db")), f"用户的 .janus 还在（{len(before)} 个文件，少了 {len(lost)}：{lost[:5]}）")
 
 
+def stages(args):
+    """What is tried, in turn."""
+    if not args.next:
+        return {"install": installs, "open": opens, "uninstall": leaves}
+    # The keys an app was packed with are all that --official is about.
+    return {"install": installs, "open": opens, **({} if args.official else {"agent": runs_an_agent}), "update": updates, "uninstall": leaves}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--package", required=True)
     ap.add_argument("--version", required=True)
-    ap.add_argument("--next", required=True, help="what was packed of the release after, with --previous")
-    ap.add_argument("--next-version", required=True)
-    ap.add_argument("--official", action="store_true", help="--package is one for people, which takes nothing a test signed")
+    ap.add_argument("--next", help="what was packed of the release after, with --previous; without it nothing is updated")
+    ap.add_argument("--next-version")
+    ap.add_argument("--official", action="store_true", help="--package has the keys of the ones for people, and takes nothing a test signed")
     ap.add_argument("--out", help="where the report, the pictures and the logs go")
     args = ap.parse_args()
+    if bool(args.next) != bool(args.next_version) or args.official and not args.next:
+        ap.error("--next 和 --next-version 要一起给，--official 也要它们")
     there = [p for p in (FOLDER, HOME) if os.path.exists(p)]
     if there or entry():
         raise SystemExit("这台电脑上已经有 Janus 或它的数据，不在这里试：它会装上又卸掉")
@@ -422,8 +445,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     ctx, results = Ctx(args, tmp, out), []
     keep_dumps(os.path.join(out, "dumps"))
-    stages = (("install", installs), ("open", opens), ("update", updates), ("uninstall", leaves))
-    for name, stage in stages:
+    todo = stages(args)
+    for name, stage in todo.items():
         try:
             results.append(run_scenario(stage, ctx, name))
         finally:
@@ -441,8 +464,8 @@ def main():
             kept.write("\n\n".join(crashed))
     write_report(os.path.join(out, "report.md"), "Windows 安装包", results)
     failed = [r.name for r in results if not r.passed]
-    say(f"{len(results) - len(failed)}/{len(stages)} 段通过" + (f"，没通过：{'、'.join(failed)}" if failed else "") + f"；报告在 {out}")
-    return 1 if failed or len(results) < len(stages) else 0
+    say(f"{len(results) - len(failed)}/{len(todo)} 段通过" + (f"，没通过：{'、'.join(failed)}" if failed else "") + f"；报告在 {out}")
+    return 1 if failed or len(results) < len(todo) else 0
 
 
 if __name__ == "__main__":

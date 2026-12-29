@@ -2,35 +2,67 @@
  "zh": {
   "text": "这一版要先备份。\n\n**Windows / macOS** · 第二次",
   "groups": [
-   {"kind": "new", "changes": [
-    {"title": "**时间线**，看得到谁在做什么", "detail": ""},
-    {"title": "**Windows** · 装得上了", "detail": "升级到 v2.1 更快（不用等。真的）。以前要等「下载好。」才行。\n- 小的也快"}]},
-   {"kind": "improved", "changes": [
-    {"title": "（内部）少读一次盘", "detail": ""},
-    {"title": "**Windows** · `janus employee bind` 认 Pony、Robin、Yiming 这些英文名", "detail": ""}]},
-   {"kind": "fixed", "changes": [
-    {"title": "几处错误：", "detail": "- 小的一处\n\n还有一段。"},
-    {"title": "**macOS** · Pi、Grok 和 Codex CLI 的 MCP server 都能 reload", "detail": ""}]},
-   {"kind": "other", "changes": [
-    {"title": "开发：换了 `a. B`", "detail": ""},
-    {"title": "**Windows** · 安全：不再去查 `\\\\host\\share` 上的文档", "detail": "以前会。"}]}
+   {
+    "kind": "new",
+    "changes": [
+     "**时间线**，看得到谁在做什么。",
+     "**Windows** · 装得上了。升级到 v2.1 更快（不用等。真的）。以前要等「下载好。」才行。\n- 小的也快"
+    ]
+   },
+   {
+    "kind": "improved",
+    "changes": [
+     "（内部）少读一次盘。",
+     "**Windows** · `janus employee bind` 认 Pony、Robin、Yiming 这些英文名。"
+    ]
+   },
+   {
+    "kind": "fixed",
+    "changes": [
+     "几处错误：\n- 小的一处\n\n还有一段。",
+     "**macOS** · Pi、Grok 和 Codex CLI 的 MCP server 都能 reload。"
+    ]
+   },
+   {
+    "kind": "other",
+    "changes": [
+     "开发：换了 `a. B`。",
+     "**Windows** · 安全：不再去查 `\\\\host\\share` 上的文档。以前会。"
+    ]
+   }
   ]
  },
  "en": {
   "text": "Back up first.\n\n**Windows / macOS** · second time",
   "groups": [
-   {"kind": "new", "changes": [
-    {"title": "A **timeline** of who is doing what", "detail": ""},
-    {"title": "**Windows** · It installs", "detail": "Faster to v2.1, e.g. at night (no wait. Really). It used to wait.\n- The small ones too"}]},
-   {"kind": "improved", "changes": [
-    {"title": "(internal) One read less", "detail": ""},
-    {"title": "**Windows** · `janus employee bind` takes Pony (马化腾) and Yiming (张一鸣)", "detail": ""}]},
-   {"kind": "fixed", "changes": [
-    {"title": "A few mistakes:", "detail": "- a small one\n\nAnd a paragraph."},
-    {"title": "**macOS** · macOS asked twice", "detail": ""}]},
-   {"kind": "other", "changes": [
-    {"title": "Development: `a. B` instead of `b`", "detail": ""},
-    {"title": "**Windows** · Security: documents on `\\\\host\\share` are no longer looked for", "detail": "They were."}]}
+   {
+    "kind": "new",
+    "changes": [
+     "A **timeline** of who is doing what.",
+     "**Windows** · It installs. Faster to v2.1, e.g. at night (no wait. Really). It used to wait.\n- The small ones too"
+    ]
+   },
+   {
+    "kind": "improved",
+    "changes": [
+     "(internal) One read less.",
+     "**Windows** · `janus employee bind` takes Pony (马化腾) and Yiming (张一鸣)."
+    ]
+   },
+   {
+    "kind": "fixed",
+    "changes": [
+     "A few mistakes:\n- a small one\n\nAnd a paragraph.",
+     "**macOS** · macOS asked twice."
+    ]
+   },
+   {
+    "kind": "other",
+    "changes": [
+     "Development: `a. B` instead of `b`.",
+     "**Windows** · Security: documents on `\\\\host\\share` are no longer looked for. They were."
+    ]
+   }
   ]
  }
 }

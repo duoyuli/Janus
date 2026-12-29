@@ -1,6 +1,7 @@
 # The Windows app (frontend/windows): it builds, its tests hold, and the real window is driven end to end
 # with the real service and a scripted agent. It runs on GitHub's own machines as windows.yml does (which
 # checks the orchestrator), by a push alone, reads the repository and is given no secret; nothing waits for it.
+# On main, a commit that passed on a win/ branch is not tested again (tested-before.yml).
 # The pictures and the report of the window are kept for a week: they hold only what the test made up.
 # @project-doc docs/operations/20261227-windows.md#app
 # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
@@ -22,7 +23,7 @@ on:
 permissions:
   contents: read
 
-# As windows.yml does: a newer push of a win/ branch takes the place of the one before it, and main is checked push by push.
+# As windows.yml does: a newer push of a win/ branch takes the place of the one before it, and none on main is ended.
 concurrency:
   group: windows-app-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
@@ -35,8 +36,15 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  before:
+    name: Tested before
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/tested-before.yml
+
   build:
     name: Build and unit tests
+    needs: before
+    if: needs.before.outputs.tested != 'true'
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -57,6 +65,8 @@ jobs:
 
   service:
     name: Build the service
+    needs: before
+    if: needs.before.outputs.tested != 'true'
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
