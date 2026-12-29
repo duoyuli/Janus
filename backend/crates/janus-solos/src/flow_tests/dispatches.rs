@@ -116,6 +116,7 @@ async fn chat_with(h: &Harness, who: &str) -> String {
     let who = One::Employee(who.into());
     let c = NewChat { who, project: "ws".into(), text: "你好".into(), ..NewChat::default() };
     let id = h.solos.create_chat(c).await.unwrap();
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
     rested(h, &id).await;
     id
 }
