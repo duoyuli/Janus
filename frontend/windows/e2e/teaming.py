@@ -223,19 +223,22 @@ def team_changes(ctx, c):
     """任务做到一半：对话里看得到派了什么、谁开始了、交了什么，子任务的经过和执行轨迹，用量，改目标，加人；和服务端一致"""
     t = team(ctx, {"T1": ["rich"], "T2": ["hold:t2-go"]})
     ctx.api("POST", "/api/setup/employees", {"id": "ledger-qin", "name": "秦越", "duty": "写测试", "agent": t.member_agent["id"]})
-    run = t.run("做一个账本，能导出").id
+    task = t.run("做一个账本，能导出")
+    run = task.id
     app = ctx.open()
     app.ready()
     app.do("appearance light", "size 1200x780", f"open run:{run}")
     text, refused = t.fake.board(run, "lead").call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
     c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
-    st = app.until(lambda s: pills(s["run"]["subtasks"]) == pills(served(ctx, run)["subtasks"]) and served(ctx, run)["subtasks"][0]["summary"] and any(x.startswith("T2 记账页面 · 苏禾") for x in s["clickable"]), "T1 交了结果，对话里有派的活", show=lambda s: s["clickable"])
+    # Handing in its result comes before being done: from here on its row reads the same.
+    task.wait_event("subtask.succeeded", subtask="T1", timeout=60)
+    line = f"T1 表结构和导出 · 韩松 · {pills(served(ctx, run)['subtasks'])['T1']}"
+    st = app.until(lambda s: line in s["clickable"] and any(x.startswith("T2 记账页面 · 苏禾") for x in s["clickable"]), "T1 做完了，对话里有派的活", show=lambda s: s["clickable"])
     kinds = [r["kind"] for r in st["run"]["conversations"]["member:lead"]["rows"]]
     c("post" in kinds, f"对话里列出负责人派的每件活、谁在做、做到哪了（{kinds}）")
     app.do("shot posts")
     c(drawn(app.picture("posts")), "团队的消息（posts.png）")
 
-    line = next(x for x in st["clickable"] if x.startswith("T1 表结构和导出 · 韩松"))
     st = app.do(f"click {line}")
     c(st["run"]["panel"] == "subtask:T1", "点其中一件，在旁边打开它")
     st = app.do("click 经过")
