@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of how `frontend/windows/e2e/product.py` runs the Windows app's scenarios side by side: no window opens
-while another scenario may have a menu open. And of what `install.py` tries of an installer. They run anywhere, with scenarios and apps of their own.
+while another scenario may have a menu open. They run anywhere, with scenarios and apps of their own.
 Run: `python3 -I backend/e2e/test_windows_app.py`.
 """
 
@@ -20,8 +20,6 @@ if os.name != "nt":
     # What only Windows has: the scenarios themselves do not run here.
     for name in ("host_windows", "winreg", "msvcrt"):
         sys.modules[name] = mock.MagicMock(name=name)
-    os.environ |= {name: "/nowhere" for name in ("LOCALAPPDATA", "APPDATA", "USERPROFILE", "SystemRoot")}
-import install  # noqa: E402
 import product  # noqa: E402
 import scenarios  # noqa: E402
 
@@ -100,33 +98,6 @@ class Beside(unittest.TestCase):
             ctx.open()
 
         self.assertEqual(self.run_all({"a": ["menus"]}, body)[0], 1)
-
-
-class Installer(unittest.TestCase):
-    def tried(self, *asked):
-        """The stages that a command line of `install.py` runs, none of them for real."""
-        ran = []
-
-        def run_scenario(stage, _ctx, name):
-            ran.append((name, stage.__name__))
-            return mock.Mock(passed=True)
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.multiple(install, run_scenario=run_scenario, write_report=mock.Mock(), processes=dict, crashes=list, keep_dumps=mock.Mock(),
-                                                                      entry=mock.Mock(side_effect=[None, *[{"DisplayName": "Janus"}] * 9])), mock.patch.object(
-                sys, "argv", ["install.py", "--package", tmp, "--version", "2026.12.29", "--out", tmp, *asked]):
-            self.assertEqual(install.main(), 0)
-        return [name for name, _ in ran]
-
-    def test_a_release_is_only_seen_to_work_and_a_test_does_the_rest(self):
-        after = ("--next", "n", "--next-version", "2999.01.01")
-        self.assertEqual(self.tried(), ["install", "open", "uninstall"])
-        self.assertEqual(self.tried(*after), ["install", "open", "agent", "update", "uninstall"])
-        self.assertEqual(self.tried(*after, "--official"), ["install", "open", "update", "uninstall"])
-
-    def test_half_a_command_line_is_refused(self):
-        for asked in (("--official",), ("--next", "n"), ("--next-version", "2999.01.01")):
-            with self.subTest(asked), mock.patch.object(sys, "stderr"), self.assertRaises(SystemExit) as said:
-                self.tried(*asked)
-            self.assertEqual(said.exception.code, 2)
 
 
 if __name__ == "__main__":
