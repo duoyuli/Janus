@@ -235,9 +235,11 @@ impl BoardFold {
                 self.seat_waits.retain(|(t, m, _)| !(*t == subtask && m == member));
             }
             // A restart ended every wait; so did the run stopping, and one going on waits anew.
-            EventKind::RunInterrupted | EventKind::RunFailed | EventKind::RunCancelled | EventKind::RunRecovered => {
-                self.seat_waits.clear()
-            }
+            EventKind::RunInterrupted
+            | EventKind::RunFailed
+            | EventKind::RunCancelled
+            | EventKind::RunRoundStopped
+            | EventKind::RunRecovered => self.seat_waits.clear(),
             EventKind::QuotaRanOut => {
                 self.quota.insert(text(&d["key"]), Notice::of(e));
             }

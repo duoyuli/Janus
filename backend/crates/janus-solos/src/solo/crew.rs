@@ -10,6 +10,7 @@ use janus_model::session::status::Parked;
 use janus_model::solo::ops::SoloWhy;
 use janus_model::who::Team;
 use janus_session::action::Refused;
+use tokio::task::block_in_place;
 
 impl Solos {
     /// Bring `team` into chat `row`, its lead included: the chat's session closes and the record
@@ -31,9 +32,12 @@ impl Solos {
         let _handing_over = self.registry.revival(&row.id).await;
         self.close_between_turns(&row.id, RecordOp::Crew, Parked::Crew).await?;
         // Its copy goes with it: nothing looks at it meanwhile.
-        let mut told_at = self.copies.hold();
-        self.runs.take_chat(row, &team)?;
-        told_at.remove(&row.id);
-        Ok(())
+        block_in_place(|| {
+            let _writing = self.worktree_writes.take();
+            let mut told_at = self.copies.hold();
+            self.runs.take_chat(row, &team)?;
+            told_at.remove(&row.id);
+            Ok(())
+        })
     }
 }

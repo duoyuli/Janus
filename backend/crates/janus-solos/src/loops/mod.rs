@@ -424,7 +424,7 @@ impl Solos {
         {
             // The agent works in the worktree: it stops first, and nothing opens the session meanwhile.
             let _solos = self.registry.revival(&def.solo).await;
-            self.sessions.stop_for_delete(&self.registry, &def.solo).await;
+            self.sessions.take_out(&self.registry, &def.solo).await;
             self.drop_loop_worktree(&def).await?;
         }
         match self.delete_solo(&def.solo).await {

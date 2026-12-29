@@ -57,6 +57,7 @@ pub trait GoalRuns: Send + Sync {
 
     /// Chat `chat` goes on as a goal run `team` works on, under the id and with the log it has: its
     /// session is closed, and nothing opens it meanwhile. It waits on the queue as a new run does.
+    /// The caller holds `WorktreeWrites`.
     fn take_chat(&self, chat: &RecordRow, team: &Team) -> Result<()>;
 
     /// Run `run_id`'s last delivery as one text (`janus_model::run::merge::delivery_text`), with

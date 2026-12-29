@@ -141,9 +141,13 @@ pub struct Copies {
 }
 
 impl Copies {
-    /// Nothing looks at a copy while the guard is held.
+    /// Nothing looks at a copy while the guard is held. Whoever takes `worktree_writes` too takes that first.
     pub(super) fn hold(&self) -> std::sync::MutexGuard<'_, HashMap<String, (ChatCopy, String)>> {
         self.told_at.lock().unwrap()
+    }
+
+    pub(crate) fn free(&self) -> bool {
+        self.told_at.try_lock().is_ok()
     }
 }
 

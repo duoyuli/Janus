@@ -153,7 +153,7 @@ impl Pages {
         let live = self.records.live(&row.id);
         let asks = self.views.asks_of(row, live, l)?;
         if let Some(asked) = asks.pending.iter().find(|p| p.you) {
-            let can_stop = live && row.status.is_active();
+            let can_stop = live && (row.status.is_active() || self.views.current(&row.id, |f| goes_on(&f.state))?);
             let s = Standing::new(At::Waiting, asked.label.clone(), Tone::Amber, asked.title.clone());
             return Ok(Standing { can_stop, ..s });
         }
@@ -171,7 +171,7 @@ impl Pages {
                 Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
             };
             match row.kind.owner() {
-                LogOwner::Run => goal_standing(row, &f.state, l),
+                LogOwner::Run => goal_standing(row, &f.state, live, l),
                 LogOwner::Solo => chat_standing(&f.state, by, (live, taken_over), doing, l),
             }
         })
@@ -196,6 +196,12 @@ fn stopped(l: Lang, half_done: bool) -> Standing {
     )
 }
 
+/// Whether whoever leads it is in a turn, or about to begin one.
+fn goes_on(st: &RunState) -> bool {
+    let turn = st.lead_turn();
+    !turn.idle || turn.opening
+}
+
 fn broke_off(st: &RunState, l: Lang) -> Standing {
     Standing::new(At::Resting, l.pick("中断了", "Broke off"), Tone::Red, first_line(&st.run.error))
 }
@@ -209,13 +215,12 @@ fn chat_standing(
     doing: impl FnOnce() -> Option<String>,
     l: Lang,
 ) -> Standing {
-    let turn = st.lead_turn();
     let left = st.run.left.as_ref();
     let who = &by.name;
     if st.run.status == Some(RecordStatus::Cancelled) || st.lead_stopped {
         return stopped(l, left.is_some());
     }
-    if live && (!turn.idle || turn.opening) {
+    if live && goes_on(st) {
         let s = Standing::new(At::Running, l.pick("干活中", "Working"), Tone::Blue, doing().unwrap_or_default());
         return Standing { can_stop: true, ..s };
     }
@@ -251,8 +256,8 @@ fn chat_standing(
     Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, n)
 }
 
-/// How a team's goal stands.
-fn goal_standing(row: &RecordRow, st: &RunState, l: Lang) -> Standing {
+/// How a team's goal stands; `live`: whether it is in memory.
+fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang) -> Standing {
     let done = st.subtasks.iter().filter(|t| t.status.is_ended()).count();
     let all = st.subtasks.len();
     let progress = || match all {
@@ -274,6 +279,14 @@ fn goal_standing(row: &RecordRow, st: &RunState, l: Lang) -> Standing {
         s if s.is_active() => going(l.pick("干活中", "Working"), progress()),
         RecordStatus::Cancelled => stopped(l, false),
         RecordStatus::Failed | RecordStatus::Interrupted => broke_off(st, l),
+        // Sent back after its delivery.
+        _ if live && goes_on(st) => going(l.pick("干活中", "Working"), String::new()),
+        _ if st.lead_stopped => Standing::new(
+            At::Finished,
+            l.pick("已停止", "Stopped"),
+            Tone::Gray,
+            l.pick("之前交付的结果不变", "What it had delivered stands").into(),
+        ),
         _ => {
             let Some(r) = st.result() else {
                 return Standing::new(At::Finished, l.pick("做完了", "Done"), Tone::Green, String::new());

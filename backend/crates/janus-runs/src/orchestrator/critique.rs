@@ -81,6 +81,9 @@ impl Runs {
     /// delivery does not.
     // @project-doc docs/domains/20261223-runs.md#delivery
     pub fn deliver_once_sound(&self, run: &Run) -> bool {
+        if run.hub.st.lock().unwrap().cancelled() {
+            return false;
+        }
         if self.hold_for_critique(run) {
             return false;
         }
@@ -98,11 +101,15 @@ impl Runs {
             }
         }
         let since = self.last_delivery_seq(&run.hub.id);
-        let Some(this_round) =
+        let Some(mut this_round) =
             janus_base::config::logged(self.k.db.events(&run.hub.id, since), "reading the round before delivery")
         else {
             return false;
         };
+        // One that was stopped left nothing to wait for.
+        if let Some(stopped) = this_round.iter().rposition(|e| e.kind() == EventKind::RunRoundStopped) {
+            this_round.drain(..=stopped);
+        }
         if ended_by_person(as_goal(&this_round)) {
             return false;
         }

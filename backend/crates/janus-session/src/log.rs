@@ -48,7 +48,7 @@ impl Log {
         *self.closed.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Its holder is being deleted: from now on nothing is written to it.
+    /// Its holder was taken out of memory (`take_out`): from now on nothing is written to it here.
     pub fn close(&self) {
         *self.closed.lock().unwrap_or_else(|p| p.into_inner()) = true;
     }

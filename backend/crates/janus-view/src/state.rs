@@ -779,6 +779,8 @@ impl RunState {
         }
         match e.kind() {
             EventKind::SessionInterrupted if e.in_lead_session() => self.lead_stopped = !truthy(&d["finish"]),
+            EventKind::RunRoundStopped => self.lead_stopped = true,
+            EventKind::RunDelivered => self.lead_stopped = false,
             EventKind::MessageDelivered if e.in_lead_session() => self.lead_stopped = false,
             EventKind::MessageRouted
                 if e.in_lead_session()
@@ -838,8 +840,11 @@ impl RunState {
                     t.status = SubtaskShown::Running;
                 }
             }
-            EventKind::RunCancelled => {
-                self.run.move_to(RecordStatus::Cancelled);
+            kind @ (EventKind::RunCancelled | EventKind::RunRoundStopped) => {
+                self.run.move_to(match kind {
+                    EventKind::RunCancelled => RecordStatus::Cancelled,
+                    _ => RecordStatus::Delivered,
+                });
                 self.inbox.clear();
                 for x in &mut self.subtasks {
                     x.session = None;
