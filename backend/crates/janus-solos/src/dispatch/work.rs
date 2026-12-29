@@ -275,7 +275,7 @@ impl Solos {
             RecordKind::Solo(_) => {
                 let live = self.solo(id).filter(|s| {
                     let st = s.hub.st.lock().unwrap();
-                    st.main.in_turn()
+                    st.main.in_turn() || st.notes.get("lead").is_some_and(|n| !n.is_empty())
                 });
                 let live = live.context(l.pick("它现在没有在做", "It is not at work now"))?;
                 self.sessions.send_steer(&*live, SendTo::LEAD, Steer::Interrupt)?;
