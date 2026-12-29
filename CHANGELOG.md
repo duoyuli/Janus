@@ -4,6 +4,56 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.29
+
+**Mac 和 Windows**
+
+- 新功能：事情多的时候，只和一位「接口人」聊。它先问清楚要做什么，再派给别的数字员工或团队，做完核对、合并，把结果带回同一个对话。更新后，数字员工里会多出这位接口人，给它选一个 Agent 就能用；别的数字员工打开「可以派活」也能这样做。
+- 新功能：派出去的活列在接口人的对话里：谁在做、做到哪、哪件等你，点开就在旁边看，随时能停。你在那件活里直接说了话，就由你接手，接口人不再管它，除非你让它再派一次。
+- 新功能：派出去的活有问题，先问接口人，它定不了的再问你；它没回答的，会回到你的收件箱。审批只由你处理，就在接口人的对话里点。
+- 新功能：管家也能把事情交给接口人，在微信里回答它的问题。
+- 新功能：团队任务会自己选在哪里改文件。项目是 Git 仓库、没有未提交的内容、也没有别的活在直接改时，直接改你的文件夹，交付时把文件夹里没提交的一起提交到当前分支，包括你这期间顺手改的；否则照旧在副本里改，不碰你手上的内容。提交只在本地，不推送。值班派出的任务和从对话接着做的任务始终用副本。
+- 新功能：和一个人的对话也按这个规则选地方。文件夹里有没提交的内容，或者别的活正在直接改时，对话在副本里改，你没提交的内容会一起带进去。以前对话总是直接改你的文件夹。更新前已有的对话不变。
+- 新功能：对话在副本里做完，你说「合并」才合进你的分支；直接改文件夹的，你说提交才提交。合并和解决冲突都由 Agent 用 Git 完成。
+- 新功能：副本里还有多少文件没进你的分支，看得到。输入框上方写着个数，点「看改动」逐个审阅，你原来没提交的单独列一组；侧栏的对话旁边也有这个数字。你在终端里合并后，回到 Janus 会自动更新。
+- 新功能：值班派给一个人的活有改动没合并时，收件箱会提醒你。
+- 改进：不是 Git 仓库的文件夹不再运行任何 Git 命令，也不建副本。
+- 改进：开始前和交付时都写明在哪里改、为什么；结果没进分支时，写明原因和怎么处理。
+- 改进：删除对话时，副本里还没合并的改动先存成补丁。
+- 改进：更新内容按新功能、改进、修复分组，只有一个平台有的变化标出 macOS 或 Windows。应用里和 GitHub 上是同一份，应用里只显示你选的语言。
+- 改进：下载的文件名写明用途。第一次安装用 `Janus-Installer` 开头的，`Janus-Update` 开头的由应用自动更新时使用，不用手动下载。
+- 修复：对话里的一轮失败后，原因和怎么处理会一直留着，直到下一轮成功。以前离开再回来，或者重启 Janus 之后就看不到了。
+- 修复：Pi 的模型接口报错时，写明原因，例如登录失效或额度用完。以前只写「没有回复」。
+- 修复：你正在回答的问题已经在别处答掉时，写了一半的字移到输入框，不再丢掉，也不会误填进下一个问题。
+- 修复：回复里的文件链接，文件名带空格的也点得开。
+- 修复：用网址连接的 MCP 服务器中途断开时，写明这次调用可能已经执行，不再显示一段英文报错；旧版协议的服务器断开时马上结束，不再等到超时。
+- 升级了服务和管家用到的几个依赖。
+- 数据版本升到 162。升级前照常自动备份。
+
+**Mac and Windows**
+
+- New: when there is a lot to do, talk to just one person, the liaison. They work out what you need, hand the work to other digital employees or a team, check and merge what comes back, and bring the results to the same chat. After the update the liaison is among your digital employees; choose an agent for them to start. Any other digital employee can do the same once you turn on "Can hand out work".
+- New: the liaison's chat lists the work it handed out: who does it, how far it is and what waits for you. Open any of it beside the chat, and stop it at any time. When you speak in a piece of work yourself, it is yours from then on, and the liaison leaves it alone unless you have them hand it out again.
+- New: questions from work handed out go to the liaison first, and to you when they cannot decide; what they leave unanswered comes back to your inbox. Approvals are always yours, and you give them right in the liaison's chat.
+- New: the Steward can hand work to the liaison too, and you can answer the liaison's questions in WeChat.
+- New: a team's task chooses where to change files. When the project is a Git repository with nothing uncommitted and nothing else is changing it directly, the task works in your folder and, on delivery, commits everything uncommitted there to the current branch, including what you changed meanwhile; otherwise it works in a copy as before and leaves what you have at hand alone. Commits stay local and are not pushed. Tasks a Loop dispatches and tasks that go on from a chat always use a copy.
+- New: a chat with one person follows the same rule. When the folder has uncommitted changes, or something else is changing it directly, the chat works in a copy, and your uncommitted changes come along. Chats used to change your folder directly every time. Chats from before the update stay as they are.
+- New: what a chat did in a copy goes to your branch when you say "merge"; one that works in your folder commits when you say so. The agent merges and resolves conflicts with Git.
+- New: you can see how many files in a copy are not on your branch yet. The number is over the composer, where "Changes" lets you review each file, with what you had not committed in a group of its own; the chat's row in the sidebar has the number too. After you merge in a terminal, it updates when you come back to Janus.
+- New: the inbox tells you when work a Loop gave to one person has changes that are not merged.
+- Improved: in a folder that is not a Git repository, Janus no longer runs any Git command or makes a copy.
+- Improved: before a start and on delivery, Janus says where files are changed and why; when a result is not on your branch, it says why and what to do.
+- Improved: when you delete a chat, changes in its copy that are not merged are saved as a patch first.
+- Improved: what's new is grouped into new, improved and fixed, and a change on one platform only is marked macOS or Windows. The app and GitHub show the same notes, and the app shows only the language you chose.
+- Improved: the names of the downloads say what they are for. Files starting with `Janus-Installer` are for a first install; those starting with `Janus-Update` are used by the app to update itself, so you do not need to download them.
+- Fixed: after a turn in a chat fails, why it failed and what to do stay there until a turn succeeds. They used to disappear when you left the chat and came back, or restarted Janus.
+- Fixed: when Pi's model cannot be reached, Janus says why, such as an expired sign-in or no quota left, instead of only "no reply".
+- Fixed: when a question you are answering is answered elsewhere, what you had written moves to the message box. It is no longer lost, or typed into the next question.
+- Fixed: links to files in replies open when the file name has spaces.
+- Fixed: when an MCP server reached by URL drops the connection halfway, Janus says the call may have run instead of showing a raw error; with a server on the older protocol, the call ends at once instead of waiting until it times out.
+- Several dependencies of the service and the steward are upgraded.
+- The data version is now 162. A backup is made before the upgrade, as always.
+
 ## 2026.12.28.1
 
 **Mac 和 Windows**
@@ -296,29 +346,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: when an agent in your terminal sets Janus up with the `janus` command, the guide it reads now covers all six kinds of agent. It used to name only Codex, Claude Code and Pi.
 - Data upgrade: the data version goes to 152, with a backup made before upgrading as usual.
 
-## 2026.12.23.8
-
-- 修复：Agent 从「复制本机配置」换成别的方式（API Key、token 或登录账号）后，复制来的设置不再留着。以前可能还在用复制来的模型服务商、环境变量、模型或登录。你自己加的设置保留；保存没成功时，一切回到保存前的样子。
-- 升级后要知道：以前已经从「复制本机配置」换过方式的 Agent，不会自动清理。要清理的话，在「设置 › Agent」把它换回「复制本机配置」保存一次，再换成要用的方式；或者删掉它重新添加。
-- 修复：额度用完、审批、填表这些卡片，窗口很矮时也一直看得到按钮。以前要在卡片里往下滚才看得到。
-- 改进：额度用完时，按钮上直接写明点下去由谁接着做，例如「换成 Codex 工作号 接着做」或「还用 Codex 接着做」。待处理里的按钮也是同一句。
-- 修复：Claude Code 当负责人、交付之后你再让它做事时，如果它没等协作者做完就先停下，Janus 会等结果出来，让它看过再交付。以前会把「还在等结果」这类话当成交付报告。它的程序中途退出，或者 Janus 重启，也一样会接着做完。
-- 修复：项目要求 OpenCode 每次用工具都先问你时，它交结果、提问这些 Janus 自己的操作不再问你。其他工具照旧先问。
-- 修复：OpenCode 的值班多用几次 Janus 自己的工具，不再误报原地打转。
-- 修复：界面用英文时，添加和编辑 Agent 的页面里不再夹着几处中文说明。
-
-- Fixed: when an agent moves from Copy Local Settings to another way of signing in (an API key, a token or an account), the copied settings no longer stay behind. It could go on using the copied model provider, environment variables, model or sign-in. Settings you added yourself are kept, and if saving fails, everything goes back to how it was.
-- To know after upgrading: agents that already moved away from Copy Local Settings are not cleaned up automatically. To clean one up, switch it back to Copy Local Settings in Settings › Agents, save, then switch to the way you want; or delete the agent and add it again.
-- Fixed: the cards for running out of quota, approvals and forms keep their buttons in view even in a very low window. You used to have to scroll down inside the card to reach them.
-- Improved: when an agent runs out of quota, the button says who goes on if you click it, such as "Switch to Codex Work and Go On" or "Stay with Codex and Go On". The button in the inbox says the same.
-- Fixed: with Claude Code as the lead, when you ask for more after a delivery and it stops before its collaborators are done, Janus now waits for the results and has it read them before delivering. Words like "still waiting for the result" used to be taken for the delivery report. The work also goes on to the end if the lead's program exits or Janus restarts midway.
-- Fixed: in a project that has OpenCode ask before every tool, it no longer asks you about Janus's own steps, such as handing in a result or asking a question. Every other tool still asks first.
-- Fixed: a Loop on OpenCode that uses Janus's own tools a few times is no longer wrongly reported as going in circles.
-- Fixed: with the interface in English, a few descriptions on the pages for adding and editing an agent no longer show in Chinese.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.23.7 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.23.8 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -334,7 +364,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.23.7 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.23.8 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.

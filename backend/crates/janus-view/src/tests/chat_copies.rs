@@ -72,6 +72,21 @@ fn a_chat_put_in_a_project_says_where_it_works_from_then_on() {
     assert!(!shown.contains("work/copies") && shown.contains("src/pay.ts"), "{shown}");
 }
 
+/// A chat that dispatches what needs changing says so where it opens, in both languages: it works in
+/// the folder without changing it.
+#[test]
+fn a_chat_that_dispatches_says_it_changes_nothing() {
+    for lang in [Lang::Zh, Lang::En] {
+        let log = opened("/u/ledger", json!({}));
+        let mut words = Words::of(lang, &json!({}), jiff::tz::TimeZone::UTC);
+        words.dispatches = true;
+        let view = fold(&log.events).view(true, false, &words, Layout::default());
+        let crate::lines::Line::Divider { sub: Some(sub), .. } = &view.lines[&1] else { panic!("{:?}", view.lines) };
+        let says = lang.pick("里看，不改；要改的派出去", "changes nothing; what needs changing is dispatched");
+        assert!(sub.contains(says) && !sub.contains("直接改") && !sub.contains("itself"), "{sub}");
+    }
+}
+
 /// Everything a line shows; not where a click on it leads.
 fn texts_of(v: &Value, out: &mut String) {
     match v {

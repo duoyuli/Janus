@@ -210,6 +210,59 @@ fn a_failed_session_says_that_it_ended() {
     assert_eq!(said("goal"), None);
 }
 
+/// Why a chat's last turn failed stays over its composer when the chat is only opened again, and goes once a
+/// turn gets through or its quota is settled; where the turn was, its line stays.
+#[test]
+fn why_a_turn_failed_outlives_the_session() {
+    let opened = |log: &mut Log| {
+        let data = json!({ "status": "thinking", "session": "s2", "mode": "chat", "note": "chat_resumed" });
+        log.add(ev("member.status").actor("lead").data(data));
+    };
+    let problem = |log: &Log| log.view_in(Lang::Zh, true, &json!({})).state.run.problem;
+    let lines = |log: &Log| {
+        let view = log.view_in(Lang::Zh, true, &json!({}));
+        let texts = view.lines.values().filter_map(|l| match l {
+            crate::lines::Line::Note { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        texts.filter(|t| t.starts_with('✕')).collect::<Vec<_>>()
+    };
+    let mut log = chat_opened();
+    log.add(ev("run.failed").data(json!({ "error": "401: bad key", "reason": "session_ended" })));
+    let first = problem(&log).unwrap();
+    assert_eq!(first.context.as_deref(), Some("会话已结束"));
+
+    opened(&mut log);
+    let waits = json!({ "status": "waiting_for_input", "note": "session_open" });
+    log.add(ev("member.status").actor("lead").data(waits));
+    let again = problem(&log).expect("opened again, nothing got through yet");
+    assert_eq!((again.title, again.fix), (first.title.clone(), first.fix.clone()));
+    assert_eq!(again.context.as_deref(), Some("上一轮没有成功"));
+    let line = lines(&log);
+    assert!(line.len() == 1 && line[0].contains(&first.title) && line[0].contains(&first.fix), "{line:?}");
+    log.add(ev("session.parked").actor("janus").to("lead").data(json!({ "reason": "idle" })));
+    assert!(problem(&log).is_some(), "closed to free its seat");
+
+    let mut settled = log.clone();
+    settled.add(ev("quota.settled").actor("user").data(json!({ "key": "quota:a" })));
+    assert!(problem(&settled).is_none());
+
+    opened(&mut log);
+    log.add(ev("member.message").actor("lead").text("好").data(json!({ "text": "好" })));
+    let over = json!({ "status": "waiting_for_input", "note": "turn_over" });
+    log.add(ev("member.status").actor("lead").data(over));
+    assert!(problem(&log).is_none(), "a turn got through");
+    assert_eq!(lines(&log), line, "the failed turn still says why");
+
+    // A failure said right beside it is not said twice.
+    let mut quota = chat_opened();
+    quota.add(ev("run.failed").data(json!({ "error": "402 Insufficient Balance" })));
+    quota.add(ev("quota.ran_out").actor("janus").data(json!({ "key": "quota:a", "agent": "a" })));
+    let rows = session(&quota, "member:lead", false, false).rows;
+    let failed = quota.events.iter().find(|e| e.kind == "run.failed").unwrap().seq;
+    assert!(!rows.iter().any(|r| matches!(r, crate::turns::Row::Item { seq, .. } if *seq == failed)), "{rows:?}");
+}
+
 /// A stopped chat takes no message, from the moment it is stopped: still in memory while its agent
 /// exits, and after; a closed one reopens on the next message.
 #[test]

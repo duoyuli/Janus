@@ -37,9 +37,10 @@ pub struct Dispatching {
 
 /// Who a chat works for: whose word its messages are, when they are not the person's.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum WorksFor {
+pub(crate) enum WorksFor<'a> {
     Loop,
-    Chat,
+    /// The chat's digital employee, by name.
+    Chat(&'a str),
 }
 
 /// What became of words for a chat that works for another one or for a Loop (`pass_to_chat`).
@@ -67,7 +68,7 @@ impl Solos {
     pub(crate) async fn pass_to_chat(
         &self,
         id: &str,
-        from: WorksFor,
+        from: WorksFor<'_>,
         words: &(dyn Fn(Lang) -> String + Sync),
     ) -> Result<Passed> {
         let solos = self.me.upgrade().context("Janus is stopping")?;
@@ -78,7 +79,7 @@ impl Solos {
                 let row = self.k.db.record(id)?.context("没有这个对话")?;
                 let words = words(RecordSnapshot::of(&row.snapshot)?.language);
                 match from {
-                    WorksFor::Chat => self.sessions.record_from_chat(id, &words)?,
+                    WorksFor::Chat(name) => self.sessions.record_from_chat(id, name, &words)?,
                     WorksFor::Loop => self.sessions.record_message(id, Actor::Janus, "lead", &words)?,
                 }
                 return Ok(Passed::Left);
@@ -87,7 +88,7 @@ impl Solos {
         let solo = solos.resume_solo_by(id, Asker::Schedule).await?;
         let words = words(solo.hub.lang);
         let m = match from {
-            WorksFor::Chat => self.sessions.post_from_chat(&*solo, &words),
+            WorksFor::Chat(name) => self.sessions.post_from_chat(&*solo, name, &words),
             WorksFor::Loop => self.sessions.post_message(&*solo, Sender::Janus, "lead", "", &words, &[]),
         };
         self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Message(m))?;

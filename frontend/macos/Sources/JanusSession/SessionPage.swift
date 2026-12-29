@@ -49,7 +49,17 @@ package struct SessionPage<Above: View, Pane: View>: View {
         }
         // Esc leaves a replay first, then the full page, then the panel.
         // Beside a piece of work handed out, what its own tab shows goes before the panel does.
-        .onExitCommand { if run.isReplaying { run.replay = nil } else if run.panelFull { run.panelFull = false } else if let work = run.work, work.panel != nil { work.panel = nil } else { run.panel = nil } }
+        .onEsc(perform: leaves)
+    }
+
+    private var leaves: (() -> Void)? {
+        // Esc leaves the tour, which lies over the whole window.
+        if run.store.tourStage != nil { return nil }
+        if run.isReplaying { return { run.replay = nil } }
+        guard run.panel != nil else { return nil }
+        if run.panelFull { return { run.panelFull = false } }
+        if let work = run.work, work.panel != nil { return { work.panel = nil } }
+        return { run.panel = nil }
     }
 
     @ViewBuilder private func side(_ open: RunPanel) -> some View {

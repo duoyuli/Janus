@@ -31,6 +31,8 @@ pub enum Happened<'a> {
     ChatReplied { id: &'a str, text: &'a str },
     /// Chat `id`'s session broke off on `error`.
     ChatBrokeOff { id: &'a str, error: &'a str },
+    /// Chat `id` was stopped before it read what waits for it: no turn began whose end would tell of it.
+    ChatStopped(&'a str),
     /// Consolidation `id` was undone: what it changed in the project's memory went back.
     ConsolidationUndone(&'a str),
     /// Project `id` was saved, new or changed.

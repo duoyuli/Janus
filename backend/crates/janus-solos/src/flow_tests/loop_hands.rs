@@ -219,6 +219,26 @@ async fn a_loop_hears_that_its_chat_failed_or_was_stopped() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The person stops a chat of a Loop's before it read what for: the Loop hears that, and no turn begins.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_hears_of_a_chat_stopped_before_it_began() {
+    let h = harness("loops-chat-early", &[("lead", false), ("m1", true)], json!({}));
+    chats_in_project(&h);
+    let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI", "to": { "employee": "m1" } })).await;
+    release(&h, "open-hold", "");
+    dispatch(&h, &solo, "k", "修好 lint").await;
+    wait_logged(&h, "open held").await;
+    let chat = dispatched(&h, &id)[0].id.clone();
+    act(&h, &chat, json!({ "type": "interrupt", "member": "lead" }));
+    std::fs::remove_file(h.dir.join("fake/open-hold")).unwrap();
+    wait_until(&h.solos, &solo, "the stop's wake", |e| count(e, "loop.slept") == 2).await;
+    let ended = ends(&h, &solo);
+    assert_eq!((ended.len(), ended[0]["end"].as_str()), (1, Some("stopped")), "{ended:?}");
+    let begun = data_of(&events(&h.solos, &chat), "session.prompt");
+    assert!(begun.iter().all(|d| d["via"] == "system"), "{begun:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The Loop's news waits behind a turn of the person's, who stops that turn: what they stopped is
 /// theirs, and the reply to the Loop is a reply.
 #[tokio::test(flavor = "multi_thread")]

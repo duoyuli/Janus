@@ -220,3 +220,107 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     host.layoutSubtreeIfNeeded()
     #expect(window.makeFirstResponder(tv) && window.firstResponder === tv && tv.string == "写了一半")
 }
+
+extension RealWindow {
+    /// With the panel over the whole page, Esc reaches the page whatever has the cursor: nothing, since
+    /// the covered box let go of it, or the panel's own box. The covered one hears no key. A 「取消」 in the panel takes it first.
+    @Test(arguments: [false, true], [false, true]) @MainActor func escLeavesTheFullPage(typingInThePanel: Bool, cancels: Bool) async throws {
+        @MainActor final class Heard { var closed = 0; var left = 0, covered = 0, cancelled = 0 }
+        let heard = Heard()
+        func page(full: Bool) -> some View {
+            PanelBeside(width: 900, open: true, full: full) {
+                ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in heard.covered += 1; return true }, onSubmit: {})
+            } panel: {
+                ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in false }, onSubmit: {})
+                if cancels { Button("取消") { heard.cancelled += 1 }.keyboardShortcut(.cancelAction) }
+            }
+            .onEsc(perform: full ? { heard.left += 1 } : { heard.closed += 1 })
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        let host = NSHostingView(rootView: page(full: false))
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        func boxes(in view: NSView) -> [ComposerField.TextView] { (view as? ComposerField.TextView).map { [$0] } ?? view.subviews.flatMap(boxes) }
+        let found = boxes(in: host)
+        try #require(found.count == 2)
+        window.makeFirstResponder(found[0])
+        host.rootView = page(full: true)
+        for _ in 0..<5 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
+        if typingInThePanel { try #require(window.makeFirstResponder(found[1])) }
+        let esc = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        window.sendEvent(esc)
+        try await Task.sleep(for: .milliseconds(50))
+        if !cancels {
+            // Out of the full page, the next one closes the panel.
+            host.rootView = page(full: false)
+            for _ in 0..<5 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
+            window.sendEvent(esc)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(heard.closed == (cancels ? 0 : 1) && heard.left == (cancels ? 0 : 1) && heard.cancelled == (cancels ? 1 : 0) && heard.covered == 0, "closed \(heard.closed), left \(heard.left), cancelled \(heard.cancelled), first responder: \(String(describing: window.firstResponder))")
+    }
+}
+
+/// Whether a small panel is open over the page, and how often Esc left the page.
+@Observable @MainActor private final class EscPage {
+    var popover = false
+    @ObservationIgnored var left = 0
+}
+
+private struct EscPageView: View {
+    @Bindable var page: EscPage
+    var body: some View {
+        PanelBeside(width: 900, open: true, full: false) {
+            ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in false }, onSubmit: {})
+        } panel: {
+            ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in false }, onSubmit: {})
+                .popover(isPresented: $page.popover, width: 200) { Text(verbatim: "选一个") }
+        }
+        .onEsc { page.left += 1 }
+    }
+}
+
+extension RealWindow {
+    /// What Esc puts away first is what is over the box: words an input method is composing (in the
+    /// conversation's box or the panel's), the suggestions the box has open, a small panel over the page.
+    /// The page and its panel stay for that one; the next Esc is theirs.
+    @Test(arguments: ["composing 0", "composing 1", "suggestions", "popover"]) @MainActor func escFirstPutsAwayWhatIsOverTheBox(what: String) async throws {
+        let page = EscPage()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: EscPageView(page: page))
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        func boxes(in view: NSView) -> [ComposerField.TextView] { (view as? ComposerField.TextView).map { [$0] } ?? view.subviews.flatMap(boxes) }
+        let found = boxes(in: host)
+        try #require(found.count == 2)
+        let box = found[what == "composing 1" ? 1 : 0]
+        try #require(window.makeFirstResponder(box))
+        func esc() async throws {
+            let e = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                  context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+            window.sendEvent(e)
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        var closedSuggestions = 0
+        switch what {
+        case "suggestions": box.onNavigate = { _ in closedSuggestions += 1; return closedSuggestions == 1 }
+        case "popover":
+            page.popover = true
+            try await Task.sleep(for: .milliseconds(600))
+        default: box.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        try await esc()
+        #expect(page.left == 0 && !page.popover && !box.hasMarkedText() && box.string.isEmpty, "\(what): left \(page.left), popover \(page.popover), text \(box.string)")
+        try await esc()
+        #expect(page.left == 1, "\(what): the next one is the page's")
+    }
+}

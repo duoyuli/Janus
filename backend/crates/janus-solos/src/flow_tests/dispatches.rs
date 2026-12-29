@@ -51,6 +51,14 @@ async fn what_comes_back_in_a_turn_goes_in_together_after_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// `restart` of chat `id`, its session's last word on record: it leaves memory then, and would take the next one's
+/// place with it.
+async fn lose(h: &Harness, id: &str) {
+    restart(&h.solos, id).await;
+    wait_until(&h.solos, id, "its session ended", |e| has(e, "run.failed")).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+}
+
 /// A closed chat opens again for it; one out of quota keeps it for when it goes on; a stopped one and
 /// one that is not there take nothing.
 #[tokio::test(flavor = "multi_thread")]
@@ -58,7 +66,7 @@ async fn a_chat_that_is_not_open_is_told_too() {
     let h = harness("dispatch-closed", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h.solos, "m1", "你好").await;
     wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
-    restart(&h.solos, &id).await;
+    lose(&h, &id).await;
     assert_eq!(hand_back(&h, &id, "甲").await, HandedTo::Told);
     wait_until(&h.solos, &id, "the reply", |e| replied(e, "甲 交回来了")).await;
 
@@ -76,6 +84,8 @@ async fn a_chat_that_is_not_open_is_told_too() {
         data_of(e, "session.prompt").iter().any(|d| d["prompt"].as_str().is_some_and(|p| p.contains("乙 交回来了")))
     })
     .await;
+    wait_until(&h.solos, &id, "its reply", |e| replied(e, "乙 交回来了")).await;
+    rested(&h, &id).await;
 
     act(&h, &id, json!({ "type": "cancel" }));
     wait_status(&h.solos, &id, "cancelled").await;
@@ -106,6 +116,7 @@ async fn chat_with(h: &Harness, who: &str) -> String {
     let who = One::Employee(who.into());
     let c = NewChat { who, project: "ws".into(), text: "你好".into(), ..NewChat::default() };
     let id = h.solos.create_chat(c).await.unwrap();
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
     rested(h, &id).await;
     id
 }
@@ -224,7 +235,17 @@ async fn two_pieces_of_work_are_done_checked_and_merged() {
 
     call(&h, &hub, "dispatch", json!({ "id": b, "goal": "跟上最新提交，解决冲突" })).await.unwrap();
     heard_is(&h, &hub, &b, &["done", "done"]).await;
-    assert!(replied(&events(&h.solos, &b), "（来自接口人「lead」，不是用户本人）\n跟上最新提交"));
+    let told = events(&h.solos, &b);
+    assert!(
+        replied(&told, "（来自接口人「lead」，不是用户本人）\n跟上最新提交"),
+        "the agent reads whose words they are"
+    );
+    let told = told.iter().rfind(|e| e.kind.as_str() == "user.message").unwrap().data.clone().unwrap();
+    assert_eq!(
+        (&told["text"], &told["byName"]),
+        (&json!("跟上最新提交，解决冲突"), &json!("lead")),
+        "beside them, not in them"
+    );
     let copy = copy_of(&h, &b);
     git(&copy, &["reset", "-q", "--hard", &done]);
     let both = commit(&copy, "same.txt", "甲\n乙\n");
@@ -300,22 +321,147 @@ async fn stopped_and_broken_off_work_is_told_as_such() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Work just handed out is stopped as well while its session is still opening: by the person, who is told as
-/// always, or by the chat.
+/// How many turns began: what goes into the system layer is on record as a prompt too.
+fn turns_of(evs: &[Event]) -> usize {
+    data_of(evs, "session.prompt").iter().filter(|d| d["via"] != "system").count()
+}
+
+/// When a piece of work is stopped, as `dispatched` says it stands; it rests, and began no turn but `turns`.
+async fn stays_stopped(h: &Harness, hub: &str, id: &str, turns: usize) {
+    assert_eq!(call(h, hub, "dispatched", json!({ "id": id })).await.unwrap()["state"], "stopped");
+    rested(h, id).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let evs = events(&h.solos, id);
+    assert_eq!(turns_of(&evs), turns, "{evs:?}");
+    assert_eq!(count(&evs, "session.interrupted"), 1, "{evs:?}");
+    assert!(call(h, hub, "stop", json!({ "id": id })).await.unwrap_err().contains("没有在做"));
+}
+
+/// Told more, stopped work goes on, and reads what it had not read before that.
+async fn goes_on(h: &Harness, hub: &str, id: &str, unread: &str) {
+    call(h, hub, "dispatch", json!({ "id": id, "goal": "接着做" })).await.unwrap();
+    wait_until(&h.solos, id, "it goes on", |e| {
+        let last = data_of(e, "session.prompt").pop();
+        let last = last.and_then(|d| d["prompt"].as_str().map(str::to_string)).unwrap_or_default();
+        last.contains(unread) && last.contains("接着做")
+    })
+    .await;
+}
+
+/// Handed out while something keeps its session from opening, work is stopped by the person and by the
+/// chat alike; what kept it gone, neither begins, and each goes on when told more.
+async fn stopped_while_kept_from_opening<K>(name: &str, keep: impl FnOnce(&Harness) -> K, kept: &str) {
+    let h = dispatching(name);
+    let hub = chat_with(&h, "lead").await;
+    // In a turn, it does not give up its seat.
+    act(&h, &hub, json!({ "type": "message", "member": "lead", "text": "[hold] 派活" }));
+    wait_until(&h.solos, &hub, "its turn", |e| turns_of(e) == 2).await;
+    let keeps = keep(&h);
+    let (theirs, own) = (handed(&h, &hub, "甲").await, handed(&h, &hub, "乙").await);
+    for id in [&theirs, &own] {
+        match kept {
+            "" => {
+                wait_until(&h.solos, id, "it waits for a seat", |e| {
+                    data_of(e, "member.status").iter().any(|d| d["status"] == "waiting_for_seat")
+                })
+                .await
+            }
+            line => eventually(line, || h.calls().matches(line).count() == 2).await,
+        }
+    }
+    act(&h, &theirs, json!({ "type": "interrupt", "member": "lead" }));
+    call(&h, &hub, "stop", json!({ "id": own })).await.unwrap();
+    drop(keeps);
+    for id in ["start-hold", "open-hold"] {
+        let _ = std::fs::remove_file(h.dir.join("fake").join(id));
+    }
+    for id in [&theirs, &own] {
+        stays_stopped(&h, &hub, id, 0).await;
+    }
+    release(&h, "chat-go", "");
+    heard_is(&h, &hub, &theirs, &["stopped"]).await;
+    heard_is(&h, &hub, &own, &[]).await;
+    goes_on(&h, &hub, &theirs, "甲").await;
+    goes_on(&h, &hub, &own, "乙").await;
+    heard_is(&h, &hub, &theirs, &["stopped", "done"]).await;
+    heard_is(&h, &hub, &own, &["done"]).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn work_is_stopped_before_its_session_is_open() {
-    let h = dispatching("dispatch-early");
+async fn work_is_stopped_while_it_waits_for_a_seat() {
+    let all = |h: &Harness| {
+        let seats = h.solos.sessions.seats.clone();
+        std::iter::from_fn(move || seats.take(janus_model::seats::Asker::Person).ok()).collect::<Vec<_>>()
+    };
+    stopped_while_kept_from_opening("dispatch-seat", all, "").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn work_is_stopped_while_its_agent_starts() {
+    let hold = |h: &Harness| release(h, "start-hold", "");
+    stopped_while_kept_from_opening("dispatch-starts", hold, "start held").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn work_is_stopped_while_its_session_opens() {
+    let hold = |h: &Harness| release(h, "open-hold", "");
+    stopped_while_kept_from_opening("dispatch-opens", hold, "open held").await;
+}
+
+/// Stopped the moment it was told, whether it had read that or not, work is stopped: just handed out, and
+/// told more between turns.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_is_stopped_the_moment_it_was_told() {
+    let h = dispatching("dispatch-moment");
     let hub = chat_with(&h, "lead").await;
     let id = handed(&h, &hub, "[slow] 甲").await;
-    assert!(!has(&events(&h.solos, &id), "session.prompt"), "not begun yet");
-    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
-    heard_is(&h, &hub, &id, &["stopped"]).await;
-    let own = handed(&h, &hub, "[slow] 乙").await;
+    call(&h, &hub, "stop", json!({ "id": id })).await.unwrap();
+    let is_stopped = |n: usize| {
+        let (h, hub, id) = (&h, &hub, &id);
+        async move {
+            wait_until(&h.solos, id, "stopped", |e| count(e, "session.interrupted") == n).await;
+            rested(h, id).await;
+            assert_eq!(call(h, hub, "dispatched", json!({ "id": id })).await.unwrap()["state"], "stopped");
+        }
+    };
+    is_stopped(1).await;
+    for n in 2..5 {
+        call(&h, &hub, "dispatch", json!({ "id": id, "goal": "[slow] 再来" })).await.unwrap();
+        call(&h, &hub, "stop", json!({ "id": id })).await.unwrap();
+        is_stopped(n).await;
+    }
+    heard_is(&h, &hub, &id, &[]).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What it is told in a turn waits for the end of that turn; stopped meanwhile, it begins no turn with it,
+/// nor after a restart, and reads it with what it is told next.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_waits_for_the_end_of_a_turn_is_stopped_with_it() {
+    let h = dispatching("dispatch-queued");
+    let hub = chat_with(&h, "lead").await;
+    let (theirs, own) = (handed(&h, &hub, "[slow] 甲").await, handed(&h, &hub, "[slow] 乙").await);
+    for id in [&theirs, &own] {
+        wait_until(&h.solos, id, "at work", |e| has(e, "session.prompt")).await;
+        call(&h, &hub, "dispatch", json!({ "id": id, "goal": "还有一处" })).await.unwrap();
+        wait_until(&h.solos, id, "it waits", |e| {
+            data_of(e, "message.routed").iter().any(|d| d["delivery"] == "queued")
+        })
+        .await;
+    }
+    act(&h, &theirs, json!({ "type": "interrupt", "member": "lead" }));
     call(&h, &hub, "stop", json!({ "id": own })).await.unwrap();
-    wait_until(&h.solos, &own, "stopped", |e| has(e, "session.interrupted")).await;
-    rested(&h, &own).await;
-    heard_is(&h, &hub, &own, &[]).await;
-    call(&h, &hub, "dispatch", json!({ "id": own, "goal": "接着做" })).await.unwrap();
+    heard_is(&h, &hub, &theirs, &["stopped"]).await;
+    for id in [&theirs, &own] {
+        stays_stopped(&h, &hub, id, 1).await;
+    }
+    lose(&h, &own).await;
+    h.solos.act_on_solo(&row(&h, &own), &action_of(json!({ "type": "open" }))).await.unwrap();
+    stays_stopped(&h, &hub, &own, 1).await;
+    for id in [&theirs, &own] {
+        goes_on(&h, &hub, id, "还有一处").await;
+    }
     heard_is(&h, &hub, &own, &["done"]).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

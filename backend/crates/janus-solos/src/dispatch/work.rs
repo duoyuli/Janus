@@ -89,15 +89,6 @@ fn read<T: serde::de::DeserializeOwned>(args: &Value, l: Lang) -> Result<T> {
     serde_json::from_value(args).with_context(|| l.pick("参数不对", "Bad arguments"))
 }
 
-/// `words` of the chat's digital employee `name`, as the message to whom it handed work to.
-fn from_dispatcher(name: &str, words: &str, l: Lang) -> String {
-    tr!(
-        l,
-        "（来自接口人「{name}」，不是用户本人）\n{words}",
-        "(From “{name}”, who handed you this work, not the user)\n{words}"
-    )
-}
-
 impl Solos {
     /// `dispatch`: a new piece of work, or more for one handed out already (`id`).
     // @project-doc docs/domains/20261120-chats.md#dispatching
@@ -174,7 +165,7 @@ impl Solos {
         );
         if owner == LogOwner::Solo {
             let name = solo.hub.lead()?.name.clone();
-            self.pass_to_chat(&id, WorksFor::Chat, &|l| from_dispatcher(&name, goal, l)).await?;
+            self.pass_to_chat(&id, WorksFor::Chat(&name), &|_| goal.to_string()).await?;
         }
         Ok(json!({ "id": id, "who": who }))
     }
@@ -208,11 +199,13 @@ impl Solos {
         }
         self.folder_free(solo, id)?;
         let name = solo.hub.lead()?.name.clone();
-        let words = |l: Lang| from_dispatcher(&name, order.goal.trim(), l);
+        let words = order.goal.trim();
         let left = match row.kind {
-            RecordKind::Solo(_) => self.pass_to_chat(id, WorksFor::Chat, &words).await? == Passed::Left,
+            RecordKind::Solo(_) => {
+                self.pass_to_chat(id, WorksFor::Chat(&name), &|_| words.to_string()).await? == Passed::Left
+            }
             RecordKind::Goal => {
-                self.runs.tell_from_chat(id, &words).await?;
+                self.runs.tell_from_chat(id, &name, words).await?;
                 false
             }
         };
@@ -272,11 +265,9 @@ impl Solos {
         let _telling = self.dispatching.telling.lock().await;
         match row.kind {
             RecordKind::Goal => self.runs.stop(id).await?,
+            // By its log, as its state is told: a turn that is about to begin is not one yet in memory.
             RecordKind::Solo(_) => {
-                let live = self.solo(id).filter(|s| {
-                    let st = s.hub.st.lock().unwrap();
-                    st.main.in_turn() || st.notes.get("lead").is_some_and(|n| !n.is_empty())
-                });
+                let live = self.solo(id).filter(|_| matches!(self.end_of_work(&row, l), Ok(None)));
                 let live = live.context(l.pick("它现在没有在做", "It is not at work now"))?;
                 self.sessions.send_steer(&*live, SendTo::LEAD, Steer::Interrupt)?;
             }

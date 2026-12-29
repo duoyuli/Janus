@@ -6,7 +6,7 @@ import json
 
 from app import drawn
 from lib import FIXED_RUNTIMES, subtask, wait
-from scenarios import scenario
+from scenarios import openings, scenario, why_failed
 
 # The startup banner the stand-in sends after `session/new`, as pi-acp does.
 BANNER = "pi v0.0.0-fake"
@@ -14,7 +14,7 @@ BANNER = "pi v0.0.0-fake"
 
 @scenario("pi")
 def pi(ctx, c):
-    """Pi：编辑器里的类型说明和自定义 API（接口格式、Base URL、API Key、默认模型）；运行组件的版本由 Janus 锁定，不能手动切换；不能担任负责人（保存为负责人被拒）；做协作者时启动就拿到看板和自定义 API，交回结果；对话的回复不带启动横幅；模型接口报错时，对话写明原因和怎么处理，不带密钥，也不只写「没有回复」"""
+    """Pi：编辑器里的类型说明和自定义 API（接口格式、Base URL、API Key、默认模型）；运行组件的版本由 Janus 锁定，不能手动切换；不能担任负责人（保存为负责人被拒）；做协作者时启动就拿到看板和自定义 API，交回结果；对话的回复不带启动横幅；模型接口报错时，对话写明原因和怎么处理，不带密钥，也不只写「没有回复」；之后再打开这个对话，原因和怎么处理都还在，下一轮成功后只留在那一轮的位置"""
     meta = ctx.api("GET", "/api/meta")
     kind = next(k for k in meta["kinds"] if k["id"] == "pi")
     auths = {a["id"]: a for a in kind["auths"]}
@@ -76,8 +76,21 @@ def pi(ctx, c):
 
     if not ctx.app:
         return
-    st = ctx.app.until(lambda s: s["run"]["status"] == "failed" and s["run"]["loaded"], "应用读到 Pi 的对话失败", f"open solo:{failed['badkey'].id}", "shot pi-failed")
-    c(drawn(ctx.app.picture("pi-failed")), "应用：Pi 的对话写着凭据失效和怎么处理（pi-failed.png）")
+    # Looking at it opens its session again, and it still says why.
+    bad = failed["badkey"]
+    before = openings(bad)
+
+    def told(s):
+        problem, lines = why_failed(s)
+        return s["run"]["id"] == bad.id and s["run"]["loaded"] and "凭据失效" in problem.get("title", "") and len(lines) == 1 and problem["fix"] in lines[0]
+
+    st = ctx.app.until(lambda s: openings(bad) > before and told(s), "应用重新打开 Pi 失败了的对话，仍写着原因", f"open solo:{bad.id}",
+                       show=lambda s: s.get("run") and why_failed(s))
+    ctx.app.do("shot pi-failed")
+    c(drawn(ctx.app.picture("pi-failed")), f"应用：重新打开 Pi 的对话，写着凭据失效和怎么处理（{why_failed(st)[1]}，pi-failed.png）")
+    bad.act("message", member="lead", text="换好了")
+    st = ctx.app.until(lambda s: bad.has("member.message") and not why_failed(s)[0], "Pi 答上来之后，上方的提示收起")
+    c("凭据失效" in "".join(why_failed(st)[1]), "应用：Pi 答上来之后，那一轮的位置仍写着原因")
     # The editor of a new Pi on a custom API: its fields, and no environment lines brought in.
     st = ctx.app.do("reload", "agent-edit new pi apikey", "shot pi-agent-editor")
     c(st["agentEditorEnv"] == "", "应用：新建 Pi 的自定义 API 不带环境变量模板")

@@ -157,12 +157,28 @@ pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) 
         .map(|e| format!("{}:{}", e.actor, text(&data(e)["callId"])))
         .collect();
     let repeated = repeated_modes(evs);
+    let told = told_beside(evs);
     evs.iter()
         .copied()
         .filter(|e| match e.kind() {
+            EventKind::RunFailed => !told.contains(&e.seq),
             EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => !tool_hidden(e, &done),
             EventKind::SessionControl => !repeated.contains(&e.seq),
             _ => visible(e, st, conflicts),
+        })
+        .collect()
+}
+
+/// The failures an event right beside them says: a Loop's wake that failed on the same error, an Agent out of
+/// quota.
+fn told_beside(evs: &[&Event]) -> HashSet<i64> {
+    evs.windows(2)
+        .filter_map(|w| match (w[0].kind(), w[1].kind()) {
+            (EventKind::LoopFailed, EventKind::RunFailed) => {
+                (data(w[0])["error"] == data(w[1])["error"]).then_some(w[1].seq)
+            }
+            (EventKind::RunFailed, EventKind::QuotaRanOut) => Some(w[0].seq),
+            _ => None,
         })
         .collect()
 }
@@ -193,6 +209,10 @@ pub(super) struct Stats {
     pub board: usize,
     /// Pages it published (`janus.publish_artifact`), which a chat without a board does too.
     pub published: usize,
+    /// Work it handed to others, looked at and stopped (`janus.dispatch`, `dispatched`, `stop`).
+    pub dispatched: usize,
+    pub looked: usize,
+    pub stopped: usize,
 }
 
 impl Stats {
@@ -220,6 +240,9 @@ impl Stats {
             match CalledTool::of(&tool) {
                 CalledTool::Janus(Some(JanusTool::PublishArtifact)) => s.published += 1,
                 CalledTool::Janus(Some(JanusTool::ReadArtifact)) => s.other += 1,
+                CalledTool::Janus(Some(JanusTool::Dispatch)) => s.dispatched += 1,
+                CalledTool::Janus(Some(JanusTool::Dispatched)) => s.looked += 1,
+                CalledTool::Janus(Some(JanusTool::Stop)) => s.stopped += 1,
                 CalledTool::Janus(_) => s.board += 1,
                 CalledTool::Agent => match tool.as_str() {
                     "execute" => s.commands += 1,
@@ -255,6 +278,9 @@ impl Stats {
         add(self.searches, ["搜索", "次"], ["Searched ", "time"]);
         add(self.edited, ["改", "个文件"], ["Edited ", "file"]);
         add(self.board, ["用看板", "次"], ["Used the board ", "time"]);
+        add(self.dispatched, ["派活", "次"], ["Dispatched work ", "time"]);
+        add(self.looked, ["看进展", "次"], ["Checked progress ", "time"]);
+        add(self.stopped, ["停止派出的活", "次"], ["Stopped work ", "time"]);
         add(self.published, ["发布 Artifact", "次"], ["Published ", "artifact"]);
         add(self.other, ["其他操作", "次"], ["", "other action"]);
         parts.join(" · ")

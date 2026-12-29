@@ -1105,7 +1105,8 @@ impl Solos {
         let solos = self.clone();
         match what {
             Happened::Status { id, owner: LogOwner::Run, status } => solos.dispatch_ended(id, status),
-            Happened::Status { id, owner: LogOwner::Solo, status: RecordStatus::Cancelled } => {
+            Happened::ChatStopped(id)
+            | Happened::Status { id, owner: LogOwner::Solo, status: RecordStatus::Cancelled } => {
                 let id = id.to_string();
                 tokio::spawn(async move {
                     janus_base::config::logged(

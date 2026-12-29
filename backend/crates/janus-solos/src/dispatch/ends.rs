@@ -73,6 +73,9 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
         let ended = |why, said| Some(End { why, until: e.seq, said });
         match e.kind() {
             EventKind::MemberMessage if e.in_lead_session() => said = text("text"),
+            EventKind::SessionInterrupted if e.in_lead_session() && d["unread"] == true => {
+                end = ended(HandedWhy::Stopped, String::new());
+            }
             EventKind::SessionInterrupted if e.in_lead_session() => stopped = i >= read,
             // Its turn is over with nothing waiting for it; before a goal is delivered that is no end.
             EventKind::MemberStatus
@@ -93,6 +96,9 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
                 }
             }
             EventKind::RunCancelled => end = ended(HandedWhy::Stopped, String::new()),
+            // Its agent exited between turns: what it did, or the stop, stands.
+            EventKind::RunFailed
+                if !goal && end.as_ref().is_some_and(|x| matches!(x.why, HandedWhy::Done | HandedWhy::Stopped)) => {}
             // What it waits for comes right after; they are one end.
             EventKind::RunFailed if out_of_quota(&text("error")) => {
                 end = ended(HandedWhy::OutOfQuota, text("error"));
@@ -185,6 +191,14 @@ mod tests {
         let restart = || ev(EventKind::RunInterrupted, Actor::Janus, "").data(json!({ "after": AfterRestart::Person }));
         assert_eq!(end(with(vec![restart()]), CHAT).unwrap().0, HandedWhy::Failed);
         assert_eq!(end(with(vec![over(), restart()]), CHAT).unwrap().0, HandedWhy::Done);
+        assert_eq!(end(with(vec![over(), failed("进程退出了")]), CHAT).unwrap().0, HandedWhy::Done);
+
+        // Stopped before it read it: that is the end, whatever turn was going on, until it is told more.
+        let unread =
+            || ev(EventKind::SessionInterrupted, Actor::User, "").to(Actor::Lead).data(json!({ "unread": true }));
+        let early = || vec![told("a"), unread(), over()];
+        assert_eq!(end(early(), CHAT), Some((HandedWhy::Stopped, 2, String::new())));
+        assert_eq!(end(early().into_iter().chain([told("b")]).collect(), CHAT), None);
     }
 
     /// A goal's lead rests many times before its delivery, which is the end; after it, a turn that

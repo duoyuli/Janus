@@ -71,6 +71,8 @@ wire_enum! {
         Janus = "janus",
         /// Work the session dispatched, come back (`HandedBack`): told by Janus once its turn is over.
         Dispatched = "dispatched",
+        /// The chat that dispatched this one (`Sessions::post_from_chat`), told by Janus in its name.
+        Dispatcher = "dispatcher",
     }
 }
 
@@ -81,7 +83,7 @@ impl Sender {
         match self {
             Sender::User => Actor::User,
             Sender::Lead => Actor::Lead,
-            Sender::Janus | Sender::Dispatched => Actor::Janus,
+            Sender::Janus | Sender::Dispatched | Sender::Dispatcher => Actor::Janus,
         }
     }
 }

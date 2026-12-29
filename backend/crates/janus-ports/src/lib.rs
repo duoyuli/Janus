@@ -87,14 +87,9 @@ pub trait GoalRuns: Send + Sync {
         answer: &'a str,
     ) -> Boxed<'a, Result<Stands>>;
 
-    /// Tell the lead of run `run_id` what the chat that dispatched it adds, worded by `words` in the
-    /// run's language (`Sessions::post_from_chat`): one that ended goes on with it, as with the
-    /// person's message. Refused for one that waits on the queue or was stopped.
-    fn tell_from_chat<'a>(
-        &'a self,
-        run_id: &'a str,
-        words: &'a (dyn Fn(Lang) -> String + Sync),
-    ) -> Boxed<'a, Result<()>>;
+    /// Tell the lead of run `run_id` what the digital employee `name` of the chat that dispatched it
+    /// adds (`Sessions::post_from_chat`): one that ended goes on with it, as with the person's message. Refused for one that waits on the queue or was stopped.
+    fn tell_from_chat<'a>(&'a self, run_id: &'a str, name: &'a str, words: &'a str) -> Boxed<'a, Result<()>>;
 
     /// Stop run `run_id` as the person would, for the chat that dispatched it.
     fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>>;

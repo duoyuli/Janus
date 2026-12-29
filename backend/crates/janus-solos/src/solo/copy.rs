@@ -64,7 +64,8 @@ impl ChatCopy {
     }
 
     /// What its agent is told of it, in the system layer: how what it does gets to the person's branch, and
-    /// what of theirs must not be lost on the way.
+    /// what of theirs must not be lost on the way. Each step is said to be for when the user says to merge:
+    /// said on their own, a small model took them for how to finish, and merged unasked.
     // @project-doc docs/decisions/20261228-where_work_happens.md#who_commits
     pub fn guide(&self, l: Lang) -> String {
         let top = self.snap.repo.display();
@@ -89,19 +90,19 @@ impl ChatCopy {
         let mut said = tr!(
             l,
             "你在一个副本里工作：它是用户仓库的 Git worktree，处于 detached HEAD。用户的文件夹是 {top}，{at}。{begun}
-用户说合并时，才把改动放进 {there}；不推送。
-先在副本里提交，跟上 {there} 的最新提交，有冲突就在副本里解决，两边的改动都留住，再跑一遍测试；然后在用户的文件夹里用 `git merge --ff-only` 合进去。
+改动留在副本里，事情就算做完了。合并是另一件事，用户明说了才做，不从别的话里推断。让你提交，也只提交在副本里。不推送。
+用户说合并后，先在副本里提交，跟上 {there} 的最新提交，有冲突就在副本里解决，两边的改动都留住，再跑一遍测试；然后在用户的文件夹里用 `git merge --ff-only` 合进 {there}。
 用户文件夹里没提交的内容不能丢。它们挡住合并时，不要动，告诉用户是哪几个文件，问怎么办。",
             "You work in a copy: a Git worktree of the user's repository, on a detached HEAD. The user's folder is {top}, {at}. {begun}
-Put your changes on {there} only when the user says to merge; do not push.
-Commit in the copy first, catch up with the latest commit of {there}, resolve any conflict in the copy keeping both sides' changes, and run the tests again; then bring it in with `git merge --ff-only` in the user's folder.
+Once your changes are in the copy, the job is finished. Merging is a separate step: take it only when the user says so outright, and do not infer it from anything else they say. When asked to commit, commit in the copy only. Do not push.
+Once the user says to merge, commit in the copy first, catch up with the latest commit of {there}, resolve any conflict in the copy keeping both sides' changes, and run the tests again; then bring it into {there} with `git merge --ff-only` in the user's folder.
 What is not committed in the user's folder must not be lost. When it stands in the way of the merge, leave it alone, tell the user which files it is, and ask what to do."
         );
         if let Some(c) = carried {
             said.push_str(&tr!(
                 l,
-                "\n只有一种例外：文件和 {c} 里的一模一样，说明内容已经在提交里，可以换成提交里的版本再合。",
-                "\nThere is one exception: a file exactly as it is in {c} is in that commit already, and may be replaced with the committed version before merging."
+                "\n合并时只有一种例外：文件和 {c} 里的一模一样，说明内容已经在提交里，可以换成提交里的版本。",
+                "\nWhen merging, there is one exception: a file exactly as it is in {c} is in that commit already, and may be replaced with the committed version."
             ));
         }
         said
@@ -362,7 +363,7 @@ impl Solos {
     pub(crate) fn chat_there(&self, top: &Path, but: &str) -> Option<String> {
         let there = |s: &Arc<Solo>| {
             let begins = |st: &janus_session::HubState<super::SoloState>| {
-                st.notes.get("lead").is_some_and(|n| !n.is_empty()) && st.status != RecordStatus::Cancelled
+                st.about_to_begin() && st.status != RecordStatus::Cancelled
             };
             s.hub.id != but && s.works_in(top) && {
                 let st = s.hub.st.lock().unwrap();

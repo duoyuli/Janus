@@ -126,6 +126,19 @@ def listed(s, project):
     return {r["id"]: r for g in s["sidebar"]["projects"] if g["id"] == project for r in g["records"]}
 
 
+def why_failed(s):
+    """What the app says of the open chat's failed turn: the notice over the composer (none when it shows none), and
+    the lines where such turns were."""
+    r = s["run"]
+    lead = (r.get("conversations") or {}).get("member:lead") or {"notes": []}
+    return r.get("problem") or {}, [n["text"] for n in lead["notes"] if n["text"].startswith("✕ ")]
+
+
+def openings(chat):
+    """How many times the session of `chat` was opened and waited for the person to speak first."""
+    return len(chat.has("member.status", data__note="session_open"))
+
+
 def same_actions(ctx, c, st, run_id, what):
     """The run menu and card offer what the server's view allows (`actions`), and the note above
     the card is the server's, item by item."""
@@ -137,4 +150,4 @@ def same_actions(ctx, c, st, run_id, what):
 
 
 # The scenario modules register themselves on import, in this order.
-from scenarios import setup, cli, agent_login, journeys, review, decisions, settled_asks, failures, unfinished, controls, sessions, lead_waits, lead_rests, chats, project_chats, chat_copies, hub_chats, hub_asks, new_projects, crew, retract, artifacts, employees, skills, mcp_eras, runtimes, computer_use, in_folder, worktrees, subfolder, queue, activity, critique, seats, chat_pool, chat_failed, doc_links, pi, own_programs, loops, memory, memory_commits, about_you, host_env, access, restart, processes, app_server, language, time_zone, launch_at_login, navigation, feedback, updates, problems, guide, get_started, tour, steward, steward_teams, steward_hub, steward_health, steward_told, steward_chats, steward_tidy, steward_routines, steward_sessions, steward_wiki_sync, steward_library, steward_shell, wechat, connectors, apple_apps, real, real_critique, real_pi, real_steward, real_steward_wiki, real_steward_long, real_recruiter  # noqa: E402,F401
+from scenarios import setup, cli, agent_login, journeys, review, decisions, settled_asks, failures, unfinished, controls, sessions, lead_waits, lead_rests, chats, project_chats, chat_copies, hub_chats, hub_asks, new_projects, crew, retract, artifacts, employees, skills, mcp_eras, runtimes, computer_use, in_folder, worktrees, subfolder, queue, activity, critique, seats, chat_pool, chat_failed, doc_links, pi, own_programs, loops, memory, memory_commits, about_you, host_env, access, restart, processes, app_server, language, time_zone, launch_at_login, navigation, feedback, updates, problems, guide, get_started, tour, steward, steward_teams, steward_hub, steward_health, steward_told, steward_chats, steward_tidy, steward_routines, steward_sessions, steward_wiki_sync, steward_library, steward_shell, wechat, connectors, apple_apps, real, real_critique, real_pi, real_steward, real_steward_wiki, real_steward_long, real_recruiter, real_hub, real_chats  # noqa: E402,F401

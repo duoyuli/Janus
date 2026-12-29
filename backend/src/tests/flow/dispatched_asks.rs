@@ -46,7 +46,7 @@ async fn work(h: &Harness, desk: &str) -> String {
     let work = NewChat { who: One::Employee("m1".into()), project: "notes".into(), ..Default::default() };
     let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.to_string() }).unwrap();
     let solo = h.app.solos.solo(&work).unwrap();
-    let said = h.app.sessions.post_from_chat(&*solo, "写说明 [ask-diff]");
+    let said = h.app.sessions.post_from_chat(&*solo, "接口人", "写说明 [ask-diff]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     wait_until(&h.app, &work, "the approval", |e| has(e, "approval.requested")).await;
     work
@@ -233,13 +233,17 @@ async fn a_question_the_chat_does_not_get_to_waits_for_the_person_too() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Janus restarts while the chat has a question: the person is asked after it, once, and can answer.
+/// Janus restarts while the chat has a question: the person is asked after it, once, and can answer. One
+/// the chat had answered stays answered.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_leaves_the_chats_questions_to_the_person() {
     let h = harness("asks-restart", &[("lead", false), ("m1", true)], json!({}));
     let desk = desk(&h).await;
     let run = team(&h, &desk).await;
-    let key = ask(&h, &run, "先做哪个？[hold]").await;
+    let settled = ask(&h, &run, "先做哪个？[hold]").await;
+    let stands = h.app.runs.answer_from_chat(&desk, &run, &settled, "A").await.unwrap();
+    assert!(matches!(stands, Stands::Answered { .. }), "{stands:?}");
+    let key = ask(&h, &run, "再做哪个？").await;
     assert!(returned(&h.app, &run).is_empty());
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
@@ -249,12 +253,15 @@ async fn a_restart_leaves_the_chats_questions_to_the_person() {
     // The run goes on by itself once the service answers requests.
     app.runs.resume_run(&run).await.unwrap();
     let waits = app.holding.inbox(Lang::Zh, now_ms()).unwrap();
-    let question = waits.pending.iter().find(|e| e.kind.as_str() == "question").expect("it waits");
+    let questions: Vec<_> = waits.pending.iter().filter(|e| e.kind.as_str() == "question").collect();
+    let [question] = questions[..] else { panic!("the one not answered: {questions:?}") };
     assert_eq!(question.at.as_ref().map(|a| a.id.as_str()), Some(desk.as_str()));
     let answer = json!({ "type": "answer", "key": key, "subtask": "", "answer": "A" });
     let (status, said) = post(&app, &format!("/api/runs/{run}/actions"), answer).await;
     assert_eq!(status, 200, "{said}");
-    wait_until(&app, &run, "the answer", |e| has(e, "question.answered")).await;
+    wait_until(&app, &run, "the answer", |e| data_of(e, "question.answered").iter().any(|d| d["key"] == json!(key)))
+        .await;
+    assert_eq!(data_of(&events(&app, &run), "question.answered").len(), 2, "each answered once");
     stop(&app).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

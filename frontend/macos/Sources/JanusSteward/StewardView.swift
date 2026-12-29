@@ -78,7 +78,7 @@ private struct StewardDesk: View {
             } panel: {
                 if let tab = store.stewardTab { StewardPanel(store: store, steward: steward, view: view, tab: tab) { bar = $0 }.pane() }
             }
-            .onExitCommand(perform: full ? { store.stewardPanelFull = false } : narrow && store.stewardTab != nil ? { store.stewardTab = nil } : nil)
+            .onEsc(perform: store.tourStage != nil ? nil : full ? { store.stewardPanelFull = false } : narrow && store.stewardTab != nil ? { store.stewardTab = nil } : nil)
             .onChange(of: steward.stewardPanels.draftSought) { _, draft in
                 if draft != nil { stepAside(narrow) }
             }
