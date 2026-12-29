@@ -135,6 +135,21 @@ class Missed(unittest.TestCase):
                 told(app, "letters 审查", "key down", missed=["letters 审查: in front is ConsoleWindowClass"])
 
 
+class Until(unittest.TestCase):
+    def waited(self, *states):
+        app = object.__new__(driven.App)
+        with mock.patch.object(driven.App, "do", side_effect=[*states]), mock.patch.object(driven.time, "sleep"):
+            return app.until(lambda s: s["heading"].startswith("Files"), "读到标题")
+
+    def test_what_is_not_read_yet_is_waited_for(self):
+        self.assertEqual(self.waited({}, {"heading": None}, {"heading": "Files: 3"}), {"heading": "Files: 3"})
+
+    def test_what_never_comes_fails(self):
+        app = object.__new__(driven.App)
+        with mock.patch.object(driven.App, "do", return_value={"heading": None}), self.assertRaises(lib.Failure):
+            app.until(lambda s: s["heading"].startswith("Files"), "读到标题", timeout=0.1)
+
+
 class Installer(unittest.TestCase):
     def tried(self, *asked):
         """The stages that a command line of `install.py` runs, none of them for real."""

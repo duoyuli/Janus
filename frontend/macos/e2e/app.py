@@ -112,10 +112,11 @@ class App:
             st = self.do(*lines, timeout=max(5, end - time.time()))
             # A state still loading lacks what `pred` looks up (no such subtask yet): not yet, not
             # a failure. Seen with the full suite running: the run's subtasks were still empty.
+            # What is not read yet can be null as well: the heading of a run's changes on Windows.
             try:
                 if pred(st):
                     return st
-            except (StopIteration, KeyError, IndexError, TypeError):
+            except (StopIteration, KeyError, IndexError, TypeError, AttributeError):
                 pass
             time.sleep(0.5)
         # Which screen and sheet it was on and the projects the app knows come first: the open run's
