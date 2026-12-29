@@ -408,6 +408,9 @@ pub enum PausedBy {
 #[derive(Default)]
 pub struct RunState {
     pub status: RecordStatus,
+    /// The round after a delivery was stopped (`Runs::stop_round`): the run is delivered as before, and
+    /// all that was at work in it here ends, as in a cancelled run.
+    pub round_stopped: bool,
     /// Only through `set_paused`, `pause_by_janus` and `paused`: a pause holds only while the
     /// status does (`RecordStatus::holds_pause`), and `Sessions::move_status` ends it when the run moves on.
     pub paused: Option<PausedBy>,
@@ -428,9 +431,10 @@ pub struct RunState {
 }
 
 impl RunState {
-    /// Cancelling is the run's status, not a flag of its own: nothing leaves `Cancelled`.
+    /// Nothing goes on in it: cancelled, which is the run's status and nothing leaves, or stopped in a
+    /// round after its delivery.
     pub fn cancelled(&self) -> bool {
-        self.status == RecordStatus::Cancelled
+        self.status == RecordStatus::Cancelled || self.round_stopped
     }
 
     /// Paused, by the person or by Janus (`PausedBy`), in a status that holds a pause

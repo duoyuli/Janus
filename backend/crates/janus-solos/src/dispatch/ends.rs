@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// The events an end is read off (`end_of`).
-pub(super) const READ: [EventKind; 14] = [
+pub(super) const READ: [EventKind; 15] = [
     EventKind::UserMessage,
     EventKind::MessageRouted,
     EventKind::MessageDelivered,
@@ -27,6 +27,7 @@ pub(super) const READ: [EventKind; 14] = [
     EventKind::RunDelivered,
     EventKind::RunFailed,
     EventKind::RunCancelled,
+    EventKind::RunRoundStopped,
     EventKind::RunInterrupted,
     EventKind::RunPaused,
     EventKind::RunResumed,
@@ -95,7 +96,7 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
                     end = ended(HandedWhy::Done, delivery_text(d));
                 }
             }
-            EventKind::RunCancelled => end = ended(HandedWhy::Stopped, String::new()),
+            EventKind::RunCancelled | EventKind::RunRoundStopped => end = ended(HandedWhy::Stopped, String::new()),
             // Its agent exited between turns: what it did, or the stop, stands.
             EventKind::RunFailed
                 if !goal && end.as_ref().is_some_and(|x| matches!(x.why, HandedWhy::Done | HandedWhy::Stopped)) => {}

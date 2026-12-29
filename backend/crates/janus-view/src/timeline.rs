@@ -179,9 +179,10 @@ impl TimelineFold {
             let how = match e.kind() {
                 _ if doing.is_some() => SegmentState::Done,
                 EventKind::AttemptFailed => SegmentState::Failed,
-                EventKind::RunCancelled | EventKind::SubtaskSkippedByDecision | EventKind::SubtaskReopened => {
-                    SegmentState::Cancelled
-                }
+                EventKind::RunCancelled
+                | EventKind::RunRoundStopped
+                | EventKind::SubtaskSkippedByDecision
+                | EventKind::SubtaskReopened => SegmentState::Cancelled,
                 EventKind::RunInterrupted | EventKind::RunFailed | EventKind::RunRecovered => SegmentState::Interrupted,
                 _ => SegmentState::Done,
             };
@@ -246,7 +247,7 @@ impl TimelineFold {
             let how = match e.kind() {
                 _ if doing.is_some() => SegmentState::Done,
                 EventKind::LeadFailed | EventKind::RunFailed => SegmentState::Failed,
-                EventKind::RunCancelled => SegmentState::Cancelled,
+                EventKind::RunCancelled | EventKind::RunRoundStopped => SegmentState::Cancelled,
                 EventKind::RunInterrupted | EventKind::RunRecovered => SegmentState::Interrupted,
                 _ => SegmentState::Done,
             };
@@ -394,6 +395,7 @@ fn lead_event(st: &RunState, e: &Event, d: &Value) -> LeadEvent {
         | EventKind::RunFailed
         | EventKind::RunInterrupted
         | EventKind::RunCancelled
+        | EventKind::RunRoundStopped
         | EventKind::RunRecovered
         | EventKind::LeadFailed
         | EventKind::SessionParked => LeadEvent::Rests { back: None },

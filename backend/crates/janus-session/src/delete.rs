@@ -40,7 +40,7 @@ impl Sessions {
     /// more, its sessions' agents stop, no library server starts for it any more, and a session or
     /// server making its log right now finishes first (`Hub::files`): one still opening stops
     /// itself on seeing the mark, so nothing is written into the folders removed after.
-    pub async fn stop_for_delete<H: Holder>(&self, held: &Registry<H>, id: &str) {
+    pub async fn take_out<H: Holder>(&self, held: &Registry<H>, id: &str) {
         let Some(h) = held.remove(id) else { return };
         let hub = h.hub();
         hub.log.close();

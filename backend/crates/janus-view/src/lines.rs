@@ -373,7 +373,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
     use EventKind as K;
     let icon = match kind {
         K::RunCreated => "✦",
-        K::RunCancelled | K::WorkStopped => "■",
+        K::RunCancelled | K::RunRoundStopped | K::WorkStopped => "■",
         K::RunPaused | K::QuotaRanOut => "Ⅱ",
         K::RunResumed | K::QuotaSettled => "▶",
         K::SubtaskReady => "▸",

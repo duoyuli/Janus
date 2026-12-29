@@ -51,6 +51,8 @@ wire_enum! {
         RunDeliveryHeld = "run.delivery_held",
         RunFailed = "run.failed",
         RunCancelled = "run.cancelled",
+        /// What a run went on to do after its delivery was stopped, all of it; what it delivered stands.
+        RunRoundStopped = "run.round_stopped",
         RunInterrupted = "run.interrupted",
         RunRecovered = "run.recovered",
         RunPaused = "run.paused",
@@ -250,6 +252,7 @@ impl EventKind {
                 | RunPaused
                 | RunResumed
                 | RunCancelled
+                | RunRoundStopped
         ) {
             AuditCategory::Decisions
         } else if matches!(family, "question" | "answer" | "session")
@@ -323,6 +326,7 @@ mod tests {
             ("run.paused", "decisions"),
             ("run.resumed", "decisions"),
             ("run.cancelled", "decisions"),
+            ("run.round_stopped", "decisions"),
             ("question.asked", "messages"),
             ("question.escalated", "messages"),
             ("question.returned", "messages"),

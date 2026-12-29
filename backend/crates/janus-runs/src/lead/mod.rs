@@ -956,7 +956,9 @@ impl Runs {
             // The run is this turn's until it is delivered, or a scheduler has what comes before that
             // on the board. One that is at work already takes the round there itself.
             if run.hub.driving.claim() {
+                let deciding = run.delivering.lock().unwrap();
                 let delivered = self.deliver_once_sound(run);
+                drop(deciding);
                 match (self.me.upgrade(), self.run(&run.hub.id)) {
                     (Some(runs), Some(run)) if delivered => runs.driver_ended(&run, Ok(())),
                     (Some(runs), Some(run)) => {
