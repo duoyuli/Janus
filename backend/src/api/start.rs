@@ -275,7 +275,10 @@ impl App {
         let branch = git.as_ref().map(|g| g.branch.clone()).filter(|b| b != "HEAD");
         let checkout = Checkout::of(folder)?;
         let other = checkout.as_ref().and_then(|c| self.runs.at_work_there(&c.top, ""));
-        let placed = judge(checkout.as_ref(), StartedBy::Person, other)?;
+        // Someone deleted since is said in the problems.
+        let one = out.who.as_ref().and_then(Who::one).and_then(|one| self.library.person(&one).ok());
+        let by = StartedBy::person(one.is_some_and(|e| e.can_dispatch));
+        let placed = judge(checkout.as_ref(), by, other)?;
         let (copy, words) = (placed.in_copy(), placed.words(l));
         let line = match (&branch, team) {
             (Some(b), true) if placed.commits_there() => {
@@ -297,12 +300,16 @@ impl App {
             } else if copy {
                 tr!(l, "带上这 {files} 个文件", "Bring these files: {files}")
             } else {
-                tr!(l, "{files} 个文件有没提交的改动", "{files} files have uncommitted changes")
+                match (l, files) {
+                    (Lang::En, 1) => "1 file has uncommitted changes".into(),
+                    _ => tr!(l, "{files} 个文件有没提交的改动", "{files} files have uncommitted changes"),
+                }
             };
             changed.truncate(NAMED_CHANGES);
             out.uncommitted = Some(Uncommitted { files: changed, line, can_carry: copy && team });
         }
-        if !copy {
+        // One that changes nothing meets nobody there either.
+        if !copy && by != StartedBy::Dispatcher {
             let at_work = self.sessions.at_work_in(folder, l)?;
             out.warnings = at_work.into_iter().map(|(kind, title)| at_work_line(kind, &title, l)).collect();
         }

@@ -21,6 +21,13 @@ pub enum StartedBy {
     Dispatcher,
 }
 
+impl StartedBy {
+    /// The person, for work of one who may hand work out (`Employee::can_dispatch`), or may not.
+    pub fn person(can_dispatch: bool) -> StartedBy {
+        if can_dispatch { StartedBy::Dispatcher } else { StartedBy::Person }
+    }
+}
+
 wire_enum! {
     /// Why work is done where it is (`run.created` `place.why`).
     pub enum PlaceWhy {

@@ -145,6 +145,9 @@ def hub_work(ctx, c):
 
         pid = project("账本", repo)
         _write(f"{repo}/草稿.md", "写到一半\n")
+        pre = ctx.api("POST", "/api/start/draft?lang=zh", {"project": pid, "who": {"employee": desk}})
+        c(pre["place"]["line"] == "只看不改，要改的派出去" and pre["place"]["copy"] is False and pre["uncommitted"]["line"] == "1 个文件有没提交的改动",
+          f"开始之前：写明接口人只看不改，没提交的内容不带走（{pre['place']['line']}，{pre['uncommitted']['line']}）")
         chat = hub(pid)
         c(os.path.realpath(chat.detail()["run"]["workdir"]) == os.path.realpath(repo), "接口人自己在用户的文件夹里，有没提交的内容也不用副本")
         before = [_git(repo, "status", "--porcelain"), _git(repo, "rev-parse", "HEAD")]
