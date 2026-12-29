@@ -20,7 +20,9 @@ mod zip;
 
 use crate::kinds::AgentKind;
 use crate::runtimes::jobs::Failure;
-use crate::runtimes::{VersionPin, logged, newer, note, packed::signed_by, prune, run_text, switch_current};
+use crate::runtimes::{
+    VersionPin, current_in, logged, newer, note, packed::signed_by, prune, run_text, switch_current,
+};
 use crate::{Agent, Agents};
 use anyhow::{Context, Result, bail};
 use janus_base::sys::{Os, RealPath};
@@ -172,7 +174,7 @@ impl Agents {
 
     /// The version of the program sessions could get now, unpacked and checked.
     fn computer_use_current(&self) -> Option<PathBuf> {
-        self.k.cfg.layout.computer_use().join("current").real_path().ok().filter(|dir| dir.join(APP).is_dir())
+        current_in(&self.k.cfg.layout.computer_use()).filter(|dir| dir.join(APP).is_dir())
     }
 
     /// Whether the copy `app` has the program, and the one version sessions may start where that is written in the
