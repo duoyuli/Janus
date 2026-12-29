@@ -33,10 +33,10 @@ def type_without_an_editor():
         foreach ($language in $list) { if ($language.LanguageTag -like 'zh*') { $language.InputMethodTips.Clear(); $language.InputMethodTips.Add('0804:00000409') } }
         Set-WinUserLanguageList $list -Force -WarningAction SilentlyContinue
         $now = foreach ($language in Get-WinUserLanguageList) { foreach ($tip in $language.InputMethodTips) { "$($language.LanguageTag) $tip" } }
-        $now -join ', '
-        # 输入法的编号带大括号，键盘的不带。
-        if (-not $now -or "$now".Contains('{')) { exit 1 }"""], capture_output=True, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
-    return done.returncode == 0, done.stdout + done.stderr
+        $now -join ', '"""], capture_output=True, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    now = done.stdout.decode(errors="replace").strip()
+    # 输入法的编号带大括号，键盘的不带。
+    return "{" not in now and done.returncode == 0, now or f"读不到换成了什么 {done.stderr.decode(errors='replace').strip()}"
 
 
 def main(name):
@@ -50,7 +50,10 @@ def main(name):
             log.write("没能让窗口到最前面，要按键的场景可能过不了\n".encode())
         if step["window"]:
             fine, said = type_without_an_editor()
-            log.write(("键盘：" if fine else "没能换掉中文输入法，要打字的场景可能过不了：").encode() + said.strip() + b"\n")
+            log.write(f"键盘：{said}\n".encode())
+            if not fine:
+                log.write("中文输入法还在，要打字的场景过不了，没有往下跑\n".encode())
+                code, step["commands"] = 1, []
         try:
             for command in step["commands"]:
                 left = step["limit"] - (time.monotonic() - began)
