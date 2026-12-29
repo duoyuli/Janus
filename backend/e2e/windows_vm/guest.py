@@ -30,7 +30,7 @@ def type_without_an_editor():
     """把中文的输入法换成美式键盘：拼音开着时，模拟的按键会先被它收走。界面语言不变，还原虚拟机后就没有了。"""
     done = subprocess.run(["powershell", "-NoProfile", "-Command", """$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $list = Get-WinUserLanguageList
-        foreach ($language in $list) { if ($language.LanguageTag -like 'zh*') { $language.InputMethodTips.Clear(); $language.InputMethodTips.Add('0804:00000804') } }
+        foreach ($language in $list) { if ($language.LanguageTag -like 'zh*') { $language.InputMethodTips.Clear(); $language.InputMethodTips.Add('0804:00000409') } }
         Set-WinUserLanguageList $list -Force -WarningAction SilentlyContinue
         $now = foreach ($language in Get-WinUserLanguageList) { foreach ($tip in $language.InputMethodTips) { "$($language.LanguageTag) $tip" } }
         $now -join ', '
