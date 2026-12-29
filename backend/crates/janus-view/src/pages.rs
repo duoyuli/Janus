@@ -63,7 +63,7 @@ impl Pages {
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.records.live(id);
         let facts = self.records.facts(&row);
-        let work = row.kind.dirs(&self.k.cfg.layout, id).work;
+        let work = row.kind.copy_dir(&self.k.cfg.layout, id);
         let mut show = |f: &Fold, replaying: bool| -> Result<RecordView> {
             self.views.quota_choices(&row, &f.state, &mut words)?;
             let mut view = f.view(live, replaying, &words, layout.clone());

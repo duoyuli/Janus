@@ -7,6 +7,7 @@ mod aside;
 mod audit;
 mod board;
 mod card;
+mod chat_copies;
 mod critique;
 mod feed;
 mod inbox;

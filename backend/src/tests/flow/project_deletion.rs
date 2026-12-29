@@ -152,7 +152,7 @@ async fn what_goes_on_is_stopped_and_unmerged_work_kept_as_a_patch() {
     let words = asked(&h.app, "ws").await;
     assert_eq!(words.warnings.len(), 2, "{words:?}");
     assert!(words.warnings[0].starts_with("1 件事还在进行，会先停下再删"), "{words:?}");
-    assert!(words.warnings[1].starts_with("1 个任务的成果还没合进你的分支"), "{words:?}");
+    assert!(words.warnings[1].starts_with("1 件事的改动还没合进你的分支"), "{words:?}");
 
     let (status, said) = delete(&h.app, "/api/setup/projects/ws?lang=zh").await;
     assert_eq!(status, 200, "{said}");
@@ -390,7 +390,7 @@ async fn a_task_that_could_not_all_go_says_where_its_changes_are() {
     let told = kept(&h.app).await;
     assert_eq!(files().await, [json!(patch_of(&h.app, &second)), json!(patch_of(&h.app, &first))], "each once: {told}");
     let line = told[1]["line"].as_str().unwrap();
-    assert!(line.contains("删除任务「测试」") && line.contains("1 个补丁"), "{line}");
+    assert!(line.contains("删除「测试」") && line.contains("1 个补丁"), "{line}");
 
     // All gone at last, it is still said until seen.
     hold_back(&h.app, &second, true);

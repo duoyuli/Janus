@@ -11,6 +11,7 @@ use janus_base::paths::{Written, is_elsewhere};
 use janus_base::sys::RealPath;
 use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
 use janus_kernel::records::RecordRow;
+use janus_model::run::diff::ChangesOf;
 use janus_session::action::stored_record;
 use serde::Deserialize;
 use serde_json::json;
@@ -56,7 +57,7 @@ fn run_doc(pages: &Pages, row: &RecordRow, path: &str) -> Result<PathBuf, ApiErr
     if stored_for(pages, row, &real, false) {
         return Ok(real);
     }
-    let work = row.kind.dirs(&pages.k.cfg.layout, &row.id).work;
+    let work = row.kind.copy_dir(&pages.k.cfg.layout, &row.id);
     let docs = pages.views.with_fold(&row.id, None, |f| f.docs(&work, &pages.k.cfg.host_home))?.unwrap_or_default();
     let listed = docs.iter().any(|d| Path::new(&d.path).real_path().is_ok_and(|p| p == real));
     if !listed {
@@ -70,6 +71,7 @@ fn run_doc(pages: &Pages, row: &RecordRow, path: &str) -> Result<PathBuf, ApiErr
 fn own_in_home(pages: &Pages, row: &RecordRow, real: &Path) -> Result<(), ApiError> {
     let layout = &pages.k.cfg.layout;
     let own = inside(real, &row.kind.dirs(layout, &row.id).work)
+        || inside(real, &row.kind.copy_dir(layout, &row.id))
         || stored_for(pages, row, real, false)
         || stored_for(pages, row, real, true);
     if inside(real, layout.home()) && !own {
@@ -317,7 +319,7 @@ pub(crate) async fn review_message(
     if !stored_for(&pages, &row, &real, false) {
         return Err(ApiError::forbidden("只能审阅这个任务的 diff"));
     }
-    let work = row.kind.dirs(&pages.k.cfg.layout, &id).work;
+    let work = row.kind.copy_dir(&pages.k.cfg.layout, &id);
     let (output, tree) = pages
         .views
         .with_fold(&id, None, |f| Some((f.state.outputs.iter().find(|a| a.path == b.path).cloned()?, f.tree(&work))))?
@@ -330,8 +332,12 @@ pub(crate) async fn review_message(
         for f in &mut files {
             f.path = tree.said_of_diff(&f.path);
         }
-        let subject = (!output.subtask.is_empty()).then_some(output.subtask.as_str());
-        Ok(janus_model::run::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
+        let whose = match (row.kind.solo(), output.subtask.as_str()) {
+            (Some(_), _) => ChangesOf::Chat,
+            (None, "") => ChangesOf::Run,
+            (None, subtask) => ChangesOf::Subtask(subtask),
+        };
+        Ok(janus_model::run::diff::message(lang, whose, &output.name, &files, &b.comments, &b.summary))
     })
     .await?;
     reply(json!({ "text": text }))

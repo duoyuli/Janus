@@ -120,14 +120,17 @@ fn review_comments_become_one_message() {
         Comment { line: l[2].id, text: "加上错误处理".into() },
         Comment { line: l[1].id, text: "旧接口还有人用吗".into() },
     ];
-    let text = message(Lang::Zh, Some("T1"), "T1-a1.diff", &files, &comments, "整体可以");
+    let text = message(Lang::Zh, ChangesOf::Subtask("T1"), "T1-a1.diff", &files, &comments, "整体可以");
     assert!(text.starts_with("对T1 的改动（T1-a1.diff）"), "{text}");
     assert!(text.contains("总体意见：整体可以"));
     assert!(text.contains("pay.js 第 2 行：`+return sdk.pay()`\n  加上错误处理"), "{text}");
     assert!(text.contains("原第 2 行（已删除）"));
     assert!(text.find("旧接口").unwrap() < text.find("错误处理").unwrap(), "in the diff's order");
-    assert!(message(Lang::Zh, None, "run-1.diff", &files, &[], "好").starts_with("对整个任务的改动（run-1.diff）"));
-    let en = message(Lang::En, Some("T1"), "T1-a1.diff", &files, &comments, "");
+    assert!(
+        message(Lang::Zh, ChangesOf::Run, "run-1.diff", &files, &[], "好")
+            .starts_with("对整个任务的改动（run-1.diff）")
+    );
+    let en = message(Lang::En, ChangesOf::Subtask("T1"), "T1-a1.diff", &files, &comments, "");
     assert!(en.contains("pay.js line 2: `+return sdk.pay()`"), "{en}");
 }
 
@@ -266,4 +269,17 @@ fn hunk_lines_that_look_like_file_headers_stay_lines() {
     assert_eq!((l[1].old, l[4].old, l[4].new), (Some(2), Some(3), Some(3)));
     let n = &files[1];
     assert_eq!((n.added, n.removed, hunks(n)[0].lines[0].old), (1, 1, Some(5)));
+}
+
+/// What the person brought in follows what the agent changed, and a file may be in both; the same line inside
+/// a file is that file's.
+#[test]
+fn what_was_brought_in_is_told_apart() {
+    let mark = crate::worktrees::CARRIED;
+    let file = |name: &str, line: &str| {
+        format!("diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n@@ -0,0 +1 @@\n+{line}\n")
+    };
+    let text = format!("{}{}{mark}\n{}", file("a.md", mark), file("b.md", "他改的"), file("a.md", "原来的"));
+    let files: Vec<(String, bool)> = parse(&text).into_iter().map(|f| (f.path, f.carried)).collect();
+    assert_eq!(files, [("a.md".into(), false), ("b.md".into(), false), ("a.md".into(), true)]);
 }

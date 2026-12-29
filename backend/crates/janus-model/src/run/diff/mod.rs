@@ -52,11 +52,15 @@ pub struct File {
     /// A new file Git does not track yet. Its diff is included when Git could read it; otherwise
     /// the output lists its name alone.
     pub untracked: bool,
+    /// Not the agent's: what the person had not committed when the chat's copy was made
+    /// (`worktrees::CARRIED`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub carried: bool,
 }
 
 impl File {
     fn new(id: usize, path: String) -> File {
-        File { id, path, hunks: Some(vec![]), added: 0, removed: 0, lines: 0, cut: 0, untracked: false }
+        File { id, path, hunks: Some(vec![]), added: 0, removed: 0, lines: 0, cut: 0, untracked: false, carried: false }
     }
 
     /// The lines it shows, by their ids.
@@ -83,7 +87,7 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
     // Until both are read every line is the hunk's, even one that looks like a file header (a
     // removed `-- comment` reads `--- comment`); lines count only inside a hunk.
     let (mut old_left, mut new_left) = (0usize, 0usize);
-    let mut in_untracked = false;
+    let (mut in_untracked, mut carried) = (false, false);
     // A file is decided on once the next one starts, or the diff ends.
     let mut decide = |f: Option<&mut File>| {
         if let Some(f) = f.filter(|f| f.hunks.is_some())
@@ -102,6 +106,11 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
         let raw = String::from_utf8_lossy(&buf);
         let line = raw.strip_suffix('\n').unwrap_or(&raw);
         let line = line.strip_suffix('\r').unwrap_or(line);
+        // Between two files; what a file says inside a hunk is its own.
+        if line == crate::worktrees::CARRIED && old_left == 0 && new_left == 0 {
+            carried = true;
+            continue;
+        }
         if line == UNTRACKED {
             decide(files.last_mut());
             in_untracked = true;
@@ -134,7 +143,7 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
                 Some((_, p)) => unquoted(&format!("\"{p}\"")),
                 None => line.rsplit(" b/").next().unwrap_or(line).to_string(),
             };
-            files.push(File::new(files.len(), path));
+            files.push(File { carried, ..File::new(files.len(), path) });
             continue;
         }
         let Some(f) = files.last_mut() else { continue };
@@ -363,21 +372,29 @@ pub struct Comment {
     pub text: String,
 }
 
+/// ChangesOf changes a review is of.
+#[derive(Clone, Copy, Debug)]
+pub enum ChangesOf<'a> {
+    Run,
+    Chat,
+    Subtask(&'a str),
+}
+
 /// A review of a diff as one message to an agent, in `lang`: what it is about, then where each
 /// comment is, the line it is on, and what to do. The agent reads the working directory for the rest.
-/// `subject` is the changes' owner: `None` for the whole run, else the subtask. Comments on lines the
-/// diff does not have are left out.
+/// Comments on lines the diff does not have are left out.
 pub fn message(
     lang: Lang,
-    subject: Option<&str>,
+    whose: ChangesOf<'_>,
     output: &str,
     files: &[File],
     comments: &[Comment],
     summary: &str,
 ) -> String {
-    let what = match subject {
-        None => lang.pick("整个任务的改动", "the whole run's changes").to_string(),
-        Some(subtask) => tr!(lang, "{subtask} 的改动", "the changes of {subtask}"),
+    let what = match whose {
+        ChangesOf::Run => lang.pick("整个任务的改动", "the whole run's changes").to_string(),
+        ChangesOf::Chat => lang.pick("副本里的改动", "the changes in the copy").to_string(),
+        ChangesOf::Subtask(subtask) => tr!(lang, "{subtask} 的改动", "the changes of {subtask}"),
     };
     let mut out = vec![tr!(
         lang,

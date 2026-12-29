@@ -39,6 +39,7 @@ mod agent_env;
 mod artifacts;
 mod auto;
 mod board_rules;
+mod chat_copies;
 mod chats;
 mod collaboration;
 mod computer_use;

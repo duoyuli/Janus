@@ -10,7 +10,7 @@ from scenarios import listed, scenario
 
 @scenario("project-chats", budget=60)
 def project_chats(ctx, c):
-    """一个人在项目里做：开始之前服务端说明在哪里做（直接改、分支、没提交的文件）、会用的会话选项，写下的话发出即开始、会话一开就用选的值；对话直接在项目文件夹里改，不另建副本，读得到项目的共享资料，能查也能记项目记忆；侧栏列在这个项目下；同一个文件夹再开一件事时提醒；设置里「试聊」直接进入和数字员工的对话；删除对话不碰项目文件夹"""
+    """一个人在项目里做：开始之前服务端说明在哪里做（直接改、分支）、会用的会话选项，写下的话发出即开始、会话一开就用选的值；文件夹里没有没提交的内容，对话直接在里面改，不建副本，读得到项目的共享资料，能查也能记项目记忆；侧栏列在这个项目下；同一个文件夹再开一件事时提醒；设置里「试聊」直接进入和数字员工的对话；删除对话不碰项目文件夹"""
     t = ctx.team("project-chats", members=("m1",))
     agent = t.member_agent["id"]
     # The stand-in agent answers as in a chat in a directory whose path has `/chats/` in it.
@@ -18,8 +18,6 @@ def project_chats(ctx, c):
     made = ctx.api("POST", "/api/setup/projects", {"path": project, "who": {"agent": agent}, "sharedContext": "一行只写一件事", "readCommits": False})
     pid = made["id"]
     c(made["name"] == "notes", f"没起名的项目用文件夹的名字（{made['name']}）")
-    with open(os.path.join(project, "todo.md"), "w") as f:
-        f.write("not committed\n")
     ctx.api("POST", f"/api/agents/{agent}/check")
     wait(lambda: {x["id"]: x["phase"] for x in ctx.api("GET", "/api/setup")["agents"]}.get(agent) == "ok", "Agent 检查通过", 90)
 
@@ -28,9 +26,9 @@ def project_chats(ctx, c):
 
     note = draft()
     c(note["who"] == {"agent": agent} and note["team"] is False and note["problems"] == [], f"不选人时用项目默认交给的那个（{note['whoName']}）")
-    c(note["place"]["folder"] == project and note["place"]["line"].startswith("直接改这个文件夹") and note["place"]["branch"]
-      and len(note["uncommitted"]["files"]) == 1 and note["uncommitted"]["canCarry"] is False and note["warnings"] == [],
-      f"开始之前：服务端说明直接改、分支和没提交的文件数（{note['place']}，{note['uncommitted']}）")
+    c(note["place"]["folder"] == project and note["place"]["line"] == "直接改这个文件夹，你说提交才提交" and note["place"]["branch"]
+      and note.get("uncommitted") is None and note["warnings"] == [],
+      f"开始之前：服务端说明直接改、什么时候提交和在哪个分支（{note['place']}）")
     code, _ = ctx.api_error("POST", "/api/start", {"who": {"agent": agent}, "project": "nowhere"})
     c(code == 400, f"不存在的项目不能开对话（{code}）")
     code, _ = ctx.api_error("POST", "/api/start", {"who": {"agent": agent, "employee": t.member("m1")}, "project": pid})
@@ -44,8 +42,8 @@ def project_chats(ctx, c):
         st = ctx.app.until(lambda s: s["start"]["project"] == pid and s["start"]["place"] == note["place"]["line"], "开始页选好项目，显示服务端写的说明",
                            "open start", f"start-project {pid}")
         page = st["start"]
-        c(page["who"] == {"agent": agent} and page["whoName"] == t.member_agent["name"] and page["uncommitted"] == note["uncommitted"]["line"],
-          f"应用：不选人时就是项目默认交给的那个，还有没提交的文件（{page['whoName']}，{page['uncommitted']}）")
+        c(page["who"] == {"agent": agent} and page["whoName"] == t.member_agent["name"] and not page["uncommitted"],
+          f"应用：不选人时就是项目默认交给的那个（{page['whoName']}）")
         st = ctx.app.until(lambda s: s["start"]["who"] == {"agent": agent} and s["start"]["controls"], "选好 Agent，输入框下是它的会话选项",
                            f'start-who {json.dumps({"agent": agent})}', "shot start-project")
         c(st["start"]["controls"][0].startswith("模式：") and st["start"]["hindrance"] and drawn(ctx.app.picture("start-project")),
@@ -82,6 +80,8 @@ def project_chats(ctx, c):
     c(not err and [m["title"] for m in kept] == ["README 要短"] and kept[0]["recordId"] == chat, f"一个人做时能记项目记忆，记着是哪个对话写的（{said[:40]}）")
     again = draft()
     c(len(again["warnings"]) == 1 and text in again["warnings"][0], f"同一个文件夹里再开一件事时提醒开着的那个（{again['warnings']}）")
+    with open(os.path.join(project, "todo.md"), "w") as f:
+        f.write("not committed\n")
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: listed(s, pid)[chat]["people"] == [t.member_agent["name"]] and chat not in [x["id"] for x in s["sidebar"]["loose"]],
                "对话打开，侧栏把它列在项目下，不在临时对话里", pages=("open solo:" + chat,))

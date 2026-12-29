@@ -64,6 +64,11 @@ async fn answers(h: &Harness) -> Value {
     wait_until(&h.app, &chat, "the request", |e| has(e, "approval.requested")).await;
     let waiting = read(h, &view).await;
 
+    // In a repository with something not committed, so in a copy, where it changes a file too.
+    let begin = json!({ "project": "ws", "who": who, "text": "改一下 [write agent.md]" });
+    let in_copy = post_ok(h, "/api/start?lang=zh", begin).await["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &in_copy, "what is left in the copy", |e| has(e, "chat.changes")).await;
+
     let goal = delivered_run(h).await;
     let team =
         json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
@@ -77,6 +82,7 @@ async fn answers(h: &Harness) -> Value {
         "record": record,
         "chat": answered,
         "chatWaiting": waiting,
+        "chatInCopy": read(h, &format!("/api/solos/{in_copy}/view?session=member:lead&events=1&lang=zh")).await,
         "task": read(h, &format!("/api/runs/{goal}/view?session=member:lead&events=1&lang=zh")).await,
         "live": live,
         "notices": { "projects": projects, "run": run, "event": event },

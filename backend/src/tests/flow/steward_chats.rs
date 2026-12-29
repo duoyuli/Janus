@@ -342,7 +342,10 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     let to = json!({ "who": { "agent": "fake" }, "project": "ws", "goal": "整理发布说明" });
     let again = send(to).unwrap()["run"].as_str().unwrap().to_string();
     let row = h.app.k.db.record(&again).unwrap().unwrap();
-    assert_eq!(row.workdir, h.app.library.project("ws").unwrap().path);
+    assert_eq!(row.snapshot["project"]["id"], "ws");
+    // As one the person starts: the folder has something not committed, so in a copy with that.
+    let copy = h.app.k.cfg.layout.chat_copy(&again).real_path().unwrap();
+    assert_eq!((Path::new(&row.workdir), row.snapshot["worktree"]["carried"].is_object()), (copy.as_path(), true));
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["open"][0]["sent"]["to"], "和 Fake 的对话");
 

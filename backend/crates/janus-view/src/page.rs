@@ -10,6 +10,7 @@ use super::review::{Review, ReviewStage};
 use super::state::{Published, Publisher};
 use super::words::Words;
 use super::{DeliveryView, OutputView, RunState, SubtaskShown, SubtaskView, list, text, texts};
+use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::{clip, short_sha};
 use janus_base::tr;
@@ -61,6 +62,25 @@ pub struct Page {
     /// Where a goal run changes files and why, and where its result goes; none for one from before that was
     /// on record.
     pub git: Option<GitPlace>,
+    /// For a chat that works in a copy; none for one in the folder itself or in a directory of its own.
+    pub copy: Option<ChatCopy>,
+}
+
+/// What the composer of a chat in a copy says.
+#[derive(Clone, Debug, Serialize)]
+pub struct ChatCopy {
+    /// 「在副本里改」.
+    pub note: String,
+    /// What is not on the person's branch yet; none when all of it is.
+    pub left: Option<LeftInCopy>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LeftInCopy {
+    /// 「5 个文件还在副本里，没进 main」.
+    pub text: String,
+    /// Its diff, to review.
+    pub diff: OutputView,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -369,6 +389,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
             })
             .collect(),
         git: work_place(st, w),
+        copy: chat_copy(st, w.lang),
     }
 }
 
@@ -571,8 +592,21 @@ fn latest<'a>(xs: impl Iterator<Item = &'a OutputView>) -> Vec<OutputView> {
         .collect()
 }
 
+fn chat_copy(st: &RunState, l: Lang) -> Option<ChatCopy> {
+    if st.run.kind.solo().is_none() || st.run.repo.is_empty() {
+        return None;
+    }
+    let left = st.run.left.as_ref().and_then(|c| {
+        let diff = st.outputs.iter().rfind(|o| o.path == c.path)?.clone();
+        Some(LeftInCopy { text: c.words(l)?, diff })
+    });
+    Some(ChatCopy { note: l.pick("在副本里改", "Works in a copy").into(), left })
+}
+
 fn inspector(st: &RunState, docs: &[Doc]) -> Inspector {
-    let mut diffs = latest(st.outputs.iter().filter(|a| a.kind.is_diff()));
+    // Once all a chat did is on the branch there is nothing to review.
+    let gone = |a: &OutputView| st.run.kind.solo().is_some() && st.run.left.as_ref().is_none_or(|c| c.path != a.path);
+    let mut diffs = latest(st.outputs.iter().filter(|a| a.kind.is_diff() && !gone(a)));
     // The whole run's diff first: it is what accepting brings back, the lead's own edits included.
     diffs.sort_by_key(|a| a.kind != OutputKind::RunChanges);
     let files = latest(st.outputs.iter().filter(|a| !a.kind.is_diff()));
@@ -669,6 +703,9 @@ fn issues(st: &RunState, t: &SubtaskView, w: &Words) -> Vec<IssueView> {
 
 /// Where the run works and where its result goes (`GitPlace`).
 fn work_place(st: &RunState, w: &Words) -> Option<GitPlace> {
+    if st.run.kind.solo().is_some() {
+        return None;
+    }
     let merge = st.result().and_then(|r| MergeState::of_delivery(&r.d));
     if !st.run.repo.is_empty() {
         return Some(git_place(&st.run, merge, w));

@@ -3,7 +3,6 @@
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
 
 use super::PermissionKind;
-use super::lines::in_workdir;
 use super::words::Words;
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use janus_base::pill::{Pill, Tone};
@@ -321,7 +320,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             c.title = tr!(l, "「{name}」等你拍板：{op}", "{name} needs your call: {op}");
             c.text = ask.description.clone();
             if truthy(&d["command"]) && d["command"] != d["title"] {
-                c.command = format!("$ {}", show_hidden(&in_workdir(&text(&d["command"]), &st.run.workdir)));
+                c.command = format!("$ {}", show_hidden(&st.run.relative(&text(&d["command"]))));
             }
             if ask.hidden {
                 c.warning = l

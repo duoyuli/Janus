@@ -50,6 +50,8 @@ pub(super) struct DocsFold {
     /// The files deliveries list as changed, each with the latest one that did: counted from the top
     /// of the run's files (`Places::top`), not from where its sessions start.
     changed: BTreeMap<String, i64>,
+    /// Where its sessions start in a copy; empty without one.
+    copy: String,
 }
 
 /// Where the paths a run's events name are read from.
@@ -113,7 +115,15 @@ impl DocsFold {
         match e.kind() {
             EventKind::RunInProject => {
                 self.moved(d);
+                self.copy = if d["worktree"].is_object() { text(&d["workdir"]) } else { String::new() };
                 return;
+            }
+            // The run a chat became works in its copy, which moved with it.
+            EventKind::RunCreated if d["worktree"].is_object() => {
+                let before = std::mem::replace(&mut self.copy, text(&d["workdir"]));
+                if !before.is_empty() && before != self.copy {
+                    self.moved(&serde_json::json!({ "from": before, "workdir": self.copy }));
+                }
             }
             EventKind::RunDelivered => {
                 for a in super::list(&d["deliverables"]) {

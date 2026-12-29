@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// How many runs are looked at side by side for a result not on the branch: each runs git.
+/// How many records are looked at side by side for a result not on the branch: each runs git.
 const LOOKS: usize = 8;
 
 /// How often a deletion that is not done is taken up again.
@@ -150,8 +150,8 @@ impl Holding {
             let (n, names) = (unmerged.len(), named(&unmerged, l));
             warnings.push(tr!(
                 l,
-                "{n} 个任务的成果还没合进你的分支：{names}。删除前会先存成补丁。",
-                "Results not on your branch yet ({n}): {names}. Each is saved as a patch first."
+                "{n} 件事的改动还没合进你的分支：{names}。删除前会先存成补丁。",
+                "Changes not on your branch yet ({n}): {names}. Each is saved as a patch first."
             ));
         }
         let goes = match (counts.is_empty(), l) {
@@ -178,14 +178,13 @@ impl Holding {
 
     /// Which of `rows` have a result that is not on the person's branch.
     async fn unmerged_of(self: &Arc<Self>, rows: Vec<RecordRow>) -> Vec<String> {
-        let runs: Vec<RecordRow> = rows.into_iter().filter(|r| r.kind.owner() == LogOwner::Run).collect();
-        let each = runs.len().div_ceil(LOOKS).max(1);
-        let looks: Vec<_> = runs
+        let each = rows.len().div_ceil(LOOKS).max(1);
+        let looks: Vec<_> = rows
             .chunks(each)
             .map(|some| {
                 let (me, some) = (self.clone(), some.to_vec());
                 tokio::task::spawn_blocking(move || {
-                    some.into_iter().filter(|r| me.runs.unmerged(r)).map(|r| r.id).collect::<Vec<_>>()
+                    some.into_iter().filter(|r| me.of(r.kind.owner()).unmerged(r)).map(|r| r.id).collect::<Vec<_>>()
                 })
             })
             .collect();

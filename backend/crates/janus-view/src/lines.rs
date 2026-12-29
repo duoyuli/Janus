@@ -9,7 +9,7 @@ use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visibl
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{Clock, clip, duration};
+use janus_base::text::{Clock, clip, duration, short_sha};
 use janus_base::tr;
 use janus_model::employee::hue::Hue;
 use janus_model::loops::WakeReason;
@@ -22,6 +22,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
 use janus_model::tools::CalledTool;
+use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_session::acp::updates::StopReason;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -462,11 +463,16 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             };
             Some(Line::Divider {
                 text: tr!(l, "放进项目「{name}」 · {at}", "Put in the project “{name}” · {at}"),
-                sub: Some(tr!(
-                    l,
-                    "从这里起在 {folder} 里直接改，不另建副本{files}",
-                    "Works in {folder} itself from here on, no copy{files}"
-                )),
+                sub: Some(match copy_line(d, l) {
+                    Some(copy) => {
+                        tr!(l, "从这里起在副本里改：{copy}{files}", "Works in a copy from here on: {copy}{files}")
+                    }
+                    None => tr!(
+                        l,
+                        "从这里起在 {folder} 里直接改，不另建副本{files}",
+                        "Works in {folder} itself from here on, no copy{files}"
+                    ),
+                }),
                 git: None,
                 images: vec![],
             })
@@ -721,6 +727,35 @@ fn attempt_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     })
 }
 
+/// What the copy a chat works in was made from, by the event that says it; none without a copy.
+fn copy_line(d: &Value, l: Lang) -> Option<String> {
+    let copy = d["worktree"].as_object()?;
+    let base = short_sha(d["baseRef"].as_str().unwrap_or_default());
+    let from = match copy.get("branch").and_then(Value::as_str) {
+        Some(b) => tr!(l, "从 {b} 切出副本", "A copy made from {b}"),
+        None => tr!(l, "从提交 {base} 切出副本", "A copy made from commit {base}"),
+    };
+    let count = |key: &str| copy.get(key).map_or(0, |v| list(v).len());
+    let (n, left_out) = (count("carried"), count("leftOut"));
+    let why = Placed::deserialize(&d["place"]).ok().map(|p| p.why);
+    let mut said = match n {
+        0 if why == Some(PlaceWhy::Dispatched) => {
+            tr!(l, "{from}，没带你没提交的内容", "{from}, without what you have not committed")
+        }
+        0 => from,
+        1 => tr!(l, "{from}，带上了 1 个没提交的文件", "{from}, with 1 uncommitted file"),
+        _ => tr!(l, "{from}，带上了 {n} 个没提交的文件", "{from}, with {n} uncommitted files"),
+    };
+    if left_out > 0 {
+        said += &tr!(
+            l,
+            "；{left_out} 个没带（各自是另一个仓库），还在你的文件夹里",
+            "; {left_out} left in your folder (each is a repository of its own)"
+        );
+    }
+    Some(said)
+}
+
 /// The divider a run opens with: a chat, a memory consolidation or a goal.
 fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let l = c.words.lang;
@@ -735,7 +770,9 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
             let project = d["project"].is_object();
             Some(Line::Divider {
                 text: tr!(l, "对话 · {name} · {at}", "Chat · {name} · {at}"),
-                sub: Some(if project {
+                sub: Some(if let Some(copy) = copy_line(d, l) {
+                    copy
+                } else if project {
                     tr!(
                         l,
                         "在 {workdir} 里直接改，不另建副本 · 删对话不影响这个文件夹",
@@ -827,8 +864,8 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             RecordKind::Solo(SoloKind::Chat) => (
                 tr!(l, "项目带给它的 · {via}", "What the Project Gives It · {via}"),
                 l.pick(
-                    "这个项目的共享资料和项目记忆，谁在这里做事都带着。",
-                    "This project's shared context and memory, given to whoever works here.",
+                    "这个项目的共享资料和项目记忆，谁在这里做事都带着；在副本里做时，还有怎么合并回去。",
+                    "This project's shared context and memory, given to whoever works here; in a copy, also how its changes are merged back.",
                 ),
             ),
             RecordKind::Goal => (
@@ -1075,7 +1112,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let name = text(&d["tool"]);
     let state = CallState::of(e, d);
     let running = state.running();
-    let output = in_workdir(&text(&d["output"]), workdir);
+    let output = c.st.run.relative(&text(&d["output"]));
     let input = if truthy(&d["input"]) { text(&d["input"]) } else { e.text.clone() };
     // The first line that says something: not a Markdown fence around the output.
     let first =
@@ -1093,7 +1130,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let open = list(&d["files"])
         .iter()
         .map(|f| {
-            let path = text(&f["path"]);
+            let path = c.st.run.now_at(&text(&f["path"]));
             let inside = Path::new(&path).name_from(Path::new(workdir));
             // The working directory itself has no name in it: it reads by its place.
             let inside = inside.filter(|name| !workdir.is_empty() && !name.is_empty());
@@ -1137,7 +1174,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         let at = [text(&mcp["server"]), text(&mcp["tool"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
         (l.pick("用", "Used").to_string(), at.join(" · "), false)
     } else {
-        label(&name, &input, &e.text, running, workdir, l)
+        label(&name, &c.st.run.relative(&input), &e.text, running, workdir, l)
     };
     ToolLine {
         board: false,

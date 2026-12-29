@@ -4,8 +4,10 @@
 
 use super::rest::LeadRest;
 use super::*;
+use janus_base::paths::Written;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
+use janus_model::chat::ChatChanges;
 use janus_model::record::Actor;
 use janus_model::record::crew::CrewChanged;
 use janus_model::record::quota::RanOut;
@@ -21,6 +23,7 @@ use janus_model::tools::{CalledTool, JanusTool};
 use janus_model::worktrees::Placed;
 use serde::Deserialize;
 use std::collections::BTreeSet;
+use std::path::Path;
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
@@ -213,6 +216,13 @@ pub struct RunInfo {
     pub own_branch: String,
     /// How many files with uncommitted changes the run started from.
     pub carried: usize,
+    /// Where it worked before: a chat's own directory before it was put in a project, its copy before
+    /// others were brought in.
+    #[serde(skip)]
+    pub worked_in: Vec<String>,
+    /// What a chat's copy has that the person's branch does not, as last told.
+    #[serde(skip)]
+    pub left: Option<ChatChanges>,
     pub git: bool,
     pub base_ref: String,
     pub error: String,
@@ -223,6 +233,26 @@ pub struct RunInfo {
 }
 
 impl RunInfo {
+    /// It works where `d` says (`run.created`, `run.in_project`).
+    fn works_at(&mut self, d: &Value) {
+        let before = std::mem::replace(&mut self.workdir, text(&d["workdir"]));
+        if !before.is_empty() && before != self.workdir {
+            self.worked_in.push(before);
+        }
+        self.repo = text(&d["worktree"]["repo"]);
+        self.branch = text(&d["worktree"]["branch"]);
+        self.carried = list(&d["worktree"]["carried"]).len();
+        self.direct = text(&d["direct"]["branch"]);
+        self.place = Placed::deserialize(&d["place"]).ok();
+        self.base_ref = text(&d["baseRef"]);
+    }
+
+    /// Paths inside where it works, or worked before, written relative to there (`lines::in_workdir`).
+    pub(super) fn relative(&self, t: &str) -> String {
+        let all = std::iter::once(&self.workdir).chain(&self.worked_in);
+        all.fold(t.to_string(), |t, dir| super::lines::in_workdir(&t, dir))
+    }
+
     /// A merge-back's record (`run.merged`): whether it brought commits, and
     /// where the result is now.
     pub(super) fn merged_back(&mut self, d: &Value) {
@@ -235,6 +265,15 @@ impl RunInfo {
     /// Where the result goes: the branch chosen, else the one it started on, else its own.
     pub fn merge_target(&self) -> &str {
         [&self.target, &self.branch, &self.own_branch].into_iter().find(|b| !b.is_empty()).map_or("", String::as_str)
+    }
+
+    /// Where `path` is now: a file in a chat's copy went with the copy when others were brought in.
+    pub(super) fn now_at(&self, path: &str) -> String {
+        let moved = |dir: &String| Path::new(path).name_from(Path::new(dir)).filter(|name| !name.is_empty());
+        match self.worked_in.iter().find_map(moved).filter(|_| self.kind == RecordKind::Goal) {
+            Some(name) => Path::new(&self.workdir).at(&name).written(),
+            None => path.to_string(),
+        }
     }
 
     /// The status an event moves the run to. Nothing leaves `Cancelled`: an event a driver wrote
@@ -998,10 +1037,16 @@ impl RunState {
             }
             EventKind::SubtaskSucceeded => self.on_succeeded(d, t.as_deref()),
             EventKind::RunDelivered => self.on_delivered(e, d),
-            // Its chat works in the project's folder from here on.
-            EventKind::RunInProject => self.run.workdir = text(&d["workdir"]),
-            // Others were brought into the chat: from here on it is a goal run.
-            EventKind::RunCrew => self.run.kind = RecordKind::Goal,
+            // Its chat works in the project from here on.
+            EventKind::RunInProject => self.run.works_at(d),
+            EventKind::ChatChanges => self.on_left(e, d),
+            // Others were brought into the chat: from here on it is a goal run, whose own diff comes with
+            // what it delivers.
+            EventKind::RunCrew => {
+                self.run.kind = RecordKind::Goal;
+                self.run.left = None;
+                self.outputs.retain(|o| o.kind != OutputKind::RunChanges);
+            }
             // A delivery brought the result to its branch, or it went there after one, as the person
             // asked: that delivery says so from then on.
             EventKind::RunMerged | EventKind::RunMergeAsked | EventKind::RunMergeHandedBack => {
@@ -1026,17 +1071,11 @@ impl RunState {
         self.run.goal = text(&d["goal"]);
         self.run.images = image_paths(d);
         self.run.start = e.ts;
-        self.run.workdir = text(&d["workdir"]);
-        self.run.repo = text(&d["worktree"]["repo"]);
-        self.run.branch = text(&d["worktree"]["branch"]);
-        self.run.carried = list(&d["worktree"]["carried"]).len();
-        self.run.direct = text(&d["direct"]["branch"]);
-        self.run.place = Placed::deserialize(&d["place"]).ok();
+        self.run.works_at(d);
         if !self.run.repo.is_empty() {
             self.run.own_branch = janus_model::worktrees::own_branch(&e.record_id);
         }
         self.run.git = truthy(&d["git"]);
-        self.run.base_ref = text(&d["baseRef"]);
         self.run.kind = RecordKind::parse(&text(&d["kind"])).unwrap_or_default();
         self.member("lead").phase = MemberStatus::Thinking;
     }
@@ -1267,6 +1306,26 @@ impl RunState {
             x.outputs.push(a.clone());
         }
         self.outputs.push(a);
+    }
+
+    /// What a chat's copy has that the branch does not: its diff is the chat's changes to review. One told
+    /// before stays among the outputs, so comments begun on it can still be sent.
+    fn on_left(&mut self, e: &Event, d: &Value) {
+        self.run.left = ChatChanges::deserialize(d).ok().filter(|c| c.files > 0);
+        if let Some(c) = &self.run.left {
+            self.outputs.push(OutputView {
+                name: c.name.clone(),
+                kind: OutputKind::RunChanges,
+                path: c.path.clone(),
+                desc: String::new(),
+                hash: c.hash.clone(),
+                bytes: None,
+                subtask: String::new(),
+                attempt: 0,
+                seq: e.seq,
+                by: e.actor(),
+            });
+        }
     }
 
     /// The subtasks `d` puts on the board.
