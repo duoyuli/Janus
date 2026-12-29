@@ -37,6 +37,9 @@ pub struct Between {
     /// Files written after all the calls heard of were over, by their times: what they hold now is not
     /// those calls' alone, however long the look took to get to them.
     pub after: BTreeSet<String>,
+    /// Files written since a call was heard to begin, which is why this look is taken: the call may be writing
+    /// them, and the next look tells.
+    pub begun: BTreeSet<String>,
     /// The files of the commits its branch got since the earlier look.
     pub committed: Vec<String>,
 }
@@ -151,6 +154,10 @@ impl OwnFiles {
         let unexplained = std::mem::take(&mut self.unexplained);
         let mut seen = Seen::default();
         for (path, holds) in now {
+            if between.begun.contains(path) {
+                self.unexplained.extend(unexplained.get(path).map(|w| (path.clone(), w.clone())));
+                continue;
+            }
             let before = self.files.get(path);
             if before.is_some_and(|b| b.holds == *holds) {
                 continue;

@@ -253,6 +253,34 @@ async fn a_run_starts_from_what_was_committed_while_it_waited() {
     }
 }
 
+/// In a repository git takes long to look over, a command writes while Janus still looks because it began:
+/// that is the command's all the same, and an edit's.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_writes_during_a_slow_look_is_its_own() {
+    let h = clean("direct-slow-look", json!({ "T1": ["sh:one.md"], "T2": ["edit:two.md"], "T3": ["sh:one.md"] }));
+    sh(&h.repo, &["config", "filter.slow.clean", "sleep 0.2; cat"]);
+    std::fs::write(h.repo.join(".gitattributes"), "slow.txt filter=slow\n").unwrap();
+    std::fs::write(h.repo.join("slow.txt"), "x\n").unwrap();
+    sh(&h.repo, &["add", "-A"]);
+    sh(&h.repo, &["commit", "-q", "-m", "slow"]);
+    // Written again as it was: git reads it through the filter each time it is asked what changed.
+    let file = std::fs::File::options().write(true).open(h.repo.join("slow.txt")).unwrap();
+    file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
+    let start_of = std::time::Instant::now();
+    janus_base::files::differing(&h.repo).unwrap();
+    assert!(start_of.elapsed() > Duration::from_millis(200), "it is slow");
+    std::fs::write(h.dir.join("fake/command-takes"), "0.1").unwrap();
+    let after = |id: &str| json!({ "deps": [id] });
+    let subtasks =
+        json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", after("T1")), subtask("T3", "m2", after("T2"))]);
+    let run = start(&h, subtasks).await;
+    subtask_done(&h, &run, "T3").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!((state.as_str(), committed(&h)), ("merged", vec!["one.md".to_string(), "two.md".into()]), "{note}");
+}
+
 /// The person writes in the run's file as a command of the run's was just over and Janus still looks, as
 /// a slow look gives time for: told by when the file was written, here a while ahead.
 #[tokio::test(flavor = "multi_thread")]

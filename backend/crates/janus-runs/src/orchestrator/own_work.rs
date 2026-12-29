@@ -34,6 +34,16 @@ pub struct Direct {
     looking: StdMutex<()>,
 }
 
+/// When a look is taken.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    /// A call was heard to begin.
+    Begins,
+    Between,
+    /// The run's agents are done for now.
+    Settled,
+}
+
 /// What happened since the last look.
 #[derive(Default)]
 struct Since {
@@ -130,7 +140,7 @@ impl Runs {
                 since.editing.insert((session.clone(), id.to_string()));
             }
         }
-        self.look(run, false);
+        self.look_as(run, Look::Begins);
         if command {
             let mut since = direct.since.lock().unwrap();
             since.out.insert((session, id.to_string()));
@@ -167,6 +177,10 @@ impl Runs {
     /// Look at the folder `run` changes itself, and put on record what changed since the last look
     /// and whose it is (`run.own_files`). `settled`: its agents are done for now.
     pub(super) fn look(&self, run: &Run, settled: bool) {
+        self.look_as(run, if settled { Look::Settled } else { Look::Between });
+    }
+
+    fn look_as(&self, run: &Run, why: Look) {
         let Some(direct) = &run.direct else { return };
         let _one = direct.looking.lock().unwrap();
         let (edited, called, fresh, gap, was_out, was_editing, heard) = {
@@ -211,7 +225,13 @@ impl Runs {
                 let written = std::fs::symlink_metadata(direct.repo.join(p)).and_then(|m| m.modified());
                 written.is_ok_and(|at| at > heard)
             };
-            let after = if over { now.keys().filter(late).cloned().collect() } else { Default::default() };
+            let written = || now.keys().filter(late).cloned().collect();
+            let (after, begun) = match why {
+                Look::Begins => (Default::default(), written()),
+                Look::Between | Look::Settled if over => (written(), Default::default()),
+                Look::Between | Look::Settled => Default::default(),
+            };
+            let settled = why == Look::Settled;
             direct.files().look(
                 &now,
                 &Between {
@@ -225,6 +245,7 @@ impl Runs {
                     gap,
                     settled,
                     after,
+                    begun,
                     committed,
                 },
             )

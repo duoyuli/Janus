@@ -389,12 +389,15 @@ def edit(sid, name, line):
 
 
 def command(sid, name, line):
-    """Append `line` to file `name` with a command, reported as it begins and as it ends."""
+    """Append `line` to file `name` with a command, reported as it begins and as it ends; FAKE_DIR/command-takes says after how many seconds it writes."""
     call = f"sh-{name}-{time.time()}"
     told = {"toolCallId": call, "title": f"echo {line} >> {name}", "kind": "execute", "rawInput": {"command": f"echo {line} >> {name}"}}
     def say_so(update):
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": update}})
     say_so({"sessionUpdate": "tool_call", "status": "in_progress", **told})
+    pause = os.path.join(DIR, "command-takes")
+    if os.path.exists(pause):
+        time.sleep(float(open(pause).read()))
     with open(name, "a") as f:
         f.write(line + "\n")
     say_so({"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
