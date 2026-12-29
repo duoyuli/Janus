@@ -1,6 +1,7 @@
 # The Windows installer: packed as it would be for people (frontend/windows/scripts/package.py), then installed, opened, updated and
 # uninstalled for real on machines nobody used before. It publishes nothing. It runs on GitHub's own machines as
 # windows.yml does: by a push or by hand, it reads the repository and is given no secret; nothing waits for it.
+# On main, a commit that passed on a win/ branch is not packed again (tested-before.yml).
 # The installer is kept for a week to be tried; it is unsigned, and signs in to everything but GitHub.
 # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
 name: Windows package
@@ -41,8 +42,15 @@ env:
   NEXT: "2999.01.01"
 
 jobs:
+  before:
+    name: Tested before
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/tested-before.yml
+
   package:
     name: Pack
+    needs: before
+    if: needs.before.outputs.tested != 'true'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
