@@ -3,13 +3,14 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 import uuid
 
 from app import drawn
 from lib import ROOT, git_repo, wait
-from scenarios import fits, library_items, names, scenario
+from scenarios import fits, leave, library_items, names, scenario
 
 
 def lead(state):
@@ -597,6 +598,64 @@ def quota(ctx, c):
     app.until(lambda s: "从中断处继续" not in s["clickable"] and s["run"]["live"], "点了继续，对话又开着")
     app.do("draft member:lead 接着对账", "press return")
     st = app.until(lambda s: replies(s)[-1:] == ["回复：接着对账"], "接着聊，有回复")
+
+
+@scenario("chat-copy", beside=True)
+def chat_copy(ctx, c):
+    """文件夹里有没提交的内容时，对话在副本里做：开始页写明在哪改、为什么、那些内容也带上；输入框上方和侧栏写着还有几个文件没进分支，点开的改动分成「它改的」和「你原来没提交、带进来的」；在终端里合并后提示消失；深浅色、英文、小窗口"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    folder = git_repo(os.path.join(ctx.path("chats"), "账本"), {"README.md": "ledger\n", "pay.ts": "const tax = 1\n"})
+    with open(os.path.join(folder, "pay.ts"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("const tax = 2\n")
+    who = {"employee": ctx.employee}
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": who})["id"]
+    app = ctx.open()
+    app.ready()
+    place = ctx.api("POST", "/api/start/draft?lang=zh", {"project": project, "who": who})
+    said = (place["place"]["line"], place["uncommitted"]["line"])
+    st = app.until(lambda s: set(said) <= set(s["texts"]), "开始页写着在副本里改，没提交的也带上", "appearance light", "size 1100x720", f"open start:{project}", show=lambda s: s["start"])
+    c(said == ("在副本里改，因为有 1 个文件没提交", "这 1 个文件也带上"), f"为什么、带上什么（{said}）")
+    app.do("shot chat-copy-start")
+
+    text = "[write total.ts] 加一个合计"
+    chat = ctx.run(ctx.api("POST", "/api/start", {"who": who, "project": project, "text": text})["id"])
+    wait(lambda: any(text in e["data"].get("text", "") for e in chat.has("member.message")), "Agent 回复并改了文件", 60)
+
+    def git(*args, at=folder):
+        return subprocess.run(["git", "-C", at, *args], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+
+    branch = git("branch", "--show-current")
+    words = f"2 个文件还在副本里，没进 {branch}"
+    st = app.until(lambda s: words in s["texts"] and "看改动" in s["clickable"], "输入框上方写着还有几个文件没进分支", f"open solo:{chat.id}", show=lambda s: s["texts"])
+    c("2" in st["texts"] and "在副本里改" in st["texts"], "侧栏那一行有数字，输入框里写着在副本里改")
+    app.do("shot chat-copy")
+    groups = {"它改的 1 个", "你原来没提交、带进来的 1 个"}
+    st = app.until(lambda s: groups <= set(s["texts"]), "点开看改动，分成两组", "click 看改动", show=lambda s: s["texts"])
+    c("整个任务" not in st["texts"], "对话的改动不写「整个任务」")
+    app.do("shot chat-copy-changes", "appearance dark", "shot chat-copy-changes-dark", "appearance light", "size 1024x768", "shot chat-copy-small", "size 1100x720")
+    c(all(drawn(app.picture(p)) for p in ("chat-copy-start", "chat-copy", "chat-copy-changes", "chat-copy-changes-dark", "chat-copy-small")), "浅色、深色、小窗口（chat-copy-changes.png、chat-copy-changes-dark.png）")
+    fits(app, c, "副本里的改动")
+
+    copy = chat.workdir()
+    git("add", "-A", at=copy)
+    git("-c", "user.name=e2e", "-c", "user.email=e2e@example.com", "commit", "-qm", "total", at=copy)
+    git("checkout", "-q", "HEAD", "--", "pay.ts")
+    git("merge", "-q", "--ff-only", git("rev-parse", "HEAD", at=copy))
+    st = app.until(lambda s: not any("还在副本里" in x for x in s["texts"]), "在终端里合并以后，提示消失", "reload", show=lambda s: s["texts"])
+    c(os.path.exists(os.path.join(folder, "total.ts")) and git("status", "--porcelain") == "", "改动和原来没提交的都在用户的分支上")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']}，{st['problems']}）")
+    leave(app)
+
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready("英文界面连上服务")
+    chat.act("message", member="lead", text="[write more.ts] 再改")
+    wait(lambda: any("[write more.ts] 再改" in e["data"].get("text", "") for e in chat.has("member.message")), "合并以后接着改", 60)
+    english = wait(lambda: ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=en")["page"]["copy"]["left"], "又有没进分支的", 30)["text"]
+    app.until(lambda s: english in s["texts"], "英文的提示", f"open solo:{chat.id}", show=lambda s: s["texts"])
+    app.do("click Changes", "shot chat-copy-english")
+    c(drawn(app.picture("chat-copy-english")), f"英文（{english}，chat-copy-english.png）")
 
 
 @scenario("chat-edits", beside=True)

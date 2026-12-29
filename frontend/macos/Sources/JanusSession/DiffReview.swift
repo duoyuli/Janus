@@ -44,14 +44,15 @@ struct DiffReviewView<Top: View>: View {
                             Text(list.heading(searching: !review.query.isEmpty)).font(.note).foregroundStyle(Color.faint).padding(.bottom, 6)
                         }
                         // Not by number, which is a line's too: the lazy list drops one of the two.
+                        let top = first(list)?.id
                         if run.isChat {
                             let groups = list.ofCopy(searching: !review.query.isEmpty)
                             ForEach(groups, id: \.title) { g in
                                 heading(g.title, first: g == groups.first)
-                                ForEach(g.files, id: \.row) { file($0, first: $0.id == first(list)?.id) }
+                                ForEach(g.files, id: \.row) { file($0, first: $0.id == top) }
                             }
                         } else {
-                            ForEach(list.files, id: \.row) { file($0, first: $0.id == first(list)?.id) }
+                            ForEach(list.files, id: \.row) { file($0, first: $0.id == top) }
                         }
                         if !list.files.isEmpty, takesComments, review.comments.isEmpty {
                             Text(L.text("点一行写评论，写完一起发过去。")).font(.note).foregroundStyle(Color.faint).padding(.top, 12)

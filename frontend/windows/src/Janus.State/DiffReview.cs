@@ -7,6 +7,8 @@ namespace Janus.State;
 public abstract record DiffRow(string Key)
 {
     public sealed record File(int Id, string Path, int Added, int Removed, bool Untracked, bool Open) : DiffRow($"file {Id}");
+    /// <summary>Which files come next, in a chat's changes.</summary>
+    public sealed record Heading(string Text, bool First) : DiffRow($"heading {Text}");
     public sealed record Hunk(int Id, string Header) : DiffRow($"hunk {Id}");
     public sealed record Line(DiffLine Of) : DiffRow($"line {Of.Id}");
     /// <summary>The box a comment on a line is written in.</summary>
@@ -30,6 +32,8 @@ public sealed class DiffReview : Observable
     /// <summary>Files the person opened or folded; the first starts open.</summary>
     private readonly Dictionary<int, bool> opened = [];
     private readonly HashSet<int> reading = [];
+    /// <summary>The first file down the page.</summary>
+    private int? top;
     private int searches;
     private bool begun;
 
@@ -109,7 +113,7 @@ public sealed class DiffReview : Observable
             {
                 (Failure, List) = (null, list);
                 Lay();
-                if (list.Files is [{ Hunks: null } first, ..]) await LoadFile(first.Id);
+                if (Groups is [(_, [{ Hunks: null } first, ..]), ..]) await LoadFile(first.Id);
             }
         }
         catch (ApiException e)
@@ -157,36 +161,48 @@ public sealed class DiffReview : Observable
     }
 
     private bool Open(DiffFile f) => opened.TryGetValue(f.Id, out var open) ? open
-        : f.Id == List?.Files[0].Id || Unsent && f.Hunks is { } hunks && hunks.Any(h => h.Lines.Any(l => comments.ContainsKey(l.Id) || typed.ContainsKey(l.Id)));
+        : f.Id == top || Unsent && f.Hunks is { } hunks && hunks.Any(h => h.Lines.Any(l => comments.ContainsKey(l.Id) || typed.ContainsKey(l.Id)));
+
+    /// <summary>The files as they are read down the page: a chat's in two parts, any other's in one without a heading.</summary>
+    private Many<(string? Title, Many<DiffFile> Files)> Groups => List is not { Files.Count: > 0 } list ? []
+        : all.Changes.OfChat ? [.. list.OfCopy(Query.Length > 0).Select(g => ((string?)g.Title, g.Files))] : [(null, list.Files)];
 
     private void Lay()
     {
         var rows = new List<DiffRow>();
-        foreach (var f in List?.Files ?? [])
+        var groups = Groups;
+        top = groups is [(_, [var first, ..]), ..] ? first.Id : null;
+        foreach (var (title, files) in groups)
         {
-            var open = Open(f);
-            rows.Add(new DiffRow.File(f.Id, f.Path, f.Added, f.Removed, f.Untracked, open));
-            if (!open) continue;
-            if (f.Hunks is not { } hunks)
-            {
-                rows.Add(new DiffRow.Reading(f.Id));
-                continue;
-            }
-            if (f.Untracked && hunks.Count == 0) rows.Add(new DiffRow.Note(f.Id, L.Text("新文件，没有可显示的文本改动；内容在工作目录里查看。")));
-            foreach (var h in hunks)
-            {
-                rows.Add(new DiffRow.Hunk(h.Id, h.Header));
-                foreach (var l in h.Lines)
-                {
-                    rows.Add(new DiffRow.Line(l));
-                    if (Editing == l.Id) rows.Add(new DiffRow.Box(l.Id, comments.ContainsKey(l.Id)));
-                    else if (typed.TryGetValue(l.Id, out var unfinished)) rows.Add(new DiffRow.Comment(l.Id, unfinished, Added: false));
-                    else if (comments.TryGetValue(l.Id, out var text)) rows.Add(new DiffRow.Comment(l.Id, text, Added: true));
-                }
-            }
-            if (f.Cut > 0) rows.Add(new DiffRow.Note(f.Id, L.Text($"还有 {f.Cut} 行没有显示，完整内容在工作目录里查看。")));
+            if (title is not null) rows.Add(new DiffRow.Heading(title, rows.Count == 0));
+            foreach (var f in files) Lay(f, rows);
         }
         Rows = [.. rows];
+    }
+
+    private void Lay(DiffFile f, List<DiffRow> rows)
+    {
+        var open = Open(f);
+        rows.Add(new DiffRow.File(f.Id, f.Path, f.Added, f.Removed, f.Untracked, open));
+        if (!open) return;
+        if (f.Hunks is not { } hunks)
+        {
+            rows.Add(new DiffRow.Reading(f.Id));
+            return;
+        }
+        if (f.Untracked && hunks.Count == 0) rows.Add(new DiffRow.Note(f.Id, L.Text("新文件，没有可显示的文本改动；内容在工作目录里查看。")));
+        foreach (var h in hunks)
+        {
+            rows.Add(new DiffRow.Hunk(h.Id, h.Header));
+            foreach (var l in h.Lines)
+            {
+                rows.Add(new DiffRow.Line(l));
+                if (Editing == l.Id) rows.Add(new DiffRow.Box(l.Id, comments.ContainsKey(l.Id)));
+                else if (typed.TryGetValue(l.Id, out var unfinished)) rows.Add(new DiffRow.Comment(l.Id, unfinished, Added: false));
+                else if (comments.TryGetValue(l.Id, out var text)) rows.Add(new DiffRow.Comment(l.Id, text, Added: true));
+            }
+        }
+        if (f.Cut > 0) rows.Add(new DiffRow.Note(f.Id, L.Text($"还有 {f.Cut} 行没有显示，完整内容在工作目录里查看。")));
     }
 
     // MARK: Comments
@@ -264,7 +280,7 @@ public sealed class DiffReview : Observable
         foreach (var (line, text) in going)
             if (comments.GetValueOrDefault(line) == text) comments.Remove(line);
         if (Summary == overall) Summary = "";
-        Sent = L.Text($"已发给{(member == Reviews.Lead ? L.Text("负责人") : Record.Who(member).Person.Name)}");
+        Sent = L.Text($"已发给{(member == Reviews.Lead && !all.Changes.OfChat ? L.Text("负责人") : Record.Who(member).Person.Name)}");
         // An earlier diff gives way to the newest now, and this line with it.
         if (Output.OfRun && !all.Changes.Diffs.Contains(Output)) Record.Root.Show(Sent);
         Written();

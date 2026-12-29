@@ -27,10 +27,12 @@ public sealed partial class ComposerArea : View
     /// <summary>The messages on their way. Many of them scroll in their place.</summary>
     private readonly KeyedPanel pending = new() { Spacing = 4, Padding = new(16, 0, 16, 0) };
     private readonly ScrollViewer tray;
+    /// <summary>What a chat's copy of the repository still has, and the way to it.</summary>
+    private readonly KeyedPanel left = new() { Padding = new(16, 0, 16, 0) };
     private readonly KeyedPanel settings = new() { Orientation = Orientation.Horizontal, Spacing = 6 }, buttons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     /// <summary>Who hears what is written, or how the session stands: what the settings and the buttons leave room for.</summary>
     private readonly TextBlock said = Parts.Text("", Face.Note, Theme.Faint);
-    private readonly Func<string>? note;
+    private readonly Func<string?>? note;
     /// <summary>The settings, which move sideways where even so there is no room for them, and what is said after them. The buttons stay in view.</summary>
     private readonly ScrollView across;
     private readonly Grid foot;
@@ -42,7 +44,7 @@ public sealed partial class ComposerArea : View
     private int called;
     private bool planOpen;
 
-    public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true, Func<string>? note = null)
+    public ComposerArea(RecordModel run, Conversation talk, AppServices services, bool focus = true, Func<string?>? note = null)
     {
         (this.run, this.talk, effects, sendKey, this.note) = (run, talk, services.Effects, () => services.SendKey, note);
         across = new Sideways(settings).View;
@@ -52,7 +54,7 @@ public sealed partial class ComposerArea : View
         dock = new() { Content = asked };
         asked.SizeChanged += (_, _) => FitDock();
         tray = new() { Content = pending, MaxHeight = 96 };
-        var column = Parts.Column(8, dock, over, tray, new SuggestionsView(talk), composer);
+        var column = Parts.Column(8, dock, over, tray, left, new SuggestionsView(talk), composer);
         column.Padding = new(8, 6, 8, 14);
         Content = whole = new() { Content = Parts.Middle(column, Transcript.Wide + 48) };
         Watch(talk, Draw, nameof(Conversation.Rows), nameof(Conversation.Waiting));
@@ -104,6 +106,8 @@ public sealed partial class ComposerArea : View
         over.Visibility = over.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         pending.Show(Session.Pending.Select(p => new Keyed(p.Id, p, () => Sent(p))));
         tray.Visibility = pending.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        left.Show(talk == run.Lead && run.View.LeftInCopy is { } files ? [new("copy", files, () => InCopy(files))] : []);
+        left.Visibility = left.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(tray, L.Text($"待发送 {Session.Pending.Count}"));
         var mode = Session.Mode;
         composer.Takes = mode.Enabled;
@@ -135,7 +139,7 @@ public sealed partial class ComposerArea : View
         var mode = Session.Mode;
         var ready = run.Live && Session.ControlsState == SessionView.Settings.Ready;
         var waits = mode.Tone is Tone.Red or Tone.Amber;
-        var words = mode.Enabled && !waits && note is not null ? note() : mode.State;
+        var words = mode.Enabled && !waits && note?.Invoke() is { } hears ? hears : mode.State;
         // The field says it already once the session is over.
         said.Text = words == mode.Placeholder ? "" : words;
         said.Foreground = waits ? Theme.You : Theme.Faint;
@@ -144,6 +148,13 @@ public sealed partial class ComposerArea : View
             .. (Session.ControlsState == SessionView.Settings.Hidden ? [] : Session.Controls).Select(c => new Keyed($"control {c.Id}", (c, ready), () => ControlMenu.Make(c, ready, v => _ = run.Pick(talk, c, v)))),
             .. Session.Context is { } context ? [new Keyed("context", (context, narrow), () => ContextMeter.Make(context, narrow))] : Array.Empty<Keyed>(),
         ]);
+    }
+
+    private Grid InCopy(string files)
+    {
+        var line = Parts.Row(6, 1, Parts.Symbol(Icon.Copy, 12, Theme.Dim), Parts.Text(files, Face.Note, Theme.Dim), Parts.Link(L.Text("看改动"), () => run.ShowChanges()));
+        line.HorizontalAlignment = HorizontalAlignment.Left;
+        return line;
     }
 
     /// <summary>The first two lines of a message: a long one does not take the room of the conversation.</summary>

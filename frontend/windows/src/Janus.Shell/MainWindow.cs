@@ -203,10 +203,13 @@ public sealed class MainWindow : Window
 
     private void BeFront(bool now)
     {
+        var came = now && !front;
         front = now;
         if (shown is null) return;
         shown.Root.InFront = now;
         if (now) shown.Preferences.LookAtSystemZone();
+        // Merged or committed in a terminal meanwhile: reading the lists has the service look.
+        if (came) _ = shown.Root.LoadSidebar();
     }
 
     // MARK: By the clock
