@@ -22,8 +22,8 @@ impl Solos {
         let top = Checkout::of(&solo.hub.workdir).ok().flatten().map(|c| c.top);
         let mut said = l
             .pick(
-                "你可以用 dispatch 把事情派给别人。结果会作为消息送来：开头写着是哪件事交回来的，那不是用户说的话。",
-                "You can hand work to others with dispatch. What comes of it is sent to you as a message that begins by naming the work; it is not the user speaking.",
+                "你可以用 dispatch 把事情派给别人。结果会作为消息送来：开头写着是哪件事交回来的，那不是用户说的话。消息在你这一轮结束之后才送得到，在这一轮里等或反复查都等不来：派完没有别的事可做，就告诉用户派了什么，结束这一轮。",
+                "You can hand work to others with dispatch. What comes of it is sent to you as a message that begins by naming the work; it is not the user speaking. It reaches you only after your turn ends, so waiting or checking again and again in this turn brings nothing: once you have handed the work out and have nothing else to do, tell the user what you handed out and end the turn.",
             )
             .to_string();
         said.push_str("\n\n");
@@ -107,9 +107,9 @@ fn work_words(name: &str, copy: Option<&ChatCopy>, l: Lang) -> String {
     said.push_str("\n\n");
     said.push_str(&tr!(
         l,
-        "你在一个副本里工作：它是用户仓库的 Git worktree，处于 detached HEAD。用户的文件夹是 {top}，不要改那里的文件，也不要合并进去，合并由接口人做。
+        "你在一个副本里工作：它是用户仓库的 Git worktree，处于 detached HEAD。用户的文件夹是 {top}，不要改那里的文件，也不要合并进去，合并由接口人做。不推送。
 交回之前：把改动提交在副本里，跟上 {there} 的最新提交，有冲突就在副本里解决，两边的改动都留住，再跑一遍测试。",
-        "You work in a copy: a Git worktree of the user's repository, on a detached HEAD. The user's folder is {top}; do not change files there or merge into it, they do that.
+        "You work in a copy: a Git worktree of the user's repository, on a detached HEAD. The user's folder is {top}; do not change files there or merge into it, they do that. Do not push.
 Before you hand it back: commit your changes in the copy, catch up with the latest commit of {there}, resolve any conflict in the copy keeping both sides' changes, and run the tests again."
     ));
     if let Some(c) = copy.snap.carried_commit().map(short_sha) {
