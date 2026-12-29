@@ -58,6 +58,8 @@ SETUP = {
     ".gemini/GEMINI.md": "MARK-gemini-instructions\n",
 }
 GIT_NAME = "MARK-git-name"
+# Windows opens its widgets by itself. By name alone, not all that is Windows' own: so is the console a command would show.
+NOT_OURS = ("WindowsDashboard",)
 
 # Run by the agent: what it finds, written into the project, and a program left running.
 PROBE = r"""
@@ -94,7 +96,7 @@ def public(text):
 
 
 def windows():
-    """The windows anyone could see now: the handle, class and title of each."""
+    """The windows anyone could see now but Windows' widgets: the handle, class and title of each."""
     found = []
     user = ctypes.windll.user32
 
@@ -104,7 +106,8 @@ def windows():
             name, title = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(200)
             user.GetClassNameW(hwnd, name, 200)
             user.GetWindowTextW(hwnd, title, 200)
-            found.append((hwnd, name.value, title.value))
+            if name.value not in NOT_OURS:
+                found.append((hwnd, name.value, title.value))
         return True
 
     user.EnumWindows(each, 0)

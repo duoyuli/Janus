@@ -25,6 +25,7 @@
 | 跑测试的副本里的 .NET SDK、Python、Node.js、PowerShell 7、rustup：各自的官方地址 | SHA-256，和官方公布的核对过（[`TOOLS`](../../backend/e2e/windows_vm/janus_tests.py)） |
 | 同一份副本里的 Visual Studio 编译器和 Windows SDK：微软的安装程序 | 安装程序固定版本，查 SHA-256 和微软的签名；它下载的内容不固定版本，由它自己核对 |
 | 测试时下载的 Rust 工具链、crates.io 和 NuGet 的包 | 工具链由 rustup 核对，包按仓库里的锁文件 |
+| [试真实 Agent](20261227-windows.md#real_agents) 时的各家程序：npm 和各自的地址，取当天的最新版 | Janus 照给用户装的规则核对；另外直接运行一次没有签名的 Grok。都连本机的替身模型，不带账号 |
 
 - 前四行的版本和 SHA-256 写死在 [`fetch.py`](../../backend/e2e/windows_vm/fetch.py)，下载后对不上就停，不启动安装。
 - SSH 和画面只监听 `127.0.0.1`。SSH 只认专用的密钥；画面的密码每次现生成，一分钟后不能再用来连接。
