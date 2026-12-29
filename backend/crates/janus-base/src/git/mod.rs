@@ -13,7 +13,7 @@ use std::path::Path;
 mod apart;
 mod new_files;
 mod remote;
-pub use apart::{commit_apart, tree_apart};
+pub use apart::{Scratch, commit_apart, commit_tree_apart, tree_apart};
 pub use new_files::{new_file_diffs, quoted, unquoted};
 pub use remote::{Address, CloneError, Reach, address, clone, remote, repo_name};
 use std::process::Command;
@@ -91,7 +91,8 @@ pub fn log_entry(entry: &str) -> (&str, Vec<String>) {
     (said, names(listed.strip_prefix('\n').unwrap_or(listed)))
 }
 
-fn names(out: &str) -> Vec<String> {
+/// What `out`, printed with `-z`, lists.
+pub fn names(out: &str) -> Vec<String> {
     out.split('\0').filter(|f| !f.is_empty()).map(str::to_owned).collect()
 }
 
@@ -164,15 +165,21 @@ pub fn agent_settings(path: &str) -> bool {
     path.strip_suffix(AGENT_SETTINGS).is_some_and(|before| before.is_empty() || before.ends_with('/'))
 }
 
+/// The pathspec that leaves the Agents' own settings out.
+pub fn no_agent_settings() -> String {
+    format!(":(top,exclude,glob)**/{AGENT_SETTINGS}")
+}
+
 /// The two questions that tell the files changed and not committed (`status_files` of both): every
-/// one but the Agents' own settings, and those where they are tracked.
-fn change_questions() -> [Vec<String>; 2] {
+/// one but the Agents' own settings, and those where they are tracked. `untracked`: how those not
+/// tracked are listed.
+fn change_questions(untracked: &str) -> [Vec<String>; 2] {
     let ask = |untracked: &str, paths: &[String]| {
         let fixed = ["status", "--porcelain", "-z", untracked, "--"].map(str::to_owned);
         fixed.into_iter().chain(paths.iter().cloned()).collect()
     };
     [
-        ask("--untracked-files=normal", &[":(top)".into(), format!(":(top,exclude,glob)**/{AGENT_SETTINGS}")]),
+        ask(untracked, &[":(top)".into(), no_agent_settings()]),
         ask("--untracked-files=no", &[format!(":(top,glob)**/{AGENT_SETTINGS}")]),
     ]
 }
@@ -181,11 +188,20 @@ fn change_questions() -> [Vec<String>; 2] {
 /// folder as one), but not an Agent's untracked settings (`AGENT_SETTINGS`); `None` when git
 /// cannot tell.
 pub fn changes(dir: &Path) -> Option<Vec<String>> {
+    changed_files(dir, "--untracked-files=normal").ok()
+}
+
+/// `changes` with each file of a new folder by its name; a repository inside this one ends in `/`.
+pub fn each_change(dir: &Path) -> Result<Vec<String>> {
+    changed_files(dir, "--untracked-files=all")
+}
+
+fn changed_files(dir: &Path, untracked: &str) -> Result<Vec<String>> {
     let mut files = vec![];
-    for args in change_questions() {
-        files.extend(status_files(&read(dir, &args.iter().map(String::as_str).collect::<Vec<_>>())?));
+    for args in change_questions(untracked) {
+        files.extend(status_files(&query_here(dir, &args.iter().map(String::as_str).collect::<Vec<_>>())?));
     }
-    Some(files)
+    Ok(files)
 }
 
 /// Folder `path`'s Git state; `None` outside a Git repository.
@@ -195,7 +211,7 @@ pub async fn state(path: &Path) -> Option<GitState> {
     }
     let branch = query(path, &["rev-parse", "--abbrev-ref", "HEAD"]).await.ok()?.trim().to_string();
     let mut changed = vec![];
-    for args in change_questions() {
+    for args in change_questions("--untracked-files=normal") {
         let said = query(path, &args.iter().map(String::as_str).collect::<Vec<_>>()).await;
         changed.extend(said.map(|s| status_files(&s)).unwrap_or_default());
     }

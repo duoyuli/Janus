@@ -22,8 +22,10 @@ use janus_base::{tr, wire_enum};
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
+mod copy;
 mod direct;
 mod place;
+pub use copy::{CARRIED, Carried, Left, commit_uncommitted, left, tip_of};
 pub use direct::{Committed, NotCommitted, commit_own, named};
 pub use place::{PlaceWhy, Placed, StartedBy, judge};
 
