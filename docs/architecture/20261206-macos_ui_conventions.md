@@ -47,7 +47,7 @@
 ## 跳转
 
 - 去一个页面只经 [`AppStore.open`](../../frontend/macos/Sources/JanusState/AppStore+Navigation.swift)，每次记成一步，返回和前进才对得上；它会先关上设置。打开设置的某一栏用 `AppStore.openSettings`，不算一步。
-- 换右侧面板、展开折叠、开 popover 不算一步。面板用 Esc 关：先退出回放，再退出铺满，最后关面板。
+- 换右侧面板、展开折叠、开 popover 不算一步。面板用 Esc 关：先退出回放，再退出铺满，面板里是派出去的活时先回到它的对话，最后关面板。
 - 删除了的东西从返回记录里去掉（`AppStore.leave`）。
 
 <a id="interaction"></a>
