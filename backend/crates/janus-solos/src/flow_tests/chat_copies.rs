@@ -184,7 +184,7 @@ async fn a_chat_keeps_its_copy() {
     git(&copy, &["add", "-A"]);
     git(&copy, &["commit", "-qm", "agent"]);
     restart(&h.solos, &id).await;
-    std::fs::remove_dir_all(&copy).unwrap();
+    janus_base::sys::remove_dir_all(&copy).unwrap();
     // Its session cannot be loaded either: a new one is told the same.
     std::fs::write(h.dir.join("fake/fail-load"), "").unwrap();
     say(&h, &id, "还在吗").await;
@@ -262,7 +262,7 @@ async fn a_copy_nobody_works_in_goes_at_the_next_start() {
     restart(&h.solos, &id).await;
     let away = RecordKind::Goal.dirs(&h.solos.k.cfg.layout, &id).work;
     std::fs::create_dir_all(away.parent().unwrap()).unwrap();
-    std::fs::rename(&copy, &away).unwrap();
+    janus_base::sys::rename(&copy, &away).unwrap();
     h.solos.recover().unwrap();
     assert!(!stray.exists() && copy.join(LEFT_OPEN).exists() && !away.exists());
     assert!(h.solos.k.cfg.layout.deleted_runs().join("r-stray.patch").exists());
