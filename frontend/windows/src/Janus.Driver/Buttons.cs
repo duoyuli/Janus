@@ -160,20 +160,23 @@ internal static class Buttons
 
     private static async Task Click(Func<IEnumerable<DependencyObject>> shown, string label)
     {
+        var button = await Once(() => All(shown()).FirstOrDefault(b => b.Name == label).Button) ?? throw new InvalidOperationException($"no button 「{label}」 on screen");
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
+        if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke) invoke.Invoke();
+        else if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider choice) choice.Select();
+        else if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle) toggle.Toggle();
+        else if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider menu) menu.Expand();
+        else throw new InvalidOperationException($"「{label}」 cannot be clicked: {peer.GetType().Name}");
+    }
+
+    /// <summary>What <paramref name="find"/> finds, once there is any: the page draws what the command before opened a moment later. Null after two seconds without.</summary>
+    public static async Task<Control?> Once(Func<Control?> find)
+    {
         for (var i = 0; i < 20; i++)
         {
-            if (All(shown()).FirstOrDefault(b => b.Name == label).Button is { } button)
-            {
-                var peer = FrameworkElementAutomationPeer.CreatePeerForElement(button);
-                if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke) invoke.Invoke();
-                else if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider choice) choice.Select();
-                else if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggle) toggle.Toggle();
-                else if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider menu) menu.Expand();
-                else throw new InvalidOperationException($"「{label}」 cannot be clicked: {peer.GetType().Name}");
-                return;
-            }
+            if (find() is { } found) return found;
             await Task.Delay(100);
         }
-        throw new InvalidOperationException($"no button 「{label}」 on screen");
+        return null;
     }
 }
