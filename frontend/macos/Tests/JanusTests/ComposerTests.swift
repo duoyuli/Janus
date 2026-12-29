@@ -265,3 +265,62 @@ extension RealWindow {
         #expect(heard.closed == (cancels ? 0 : 1) && heard.left == (cancels ? 0 : 1) && heard.cancelled == (cancels ? 1 : 0) && heard.covered == 0, "closed \(heard.closed), left \(heard.left), cancelled \(heard.cancelled), first responder: \(String(describing: window.firstResponder))")
     }
 }
+
+/// Whether a small panel is open over the page, and how often Esc left the page.
+@Observable @MainActor private final class EscPage {
+    var popover = false
+    @ObservationIgnored var left = 0
+}
+
+private struct EscPageView: View {
+    @Bindable var page: EscPage
+    var body: some View {
+        PanelBeside(width: 900, open: true, full: false) {
+            ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in false }, onSubmit: {})
+        } panel: {
+            ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in false }, onSubmit: {})
+                .popover(isPresented: $page.popover, width: 200) { Text(verbatim: "选一个") }
+        }
+        .onEsc { page.left += 1 }
+    }
+}
+
+extension RealWindow {
+    /// What Esc puts away first is what is over the box: words an input method is composing (in the
+    /// conversation's box or the panel's), the suggestions the box has open, a small panel over the page.
+    /// The page and its panel stay for that one; the next Esc is theirs.
+    @Test(arguments: ["composing 0", "composing 1", "suggestions", "popover"]) @MainActor func escFirstPutsAwayWhatIsOverTheBox(what: String) async throws {
+        let page = EscPage()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: EscPageView(page: page))
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        func boxes(in view: NSView) -> [ComposerField.TextView] { (view as? ComposerField.TextView).map { [$0] } ?? view.subviews.flatMap(boxes) }
+        let found = boxes(in: host)
+        try #require(found.count == 2)
+        let box = found[what == "composing 1" ? 1 : 0]
+        try #require(window.makeFirstResponder(box))
+        func esc() async throws {
+            let e = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                  context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+            window.sendEvent(e)
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        var closedSuggestions = 0
+        switch what {
+        case "suggestions": box.onNavigate = { _ in closedSuggestions += 1; return closedSuggestions == 1 }
+        case "popover":
+            page.popover = true
+            try await Task.sleep(for: .milliseconds(600))
+        default: box.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        try await esc()
+        #expect(page.left == 0 && !page.popover && !box.hasMarkedText() && box.string.isEmpty, "\(what): left \(page.left), popover \(page.popover), text \(box.string)")
+        try await esc()
+        #expect(page.left == 1, "\(what): the next one is the page's")
+    }
+}

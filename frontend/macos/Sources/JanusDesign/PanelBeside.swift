@@ -138,12 +138,22 @@ private struct EscKey: ViewModifier {
     let leave: (() -> Void)?
     @Local private var latest = Latest()
 
+    /// Whether an input method was composing where the cursor is, whose composition Esc gives up: an
+    /// input method that leaves the key to the page must not cost the person the panel.
+    private static func composition() -> Bool {
+        guard let text = NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: { $0.hasMarkedText() }) else { return false }
+        text.inputContext?.discardMarkedText()
+        text.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        text.unmarkText()
+        return true
+    }
+
     func body(content: Content) -> some View {
         latest.leave = leave
         // Over the page, so what the page itself puts Esc on comes first.
         return content.overlay {
             if leave != nil {
-                Button("") { [latest] in latest.leave?() }.keyboardShortcut(.escape, modifiers: []).buttonStyle(.plain)
+                Button("") { [latest] in if !Self.composition() { latest.leave?() } }.keyboardShortcut(.escape, modifiers: []).buttonStyle(.plain)
                     .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
