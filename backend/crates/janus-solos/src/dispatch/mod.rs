@@ -57,7 +57,8 @@ impl Solos {
     pub(crate) fn open_for_work(&self, start: NewChat, origin: RecordOrigin, goal: &str) -> Result<String> {
         let solos = self.me.upgrade().context("Janus is stopping")?;
         let id = solos.start_chat(start, origin)?;
-        self.k.db.set_solo_title(&id, &goal_title(goal))?;
+        // The chat is there by now, whatever it is called.
+        janus_base::config::logged(self.k.db.set_solo_title(&id, &goal_title(goal)), "titling a dispatched chat");
         self.k.tell(Happened::Relisted(&id));
         Ok(id)
     }

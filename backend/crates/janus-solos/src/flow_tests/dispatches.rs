@@ -259,6 +259,24 @@ async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Work that was made but could not be sent its goal is told with its id, so it is not handed out a second time;
+/// more can be said there once what was wrong is over.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_whose_goal_did_not_get_there_is_told_with_its_id() {
+    let h = dispatching("dispatch-unsent");
+    let hub = chat_with(&h, "lead").await;
+    let id = handed(&h, &hub, "甲").await;
+    heard_is(&h, &hub, &id, &["done"]).await;
+    act(&h, &id, json!({ "type": "cancel" }));
+    wait_status(&h.solos, &id, "cancelled").await;
+    eventually("closed", || h.solos.solo(&id).is_none()).await;
+    let made = h.solos.begin_work(&h.solos.solo(&hub).unwrap(), &row(&h, &id), "Fake", "乙").await.unwrap();
+    assert_eq!((&made["id"], &made["who"], &made["sent"]), (&json!(id), &json!("Fake"), &json!(false)), "{made}");
+    let note = made["note"].as_str().unwrap();
+    assert!(note.contains("没有送到") && note.contains("不要另派"), "{note}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The lines of `said` that name who there is, in one order.
 fn sorted(said: &str) -> String {
     let mut lines: Vec<&str> = said.lines().filter(|l| l.starts_with("- ") && l.contains("）：")).collect();

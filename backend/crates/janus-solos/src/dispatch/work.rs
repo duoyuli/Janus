@@ -139,7 +139,11 @@ impl Solos {
                 };
                 let id = self.runs.enqueue(goal).await?;
                 if !order.title.trim().is_empty() {
-                    self.k.db.set_title(&id, LogOwner::Run, title)?;
+                    // The run is there by now, whatever it is called.
+                    janus_base::config::logged(
+                        self.k.db.set_title(&id, LogOwner::Run, title),
+                        "titling a dispatched run",
+                    );
                 }
                 id
             }
@@ -153,10 +157,25 @@ impl Solos {
             ev(EventKind::WorkDispatched, Actor::Lead, line).data(json!(WorkDispatched { id: id.clone(), owner })),
         );
         if owner == LogOwner::Solo {
-            let name = solo.hub.lead()?.name.clone();
-            self.pass_to_chat(&id, WorksFor::Chat(&name), &|_| goal.to_string()).await?;
+            return self.begin_work(solo, &row, &who, goal).await;
         }
         Ok(json!({ "id": id, "who": who }))
+    }
+
+    /// Send `goal` to the chat `row` just opened for it with `who`. The work is there whether or not it gets
+    /// there, so what the agent reads always has its id: told only of an error, it would hand it out again.
+    pub(crate) async fn begin_work(&self, solo: &Solo, row: &RecordRow, who: &str, goal: &str) -> Result<Value> {
+        let name = solo.hub.lead()?.name.clone();
+        let mut told = json!({ "id": row.id, "who": who });
+        if let Err(err) = self.pass_to_chat(&row.id, WorksFor::Chat(&name), &|_| goal.to_string()).await {
+            told["sent"] = json!(false);
+            told["note"] = json!(tr!(
+                solo.hub.lang,
+                "这件事已经建好，但 goal 没有送到：{err:#}。不要另派一件：用 dispatched 看它现在怎样，能接着做就带上这个 id 再发一次；还是不行就告诉用户。",
+                "This work was made, but goal did not get there: {err:#}. Do not hand it out anew: see how it stands with dispatched, and if it can go on, send goal again with this id; if that fails too, tell the user."
+            ));
+        }
+        Ok(told)
     }
 
     /// The answer to question `key` of a piece of work. It counts for no going back and forth: whoever
