@@ -393,6 +393,7 @@ impl Sessions {
             match cmd {
                 Steer::Message(m) | Steer::Goal(m) => unread.push(m),
                 Steer::Retract(id) => unread.retain(|m| m.id != id),
+                Steer::Interrupt => h.hub().st.lock().unwrap().stop_first = true,
                 _ => {}
             }
         }
