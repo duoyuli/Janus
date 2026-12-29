@@ -100,6 +100,9 @@ def hub_asks(ctx, c):
         c(err and not work.has("approval.granted") and len(pending(ctx, work)) == 1, f"接口人拿审批的编号来答被拒，审批还等着用户（{got}）")
         ctx.api("POST", f"{ctx.at(work.id)}/actions", cards_of(ctx, chat, work)[0]["actions"][0]["body"])
         work.wait_event("approval.granted")
+        # Heard before Janus stops: in one turn with the person's words, its `[ask-diff]` would have the
+        # stand-in ask again.
+        wait(lambda: [e for e in chat.has("member.message") if "「写说明」" in e["data"].get("text", "") and "停下来了" in e["data"]["text"]], "接口人听到「写说明」做完了", 30)
 
         # Janus stops while the chat is at a question.
         key = lead_asks("[hold] 币种要不要换算？")
@@ -110,7 +113,6 @@ def hub_asks(ctx, c):
 
         # The chat is stopped for good: nobody but the person is asked.
         chat.act("message", member="lead", text="先到这里")
-        # What came of the work meanwhile is in the same turn.
         wait(lambda: [e for e in chat.has("member.message") if "先到这里" in e["data"].get("text", "")], "重启后接口人接着说", 60)
         chat.act("cancel")
         t.fake.wait_call("lead resumed ")
