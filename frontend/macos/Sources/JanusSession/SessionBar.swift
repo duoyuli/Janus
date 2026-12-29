@@ -174,6 +174,7 @@ package struct SessionMenu: View {
         }
         if store.project(run.projectId) != nil {
             Button(L.text("在这个项目里新建")) { store.open(.start(.project(run.projectId))) }
+            LiaisonItem(store: store, project: run.projectId)
         }
         let dir = st.run.workdir
         Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: dir)) }

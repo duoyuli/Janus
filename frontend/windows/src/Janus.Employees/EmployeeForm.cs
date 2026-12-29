@@ -17,7 +17,7 @@ internal sealed partial class EmployeeForm : View
     private readonly EmployeeEdit edit;
     private readonly Action<string> look;
     private readonly TextField name, duty, prompt;
-    private readonly KeyedPanel group = new(), underDuty = new() { Spacing = 8 }, underPrompt = new(), engine = new(), switches = new();
+    private readonly KeyedPanel group = new() { VerticalAlignment = VerticalAlignment.Center }, underDuty = new() { Spacing = 8 }, underPrompt = new(), engine = new(), switches = new();
     /// <summary>What had the keyboard when saving began, and has it again after.</summary>
     private Control? before;
 
@@ -54,12 +54,20 @@ internal sealed partial class EmployeeForm : View
         var (draft, judged, agents) = (edit.Draft, edit.Judged, root.Setup?.Agents ?? []);
         foreach (var (field, key) in new[] { (name, "name"), (duty, "duty"), (prompt, "prompt") }) field.Show(draft[key].Str);
         name.Invalid = edit.Unnamed;
-        group.Show([new("group", draft["group"], () => Group(draft["group"].Str))]);
+        group.Show([new("group", draft["group"], () => draft["fixed"].Truthy ? Kept(draft["group"].Str) : Group(draft["group"].Str))]);
         var similar = judged["similar"];
         underDuty.Show([new("similar", similar, () => Similar(similar)), .. SeedUpdate("duty", L.Text("默认职责有新版本。你改过这一项，所以升级时没有替换。"))]);
         underPrompt.Show(SeedUpdate("prompt", L.Text("默认指令有新版本。你改过这一项，所以升级时没有替换。")));
         engine.Show([new("engine", (agents, draft["agent"], draft["model"], draft["effort"], judged["permissions"], judged["others"]), () => Engine(agents, draft, judged))]);
         switches.Show(Switches(draft, judged));
+    }
+
+    /// <summary>The group of one that always stays: to read.</summary>
+    private static TextBlock Kept(string group)
+    {
+        var words = Parts.Text(group);
+        ToolTipService.SetToolTip(words, L.Text("Janus 自带的，固定在这一组"));
+        return words;
     }
 
     /// <summary>The group it is listed under: one there is, none, or a new one by its name.</summary>

@@ -6,8 +6,8 @@
 /// header and the employee's instructions as the body, and `<id>.png`, its picture (256×256). They
 /// are built into Janus, in this order: the 产品研发 group, a lead and the specialists (research
 /// and market, PRD, engineering, QA) a default project starts with, each named after the Chinese
-/// entrepreneur it stands for; then the 对话 group, 老友 to talk something through with in a chat
-/// and 招聘顾问, who designs digital employees in one.
+/// entrepreneur it stands for; then the 对话 group, who always stay: 老友 to talk something through with in a chat, 招聘顾问, who
+/// designs digital employees in one, and 接口人, who has work done by others.
 ///
 /// Only a first start creates them (`Library::sync_seeds`): one added here, or under another id,
 /// also needs a migration, or whoever has Janus already never gets it.

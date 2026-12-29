@@ -2,6 +2,7 @@
 //! the project editor.
 
 use super::Employee;
+use super::fixed::{group_in, is_fixed_group};
 use janus_base::lang::Lang;
 use serde::Serialize;
 
@@ -12,18 +13,20 @@ pub struct EmployeeGroup {
     pub group: String,
     /// Its name as the lists show it.
     pub title: String,
+    /// It comes first and keeps its name (`fixed`).
+    pub fixed: bool,
     /// Its employees by id, in the order they are listed.
     pub employees: Vec<String>,
 }
 
-/// The groups digital employees are listed under: named ones by name (numbers by value, case
-/// ignored), then the employees in no group. Settings, the start page and the project editor
+/// The groups digital employees are listed under: the one of those that always stay, the other named
+/// ones by name (numbers by value, case ignored), then the employees in no group. Settings, the start page and the project editor
 /// list them this way.
 pub fn employee_groups(employees: &[impl AsRef<Employee>], lang: Lang) -> Vec<EmployeeGroup> {
     let employees: Vec<&Employee> = employees.iter().map(AsRef::as_ref).collect();
     let mut named: Vec<&str> =
-        employees.iter().map(|employee| employee.group.as_str()).filter(|g| !g.is_empty()).collect();
-    named.sort_by(|a, b| natural(a, b));
+        employees.iter().map(|employee| group_in(&employee.group, lang)).filter(|g| !g.is_empty()).collect();
+    named.sort_by(|a, b| is_fixed_group(b).cmp(&is_fixed_group(a)).then_with(|| natural(a, b)));
     named.dedup();
     if employees.iter().any(|employee| employee.group.is_empty()) {
         named.push("");
@@ -33,9 +36,10 @@ pub fn employee_groups(employees: &[impl AsRef<Employee>], lang: Lang) -> Vec<Em
         .map(|g| EmployeeGroup {
             group: g.into(),
             title: if g.is_empty() { lang.pick("未分组", "No Group").into() } else { g.into() },
+            fixed: is_fixed_group(g),
             employees: employees
                 .iter()
-                .filter(|employee| employee.group == g)
+                .filter(|employee| group_in(&employee.group, lang) == g)
                 .map(|employee| employee.id.clone())
                 .collect(),
         })
@@ -83,13 +87,18 @@ mod tests {
             json!({ "id": "pm", "name": "负责人", "agent": "c1", "lead": true, "group": "组10" }),
             json!({ "id": "dev", "name": "开发", "agent": "c1", "group": "组9" }),
             json!({ "id": "x", "name": "X", "agent": "", "group": "" }),
+            json!({ "id": "old", "name": "老友", "agent": "", "group": "对话" }),
         ]
         .into_iter()
         .map(with)
         .collect();
         let groups = employee_groups(&employees, Lang::En);
         let names: Vec<(&str, &str)> = groups.iter().map(|g| (g.group.as_str(), g.title.as_str())).collect();
-        assert_eq!(names, [("组9", "组9"), ("组10", "组10"), ("", "No Group")]);
-        assert_eq!(groups[2].employees, ["x"]);
+        assert_eq!(names, [("Chats", "Chats"), ("组9", "组9"), ("组10", "组10"), ("", "No Group")]);
+        assert_eq!(groups.iter().map(|g| g.fixed).collect::<Vec<_>>(), [true, false, false, false]);
+        assert_eq!(
+            (&groups[0].employees[..], &groups[3].employees[..]),
+            (&["old".to_string()][..], &["x".to_string()][..])
+        );
     }
 }

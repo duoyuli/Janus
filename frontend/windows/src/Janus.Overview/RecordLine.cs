@@ -40,7 +40,10 @@ public static class RecordLine
     {
         yield return Menus.Item(L.Text("重命名"), () => store.Renaming = (record.Id, list));
         if (record.Project is { } project && store.Project(project) is not null)
+        {
             yield return Menus.Item(L.Text("在这个项目里新建"), () => store.Open(new Screen.Start(new(project))));
+            if (store.Liaison is { } liaison) yield return Menus.Item(liaison.Talk, () => store.Talk(liaison, project));
+        }
         if (record.Folder.Length > 0) yield return Menus.Item(L.Text("在文件资源管理器中显示"), () => store.Services.Effects.Reveal(record.Folder));
         yield return new MenuFlyoutSeparator();
         yield return Menus.Item(L.Text("删除…"), () => _ = store.Delete(record), destroys: true);

@@ -2,6 +2,7 @@
 //! from files or from a chat's proposal (`new_employees`, `put_employees`), and the groups they are listed under.
 
 use crate::Library;
+use crate::employee::fixed::{group_in, is_fixed_group};
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::employee::history::{Edit, Editor};
 use crate::employee::{Employee, EmployeeInput};
@@ -139,15 +140,19 @@ impl Library {
         Ok(self.employee(id)?.file().render())
     }
 
-    /// Give every digital employee of group `from` the name `to`. Returns how many moved.
+    /// Give every digital employee of group `from` the name `to`. The group of those that always stay
+    /// keeps its name. Returns how many moved.
     pub fn rename_employee_group(&self, from: &str, to: &str) -> Result<usize> {
         let to = group_name(to)?;
         if from.is_empty() || to.is_empty() {
             bail!("分组需要一个名字");
         }
+        if is_fixed_group(from) {
+            bail!("「{from}」是 Janus 自带的分组，固定在最前面，不能改名");
+        }
         let mut moved = 0;
         let _one_at_a_time = self.placing();
-        for mut employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == from) {
+        for mut employee in self.everyone(Lang::Zh)?.into_iter().filter(|employee| employee.group == from) {
             employee.group = to.clone();
             self.put_employee(&employee, &Edit::user())?;
             moved += 1;
@@ -163,7 +168,7 @@ impl Library {
         let mut out = vec![];
         let _one_at_a_time = self.placing();
         let lang = self.k.language();
-        let listed = self.employees_at_work(lang)?.into_iter().filter(|e| e.group == group);
+        let listed = self.employees_at_work(lang)?.into_iter().filter(|e| e.group == group_in(group, lang));
         for employee in listed {
             out.push(self.write_employee(&on_agent(&employee, agent), &Edit::user(), lang)?);
         }
