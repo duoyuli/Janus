@@ -26,7 +26,7 @@ public interface IRecord
     (string Id, string Name)? Project { get; }
     /// <summary>Those on it as a team, to keep or to change; null where that is not known.</summary>
     Crew? CrewNow { get; }
-    /// <summary>Send an action (`POST {Path}/actions`), once and at the position shown; whether it arrived. One that did not is told to the person there.</summary>
+    /// <summary>Send an action (`POST {Path}/actions`), once and at the position shown; whether it was done. One that was not, or came to something settled elsewhere, is told to the person there.</summary>
     Task<bool> Act(Json body);
     /// <summary>Send an action to another record, <paramref name="to"/>, as things stand there; the same otherwise.</summary>
     Task<bool> ActOn(IElsewhere to, Json body) => Root.ActOn(to, body);

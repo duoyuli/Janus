@@ -107,6 +107,45 @@ public sealed class DispatchedTests
         hub.Close();
     });
 
+    private const string Asks = """
+        {"seq":2,"live":true,"cards":[{"kind":"question","key":"q","answerable":true,"reply":{"body":{"type":"answer","key":"q","answer":""},"text":"answer","needs":[]}}],
+         "sessions":{"member:lead":{"mode":{"enabled":true},"requests":[{"key":"q","row":null}]}}}
+        """, AsksNothing = """{"seq":3,"live":true,"sessions":{"member:lead":{"mode":{"enabled":true}}}}""";
+
+    /// <summary>What was typed in the composer before comes first.</summary>
+    [Fact]
+    public void What_was_being_written_on_a_request_settled_elsewhere_goes_into_the_composer() => Run(async () =>
+    {
+        var service = Service();
+        service.Says(Chat + "/view", Asks);
+        var (hub, root) = await Open(service);
+        hub.Lead.Draft = "还有一件";
+        hub.Asks.Note(hub.Lead.Waiting.Single().Card, "先别动");
+        service.Says(Chat + "/view", AsksNothing);
+        hub.News();
+        await Until(() => hub.Lead.Waiting.Count == 0, "the request to go");
+        Assert.Equal(("还有一件\n先别动", "这个请求不用回答了，你写的已移到输入框"), (hub.Lead.Draft, root.Toast));
+        root.Close();
+        hub.Close();
+    });
+
+    [Fact]
+    public void An_answer_to_one_settled_elsewhere_has_the_page_read_again_and_its_words_stay() => Run(async () =>
+    {
+        var service = Service();
+        service.Says(Chat + "/view", Asks);
+        service.Says(Chat + "/actions", """{"ok":true,"settled":"answered","note":"别处已经回答了"}""");
+        var (hub, root) = await Open(service);
+        var card = hub.Lead.Waiting.Single().Card;
+        hub.Asks.Note(card, "先别动");
+        service.Says(Chat + "/view", AsksNothing);
+        await hub.Asks.Answer(card);
+        await Until(() => hub.Lead.Waiting.Count == 0, "the request to go");
+        Assert.Equal("先别动", hub.Lead.Draft);
+        root.Close();
+        hub.Close();
+    });
+
     /// <summary>A chat whose agent rests is not held by the service: only what others ask can be answered.</summary>
     [Fact]
     public void What_the_work_asks_waits_in_a_chat_that_rests_and_what_the_chat_asked_does_not()

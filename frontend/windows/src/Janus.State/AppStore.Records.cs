@@ -51,8 +51,9 @@ public sealed partial class AppStore
     {
         var answer = await Mutate(api => api.Post($"{record.Owner.Path(record.Id)}/actions", body.With("commandId", Guid.NewGuid().ToString())), then: then);
         // Settled elsewhere meanwhile: the server says so.
-        if (answer?["note"].String is { } note) Show(note);
-        return answer is not null;
+        if (answer?["note"].String is not { } note) return answer is not null;
+        Show(note);
+        return false;
     }
 
     public Task Delete(RecordRow record) => Delete(record.Id, record.Owner, record.Title, record.ProjectName, record.Undeletable);

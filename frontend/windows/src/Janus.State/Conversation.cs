@@ -64,6 +64,11 @@ public sealed class Conversation(SessionTarget target) : Observable
     /// <summary>The requests over the composer, oldest first, each with the row it is about.</summary>
     public IReadOnlyList<(AskCard Card, int? Row)> Waiting { get; private set; } = [];
 
+    private readonly HashSet<string> asked = [];
+
+    /// <summary>The request <paramref name="key"/> was over the composer here, whether it still is or not.</summary>
+    internal bool WasAsked(string key) => asked.Contains(key);
+
     private string? turned;
 
     /// <summary>Which of <see cref="Waiting"/> shows: the one turned to while it waits, else the oldest.</summary>
@@ -176,6 +181,7 @@ public sealed class Conversation(SessionTarget target) : Observable
         Waiting = [.. Session.Requests.Select(r => (Card: read.Cards.FirstOrDefault(c => c.Key == r.Key), r.Row))
             // A chat the service does not hold asks nothing itself; what it handed out may.
             .Where(w => w.Card is not null && (read.Live || w.Card.Of is not null)).Select(w => (w.Card!, w.Row))];
+        asked.UnionWith(Waiting.Select(w => w.Card.Key));
         // In one go with the preview whose words are on record in it: drawn together, a reply would show twice for a moment.
         ShowPreview();
         Lay();

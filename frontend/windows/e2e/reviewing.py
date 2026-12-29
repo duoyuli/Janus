@@ -191,6 +191,33 @@ def answering(ctx, c):
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
 
 
+@scenario("settled-elsewhere", beside=True)
+def settled_elsewhere(ctx, c):
+    """表单写到一半，在别处答掉了：卡片消失，写了的字移到输入框，接在原来那句后面，并说一句；接着打的字不进下一张卡片"""
+    ctx.serve()
+    t = ctx.team("settled", lead="claude", members=("m1", "m2"), script={"T1": ["elicit"], "T2": ["elicit"]})
+    run = t.run("先问清楚再做")
+    run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
+    first, second = (run.wait_event("input.requested", subtask=id_)["data"]["key"] for id_ in ("T1", "T2"))
+    app = ctx.open()
+    app.ready()
+    waits = lambda s: [r["key"] for r in s["run"]["conversations"]["member:lead"]["requests"]] if s["run"] and s["run"]["loaded"] else []  # noqa: E731
+    st = app.until(lambda s: set(waits(s)) == {first, second}, "两张表单等着", "appearance light", f"open run:{run.id}", show=waits)
+    front, behind = waits(st)
+    subtask_of = {first: "T1", second: "T2"}
+    app.do("draft member:lead 还有一件", "fill Name 写到一半", "shot settled-writing")
+    run.act("input", key=front, subtask=subtask_of[front], action="decline")
+    st = app.until(lambda s: waits(s) == [behind], "别处答掉的那张消失", show=waits)
+    draft = st["run"]["conversations"]["member:lead"]["draft"]
+    c(draft == "还有一件\nName：写到一半", f"写了一半的字移到输入框，接在原来那句后面（{draft!r}）")
+    c("这个请求不用回答了，你写的已移到输入框" in st["toasts"], "说了一句字到哪去了")
+    st = app.do("letters xyz", "shot settled-kept")
+    c(not any("xyz" in f["text"] for f in st["fields"] if f["name"] == "Name"), "接着打的字没有进下一张表单（settled-writing.png、settled-kept.png）")
+    c(drawn(app.picture("settled-kept")) and not st["unknown"], "没有不认的命令")
+    leave(app)
+    t.fake.finish_lead("停在这里")
+
+
 @scenario("changes", beside=True)
 def changes(ctx, c):
     """看改动：三千个文件也只画看得见的几行，可按路径搜索，后面的文件点开再读；点一行写评论，一起发给负责人或做的人；单独窗口、深浅色；对话列出它改的文件"""

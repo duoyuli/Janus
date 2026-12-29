@@ -55,6 +55,19 @@ public sealed class AskCard(Json j) : Served(j)
     public Many<CallDiff> Diffs { get; } = [.. j["diffs"].Array.Select(CallDiff.Of)];
     /// <summary>It can be answered now, as the server says.</summary>
     public bool Answerable { get; } = j["answerable"].Truthy;
+
+    /// <summary>The words the person wrote on it: <paramref name="note"/>, then each text of <paramref name="form"/> under its field's name. What is only picked can be
+    /// picked again.</summary>
+    public string Written(string note, IReadOnlyDictionary<string, Json> form)
+    {
+        List<string> lines = [note.Trim()];
+        foreach (var field in Fields)
+        {
+            var key = field.Kind is AskField.Kinds.Line or AskField.Kinds.Text ? field.Key : field.Custom?.Key;
+            if (key is not null && form.GetValueOrDefault(key)?.String?.Trim() is { Length: > 0 } text) lines.Add(L.Text($"{field.Title}：{text}"));
+        }
+        return string.Join('\n', lines.Where(l => l.Length > 0));
+    }
 }
 
 /// <summary>One field of a form, as the server read it from its schema.</summary>

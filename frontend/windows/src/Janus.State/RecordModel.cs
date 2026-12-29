@@ -39,7 +39,7 @@ public sealed partial class RecordModel : Observable, IRecord
         Panel = new(within ? new PanelTab.Talk() : null);
         (this.root, Id, Owner, Path) = (root, id, owner, owner.Path(id));
         Lead = Talk(SessionTarget.Lead);
-        Asks = new(this);
+        Asks = new(this, KeepWritten);
         Delivery = new(Asks);
         Reviews = new(this);
         Audit = new(this);
@@ -342,6 +342,15 @@ public sealed partial class RecordModel : Observable, IRecord
         if (open) News();
     }
 
+    /// <summary>What the person was writing on <paramref name="card"/>, which waits no more, goes into the field they write in now, after what is there.</summary>
+    private void KeepWritten(AskCard card, string words)
+    {
+        // The panel's when it was asked there: that is where they wrote.
+        var talk = Shown.LastOrDefault(t => t.WasAsked(card.Key)) ?? Lead;
+        talk.Draft = talk.Draft.Length == 0 ? words : $"{talk.Draft}\n{words}";
+        root.Show(L.Text("这个请求不用回答了，你写的已移到输入框"));
+    }
+
     // MARK: What the person does
 
     /// <summary>Do <paramref name="body"/>: once, however often it is sent (`commandId`), and only on what the person saw (`expectedSequence`). When the record moved on meanwhile, it is
@@ -355,8 +364,13 @@ public sealed partial class RecordModel : Observable, IRecord
             try
             {
                 var answer = await root.Api.Post($"{Path}/actions", body.With("expectedSequence", last));
-                // Settled elsewhere meanwhile: the server says so.
-                if (answer["note"].String is { } note) root.Show(note);
+                // Settled elsewhere meanwhile: the server says so, and the page still shows it as it was.
+                if (answer["note"].String is { } note)
+                {
+                    root.Show(note);
+                    News();
+                    return false;
+                }
                 // It goes on from here: follow it.
                 if (!Live) await Reread();
                 return true;
