@@ -14,6 +14,7 @@ fn back(id: &str) -> HandedBack {
         why: HandedWhy::Done,
         until: 1,
         said: format!("{id} 做完了"),
+        key: None,
     }
 }
 

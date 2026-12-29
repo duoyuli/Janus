@@ -353,7 +353,7 @@ fn lead_doing(st: &RunState, rests: bool, alone: bool) -> Option<Doing> {
         return Some(Doing::Work);
     }
     // Nothing else goes on until the person answers what the lead asked them.
-    let asks = st.inbox.iter().any(|r| r.kind == RequestKind::Question && r.subtask.is_none());
+    let asks = st.waiting().any(|r| r.kind == RequestKind::Question && r.subtask.is_none());
     (alone && asks && at_work(st)).then_some(Doing::Wait(Wait::Answer))
 }
 
@@ -363,7 +363,7 @@ fn at_work(st: &RunState) -> bool {
 
 /// What the person was asked by the session `whose` picks, the most pressing first.
 fn asked(st: &RunState, whose: impl Fn(&super::Request) -> bool) -> Option<Wait> {
-    let mine = |kind| st.inbox.iter().any(|r| r.kind == kind && whose(r));
+    let mine = |kind| st.waiting().any(|r| r.kind == kind && whose(r));
     [(RequestKind::Approval, Wait::Approval), (RequestKind::Input, Wait::Form), (RequestKind::Question, Wait::Answer)]
         .into_iter()
         .find_map(|(kind, wait)| mine(kind).then_some(wait))

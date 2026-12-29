@@ -138,7 +138,11 @@ impl Runs {
         }
         match action {
             RecordAction::Answer { key, subtask, answer, note, by } => {
-                self.answer(run, key, subtask, Reply { answer, note, by: *by })
+                self.answer(run, key, subtask, Reply { answer, note, by: *by })?;
+                if *by != By::Chat {
+                    self.answered_by_person(&run.hub.id, key);
+                }
+                Ok(())
             }
             RecordAction::Pause | RecordAction::Resume => self.pause(run, matches!(action, RecordAction::Pause)),
             RecordAction::Cancel => self.cancel(run),

@@ -2,16 +2,20 @@
 //! where, what about, the options or the form, and what the answer does. A form's JSON Schema is
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
 
-use super::PermissionKind;
 use super::words::Words;
+use super::{DiffView, PermissionKind};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::show_hidden;
 use janus_base::tr;
+use janus_library::employee::Face;
 use janus_model::pending::Approval;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction};
+use janus_model::record::LogOwner;
+use janus_model::session::first_asked::Returned;
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 janus_base::wire_enum! {
     /// Which card: what the request asks and how it is answered.
@@ -87,6 +91,27 @@ pub struct RequestCard {
     pub reply: Option<Reply>,
     /// It can be answered now (`answerable`); a client draws its controls disabled otherwise.
     pub answerable: bool,
+    /// The record it is of, when that is not the one whose page shows it: a chat shows what the work
+    /// it dispatched waits on the person for, and the answer goes to that record's own `/actions`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub of: Option<Of>,
+    /// The edits it asks about, for a card of another record: that record's `diffs` are not here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub diffs: Vec<DiffView>,
+}
+
+/// The dispatched work a card on its chat's page is of.
+#[derive(Clone, Debug, Serialize)]
+pub struct Of {
+    pub id: String,
+    pub owner: LogOwner,
+    pub title: String,
+    pub people: Vec<Face>,
+    /// Who of them asks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<Face>,
+    /// Where it works, which its paths are relative to.
+    pub folder: String,
 }
 
 /// How the person's answer to a card is sent (`POST /api/runs/{id}/actions`): the body with their
@@ -198,6 +223,29 @@ pub(super) fn cards(st: &RunState, open: &[PendingFact], w: &Words, live: bool, 
         .collect()
 }
 
+/// The cards of a record `of` a chat dispatched, as the chat's page shows them: what waits on the
+/// person there, a question the chat has first left out; keyed by the record too, as two may use the
+/// same key. `diffs`: the record's edits, by event.
+pub(super) fn dispatched_cards(
+    cards: Vec<RequestCard>,
+    st: &RunState,
+    of: &Of,
+    diffs: &BTreeMap<i64, Vec<DiffView>>,
+    asks: impl Fn(&str) -> Option<Face>,
+) -> Vec<RequestCard> {
+    let theirs = |c: &RequestCard| c.kind != CardKind::Session && st.waiting().any(|r| r.key == c.key);
+    cards
+        .into_iter()
+        .filter(theirs)
+        .map(|mut c| {
+            c.key = format!("{}/{}", of.id, c.key);
+            c.diffs = diffs.get(&c.seq).cloned().unwrap_or_default();
+            c.of = Some(Of { by: asks(&c.member), ..of.clone() });
+            c
+        })
+        .collect()
+}
+
 /// Whether a card can be answered now: never at a past position; any card of a run the service
 /// holds; and the lead's decision also when it does not, since it outlives the session that asked
 /// and answering it brings the run back (`Pending::outlives_session`, `Runs::act_on_run`).
@@ -241,6 +289,8 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
         session: String::new(),
         reply: None,
         answerable: false,
+        of: None,
+        diffs: vec![],
     };
     let subtask_id = r.subtask.clone().unwrap_or_default();
     let answer = l.pick("回答", "Answer");
@@ -413,6 +463,14 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                 }
             }
         }
+    }
+    if let Some(first) = &r.first {
+        c.pill = Pill { text: tr!(l, "先问了 {}", "{} has it first", first.name), tone: Tone::Gray };
+        c.footnote = super::words::first_has_it(&first.name, l);
+    }
+    let returned = Returned::told(&d["returned"], l);
+    if !returned.is_empty() {
+        c.reason = [c.reason, returned].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
     }
     c
 }

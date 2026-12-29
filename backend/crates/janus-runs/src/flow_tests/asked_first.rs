@@ -1,0 +1,155 @@
+//! The questions of a run a chat dispatched: the chat hears them first, whoever answers first settles
+//! them, and what only the person may decide stays theirs.
+
+use super::*;
+use janus_model::session::first_asked::{FirstAsked, Returned};
+use janus_ports::HearsFirst;
+use janus_session::action::{ActionReply, RecordAction};
+use janus_session::first_asked::Stands;
+use std::sync::Mutex;
+
+/// The chat that dispatched every run: what it was asked, and what it was told the person answered.
+#[derive(Default)]
+struct Chat(Mutex<Vec<String>>, Mutex<Vec<String>>);
+
+impl HearsFirst for Chat {
+    fn first_asked(&self, _: &str) -> Option<FirstAsked> {
+        Some(FirstAsked { chat: "c1".into(), name: "小林".into() })
+    }
+
+    fn ask(&self, _: &str, key: &str) {
+        self.0.lock().unwrap().push(key.to_string());
+    }
+
+    fn answered(&self, _: &str, key: &str) {
+        self.1.lock().unwrap().push(key.to_string());
+    }
+}
+
+/// `h`'s runs with a chat that dispatched them.
+fn chat(h: &Harness) -> Arc<Chat> {
+    let chat = Arc::new(Chat::default());
+    let asking: Arc<dyn HearsFirst> = chat.clone();
+    h.runs.meet_askers(Arc::downgrade(&asking));
+    chat
+}
+
+async fn ask(h: &Harness, run: &str, question: &str) -> String {
+    let (text, err) =
+        tool(&h.runs, run, "lead", "ask_user", json!({ "question": question, "why": "要定", "options": ["A", "B"] }))
+            .await;
+    assert!(!err && text.contains("小林") && !text.contains("已交给用户"), "{text}");
+    let evs = events(&h.runs, run);
+    let asked = evs.iter().rfind(|e| e.kind.as_str() == "question.escalated").unwrap().data.clone().unwrap();
+    assert_eq!(asked["firstAsked"], json!({ "chat": "c1", "name": "小林" }));
+    asked["key"].as_str().unwrap().to_string()
+}
+
+fn answers(h: &Harness, run: &str) -> Vec<Value> {
+    let evs = events(&h.runs, run);
+    evs.iter().filter(|e| e.kind.as_str() == "question.answered").map(|e| e.data.clone().unwrap()).collect()
+}
+
+/// The chat answers with its own words: the lead reads that they are not the person's. A question that
+/// came back to the person comes back once and can be answered from either side; two answers at the
+/// same moment leave one, and the other side is told which.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_answers_first_settles_the_question() {
+    let h = harness("asked-first", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let chat = chat(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+
+    let first = ask(&h, &run, "先做哪个？").await;
+    assert_eq!(*chat.0.lock().unwrap(), std::slice::from_ref(&first), "the chat is told");
+    let stands = h.runs.answer_from_chat("c1", &run, &first, "先做 A").await.unwrap();
+    assert_eq!(stands, Stands::Answered { answer: "先做 A".into(), by: "chat".into() });
+    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("先做 A") && board.contains("不是用户说的") && !board.contains("[用户决定]"), "{board}");
+    assert!(!h.runs.question_returned(&run, &first, Returned::TookLong).unwrap(), "it is settled");
+
+    // Come back to the person, once, and still the chat's to answer.
+    let second = ask(&h, &run, "再做哪个？").await;
+    assert!(h.runs.question_returned(&run, &second, Returned::OutOfQuota).unwrap());
+    assert!(!h.runs.question_returned(&run, &second, Returned::TookLong).unwrap());
+    let evs = events(&h.runs, &run);
+    let back: Vec<_> = evs.iter().filter(|e| e.kind.as_str() == "question.returned").collect();
+    assert!(back.len() == 1 && back[0].text.contains("额度用完"), "{back:?}");
+    act(&h, &run, json!({ "type": "answer", "key": second, "subtask": "", "answer": "B" }));
+    let late = h.runs.answer_from_chat("c1", &run, &second, "A").await.unwrap();
+    assert_eq!(late, Stands::Answered { answer: "B".into(), by: String::new() }, "the person was first");
+    assert_eq!(*chat.1.lock().unwrap(), [second], "the chat hears of the person's answer, not of its own");
+
+    // Both at once.
+    for n in 0..5 {
+        let key = ask(&h, &run, &format!("同时答 {n}")).await;
+        let before = answers(&h, &run).len();
+        let theirs = req(json!({ "type": "answer", "key": key, "subtask": "", "answer": "用户" }));
+        let (person, agent) =
+            tokio::join!(request_action(&h.runs, &run, &theirs), h.runs.answer_from_chat("c1", &run, &key, "接口人"));
+        let now = answers(&h, &run);
+        assert_eq!(now.len(), before + 1, "one answer stands");
+        let stood = now.last().unwrap()["answer"].as_str().unwrap().to_string();
+        let Stands::Answered { answer, .. } = agent.unwrap() else { panic!("settled") };
+        assert_eq!(answer, stood, "the chat is told the answer that stands");
+        match person.unwrap() {
+            ActionReply::Done => assert_eq!(stood, "用户"),
+            _ => assert_eq!(stood, "接口人", "the person is told it was answered"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The chat's agent answers questions that went to it, nothing else: an approval stays open however it
+/// is addressed, and so does another chat's question.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chat_cannot_decide_what_is_the_persons() {
+    let h = harness("asked-first-approval", &[("lead", false), ("m1", true)], json!({ "T1": ["permission", "ok"] }));
+    let _chat = chat(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "permission request", |e| has(e, "approval.requested")).await;
+    let asked = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
+    let key = asked.data.unwrap()["key"].as_str().unwrap().to_string();
+    let open = |key: &str| h.runs.run(&run).unwrap().hub.st.lock().unwrap().pending.contains_key(key);
+
+    assert!(h.runs.answer_from_chat("c1", &run, &key, "同意").await.is_err());
+    // Not even as an answer given straight to the run.
+    let forced = RecordAction::Answer {
+        key: key.clone(),
+        subtask: "T1".into(),
+        answer: "同意".into(),
+        note: String::new(),
+        by: janus_session::action::By::Chat,
+    };
+    assert!(h.runs.action(&h.runs.run(&run).unwrap(), &forced).is_err());
+    assert!(open(&key), "the approval still waits for the person");
+    let evs = events(&h.runs, &run);
+    assert!(!has(&evs, "approval.granted") && !has(&evs, "approval.denied") && !has(&evs, "question.answered"));
+
+    let question = ask(&h, &run, "先做哪个？").await;
+    assert!(h.runs.answer_from_chat("c2", &run, &question, "A").await.is_err(), "another chat's");
+    assert!(open(&question));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A collaborator's question nobody on the board answers any more goes to the chat too, with its own
+/// words, and the chat's answer reaches the collaborator.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_left_by_the_lead_goes_to_the_chat_first() {
+    let h = harness("asked-first-left", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
+    let chat = chat(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "question", |e| has(e, "question.asked")).await;
+    finish_lead(&h);
+    wait_until(&h.runs, &run, "escalation", |e| has(e, "question.escalated")).await;
+    let key = chat.0.lock().unwrap()[0].clone();
+    let q = h.runs.sessions.heard_first(&run, &key).unwrap().unwrap();
+    assert!(q.subtask == "T1" && !q.question.is_empty() && q.stands == Stands::WithChat, "{q:?}");
+    assert_eq!(h.runs.sessions.questions_with(Some("c1")).unwrap(), [q]);
+    assert!(h.runs.sessions.questions_with(Some("c2")).unwrap().is_empty());
+    h.runs.answer_from_chat("c1", &run, &key, "beta").await.unwrap();
+    wait_until(&h.runs, &run, "the answer reached T1", |e| {
+        e.iter().any(|e| e.kind.as_str() == "result.submitted" && e.text.contains("beta"))
+    })
+    .await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -57,7 +57,7 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
     if st.run.status == Some(RecordStatus::Starting) {
         return pill(l.pick("负责人上岗中", "Lead getting started"), Tone::Blue);
     }
-    let waiting = st.inbox.len() + st.quota.len();
+    let waiting = st.waiting().count() + st.quota.len();
     if waiting > 0 {
         return pending(waiting, l);
     }
@@ -127,8 +127,8 @@ pub(super) fn members(st: &RunState, w: &Words) -> Vec<MemberLine> {
             } else if no_quota {
                 l.pick("停在这里，等额度", "Stopped here, waiting for quota").into()
             } else if *lead {
-                if !st.inbox.is_empty() {
-                    let n = st.inbox.len();
+                let n = st.waiting().count();
+                if n > 0 {
                     tr!(l, "{n} 件待处理，其他子任务照常推进", "{n} pending · other subtasks keep going")
                 } else if let Some(c) = cur {
                     format!("{} {}", c.id, c.title)

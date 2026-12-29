@@ -4,7 +4,10 @@
 //! where goal runs and Solos meet (`janus_ports::Records`); a Loop's title of the Loops
 //! (`janus_ports::SoloStarts`).
 
+use crate::aside::Waiting;
+use crate::cards::{Of, RequestCard};
 use crate::dispatched::Dispatcher;
+use crate::sessions::member_key;
 use crate::store::ViewsDb;
 use crate::{Drawn, Fold, Layout, RecordView, Views, Words, resources, suggest};
 use anyhow::Result;
@@ -99,8 +102,45 @@ impl Pages {
             let turn = view.state.lead_turn();
             let by = Dispatcher { name: words.name(Actor::Lead.as_str()), in_turn: live && !turn.idle };
             view.page.dispatched = Some(self.dispatched(&given, &by, lang)?);
+            let cards = self.cards_of(&given, lang)?;
+            if let Some(lead) = view.sessions.get_mut(&member_key("lead")) {
+                lead.requests.extend(cards.iter().map(|c| Waiting { key: c.key.clone(), row: None }));
+            }
+            view.cards.extend(cards);
         }
         Ok(Some(view))
+    }
+
+    /// What the work a chat dispatched, `rows`, waits on the person for, as cards of the chat's own page.
+    /// Work the person took over is theirs to follow where it is.
+    fn cards_of(&self, rows: &[RecordRow], lang: Lang) -> Result<Vec<RequestCard>> {
+        let looks = self.library.looks()?;
+        let mut out = vec![];
+        for row in rows {
+            let live = self.records.live(&row.id);
+            if !self.views.asks_of(row, live, lang)?.pending.iter().any(|p| p.you) || self.k.db.taken_over(&row.id)? {
+                continue;
+            }
+            let of = Of {
+                id: row.id.clone(),
+                owner: row.kind.owner(),
+                title: row_title(row, lang),
+                people: self.library.people_of(&row.snapshot, &looks),
+                by: None,
+                folder: row.workdir.clone(),
+            };
+            let members = super::list(&row.snapshot["members"]);
+            // An employee's face has their id, an Agent's own its Agent's.
+            let asks = |member: &str| {
+                let m = members.iter().find(|m| m["id"] == member || (member == "lead" && m["lead"] == true))?;
+                let id =
+                    [&m["employee"], &m["agent"]].into_iter().find_map(|v| v.as_str().filter(|v| !v.is_empty()))?;
+                of.people.iter().find(|f| f.id == id).cloned()
+            };
+            let words = Words::of(lang, &row.snapshot, self.k.time_zone());
+            out.extend(self.views.current(&row.id, |f| f.cards_elsewhere(live, &words, &of, asks))?);
+        }
+        Ok(out)
     }
 
     /// How the digital employees a record of `snapshot` can name look now: its members, and in a chat
