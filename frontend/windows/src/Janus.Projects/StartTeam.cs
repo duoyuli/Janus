@@ -27,6 +27,8 @@ internal sealed partial class StartTeam : View
         rows = new(store, start.Team);
         Content = Parts.Column(8, Parts.Row(12, 0, head, add), rows);
         Watch(start.Team, Draw);
+        // Whether others can join whoever does it is the server's to say.
+        Watch(start, Draw, nameof(StartStore.Draft));
     }
 
     /// <summary>Show everyone to pick from, once what was picked before has its place on the page.</summary>
@@ -44,6 +46,7 @@ internal sealed partial class StartTeam : View
         var team = who is Who.Preset or Who.Team;
         if (team != several) AddPeople.Call(add, team ? L.Text("加人") : L.Text("拉人一起做"));
         several = team;
+        add.Visibility = team || start.Draft?.TakesOthers == true ? Visibility.Visible : Visibility.Collapsed;
         rows.Visibility = team ? Visibility.Visible : Visibility.Collapsed;
         head.Show([team ? Team() : Alone(who)]);
     }

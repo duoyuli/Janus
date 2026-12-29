@@ -477,15 +477,4 @@ impl Solos {
         };
         Ok(last.iter().map(|e| janus_base::text::one_line(&line(e), STEP_SHOWN)).filter(|s| !s.is_empty()).collect())
     }
-
-    /// Whether anything the chat dispatched may still go on by itself.
-    pub(crate) fn has_work_out(&self, chat: &str) -> Result<bool> {
-        let l = self.k.language();
-        for row in self.k.db.dispatched_by_chat(chat)? {
-            if self.state_of(&row, l)?.goes_on() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
 }

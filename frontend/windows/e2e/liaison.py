@@ -16,7 +16,7 @@ def put(ctx, id_="liaison", **changes):
 
 @scenario("liaison-entry")
 def liaison_entry(ctx, c):
-    """项目旁的「+」第一行是接口人：点一下就在它的新对话里，项目和人都选好，光标在输入框，打字就能发并收到回复，发之前不建对话；项目页旁边的按钮和对话的菜单一样；还没选 Agent 时说明缺什么；「对话或团队任务」和「值班」照旧；深色、英文、小窗口"""
+    """项目旁的「+」第一行是接口人：点一下就在它的新对话里，项目和人都选好，光标在输入框，打字就能发并收到回复，发之前不建对话；接口人旁边没有「拉人一起做」，换成别人就有；项目页旁边的按钮和对话的菜单一样；还没选 Agent 时说明缺什么；「对话或团队任务」和「值班」照旧；深色、英文、小窗口"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
@@ -49,8 +49,10 @@ def liaison_entry(ctx, c):
         app.until(lambda s: there(s) and s["start"]["place"] and not s["start"]["problems"], "点一下，项目和人都选好", f"click {ADD}", "click 小林", show=lambda s: (s["screen"], s["start"]))
         st = app.do(f"letters {TEXT}")
         c(st["start"]["text"] == TEXT, f"光标就在输入框，直接打字（从 {where} 来，焦点在「{st['focused']}」，写了 {st['start']['text']!r}）")
+        c("拉人一起做" not in st["clickable"] and "小林 一个人做，你们直接对话。" in st["texts"], f"接口人旁边没有「拉人一起做」（{st['clickable']}）")
         app.do("shot liaison-ready", "start-text ")
     c(not records(), "发之前没有建对话（liaison-ready.png）")
+    app.until(lambda s: "拉人一起做" in s["clickable"], "换成别人，能拉人一起做", "click 谁来做：小林", "fill 找人 小周", "click 小周", show=lambda s: s["clickable"])
     app.do(f"click {ADD}", "click 小林")
     app.do(f"letters {TEXT}", "key enter")
     chat = wait(records, "发出后有了对话", 60)[0]["id"]

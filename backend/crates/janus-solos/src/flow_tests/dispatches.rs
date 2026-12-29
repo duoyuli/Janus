@@ -672,17 +672,13 @@ async fn work_that_goes_in_circles_waits_for_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The chat that dispatched work deleted, the work stays with its copy, and nobody is told of it; nor may
-/// others be brought into the chat while its work goes on.
+/// The chat that dispatched work deleted, the work stays with its copy, and nobody is told of it.
 #[tokio::test(flavor = "multi_thread")]
 async fn work_outlives_the_chat_that_dispatched_it() {
     let h = dispatching("dispatch-gone");
     let hub = chat_with(&h, "lead").await;
     let id = handed(&h, &hub, "[hold] 甲").await;
     write(&copy_of(&h, &id).join("half.txt"), "half\n");
-    let team = json!({ "lead": { "employee": "lead" }, "seats": [{ "employee": "m1" }] });
-    let crew = request(&h, &hub, &req(json!({ "type": "crew", "team": team }))).await;
-    assert!(format!("{:?}", crew.err().unwrap()).contains("还没结束"));
     h.solos.delete_solo(&hub).await.unwrap();
     release(&h, "chat-go", "");
     wait_until(&h.solos, &id, "it goes on", |e| replied(e, "")).await;

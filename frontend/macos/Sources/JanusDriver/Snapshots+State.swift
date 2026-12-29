@@ -127,7 +127,7 @@ extension Snapshots {
             // and why 「开始」 is off.
             "start": ["project": JSON(start.project?.id), "who": start.who?.json ?? .null, "whoName": JSON(start.draft?.whoName), "team": start.team?.json ?? .null,
                       "text": JSON(start.text), "images": JSON.array(start.images.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
-                      "controls": JSON.array((start.draft?.controls ?? []).map { JSON($0.label) }), "place": JSON(start.draft?.place?.line), "carry": JSON(start.carry),
+                      "controls": JSON.array((start.draft?.controls ?? []).map { JSON($0.label) }), "place": JSON(start.draft?.place?.line), "takesOthers": start.draft.map { JSON($0.takesOthers) } ?? .null, "carry": JSON(start.carry),
                       "uncommitted": JSON(start.draft?.uncommitted?.line), "warnings": JSON((start.draft?.warnings ?? [])), "problems": JSON.array((start.draft?.problems ?? []).map { JSON($0.text) }),
                       "quota": JSON.array((start.draft?.quota ?? []).map { q in ["agent": JSON(q.agent), "instead": JSON(q.instead), "line": JSON(q.line), "swapped": JSON(start.draft?.swap[q.agent])] }),
                       "hindrance": JSON(start.hindrance)],

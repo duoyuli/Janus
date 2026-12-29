@@ -72,9 +72,11 @@ async fn the_page_is_told_what_starting_would_do() {
 
     let d = draft(json!({ "project": "ws", "who": team })).await;
     assert_eq!(d["place"]["line"], format!("直接改这个文件夹，交付时提交到 {branch}"));
+    assert_eq!(d["takesOthers"], json!(true));
     assert_eq!((&d["uncommitted"], &d["warnings"]), (&Value::Null, &json!([])));
     let d = draft(json!({ "project": "ws", "who": one })).await;
     assert_eq!(d["place"]["line"], "直接改这个文件夹，你说提交才提交");
+    assert_eq!(d["takesOthers"], json!(true), "others can join anyone but 接口人");
     assert_eq!((&d["place"]["copy"], &d["uncommitted"]), (&json!(false), &Value::Null));
 
     std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();

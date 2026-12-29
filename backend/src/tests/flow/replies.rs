@@ -92,6 +92,7 @@ async fn answers(h: &Harness) -> Value {
         "rowInCopy": row_in_copy,
         "inbox": read(h, "/api/inbox?lang=zh").await,
         "draftForOne": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": project, "who": who })).await,
+        "draftForLiaison": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": { "employee": "liaison" } })).await,
         "draftForTeam": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": team })).await,
         "started": started,
         "record": record,

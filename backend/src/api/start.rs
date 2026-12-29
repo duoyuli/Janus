@@ -13,6 +13,7 @@ use janus_library::employee::Employee;
 use janus_library::project::Project;
 use janus_library::quota::QuotaHint;
 use janus_model::chat::NewChat;
+use janus_model::employee::fixed::Fixed;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::origin::{NewGoal, Origin};
@@ -87,6 +88,8 @@ pub(crate) struct Drafted {
     pub who_name: String,
     /// Whether it is a team's work, not a chat.
     pub team: bool,
+    /// Whether others can do it together with them: everyone but 接口人, who hands work out.
+    pub takes_others: bool,
     /// Where it works; `None` for a temporary chat.
     pub place: Option<Place>,
     /// The person's uncommitted changes in the folder; `None` without any.
@@ -196,9 +199,12 @@ impl App {
         let instead = |h: &QuotaHint| h.instead.as_ref().map(|c| (h.agent.id.clone(), c.agent.clone()));
         let swap = d.swap.unwrap_or_else(|| quota.iter().filter_map(instead).collect());
         let problems = self.start_problems(project.as_ref(), who.as_ref(), &swap, l)?;
+        // Someone deleted since is said in the problems.
+        let fixed = who.as_ref().and_then(Who::one).and_then(|one| self.library.person(&one).ok()?.fixed());
         let mut out = Drafted {
             who_name: who.as_ref().map(|w| self.library.who_name(w, l)).transpose()?.unwrap_or_default(),
             team,
+            takes_others: !fixed.is_some_and(Fixed::dispatches),
             place: None,
             uncommitted: None,
             controls: json!([]),
@@ -215,7 +221,7 @@ impl App {
             out.controls = json!(janus_view::session_controls(&options, l));
         }
         if let Some(p) = &project {
-            self.look_at(p, team, &mut out, l).await?;
+            self.look_at(p, team, fixed, &mut out, l).await?;
         }
         Ok(out)
     }
@@ -269,16 +275,13 @@ impl App {
     /// Where work in `p` is done and why, the person's changes there, and what else is at work in it. The
     /// place is judged as starting it does (`worktrees::judge`), so the page says what will happen;
     /// what is at work in the folder itself does not meet one that works in a copy.
-    async fn look_at(&self, p: &Project, team: bool, out: &mut Drafted, l: Lang) -> Result<()> {
+    async fn look_at(&self, p: &Project, team: bool, fixed: Option<Fixed>, out: &mut Drafted, l: Lang) -> Result<()> {
         let folder = Path::new(&p.path);
         let git = janus_base::git::state(folder).await;
         let branch = git.as_ref().map(|g| g.branch.clone()).filter(|b| b != "HEAD");
         let checkout = Checkout::of(folder)?;
         let other = checkout.as_ref().and_then(|c| self.runs.at_work_there(&c.top, ""));
-        // Someone deleted since is said in the problems.
-        let one = out.who.as_ref().and_then(Who::one).and_then(|one| self.library.person(&one).ok());
-        let by = StartedBy::person(one.and_then(|e| e.fixed()));
-        let placed = judge(checkout.as_ref(), by, other)?;
+        let placed = judge(checkout.as_ref(), StartedBy::person(fixed), other)?;
         let (copy, words) = (placed.in_copy(), placed.words(l));
         let line = match (&branch, team) {
             (Some(b), true) if placed.commits_there() => {
@@ -309,7 +312,7 @@ impl App {
             out.uncommitted = Some(Uncommitted { files: changed, line, can_carry: copy && team });
         }
         // One that changes nothing meets nobody there either.
-        if !copy && by != StartedBy::Dispatcher {
+        if !copy && StartedBy::person(fixed) != StartedBy::Dispatcher {
             let at_work = self.sessions.at_work_in(folder, l)?;
             out.warnings = at_work.into_iter().map(|(kind, title)| at_work_line(kind, &title, l)).collect();
         }

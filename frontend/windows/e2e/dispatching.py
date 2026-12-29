@@ -29,7 +29,7 @@ def work(ctx, hub, lang="zh"):
 
 @scenario("dispatch")
 def dispatch(ctx, c):
-    """接口人派活：一件事一张卡片，顶部一行写着几件在做、几件等你；在右侧打开、铺满、直接说话；它的审批在接口人的对话里答；停一件先确认；交回的结果收成一行；侧栏收在接口人下面；深色、英文、小窗口"""
+    """接口人派活：一件事一张卡片，顶部一行写着几件在做、几件等你；在右侧打开、铺满、直接说话；它的审批在接口人的对话里答；右上角不能拉人；停一件先确认；交回的结果收成一行；侧栏收在接口人下面；深色、英文、小窗口"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
@@ -45,6 +45,10 @@ def dispatch(ctx, c):
     st = app.until(lambda s: s["run"] and s["run"]["loaded"], "接口人的对话打开了", "appearance light", f"open solo:{hub}")
     note = ctx.api("GET", f"/api/solos/{hub}/view?lang=zh")["page"]["note"]
     c(note and note in st["texts"] and not st["run"]["dispatched"]["items"], f"输入框旁边写着它自己不改（{note}）；没派过活，没有顶部那一行")
+    c("拉人一起做" not in st["clickable"] and "拉人" not in st["texts"], "右上角只有头像，不能拉人进来")
+    team = {"lead": {"employee": "zhou"}, "seats": [{"employee": "zhou"}, {"employee": "liaison"}]}
+    code, why = ctx.api_error("POST", f"/api/solos/{hub}/actions", {"type": "crew", "team": team})
+    c(code == 400 and "不能拉人进来" in why, f"服务端也拒绝（{code}：{why[:80]}）")
 
     board = ctx.fake.board(hub, "lead")
     fix = give(board, "[slow] 合计先舍入再相加", "修正合计", AGENT)

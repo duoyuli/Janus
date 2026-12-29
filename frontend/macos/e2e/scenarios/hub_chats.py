@@ -28,7 +28,7 @@ def desk_project(ctx, name, desk):
 
 @scenario("hub-chats", own=True, budget=120)
 def hub_chats(ctx, c):
-    """接口人对话把活派出去：别的数字员工在同一个项目里没有派活的工具，设置接口里写了也没有；接口人的设置里没有派活的开关；输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在接口人下面；那件活的审批显示在接口人的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
+    """接口人对话把活派出去：别的数字员工在同一个项目里没有派活的工具，设置接口里写了也没有；接口人的设置里没有派活的开关；它的对话不能拉人进来，右上角只有头像；输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在接口人下面；那件活的审批显示在接口人的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
     with ctx.private("hub-chats") as ctx:
         t = ctx.team("hub-chats", members=("m1",))
         desk, worker = t.liaison(), t.agent()
@@ -65,6 +65,12 @@ def hub_chats(ctx, c):
         opens = next(line["sub"] for line in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if line["kind"] == "divider")
         c("要改的派出去" in opens and "直接改" not in opens, f"对话开头也写着不改（{opens}）")
         ctx.ui(c, chat.id, lambda r, s: r["dispatched"] is None and r["note"] == page()["note"], "输入框旁写着只看不改，顶部没有那一行")
+
+        # Idle, with nothing handed out yet.
+        team = {"lead": {"employee": "hub-chats-lead"}, "seats": [{"employee": "hub-chats-lead"}, {"employee": other}]}
+        code, why = chat.act_error("crew", team=team)
+        c(code == 400 and "不能拉人进来" in why and ctx.owner(chat.id) == "solo" and page()["dispatched"] is None, f"接口人的对话不能拉人进来，还是原来的对话（{code}：{why[:80]}）")
+        ctx.ui(c, chat.id, lambda r, s: r["allowed"]["crew"] is False, "右上角没有拉人，只有头像", pages=("talk",))
 
         # Two at once: one waits for the person's word before it writes, one keeps going.
         asks = hand_out(board, worker, "写团队说明", "[ask-diff] 写团队说明")

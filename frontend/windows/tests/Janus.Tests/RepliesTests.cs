@@ -49,6 +49,7 @@ public sealed class RepliesTests
         var team = new StartDraft(Replies["draftForTeam"]);
         Assert.NotNull(team.Place?.Branch);
         Assert.Equal((false, true), (one.Place?.Copy, team.Place?.Copy));
+        Assert.Equal((true, true, false), (one.TakesOthers, team.TakesOthers, new StartDraft(Replies["draftForLiaison"]).TakesOthers));
         Assert.Equal((0, 0), (team.Controls.Count, team.Problems.Count));
     }
 

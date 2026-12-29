@@ -103,7 +103,7 @@ package struct StartView: View {
                 case project: projectToken
                 case person: token(who, label: L.text("谁来做：\(who)"), id: "start.who") { picking.toggle() }
                         .picker(isPresented: $picking, width: 330) {
-                            WhoList(store: store, who: start.who, teams: start.project != nil, gather: start.project == nil ? nil : gather) { w in
+                            WhoList(store: store, who: start.who, teams: start.project != nil, gather: start.project != nil && start.draft?.takesOthers == true ? gather : nil) { w in
                                 start.pick(w)
                                 picking = false
                             }
@@ -245,8 +245,10 @@ private struct CrewPart: View {
             } else if let one = start.who?.one {
                 HStack(spacing: 12) {
                     line(L.text("\(store.person(one).name) 一个人做，你们直接对话。"))
-                    AddPeople(store: store, title: L.text("拉人一起做"), crew: binding(store.settled(Crew(lead: one, seats: [Seat(who: one)]))), open: $adding, link: true)
-                        .font(.note)
+                    if start.draft?.takesOthers == true {
+                        AddPeople(store: store, title: L.text("拉人一起做"), crew: binding(store.settled(Crew(lead: one, seats: [Seat(who: one)]))), open: $adding, link: true)
+                            .font(.note)
+                    }
                 }
             }
             ForEach(start.draft?.warnings ?? [], id: \.self) { w in line(w).padding(.top, 6) }
