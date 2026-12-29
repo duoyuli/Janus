@@ -307,7 +307,7 @@ def steward_settings(ctx, c):
     c(drawn(app.picture("steward-english")) and drawn(app.picture("steward-settings-english")), "英文，1024×768（steward-english.png、steward-settings-english.png）")
 
 
-@scenario("steward-handoffs", beside=True)
+@scenario("steward-handoffs", menus=True)
 def steward_handoffs(ctx, c):
     """管家转交、今天、跟进：起草的目标列在对话末尾和「今天」，改目标、改在哪里做、改谁来做后派出，对话以改过的目标开头；不用了的不开对话；跟进能做完、重新打开、不算跟进，也能交给人；「今天」列出交出去的，点开就是那个对话"""
     server = begin(ctx)
@@ -533,7 +533,7 @@ def steward_health(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-wechat", beside=True)
+@scenario("steward-wechat", menus=True)
 def steward_wechat(ctx, c):
     """管家接微信：管家页的「连接微信」带到「设置 › 管家」的那一节，先写明经过微信的服务器才连；画出二维码，手机要数字时在这里输入，输错一次重输，数字不进驱动的状态；连上后手机上发来的话进对话、标着「微信」，回答写「已发回微信」；写好的简报也发过去；失效时顶栏和设置都写着；断开前先问，断开后凭据删掉"""
     ilink = ILink()
@@ -611,7 +611,7 @@ def connected(ctx, c, ilink):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-sources", beside=True)
+@scenario("steward-sources", menus=True)
 def steward_sources(ctx, c):
     """管家的信息源和收拾文件夹：还没有信息源时对话里指路；加文件夹、加 Agent 会话，关掉、换目录、移除，每一步服务端一致；不出现只有 macOS 才有的来源；文件夹默认只读，选了每周收拾后提方案，去掉一项再执行，移到回收站的能从「记录」里整份撤销；不用了的方案什么都不动"""
     trash = ctx.path("回收站")
@@ -713,7 +713,7 @@ def steward_sources(ctx, c):
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 
-@scenario("steward-accounts", beside=True)
+@scenario("steward-accounts", menus=True)
 def steward_accounts(ctx, c):
     """管家连账号，对着本机的替身：GitHub 在浏览器里授权后回来，想收什么、预览、开始收，中途关上什么都不留；卡片能改多久收一次、想收什么，看跳过的、以后收这类；Gmail 填邮箱和应用专用密码，填错说明原因；自己的服务器只勾得上只读工具，能切到也收；退出登录后卡片说要登录；应用专用密码不出现在状态、日志里，写东西的工具一个都没调"""
     log = os.path.join(ctx.path("connectors"), "servers.log")
