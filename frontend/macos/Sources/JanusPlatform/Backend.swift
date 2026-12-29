@@ -149,7 +149,8 @@ package final class Backend {
                 if service === started { phase = .ready }
                 return true
             }
-            if Date() >= deadline {
+            // It may have exited while the app waited for the answer: that is said below, whatever the time.
+            if Date() >= deadline, started.running {
                 guard service === started else { return true }
                 // It goes on: it is not known to be stuck, and ended while it upgrades the data it would only begin again.
                 phase = .failed(Problem(title: L.text("Janus 服务 30 秒内没有响应"),

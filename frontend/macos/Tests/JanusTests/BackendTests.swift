@@ -50,6 +50,19 @@ struct BackendTests {
         again.stop()
     }
 
+    /// The app is held up while it asks the service, until the wait is over: the service exited meanwhile, and is not said to be still starting.
+    @Test func oneThatExitsWhileTheAppIsHeldUpIsSaid() async throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        let backend = try backend("/bin/sleep 0.2; exit 3")
+        Task {
+            while backend.service == nil { await Task.yield() }
+            usleep(1_000_000)
+        }
+        await backend.start()
+        #expect(failure(backend) == L.text("Janus 服务退出了（退出码 \(Int32(3))）"))
+        #expect(!backend.owned)
+    }
+
     /// The app before this one crashed: the file still names its service, and nobody has the file.
     @Test func oneLeftByAnAppThatIsGoneIsTakenOverAndStopped() throws {
         defer { try? FileManager.default.removeItem(at: home) }
