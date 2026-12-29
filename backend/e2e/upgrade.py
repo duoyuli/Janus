@@ -67,6 +67,8 @@ QUIET = {"JANUS_STEWARD_TICK_MS": "86400000", "JANUS_RUNTIME_CHECK_AFTER_MS": "8
 STEWARD_KEY = "sk-e2e-not-a-key"
 # The data version from which a release keeps whole sessions itself, and says so.
 WHOLE_SESSIONS = 159
+# The data version from which a release works in the folder itself when it is clean; before, always in a copy.
+IN_FOLDER = 160
 # A snooze still on whenever the test runs (2100-01-01).
 SNOOZED_UNTIL = 4102444800000
 
@@ -870,7 +872,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     old_version = db_version(home)
     if projects:
         check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, current_seeds, log)
-        return check_work_under_way(tag, tmp, old_bin, new_bin)
+        if old_version < IN_FOLDER:
+            check_work_under_way(tag, tmp, old_bin, new_bin)
+        return
     was = setup_names(before)
     teams = {t["name"]: t["id"] for t in before[was["teams"]]}
     insert_old_run(home, old_version, ws, ids, teams["e2e"])
