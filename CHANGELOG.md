@@ -134,22 +134,6 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: opened again after quitting unexpectedly, Janus takes over the service that was left and stops it when you quit. It used to go on running in the background.
 - Fixed: in a narrow window in English, the tabs of the Steward's side panel that don't fit go on a second row, so all are in sight. Some used to be scrolled away.
 
-## 2026.12.28.1-rc.1
-
-这个测试版用来试新的发布方式：Mac 的安装包也改在 GitHub 上构建和签名。内容和随后的 2026.12.28.1 相同，完整的列表写在那一版里，主要有：
-
-- 新功能：「开始使用 Janus」清单；管家能记住例行的事、知道 Janus 自己好不好、查以前和 Agent 的会话。
-- 改进：「Agent 会话」现在读整个会话，里面的密钥不遮。更新前已经在用的，会先在管家的对话里说明一次。
-- 修复：Mac 和 Windows 上的一批问题，包括 Windows 上用 `npx` 启动的 MCP 服务器启动失败。
-- 数据升级：数据版本升到 159。升级前照常自动备份。
-
-This release candidate tries the new way of releasing, with the Mac installer now built and signed on GitHub too. It holds the same changes as 2026.12.28.1, which follows it and lists them all. The main ones:
-
-- New: a "Get Started with Janus" checklist, and a Steward that keeps routines, knows how Janus itself is, and looks up your earlier sessions with agents.
-- Improved: Agent sessions now reads whole sessions, with keys in them not masked. If you already used it, Janus tells you once in the Steward's conversation first.
-- Fixed: a number of problems on the Mac and Windows, among them MCP servers started by `npx` failing on Windows.
-- Data upgrade: the data version is now 159. A backup is made before upgrading, as always.
-
 ## 2026.12.28
 
 **Windows（第一次发布）**
