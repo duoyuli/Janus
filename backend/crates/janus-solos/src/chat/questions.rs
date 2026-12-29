@@ -219,8 +219,8 @@ fn question_words(q: &HeardFirst, of: &HandedBack, l: Lang) -> String {
     }
     words.push_str(&tr!(
         l,
-        "\n\n照用户说过的话定得下来，就用 dispatch 回答：to 写 {}，question 写 {}。定不下来就在这里问用户，不要替他猜；你这一轮没答，问题也会到用户那里。用户直接答了的，以他为准。",
-        "\n\nIf what the person told you settles it, answer with dispatch: `to` {}, `question` {}. If not, ask the person here, and do not guess for them; what you leave unanswered this turn goes to them too. If they answer it themselves, theirs stands.",
+        "\n\n照用户说过的话定得下来，就用 dispatch 回答：id 写 {}，question 写 {}，goal 写回答。定不下来就在这里问用户，不要替他猜；你这一轮没答，问题也会到用户那里。用户直接答了的，以他为准。",
+        "\n\nIf what the person told you settles it, answer with dispatch: `id` {}, `question` {}, the answer as `goal`. If not, ask the person here, and do not guess for them; what you leave unanswered this turn goes to them too. If they answer it themselves, theirs stands.",
         of.id,
         q.key
     ));
