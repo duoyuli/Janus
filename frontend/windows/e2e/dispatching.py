@@ -9,10 +9,12 @@ from scenarios import fits, leave, scenario, served
 from talking import lead
 
 HUB = "接口人"
+# The Agent of `ctx.hire`, which 小周 is on too: work goes to it as itself.
+AGENT, AGENT_NAME = "claude-e2e", "Claude Code"
 
 
 def give(board, goal, title, who):
-    """The scripted agent of the chat hands `goal` out to the digital employee `who`; the id of the record it became."""
+    """The scripted agent of the chat hands `goal` out to `who`, an Agent or a team, by id or name; the id of the record it became."""
     said, refused = board.call("dispatch", {"to": who, "title": title, "goal": goal})
     if refused:
         raise AssertionError(f"派活被拒绝：{said}")
@@ -45,13 +47,15 @@ def dispatch(ctx, c):
     c(note and note in st["texts"] and not st["run"]["dispatched"]["items"], f"输入框旁边写着它自己不改（{note}）；没派过活，没有顶部那一行")
 
     board = ctx.fake.board(hub, "lead")
-    fix = give(board, "[slow] 合计先舍入再相加", "修正合计", ctx.employee)
-    up = give(board, "[ask-diff] 把依赖升到最新", "升级依赖", ctx.employee)
+    fix = give(board, "[slow] 合计先舍入再相加", "修正合计", AGENT)
+    up = give(board, "[ask-diff] 把依赖升到最新", "升级依赖", AGENT_NAME)
     st = app.until(lambda s: [r["kind"] for r in lead(s)["rows"]].count("dispatched") == 2 and [r for r in lead(s)["requests"] if r["of"]], "两张卡片，一件等审批", show=lambda s: (s["run"]["dispatched"], lead(s)["requests"]))
     now = work(ctx, hub)
     given = st["run"]["dispatched"]
     c({"修正合计", "升级依赖", given["line"], given["waitingLine"], now["修正合计"]["state"]["text"]} <= set(st["texts"]) and given["waitingLine"], f"卡片和顶部一行跟服务端说的一样（{given['line']}，{given['waitingLine']}）")
     c(given["items"][0]["title"] == "升级依赖", "等用户的排在最前面")
+    whose = {(i["who"], tuple((p["name"], p.get("agentKind")) for p in i["people"])) for i in now.values()}
+    c(whose == {(AGENT_NAME, ((AGENT_NAME, "claude"),))}, f"两件都写着是 Agent 自己在做，头像用它的图标，不是用它的数字员工（{whose}）")
     c("来自：升级依赖" in st["texts"] and "打开这件活" in st["clickable"], "审批写着来自哪件活")
     asking = st["asking"][0]
     c("来自：升级依赖" in asking["read"] and "打开这件活" in asking["whole"], f"不滚动就看得到来自哪件活，也打得开（{asking}）")
@@ -93,7 +97,7 @@ def dispatch(ctx, c):
     st = app.until(lambda s: any(r["work"] == up for r in back(s)), "升级依赖交回来，是一行", show=lambda s: lead(s)["rows"][-6:])
     row = next(r for r in back(st) if r["work"] == up)
     st = app.do("shot dispatch-back", f"click {row['line']}", "shot dispatch-back-open")
-    c("小周：升级依赖" in st["texts"] and row["line"] not in st["texts"] and "打开这件活" in st["clickable"], f"收成一行，点开写着是哪件活、看全文，也能打开那件活（{row['line']}，dispatch-back.png、dispatch-back-open.png）")
+    c(f"{AGENT_NAME}：升级依赖" in st["texts"] and row["line"] not in st["texts"] and "打开这件活" in st["clickable"], f"收成一行，点开写着是哪件活、看全文，也能打开那件活（{row['line']}，dispatch-back.png、dispatch-back-open.png）")
     c(not any(row["text"] == b["text"] for b in lead(st)["bubbles"]), "交回的结果不画成用户说的话")
 
     rows = {r["id"]: r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"]}
@@ -107,6 +111,7 @@ def dispatch(ctx, c):
     st = app.until(lambda s: s["run"]["loaded"] and s["run"]["dispatched"]["from"] == hub, "它自己的页面写着是谁派的", "shot dispatch-own-page", show=lambda s: s["run"]["dispatched"])
     told = lead(st)["bubbles"][0]
     c(told["by"] and told["by"] in st["clickable"], f"交代的话写着是谁派的，不画成用户说的（{told['by']}）")
+    c(HUB in told["by"] and AGENT_NAME in told["by"] and AGENT_NAME in st["texts"] and not any("小周" in t for t in st["texts"]), "它自己的页面上，做的人是 Agent，没有写成小周")
     app.do(f"click 收起派出的活 {title}", "shot dispatch-folded")
     c(drawn(app.picture("dispatch-folded")), "收起以后，接口人那一行亮着（dispatch-folded.png）")
     app.do(f"click 展开派出的活 {title}")
