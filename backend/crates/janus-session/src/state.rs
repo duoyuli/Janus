@@ -28,6 +28,9 @@ pub struct HubState<X> {
     pub mcp_token: String,
     /// The main session: the lead's, a chat's, a Loop's or a consolidation's.
     pub main: MainSession,
+    /// The first turn of the main session is stopped as it begins: the person stopped it while the session
+    /// was still opening, which takes an agent seconds.
+    pub(crate) stop_first: bool,
     holder: X,
 }
 
@@ -40,6 +43,7 @@ impl<X> HubState<X> {
             quota: vec![],
             mcp_token: String::new(),
             main: MainSession::default(),
+            stop_first: false,
             holder,
         }
     }

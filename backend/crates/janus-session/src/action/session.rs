@@ -35,6 +35,13 @@ impl Sessions {
                     st.notes.entry(member.to_string()).or_default().push(Note::new(m, to.subtask().unwrap_or("")));
                     Some((member, id))
                 }
+                // What it was told waits for the session that is opening.
+                (None, Some("lead"), Steer::Interrupt)
+                    if !run.takes_over() && st.notes.get("lead").is_some_and(|n| !n.is_empty()) =>
+                {
+                    st.stop_first = true;
+                    None
+                }
                 (None, _, _) => bail!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default()),
             }
         };

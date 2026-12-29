@@ -300,6 +300,26 @@ async fn stopped_and_broken_off_work_is_told_as_such() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Work just handed out is stopped as well while its session is still opening: by the person, who is told as
+/// always, or by the chat.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_is_stopped_before_its_session_is_open() {
+    let h = dispatching("dispatch-early");
+    let hub = chat_with(&h, "lead").await;
+    let id = handed(&h, &hub, "[slow] 甲").await;
+    assert!(!has(&events(&h.solos, &id), "session.prompt"), "not begun yet");
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    heard_is(&h, &hub, &id, &["stopped"]).await;
+    let own = handed(&h, &hub, "[slow] 乙").await;
+    call(&h, &hub, "stop", json!({ "id": own })).await.unwrap();
+    wait_until(&h.solos, &own, "stopped", |e| has(e, "session.interrupted")).await;
+    rested(&h, &own).await;
+    heard_is(&h, &hub, &own, &[]).await;
+    call(&h, &hub, "dispatch", json!({ "id": own, "goal": "接着做" })).await.unwrap();
+    heard_is(&h, &hub, &own, &["done"]).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// What the person says in the work's own chat makes it theirs: the chat that dispatched it hears no more,
 /// sees that, and may not stop it.
 #[tokio::test(flavor = "multi_thread")]
