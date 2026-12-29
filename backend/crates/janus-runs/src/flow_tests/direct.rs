@@ -16,7 +16,9 @@ fn clean(name: &str, script: Value) -> Harness {
     h
 }
 
+/// A run with one subtask. Its lead works until the next `finish_lead`, whatever told the last run's to end.
 async fn one(h: &Harness, id: &str) -> String {
+    let _ = std::fs::remove_file(h.dir.join("fake/lead-go"));
     start(h, json!([subtask(id, "m1", json!({}))])).await
 }
 
@@ -603,6 +605,7 @@ async fn a_folder_without_a_commit_gets_no_worktree() {
     let run = one(&h, "T2").await;
     assert_eq!(place(&h, &run), json!({ "why": "no_commit" }));
     subtask_done(&h, &run, "T2").await;
+    finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     assert_eq!(worktrees(&h), 1);
     assert!(git_out(&h.repo, &["rev-list", "--all"]).is_empty() && read(&h, "b.md") == "T2\n");
