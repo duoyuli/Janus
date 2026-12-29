@@ -183,7 +183,7 @@ struct DispatchedBar: View {
     }
 
     private var words: Text {
-        let rest = Text(verbatim: work.line).foregroundStyle(work.waiting > 0 && work.waitingLine.isEmpty ? Color.you : .dim)
+        let rest = Text(verbatim: work.line).foregroundStyle(Color.dim)
         guard !work.waitingLine.isEmpty else { return rest }
         let waits = Text(verbatim: work.waitingLine).foregroundStyle(Color.you).fontWeight(.semibold)
         return work.line.isEmpty ? waits : Text("\(rest)\(Text(verbatim: L.text("，")).foregroundStyle(Color.dim))\(waits)")
