@@ -7,6 +7,7 @@ and the result is checked by running its tests.
 """
 
 import contextlib
+import json
 import os
 import shutil
 import subprocess
@@ -99,6 +100,11 @@ def real(ctx, c):
         used = [e for e in events if e["type"] == "skill.used"]
         c(any(e["data"]["item"] == conventions["id"] for e in used),
           f"真实 Agent 从 janus-skills 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('subtask') or e['actor'], e['data']['skill']) for e in used]}")
+        # How the agents told of their work and whose Janus took each file for: a wrong guess is read from this.
+        with open(os.path.join(ctx.report, "real-files.jsonl"), "w") as f:
+            for e in events:
+                if e["type"] in ("tool.call", "run.own_files", "run.delivered", "subtask.succeeded"):
+                    f.write(json.dumps({k: e.get(k) for k in ("seq", "ts", "type", "actor", "subtask", "data")}, ensure_ascii=False) + "\n")
         # Nothing there was uncommitted: the real agents changed the project's folder itself.
         workdir = api("GET", f"/api/runs/{run}")["run"]["workdir"]
         c(os.path.realpath(workdir) == os.path.realpath(repo), "任务直接在项目的文件夹里做，没有另建副本")

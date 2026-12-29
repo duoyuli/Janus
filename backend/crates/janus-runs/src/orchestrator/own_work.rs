@@ -37,14 +37,15 @@ pub struct Direct {
 /// What happened since the last look.
 #[derive(Default)]
 struct Since {
-    edited: std::collections::BTreeSet<String>,
+    edited: std::collections::BTreeMap<String, u32>,
     called: bool,
     /// See `Between::fresh`.
     fresh: bool,
     /// See `Between::gap`.
     gap: bool,
-    /// The commands out now, by session and call.
+    /// The commands out now, by session and call, and the calls that edit the files they name.
     out: HashSet<(SessionKey, String)>,
+    editing: HashSet<(SessionKey, String)>,
     /// When the last look was done.
     looked: Option<Instant>,
     /// When a call last began or ended.
@@ -96,7 +97,9 @@ impl Direct {
             }
             _ => return,
         };
-        self.since.lock().unwrap().out.retain(|(session, _)| *session != over);
+        let mut since = self.since.lock().unwrap();
+        since.out.retain(|(session, _)| *session != over);
+        since.editing.retain(|(session, _)| *session != over);
     }
 }
 
@@ -123,6 +126,9 @@ impl Runs {
             let (called, fresh) = (within(JUST_NOW), within(AT_ONCE));
             since.called |= called;
             since.fresh |= fresh;
+            if !command {
+                since.editing.insert((session.clone(), id.to_string()));
+            }
         }
         self.look(run, false);
         if command {
@@ -139,17 +145,20 @@ impl Runs {
         let Some(direct) = &run.direct else { return };
         {
             let mut since = direct.since.lock().unwrap();
-            let was_out = since.out.remove(&(session, id.to_string()));
+            let call_of = (session, id.to_string());
+            let was_out = since.out.remove(&call_of);
+            since.editing.remove(&call_of);
             if harmless(call) && !was_out {
                 return;
             }
             since.moved = Some(Instant::now());
             // One that edits without naming what counts as a command.
             since.called |= was_out || command(call) || edited.is_empty();
-            since.edited.extend(edited.iter().filter_map(|p| match run.tree.place(p)? {
-                Place::Inside(p) => Some(p.as_str().to_string()),
-                Place::Outside(_) => None,
-            }));
+            for path in edited {
+                if let Some(Place::Inside(p)) = run.tree.place(path) {
+                    *since.edited.entry(p.as_str().to_string()).or_default() += 1;
+                }
+            }
         }
         self.look(run, false);
         self.keep_looking(run, false);
@@ -160,14 +169,17 @@ impl Runs {
     pub(super) fn look(&self, run: &Run, settled: bool) {
         let Some(direct) = &run.direct else { return };
         let _one = direct.looking.lock().unwrap();
-        let (mut edited, called, fresh, gap, was_out) = {
+        let (edited, called, fresh, gap, was_out, was_editing, heard) = {
             let mut since = direct.since.lock().unwrap();
+            let heard = std::time::SystemTime::now();
             (
                 std::mem::take(&mut since.edited),
                 std::mem::take(&mut since.called),
                 std::mem::take(&mut since.fresh),
                 std::mem::take(&mut since.gap),
                 !since.out.is_empty(),
+                !since.editing.is_empty(),
+                heard,
             )
         };
         let shared = self.at_work_there(&direct.repo, &run.hub.id).is_some();
@@ -191,10 +203,31 @@ impl Runs {
             let calling = was_out || !since.out.is_empty();
             // What was heard of during the look may have done what it saw; it stays for the next look,
             // which sees the rest of what it did.
-            edited.extend(since.edited.iter().cloned());
+            let editing = was_editing || !since.editing.is_empty() || !since.edited.is_empty();
+            let over = !(calling || editing || since.called) && (called || !edited.is_empty());
             let called = called || since.called;
             drop(since);
-            direct.files().look(&now, &Between { edited, called, fresh, calling, shared, gap, settled, committed })
+            let late = |p: &&String| {
+                let written = std::fs::symlink_metadata(direct.repo.join(p)).and_then(|m| m.modified());
+                written.is_ok_and(|at| at > heard)
+            };
+            let after = if over { now.keys().filter(late).cloned().collect() } else { Default::default() };
+            direct.files().look(
+                &now,
+                &Between {
+                    at: now_ms(),
+                    edited,
+                    editing,
+                    called,
+                    fresh,
+                    calling,
+                    shared,
+                    gap,
+                    settled,
+                    after,
+                    committed,
+                },
+            )
         };
         let Some(seen) = seen else { return };
         let (n, clean) = (seen.changed.len(), seen.clean.len());

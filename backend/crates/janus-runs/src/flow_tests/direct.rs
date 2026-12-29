@@ -199,6 +199,27 @@ async fn a_file_the_person_changed_too_is_not_committed() {
     assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
 }
 
+/// The person writes in the run's file as a command of the run's was just over and Janus still looks, as
+/// a slow look gives time for: told by when the file was written, here a while ahead.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_written_after_a_command_is_not_the_commands() {
+    let h = clean("direct-after", json!({ "T1": ["sh:notes.md,t1-go"], "T2": ["sh:other.md"] }));
+    let before = commits(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
+    seen(&h, &run, "notes.md").await;
+    wait_until(&h.runs, &run, "the command is over", |e| has(e, "tool.call")).await;
+    std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
+    let file = std::fs::File::options().write(true).open(h.repo.join("notes.md")).unwrap();
+    file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
+    release(&h, "t1-go", "");
+    subtask_done(&h, &run, "T2").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
+    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
+}
+
 /// The person wrote in a file while nobody worked, and the lead then edits it: theirs is not
 /// committed as the run's.
 #[tokio::test(flavor = "multi_thread")]

@@ -14,8 +14,13 @@ use std::collections::{BTreeMap, BTreeSet};
 /// What happened in the run between two looks.
 #[derive(Clone, Debug, Default)]
 pub struct Between {
-    /// The files its tools say they edited.
-    pub edited: BTreeSet<String>,
+    /// When the later look was taken, in milliseconds.
+    pub at: i64,
+    /// The files its tools say they edited, and how many times.
+    pub edited: BTreeMap<String, u32>,
+    /// A tool that names what it edits was out, or was heard to be over, as the later look was taken: it
+    /// may have done what that look saw.
+    pub editing: bool,
     /// A call that may change files it does not name (a command) began or ended.
     pub called: bool,
     /// The call began right after the earlier look, which may have seen what it did: its agent says that
@@ -29,6 +34,9 @@ pub struct Between {
     pub gap: bool,
     /// The run's agents are done for now: nothing they did is still to be heard of.
     pub settled: bool,
+    /// Files written after all the calls heard of were over, by their times: what they hold now is not
+    /// those calls' alone, however long the look took to get to them.
+    pub after: BTreeSet<String>,
     /// The files of the commits its branch got since the earlier look.
     pub committed: Vec<String>,
 }
@@ -55,15 +63,34 @@ pub struct Seen {
     pub committed: Vec<String>,
 }
 
+/// How long a change waits for word of the call that did it.
+const HEARD_WITHIN: i64 = 1000;
+
+/// A changed file nobody is known to have changed yet.
+#[derive(Clone, Debug)]
+struct Unexplained {
+    holds: String,
+    /// When it was last seen to change.
+    at: i64,
+    /// How often it was seen to change, and how many edits of it were heard of since.
+    changes: u32,
+    edits: u32,
+    /// How many looks have seen it hold this. A command that begins or ends explains what the look
+    /// just before saw, not what had been there for longer.
+    looks: u32,
+    /// Written after a call that may have written it first.
+    maybe: bool,
+}
+
 /// The changed files of the folder a run works in, and whose they are, as far as told.
 #[derive(Clone, Debug, Default)]
 pub struct OwnFiles {
     files: BTreeMap<String, Changed>,
-    /// Changed at the last look with no call beginning or ending, and what each held: the call that
-    /// did it may be heard of next.
-    unexplained: BTreeMap<String, String>,
-    /// A call was out at the last look.
+    /// Changed with nothing heard of that did all of it: the call that did may be heard of next.
+    unexplained: BTreeMap<String, Unexplained>,
+    /// A command was out at the last look, and a tool that edits.
     calling: bool,
+    editing: bool,
     /// Every file the run changed since its result was last committed, whoever committed it since.
     work: BTreeSet<String>,
     /// Every file the run ever changed.
@@ -120,6 +147,7 @@ impl OwnFiles {
     /// put on record; `None` when nothing is.
     pub fn look(&mut self, now: &BTreeMap<String, String>, between: &Between) -> Option<Seen> {
         let was_calling = std::mem::replace(&mut self.calling, between.calling);
+        let was_editing = std::mem::replace(&mut self.editing, between.editing);
         let unexplained = std::mem::take(&mut self.unexplained);
         let mut seen = Seen::default();
         for (path, holds) in now {
@@ -128,29 +156,51 @@ impl OwnFiles {
                 continue;
             }
             let waited = unexplained.get(path);
+            let edits = between.edited.get(path).copied().unwrap_or(0) + waited.map_or(0, |w| w.edits);
+            let after = between.after.contains(path);
+            let mut changed = match waited {
+                Some(w) if w.holds == *holds => Unexplained { edits, looks: w.looks + 1, ..w.clone() },
+                _ => Unexplained {
+                    holds: holds.clone(),
+                    at: between.at,
+                    // The edits heard of were one change, and what was written after them another.
+                    changes: waited.map_or(0, |w| w.changes)
+                        + 1
+                        + u32::from(after && between.edited.contains_key(path)),
+                    edits,
+                    looks: 1,
+                    maybe: waited.is_some_and(|w| w.maybe),
+                },
+            };
+            changed.maybe |= after && between.called;
             let running = between.calling || was_calling;
+            let may_be_told = !between.settled && (between.editing || between.at - changed.at < HEARD_WITHIN);
             let (ours, theirs) = if between.gap {
                 (true, true)
-            } else if between.edited.contains(path) {
-                // Seen before with the same in it, it was written before its call was heard of.
-                (true, waited.is_some_and(|before| before != holds))
+            } else if edits > 0 && changed.changes <= edits {
+                (true, false)
             } else if between.shared && (between.called || running) {
                 (true, true)
-            } else if between.called && (waited.is_none() || was_calling || between.fresh) {
+            } else if between.called
+                && !after
+                && changed.looks <= 2
+                && (waited.is_none() || was_calling || was_editing || between.fresh)
+            {
                 (true, false)
-            } else if waited.is_none() && !between.settled {
-                self.unexplained.insert(path.clone(), holds.clone());
+            } else if may_be_told {
+                self.unexplained.insert(path.clone(), changed);
                 continue;
             } else {
-                // In the middle of a command it may be the command's as well.
-                (was_calling, true)
+                // Changed more often than it was edited; in the middle of a command, or while a tool was out
+                // that ended without saying what it edited, it may be the run's as well.
+                (was_calling || edits > 0 || changed.maybe || between.called && was_editing, true)
             };
             let (o, t) = before.map_or((false, false), |b| (b.ours, b.theirs));
             seen.changed.insert(path.clone(), Changed { holds: holds.clone(), ours: o || ours, theirs: t || theirs });
         }
         let running = between.called || between.calling || was_calling;
         let its = |p: &&String| {
-            (between.edited.contains(*p) || running && !between.shared)
+            (between.edited.contains_key(*p) || running && !between.shared)
                 && !self.only_theirs(p)
                 && !self.work.contains(*p)
         };
@@ -203,8 +253,77 @@ mod tests {
         all.iter().map(|(p, h)| (p.to_string(), h.to_string())).collect()
     }
 
+    impl OwnFiles {
+        /// A look two seconds after the one before.
+        fn later(&mut self, now: &BTreeMap<String, String>, between: &Between) -> Option<Seen> {
+            thread_local!(static CLOCK: std::cell::Cell<i64> = const { std::cell::Cell::new(0) });
+            let at = CLOCK.get() + 2000;
+            CLOCK.set(at);
+            self.look(now, &Between { at, ..between.clone() })
+        }
+    }
+
+    /// What agents were seen to do: other calls begin and end while an edit is under way, and one file is edited
+    /// again before its first edit was heard of. A change that no edit accounts for makes it shared.
+    #[test]
+    fn edits_are_told_however_late_they_are_heard_of() {
+        let one = |holds: &str| files(&[("a", holds)]);
+        let out = Between { editing: true, ..quiet() };
+        let mut own = OwnFiles::default();
+        for _ in 0..3 {
+            assert_eq!(own.later(&one("1"), &out), None, "its edit is still out");
+        }
+        own.later(&one("1"), &edited("a"));
+        assert_eq!(told(&own), (v(&["a"]), v(&[])));
+
+        // Edited twice in a row, the second seen before the first was heard of.
+        let mut own = OwnFiles::default();
+        assert_eq!(own.later(&one("1"), &out), None);
+        assert_eq!(own.later(&one("2"), &Between { editing: true, ..edited("a") }), None);
+        own.later(&one("2"), &edited("a"));
+        assert_eq!(told(&own), (v(&["a"]), v(&[])));
+
+        // The person wrote it while an edit was out: two changes, one edit.
+        let mut own = OwnFiles::default();
+        assert_eq!(own.later(&one("theirs"), &out), None);
+        assert_eq!(own.later(&one("both"), &edited("a")), None, "another edit may be heard of within a second");
+        own.later(&one("both"), &quiet());
+        assert_eq!(told(&own), (v(&["a"]), v(&["a"])));
+
+        // An edit that ended without naming a file, or failed halfway, explains what was seen of it.
+        let mut own = OwnFiles::default();
+        assert_eq!(own.later(&one("1"), &out), None);
+        own.later(&one("1"), &Between { called: true, ..quiet() });
+        assert_eq!(told(&own), (v(&["a"]), v(&[])));
+
+        // A command explains what the look just before it saw, not what two looks had seen already.
+        let begins = Between { called: true, fresh: true, ..quiet() };
+        let mut own = OwnFiles::default();
+        assert_eq!(own.look(&one("1"), &Between { at: 100, ..quiet() }), None);
+        assert_eq!(own.look(&one("1"), &Between { at: 300, ..quiet() }), None);
+        assert_eq!(own.look(&one("1"), &Between { at: 600, ..begins }), None);
+        assert!(!own.look(&one("1"), &Between { at: 1200, ..quiet() }).unwrap().changed["a"].ours);
+
+        // Written after the command, or the edit, was over, while the look was still at it.
+        for between in [Between { called: true, ..quiet() }, edited("a")] {
+            let mut own = OwnFiles::default();
+            own.later(&one("its"), &between);
+            assert_eq!(told(&own), (v(&["a"]), v(&[])));
+            let mut own = OwnFiles::default();
+            own.later(&one("both"), &Between { after: ["a".to_string()].into(), ..between });
+            own.later(&one("both"), &quiet());
+            assert_eq!(told(&own), (v(&["a"]), v(&["a"])));
+        }
+
+        // Looks close to each other wait as long as one a while later.
+        let mut own = OwnFiles::default();
+        assert_eq!(own.look(&one("1"), &Between { at: 100, ..quiet() }), None);
+        assert_eq!(own.look(&one("1"), &Between { at: 300, ..quiet() }), None);
+        assert!(own.look(&one("1"), &Between { at: 1200, ..quiet() }).unwrap().changed["a"].theirs);
+    }
+
     fn edited(path: &str) -> Between {
-        Between { edited: [path.to_string()].into(), ..Default::default() }
+        Between { edited: [(path.to_string(), 1)].into(), ..Default::default() }
     }
 
     /// A command heard of a moment after a look saw what it did explains that; one heard of later
@@ -213,9 +332,9 @@ mod tests {
     fn a_command_heard_of_right_after_a_look_did_what_it_saw() {
         for (fresh, theirs) in [(true, false), (false, true)] {
             let mut own = OwnFiles::default();
-            assert_eq!(own.look(&files(&[("a", "1")]), &quiet()), None);
+            assert_eq!(own.later(&files(&[("a", "1")]), &quiet()), None);
             let began = Between { called: true, calling: true, fresh, ..Default::default() };
-            let seen = own.look(&files(&[("a", "1")]), &began).unwrap();
+            let seen = own.later(&files(&[("a", "1")]), &began).unwrap();
             assert_eq!((seen.changed["a"].ours, seen.changed["a"].theirs), (!theirs, theirs));
         }
     }
@@ -226,14 +345,15 @@ mod tests {
     fn what_it_committed_between_two_looks_is_its_work() {
         let commit = |of: &[&str]| Between { committed: v(of), ..quiet() };
         let mut own = OwnFiles::default();
-        own.look(&files(&[("theirs", "1")]), &Between { settled: true, ..quiet() });
-        assert_eq!(own.look(&files(&[("theirs", "1")]), &commit(&["other"])), None);
-        let seen = own.look(&files(&[]), &Between { called: true, ..commit(&["made", "theirs"]) }).unwrap();
+        own.later(&files(&[("theirs", "1")]), &Between { settled: true, ..quiet() });
+        assert_eq!(own.later(&files(&[("theirs", "1")]), &commit(&["other"])), None);
+        let seen = own.later(&files(&[]), &Between { called: true, ..commit(&["made", "theirs"]) }).unwrap();
         assert_eq!((seen.committed.clone(), own.worked()), (v(&["made"]), true));
         assert!(own.in_work("made") && !own.in_work("theirs") && told(&own).0.is_empty());
         let back = OwnFiles::of([(EventKind::RunOwnFiles, &json!(seen))]);
         assert!(back.worked() && back.ever("made"));
-        let seen = own.look(&files(&[]), &Between { edited: ["b".to_string()].into(), ..commit(&["b", "c"]) }).unwrap();
+        let seen =
+            own.later(&files(&[]), &Between { edited: [("b".to_string(), 1)].into(), ..commit(&["b", "c"]) }).unwrap();
         assert_eq!(seen.committed, ["b"]);
     }
 
@@ -256,29 +376,29 @@ mod tests {
     #[test]
     fn a_change_is_told_by_what_ran_when_it_was_made() {
         let mut own = OwnFiles::default();
-        assert_eq!(own.look(&files(&[]), &quiet()), None);
-        own.look(&files(&[("a", "1")]), &edited("a"));
-        own.look(&files(&[("a", "1"), ("made", "1")]), &Between { called: true, ..quiet() });
+        assert_eq!(own.later(&files(&[]), &quiet()), None);
+        own.later(&files(&[("a", "1")]), &edited("a"));
+        own.later(&files(&[("a", "1"), ("made", "1")]), &Between { called: true, ..quiet() });
         assert_eq!(told(&own), (v(&["a", "made"]), v(&[])));
 
         // The person writes a new file, then changes one of the run's.
         let now = files(&[("a", "1"), ("made", "1"), ("theirs", "1")]);
-        assert_eq!(own.look(&now, &quiet()), None, "the call that did it may be heard of next");
-        assert!(!own.look(&now, &quiet()).unwrap().changed["theirs"].ours);
+        assert_eq!(own.later(&now, &quiet()), None, "the call that did it may be heard of next");
+        assert!(!own.later(&now, &quiet()).unwrap().changed["theirs"].ours);
         assert_eq!(told(&own), (v(&["a", "made"]), v(&[])));
         let now = files(&[("a", "2"), ("made", "1"), ("theirs", "1")]);
-        own.look(&now, &quiet());
-        own.look(&now, &quiet());
+        own.later(&now, &quiet());
+        own.later(&now, &quiet());
         assert_eq!(told(&own), (v(&["a", "made"]), v(&["a"])));
         // The run changing it again does not make it the run's alone.
-        own.look(&files(&[("a", "3"), ("made", "1"), ("theirs", "2")]), &edited("a"));
+        own.later(&files(&[("a", "3"), ("made", "1"), ("theirs", "2")]), &edited("a"));
         assert_eq!(told(&own), (v(&["a", "made"]), v(&["a"])));
         assert!(own.in_work("a") && !own.in_work("theirs"));
 
         // Clean again (the person committed or took it back), it starts anew.
-        let seen = own.look(&files(&[("theirs", "2")]), &quiet()).unwrap();
+        let seen = own.later(&files(&[("theirs", "2")]), &quiet()).unwrap();
         assert_eq!(seen.clean, ["a", "made"]);
-        own.look(&files(&[("a", "4"), ("theirs", "2")]), &edited("a"));
+        own.later(&files(&[("a", "4"), ("theirs", "2")]), &edited("a"));
         assert_eq!(told(&own), (v(&["a"]), v(&[])));
     }
 
@@ -291,8 +411,8 @@ mod tests {
         let ended = Between { called: true, ..quiet() };
         let after = |first: &Between, then: &Between| {
             let mut own = OwnFiles::default();
-            assert_eq!(own.look(&files(&[("a", "1")]), first), None);
-            let seen = own.look(&files(&[("a", "1")]), then).unwrap();
+            assert_eq!(own.later(&files(&[("a", "1")]), first), None);
+            let seen = own.later(&files(&[("a", "1")]), then).unwrap();
             (seen.changed["a"].ours, seen.changed["a"].theirs)
         };
         let (ours, theirs, either) = ((true, false), (false, true), (true, true));
@@ -303,14 +423,15 @@ mod tests {
         assert_eq!(after(&out, &Between { shared: true, ..ended.clone() }), either);
         // Somebody wrote it, then the run did: the second look finds something else in it.
         let mut own = OwnFiles::default();
-        own.look(&files(&[("a", "1")]), &quiet());
-        own.look(&files(&[("a", "2")]), &edited("a"));
+        own.later(&files(&[("a", "1")]), &quiet());
+        own.later(&files(&[("a", "2")]), &edited("a"));
+        own.later(&files(&[("a", "2")]), &quiet());
         assert_eq!(told(&own), (v(&["a"]), v(&["a"])));
         // At the end nothing waits, and what nobody was there to see may be anybody's.
         let mut own = OwnFiles::default();
-        let seen = own.look(&files(&[("a", "1")]), &Between { settled: true, ..quiet() }).unwrap();
+        let seen = own.later(&files(&[("a", "1")]), &Between { settled: true, ..quiet() }).unwrap();
         assert!(seen.changed["a"].theirs && !seen.changed["a"].ours);
-        own.look(&files(&[("a", "1"), ("b", "1")]), &Between { gap: true, ..quiet() });
+        own.later(&files(&[("a", "1"), ("b", "1")]), &Between { gap: true, ..quiet() });
         assert_eq!(told(&own), (v(&["b"]), v(&["b"])));
     }
 
@@ -319,18 +440,18 @@ mod tests {
     #[test]
     fn it_comes_back_from_the_record() {
         let mut own = OwnFiles::default();
-        let first = json!(own.look(&files(&[("a", "1"), ("b", "1")]), &Between { called: true, ..quiet() }).unwrap());
+        let first = json!(own.later(&files(&[("a", "1"), ("b", "1")]), &Between { called: true, ..quiet() }).unwrap());
         let mut back = OwnFiles::of([(EventKind::RunOwnFiles, &first)]);
         assert_eq!(told(&back), told(&own));
-        assert_eq!(back.look(&files(&[("a", "1"), ("b", "1")]), &quiet()), None);
-        back.look(&files(&[("a", "2"), ("b", "1")]), &Between { settled: true, ..quiet() });
+        assert_eq!(back.later(&files(&[("a", "1"), ("b", "1")]), &quiet()), None);
+        back.later(&files(&[("a", "2"), ("b", "1")]), &Between { settled: true, ..quiet() });
         assert_eq!(told(&back).1, ["a"]);
 
         let merged = json!({});
         let mut back = OwnFiles::of([(EventKind::RunOwnFiles, &first), (EventKind::RunMerged, &merged)]);
         assert!(!back.worked() && back.ever("a") && !back.in_work("a"));
         // The person changes a file of the commit: it is not the run's any more.
-        back.look(&files(&[("a", "2")]), &Between { settled: true, ..quiet() });
+        back.later(&files(&[("a", "2")]), &Between { settled: true, ..quiet() });
         assert_eq!((told(&back), back.worked()), ((v(&[]), v(&[])), false));
     }
 }
