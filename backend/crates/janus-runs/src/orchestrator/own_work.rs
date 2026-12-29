@@ -63,6 +63,8 @@ struct Since {
     looked: Option<Instant>,
     /// When a call last began or ended.
     moved: Option<Instant>,
+    /// When a call was last heard to be over, which its look may come long after: it waits for one going on.
+    over_at: Option<std::time::SystemTime>,
     /// Somebody looks every `EVERY`.
     sampled: bool,
     /// The last look could not tell the changed files: too many, or git failed.
@@ -85,6 +87,18 @@ impl Direct {
         *direct.files.lock().unwrap() = OwnFiles::of(told);
         direct.since.lock().unwrap().gap = cut_off;
         direct
+    }
+
+    /// Does `then` once every call is heard to be over, while another look keeps theirs waiting.
+    #[cfg(test)]
+    pub(crate) fn as_a_look_goes_on(&self, then: impl FnOnce()) {
+        let _looking = self.looking.lock().unwrap();
+        let end = Instant::now() + Duration::from_secs(30);
+        while !self.since.lock().unwrap().out.is_empty() {
+            assert!(Instant::now() < end, "a call is out still");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        then();
     }
 
     pub(super) fn files(&self) -> std::sync::MutexGuard<'_, OwnFiles> {
@@ -165,6 +179,7 @@ impl Runs {
                 return;
             }
             since.moved = Some(Instant::now());
+            since.over_at = Some(std::time::SystemTime::now());
             // One that edits without naming what counts as a command.
             since.called |= was_out || command(call) || edited.is_empty();
             for path in edited {
@@ -194,7 +209,8 @@ impl Runs {
         };
         let (edited, called, fresh, gap, was_out, was_editing, heard) = {
             let mut since = direct.since.lock().unwrap();
-            let heard = std::time::SystemTime::now();
+            let over_at = since.over_at.take().filter(|_| !matches!(why, Look::Begins));
+            let heard = over_at.unwrap_or_else(std::time::SystemTime::now);
             (
                 std::mem::take(&mut since.edited),
                 std::mem::take(&mut since.called),

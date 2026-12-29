@@ -307,6 +307,40 @@ async fn what_is_written_after_a_command_is_not_the_commands() {
     assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
 }
 
+/// Janus heard that a command is over while it was looking already, and the person writes in the command's
+/// file before its own look gets its turn: that is after the command too.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_written_as_the_look_at_a_command_waits_is_not_the_commands() {
+    let h = clean("direct-queued", json!({ "T1": ["sh:notes.md,t1-go"] }));
+    std::fs::write(h.dir.join("fake/command-takes"), "1").unwrap();
+    let before = commits(&h);
+    let run = one(&h, "T1").await;
+    wait_until(&h.runs, &run, "the command is out", |e| {
+        e.iter().any(|e| e.kind == "tool.started" && e.subtask.is_some())
+    })
+    .await;
+    let held = h.runs.run(&run).unwrap();
+    tokio::task::spawn_blocking({
+        let notes = h.repo.join("notes.md");
+        move || {
+            held.direct.as_ref().unwrap().as_a_look_goes_on(|| {
+                assert_eq!(std::fs::read_to_string(&notes).unwrap(), "T1\n");
+                std::fs::write(&notes, "T1\nmine\n").unwrap();
+            })
+        }
+    })
+    .await
+    .unwrap();
+    wait_until(&h.runs, &run, "the look", |e| has(e, "tool.call")).await;
+    release(&h, "t1-go", "");
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
+    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
+}
+
 /// The person wrote in a file while nobody worked, and the lead then edits it: theirs is not
 /// committed as the run's.
 #[tokio::test(flavor = "multi_thread")]
