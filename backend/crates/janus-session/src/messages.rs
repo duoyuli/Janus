@@ -44,10 +44,15 @@ impl Sessions {
     /// `post_message` for what came of work the chat `h` dispatched: its agent reads `text`, the
     /// person `back`.
     pub fn post_handed_back<H: Holder + ?Sized>(&self, h: &H, back: &HandedBack, text: &str) -> Msg {
-        let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
-        e.data.get_or_insert_default()["handed"] = json!(back);
+        let (id, e) = handed_back_event(back, text);
         self.emit(h, e);
         Msg { id, text: text.to_string(), from: Sender::Dispatched }
+    }
+
+    /// `post_handed_back` into chat `id`, which is not live: its next session takes it with the others
+    /// that never reached it.
+    pub fn record_handed_back(&self, id: &str, back: &HandedBack, text: &str) -> Result<()> {
+        self.record(id, handed_back_event(back, text).1).map(drop)
     }
 
     /// `post_message` for what tells a main session to go on with a turn that broke off
@@ -529,6 +534,13 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
         }
     }
     e
+}
+
+/// What came of dispatched work as an event of the chat that dispatched it, and its id.
+fn handed_back_event(back: &HandedBack, text: &str) -> (String, Ev) {
+    let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
+    e.data.get_or_insert_default()["handed"] = json!(back);
+    (id, e)
 }
 
 /// `user.message` for a message as it is sent, and its id.
