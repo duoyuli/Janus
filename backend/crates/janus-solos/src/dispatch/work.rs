@@ -7,9 +7,10 @@ use crate::Solos;
 use crate::solo::Solo;
 use crate::solo::copy::ChatCopy;
 use anyhow::{Context, Result, bail};
+use janus_agents::AgentView;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
-use janus_base::text::clip;
+use janus_base::text::{clip, joined_zh};
 use janus_base::{tr, wire_enum};
 use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_model::chat::{ChatChanges, NewChat};
@@ -19,7 +20,7 @@ use janus_model::record::log::{Event, ev};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, LogOwner, RecordKind};
 use janus_model::run::origin::{NewGoal, Origin};
-use janus_model::who::{One, Who};
+use janus_model::who::Who;
 use janus_model::worktrees::{self, Checkout};
 use janus_session::watch::LOOP_REPEAT;
 use janus_session::{RecordSnapshot, SendTo, Steer, row_title};
@@ -115,19 +116,7 @@ impl Solos {
             bail!(l.pick("回答问题时 id 也要写", "Give the id too when you answer a question"));
         }
         let project = self.library.project(solo.project.as_deref().unwrap_or_default())?;
-        let me = One::Employee(solo.hub.lead()?.employee.clone());
-        let who = match order.to.trim() {
-            "" => project.who.clone(),
-            named => self.who_named(solo, named)?,
-        };
-        if who.one().as_ref() == Some(&me) {
-            let roster = self.roster(solo, l);
-            bail!(tr!(
-                l,
-                "不能派给你自己。用 to 写明交给谁：\n{roster}",
-                "It cannot go to you. Say in `to` who it goes to:\n{roster}"
-            ));
-        }
+        let who = self.who_named(order.to.trim(), l)?;
         self.folder_free(solo, "")?;
         let goal = order.goal.trim();
         let title = if order.title.trim().is_empty() { goal } else { order.title.trim() };
@@ -158,7 +147,7 @@ impl Solos {
         let row = self.k.db.record(&id)?.context("没有这个记录")?;
         let owner = row.kind.owner();
         let who = self.library.who_does(&row, l)?;
-        let line = format!("把「{title}」派给{who}");
+        let line = joined_zh(&[&format!("把「{title}」派给"), &who]);
         self.sessions.emit(
             solo,
             ev(EventKind::WorkDispatched, Actor::Lead, line).data(json!(WorkDispatched { id: id.clone(), owner })),
@@ -290,26 +279,41 @@ impl Solos {
         })
     }
 
-    /// Who `named` is, by id or name: a digital employee, an Agent or a team.
-    fn who_named(&self, solo: &Solo, named: &str) -> Result<Who> {
-        let l = solo.hub.lang;
-        if let Ok(e) = self.library.employee_named(named) {
-            return Ok(Who::Employee(e.id));
-        }
-        let presets = self.library.presets()?;
-        if let Some(p) = presets.iter().find(|p| p.id == named).or_else(|| presets.iter().find(|p| p.name == named)) {
-            return Ok(Who::Preset(p.id.clone()));
-        }
+    /// Who `named` is, by id or name, of those work can go to (`roster`): an Agent that can work now, or
+    /// a team.
+    fn who_named(&self, named: &str, l: Lang) -> Result<Who> {
         let agents = self.agents.agents()?;
-        if let Some(a) = agents.iter().find(|a| a.agent.id == named || a.agent.name == named) {
+        let called: Vec<&AgentView> = match agents.iter().find(|a| a.agent.id == named) {
+            Some(a) => vec![a],
+            None => agents.iter().filter(|a| a.agent.name == named).collect(),
+        };
+        let ready: Vec<&&AgentView> = called.iter().filter(|a| a.ready()).collect();
+        if let [a] = ready[..] {
             return Ok(Who::Agent(a.agent.id.clone()));
         }
-        let roster = self.roster(solo, l);
-        bail!(tr!(
-            l,
-            "没有叫「{named}」的，或者不止一个。可以派给：\n{roster}",
-            "Nobody, or more than one, is called “{named}”. Who there is:\n{roster}"
-        ))
+        let presets = self.library.presets()?;
+        let team = presets.iter().find(|p| p.id == named).or_else(|| presets.iter().find(|p| p.name == named));
+        if let Some(p) = team.filter(|_| called.is_empty()) {
+            return Ok(Who::Preset(p.id.clone()));
+        }
+        let why = if named.is_empty() {
+            l.pick("派新的事要用 to 写明交给谁。", "Say in `to` who new work goes to.").to_string()
+        } else if ready.len() > 1 {
+            tr!(l, "不止一个 Agent 叫「{named}」，写 id。", "More than one Agent is called “{named}”: give the id.")
+        } else if let Some(a) = called.first() {
+            let how = a.pill(l).text;
+            tr!(l, "Agent「{named}」现在用不了：{how}。", "Agent “{named}” cannot work now: {how}.")
+        } else if self.library.employee_named(named).is_ok() {
+            tr!(
+                l,
+                "「{named}」是数字员工，活只能派给 Agent 或团队。",
+                "“{named}” is a digital employee; work goes only to an Agent or a team."
+            )
+        } else {
+            tr!(l, "没有叫「{named}」的 Agent 或团队。", "No Agent or team is called “{named}”.")
+        };
+        let roster = self.roster(l);
+        bail!(tr!(l, "没有派出去：{why}可以派给：\n{roster}", "Not handed out. {why} Who there is:\n{roster}"))
     }
 
     /// Outside a Git repository work is done in the folder itself, so one piece at a time: refused while

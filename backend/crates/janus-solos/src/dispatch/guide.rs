@@ -5,15 +5,11 @@ use crate::Solos;
 use crate::solo::Solo;
 use crate::solo::copy::ChatCopy;
 use janus_base::lang::Lang;
-use janus_base::text::{clip, one_line, short_sha};
+use janus_base::text::short_sha;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
-use janus_model::who::{One, Who};
 use janus_model::worktrees::Checkout;
 use janus_session::RecordSnapshot;
-
-/// How much of a duty the roster says.
-const DUTY_SHOWN: usize = 80;
 
 impl Solos {
     /// What the chat `solo`, which dispatches work, is told of it.
@@ -22,8 +18,8 @@ impl Solos {
         let top = Checkout::of(&solo.hub.workdir).ok().flatten().map(|c| c.top);
         let mut said = l
             .pick(
-                "你可以用 dispatch 把事情派给别人。结果会作为消息送来：开头写着是哪件事交回来的，那不是用户说的话。消息在你这一轮结束之后才送得到，在这一轮里等或反复查都等不来：派完没有别的事可做，就告诉用户派了什么，结束这一轮。",
-                "You can hand work to others with dispatch. What comes of it is sent to you as a message that begins by naming the work; it is not the user speaking. It reaches you only after your turn ends, so waiting or checking again and again in this turn brings nothing: once you have handed the work out and have nothing else to do, tell the user what you handed out and end the turn.",
+                "你可以用 dispatch 把事情派出去。结果会作为消息送来：开头写着是哪件事交回来的，那不是用户说的话。消息在你这一轮结束之后才送得到，在这一轮里等或反复查都等不来：派完没有别的事可做，就告诉用户派了什么，结束这一轮。",
+                "You can hand work out with dispatch. What comes of it is sent to you as a message that begins by naming the work; it is not the user speaking. It reaches you only after your turn ends, so waiting or checking again and again in this turn brings nothing: once you have handed the work out and have nothing else to do, tell the user what you handed out and end the turn.",
             )
             .to_string();
         said.push_str("\n\n");
@@ -38,12 +34,12 @@ impl Solos {
                 let top = top.display();
                 tr!(
                     l,
-                    "一个人做的事在自己的副本里改（用户仓库的 Git worktree），由你核对和合并，不用再问用户；团队的任务自己核对、自己合并。
+                    "一个 Agent 做的事在自己的副本里改（用户仓库的 Git worktree），由你核对和合并，不用再问用户；团队的任务自己核对、自己合并。
 合并：它的提交要在用户分支的最新提交之上，不是就发回去，让它跟上、解决冲突、重跑测试。看过没问题，在用户的文件夹 {top} 里运行 `git merge --ff-only <它的提交>`。dispatched 写着有别的活正在直接改这个文件夹（folderBusy）时，等它结束再合并。
 git 拒绝合并时：分支又往前走了，就发回去再跟上一次。用户没提交的文件挡住了，先和副本里 carried 那个提交里的同名文件比：一模一样，内容已经在提交里，换成提交里的版本再合；不一样就不要动，告诉用户是哪几个文件。
 合并带着 carried 的改动时，告诉用户其中包含他原来没提交的几个文件。
 不推送、不发布，除非用户开口。",
-                    "One person's work is changed in a copy of its own (a Git worktree of the user's repository), and you check it and merge it without asking the user again; a team's run checks and merges its own.
+                    "One Agent's work is changed in a copy of its own (a Git worktree of the user's repository), and you check it and merge it without asking the user again; a team's run checks and merges its own.
 To merge: its commit has to be on top of the latest commit of the user's branch. If it is not, send it back to catch up, resolve conflicts and run the tests again. Once you have looked and it is right, run `git merge --ff-only <its commit>` in the user's folder {top}. While dispatched says other work is changing that folder directly (folderBusy), wait for that to end first.
 When git refuses: if the branch moved on, send it back to catch up once more. If files the user has not committed are in the way, compare each with the one in the copy's carried commit: exactly the same means its content is committed already, so replace it with the committed version and merge; otherwise leave it alone and tell the user which files it is.
 When what you merge includes carried, tell the user it contains the files they had not committed.
@@ -51,31 +47,33 @@ Do not push or publish unless the user asks."
                 )
             }
         });
-        said.push_str(&format!("\n\n{}\n{}", l.pick("可以派给：", "Who there is:"), self.roster(solo, l)));
+        let to = l.pick(
+            "默认派给一个 Agent，能拆开的拆成几件分别派。只有一个 Agent 做不下来的大活（要几个人分工、前后有依赖、要有人专门挑错）才派给团队；用户点名团队时照办。\n可以派给：",
+            "By default work goes to one Agent; what can be split goes out as separate pieces. Only big work one Agent cannot manage (several people on parts that depend on each other, someone whose job is to find faults) goes to a team, or when the user names the team.\nWho there is:",
+        );
+        said.push_str(&format!("\n\n{to}\n{}", self.roster(l)));
         said
     }
 
-    /// Who work can go to, one a line with the id: the digital employees, the teams, and who the
-    /// project's work goes to by default. What each has from the library is not said.
-    pub(super) fn roster(&self, solo: &Solo, l: Lang) -> String {
-        let me = solo.hub.lead().map(|m| m.employee.clone()).unwrap_or_default();
+    /// Who work can go to, one a line with the id: the Agents that can work now, and the teams.
+    pub(super) fn roster(&self, l: Lang) -> String {
         let read = |what| format!("reading who work can be dispatched to: {what}");
+        let agents = janus_base::config::logged(self.agents.agents(), &read("Agents")).unwrap_or_default();
         let mut lines = vec![];
-        let people = janus_base::config::logged(self.library.employees_at_work(l), &read("employees"));
-        for e in people.into_iter().flatten().filter(|e| e.id != me) {
-            let duty = clip(&one_line(&e.duty, DUTY_SHOWN), DUTY_SHOWN);
-            lines.push(tr!(l, "- {}（{}）：{}", "- {} ({}): {}", e.name, e.id, duty));
+        for a in agents.iter().filter(|a| a.ready()) {
+            // It still takes work, which waits for the person then.
+            let out = a.agent.out_of_quota_at.map(|_| l.pick("，额度用完了", ", out of quota")).unwrap_or_default();
+            lines.push(tr!(l, "- {}（{}）：Agent{out}", "- {} ({}): an Agent{out}", a.agent.name, a.agent.id));
+        }
+        if lines.is_empty() {
+            let none = l.pick(
+                "- 现在没有能用的 Agent：告诉用户到设置的「Agent」里接入一个，或检查已有的",
+                "- No Agent can work now: tell the user to add one, or check those there are, under Agents in Settings",
+            );
+            lines.push(none.into());
         }
         for p in janus_base::config::logged(self.library.presets(), &read("teams")).into_iter().flatten() {
             lines.push(tr!(l, "- {}（{}）：团队", "- {} ({}): a team", p.name, p.id));
-        }
-        let project = solo.project.as_deref().and_then(|id| self.library.project(id).ok());
-        if let Some(who) = project.map(|p| p.who).filter(|w| w.one() != Some(One::Employee(me)))
-            && let Ok(name) = self.library.who_name(&who, l)
-        {
-            let team = matches!(who, Who::Preset(_) | Who::Team(_));
-            let kind = if team { l.pick("团队", "a team") } else { l.pick("一个人", "one person") };
-            lines.push(tr!(l, "- 不写 to 时：{name}，{kind}", "- With no `to`: {name}, {kind}"));
         }
         lines.join("\n")
     }

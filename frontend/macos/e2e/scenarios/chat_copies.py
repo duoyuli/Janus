@@ -115,10 +115,10 @@ def chat_copies(ctx, c):
 
 @scenario("hub-work", own=True, budget=150)
 def hub_work(ctx, c):
-    """接口人派活，仓库里发生什么：两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉接口人一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除接口人的对话，派出去的活和副本还在"""
+    """接口人派活，仓库里发生什么：派给数字员工、没写交给谁都被拒绝，说明能派给谁；派给 Agent 的两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉接口人一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除接口人的对话，派出去的活和副本还在"""
     with ctx.private("hub-work") as ctx:
         t = ctx.team("hub-work", members=("desk", "worker"))
-        desk, worker = t.member("desk"), t.member("worker")
+        desk, worker, agent = t.member("desk"), t.member("worker"), t.agent()
         saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
         ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
         repo = git_repo(ctx.path("hub-work", "chats", "账本"), {"README.md": "ledger\n"})
@@ -137,6 +137,9 @@ def hub_work(ctx, c):
             said, err = t.fake.board(chat.id, "lead").call(name, args)
             return said if err else json.loads(said)
 
+        def hand(chat, goal, **more):
+            return call(chat, "dispatch", goal=goal, to=agent, **more)
+
         def heard(chat, id_):
             return [e["data"] for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == id_]
 
@@ -151,9 +154,12 @@ def hub_work(ctx, c):
         chat = hub(pid)
         c(os.path.realpath(chat.detail()["run"]["workdir"]) == os.path.realpath(repo), "接口人自己在用户的文件夹里，有没提交的内容也不用副本")
         before = [_git(repo, "status", "--porcelain"), _git(repo, "rev-parse", "HEAD")]
-        first, second = (call(chat, "dispatch", goal=f"[write total.ts] {x}", title=x)["id"] for x in ("加合计", "加税率"))
+        no_one, employee = call(chat, "dispatch", goal="加合计"), call(chat, "dispatch", goal="加合计", to=worker)
+        c(all(isinstance(x, str) and f"（{agent}）：Agent" in x and f"（{t.preset['id']}）：团队" in x and f"（{worker}）" not in x for x in (no_one, employee))
+          and "数字员工" in employee and call(chat, "dispatched")["work"] == [], f"没写交给谁、写了数字员工都没派出去，回答里列出能派给谁（{no_one}；{employee}）")
+        first, second = (hand(chat, f"[write total.ts] {x}", title=x)["id"] for x in ("加合计", "加税率"))
         told = [back(chat, i) for i in (first, second)]
-        c(all(d["handed"]["why"] == "done" and d["text"].startswith("（Janus 送来的，不是用户说的）") for d in told), "没写交给谁就用项目默认的；两件都做完，各送回一次，标明不是用户说的")
+        c(all(d["handed"]["why"] == "done" and d["text"].startswith("（Janus 送来的，不是用户说的）") for d in told), "两件都做完，各送回一次，标明不是用户说的")
         c([_git(repo, "status", "--porcelain"), _git(repo, "rev-parse", "HEAD")] == before, "用户的文件夹、没提交的内容和分支都没变")
         names = t.fake.board(first, "lead").tools()
         refused, err = t.fake.board(first, "lead").call("dispatch", {"goal": "再派一层"})
@@ -184,7 +190,7 @@ def hub_work(ctx, c):
         c(merge(second) and read_file(f"{repo}/total.ts") == "合计\n税率\n" and read_file(f"{repo}/草稿.md") == "写到一半\n",
           "跟上以后合进去，两边的改动都在，用户没提交的内容也在")
 
-        cut = call(chat, "dispatch", goal="[slow] 做很久")["id"]
+        cut = hand(chat, "[slow] 做很久")["id"]
         wait(lambda: ctx.run(cut).has("session.prompt"), "第三件开始做", 60)
         ctx.server.stop()
         ctx.server.start()
@@ -200,12 +206,12 @@ def hub_work(ctx, c):
         c([len(heard(chat, i)) for i in (first, second, cut)] == [1, 2, 1] and seen.get("takenOver"), "再重启也不重复送；用户说过话的算接手，不再送回，查看时写着")
 
         loose = hub(project("手稿", plain))
-        one = call(loose, "dispatch", goal="[hold] 改第一章")["id"]
-        no = call(loose, "dispatch", goal="改第二章")
+        one = hand(loose, "[hold] 改第一章")["id"]
+        no = hand(loose, "改第二章")
         c(isinstance(no, str) and "不是 Git 仓库" in no and one in no, f"不是 Git 仓库：前一件没结束，第二件退回（{no}）")
         t.fake.touch("chat-go")
         back(loose, one)
-        back(loose, call(loose, "dispatch", goal="改第二章")["id"])
+        back(loose, hand(loose, "改第二章")["id"])
         c(True, "前一件结束以后，第二件派得出去")
 
         ctx.api("DELETE", ctx.at(chat.id))

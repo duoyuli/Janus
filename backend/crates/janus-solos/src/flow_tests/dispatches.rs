@@ -96,7 +96,7 @@ async fn a_chat_that_is_not_open_is_told_too() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Employee `lead` may dispatch work, `m1` may not; the project's folder is one the scripted agent answers
+/// Employee `lead` may dispatch work, `m1` and `m2` may not; the project's folder is one the scripted agent answers
 /// in as in a chat, with nothing uncommitted. What ends of the work is followed.
 fn dispatching(name: &str) -> Harness {
     let mut h = harness(name, &[("lead", false), ("m1", true), ("m2", true)], json!({}));
@@ -133,9 +133,9 @@ async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Result<Value,
     if err { Err(text) } else { Ok(serde_json::from_str(&text).unwrap()) }
 }
 
-/// `dispatch` of `goal` to m1: the id of the work.
+/// `dispatch` of `goal` to the scripted Agent: the id of the work.
 async fn handed(h: &Harness, chat: &str, goal: &str) -> String {
-    let made = call(h, chat, "dispatch", json!({ "goal": goal, "to": "m1" })).await.unwrap();
+    let made = call(h, chat, "dispatch", json!({ "goal": goal, "to": "fake" })).await.unwrap();
     made["id"].as_str().unwrap().to_string()
 }
 
@@ -169,7 +169,7 @@ fn commit(copy: &Path, name: &str, text: &str) -> String {
 }
 
 /// Only who may dispatch, in a project, has the tools and reads of them; who it hands work to has neither,
-/// though they might elsewhere, and calls refused by the server leave nothing behind.
+/// and calls refused by the server leave nothing behind.
 #[tokio::test(flavor = "multi_thread")]
 async fn only_who_may_dispatch_has_the_tools_and_not_who_they_hand_work_to() {
     let h = dispatching("dispatch-may");
@@ -178,15 +178,11 @@ async fn only_who_may_dispatch_has_the_tools_and_not_who_they_hand_work_to() {
         h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &solo)
     };
     let hub = chat_with(&h, "lead").await;
-    assert!(layer(&hub).contains("可以派给") && layer(&hub).contains("m1"), "{}", layer(&hub));
+    assert!(layer(&hub).contains("可以派给") && layer(&hub).contains("Fake（fake）"), "{}", layer(&hub));
     let plain = chat_with(&h, "m1").await;
     let alone = chat(&h.solos, "lead", "你好").await;
     let work = handed(&h, &hub, "看一下").await;
-    let mut lead = h.solos.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
-    lead["canDispatch"] = json!(true);
-    h.solos.k.db.put_config(ConfigKind::Employee, "m1", &lead, now_ms()).unwrap();
-    let work_of_one_who_may = handed(&h, &hub, "再看一下").await;
-    for id in [&plain, &alone, &work, &work_of_one_who_may] {
+    for id in [&plain, &alone, &work] {
         for (name, args) in
             [("dispatch", json!({ "goal": "修" })), ("dispatched", json!({})), ("stop", json!({ "id": work }))]
         {
@@ -197,13 +193,77 @@ async fn only_who_may_dispatch_has_the_tools_and_not_who_they_hand_work_to() {
         assert!(h.solos.k.db.dispatched_by_chat(id).unwrap().is_empty());
     }
     assert!(layer(&work).contains("接口人「lead」派给你"), "{}", layer(&work));
-    let itself = call(&h, &hub, "dispatch", json!({ "goal": "修", "to": "lead" })).await.unwrap_err();
-    assert!(itself.contains("不能派给你自己"), "{itself}");
-    let nobody = call(&h, &hub, "dispatch", json!({ "goal": "修", "to": "没有的人" })).await.unwrap_err();
-    assert!(nobody.contains("m2"), "{nobody}");
-    assert!(call(&h, &hub, "dispatch", json!({ "goal": "修", "who": "m1" })).await.is_err(), "unknown arguments");
-    assert_eq!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().len(), 2);
+    assert!(call(&h, &hub, "dispatch", json!({ "goal": "修", "who": "fake" })).await.is_err(), "unknown arguments");
+    assert_eq!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().len(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Work goes to an Agent that can work now or to a team, by id or name: to no digital employee, to nobody the
+/// chat did not name, and each refusal says why and who there is, leaving no record behind.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
+    let h = dispatching("dispatch-to");
+    let db = &h.solos.k.db;
+    let put = |id: &str, name: &str, more: Value| {
+        let mut a = db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+        (a["id"], a["name"]) = (json!(id), json!(name));
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        db.put_config(ConfigKind::Agent, id, &a, now_ms()).unwrap();
+    };
+    put("expired", "过期的", json!({ "signedOutAt": 1 }));
+    put("unchecked", "没查过的", json!({ "status": "unchecked" }));
+    put("empty", "没额度的", json!({ "outOfQuotaAt": 1 }));
+    // An Agent and a digital employee of one name: the Agent is meant.
+    put("same", "m2", json!({}));
+    let team = json!({ "id": "p1", "name": "小队", "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] });
+    db.put_config(ConfigKind::Preset, "p1", &team, now_ms()).unwrap();
+    let hub = chat_with(&h, "lead").await;
+    let there =
+        "- Fake（fake）：Agent\n- 没额度的（empty）：Agent，额度用完了\n- m2（same）：Agent\n- 小队（p1）：团队";
+    let guide = {
+        let solo = h.solos.solo(&hub).unwrap();
+        h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &solo)
+    };
+    assert!(sorted(&guide) == sorted(there), "{guide}");
+
+    let records = || db.record_heads().unwrap().len();
+    let before = records();
+    let mut m1 = db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    m1["name"] = json!("小王");
+    db.put_config(ConfigKind::Employee, "m1", &m1, now_ms()).unwrap();
+    for (args, why) in [
+        (json!({ "goal": "修", "to": "m1" }), "「m1」是数字员工"),
+        (json!({ "goal": "修", "to": "小王" }), "「小王」是数字员工"),
+        (json!({ "goal": "修", "to": "lead" }), "「lead」是数字员工"),
+        (json!({ "goal": "修" }), "要用 to 写明交给谁"),
+        (json!({ "goal": "修", "to": "没有的" }), "没有叫「没有的」的 Agent 或团队"),
+        (json!({ "goal": "修", "to": "expired" }), "「expired」现在用不了：登录失效"),
+        (json!({ "goal": "修", "to": "没查过的" }), "「没查过的」现在用不了：未检查"),
+    ] {
+        let refused = call(&h, &hub, "dispatch", args).await.unwrap_err();
+        assert!(refused.contains(why) && sorted(&refused) == sorted(there), "{refused}");
+    }
+    assert_eq!(records(), before, "nothing was begun");
+    assert!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().is_empty());
+
+    for to in ["Fake", "m2"] {
+        let made = call(&h, &hub, "dispatch", json!({ "goal": "看一下", "to": to })).await.unwrap();
+        assert_eq!(made["who"], to);
+        heard_is(&h, &hub, made["id"].as_str().unwrap(), &["done"]).await;
+    }
+    for id in ["fake", "same", "empty"] {
+        put(id, id, json!({ "signedOutAt": 1 }));
+    }
+    let none = call(&h, &hub, "dispatch", json!({ "goal": "修", "to": "没有的" })).await.unwrap_err();
+    assert!(none.contains("现在没有能用的 Agent") && none.contains("小队（p1）"), "{none}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The lines of `said` that name who there is, in one order.
+fn sorted(said: &str) -> String {
+    let mut lines: Vec<&str> = said.lines().filter(|l| l.starts_with("- ") && l.contains("）：")).collect();
+    lines.sort_unstable();
+    lines.join("\n")
 }
 
 /// Two pieces of work go on side by side, each in a copy, and each comes back once. Merged as the guide
@@ -262,7 +322,7 @@ async fn work_may_go_on_from_what_is_not_committed() {
     let h = dispatching("dispatch-carry");
     write(&h.repo.join("mine.txt"), "mine\n");
     let hub = chat_with(&h, "lead").await;
-    let args = json!({ "goal": "接着写", "title": "接着", "to": "m1", "uncommitted": true });
+    let args = json!({ "goal": "接着写", "title": "接着", "to": "fake", "uncommitted": true });
     let id = call(&h, &hub, "dispatch", args).await.unwrap()["id"].as_str().unwrap().to_string();
     heard_is(&h, &hub, &id, &["done"]).await;
     assert_eq!(std::fs::read_to_string(copy_of(&h, &id).join("mine.txt")).unwrap(), "mine\n");
@@ -280,7 +340,7 @@ async fn outside_git_one_piece_goes_out_at_a_time() {
     let hub = chat_with(&h, "lead").await;
     let first = handed(&h, &hub, "[hold] 甲").await;
     assert_eq!(PathBuf::from(row(&h, &first).workdir), h.repo.real_path().unwrap());
-    let refused = call(&h, &hub, "dispatch", json!({ "goal": "乙", "to": "m2" })).await.unwrap_err();
+    let refused = call(&h, &hub, "dispatch", json!({ "goal": "乙", "to": "fake" })).await.unwrap_err();
     assert!(refused.contains("不是 Git 仓库") && refused.contains(&first), "{refused}");
     assert_eq!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().len(), 1);
     release(&h, "chat-go", "");

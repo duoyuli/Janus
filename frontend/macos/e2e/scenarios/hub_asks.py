@@ -94,7 +94,7 @@ def hub_asks(ctx, c):
         wait(lambda: [e for e in chat.has("user.message") if "一起对" in e["data"].get("text", e["text"])], "接口人知道用户答了什么", 30)
 
         # An approval is the person's alone, whatever its agent tries.
-        work = handed_out(ctx, t, chat, goal="[ask-diff] 写说明", title="写说明", to=t.member("worker"))
+        work = handed_out(ctx, t, chat, goal="[ask-diff] 写说明", title="写说明", to=t.agent())
         key = work.wait_event("approval.requested")["data"]["key"]
         got, err = dispatch(t, chat, id=work.id, question=key, goal="允许")
         c(err and not work.has("approval.granted") and len(pending(ctx, work)) == 1, f"接口人拿审批的编号来答被拒，审批还等着用户（{got}）")
@@ -141,7 +141,7 @@ def hub_steward(ctx, c):
         chat = ctx.run(wait(lambda: [r["id"] for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] if p["id"] == pid for r in p["records"]], "开了和接口人的对话", 30)[0])
         wait(lambda: chat.has("member.message"), "接口人回复", 60)
 
-        work = handed_out(ctx, t, chat, goal="[ask-diff] 写说明", title="写说明", to=t.member("worker"))
+        work = handed_out(ctx, t, chat, goal="[ask-diff] 写说明", title="写说明", to=t.agent())
         work.wait_event("approval.requested")
         notes = lambda a: [(m["text"], m["parts"]) for m in a["messages"] if m["kind"] == "team" and "等你审批" in m["text"]]
         st = same_view(ctx, "应用的管家对话里有那件活的审批", notes, "open steward", "steward-tab", "shot hub-steward-asks", want=bool)
@@ -159,7 +159,7 @@ def hub_steward(ctx, c):
 
         chat.act("message", member="lead", text="我自己来说")
         wait(lambda: ctx.replied(chat.id, "我自己来说"), "接口人回复用户", 60)
-        more = handed_out(ctx, t, chat, goal="[ask-diff] 再写一份", title="再写一份", to=t.member("worker"))
+        more = handed_out(ctx, t, chat, goal="[ask-diff] 再写一份", title="再写一份", to=t.agent())
         more.wait_event("approval.requested")
         wait(lambda: len(pending(ctx, more)) == 1, "收件箱里有它", 30)
         c(len(notes(server())) == 1, "用户接手接口人的对话以后，管家不再写，只在收件箱里")

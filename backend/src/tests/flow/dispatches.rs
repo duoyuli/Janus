@@ -21,6 +21,10 @@ async fn hub_chat(h: &mut Harness) -> String {
     lead["canDispatch"] = json!(true);
     db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     h.app.solos.follow_dispatched();
+    // The project's team, saved as one: work is dispatched to a team by its name.
+    let mut crew = project["who"]["team"].clone();
+    (crew["id"], crew["name"]) = (json!("crew"), json!("小队"));
+    db.put_config(ConfigKind::Preset, "crew", &crew, now_ms()).unwrap();
     let who = One::Employee("lead".into());
     let c = NewChat { who, project: "ws".into(), text: "你好".into(), ..NewChat::default() };
     let id = h.app.solos.create_chat(c).await.unwrap();
@@ -39,14 +43,14 @@ fn heard(h: &Harness, chat: &str, id: &str) -> Vec<Value> {
     said.into_iter().filter(|d| d["handed"]["id"] == id).collect()
 }
 
-/// With nobody named the project's team gets it. Its delivery is told the chat, more is for the same run,
+/// A team gets it as a goal run. Its delivery is told the chat, more is for the same run,
 /// also after it, and its answer comes back too; the chat's page hears of the run without asking.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_team_delivers_to_the_chat_that_dispatched_it_and_goes_on_when_told_more() {
     let mut h = harness("dispatch-team", &[("lead", false), ("m1", false)], json!({}));
     let hub = hub_chat(&mut h).await;
     let mut notices = Notices::new(&h.app);
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出" })).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出", "to": "crew" })).await;
     let run = made["id"].as_str().unwrap().to_string();
     let row = h.app.k.db.record(&run).unwrap().unwrap();
     assert_eq!((row.kind, &row.origin), (RecordKind::Goal, &RecordOrigin::Chat { chat_id: hub.clone() }));
@@ -84,7 +88,7 @@ async fn a_run_that_was_stopped_takes_no_more() {
     let hub = hub_chat(&mut h).await;
     let mut runs = vec![];
     for goal in ["甲", "乙"] {
-        let made = call(&h, &hub, "dispatch", json!({ "goal": goal })).await;
+        let made = call(&h, &hub, "dispatch", json!({ "goal": goal, "to": "crew" })).await;
         runs.push(made["id"].as_str().unwrap().to_string());
     }
     call(&h, &hub, "stop", json!({ "id": runs[0] })).await;
@@ -106,7 +110,7 @@ async fn a_run_that_was_stopped_takes_no_more() {
 async fn a_team_sent_back_after_its_delivery_is_stopped_for_that_round_alone() {
     let mut h = harness("dispatch-rework", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "T2": ["slow"] }));
     let hub = hub_chat(&mut h).await;
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出" })).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出", "to": "crew" })).await;
     let run = made["id"].as_str().unwrap().to_string();
     let shown = async || {
         let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
@@ -186,7 +190,7 @@ async fn a_critique_that_was_stopped_holds_no_later_round() {
     let members = &[("lead", false), ("m1", true), ("m2", true)];
     let mut h = harness("dispatch-critique", members, json!({ "T1": ["write:a.txt"], "C1": ["slow"], "C2": ["ok"] }));
     let hub = hub_chat(&mut h).await;
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完" })).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "to": "crew" })).await;
     let run = made["id"].as_str().unwrap().to_string();
     let prompts = || count(&events(&h.app, &run), "session.prompt");
     wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
@@ -215,14 +219,14 @@ async fn a_critique_that_was_stopped_holds_no_later_round() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What the chat's page says of a piece of one person's work, and whether it can be stopped, is so at each
+/// What the chat's page says of a piece of one Agent's work, and whether it can be stopped, is so at each
 /// moment: its session still opening, stopped before it began, stopped in a turn with more waiting, done.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_page_offers_to_stop_work_just_when_it_can_be_stopped() {
     let mut h = harness("dispatch-page", &[("lead", false), ("m1", true)], json!({}));
     let hub = hub_chat(&mut h).await;
     release(&h, "open-hold", "");
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "甲", "to": "m1" })).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "甲", "to": "fake" })).await;
     let id = made["id"].as_str().unwrap().to_string();
     let shown = async || {
         let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
@@ -271,7 +275,7 @@ async fn the_page_offers_to_stop_work_just_when_it_can_be_stopped() {
 async fn work_that_failed_reads_as_broken_off_once_looked_at() {
     let mut h = harness("dispatch-failed-seen", &[("lead", false), ("m1", false)], json!({}));
     let hub = hub_chat(&mut h).await;
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "[fail] 改一下", "to": "m1" })).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "[fail] 改一下", "to": "fake" })).await;
     let id = made["id"].as_str().unwrap();
     wait_until(&h.app, id, "it fails", |e| has(e, "run.failed")).await;
     let row = h.app.k.db.record(id).unwrap().unwrap();

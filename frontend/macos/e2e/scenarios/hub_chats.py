@@ -9,7 +9,7 @@ from scenarios import listed, scenario
 
 
 def hand_out(desk_board, who, title, text):
-    """The chat's agent hands a piece of work out with its own tool; the record it became."""
+    """The chat's agent hands a piece of work out to Agent `who` with its own tool; the record it became."""
     said, refused = desk_board.call("dispatch", {"to": who, "title": title, "goal": text})
     if refused:
         raise Failure(f"没派出去：{said}")
@@ -29,8 +29,8 @@ def desk_project(ctx, name, desk):
 def hub_chats(ctx, c):
     """接口人对话把活派出去：打开「可以派活」以后才派得出去，输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在接口人下面；那件活的审批显示在接口人的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
     with ctx.private("hub-chats") as ctx:
-        t = ctx.team("hub-chats", members=("desk", "worker"))
-        desk, worker = t.member("desk"), t.member("worker")
+        t = ctx.team("hub-chats", members=("desk",))
+        desk, worker = t.member("desk"), t.agent()
         if ctx.app:
             st = ctx.app.until(lambda s: s["employeeEdit"] and s["employeeEdit"]["id"] == desk, "数字员工的设置", "reload", f"employee {desk}", "shot hub-employee")
             c(not st["employeeEdit"]["draft"].get("canDispatch") and drawn(ctx.app.picture("hub-employee")), "应用：「可以派活」默认关着（hub-employee.png）")
@@ -150,8 +150,8 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
 def hub_english(ctx, c):
     """英文界面里派活的卡片、顶部一行、设置开关都是英文，窄窗口也放得下"""
     with ctx.private("hub-english", settings={"janus.language": "en"}) as ctx:
-        t = ctx.team("hub-english", members=("desk", "worker"))
-        desk, worker = t.member("desk"), t.member("worker")
+        t = ctx.team("hub-english", members=("desk",))
+        desk, worker = t.member("desk"), t.agent()
         pid = desk_project(ctx, "hub-english", desk)
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "Two things"})["id"])
         wait(lambda: ctx.replied(chat.id, "Two things"), "接口人回复", 60)

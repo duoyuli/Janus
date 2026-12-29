@@ -84,6 +84,11 @@ impl AgentView {
     pub fn problem(&self, l: Lang) -> Option<Problem> {
         self.agent.problem(self.phase, l)
     }
+
+    /// Whether work can be given to it: its check passed and its sign-in was not refused since.
+    pub fn ready(&self) -> bool {
+        self.phase == AgentPhase::Ok && self.agent.signed_out_at.is_none()
+    }
 }
 
 #[cfg(test)]

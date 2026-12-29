@@ -22,8 +22,8 @@ impl WorkTool {
     /// What the `janus` server's `instructions` say of these tools, one line each.
     pub const LINES: &[(&str, &str)] = &[
         (
-            "dispatch：把一件事派给一个人或一支团队去做；对派出过的，补充要求或发回返工。",
-            "dispatch: hand a piece of work to one person or a team; for one already handed out, add to it or send it back.",
+            "dispatch：把一件事派给一个 Agent 或一支团队去做；对派出过的，补充要求或发回返工。",
+            "dispatch: hand a piece of work to an Agent or a team; for one already handed out, add to it or send it back.",
         ),
         (
             "dispatched：看派出去的事各到哪一步，展开一件看过程和改动。",
@@ -45,7 +45,7 @@ impl WorkTool {
                 "inputSchema": { "type": "object", "properties": {
                     "goal": s("要它做的事，写给做的人看：它看不到你和用户的对话。", "What it is to do, written for whoever does it: they do not see your conversation with the user."),
                     "title": s("几个字的标题，用户在列表里看到它。", "A title of a few words; the user sees it in the list."),
-                    "to": s("交给谁：数字员工、Agent 或团队的 id 或名字。不写就交给项目默认的。", "Who it goes to: the id or name of a digital employee, an Agent or a team. Left out, whoever the project's work goes to by default."),
+                    "to": s("交给谁：Agent 或团队的 id 或名字，派新的事时必写。", "Who new work goes to, always given then: the id or name of an Agent or a team."),
                     "uncommitted": { "type": "boolean", "description": t(
                         "从用户还没提交的内容接着做。默认不带，它看不到那些内容。",
                         "Go on from what the user has not committed. By default it is not brought along and they do not see it."
