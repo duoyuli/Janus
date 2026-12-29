@@ -40,11 +40,13 @@ public sealed partial class AppStore
     /// where the click did not come to that; null where it did.</summary>
     public string? GoToFile(string path)
     {
-        if (!Path.Exists(path)) return L.Text($"找不到「{Path.GetFileName(path)}」，它可能被移走或删除了。");
+        if (!Path.Exists(path)) return Gone(path);
         if (OwnApp.OpensLinked(path) && File.Exists(path)) return OpenFile(path);
         Services.Effects.Reveal(path);
         return null;
     }
+
+    public static string Gone(string path) => L.Text($"找不到「{Path.GetFileName(path)}」，它可能被移走或删除了。");
 
     /// <summary>Open the file at <paramref name="path"/> in its app. Where it does not open, it is shown in its folder, and what to tell the person is returned.</summary>
     public string? OpenFile(string path)
@@ -122,6 +124,7 @@ public sealed class Document(AppStore root, DocSource source, string path) : Obs
         var n = order.Begin("text");
         Loadable<string> read;
         try { read = new Loadable<string>.Loaded(await Source.Text(Path)); }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { read = new Loadable<string>.Failed(new(AppStore.Gone(Path), "", e.Message) { Owner = Problem.Party.User, Context = L.Text("读取文件失败") }); }
         catch (Exception e) when (e is ApiException or IOException or UnauthorizedAccessException) { read = new Loadable<string>.Failed(Problem.Of(e) with { Context = L.Text("读取文件失败") }); }
         if (order.Land("text", n)) Text = read;
     }

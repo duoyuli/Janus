@@ -73,6 +73,21 @@ public sealed class DocumentTests
         Assert.Null(DocLink.Of(Doc, @"~/\\server\share\a.md"));
     }
 
+    /// <summary>In the app's words, not those of .NET, and no fault of the app's to report.</summary>
+    [Theory]
+    [InlineData("没有.md")]
+    [InlineData("没有的文件夹/没有.md")]
+    public void A_document_that_is_gone_is_said_to_be(string name) => Run(async () =>
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"janus-{Guid.NewGuid():N}", name);
+        if (!name.Contains('/', StringComparison.Ordinal)) Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var document = new Document(new FakeService().Store(), DocSource.Local, path);
+        await document.Load();
+        var said = Assert.IsType<Loadable<string>.Failed>(document.Text).Why;
+        Assert.Equal(("找不到「没有.md」，它可能被移走或删除了。", "", Problem.Party.User), (said.Title, said.Fix, said.Owner));
+        if (!name.Contains('/', StringComparison.Ordinal)) Directory.Delete(Path.GetDirectoryName(path)!);
+    });
+
     [Fact]
     public void A_linked_file_opens_or_is_shown_and_what_does_not_is_said() => Run(() =>
     {
