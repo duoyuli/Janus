@@ -31,11 +31,11 @@ extension Snapshots {
                                  "at": JSON($0.at?.driverName), "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
         }
         let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"]] }) }
-        // Records as the sidebar draws them.
-        func records(_ xs: [RecordRow]) -> JSON {
-            JSON.array(xs.map { ["under": $0.under.map { ["label": JSON($0.label), "more": JSON($0.more), "records": records($0.records)] } ?? .null,
+        // Records as the sidebar draws them: under the chat that dispatched them (`deeper`) none has the mark of a copy.
+        func records(_ xs: [RecordRow], deeper: Bool = false) -> JSON {
+            JSON.array(xs.map { ["under": $0.under.map { ["label": JSON($0.label), "more": JSON($0.more), "records": records($0.records, deeper: true)] } ?? .null,
                                  "id": JSON($0.id), "owner": JSON($0.owner.rawValue), "title": JSON($0.title), "label": JSON($0.label.0), "waiting": JSON($0.waiting),
-                                 "time": JSON($0.time), "atWork": JSON($0.atWork), "inCopy": JSON($0.inCopy?.files ?? 0), "project": JSON($0.project), "origin": JSON($0.origin?.rawValue),
+                                 "time": JSON($0.time), "atWork": JSON($0.atWork), "inCopy": JSON(deeper ? 0 : $0.inCopy?.files ?? 0), "project": JSON($0.project), "origin": JSON($0.origin?.rawValue),
                                  "people": JSON.array($0.people.map { JSON($0.name) })] })
         }
         let groups = { (xs: [SidebarView.Group]) in

@@ -50,6 +50,8 @@ def hub_chats(ctx, c):
             return next((i for i in (r["dispatched"] or {"items": []})["items"] if i["id"] == id_), None)
 
         c(page()["dispatched"] is None and page()["note"], f"没派过活时没有顶部那一行，输入框旁写着「{page()['note']}」")
+        opens = next(line["sub"] for line in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if line["kind"] == "divider")
+        c("要改的派出去" in opens and "直接改" not in opens, f"对话开头也写着不改（{opens}）")
         ctx.ui(c, chat.id, lambda r, s: r["dispatched"] is None and r["note"] == page()["note"], "输入框旁写着只看不改，顶部没有那一行")
 
         # Two at once: one waits for the person's word before it writes, one keeps going.
@@ -57,6 +59,10 @@ def hub_chats(ctx, c):
         goes = hand_out(board, worker, "改 CSV 导出", "[slow] 改 CSV 导出")
         wait(lambda: (item(asks) or {}).get("waiting") and item(goes), "两件都派出去了，一件在等审批", 60)
         wait(lambda: ctx.run(goes).has("message.routed", data__delivery="prompt"), "另一件开始做了", 60)
+        # What tells the agent whose words these are is not shown to the person.
+        told = ctx.api("GET", f"{ctx.at(goes)}/view?lang=zh")["lines"].values()
+        bubbles = [b for line in told if line["kind"] == "bubbles" for b in line["items"]]
+        c({b["text"] for b in bubbles} == {"[slow] 改 CSV 导出"} and any(b["by"] for b in bubbles), f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
         now = page()
         c([i["id"] for i in now["dispatched"]["items"]] == [asks, goes] and now["dispatched"]["running"] == 1 and now["dispatched"]["waiting"] == 1,
           f"等用户的排最前，顶部写着「{now['dispatched']['line']}」")
@@ -74,6 +80,9 @@ def hub_chats(ctx, c):
         wait(lambda: page()["dispatched"]["line"] == "", "都停下以后，顶部那一行没有了", 60)
         c(True, "都停下以后，顶部那一行没有了")
         back = wait(lambda: [e for e in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["lines"].values() if e["kind"] == "handedBack" and e["id"] == asks], "做完的交回来了", 60)
+        seen = ctx.api("GET", f"{ctx.at(chat.id)}/view?session=member:lead&lang=zh")
+        drawn_rows = [seen["lines"].get(str(r.get("seq"))) for r in seen["sessions"]["member:lead"]["rows"]]
+        c(any((x or {}).get("kind") == "handedBack" for x in drawn_rows) and "Janus 送来的" not in json.dumps(drawn_rows, ensure_ascii=False), "写给接口人的 Agent 的开头，对话里看不到")
         c(len(back) == 1 and "\n" not in back[0]["line"] and "回复" in back[0]["text"], f"交回来的收成一行（{back}）")
         ctx.ui(c, chat.id, lambda r, s: [b["line"] for b in r["dispatched"]["handedBack"] if b["id"] == asks] == [back[0]["line"]] and not r["dispatched"]["line"],
                "交回来的是一行，顶部那一行没有了", pages=("talk",))
@@ -93,11 +102,11 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     c(len(of) == 1 and of[0]["from"] == "写团队说明", "应用：审批在接口人的对话里，写着来自哪件活")
 
     row = listed(st, pid)
-    c(asks not in row and [x["id"] for x in row[chat.id]["under"]["records"]] == [asks, goes] and row[chat.id]["under"]["label"] == "等你审批"
-      and chat.id not in st["sidebar"]["unfolded"], "应用：侧栏收在接口人下面，默认折叠，折着也看得出有事等你")
+    c(asks not in row and [x["id"] for x in row[chat.id]["under"]["records"]] == [goes, asks] and row[chat.id]["under"]["label"] == "等你审批"
+      and chat.id not in st["sidebar"]["unfolded"], "应用：侧栏收在接口人下面，和侧栏别处一样新的在前，默认折叠，折着也看得出有事等你")
     app.do("shot hub-side-folded")
     st = app.until(lambda s: chat.id in s["sidebar"]["unfolded"], "展开派出的活", "click 展开派出的活 " + row[chat.id]["title"], "shot hub-side-open")
-    c(all(x["inCopy"] is None for x in listed(st, pid)[chat.id]["under"]["records"]), "应用：派出的活不放副本标记")
+    c(all(not x["inCopy"] for x in listed(st, pid)[chat.id]["under"]["records"]), "应用：派出的活不放副本标记")
 
     for look, size in (("light", "1280x860"), ("dark", "1280x860"), ("light", "820x700")):
         name = f"hub-{look}-{size.split('x')[0]}"
@@ -113,11 +122,13 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
     st = app.until(lambda s: s["run"]["panelFull"] and s["run"]["work"]["loaded"], "铺满", "click 打开 改 CSV 导出", "page full", "shot hub-full")
     c(st["run"]["work"]["id"] == goes and drawn(app.picture("hub-full")), "应用：铺满看那件活（hub-full.png）")
     app.until(lambda s: not s["run"]["panelFull"] and s["run"]["work"], "Esc 先退出铺满", "press escape")
+    st = app.until(lambda s: s["run"]["panel"] is None, "关掉回到原处", "press escape")
+    c(st["run"]["id"] == chat.id and not [e for e in chat.events() if e["type"] == "message.retracted"], "应用：再按 Esc 关掉面板，还在接口人的对话，没撤回说过的话")
+    app.until(lambda s: (s["run"]["work"] or {}).get("loaded"), "再打开那件活", "click 打开 改 CSV 导出")
     app.do("work text 列名也改成中文", "work return")
     wait(lambda: [e for e in ctx.run(goes).events() if "列名也改成中文" in e["text"]], "在面板里说的话到了那件活", 30)
     c(not [e for e in chat.events() if e["type"] == "member.message" and "列名也改成中文" in e["text"]], "在面板里说的话只到那件活，不进接口人的对话")
-    st = app.until(lambda s: s["run"]["panel"] is None, "关掉回到原处", "press escape", "press escape")
-    c(st["run"]["id"] == chat.id, "应用：Esc 关掉面板，还在接口人的对话")
+    app.until(lambda s: s["run"]["panel"] is None, "用按钮关掉面板", "click 关闭面板（esc）")
 
     # From the sidebar the page changes instead.
     st = app.until(lambda s: s["run"]["id"] == asks and s["run"]["loaded"], "从侧栏打开换页面", f"open solo:{asks}", "shot hub-own-page")
