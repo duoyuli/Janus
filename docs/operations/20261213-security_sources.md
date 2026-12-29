@@ -65,9 +65,9 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 **Windows**：同样只从写在应用里的仓库取，两个渠道互不更新（[`Releases`](../../frontend/windows/src/Janus.Platform/Releases.cs)）。换文件的是随应用装上的 Velopack 更新程序，它自己也随更新替换。
 
 - **先验签，再读更新清单。** 清单写着每个文件的版本、大小和 SHA-256，签名要对得上应用里两把公钥（在用、备用）中的一把（[`UpdateKeys`](../../frontend/windows/src/Janus.Platform/UpdateKeys.cs)），版本要和标签一致，否则不下载，旧版照常用。只拿到发布令牌的人发不出能装上的版本，也不能拿旧版冒充。
-- **在用的私钥由 GitHub 保管**，在 [`release` 环境](#hosted_runner)里，只给签名那一步，从标准输入交给 `openssl`，不写成文件。维护者的 Mac 上留着一份（`~/.config/janus/signing/`，只有本人可读）。**备用的只在那台 Mac 上**：GitHub 那边泄露时换它签。签之前核对文件和公钥，应用要带正式公钥（[`update_signing.py`](../../frontend/windows/scripts/update_signing.py)）。
+- **在用的私钥由 GitHub 保管**，在 [`release` 环境](#hosted_runner)里，只给签名那一步，从标准输入交给 `openssl`，不写成文件。维护者的 Mac 上留着一份（`~/.config/janus/signing/`，只有本人可读），[从这台 Mac 发 Windows 版](../decisions/20261228-release_machines.md#windows_from_the_mac)时用它签，不进打包的虚拟机。**备用的只在那台 Mac 上**：GitHub 那边泄露时换它签。签之前核对文件和公钥，应用要带正式公钥（[`update_signing.py`](../../frontend/windows/scripts/update_signing.py)）。
 - 公钥打包时编进应用，启动后换不掉；测试另打带临时钥匙的包。
-- **明确接受**：[私钥交给 GitHub](../decisions/20261228-release_machines.md#windows_update_signature)，能推送 `v*` 标签的人就能签出应用会接受的更新；托管机器打包时被攻破，照样会签；本机的其他程序读得到私钥；更新说明不在签名里；差分合成的新包不再核对。
+- **明确接受**：[私钥交给 GitHub](../decisions/20261228-release_machines.md#windows_update_signature)，能推送 `v*` 标签的人就能签出应用会接受的更新；打包的托管机器或虚拟机被攻破，照样会签；本机的其他程序读得到私钥；更新说明不在签名里；差分合成的新包不再核对。
 
 <a id="model_prices"></a>
 ## 模型价格
