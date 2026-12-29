@@ -64,8 +64,8 @@ def run(ctx, c):
     r = t.run("写一份周报")
     layer = lead_layer(t.fake, before, "负责人的会话打开")
     c("先给结论再说原因" in layer and layer.index(LEAD) < layer.index("关于你（"), "团队任务的负责人在协作说明之后拿到「关于你」")
-    c(any((e.get("data") or {}).get("channel") == "about_you" for e in r.events() if e["type"] == "session.prompt"),
-      "任务里记着向负责人注入了「关于你」")
+    # Written down once the agent has opened the session, which is a moment after the agent has the layer.
+    c(r.wait_event("session.prompt", data__channel="about_you"), "任务里记着向负责人注入了「关于你」")
     r.finish()
     def project():
         return next(x for x in ctx.api("GET", "/api/setup?lang=zh")["projects"] if x["id"] == ws)

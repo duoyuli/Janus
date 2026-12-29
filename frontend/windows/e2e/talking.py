@@ -670,7 +670,8 @@ def pi_failed(ctx, c):
     chat = ctx.open_chat(pi)
     app = ctx.open()
     app.ready()
-    app.do(f"open solo:{chat.id}")
+    # Read before the turn fails: the app opens the session of a chat it has just read, and one opened so after the failure is not opened again below.
+    app.until(lambda s: s["run"]["loaded"], "对话读完了", f"open solo:{chat.id}")
     chat.act("message", text="[pi-fail:badkey]", member="lead")
     st = app.until(lambda s: any("Pi 没有登录，或凭据失效了" in t for t in s["texts"]), "对话写明 Pi 的凭据失效", show=lambda s: s["texts"])
     app.do("shot pi-failed")

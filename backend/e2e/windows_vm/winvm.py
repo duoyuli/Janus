@@ -207,7 +207,7 @@ def powershell(user, script, **kwargs):
     encoded = base64.b64encode(script.encode("utf-16-le")).decode()
     done = ssh(user, "powershell", "-NoProfile", "-EncodedCommand", encoded, capture_output=True, text=True, **kwargs)
     if done.returncode:
-        fail(f"虚拟机里的命令失败：{done.stdout}{done.stderr}")
+        fail(f"虚拟机里的命令失败（{done.returncode}）：{done.stdout}{done.stderr}")
     return done.stdout.strip()
 
 
@@ -587,11 +587,16 @@ def start(args):
 
 
 def close_welcome():
-    """关掉 Windows 的「入门」窗口。它登录后自己打开一次，还原后又是第一次；盖在最前面，按键都到它那里。桌面出来一秒左右它就启动，等到五秒。"""
+    """关掉 Windows 的「入门」窗口。它登录后自己打开一次，还原后又是第一次；盖在最前面，按键都到它那里。桌面出来一秒左右它就启动，忙的时候更晚：
+    等它出来，最多三十秒，一直没有也行。"""
     powershell(ADMIN, """$end = (Get-Date).AddSeconds(60)
         while (-not (Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -lt (Get-Date).AddSeconds(-5) })) {
             if ((Get-Date) -gt $end) { throw '桌面没有出来' }; Start-Sleep -Milliseconds 500 }
-        Get-Process WebExperienceHostApp -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue""")
+        $end = (Get-Date).AddSeconds(30)
+        while (-not (Get-Process WebExperienceHostApp -ErrorAction SilentlyContinue) -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 500 }
+        Get-Process WebExperienceHostApp -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        # 最后一条命令没找到东西，PowerShell 就以 1 退出。
+        exit 0""")
 
 
 def stop(args):
