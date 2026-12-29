@@ -18,6 +18,12 @@ public sealed class SideWindows(Defaults defaults)
     /// <summary>The page of the window that shows <paramref name="key"/>; null while there is none.</summary>
     public FrameworkElement? Page(string key) => open.GetValueOrDefault(key).Window?.Content as FrameworkElement;
 
+    /// <summary>Before the app ends: with two of them open, it would not.</summary>
+    public void Close()
+    {
+        foreach (var (_, window) in open.Values.ToList()) window.Close();
+    }
+
     /// <summary>Show <paramref name="key"/> in a window of its own, in the look of the one <paramref name="from"/> is in, where the person left the last one of its <paramref name="kind"/>.</summary>
     public void Show(string kind, string key, string title, FrameworkElement from, SizeInt32 size, SizeInt32 least, Func<UIElement> make)
     {
