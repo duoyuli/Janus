@@ -40,7 +40,10 @@ import struct
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+
+sys.dont_write_bytecode = True
+from local_http import LocalServer  # noqa: E402
 
 WAY, LOG, KIND = sys.argv[1:4]
 NEW, OLD = "2026-07-28", "2025-11-25"
@@ -365,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
 if WAY == "stdio":
     stdio()
 else:
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = LocalServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
     log("start")
     print(server.server_address[1], flush=True)

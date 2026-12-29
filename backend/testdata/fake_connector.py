@@ -34,8 +34,11 @@ import time
 from email.header import Header
 from email.utils import format_datetime, formataddr
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlencode, urlparse
+
+sys.dont_write_bytecode = True
+from local_http import LocalServer  # noqa: E402
 
 LOG = sys.argv[1]
 LOCK = threading.Lock()
@@ -391,7 +394,7 @@ class ImapServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+server = LocalServer(("127.0.0.1", 0), Handler)
 server.daemon_threads = True
 imap = ImapServer(("127.0.0.1", 0), Imap)
 threading.Thread(target=imap.serve_forever, daemon=True).start()
