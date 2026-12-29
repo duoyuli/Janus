@@ -141,6 +141,7 @@ impl Solos {
             kind,
             project: snapshot.project_id().map(str::to_owned),
             copy,
+            dispatches: row.dispatches(),
             workdir: PathBuf::from(row.workdir.as_str()),
             member,
             lang: snapshot.language,

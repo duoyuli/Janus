@@ -1,0 +1,50 @@
+//! What a chat's digital employee hands out to others (`dispatch`) and what comes back of it: the
+//! chat's log names each piece of work it dispatched (`work.dispatched`), and each message that
+//! tells it what came of one says so in its data (`user.message`, `data.handed`).
+
+use crate::record::LogOwner;
+use janus_base::wire_enum;
+use serde::{Deserialize, Serialize};
+
+/// A piece of work a chat dispatched (`work.dispatched` `data`): the record it became.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkDispatched {
+    pub id: String,
+    pub owner: LogOwner,
+}
+
+wire_enum! {
+    /// Why a piece of dispatched work comes back to the chat that dispatched it.
+    pub enum HandedWhy {
+        /// Whoever works on it is done with what it was last told, or has something to say first.
+        Done = "done",
+        /// The person stopped it.
+        Stopped = "stopped",
+        /// It broke off or failed.
+        Failed = "failed",
+        /// Its Agent is out of quota, and the person says how it goes on.
+        OutOfQuota = "out_of_quota",
+        /// It asks something before it goes on.
+        Asked = "asked",
+    }
+}
+
+/// What a piece of dispatched work comes back with, beside the message that tells the chat's agent
+/// (`user.message` `data.handed`): what the person reads of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandedBack {
+    /// The record that did it.
+    pub id: String,
+    /// What it was called then, and who did it: the one person, or the team.
+    pub title: String,
+    pub who: String,
+    pub why: HandedWhy,
+    /// Where its own log was: what it was told or did up to there is what this is about, so the
+    /// same end is told once (`RecordsDb::handed_to`).
+    pub until: i64,
+    /// Its own words, in Markdown: the reply, the question, or why it broke off.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
+}

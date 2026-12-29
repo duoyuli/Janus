@@ -473,9 +473,11 @@ fn a_snapshots_team_becomes_its_members() {
         let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
         serde_json::from_str(&c).unwrap()
     };
-    // Version 120 then gives each member the version of its employee: none, from before.
-    assert_eq!(config("old"), json!({ "members": [{ "id": "lead", "employeeVersion": null }], "git": false }));
-    assert_eq!(config("new"), json!({ "members": [{ "id": "m", "employeeVersion": null }] }));
+    // Version 120 then gives each member the version of its employee: none, from before; 161 says
+    // that nobody dispatched work.
+    let member = |id: &str| json!([{ "id": id, "employeeVersion": null, "canDispatch": false }]);
+    assert_eq!(config("old"), json!({ "members": member("lead"), "git": false }));
+    assert_eq!(config("new"), json!({ "members": member("m") }));
 }
 
 /// Version 84: a consolidation is a run of kind `consolidation`. Its kind, its `run.created`, the

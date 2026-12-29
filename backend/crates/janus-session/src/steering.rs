@@ -175,7 +175,8 @@ impl Sessions {
                 // have the message all the same, so it is not sent again.
                 // A slash command runs only as a prompt of its own: cut into a turn, the agent
                 // would read it as words. It waits for the turn to end like any queued message.
-                let offered = c.steering && !janus_base::text::is_command(&m.text);
+                // What came of dispatched work waits too: it is news to judge, not a word on this turn.
+                let offered = c.steering && m.from != Sender::Dispatched && !janus_base::text::is_command(&m.text);
                 if !self.steer_in(h, conn, sid, offered, &m, ctx).await {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
                     c.wait_for_turn(m);

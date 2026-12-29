@@ -179,6 +179,7 @@ pub fn test_run(project_size: usize) -> Run {
                 employee: String::new(),
                 employee_version: None,
                 propose_employees: false,
+                can_dispatch: false,
                 own_agent: None,
                 left: false,
             })

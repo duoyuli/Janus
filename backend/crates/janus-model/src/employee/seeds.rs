@@ -17,6 +17,8 @@ pub struct EmployeeSeed {
     /// Whether it proposes digital employees in a chat; a default employee's file says so with
     /// `proposeEmployees: true`, which only default employees are read for.
     pub propose_employees: bool,
+    /// Whether it dispatches work in a chat (`canDispatch: true`, read the same way).
+    pub can_dispatch: bool,
     /// Its picture, a square PNG.
     pub avatar: &'static [u8],
 }
@@ -37,8 +39,15 @@ impl EmployeeSeed {
                 return Err(format!("缺少 {key}"));
             }
         }
-        let propose_employees = janus_base::front_matter::field(text, "proposeEmployees").is_some_and(|v| v == "true");
-        Ok(EmployeeSeed { id: id.to_string(), file, name_en, propose_employees, avatar })
+        let on = |key: &str| janus_base::front_matter::field(text, key).is_some_and(|v| v == "true");
+        Ok(EmployeeSeed {
+            id: id.to_string(),
+            file,
+            name_en,
+            propose_employees: on("proposeEmployees"),
+            can_dispatch: on("canDispatch"),
+            avatar,
+        })
     }
 
     /// Every default employee of `files` (id, text, picture), in their order. A file that does not

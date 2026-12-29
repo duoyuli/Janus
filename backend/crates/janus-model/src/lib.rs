@@ -1,7 +1,8 @@
 //! `janus-model`: the types and rules of Janus's data that need neither `App` nor the database: a
 //! record (a goal run or a Solo), its status, the operations on it and its event log (`record`); a
 //! goal run's parts, issues, subtasks and traces (`run`); a Solo's action rule (`solo`); what a session gives the rest as data
-//! (`session`); the tools a session has on the `janus` server (`tools`); a chat's records (`chat`);
+//! (`session`); the tools a session has on the `janus` server (`tools`); a chat's records (`chat`) and the work it hands out
+//! (`dispatch`);
 //! a digital employee's file (`employee`); what holds a record's work up until someone acts and
 //! what a record asks of the person (`pending`), an inbox entry (`inbox`), and JSON fields read the
 //! way the events carry them (`json`); image attachments (`attachments`); worktrees on the
@@ -10,6 +11,7 @@
 
 pub mod attachments;
 pub mod chat;
+pub mod dispatch;
 pub mod employee;
 pub mod inbox;
 pub mod json;

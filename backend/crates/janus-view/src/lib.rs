@@ -21,6 +21,7 @@ mod audit;
 mod board;
 mod card;
 mod cards;
+mod dispatched;
 pub mod docs;
 pub mod feed;
 mod files;
@@ -223,8 +224,15 @@ impl Fold {
             words.name("lead")
         };
         let only = layout.session.as_deref();
-        let drawn =
-            sessions::Drawn { events: &self.shown, counts: &counts, lang: words.lang, detail, name: &name, only };
+        let drawn = sessions::Drawn {
+            events: &self.shown,
+            counts: &counts,
+            lang: words.lang,
+            detail,
+            reports: words.reports,
+            name: &name,
+            only,
+        };
         let mut sessions = sessions::sessions(&self.state, live, replaying, &drawn);
         // The group: the lead's conversation with the posts everyone should see in their place.
         let posts = self.feed.posts(&self.state, review.as_ref(), words);

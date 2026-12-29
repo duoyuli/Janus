@@ -4,18 +4,20 @@
 //! where goal runs and Solos meet (`janus_ports::Records`); a Loop's title of the Loops
 //! (`janus_ports::SoloStarts`).
 
+use crate::dispatched::Dispatcher;
 use crate::store::ViewsDb;
 use crate::{Drawn, Fold, Layout, RecordView, Views, Words, resources, suggest};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::Library;
 use janus_library::employee::looks::Looks;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::ops;
-use janus_model::record::{RecordKind, SoloKind};
+use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_ports::{Records, SoloStarts};
 use janus_session::{RecordSnapshot, Sessions, row_title};
 use serde_json::Value;
@@ -28,9 +30,9 @@ use std::sync::Arc;
 pub struct Pages {
     pub(crate) k: Arc<Kernel>,
     pub(crate) views: Arc<Views>,
-    library: Arc<Library>,
+    pub(crate) library: Arc<Library>,
     sessions: Arc<Sessions>,
-    records: Arc<dyn Records>,
+    pub(crate) records: Arc<dyn Records>,
     loops: Arc<dyn SoloStarts>,
 }
 
@@ -63,6 +65,15 @@ impl Pages {
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.records.live(id);
         let facts = self.records.facts(&row);
+        let from = self.dispatched_from(&row, lang)?;
+        words.reports = from.is_some() && !self.k.db.taken_over(id)?;
+        // Who the rows of the work it dispatched show, before they are written.
+        let given = if row.dispatches() { self.k.db.dispatched_by_chat(id)? } else { vec![] };
+        if !given.is_empty() {
+            let looks = self.library.looks()?;
+            let people = |r: &RecordRow| (r.id.clone(), self.library.people_of(&r.snapshot, &looks));
+            words.dispatched = given.iter().map(people).collect();
+        }
         let work = row.kind.copy_dir(&self.k.cfg.layout, id);
         let mut show = |f: &Fold, replaying: bool| -> Result<RecordView> {
             self.views.quota_choices(&row, &f.state, &mut words)?;
@@ -79,6 +90,15 @@ impl Pages {
             None => self.views.current(id, |f| show(f, false))??,
         };
         view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
+        view.page.from = from;
+        if row.dispatches() {
+            view.page.note = Some(Placed::from(PlaceWhy::Dispatcher).words(lang));
+        }
+        if until.is_none() && !given.is_empty() {
+            let turn = view.state.lead_turn();
+            let by = Dispatcher { name: words.name(Actor::Lead.as_str()), in_turn: live && !turn.idle };
+            view.page.dispatched = Some(self.dispatched(&given, &by, lang)?);
+        }
         Ok(Some(view))
     }
 
