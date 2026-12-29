@@ -174,6 +174,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 163 && has("runs", "folder_found") {
+        conn.execute_batch("ALTER TABLE runs DROP COLUMN folder_found;").unwrap();
+    }
     if version < 153 && has("steward_messages", "n") {
         before_message_numbers(conn);
     }

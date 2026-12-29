@@ -1187,3 +1187,10 @@ pub fn runs_take_a_title(tx: &Transaction) -> Result<usize> {
     }
     Ok(tx.query_row("SELECT COUNT(*) FROM runs", [], |r| r.get::<_, i64>(0))? as usize)
 }
+
+/// Data version 163: how a turn after a delivery found the person's folder (`folder_found`, none while no such
+/// turn is on), for the restart that cuts it off. A column already there is left alone, so it can run again.
+pub fn turns_keep_how_they_found_the_folder(tx: &Transaction) -> Result<usize> {
+    super::add_columns(tx, "runs", &[("folder_found", "TEXT")])?;
+    Ok(0)
+}

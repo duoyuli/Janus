@@ -150,6 +150,99 @@ async fn only_a_turn_that_changes_the_folder_commits_after_a_delivery() {
     }
 }
 
+/// A run delivered in the folder, that goes on for the person with `text` and is cut off by a restart in that
+/// turn; `half.txt` is the person's, begun before it.
+async fn cut_off(name: &str, text: &str) -> (Harness, String, usize) {
+    let mut h = clean(name, json!({ "T1": ["sh:notes.md"] }));
+    let run = one(&h, "T1").await;
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
+    let before = commits(&h);
+    std::fs::write(h.repo.join("half.txt"), "half\n").unwrap();
+    request_action(&h.runs, &run, &person(text)).await.ok().unwrap();
+    wait_logged(&h, "stays").await;
+    if text.contains("[write") {
+        wait_until(&h.runs, &run, "the edit", |e| data_of(e, "tool.call").iter().any(|d| d["paths"] != json!([])))
+            .await;
+    }
+    restarted(&mut h).await;
+    (h, run, before)
+}
+
+async fn thanked(h: &Harness, run: &str) {
+    request_action(&h.runs, run, &person("谢谢")).await.ok().unwrap();
+    wait_until(&h.runs, run, "the reply", |e| {
+        let at = e.iter().rposition(|e| e.kind == "user.message").unwrap();
+        e[at..].iter().any(|e| e.kind == "run.delivered" || e.kind == "member.status" && e.text.contains("已结束"))
+    })
+    .await;
+    lead_idle(&h.runs, run).await;
+}
+
+/// Janus restarts in a turn after the delivery that has changed a file: the result says that it is not committed,
+/// also after another restart, and the end of the next turn commits it, though that one changes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_turn_cut_off_after_a_delivery_changed_is_committed() {
+    let (mut h, run, before) = cut_off("direct-cut", "[write lead.md] [stay]").await;
+    let (state, note) = merge_of(&last(&h, &run, "run.merge_handed_back"));
+    assert_eq!(state, "blocked");
+    assert!(note.contains("还没提交") && note.contains("2 个文件") && note.contains("重启"), "{note}");
+    restarted(&mut h).await;
+    assert_eq!(data_of(&events(&h.runs, &run), "run.merge_handed_back").len(), 1, "said once");
+    assert_eq!(commits(&h), before);
+    thanked(&h, &run).await;
+    deliveries(&h, &run, 2).await;
+    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["half.txt".to_string(), "lead.md".into()]));
+    assert_eq!((merge_of(&last(&h, &run, "run.delivered")).0.as_str(), status_of(&h)), ("merged", String::new()));
+
+    // The folder is the person's again.
+    std::fs::write(h.repo.join("later.txt"), "later\n").unwrap();
+    lead_idle(&h.runs, &run).await;
+    restarted(&mut h).await;
+    thanked(&h, &run).await;
+    assert_eq!((commits(&h), status_of(&h)), (before + 1, "?? later.txt\n".into()));
+}
+
+/// The turn cut off changed nothing: what the person began before it and goes on with after is theirs, and
+/// nothing is said of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_cut_off_that_changed_nothing_commits_nothing() {
+    let (h, run, before) = cut_off("direct-cut-none", "[stay]").await;
+    std::fs::write(h.repo.join("half.txt"), "half\nmore\n").unwrap();
+    thanked(&h, &run).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!((commits(&h), data_of(&evs, "run.delivered").len()), (before, 1));
+    assert_eq!((status_of(&h), has(&evs, "run.merge_handed_back")), ("?? half.txt\n".into(), false));
+}
+
+/// Something changed while the turn was cut off, and nothing on record says that the turn did it: it is not
+/// committed by itself, the result says so, and the person has it committed by a word or commits it themselves.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_may_be_the_persons_after_a_restart_waits_for_their_word() {
+    for asks in [true, false] {
+        let (h, run, before) = cut_off(&format!("direct-cut-unsure-{asks}"), "[quiet lead.md] [stay]").await;
+        let (state, note) = merge_of(&last(&h, &run, "run.merge_handed_back"));
+        assert!(state == "blocked" && note.contains("分不清"), "{note}");
+        thanked(&h, &run).await;
+        assert_eq!((commits(&h), status_of(&h)), (before, "?? half.txt\n?? lead.md\n".into()));
+        if asks {
+            request_action(&h.runs, &run, &person("[merge] 提交吧")).await.ok().unwrap();
+            wait_until(&h.runs, &run, "committed", |e| data_of(e, "run.merged").len() == 2).await;
+            assert_eq!(committed(&h), ["half.txt", "lead.md"]);
+        } else {
+            sh(&h.repo, &["add", "half.txt", "lead.md"]);
+            sh(&h.repo, &["commit", "-q", "-m", "mine"]);
+            h.runs.merge_waiting().await;
+            assert_eq!(data_of(&events(&h.runs, &run), "run.merged").len(), 2);
+            thanked(&h, &run).await;
+            assert_eq!(data_of(&events(&h.runs, &run), "run.delivered").len(), 1, "nothing is left to deliver");
+        }
+        assert_eq!((commits(&h), status_of(&h)), (before + 1, String::new()));
+    }
+}
+
 /// Of two runs started at once, one gets the folder and the other a copy; the one in the copy,
 /// delivered first, is not merged under the other's feet and says what it waits for. Once the other is
 /// delivered it is merged by itself, and the next run gets the folder.

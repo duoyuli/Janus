@@ -349,7 +349,7 @@ impl Runs {
             DeliveryMerge::Uncommitted { why, files }
         });
         if matches!(done, DeliveryMerge::Nothing | DeliveryMerge::Committed { .. }) {
-            direct.is_committed();
+            self.folder_is_theirs(run_id, direct);
         }
         done
     }

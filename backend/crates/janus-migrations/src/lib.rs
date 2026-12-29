@@ -1011,6 +1011,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "加默认数字员工「接口人」：听用户说要什么，派给合适的人做，核对后汇报；已有的数字员工、团队和项目默认交给谁都不变",
         steps: &[Step::Defaults(steps::employees::add_liaison)],
     },
+    Migration {
+        version: 163,
+        name: "直接改文件夹的任务交付之后又开始一轮时，记下那一轮开始时文件夹的样子（runs.folder_found），重启后据此认出被打断的那一轮改过没有；以前的都没有记",
+        steps: &[Step::Custom(steps::runs::turns_keep_how_they_found_the_folder)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

@@ -81,6 +81,7 @@ session that is not a lead's waits in session/new (a session still opening, logg
 session/new fails once ("Authentication required"; the file is removed).
 A prompt that is not a subtask's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
+With "[stay]" in it the turn goes on after that (logged "stays"); "[quiet <file>]" writes that file with no edit reported, as a command would.
 One that names "[merge]" has Janus merge the result by that very message, in the turn it asks in (logged "merge taken|refused"), and says what came of it.
 A chat with one digital employee (a session in a `/chats/` or, in a copy of its project, a `/copies/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
@@ -1148,7 +1149,18 @@ def prompt(msg):
             snapshot(sid, given.get("context", 30000), 200000, {"amount": given["cost"], "currency": "USD"})
         say(sid, given["report"])
         return {"stopReason": "end_turn", "usage": tokens(given.get("tokens", 1500))}
+    q = re.search(r"\[quiet (\S+)\]", text)
+    if q and not subtask_of(text) and not critique_of(text):
+        # As a command would write it: Janus hears of no edit.
+        with open(q.group(1), "a") as f:
+            f.write("quiet\n")
     w = re.search(r"\[write (\S+)\]", text)
+    if "[stay]" in text and not subtask_of(text) and not critique_of(text):
+        # Stays in the turn after what it wrote, until it is stopped or Janus is.
+        if w:
+            edit(sid, w.group(1), "follow-up")
+        log("stays")
+        return {"stopReason": "cancelled" if wait_cancel(600) else "end_turn"}
     if w and not subtask_of(text) and not critique_of(text):
         # A follow-up asking for a file: written in the session's directory, the turn ends.
         # Reported like any edit, so Janus knows of it without Git too.
