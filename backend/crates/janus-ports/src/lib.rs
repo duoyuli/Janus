@@ -101,10 +101,6 @@ pub trait GoalRuns: Send + Sync {
 
     /// The title of the run that changes the repository folder `top` itself, `None` when none does.
     fn run_in_folder(&self, top: &Path) -> Option<String>;
-
-    /// A chat that changes `top` itself was in a turn until now: what changed there since a run in that
-    /// folder last looked may be the chat's.
-    fn chat_was_there(&self, top: &Path);
 }
 
 /// What goal runs ask of the Solos: which of them is changing files in a folder right now. The Solos
@@ -113,9 +109,6 @@ pub trait FolderWork: Send + Sync {
     /// The title of a chat that is in the middle of a turn in the folder `top` or one inside it, or about
     /// to begin one; `None` when none is.
     fn chat_at_work(&self, top: &Path) -> Option<String>;
-
-    /// Whether a chat is in the middle of a turn there now, and so may be changing files.
-    fn chat_in_turn(&self, top: &Path) -> bool;
 }
 
 /// What goal runs ask of the chats that dispatched them: a run's questions go to its chat before the

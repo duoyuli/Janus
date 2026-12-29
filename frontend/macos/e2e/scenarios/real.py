@@ -100,10 +100,10 @@ def real(ctx, c):
         used = [e for e in events if e["type"] == "skill.used"]
         c(any(e["data"]["item"] == conventions["id"] for e in used),
           f"真实 Agent 从 janus-skills 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('subtask') or e['actor'], e['data']['skill']) for e in used]}")
-        # How the agents told of their work and whose Janus took each file for: a wrong guess is read from this.
+        # How the agents told of their work, and what of it was committed.
         with open(os.path.join(ctx.report, "real-files.jsonl"), "w") as f:
             for e in events:
-                if e["type"] in ("tool.call", "run.own_files", "run.delivered", "subtask.succeeded"):
+                if e["type"] in ("tool.call", "run.delivered", "subtask.succeeded"):
                     f.write(json.dumps({k: e.get(k) for k in ("seq", "ts", "type", "actor", "subtask", "data")}, ensure_ascii=False) + "\n")
         # Nothing there was uncommitted: the real agents changed the project's folder itself.
         workdir = api("GET", f"/api/runs/{run}")["run"]["workdir"]
@@ -121,8 +121,7 @@ def real(ctx, c):
         committed = "def mod" in git("show", "HEAD:calc.py")
         c(delivered["merge"]["state"] == ("held" if left else "merged") and committed == (not left),
           f"没有没解决的问题时，交付就把结果提交到项目文件夹所在的分支，有的话留给用户决定（还列着 {left}，{delivered['merge']}）")
-        # Whose the files are was told from what the real agents report of their tools: all theirs, none missed.
-        c(left or not git("status", "--porcelain").strip(), f"真实 Agent 改的文件都认得出是任务的，没有漏下没提交的（{git('status', '--porcelain').split()}）")
+        c(left or not git("status", "--porcelain").strip(), f"真实 Agent 改的文件都提交了，没有漏下的（{git('status', '--porcelain').split()}）")
 
 
 def wrong(issues):
@@ -187,13 +186,13 @@ def forget_agents(home):
         shutil.rmtree(os.path.join(home, "data", d), ignore_errors=True)
 
 
-def drive(api, run, c, timeout, until=None):
-    """Wait for the run to settle, answering what reaches the person the way a cautious person
-    would: the recommended or first option, approvals allowed once. Its status then, or None once
-    `until`, asked every second with the run's events, says to stop waiting."""
+def drive(api, run, c, timeout, until=None, at="/api/runs"):
+    """Wait for the run, or the chat (`at` /api/solos), to settle, answering what reaches the person
+    the way a cautious person would: the recommended or first option, approvals allowed once. Its
+    status then, or None once `until`, asked every second with the run's events, says to stop waiting."""
     end, answered = time.time() + timeout, set()
     while time.time() < end:
-        d = api("GET", f"/api/runs/{run}")
+        d = api("GET", f"{at}/{run}")
         status = d["run"]["status"]
         if status in ("delivered", "failed", "cancelled", "interrupted"):
             return status
@@ -215,7 +214,7 @@ def drive(api, run, c, timeout, until=None):
             elif e["type"] == "input.requested":
                 body = {"type": "input", "key": key, "subtask": e.get("subtask") or "", "action": "decline"}
             if body:
-                api("POST", f"/api/runs/{run}/actions", body)
+                api("POST", f"{at}/{run}/actions", body)
                 answered.add(key)
                 c(True, f"替用户处理：{e['type']} → {body.get('answer') or body.get('label') or body.get('action')}")
         time.sleep(1 if until else 5)

@@ -2,6 +2,7 @@
 
 import os
 import struct
+import subprocess
 import time
 import zlib
 
@@ -118,7 +119,7 @@ def delivery(ctx, c):
 
 @scenario("in-folder", beside=True)
 def in_folder(ctx, c):
-    """没有未提交内容的仓库里直接改：开始页写明在哪改、为什么，别的任务开工后跟着变成进副本；在副本里先做完的写明在等谁，等到以后写明已合并；用户也改了同一个文件时，交付卡写明没提交、为什么、怎么办，「改动」里写明在哪改；提交了的写明提交了什么"""
+    """没有未提交内容的仓库里直接改：开始页写明在哪改、为什么，别的任务开工后跟着变成进副本；在副本里先做完的写明在等谁，等到以后写明已合并；暂存区里另有一份版本时，交付卡写明没提交、为什么、怎么办，「改动」里写明在哪改；提交了的写明提交了什么"""
     ctx.serve()
     t = ctx.team("in-folder", lead="claude", members=("m1",), script={"T1": ["sh:one.md"], "T2": ["sh:same.txt,t2-go"]}, clean=True)
     app = ctx.open()
@@ -170,9 +171,9 @@ def in_folder(ctx, c):
     os.remove(os.path.join(t.fake.dir, "lead-go"))
     second = t.run("第二件事")
     second.orchestrate(subtask("T2", t.member("m1")))
-    wait(lambda: any("same.txt" in e["data"]["changed"] for e in second.has("run.own_files")), "任务改了 same.txt")
-    # Written before Janus heard the command is over, it would count as the command's.
+    # The person stages the task's file and then writes on: a commit would lose what is staged.
     second.wait_event("tool.call", subtask="T2")
+    subprocess.run(["git", "-C", t.repo, "add", "same.txt"], check=True)
     with open(os.path.join(t.repo, "same.txt"), "a", encoding="utf-8") as f:
         f.write("mine\n")
     t.fake.touch("t2-go")

@@ -20,7 +20,7 @@ impl Runs {
         if !run.git {
             return Ok(());
         }
-        let whole = self.whole_diff(run, "HEAD");
+        let whole = run.tree.diff("HEAD", &[]);
         let unchanged = std::mem::replace(&mut run.hub.st.lock().unwrap().last_diff, whole.clone()) == whole;
         enum Scope {
             Own(Vec<TreePath>),
@@ -54,15 +54,12 @@ impl Runs {
             Scope::Own(own) => (own, Covers::Own),
             Scope::Unrecorded { .. } if unchanged => return Ok(()),
             Scope::Unrecorded { others_edited, others } => {
-                let changed: BTreeSet<TreePath> = run.own(run.tree.changed("HEAD")).into_iter().collect();
+                let changed: BTreeSet<TreePath> = run.tree.changed("HEAD");
                 let unclaimed = janus_model::run::traces::unclaimed(&run.tree, &changed, &others_edited, &others);
                 match unclaimed.len() {
                     0 => return Ok(()),
-                    // No one else claims any of it: the whole tree's diff is the same, where nobody but the
-                    // run changes files.
-                    n if n == changed.len() && run.direct.is_none() => (vec![], Covers::Unclaimed),
-                    // The person's changes are not to be shown as its.
-                    n if n > PATHSPECS_MAX && run.direct.is_some() => return Ok(()),
+                    // No one else claims any of it: the whole tree's diff is the same.
+                    n if n == changed.len() => (vec![], Covers::Unclaimed),
                     n if n > PATHSPECS_MAX => (vec![], Covers::WholeTree),
                     _ => (unclaimed, Covers::Unclaimed),
                 }
@@ -101,23 +98,12 @@ impl Runs {
         Ok(())
     }
 
-    /// Everything `run` changed against `from`, as a diff: the whole tree's, or, where others change files
-    /// too, that of its own files.
-    pub(crate) fn whole_diff(&self, run: &Run, from: &str) -> String {
-        match own_scope(run, from) {
-            None => run.tree.diff(from, &[]),
-            // Named on the command line some at a time. With nothing named git takes the whole tree.
-            Some(own) => own.chunks(PATHSPECS_MAX).map(|some| run.tree.diff(from, some)).collect(),
-        }
-    }
-
     /// The run's diff not back on its source yet: where it starts, the diff and its hash, which
     /// names it (`run_changes_name`).
     pub fn run_changes(&self, run: &Run) -> (String, String, String) {
-        self.look(run, false);
         // What the delivery brings: since the last merge-back, without the branch's own commits.
         let from = self.run_changes_from(run);
-        let diff = self.whole_diff(run, &from);
+        let diff = if self.unbrought(run) { run.tree.diff(&from, &[]) } else { String::new() };
         let hash = janus_base::util::hex(&Sha256::digest(diff.as_bytes()));
         (from, diff, hash)
     }
@@ -146,9 +132,8 @@ impl Runs {
         if saved {
             return Ok(());
         }
-        let scope = own_scope(run, &from).unwrap_or_default();
-        let stat = run.tree.stat(&from, &scope[..scope.len().min(PATHSPECS_MAX)]);
-        let new_files = run.own(run.tree.untracked(&[])).len();
+        let stat = run.tree.stat(&from, &[]);
+        let new_files = run.tree.untracked(&[]).len();
         let what = match run.direct {
             Some(_) => "这个任务上次提交之后的改动，交付时提交的就是这些",
             None => "这个任务上次合并之后的改动，合并回分支的就是这些",
@@ -211,12 +196,6 @@ impl Runs {
         }
         Ok(output)
     }
-}
-
-/// The run's own files that differ from `from`, where others change files too; `None` in a copy, where all
-/// of them are its.
-fn own_scope(run: &Run, from: &str) -> Option<Vec<TreePath>> {
-    run.direct.as_ref().map(|_| run.own(run.tree.changed(from)))
 }
 
 /// The name a diff of the whole run with hash `hash` is saved under, and listed with a delivery.
