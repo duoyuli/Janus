@@ -4,9 +4,9 @@
 //! (`merge_asked`). Each records the commit it left (`data.result` of `run.merged`, with the
 //! branch), where the next one to that branch starts from. Where it goes is the run's merge target:
 //! the branch the person was on when the run started, or a new branch, by default the run's own
-//! (`janus/<run>`). A run that changed the person's folder itself has its files committed there
-//! instead (`commit_own`), and while one does, no other result goes into that folder: it waits and is
-//! merged once that run is over (`merge_waiting`).
+//! (`janus/<run>`). A run that changed the person's folder itself has all that is there committed
+//! instead (`commit_all`). While somebody else changes a folder itself, no result goes into it and nothing
+//! there is committed: both wait until that is over (`merge_waiting`).
 
 use super::*;
 
@@ -25,12 +25,13 @@ pub enum DeliveryMerge {
     /// The result is on the branch now: what `run.merged` records. `set_aside` says where the
     /// person's uncommitted changes are when they could not go back after it.
     Merged { text: String, data: Value, set_aside: Option<SetAside> },
-    /// The run changed the person's folder itself, and its files are a commit there now: what
+    /// The run changed the person's folder itself, and what is there is a commit now: what
     /// `run.merged` records, and what of it the person hears.
     Committed { text: String, data: Value, told: Told },
     /// The run changed the person's folder itself, `files` files, and nothing was committed.
     Uncommitted { why: NotCommitted, files: usize },
-    /// This run, by its title, changes the person's folder itself: it is merged once that one is over.
+    /// This run or chat, by its title, changes the person's folder itself: the result is merged, or committed
+    /// there, once that one is over.
     Waiting(String),
     /// Stopped on something that takes judgement (`janus_model::worktrees::Stop`): the lead deals with it
     /// in the worktree, asking the person where the choice is theirs; nothing changed on the
@@ -48,9 +49,7 @@ pub enum DeliveryMerge {
 pub struct Told {
     /// How many files are in the commit.
     files: usize,
-    /// Files somebody else changed meanwhile, not in it.
-    others: Vec<String>,
-    /// Submodules and repositories inside the run changed, no part of it.
+    /// Submodules and repositories inside with changes, no part of it.
     left_out: Vec<String>,
 }
 
@@ -91,8 +90,8 @@ use janus_kernel::records::RecordsDb;
 use janus_model::run::status::MergeState;
 use janus_model::run::unfinished::Unfinished;
 use janus_model::worktrees::{
-    BroughtBack, NotCommitted, SetAside, changed_between, check_new_branch, checked_out_at, commit_own, has_branch,
-    moved_on, named, own_branch, rev,
+    BroughtBack, NotCommitted, SetAside, check_new_branch, checked_out_at, commit_all, has_branch, moved_on, named,
+    own_branch,
 };
 
 /// A branch of the repository, as the person reads it in a message.
@@ -103,14 +102,6 @@ pub(super) fn on_branch(w: &WorktreeOf, branch: &str, l: Lang) -> String {
 /// Where a merge puts the result, as a delivery says it to the person: they know the folder.
 pub(super) fn the_branch(branch: &str, l: Lang) -> String {
     tr!(l, "分支 {branch}", "branch {branch}")
-}
-
-/// What the run that works in `direct` has on its branch without Janus having put it there: its
-/// files are among those the branch changed after `since`.
-fn committed_there(direct: &Direct, since: String) -> Option<BroughtBack> {
-    let result = rev(&direct.repo, &format!("refs/heads/{}", direct.branch))?;
-    let any = changed_between(&direct.repo, &since, &result).iter().any(|f| direct.files().in_work(f));
-    any.then_some(BroughtBack { result, onto: since, brought: false, set_aside: None })
 }
 
 /// What `run.merged` says and records of `back`, in the person's folder `repo` itself.
@@ -332,50 +323,74 @@ impl Runs {
             return Some(held().unwrap_or_else(|| self.merge_at_delivery(&run.hub.id, w, &run.base_ref, &run.goal)));
         }
         let direct = run.direct.as_ref()?;
-        Some(held().unwrap_or_else(|| self.commit_at_delivery(run, direct)))
+        Some(held().unwrap_or_else(|| self.commit_at_delivery(&run.hub.id, &run.goal, &run.base_ref, direct)))
     }
 
-    /// Commit in the person's folder what `run` changed there itself, and nothing else
-    /// (`commit_own`); nobody but the run's agents, done for now, is to have touched its files.
-    // @project-doc docs/decisions/20261228-where_work_happens.md#own_files
-    pub(super) fn commit_at_delivery(&self, run: &Run, direct: &Direct) -> DeliveryMerge {
+    /// Commit in the person's folder what is not committed there (`commit_all`), as run `run_id`'s result. While a
+    /// chat or another run changes files there it waits: who is last commits the work of all.
+    // @project-doc docs/decisions/20261228-where_work_happens.md#one_space
+    pub(super) fn commit_at_delivery(
+        &self,
+        run_id: &str,
+        goal: &str,
+        base_ref: &str,
+        direct: &Direct,
+    ) -> DeliveryMerge {
         let _writing = self.worktree_writes.take();
-        let done = match self.commit_now(run, direct) {
-            // The files changed as they were being committed: whose that was is told by another look.
-            Err(NotCommitted::Moved) => self.commit_now(run, direct),
+        let commit = || self.commit_now(run_id, goal, base_ref, direct);
+        let done = match commit() {
+            // Somebody wrote as it was being committed.
+            Err(NotCommitted::Moved) => commit(),
             done => done,
         };
-        done.unwrap_or_else(|why| DeliveryMerge::Uncommitted { why, files: direct.files().to_commit().0.len() })
+        let done = done.unwrap_or_else(|why| {
+            let from = self.direct_from(run_id, base_ref, direct);
+            let files = Tree::of(&direct.repo, Some(&direct.repo)).changed(&from).len();
+            DeliveryMerge::Uncommitted { why, files }
+        });
+        if matches!(done, DeliveryMerge::Nothing | DeliveryMerge::Committed { .. }) {
+            direct.is_committed();
+        }
+        done
     }
 
-    fn commit_now(&self, run: &Run, direct: &Direct) -> Result<DeliveryMerge, NotCommitted> {
-        let run_id = run.hub.id.as_str();
-        self.look(run, true);
-        if direct.lost() {
-            return Err(NotCommitted::TooMany);
+    fn commit_now(
+        &self,
+        run_id: &str,
+        goal: &str,
+        base_ref: &str,
+        direct: &Direct,
+    ) -> Result<DeliveryMerge, NotCommitted> {
+        let from = self.direct_from(run_id, base_ref, direct);
+        if !direct.touched() || !moved_on(&direct.repo, &from) {
+            return Ok(DeliveryMerge::Nothing);
         }
-        let failed = |err: anyhow::Error| NotCommitted::Git(format!("{err:#}"));
-        let since = self.last_merged(run_id).map_err(failed)?.unwrap_or_else(|| run.base_ref.clone());
-        let (files, shared) = direct.files().to_commit();
-        if !shared.is_empty() {
-            return Err(NotCommitted::Shared(shared));
+        if let Some(other) = self.at_work_there(&direct.repo, run_id) {
+            return Ok(DeliveryMerge::Waiting(other));
         }
-        let others = direct.files().others();
-        let (back, left_out) = if files.is_empty() {
-            // All of it was committed, by the lead or the person, or taken back.
-            let Some(back) = committed_there(direct, since) else { return Ok(DeliveryMerge::Nothing) };
-            (back, vec![])
-        } else {
-            let message = janus_model::run::merge::commit_message(&run.goal, run_id);
-            let done = commit_own(&direct.repo, &direct.branch, &files, &message)?;
-            (done.back, done.left_out)
-        };
-        let told = Told { files: files.len() - left_out.len(), others, left_out };
-        let (text, mut data) = committed_event(&direct.repo, &direct.branch, &back);
+        let mut done =
+            commit_all(&direct.repo, &direct.branch, &janus_model::run::merge::commit_message(goal, run_id))?;
+        if done.back.result == from {
+            return match done.left_out.is_empty() {
+                true => Ok(DeliveryMerge::Nothing),
+                false => Err(NotCommitted::Inside(done.left_out)),
+            };
+        }
+        // What was committed meanwhile, by the lead or the person, is on the branch too.
+        done.back.onto = from;
+        let told = Told { files: done.files, left_out: done.left_out };
+        let (text, mut data) = committed_event(&direct.repo, &direct.branch, &done.back);
         if let Some(asked) = self.asked_unmerged(run_id) {
             data["asked"] = json!(asked);
         }
         Ok(DeliveryMerge::Committed { text, data, told })
+    }
+
+    /// The commit the changes in the person's folder that run `run_id` answers for start from: as the turn after a
+    /// delivery found it, its last commit there, or its start.
+    fn direct_from(&self, run_id: &str, base_ref: &str, direct: &Direct) -> String {
+        let last = || janus_base::config::logged(self.last_merged(run_id), "reading a run's last commit").flatten();
+        direct.from().or_else(last).unwrap_or_else(|| base_ref.to_string())
     }
 
     /// What the work not on the branch yet leaves unfinished, in the person's words: the subtasks
@@ -395,7 +410,7 @@ impl Runs {
                 .flatten();
                 moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(&run.base_ref))
             }
-            None => run.direct.as_ref()?.files().worked(),
+            None => run.direct.is_some() && self.unbrought(run),
         };
         if !new {
             return None;
@@ -416,8 +431,7 @@ impl Runs {
 
     /// Whether the run's last delivery held its result off the branch and still stands as it was:
     /// the run's diff is the one it listed (`run_changes_name`) and the work since the last
-    /// merge-back still leaves something unfinished (`unfinished_to_bring`), or whose the changes in the
-    /// person's folder are still cannot be told. A turn after it that
+    /// merge-back still leaves something unfinished (`unfinished_to_bring`). A turn after it that
     /// only talked has nothing new to deliver. Unknown, it does not stand.
     pub fn held_as_delivered(&self, run: &Run) -> bool {
         let Some(d) = janus_base::config::logged(
@@ -428,13 +442,7 @@ impl Runs {
         .and_then(|e| e.data) else {
             return false;
         };
-        let mixed = || run.direct.as_ref().is_some_and(|d| !d.files().to_commit().1.is_empty());
-        let stands = match MergeState::of_delivery(&d) {
-            Some(MergeState::Held) => self.unfinished_to_bring(run).is_some(),
-            Some(MergeState::Blocked) => mixed(),
-            _ => false,
-        };
-        if !stands {
+        if MergeState::of_delivery(&d) != Some(MergeState::Held) || self.unfinished_to_bring(run).is_none() {
             return false;
         }
         let listed = d["deliverables"].as_array().and_then(|all| {
@@ -564,8 +572,8 @@ impl Runs {
 
     /// What a delivery of a run that changes the person's folder itself says of its changes, a line
     /// each, as `delivery_note` does for one in a copy.
-    pub(super) fn direct_note(&self, run: &Run, direct: &Direct, merge: &DeliveryMerge) -> String {
-        let l = run.hub.lang;
+    pub(super) fn direct_note(&self, run_id: &str, direct: &Direct, merge: &DeliveryMerge) -> String {
+        let l = self.k.run_lang(run_id);
         let b = &direct.branch;
         let left = l.pick("改动在文件夹里，还没提交", "The changes are in the folder, not committed yet");
         match merge {
@@ -577,17 +585,9 @@ impl Runs {
                 let (at, n) = (short_sha(result), told.files);
                 let mut lines = vec![tr!(
                     l,
-                    "已提交到 {b}（提交 {at}），只含这个任务改的 {n} 个文件。",
-                    "Committed to {b} ({at}), with only what this run changed: {n} files."
+                    "已提交到 {b}（提交 {at}），共 {n} 个文件。",
+                    "Committed to {b} ({at}), files in it: {n}."
                 )];
-                if !told.others.is_empty() {
-                    let others = named(&told.others, l);
-                    lines.push(tr!(
-                        l,
-                        "你同时在改的 {others} 没有放进去，还是没提交的样子。",
-                        "What you were changing yourself is not in it and still uncommitted: {others}."
-                    ));
-                }
                 if !told.left_out.is_empty() {
                     let inside = named(&told.left_out, l);
                     lines.push(tr!(
@@ -603,14 +603,11 @@ impl Runs {
                 "{left}\n{what}，所以先不提交。\n看过后在对话里说一声就提交，要改也直接说。",
                 "{left}\nNot yet, because of what is unfinished: {what}.\nAfter a look, say so in the conversation to have them committed, or say what to change."
             ),
-            DeliveryMerge::Uncommitted { why: NotCommitted::Shared(shared), files: n } => {
-                let (shared, none) = (named(shared, l), none_of(*n, l));
-                tr!(
-                    l,
-                    "{left}\n你可能也在改 {shared}，分不清哪些是你的，{none}。\n在对话里说「连我的一起提交」，或者你自己提交。",
-                    "{left}\nYou may have changed {shared} too, and whose changes are whose cannot be told, {none}.\nSay “commit mine too” in the conversation, or commit them yourself."
-                )
-            }
+            DeliveryMerge::Waiting(other) => tr!(
+                l,
+                "{left}\n「{other}」正在直接改这个文件夹，现在提交会带上它做到一半的改动。\n等它结束，Janus 就把文件夹里的改动一起提交。",
+                "{left}\n“{other}” is changing this folder too, and a commit now would take in what it has half done.\nJanus commits all the changes in the folder once that is over."
+            ),
             DeliveryMerge::Uncommitted { why, files: n } => {
                 let (why, none) = (why.words(l), none_of(*n, l));
                 tr!(
@@ -622,7 +619,6 @@ impl Runs {
             // The rest are made only of a run in a copy.
             DeliveryMerge::Nothing
             | DeliveryMerge::Merged { .. }
-            | DeliveryMerge::Waiting(_)
             | DeliveryMerge::Failed(_)
             | DeliveryMerge::HandBack(_) => {
                 tr!(l, "没有新的改动要提交到 {b}。", "There is nothing new to commit to {b}.")
@@ -637,10 +633,10 @@ impl Runs {
         tokio::spawn(async move { runs.merge_waiting().await });
     }
 
-    /// Bring each result that waits for a run to leave the person's folder, the one waiting longest
+    /// Bring each result that waits for a run or a chat to leave the person's folder, the one waiting longest
     /// first; one that still has to goes on waiting. And see which results left uncommitted in the
     /// person's folder were committed since (`committed_later`). Also called every minute: a run stopped after a
-    /// restart, or a turn that ended with nothing to deliver, tells nobody.
+    /// restart, a turn that ended with nothing to deliver, and a chat's tell nobody.
     // @project-doc docs/decisions/20261228-where_work_happens.md#other_branch
     pub async fn merge_waiting(self: &Arc<Self>) {
         let mut looked = self.merging.lock().await;
@@ -664,16 +660,27 @@ impl Runs {
         }
         let row = self.k.db.record(run_id)?.context("run not found")?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
-        let Some(w) = WorktreeOf::of_snapshot(&snapshot) else { return Ok(()) };
-        let (runs, id, of) = (self.clone(), run_id.to_string(), w.clone());
-        let merge =
-            tokio::task::spawn_blocking(move || runs.merge_at_delivery(&id, &of, &snapshot.base_ref, &row.goal))
-                .await?;
-        let note = self.delivery_note(run_id, &w, &merge, false);
+        let (runs, id) = (self.clone(), run_id.to_string());
+        let merge = move || match (WorktreeOf::of_snapshot(&snapshot), snapshot.direct) {
+            (Some(w), _) => {
+                let merge = runs.merge_at_delivery(&id, &w, &snapshot.base_ref, &row.goal);
+                let note = runs.delivery_note(&id, &w, &merge, false);
+                Some((merge, note))
+            }
+            (None, Some(snap)) => {
+                let (live, stored) = (runs.run(&id), Direct::new(snap));
+                let direct = live.as_ref().and_then(|r| r.direct.as_ref()).unwrap_or(&stored);
+                let merge = runs.commit_at_delivery(&id, &row.goal, &snapshot.base_ref, direct);
+                let note = runs.direct_note(&id, direct, &merge);
+                Some((merge, note))
+            }
+            (None, None) => None,
+        };
+        let Some((merge, note)) = tokio::task::spawn_blocking(merge).await? else { return Ok(()) };
         let state = merge.state(false);
         match merge {
             DeliveryMerge::Waiting(_) => {}
-            DeliveryMerge::Merged { text, mut data, .. } => {
+            DeliveryMerge::Merged { text, mut data, .. } | DeliveryMerge::Committed { text, mut data, .. } => {
                 data["note"] = json!(note);
                 self.sessions.note(&self.registry, run_id, ev(EventKind::RunMerged, Actor::Janus, text).data(data))?;
             }
@@ -684,8 +691,7 @@ impl Runs {
             DeliveryMerge::Nothing
             | DeliveryMerge::Failed(_)
             | DeliveryMerge::Held(_)
-            | DeliveryMerge::Uncommitted { .. }
-            | DeliveryMerge::Committed { .. } => {
+            | DeliveryMerge::Uncommitted { .. } => {
                 let e = ev(EventKind::RunMergeHandedBack, Actor::Janus, note.clone());
                 let data = json!({ "merge": { "state": state, "note": note } });
                 self.sessions.note(&self.registry, run_id, e.data(data))?;
@@ -700,8 +706,7 @@ impl Runs {
         match (&run.worktree, &run.direct) {
             (Some(_), _) => self.moved_on_since_merge(&run.hub.id, &run.base_ref),
             (None, Some(direct)) => {
-                self.look(run, false);
-                direct.files().worked()
+                direct.touched() && moved_on(&direct.repo, &self.direct_from(&run.hub.id, &run.base_ref, direct))
             }
             (None, None) => false,
         }
@@ -740,13 +745,12 @@ impl Runs {
 
     /// Where the run's own changes in its worktree start, for the diff of the whole run: past the
     /// last merge-back, and past the commits of the branch the worktree took in
-    /// (`janus_model::worktrees::fork_point`). In the person's folder, its last commit there or its start.
+    /// (`janus_model::worktrees::fork_point`). In the person's folder, `direct_from`.
     pub(super) fn run_changes_from(&self, run: &Run) -> String {
-        match &run.worktree {
-            Some(w) => self.changes_from(&run.hub.id, w, &run.base_ref),
-            None => janus_base::config::logged(self.last_merged(&run.hub.id), "reading a run's last commit")
-                .flatten()
-                .unwrap_or_else(|| run.base_ref.clone()),
+        match (&run.worktree, &run.direct) {
+            (Some(w), _) => self.changes_from(&run.hub.id, w, &run.base_ref),
+            (None, Some(direct)) => self.direct_from(&run.hub.id, &run.base_ref, direct),
+            (None, None) => run.base_ref.clone(),
         }
     }
 
@@ -763,13 +767,13 @@ impl Runs {
         janus_model::worktrees::fork_point(&self.worktree_root(run_id), &target, &since)
     }
 
-    /// The files `run` changed that are on no branch yet (`unmerged_files`), its own only where others
-    /// change files too.
+    /// The files `run` changed that no merge-back or commit of Janus's took yet (`unmerged_files`).
     pub(super) fn unbrought_files(&self, run: &Run) -> Vec<String> {
         match &run.worktree {
             Some(w) => self.unmerged_files(&run.hub.id, w, &run.base_ref),
+            None if !self.unbrought(run) => vec![],
             None => {
-                let changed = run.own(run.tree.changed(&self.run_changes_from(run)));
+                let changed = run.tree.changed(&self.run_changes_from(run));
                 changed.iter().map(|p| p.as_str().to_string()).collect()
             }
         }

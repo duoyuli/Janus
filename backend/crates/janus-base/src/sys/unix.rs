@@ -166,11 +166,6 @@ pub fn file_number(path: &Path) -> io::Result<i64> {
     Ok(std::fs::metadata(path)?.ino() as i64)
 }
 
-pub fn status_changed(of: &Metadata) -> Option<std::time::SystemTime> {
-    let since = std::time::Duration::new(of.ctime().try_into().ok()?, of.ctime_nsec().try_into().ok()?);
-    std::time::UNIX_EPOCH.checked_add(since)
-}
-
 pub fn names_of(file: &File) -> io::Result<u64> {
     Ok(file.metadata()?.nlink())
 }

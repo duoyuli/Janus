@@ -120,6 +120,23 @@ fn a_run_working_in_place_has_no_branch_of_its_own() {
     assert!(p.git.is_none());
 }
 
+/// A run in the person's folder itself that waits for something else at work there says so, also when an earlier
+/// delivery's changes are on the branch.
+#[test]
+fn changes_in_the_folder_that_wait_are_not_said_to_be_committed() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({
+        "mode": "goal", "goal": "g", "git": true, "direct": { "repo": "/code/app", "branch": "main" },
+        "place": { "why": "clean" },
+    })));
+    let to = |log: &Log| page_of(log, Lang::Zh).git.expect("in the folder").to;
+    log.add(ev("run.merged").data(json!({ "branch": "main", "commit": "0123456789", "result": "0123456789" })));
+    log.add(ev("run.delivered").data(json!({ "headline": "h", "merge": { "state": "merged", "note": "" } })));
+    assert_eq!(to(&log), "改动已提交到 main（01234567）");
+    log.add(ev("run.delivered").data(json!({ "headline": "h", "merge": { "state": "waiting", "note": "" } })));
+    assert_eq!(to(&log), "改动还没提交到 main：等别的活改完这个文件夹");
+}
+
 /// A run in its own worktree says what it was made from (with the uncommitted changes it brought)
 /// and where its result goes, follows the person's choice of where, and then where the last
 /// merge-back put it.

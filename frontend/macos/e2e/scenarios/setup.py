@@ -27,10 +27,9 @@ def setup(ctx, c):
     c(all(runtimes[i]["current"] == STAND_IN_VERSION for i in RUNTIME_PACKAGES), "Codex 和 Claude Code 的运行组件是替身版本，不联网安装")
 
     setup_ = ctx.api("GET", "/api/setup")
-    seeded = {r["id"] for r in setup_["employees"]}
-    c({"zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter"} <= seeded
-      and "generalist" not in seeded,
-      "首次启动写入 7 个默认数字员工：产品研发组的负责人和 4 个专职角色，对话组的「老友」和「招聘顾问」；没有通用数字员工")
+    seeded = {r["id"] for r in setup_["employees"] if r.get("seed")}
+    c({"zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter", "liaison"} == seeded,
+      "首次启动写入默认数字员工：产品研发组的负责人和 4 个专职角色，对话组的「老友」「招聘顾问」和「接口人」；没有别的")
     default_groups = {r["group"] for r in setup_["employees"] if r.get("seed")}
     c(default_groups == {"产品研发", "对话"}, f"默认数字员工只在两个组里（{sorted(default_groups)}）")
 
@@ -331,9 +330,9 @@ def setup_editors(ctx, c):
     # Digital employees' pictures: the default ones come with theirs; one of your own, cropped
     # and scaled by the service, replaces it. Whoever is made without one is given a default face,
     # and can have another.
-    defaults = {"zhang-yiming", "li-yanhong", "ma-huateng", "qiu-bojun", "lei-jun", "friend", "recruiter"}
+    defaults = {r["id"] for r in ctx.api("GET", "/api/setup")["employees"] if r.get("seed")}
     st = ctx.app.until(lambda s: defaults <= set(s.get("avatars") or {}), "应用读到默认数字员工的头像", "reload")
-    c(all(st["avatars"][r] == 256 for r in defaults), f"应用：7 位默认数字员工都带着 256 像素的头像（{st['avatars']}）")
+    c(all(st["avatars"][r] == 256 for r in defaults), f"应用：{len(defaults)} 位默认数字员工都带着 256 像素的头像（{st['avatars']}）")
     code, _ = ctx.api_error("PUT", "/api/employees/qiu-bojun/avatar", {"data": base64.b64encode(b"GIF89a not a png").decode()})
     c(code == 400, f"不是 PNG 的头像被拒绝（{code}）")
     before = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}["qiu-bojun"]["avatar"]

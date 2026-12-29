@@ -905,9 +905,6 @@ impl Holder for Run {
     /// in its own way also hears of a finished subtask (`push_board`).
     fn written(&self, e: &Event) {
         self.critiques.lock().unwrap().read(e);
-        if let Some(direct) = &self.direct {
-            direct.heard(e);
-        }
         if wakes_board_wait(e) {
             self.board_wake.notify_waiters();
         }
@@ -965,22 +962,10 @@ impl Holder for Run {
         }
     }
 
-    fn before_prompt(&self, ctx: &Ctx<'_>) -> Before {
+    fn before_prompt(&self, _ctx: &Ctx<'_>) -> Before {
         match self.runs() {
-            Some(runs) => runs.look_before_turn(self, ctx.session()),
+            Some(runs) => runs.turn_begins(self),
             None => Box::pin(std::future::ready(())),
-        }
-    }
-
-    fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {
-        if let Some(runs) = self.runs() {
-            runs.watch_call_began(self, ctx.session(), id, call);
-        }
-    }
-
-    fn call_over(&self, ctx: &Ctx<'_>, id: &str, call: &Value, edited: &[String]) {
-        if let Some(runs) = self.runs() {
-            runs.watch_call_over(self, ctx.session(), id, call, edited);
         }
     }
 

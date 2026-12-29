@@ -111,7 +111,7 @@ pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> Str
 
 /// What the lead is told about the run's working directory, after its path: a worktree is the
 /// run's own checkout, which delivery brings back to the user's branch; in the user's folder, delivery
-/// commits the run's own files.
+/// commits all that is there.
 pub fn workdir_collaboration(run: &Run, target: &str) -> String {
     let lang = run.hub.lang;
     match &run.worktree {
@@ -125,8 +125,8 @@ pub fn workdir_collaboration(run: &Run, target: &str) -> String {
         }
         None if run.direct.is_some() => tr!(
             lang,
-            "这是用户自己的文件夹，在分支 {target} 上，用户可能同时在里面改文件。交付时 Janus 把这个任务改过的文件提交到 {target}，别人改的不动；还有失败或没执行的子任务、没解决的问题时先不提交，用户在对话里要求了才提交。不要切换分支、暂存、stash、reset 或丢弃不是这个任务做的改动。",
-            "This is the user's own folder, on branch {target}, and the user may be changing files in it too. On delivery, Janus commits the files this run changed to {target} and leaves anyone else's alone; while a subtask failed or never ran, or an issue is unresolved, nothing is committed until the user asks for it in the conversation. Do not switch branches, stage, stash, reset, or discard changes this run did not make."
+            "这是用户自己的文件夹，在分支 {target} 上，用户可能同时在里面改文件。交付时 Janus 把文件夹里没提交的改动一起提交到 {target}，用户改的也在内；还有失败或没执行的子任务、没解决的问题时先不提交，用户在对话里要求了才提交。不要切换分支、暂存、stash、reset 或丢弃不是这个任务做的改动。",
+            "This is the user's own folder, on branch {target}, and the user may be changing files in it too. On delivery, Janus commits all that is not committed in the folder to {target}, what the user changed included; while a subtask failed or never ran, or an issue is unresolved, nothing is committed until the user asks for it in the conversation. Do not switch branches, stage, stash, reset, or discard changes this run did not make."
         ),
         None if run.git => lang.pick("这是一个 Git 仓库。", "It is a Git repository.").into(),
         None => lang.pick("这个目录不在 Git 仓库中。", "It is not in a Git repository.").into(),
@@ -149,8 +149,8 @@ pub fn commit_rule(run: &Run, target: &str) -> String {
         }
         return tr!(
             lang,
-            "{rule}要求提交时，做完并交付即可，交付会把任务改过的文件提交到 {target}；要求推送时，先把这个任务改过的文件提交，再 git push origin {target}。",
-            "{rule} When asked to commit, finish and deliver: delivery commits the files this run changed to {target}. When asked to push, commit the files this run changed first, then git push origin {target}."
+            "{rule}要求提交时，做完并交付即可，交付会把文件夹里的改动提交到 {target}；要求推送时，先把文件夹里的改动提交，再 git push origin {target}。",
+            "{rule} When asked to commit, finish and deliver: delivery commits the changes in the folder to {target}. When asked to push, commit the changes in the folder first, then git push origin {target}."
         );
     };
     let (home, push) = (result_home(w, target, lang), push_rule(w, target, lang));

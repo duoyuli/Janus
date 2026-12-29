@@ -354,8 +354,9 @@ def presets(ctx, c):
     unbound = [e["name"] for e in people.values() if not e.get("agent")]
     c("Claude Code" in st["clickable"] and set(unbound) & set(st["texts"]) and "还没有绑定 Agent" in st["texts"] and not set(unbound) & set(st["clickable"]), f"选人列表里有 Agent 和数字员工，没绑 Agent 的写明原因、不能选（people-list.png，共 {len(offered)} 位）")
     c(st["focused"] == "找人", f"列表打开后焦点在搜索框（{st['focused']}）")
-    st = app.do("click 其余 4 位")
-    c({"小周", "林舟", "韩松"} <= set(st["clickable"]), "点「其余 4 位」列出所有人，绑了 Agent 的都能选")
+    more = next(b for b in st["clickable"] if b.startswith("其余 "))
+    st = app.do(f"click {more}")
+    c(more == f"其余 {len(offered) - 6} 位" and {"小周", "林舟", "韩松"} <= set(st["clickable"]) and set(offered) <= set(st["texts"]), f"先列 6 位，点「{more}」列出全部 {len(offered)} 位，绑了 Agent 的都能选")
     st = app.do("fill 找人 ", "letters 审查", "shot-frame people-search")
     c("韩松" in st["clickable"] and "小周" not in st["clickable"], "输入「审查」，按职责只剩韩松（people-search.png）")
     st = app.do("key down")
@@ -677,6 +678,7 @@ import delivering  # noqa: E402,F401  What an agent hands over.
 import reviewing  # noqa: E402,F401  What the person answers and reviews; it adds its scenarios here.
 import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.
 import dispatching  # noqa: E402,F401  A chat that hands work out.
+import passing  # noqa: E402,F401  What dispatched work asks, on its way to the person.
 import starting  # noqa: E402,F401  A team put together on the start page.
 import overview  # noqa: E402,F401  The inbox and the projects; it adds its scenarios here.
 import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.

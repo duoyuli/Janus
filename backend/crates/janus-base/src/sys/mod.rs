@@ -273,12 +273,6 @@ pub fn file_number(path: &Path) -> io::Result<i64> {
     imp::file_number(path)
 }
 
-/// When anything about a file last changed, its content, its name or its rights, where the system keeps that:
-/// a file moved or unpacked keeps the time it was written.
-pub fn status_changed(of: &Metadata) -> Option<std::time::SystemTime> {
-    imp::status_changed(of)
-}
-
 /// How many names (hard links) an open file has.
 pub fn names_of(file: &File) -> io::Result<u64> {
     imp::names_of(file)

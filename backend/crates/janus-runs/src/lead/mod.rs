@@ -77,7 +77,7 @@ impl Runs {
             st.lead.pursue();
             // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
-                st.last_diff = self.whole_diff(run, "HEAD");
+                st.last_diff = run.tree.diff("HEAD", &[]);
             }
             st.lead.cursor = read_to;
             if st.mcp_token.is_empty() {
@@ -296,7 +296,17 @@ impl Runs {
             return false;
         }
         match run.commits() {
-            true => self.unbrought(run) && !self.held_as_delivered(run),
+            true if self.unbrought(run) => !self.held_as_delivered(run),
+            true => {
+                // The folder is the person's again, unless a subtask is still to change it.
+                let st = run.hub.st.lock().unwrap();
+                if let Some(direct) = &run.direct
+                    && !st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
+                {
+                    direct.is_committed();
+                }
+                false
+            }
             // No Git to ask: the lead's own edits since the delivery, from its tool calls.
             false => {
                 let since = self.last_delivery_seq(&run.hub.id);

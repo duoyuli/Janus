@@ -612,13 +612,9 @@ impl Sessions {
                 }
                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
                 turn.started.entry(id.clone()).or_insert_with(now_ms);
-                let new = !turn.tools.contains_key(&id);
                 let entry = turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
                 crate::acp::updates::merge_call(entry, u);
                 let ended = crate::calls::ended(entry);
-                if new && ended.is_none() {
-                    h.call_began(ctx, &id, entry);
-                }
                 let title = entry["title"].as_str().unwrap_or("工具调用").to_string();
                 let phase = tool_phase(entry["kind"].as_str().unwrap_or(""), &title);
                 // A call still running is shown at once, like in the agent's own interface; its
@@ -716,7 +712,7 @@ impl Sessions {
     }
 
     /// Record a call that ended as `status` (`tool.call`), which ran for `ms`: its seq, and the
-    /// files it changed. The holder hears first that it is over.
+    /// files it changed.
     fn record_call<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -727,7 +723,6 @@ impl Sessions {
         ctx: &Ctx<'_>,
     ) -> (i64, Vec<String>) {
         let edited = if status == CallEnd::Completed { edited_paths(call, &h.hub().workdir) } else { vec![] };
-        h.call_over(ctx, id, call, &edited);
         let mut data = crate::calls::record(id, call, status, &h.hub().workdir, ms);
         if !edited.is_empty() {
             data["paths"] = json!(edited);
