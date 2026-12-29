@@ -352,6 +352,20 @@ fn a_published_page_is_not_counted_as_the_board() {
     assert_eq!(Stats::of(&evs, "/w").text(Lang::Zh), "用看板 1 次 · 发布 Artifact 1 次 · 其他操作 1 次");
 }
 
+/// Handing work out, looking at it and stopping it is counted as what it is, in both languages.
+#[test]
+fn dispatched_work_is_not_counted_as_the_board() {
+    let mut log = Log::default();
+    let calls = ["janus.dispatch", "janus.dispatched", "janus.dispatched", "janus.stop"];
+    for (i, tool) in calls.iter().enumerate() {
+        add(&mut log, "tool.completed", json!({ "callId": format!("c{i}"), "tool": tool, "status": "completed" }));
+    }
+    let evs: Vec<&Event> = log.events.iter().collect();
+    let stats = Stats::of(&evs, "/w");
+    assert_eq!(stats.text(Lang::Zh), "派活 1 次 · 看进展 2 次 · 停止派出的活 1 次");
+    assert_eq!(stats.text(Lang::En), "Dispatched work 1 time · Checked progress 2 times · Stopped work 1 time");
+}
+
 /// Janus's prompt that carries the person's message is part of the turn the message opened.
 #[test]
 fn the_prompt_carrying_a_message_stays_in_its_turn() {

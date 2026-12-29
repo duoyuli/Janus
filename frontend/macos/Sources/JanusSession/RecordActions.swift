@@ -70,7 +70,7 @@ extension RecordModel {
 func stopWork(_ item: DispatchedItem, from run: RecordModel) {
     let team = item.ref.owner == .run
     let said = team ? L.text("所有会话都会结束，已有改动保留。停了就不能再继续。") : L.text("改到一半的内容留着，\(run.who("lead").name)会知道它停了。")
-    guard confirm(L.text("停下「\(item.ref.title)」？"), said, ok: L.text("停止")) else { return }
+    guard run.store.services.effects.ask(question(L.text("停下「\(item.ref.title)」？"), said, ok: L.text("停止"))) else { return }
     Task { await run.act(team ? .cancel : .interrupt(.member("lead")), to: item.ref) }
 }
 

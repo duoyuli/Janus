@@ -542,11 +542,12 @@ package final class Snapshots {
         case "update-channel": model.services.updater.channel = Updater.Channel(rawValue: arg) ?? .stable
         // The Skill tab's switch for updating GitHub sources on their own.
         case "sources-auto-update": await library.setAutoUpdateSources(arg != "off")
-        // A key press in the first composer of the key window, through the same handler as typing.
+        // A key press where the cursor is, as typing it does: in the composer that has it, otherwise in
+        // the first the person can reach.
         case "press":
             let flags: NSEvent.ModifierFlags = arg == "shift-return" ? .shift : arg == "command-return" ? .command : []
             let (key, code): (String, UInt16) = arg == "escape" ? ("\u{1b}", 53) : ("\r", 36)
-            if let v = composer() { press(key, code, flags, in: v) }
+            if let v = focusedComposer() ?? composer() { press(key, code, flags, in: v) }
         // Esc in the sheet over the main window: the button that has it as its shortcut runs.
         case "press-sheet":
             if arg == "escape", let sheet = NSApp.windows.lazy.compactMap(\.attachedSheet).first,
@@ -701,7 +702,8 @@ package final class Snapshots {
     private func composer(last: Bool = false) -> ComposerField.TextView? {
         let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
         func find(_ v: NSView) -> [ComposerField.TextView] { (v as? ComposerField.TextView).map { [$0] } ?? v.subviews.flatMap(find) }
-        let found = (wins.filter(\.isKeyWindow) + wins.filter { !$0.isKeyWindow }).lazy.map { $0.contentView.map(find) ?? [] }.first { !$0.isEmpty }
+        // One covered by a panel hears no key, so none is pressed in it.
+        let found = (wins.filter(\.isKeyWindow) + wins.filter { !$0.isKeyWindow }).lazy.map { ($0.contentView.map(find) ?? []).filter(\.reached) }.first { !$0.isEmpty }
         return last ? found?.last : found?.first
     }
 
@@ -710,7 +712,14 @@ package final class Snapshots {
         guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: field.window?.windowNumber ?? 0,
                                        context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) else { return }
         field.window?.makeFirstResponder(field)
-        field.keyDown(with: e)
+        // Through the window, so what the field leaves goes on to the page (`onEsc`).
+        field.window?.sendEvent(e)
+    }
+
+    /// The composer that has the cursor; no window is the key one while another app is in front.
+    private func focusedComposer() -> ComposerField.TextView? {
+        let wins = NSApp.windows.filter(\.isVisible)
+        return (wins.filter(\.isKeyWindow) + wins).lazy.compactMap { $0.firstResponder as? ComposerField.TextView }.first(where: \.reached)
     }
 
     /// The main menu's item titled `title`, in whichever menu it is.

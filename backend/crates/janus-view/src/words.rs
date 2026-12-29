@@ -52,6 +52,9 @@ pub struct Words {
     /// How those who wait for an Agent's quota can go on, by the wait's key (`Views::quota_choices`):
     /// the Agents as they are now, not as the log left them.
     pub quota: HashMap<String, QuotaNow>,
+    /// Its digital employee dispatches what needs changing and changes nothing itself
+    /// (`RecordRow::dispatches`).
+    pub dispatches: bool,
     /// Who works on each record this chat dispatched, by its id.
     pub dispatched: HashMap<String, Vec<Face>>,
     /// For a record another chat dispatched: that it did, over what it said here.
@@ -114,6 +117,7 @@ impl Words {
             title: String::new(),
             loop_title: None,
             quota: HashMap::new(),
+            dispatches: false,
             dispatched: HashMap::new(),
             sent_by: None,
             reports: false,

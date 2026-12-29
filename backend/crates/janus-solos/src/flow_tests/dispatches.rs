@@ -235,7 +235,17 @@ async fn two_pieces_of_work_are_done_checked_and_merged() {
 
     call(&h, &hub, "dispatch", json!({ "id": b, "goal": "跟上最新提交，解决冲突" })).await.unwrap();
     heard_is(&h, &hub, &b, &["done", "done"]).await;
-    assert!(replied(&events(&h.solos, &b), "（来自接口人「lead」，不是用户本人）\n跟上最新提交"));
+    let told = events(&h.solos, &b);
+    assert!(
+        replied(&told, "（来自接口人「lead」，不是用户本人）\n跟上最新提交"),
+        "the agent reads whose words they are"
+    );
+    let told = told.iter().rfind(|e| e.kind.as_str() == "user.message").unwrap().data.clone().unwrap();
+    assert_eq!(
+        (&told["text"], &told["byName"]),
+        (&json!("跟上最新提交，解决冲突"), &json!("lead")),
+        "beside them, not in them"
+    );
     let copy = copy_of(&h, &b);
     git(&copy, &["reset", "-q", "--hard", &done]);
     let both = commit(&copy, "same.txt", "甲\n乙\n");

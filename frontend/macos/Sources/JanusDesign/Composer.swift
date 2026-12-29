@@ -198,7 +198,7 @@ package struct ComposerField: NSViewRepresentable {
         /// Take the keyboard once, when first shown in a window.
         var focusWhenShown = false
         /// Not covered or otherwise out of reach: only then does it take the cursor.
-        var reached = true
+        package internal(set) var reached = true
 
         package override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

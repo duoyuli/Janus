@@ -209,6 +209,10 @@ pub(super) struct Stats {
     pub board: usize,
     /// Pages it published (`janus.publish_artifact`), which a chat without a board does too.
     pub published: usize,
+    /// Work it handed to others, looked at and stopped (`janus.dispatch`, `dispatched`, `stop`).
+    pub dispatched: usize,
+    pub looked: usize,
+    pub stopped: usize,
 }
 
 impl Stats {
@@ -236,6 +240,9 @@ impl Stats {
             match CalledTool::of(&tool) {
                 CalledTool::Janus(Some(JanusTool::PublishArtifact)) => s.published += 1,
                 CalledTool::Janus(Some(JanusTool::ReadArtifact)) => s.other += 1,
+                CalledTool::Janus(Some(JanusTool::Dispatch)) => s.dispatched += 1,
+                CalledTool::Janus(Some(JanusTool::Dispatched)) => s.looked += 1,
+                CalledTool::Janus(Some(JanusTool::Stop)) => s.stopped += 1,
                 CalledTool::Janus(_) => s.board += 1,
                 CalledTool::Agent => match tool.as_str() {
                     "execute" => s.commands += 1,
@@ -271,6 +278,9 @@ impl Stats {
         add(self.searches, ["搜索", "次"], ["Searched ", "time"]);
         add(self.edited, ["改", "个文件"], ["Edited ", "file"]);
         add(self.board, ["用看板", "次"], ["Used the board ", "time"]);
+        add(self.dispatched, ["派活", "次"], ["Dispatched work ", "time"]);
+        add(self.looked, ["看进展", "次"], ["Checked progress ", "time"]);
+        add(self.stopped, ["停止派出的活", "次"], ["Stopped work ", "time"]);
         add(self.published, ["发布 Artifact", "次"], ["Published ", "artifact"]);
         add(self.other, ["其他操作", "次"], ["", "other action"]);
         parts.join(" · ")

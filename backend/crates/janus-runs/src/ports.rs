@@ -75,15 +75,11 @@ impl GoalRuns for Runs {
         })
     }
 
-    fn tell_from_chat<'a>(
-        &'a self,
-        run_id: &'a str,
-        words: &'a (dyn Fn(Lang) -> String + Sync),
-    ) -> Boxed<'a, Result<()>> {
+    fn tell_from_chat<'a>(&'a self, run_id: &'a str, name: &'a str, words: &'a str) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let runs = self.me.upgrade().context("Janus is stopping")?;
             let run = runs.resume_run_by(run_id, Asker::Schedule).await?;
-            let m = self.sessions.post_from_chat(&*run, &words(run.hub.lang));
+            let m = self.sessions.post_from_chat(&*run, name, words);
             self.sessions.send_steer(&*run, SendTo::LEAD, Steer::Message(m))
         })
     }

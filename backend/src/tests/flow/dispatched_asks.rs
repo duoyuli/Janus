@@ -46,7 +46,7 @@ async fn work(h: &Harness, desk: &str) -> String {
     let work = NewChat { who: One::Employee("m1".into()), project: "notes".into(), ..Default::default() };
     let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.to_string() }).unwrap();
     let solo = h.app.solos.solo(&work).unwrap();
-    let said = h.app.sessions.post_from_chat(&*solo, "写说明 [ask-diff]");
+    let said = h.app.sessions.post_from_chat(&*solo, "接口人", "写说明 [ask-diff]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     wait_until(&h.app, &work, "the approval", |e| has(e, "approval.requested")).await;
     work

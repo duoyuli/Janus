@@ -92,3 +92,23 @@ impl Solos {
         answer.map(|v| v.to_string()).map_err(|err| format!("{err:#}"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::WorkTool;
+    use janus_model::tools::{CalledTool, JanusTool};
+
+    /// The view reads these calls by the names they have here.
+    #[test]
+    fn the_view_reads_these_tools_by_their_names() {
+        let pairs = [
+            (JanusTool::Dispatch, WorkTool::Dispatch),
+            (JanusTool::Dispatched, WorkTool::Dispatched),
+            (JanusTool::Stop, WorkTool::Stop),
+        ];
+        for (read, tool) in pairs {
+            assert_eq!(read.as_str(), tool.as_str());
+        }
+        assert!(CalledTool::of("janus.dispatch").is(JanusTool::Dispatch));
+    }
+}

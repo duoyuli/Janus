@@ -174,7 +174,8 @@ def hub_work(ctx, c):
         c(merge(first) and not merge(second), "先合一件；另一件改了同一处，不在最新提交之上，不合")
         call(chat, "dispatch", id=second, goal="跟上最新提交，解决冲突")
         back(chat, second, 2)
-        c("（来自接口人" in ctx.run(second).has("user.message")[-1]["data"]["text"], "发回给原来的人，写明是接口人说的")
+        sent = ctx.run(second).has("user.message")[-1]["data"]
+        c(sent["by"] == "chat" and sent["byName"] and "来自接口人" not in sent["text"], "发回给原来的人，记着是接口人说的，原话里不带写给 Agent 的说明")
         _git(copy, "reset", "-q", "--hard", _git(repo, "rev-parse", "HEAD").strip())
         commit(second, "合计\n税率\n")
         c(merge(second) and read_file(f"{repo}/total.ts") == "合计\n税率\n" and read_file(f"{repo}/草稿.md") == "写到一半\n",
