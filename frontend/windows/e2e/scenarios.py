@@ -313,11 +313,13 @@ def field(state, name):
 
 def tab_to(app, name, key="tab"):
     """Go to the control called `name` with the Tab key, as a person without a mouse does."""
+    went = []
     for _ in range(40):
         st = app.do(f"key {key}")
         if st["focused"] == name:
             return st
-    raise lib.Failure(f"按 {key} 到不了「{name}」，最后在「{st['focused']}」")
+        went.append(st["focused"])
+    raise lib.Failure(f"按 {key} 到不了「{name}」，经过 {went}")
 
 
 def served(ctx, kind):

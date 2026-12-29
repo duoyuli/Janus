@@ -25,6 +25,7 @@ public sealed partial class RecordModel
         if (works.TryGetValue(tab.Id, out var had)) opened.TakeDrafts(had);
         works[tab.Id] = opened;
         Work = opened;
+        opened.Changed += what => { if (what == nameof(Loaded)) opened.Look(); };
         _ = opened.Follow();
     }
 

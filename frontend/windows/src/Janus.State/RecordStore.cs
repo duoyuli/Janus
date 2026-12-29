@@ -50,6 +50,7 @@ public sealed class RecordStore : Base.Observable, IStreamListener
             if (Shown == there) return;
             Shown = there;
             there.Refresh();
+            there.Look();
             See();
             return;
         }
@@ -59,7 +60,11 @@ public sealed class RecordStore : Base.Observable, IStreamListener
         Shown = kept = opened;
         opened.Changed += what =>
         {
-            if (what == nameof(RecordModel.Loaded)) See();
+            if (what == nameof(RecordModel.Loaded))
+            {
+                if (Shown == opened) opened.Look();
+                See();
+            }
             else if (what == nameof(RecordModel.Gone)) Rest();
         };
         _ = opened.Follow();

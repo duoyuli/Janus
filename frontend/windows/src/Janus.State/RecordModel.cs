@@ -263,6 +263,13 @@ public sealed partial class RecordModel : Observable, IRecord
         Work?.Refresh();
     }
 
+    /// <summary>The person has it before them. A chat's session opens then if it was closed, so its settings are there before anything is sent.</summary>
+    internal void Look()
+    {
+        if (Loaded && View.Chat) _ = Act(Json.Of(("type", "open")));
+        Work?.Look();
+    }
+
     /// <summary>Something of it changed: its view is read a moment later, one read at a time however much comes.</summary>
     internal void News()
     {
