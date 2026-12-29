@@ -10,7 +10,7 @@ use crate::lists::{ListedRecord, Under, in_progress};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
-use janus_base::wire_enum;
+use janus_base::{tr, wire_enum};
 use janus_kernel::records::{RecordHead, RecordsDb};
 use janus_library::clone::CloneRow;
 use janus_library::deletion::KeptRow;
@@ -200,8 +200,14 @@ impl Holding {
         for (id, picked) in &under_picked {
             let records: Vec<ListedRecord> = picked.ids.iter().filter_map(|id| listed.get(id)).cloned().collect();
             let waiting = below(id).filter_map(|h| inbox.by_run.get(&h.id)).map(|w| w.count).sum();
+            let mut asking = records.iter().filter(|r| r.waiting > 0);
+            let label = match (asking.next(), asking.count()) {
+                (None, _) => String::new(),
+                (Some(one), 0) => one.time.clone(),
+                (Some(_), more) => tr!(lang, "{} 件等你", "{} waiting for you", more + 1),
+            };
             if let Some(chat) = listed.get_mut(*id).filter(|_| !records.is_empty()) {
-                chat.under = Some(Under { waiting, records, more: picked.more });
+                chat.under = Some(Under { waiting, label, records, more: picked.more });
             }
         }
         // One deleted since the heads were read is left out.

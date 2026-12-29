@@ -21,6 +21,7 @@ use janus_model::session::status::StatusNote;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
 use janus_model::worktrees::Placed;
+use janus_session::action::By;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -1190,6 +1191,7 @@ impl RunState {
                 delivered_seq: None,
                 retracted: None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
+                of_chat: d["by"] == By::Chat.as_str(),
             });
         } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);

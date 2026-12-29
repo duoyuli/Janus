@@ -2,7 +2,7 @@
 //! who does it and how it stands now, read off that record's own fold; and on the page of a piece of
 //! work, which chat dispatched it. A record keeps nothing of this itself: its state is its own log's.
 
-use super::lines::label;
+use super::lines::{SentBy, label};
 use super::pages::Pages;
 use super::{RunState, text};
 use anyhow::Result;
@@ -58,9 +58,14 @@ pub struct Item {
 #[derive(Clone, Debug, Serialize)]
 pub struct DispatchedFrom {
     pub id: String,
+    /// A chat's, or a goal run's once others were brought into it.
+    pub owner: LogOwner,
     pub title: String,
     /// Its digital employee's name.
     pub who: String,
+    /// Over the goal, or what it said in a chat.
+    #[serde(flatten)]
+    pub sent_by: SentBy,
 }
 
 /// How far a piece of work is, in the order the page lists them.
@@ -132,8 +137,15 @@ impl Pages {
         let Some(chat) = row.origin.chat_id().map(|id| self.k.db.record(id)).transpose()?.flatten() else {
             return Ok(None);
         };
-        let who = RecordSnapshot::of(&chat.snapshot)?.members().iter().find(|m| m.lead).map(|m| m.name.clone());
-        Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who: who.unwrap_or_default(), id: chat.id }))
+        let snapshot = RecordSnapshot::of(&chat.snapshot)?;
+        let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
+        let to = self.library.who_does(row, lang)?;
+        let sent_by = SentBy {
+            line: tr!(lang, "{who}派给{to}", "{who} to {to}"),
+            people: self.library.people_of(&chat.snapshot, &self.library.looks()?),
+        };
+        let owner = chat.kind.owner();
+        Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by }))
     }
 
     /// How `row`, dispatched by `by`, stands now.
