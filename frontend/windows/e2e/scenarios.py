@@ -103,15 +103,16 @@ def stand_in(home):
         stand_in_runtime(home, name, package)
 
 
-def stand_in_runtime(home, name, package):
+def stand_in_runtime(home, name, package, number=lib.STAND_IN_VERSION):
+    """The one of runtime `name`, as its version `number`: the very one Janus fixes, for those in `lib.FIXED_RUNTIMES`."""
     runtime = os.path.join(home, "cache", "runtimes", name)
-    version = os.path.join(runtime, lib.STAND_IN_VERSION)
+    version = os.path.join(runtime, number)
     at = os.path.join(version, "node_modules", *package.split("/"))
     os.makedirs(at)
-    for path, text in ((os.path.join(at, "package.json"), json.dumps({"name": package, "version": lib.STAND_IN_VERSION, "bin": {package.split("/")[1]: "shim.js"}})),
+    for path, text in ((os.path.join(at, "package.json"), json.dumps({"name": package, "version": number, "bin": {package.split("/")[-1]: "shim.js"}})),
                        (os.path.join(at, "shim.js"), lib.stand_in_shim(sys.executable)),
                        (os.path.join(version, ".janus-runtime.json"),
-                        json.dumps({"id": name, "version": lib.STAND_IN_VERSION, "ref": lib.STAND_IN_VERSION, "package": package, "installedAt": 1}))):
+                        json.dumps({"id": name, "version": number, "ref": number, "package": package, "installedAt": 1}))):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     import _winapi  # Windows alone has it.

@@ -9,8 +9,8 @@ import time
 import uuid
 
 from app import drawn
-from lib import ROOT, git_repo, wait
-from scenarios import fits, leave, library_items, names, scenario
+from lib import FIXED_RUNTIMES, ROOT, git_repo, wait
+from scenarios import fits, leave, library_items, names, scenario, stand_in_runtime
 
 
 def lead(state):
@@ -661,6 +661,7 @@ def chat_copy(ctx, c):
 @scenario("pi-failed", beside=True)
 def pi_failed(ctx, c):
     """Pi 的模型接口报错：对话写明原因和怎么处理，不只写「没有回复」，也不露出密钥；离开再回来原因还在，下一轮成功后只留在那一轮的位置"""
+    stand_in_runtime(ctx.home, "pi", *FIXED_RUNTIMES["pi"])
     ctx.serve()
     ctx.hire()
     agent = ctx.api("POST", "/api/setup/agents", {"id": "pi-e2e", "name": "Pi", "kind": "pi", "auth": "apikey", "api": "openai-completions",
