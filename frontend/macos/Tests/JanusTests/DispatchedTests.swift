@@ -45,9 +45,9 @@ private func hub(_ items: [JSON], asks: Bool = false) -> JSON {
 
 /// What the agent was handed is told from what the person said to it.
 @Test func whoHandedItOutIsSaid() {
-    let st = Served.Record(["page": ["from": ["id": "hub", "title": "对账", "who": "接口人", "line": "接口人派给求伯君", "people": [bojun]]],
+    let st = Served.Record(["page": ["from": ["id": "hub", "owner": "run", "title": "对账", "who": "接口人", "line": "接口人派给求伯君", "people": [bojun]]],
                             "lines": ["2": ["kind": "bubbles", "items": [["text": "改导出", "by": ["line": "接口人派给求伯君", "people": [bojun]]], ["text": "列名用中文", "by": .null]]]]])
-    #expect(st.page.from?.id == "hub" && st.page.from?.title == "对账" && st.page.from?.by?.line == "接口人派给求伯君")
+    #expect(st.page.from?.id == "hub" && st.page.from?.owner == .run && st.page.from?.title == "对账" && st.page.from?.by?.line == "接口人派给求伯君")
     guard case .bubbles(let said)? = st.lines[2] else { Issue.record("the bubbles"); return }
     #expect(said.map { $0.by?.line } == ["接口人派给求伯君", nil] && said[0].by?.people.map(\.name) == ["求伯君"])
 }

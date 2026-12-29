@@ -107,7 +107,7 @@ struct Asked: View {
         }
     }
 
-    private func back(to from: DispatchedFrom) { run.store.open(.solo(from.id)) }
+    private func back(to from: DispatchedFrom) { run.store.open(.record(from.id, from.owner)) }
 }
 
 /// What came back from a piece of work: a line with the face of who did it, all of it once opened.

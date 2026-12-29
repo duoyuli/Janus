@@ -86,12 +86,15 @@ package struct HandedOut {
 /// The conversation that handed out the work a page is of, and how the page says so.
 package struct DispatchedFrom {
     package let id: String
+    /// A conversation others were brought into is a task's from then on.
+    package let owner: Owner
     package let title: String
     package let by: HandedOut?
 
     init?(_ j: JSON) {
         guard let id = j["id"].string else { return nil }
         self.id = id
+        owner = Owner(j["owner"].str)
         title = j["title"].str
         by = HandedOut(j)
     }
