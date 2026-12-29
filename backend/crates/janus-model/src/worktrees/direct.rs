@@ -149,7 +149,7 @@ fn git<T>(done: anyhow::Result<T>) -> Done<T> {
 /// Commit `own`, files from the top of the repository at `top` each with what it held when it was
 /// told to be the run's (`files::differing`), on `branch`, where the run started, as `message`.
 /// Nothing is committed when they are as the last commit has them. The caller holds `WorktreeWrites`.
-// @project-doc docs/decisions/20261228-where_work_happens.md#own_files
+// @project-doc docs/decisions/20261228-where_work_happens.md#one_space
 pub fn commit_own(top: &Path, branch: &str, own: &BTreeMap<String, String>, message: &str) -> Done<Committed> {
     let head = still_there(top, branch)?;
     let modules = git(submodules(top, |f| own.contains_key(f)))?;

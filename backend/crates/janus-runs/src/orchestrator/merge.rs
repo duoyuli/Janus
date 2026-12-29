@@ -337,7 +337,7 @@ impl Runs {
 
     /// Commit in the person's folder what `run` changed there itself, and nothing else
     /// (`commit_own`); nobody but the run's agents, done for now, is to have touched its files.
-    // @project-doc docs/decisions/20261228-where_work_happens.md#own_files
+    // @project-doc docs/decisions/20261228-where_work_happens.md#one_space
     pub(super) fn commit_at_delivery(&self, run: &Run, direct: &Direct) -> DeliveryMerge {
         let _writing = self.worktree_writes.take();
         let done = match self.commit_now(run, direct) {

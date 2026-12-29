@@ -17,7 +17,7 @@
 <a id="workdir_direct"></a>
 ## 直接改时，交付只提交自己改过的文件
 
-哪些改动是任务的，由 [`OwnFiles`](../../backend/crates/janus-model/src/run/own_files.rs) 从定时采样推出，规则见[决策](../decisions/20261228-where_work_happens.md#own_files)。提交在 [`commit_own`](../../backend/crates/janus-model/src/worktrees/direct.rs)：
+哪些改动是任务的，由 [`OwnFiles`](../../backend/crates/janus-model/src/run/own_files.rs) 从定时采样推出，规则见[决策](../decisions/20261228-where_work_happens.md#one_space)。提交在 [`commit_own`](../../backend/crates/janus-model/src/worktrees/direct.rs)：
 
 - 用临时的暂存区，只放任务的文件；用户的暂存区照旧，钩子不跑。
 - 任何一个条件不满足（[`NotCommitted`](../../backend/crates/janus-model/src/worktrees/direct.rs)）就整次不提交，改动留在文件夹里，交付写明原因。没解决完的按下面「先不合并的情况」处理，用户要求后提交。
