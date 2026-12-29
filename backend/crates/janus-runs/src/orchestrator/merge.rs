@@ -113,14 +113,14 @@ fn committed_there(direct: &Direct, since: String) -> Option<BroughtBack> {
     any.then_some(BroughtBack { result, onto: since, brought: false, set_aside: None })
 }
 
-/// What `run.merged` says and records of `back`, in the person's folder itself.
-fn committed_event(direct: &Direct, back: &BroughtBack) -> (String, Value) {
-    let (branch, at) = (&direct.branch, short_sha(&back.result));
+/// What `run.merged` says and records of `back`, in the person's folder `repo` itself.
+pub(super) fn committed_event(repo: &Path, branch: &str, back: &BroughtBack) -> (String, Value) {
+    let at = short_sha(&back.result);
     let text = match back.brought {
         true => format!("交付时把改动提交到分支 {branch}（提交 {at}）"),
         false => format!("改动已经在分支 {branch} 上（提交 {at}）"),
     };
-    (text, merged_data(&direct.repo, branch, back))
+    (text, merged_data(repo, branch, back))
 }
 
 fn none_of(files: usize, l: Lang) -> String {
@@ -130,7 +130,7 @@ fn none_of(files: usize, l: Lang) -> String {
     }
 }
 
-fn there_already(branch: &str, result: &str, l: Lang) -> String {
+pub(super) fn there_already(branch: &str, result: &str, l: Lang) -> String {
     let at = short_sha(result);
     tr!(l, "改动已经提交在 {branch} 上（提交 {at}）。", "The changes are committed on {branch} already ({at}).")
 }
@@ -371,45 +371,11 @@ impl Runs {
             (done.back, done.left_out)
         };
         let told = Told { files: files.len() - left_out.len(), others, left_out };
-        let (text, mut data) = committed_event(direct, &back);
+        let (text, mut data) = committed_event(&direct.repo, &direct.branch, &back);
         if let Some(asked) = self.asked_unmerged(run_id) {
             data["asked"] = json!(asked);
         }
         Ok(DeliveryMerge::Committed { text, data, told })
-    }
-
-    /// The person, or the lead in a turn that delivered nothing, committed what delivered run `run_id`
-    /// left uncommitted in their folder: it is on record as committed there. Told by the branch having
-    /// moved on with the run's files, none of which is left changed.
-    fn committed_since(&self, run_id: &str) -> Result<()> {
-        let live = self.run(run_id);
-        if live.as_ref().is_some_and(|r| r.in_hand()) {
-            return Ok(());
-        }
-        let row = self.k.db.record(run_id)?.context("run not found")?;
-        let snapshot = RecordSnapshot::of(&row.snapshot)?;
-        let Some(snap) = snapshot.direct else { return Ok(()) };
-        let since = self.last_merged(run_id)?.unwrap_or(snapshot.base_ref);
-        if rev(&snap.repo, &format!("refs/heads/{}", snap.branch)).is_none_or(|tip| tip == since) {
-            return Ok(());
-        }
-        let restored;
-        let direct = match live.as_ref().and_then(|r| r.direct.as_ref()) {
-            Some(direct) => direct,
-            None => {
-                restored = Direct::restored(snap, &self.k.db.events(run_id, 0)?, false);
-                &restored
-            }
-        };
-        let left = janus_base::files::differing(&direct.repo).context("读取文件夹里的改动失败")?;
-        if left.keys().any(|path| direct.files().in_work(path)) {
-            return Ok(());
-        }
-        let Some(back) = committed_there(direct, since) else { return Ok(()) };
-        let (text, mut data) = committed_event(direct, &back);
-        data["note"] = json!(there_already(&direct.branch, &back.result, self.k.run_lang(run_id)));
-        self.sessions.note(&self.registry, run_id, ev(EventKind::RunMerged, Actor::Janus, text).data(data))?;
-        Ok(())
     }
 
     /// What the work not on the branch yet leaves unfinished, in the person's words: the subtasks
@@ -673,23 +639,22 @@ impl Runs {
 
     /// Bring each result that waits for a run to leave the person's folder, the one waiting longest
     /// first; one that still has to goes on waiting. And see which results left uncommitted in the
-    /// person's folder were committed since (`committed_since`). Also called every minute: a run stopped after a
+    /// person's folder were committed since (`committed_later`). Also called every minute: a run stopped after a
     /// restart, or a turn that ended with nothing to deliver, tells nobody.
     // @project-doc docs/decisions/20261228-where_work_happens.md#other_branch
     pub async fn merge_waiting(self: &Arc<Self>) {
-        let _one = self.merging.lock().await;
+        let mut looked = self.merging.lock().await;
         let waiting = janus_base::config::logged(self.k.db.merges_waiting(), "reading the results that wait");
         for id in waiting.unwrap_or_default() {
             janus_base::config::logged(self.merge_waited(&id).await, &format!("merging run {id}, which waited"));
         }
-        let runs = self.clone();
-        let looked = tokio::task::spawn_blocking(move || {
-            let left = janus_base::config::logged(runs.k.db.uncommitted_runs(), "reading the runs left uncommitted");
-            for id in left.unwrap_or_default() {
-                janus_base::config::logged(runs.committed_since(&id), &format!("looking if run {id} was committed"));
-            }
+        let (runs, mut last) = (self.clone(), std::mem::take(&mut *looked));
+        let found = tokio::task::spawn_blocking(move || {
+            runs.find_committed(&mut last);
+            last
         });
-        janus_base::config::logged(looked.await.map_err(Into::into), "looking at the runs left uncommitted");
+        let found = janus_base::config::logged(found.await.map_err(Into::into), "looking at the runs left uncommitted");
+        *looked = found.unwrap_or_default();
     }
 
     async fn merge_waited(self: &Arc<Self>, run_id: &str) -> Result<()> {

@@ -527,3 +527,66 @@ async fn what_the_person_commits_themselves_is_seen() {
         assert_eq!(data_of(&events(&h.runs, &run), "run.merged").len(), 1, "once");
     }
 }
+
+/// A run whose one file, `a.md`, the person changed too: delivered with nothing committed.
+async fn left_uncommitted(name: &str) -> (Harness, String) {
+    let h = clean(name, json!({ "T1": ["sh:a.md", "sh:b.md"], "T2": ["sh:b.md,t2-go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    subtask_done(&h, &run, "T1").await;
+    seen(&h, &run, "a.md").await;
+    std::fs::write(h.repo.join("a.md"), "T1\nmine\n").unwrap();
+    release(&h, "t2-go", "");
+    subtask_done(&h, &run, "T2").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
+    assert_eq!(merge_of(&last(&h, &run, "run.delivered")).0, "blocked");
+    (h, run)
+}
+
+fn commit(h: &Harness, file: &str) {
+    std::fs::write(h.repo.join(file), "x\n").unwrap();
+    sh(&h.repo, &["add", file]);
+    sh(&h.repo, &["commit", "-q", "-m", file]);
+}
+
+/// The person put away what a run left uncommitted: its log is read once, however often the branch moves
+/// on after that, and the day they bring it back and commit it is still seen.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_put_away_is_not_read_again_and_not_forgotten() {
+    let (h, run) = left_uncommitted("direct-away").await;
+    sh(&h.repo, &["stash", "push", "-q", "-u"]);
+    commit(&h, "other.md");
+    h.runs.merge_waiting().await;
+    // Whoever reads which files were its own from now on finds none.
+    let own =
+        "UPDATE events SET data = '{\"changed\":{},\"clean\":[]}' WHERE record_id = ?1 AND type = 'run.own_files'";
+    assert!(h.runs.k.db.conn().execute(own, [&run]).unwrap() > 0);
+    for file in ["more.md", "again.md"] {
+        commit(&h, file);
+        h.runs.merge_waiting().await;
+        assert!(!has(&events(&h.runs, &run), "run.merged"));
+    }
+    sh(&h.repo, &["stash", "pop", "-q"]);
+    sh(&h.repo, &["add", "a.md", "b.md"]);
+    sh(&h.repo, &["commit", "-q", "-m", "back"]);
+    h.runs.merge_waiting().await;
+    let merged = last(&h, &run, "run.merged");
+    assert_eq!(merged["result"], json!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim()), "{merged}");
+}
+
+/// The person committed one of the files and threw the other away after: nothing of it is left to commit,
+/// though the branch did not move again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_half_committed_and_half_thrown_away_is_committed() {
+    let (h, run) = left_uncommitted("direct-half").await;
+    sh(&h.repo, &["add", "a.md"]);
+    sh(&h.repo, &["commit", "-q", "-m", "half"]);
+    for _ in 0..2 {
+        h.runs.merge_waiting().await;
+        assert!(!has(&events(&h.runs, &run), "run.merged"));
+    }
+    std::fs::remove_file(h.repo.join("b.md")).unwrap();
+    h.runs.merge_waiting().await;
+    assert!(has(&events(&h.runs, &run), "run.merged"));
+}

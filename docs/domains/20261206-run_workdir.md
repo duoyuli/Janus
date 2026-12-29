@@ -21,7 +21,7 @@
 
 - 用临时的暂存区，只放任务的文件；用户的暂存区照旧，钩子不跑。
 - 任何一个条件不满足（[`NotCommitted`](../../backend/crates/janus-model/src/worktrees/direct.rs)）就整次不提交，改动留在文件夹里，交付写明原因。没解决完的按下面「先不合并的情况」处理，用户要求后提交。
-- 没提交的改动，用户或负责人之后自己提交了，交付改为「已提交」（[`Runs::committed_since`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。
+- 没提交的改动，用户或负责人之后自己提交了，交付改为「已提交」（[`Runs::find_committed`](../../backend/crates/janus-runs/src/orchestrator/committed_later.rs)）。
 - 分支检出的文件夹里有任务在直接改时，别的任务的结果等它结束再合并（[`Runs::merge_waiting`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。
 
 <a id="workdir_merge"></a>

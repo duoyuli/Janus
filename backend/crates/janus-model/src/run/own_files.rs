@@ -233,6 +233,11 @@ impl OwnFiles {
         self.work.contains(path) && !self.only_theirs(path)
     }
 
+    /// Every file `in_work`.
+    pub fn work_files(&self) -> BTreeSet<String> {
+        self.work.iter().filter(|p| self.in_work(p)).cloned().collect()
+    }
+
     /// Whether the run did anything since its result was last committed.
     pub fn worked(&self) -> bool {
         self.work.iter().any(|p| self.in_work(p))

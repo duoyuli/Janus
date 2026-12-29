@@ -16,10 +16,11 @@ use janus_model::record::log::Event;
 use janus_model::record::status::{AttemptStatus, RecordStatus, RunOrigin};
 use janus_model::record::{LogOwner, SoloKind};
 use janus_model::run::status::MergeState;
+use janus_session::DirectSnap;
 use janus_store::{Db, sql_status};
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
 pub struct OriginRow<'a> {
@@ -120,7 +121,7 @@ pub trait RunsDb {
 
     /// Delivered goal runs that changed the person's folder itself and whose changes were left there
     /// uncommitted (`merge.state` `blocked` or `held`, as the last thing said of them).
-    fn uncommitted_runs(&self) -> Result<Vec<String>>;
+    fn uncommitted_runs(&self) -> Result<Vec<LeftThere>>;
 
     fn unfinished_runs(&self) -> Result<Vec<String>>;
 
@@ -141,9 +142,23 @@ pub trait RunsDb {
     fn insert_output(&self, a: &OutputRow<'_>) -> Result<()>;
 }
 
+/// A delivered run whose changes were left uncommitted in the person's folder.
+pub struct LeftThere {
+    pub id: String,
+    /// Its last event.
+    pub last: i64,
+    pub direct: DirectSnap,
+}
+
 /// Delivered goal runs `r` that hold `which` and of whose merge the last thing said is one of `states`,
-/// the longest ago first.
-fn merges_left(db: &Db, states: [MergeState; 2], which: &str) -> Result<Vec<String>> {
+/// the longest ago first. Asked every minute, so it goes by the few events that say it and not by the runs,
+/// whose every event it would read.
+fn merges_left<T>(
+    db: &Db,
+    states: [MergeState; 2],
+    (which, columns): (&str, &str),
+    row: fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+) -> Result<Vec<T>> {
     let kinds = sql_kinds(&[
         EventKind::RunDelivered,
         EventKind::RunMerged,
@@ -152,7 +167,7 @@ fn merges_left(db: &Db, states: [MergeState; 2], which: &str) -> Result<Vec<Stri
     ]);
     db.rows(
         &format!(
-            "SELECT d.record_id FROM runs r JOIN events d ON d.record_id = r.id
+            "SELECT {columns} FROM events d INDEXED BY events_type_ts CROSS JOIN runs r ON r.id = d.record_id
              WHERE r.status = ?1 AND d.type IN ({kinds}) AND {which}
                AND json_extract(d.data, '$.merge.state') IN (?2, ?3)
                AND NOT EXISTS (SELECT 1 FROM events e WHERE e.record_id = d.record_id AND e.seq > d.seq
@@ -160,7 +175,7 @@ fn merges_left(db: &Db, states: [MergeState; 2], which: &str) -> Result<Vec<Stri
              ORDER BY d.ts"
         ),
         [RecordStatus::Delivered.as_str(), states[0].as_str(), states[1].as_str()],
-        |r| r.get(0),
+        row,
     )
 }
 
@@ -306,12 +321,17 @@ impl RunsDb for Db {
     }
 
     fn merges_waiting(&self) -> Result<Vec<String>> {
-        merges_left(self, [MergeState::Waiting, MergeState::Waiting], "TRUE")
+        merges_left(self, [MergeState::Waiting, MergeState::Waiting], ("TRUE", "r.id"), |r| r.get(0))
     }
 
-    fn uncommitted_runs(&self) -> Result<Vec<String>> {
+    fn uncommitted_runs(&self) -> Result<Vec<LeftThere>> {
         let direct = "json_extract(r.snapshot, '$.direct.repo') IS NOT NULL";
-        merges_left(self, [MergeState::Blocked, MergeState::Held], direct)
+        let columns = "r.id, (SELECT MAX(seq) FROM events WHERE record_id = r.id),
+             json_extract(r.snapshot, '$.direct.repo'), json_extract(r.snapshot, '$.direct.branch')";
+        merges_left(self, [MergeState::Blocked, MergeState::Held], (direct, columns), |r| {
+            let direct = DirectSnap { repo: PathBuf::from(r.get::<_, String>(2)?), branch: r.get(3)? };
+            Ok(LeftThere { id: r.get(0)?, last: r.get(1)?, direct })
+        })
     }
 
     fn unfinished_runs(&self) -> Result<Vec<String>> {

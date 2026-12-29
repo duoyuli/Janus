@@ -70,8 +70,9 @@ pub struct Runs {
     /// The chats at work in the person's folders. The Solos are made after goal runs, which they ask
     /// too, so they are given once both are there (`meet_chats`).
     chats: OnceLock<Weak<dyn FolderWork>>,
-    /// One pass over the results that wait to be merged at a time (`merge_waiting`).
-    merging: tokio::sync::Mutex<()>,
+    /// One pass over the results that wait to be merged at a time (`merge_waiting`), with what the last
+    /// one found of those left uncommitted.
+    merging: tokio::sync::Mutex<std::collections::HashMap<String, orchestrator::committed_later::Looked>>,
     /// The `Arc` it lives in, for work a status change starts in the background (the next queued
     /// run, a run's driver).
     pub me: Weak<Runs>,
