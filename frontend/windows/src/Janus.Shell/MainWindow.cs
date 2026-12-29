@@ -78,6 +78,9 @@ public sealed class MainWindow : Window
     /// <summary>The windows opened from its pages; null before there is one.</summary>
     public SideWindows? Windows => (content.Child as MainPage)?.Windows;
 
+    /// <summary>Those of each page there was: they stay open as it is made again, in another language or with the service back.</summary>
+    private readonly List<SideWindows> beside = [];
+
     /// <summary>What takes the person's clicks: the editor over the page while there is one, else the page.</summary>
     public UIElement Front => (content.Child as MainPage)?.Front is { } front and not MainPage ? front : root;
 
@@ -95,6 +98,7 @@ public sealed class MainWindow : Window
         }
         shown = model.Stores;
         content.Child = shown is null ? new StartupPage(model) : new MainPage(shown);
+        if (Windows is { } windows) beside.Add(windows);
         if (shown is not null)
         {
             shown.Root.Changed += OnRoot;
@@ -270,6 +274,7 @@ public sealed class MainWindow : Window
     {
         memory.Settle();
         AppWindow.Hide();
+        foreach (var windows in beside) windows.Close();
         model.Close();
         // Last, for the taskbar may keep it waiting, and at the session's end Windows gives the app a few seconds.
         tray.Dispose();
