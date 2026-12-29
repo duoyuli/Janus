@@ -242,6 +242,7 @@ impl Sessions {
                 let prompt = conn.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": "Reply with exactly the word PONG and nothing else." }] }));
                 tokio::pin!(prompt);
                 let mut reply = String::new();
+                let mut failed = None;
                 let deadline = tokio::time::sleep(Duration::from_secs(120));
                 tokio::pin!(deadline);
                 let run: Result<()> = loop {
@@ -252,14 +253,19 @@ impl Sessions {
                         Some(msg) = rx.recv() => match msg {
                             Incoming::Notification { params, .. } => {
                                 let u = &params["update"];
-                                if u["sessionUpdate"] == "agent_message_chunk" {
+                                let profile = conn.kind.profile();
+                                if let Some(why) = profile.turn_failed.and_then(|read| read(u)) {
+                                    failed = Some(why);
+                                } else if profile.retrying.is_some_and(|read| read(u).is_some()) {
+                                    // Not yet a reply, nor the end of the turn.
+                                } else if u["sessionUpdate"] == "agent_message_chunk" {
                                     reply.push_str(u["content"]["text"].as_str().unwrap_or(""));
                                 }
                             }
                             Incoming::Request { id, method, .. } => { let _ = conn.respond(id, crate::requests::cancelled_reply(&method)).await; }
                             Incoming::Closed => break Err(anyhow!("Agent 进程已退出")),
                         },
-                        r = &mut prompt => break r.map(|_| ()),
+                        r = &mut prompt => break r.and_then(|_| failed.take().map_or(Ok(()), |why| Err(anyhow!(why)))),
                         _ = &mut deadline => break Err(anyhow!("120 秒内没有回复")),
                     }
                 };
@@ -616,6 +622,37 @@ mod tests {
             panic!("the check passed");
         };
         assert!(error.starts_with("试运行") && error.contains("Verification Required"), "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The trial run on Pi fails with what the endpoint said, though `pi-acp` ends the turn as any other; the
+    /// key is taken out of it, and what to do is read past the step's name.
+    #[tokio::test]
+    async fn a_pi_whose_model_did_not_answer_does_not_pass() {
+        let dir = janus_base::testkit::scratch::dir("check-pi");
+        let sessions = crate::testkit::sessions(&dir);
+        for (id, title) in [("badkey", "凭据失效"), ("nomodel", "模型不存在"), ("offline", "拒绝了连接")]
+        {
+            let fake = dir.join(format!("fake-{id}"));
+            std::fs::create_dir_all(&fake).unwrap();
+            std::fs::write(fake.join("pi-fails"), id).unwrap();
+            let extra = json!({ "auth": "import", "status": "checking", "checkStartedAt": 1, "env": { "FAKE_DIR": fake.written() } });
+            let agent = janus_agents::testkit::test_agent(id, "pi", extra);
+            let config = sessions.agents.agent_config(id);
+            std::fs::create_dir_all(&config).unwrap();
+            for f in ["auth.json", "settings.json"] {
+                std::fs::write(config.join(f), "{}").unwrap();
+            }
+            sessions.k.db.put_config(ConfigKind::Agent, id, &agent, 1).unwrap();
+            sessions.run_check(id, 1).await.unwrap();
+            let AgentCheck::Error { error, log } = sessions.agents.agent(id).unwrap().check_state() else {
+                panic!("{id}: the check passed");
+            };
+            assert!(error.starts_with("试运行：") && !error.contains("sk-stand-in"), "{id}: {error}");
+            let who = janus_base::problem::agent::Who { name: "Pi", agent: Some(id) };
+            let problem = janus_agents::sign_in::check_failed(&error, &log, who, janus_base::lang::Lang::Zh);
+            assert!(problem.title.contains(title), "{id}: {}", problem.title);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -86,6 +86,7 @@ pub(super) static PROFILE: Profile = Profile {
     goal: None,
     plan_call: None,
     retrying: None,
+    turn_failed: None,
     turn_usage: None,
     account_notice: None,
     instructions: InstructionChannel::System,

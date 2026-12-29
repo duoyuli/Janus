@@ -83,6 +83,12 @@ async function catalog(api) {
   }
 }
 
+/** The default model's entry, by what Pi's own catalog knows of its name. */
+async function named({ api, model }, known) {
+  known ??= await catalog(api);
+  return entry({ id: model }, known.get(model) ?? known.get(model.split("/").pop()));
+}
+
 /** The endpoint's chat models as Pi entries, the default model first. Throws with what the
  * endpoint said when it cannot be read. */
 export async function gatewayModels(provider, fetchImpl = fetch) {
@@ -105,22 +111,24 @@ export async function gatewayModels(provider, fetchImpl = fetch) {
   if (model) {
     const at = entries.findIndex((e) => e.id === model);
     // A default the list leaves out is still the person's choice: the endpoint may serve it.
-    const first = at >= 0 ? entries.splice(at, 1)[0] : entry({ id: model }, known.get(model) ?? known.get(model.split("/").pop()));
+    const first = at >= 0 ? entries.splice(at, 1)[0] : await named(provider, known);
     entries.unshift(first);
   }
   return entries;
 }
 
 /** Registers the endpoint's models with Pi, and starts each new session on the default (or the
- * first) of them. When the list cannot be read, Pi starts with no model from it and the reason is
- * on stderr, which Janus's check shows. */
+ * first) of them. When the list cannot be read, the reason is on stderr, which Janus's check shows, and
+ * Pi has the default model alone: a turn then fails with what the endpoint answers, where a session
+ * without a model fails as one not signed in. With no default either, Pi starts with no model. */
 export async function registerGateway(pi, provider) {
   let models;
   try {
     models = await gatewayModels(provider);
   } catch (err) {
     console.error(`Janus: could not read the model list: ${err.message}`);
-    return;
+    if (!provider.model) return;
+    models = [await named(provider)];
   }
   if (!models.length) {
     console.error(`Janus: ${endpoints(provider.api, provider.baseUrl).models} lists no chat model`);

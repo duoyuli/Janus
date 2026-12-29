@@ -84,6 +84,9 @@ pub struct Profile {
     /// What an update says of a model request the agent is trying again by itself, for one that reports
     /// it.
     pub retrying: Option<fn(&Value) -> Option<Retrying>>,
+    /// Why the turn failed, from an update before its end, for one that ends a turn its model never
+    /// answered as if it had.
+    pub turn_failed: Option<fn(&Value) -> Option<String>>,
     /// What a `session/prompt` response says of its turn's usage, for one that says it apart from ACP's
     /// `usage`: the data of a `session.usage` event.
     pub turn_usage: Option<fn(&Value) -> Option<Value>>,

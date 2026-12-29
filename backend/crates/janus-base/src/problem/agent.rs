@@ -50,6 +50,28 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
                 "Top up with the provider or wait for the quota to reset, then Resume; or give {name} another account or key in Settings › Agents."
             ),
         ))
+    } else if model_missing(raw, code) {
+        settings(Problem::user(
+            tr!(
+                l,
+                "{name} 用的模型不存在，或这个账号用不了",
+                "{name}'s model does not exist, or this account cannot use it"
+            ),
+            tr!(
+                l,
+                "到「设置 › Agent」打开 {name}，核对默认模型的名字；数字员工自己选了模型的，给它换一个，再重试。",
+                "In Settings › Agents, open {name} and check the name of its default model; if the employee picks a model of its own, give it another. Then try again."
+            ),
+        ))
+    } else if code == Some(403) {
+        settings(Problem::user(
+            tr!(l, "{name} 的服务商拒绝了请求", "{name}'s provider refused the request"),
+            tr!(
+                l,
+                "这个账号或密钥可能没有权限用所选的模型，或服务商不支持你所在的地区。到「设置 › Agent」给 {name} 换一个模型、账号或密钥，再重试。",
+                "The account or key may not be allowed to use the chosen model, or the provider does not serve your region. Give {name} another model, account or key in Settings › Agents, then try again."
+            ),
+        ))
     } else if says(raw, &["rate limit", "rate_limit", "too many requests"]) || matches!(code, Some(429)) {
         Problem::wait(
             tr!(l, "{name} 的请求太频繁，被服务商限流了", "{name} was rate limited by its provider"),
@@ -179,6 +201,12 @@ pub fn signed_out(raw: &str) -> bool {
     ) || matches!(status(raw).or_else(|| embedded_status(raw)), Some(401))
 }
 
+/// Whether `raw`, with status `code`, says the provider has no such model.
+fn model_missing(raw: &str, code: Option<u16>) -> bool {
+    says(raw, &["model_not_found", "model not exist", "model not found", "no such model", "unknown model"])
+        || (code == Some(404) && says(raw, &["model"]))
+}
+
 /// Whether `raw` says the Agent's program is not there to start.
 fn program_missing(raw: &str) -> bool {
     says(
@@ -235,6 +263,15 @@ mod tests {
                 .contains("新会话")
         );
         assert!(failed("Agent 进程已退出", CLAUDE, Lang::Zh).unwrap().actions[0].to == Target::Resume);
+        for raw in [
+            "404: {\"message\":\"The model `x` does not exist\",\"code\":\"model_not_found\"}",
+            "404 {\"type\":\"not_found_error\",\"message\":\"model: claude-x\"}",
+            "400: {\"message\":\"Model Not Exist\"}",
+        ] {
+            assert!(failed(raw, CLAUDE, Lang::Zh).unwrap().title.contains("模型不存在"), "{raw}");
+        }
+        assert!(failed("403: {\"message\":\"Forbidden\"}", CLAUDE, Lang::Zh).unwrap().title.contains("拒绝了请求"));
+        assert!(failed("404: page not found", CLAUDE, Lang::Zh).is_none());
         assert!(failed("模型说它做完了", CLAUDE, Lang::Zh).is_none());
     }
 

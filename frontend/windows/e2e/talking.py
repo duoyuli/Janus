@@ -599,6 +599,24 @@ def quota(ctx, c):
     st = app.until(lambda s: replies(s)[-1:] == ["回复：接着对账"], "接着聊，有回复")
 
 
+@scenario("pi-failed", beside=True)
+def pi_failed(ctx, c):
+    """Pi 的模型接口报错：对话写明原因和怎么处理，不只写「没有回复」，也不露出密钥"""
+    ctx.serve()
+    ctx.hire()
+    agent = ctx.api("POST", "/api/setup/agents", {"id": "pi-e2e", "name": "Pi", "kind": "pi", "auth": "apikey", "api": "openai-completions",
+                                                  "baseUrl": "http://127.0.0.1:9/v1", "apiKey": "e2e-key", "model": "stand-in", "envText": f"FAKE_DIR={ctx.fake.dir}"})
+    pi = ctx.api("POST", "/api/setup/employees", {"id": "pi", "name": "小派", "duty": "写笔记", "agent": agent["id"]})["id"]
+    chat = ctx.open_chat(pi)
+    app = ctx.open()
+    app.ready()
+    app.do(f"open solo:{chat.id}")
+    chat.act("message", text="[pi-fail:badkey]", member="lead")
+    st = app.until(lambda s: any("Pi 没有登录，或凭据失效了" in t for t in s["texts"]), "对话写明 Pi 的凭据失效", show=lambda s: s["texts"])
+    app.do("shot pi-failed")
+    c(drawn(app.picture("pi-failed")) and not any("sk-stand-in" in t or "没有回复" in t for t in st["texts"]), "写着原因，没有密钥，也没有「没有回复」（pi-failed.png）")
+
+
 @scenario("chat-edits", beside=True)
 def chat_edits(ctx, c):
     """对话里改了的文件：回复下列出每个文件和行数，点开就看到改了哪几行；工作过程里的调用点开也有，还能打开它提到的文件"""

@@ -130,7 +130,8 @@ Started with JANUS_PI_LAUNCH in its environment it behaves as pi-acp does in fro
 takes nothing from session/new's `mcpServers` and `_meta`, and has its servers, system layer and skill folders from
 what Janus's launcher would hand Pi (`as_pi`); a new session's response names a startup banner
 (`_meta.piAcp.startupInfo`), which it then sends as its first text (logged "pi launch <servers>"). A custom
-API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key").
+API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key"). "[pi-fail:<name>]"
+in a chat's message fails the turn as Pi's model did (`PI_ERRORS`), "[pi-retry]" asks it once more and then answers; while FAKE_DIR/pi-fails exists, every turn fails as the one it names.
 
 Started to sign in to an account it is fake_login.py.
 """
@@ -912,6 +913,8 @@ def prompt(msg):
     text = msg["params"]["prompt"][0]["text"]
     keep_transcript(sid)
     check_account()
+    if os.path.exists(os.path.join(DIR, "pi-fails")):
+        return pi_fails(sid, open(os.path.join(DIR, "pi-fails")).read().strip())
     if os.path.exists(os.path.join(DIR, "verify-account")):
         play(sid, "antigravity-verify")
         return {"stopReason": "end_turn"}
@@ -1020,6 +1023,11 @@ def prompt(msg):
             change(sid, changed.group(1).split(","))
         if "[artifact]" in text:
             publish_artifact(sid)
+        pi_failed = re.search(r"\[pi-fail:(\w+)\]", text)
+        if pi_failed:
+            return pi_fails(sid, pi_failed.group(1))
+        if "[pi-retry]" in text:
+            pi_notice(sid, "warning", {"retrying": {"step": "1/3", "reason": PI_ERRORS["busy"]}})
         if "[fail]" in text:
             # As OpenCode answers when its model is down: the prompt itself errors.
             raise RuntimeError("Internal error: Upstream request failed: Model is unavailable.")
@@ -1589,6 +1597,35 @@ def as_pi(params):
         log(f"pi provider {p['api']} {p['baseUrl']} {p['model'] or '-'} {'key' if p['apiKey'] else 'nokey'}")
     return dict(params, mcpServers=PI.get("mcpServers") or [],
                 _meta={"systemPrompt": {"append": PI.get("system") or ""}, "additionalRoots": roots})
+
+
+# What Pi says of a request its model did not answer, as recorded with Pi 1.7.0 on a stand-in endpoint.
+PI_ERRORS = {
+    "badkey": '401: {"message":"Incorrect API key provided: sk-stand-in-key-123.","code":"invalid_api_key"}',
+    "quota": '429: {"message":"You exceeded your current quota, please check your plan and billing details.","code":"insufficient_quota"}',
+    "nomodel": '404: {"message":"The model `x` does not exist","code":"model_not_found"}',
+    "forbidden": '403: {"message":"Forbidden"}',
+    "busy": '503: {"message":"busy, key sk-stand-in-key-123"}',
+    "offline": "Connection error.: connect ECONNREFUSED 127.0.0.1:9",
+}
+
+
+def pi_notice(sid, level, said):
+    """A notice of Janus's launcher (`janus-pi-report.mjs`), as pi-acp passes it on."""
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "janus:" + json.dumps(said)},
+        "_meta": {"piAcp": {"notify": {"level": level}}}}}})
+
+
+def pi_fails(sid, name):
+    """A turn whose model request failed: Pi asks again when the network or the endpoint is down, and pi-acp ends the
+    turn as any other."""
+    why = PI_ERRORS[name]
+    if name in ("busy", "offline"):
+        for n in (1, 2, 3):
+            pi_notice(sid, "warning", {"retrying": {"step": f"{n}/3", "reason": why}})
+    pi_notice(sid, "error", {"failed": why})
+    return {"stopReason": "end_turn"}
 
 
 def grok_goal(sid, objective, status):
