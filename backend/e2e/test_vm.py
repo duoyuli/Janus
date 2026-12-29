@@ -6,10 +6,12 @@ credential the real scenarios take along (vm.Given, credentials.py) does not com
 `python3 -I backend/e2e/test_vm.py` (run as a script, it writes no bytecode into the checkout).
 """
 
+import ast
 import contextlib
 import errno
 import hashlib
 import http.server
+import inspect
 import io
 import json
 import os
@@ -19,6 +21,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 import types
@@ -637,6 +640,57 @@ class RunThere(unittest.TestCase):
         self.assertEqual(set(self.results(Failure("和虚拟机的连接断了"), [])), {"启动"})
 
 
+def models_used(fn, given=None, seen=None):
+    """The real models `fn` takes, by their files, read off its source: itself and in every function of the
+    scenarios that it calls or names. `given`: the arguments it is called with that are written out."""
+    from scenarios import real
+    fn, given, seen = inspect.unwrap(fn), given or {}, set() if seen is None else seen
+    if (fn, repr(given)) in seen:
+        return set()
+    seen.add((fn, repr(given)))
+
+    def named(node):
+        """What `node` names in the module of `fn`: `name` or `module.name`."""
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            return getattr(fn.__globals__.get(node.value.id), node.attr, None)
+        return fn.__globals__.get(node.id) if isinstance(node, ast.Name) else None
+
+    def written(node):
+        """The value of `node`, made of what is written out there or in the call of `fn`."""
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return tuple(written(x) for x in node.elts)
+        if isinstance(node, ast.Name) and node.id in given:
+            return given[node.id]
+        return ast.literal_eval(node)
+
+    def arguments(call, called):
+        """The arguments of `call` that are written out, by the names `called` has for them."""
+        names = list(inspect.signature(called).parameters)
+        out = {}
+        for name, node in [*zip(names, call.args), *((k.arg, k.value) for k in call.keywords)]:
+            with contextlib.suppress(ValueError):
+                out[name] = written(node)
+        return out
+
+    used, tree = set(), ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    calls = {id(n.func): n for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    for node in ast.walk(tree):
+        called = named(node)
+        if not inspect.isfunction(called):
+            continue
+        args = arguments(calls[id(node)], called) if id(node) in calls else {}
+        if called is credentials.steward_model:
+            used.add("steward")
+        elif called in (real.add_agents, credentials.agent):
+            which = args.get("kinds" if called is real.add_agents else "kind")
+            if which is None:
+                raise AssertionError(f"{fn.__name__} takes a model that its source does not say: write it out in the call")
+            used |= {which} if isinstance(which, str) else set(which)
+        elif called.__module__.startswith("scenarios"):
+            used |= models_used(called, args, seen)
+    return used
+
+
 class Models(unittest.TestCase):
     """What the real scenarios run on, and what of it goes along (credentials.py)."""
     CLAUDE = {"auth": "apikey", "env": {"ANTHROPIC_BASE_URL": "https://claude.example.com/api", "ANTHROPIC_AUTH_TOKEN": "claude-token", "ANTHROPIC_MODEL": "some-model"}}
@@ -717,14 +771,10 @@ class Models(unittest.TestCase):
 
     def test_every_scenario_says_what_it_takes(self):
         """One in the machine that uses a model without saying so would find none."""
-        import inspect
         from scenarios import SCENARIOS
         for s in SCENARIOS:
-            source = inspect.getsource(s.fn)
-            self.assertEqual("steward" in s.takes, "steward_model()" in source, s.name)
-            self.assertEqual("claude" in s.takes, "real_team(" in source or "add_agents(" in source, s.name)
-            for kind in ("codex", "pi"):
-                self.assertEqual(kind in s.takes, "real_team(" in source, s.name)
+            with self.subTest(s.name):
+                self.assertEqual(set(s.takes), models_used(s.fn))
 
 
 class Options(unittest.TestCase):
