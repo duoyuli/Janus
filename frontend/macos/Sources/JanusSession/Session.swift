@@ -140,6 +140,8 @@ struct ComposerArea: View {
                             if list.count > 1 { pager(i, of: list) }
                             RequestCard(run: run, st: st, card: shown.card, docked: true,
                                         showAsked: shown.row.map { row in { run.showAsked(target, row: row) } })
+                                // Its own field: the next request does not take over the keys typed on this one.
+                                .id(shown.card.key)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

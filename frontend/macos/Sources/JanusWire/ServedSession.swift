@@ -646,6 +646,18 @@ package struct ServedCard {
         }
     }
 
+    /// The words the person wrote on it: the note, then each text of the form under its field's name.
+    /// What is only picked can be picked again.
+    package func written(note: String, form: [String: JSON]) -> String {
+        var lines = [note.trimmingCharacters(in: .whitespacesAndNewlines)]
+        for f in fields {
+            let key = f.kind == .line || f.kind == .text ? f.key : f.custom?.key
+            guard let text = key.flatMap({ form[$0]?.string })?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+            lines.append(L.text("\(f.title)：\(text)"))
+        }
+        return lines.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
     package let kind: Kind
     package let key: String
     package let seq: Int

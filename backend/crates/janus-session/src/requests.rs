@@ -5,7 +5,7 @@ use crate::Sessions;
 use crate::acp::client::AcpConn;
 use crate::turn::*;
 use crate::*;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
@@ -21,7 +21,8 @@ impl Sessions {
     /// allow/deny), an elicitation with the form they fill in or the link they finish. What an
     /// agent may do without asking is its permission mode, chosen on the employee; whatever it does
     /// ask lands here. While waiting, the session stays responsive: an interrupt or finish
-    /// withdraws the request, an abort ends the attempt, and messages queue for the end of the turn.
+    /// withdraws the request, an abort or the agent's exit ends the attempt, and messages queue for the
+    /// end of the turn.
     pub(crate) async fn user_request<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -96,6 +97,8 @@ impl Sessions {
         loop {
             let steer = next_steer(&mut ctl);
             tokio::select! {
+                // An answer already given is not withdrawn.
+                biased;
                 decision = &mut wait => {
                     return Ok(match (decision?, elicit) {
                         (Decision::Input { action: InputAction::Accept, content }, true) => {
@@ -114,6 +117,10 @@ impl Sessions {
                             None => json!({ "outcome": { "outcome": "cancelled" } }),
                         },
                     });
+                }
+                () = conn.closed() => {
+                    self.withdraw(h, &key, subtask, n, "Agent 已退出，没有人再等这个回答，撤回这个请求");
+                    bail!("Agent 进程意外退出");
                 }
                 cmd = steer => {
                     let Some(c) = ctl.as_mut() else { continue };

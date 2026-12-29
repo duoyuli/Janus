@@ -16,10 +16,13 @@ use janus_base::process::{Family, StartAsync};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex as StdMutex};
+use std::task;
+use tokio::io::{AsyncRead, ReadBuf};
 use tokio::process::{Child, Command};
-use tokio::sync::{Mutex, mpsc, oneshot};
+use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 const ACP_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
@@ -59,6 +62,27 @@ pub enum Incoming {
 type Pending = Arc<StdMutex<HashMap<RequestId, Responder<Value, V1>>>>;
 type Connection = agent_client_protocol::v1::ConnectionTo<Agent>;
 
+/// The agent's output, which lets go of `open` as it ends.
+struct UntilEnd<R> {
+    inner: R,
+    open: Option<watch::Sender<()>>,
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for UntilEnd<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut task::Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> task::Poll<std::io::Result<()>> {
+        let before = buf.filled().len();
+        let read = Pin::new(&mut self.inner).poll_read(cx, buf);
+        if matches!(&read, task::Poll::Ready(r) if r.is_err() || buf.filled().len() == before && buf.remaining() > 0) {
+            self.open = None;
+        }
+        read
+    }
+}
+
 pub struct AcpConn {
     cx: Connection,
     child: Mutex<Child>,
@@ -66,6 +90,8 @@ pub struct AcpConn {
     family: Family,
     pending: Pending,
     task: StdMutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Its sender goes when the agent's output ends (`UntilEnd`, `closed`).
+    open: watch::Receiver<()>,
     pub agent_info: Value,
     pub capabilities: Value,
     /// The agent accepts `_session/steering` mid-turn (top-level `_meta.steering`).
@@ -113,6 +139,8 @@ impl AcpConn {
         let pending: Pending = Arc::default();
         let (tx, rx) = mpsc::unbounded_channel();
         let (ready_tx, ready_rx) = oneshot::channel();
+        let (open_tx, open) = watch::channel(());
+        let stdout = UntilEnd { inner: stdout, open: Some(open_tx) };
         let transport = ByteStreams::new(stdin.compat_write(), stdout.compat());
         let incoming = tx.downgrade();
         let request_tx = tx.clone();
@@ -219,6 +247,7 @@ impl AcpConn {
             child: Mutex::new(child),
             pending,
             task: StdMutex::new(Some(task)),
+            open,
             agent_info: init["agentInfo"].clone(),
             quota: spec.quota.clone().filter(|q| q.declares(&init["agentCapabilities"])),
             capabilities: init["agentCapabilities"].clone(),
@@ -230,6 +259,13 @@ impl AcpConn {
             incoming,
         };
         Ok((Arc::new(conn), rx))
+    }
+
+    /// Once the agent is gone, for a wait that reads neither the session's messages nor the answer to
+    /// its prompt meanwhile: the SDK keeps the connection when the output ends, and only fails the
+    /// requests still out.
+    pub(crate) async fn closed(&self) {
+        while self.open.clone().changed().await.is_ok() {}
     }
 
     /// Hand `message` to the server it operates this computer through, which `start` starts when it is the first.
