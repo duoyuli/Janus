@@ -25,12 +25,21 @@ package struct RecordRow: Hashable, Identifiable {
     package let folder: String
     /// What a chat's copy of the repository holds that its branch does not; nil with nothing.
     package let inCopy: InCopy?
+    /// The work it handed out, which is listed nowhere else; nil when it never did.
+    package let under: Under?
     let json: JSON
 
     /// How many files, and the row's hint with it in words.
     package struct InCopy: Equatable {
         package let files: Int
         package let hint: String
+    }
+
+    package struct Under {
+        package let waiting: Int
+        package let records: [RecordRow]
+        /// How many are not listed.
+        package let more: Int
     }
 
     package init(_ j: JSON) {
@@ -51,6 +60,8 @@ package struct RecordRow: Hashable, Identifiable {
         folder = j["workdir"].str
         let copy = j["inCopy"]
         inCopy = copy.isNull ? nil : InCopy(files: copy["files"].int ?? 0, hint: copy["hint"].str)
+        let u = j["under"]
+        under = u.isNull ? nil : Under(waiting: u["waiting"].int ?? 0, records: u["records"].array.map(RecordRow.init), more: u["more"].int ?? 0)
     }
 
     package static func == (a: RecordRow, b: RecordRow) -> Bool { a.json == b.json }
@@ -153,8 +164,10 @@ package struct SidebarView: Equatable {
         getStarted = GetStarted(j["getStarted"])
     }
 
-    /// Every row it lists, wherever.
-    package var rows: [RecordRow] { projects.flatMap(\.records) + loose + (leftovers?.records ?? []) }
+    /// Every row it lists, wherever, each with the work it handed out after it.
+    package var rows: [RecordRow] {
+        (projects.flatMap(\.records) + loose + (leftovers?.records ?? [])).flatMap { [$0] + ($0.under?.records ?? []) }
+    }
 }
 
 /// What the start page shows of what is about to start (`POST /api/start/draft`).

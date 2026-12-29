@@ -60,6 +60,10 @@ package final class SidebarModel: StreamListener {
     package var leftoversOpen = UserDefaults.janus.bool(forKey: "janus.sidebarLeftovers") {
         didSet { UserDefaults.janus.set(leftoversOpen, forKey: "janus.sidebarLeftovers") }
     }
+    /// The conversations whose work handed out is listed under them: folded until opened, a line each is enough.
+    package private(set) var unfolded = Set(UserDefaults.janus.stringArray(forKey: "janus.sidebarUnder") ?? []) {
+        didSet { UserDefaults.janus.set(unfolded.sorted(), forKey: "janus.sidebarUnder") }
+    }
     /// What the groups asked to list everything have read, a page at a time.
     package private(set) var whole: [Whole: RecordPager] = [:]
     private let api: API
@@ -68,6 +72,10 @@ package final class SidebarModel: StreamListener {
 
     package func fold(_ id: String) {
         if folded.contains(id) { folded.remove(id) } else { folded.insert(id) }
+    }
+
+    package func unfold(_ id: String) {
+        if unfolded.contains(id) { unfolded.remove(id) } else { unfolded.insert(id) }
     }
 
     /// List everything done in `group`.
@@ -110,7 +118,7 @@ struct Sidebar: View {
                     if let left = store.sidebar.leftovers { leftovers(left) }
                 }
                 .padding(.bottom, 10)
-                .animation(still ? nil : Motion.quick, value: store.sidebar.rows.map(\.id) + model.folded.sorted() + [model.leftoversOpen ? "leftovers" : ""])
+                .animation(still ? nil : Motion.quick, value: store.sidebar.rows.map(\.id) + model.folded.sorted() + model.unfolded.sorted() + [model.leftoversOpen ? "leftovers" : ""])
             }
             .scrollIndicators(.never)
             SidebarNotices(stores: stores)
@@ -199,17 +207,35 @@ struct Sidebar: View {
     /// end; `inside` a project's, set in under its name.
     @ViewBuilder private func rows(_ listed: [RecordRow], more: Int, all: SidebarModel.Whole, inside: Bool = false, project: Bool = false) -> some View {
         if let pager = model.whole[all] {
-            ForEach(pager.records) { row($0, project: project, inside: inside) }
+            ForEach(pager.records) { withUnder($0, project: project, inside: inside) }
             if let problem = pager.problem {
                 ProblemNote(problem: problem, store: store) { await pager.retry() }.padding(.vertical, 6)
             } else if pager.more {
                 MoreRecords(pager: pager).padding(.vertical, 6)
             }
         } else {
-            ForEach(listed) { row($0, project: project, inside: inside) }
+            ForEach(listed) { withUnder($0, project: project, inside: inside) }
             if more > 0 {
                 SidebarRow(title: L.text("更早的 \(more) 个"), faint: true, inside: inside, action: { Task { await model.showAll(all) } }) { EmptyView() }
             }
+        }
+    }
+
+    /// A record, and the work it handed out under it once unfolded. Folded, its own row says what
+    /// in there waits on the person (the server words it), and is lit for a page in there.
+    @ViewBuilder private func withUnder(_ r: RecordRow, project: Bool, inside: Bool) -> some View {
+        if inside, let under = r.under {
+            let open = model.unfolded.contains(r.id)
+            row(r, inside: true, holds: !open && under.records.contains { $0.id == store.shownRun })
+                .overlay(alignment: .leading) { UnderFold(title: r.title, open: open) { model.unfold(r.id) } }
+            if open {
+                ForEach(under.records) { row($0, inside: true, deeper: true) }
+                if under.more > 0 {
+                    SidebarRow(title: L.text("还有 \(under.more) 件"), faint: true, inside: true, deeper: true, action: { store.open(.record(r.id, r.owner)) }) { EmptyView() }
+                }
+            }
+        } else {
+            row(r, project: project, inside: inside)
         }
     }
 
@@ -225,23 +251,25 @@ struct Sidebar: View {
         }
     }
 
-    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false, inside: Bool = false) -> some View {
+    /// `holds`: the page shown is folded away under it. `deeper`: it was handed out by the record over it.
+    @ViewBuilder private func row(_ r: RecordRow, project: Bool = false, inside: Bool = false, holds: Bool = false, deeper: Bool = false) -> some View {
         if store.renaming == .init(r.id, in: .sidebar) {
             // The mark and the words stay where they were: the box opens round the words.
             HStack(spacing: 1) {
                 PeopleDots(r.people, pace: r.pace).frame(width: 16)
                 RenameField(title: r.title, in: .sidebar, commit: { t in Task { await store.rename(r.id, owner: r.owner, to: t) } }, cancel: { store.renaming = nil })
             }
-            .padding(.leading, inside ? 9 + sidebarInset : 9)
+            .padding(.leading, 9 + sidebarInset * (deeper ? 2 : inside ? 1 : 0))
         } else {
-            let selected = store.shownRun == r.id
+            let selected = store.shownRun == r.id || holds
             SidebarRow(title: r.title, selected: selected, bright: r.waiting > 0 || r.atWork,
                        help: [r.inCopy?.hint ?? r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
-                       inside: inside, action: { store.open(.record(r.id, r.owner)) }) {
+                       inside: inside, deeper: deeper, action: { store.open(.record(r.id, r.owner)) }) {
                 PeopleDots(r.people, pace: r.pace)
             } trail: {
                 HStack(spacing: 8) {
-                    if let copy = r.inCopy {
+                    // What was handed out is in a copy as a rule, and is brought back by who handed it out.
+                    if !deeper, let copy = r.inCopy {
                         HStack(spacing: 3) {
                             Image(systemName: "square.on.square").font(.icon(.small)).accessibilityHidden(true)
                             Text(verbatim: "\(copy.files)").accessibilityLabel(L.text("\(copy.files) 个文件还在副本里"))
@@ -258,6 +286,28 @@ struct Sidebar: View {
 extension RecordRow {
     /// How its people's mark moves.
     var pace: PeopleDots.Pace { atWork ? .working : waiting > 0 ? .waiting : .quiet }
+}
+
+/// Folds and opens the work a record handed out, before the record's own mark.
+private struct UnderFold: View {
+    let title: String
+    let open: Bool
+    let toggle: () -> Void
+    @Local private var id = UUID()
+
+    var body: some View {
+        let label = open ? L.text("收起派出的活") : L.text("展开派出的活")
+        Button(action: toggle) {
+            Image(systemName: "chevron.down").font(.icon(.small, .semibold)).foregroundStyle(Color.faint)
+                .rotationEffect(.degrees(open ? 0 : -90))
+                .frame(width: sidebarInset, height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 7)
+        .help(label)
+        .accessibilityLabel("\(label) \(title)")
+        .probedButton("\(label) \(title)", id: id, action: toggle)
+    }
 }
 
 /// The steward's mark: a gate with its seam, the app's own; it blinks while the steward works.
@@ -305,6 +355,8 @@ struct SidebarRow<Lead: View, Trail: View>: View {
     var help = ""
     /// It is in a project, set in under its name.
     var inside = false
+    /// It was handed out by the record over it, set in once more.
+    var deeper = false
     let action: () -> Void
     @ViewBuilder var lead: Lead
     @ViewBuilder var trail: Trail
@@ -322,7 +374,7 @@ struct SidebarRow<Lead: View, Trail: View>: View {
                         .accessibilityLabel(L.text("\(waiting) 件待处理"))
                 }
             }
-            .padding(.leading, inside ? 9 + sidebarInset : 9).padding(.trailing, 8).frame(minHeight: 32)
+            .padding(.leading, 9 + sidebarInset * (deeper ? 2 : inside ? 1 : 0)).padding(.trailing, 8).frame(minHeight: 32)
             .background(selected ? Color.picked : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             .contentShape(Rectangle())
         }
@@ -334,8 +386,8 @@ struct SidebarRow<Lead: View, Trail: View>: View {
 }
 
 extension SidebarRow where Trail == EmptyView {
-    init(title: String, selected: Bool = false, waiting: Int = 0, bright: Bool = false, faint: Bool = false, help: String = "", inside: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
-        self.init(title: title, selected: selected, waiting: waiting, bright: bright, faint: faint, help: help, inside: inside, action: action, lead: lead, trail: { EmptyView() })
+    init(title: String, selected: Bool = false, waiting: Int = 0, bright: Bool = false, faint: Bool = false, help: String = "", inside: Bool = false, deeper: Bool = false, action: @escaping () -> Void, @ViewBuilder lead: () -> Lead) {
+        self.init(title: title, selected: selected, waiting: waiting, bright: bright, faint: faint, help: help, inside: inside, deeper: deeper, action: action, lead: lead, trail: { EmptyView() })
     }
 }
 
