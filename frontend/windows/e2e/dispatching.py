@@ -2,6 +2,7 @@
 
 import json
 
+import host_windows
 from app import drawn
 from lib import git_repo, wait
 from scenarios import fits, leave, scenario, served
@@ -114,11 +115,13 @@ def dispatch(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']}，{st['problems']}）")
     leave(app)
 
-    app = ctx.open(**{"janus.language": "en"})
+    # Opened again with the settings it left, as the person's own app is.
+    app = ctx.open(**{**host_windows.kept_settings(app.home, app.suite), "janus.language": "en"})
     app.ready("英文界面连上服务")
     states = {i["state"]["text"] for i in work(ctx, hub, "en").values()}
     st = app.until(lambda s: s["run"] and s["run"]["loaded"] and states <= set(s["texts"]), "英文的卡片", f"open solo:{hub}", show=lambda s: s["texts"])
-    c("Open 升级依赖" in st["clickable"] and hub in st["sidebar"]["unfolded"], f"按钮和状态都是英文，侧栏上次展开的还开着（{states}）")
+    c("Open 升级依赖" in st["clickable"], f"按钮和状态都是英文（{states}，{[b for b in st['clickable'] if '升级依赖' in b]}）")
+    c(hub in st["sidebar"]["unfolded"] and "升级依赖" in st["clickable"], f"重新打开后，侧栏上次展开的还开着（{st['sidebar']['unfolded']}）")
     app.do("shot dispatch-english")
     c(drawn(app.picture("dispatch-english")), "英文（dispatch-english.png）")
 
