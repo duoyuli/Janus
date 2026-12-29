@@ -42,9 +42,24 @@ pub struct HandedBack {
     pub who: String,
     pub why: HandedWhy,
     /// Where its own log was: what it was told or did up to there is what this is about, so the
-    /// same end is told once (`RecordsDb::handed_to`).
+    /// same end is told once.
     pub until: i64,
     /// Its own words, in Markdown: the reply, the question, or why it broke off.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub said: String,
+}
+
+/// What became of a message that tells a chat what came of work it dispatched
+/// (`janus_ports::SoloStarts::hand_back`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandedTo {
+    /// Its agent reads it: now, or once its turn is over.
+    Told,
+    /// It is in the chat and read once the chat goes on: its Agent is out of quota, or its session
+    /// could not be opened now.
+    Left,
+    /// The person stopped the chat for good; nothing was written there.
+    Stopped,
+    /// There is no such chat any more: deleted, or a team's goal run by now.
+    Gone,
 }

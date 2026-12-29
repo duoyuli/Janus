@@ -13,6 +13,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
+use janus_model::dispatch::{HandedBack, HandedTo};
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -144,6 +145,16 @@ pub trait SoloStarts: Send + Sync {
     /// The lists are read: what the chats' copies have that the person's branches do not may have changed
     /// since (merged in a terminal). Looked at in the background, and the lists hear of it.
     fn lists_read(&self);
+
+    /// Tell chat `chat` what came of work it dispatched: `back` for the person who reads the chat,
+    /// `words` in its language for its agent. In a turn it reads it once that is over, with whatever
+    /// else came back meanwhile; a closed one opens again.
+    fn hand_back<'a>(
+        &'a self,
+        chat: &'a str,
+        back: &'a HandedBack,
+        words: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<HandedTo>>;
 
     /// The Loop whose session Solo `solo` is; `None` for any other record.
     fn loop_of(&self, solo: &str) -> Option<LoopGlance>;
