@@ -87,6 +87,18 @@ pub trait GoalRuns: Send + Sync {
         answer: &'a str,
     ) -> Boxed<'a, Result<Stands>>;
 
+    /// Tell the lead of run `run_id` what the chat that dispatched it adds, worded by `words` in the
+    /// run's language (`Sessions::post_from_chat`): one that ended goes on with it, as with the
+    /// person's message. Refused for one that waits on the queue or was stopped.
+    fn tell_from_chat<'a>(
+        &'a self,
+        run_id: &'a str,
+        words: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<()>>;
+
+    /// Stop run `run_id` as the person would, for the chat that dispatched it.
+    fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>>;
+
     /// The title of the run that changes the repository folder `top` itself, `None` when none does.
     fn run_in_folder(&self, top: &Path) -> Option<String>;
 

@@ -4,7 +4,7 @@
 //! (`GoalRuns::question_returned`).
 
 use crate::Solos;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::one_line;
 use janus_base::tr;
@@ -15,6 +15,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
 use janus_model::session::first_asked::{FirstAsked, Returned};
+use janus_session::action::By;
 use janus_session::first_asked::{HeardFirst, Stands};
 use janus_session::history::reached_at;
 use janus_session::{RecordSnapshot, Sender, row_title};
@@ -183,6 +184,34 @@ impl Solos {
             None => self.sessions.record_message(&chat.id, Actor::Janus, "lead", &words),
         }
     }
+
+    /// Chat `chat`'s answer to question `key` of run `run` (`dispatch` with `question`), and what its agent reads of it.
+    pub(crate) async fn answer_question(
+        &self,
+        chat: &str,
+        run: &str,
+        key: &str,
+        answer: &str,
+        l: Lang,
+    ) -> Result<String> {
+        if answer.trim().is_empty() {
+            bail!(tr!(l, "写上回答", "Say what the answer is"));
+        }
+        Ok(match self.runs.answer_from_chat(chat, run, key, answer.trim()).await? {
+            Stands::Answered { by, .. } if by == By::Chat.as_str() => {
+                tr!(l, "已经答给对方。", "Your answer went to whoever asked.")
+            }
+            Stands::Answered { answer, .. } => {
+                tr!(l, "用户先答了，以他的回答为准：{answer}", "The person answered first, and theirs stands: {answer}")
+            }
+            Stands::Withdrawn => {
+                tr!(l, "对方已经撤回这个问题，不用答了。", "The question was withdrawn; it needs no answer.")
+            }
+            Stands::WithChat | Stands::WithPerson => {
+                bail!(tr!(l, "没有答成，再试一次。", "The answer did not go through; try again."))
+            }
+        })
+    }
 }
 
 /// A question that was put to its chat.
@@ -219,8 +248,8 @@ fn question_words(q: &HeardFirst, of: &HandedBack, l: Lang) -> String {
     }
     words.push_str(&tr!(
         l,
-        "\n\n照用户说过的话定得下来，就用 dispatch 回答：to 写 {}，question 写 {}。定不下来就在这里问用户，不要替他猜；你这一轮没答，问题也会到用户那里。用户直接答了的，以他为准。",
-        "\n\nIf what the person told you settles it, answer with dispatch: `to` {}, `question` {}. If not, ask the person here, and do not guess for them; what you leave unanswered this turn goes to them too. If they answer it themselves, theirs stands.",
+        "\n\n照用户说过的话定得下来，就用 dispatch 回答：id 写 {}，question 写 {}，goal 写回答。定不下来就在这里问用户，不要替他猜；你这一轮没答，问题也会到用户那里。用户直接答了的，以他为准。",
+        "\n\nIf what the person told you settles it, answer with dispatch: `id` {}, `question` {}, the answer as `goal`. If not, ask the person here, and do not guess for them; what you leave unanswered this turn goes to them too. If they answer it themselves, theirs stands.",
         of.id,
         q.key
     ));

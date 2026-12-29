@@ -189,7 +189,7 @@ pub fn rev(dir: &Path, name: &str) -> Option<String> {
     read(dir, &["rev-parse", "--verify", "--quiet", &format!("{name}^{{commit}}")]).map(|s| s.trim().to_string())
 }
 
-fn is_ancestor(dir: &Path, older: &str, newer: &str) -> bool {
+pub fn is_ancestor(dir: &Path, older: &str, newer: &str) -> bool {
     read(dir, &["merge-base", "--is-ancestor", older, newer]).is_some()
 }
 

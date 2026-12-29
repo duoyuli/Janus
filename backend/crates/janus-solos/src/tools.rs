@@ -1,17 +1,18 @@
 //! The `janus` tools a Solo's session has of its own, by its kind: a chat's that proposes digital
-//! employees (`chat::ChatTool`), a Loop's (`loops::LoopTool`). The project memory's are beside them
+//! employees (`chat::ChatTool`) or hands work out (`dispatch::WorkTool`), a Loop's (`loops::LoopTool`). The project memory's are beside them
 //! (`memory::tools`), then the artifacts' (`janus_session::artifact_tool`); the Solos serve them
 //! all, and the library's router, to their sessions (`janus_session::serve::SessionServers`).
 
 use crate::Solos;
 use crate::chat::ChatTool;
+use crate::dispatch::WorkTool;
 use crate::loops::LoopTool;
 use crate::solo::Solo;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_model::record::SoloKind;
 use janus_model::session::SessionKey;
-use janus_model::tools::{Dispatches, MemoryAccess, Tools, Toolset};
+use janus_model::tools::{ChatMay, Dispatches, MemoryAccess, Tools, Toolset};
 use janus_session::mcp::{JanusTools, let_in, no_such_tool};
 use janus_session::serve::{Calling, SessionServers, tool_instructions, tool_list};
 use serde_json::Value;
@@ -22,17 +23,23 @@ use tokio::sync::mpsc::UnboundedReceiver;
 pub fn definitions(set: Toolset, lang: Lang) -> Vec<Value> {
     match set {
         Toolset::Loop(to) => LoopTool::of(to).map(|t| t.definition(to, lang)).collect(),
-        Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
+        Toolset::Chat(may) => {
+            let propose = ChatTool::ALL.iter().filter(|_| may.propose).map(|t| t.definition(lang));
+            propose.chain(WorkTool::ALL.iter().filter(|_| may.dispatch).map(|t| t.definition(lang))).collect()
+        }
         Toolset::Lead | Toolset::Member | Toolset::Critic => vec![],
     }
 }
 
 /// What `initialize` says of the tools of `set`, one line each.
-pub fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
+pub fn lines(set: Toolset) -> Vec<(&'static str, &'static str)> {
     match set {
-        Toolset::Loop(to) => LoopTool::lines(to),
-        Toolset::Proposer => ChatTool::LINES,
-        Toolset::Lead | Toolset::Member | Toolset::Critic => &[],
+        Toolset::Loop(to) => LoopTool::lines(to).to_vec(),
+        Toolset::Chat(may) => {
+            let (propose, dispatch) = (may.propose.then_some(ChatTool::LINES), may.dispatch.then_some(WorkTool::LINES));
+            propose.into_iter().chain(dispatch).flatten().copied().collect()
+        }
+        Toolset::Lead | Toolset::Member | Toolset::Critic => vec![],
     }
 }
 
@@ -41,7 +48,8 @@ impl Solos {
     /// dispatches, and for a chat in a project, the project memory.
     pub fn session_tools(&self, solo: &Solo) -> Tools {
         let dispatches = self.loop_of(&solo.hub.id).map_or(Dispatches::Nothing, |def| def.dispatches());
-        let mut tools = solo.kind.tools(solo.hub.lead().is_ok_and(|m| m.propose_employees), dispatches);
+        let propose = solo.hub.lead().is_ok_and(|m| m.propose_employees);
+        let mut tools = solo.kind.tools(ChatMay { propose, dispatch: solo.dispatches }, dispatches);
         if solo.kind == SoloKind::Chat && self.sessions.run_project(&solo.hub.id).is_some() {
             tools.memory = Some(MemoryAccess::Write);
         }
@@ -57,11 +65,15 @@ impl Solos {
         args: &Value,
     ) -> Option<std::result::Result<String, String>> {
         match set {
-            Toolset::Proposer => Some(match ChatTool::parse(name)? {
-                ChatTool::ListEmployees => self.list_employees(solo, args),
-                ChatTool::ProposeEmployees => self.propose_employees(solo, args),
-                ChatTool::ProposeTidy => self.propose_tidy(solo, args),
-            }),
+            Toolset::Chat(may) => match (ChatTool::parse(name), WorkTool::parse(name)) {
+                (Some(tool), _) if may.propose => Some(match tool {
+                    ChatTool::ListEmployees => self.list_employees(solo, args),
+                    ChatTool::ProposeEmployees => self.propose_employees(solo, args),
+                    ChatTool::ProposeTidy => self.propose_tidy(solo, args),
+                }),
+                (_, Some(tool)) if may.dispatch => Some(self.work_tool(solo, tool, args).await),
+                _ => None,
+            },
             Toolset::Loop(to) => Some(self.loop_tool(solo, LoopTool::named(name, to)?, args).await),
             Toolset::Lead | Toolset::Member | Toolset::Critic => None,
         }
@@ -78,7 +90,7 @@ impl Solos {
 
     /// What `initialize` says of the server to a Solo's session with `tools`.
     pub fn tool_instructions(tools: Tools, lang: Lang) -> String {
-        tool_instructions(tools, tools.own.map_or(&[][..], lines), lang)
+        tool_instructions(tools, &tools.own.map(lines).unwrap_or_default(), lang)
     }
 
     /// Run one of the `janus` tools of `solo`'s session in `seat`; its error is the text the

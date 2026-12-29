@@ -63,6 +63,8 @@ pub struct Solos {
     pub consolidation_starts: ConsolidationStarts,
     /// One chat proposal acted on at a time (`propose`).
     pub settling: Settling,
+    /// The work chats dispatched (`dispatch`).
+    pub(crate) dispatching: crate::dispatch::Dispatching,
     /// One write to worktrees and their repositories at a time, shared with goal runs
     /// (`worktrees`).
     pub worktree_writes: Arc<WorktreeWrites>,
@@ -102,6 +104,7 @@ impl Solos {
             loops: Default::default(),
             consolidation_starts: Default::default(),
             settling: Default::default(),
+            dispatching: Default::default(),
             worktree_writes,
             copies: Default::default(),
             runs,
@@ -126,6 +129,7 @@ impl Listener for Solos {
         }
         self.questions_heard(what);
         self.consolidation_heard(what);
+        self.work_heard(what);
         if let Happened::ItemChanged(id) = what {
             for solo in self.all() {
                 solo.hub.router.stop_item(id);

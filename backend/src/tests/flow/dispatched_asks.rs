@@ -106,8 +106,17 @@ async fn a_question_the_chat_answers_never_reaches_the_person() {
     })
     .await;
     assert!(inbox(&h).pending.is_empty(), "the chat has it: {:?}", inbox(&h).pending);
-    let stands = h.app.runs.answer_from_chat(&desk, &run, &key, "先做 A").await.unwrap();
-    assert!(matches!(stands, Stands::Answered { .. }), "{stands:?}");
+    // Words alone answer nothing, and say so; nor does an answer to nothing of its own.
+    let (sent, err) = tool(&h.app, &desk, "lead", "dispatch", json!({ "id": run, "goal": "先做 A" })).await;
+    assert!(!err && sent.contains(&format!("question 写 {key}")), "{sent}");
+    let (refused, err) = tool(&h.app, &desk, "lead", "dispatch", json!({ "question": key, "goal": "先做 A" })).await;
+    assert!(err && refused.contains("id 也要写"), "{refused}");
+    assert!(!has(&events(&h.app, &run), "question.answered"));
+    let answer = json!({ "id": run, "question": key, "goal": "先做 A" });
+    let (told, err) = tool(&h.app, &desk, "lead", "dispatch", answer.clone()).await;
+    assert!(!err && told.contains("已经答给对方"), "{told}");
+    let answered = data_of(&events(&h.app, &run), "question.answered");
+    assert!(answered.len() == 1 && answered[0].to_string().contains("先做 A"), "{answered:?}");
     release(&h, "chat-go", "");
     wait_until(&h.app, &desk, "the turn over", |e| count(e, "member.message") == 2).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -170,7 +179,9 @@ async fn an_approval_is_the_persons_wherever_they_answer_it() {
     assert!(card["diffs"][0]["path"].as_str().unwrap().ends_with("team.md"), "{card}");
     assert!(!card["diffs"][0]["lines"].as_array().unwrap().is_empty());
 
-    assert!(h.app.runs.answer_from_chat(&desk, &work, &key, "同意").await.is_err(), "not the agent's");
+    let (refused, err) =
+        tool(&h.app, &desk, "lead", "dispatch", json!({ "id": work, "question": key, "goal": "同意" })).await;
+    assert!(err, "an approval is not the agent's to give: {refused}");
     assert!(!has(&events(&h.app, &work), "approval.granted"));
 
     let at = format!("/api/solos/{work}/actions");

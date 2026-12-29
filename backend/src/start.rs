@@ -315,6 +315,8 @@ pub async fn main() -> Result<()> {
     app.runs.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
     app.solos.start_loops()?;
+    // What ended of the work chats dispatched while Janus was down is told them now.
+    app.solos.follow_dispatched();
     // What was due while Janus was down, or in line when it stopped; a git project with no memories
     // yet gets its first consolidation from its commits.
     app.solos.consolidations_due();

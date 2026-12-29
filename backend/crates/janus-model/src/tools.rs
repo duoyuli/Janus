@@ -88,8 +88,17 @@ pub enum Toolset {
     Critic,
     /// A project Loop's session, by what its `dispatch` starts.
     Loop(Dispatches),
-    /// A chat whose digital employee proposes digital employees (`Member::propose_employees`).
-    Proposer,
+    /// A chat whose digital employee may do more than chat.
+    Chat(ChatMay),
+}
+
+/// What a chat's digital employee may do beyond chatting, as the person set it.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct ChatMay {
+    /// Propose digital employees (`Member::propose_employees`).
+    pub propose: bool,
+    /// Hand work out to others (`RecordRow::dispatches`).
+    pub dispatch: bool,
 }
 
 /// What a Loop's `dispatch` starts: a Loop that only tells the person has no such tool, one that
