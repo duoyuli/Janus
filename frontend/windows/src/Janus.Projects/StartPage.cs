@@ -58,9 +58,8 @@ public sealed partial class StartPage : View
         var name = who is null ? L.Text("还没有人") : store.Name(who);
         // Made anew only when something in it reads differently: a list open under it would close.
         Many<(string, string)> places = [.. (store.Setup?.Projects ?? []).Select(p => (p.Id, p.Name))];
-        var others = project is not null && draft?.TakesOthers == true;
         // A team is told by its name: a letter written in it is no other sentence.
-        sentence.Show([new("sentence", (places, project?.Id, who is Who.Team ? null : who, name, others), () => Sentence(project, who, name, others))]);
+        sentence.Show([new("sentence", (places, project?.Id, who is Who.Team ? null : who, name), () => Sentence(project, who, name))]);
         composer.Show(start.Text);
         composer.Images = start.Images;
         composer.Hint = who is Who.Preset or Who.Team ? L.Text("想要什么结果？写清楚怎样算完成，负责人会拆开派下去。") : L.Text($"想让 {name} 做什么？");
@@ -75,11 +74,13 @@ public sealed partial class StartPage : View
 
     // MARK: Where and who, in a sentence
 
-    private Flow Sentence(Project? project, Who? who, string name, bool others)
+    private Flow Sentence(Project? project, Who? who, string name)
     {
         var (where, person) = (WorkSentence.Where, WorkSentence.Person);
         var line = project is not null ? L.Text($"在 {where} 里，交给 {person}") : place.Loose ? L.Text($"开一个临时对话，和 {person} 聊") : L.Text($"开一个 {where}，和 {person} 聊");
-        return WorkSentence.Of(line, Face.Display, () => Where(project?.Name ?? L.Text("临时对话")), () => WorkSentence.Doer(store, name, Face.Display, who, teams: project is not null, start.PickWho, others ? Gather : null));
+        return WorkSentence.Of(line, Face.Display, () => Where(project?.Name ?? L.Text("临时对话")), () => WorkSentence.Doer(store, name, Face.Display, who, teams: project is not null, start.PickWho,
+            // Read as the list opens: the server's word comes after the page is there, and a sentence made anew for it would close the list.
+            () => project is not null && start.Draft?.TakesOthers == true ? Gather : null));
     }
 
     private void Gather()

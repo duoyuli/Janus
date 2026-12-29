@@ -52,7 +52,8 @@ def liaison_entry(ctx, c):
         c("拉人一起做" not in st["clickable"] and "小林 一个人做，你们直接对话。" in st["texts"], f"接口人旁边没有「拉人一起做」（{st['clickable']}）")
         app.do("shot liaison-ready", "start-text ")
     c(not records(), "发之前没有建对话（liaison-ready.png）")
-    app.until(lambda s: "拉人一起做" in s["clickable"], "换成别人，能拉人一起做", "click 谁来做：小林", "fill 找人 小周", "click 小周", show=lambda s: s["clickable"])
+    app.do("click 谁来做：小林", "fill 找人 小周", "click 小周")
+    app.until(lambda s: "拉人一起做" in s["clickable"], "换成别人，能拉人一起做", show=lambda s: s["clickable"])
     app.do(f"click {ADD}", "click 小林")
     app.do(f"letters {TEXT}", "key enter")
     chat = wait(records, "发出后有了对话", 60)[0]["id"]

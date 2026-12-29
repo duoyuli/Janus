@@ -46,7 +46,9 @@ def dispatch(ctx, c):
     note = ctx.api("GET", f"/api/solos/{hub}/view?lang=zh")["page"]["note"]
     c(note and note in st["texts"] and not st["run"]["dispatched"]["items"], f"输入框旁边写着它自己不改（{note}）；没派过活，没有顶部那一行")
     c("拉人一起做" not in st["clickable"] and "拉人" not in st["texts"], "右上角只有头像，不能拉人进来")
-    team = {"lead": {"employee": "zhou"}, "seats": [{"employee": "zhou"}, {"employee": "liaison"}]}
+    # A team that could start: only whom the chat is with is in the way.
+    ctx.api("POST", "/api/setup/employees", {"id": "qin", "name": "秦越", "duty": "拆任务", "agent": "claude-e2e", "lead": True})
+    team = {"lead": {"employee": "qin"}, "seats": [{"employee": "qin"}, {"employee": "zhou"}]}
     code, why = ctx.api_error("POST", f"/api/solos/{hub}/actions", {"type": "crew", "team": team})
     c(code == 400 and "不能拉人进来" in why, f"服务端也拒绝（{code}：{why[:80]}）")
 
