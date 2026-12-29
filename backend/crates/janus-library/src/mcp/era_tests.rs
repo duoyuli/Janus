@@ -26,6 +26,8 @@ enum Over {
 
 /// The stand-in, over stdio or HTTP; what it speaks can be changed at any time (`becomes`).
 struct Stand {
+    /// Which it was made as, for what a test says.
+    what: String,
     dir: PathBuf,
     server: McpServer,
     /// The HTTP server, stopped with this.
@@ -51,6 +53,7 @@ impl Stand {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("kind"), kind).unwrap();
         let script = janus_base::testkit::testdata("fake_mcp_eras.py");
+        let what = format!("{over:?} {kind}");
         let (log, kind) = (dir.join("log"), dir.join("kind"));
         let (server, child) = match over {
             Over::Stdio => {
@@ -72,7 +75,7 @@ impl Stand {
                 (McpServer::Http { url, header_keys: vec![] }, Some(child))
             }
         };
-        Stand { dir, server, child }
+        Stand { what, dir, server, child }
     }
 
     fn becomes(&self, kind: &str) {
@@ -125,35 +128,35 @@ async fn call(b: &Backend, tool: &str, args: Value) -> Result<String> {
 
 /// Found out as `era`, its tools listed and called; started again as what it turned out to be, it is
 /// not asked again and starts once.
-async fn settles(over: Over, kind: &str, era: Era) {
-    let s = Stand::new(over, kind);
-    let b = s.open(None).await.unwrap_or_else(|e| panic!("{over:?} {kind}: {e:#}"));
-    assert_eq!(b.era(), Some(era), "{over:?} {kind}");
+async fn settles(s: Stand, era: Era) {
+    let what = &s.what;
+    let b = s.open(None).await.unwrap_or_else(|e| panic!("{what}: {e:#}"));
+    assert_eq!(b.era(), Some(era), "{what}");
     let tools = b.tools(Duration::from_secs(20)).await.unwrap();
-    assert!(tools.iter().any(|t| t["name"] == "echo"), "{over:?} {kind}: {tools:?}");
-    assert_eq!(call(&b, "echo", json!({ "text": "hi" })).await.unwrap(), "hi", "{over:?} {kind}");
-    assert_eq!(times(&s.logged(), "ran echo"), 1, "{over:?} {kind}");
+    assert!(tools.iter().any(|t| t["name"] == "echo"), "{what}: {tools:?}");
+    assert_eq!(call(&b, "echo", json!({ "text": "hi" })).await.unwrap(), "hi", "{what}");
+    assert_eq!(times(&s.logged(), "ran echo"), 1, "{what}");
     b.stop();
 
     let b = s.open(b.era()).await.unwrap();
-    assert_eq!(b.era(), Some(era), "{over:?} {kind}");
-    assert_eq!(call(&b, "echo", json!({ "text": "again" })).await.unwrap(), "again", "{over:?} {kind}");
+    assert_eq!(b.era(), Some(era), "{what}");
+    assert_eq!(call(&b, "echo", json!({ "text": "again" })).await.unwrap(), "again", "{what}");
     let log = s.logged();
-    assert_eq!(times(&log, "server/discover"), 0, "not asked again: {over:?} {kind} {log:?}");
-    assert_eq!(times(&log, "initialize"), usize::from(era == Era::Legacy), "{over:?} {kind} {log:?}");
-    assert_eq!(times(&log, "start"), usize::from(over == Over::Stdio), "{over:?} {kind} {log:?}");
+    assert_eq!(times(&log, "server/discover"), 0, "not asked again: {what} {log:?}");
+    assert_eq!(times(&log, "initialize"), usize::from(era == Era::Legacy), "{what} {log:?}");
+    assert_eq!(times(&log, "start"), usize::from(s.child.is_none()), "{what} {log:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_is_asked_once_how_it_speaks() {
     for over in [Over::Stdio, Over::Http] {
-        settles(over, "modern", Era::Modern).await;
-        settles(over, "legacy", Era::Legacy).await;
-        settles(over, "both", Era::Modern).await;
+        settles(Stand::new(over, "modern"), Era::Modern).await;
+        settles(Stand::new(over, "legacy"), Era::Legacy).await;
+        settles(Stand::new(over, "both"), Era::Modern).await;
         // At a request it does not know it ends, answers nonsense, or talks of the new version.
-        settles(over, "quits", Era::Legacy).await;
-        settles(over, "odd", Era::Legacy).await;
-        settles(over, "wordy", Era::Legacy).await;
+        settles(Stand::new(over, "quits"), Era::Legacy).await;
+        settles(Stand::new(over, "odd"), Era::Legacy).await;
+        settles(Stand::new(over, "wordy"), Era::Legacy).await;
     }
 }
 
@@ -177,11 +180,16 @@ async fn a_server_starts_by_the_name_a_terminal_knows() {
 /// that takes its time (a package being downloaded) or failed once is not taken for a legacy one.
 #[tokio::test(flavor = "multi_thread")]
 async fn no_answer_is_not_taken_for_one() {
+    // All stand before one is opened: standing up one over HTTP holds this task until its Python runs, which took GitHub's Intel Mac most
+    // of a minute, and the time another has to answer went by with nobody listening.
+    let [silent, silent_web, slow, ailing] =
+        [(Over::Stdio, "silent"), (Over::Http, "silent"), (Over::Stdio, "slow"), (Over::Http, "ailing")]
+            .map(|(over, kind)| Stand::new(over, kind));
     tokio::join!(
-        settles(Over::Stdio, "silent", Era::Legacy),
-        settles(Over::Http, "silent", Era::Legacy),
-        settles(Over::Stdio, "slow", Era::Modern),
-        settles(Over::Http, "ailing", Era::Modern),
+        settles(silent, Era::Legacy),
+        settles(silent_web, Era::Legacy),
+        settles(slow, Era::Modern),
+        settles(ailing, Era::Modern),
     );
 }
 
