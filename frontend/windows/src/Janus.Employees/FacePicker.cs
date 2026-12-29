@@ -55,16 +55,15 @@ internal sealed partial class FacePicker : View
             foreach (var (hash, image) in store.Faces)
             {
                 var now = edit.Picture is { } chosen ? ReferenceEquals(chosen, image) : root.Employee(edit.Id)?.Avatar == hash;
-                var button = Parts.Bare(new Avatar(root, Person.Of(edit.Draft), 40, image), L.Text("默认头像"), () =>
+                // The ring is round the picture and not the button's: put in the button's resources, its brush makes WinUI throw 0x800F0902.
+                var face = new Border { Child = new Avatar(root, Person.Of(edit.Draft), 40, image), CornerRadius = Radius.Control };
+                if (now) (face.BorderThickness, face.BorderBrush) = (new(2), Theme.Accent);
+                var button = Parts.Bare(face, L.Text("默认头像"), () =>
                 {
                     edit.Picture = image;
                     close();
                 });
-                if (now)
-                {
-                    (button.BorderThickness, button.BorderBrush, button.Resources["ButtonBorderBrush"]) = (new(2), Theme.Accent, Theme.Accent);
-                    AutomationProperties.SetItemStatus(button, L.Text("已选中"));
-                }
+                if (now) AutomationProperties.SetItemStatus(button, L.Text("已选中"));
                 faces.Children.Add(button);
             }
         }, nameof(EmployeesStore.Faces));
