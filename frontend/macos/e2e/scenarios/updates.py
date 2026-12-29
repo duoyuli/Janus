@@ -19,9 +19,13 @@ OLD_NOTES = """- 改进：默认团队里的产品经理换了新头像，职责
 - Improved: the product manager in the default team has a new picture. The duty, instructions and group stay the same.
 - Improved: the default digital employees have English names, such as Yiming (张一鸣) and Pony (马化腾); `janus employee bind` accepts both.
 - Fixed: people in one task had the same color in the sidebar."""
-NEW_NOTES = """**Mac 和 Windows**
+# A change that takes several lines, with code and a version in it.
+LONG = "直接改你的文件夹还是在副本里改，团队任务自己选。项目是 Git 仓库、没有未提交的内容、也没有别的活在直接改时，直接改你的文件夹，交付时一起提交到当前分支；否则在副本里改，不碰你手上的内容。提交只在本地，不推送，`janus runs show` 看得到选了哪一种。从 v2.1 升级的，更新前已有的任务不变。"
+LONG_EN = "A team's task chooses whether to work in your folder or in a copy. When the project is a Git repository with nothing uncommitted and nothing else is changing it directly, the task works in your folder and commits to the current branch on delivery; otherwise it works in a copy and leaves what you have at hand alone. Commits stay local, and `janus runs show` tells which it chose. Tasks from before an update from v2.1 stay as they are."
+NEW_NOTES = f"""**Mac 和 Windows**
 
 - 新功能：任务页有一条**时间线**，看得到每个人什么时候在做什么，没人干活的时间缩成窄带，也可以收起成一行。
+- 新功能：{LONG}
 - 改进：负责人派完活、只是在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。
 - 改进：你自己暂停的任务不再出现在提醒里，重启 Janus 之后也一样；什么时候继续由你决定。
 - 改进：负责人空闲时也能接管。接管期间协作者交回的结果和提问会留着，放开后由负责人接着处理。
@@ -43,6 +47,7 @@ NEW_NOTES = """**Mac 和 Windows**
 **Mac and Windows**
 
 - New: a task has a **timeline** of who was doing what, and when. Time when nobody worked shrinks to a narrow band.
+- New: {LONG_EN}
 - Improved: when the lead is only waiting for its collaborators, you are no longer told that it is waiting for your reply.
 - Improved: a task you paused yourself no longer shows up as a reminder, also after Janus restarts.
 - Improved: you can take over a lead that is idle. Results that arrive meanwhile are kept, and the lead goes on with them.
@@ -123,13 +128,12 @@ def walk(ctx, c, source, installed):
     c(st["action"] == "下载更新" and st["latest"] == NEW, "关着自动更新时，由你点「下载更新」")
     shot("updates-available")
     w, kinds, said = notes("有新版本时点「更新内容」", "click 更新内容")
-    c(w["versions"] == [NEW, OLD] and w["shown"] == NEW and list(kinds) == ["新功能", "改进", "修复", "其他"] and [len(v) for v in kinds.values()] == [1, 5, 5, 1],
+    c(w["versions"] == [NEW, OLD] and w["shown"] == NEW and list(kinds) == ["新功能", "改进", "修复", "其他"] and [len(v) for v in kinds.values()] == [2, 5, 5, 1],
       "先是新版本的，新功能、改进、修复和其他依次分开")
     c("Improved" not in said and "拖进" not in said and w["text"] == "" and w["page"].endswith(NEW), "只有中文，不带安装说明，能去 GitHub 上看")
-    c(kinds["修复"][-1]["title"].startswith("**macOS** · 窄窗口") and kinds["其他"][0]["title"].startswith("**Windows** · 安全") and "**" not in kinds["改进"][0]["title"], "只在一个平台上有的写明是哪个，都有的不写")
+    c(kinds["修复"][-1].startswith("**macOS** · 窄窗口") and kinds["其他"][0].startswith("**Windows** · 安全") and "**" not in kinds["改进"][0], "只在一个平台上有的写明是哪个，都有的不写")
     c("details" not in said and "###" not in said and "**Mac" not in said, "没有折叠用的标记，也没有多出来的小标题")
-    first = kinds["改进"][0]
-    c(first["title"].endswith("「等你回话」") and first["detail"].startswith("只有没有你"), f"每条先是第一句，其余在下面（{first['title']}）")
+    c(kinds["新功能"][1] == LONG and kinds["改进"][0].endswith("「等你回话」。只有没有你就进行不下去时才提醒。"), f"每条是写的那一整段，句号都在，中间不断行（{kinds['新功能'][1]}）")
     shot("updates-notes-new")
     w = app.until(lambda s: s["whatsNew"]["shown"] == OLD, "换到现在这一版", "click 现在这一版")["whatsNew"]
     c([g["kind"] for g in w["groups"]] == ["改进", "修复"], "也看得到现在这一版的")
@@ -166,6 +170,7 @@ def walk(ctx, c, source, installed):
     shot("updates-ready-en")
     w, kinds, said = notes("英文的更新内容", "click What's New")
     c(list(kinds) == ["New", "Improved", "Fixed", "Other"] and w["text"] == "" and "details" not in said and "改进" not in said and "Time when nobody worked" in said, "英文界面只显示英文的更新内容")
+    c(kinds["New"][1] == LONG_EN, "英文的也是一整段")
     c({"New Version", "Current Version"} <= set(app.do()["clickable"]), "切换版本的两项也是英文")
     shot("updates-notes-en")
     app.do("press-sheet escape", "guide-language zh-Hans", "appearance light")

@@ -371,7 +371,7 @@ private actor Gate {
             let read = ReleaseNotes.grouped(ReleaseNotes.text(raw, english: language == "en")), said = expected[language]
             #expect(read.text == said["text"].str)
             #expect(read.groups == said["groups"].array.map { group in
-                .init(kind: ReleaseNotes.Kind(rawValue: group["kind"].str)!, changes: group["changes"].array.map { .init(title: $0["title"].str, detail: $0["detail"].str) })
+                .init(kind: ReleaseNotes.Kind(rawValue: group["kind"].str)!, changes: group["changes"].array.map(\.str))
             })
             #expect(read.groups.count == 4)
         }
@@ -385,4 +385,11 @@ private actor Gate {
         let read = ReleaseNotes.grouped(ReleaseNotes.text(old, english: false))
         #expect(read.text == old && read.groups.isEmpty)
     }
+}
+
+/// 2026.12.29 was released with each change's first sentence on a line of its own: it is still one change, all of it read.
+@MainActor @Test func releaseNotesOf20261229StillRead() {
+    let read = ReleaseNotes.grouped("### 修复\n\n- **macOS** · 会留着  \n  以前看不到。\n- 点得开").groups
+    #expect(read == [.init(kind: .fixed, changes: ["**macOS** · 会留着  \n以前看不到。", "点得开"])])
+    #expect(read.first.map { MDDoc.parse($0.changes[0]) } == [.para("**macOS** · 会留着\n以前看不到。")])
 }

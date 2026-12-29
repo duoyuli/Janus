@@ -6,8 +6,8 @@ folded. It is the first part of the GitHub release (publish_release.py) and the 
     release_notes.py VERSION      prints nothing when there is no such section (a local build)
 
 A section has the items of each platform under a line of its own (`**Mac 和 Windows**`, `**Windows**`): an item of one platform is marked with it,
-one of both is not, and neither is one whose heading names no platform. Everything written there stays. An item is its first sentence on one line
-and all else under it: it is taken apart here alone, and the apps show the lines they are given.
+one of both is not, and neither is one whose heading names no platform. Everything written there stays, and an item is the
+paragraph it was written as: no line is broken in it.
 
 `wrong` says where a section is not written as a release asks (docs/operations/20261101-ci_release.md#release).
 
@@ -72,30 +72,6 @@ def languages(said):
     return "\n\n".join(parts[:at]), "\n\n".join(parts[at:])
 
 
-def first_sentence(text):
-    """The first sentence without its full stop, and the rest: a stop inside brackets, quotes, code or bold ends nothing, nor does a dot inside a name
-    or a number."""
-    depth, code, bold = 0, False, False
-    for i, c in enumerate(text):
-        if c == "`":
-            code = not code
-        if code:
-            continue
-        if text[i - 1:i + 1] == "**":
-            bold = not bold
-        if c in "（(「『“[":
-            depth += 1
-        if c in "）)」』”]":
-            depth = max(depth - 1, 0)
-        if depth or bold or c not in "。.":
-            continue
-        rest = text[i + 1:]
-        if c == "." and rest and (len(rest) < 2 or rest[0] != " " or rest[1].islower()):
-            continue
-        return text[:i], rest.strip()
-    return text, ""
-
-
 def by_kind(said, english):
     """One language's changes under a heading for each kind there is, after what is said of the version as a whole."""
     words, items, platform, inside = [], [], None, False
@@ -119,9 +95,7 @@ def by_kind(said, english):
     for platform, (first, *rest) in items:
         kind, first, platform = kind_of(first, platform, english)
         mark = f"**{platform}** · " if platform else ""
-        first, more = first_sentence(first)
-        # Two spaces end a line in Markdown wherever it is shown.
-        found.setdefault(kind, []).append("\n".join([f"- {mark}{first}  \n  {more}" if more else f"- {mark}{first}", *rest]).rstrip())
+        found.setdefault(kind, []).append("\n".join([f"- {mark}{first}", *rest]).rstrip())
     out = ["\n".join(words).strip()]
     for title in [*(titles for _, titles in KINDS), OTHER]:
         if title in found:

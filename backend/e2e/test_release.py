@@ -465,22 +465,21 @@ class Notes(unittest.TestCase):
         self.assertEqual(release_page.body("2099.01.02", ["mac", "windows"], names, release_notes.written(release_notes.section("2099.01.02", said))) + "\n",
                          (CASES / "body.md").read_text(encoding="utf-8"))
         self.assertEqual(release_notes.wrong("2099.01.02", said), [])
-        self.assertEqual(release_notes.written(release_notes.section("2099.01.01", said)), "### 修复\n\n- 只有中文  \n  真的。")
+        self.assertEqual(release_notes.written(release_notes.section("2099.01.01", said)), "### 修复\n\n- 只有中文。真的。")
         self.assertEqual(release_notes.written(release_notes.section("2099.01.03", said)), "")
 
     def test_nothing_that_was_written_is_lost_or_said_twice(self):
         versions = [line[3:].strip() for line in release_notes.CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("## 20")]
         self.assertGreater(len(versions), 5)
         word = re.compile(r"^- (?:%s)[：:]\s*" % "|".join(w for words, _ in release_notes.KINDS for w in words))
-        # Without what is told apart by where it stands: the kind, the platform, and the stop between the first sentence and the rest.
-        bare = lambda line: re.sub(r"^- (\*\*(macOS|Windows)\*\* · )?", "- ", line).replace(". ", "").rstrip("。.").casefold()  # noqa: E731
-        whole = lambda line: re.sub(r"[。.\s]", "", bare(line))  # noqa: E731
+        # Without what is told by where it stands, the kind and the platform, and the capital that follows the kind. Each line is there whole.
+        bare = lambda line: re.sub(r"^- (\*\*(macOS|Windows)\*\* · )?", "- ", line).casefold()  # noqa: E731
         for version in versions:
             with self.subTest(version):
                 said = release_notes.section(version)
-                wrote = [whole(word.sub("- ", line)) for line in said.splitlines() if line.strip() and not release_notes.heading(line)]
-                shown = [line for line in release_notes.written(said).replace("  \n  ", "").splitlines() if line.strip()]
-                left = [whole(line) for line in shown if not line.startswith(("### ", "<!-- -->", "**Windows** · ", "**macOS** · "))]
+                wrote = [bare(word.sub("- ", line)) for line in said.splitlines() if line.strip() and not release_notes.heading(line)]
+                shown = [line for line in release_notes.written(said).splitlines() if line.strip()]
+                left = [bare(line) for line in shown if not line.startswith(("### ", "<!-- -->", "**Windows** · ", "**macOS** · "))]
                 self.assertEqual(sorted(wrote), sorted(left))
                 self.assertEqual([shown.count(tag) for tag in (release_notes.FOLD, release_notes.END)], [1, 1])
                 self.assertEqual(release_notes.wrong(version), [])
