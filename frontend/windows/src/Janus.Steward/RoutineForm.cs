@@ -44,8 +44,7 @@ public sealed partial class RoutineForm : SheetFrame
             new("trigger", null, () => Parts.FormField(L.Text("什么时候"), new Segmented<RoutineTrigger>(L.Text("什么时候"),
                 [(RoutineTrigger.Schedule, L.Text("按时间")), (RoutineTrigger.Items, L.Text("收进新内容时"))], now.Trigger, t => edit.Now = edit.Now with { Trigger = t }))),
             clock ? new("schedule", null, () => schedule) : new("items", null, Items),
-            new("hint", (clock, store.Zone), () => Parts.Text(clock ? L.Text($"按 {store.Zone} 的时间，在设置 › 通用里改。电脑睡着错过的，醒来补一次。")
-                : L.Text("管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。"), Face.Fine, Theme.Dim, wrap: true)),
+            new("hint", (clock, store.Zone, now.SourcesHint), () => Parts.Text(clock ? L.Text($"按 {store.Zone} 的时间，在设置 › 通用里改。电脑睡着错过的，醒来补一次。") : now.SourcesHint, Face.Fine, Theme.Dim, wrap: true)),
         ]);
         (Blocked, Dirty) = (now.Missing ?? (clock ? schedule.Blocked : null), edit.Dirty);
     }

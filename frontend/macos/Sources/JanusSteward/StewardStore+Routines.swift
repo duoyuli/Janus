@@ -67,11 +67,20 @@ package struct RoutineDraft: Equatable {
         return ["name": JSON(name), "trigger": t, "look": JSON(look), "deliver": JSON(deliver)]
     }
 
+    /// The sources it was for are gone and no other is picked yet.
+    private var needsSource: Bool { sourcesGone && sources.isEmpty }
+
+    /// What the form says under its sources: what picking none means, or that one must be picked.
+    var sourcesHint: String {
+        needsSource ? L.text("原来选的信息源不在了，先重新选一个")
+            : L.text("管家归纳完新收进的内容后看一次，符合的一起处理。一个信息源都不选，就是任何信息源。")
+    }
+
     /// What is still to fill in; nil when only the schedule is left to check.
     var missing: String? {
         func empty(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if empty(name) { return L.text("先起个名字") }
-        if trigger == .items, sources.isEmpty, sourcesGone { return L.text("原来选的信息源不在了，先重新选一个") }
+        if trigger == .items, needsSource { return sourcesHint }
         if trigger == .items, sources.isEmpty, picks.isEmpty { return L.text("先选信息源，或写几个关键词") }
         if empty(look) { return L.text("先写看什么") }
         return empty(deliver) ? L.text("先写交什么") : nil

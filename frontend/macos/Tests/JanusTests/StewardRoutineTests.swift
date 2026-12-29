@@ -57,6 +57,18 @@ import Testing
         #expect(left.missing == nil && left.sources == ["s2"])
     }
 
+    /// Where it would say that none picked is any, it says that another must be, until one is.
+    @Test func theHintSaysThatTheSourceIsGone() {
+        var d = RoutineDraft(issues, offered: ["s2"])
+        let gone = L.text("原来选的信息源不在了，先重新选一个")
+        #expect(d.sourcesHint == gone)
+        d.sources = ["s2"]
+        let usual = d.sourcesHint
+        #expect(usual != gone && usual == RoutineDraft(issues, offered: ["s1"]).sourcesHint)
+        d.sources = []
+        #expect(d.sourcesHint == gone)
+    }
+
     /// Its sheet opens on the routine and closes with it.
     @Test func aRoutineOpensInASheet() {
         let stores = AppStores.forTests()
