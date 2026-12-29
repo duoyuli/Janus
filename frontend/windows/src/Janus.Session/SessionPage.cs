@@ -24,6 +24,10 @@ public sealed record Around
     public Func<PanelTab, string> Name { get; init; } = _ => "";
     /// <summary>What a tab shows that is not one every record has.</summary>
     public Func<PanelTab, UIElement> Pane { get; init; } = tab => throw new ArgumentOutOfRangeException(nameof(tab), tab, "no such tab here");
+    /// <summary>What goes in place of the conversation given, where the record is in another's panel: a task that has not begun has none yet.</summary>
+    public Func<LeadView, UIElement> Talk { get; init; } = talk => talk;
+    /// <summary>The same for a record handed out from this one, which opens in the panel.</summary>
+    public Func<RecordModel, Around> Work { get; init; } = _ => new();
 }
 
 /// <summary>The page of a task or a chat, the same for both: what it is called and how it stands, the conversation and where to write in it, and beside it the panel.</summary>
@@ -31,21 +35,23 @@ public sealed partial class SessionPage : View
 {
     private readonly RecordModel run;
     private readonly Around around;
+    private readonly AppServices services;
     private readonly SideWindows windows;
     private readonly IReadOnlyList<(PanelTab Tab, string Title, Icon Icon)> always;
     private readonly KeyedPanel toggles = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
-    private readonly Border middle = new();
-    private readonly ConversationView lead;
+    private readonly LeadView lead;
     private readonly PanelBeside beside;
     private PanelTabs? tabs;
+    /// <summary>Whose tabs those are: this record's, or those of work it handed out.</summary>
+    private RecordModel? tabbed;
 
     /// <param name="windows">Where documents open, and a diff by itself.</param>
     public SessionPage(RecordModel run, AppServices services, SideWindows windows, Around? around = null)
     {
-        (this.run, this.around, this.windows) = (run, around ??= new(), windows);
-        always = [(new PanelTab.Changes(), L.Text("改动"), Icon.Changes), .. around.Tabs, (new PanelTab.Files(), L.Text("产出"), Icon.Files)];
-        lead = new(run, run.Lead, services, windows, focus: true, around.Note ?? (() => run.View.CopyNote));
-        beside = new(middle);
+        (this.run, this.around, this.services, this.windows) = (run, around ??= new(), services, windows);
+        always = Always(around);
+        lead = new(run, services, windows, around.Note);
+        beside = new(lead);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() } };
         foreach (var (part, row) in new (UIElement?, int)[] { (new SessionBar(run, around.Tools, toggles), 0), (around.Above, 1), (beside, 2) })
         {
@@ -54,7 +60,6 @@ public sealed partial class SessionPage : View
             page.Children.Add(part);
         }
         Content = page;
-        Watch(run, Draw, nameof(RecordModel.Loaded), nameof(RecordModel.Failure));
         beside.SizeChanged += (_, _) => run.Panel.Covers = beside.Narrow;
         Watch(run.Panel, DrawPanel);
         var leave = new KeyboardAccelerator { Key = VirtualKey.Escape };
@@ -73,18 +78,6 @@ public sealed partial class SessionPage : View
         return true;
     }
 
-    private void Draw()
-    {
-        var failure = run.Failure;
-        if (run.Loaded || failure is null) middle.Child = run.Loaded ? lead : null;
-        else
-        {
-            var said = ProblemView.Note(failure, run.Root, run.Reread);
-            (said.MaxWidth, said.VerticalAlignment, said.HorizontalAlignment) = (480, VerticalAlignment.Center, HorizontalAlignment.Center);
-            middle.Child = said;
-        }
-    }
-
     private void DrawPanel()
     {
         var panel = run.Panel;
@@ -96,15 +89,23 @@ public sealed partial class SessionPage : View
             return toggle;
         })));
         // Made again when it is opened again: what it held (a draft, what is open in it) the record keeps.
-        if (panel.Open is null) tabs = null;
-        else tabs ??= new(panel, [.. always.Select(t => (t.Tab, t.Title))], around.Name, Pane);
+        var of = panel.Open is null ? null : run.Work ?? run;
+        if (of != tabbed) tabs = of is null ? null : of == run ? Tabs(run, around, always) : Tabs(of, around.Work(of), null);
+        tabbed = of;
         beside.Show(tabs, panel.Full);
     }
 
-    private UIElement Pane(PanelTab tab) => tab switch
-    {
-        PanelTab.Changes => new ChangesPane(run.Reviews, windows, run.View.Chat),
-        PanelTab.Files => new FilesPane(run, windows),
-        _ => around.Pane(tab),
-    };
+    private static IReadOnlyList<(PanelTab Tab, string Title, Icon Icon)> Always(Around around) =>
+        [(new PanelTab.Changes(), L.Text("改动"), Icon.Changes), .. around.Tabs, (new PanelTab.Files(), L.Text("产出"), Icon.Files)];
+
+    /// <summary>The tabs of <paramref name="of"/>. Work handed out has its own there, its conversation first; the panel is still this page's to fill and to close.</summary>
+    private PanelTabs Tabs(RecordModel of, Around around, IReadOnlyList<(PanelTab Tab, string Title, Icon Icon)>? tabs) => new(of.Panel, run.Panel, [.. (tabs ?? Always(around)).Select(t => (t.Tab, t.Title))],
+        tab => tab is PanelTab.Talk ? run.View.Dispatched.Item(of.Id)?.Who ?? "" : around.Name(tab),
+        tab => tab switch
+        {
+            PanelTab.Talk => around.Talk(new(of, services, windows)),
+            PanelTab.Changes => new ChangesPane(of.Reviews, windows, of.View.Chat),
+            PanelTab.Files => new FilesPane(of, windows),
+            _ => around.Pane(tab),
+        });
 }

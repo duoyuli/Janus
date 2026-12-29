@@ -77,7 +77,7 @@ public sealed partial class Snapshots
     private static Json Sidebar(AppStores stores)
     {
         var (side, view) = (stores.Sidebar, stores.Root.Sidebar);
-        return Json.Of(("open", side.Open), ("grouping", side.Grouping == SidebarModel.By.State ? "state" : "project"), ("folded", Strings(side.Folded)),
+        return Json.Of(("open", side.Open), ("grouping", side.Grouping == SidebarModel.By.State ? "state" : "project"), ("folded", Strings(side.Folded)), ("unfolded", Strings(side.Unfolded)),
             ("projects", Json.List(view.Projects.Select(Group))), ("byState", Json.List(view.ByState.Select(Group))), ("loose", Json.List(view.Loose.Select(Row))), ("looseMore", view.LooseMore),
             ("cloning", Json.List(view.Cloning.Select(c => Json.Of(("id", c.Id), ("name", c.Name), ("failed", c.Failed), ("line", c.Line), ("why", c.Why))))));
     }
@@ -86,7 +86,8 @@ public sealed partial class Snapshots
         ("records", Json.List(g.Records.Select(Row))), ("loops", g.Loops is { } l ? Json.Of(("count", l.Count), ("waiting", l.Waiting), ("line", l.Line)) : Json.Null));
 
     private static Json Row(RecordRow r) => Json.Of(("id", r.Id), ("owner", r.Owner == Owner.Solo ? "solo" : "run"), ("title", r.Title), ("label", r.Label.Text), ("waiting", r.Waiting),
-        ("time", r.Time), ("atWork", r.AtWork), ("people", Strings(r.People.Select(p => p.Name))));
+        ("time", r.Time), ("atWork", r.AtWork), ("people", Strings(r.People.Select(p => p.Name))),
+        ("under", r.Under is { } under ? Json.Of(("waiting", under.Waiting), ("more", under.More), ("records", Json.List(under.Records.Select(Row)))) : Json.Null));
 
     /// <summary>What the page is painted with now.</summary>
     private static Json Colors() => Json.Of(("ground", $"{Theme.Ground.Color}"), ("ink", $"{Theme.Ink.Color}"), ("picked", $"{Theme.Picked.Color}"), ("accent", $"{Theme.Accent.Color}"));

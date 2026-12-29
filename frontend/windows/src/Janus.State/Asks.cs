@@ -6,13 +6,16 @@ namespace Janus.State;
 
 /// <summary>What the person does with the requests of one record: what they wrote and picked and did not send yet, by the card's key, and which answers are on
 /// their way. A card is drawn from it and can go and come back, or be there twice, with nothing lost.</summary>
-public sealed class Asks(IRecord record) : Observable
+/// <param name="kept">Told of a request that waits no more, and not for an answer from here, with what the person had written on it.</param>
+public sealed class Asks(IRecord record, Action<AskCard, string>? kept = null) : Observable
 {
     private readonly Dictionary<string, string> notes = [];
     private readonly Dictionary<string, Dictionary<string, Json>> forms = [];
     /// <summary>The answers on their way, each with the record's position when it went.</summary>
     private readonly Dictionary<string, int> sent = [];
     private int position;
+    /// <summary>Those the page shows.</summary>
+    private IReadOnlyCollection<AskCard> shown = [];
 
     public IRecord Record { get; } = record;
 
@@ -25,10 +28,33 @@ public sealed class Asks(IRecord record) : Observable
     public void Show(IReadOnlyCollection<AskCard> cards, int seq)
     {
         position = seq;
+        var gone = shown.Where(was => cards.All(c => c.Key != was.Key)).ToList();
+        shown = cards;
+        foreach (var card in gone)
+        {
+            // What came of an answer still on its way decides.
+            if (going.Contains(card.Key)) continue;
+            // With an answer that arrived, the words went.
+            if (sent.ContainsKey(card.Key)) Drop(card);
+            else Keep(card);
+        }
         // An answer that arrived took its card away. One still there after it can be given again.
         var over = sent.Where(s => seq > s.Value && !going.Contains(s.Key) || cards.All(c => c.Key != s.Key)).Select(s => s.Key).ToList();
         foreach (var key in over) sent.Remove(key);
         if (over.Count > 0) Tell(Sending);
+    }
+
+    private void Keep(AskCard card)
+    {
+        var words = card.Written(Note(card), forms.GetValueOrDefault(card.Key) ?? []);
+        Drop(card);
+        if (words.Length > 0) kept?.Invoke(card, words);
+    }
+
+    private void Drop(AskCard card)
+    {
+        notes.Remove(card.Key);
+        forms.Remove(card.Key);
     }
 
     /// <summary>Those whose request has no reply yet.</summary>
@@ -45,6 +71,8 @@ public sealed class Asks(IRecord record) : Observable
     {
         foreach (var (key, note) in was.notes) notes[key] = note;
         foreach (var (key, form) in was.forms) forms[key] = form;
+        // One that goes before this page reads the record leaves its words here too. One answered took them along.
+        shown = [.. was.shown.Where(c => !was.Sent(c))];
         Tell(Drafts);
     }
 
@@ -125,11 +153,17 @@ public sealed class Asks(IRecord record) : Observable
         going.Add(card.Key);
         Tell(Sending);
         var arrived = false;
-        try { arrived = await Record.Act(body); }
+        try { arrived = await (card.Of is { } work ? Record.ActOn(work, body) : Record.Act(body)); }
         finally
         {
             going.Remove(card.Key);
             if (!arrived && sent.Remove(card.Key)) Tell(Sending);
+            // Its card went while the answer was on its way.
+            if (shown.All(c => c.Key != card.Key))
+            {
+                if (arrived) Drop(card);
+                else Keep(card);
+            }
         }
     }
 }

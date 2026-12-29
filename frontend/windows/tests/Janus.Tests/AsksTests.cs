@@ -47,10 +47,10 @@ public sealed class AsksTests
         }
     }
 
-    private static (Record, Asks) Opened(int seq = 10)
+    private static (Record, Asks) Opened(int seq = 10, Action<AskCard, string>? kept = null)
     {
         var record = new Record();
-        var asks = new Asks(record);
+        var asks = new Asks(record, kept);
         asks.Show([Question, Form, Approval], seq);
         return (record, asks);
     }
@@ -165,6 +165,72 @@ public sealed class AsksTests
         asks.Show([Question], 11);
         Assert.True(asks.Open(Question));
     });
+
+    [Fact]
+    public void What_was_being_written_on_a_request_settled_elsewhere_is_kept_once()
+    {
+        List<(string, string)> kept = [];
+        var (_, asks) = Opened(kept: (card, words) => kept.Add((card.Key, words)));
+        asks.Note(Question, " 先别动数据库\n");
+        asks.Value(Form, "name", "写到一半 ");
+        asks.Value(Form, "env", "a");
+        asks.Value(Form, "tags_custom", "自己的");
+        asks.Show([Question, Form, Approval], 11);
+        Assert.Empty(kept);
+        asks.Show([], 12);
+        asks.Show([], 13);
+        Assert.Equal([("q", "先别动数据库"), ("f", "名字：写到一半\n标签：自己的")], kept);
+        Assert.Equal("", asks.Note(Question));
+    }
+
+    [Fact]
+    public void What_was_only_picked_or_went_with_an_answer_is_not() => Run(async () =>
+    {
+        List<string> kept = [];
+        var (record, asks) = Opened(kept: (_, words) => kept.Add(words));
+        asks.Value(Form, "env", "a");
+        asks.Note(Question, "预发");
+        await asks.Answer(Question);
+        asks.Show([], 11);
+        Assert.Empty(kept);
+
+        // Its card goes before the reply to the answer comes.
+        asks.Show([Question], 12);
+        asks.Note(Question, "生产");
+        record.Held = new();
+        var answer = asks.Answer(Question);
+        asks.Show([], 13);
+        Assert.Empty(kept);
+        record.Held.SetResult(true);
+        await answer;
+        Assert.Empty(kept);
+    });
+
+    [Fact]
+    public void An_answer_that_came_to_a_settled_request_leaves_its_words() => Run(async () =>
+    {
+        List<string> kept = [];
+        var (record, asks) = Opened(kept: (_, words) => kept.Add(words));
+        asks.Note(Question, "预发");
+        record.Held = new();
+        var answer = asks.Answer(Question);
+        asks.Show([], 11);
+        record.Held.SetResult(false);
+        await answer;
+        Assert.Equal(["预发"], kept);
+    });
+
+    [Fact]
+    public void Written_on_the_page_before_it_is_kept_on_this_one()
+    {
+        List<string> kept = [];
+        var (_, was) = Opened();
+        was.Note(Question, "预发");
+        var asks = new Asks(was.Record, (_, words) => kept.Add(words));
+        asks.TakeDrafts(was);
+        asks.Show([], 11);
+        Assert.Equal(["预发"], kept);
+    }
 
     [Fact]
     public void What_the_server_says_cannot_be_answered_or_picked_does_not_go() => Run(async () =>

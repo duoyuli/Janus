@@ -13,7 +13,7 @@ public abstract record Line
     public sealed record Note(string Text, Tone? Tone) : Line;
     /// <summary>What Janus sent the agent.</summary>
     public sealed record Prompt(string Label, string Hint) : Line;
-    /// <summary>What the person said.</summary>
+    /// <summary>What was said to the agent: by the person, unless it says by whom.</summary>
     public sealed record Bubbles(Many<Bubble> Items) : Line;
     public sealed record Result(string Title, Many<string> Unresolved) : Line;
     /// <summary>Something the person was asked. <paramref name="Docked"/> says it while its card is over the composer.</summary>
@@ -42,6 +42,12 @@ public abstract record Line
 
     /// <summary>A version of a page the agent published.</summary>
     public sealed record Artifact(ArtifactLine Page) : Line;
+    /// <summary>Work the agent handed out from the chat: how it stands now is said at its card (`DispatchedWork`), not in a line at each step.</summary>
+    /// <param name="Id">Its record.</param>
+    public sealed record Dispatched(string Id) : Line;
+    /// <summary>What such work came to. The agent reads it; the person can.</summary>
+    /// <param name="Brief">What it says folded.</param>
+    public sealed record HandedBack(string Id, Many<Person> People, string Brief, string Text) : Line;
     public sealed record Tool(Json Said) : Line
     {
         public enum States { Done, Waiting, Running, Failed, Cancelled }
@@ -74,7 +80,8 @@ public abstract record Line
     }
 
     /// <param name="Via">What became of it, or how it came: that it was taken back.</param>
-    public sealed record Bubble(string Text, Many<string> Images, string Via);
+    /// <param name="By">Who said it, when that was not the person.</param>
+    public sealed record Bubble(string Text, Many<string> Images, string Via, HandedBy? By = null);
 
     /// <summary>Null for a kind this app does not know, which is left out.</summary>
     public static Line? Of(Json j)
@@ -86,13 +93,15 @@ public abstract record Line
             "attempt" => new Attempt(j["title"].Str, j["git"].String, j["promptLabel"].Str),
             "note" => new Note(j["text"].Str, tone),
             "prompt" => new Prompt(j["label"].Str, j["hint"].Str),
-            "bubbles" => new Bubbles([.. j["items"].Array.Select(b => new Bubble(b["text"].Str, [.. b["images"].Strings], b["via"].Str))]),
+            "bubbles" => new Bubbles([.. j["items"].Array.Select(b => new Bubble(b["text"].Str, [.. b["images"].Strings], b["via"].Str, HandedBy.Of(b["by"])))]),
             "result" => new Result(j["title"].Str, [.. j["unresolved"].Strings]),
             "request" => new Request(j["key"].Str, j["open"].Truthy, j["text"].Str, tone, j["docked"].Str),
             "thought" => new Thought(j["label"].Str),
             "tool" => new Tool(j),
             "proposal" => Proposal.Read(j),
             "artifact" => new Artifact(new(j)),
+            "dispatched" => new Dispatched(j["id"].Str),
+            "handedBack" => new HandedBack(j["id"].Str, [.. j["people"].Array.Select(Person.Of)], j["line"].Str, j["text"].Str),
             _ => null,
         };
     }

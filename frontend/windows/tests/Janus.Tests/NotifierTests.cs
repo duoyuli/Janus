@@ -24,7 +24,7 @@ public sealed class NotifierTests
         public void Click(string key) => Clicked?.Invoke(key);
     }
 
-    private static Alert Of(string key, string record = "r1", Owner owner = Owner.Run) => new(key, record, owner, $"title {key}", $"text {key}");
+    private static Alert Of(string key, string record = "r1", Owner owner = Owner.Run) => new(key, new(record, owner), $"title {key}", $"text {key}");
 
     [Fact]
     public void What_waited_at_the_start_is_not_announced_and_what_comes_is_once()

@@ -33,11 +33,13 @@ public sealed partial class RecordModel : Observable, IRecord
     internal TimeSpan Backoff { get; init; } = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
 
-    public RecordModel(AppStore root, string id, Owner owner)
+    /// <param name="within">It is shown in the panel of the chat that handed it out.</param>
+    public RecordModel(AppStore root, string id, Owner owner, bool within = false)
     {
+        Panel = new(within ? new PanelTab.Talk() : null);
         (this.root, Id, Owner, Path) = (root, id, owner, owner.Path(id));
         Lead = Talk(SessionTarget.Lead);
-        Asks = new(this);
+        Asks = new(this, KeepWritten);
         Delivery = new(Asks);
         Reviews = new(this);
         Audit = new(this);
@@ -45,6 +47,7 @@ public sealed partial class RecordModel : Observable, IRecord
         {
             if (what != nameof(SidePanel.Open)) return;
             ShowBeside(Panel.Open?.Session);
+            ShowWork(Panel.Open as PanelTab.Work);
             if (Counts && Loaded) News();
         };
     }
@@ -89,7 +92,7 @@ public sealed partial class RecordModel : Observable, IRecord
     public Conversation Lead { get; }
 
     /// <summary>What shows beside it.</summary>
-    public SidePanel Panel { get; } = new();
+    public SidePanel Panel { get; }
 
     /// <summary>The one beside it, a member's or a subtask's; null while there is none.</summary>
     public Conversation? Beside { get; private set => Set(ref field, value); }
@@ -257,6 +260,7 @@ public sealed partial class RecordModel : Observable, IRecord
     {
         if (waiting) _ = Reread();
         else News();
+        Work?.Refresh();
     }
 
     /// <summary>Something of it changed: its view is read a moment later, one read at a time however much comes.</summary>
@@ -321,6 +325,7 @@ public sealed partial class RecordModel : Observable, IRecord
             Audit.Rules = AuditRules.Of(view.Json);
         }
         View = view;
+        FollowWork(view.Dispatched);
         Delivery.Show(Wire.Delivery.Of(view.Json));
         Reviews.Show(new(view.Json));
         Lead.Take(view, at);
@@ -337,6 +342,15 @@ public sealed partial class RecordModel : Observable, IRecord
         if (open) News();
     }
 
+    /// <summary>What the person was writing on <paramref name="card"/>, which waits no more, goes into the field they write in now, after what is there.</summary>
+    private void KeepWritten(AskCard card, string words)
+    {
+        // The panel's when it was asked there: that is where they wrote.
+        var talk = Shown.LastOrDefault(t => t.WasAsked(card.Key)) ?? Lead;
+        talk.Draft = talk.Draft.Length == 0 ? words : $"{talk.Draft}\n{words}";
+        root.Show(L.Text("这个请求不用回答了，你写的已移到输入框"));
+    }
+
     // MARK: What the person does
 
     /// <summary>Do <paramref name="body"/>: once, however often it is sent (`commandId`), and only on what the person saw (`expectedSequence`). When the record moved on meanwhile, it is
@@ -350,8 +364,13 @@ public sealed partial class RecordModel : Observable, IRecord
             try
             {
                 var answer = await root.Api.Post($"{Path}/actions", body.With("expectedSequence", last));
-                // Settled elsewhere meanwhile: the server says so.
-                if (answer["note"].String is { } note) root.Show(note);
+                // Settled elsewhere meanwhile: the server says so, and the page still shows it as it was.
+                if (answer["note"].String is { } note)
+                {
+                    root.Show(note);
+                    News();
+                    return false;
+                }
                 // It goes on from here: follow it.
                 if (!Live) await Reread();
                 return true;
@@ -400,7 +419,7 @@ public sealed partial class RecordModel : Observable, IRecord
     public bool AnswerDocked(Conversation on, bool deny) => MayAnswer(on, deny) && Asks.AnswerDocked(on.Waiting[on.Showing].Card, deny);
 
     public bool MayAnswer(Conversation on, bool deny) =>
-        Live && on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && Asks.Docked(on.Waiting[on.Showing].Card, deny) is not null;
+        on.Draft.Length == 0 && on.Images.Count == 0 && on.Waiting.Count > 0 && on.Waiting[on.Showing].Card is var card && (Live || card.Of is not null) && Asks.Docked(card, deny) is not null;
 
     /// <summary>The same with what they do and how they run. The one of a chat leads nobody.</summary>
     public Speaker Speaker(string member)
@@ -419,7 +438,11 @@ public sealed partial class RecordModel : Observable, IRecord
     /// <summary>The lead's is in the middle already; the others open in the panel.</summary>
     void IRecord.OpenSession(SessionTarget session)
     {
-        if (session == SessionTarget.Lead) Lead.Write();
+        if (session == SessionTarget.Lead)
+        {
+            Panel.Uncover();
+            Lead.Write();
+        }
         else Panel.Show(session.What == SessionTarget.Kind.Subtask ? new PanelTab.Subtask(session.Id) : new PanelTab.Member(session.Id));
     }
 
@@ -466,5 +489,9 @@ public sealed partial class RecordModel : Observable, IRecord
         return employee.Length > 0 ? new(employee, m["name"].Str, View.Hue(member), true, null) : new(m["agent"].Str, m["name"].Str, Hue.Grey, false, m["kind"].String);
     }
 
-    internal void Close() => closed.Cancel();
+    internal void Close()
+    {
+        closed.Cancel();
+        Work?.Close();
+    }
 }

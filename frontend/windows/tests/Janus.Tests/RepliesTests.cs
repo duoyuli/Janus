@@ -17,7 +17,8 @@ public sealed class RepliesTests
     public void What_is_set_up_and_the_sidebar()
     {
         var setup = new Setup(Replies["setup"]);
-        Assert.Equal(["lead", "m1"], setup.Employees.Select(e => e.Name));
+        Assert.Equal(["lead", "m1", "接口人"], setup.Employees.Select(e => e.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("liaison", setup.Employees.Single(e => e.Json["canDispatch"].Truthy).Id);
         Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "临时队伍")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
         Assert.IsType<Who.Team>(setup.Projects.Single(p => p.Id == "ws").Who);
         Assert.Equal((new One(One.Kind.Agent, "fake"), new Who.Single(new(One.Kind.Agent, "fake"))), (setup.TemporaryWho, setup.NewProjectWho));
@@ -73,15 +74,48 @@ public sealed class RepliesTests
     public void A_chat_in_a_copy()
     {
         var view = new RecordView(Replies["chatInCopy"]);
-        Assert.Equal(("在副本里改", "2 个文件还在副本里，没进 main"), (view.CopyNote, view.LeftInCopy));
+        Assert.Equal(("在副本里改", "2 个文件还在副本里，没进 main"), (view.Note, view.LeftInCopy));
         Assert.True(new Changes(Replies["chatInCopy"]) is { OfChat: true, Diffs: [{ OfRun: true }] });
         var direct = new RecordView(Replies["chat"]);
-        Assert.Equal((null, null), (direct.CopyNote, direct.LeftInCopy));
+        Assert.Equal((null, null), (direct.Note, direct.LeftInCopy));
 
         var row = new RecordRow(Replies["rowInCopy"]);
         Assert.Equal(2, row.InCopy?.Files);
         Assert.EndsWith("\n2 个文件还在副本里，没进 main", row.InCopy?.Hint, StringComparison.Ordinal);
         Assert.All(new SidebarView(Replies["sidebar"]).All, r => Assert.Null(r.InCopy));
+    }
+
+    [Fact]
+    public void A_chat_that_handed_work_out_and_that_work()
+    {
+        var view = new RecordView(Replies["chatDispatching"]);
+        var (asks, item) = (view.Dispatched.Items[0], view.Dispatched.Items[1]);
+        Assert.Equal(("写说明", "等你审批", true, true), (asks.Title, asks.State.Text, asks.Waiting, asks.CanStop));
+        Assert.Equal(("改 CSV 导出", "m1", Owner.Solo, "还没合并", "改了 1 个文件", false, false), (item.Title, item.Who, item.Owner, item.State.Text, item.Detail, item.Waiting, item.CanStop));
+        Assert.Equal(("1 件等你", null), (view.Dispatched.Lines, view.From));
+        // What it asks is answered at the work, by the key it has there.
+        var talk = new Conversation(SessionTarget.Lead);
+        talk.Take(view);
+        var card = Assert.Single(talk.Waiting).Card;
+        Assert.Equal((asks.Id, Owner.Solo, "写说明", "m1", true), (card.Of!.Id, card.Of.Owner, card.Of.Title, card.Of.By.Name, card.Answerable));
+        Assert.Equal(card.Key, $"{asks.Id}/{card.Actions[0].Body["key"].Str}");
+        Assert.Equal(300, Assert.Single(view.Diffs(card)).Lines.Count);
+        Assert.NotNull(view.Note);
+        var lines = Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).ToList();
+        Assert.Contains(new Line.Dispatched(item.Id), lines);
+        var back = Assert.Single(lines.OfType<Line.HandedBack>());
+        Assert.Equal((item.Id, "m1交回给接口人：改好了。", "改好了。\n\n测试都过了。"), (back.Id, back.Brief, back.Text));
+
+        var chat = new RecordRow(Replies["rowDispatching"]);
+        Assert.Equal((1, 0), (chat.Under!.Waiting, chat.Under.More));
+        Assert.Equal([asks.Id, item.Id], chat.Under.Records.Select(r => r.Id));
+        Assert.Equal(("等你审批", true), chat.End(folded: true));
+        var entry = new InboxEntry(Replies["inbox"]["pending"][0]);
+        Assert.Equal((new OpensAt(chat.Id, Owner.Solo), asks.Id), (entry.At, entry.Record));
+        var work = new RecordView(Replies["chatDispatched"]);
+        Assert.Equal((chat.Id, Owner.Solo, "接口人派给m1"), (work.From!.Id, work.From.Owner, work.From.By!.Line));
+        var told = Row.All(work.Session(SessionTarget.Lead).Rows, work, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).OfType<Line.Bubbles>().First().Items[0];
+        Assert.Equal(("接口人派给m1", "接口人"), (told.By!.Line, told.By.People.Single().Name));
     }
 
     [Fact]
