@@ -6,7 +6,7 @@
 //! that exist. These are also the only files of the working directory a client may read through the run
 //! (`GET /api/runs/{id}/doc`).
 
-use super::text;
+use super::{links, text};
 use janus_base::paths::{Written, is_elsewhere, is_whole, read};
 use janus_base::sys::RealPath;
 use janus_model::record::events::EventKind;
@@ -452,10 +452,27 @@ fn moved_to(text: &str) -> Option<&str> {
     (!dir.is_empty() && (after.starts_with("&&") || after.starts_with(';'))).then_some(dir)
 }
 
-fn found_in(text: &str) -> Vec<Mention> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out: Vec<Mention> = vec![];
+/// The files links lead to by more than a plain path (`[a](a b.md)`, `<…>`, `%20`), which the words around
+/// them do not end, and `text` without those paths: `b.md` is no file of its own there.
+fn linked(text: &str) -> (Vec<Mention>, String) {
+    let mut out = vec![];
     let mut rest = text.to_string();
+    for link in links::inline(text).into_iter().rev() {
+        let written = &text[link.at.clone()];
+        let plain = |c: char| !stops(c) && c != '%';
+        let Some(path) = links::path_of(&link.target).filter(|p| is_markdown(p)) else { continue };
+        if path != written || !written.chars().all(plain) {
+            rest.replace_range(link.at, " ");
+            out.push(Mention { path, of: None });
+        }
+    }
+    (out, rest)
+}
+
+fn found_in(text: &str) -> Vec<Mention> {
+    let (mut out, text) = linked(text);
+    let chars: Vec<char> = text.chars().collect();
+    let mut rest = text;
     for (a, b) in absolute(&chars) {
         let m: String = chars[a..b].iter().collect();
         rest = rest.replace(&m, " ");

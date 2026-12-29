@@ -17,6 +17,15 @@ from scenarios import scenario
 
 CRITERION = "T1 的结果写清楚"
 
+# What an endpoint refuses with, and what the chat then says. The quota comes last: the Agent is left alone after it.
+REFUSED = [
+    (401, {"message": "Incorrect API key provided: e2e-gw-key.", "code": "invalid_api_key"}, "凭据失效"),
+    (403, {"message": "Forbidden"}, "拒绝了请求"),
+    (404, {"message": "The model `x` does not exist", "code": "model_not_found"}, "模型不存在"),
+    (500, {"message": "boom"}, "服务商暂时出了问题"),
+    (429, {"message": "You exceeded your current quota.", "code": "insufficient_quota"}, "额度用完"),
+]
+
 
 class Model:
     """An OpenAI-compatible model: a session with Janus's submit tool hands in T1 with it, the turn
@@ -26,6 +35,8 @@ class Model:
         self.requests = []
         # The model list, as a custom API serves it, and the credential each list request came with.
         self.listed = []
+        # What a request for an answer, and one for the list, are refused with: a status and an error.
+        self.refuses = None
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -38,6 +49,8 @@ class Model:
                     self.end_headers()
                     return
                 model.listed.append(self.headers.get("Authorization"))
+                if model.refuses:
+                    return self.refuse()
                 body = json.dumps({"data": [
                     {"id": "stand-in-a", "context_window": 64000, "max_output_tokens": 4000},
                     {"id": "stand-in-b", "display_name": "Stand-in B"},
@@ -48,8 +61,19 @@ class Model:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def refuse(self):
+                status, error = model.refuses
+                body = json.dumps({"error": error}).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if model.refuses:
+                    return self.refuse()
                 model.requests.append(body)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
@@ -89,7 +113,7 @@ class Model:
 
 @scenario("real-pi", own=True, real=True, budget=None)
 def real_pi(ctx, c):
-    """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；自定义 API 从地址拉到模型列表（去掉 embedding，默认模型排第一）并用默认模型回复；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果；应用的设置、协作者的会话和对话里看到的和这些一致"""
+    """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；自定义 API 从地址拉到模型列表（去掉 embedding，默认模型排第一）并用默认模型回复；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果；模型接口报错（Key 不对、额度用完、没有权限、模型不存在、服务出错）时对话写明原因，Key 不外露；应用的设置、协作者的会话和对话里看到的和这些一致"""
     model = Model()
     # A server of its own that installs from npm, as the person's would.
     real = copy.copy(ctx)
@@ -187,6 +211,18 @@ def real_pi(ctx, c):
             chat.act("message", member="lead", text=pasted)
             said = wait(lambda: chat.has("member.message")[1:], "Pi 回答带行分隔符的消息", 120)
             c(said[0]["data"].get("text", said[0]["text"]).strip() == f"收到：{pasted}", f"带行分隔符（U+2028、U+2029）的消息 Pi 照常回答，文字没变（{said[0]['text']!r}）")
+            # The endpoint refuses, its model list too: the chat says why, whatever pi-acp makes of the turn.
+            gw_member = ctx.api("POST", "/api/setup/employees", {"id": "real-pi-gw", "name": "Pi 网关", "duty": "写笔记", "agent": gw["id"]})["id"]
+            for status, error, title in REFUSED:
+                model.refuses = (status, error)
+                chat_failed = ctx.open_chat(gw_member, opened=False)
+                chat_failed.act("message", member="lead", text="你好")
+                wait(lambda: chat_failed.has("run.failed"), f"接口答 {status} 后对话失败", 60)
+                problem = ctx.api("GET", f"{ctx.at(chat_failed.id)}/view")["run"]["problem"]
+                c(title in problem["title"], f"接口答 {status}：对话写明「{problem['title']}」")
+                kept = json.dumps(chat_failed.events(), ensure_ascii=False)
+                c("e2e-gw-key" not in kept and not chat_failed.has("member.message"), f"接口答 {status}：记录里没有 Key，也没有当成回复的话")
+            model.refuses = None
             if ctx.app:
                 words = lambda r: [x["text"].strip() for x in r["conversations"]["member:lead"]["rows"] if x["kind"] in ("reply", "text")]
                 ctx.ui(c, chat.id, lambda r, s: words(r) == ["收到：你好", f"收到：{pasted}"], "真实 Pi 的对话里只有模型的那两句回答，没有启动信息", pages=("talk",))

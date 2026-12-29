@@ -2,6 +2,7 @@
 //! `pi-acp` takes no MCP server and no `_meta`, so a session's opening goes to Pi when its
 //! process starts, through Janus's launcher and extension.
 
+mod report;
 mod sessions;
 
 use super::{
@@ -23,7 +24,7 @@ struct Pi;
 /// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
 const PI: Fixed = Fixed {
     package: "pi-acp",
-    version: "0.0.35-pi1.7.0-j3",
+    version: "0.0.35-pi1.7.0-j4",
     packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
     files: |assets| assets.pi,
     env: |dir, node| {
@@ -104,7 +105,8 @@ pub(super) static PROFILE: Profile = Profile {
     opening_modes: &[],
     goal: None,
     plan_call: None,
-    retrying: None,
+    retrying: Some(report::retrying),
+    turn_failed: Some(report::turn_failed),
     turn_usage: None,
     account_notice: None,
     instructions: InstructionChannel::System,

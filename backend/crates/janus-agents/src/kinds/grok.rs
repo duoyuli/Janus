@@ -140,6 +140,7 @@ pub(super) static PROFILE: Profile = Profile {
     }),
     plan_call: None,
     retrying: None,
+    turn_failed: None,
     turn_usage: Some(turn_usage),
     account_notice: None,
     instructions: InstructionChannel::System,

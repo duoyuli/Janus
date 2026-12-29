@@ -62,6 +62,7 @@ pub const PI_FILES: &[(&str, &str, bool)] = &[
     ("janus-pi.mjs", include_str!("../pi/janus-pi.mjs"), false),
     ("janus-pi-ext.mjs", include_str!("../pi/janus-pi-ext.mjs"), false),
     ("janus-pi-gateway.mjs", include_str!("../pi/janus-pi-gateway.mjs"), false),
+    ("janus-pi-report.mjs", include_str!("../pi/janus-pi-report.mjs"), false),
 ];
 
 /// The steward's sidecar (pi SDK), installed when the steward is first woken.
@@ -125,6 +126,7 @@ mod tests {
         assert!(text("janus-pi.mjs").contains("--no-approve"));
         assert!(text("janus-pi-ext.mjs").contains("registerMcpServer"));
         assert!(text("janus-pi-gateway.mjs").contains("registerProvider"));
+        assert!(text("janus-pi.mjs").contains("./janus-pi-report.mjs") && !text("janus-pi-report.mjs").is_empty());
     }
 
     /// Run the tests in `files`, under `dir` of this package, with the Node.js on the path.

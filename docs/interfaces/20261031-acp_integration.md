@@ -56,7 +56,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - 一段回复在 Agent 停顿、调用工具或这一轮结束时写成一条事件，存全文。
 - 这之前的逐字输出是实时帧，不入库，没有它一切照常。事件和帧各走一路，先后不定，用事件序号判断哪个新（[`Previews`](../../backend/crates/janus-view/src/preview.rs)）。
 - 一轮的用量按 Agent 报的原样记录，没报的留空，不估算；怎样合计见[用量](20261213-usage.md)。
-- Agent 自己重试模型请求时显示「正在重试」，不算有动静。Agent 把登录问题当普通回复说出来的，按出错处理（[`Profile::answered`](../../backend/crates/janus-agents/src/kinds/profile.rs)）。
+- Agent 自己重试模型请求时显示「正在重试」，不算有动静。Agent 把登录问题当普通回复说出来的，按出错处理（[`Profile::answered`](../../backend/crates/janus-agents/src/kinds/profile.rs)）；`pi-acp` 把模型报错的一轮当正常结束，原因由 Janus 的启动器从 Pi 的输出里取出来带上（[`janus-pi-report.mjs`](../../backend/crates/janus-assets/pi/janus-pi-report.mjs)），不读它的会话记录。
 
 <a id="new_kind"></a>
 ## 新增一种 Agent

@@ -12,7 +12,7 @@ namespace Janus.Markdown;
 public static class Reader
 {
     private static readonly MarkdownPipeline Pipeline =
-        new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().UseEmphasisExtras(Markdig.Extensions.EmphasisExtras.EmphasisExtraOptions.Strikethrough).UsePipeTables().UseTaskLists().UseAutoLinks().Build();
+        new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().UseEmphasisExtras(Markdig.Extensions.EmphasisExtras.EmphasisExtraOptions.Strikethrough).UsePipeTables().UseTaskLists().UseAutoLinks().Use<SpacedNames>().Build();
 
     /// <summary>How deep quotes, lists and looks may stand in each other: far more than anyone writes, and few enough for the window to lay out. What is deeper is shown as it is written.</summary>
     private const int Deepest = 16;

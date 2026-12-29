@@ -65,7 +65,10 @@ pub fn refused(who: Who, l: Lang) -> Problem {
 
 /// What a check of `who` that failed on `error`, its log ending in `log`, means and what to do.
 pub fn check_failed(error: &str, log: &str, who: Who, l: Lang) -> Problem {
-    let p = failed(error, who, l).unwrap_or_else(|| Problem::failure(error, l)).logs(logs(who));
+    // The step that failed comes first (`凭据：401`), and a status is read where the error starts.
+    let said = error.split_once('：').map_or(error, |(_, said)| said);
+    let known = failed(said, who, l).or_else(|| failed(error, who, l));
+    let p = known.unwrap_or_else(|| Problem::failure(error, l)).detail(error).logs(logs(who));
     if log.is_empty() {
         return p;
     }
