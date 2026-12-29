@@ -4,11 +4,14 @@ do not pass there yet: when a run is red, and what it reads off a test program. 
 Run: `python3 -I backend/e2e/test_windows_tests.py`.
 """
 
+import contextlib
 import importlib.util
+import io
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -107,6 +110,16 @@ class Running(unittest.TestCase):
         passed, failed = w.run(p, ["a", "b"], 30, 1)
         self.assertEqual((passed, list(failed)), ({"a"}, ["b"]))
         self.assertIn("3", failed["b"])
+
+    def test_a_program_left_out_has_to_be_one(self):
+        with mock.patch.object(w, "built", return_value=[w.Program("architecture", "", "")]), mock.patch.object(w, "tests_of", return_value=[]) as asked:
+            for name, said in (("architecture", 0), ("architectures", "没有这个测试程序")):
+                with self.subTest(name), mock.patch.object(sys, "argv", ["tests.py", "--built", "--without", name]), contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())):
+                    if said:
+                        self.assertRaisesRegex(SystemExit, said, w.main)
+                    else:
+                        self.assertEqual(w.main(), said)
+        asked.assert_not_called()
 
 
 if __name__ == "__main__":

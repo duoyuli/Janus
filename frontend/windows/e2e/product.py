@@ -3,9 +3,9 @@
 drives the app as the Mac app's do (`frontend/macos/e2e/app.py`, `backend/e2e/lib.py`), checks what the page says
 against the service, and pictures it.
 
-It opens windows: it runs on a machine nobody works on (`.github/workflows/windows-app.yml`), not on a person's own.
+It opens windows: it runs on a machine nobody works on (`just e2e-windows run`), not on a person's own.
 
-Usage: python product.py [--out DIR] [--only NAME ...] [--part 1/3] [--list]
+Usage: python product.py [--out DIR] [--only NAME ...] [--list]
 `JANUS_APP_BUILT` and `JANUS_SERVER_BUILT` name an app and a service already built.
 """
 # @project-doc docs/operations/20261227-windows.md#app
@@ -20,7 +20,7 @@ import sys
 # Imports must not leave __pycache__ in the checkout (AGENTS.md rule 9).
 sys.dont_write_bytecode = True
 if not hasattr(os, "getuid"):
-    # lib.py names the Mac's lock files with it as it loads. A machine of the workflow's runs one test at a time.
+    # lib.py names the Mac's lock files with it as it loads. That machine runs one test with windows at a time.
     os.getuid = lambda: 0
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..", "..")
@@ -31,24 +31,14 @@ from lib import build_server, say, scratch  # noqa: E402
 from scenarios import SCENARIOS, Ctx  # noqa: E402
 
 
-def part(said):
-    """`2/3`: the second of three parts."""
-    at, of = (int(n) for n in said.split("/"))
-    if not 1 <= at <= of:
-        raise ValueError(said)
-    return at, of
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", help="where the report and the pictures go (a new folder of the system's temporary one)")
     ap.add_argument("--only", nargs="+", choices=list(SCENARIOS), metavar="NAME")
-    ap.add_argument("--part", type=part, default=(1, 1), help="only this share of them, as 2/3: every third from the second on, for machines side by side")
     ap.add_argument("--beside", type=int, default=1, metavar="N", help="how many of those that share the desktop (`beside`) run at once; the others run alone after them")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
-    at, of = args.part
-    chosen = (args.only or list(SCENARIOS))[at - 1::of]
+    chosen = args.only or list(SCENARIOS)
     if args.list:
         for name in chosen:
             say(f"{name}: {SCENARIOS[name].__doc__}")
@@ -93,7 +83,7 @@ def main():
             done |= dict(pool.map(one, at_once, ctxs))
     done |= dict(map(one, (name for name in chosen if name not in done)))
     results = [done[name] for name in chosen]
-    write_report(os.path.join(out, "report.md" if of == 1 else f"report-{at}.md"), "Windows 应用端到端测试", results)
+    write_report(os.path.join(out, "report.md"), "Windows 应用端到端测试", results)
     failed = [r.name for r in results if not r.passed]
     say(f"{len(results) - len(failed)}/{len(results)} 个场景通过" + (f"，没通过：{'、'.join(failed)}" if failed else "") + f"；报告在 {out}")
     return 1 if failed else 0

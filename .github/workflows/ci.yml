@@ -1,0 +1,191 @@
+# Whether the code is right: lints, builds, and the tests that run no product. Every push to main and to a ci/ branch, on GitHub's own
+# machines; pull requests run nothing. What starts the whole product, with a window or without, is tried before a release on the
+# maintainer's Mac (just e2e, just e2e-windows run), and the files a release is made of are looked at as they are packed (release.yml,
+# release-windows.yml): the three ask different things, and none asks what another does.
+#
+#   before            whether this commit passed already, on a ci/ branch
+#   repository        what is the same on every system: the documents, the rules of the source, the scripts that test and release
+#   windows-clippy    windows-build ─ windows-backend (in four parts)    windows-app
+#
+# It reads the repository and is given no secret. Its cache holds what other people's crates compile to, and only a push to main fills it;
+# a release takes nothing from it.
+# @project-doc docs/operations/20261101-ci_release.md#ci
+# @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+name: CI
+
+on:
+  push:
+    branches: [main, "ci/**"]
+
+permissions:
+  contents: read
+
+# A push to a ci/ branch ends that branch's earlier run: GitHub runs only so many jobs at once. A run on main goes on to its end, in a group
+# of its own, for in a shared one a newer run also takes a waiting one's place.
+concurrency:
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  # What passed as a whole on a ci/ branch is not run again when the same commit goes to main, but for building what fills the cache when
+  # main has none for these crates. When it cannot be told, for whatever reason, a step that fails says nothing, and everything runs.
+  before:
+    name: Tested before
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+      cached: ${{ steps.look.outputs.cached }}
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        timeout-minutes: 3
+        with: { persist-credentials: false }
+      - name: Look for a run of this commit
+        id: look
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE: &key windows-crates-${{ hashFiles('backend/rust-toolchain.toml', 'backend/Cargo.lock', 'backend/Cargo.toml') }}
+        run: python3 -I .github/scripts/ci_passed.py --cache "$CACHE"
+
+  repository:
+    name: Documents, rules and scripts
+    needs: before
+    if: needs.before.outputs.tested != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Documents
+        run: python3 -I .agents/skills/project-doc/scripts/check_library.py
+      - name: The scripts that test and release
+        run: python3 -I backend/e2e/script_tests.py
+      - name: Rust (backend/rust-toolchain.toml)
+        if: ${{ !cancelled() }}
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: cargo fmt --check
+        working-directory: backend
+      - name: Rules of the source
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p janus-architecture
+        working-directory: backend
+
+  windows-clippy:
+    name: Clippy (Windows)
+    needs: before
+    if: needs.before.outputs.tested != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+      - run: cargo clippy --all-targets --locked -- -D warnings
+
+  # Built once, for the parts below. What the crates of others compile to is kept between runs: it changes only with the lock file and the
+  # compiler. Janus's own is taken out of it, being built each time.
+  windows-build:
+    name: Build the service and its tests (Windows)
+    needs: before
+    if: needs.before.outputs.tested != 'true' || needs.before.outputs.cached != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      # The machine's git changes line endings on checkout; the tests compare files as they are.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Rust (backend/rust-toolchain.toml)
+        working-directory: backend
+        run: rustup toolchain install --no-self-update
+      - name: What the crates compiled to before
+        id: crates
+        uses: actions/cache/restore@v6
+        with:
+          path: &crates |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            backend/target/debug
+          key: *key
+      - name: Build
+        working-directory: backend
+        run: |
+          cargo build --locked --bins
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python e2e/windows/tests.py --build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-tests
+          path: |
+            backend/target/tests.json
+            backend/target/debug/*.exe
+            backend/target/debug/build/janus*/**/*.exe
+          compression-level: 1
+          retention-days: 1
+      # Other branches cannot read what a branch kept, so there it would only take the room.
+      - name: Take Janus's own out
+        if: github.ref == 'refs/heads/main' && steps.crates.outputs.cache-hit != 'true'
+        shell: bash
+        working-directory: backend/target/debug
+        run: rm -rf incremental ./*janus* build/janus*
+      - if: github.ref == 'refs/heads/main' && steps.crates.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: *crates
+          key: ${{ steps.crates.outputs.cache-primary-key }}
+
+  windows-backend:
+    name: Tests of the service (Windows, ${{ matrix.part }} of 4)
+    needs: [before, windows-build]
+    if: needs.before.outputs.tested != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: windows-tests, path: backend/target }
+      - name: Test
+        run: python backend/e2e/windows/tests.py --built --prepare-python --without architecture --part ${{ matrix.part }}/4
+
+  windows-app:
+    name: Build and test the app (Windows)
+    needs: before
+    if: needs.before.outputs.tested != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend/windows
+    steps:
+      - run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: dotnet build Janus.slnx -c Release
+      - run: dotnet test --solution Janus.slnx -c Release --no-build

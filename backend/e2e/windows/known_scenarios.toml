@@ -1,5 +1,5 @@
 # What does not hold yet on Windows in the product's end-to-end scenarios, by why (run by run_scenarios.py beside
-# this file). For each scenario, words of each check that fails, or of what ends it early. The workflow is red
+# this file). For each scenario, words of each check that fails, or of what ends it early. The run is red
 # when one of them holds, and when any other check fails; those of a group with `sometimes = true` may hold, for
 # they do at times. Nothing is added without its reason looked into.
 #

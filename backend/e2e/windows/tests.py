@@ -9,7 +9,7 @@ First every test off the list runs, a program's own tests side by side as `cargo
 one on the list runs in a process of its own, with a time limit: some of them hang, and none may
 hold up or fail another.
 
-Usage: python tests.py [--build | --built] [--prepare-python] [--part K/N] [--list FILE]
+Usage: python tests.py [--build | --built] [--prepare-python] [--without PROGRAM] [--part K/N] [--list FILE]
 `--build` builds the test programs and writes down which they are (`backend/target/tests.json`); `--built`
 runs those instead of building, on this machine or on one with the repository in the same folder.
 """
@@ -218,6 +218,7 @@ def main():
     how.add_argument("--built", action="store_true", help="run the test programs built before")
     ap.add_argument("--prepare-python", action="store_true", help="first make this machine's Python run the stand-ins")
     ap.add_argument("--only-prepare-python", action="store_true", help="that alone, and no test")
+    ap.add_argument("--without", action="append", default=[], metavar="PROGRAM", help="leave out this test program, which runs elsewhere")
     ap.add_argument("--part", metavar="K/N", help="check the Kth of N equal parts of the tests alone")
     ap.add_argument("--list", default=KNOWN, help="the list of what does not pass yet")
     args = ap.parse_args()
@@ -233,6 +234,9 @@ def main():
         groups, wrong = read_known(f.read())
 
     programs = built() if args.built else build()
+    if absent := set(args.without) - {p.name for p in programs}:
+        raise SystemExit(f"没有这个测试程序：{'、'.join(sorted(absent))}")
+    programs = [p for p in programs if p.name not in args.without]
     where = {f"{p.name}::{t}": (p, t) for p in programs for t in tests_of(p)}
     listed = {t for g in groups for t in g.tests}
     # The two shared out apart: those on the list take longest. A name of no test is every part's to say.
