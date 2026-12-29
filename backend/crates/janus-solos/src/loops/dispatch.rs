@@ -28,16 +28,6 @@ pub(super) struct Handed<'a> {
     pub(super) source: Option<&'a str>,
 }
 
-/// `words` of the Loop called `title`, as the message to a session it handed something to: they are
-/// not the person's.
-pub(super) fn from_loop(title: &str, words: &str, l: Lang) -> String {
-    tr!(
-        l,
-        "（来自项目的值班「{title}」，不是用户本人）\n{words}",
-        "(From the project Loop \"{title}\", not the person)\n{words}"
-    )
-}
-
 impl Solos {
     /// `dispatch`: what the Loop found goes to whom it hands work to (`LoopDef.to`), a team's as a
     /// goal run in the Loop's project, through the dispatch queue, one person's as a chat there. The
@@ -111,9 +101,7 @@ impl Solos {
         let mine = row.origin.loop_id() == Some(def.id.as_str());
         let title = def.title();
         let told = match status {
-            RecordStatus::Starting | RecordStatus::Running if mine => {
-                self.runs.message_lead(id, &|l| from_loop(&title, news, l))?
-            }
+            RecordStatus::Starting | RecordStatus::Running if mine => self.runs.tell_from_loop(id, &title, news)?,
             _ => false,
         };
         if told {

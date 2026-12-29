@@ -260,7 +260,7 @@ impl janus_ports::GoalRuns for Nothing {
         Ok(vec![])
     }
 
-    fn message_lead(&self, _: &str, _: &dyn Fn(Lang) -> String) -> Result<bool> {
+    fn tell_from_loop(&self, _: &str, _: &str, _: &str) -> Result<bool> {
         Ok(false)
     }
 

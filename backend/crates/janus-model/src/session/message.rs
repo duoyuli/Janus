@@ -34,6 +34,9 @@ pub struct MsgView {
     /// From the chat that dispatched this record (`data.by`), not the person.
     #[serde(skip)]
     pub of_chat: bool,
+    /// The Loop that dispatched this record and says this, by name (`data.byName`).
+    #[serde(skip)]
+    pub of_loop: Option<String>,
 }
 
 wire_enum! {

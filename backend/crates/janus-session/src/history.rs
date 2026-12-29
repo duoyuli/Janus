@@ -6,6 +6,7 @@
 
 use super::{HubState, Msg, Note, Sender};
 use crate::action::By;
+use crate::messages::FromLoop;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
@@ -58,9 +59,12 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
             // Janus tells an agent things too (what came of dispatched work), and so does the chat that
             // dispatched the record: not the person's words.
             EventKind::UserMessage if !e.text.trim().is_empty() => {
-                let chat = e.data.as_ref().and_then(|d| d["byName"].as_str());
-                let chat = chat.map(|name| tr!(lang, "接口人「{name}」：", "“{name}”, who handed out the work: "));
-                let who = chat.as_deref().unwrap_or(if e.actor() == Actor::User { user } else { janus });
+                let named = e.data.as_ref().and_then(|d| Some((d["byName"].as_str()?, FromLoop::of(d))));
+                let named = named.map(|(name, of_loop)| match of_loop {
+                    Some(_) => tr!(lang, "值班「{name}」：", "The Loop “{name}”: "),
+                    None => tr!(lang, "接口人「{name}」：", "“{name}”, who handed out the work: "),
+                });
+                let who = named.as_deref().unwrap_or(if e.actor() == Actor::User { user } else { janus });
                 Some(format!("{who}{}", clip(e.text.trim(), 500)))
             }
             _ => None,
@@ -127,9 +131,12 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             let carried = d["questions"].as_array().cloned().unwrap_or_default();
             let questions: Vec<(String, String)> =
                 open.iter().filter(|(key, _)| carried.iter().any(|k| k == key.as_str())).cloned().collect();
-            let said = match d["by"] == crate::action::By::Chat.as_str() {
-                true => crate::messages::from_chat(d["byName"].as_str().unwrap_or_default(), &text_of(&d), lang),
-                false => text_of(&d),
+            let said = match FromLoop::of(&d) {
+                Some(from) => from.as_read(&text_of(&d), lang),
+                None if d["by"] == By::Chat.as_str() => {
+                    crate::messages::from_chat(d["byName"].as_str().unwrap_or_default(), &text_of(&d), lang)
+                }
+                None => text_of(&d),
             };
             let text = crate::messages::as_read(
                 &said,
@@ -268,5 +275,26 @@ mod tests {
         events[0].text = "列名也改成中文".into();
         events.push(ev(2, "message.delivered", "janus", "lead", json!({ "ids": ["m1"] })));
         assert_eq!(recent_exchanges(&events, Speakers::You, Lang::Zh), "接口人「接口人」：列名也改成中文");
+    }
+
+    /// So with a Loop's words; whether the Loop waits for the reply goes on record too.
+    #[test]
+    fn a_loops_words_say_who_they_are_from_to_the_agent_only() {
+        for hears in [true, false] {
+            let from = FromLoop { title: "看看 CI", hears };
+            let e = crate::messages::from_loop_event(from, "修好 lint").1;
+            let data = e.data.unwrap();
+            assert_eq!(data["text"], "修好 lint");
+            let mut events = vec![ev(1, "user.message", "janus", "lead", data.clone())];
+            let mut st = HubState::new(());
+            restore_notes(&mut st, &events, Lang::Zh);
+            let note = &st.notes["lead"][0].msg;
+            assert!(note.from == Sender::Janus && note.text == from.as_read("修好 lint", Lang::Zh), "{}", note.text);
+            assert!(note.text.starts_with("（来自项目的值班「看看 CI」，不是用户本人）\n修好 lint"), "{}", note.text);
+            assert_eq!(note.text.contains("回复会转给这个值班"), hears, "{}", note.text);
+            events[0].text = "修好 lint".into();
+            events.push(ev(2, "message.delivered", "janus", "lead", json!({ "ids": [data["id"]] })));
+            assert_eq!(recent_exchanges(&events, Speakers::You, Lang::Zh), "值班「看看 CI」：修好 lint");
+        }
     }
 }
