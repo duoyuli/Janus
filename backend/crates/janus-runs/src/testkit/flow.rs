@@ -51,8 +51,15 @@ pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String 
     let runs = h.app().goal_runs();
     let new = janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
     let run = runs.enqueue(new).await.unwrap();
+    plan(h, &run, subtasks).await;
+    run
+}
+
+/// The lead of `run`, just started, hands out `subtasks` once its session is open.
+pub async fn plan(h: &impl Stage<App: GoalServing>, run: &str, subtasks: Value) {
+    let runs = h.app().goal_runs();
     let open = settle(h.app(), Duration::from_secs(60), || {
-        runs.run(&run).is_some_and(|r| {
+        runs.run(run).is_some_and(|r| {
             let open = r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead);
             // Its turn is under way: what `wait` tells it before that is lost.
             open && r.hub.with_watch(&SessionKey::Lead, 0, |_| ()).is_some()
@@ -60,9 +67,8 @@ pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String 
     })
     .await;
     assert!(open, "the lead's session of {run} never opened");
-    let (text, err) = tool(h.app(), &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
+    let (text, err) = tool(h.app(), run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
-    run
 }
 
 pub fn finish_lead(h: &impl Stage) {

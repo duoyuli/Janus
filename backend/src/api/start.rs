@@ -273,7 +273,7 @@ impl App {
         let git = janus_base::git::state(folder).await;
         let branch = git.as_ref().map(|g| g.branch.clone()).filter(|b| b != "HEAD");
         let placed = if team {
-            let checkout = Checkout::of(folder).await?;
+            let checkout = Checkout::of(folder)?;
             let other = checkout.as_ref().and_then(|c| self.runs.at_work_there(&c.top, ""));
             Some(judge(checkout.as_ref(), StartedBy::Person, other)?)
         } else {

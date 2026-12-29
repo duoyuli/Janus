@@ -389,20 +389,21 @@ impl Runs {
         // skills cannot be copied leaves no worktree behind.
         let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
         self.sessions.bundle_members(&dirs, &members, queued.language)?;
-        let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
-        let is_git = checkout.is_some();
-        let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
         let by = match self.k.db.latest_event(id, EventKind::RunCrew)? {
             Some(_) => StartedBy::Chat,
             None if row.origin == RunOrigin::Loop => StartedBy::Dispatch,
             None => StartedBy::Person,
         };
         // Held until it is on record where the run works: of two that start at once, the second finds
-        // the first in the folder.
+        // the first in the folder. The repository is read after that: the run before may have been
+        // committing until now, and this one starts from what it left.
+        // @project-doc docs/decisions/20261228-where_work_happens.md#where
         let writing = self.worktree_writes.take();
+        let checkout = worktrees::Checkout::of(&workdir)?;
+        let is_git = checkout.is_some();
+        let (base_ref, branch) = checkout.as_ref().map(|c| (c.head.clone(), c.branch.clone())).unwrap_or_default();
         let other = checkout.as_ref().and_then(|c| self.at_work_there(&c.top, id));
         let placed = worktrees::judge(checkout.as_ref(), by, other)?;
-        let branch = checkout.as_ref().and_then(|c| worktrees::current_branch(&c.top));
         // A worktree is of the whole repository; a project that is a folder inside it (`apps/client`)
         // has its sessions start in that folder of the worktree.
         let (workdir, worktree, direct) = match checkout {

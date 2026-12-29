@@ -587,7 +587,7 @@ impl Solos {
             // as they are now.
             self.close_outdated(&def.solo, SoloKind::Loop, TURN_ENDS).await?;
             let project = self.library.project(&def.project)?;
-            let place = self.loop_place(&def, Path::new(&project.path)).await?;
+            let place = self.loop_place(&def, Path::new(&project.path))?;
             self.follow_project(&def, &place.workdir).await?;
             let (seen_at, base) = match &place.copy {
                 Some((root, _, commit, _)) => (root.clone(), Some(commit.clone())),
@@ -675,29 +675,29 @@ impl Solos {
     /// then it stays as it is for this wake. A project that is a folder of the repository starts
     /// in that folder of the worktree. Outside git: the project's directory itself.
     // @project-doc docs/domains/20261121-loops.md#loop_worktree
-    async fn loop_place(&self, def: &LoopDef, project: &Path) -> Result<LoopPlace> {
-        let Some(checkout) = janus_model::worktrees::Checkout::of(project).await?.filter(|c| !c.head.is_empty()) else {
+    fn loop_place(&self, def: &LoopDef, project: &Path) -> Result<LoopPlace> {
+        let writing = self.worktree_writes.take();
+        // Read once it has its turn: a run may have been committing there until now.
+        let Some(checkout) = janus_model::worktrees::Checkout::of(project)?.filter(|c| !c.head.is_empty()) else {
             return Ok(LoopPlace { workdir: project.to_path_buf(), copy: None });
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
         let path = RecordKind::Solo(SoloKind::Loop).dirs(&self.k.cfg.layout, &def.solo).work;
         let talking = self.solo(&def.solo).is_some_and(|r| r.hub.st.lock().unwrap().main.in_turn());
-        {
-            let _writing = self.worktree_writes.take();
-            // Its project may be another repository now: its old worktree goes first.
-            if path.exists() && janus_model::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top)) {
-                let old = janus_model::worktrees::repo_of(&path).unwrap_or_default();
-                janus_model::worktrees::remove(&old, &path, &self.k.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
-            }
-            if !janus_model::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
-                janus_model::worktrees::move_to(&path, &head)?;
-            }
+        // Its project may be another repository now: its old worktree goes first.
+        if path.exists() && janus_model::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top)) {
+            let old = janus_model::worktrees::repo_of(&path).unwrap_or_default();
+            janus_model::worktrees::remove(&old, &path, &self.k.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
         }
+        if !janus_model::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
+            janus_model::worktrees::move_to(&path, &head)?;
+        }
+        drop(writing);
         let root = path.real_path().unwrap_or(path);
         // Where it is now: `head`, or where it stayed while the person talks to it.
         let at = janus_model::worktrees::head_of(&root).unwrap_or(head);
         let workdir = checkout.start_in(root.clone());
-        Ok(LoopPlace { workdir, copy: Some((root, top.clone(), at, janus_model::worktrees::current_branch(&top))) })
+        Ok(LoopPlace { workdir, copy: Some((root, top.clone(), at, checkout.branch)) })
     }
 
     /// Remove a Loop's worktree and its entry in the repository (its project's, or the one the

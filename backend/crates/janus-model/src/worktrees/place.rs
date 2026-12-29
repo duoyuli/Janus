@@ -2,7 +2,7 @@
 //! It is judged once, as the work starts, while `WorktreeWrites` is held, so that what it is judged
 //! by (whether something else works in the folder) still holds when the answer is on record.
 
-use super::{Checkout, GitOp, Stop, changed_files, current_branch, unfinished};
+use super::{Checkout, GitOp, Stop, changed_files, unfinished};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::{tr, wire_enum};
@@ -118,7 +118,7 @@ impl Placed {
 }
 
 /// Where work `by` starts in `checkout` (`None` outside Git) is done; `other` is the title of what
-/// works in the folder itself now. Asked and put on record while `WorktreeWrites` is held.
+/// works in the folder itself now. Read, asked and put on record while `WorktreeWrites` is held.
 // @project-doc docs/decisions/20261228-where_work_happens.md#where
 pub fn judge(checkout: Option<&Checkout>, by: StartedBy, other: Option<String>) -> Result<Placed> {
     let Some(checkout) = checkout else { return Ok(PlaceWhy::NoGit.into()) };
@@ -134,7 +134,7 @@ pub fn judge(checkout: Option<&Checkout>, by: StartedBy, other: Option<String>) 
     if let Some(Stop::Unfinished { what, .. }) = unfinished(top) {
         return Ok(Placed { doing: Some(what), ..PlaceWhy::Halfway.into() });
     }
-    if current_branch(top).is_none() {
+    if checkout.branch.is_none() {
         return Ok(PlaceWhy::NoBranch.into());
     }
     if let Some(other) = other {
@@ -154,43 +154,43 @@ mod tests {
     use janus_base::testkit::{git, scratch, write};
     use std::path::Path;
 
-    async fn asked(dir: &Path, by: StartedBy, other: Option<&str>) -> Placed {
-        let checkout = Checkout::of(dir).await.unwrap();
+    fn asked(dir: &Path, by: StartedBy, other: Option<&str>) -> Placed {
+        let checkout = Checkout::of(dir).unwrap();
         judge(checkout.as_ref(), by, other.map(str::to_owned)).unwrap()
     }
 
     /// Each row of the rule, as the folder goes from one to the next.
-    #[tokio::test]
-    async fn where_work_is_done_follows_the_folder_it_starts_in() {
+    #[test]
+    fn where_work_is_done_follows_the_folder_it_starts_in() {
         use StartedBy::*;
         let dir = scratch::dir("place-rule");
         for by in [Person, Dispatch, Chat] {
-            assert_eq!(asked(&dir, by, None).await.why, PlaceWhy::NoGit);
+            assert_eq!(asked(&dir, by, None).why, PlaceWhy::NoGit);
         }
         assert!(!dir.join(".git").exists());
         git(&dir, &["init", "-q"]);
         write(&dir.join("sub/a.txt"), "a\n");
-        assert_eq!(asked(&dir, Dispatch, None).await.why, PlaceWhy::NoCommit);
+        assert_eq!(asked(&dir, Dispatch, None).why, PlaceWhy::NoCommit);
         git(&dir, &["add", "-A"]);
         git(&dir, &["commit", "-q", "-m", "init"]);
 
-        let clean = asked(&dir, Person, None).await;
+        let clean = asked(&dir, Person, None);
         assert!(clean.why == PlaceWhy::Clean && !clean.in_copy() && clean.commits_there());
-        assert_eq!(asked(&dir.join("sub"), Person, None).await.why, PlaceWhy::Clean);
-        assert_eq!(asked(&dir, Dispatch, None).await.why, PlaceWhy::Dispatched);
-        assert_eq!(asked(&dir, Chat, None).await.why, PlaceWhy::FromChat);
-        let busy = asked(&dir, Person, Some("改首页")).await;
+        assert_eq!(asked(&dir.join("sub"), Person, None).why, PlaceWhy::Clean);
+        assert_eq!(asked(&dir, Dispatch, None).why, PlaceWhy::Dispatched);
+        assert_eq!(asked(&dir, Chat, None).why, PlaceWhy::FromChat);
+        let busy = asked(&dir, Person, Some("改首页"));
         assert!(busy.in_copy());
         assert_eq!(busy.words(Lang::Zh), "在副本里改，因为「改首页」正在直接改");
 
         // Ignored files do not count; a new one does, also beside the project's folder.
         write(&dir.join(".git/info/exclude"), "made/\n");
         write(&dir.join("made/x"), "x");
-        assert_eq!(asked(&dir, Person, None).await.why, PlaceWhy::Clean);
+        assert_eq!(asked(&dir, Person, None).why, PlaceWhy::Clean);
         write(&dir.join("draft.md"), "x");
         // Its half-done files are what is not committed: the person hears who is at it.
-        assert_eq!(asked(&dir, Person, Some("改首页")).await.why, PlaceWhy::AtWork);
-        let left = asked(&dir.join("sub"), Person, None).await;
+        assert_eq!(asked(&dir, Person, Some("改首页")).why, PlaceWhy::AtWork);
+        let left = asked(&dir.join("sub"), Person, None);
         assert_eq!((left.why, left.files), (PlaceWhy::Uncommitted, Some(1)));
         assert_eq!(left.words(Lang::Zh), "在副本里改，因为有 1 个文件没提交");
         std::fs::remove_file(dir.join("draft.md")).unwrap();
@@ -199,23 +199,24 @@ mod tests {
         git(&dir, &["config", "core.excludesFile", "/dev/null"]);
         let settings = dir.join("sub/.claude/settings.local.json");
         write(&settings, "{}");
-        assert_eq!(asked(&dir, Person, None).await.why, PlaceWhy::Clean);
+        assert_eq!(asked(&dir, Person, None).why, PlaceWhy::Clean);
         write(&dir.join("sub/.claude/agents.md"), "x");
-        assert_eq!(asked(&dir, Person, None).await.files, Some(1));
+        assert_eq!(asked(&dir, Person, None).files, Some(1));
         std::fs::remove_file(dir.join("sub/.claude/agents.md")).unwrap();
         git(&dir, &["add", "-f", "sub/.claude/settings.local.json"]);
-        assert_eq!(asked(&dir, Person, None).await.files, Some(1), "staged");
+        assert_eq!(asked(&dir, Person, None).files, Some(1), "staged");
         git(&dir, &["commit", "-q", "-m", "settings"]);
         write(&settings, "{ }");
-        assert_eq!(asked(&dir, Person, None).await.files, Some(1), "tracked and changed");
+        assert_eq!(asked(&dir, Person, None).files, Some(1), "tracked and changed");
         git(&dir, &["checkout", "-q", "."]);
 
-        let branch = current_branch(&dir).unwrap();
+        let branch = Checkout::of(&dir).unwrap().unwrap().branch.unwrap();
+        assert_eq!(Some(&branch), super::super::current_branch(&dir).as_ref());
         git(&dir, &["checkout", "-q", "--detach"]);
-        assert_eq!(asked(&dir, Person, None).await.why, PlaceWhy::NoBranch);
+        assert_eq!(asked(&dir, Person, None).why, PlaceWhy::NoBranch);
         git(&dir, &["checkout", "-q", &branch]);
         write(&dir.join(".git/MERGE_HEAD"), &git(&dir, &["rev-parse", "HEAD"]));
-        let halfway = asked(&dir, Person, None).await;
+        let halfway = asked(&dir, Person, None);
         assert_eq!((halfway.why, halfway.doing), (PlaceWhy::Halfway, Some(GitOp::Merge)));
         assert_eq!(halfway.words(Lang::Zh), "在副本里改，因为仓库里有没做完的合并");
         let read = serde_json::from_value::<Placed>(serde_json::to_value(&halfway).unwrap()).unwrap();

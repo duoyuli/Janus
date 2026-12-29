@@ -43,13 +43,16 @@ impl WorktreeWrites {
     }
 }
 
-/// Where a project directory stands in git, read before a worktree is made of it.
+/// Where a project directory stands in git, read once while `WorktreeWrites` is held: whoever had it before
+/// may have moved the branch.
 pub struct Checkout {
     /// The repository's top folder.
     pub top: PathBuf,
     /// The commit checked out; empty before the first commit, when there is nothing to make a
     /// worktree from.
     pub head: String,
+    /// The branch it is on (`current_branch`), read together with `head`.
+    pub branch: Option<String>,
     /// The project's folder inside the repository (`apps/client`), empty at its top.
     prefix: String,
 }
@@ -57,19 +60,22 @@ pub struct Checkout {
 impl Checkout {
     /// `dir` in a git repository, or `None` outside one. A bare repository counts as outside: it
     /// has no files to work on.
-    pub async fn of(dir: &Path) -> Result<Option<Checkout>> {
+    pub fn of(dir: &Path) -> Result<Option<Checkout>> {
         if !janus_base::git::in_repo(dir) {
             return Ok(None);
         }
-        let inside = janus_base::git::query(dir, &["rev-parse", "--is-inside-work-tree"]).await;
-        if !inside.is_ok_and(|o| o.trim() == "true") {
+        if read(dir, &["rev-parse", "--is-inside-work-tree"]).is_none_or(|o| o.trim() != "true") {
             return Ok(None);
         }
-        let head = janus_base::git::query(dir, &["rev-parse", "HEAD"]).await.unwrap_or_default().trim().to_string();
+        // Both of one git: the commit, then the branch in full (`HEAD` when none is checked out).
+        let at = read(dir, &["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"]).unwrap_or_default();
+        let mut at = at.lines();
+        let head = at.next().unwrap_or_default().to_string();
+        let branch = at.next().and_then(|b| b.strip_prefix("refs/heads/")).map(str::to_owned);
         let top =
-            PathBuf::from(paths::read(janus_base::git::query(dir, &["rev-parse", "--show-toplevel"]).await?.trim()));
-        let prefix = janus_base::git::query(dir, &["rev-parse", "--show-prefix"]).await.unwrap_or_default();
-        Ok(Some(Checkout { top, head, prefix: prefix.trim().trim_end_matches('/').to_string() }))
+            PathBuf::from(paths::read(janus_base::git::query_here(dir, &["rev-parse", "--show-toplevel"])?.trim()));
+        let prefix = read(dir, &["rev-parse", "--show-prefix"]).unwrap_or_default();
+        Ok(Some(Checkout { top, head, branch, prefix: prefix.trim().trim_end_matches('/').to_string() }))
     }
 
     /// Where a session starts in a worktree (at `root`) of the whole repository: the same folder

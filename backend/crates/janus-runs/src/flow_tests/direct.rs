@@ -5,6 +5,8 @@
 
 use super::*;
 use janus_base::sys::RealPath;
+use janus_kernel::records::RecordsDb;
+use janus_model::record::RecordKind;
 use janus_session::action::ActionRequest;
 
 /// `harness` over a repository with nothing uncommitted.
@@ -197,6 +199,58 @@ async fn a_file_the_person_changed_too_is_not_committed() {
     let (text, err) = tool(&h.runs, &run, "lead", "merge", json!({ "message": id })).await;
     assert!(err && text.contains("notes.md"), "{text}");
     assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
+}
+
+/// The run before commits as the next one starts and waits for its turn at the repository: the next starts
+/// from that commit, in the folder or in a copy, and none of it counts as its own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_starts_from_what_was_committed_while_it_waited() {
+    for in_copy in [false, true] {
+        let h = clean(&format!("direct-waited-{in_copy}"), json!({ "T1": ["sh:mine.md"] }));
+        let old = git_out(&h.repo, &["rev-parse", "HEAD"]);
+        let (held, holding) = std::sync::mpsc::channel();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (runs, repo) = (h.runs.clone(), h.repo.clone());
+        // The run before, at its delivery.
+        let before = std::thread::spawn(move || {
+            let _writing = runs.worktree_writes.take();
+            held.send(()).unwrap();
+            wait.recv().unwrap();
+            std::fs::write(repo.join("before.md"), "before\n").unwrap();
+            sh(&repo, &["add", "before.md"]);
+            sh(&repo, &["commit", "-q", "-m", "before"]);
+            if in_copy {
+                std::fs::write(repo.join(LEFT_OPEN), "").unwrap();
+            }
+        });
+        holding.recv().unwrap();
+        let new =
+            janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+        let (runs, here) = (h.runs.clone(), tokio::runtime::Handle::current());
+        // Off the runtime's workers: one that waits for a lock may hold up its timers.
+        let enqueued = tokio::task::spawn_blocking(move || here.block_on(runs.enqueue(new)).unwrap());
+        let starting = || {
+            let all = h.runs.k.db.records(RecordKind::Goal).unwrap();
+            all.iter().any(|r| has(&events(&h.runs, &r.id), "run.starting"))
+        };
+        assert!(settle(&h.runs, Duration::from_secs(10), starting).await);
+        // Time to look at the repository, if it does before its turn.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        go.send(()).unwrap();
+        before.join().unwrap();
+        let run = enqueued.await.unwrap();
+
+        let head = git_out(&h.repo, &["rev-parse", "HEAD"]);
+        assert_ne!(old, head);
+        plan(&h, &run, json!([subtask("T1", "m1", json!({}))])).await;
+        assert_eq!(place(&h, &run)["why"], if in_copy { "uncommitted" } else { "clean" });
+        assert_eq!(data_of(&events(&h.runs, &run), "run.created")[0]["baseRef"], head.trim(), "in a copy: {in_copy}");
+        subtask_done(&h, &run, "T1").await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        let d = last(&h, &run, "run.delivered");
+        assert_eq!((merge_of(&d).0.as_str(), &d["changed"]), ("merged", &json!(["mine.md"])), "{d}");
+    }
 }
 
 /// The person writes in the run's file as a command of the run's was just over and Janus still looks, as
