@@ -8,7 +8,7 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::search;
 use janus_base::text::one_line;
-use janus_base::tr;
+use janus_base::{here, tr};
 use serde_json::{Value, json};
 
 /// How many sessions a page of the list has.
@@ -36,10 +36,10 @@ impl Steward {
         Ok(json!({
             "count": count,
             "line": line,
-            "note": tr!(
+            "note": here!(
                 l,
-                "整个会话都存在这台电脑上，包括 Agent 的回答和工具记录；你问起以前的事时，管家从里面查，查到的内容发给你选的模型。",
-                "Whole sessions are kept on this computer, agents' answers and tool records included. When you ask about earlier work, the steward looks it up there, and what it finds goes to your model."
+                "整个会话都存在这台 Mac 上，包括 Agent 的回答和工具记录；你问起以前的事时，管家从里面查，查到的内容发给你选的模型。",
+                "Whole sessions are kept on this Mac, agents' answers and tool records included. When you ask about earlier work, the steward looks it up there, and what it finds goes to your model."
             ),
         }))
     }

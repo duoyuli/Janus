@@ -680,6 +680,13 @@ fn the_card_lists_and_searches_what_is_kept() {
     let (app, dir, _) = reading("card");
     let view = || app.steward_view(Lang::Zh, None).unwrap()["sources"][0]["sessions"].clone();
     assert_eq!(view()["line"], "还没有存下会话");
+    // The computer goes by the name the page's heading has for it.
+    for lang in [Lang::Zh, Lang::En] {
+        let page = app.steward_view(lang, None).unwrap();
+        let (here, note) = (&page["setup"]["parts"][0]["title"], &page["sources"][0]["sessions"]["note"]);
+        let (here, note) = (here.as_str().unwrap().to_lowercase(), note.as_str().unwrap().to_lowercase());
+        assert!(!here.is_empty() && note.contains(&here), "{here}: {note}");
+    }
     write(&dir.join("s1.jsonl"), &login());
     write(&dir.join("s2.jsonl"), &[said("2026-12-03T08:00:00.000Z", "给首页换一张图")]);
     read(&app);
