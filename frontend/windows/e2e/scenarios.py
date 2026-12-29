@@ -184,10 +184,13 @@ def window(ctx, c):
     ctx.project("ledger", "账本")
     ctx.project("site", "官网")
     app = ctx.open()
-    st = app.ready()
+    app.ready()
+    # The sidebar calls the steward by its name, once it has read it.
+    steward = ctx.api("GET", "/api/steward?lang=zh")["name"]
+    st = app.until(lambda s: s["steward"] and steward in s["clickable"], f"侧栏写着管家的名字（{steward}）", show=lambda s: s["clickable"])
     served = [p["name"] for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"]]
     c(not st["owned"] and names(st) == served and sorted(served) == ["官网", "账本"], f"用已经在运行的服务，侧栏的项目和它一致（{names(st)}）")
-    c(st["screen"] == "start" and {"新建", "收件箱", "管家", "设置", "账本", "官网", "在 账本 里新建"} <= set(st["clickable"]), "打开就是「新建」，侧栏的每一项都有名字，能用键盘和读屏软件操作")
+    c(st["screen"] == "start" and {"新建", "收件箱", steward, "设置", "账本", "官网", "在 账本 里新建"} <= set(st["clickable"]), "打开就是「新建」，侧栏的每一项都有名字，能用键盘和读屏软件操作")
     app.do("appearance light", "shot window-light", "shot-frame window-frame")
     c(drawn(app.picture("window-light")) and drawn(app.picture("window-frame")), "浅色（window-light.png），连同标题栏（window-frame.png）")
 
@@ -238,8 +241,10 @@ def window(ctx, c):
     leave(app)
 
     app = ctx.open(**{"janus.language": "en"})
-    st = app.ready("英文界面连上服务")
-    c({"New", "Inbox", "Steward", "Settings"} <= set(st["clickable"]) and st["language"] == "en", f"英文界面（{st['clickable'][:6]}）")
+    app.ready("英文界面连上服务")
+    steward = ctx.api("GET", "/api/steward?lang=en")["name"]
+    st = app.until(lambda s: s["steward"] and steward in s["clickable"], f"英文的侧栏写着管家的名字（{steward}）", show=lambda s: s["clickable"])
+    c({"New", "Inbox", steward, "Settings"} <= set(st["clickable"]) and st["language"] == "en", f"英文界面（{st['clickable'][:6]}）")
     app.do("shot window-english")
     c(drawn(app.picture("window-english")), "英文（window-english.png）")
     # What the person named stays as they wrote it, and the title of a consolidation as it was stored.

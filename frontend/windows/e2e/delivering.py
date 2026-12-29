@@ -79,8 +79,11 @@ def delivery(ctx, c):
     st = app.do(f"click 第 2 次交付 {served()['page']['reviewLine']}", "shot delivery-held")
     c({"让它接着做", "按现在的样子交付", "看改动"} <= set(st["clickable"]) and drawn(app.picture("delivery-held")), "打断负责人后有两个选择，折起的交付能展开（delivery-held.png）")
     app.do("click 按现在的样子交付", "click 按现在的样子交付")
-    app.until(lambda s: card(s).get("n") == 3, "按现在的样子交付")
+    st = app.until(lambda s: card(s).get("n") == 3, "按现在的样子交付")
     c(len(run.has("run.delivered")) == 3, "连点两下只交付一次")
+    # The second click may come when the first has taken the button away. That one alone may be among what was not done.
+    gone = [u for u in st["unknown"] if u.startswith("click 按现在的样子交付: ") and "no button 「按现在的样子交付」 on screen" in u][:1]
+    c(st["unknown"] == gone, f"除了第二下可能已经没有按钮可点，没有做不成的（{st['unknown']}）")
     c(not st["problems"], f"执行中没有出错（{st['problems']}）")
 
     # One with something left: in the color of what waits for the person, with the question left open.
@@ -102,7 +105,7 @@ def delivery(ctx, c):
     c(drawn(app.picture("delivery-waits")), "等用户的交付（delivery-waits.png）")
     app.do("click 先不发")
     st = app.until(lambda s: card(s)["decisions"] == 0, "答过的提问消失")
-    c(run.wait_event("question.answered")["data"]["answer"] == "先不发" and not st["unknown"] and not st["problems"], f"在交付卡上答的提问到了服务端（{st['unknown']} {st['problems']}）")
+    c(run.wait_event("question.answered")["data"]["answer"] == "先不发" and st["unknown"] == gone and not st["problems"], f"在交付卡上答的提问到了服务端（{st['unknown']} {st['problems']}）")
 
     app.quit()
     app = ctx.open(**{"janus.language": "en"})

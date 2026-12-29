@@ -69,14 +69,10 @@ impl Web {
 
     async fn sent(&self, req: reqwest::RequestBuilder) -> Result<reqwest::Response> {
         let resp = req.send().await.map_err(|e| {
-            // Once sent, the server may have done what was asked before the connection dropped.
             let said = if e.is_connect() {
                 self.lang.pick("连不上服务器", "Could not reach the server")
             } else {
-                self.lang.pick(
-                    "连接断了，没有收到服务器的回应，它可能已经执行了请求",
-                    "The connection dropped without an answer; the server may have done what was asked",
-                )
+                cut_off(self.lang)
             };
             anyhow::Error::new(e).context(said)
         })?;
@@ -91,30 +87,44 @@ impl Web {
         Err(Refused { status: status.as_u16(), challenge, body: clip(body.trim(), 200), error, lang: self.lang }.into())
     }
 
+    /// The whole body of `resp`, an answer that is not a stream.
+    pub async fn body(&self, resp: reqwest::Response) -> Result<Vec<u8>> {
+        Ok(resp.bytes().await.context(cut_off(self.lang))?.into())
+    }
+
     /// One modern request and its reply, on a response of its own. Dropping this before it is done
     /// closes that response, which is how MCP cancels the request on the server.
     pub async fn ask(&self, own: HeaderMap, msg: &Value) -> Result<Value> {
         let resp = self.post(&self.url, own, msg).await?;
         if !is_stream(&resp) {
-            let reply: Value = serde_json::from_slice(&resp.bytes().await?)
+            let reply: Value = serde_json::from_slice(&self.body(resp).await?)
                 .map_err(|_| Unlike(tr!(self.lang, "服务器的回应不是 JSON", "The server’s answer is not JSON")))?;
             // The only answer there is: one whose id is wrong is this request's all the same.
             return if reply.is_object() { Ok(reply) } else { Err(self.unlike().into()) };
         }
         let mut events = Events::new(resp);
-        while let Some(e) = events.next().await? {
+        while let Some(e) = events.next().await.context(cut_off(self.lang))? {
             let Ok(msg_in) = serde_json::from_str::<Value>(&e.data) else { continue };
             let answers = msg_in["id"] == msg["id"] || msg_in["id"].is_null() && msg_in.get("error").is_some();
             if msg_in.get("method").is_none() && answers {
                 return Ok(msg_in);
             }
         }
-        Err(anyhow!(tr!(self.lang, "服务器没有回答就关闭了连接", "The server closed the connection without an answer")))
+        Err(anyhow!(cut_off(self.lang)))
     }
 
     pub fn unlike(&self) -> Unlike {
         Unlike(tr!(self.lang, "看不懂服务器的回应", "The server’s answer makes no sense to Janus"))
     }
+}
+
+/// What is said of a request that was sent and whose connection ended before its answer was all
+/// there, wherever that happened: the server may have done what was asked, so it is not made again.
+pub(super) fn cut_off(lang: Lang) -> &'static str {
+    lang.pick(
+        "连接断了，没有收到服务器的回应，它可能已经执行了请求",
+        "The connection dropped without an answer; the server may have done what was asked",
+    )
 }
 
 /// Whether the answer comes as an event stream.

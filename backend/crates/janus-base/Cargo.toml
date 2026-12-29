@@ -39,8 +39,9 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 
 [target.'cfg(windows)'.dependencies]
 # The system's text encoding, job objects, a file's lock and its number, links to folders, who signed a program,
-# who may read a file, the environment of a new terminal; already in the tree.
-windows-sys = { version = "0.61", features = [
+# who may read a file, the environment of a new terminal. Tokio and its kin still ask for 0.61, so both are in the
+# tree; each is declarations only.
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Security",
@@ -57,6 +58,6 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
 ] }
 # The Recycle Bin is moved to through COM objects, which `windows-sys` has none of. `windows-core` is what
-# `windows::core::implement` writes its code against; already in the tree, in this version.
-windows-core = "0.62"
-windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
+# `windows::core::implement` writes its code against; both have to be of one version.
+windows-core = "0.101"
+windows = { version = "0.101", features = ["Win32_System_Com", "Win32_UI_Shell"] }
