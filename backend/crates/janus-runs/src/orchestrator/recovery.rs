@@ -90,8 +90,10 @@ impl Runs {
                 run_id,
             )?;
         }
-        let cut_off = previous == RecordStatus::Interrupted;
-        let direct = snapshot.direct.clone().map(|d| Direct::restored(d, &events, cut_off));
+        let direct = match snapshot.direct.clone() {
+            Some(d) => Some(Direct::restored(d, previous == RecordStatus::Delivered && self.left_nothing(run_id)?)),
+            None => None,
+        };
         let tree = self.tree_of(run_id, &workdir, worktree.as_ref(), direct.as_ref());
         let run = Arc::new(Run::new(RunRecord {
             id: run_id.to_string(),
@@ -138,8 +140,6 @@ impl Runs {
             run.hub.st.lock().unwrap().lead.restore_delivered(delivery_summary(&events));
         }
         self.registry.insert(run.clone());
-        // What changed since it last worked is none of what it does from here on.
-        self.look(&run, true);
         if conversation {
             // No scheduler and no automatic goal: the lead session comes back for a regular
             // conversation, and the message that asked for it is queued as a note.

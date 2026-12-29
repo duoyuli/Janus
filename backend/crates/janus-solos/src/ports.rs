@@ -149,10 +149,6 @@ impl FolderWork for Solos {
     fn chat_at_work(&self, top: &Path) -> Option<String> {
         self.chat_there(top, "")
     }
-
-    fn chat_in_turn(&self, top: &Path) -> bool {
-        self.all().iter().any(|s| s.works_in(top) && s.hub.st.lock().unwrap().in_folder)
-    }
 }
 
 impl KeptMemories for Memories {

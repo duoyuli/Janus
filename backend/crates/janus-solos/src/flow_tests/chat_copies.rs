@@ -141,7 +141,7 @@ async fn a_chat_works_in_a_free_folder_itself() {
     assert_eq!(workdir(&h, &second), top, "nobody is in a turn there");
 
     act(&h, &first, json!({ "type": "message", "member": "lead", "text": "[hold] 算一下" }));
-    eventually("it is in a turn", || h.solos.chat_in_turn(&top)).await;
+    eventually("it is in a turn", || h.solos.chat_at_work(&top).is_some()).await;
     let third = talked(&h, "[write third.md]").await;
     assert_eq!(workdir(&h, &third), copy_of(&h, &third).real_path().unwrap());
     let place = data_of(&events(&h.solos, &third), "run.created")[0]["place"].clone();
@@ -154,7 +154,7 @@ async fn a_chat_works_in_a_free_folder_itself() {
     assert_eq!(notices[0]["title"], "「你好」正在直接改这个文件夹");
     release(&h, "chat-go", "");
     rested(&h, &first).await;
-    assert!(!h.solos.chat_in_turn(&top) && h.solos.chat_at_work(&top).is_none());
+    assert!(h.solos.chat_at_work(&top).is_none());
     say(&h, &second, "都停了").await;
     assert_eq!(count(&events(&h.solos, &second), "session.notice"), 1);
 

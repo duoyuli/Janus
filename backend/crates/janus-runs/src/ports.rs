@@ -58,14 +58,6 @@ impl GoalRuns for Runs {
     fn run_in_folder(&self, top: &Path) -> Option<String> {
         self.direct_run_there(top, "")
     }
-
-    fn chat_was_there(&self, top: &Path) {
-        for run in self.all() {
-            if let Some(direct) = run.direct.as_ref().filter(|d| d.repo == top) {
-                direct.visited();
-            }
-        }
-    }
 }
 
 /// Goal runs as holding asks them.

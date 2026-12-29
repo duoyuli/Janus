@@ -1,15 +1,14 @@
-//! Committing what a run changed in the person's folder itself, where it worked without a copy: one
-//! commit on the branch it started on, with the run's own files and nothing else. What the person
-//! staged stays staged, their hooks do not run, and the commit is theirs in name and signature. What
-//! stands in the way leaves everything as it was (`NotCommitted`).
+//! Committing what a run left in the person's folder itself, where it worked without a copy: one
+//! commit on the branch it started on, with all that is not committed there, whoever wrote it. The
+//! person's hooks do not run, and the commit is theirs in name and signature. What stands in the way
+//! leaves everything as it was (`NotCommitted`).
 
 use super::{BroughtBack, GitOp, Stop, current_branch, rev, unfinished};
-use janus_base::files;
-use janus_base::git::{complaint, read, write};
+use janus_base::git::{complaint, each_change, read, tree_apart, write};
 use janus_base::lang::Lang;
 use janus_base::process::Start;
 use janus_base::tr;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -22,11 +21,13 @@ const SIGNED_WITHIN: Duration = Duration::from_secs(60);
 /// The most files named on one command line.
 const AT_ONCE: usize = 500;
 
-/// What `commit_own` came to.
+/// What `commit_all` came to.
 #[derive(Debug, PartialEq)]
 pub struct Committed {
     pub back: BroughtBack,
-    /// Submodules and repositories inside this one the run changed: no part of the commit.
+    /// How many files are in the commit.
+    pub files: usize,
+    /// Submodules and repositories inside this one with changes: no part of the commit.
     pub left_out: Vec<String>,
 }
 
@@ -42,11 +43,9 @@ pub enum NotCommitted {
     },
     /// The repository is in the middle of something.
     Halfway(GitOp),
-    /// Somebody else changed these files of the run's too.
-    Shared(Vec<String>),
-    /// Too many files changed to tell whose each is.
-    TooMany,
-    /// These files of the run's are staged in another version than they have now.
+    /// Only these submodules and repositories inside this one have changes, which are no files of its.
+    Inside(Vec<String>),
+    /// These files are staged in another version than they have now, which the commit would lose.
     Staged(Vec<String>),
     /// The files or the branch changed while they were being committed.
     Moved,
@@ -88,26 +87,20 @@ impl NotCommitted {
                 let what = what.label(l);
                 tr!(l, "仓库里有没做完的{what}", "the repository is in the middle of a {what}")
             }
-            NotCommitted::Shared(files) => {
+            NotCommitted::Inside(files) => {
                 let files = list(files);
                 tr!(
                     l,
-                    "任务改过的文件里，这些在任务之外也被改过，分不清哪些是任务改的：{files}",
-                    "these files of the run's were also changed outside it, so whose changes are whose cannot be told: {files}"
+                    "只有子模块和里面的仓库有改动，要在它们里面单独提交：{files}",
+                    "only submodules and repositories inside have changes, to be committed inside them: {files}"
                 )
             }
-            NotCommitted::TooMany => l
-                .pick(
-                    "改动的文件太多，分不清哪些是任务改的",
-                    "too many files changed to tell which ones the run changed",
-                )
-                .into(),
             NotCommitted::Staged(files) => {
                 let files = list(files);
                 tr!(
                     l,
-                    "这些文件在暂存区里的版本和现在的不一样：{files}",
-                    "these files are staged in another version than they have now: {files}"
+                    "这些文件在暂存区里的版本和现在的不一样，提交会丢掉暂存的那份：{files}",
+                    "these files are staged in another version than they have now, which a commit would lose: {files}"
                 )
             }
             NotCommitted::Moved => l
@@ -146,25 +139,31 @@ fn git<T>(done: anyhow::Result<T>) -> Done<T> {
     done.map_err(|err| NotCommitted::Git(format!("{err:#}")))
 }
 
-/// Commit `own`, files from the top of the repository at `top` each with what it held when it was
-/// told to be the run's (`files::differing`), on `branch`, where the run started, as `message`.
-/// Nothing is committed when they are as the last commit has them. The caller holds `WorktreeWrites`.
+/// The files with changes not committed in the repository at `top`, new ones among them, and the submodules
+/// and repositories inside it that have some, which are no files of its. Ignored files and an Agent's own
+/// settings are in neither.
+pub(super) fn not_committed(top: &Path) -> anyhow::Result<(Vec<String>, Vec<String>)> {
+    let changed: BTreeSet<String> = each_change(top)?.into_iter().collect();
+    let modules = submodules(top, |f| changed.contains(f))?;
+    Ok(changed.into_iter().partition(|f| !f.ends_with('/') && !modules.contains(f)))
+}
+
+/// Commit all that is not committed in the repository at `top` (`not_committed`) on `branch`, where the run
+/// started, as `message`. The caller holds `WorktreeWrites`.
 // @project-doc docs/decisions/20261228-where_work_happens.md#one_space
-pub fn commit_own(top: &Path, branch: &str, own: &BTreeMap<String, String>, message: &str) -> Done<Committed> {
+pub fn commit_all(top: &Path, branch: &str, message: &str) -> Done<Committed> {
     let head = still_there(top, branch)?;
-    let modules = git(submodules(top, |f| own.contains_key(f)))?;
-    let (left_out, files): (Vec<&String>, Vec<&String>) =
-        own.keys().partition(|f| f.ends_with('/') || modules.contains(f.as_str()));
-    let left_out = left_out.into_iter().cloned().collect();
+    let (files, left_out) = git(not_committed(top))?;
     let done = |result: String, brought| {
         let back = BroughtBack { result, onto: head.clone(), brought, set_aside: None };
-        Ok(Committed { back, left_out })
+        Ok(Committed { back, files: files.len(), left_out })
     };
     let index_free = || !index_lock(top).is_some_and(|lock| lock.exists());
     if !wait_for(INDEX_FREE, index_free) {
         return Err(NotCommitted::Busy);
     }
-    let tree = git(janus_base::git::tree_apart(top, &head, &files))?;
+    let tree_of = |files: &[String]| git(tree_apart(top, &head, &files.iter().collect::<Vec<_>>()));
+    let tree = tree_of(&files)?;
     if Some(&tree) == read(top, &["rev-parse", &format!("{head}^{{tree}}")]).map(|t| t.trim().to_string()).as_ref() {
         return done(head.clone(), false);
     }
@@ -173,15 +172,15 @@ pub fn commit_own(top: &Path, branch: &str, own: &BTreeMap<String, String>, mess
         return Err(NotCommitted::Staged(apart));
     }
     let commit = commit_tree(top, &tree, &head, message)?;
-    // Written into the commit is what was judged to be the run's, on the branch it was judged on.
-    if files.iter().any(|f| files::state_of(top, f) != own[*f]) || still_there(top, branch)? != head {
+    // Somebody may still be writing: what is committed is how the folder is now.
+    if tree_of(&git(not_committed(top))?.0)? != tree || still_there(top, branch)? != head {
         return Err(NotCommitted::Moved);
     }
     let title = message.lines().next().unwrap_or_default();
     let ref_name = format!("refs/heads/{branch}");
     write(top, &["update-ref", "-m", &format!("commit: {title}"), &ref_name, &commit, &head])
         .map_err(|_| NotCommitted::Moved)?;
-    // The index still has these files as the commit before; the rest of it is the person's.
+    // The index still has these files as the commit before.
     let unstaged = files.chunks(AT_ONCE).all(|some| {
         let mut args = vec!["--literal-pathspecs", "reset", "-q", "--"];
         args.extend(some.iter().map(|f| f.as_str()));
@@ -210,7 +209,7 @@ fn still_there(top: &Path, branch: &str) -> Done<String> {
 }
 
 /// The submodules of the repository at `top` among the files `of` picks.
-pub(super) fn submodules(top: &Path, of: impl Fn(&str) -> bool) -> anyhow::Result<BTreeSet<String>> {
+fn submodules(top: &Path, of: impl Fn(&str) -> bool) -> anyhow::Result<BTreeSet<String>> {
     if !top.join(".gitmodules").exists() {
         return Ok(BTreeSet::new());
     }
@@ -244,18 +243,14 @@ fn ran(cmd: &mut Command) -> Done<String> {
 
 /// Those of `files` the index has neither as commit `head` does nor as `tree` does: the person
 /// staged a version of their own.
-fn staged_apart(top: &Path, head: &str, tree: &str, files: &[&String]) -> Done<Vec<String>> {
+fn staged_apart(top: &Path, head: &str, tree: &str, files: &[String]) -> Done<Vec<String>> {
     let differ = |from: &str| -> Done<BTreeSet<String>> {
         let args = ["diff-index", "--cached", "--name-only", "--no-renames", "-z", from];
         let listed = git(janus_base::git::query_here(top, &args))?;
         Ok(listed.split('\0').filter(|f| !f.is_empty()).map(str::to_owned).collect())
     };
     let (staged, other) = (differ(head)?, differ(tree)?);
-    Ok(files
-        .iter()
-        .filter(|f| staged.contains(f.as_str()) && other.contains(f.as_str()))
-        .map(|f| f.to_string())
-        .collect())
+    Ok(files.iter().filter(|f| staged.contains(f.as_str()) && other.contains(f.as_str())).cloned().collect())
 }
 
 /// A commit of `tree` on `head`, by the person's own name and signed when they have theirs signed.
@@ -322,12 +317,13 @@ mod tests {
         (dir, branch)
     }
 
-    fn own(dir: &Path, files: &[&str]) -> BTreeMap<String, String> {
-        files.iter().map(|f| (f.to_string(), files::state_of(dir, f))).collect()
+    fn commit(dir: &Path, branch: &str) -> Done<Committed> {
+        commit_all(dir, branch, "改首页\n\nJanus 任务 r1")
     }
 
-    fn commit(dir: &Path, branch: &str, files: &[&str]) -> Done<Committed> {
-        commit_own(dir, branch, &own(dir, files), "改首页\n\nJanus 任务 r1")
+    /// What git still shows as changed, an Agent's own settings aside.
+    fn files_left(dir: &Path) -> Vec<String> {
+        not_committed(dir).unwrap().0
     }
 
     /// Nothing moved: the branch, what is staged, the files.
@@ -341,19 +337,20 @@ mod tests {
         out
     }
 
-    /// One commit by the person with the run's files alone: changed, new, with an odd name, deleted
-    /// and made a folder. What they staged and what they left unstaged stay so, and no hook runs.
+    /// One commit by the person with all that is there: changed, new, with an odd name, deleted, made a
+    /// folder, staged or not. Ignored files and an Agent's own settings are not in it, and no hook runs.
     #[test]
-    fn only_the_runs_files_are_committed_and_the_index_stays_the_persons() {
+    fn all_that_is_not_committed_goes_into_one_commit() {
         let (dir, branch) = repo("own");
         for hook in ["pre-commit", "commit-msg", "post-commit", "reference-transaction", "post-index-change"] {
             let at = dir.join(".git/hooks").join(hook);
             put(&at, &format!("#!/bin/sh\necho x > '{}/.git/{hook}-ran'\nexit 1\n", dir.display()));
             janus_base::sys::make_executable(&at).unwrap();
         }
-        for f in ["gone.txt", "file", "theirs.txt"] {
+        for f in ["gone.txt", "file", "staged.txt"] {
             put(&dir.join(f), "x\n");
         }
+        put(&dir.join(".gitignore"), "*.log\n");
         git_as(&dir, &["-c", "core.hooksPath=/dev/null", "add", "-A"], &[]);
         git_as(&dir, &["-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "more"], &[]);
         let start = git(&dir, &["rev-parse", "HEAD"]);
@@ -363,44 +360,44 @@ mod tests {
         std::fs::remove_file(dir.join("gone.txt")).unwrap();
         std::fs::remove_file(dir.join("file")).unwrap();
         put(&dir.join("file/inside"), "in\n");
-        put(&dir.join("theirs.txt"), "staged by the person\n");
-        git_as(&dir, &["-c", "core.hooksPath=/dev/null", "add", "theirs.txt"], &[]);
-        put(&dir.join("b.txt"), "not staged\n");
-        put(&dir.join("draft.md"), "a draft\n");
+        put(&dir.join("staged.txt"), "staged\n");
+        git_as(&dir, &["-c", "core.hooksPath=/dev/null", "add", "staged.txt"], &[]);
+        put(&dir.join("made.log"), "ignored\n");
+        put(&dir.join(".claude/settings.local.json"), "{}\n");
 
-        let made = commit(&dir, &branch, &["a.txt", "新 增.md", "gone.txt", "file", "file/inside"]).unwrap();
+        let made = commit(&dir, &branch).unwrap();
         assert!(made.back.brought && made.left_out.is_empty() && made.back.onto == start);
         assert_eq!(git(&dir, &["rev-parse", "HEAD"]), made.back.result);
         assert_eq!(git(&dir, &["rev-parse", "HEAD^"]), start);
         assert_eq!(git(&dir, &["log", "-1", "--format=%an <%ae> %s"]), "Person <p@example.com> 改首页");
         let files = git(&dir, &["-c", "core.quotePath=false", "show", "--name-status", "--no-renames", "--format="]);
-        assert_eq!(files, "M\ta.txt\nD\tfile\nA\tfile/inside\nD\tgone.txt\nA\t新 增.md");
+        assert_eq!(files, "M\ta.txt\nD\tfile\nA\tfile/inside\nD\tgone.txt\nM\tstaged.txt\nA\t新 增.md");
+        assert_eq!(made.files, 6);
         for hook in ["pre-commit", "commit-msg", "post-commit", "reference-transaction", "post-index-change"] {
             assert!(!dir.join(format!(".git/{hook}-ran")).exists(), "{hook} ran");
         }
-        assert_eq!(git(&dir, &["status", "--porcelain"]), "M b.txt\nM  theirs.txt\n?? draft.md");
-        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "not staged\n");
+        assert_eq!(files_left(&dir), Vec::<String>::new());
         // As the last commit has them, there is nothing to commit.
-        let again = untouched(&dir, || commit(&dir, &branch, &["a.txt"])).unwrap();
+        let again = untouched(&dir, || commit(&dir, &branch)).unwrap();
         assert!(!again.back.brought && again.back.result == made.back.result);
     }
 
-    /// Staged as it is now, or as it was, a file of the run's goes into the commit; another version
-    /// staged of it is somebody's, and nothing is committed.
+    /// Staged as it is now, or as it was, a file goes into the commit; a version only the index has would be
+    /// lost, and nothing is committed.
     #[test]
     fn a_version_staged_apart_stops_it() {
         let (dir, branch) = repo("staged");
         put(&dir.join("a.txt"), "half\n");
         git(&dir, &["add", "a.txt"]);
         put(&dir.join("a.txt"), "whole\n");
-        let stopped = untouched(&dir, || commit(&dir, &branch, &["a.txt"]));
+        let stopped = untouched(&dir, || commit(&dir, &branch));
         assert_eq!(stopped, Err(NotCommitted::Staged(vec!["a.txt".into()])));
         git(&dir, &["add", "a.txt"]);
-        assert!(commit(&dir, &branch, &["a.txt"]).unwrap().back.brought);
+        assert!(commit(&dir, &branch).unwrap().back.brought);
         assert_eq!(git(&dir, &["status", "--porcelain"]), "");
         git(&dir, &["rm", "-q", "--cached", "b.txt"]);
         put(&dir.join("b.txt"), "changed\n");
-        assert_eq!(commit(&dir, &branch, &["b.txt"]), Err(NotCommitted::Staged(vec!["b.txt".into()])));
+        assert_eq!(commit(&dir, &branch), Err(NotCommitted::Staged(vec!["b.txt".into()])));
     }
 
     /// Another branch, none, a merge halfway, the index in use, no name to commit with, the repository
@@ -410,7 +407,7 @@ mod tests {
         let (dir, branch) = repo("way");
         put(&dir.join("a.txt"), "by the run\n");
         let stopped = |why: NotCommitted| {
-            assert_eq!(untouched(&dir, || commit(&dir, &branch, &["a.txt"])), Err(why));
+            assert_eq!(untouched(&dir, || commit(&dir, &branch)), Err(why));
         };
         git(&dir, &["checkout", "-q", "-b", "other"]);
         stopped(NotCommitted::Elsewhere { was: branch.clone(), now: Some("other".into()) });
@@ -427,19 +424,14 @@ mod tests {
         std::fs::remove_dir(dir.join(".git/rebase-merge")).unwrap();
 
         put(&dir.join(".git/index.lock"), "");
-        assert_eq!(commit(&dir, &branch, &["a.txt"]), Err(NotCommitted::Busy));
+        assert_eq!(commit(&dir, &branch), Err(NotCommitted::Busy));
         std::fs::remove_file(dir.join(".git/index.lock")).unwrap();
 
         git(&dir, &["config", "user.name", ""]);
         stopped(NotCommitted::NoIdentity);
         git(&dir, &["config", "user.name", "Person"]);
 
-        // Changed after it was judged to be the run's.
-        let judged = own(&dir, &["a.txt"]);
-        put(&dir.join("a.txt"), "and the person\n");
-        let late = untouched(&dir, || commit_own(&dir, &branch, &judged, "x"));
-        assert_eq!(late, Err(NotCommitted::Moved));
-        assert_eq!(commit(&dir.join("nowhere"), &branch, &[]), Err(NotCommitted::Gone));
+        assert_eq!(commit(&dir.join("nowhere"), &branch), Err(NotCommitted::Gone));
     }
 
     /// Signed as the person set it, or not committed at all.
@@ -455,17 +447,17 @@ mod tests {
         git(&dir, &["config", "commit.gpgsign", "true"]);
         put(&dir.join("a.txt"), "by the run\n");
         signer("echo 'no secret key' >&2; exit 2");
-        let stopped = untouched(&dir, || commit(&dir, &branch, &["a.txt"]));
+        let stopped = untouched(&dir, || commit(&dir, &branch));
         assert!(matches!(&stopped, Err(NotCommitted::Unsigned(why)) if why.contains("no secret key")), "{stopped:?}");
         assert_eq!(stopped.unwrap_err().words(Lang::Zh).lines().count(), 1);
         signer(
             "cat >/dev/null; echo '[GNUPG:] SIG_CREATED D' >&2; echo '-----BEGIN PGP SIGNATURE-----'; echo x; echo '-----END PGP SIGNATURE-----'",
         );
-        assert!(commit(&dir, &branch, &["a.txt"]).unwrap().back.brought);
+        assert!(commit(&dir, &branch).unwrap().back.brought);
         assert!(git(&dir, &["cat-file", "commit", "HEAD"]).contains("gpgsig -----BEGIN PGP SIGNATURE-----"));
     }
 
-    /// A submodule the run moved, and a repository it made inside this one, are left out and named.
+    /// A submodule that moved, and a repository made inside this one, are left out and named.
     #[test]
     fn repositories_inside_are_left_out() {
         let (dir, branch) = repo("modules");
@@ -479,9 +471,7 @@ mod tests {
         git(&dir, &["init", "-q", "made"]);
         put(&dir.join("made/x"), "x");
         put(&dir.join("a.txt"), "by the run\n");
-        let changed = files::differing(&dir).unwrap();
-        assert_eq!(changed.keys().map(String::as_str).collect::<Vec<_>>(), ["a.txt", "lib", "made/"]);
-        let made = commit_own(&dir, &branch, &changed, "x").unwrap();
+        let made = commit(&dir, &branch).unwrap();
         assert_eq!(made.left_out, ["lib", "made/"]);
         assert_eq!(git(&dir, &["show", "--name-only", "--format="]), "a.txt");
         assert_eq!(git(&dir, &["status", "--porcelain"]), "M lib\n?? made/");

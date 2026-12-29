@@ -247,8 +247,6 @@ impl janus_ports::GoalRuns for Nothing {
     fn run_in_folder(&self, _: &std::path::Path) -> Option<String> {
         None
     }
-
-    fn chat_was_there(&self, _: &std::path::Path) {}
 }
 
 impl janus_ports::SoloStarts for Nothing {

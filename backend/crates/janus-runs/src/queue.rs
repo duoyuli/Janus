@@ -448,7 +448,7 @@ impl Runs {
         }
         self.k.db.start_run(id, &workdir.written(), &config)?;
         drop(writing);
-        let direct = direct.map(|d| Direct::new(d.repo, d.branch));
+        let direct = direct.map(Direct::new);
         let tree = self.tree_of(id, &workdir, worktree.as_ref(), direct.as_ref());
         let run = Arc::new(Run::new(RunRecord {
             id: id.to_string(),

@@ -1,7 +1,7 @@
 //! Runs that change the person's folder itself: a clean
-//! repository nobody else works in gets no copy, and a delivery commits what the run changed and
-//! nothing else; who comes second gets a copy, whose result waits until the first is over; and
-//! whatever becomes of the run, the person's files stay as they are and the folder is free again.
+//! repository nobody else works in gets no copy, and a delivery commits all that is there, the
+//! person's changes too; who comes second gets a copy, whose result waits until the first is over; and
+//! whatever becomes of the run, nothing in the folder is lost and it is free again.
 
 use super::*;
 use janus_base::sys::RealPath;
@@ -60,9 +60,10 @@ async fn subtask_done(h: &Harness, run: &str, id: &str) {
     wait_until(&h.runs, run, id, |e| subtask_event(e, "subtask.succeeded", id)).await;
 }
 
-/// The subtask that stays at work on `file` has changed it, and Janus saw it did.
-async fn seen(h: &Harness, run: &str, file: &str) {
-    wait_until(&h.runs, run, file, |e| data_of(e, "run.own_files").iter().any(|d| !d["changed"][file].is_null())).await;
+/// The subtask that stays at work after changing `file` has changed it.
+async fn wrote(h: &Harness, file: &str) {
+    let path = h.repo.join(file);
+    assert!(settle(&h.runs, Duration::from_secs(60), || path.exists()).await, "{file}");
 }
 
 fn person(text: &str) -> ActionRequest {
@@ -80,23 +81,23 @@ async fn restarted(h: &mut Harness) {
     h.runs.sessions.recover().unwrap();
 }
 
-/// A clean repository: the run works in the folder with no worktree, its subtasks side by side, and the
-/// delivery adds one commit with the files they changed. What the person staged and wrote meanwhile
-/// is in no commit and as it was. Work after the delivery is another commit, a turn that only
-/// talks none, and the folder is free in between.
+/// A clean repository: the run works in the folder with no worktree, its subtasks side by side, and the delivery
+/// adds one commit with all that changed there meanwhile, the person's own changes to other files and to the same
+/// one too, staged or not. The folder is free afterwards.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_clean_folder_is_changed_itself_and_committed_on_delivery() {
+async fn a_clean_folder_is_changed_itself_and_all_of_it_committed_on_delivery() {
     let h = clean("direct", json!({ "T1": ["sh:notes.md,t1-go"], "T2": ["edit:README.md"] }));
     let before = commits(&h);
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
     assert!(in_folder(&h, &run));
     assert_eq!(place(&h, &run), json!({ "why": "clean" }));
     assert_eq!(worktrees(&h), 1);
-    seen(&h, &run, "notes.md").await;
+    wrote(&h, "notes.md").await;
     subtask_done(&h, &run, "T2").await;
     std::fs::write(h.repo.join("mine.txt"), "staged\n").unwrap();
     sh(&h.repo, &["add", "mine.txt"]);
     std::fs::write(h.repo.join("idea.txt"), "an idea\n").unwrap();
+    std::fs::write(h.repo.join("README.md"), "test\nT2\nmine\n").unwrap();
     release(&h, "t1-go", "");
     subtask_done(&h, &run, "T1").await;
     assert_eq!(commits(&h), before, "nothing before the delivery");
@@ -104,27 +105,49 @@ async fn a_clean_folder_is_changed_itself_and_committed_on_delivery() {
     wait_delivered(&h.runs, &run).await;
 
     let d = last(&h, &run, "run.delivered");
-    assert_eq!(merge_of(&d).0, "merged", "{d}");
-    assert_eq!(d["changed"], json!(["README.md", "notes.md"]));
-    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["README.md".to_string(), "notes.md".into()]));
-    assert_eq!(status_of(&h), "A  mine.txt\n?? idea.txt\n", "the person's stay as they were");
-    let (_, note) = merge_of(&d);
-    assert!(note.contains("只含这个任务改的 2 个文件") && note.contains("你同时在改的 idea.txt、mine.txt"), "{note}");
-    assert_eq!((read(&h, "notes.md"), read(&h, "README.md")), ("T1\n".into(), "test\nT2\n".into()));
+    let (state, note) = merge_of(&d);
+    let all = ["README.md", "idea.txt", "mine.txt", "notes.md"];
+    assert_eq!((state.as_str(), &d["changed"]), ("merged", &json!(all)), "{d}");
+    assert_eq!((commits(&h), committed(&h)), (before + 1, all.map(str::to_owned).to_vec()));
+    assert_eq!(status_of(&h), "");
+    assert!(note.contains("共 4 个文件"), "{note}");
+    assert_eq!((read(&h, "notes.md"), read(&h, "README.md")), ("T1\n".into(), "test\nT2\nmine\n".into()));
     let merged = last(&h, &run, "run.merged");
     assert_eq!(merged["commit"], json!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim()), "{merged}");
     assert!(!h.runs.k.cfg.layout.home().join("work/goals").join(&run).exists(), "no copy anywhere");
-
     lead_idle(&h.runs, &run).await;
     assert_eq!(h.runs.at_work_there(&h.repo.real_path().unwrap(), ""), None, "free once delivered");
-    request_action(&h.runs, &run, &person("[write lead.md]")).await.ok().unwrap();
-    deliveries(&h, &run, 2).await;
-    assert_eq!((commits(&h), committed(&h)), (before + 2, vec!["lead.md".to_string()]));
-    lead_idle(&h.runs, &run).await;
-    request_action(&h.runs, &run, &person("谢谢")).await.ok().unwrap();
-    lead_idle(&h.runs, &run).await;
-    assert_eq!(commits(&h), before + 2);
-    assert_eq!(status_of(&h), "A  mine.txt\n?? idea.txt\n");
+}
+
+/// Delivered, the folder is the person's again: what they begin there is not committed because they ask the lead
+/// something, nor listed as the run's, also after Janus was started anew. A turn that changes files delivers again,
+/// with all that is there.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_turn_that_changes_the_folder_commits_after_a_delivery() {
+    for anew in [false, true] {
+        let mut h = clean(&format!("direct-again-{anew}"), json!({ "T1": ["sh:notes.md"] }));
+        let run = one(&h, "T1").await;
+        subtask_done(&h, &run, "T1").await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        lead_idle(&h.runs, &run).await;
+        let before = commits(&h);
+        if anew {
+            restarted(&mut h).await;
+        }
+        std::fs::write(h.repo.join("half.txt"), "half\n").unwrap();
+        for _ in 0..2 {
+            request_action(&h.runs, &run, &person("谢谢")).await.ok().unwrap();
+            lead_idle(&h.runs, &run).await;
+        }
+        let evs = events(&h.runs, &run);
+        assert_eq!((commits(&h), data_of(&evs, "run.delivered").len()), (before, 1));
+        assert_eq!(status_of(&h), "?? half.txt\n");
+        request_action(&h.runs, &run, &person("[write lead.md]")).await.ok().unwrap();
+        deliveries(&h, &run, 2).await;
+        assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["half.txt".to_string(), "lead.md".into()]));
+        assert_eq!(last(&h, &run, "run.delivered")["changed"], json!(["half.txt", "lead.md"]));
+    }
 }
 
 /// Of two runs started at once, one gets the folder and the other a copy; the one in the copy,
@@ -152,7 +175,7 @@ async fn who_comes_second_gets_a_copy_and_waits_to_be_merged() {
         let (text, err) = tool(&h.runs, run, "lead", "orchestrate", given).await;
         assert!(!err, "{text}");
     }
-    seen(&h, &first, "first.md").await;
+    wrote(&h, "first.md").await;
     subtask_done(&h, &second, "T2").await;
     let before = commits(&h);
     // Both leads finish; the first run's subtask still works.
@@ -172,35 +195,6 @@ async fn who_comes_second_gets_a_copy_and_waits_to_be_merged() {
     assert!(git_out(&h.repo, &["show", "--name-only", "--format=", ":/甲"]).lines().count() == 1);
     let third = one(&h, "T3").await;
     assert!(in_folder(&h, &third), "{}", place(&h, &third));
-}
-
-/// The person writes in a file the run changed too, while it works: nothing is committed, what they wrote is
-/// there, and the delivery names the file. Asked to commit, Janus still does not guess.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_file_the_person_changed_too_is_not_committed() {
-    let h = clean("direct-shared", json!({ "T1": ["sh:notes.md"], "T2": ["sh:other.md,t2-go"] }));
-    let before = commits(&h);
-    let subtasks = json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))]);
-    let run = start(&h, subtasks).await;
-    subtask_done(&h, &run, "T1").await;
-    seen(&h, &run, "notes.md").await;
-    std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
-    release(&h, "t2-go", "");
-    subtask_done(&h, &run, "T2").await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-    assert_eq!(state, "blocked", "{note}");
-    assert!(note.contains("notes.md") && !note.contains("other.md"), "{note}");
-    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
-    assert_eq!(status_of(&h), "?? notes.md\n?? other.md\n", "nor half of it");
-
-    lead_idle(&h.runs, &run).await;
-    act_on(&h.runs, &run, json!({ "type": "message", "member": "lead", "text": "提交吧" }));
-    let id = last(&h, &run, "user.message")["id"].clone();
-    let (text, err) = tool(&h.runs, &run, "lead", "merge", json!({ "message": id })).await;
-    assert!(err && text.contains("notes.md"), "{text}");
-    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
 }
 
 /// The run before commits as the next one starts and waits for its turn at the repository: the next starts
@@ -255,336 +249,6 @@ async fn a_run_starts_from_what_was_committed_while_it_waited() {
     }
 }
 
-/// Makes git take long to tell what changed in `h`'s repository, as in a large one or on Windows.
-fn slow(h: &Harness) {
-    slow_by(h, Duration::from_millis(200));
-}
-
-fn slow_by(h: &Harness, by: Duration) {
-    let (fast, looks) = (h.dir.join("fast"), h.dir.join("looks"));
-    let wait = format!(
-        "test -e '{}' || {{ echo >> '{}'; sleep {}; }}; cat",
-        fast.display(),
-        looks.display(),
-        by.as_secs_f64()
-    );
-    sh(&h.repo, &["config", "filter.slow.clean", &wait]);
-    std::fs::write(h.repo.join(".gitattributes"), "slow.txt filter=slow\n").unwrap();
-    std::fs::write(h.repo.join("slow.txt"), "x\n").unwrap();
-    sh(&h.repo, &["add", "-A"]);
-    sh(&h.repo, &["commit", "-q", "-m", "slow"]);
-    // Written again as it was: git reads it through the filter each time it is asked what changed.
-    let file = std::fs::File::options().write(true).open(h.repo.join("slow.txt")).unwrap();
-    file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
-    let start_of = std::time::Instant::now();
-    janus_base::files::differing(&h.repo).unwrap();
-    assert!(start_of.elapsed() > by, "it is slow");
-}
-
-/// In a repository git takes long to look over, a command writes while Janus still looks because it began:
-/// that is the command's all the same, and an edit's.
-#[tokio::test(flavor = "multi_thread")]
-async fn what_a_command_writes_during_a_slow_look_is_its_own() {
-    let h = clean("direct-slow-look", json!({ "T1": ["sh:one.md"], "T2": ["edit:two.md"], "T3": ["sh:one.md"] }));
-    slow(&h);
-    std::fs::write(h.dir.join("fake/command-takes"), "0.1").unwrap();
-    let after = |id: &str| json!({ "deps": [id] });
-    let subtasks =
-        json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", after("T1")), subtask("T3", "m2", after("T2"))]);
-    let run = start(&h, subtasks).await;
-    subtask_done(&h, &run, "T3").await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-    assert_eq!((state.as_str(), committed(&h)), ("merged", vec!["one.md".to_string(), "two.md".into()]), "{note}");
-}
-
-/// The person writes in the run's file as a command of the run's was just over and Janus still looks, as
-/// a slow look gives time for: told by when the file was written, here a while ahead.
-#[tokio::test(flavor = "multi_thread")]
-async fn what_is_written_after_a_command_is_not_the_commands() {
-    let h = clean("direct-after", json!({ "T1": ["sh:notes.md,t1-go"], "T2": ["sh:other.md"] }));
-    let before = commits(&h);
-    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
-    seen(&h, &run, "notes.md").await;
-    wait_until(&h.runs, &run, "the command is over", |e| has(e, "tool.call")).await;
-    std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
-    let file = std::fs::File::options().write(true).open(h.repo.join("notes.md")).unwrap();
-    file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
-    release(&h, "t1-go", "");
-    subtask_done(&h, &run, "T2").await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
-    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
-}
-
-/// Janus heard that a command is over while it was looking already, and the person writes in the command's
-/// file before its own look gets its turn: that is after the command too.
-#[tokio::test(flavor = "multi_thread")]
-async fn what_is_written_as_the_look_at_a_command_waits_is_not_the_commands() {
-    let h = clean("direct-queued", json!({ "T1": ["sh:notes.md,t1-go"] }));
-    std::fs::write(h.dir.join("fake/command-takes"), "1").unwrap();
-    let before = commits(&h);
-    let run = one(&h, "T1").await;
-    wait_until(&h.runs, &run, "the command is out", |e| {
-        e.iter().any(|e| e.kind == "tool.started" && e.subtask.is_some())
-    })
-    .await;
-    let held = h.runs.run(&run).unwrap();
-    tokio::task::spawn_blocking({
-        let notes = h.repo.join("notes.md");
-        move || {
-            let direct = held.direct.as_ref().unwrap();
-            direct.as_a_look_goes_on(|| {
-                let end = std::time::Instant::now() + Duration::from_secs(30);
-                while direct.calls().0 > 0 {
-                    assert!(std::time::Instant::now() < end, "the command is out still");
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                assert_eq!(std::fs::read_to_string(&notes).unwrap(), "T1\n");
-                std::fs::write(&notes, "T1\nmine\n").unwrap();
-            })
-        }
-    })
-    .await
-    .unwrap();
-    wait_until(&h.runs, &run, "the look", |e| has(e, "tool.call")).await;
-    release(&h, "t1-go", "");
-    subtask_done(&h, &run, "T1").await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
-    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
-}
-
-/// A call of one member's is over and a command of another's begins and writes, both before Janus looks again:
-/// the look at the first leaves what the second wrote to the second's. What the person wrote in between is theirs.
-#[tokio::test(flavor = "multi_thread")]
-async fn what_a_command_writes_as_anothers_call_waits_for_a_look_is_its_own() {
-    for (first, mine) in [("edit", false), ("sh", false), ("sh", true)] {
-        let script = json!({ "T1": [format!("{first}:README.md")], "T2": ["sh:notes.md"] });
-        let h = clean(&format!("direct-both-{first}-{mine}"), script);
-        let fake = |name: &str| h.dir.join("fake").join(name);
-        let (edits, hold) = (fake("hold-README.md"), fake("hold-notes.md"));
-        std::fs::write(&hold, "").unwrap();
-        if first == "edit" {
-            std::fs::write(&edits, "").unwrap();
-        }
-        std::fs::write(fake("command-takes"), "2").unwrap();
-        let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
-        wait_logged(&h, "T2 sh:notes.md").await;
-        let held = h.runs.run(&run).unwrap();
-        let out = usize::from(first == "sh");
-        wait_logged(&h, &format!("T1 {first}:README.md")).await;
-        eventually("the first is out", || held.direct.as_ref().unwrap().calls().0 == out).await;
-        let (notes, readme) = (h.repo.join("notes.md"), h.repo.join("README.md"));
-        tokio::task::spawn_blocking(move || {
-            let direct = held.direct.as_ref().unwrap();
-            let until = |what: &str, is: &dyn Fn() -> bool| {
-                let end = std::time::Instant::now() + Duration::from_secs(30);
-                while !is() {
-                    assert!(std::time::Instant::now() < end, "{what}");
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-            };
-            direct.as_a_look_goes_on(|| {
-                let _ = std::fs::remove_file(&edits);
-                until("the first is over", &|| direct.calls() == (0, true, 0));
-                if mine {
-                    std::fs::write(&readme, "test\nT1\nmine\n").unwrap();
-                    std::thread::sleep(Duration::from_millis(1500));
-                }
-                std::fs::remove_file(&hold).unwrap();
-                until("the second begins", &|| direct.calls() == (0, true, 1));
-                until("it wrote", &|| std::fs::read_to_string(&notes).is_ok_and(|s| s == "T2\n"));
-            });
-        })
-        .await
-        .unwrap();
-        subtask_done(&h, &run, "T2").await;
-        finish_lead(&h);
-        wait_delivered(&h.runs, &run).await;
-        let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-        if mine {
-            assert_eq!(
-                (state.as_str(), note.contains("README.md"), note.contains("notes.md")),
-                ("blocked", true, false),
-                "{note}"
-            );
-        } else {
-            assert_eq!(
-                (state.as_str(), committed(&h)),
-                ("merged", vec!["README.md".to_string(), "notes.md".into()]),
-                "{note}"
-            );
-        }
-    }
-}
-
-/// The person wrote in a file while nobody worked, and the lead then edits it: theirs is not
-/// committed as the run's.
-#[tokio::test(flavor = "multi_thread")]
-async fn what_the_person_wrote_between_turns_is_not_the_runs() {
-    let h = clean("direct-between", json!({ "T1": ["sh:notes.md"] }));
-    let run = one(&h, "T1").await;
-    subtask_done(&h, &run, "T1").await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    lead_idle(&h.runs, &run).await;
-    let before = commits(&h);
-    std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
-    std::fs::write(h.dir.join("fake/write-after"), "3").unwrap();
-    request_action(&h.runs, &run, &person("[write notes.md]")).await.ok().unwrap();
-    deliveries(&h, &run, 2).await;
-    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
-    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\nfollow-up\n".into()));
-}
-
-/// The person writes in the run's file while nobody works, right before a turn that changes it too, and
-/// Janus is slow to look and resting from its last look: it has looked before the turn begins, the lead's, a
-/// member's or that of a run paused and resumed.
-async fn written_before(turn: &str) {
-    written_as_janus_looks(turn, Duration::from_millis(200), false).await;
-}
-
-/// The same where one look takes longer than word of an edit does.
-async fn written_before_a_long_look(turn: &str) {
-    written_as_janus_looks(turn, Duration::from_millis(1200), false).await;
-}
-
-/// `during`: as the look before the turn goes on, which may have passed the file already.
-async fn written_as_janus_looks(turn: &str, long: Duration, during: bool) {
-    let script = json!({ "T1": ["sh:notes.md"], "T2": ["sh:notes.md"], "T3": ["sh:notes.md"] });
-    let h = clean(&format!("direct-before-{turn}-{}-{during}", long.as_millis()), script);
-    slow_by(&h, long);
-    let fast = h.dir.join("fast");
-    std::fs::write(&fast, "").unwrap();
-    let before = commits(&h);
-    let run = one(&h, "T1").await;
-    subtask_done(&h, &run, "T1").await;
-    let mine = || {
-        let (notes, looks) = (h.repo.join("notes.md"), h.dir.join("looks"));
-        let write = move || std::fs::write(&notes, "T1\nmine\n").unwrap();
-        if !during {
-            write();
-        }
-        std::fs::remove_file(&fast).unwrap();
-        tokio::task::spawn_blocking(move || {
-            if during {
-                let end = std::time::Instant::now() + Duration::from_secs(30);
-                while !looks.exists() {
-                    assert!(std::time::Instant::now() < end, "nobody looks");
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                write();
-            }
-        })
-    };
-    // The look at what T1 did is over, and nobody looks for a while.
-    let resting = Duration::from_millis(1500);
-    let mut start_of = before;
-    let wrote;
-    match turn {
-        "lead" => {
-            finish_lead(&h);
-            wait_delivered(&h.runs, &run).await;
-            lead_idle(&h.runs, &run).await;
-            start_of = commits(&h);
-            tokio::time::sleep(resting).await;
-            wrote = mine();
-            request_action(&h.runs, &run, &person("[write notes.md]")).await.ok().unwrap();
-            deliveries(&h, &run, 2).await;
-        }
-        "member" => {
-            tokio::time::sleep(resting).await;
-            wrote = mine();
-            plan(&h, &run, json!([subtask("T2", "m2", json!({}))])).await;
-            subtask_done(&h, &run, "T2").await;
-            std::fs::write(&fast, "").unwrap();
-            finish_lead(&h);
-            wait_delivered(&h.runs, &run).await;
-        }
-        _ => {
-            act(&h, &run, json!({ "type": "pause" }));
-            wait_until(&h.runs, &run, "paused", |e| has(e, "run.paused")).await;
-            plan(&h, &run, json!([subtask("T3", "m2", json!({}))])).await;
-            tokio::time::sleep(resting).await;
-            wrote = mine();
-            act(&h, &run, json!({ "type": "resume" }));
-            subtask_done(&h, &run, "T3").await;
-            std::fs::write(&fast, "").unwrap();
-            finish_lead(&h);
-            wait_delivered(&h.runs, &run).await;
-        }
-    }
-    wrote.await.unwrap();
-    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{turn}: {note}");
-    assert_eq!(commits(&h), start_of, "{turn}");
-    assert!(read(&h, "notes.md").starts_with("T1\nmine\n"), "{turn}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_before_a_turn_of_the_lead_is_seen() {
-    written_before("lead").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_before_a_members_turn_is_seen() {
-    written_before("member").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_before_a_resumed_turn_is_seen() {
-    written_before("resumed").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_before_a_turn_of_the_lead_is_seen_by_a_long_look() {
-    written_before_a_long_look("lead").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_before_a_members_turn_is_seen_by_a_long_look() {
-    written_before_a_long_look("member").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_before_a_resumed_turn_is_seen_by_a_long_look() {
-    written_before_a_long_look("resumed").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_as_the_look_before_a_turn_went_on_is_seen() {
-    let long = Duration::from_millis(1200);
-    let looks = ["lead", "member", "resumed"].map(|turn| tokio::spawn(written_as_janus_looks(turn, long, true)));
-    for look in looks {
-        look.await.unwrap();
-    }
-}
-
-/// A member begins while another's edit is made and not reported yet: the look before its turn waits for
-/// word of it instead of taking it for the person's.
-#[tokio::test(flavor = "multi_thread")]
-async fn an_edit_not_heard_of_yet_as_a_turn_begins_is_the_runs() {
-    let h = clean("direct-unheard", json!({ "T1": ["sh:notes.md"], "T2": ["edit:README.md"] }));
-    std::fs::write(h.dir.join("fake/edit-told-after"), "0.9").unwrap();
-    let run = one(&h, "T2").await;
-    let edited = || read(&h, "README.md").contains("T2");
-    assert!(settle(&h.runs, Duration::from_secs(30), edited).await);
-    plan(&h, &run, json!([subtask("T1", "m2", json!({}))])).await;
-    subtask_done(&h, &run, "T1").await;
-    subtask_done(&h, &run, "T2").await;
-    finish_lead(&h);
-    wait_delivered(&h.runs, &run).await;
-    let d = last(&h, &run, "run.delivered");
-    assert_eq!((merge_of(&d).0.as_str(), &d["changed"]), ("merged", &json!(["README.md", "notes.md"])), "{d}");
-}
-
 /// Outside Git a run works in the folder, with no repository or worktree made; in one with no commit
 /// too, and there Janus makes none.
 #[tokio::test(flavor = "multi_thread")]
@@ -619,7 +283,7 @@ async fn the_folder_is_free_once_the_run_is_over_and_not_before() {
     let top = h.repo.real_path().unwrap();
     let before = commits(&h);
     let run = one(&h, "T1").await;
-    seen(&h, &run, "notes.md").await;
+    wrote(&h, "notes.md").await;
     let held = |h: &Harness| h.runs.at_work_there(&top, "");
     assert_eq!(held(&h).as_deref(), Some("测试"));
     assert_eq!(h.runs.at_work_there(&top, &run), None, "it is not in its own way");
@@ -636,22 +300,22 @@ async fn the_folder_is_free_once_the_run_is_over_and_not_before() {
     wait_live(&h.runs, &run).await;
     act(&h, &run, json!({ "type": "cancel" }));
     wait_status(&h.runs, &run, "cancelled").await;
-    assert_eq!(held(&h), None);
+    // Its agent may still write until its process is gone.
+    assert!(settle(&h.runs, Duration::from_secs(30), || held(&h).is_none()).await, "free once its agent is gone");
     assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\n".into()), "what it did stays");
     let third = one(&h, "T2").await;
     assert_eq!(place(&h, &third), json!({ "why": "uncommitted", "files": 1 }));
 }
 
-/// Janus killed while the run works and started again: the run goes on in the folder. What changed
-/// meanwhile may be the person's, so none of it is committed by itself and all of it is there; what was
-/// seen before is still known to be the run's.
+/// Janus killed while the run works and started again: the run goes on in the folder, and what was changed there
+/// before, meanwhile and after is committed.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_cut_off_goes_on_in_the_folder() {
     for touched in [false, true] {
         let mut h = clean(&format!("direct-cut-{touched}"), json!({ "T1": ["sh:notes.md,never", "sh:more.md"] }));
         let before = commits(&h);
         let run = one(&h, "T1").await;
-        seen(&h, &run, "notes.md").await;
+        wrote(&h, "notes.md").await;
         stop_runs(&h.runs).await;
         if touched {
             std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
@@ -663,13 +327,9 @@ async fn a_run_cut_off_goes_on_in_the_folder() {
         wait_delivered(&h.runs, &run).await;
         assert!(in_folder(&h, &run));
         let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-        if touched {
-            assert_eq!((state.as_str(), commits(&h)), ("blocked", before), "{note}");
-            assert_eq!(read(&h, "notes.md"), "T1\nmine\n");
-        } else {
-            assert_eq!((state.as_str(), commits(&h)), ("merged", before + 1), "{note}");
-            assert_eq!(committed(&h), ["more.md", "notes.md"]);
-        }
+        assert_eq!((state.as_str(), commits(&h)), ("merged", before + 1), "{note}");
+        assert_eq!(committed(&h), ["more.md", "notes.md"]);
+        assert_eq!(read(&h, "notes.md"), if touched { "T1\nmine\n" } else { "T1\n" });
     }
 }
 
@@ -680,7 +340,7 @@ async fn another_branch_checked_out_meanwhile_gets_no_commit() {
     let h = clean("direct-switched", json!({ "T1": ["sh:notes.md,t1-go"] }));
     let (branch, before) = (git_branch(&h.repo), commits(&h));
     let run = one(&h, "T1").await;
-    seen(&h, &run, "notes.md").await;
+    wrote(&h, "notes.md").await;
     sh(&h.repo, &["switch", "-q", "-c", "elsewhere"]);
     release(&h, "t1-go", "");
     subtask_done(&h, &run, "T1").await;
@@ -725,8 +385,7 @@ async fn work_with_an_open_issue_is_committed_when_the_person_asks() {
     assert_eq!(last(&h, &run, "run.merged")["acceptedIssues"], json!(["I1"]));
 }
 
-/// A critique in the folder sees the run's own files, not the person's, and what it finds is sent
-/// back and committed with the rest, once.
+/// What a critique in the folder finds is sent back and committed with the rest, once.
 #[tokio::test(flavor = "multi_thread")]
 async fn critiqued_work_is_committed_once_with_its_fixes() {
     let script = json!({ "T1": ["sh:notes.md", "sh:notes.md"], "C1": ["find:T1"], "C2": ["ok"] });
@@ -734,7 +393,6 @@ async fn critiqued_work_is_committed_once_with_its_fixes() {
     let before = commits(&h);
     let run = one(&h, "T1").await;
     subtask_done(&h, &run, "T1").await;
-    std::fs::write(h.repo.join("mine.txt"), "mine\n").unwrap();
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
@@ -744,7 +402,7 @@ async fn critiqued_work_is_committed_once_with_its_fixes() {
     let d = last(&h, &run, "run.delivered");
     assert_eq!((merge_of(&d).0.as_str(), &d["changed"]), ("merged", &json!(["notes.md"])), "{d}");
     assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["notes.md".to_string()]));
-    assert_eq!((read(&h, "notes.md"), status_of(&h)), ("T1\nT1\n".into(), "?? mine.txt\n".into()));
+    assert_eq!((read(&h, "notes.md"), status_of(&h)), ("T1\nT1\n".into(), String::new()));
 }
 
 /// The lead commits its work itself: the delivery adds no commit of its own and says where the work is.
@@ -795,13 +453,18 @@ async fn what_the_person_commits_themselves_is_seen() {
         let mut h = clean(&format!("direct-theirs-{anew}"), json!({ "T1": ["sh:a.md"], "T2": ["sh:b.md,t2-go"] }));
         let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
         subtask_done(&h, &run, "T1").await;
-        seen(&h, &run, "a.md").await;
+        wrote(&h, "a.md").await;
+        // One version staged and another in the folder: a commit would lose the staged one.
         std::fs::write(h.repo.join("a.md"), "T1\nmine\n").unwrap();
+        sh(&h.repo, &["add", "a.md"]);
+        std::fs::write(h.repo.join("a.md"), "T1\nmine\nmore\n").unwrap();
         release(&h, "t2-go", "");
         subtask_done(&h, &run, "T2").await;
         finish_lead(&h);
         wait_delivered(&h.runs, &run).await;
-        assert_eq!(merge_of(&last(&h, &run, "run.delivered")).0, "blocked");
+        let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+        assert_eq!((state.as_str(), note.contains("a.md") && note.contains("暂存")), ("blocked", true), "{note}");
+        assert_eq!((read(&h, "a.md"), status_of(&h)), ("T1\nmine\nmore\n".into(), "AM a.md\n?? b.md\n".into()));
         lead_idle(&h.runs, &run).await;
         if anew {
             restarted(&mut h).await;
@@ -820,13 +483,16 @@ async fn what_the_person_commits_themselves_is_seen() {
     }
 }
 
-/// A run whose one file, `a.md`, the person changed too: delivered with nothing committed.
+/// A run of whose file `a.md` the person staged another version: delivered with nothing committed.
 async fn left_uncommitted(name: &str) -> (Harness, String) {
     let h = clean(name, json!({ "T1": ["sh:a.md", "sh:b.md"], "T2": ["sh:b.md,t2-go"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
     subtask_done(&h, &run, "T1").await;
-    seen(&h, &run, "a.md").await;
+    wrote(&h, "a.md").await;
+    // One version staged and another in the folder: a commit would lose the staged one.
     std::fs::write(h.repo.join("a.md"), "T1\nmine\n").unwrap();
+    sh(&h.repo, &["add", "a.md"]);
+    std::fs::write(h.repo.join("a.md"), "T1\nmine\nmore\n").unwrap();
     release(&h, "t2-go", "");
     subtask_done(&h, &run, "T2").await;
     finish_lead(&h);
@@ -850,9 +516,8 @@ async fn a_result_put_away_is_not_read_again_and_not_forgotten() {
     sh(&h.repo, &["stash", "push", "-q", "-u"]);
     commit(&h, "other.md");
     h.runs.merge_waiting().await;
-    // Whoever reads which files were its own from now on finds none.
-    let own =
-        "UPDATE events SET data = '{\"changed\":{},\"clean\":[]}' WHERE record_id = ?1 AND type = 'run.own_files'";
+    // Whoever reads which files it changed from now on finds none.
+    let own = "UPDATE events SET data = json_set(data, '$.changed', json('[]')) WHERE record_id = ?1 AND type = 'run.delivered'";
     assert!(h.runs.k.db.conn().execute(own, [&run]).unwrap() > 0);
     for file in ["more.md", "again.md"] {
         commit(&h, file);
@@ -884,54 +549,75 @@ async fn a_result_half_committed_and_half_thrown_away_is_committed() {
 }
 
 /// The chats in the person's folder, as goal runs hear of them: one, in a turn or not.
-struct AChat {
-    in_turn: bool,
-}
+struct AChat(std::sync::atomic::AtomicBool);
 
 impl janus_ports::FolderWork for AChat {
     fn chat_at_work(&self, _: &Path) -> Option<String> {
-        self.in_turn.then(|| "随口一问".into())
-    }
-
-    fn chat_in_turn(&self, _: &Path) -> bool {
-        self.in_turn
+        self.0.load(std::sync::atomic::Ordering::SeqCst).then(|| "随口一问".into())
     }
 }
 
-/// A chat writes in the folder while a run's command is out there, in a turn that goes on as Janus looks or
-/// that came and went between two looks: it is not committed as the run's, nor is what Janus cannot tell
-/// apart from it, and all of it is there.
-async fn a_chat_writes_beside_a_run(name: &str, in_turn: bool) {
-    let h = clean(name, json!({ "T1": ["sh:notes.md,t1-go"] }));
-    std::fs::write(h.dir.join("fake/command-takes"), "3").unwrap();
-    let chats: Arc<dyn janus_ports::FolderWork> = Arc::new(AChat { in_turn });
+/// A chat is in the middle of a turn in the folder as the run delivers: nothing is committed, since that would take
+/// in what the chat has half done, and the delivery says who it waits for. The turn over, all of it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivery_waits_for_a_chat_at_work_in_the_folder() {
+    let h = clean("direct-chat", json!({ "T1": ["sh:notes.md,t1-go"] }));
+    let chat = Arc::new(AChat(true.into()));
+    let chats: Arc<dyn janus_ports::FolderWork> = chat.clone();
     let before = commits(&h);
-    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    let run = one(&h, "T1").await;
     assert!(in_folder(&h, &run));
     // It begins its turn after the run got the folder.
     h.runs.meet_chats(Arc::downgrade(&chats));
-    wait_until(&h.runs, &run, "the command is out", |e| has(e, "tool.call")).await;
-    std::fs::write(h.repo.join("chat.md"), "the chat's\n").unwrap();
-    if !in_turn {
-        janus_ports::GoalRuns::chat_was_there(&*h.runs, &h.repo.real_path().unwrap());
-    }
+    std::fs::write(h.repo.join("chat.md"), "half\n").unwrap();
     release(&h, "t1-go", "");
     subtask_done(&h, &run, "T1").await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
     let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
-    let expected = if in_turn { ("blocked", before) } else { ("merged", before + 1) };
-    assert_eq!((state.as_str(), commits(&h)), expected, "{note}");
-    assert!(!committed(&h).contains(&"chat.md".to_string()), "{note}");
-    assert_eq!((read(&h, "chat.md"), read(&h, "notes.md")), ("the chat's\n".into(), "T1\n".into()));
+    assert_eq!((state.as_str(), note.contains("随口一问")), ("waiting", true), "{note}");
+    h.runs.merge_waiting().await;
+    assert_eq!((commits(&h), status_of(&h)), (before, "?? chat.md\n?? notes.md\n".into()));
+
+    std::fs::write(h.repo.join("chat.md"), "all\n").unwrap();
+    chat.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    h.runs.merge_waiting().await;
+    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["chat.md".to_string(), "notes.md".into()]));
+    let merged = last(&h, &run, "run.merged");
+    assert!(merged["note"].as_str().unwrap().contains("共 2 个文件"), "{merged}");
+    h.runs.merge_waiting().await;
+    assert_eq!(data_of(&events(&h.runs, &run), "run.merged").len(), 1, "once");
 }
 
+/// A delivered run goes on in the folder while the next one works there: it does not commit what that one has half
+/// done. Whoever is last commits the work of both, and the other's result is said to be on the branch.
 #[tokio::test(flavor = "multi_thread")]
-async fn what_a_chat_writes_in_its_turn_is_not_the_runs() {
-    a_chat_writes_beside_a_run("direct-chat-in-turn", true).await;
-}
+async fn of_two_runs_in_the_folder_the_last_commits_for_both() {
+    let h = clean("direct-both", json!({ "T1": ["sh:one.md"], "T2": ["sh:two.md,t2-go"] }));
+    let first = one(&h, "T1").await;
+    subtask_done(&h, &first, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &first).await;
+    lead_idle(&h.runs, &first).await;
+    let second = one(&h, "T2").await;
+    assert!(in_folder(&h, &second));
+    wrote(&h, "two.md").await;
+    let before = commits(&h);
+    request_action(&h.runs, &first, &person("[write lead.md]")).await.ok().unwrap();
+    deliveries(&h, &first, 2).await;
+    let (state, note) = merge_of(&last(&h, &first, "run.delivered"));
+    assert_eq!((state.as_str(), commits(&h)), ("waiting", before), "{note}");
+    assert_eq!(status_of(&h), "?? lead.md\n?? two.md\n");
 
-#[tokio::test(flavor = "multi_thread")]
-async fn what_a_chat_wrote_between_two_looks_is_not_the_runs() {
-    a_chat_writes_beside_a_run("direct-chat-was-there", false).await;
+    release(&h, "t2-go", "");
+    subtask_done(&h, &second, "T2").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &second).await;
+    lead_idle(&h.runs, &second).await;
+    assert!(
+        settle(&h.runs, Duration::from_secs(30), || data_of(&events(&h.runs, &first), "run.merged").len() == 2).await
+    );
+    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["lead.md".to_string(), "two.md".into()]));
+    assert_eq!(status_of(&h), "");
 }

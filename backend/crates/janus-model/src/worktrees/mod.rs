@@ -26,7 +26,7 @@ mod copy;
 mod direct;
 mod place;
 pub use copy::{CARRIED, Carried, Left, commit_uncommitted, left, tip_of};
-pub use direct::{Committed, NotCommitted, commit_own, named};
+pub use direct::{Committed, NotCommitted, commit_all, named};
 pub use place::{PlaceWhy, Placed, StartedBy, judge};
 
 /// Taken around every write to worktrees and the repositories they belong to (adding, rebuilding,

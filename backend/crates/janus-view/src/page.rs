@@ -720,6 +720,11 @@ fn work_place(st: &RunState, w: &Words) -> Option<GitPlace> {
             (Some(MergeState::Held), _) => {
                 tr!(l, "改动还没提交到 {b}：有没完成的", "Changes not committed to {b} yet: work left unfinished")
             }
+            (Some(MergeState::Waiting), _) => tr!(
+                l,
+                "改动还没提交到 {b}：等别的活改完这个文件夹",
+                "Changes not committed to {b} yet: something else is changing this folder"
+            ),
             (Some(MergeState::Blocked), _) => tr!(l, "改动还没提交到 {b}", "Changes not committed to {b} yet"),
             (_, Some(last)) => {
                 let at = short_sha(&last.result);

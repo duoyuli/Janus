@@ -244,10 +244,6 @@ pub fn file_number(path: &Path) -> io::Result<i64> {
     Ok(identity(path)?.1 as i64)
 }
 
-pub fn status_changed(_: &Metadata) -> Option<std::time::SystemTime> {
-    None
-}
-
 pub fn names_of(file: &File) -> io::Result<u64> {
     Ok(about(file)?.nNumberOfLinks.into())
 }

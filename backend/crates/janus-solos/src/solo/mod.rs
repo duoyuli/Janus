@@ -61,8 +61,6 @@ pub struct SoloState {
     /// running while it is open, interrupted once it closed to free its seat, failed when it broke
     /// off, cancelled when the person stopped it.
     pub status: RecordStatus,
-    /// It is in a turn in the person's folder itself, and the goal runs there may see what it changes.
-    pub(crate) in_folder: bool,
     /// What else works in that folder, as the person was last told.
     pub(crate) beside: Option<String>,
 }
@@ -176,7 +174,7 @@ impl Holder for Solo {
         self.kind == SoloKind::Loop
     }
 
-    /// A chat that works in the person's folder itself is on record there, and the person told what else is.
+    /// The person of a chat that works in their folder itself is told what else does.
     fn before_prompt(&self, _ctx: &Ctx<'_>) -> Before {
         let solos = self.solos().filter(|_| self.in_persons_folder());
         let Some((solos, me)) = solos.and_then(|s| Some((s.clone(), s.solo(&self.hub.id)?))) else {

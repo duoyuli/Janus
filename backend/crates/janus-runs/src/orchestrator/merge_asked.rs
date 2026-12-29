@@ -80,9 +80,8 @@ impl Runs {
         }
     }
 
-    /// `board_merge` for a run that changes the person's folder itself: its files are committed there,
-    /// what is unresolved let be. Files somebody else changed too are not: telling them apart takes the
-    /// person, whom the lead asks.
+    /// `board_merge` for a run that changes the person's folder itself: what is there is committed, what is
+    /// unresolved let be.
     fn commit_as_asked(
         &self,
         run: &Run,
@@ -109,8 +108,9 @@ impl Runs {
                 "You changed the result after the delivery, so it is not committed now: after this turn Janus has it critiqued, and the next delivery commits it to {on} as the user asked. An issue found from here on still holds it back until it is resolved."
             ));
         }
-        let done = self.commit_at_delivery(run, direct);
-        let note = self.direct_note(run, direct, &done);
+        let done = self.commit_at_delivery(&run.hub.id, &run.goal, &run.base_ref, direct);
+        let note = self.direct_note(&run.hub.id, direct, &done);
+        let state = done.state(false);
         match done {
             DeliveryMerge::Committed { mut data, .. } => {
                 let at = short_sha(data["result"].as_str().unwrap_or_default()).to_string();
@@ -119,7 +119,6 @@ impl Runs {
                 data["note"] = json!(note);
                 let text = format!("按用户的要求把改动提交到分支 {on}（提交 {at}），依据：「{quote}」");
                 self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Lead, text).data(data));
-                self.look(run, true);
                 Ok(tr!(
                     lang,
                     "{note}用户还要求推送的，现在推：git push origin {on}；没有说就不要推。",
@@ -130,10 +129,17 @@ impl Runs {
                 let why = why.words(lang);
                 tr!(
                     lang,
-                    "没有提交：{why}。改动都在文件夹里。把原因告诉用户，问清怎么办；用户明确同意把这些文件整个提交时，由你用 git 提交，只加用户同意的文件。",
-                    "Not committed: {why}. The changes are all in the folder. Tell the user why and ask what to do; once they clearly agree to have these files committed whole, commit them with git yourself, adding only the files they agreed to."
+                    "没有提交：{why}。改动都在文件夹里。把原因告诉用户，问清怎么办；用户要你处理时，按用户说的用 git 做。",
+                    "Not committed: {why}. The changes are all in the folder. Tell the user why and ask what to do; when they want you to deal with it, do as they say with git."
                 )
             }),
+            DeliveryMerge::Waiting(_) => {
+                let mut basis = basis;
+                basis["merge"] = json!({ "state": state, "note": note });
+                let text = format!("用户要求把改动提交到分支 {on}，依据：「{quote}」。别的活离开文件夹后提交");
+                self.sessions.emit(run, ev(EventKind::RunMergeAsked, Actor::Lead, text).data(basis));
+                Ok(note)
+            }
             _ => Ok(note),
         }
     }
