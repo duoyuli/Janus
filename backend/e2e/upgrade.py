@@ -63,6 +63,8 @@ QUIET = {"JANUS_STEWARD_TICK_MS": "86400000", "JANUS_RUNTIME_CHECK_AFTER_MS": "8
          "npm_config_registry": "http://127.0.0.1:9/"}
 # The steward's model key: a stand-in, never a real credential.
 STEWARD_KEY = "sk-e2e-not-a-key"
+# The data version from which a release keeps whole sessions itself, and says so.
+WHOLE_SESSIONS = 159
 # A snooze still on whenever the test runs (2100-01-01).
 SNOOZED_UNTIL = 4102444800000
 
@@ -627,7 +629,8 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, stewa
         for what, was in renamed_since(wrote).items():
             check(kept[what] == was, f"{what}升级后不变" + ("" if kept[what] == was else f"：\n{was}\n{kept[what]}"))
         check_steward_projects(home, **steward)
-        check_told_of_sessions(home)
+        if old_version < WHOLE_SESSIONS:
+            check_told_of_sessions(home)
     finally:
         new.stop()
     check_settled(tag, os.path.dirname(home), home, new, new_bin, old_version, latest)
