@@ -9,13 +9,21 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::withdrawal::Withdrawal;
 use serde_json::{Value, json};
 
 impl Sessions {
     /// The lead's (or a Loop's) question for the person (`ask_user`): checked, put on record and
-    /// left pending for the person's answer, which nobody awaits here.
-    pub fn escalate<H: Holder + ?Sized>(&self, run: &H, args: &Value) -> std::result::Result<(), String> {
+    /// left pending for the person's answer, which nobody awaits here. The question of a run a chat
+    /// dispatched goes to that chat first (`first`): the record says so from the start, so it never
+    /// shows in the person's inbox before. Its key.
+    pub fn escalate<H: Holder + ?Sized>(
+        &self,
+        run: &H,
+        args: &Value,
+        first: Option<&FirstAsked>,
+    ) -> std::result::Result<String, String> {
         let question = args["question"].as_str().unwrap_or("").trim();
         let why = args["why"].as_str().unwrap_or("").trim();
         if question.is_empty() || why.is_empty() {
@@ -30,10 +38,19 @@ impl Sessions {
         // Nobody awaits the answer here: it reaches the lead through `wait`.
         self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
             .map_err(|e| format!("{e:#}"))?;
-        self.emit(run, ev(EventKind::QuestionEscalated, Actor::Lead, format!("负责人请你决定：{}", clip(question, 60))).to(Actor::User).data(json!({
+        let mut data = json!({
             "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": Actor::Lead
-        })));
-        Ok(())
+        });
+        let asks = clip(question, 60);
+        let said = match first {
+            Some(first) => format!("负责人先问 {}：{asks}", first.name),
+            None => format!("负责人请你决定：{asks}"),
+        };
+        if let Some(first) = first {
+            data["firstAsked"] = json!(first);
+        }
+        self.emit(run, ev(EventKind::QuestionEscalated, Actor::Lead, said).to(Actor::User).data(data));
+        Ok(key)
     }
 
     /// The lead's (or a Loop's) `settle_questions`: the person answered these questions it handed

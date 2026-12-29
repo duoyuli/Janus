@@ -1,0 +1,402 @@
+//! A chat whose digital employee dispatches work: who may, what one person is handed and does in a copy,
+//! what comes back of it and when, and what stops it.
+
+use super::*;
+use crate::testkit::{chat, restart};
+use janus_base::lang::Lang;
+use janus_base::sys::RealPath;
+use janus_base::testkit::{git, write};
+use janus_kernel::records::RecordRow;
+use janus_model::chat::NewChat;
+use janus_model::dispatch::{HandedBack, HandedTo, HandedWhy};
+use janus_model::who::One;
+use janus_ports::SoloStarts;
+
+fn back(id: &str) -> HandedBack {
+    HandedBack {
+        id: id.into(),
+        title: id.into(),
+        who: "m1".into(),
+        why: HandedWhy::Done,
+        until: 1,
+        said: format!("{id} 做完了"),
+        key: None,
+    }
+}
+
+/// `SoloStarts::hand_back` of the piece of work `id`, the agent told `<id> 交回来了`.
+async fn hand_back(h: &Harness, chat: &str, id: &str) -> HandedTo {
+    let ports: &dyn SoloStarts = &*h.solos;
+    let words = |_: Lang| format!("{id} 交回来了");
+    ports.hand_back(chat, &back(id), &words).await.unwrap()
+}
+
+/// What comes back while the chat is in a turn waits for its end and goes in together, each on record
+/// as Janus's word with what the person reads of it, never the person's.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_comes_back_in_a_turn_goes_in_together_after_it() {
+    let h = harness("dispatch-back", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h.solos, "m1", "[hold] 先等等").await;
+    wait_until(&h.solos, &id, "the turn", |e| has(e, "session.prompt")).await;
+    for work in ["甲", "乙"] {
+        assert_eq!(hand_back(&h, &id, work).await, HandedTo::Told);
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!has(&events(&h.solos, &id), "message.delivered"), "nothing joins the turn");
+    release(&h, "chat-go", "");
+    wait_until(&h.solos, &id, "one reply to both", |e| replied(e, "甲 交回来了\n\n乙 交回来了")).await;
+    let evs = events(&h.solos, &id);
+    let told: Vec<&Event> = evs.iter().filter(|e| e.data.as_ref().is_some_and(|d| d["handed"].is_object())).collect();
+    assert!(told.len() == 2 && told.iter().all(|e| e.actor() == janus_model::record::Actor::Janus), "{told:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A closed chat opens again for it; one out of quota keeps it for when it goes on; a stopped one and
+/// one that is not there take nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_that_is_not_open_is_told_too() {
+    let h = harness("dispatch-closed", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h.solos, "m1", "你好").await;
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "你好")).await;
+    restart(&h.solos, &id).await;
+    assert_eq!(hand_back(&h, &id, "甲").await, HandedTo::Told);
+    wait_until(&h.solos, &id, "the reply", |e| replied(e, "甲 交回来了")).await;
+
+    quota_out(&h, "fake", true);
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "还有别的吗" }));
+    wait_until(&h.solos, &id, "it asks", |e| has(e, "quota.ran_out")).await;
+    assert!(settle(&h.solos, Duration::from_secs(20), || h.solos.solo(&id).is_none()).await);
+    assert_eq!(hand_back(&h, &id, "乙").await, HandedTo::Left);
+    assert!(h.solos.solo(&id).is_none(), "not opened to fail again");
+    quota_out(&h, "fake", false);
+    let out = data_of(&events(&h.solos, &id), "quota.ran_out").pop().unwrap();
+    let settled = json!({ "type": "quota", "key": out["key"] });
+    h.solos.act_on_solo(&h.solos.k.db.record(&id).unwrap().unwrap(), &action_of(settled)).await.unwrap();
+    wait_until(&h.solos, &id, "it reads it then", |e| {
+        data_of(e, "session.prompt").iter().any(|d| d["prompt"].as_str().is_some_and(|p| p.contains("乙 交回来了")))
+    })
+    .await;
+
+    act(&h, &id, json!({ "type": "cancel" }));
+    wait_status(&h.solos, &id, "cancelled").await;
+    let before = events(&h.solos, &id).len();
+    assert_eq!(hand_back(&h, &id, "丙").await, HandedTo::Stopped);
+    assert_eq!(events(&h.solos, &id).len(), before);
+    assert_eq!(hand_back(&h, "nobody", "丙").await, HandedTo::Gone);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Employee `lead` may dispatch work, `m1` may not; the project's folder is one the scripted agent answers
+/// in as in a chat, with nothing uncommitted. What ends of the work is followed.
+fn dispatching(name: &str) -> Harness {
+    let mut h = harness(name, &[("lead", false), ("m1", true), ("m2", true)], json!({}));
+    super::loop_hands::chats_in_project(&h);
+    h.repo = h.dir.join("chats/repo");
+    std::fs::remove_file(h.repo.join(LEFT_OPEN)).unwrap();
+    let db = &h.solos.k.db;
+    let mut lead = db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
+    lead["canDispatch"] = json!(true);
+    db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
+    h.solos.follow_dispatched();
+    h
+}
+
+/// A chat in the project with `who`, its first reply there and its turn over.
+async fn chat_with(h: &Harness, who: &str) -> String {
+    let who = One::Employee(who.into());
+    let c = NewChat { who, project: "ws".into(), text: "你好".into(), ..NewChat::default() };
+    let id = h.solos.create_chat(c).await.unwrap();
+    rested(h, &id).await;
+    id
+}
+
+async fn rested(h: &Harness, id: &str) {
+    eventually("between turns", || {
+        h.solos.solo(id).is_some_and(|s| s.hub.st.lock().unwrap().main.idle_since().is_some())
+    })
+    .await;
+}
+
+async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Result<Value, String> {
+    let (text, err) = tool(&h.solos, chat, "lead", name, args).await;
+    if err { Err(text) } else { Ok(serde_json::from_str(&text).unwrap()) }
+}
+
+/// `dispatch` of `goal` to m1: the id of the work.
+async fn handed(h: &Harness, chat: &str, goal: &str) -> String {
+    let made = call(h, chat, "dispatch", json!({ "goal": goal, "to": "m1" })).await.unwrap();
+    made["id"].as_str().unwrap().to_string()
+}
+
+/// What chat `chat` was told came back of `id`, each time.
+fn heard(h: &Harness, chat: &str, id: &str) -> Vec<Value> {
+    data_of(&events(&h.solos, chat), "user.message").into_iter().filter(|d| d["handed"]["id"] == id).collect()
+}
+
+async fn heard_is(h: &Harness, chat: &str, id: &str, whys: &[&str]) {
+    let all =
+        || heard(h, chat, id).iter().map(|d| d["handed"]["why"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    wait_until(&h.solos, chat, &format!("told of {id}: {whys:?}"), |_| all() == whys).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(all(), whys, "and no more than once each");
+}
+
+fn row(h: &Harness, id: &str) -> RecordRow {
+    h.solos.k.db.record(id).unwrap().unwrap()
+}
+
+fn copy_of(h: &Harness, id: &str) -> PathBuf {
+    h.solos.k.cfg.layout.chat_copy(id).real_path().unwrap()
+}
+
+/// Commit `text` as file `name` in the work's copy, on top of what the copy stands on.
+fn commit(copy: &Path, name: &str, text: &str) -> String {
+    write(&copy.join(name), text);
+    git(copy, &["add", "-A"]);
+    git(copy, &["commit", "-qm", name]);
+    git(copy, &["rev-parse", "HEAD"])
+}
+
+/// Only who may dispatch, in a project, has the tools and reads of them; who it hands work to has neither,
+/// though they might elsewhere, and calls refused by the server leave nothing behind.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_who_may_dispatch_has_the_tools_and_not_who_they_hand_work_to() {
+    let h = dispatching("dispatch-may");
+    let layer = |id: &str| {
+        let solo = h.solos.solo(id).unwrap();
+        h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &solo)
+    };
+    let hub = chat_with(&h, "lead").await;
+    assert!(layer(&hub).contains("可以派给") && layer(&hub).contains("m1"), "{}", layer(&hub));
+    let plain = chat_with(&h, "m1").await;
+    let alone = chat(&h.solos, "lead", "你好").await;
+    let work = handed(&h, &hub, "看一下").await;
+    let mut lead = h.solos.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    lead["canDispatch"] = json!(true);
+    h.solos.k.db.put_config(ConfigKind::Employee, "m1", &lead, now_ms()).unwrap();
+    let work_of_one_who_may = handed(&h, &hub, "再看一下").await;
+    for id in [&plain, &alone, &work, &work_of_one_who_may] {
+        for (name, args) in
+            [("dispatch", json!({ "goal": "修" })), ("dispatched", json!({})), ("stop", json!({ "id": work }))]
+        {
+            let refused = call(&h, id, name, args).await.unwrap_err();
+            assert!(refused.contains("没有这个工具"), "{refused}");
+        }
+        assert!(!layer(id).contains("可以派给"), "{}", layer(id));
+        assert!(h.solos.k.db.dispatched_by_chat(id).unwrap().is_empty());
+    }
+    assert!(layer(&work).contains("接口人「lead」派给你"), "{}", layer(&work));
+    let itself = call(&h, &hub, "dispatch", json!({ "goal": "修", "to": "lead" })).await.unwrap_err();
+    assert!(itself.contains("不能派给你自己"), "{itself}");
+    let nobody = call(&h, &hub, "dispatch", json!({ "goal": "修", "to": "没有的人" })).await.unwrap_err();
+    assert!(nobody.contains("m2"), "{nobody}");
+    assert!(call(&h, &hub, "dispatch", json!({ "goal": "修", "who": "m1" })).await.is_err(), "unknown arguments");
+    assert_eq!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().len(), 2);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Two pieces of work go on side by side, each in a copy, and each comes back once. Merged as the guide
+/// says; the one behind goes back to whoever did it, resolves the conflict in its copy, and is merged.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_pieces_of_work_are_done_checked_and_merged() {
+    let h = dispatching("dispatch-two");
+    write(&h.repo.join("mine.txt"), "mine\n");
+    let hub = chat_with(&h, "lead").await;
+    assert_eq!(PathBuf::from(row(&h, &hub).workdir), h.repo.real_path().unwrap(), "in the folder itself");
+    let (a, b) = (handed(&h, &hub, "甲").await, handed(&h, &hub, "乙").await);
+    for id in [&a, &b] {
+        heard_is(&h, &hub, id, &["done"]).await;
+        let said = heard(&h, &hub, id)[0]["text"].as_str().unwrap().to_string();
+        assert!(said.starts_with("（Janus 送来的，不是用户说的）") && said.contains("回复："), "{said}");
+        assert!(!copy_of(&h, id).join("mine.txt").exists(), "what is not committed stays");
+    }
+    let first = events(&h.solos, &a).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
+    assert_eq!((first.actor.as_str(), &first.data.unwrap()["by"]), ("janus", &json!("chat")));
+
+    let done = commit(&copy_of(&h, &a), "same.txt", "甲\n");
+    commit(&copy_of(&h, &b), "same.txt", "乙\n");
+    let seen = call(&h, &hub, "dispatched", json!({ "id": a })).await.unwrap();
+    assert_eq!((&seen["state"], &seen["copy"]["onTopOfBranch"]), (&json!("done"), &json!(true)), "{seen}");
+    assert_eq!((&seen["copy"]["commit"], &seen["copy"]["changedFiles"]), (&json!(done), &json!(["same.txt"])));
+    git(&h.repo, &["merge", "-q", "--ff-only", &done]);
+    let behind = call(&h, &hub, "dispatched", json!({ "id": b })).await.unwrap();
+    assert_eq!(behind["copy"]["onTopOfBranch"], false, "{behind}");
+
+    call(&h, &hub, "dispatch", json!({ "id": b, "goal": "跟上最新提交，解决冲突" })).await.unwrap();
+    heard_is(&h, &hub, &b, &["done", "done"]).await;
+    assert!(replied(&events(&h.solos, &b), "（来自接口人「lead」，不是用户本人）\n跟上最新提交"));
+    let copy = copy_of(&h, &b);
+    git(&copy, &["reset", "-q", "--hard", &done]);
+    let both = commit(&copy, "same.txt", "甲\n乙\n");
+    git(&h.repo, &["merge", "-q", "--ff-only", &both]);
+    assert_eq!(std::fs::read_to_string(h.repo.join("same.txt")).unwrap(), "甲\n乙\n");
+    assert_eq!(std::fs::read_to_string(h.repo.join("mine.txt")).unwrap(), "mine\n");
+    assert_eq!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().len(), 2, "sent back, not handed out anew");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// With `uncommitted`, what the person has not committed is a commit of its own in the copy.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_may_go_on_from_what_is_not_committed() {
+    let h = dispatching("dispatch-carry");
+    write(&h.repo.join("mine.txt"), "mine\n");
+    let hub = chat_with(&h, "lead").await;
+    let args = json!({ "goal": "接着写", "title": "接着", "to": "m1", "uncommitted": true });
+    let id = call(&h, &hub, "dispatch", args).await.unwrap()["id"].as_str().unwrap().to_string();
+    heard_is(&h, &hub, &id, &["done"]).await;
+    assert_eq!(std::fs::read_to_string(copy_of(&h, &id).join("mine.txt")).unwrap(), "mine\n");
+    let seen = call(&h, &hub, "dispatched", json!({ "id": id })).await.unwrap();
+    assert_eq!((&seen["title"], &seen["copy"]["carried"]["files"]), (&json!("接着"), &json!(["mine.txt"])));
+    assert_eq!(git(&h.repo, &["status", "--porcelain"]), "?? mine.txt");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A folder that is no Git repository takes one piece at a time, and the next once that is over.
+#[tokio::test(flavor = "multi_thread")]
+async fn outside_git_one_piece_goes_out_at_a_time() {
+    let h = dispatching("dispatch-plain");
+    std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
+    let hub = chat_with(&h, "lead").await;
+    let first = handed(&h, &hub, "[hold] 甲").await;
+    assert_eq!(PathBuf::from(row(&h, &first).workdir), h.repo.real_path().unwrap());
+    let refused = call(&h, &hub, "dispatch", json!({ "goal": "乙", "to": "m2" })).await.unwrap_err();
+    assert!(refused.contains("不是 Git 仓库") && refused.contains(&first), "{refused}");
+    assert_eq!(h.solos.k.db.dispatched_by_chat(&hub).unwrap().len(), 1);
+    release(&h, "chat-go", "");
+    heard_is(&h, &hub, &first, &["done"]).await;
+    let second = handed(&h, &hub, "乙").await;
+    heard_is(&h, &hub, &second, &["done"]).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What the person stops is told as their decision, what broke off as that; what the chat stops itself it
+/// is not told of. Each goes on in the same chat when it is given more.
+#[tokio::test(flavor = "multi_thread")]
+async fn stopped_and_broken_off_work_is_told_as_such() {
+    let h = dispatching("dispatch-stop");
+    let hub = chat_with(&h, "lead").await;
+    let id = handed(&h, &hub, "[slow] 甲").await;
+    wait_until(&h.solos, &id, "at work", |e| has(e, "session.prompt")).await;
+    assert_eq!(call(&h, &hub, "dispatched", json!({})).await.unwrap()["work"][0]["state"], "working");
+    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
+    heard_is(&h, &hub, &id, &["stopped"]).await;
+    assert!(heard(&h, &hub, &id)[0]["text"].as_str().unwrap().contains("被用户停掉了"));
+
+    let own = handed(&h, &hub, "[slow] 乙").await;
+    wait_until(&h.solos, &own, "at work", |e| has(e, "session.prompt")).await;
+    call(&h, &hub, "stop", json!({ "id": own })).await.unwrap();
+    rested(&h, &own).await;
+    heard_is(&h, &hub, &own, &[]).await;
+    assert_eq!(call(&h, &hub, "dispatched", json!({ "id": own })).await.unwrap()["state"], "stopped");
+    assert!(call(&h, &hub, "stop", json!({ "id": own })).await.unwrap_err().contains("没有在做"));
+    call(&h, &hub, "dispatch", json!({ "id": own, "goal": "接着做" })).await.unwrap();
+    heard_is(&h, &hub, &own, &["done"]).await;
+
+    call(&h, &hub, "dispatch", json!({ "id": own, "goal": "[fail] 再来" })).await.unwrap();
+    wait_until(&h.solos, &hub, "told it failed", |_| heard(&h, &hub, &own).len() == 2).await;
+    assert_eq!(heard(&h, &hub, &own)[1]["handed"]["why"], "failed");
+    let other = chat_with(&h, "lead").await;
+    assert!(call(&h, &other, "stop", json!({ "id": own })).await.unwrap_err().contains("没有派出过"), "another's");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What the person says in the work's own chat makes it theirs: the chat that dispatched it hears no more,
+/// sees that, and may not stop it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_person_takes_over_comes_back_no_more() {
+    let h = dispatching("dispatch-taken");
+    let hub = chat_with(&h, "lead").await;
+    let id = handed(&h, &hub, "甲").await;
+    heard_is(&h, &hub, &id, &["done"]).await;
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[hold] 我来说" }));
+    let in_turn = || h.solos.solo(&id).unwrap().hub.st.lock().unwrap().main.in_turn();
+    eventually("in the person's turn", in_turn).await;
+    assert!(call(&h, &hub, "stop", json!({ "id": id })).await.unwrap_err().contains("接手"));
+    release(&h, "chat-go", "");
+    wait_until(&h.solos, &id, "answered", |e| replied(e, "[hold] 我来说")).await;
+    rested(&h, &id).await;
+    heard_is(&h, &hub, &id, &["done"]).await;
+    let seen = call(&h, &hub, "dispatched", json!({})).await.unwrap();
+    assert!(seen["work"][0]["takenOver"].is_string(), "{seen}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Work that ended while Janus was down is told after it is back, once, whatever the restarts.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_ended_while_janus_was_down_is_told_once() {
+    let h = harness("dispatch-restart", &[("lead", false), ("m1", true)], json!({}));
+    let mut lead = h.solos.k.db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
+    lead["canDispatch"] = json!(true);
+    h.solos.k.db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
+    super::loop_hands::chats_in_project(&h);
+    let hub = chat_with(&h, "lead").await;
+    // Nobody follows it, as when Janus stops right after its last event.
+    let id = handed(&h, &hub, "甲").await;
+    wait_until(&h.solos, &id, "its reply", |e| replied(e, "")).await;
+    rested(&h, &id).await;
+    let cut = handed(&h, &hub, "[slow] 乙").await;
+    wait_until(&h.solos, &cut, "at work", |e| has(e, "session.prompt")).await;
+    assert!(heard(&h, &hub, &id).is_empty());
+    stop(&h.solos).await;
+    let mut told = vec![];
+    for _ in 0..2 {
+        let solos = served_solos(&h.dir, |_| {});
+        solos.recover().unwrap();
+        solos.follow_dispatched();
+        let of = |id: &str| {
+            let said = data_of(&events(&solos, &hub), "user.message");
+            said.into_iter().filter(|d| d["handed"]["id"] == id).map(|d| d["handed"]["why"].clone()).collect::<Vec<_>>()
+        };
+        wait_until(&solos, &hub, "both told", |e| {
+            of(&id).len() == 1 && of(&cut).len() == 1 && replied(e, "（Janus 送来的")
+        })
+        .await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        told.push((of(&id), of(&cut)));
+        stop(&solos).await;
+    }
+    let once = (vec![json!("done")], vec![json!("failed")]);
+    assert_eq!(told, [once.clone(), once]);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The same piece of work sent back and forth with nothing new changed is held until the person says
+/// something.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_that_goes_in_circles_waits_for_the_person() {
+    let h = dispatching("dispatch-circles");
+    let hub = chat_with(&h, "lead").await;
+    let id = handed(&h, &hub, "甲").await;
+    let mut whys = vec!["done"];
+    heard_is(&h, &hub, &id, &whys).await;
+    let again = || call(&h, &hub, "dispatch", json!({ "id": id, "goal": "再看看" }));
+    for _ in 1..janus_session::watch::LOOP_REPEAT {
+        again().await.unwrap();
+        whys.push("done");
+        heard_is(&h, &hub, &id, &whys).await;
+    }
+    let refused = again().await.unwrap_err();
+    assert!(refused.contains("没有新的改动"), "{refused}");
+    act(&h, &hub, json!({ "type": "message", "member": "lead", "text": "再试一次" }));
+    again().await.unwrap();
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The chat that dispatched work deleted, the work stays with its copy, and nobody is told of it; nor may
+/// others be brought into the chat while its work goes on.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_outlives_the_chat_that_dispatched_it() {
+    let h = dispatching("dispatch-gone");
+    let hub = chat_with(&h, "lead").await;
+    let id = handed(&h, &hub, "[hold] 甲").await;
+    write(&copy_of(&h, &id).join("half.txt"), "half\n");
+    let team = json!({ "lead": { "employee": "lead" }, "seats": [{ "employee": "m1" }] });
+    let crew = request(&h, &hub, &req(json!({ "type": "crew", "team": team }))).await;
+    assert!(format!("{:?}", crew.err().unwrap()).contains("还没结束"));
+    h.solos.delete_solo(&hub).await.unwrap();
+    release(&h, "chat-go", "");
+    wait_until(&h.solos, &id, "it goes on", |e| replied(e, "")).await;
+    assert_eq!(std::fs::read_to_string(copy_of(&h, &id).join("half.txt")).unwrap(), "half\n");
+    assert!(h.solos.k.db.record(&hub).unwrap().is_none(), "nothing brings the chat back");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

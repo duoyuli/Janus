@@ -5,25 +5,21 @@
 
 use super::dispatch::{Handed, from_loop};
 use crate::Solos;
+use crate::dispatch::{Passed, WorksFor};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::text::{clip, one_line};
 use janus_base::tr;
-use janus_kernel::records::solos::SolosDb;
 use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
-use janus_kernel::told::Happened;
 use janus_library::loops::LoopDef;
 use janus_model::chat::NewChat;
 use janus_model::loops::ChatEnd;
 use janus_model::pending::PendingKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
-use janus_model::record::quota::open;
 use janus_model::record::status::RecordStatus;
-use janus_model::record::{Actor, RecordKind, goal_title};
-use janus_model::seats::Asker;
+use janus_model::record::{Actor, RecordKind};
 use janus_model::who::One;
-use janus_session::{RecordSnapshot, SendTo, Sender, Steer};
 use serde_json::json;
 
 /// How much of a chat's reply its Loop is told.
@@ -73,20 +69,15 @@ impl Solos {
         handed: &Handed<'_>,
         lang: Lang,
     ) -> Result<String> {
-        let solos = self.me.upgrade().context("Janus is stopping")?;
         let name = self.library.person_in(one, lang)?.name;
-        let id = janus_base::util::new_id("r");
         let origin = RecordOrigin::Loop {
             loop_id: def.id.clone(),
             dispatch_key: handed.key.to_string(),
             source_url: handed.source.map(str::to_owned),
         };
-        let start = NewChat { id: id.clone(), who: one.clone(), project: def.project.clone(), ..NewChat::default() };
-        solos.start_chat(start, origin)?;
-        // Its first message is the Loop's, which names nothing: what it is about does.
-        self.k.db.set_solo_title(&id, &goal_title(handed.goal))?;
-        self.k.tell(Happened::Relisted(&id));
-        self.pass_to_chat(def, &id, handed).await?;
+        let start = NewChat { who: one.clone(), project: def.project.clone(), ..NewChat::default() };
+        let id = self.open_for_work(start, origin, handed.goal)?;
+        self.pass_to_chat(&id, WorksFor::Loop, &|l| loops_words(def, handed, l)).await?;
         Ok(tr!(
             lang,
             "已开对话 {id}，交给 {name}。它回复时会唤醒你。",
@@ -119,7 +110,7 @@ impl Solos {
                 "Key {key} was already dispatched: chat {id}, which the person stopped. Nothing was opened or passed on: their decision, so do not dispatch it again unless they ask."
             ));
         }
-        if self.pass_to_chat(def, id, handed).await? == Passed::Left {
+        if self.pass_to_chat(id, WorksFor::Loop, &|l| loops_words(def, handed, l)).await? == Passed::Left {
             return Ok(tr!(
                 lang,
                 "key {key} 已经有对话 {id}，没有另开。它的 Agent 额度用完了，在等用户决定怎么接着做：goal 已留在那里，用户处理之后它会读到。不要因此再派。",
@@ -139,33 +130,6 @@ impl Solos {
             "key {key} 已经有对话 {id}，没有另开：goal 已转告到那里。{waits}",
             "There is a chat for key {key} already, {id}, so nothing was opened: goal went there as news.{waits}"
         ))
-    }
-
-    /// Send chat `id` the Loop's words, opening its session again when it is closed: a schedule
-    /// waits for a seat behind the person. A closed one that waits for quota stays closed, since it
-    /// would only fail again: the words are left there for when it goes on.
-    async fn pass_to_chat(&self, def: &LoopDef, id: &str, handed: &Handed<'_>) -> Result<Passed> {
-        let solos = self.me.upgrade().context("Janus is stopping")?;
-        {
-            // Nothing settles the wait or opens the chat while the words are left.
-            let _turn = self.registry.revival(id).await;
-            if self.solo(id).is_none() && self.waits_for_quota_of(id)? {
-                let row = self.k.db.record(id)?.context("没有这个对话")?;
-                let lang = RecordSnapshot::of(&row.snapshot)?.language;
-                self.sessions.record_message(id, Actor::Janus, "lead", &loops_words(def, handed, lang))?;
-                return Ok(Passed::Left);
-            }
-        }
-        let chat = solos.resume_solo_by(id, Asker::Schedule).await?;
-        let words = loops_words(def, handed, chat.hub.lang);
-        let m = self.sessions.post_message(&*chat, Sender::Janus, "lead", "", &words, &[]);
-        self.sessions.send_steer(&*chat, SendTo::LEAD, Steer::Message(m))?;
-        Ok(Passed::Sent)
-    }
-
-    /// Whether chat `id` waits for the person to say how it goes on without quota.
-    fn waits_for_quota_of(&self, id: &str) -> Result<bool> {
-        Ok(!open(&self.k.db.events(id, 0)?).is_empty())
     }
 
     /// The Loop's last message to chat `id`, given the ends on the Loop's record (`ended`,
@@ -268,7 +232,7 @@ impl Solos {
     }
 
     /// What chat `row` asked the person for and still waits on, each in a line.
-    fn waits_for_person(&self, row: &RecordRow, lang: Lang) -> Vec<String> {
+    pub(crate) fn waits_for_person(&self, row: &RecordRow, lang: Lang) -> Vec<String> {
         let live = self.solo(&row.id).is_some();
         let asks = janus_base::config::logged(self.views.asks(row, live, lang), "reading what a chat asks");
         let asks = asks.map(|a| a.pending).unwrap_or_default();
@@ -279,14 +243,6 @@ impl Solos {
             )
             .collect()
     }
-}
-
-/// What became of the Loop's words to a chat (`pass_to_chat`).
-#[derive(PartialEq)]
-enum Passed {
-    Sent,
-    /// The chat waits for quota: they are there for when it goes on.
-    Left,
 }
 
 /// What the Loop hands over, as its chat reads it.

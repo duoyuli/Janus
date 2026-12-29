@@ -85,9 +85,14 @@ impl Solos {
     pub async fn resume_solo_by(self: &Arc<Self>, id: &str, asker: Asker) -> Result<Arc<Solo>> {
         self.registry.parked_gone(id).await?;
         let _turn = self.registry.revival(id).await;
-        if let Some(solo) = self.solo(id) {
-            return Ok(solo);
+        match self.solo(id) {
+            Some(solo) => Ok(solo),
+            None => self.reopen(id, asker),
         }
+    }
+
+    /// `resume_solo_by` for one not live; the caller holds the registry's revival turn.
+    pub(crate) fn reopen(self: &Arc<Self>, id: &str, asker: Asker) -> Result<Arc<Solo>> {
         let mut row = self.k.db.record(id)?.context("run not found")?;
         // Others may have been brought into the chat while this waited.
         let kind = row.kind.solo().ok_or(Why::from(SoloWhy::BecameRun))?;
@@ -141,6 +146,7 @@ impl Solos {
             kind,
             project: snapshot.project_id().map(str::to_owned),
             copy,
+            dispatches: row.dispatches(),
             workdir: PathBuf::from(row.workdir.as_str()),
             member,
             lang: snapshot.language,

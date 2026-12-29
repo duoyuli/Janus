@@ -8,7 +8,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::loops::WakeReason;
 use janus_model::record::SoloKind;
 use janus_model::record::status::RunOrigin;
-use janus_model::tools::Dispatches;
+use janus_model::tools::{ChatMay, Dispatches};
 use janus_solos::loops::LoopTool;
 use janus_solos::testkit::{cron, loop_input, new_loop, wake_prompts};
 
@@ -52,7 +52,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
     let say = janus_solos::Solos::tool_instructions(
-        SoloKind::Loop.tools(false, Dispatches::Runs),
+        SoloKind::Loop.tools(ChatMay::default(), Dispatches::Runs),
         janus_base::lang::Lang::Zh,
     );
     for tool in ["- dispatch：", "- ask_user：", "- next_wake："] {
@@ -322,11 +322,15 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     let layer = h.app.solos.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the project"), "{layer}");
     assert!(
-        janus_solos::Solos::tool_instructions(SoloKind::Loop.tools(false, Dispatches::Runs), live.hub.lang)
-            .contains("- next_wake: ")
+        janus_solos::Solos::tool_instructions(
+            SoloKind::Loop.tools(ChatMay::default(), Dispatches::Runs),
+            live.hub.lang
+        )
+        .contains("- next_wake: ")
     );
     assert!(!layer.contains("值班"), "{layer}");
-    let tools = janus_solos::Solos::tool_list(SoloKind::Loop.tools(false, Dispatches::Runs), live.hub.lang);
+    let tools =
+        janus_solos::Solos::tool_list(SoloKind::Loop.tools(ChatMay::default(), Dispatches::Runs), live.hub.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
     assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the project"));

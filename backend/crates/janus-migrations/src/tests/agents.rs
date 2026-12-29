@@ -303,7 +303,7 @@ fn agents_and_runtimes_take_the_screens_words() {
     assert_eq!(
         snapshot["members"],
         json!([{ "id": "lead", "kind": "codex", "agentName": "Codex", "employeePrompt": "只写测试", "employee": "pm",
-            "employeeVersion": null }])
+            "employeeVersion": null, "canDispatch": false }])
     );
     let agent: String = conn.query_row("SELECT agent FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
     assert_eq!(agent, "cx");

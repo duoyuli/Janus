@@ -18,6 +18,7 @@ use janus_base::pill::{Pill, Tone};
 use janus_kernel::Config;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
+use janus_model::dispatch::{HandedBack, HandedTo};
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -216,6 +217,25 @@ pub async fn idle(steward: &Steward) {
 struct Nothing;
 
 impl janus_ports::GoalRuns for Nothing {
+    fn question_returned(
+        &self,
+        _: &str,
+        _: &str,
+        _: janus_model::session::first_asked::Returned,
+    ) -> anyhow::Result<bool> {
+        Ok(false)
+    }
+
+    fn answer_from_chat<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+    ) -> janus_ports::Boxed<'a, anyhow::Result<janus_session::first_asked::Stands>> {
+        Box::pin(async { anyhow::bail!("no goal runs here") })
+    }
+
     fn enqueue(&self, _: NewGoal) -> Boxed<'_, Result<String>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
@@ -244,6 +264,14 @@ impl janus_ports::GoalRuns for Nothing {
         Ok(false)
     }
 
+    fn tell_from_chat<'a>(&'a self, _: &'a str, _: &'a (dyn Fn(Lang) -> String + Sync)) -> Boxed<'a, Result<()>> {
+        Box::pin(async { bail!("no goal runs in this test") })
+    }
+
+    fn stop<'a>(&'a self, _: &'a str) -> Boxed<'a, Result<()>> {
+        Box::pin(async { bail!("no goal runs in this test") })
+    }
+
     fn run_in_folder(&self, _: &std::path::Path) -> Option<String> {
         None
     }
@@ -264,6 +292,15 @@ impl janus_ports::SoloStarts for Nothing {
 
     fn wake_loop_now(&self, _: &str) -> Result<()> {
         bail!("no Loops in this test")
+    }
+
+    fn hand_back<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a HandedBack,
+        _: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<HandedTo>> {
+        Box::pin(async { bail!("no chats in this test") })
     }
 
     fn loop_of(&self, _: &str) -> Option<LoopGlance> {

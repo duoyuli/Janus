@@ -6,7 +6,8 @@
 pub mod marks;
 mod ports;
 
-use janus_model::inbox::{Alert, InboxEntry, RecordEntries};
+use janus_model::inbox::{Alert, At, InboxEntry, InboxKind, RecordEntries};
+use janus_model::pending::PendingKind;
 
 use crate::Holding;
 use crate::inbox::marks::InboxMark;
@@ -151,6 +152,11 @@ impl Holding {
             .map(|(project, rows)| (project.clone(), rows.iter().map(|w| w.entries.len()).sum()))
             .collect();
         let by_run = self.waiting_by_run(&pending, &candidates, lang)?;
+        // A chat that left a question to the person says so in its reply: one notice for both.
+        let question = InboxKind::Pending(PendingKind::Question);
+        let asks_there =
+            |run: &str| pending.iter().any(|e| e.kind == question && e.at.as_ref().is_some_and(|at| at.id == run));
+        replies.retain(|r: &Alert| !asks_there(&r.run));
         let alerts = pending.iter().map(Alert::of).chain(replies).collect();
         Ok(Inbox { pending, later, next_wake, by_project, project_counts, by_run, alerts })
     }
@@ -183,7 +189,7 @@ impl Holding {
         let asking = rows.iter().filter_map(|row| Some((row, *counts.get(row.id.as_str())?)));
         Ok(asking
             .map(|(row, count)| {
-                let people = self.people_of(&row.snapshot, &looks);
+                let people = self.library.people_of(&row.snapshot, &looks);
                 (row.id.clone(), RunWaiting { count, label: pending(count, lang), people })
             })
             .collect())
@@ -207,7 +213,16 @@ impl Holding {
         } else {
             names.get(&project_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["project"]["name"]))
         };
-        self.views.inbox_entries(row, project_name, self.live(&row.id), lang)
+        let mut read = self.views.inbox_entries(row, project_name, self.live(&row.id), lang)?;
+        if let Some(chat) = self.k.db.heard_by(row)? {
+            // The chat hears how it went and goes on with it, so the person is not told twice.
+            read.entries.retain(|e| !e.kind.told_to_dispatcher());
+            read.reply = None;
+            for e in read.entries.iter_mut().filter(|e| e.kind.shown_by_dispatcher()) {
+                e.at = Some(At { id: chat.id.clone(), owner: chat.kind.owner() });
+            }
+        }
+        Ok(read)
     }
 
     /// Forget the marks whose entries are gone (answered elsewhere, a run that moved on), so an

@@ -11,6 +11,7 @@ use crate::Solos;
 use janus_kernel::records::RecordOrigin;
 use janus_kernel::records::chats::ChatsDb;
 mod propose;
+mod questions;
 mod tidy;
 
 pub use propose::*;
@@ -63,11 +64,15 @@ impl Solos {
             "" => None,
             id => Some(self.library.project(id)?),
         };
-        let NewChat { id, text, images, .. } = c;
+        let NewChat { id, text, images, carry, .. } = c;
         let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
         let member = self.single_member(&employee)?;
         let lang = self.k.language();
-        let by = if matches!(origin, RecordOrigin::Loop { .. }) { StartedBy::Dispatch } else { StartedBy::Person };
+        let by = match origin {
+            RecordOrigin::Loop { .. } | RecordOrigin::Chat { .. } => StartedBy::Dispatch,
+            _ if member.can_dispatch => StartedBy::Dispatcher,
+            _ => StartedBy::Person,
+        };
         let (folder, mut snapshot) = match &project {
             Some(p) => (self.library.existing_folder(&p.path)?, json!({ "project": ProjectOf::of(p) })),
             None => (self.own_workdir(SoloKind::Chat, &id)?, json!({})),
@@ -76,6 +81,7 @@ impl Solos {
             RecordOrigin::User => format!("和 {name} 开始对话"),
             RecordOrigin::Steward { .. } => format!("管家替你和 {name} 开始对话"),
             RecordOrigin::Loop { .. } => format!("值班交给 {name} 一件事"),
+            RecordOrigin::Chat { .. } => format!("接口人派给 {name} 一件事"),
         };
         let line = line(&member.name);
         // Titled by its first message, once there is one (`title_by_first_message`).
@@ -83,7 +89,7 @@ impl Solos {
         // the folder.
         let _placing = project.is_some().then(|| self.worktree_writes.take());
         let place = match &project {
-            Some(_) => Some(self.place_chat(&id, folder.clone(), by, lang)?),
+            Some(_) => Some(self.place_chat(&id, folder.clone(), by, carry, lang)?),
             None => None,
         };
         if let (Some(all), Some(more)) = (snapshot.as_object_mut(), place.as_ref().map(ChatPlace::snapshot)) {
@@ -199,8 +205,12 @@ impl KindHooks for ChatHooks {
             .unwrap_or_default();
         let shared = shared_context_section(&project.shared_context, Wins::Chat, lang);
         let memory = solos.memories.memory_section(solo, MemoryAccess::Write);
-        let copy = solo.copy.as_ref().map(|c| format!("\n\n{}", c.guide(lang))).unwrap_or_default();
-        format!("{shared}{memory}{copy}")
+        let how = match solo.dispatches {
+            true => Some(solos.dispatch_guide(solo)),
+            false => solos.work_guide(solo, solo.copy.as_ref()).or_else(|| Some(solo.copy.as_ref()?.guide(lang))),
+        };
+        let how = how.map(|h| format!("\n\n{h}")).unwrap_or_default();
+        format!("{shared}{memory}{how}")
     }
 
     /// Whoever opened it hears what it said: a Loop waits for the reply.

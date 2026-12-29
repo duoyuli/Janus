@@ -21,6 +21,7 @@ mod audit;
 mod board;
 mod card;
 mod cards;
+mod dispatched;
 pub mod docs;
 pub mod feed;
 mod files;
@@ -224,8 +225,15 @@ impl Fold {
             words.name("lead")
         };
         let only = layout.session.as_deref();
-        let drawn =
-            sessions::Drawn { events: &self.shown, counts: &counts, lang: words.lang, detail, name: &name, only };
+        let drawn = sessions::Drawn {
+            events: &self.shown,
+            counts: &counts,
+            lang: words.lang,
+            detail,
+            reports: words.reports,
+            name: &name,
+            only,
+        };
         let mut sessions = sessions::sessions(&self.state, live, replaying, &drawn);
         // The group: the lead's conversation with the posts everyone should see in their place.
         let posts = self.feed.posts(&self.state, review.as_ref(), words);
@@ -339,6 +347,23 @@ impl Fold {
     /// for its own session, every one's without.
     pub fn page(&self, view: &RecordView, words: &Words, only: Option<&str>) -> page::Page {
         page::page(&self.state, &self.traces, view, words, only)
+    }
+
+    /// The cards of what the run waits on the person for, for the page of the chat that dispatched it
+    /// (`cards::dispatched_cards`).
+    fn cards_elsewhere(
+        &self,
+        live: bool,
+        words: &Words,
+        of: &cards::Of,
+        asks: impl Fn(&str) -> Option<janus_library::employee::Face>,
+    ) -> Vec<cards::RequestCard> {
+        let mut open = self.board.yours(&self.state);
+        for o in &mut open {
+            words.pending_fact(o, &self.state);
+        }
+        let cards = cards::cards(&self.state, &open, words, live, false);
+        cards::dispatched_cards(cards, &self.state, (of, words), &self.diffs, asks)
     }
 
     /// Only what the inbox reads: what waits on the person and the latest delivery's review,

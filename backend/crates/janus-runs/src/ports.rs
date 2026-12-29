@@ -13,11 +13,14 @@ use janus_model::record::status::RecordStatus;
 use janus_model::run::merge::{MergeBack, delivery_text};
 use janus_model::run::origin::NewGoal;
 use janus_model::run::status::SubtaskStatus;
+use janus_model::seats::Asker;
+use janus_model::session::first_asked::Returned;
 use janus_model::session::status::Parked;
 use janus_model::who::Team;
 use janus_ports::{Boxed, GoalRuns, Holds};
 use janus_session::Deleted;
 use janus_session::action::{RecordAction, Refused};
+use janus_session::first_asked::Stands;
 use janus_session::{SendTo, Sender, Steer};
 use std::path::Path;
 
@@ -53,6 +56,46 @@ impl GoalRuns for Runs {
         let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text(run.hub.lang), &[]);
         self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
         Ok(true)
+    }
+
+    fn question_returned(&self, run_id: &str, key: &str, why: Returned) -> Result<bool> {
+        Runs::question_returned(self, run_id, key, why)
+    }
+
+    fn answer_from_chat<'a>(
+        &'a self,
+        chat: &'a str,
+        run_id: &'a str,
+        key: &'a str,
+        answer: &'a str,
+    ) -> Boxed<'a, Result<Stands>> {
+        Box::pin(async move {
+            let runs = self.me.upgrade().context("Janus is stopping")?;
+            runs.answer_from_chat(chat, run_id, key, answer).await
+        })
+    }
+
+    fn tell_from_chat<'a>(
+        &'a self,
+        run_id: &'a str,
+        words: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<()>> {
+        Box::pin(async move {
+            let runs = self.me.upgrade().context("Janus is stopping")?;
+            let run = runs.resume_run_by(run_id, Asker::Schedule).await?;
+            let m = self.sessions.post_from_chat(&*run, &words(run.hub.lang));
+            self.sessions.send_steer(&*run, SendTo::LEAD, Steer::Message(m))
+        })
+    }
+
+    fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>> {
+        Box::pin(async move {
+            let runs = self.me.upgrade().context("Janus is stopping")?;
+            runs.act_on_run(run_id, &RecordAction::Cancel).await.map_err(|refused| match refused {
+                Refused::NotFound => anyhow::anyhow!("没有任务 {run_id}"),
+                Refused::Conflict(why) | Refused::Invalid(why) => why,
+            })
+        })
     }
 
     fn run_in_folder(&self, top: &Path) -> Option<String> {

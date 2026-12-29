@@ -997,6 +997,20 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "任务开始时记下在哪里改文件、为什么（run.created 的 place）：以前 Git 仓库里的任务都在副本里做，记为团队；在文件夹里做的，按有没有 Git 起点记为没有提交过或不是 Git 仓库；做到一半的任务照旧在原来的地方做完",
         steps: &[Step::Sql(steps::runs::WHERE_RUNS_WORK)],
     },
+    Migration {
+        version: 161,
+        name: "数字员工可以派活：记下谁可以（canDispatch），已有的数字员工、它们的每一版和做过的任务、对话里的成员都还不可以；任务和对话记下是哪个对话派出的（chat_id），以前都不是，侧栏的索引带上它",
+        steps: &[
+            Step::Add { at: Target::Config("employee"), field: "canDispatch", default: || serde_json::json!(false) },
+            Step::Custom(steps::employees::nobody_dispatched_yet),
+            Step::Custom(steps::runs::chats_dispatch),
+        ],
+    },
+    Migration {
+        version: 162,
+        name: "加默认数字员工「接口人」：听用户说要什么，派给合适的人做，核对后汇报；已有的数字员工、团队和项目默认交给谁都不变",
+        steps: &[Step::Defaults(steps::employees::add_liaison)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

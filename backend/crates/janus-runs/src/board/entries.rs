@@ -16,6 +16,7 @@ use janus_model::run::event_data::FailReason;
 use janus_model::run::issues::Issue;
 use janus_model::session::delivery::Delivery;
 use janus_session::LOOP_REPEAT;
+use janus_session::action::By;
 use janus_session::watch::StallReason;
 use serde_json::Value;
 
@@ -157,11 +158,23 @@ fn answer_note(lang: Lang, d: &Value) -> String {
     d["note"].as_str().filter(|n| !n.is_empty()).map(|n| tr!(lang, "（补充：{n}）", " (note: {n})")).unwrap_or_default()
 }
 
+/// Whether the Agent of the chat that dispatched the run gave this answer (`By::Chat`), not the person.
+fn from_chat(d: &Value) -> bool {
+    d["by"] == By::Chat.as_str()
+}
+
 /// The person's answer to a question the lead handed them (`question.answered` `data`), as the
 /// message the lead gets when it is off duty and reads no board.
 pub fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
     let answer = d["answer"].as_str().unwrap_or("");
     let note = answer_note(lang, d);
+    if from_chat(d) {
+        return tr!(
+            lang,
+            "你问用户的「{question}」，派出这个任务的 Agent 先答了，不是用户说的：{answer}{note}",
+            "The Agent that dispatched this run answered the question you handed over, \"{question}\"; these are not the user's words: {answer}{note}"
+        );
+    }
     tr!(
         lang,
         "你交给用户的问题「{question}」有了回答：{answer}{note}",
@@ -287,6 +300,13 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
         EventKind::QuestionAnswered if e.actor() != Actor::Lead => {
             let answer = d["answer"].as_str().unwrap_or("");
             let note = answer_note(lang, &d);
+            if from_chat(&d) {
+                return Some(tr!(
+                    lang,
+                    "- [已回答] {it}· 派出这个任务的 Agent 回答了 {name} 的提问：{answer}{note}。你不用再回答。",
+                    "- [Answered] {it} · The Agent that dispatched this run answered {name}'s question: {answer}{note}. You need not answer it."
+                ));
+            }
             tr!(
                 lang,
                 "- [用户已回答] {it}· {name} 的提问由用户直接回答了：{answer}{note}。你不用再回答。",
@@ -406,6 +426,13 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
         }
         let note = answer_note(lang, d);
         let answer = d["answer"].as_str().unwrap_or("");
+        if from_chat(d) {
+            return Some(tr!(
+                lang,
+                "- [已回答] 派出这个任务的 Agent 回答了你交出的问题，不是用户说的：{answer}{note}",
+                "- [Answered] The Agent that dispatched this run answered the question you handed over; these are not the user's words: {answer}{note}"
+            ));
+        }
         return Some(tr!(
             lang,
             "- [用户决定] 用户回答了你交出的问题：{answer}{note}",

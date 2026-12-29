@@ -5,23 +5,18 @@
 use super::Holding;
 use crate::inbox::{Inbox, pressing};
 use anyhow::Result;
-use janus_agents::kinds::AgentKind;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::{RecordRow, RecordsDb, RecordsPage, Within};
 use janus_library::employee::Face;
-use janus_library::employee::looks::Looks;
 use janus_library::project::Project;
 use janus_model::chat::ChatChanges;
-use janus_model::employee::hue::Hue;
 use janus_model::inbox::InboxEntry;
-use janus_model::json::text;
 use janus_model::record::events::EventKind;
 use janus_model::record::glance::RecordGlance;
 use janus_model::record::ops::{self, OpAnswer, RecordOp};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
-use janus_model::who::Who;
 use janus_session::RecordSnapshot;
 use janus_session::{project_of, row_title};
 use serde::{Deserialize, Serialize};
@@ -57,6 +52,22 @@ pub struct ListedRecord {
     pub project_name: Option<String>,
     /// For a chat whose copy has changes the person's branch does not.
     pub in_copy: Option<InCopy>,
+    /// In the sidebar, what the chat's digital employee dispatched, which is listed below it instead
+    /// of beside it; `None` for a record that dispatched nothing, and in the other lists.
+    pub under: Option<Under>,
+}
+
+/// What a chat dispatched, below its row in the sidebar.
+#[derive(Clone, Serialize)]
+pub struct Under {
+    /// How many things in all of it wait on the person.
+    pub waiting: usize,
+    /// What waits on the person there, in its own words when it is one record's: 「等你审批」,
+    /// 「2 件等你」; empty when nothing does. The end of the chat's row says it while these are folded.
+    pub label: String,
+    pub records: Vec<ListedRecord>,
+    /// How many of it are not listed.
+    pub more: usize,
 }
 
 /// What a chat's row says of the changes still in its copy.
@@ -172,7 +183,7 @@ impl Holding {
                         .resting(&row, &label, lang)
                         .unwrap_or_else(|| clock.brief(logged.get(&row.id).copied().unwrap_or(row.created_at), lang)),
                 };
-                let people = self.people_of(&row.snapshot, &looks);
+                let people = self.library.people_of(&row.snapshot, &looks);
                 let (owner, waiting) = (row.kind.owner(), asked.len());
                 let in_copy = left
                     .get(&row.id)
@@ -191,6 +202,7 @@ impl Holding {
                     project,
                     project_name,
                     in_copy,
+                    under: None,
                 }
             })
             .collect();
@@ -234,46 +246,6 @@ impl Holding {
             project,
             project_name,
         }
-    }
-
-    /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken
-    /// but for those who left, each as its digital employee looks now (`looks`; one deleted since has
-    /// no picture), in the colors its own page tells them apart by; while a goal waits to be set up,
-    /// whom it was given to.
-    pub(crate) fn people_of(&self, snapshot: &Value, looks: &Looks) -> Vec<Face> {
-        let Some(members) = snapshot["members"].as_array() else {
-            let who = Who::deserialize(&snapshot["who"]).ok();
-            // A preset deleted meanwhile has nobody to show.
-            let crew = who.and_then(|who| self.library.crew(&who).ok());
-            let mut faces: Vec<Face> = crew
-                .iter()
-                .flat_map(|c| c.people())
-                .map(|one| self.library.face(&one, Lang::of_snapshot(snapshot)))
-                .collect();
-            let employees = faces.iter().enumerate().filter(|(_, f)| f.agent_kind.is_none());
-            let hues = looks.together(employees.map(|(i, f)| (f.id.as_str(), i == 0)));
-            for face in faces.iter_mut().filter(|f| f.agent_kind.is_none()) {
-                face.hue = hues[&face.id];
-            }
-            return faces;
-        };
-        let hues = looks.of_members(&snapshot["members"]);
-        let mut members: Vec<&Value> = members.iter().filter(|m| m["left"] != true).collect();
-        members.sort_by_key(|m| m["lead"] != true);
-        members
-            .into_iter()
-            .map(|m| {
-                let (employee, name) = (text(&m["employee"]), text(&m["name"]));
-                let itself = employee.is_empty();
-                Face {
-                    hue: hues.get(&employee).copied().unwrap_or(Hue::Grey),
-                    avatar: looks.avatar(&employee),
-                    agent_kind: m["kind"].as_str().and_then(AgentKind::parse).filter(|_| itself),
-                    id: if itself { text(&m["agent"]) } else { employee },
-                    name,
-                }
-            })
-            .collect()
     }
 }
 

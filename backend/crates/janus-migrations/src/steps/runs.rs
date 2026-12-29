@@ -9,7 +9,7 @@
 //! screens name them (94), its record, outputs and folders named as the screens name them
 //! (95), chats, Loops' sessions and consolidations moved out to `solos` (97), and the logs and
 //! commands that are a run's or a Solo's naming the record they belong to (98), and the start of
-//! an MCP call naming its server (142), and each run's start saying where it changes files (160).
+//! an MCP call naming its server (142), and each run's start saying where it changes files (160), and which chat dispatched a record (161).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -85,6 +85,24 @@ pub const DISPATCH_KEYS_BY_PROJECT: &str = "CREATE UNIQUE INDEX runs_dispatch_ke
                ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;
              CREATE UNIQUE INDEX solos_dispatch_key
                ON solos (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, origin, dispatch_key) WHERE dispatch_key IS NOT NULL;";
+
+/// Data version 161: a record says which chat dispatched it (`chat_id`), and the indexes the sidebar
+/// sorts by carry it.
+pub fn chats_dispatch(tx: &Transaction) -> Result<usize> {
+    for table in ["runs", "solos"] {
+        super::add_columns(tx, table, &[("chat_id", "TEXT")])?;
+    }
+    tx.execute_batch(
+        "DROP INDEX IF EXISTS runs_heads; DROP INDEX IF EXISTS solos_heads;
+         CREATE INDEX runs_heads
+           ON runs (CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status, chat_id);
+         CREATE INDEX solos_heads
+           ON solos (kind, CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.project.id') END, created_at, id, status, chat_id);
+         CREATE INDEX IF NOT EXISTS runs_chat ON runs (chat_id) WHERE chat_id IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS solos_chat ON solos (chat_id) WHERE chat_id IS NOT NULL;",
+    )?;
+    Ok(0)
+}
 
 /// Data version 142: an agent's call of an MCP tool says whose it is from its start (`data.mcp`), as
 /// it says once it is over: the server of the call that ended under the same id.

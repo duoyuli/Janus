@@ -3,6 +3,7 @@
 //! look at, and the answers one click gives. Written here once for every client.
 
 use super::board::BoardFacts;
+use super::lines::SentBy;
 use super::review::Review;
 use super::timeline::Person;
 use super::{PermissionKind, RunState, text, truthy};
@@ -11,6 +12,7 @@ use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, span};
 use janus_base::tr;
+use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::hue::Hue;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
@@ -18,6 +20,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
+use janus_model::session::first_asked::Returned;
 use janus_model::session::status::MemberStatus;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
@@ -49,6 +52,12 @@ pub struct Words {
     /// How those who wait for an Agent's quota can go on, by the wait's key (`Views::quota_choices`):
     /// the Agents as they are now, not as the log left them.
     pub quota: HashMap<String, QuotaNow>,
+    /// Who works on each record this chat dispatched, by its id.
+    pub dispatched: HashMap<String, Vec<Face>>,
+    /// For a record another chat dispatched: that it did, over what it said here.
+    pub sent_by: Option<SentBy>,
+    /// A chat another one dispatched, which hears what comes of it until the person writes here.
+    pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
     pub zone: jiff::tz::TimeZone,
 }
@@ -65,6 +74,11 @@ pub struct QuotaNow {
 /// A collaborator that asked the lead, wherever its status is written.
 pub(super) fn lead_answers(l: Lang) -> &'static str {
     l.pick("等负责人回答", "Waiting for the lead's answer")
+}
+
+/// A question the chat that dispatched the run has: whose it is to answer, and that the person may.
+pub(super) fn first_has_it(name: &str, l: Lang) -> String {
+    tr!(l, "先交给 {name} 回答了，你也可以直接答", "{name} has it first; you can answer it yourself too")
 }
 
 impl Words {
@@ -100,6 +114,9 @@ impl Words {
             title: String::new(),
             loop_title: None,
             quota: HashMap::new(),
+            dispatched: HashMap::new(),
+            sent_by: None,
+            reports: false,
             zone,
         }
     }
@@ -676,6 +693,14 @@ impl Words {
             } else {
                 format!("{subtask} · {}", o.subtask_title)
             };
+            // Whose it is before the person, or why it came back from them.
+            let who = match &o.first {
+                Some(first) => first_has_it(&first.name, l),
+                None => Returned::told(&o.returned, l),
+            };
+            if !who.is_empty() {
+                o.sub = if o.sub.is_empty() { who } else { format!("{} · {who}", o.sub) };
+            }
         }
     }
 

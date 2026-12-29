@@ -4,18 +4,23 @@
 //! where goal runs and Solos meet (`janus_ports::Records`); a Loop's title of the Loops
 //! (`janus_ports::SoloStarts`).
 
+use crate::aside::Waiting;
+use crate::cards::{Of, RequestCard};
+use crate::dispatched::Dispatcher;
+use crate::sessions::member_key;
 use crate::store::ViewsDb;
 use crate::{Drawn, Fold, Layout, RecordView, Views, Words, resources, suggest};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::Library;
 use janus_library::employee::looks::Looks;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::ops;
-use janus_model::record::{RecordKind, SoloKind};
+use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_ports::{Records, SoloStarts};
 use janus_session::{RecordSnapshot, Sessions, row_title};
 use serde_json::Value;
@@ -28,9 +33,9 @@ use std::sync::Arc;
 pub struct Pages {
     pub(crate) k: Arc<Kernel>,
     pub(crate) views: Arc<Views>,
-    library: Arc<Library>,
+    pub(crate) library: Arc<Library>,
     sessions: Arc<Sessions>,
-    records: Arc<dyn Records>,
+    pub(crate) records: Arc<dyn Records>,
     loops: Arc<dyn SoloStarts>,
 }
 
@@ -63,6 +68,16 @@ impl Pages {
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.records.live(id);
         let facts = self.records.facts(&row);
+        let from = self.dispatched_from(&row, lang)?;
+        words.sent_by = from.as_ref().map(|f| f.sent_by.clone());
+        words.reports = from.is_some() && !self.k.db.taken_over(id)?;
+        // Who the rows of the work it dispatched show, before they are written.
+        let given = if row.dispatches() { self.k.db.dispatched_by_chat(id)? } else { vec![] };
+        if !given.is_empty() {
+            let looks = self.library.looks()?;
+            let people = |r: &RecordRow| (r.id.clone(), self.library.people_of(&r.snapshot, &looks));
+            words.dispatched = given.iter().map(people).collect();
+        }
         let work = row.kind.copy_dir(&self.k.cfg.layout, id);
         let mut show = |f: &Fold, replaying: bool| -> Result<RecordView> {
             self.views.quota_choices(&row, &f.state, &mut words)?;
@@ -79,7 +94,53 @@ impl Pages {
             None => self.views.current(id, |f| show(f, false))??,
         };
         view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
+        view.page.from = from;
+        if row.dispatches() {
+            view.page.note = Some(Placed::from(PlaceWhy::Dispatcher).words(lang));
+        }
+        if until.is_none() && !given.is_empty() {
+            let turn = view.state.lead_turn();
+            let by = Dispatcher { name: words.name(Actor::Lead.as_str()), in_turn: live && !turn.idle };
+            view.page.dispatched = Some(self.dispatched(&given, &by, lang)?);
+            let cards = self.cards_of(&given, lang)?;
+            if let Some(lead) = view.sessions.get_mut(&member_key("lead")) {
+                lead.requests.extend(cards.iter().map(|c| Waiting { key: c.key.clone(), row: None }));
+            }
+            view.cards.extend(cards);
+        }
         Ok(Some(view))
+    }
+
+    /// What the work a chat dispatched, `rows`, waits on the person for, as cards of the chat's own page.
+    /// Work the person took over is theirs to follow where it is.
+    fn cards_of(&self, rows: &[RecordRow], lang: Lang) -> Result<Vec<RequestCard>> {
+        let looks = self.library.looks()?;
+        let mut out = vec![];
+        for row in rows {
+            let live = self.records.live(&row.id);
+            if !self.views.asks_of(row, live, lang)?.pending.iter().any(|p| p.you) || self.k.db.taken_over(&row.id)? {
+                continue;
+            }
+            let of = Of {
+                id: row.id.clone(),
+                owner: row.kind.owner(),
+                title: row_title(row, lang),
+                people: self.library.people_of(&row.snapshot, &looks),
+                by: None,
+                folder: row.workdir.clone(),
+            };
+            let members = super::list(&row.snapshot["members"]);
+            // An employee's face has their id, an Agent's own its Agent's.
+            let asks = |member: &str| {
+                let m = members.iter().find(|m| m["id"] == member || (member == "lead" && m["lead"] == true))?;
+                let id =
+                    [&m["employee"], &m["agent"]].into_iter().find_map(|v| v.as_str().filter(|v| !v.is_empty()))?;
+                of.people.iter().find(|f| f.id == id).cloned()
+            };
+            let words = Words::of(lang, &row.snapshot, self.k.time_zone());
+            out.extend(self.views.current(&row.id, |f| f.cards_elsewhere(live, &words, &of, asks))?);
+        }
+        Ok(out)
     }
 
     /// How the digital employees a record of `snapshot` can name look now: its members, and in a chat

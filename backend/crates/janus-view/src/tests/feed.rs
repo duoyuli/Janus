@@ -142,6 +142,22 @@ fn the_leads_own_decision_waits_in_the_group() {
     assert_eq!(settled(&view(&plain)), "已撤回");
 }
 
+/// A question the chat that dispatched the run has first asks nobody in the group: the post says whose
+/// it is, then who answered.
+#[test]
+fn a_question_another_chat_has_first_says_whose_it_is() {
+    let mut log = goal_run();
+    log.add(ev("question.escalated").actor("lead").data(json!({
+        "key": "d1", "question": "要不要发布？", "firstAsked": { "chat": "c1", "name": "小林" },
+    })));
+    let ask = |v: &RecordView| posts(v).into_iter().find(|p| p.kind == PostKind::Ask).unwrap().clone();
+    let v = view(&log);
+    assert!(!ask(&v).you && v.feed.mentions.is_empty());
+    assert_eq!(ask(&v).settled, "先交给 小林 回答了，你也可以直接答");
+    log.add(ev("question.answered").actor("user").data(json!({ "key": "d1", "answer": "发布", "by": "chat" })));
+    assert_eq!(ask(&view(&log)).settled, "小林 答了：发布");
+}
+
 /// `decision.withdrawn` for the lead's question `key`, `reason` as Janus writes it.
 fn withdraw(log: &mut Log, key: &str, reason: &str) {
     log.add(ev("decision.withdrawn").data(json!({ "key": key, "reason": reason })));

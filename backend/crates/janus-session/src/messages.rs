@@ -6,6 +6,7 @@ use crate::action::By;
 use crate::*;
 use anyhow::Result;
 use janus_base::text::clip;
+use janus_model::dispatch::HandedBack;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
@@ -29,6 +30,34 @@ impl Sessions {
         let (id, e) = message_event(from.actor(), to, subtask, text, images);
         self.emit(h, e);
         Msg { id, text: text.to_string(), from }
+    }
+
+    /// `post_message` for what a chat's digital employee tells the main session of a record it
+    /// dispatched: not the person's word (`By::Chat`).
+    pub fn post_from_chat<H: Holder + ?Sized>(&self, h: &H, text: &str) -> Msg {
+        let (id, e) = from_chat_event(text);
+        self.emit(h, e);
+        Msg { id, text: text.to_string(), from: Sender::Janus }
+    }
+
+    /// `post_from_chat` in record `id`, which is not live: its next session takes it with the others
+    /// that never reached it.
+    pub fn record_from_chat(&self, id: &str, text: &str) -> Result<()> {
+        self.record(id, from_chat_event(text).1).map(drop)
+    }
+
+    /// `post_message` for what came of work the chat `h` dispatched: its agent reads `text`, the
+    /// person `back`.
+    pub fn post_handed_back<H: Holder + ?Sized>(&self, h: &H, back: &HandedBack, text: &str) -> Msg {
+        let (id, e) = handed_back_event(back, text);
+        self.emit(h, e);
+        Msg { id, text: text.to_string(), from: Sender::Dispatched }
+    }
+
+    /// `post_handed_back` into chat `id`, which is not live: its next session takes it with the others
+    /// that never reached it.
+    pub fn record_handed_back(&self, id: &str, back: &HandedBack, text: &str) -> Result<()> {
+        self.record(id, handed_back_event(back, text).1).map(drop)
     }
 
     /// `post_message` for what tells a main session to go on with a turn that broke off
@@ -110,14 +139,16 @@ impl Sessions {
         let n = first_batch(&ctl.queued);
         let msgs: Vec<Msg> = ctl.queued.drain(..n).collect();
         if !msgs.is_empty() {
-            let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
-            self.emit(
-                h,
-                ev(EventKind::MessageDelivered, Actor::Janus, why(msgs.len()))
-                    .to(Actor::of(ctx.member))
-                    .scope(ctx.subtask, ctx.attempt)
-                    .data(json!({ "ids": ids })),
-            );
+            let why = why(msgs.len());
+            for ids in told_apart(&msgs) {
+                self.emit(
+                    h,
+                    ev(EventKind::MessageDelivered, Actor::Janus, why.clone())
+                        .to(Actor::of(ctx.member))
+                        .scope(ctx.subtask, ctx.attempt)
+                        .data(json!({ "ids": ids })),
+                );
+            }
         }
         let text = msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
         if command {
@@ -397,18 +428,27 @@ impl Sessions {
         if notes.is_empty() {
             return;
         }
-        let ids: Vec<&str> = notes.iter().map(|m| m.id.as_str()).collect();
-        self.emit(
-            h,
-            ev(
-                EventKind::MessageDelivered,
-                Actor::Janus,
-                format!("把你留给 {member} 的 {} 条消息带进这次会话", notes.len()),
-            )
-            .to(Actor::of(member))
-            .data(json!({ "ids": ids })),
-        );
+        for ids in told_apart(notes) {
+            self.emit(
+                h,
+                ev(
+                    EventKind::MessageDelivered,
+                    Actor::Janus,
+                    format!("把你留给 {member} 的 {} 条消息带进这次会话", notes.len()),
+                )
+                .to(Actor::of(member))
+                .data(json!({ "ids": ids })),
+            );
+        }
     }
+}
+
+/// The ids of `msgs`, delivered together, as their events say it: each piece of dispatched work
+/// that came back is one of its own, since the conversation shows each as a row.
+fn told_apart(msgs: &[Msg]) -> Vec<Vec<&str>> {
+    msgs.chunk_by(|a, b| a.from != Sender::Dispatched && b.from != Sender::Dispatched)
+        .map(|together| together.iter().map(|m| m.id.as_str()).collect())
+        .collect()
 }
 
 /// What the agent hears when the person it waited for lets it go on (`wait_for_person`).
@@ -499,6 +539,20 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
         }
     }
     e
+}
+
+/// What a chat says in a record it dispatched as an event of that record, and its id.
+fn from_chat_event(text: &str) -> (String, Ev) {
+    let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
+    By::Chat.mark(e.data.get_or_insert_default());
+    (id, e)
+}
+
+/// What came of dispatched work as an event of the chat that dispatched it, and its id.
+fn handed_back_event(back: &HandedBack, text: &str) -> (String, Ev) {
+    let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
+    e.data.get_or_insert_default()["handed"] = json!(back);
+    (id, e)
 }
 
 /// `user.message` for a message as it is sent, and its id.
@@ -657,7 +711,7 @@ fn notes_text(notes: &[Msg], lang: janus_base::lang::Lang) -> String {
             Sender::Lead => {
                 janus_base::tr!(lang, "\n\n负责人的留言：\n{lines}", "\n\nNotes from the lead:\n{lines}")
             }
-            Sender::Janus => {
+            Sender::Janus | Sender::Dispatched => {
                 janus_base::tr!(lang, "\n\nJanus 的通知：\n{lines}", "\n\nNotices from Janus:\n{lines}")
             }
         });

@@ -3,6 +3,7 @@
 //! over.
 
 use super::*;
+use crate::store::projects::StewardProjectsDb;
 use janus_kernel::records::RecordsDb;
 use janus_model::chat::NewChat;
 use janus_model::record::Actor;
@@ -33,6 +34,22 @@ impl Steward {
             .filter(|e| e.actor() == Actor::User && e.subtask.is_none())
             .count();
         Ok(said as i64 > d.chat_sends)
+    }
+
+    /// The dispatch that started the chat which dispatched `row`, and that chat, when the steward
+    /// started it.
+    pub(super) fn started_above(&self, row: &RecordRow) -> Result<Option<(Dispatch, RecordRow)>> {
+        let Some(chat) = row.origin.chat_id() else { return Ok(None) };
+        let Some(d) = self.k.db.dispatch_of_run(chat)? else { return Ok(None) };
+        Ok(self.k.db.record(chat)?.map(|chat| (self.as_it_stands(d, &chat), chat)))
+    }
+
+    /// The dispatch the steward answers for in `row`, which a chat it started dispatched: none once
+    /// the person took either over.
+    pub(super) fn heard_for(&self, row: &RecordRow) -> Result<Option<Dispatch>> {
+        let Some((d, chat)) = self.started_above(row)? else { return Ok(None) };
+        let holds = self.k.db.heard_by(row)?.is_some() && !self.chat_taken_over(&d, &chat.id)?;
+        Ok(holds.then_some(d))
     }
 
     /// What the agent of chat `run` said last before event `upto` (its last words after its last

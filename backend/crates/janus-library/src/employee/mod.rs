@@ -74,6 +74,9 @@ pub struct Employee {
     /// Whether, in a chat, it may propose new digital employees for the person to create
     /// (`propose_employees`). Only the person turns it on, in the editor: an employee file never does.
     pub propose_employees: bool,
+    /// Whether, in a chat of a project, it may dispatch work to others (`dispatch`). Only the person
+    /// turns it on, in the editor: neither an employee file nor a proposal ever does.
+    pub can_dispatch: bool,
     /// The hash of its picture (`data/employees/<id>/avatar.png`); empty when it has none.
     pub avatar: String,
     /// When the person archived it: it is chosen for nothing until it is restored
@@ -147,6 +150,7 @@ pub struct EmployeeInput {
     pub session: Value,
     pub lead: bool,
     pub propose_employees: bool,
+    pub can_dispatch: bool,
 }
 
 impl From<&Employee> for EmployeeInput {
@@ -164,6 +168,7 @@ impl From<&Employee> for EmployeeInput {
             session: employee.session.clone(),
             lead: employee.lead,
             propose_employees: employee.propose_employees,
+            can_dispatch: employee.can_dispatch,
         }
     }
 }
@@ -344,6 +349,7 @@ impl Library {
             session,
             lead: input.lead,
             propose_employees: input.propose_employees,
+            can_dispatch: input.can_dispatch,
             // The picture changes through `set_employee_avatar`.
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
             // It is archived and restored by the person's own action, not by an edit.
@@ -487,6 +493,7 @@ impl Library {
                     &EmployeeInput {
                         id: default.id.clone(),
                         propose_employees: default.propose_employees,
+                        can_dispatch: default.can_dispatch,
                         ..EmployeeInput::from(&default.file)
                     },
                     Lang::Zh,

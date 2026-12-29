@@ -391,7 +391,7 @@ impl Runs {
         self.sessions.bundle_members(&dirs, &members, queued.language)?;
         let by = match self.k.db.latest_event(id, EventKind::RunCrew)? {
             Some(_) => StartedBy::Chat,
-            None if row.origin == RunOrigin::Loop => StartedBy::Dispatch,
+            None if row.origin == RunOrigin::Loop || row.origin == RunOrigin::Chat => StartedBy::Dispatch,
             None => StartedBy::Person,
         };
         // Held until it is on record where the run works: of two that start at once, the second finds
@@ -501,10 +501,13 @@ impl Runs {
 
 /// The columns of `runs` that say who asked for it.
 fn origin_row(origin: &Origin) -> crate::store::OriginRow<'_> {
-    let (loop_id, key, source) = match origin {
-        Origin::User => (None, None, None),
-        Origin::Loop { id, key, source } => (Some(id.as_str()), Some(key.as_str()), source.as_deref()),
-        Origin::Steward { key } => (None, Some(key.as_str()), None),
-    };
-    crate::store::OriginRow { origin: origin.kind(), loop_id, key, source }
+    let row = crate::store::OriginRow { origin: origin.kind(), loop_id: None, key: None, source: None, chat_id: None };
+    match origin {
+        Origin::User => row,
+        Origin::Loop { id, key, source } => {
+            crate::store::OriginRow { loop_id: Some(id), key: Some(key), source: source.as_deref(), ..row }
+        }
+        Origin::Steward { key } => crate::store::OriginRow { key: Some(key), ..row },
+        Origin::Chat { id } => crate::store::OriginRow { chat_id: Some(id), ..row },
+    }
 }

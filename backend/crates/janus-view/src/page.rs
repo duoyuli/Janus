@@ -4,6 +4,7 @@
 //! and the project page's notes on where the run works.
 
 use super::aside::SectionNote;
+use super::dispatched::{Dispatched, DispatchedFrom};
 use super::docs::{Doc, Source, tilde};
 use super::issues::IssueView;
 use super::review::{Review, ReviewStage};
@@ -64,6 +65,13 @@ pub struct Page {
     pub git: Option<GitPlace>,
     /// For a chat that works in a copy; none for one in the folder itself or in a directory of its own.
     pub copy: Option<ChatCopy>,
+    /// What a chat that hands work out changes: nothing itself. The composer says it in the place of
+    /// `copy`'s note.
+    pub note: Option<String>,
+    /// What the chat's digital employee dispatched; `None` before it did, and at a replayed position.
+    pub dispatched: Option<Dispatched>,
+    /// The chat that dispatched this record, while there is one.
+    pub from: Option<DispatchedFrom>,
 }
 
 /// What the composer of a chat in a copy says.
@@ -190,7 +198,7 @@ pub struct EventMark {
 pub fn event_mark(kind: EventKind) -> EventMark {
     let icon = match kind {
         EventKind::RunCreated => "created",
-        EventKind::RunCancelled | EventKind::RunInterrupted => "stop",
+        EventKind::RunCancelled | EventKind::RunInterrupted | EventKind::WorkStopped => "stop",
         EventKind::RunPaused | EventKind::QuotaRanOut => "pause",
         EventKind::RunResumed | EventKind::AttemptStarted | EventKind::QuotaSettled => "start",
         EventKind::SubtaskReady => "next",
@@ -206,10 +214,11 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::RunMerged
         | EventKind::IssueResolved
         | EventKind::ToolCompleted => "done",
+        EventKind::WorkDispatched => "assign",
         EventKind::OutputCreated | EventKind::ArtifactPublished => "output",
         EventKind::ContextHandoff => "handoff",
         EventKind::QuestionAsked => "question",
-        EventKind::QuestionEscalated => "escalate",
+        EventKind::QuestionEscalated | EventKind::QuestionReturned => "escalate",
         EventKind::QuestionAnswered
         | EventKind::InputRequested
         | EventKind::ResultAmended
@@ -250,6 +259,7 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::RunMerged => Some(Tone::Green),
         EventKind::QuestionAsked
         | EventKind::QuestionEscalated
+        | EventKind::QuestionReturned
         | EventKind::ApprovalRequested
         | EventKind::InputRequested
         | EventKind::RunPaused
@@ -390,6 +400,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
             .collect(),
         git: work_place(st, w),
         copy: chat_copy(st, w.lang),
+        ..Page::default()
     }
 }
 

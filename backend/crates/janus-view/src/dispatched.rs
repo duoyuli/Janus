@@ -1,0 +1,290 @@
+//! What a chat's digital employee dispatched, as the chat's page shows it: each piece of work with
+//! who does it and how it stands now, read off that record's own fold; and on the page of a piece of
+//! work, which chat dispatched it. A record keeps nothing of this itself: its state is its own log's.
+
+use super::lines::{SentBy, label};
+use super::pages::Pages;
+use super::{RunState, text};
+use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::pill::{Pill, Tone};
+use janus_base::text::{first_line, plain};
+use janus_base::tr;
+use janus_kernel::records::{RecordRow, RecordsDb};
+use janus_library::employee::Face;
+use janus_model::record::LogOwner;
+use janus_model::record::events::EventKind;
+use janus_model::record::status::RecordStatus;
+use janus_model::run::status::MergeState;
+use janus_session::{RecordSnapshot, row_title};
+use serde::Serialize;
+
+/// All a chat dispatched (`Page::dispatched`).
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dispatched {
+    /// 「2 件在做」; empty when nothing is.
+    pub line: String,
+    /// 「1 件等你」; empty when nothing does.
+    pub waiting_line: String,
+    pub running: usize,
+    pub waiting: usize,
+    /// What waits for the person first, then what goes on, and what is finished last.
+    pub items: Vec<Item>,
+}
+
+/// One piece of dispatched work.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub id: String,
+    pub owner: LogOwner,
+    pub title: String,
+    /// The one person's name, or the team's.
+    pub who: String,
+    pub people: Vec<Face>,
+    pub state: Pill,
+    /// What it is at, what it changed or why it stopped; empty when there is nothing to say.
+    pub detail: String,
+    /// It waits for the person.
+    pub waiting: bool,
+    /// The person can stop it: it is at work, or will be.
+    pub can_stop: bool,
+    #[serde(skip)]
+    at: At,
+}
+
+/// The chat that dispatched the record a page is of (`Page::from`).
+#[derive(Clone, Debug, Serialize)]
+pub struct DispatchedFrom {
+    pub id: String,
+    /// A chat's, or a goal run's once others were brought into it.
+    pub owner: LogOwner,
+    pub title: String,
+    /// Its digital employee's name.
+    pub who: String,
+    /// Over the goal, or what it said in a chat.
+    #[serde(flatten)]
+    pub sent_by: SentBy,
+}
+
+/// How far a piece of work is, in the order the page lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum At {
+    Waiting,
+    Running,
+    /// Its turn over, with something still to come of it.
+    Resting,
+    Finished,
+}
+
+/// What the state of a record says of it, before it is put in words.
+struct Standing {
+    at: At,
+    state: Pill,
+    detail: String,
+    can_stop: bool,
+}
+
+impl Standing {
+    fn new(at: At, text: impl Into<String>, tone: Tone, detail: String) -> Standing {
+        Standing { at, state: Pill { text: text.into(), tone }, detail, can_stop: false }
+    }
+}
+
+/// The chat whose page it is, as far as the state of what it dispatched depends on it.
+pub(super) struct Dispatcher {
+    pub name: String,
+    /// In a turn: it goes over what came back.
+    pub in_turn: bool,
+}
+
+impl Pages {
+    /// `rows`, which the chat `by` is of dispatched, as its page shows them.
+    pub(super) fn dispatched(&self, rows: &[RecordRow], by: &Dispatcher, lang: Lang) -> Result<Dispatched> {
+        let looks = self.library.looks()?;
+        let mut items = vec![];
+        for row in rows {
+            let s = self.standing(row, by, lang)?;
+            items.push(Item {
+                id: row.id.clone(),
+                owner: row.kind.owner(),
+                title: row_title(row, lang),
+                who: self.library.who_does(row, lang)?,
+                people: self.library.people_of(&row.snapshot, &looks),
+                state: s.state,
+                detail: s.detail,
+                waiting: s.at == At::Waiting,
+                can_stop: s.can_stop,
+                at: s.at,
+            });
+        }
+        items.sort_by_key(|i| i.at);
+        let count = |at| items.iter().filter(|i| i.at == at).count();
+        let (running, waiting) = (count(At::Running), count(At::Waiting));
+        let say = |n: usize, line: String| if n == 0 { String::new() } else { line };
+        Ok(Dispatched {
+            line: say(running, tr!(lang, "{running} 件在做", "{running} in progress")),
+            waiting_line: say(waiting, tr!(lang, "{waiting} 件等你", "{waiting} waiting for you")),
+            running,
+            waiting,
+            items,
+        })
+    }
+
+    /// The chat that dispatched `row`, while there is one.
+    pub(super) fn dispatched_from(&self, row: &RecordRow, lang: Lang) -> Result<Option<DispatchedFrom>> {
+        let Some(chat) = row.origin.chat_id().map(|id| self.k.db.record(id)).transpose()?.flatten() else {
+            return Ok(None);
+        };
+        let snapshot = RecordSnapshot::of(&chat.snapshot)?;
+        let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
+        let to = self.library.who_does(row, lang)?;
+        let sent_by = SentBy {
+            line: tr!(lang, "{who}派给{to}", "{who} to {to}"),
+            people: self.library.people_of(&chat.snapshot, &self.library.looks()?),
+        };
+        let owner = chat.kind.owner();
+        Ok(Some(DispatchedFrom { title: row_title(&chat, lang), who, id: chat.id, owner, sent_by }))
+    }
+
+    /// How `row`, dispatched by `by`, stands now.
+    fn standing(&self, row: &RecordRow, by: &Dispatcher, l: Lang) -> Result<Standing> {
+        let live = self.records.live(&row.id);
+        let asks = self.views.asks_of(row, live, l)?;
+        if let Some(asked) = asks.pending.iter().find(|p| p.you) {
+            let can_stop = live && row.status.is_active();
+            let s = Standing::new(At::Waiting, asked.label.clone(), Tone::Amber, asked.title.clone());
+            return Ok(Standing { can_stop, ..s });
+        }
+        let taken_over = self.k.db.taken_over(&row.id)?;
+        self.views.current(&row.id, |f| {
+            let doing = || {
+                let last = f
+                    .shown
+                    .values()
+                    .filter(|e| matches!(e.kind(), EventKind::ToolStarted | EventKind::ToolCall))
+                    .max_by_key(|e| e.seq)?;
+                let d = last.data.as_ref()?;
+                let input = f.state.run.relative(&text(&d["input"]));
+                let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, true, &f.state.run.workdir, l);
+                Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
+            };
+            match row.kind.owner() {
+                LogOwner::Run => goal_standing(row, &f.state, l),
+                LogOwner::Solo => chat_standing(&f.state, by, (live, taken_over), doing, l),
+            }
+        })
+    }
+}
+
+/// 「改了 3 个文件」.
+fn changed(n: usize, l: Lang) -> String {
+    match (l, n) {
+        (Lang::En, 1) => "1 file changed".into(),
+        _ => tr!(l, "改了 {n} 个文件", "{n} files changed"),
+    }
+}
+
+fn stopped(l: Lang, half_done: bool) -> Standing {
+    let kept = l.pick("改到一半的内容留在副本里", "What it had changed stays in its copy");
+    Standing::new(
+        At::Finished,
+        l.pick("已停止", "Stopped"),
+        Tone::Gray,
+        if half_done { kept.into() } else { String::new() },
+    )
+}
+
+fn broke_off(st: &RunState, l: Lang) -> Standing {
+    Standing::new(At::Resting, l.pick("中断了", "Broke off"), Tone::Red, first_line(&st.run.error))
+}
+
+/// How one person's chat stands; `(live, taken_over)`: whether it is in memory, and whether the
+/// person took it over from the chat that dispatched it.
+fn chat_standing(
+    st: &RunState,
+    by: &Dispatcher,
+    (live, taken_over): (bool, bool),
+    doing: impl FnOnce() -> Option<String>,
+    l: Lang,
+) -> Standing {
+    let turn = st.lead_turn();
+    let left = st.run.left.as_ref();
+    let who = &by.name;
+    if live && !turn.idle {
+        let s = Standing::new(At::Running, l.pick("干活中", "Working"), Tone::Blue, doing().unwrap_or_default());
+        return Standing { can_stop: true, ..s };
+    }
+    if st.run.status == Some(RecordStatus::Cancelled) || turn.person {
+        return stopped(l, left.is_some());
+    }
+    // One Janus closed between turns did not break off.
+    if matches!(st.run.status, Some(RecordStatus::Failed | RecordStatus::Interrupted)) && !st.run.parked {
+        return broke_off(st, l);
+    }
+    let Some(left) = left else {
+        // All of it is on the person's branch, or there was nothing to bring there.
+        return match &st.run.brought {
+            Some(c) => {
+                let there = c.branch.as_deref().unwrap_or(l.pick("你的文件夹", "your folder"));
+                let n = changed(c.files, l);
+                let detail = tr!(l, "{n} · 进了 {there}", "{n} · on {there}");
+                Standing::new(At::Finished, l.pick("已合并", "Merged"), Tone::Green, detail)
+            }
+            None => {
+                let said = st.lead_reply.as_ref().map(|r| first_line(&plain(&r.text))).unwrap_or_default();
+                Standing::new(At::Finished, l.pick("做完了", "Done"), Tone::Green, said)
+            }
+        };
+    };
+    let n = changed(left.files, l);
+    if taken_over {
+        let detail = tr!(l, "{n} · 你接手了", "{n} · you took it over");
+        return Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, detail);
+    }
+    if by.in_turn {
+        let detail = tr!(l, "{n} · {who}在核对", "{n} · {who} is checking it");
+        return Standing::new(At::Running, l.pick("核对中", "Checking"), Tone::Blue, detail);
+    }
+    Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, n)
+}
+
+/// How a team's goal stands.
+fn goal_standing(row: &RecordRow, st: &RunState, l: Lang) -> Standing {
+    let done = st.subtasks.iter().filter(|t| t.status.is_ended()).count();
+    let all = st.subtasks.len();
+    let progress = || match all {
+        0 => {
+            let lead = RecordSnapshot::of(&row.snapshot)
+                .ok()
+                .and_then(|s| s.members().iter().find(|m| m.lead).map(|m| m.name.clone()));
+            match lead {
+                Some(lead) => tr!(l, "{lead}在拆任务", "{lead} is splitting it up"),
+                None => String::new(),
+            }
+        }
+        _ => tr!(l, "子任务做完 {done}/{all}", "{done} of {all} subtasks done"),
+    };
+    let going =
+        |state: &str, detail| Standing { can_stop: true, ..Standing::new(At::Running, state, Tone::Blue, detail) };
+    match row.status {
+        RecordStatus::Queued => going(l.pick("排队中", "Queued"), String::new()),
+        s if s.is_active() => going(l.pick("干活中", "Working"), progress()),
+        RecordStatus::Cancelled => stopped(l, false),
+        RecordStatus::Failed | RecordStatus::Interrupted => broke_off(st, l),
+        _ => {
+            let Some(r) = st.result() else {
+                return Standing::new(At::Finished, l.pick("做完了", "Done"), Tone::Green, String::new());
+            };
+            let said = first_line(&plain(&text(&r.d["headline"])));
+            match MergeState::of_delivery(&r.d) {
+                Some(MergeState::Merged) => Standing::new(At::Finished, l.pick("已合并", "Merged"), Tone::Green, said),
+                None | Some(MergeState::Nothing | MergeState::InPlace) => {
+                    Standing::new(At::Finished, l.pick("已交付", "Delivered"), Tone::Green, said)
+                }
+                Some(_) => Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, said),
+            }
+        }
+    }
+}

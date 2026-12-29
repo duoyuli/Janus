@@ -348,3 +348,43 @@ fn a_queued_run_asks_once_it_has_waited_long() {
     assert_eq!(kinds(&e), ["queue_wait"]);
     assert!(e[0].can_wait && e[0].tone == Tone::Amber && e[0].title == "排队 30 分钟还没开始");
 }
+
+/// A question the chat that dispatched the run has first asks nothing of the person: no entry and no
+/// count, and its card says whose it is and can still be answered. Once it comes back to them it is one
+/// entry that says why, under the key it always had.
+#[test]
+fn a_question_someone_else_has_first_waits_for_nobody_here() {
+    let mut log = start();
+    log.add(ev("question.escalated").actor("lead").data(json!({
+        "key": "q-lead-1", "question": "先上哪个地区？", "options": ["国内", "海外"], "reason": "要定范围",
+        "firstAsked": { "chat": "c1", "name": "小林" },
+    })));
+    assert!(entries(&log, RecordStatus::Running).is_empty());
+    let v = log.view();
+    let held = v.board.pending.iter().find(|o| o.decision == "q-lead-1").expect("the page still says it");
+    assert!(!held.you && held.sub.contains("先交给 小林"), "{}", held.sub);
+    assert!(!v.capsule.text.contains("待处理"), "{}", v.capsule.text);
+    let c = &v.cards[0];
+    assert!(c.answerable && c.reply.is_some() && c.pill.text == "先问了 小林" && c.pill.tone == Tone::Gray);
+
+    // A restart keeps it: the lead's question outlives the session that asked.
+    log.add(ev("run.interrupted").data(json!({ "after": "goes_on" })));
+    log.add(ev("run.recovered").data(json!({ "status": "running", "subtasks": [] })));
+    assert!(entries(&log, RecordStatus::Running).is_empty() && log.view().cards.len() == 1);
+
+    log.add(
+        ev("question.returned").to("user").data(json!({ "key": "q-lead-1", "why": "out_of_quota", "name": "小林" })),
+    );
+    let e = entries(&log, RecordStatus::Running);
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0].key, "r1/o2question");
+    assert!(e[0].sub.contains("小林 的 Agent 额度用完了") && e[0].actions.len() == 2, "{}", e[0].sub);
+    let c = &log.view().cards[0];
+    assert!(c.reason.contains("要定范围") && c.reason.contains("额度用完了"), "{}", c.reason);
+    let en = entries_in(&log, RecordStatus::Running, Lang::En);
+    assert!(en[0].sub.contains("out of quota"), "{}", en[0].sub);
+
+    // Answered in either place, it is gone from both.
+    log.add(ev("question.answered").actor("user").data(json!({ "key": "q-lead-1", "answer": "国内", "by": "chat" })));
+    assert!(entries(&log, RecordStatus::Running).is_empty() && log.view().cards.is_empty());
+}

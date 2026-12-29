@@ -19,6 +19,7 @@ pub const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     ("lei-jun", include_str!("../employees/lei-jun.md"), include_bytes!("../employees/lei-jun.png")),
     ("friend", include_str!("../employees/friend.md"), include_bytes!("../employees/friend.png")),
     ("recruiter", include_str!("../employees/recruiter.md"), include_bytes!("../employees/recruiter.png")),
+    ("liaison", include_str!("../employees/liaison.md"), include_bytes!("../employees/liaison.png")),
 ];
 
 /// The default faces, `faces/01.png` and on (256×256): what a digital employee without a picture of

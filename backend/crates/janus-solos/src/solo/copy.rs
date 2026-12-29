@@ -50,7 +50,7 @@ impl ChatCopy {
     }
 
     /// The commit the person's branch is at.
-    fn tip(&self) -> String {
+    pub(crate) fn tip(&self) -> String {
         worktrees::tip_of(&self.snap.repo, self.snap.branch.as_deref(), &self.base)
     }
 
@@ -147,15 +147,22 @@ impl Copies {
 }
 
 impl Solos {
-    fn copy_root(&self, id: &str) -> PathBuf {
+    pub(crate) fn copy_root(&self, id: &str) -> PathBuf {
         RecordKind::Solo(SoloKind::Chat).copy_dir(&self.k.cfg.layout, id)
     }
 
     /// Judge where chat `id` works in the project folder `folder`, and make its copy when it gets one, with
-    /// what the person has not committed unless nobody watches it (`by`). The caller holds
-    /// `worktree_writes` until the chat is on record there.
+    /// what the person has not committed: always for them, for work dispatched when it is to `carry` it. The
+    /// caller holds `worktree_writes` until the chat is on record there.
     // @project-doc docs/domains/20261120-chats.md#chat_copy
-    pub(crate) fn place_chat(&self, id: &str, folder: PathBuf, by: StartedBy, l: Lang) -> Result<ChatPlace> {
+    pub(crate) fn place_chat(
+        &self,
+        id: &str,
+        folder: PathBuf,
+        by: StartedBy,
+        carry: bool,
+        l: Lang,
+    ) -> Result<ChatPlace> {
         let checkout = Checkout::of(&folder)?;
         let other =
             checkout.as_ref().and_then(|c| self.runs.run_in_folder(&c.top).or_else(|| self.chat_there(&c.top, id)));
@@ -164,8 +171,8 @@ impl Solos {
             return Ok(ChatPlace { workdir: folder, placed, copy: None });
         };
         let carried = match by {
-            StartedBy::Dispatch => None,
-            StartedBy::Person | StartedBy::Chat => worktrees::commit_uncommitted(&checkout.top, &checkout.head, l)?,
+            StartedBy::Dispatch | StartedBy::Dispatcher if !carry => None,
+            _ => worktrees::commit_uncommitted(&checkout.top, &checkout.head, l)?,
         };
         let snap = WorktreeSnap { repo: checkout.top.clone(), branch: checkout.branch.clone(), carried };
         let copy = ChatCopy { snap, base: checkout.head.clone() };
@@ -217,7 +224,7 @@ impl Solos {
         Ok(patch)
     }
 
-    fn left_in(&self, id: &str, copy: &ChatCopy, tip: &str) -> Result<Left> {
+    pub(crate) fn left_in(&self, id: &str, copy: &ChatCopy, tip: &str) -> Result<Left> {
         worktrees::left(&self.copy_root(id), tip, copy.snap.carried_commit())
     }
 
@@ -402,7 +409,7 @@ impl Solo {
     }
 
     pub(super) fn in_persons_folder(&self) -> bool {
-        self.kind == SoloKind::Chat && self.project.is_some() && self.copy.is_none()
+        self.kind == SoloKind::Chat && self.project.is_some() && self.copy.is_none() && !self.dispatches
     }
 
     /// The top of the repository whose folder it works in itself, asked of git once.

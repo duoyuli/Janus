@@ -13,6 +13,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
+use janus_model::dispatch::{HandedBack, HandedTo};
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -24,10 +25,12 @@ use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
+use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::tools::Tools;
 use janus_model::who::Team;
 use janus_session::Deleted;
 use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
+use janus_session::first_asked::Stands;
 use janus_session::serve::Caller;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -70,6 +73,32 @@ pub trait GoalRuns: Send + Sync {
     /// `text` in the run's language, and have the lead read it; `false` when it is not in memory.
     fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool>;
 
+    /// Question `key` of run `run_id`, which a chat had first, waits for the person from now on, and `why`
+    /// says so; `false` when it is not with the chat any more.
+    fn question_returned(&self, run_id: &str, key: &str, why: Returned) -> Result<bool>;
+
+    /// Chat `chat` answers question `key` of run `run_id`, which went to it first; how the question
+    /// stands then (`Runs::answer_from_chat`).
+    fn answer_from_chat<'a>(
+        &'a self,
+        chat: &'a str,
+        run_id: &'a str,
+        key: &'a str,
+        answer: &'a str,
+    ) -> Boxed<'a, Result<Stands>>;
+
+    /// Tell the lead of run `run_id` what the chat that dispatched it adds, worded by `words` in the
+    /// run's language (`Sessions::post_from_chat`): one that ended goes on with it, as with the
+    /// person's message. Refused for one that waits on the queue or was stopped.
+    fn tell_from_chat<'a>(
+        &'a self,
+        run_id: &'a str,
+        words: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<()>>;
+
+    /// Stop run `run_id` as the person would, for the chat that dispatched it.
+    fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>>;
+
     /// The title of the run that changes the repository folder `top` itself, `None` when none does.
     fn run_in_folder(&self, top: &Path) -> Option<String>;
 
@@ -87,6 +116,22 @@ pub trait FolderWork: Send + Sync {
 
     /// Whether a chat is in the middle of a turn there now, and so may be changing files.
     fn chat_in_turn(&self, top: &Path) -> bool;
+}
+
+/// What goal runs ask of the chats that dispatched them: a run's questions go to its chat before the
+/// person. The Solos answer it.
+pub trait HearsFirst: Send + Sync {
+    /// The chat that hears run `run`'s questions first, when one dispatched it and can answer now: it
+    /// is not stopped, its Agent has quota, and the person has not taken the run over.
+    fn first_asked(&self, run: &str) -> Option<FirstAsked>;
+
+    /// Question `key` of run `run` is on record as its chat's to answer: told there in the background. One
+    /// it cannot be told, or does not answer, comes back (`GoalRuns::question_returned`).
+    fn ask(&self, run: &str, key: &str);
+
+    /// The person answered question `key` of run `run` themselves: the chat it was put to is told, with
+    /// what it reads next.
+    fn answered(&self, run: &str, key: &str);
 }
 
 /// What the other parts ask of the project memory: goal runs, what a session that may write it is
@@ -144,6 +189,16 @@ pub trait SoloStarts: Send + Sync {
     /// The lists are read: what the chats' copies have that the person's branches do not may have changed
     /// since (merged in a terminal). Looked at in the background, and the lists hear of it.
     fn lists_read(&self);
+
+    /// Tell chat `chat` what came of work it dispatched: `back` for the person who reads the chat,
+    /// `words` in its language for its agent. In a turn it reads it once that is over, with whatever
+    /// else came back meanwhile; a closed one opens again.
+    fn hand_back<'a>(
+        &'a self,
+        chat: &'a str,
+        back: &'a HandedBack,
+        words: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<HandedTo>>;
 
     /// The Loop whose session Solo `solo` is; `None` for any other record.
     fn loop_of(&self, solo: &str) -> Option<LoopGlance>;

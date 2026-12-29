@@ -229,6 +229,9 @@ impl Runs {
             let not_theirs = match (By::person_said(e), By::parse(text("by"))) {
                 (true, _) => None,
                 (_, Some(By::Steward)) => Some(lang.pick("管家转告的", "their steward passed it on")),
+                (_, Some(By::Chat)) => {
+                    Some(lang.pick("派活的对话里的 Agent 说的", "the Agent that dispatched this run said it"))
+                }
                 (_, Some(By::Page)) => Some(lang.pick("页面上的评论或表单", "a comment or a form on a page")),
                 _ => Some(lang.pick("其他人发的", "it is from someone else")),
             };

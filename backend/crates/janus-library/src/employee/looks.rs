@@ -5,10 +5,14 @@
 use super::{Employee, Face};
 use crate::Library;
 use anyhow::Result;
+use janus_agents::kinds::AgentKind;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordRow;
 use janus_model::employee::faces::picture_hash;
 use janus_model::employee::hue::Hue;
-use janus_model::who::One;
+use janus_model::json::text;
+use janus_model::who::{One, Who};
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -120,6 +124,50 @@ impl Library {
                 Err(_) => gone(),
             },
         }
+    }
+
+    /// Who does the work the record of `snapshot` is, the lead first: its members as they were taken
+    /// but for those who left, each as its digital employee looks now (`looks`; one deleted since has
+    /// no picture), in the colors its own page tells them apart by; while a goal waits to be set up,
+    /// whom it was given to.
+    pub fn people_of(&self, snapshot: &Value, looks: &Looks) -> Vec<Face> {
+        let Some(members) = snapshot["members"].as_array() else {
+            let who = Who::deserialize(&snapshot["who"]).ok();
+            // A preset deleted meanwhile has nobody to show.
+            let crew = who.and_then(|who| self.crew(&who).ok());
+            let mut faces: Vec<Face> =
+                crew.iter().flat_map(|c| c.people()).map(|one| self.face(&one, Lang::of_snapshot(snapshot))).collect();
+            let employees = faces.iter().enumerate().filter(|(_, f)| f.agent_kind.is_none());
+            let hues = looks.together(employees.map(|(i, f)| (f.id.as_str(), i == 0)));
+            for face in faces.iter_mut().filter(|f| f.agent_kind.is_none()) {
+                face.hue = hues[&face.id];
+            }
+            return faces;
+        };
+        let hues = looks.of_members(&snapshot["members"]);
+        let mut members: Vec<&Value> = members.iter().filter(|m| m["left"] != true).collect();
+        members.sort_by_key(|m| m["lead"] != true);
+        members
+            .into_iter()
+            .map(|m| {
+                let (employee, name) = (text(&m["employee"]), text(&m["name"]));
+                let itself = employee.is_empty();
+                Face {
+                    hue: hues.get(&employee).copied().unwrap_or(Hue::Grey),
+                    avatar: looks.avatar(&employee),
+                    agent_kind: m["kind"].as_str().and_then(AgentKind::parse).filter(|_| itself),
+                    id: if itself { text(&m["agent"]) } else { employee },
+                    name,
+                }
+            })
+            .collect()
+    }
+
+    /// Who does record `row`, by name: the one person as they were taken, or the team, whose lead
+    /// answers for one put together out of a chat.
+    pub fn who_does(&self, row: &RecordRow, lang: Lang) -> Result<String> {
+        let who = Who::deserialize(&row.snapshot["who"]).ok().filter(|_| row.kind.solo().is_none());
+        who.map_or_else(|| Ok(text(&row.snapshot["members"][0]["name"])), |who| self.who_name(&who, lang))
     }
 }
 

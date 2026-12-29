@@ -11,6 +11,8 @@ use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{Clock, clip, duration, short_sha};
 use janus_base::tr;
+use janus_library::employee::Face;
+use janus_model::dispatch::{HandedBack, HandedWhy};
 use janus_model::employee::hue::Hue;
 use janus_model::loops::WakeReason;
 use janus_model::record::Actor;
@@ -106,6 +108,19 @@ pub enum Line {
     },
     /// A page an agent published.
     Artifact(ArtifactLine),
+    /// Work the chat dispatched, as its card: record `id`, whose state is `Page::dispatched`'s.
+    Dispatched {
+        id: String,
+    },
+    /// What came of record `id`, which the chat dispatched: folded to `line`, opened to `text`.
+    HandedBack {
+        id: String,
+        people: Vec<Face>,
+        who: String,
+        title: String,
+        line: String,
+        text: String,
+    },
 }
 
 /// A version of an artifact an agent published (`artifact.published`), as a card in the
@@ -170,6 +185,17 @@ pub struct Bubble {
     pub via: String,
     /// Cut into the turn running: drawn apart, its `via` above it.
     pub insert: bool,
+    /// Who it is from when that is not the person: the chat that dispatched this record.
+    pub by: Option<SentBy>,
+}
+
+/// Over what a chat said in a record it dispatched, there and on that record's page.
+#[derive(Clone, Debug, Serialize)]
+pub struct SentBy {
+    /// 「接口人派给求伯君」.
+    pub line: String,
+    /// The chat's digital employee.
+    pub people: Vec<Face>,
 }
 
 /// A tool call in one line.
@@ -347,11 +373,11 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
     use EventKind as K;
     let icon = match kind {
         K::RunCreated => "✦",
-        K::RunCancelled => "■",
+        K::RunCancelled | K::WorkStopped => "■",
         K::RunPaused | K::QuotaRanOut => "Ⅱ",
         K::RunResumed | K::QuotaSettled => "▶",
         K::SubtaskReady => "▸",
-        K::SubtaskAssigned => "↗",
+        K::SubtaskAssigned | K::WorkDispatched => "↗",
         K::AttemptStarted => "▶",
         K::AttemptFailed => "✕",
         K::SubtaskRetryScheduled => "↻",
@@ -361,7 +387,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::OutputCreated => "▤",
         K::ContextHandoff => "⇄",
         K::QuestionAsked => "?",
-        K::QuestionEscalated => "⇡",
+        K::QuestionEscalated | K::QuestionReturned => "⇡",
         K::QuestionAnswered => "✎",
         K::AnswerDelivered => "↩",
         K::ApprovalRequested => "⚑",
@@ -655,6 +681,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(format!("{icon} {}", e.text), tone)
         }
         // One line in the conversation; each criterion is a click away (and on the subtask page).
+        EventKind::WorkDispatched => Some(Line::Dispatched { id: text(&d["id"]) }),
         EventKind::EmployeesProposed => Some(proposal(e, d, st, w)),
         EventKind::ArtifactPublished => Some(Line::Artifact(artifact(&Published::of(e, d), st, l))),
         EventKind::ResultSubmitted => result_line(c, e, d),
@@ -949,6 +976,9 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let st = c.st;
     let m = st.msgs.iter().find(|m| m.id == text(&d["id"]))?;
+    if let Some(back) = &m.handed {
+        return Some(handed_line(c.words, back));
+    }
     let lead = m.by == Actor::Lead;
     let item = if super::delivery_of(d) == Some(Delivery::Steer) {
         let who = if lead { l.pick("负责人插话", "Lead Steering") } else { l.pick("插话", "Steer") };
@@ -969,14 +999,42 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
         bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
     };
-    Some(Line::Bubbles { items: vec![item] })
+    Some(Line::Bubbles { items: vec![said_by(item, m, c.words)] })
+}
+
+/// What came of work the chat dispatched, as the person reads it.
+fn handed_line(w: &Words, back: &HandedBack) -> Line {
+    let l = w.lang;
+    let (who, title) = (&back.who, &back.title);
+    let said = janus_base::text::first_line(&janus_base::text::plain(&back.said));
+    let me = w.members.iter().find(|(_, lead)| *lead).map(|(id, _)| w.name(id)).unwrap_or_default();
+    let line = match back.why {
+        HandedWhy::Done => tr!(l, "{who}交回给{me}：{said}", "{who} handed back to {me}: {said}"),
+        HandedWhy::Asked => tr!(l, "{who}问：{said}", "{who} asks: {said}"),
+        HandedWhy::Stopped => tr!(l, "「{title}」停下了", "“{title}” was stopped"),
+        HandedWhy::Failed => tr!(l, "「{title}」中断了：{said}", "“{title}” broke off: {said}"),
+        HandedWhy::OutOfQuota => tr!(l, "「{title}」的额度用完了", "“{title}” is out of quota"),
+    };
+    Line::HandedBack {
+        id: back.id.clone(),
+        people: w.dispatched.get(&back.id).cloned().unwrap_or_default(),
+        who: who.clone(),
+        title: title.clone(),
+        line,
+        text: back.said.clone(),
+    }
 }
 
 /// Messages delivered together, each as it went in.
 fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let st = c.st;
-    let items = texts(&d["ids"])
+    // Each piece of work that came back is delivered apart (`told_apart`).
+    let ids = texts(&d["ids"]);
+    if let Some(back) = st.msgs.iter().filter(|m| ids.contains(&m.id)).find_map(|m| m.handed.as_ref()) {
+        return Some(handed_line(c.words, back));
+    }
+    let items = ids
         .iter()
         .filter_map(|id| st.msgs.iter().find(|m| &m.id == id))
         .filter(|m| m.delivery != Delivery::Steer)
@@ -989,7 +1047,8 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 }
                 _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
             };
-            bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false)
+            let b = bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false);
+            said_by(b, m, c.words)
         })
         .collect();
     Some(Line::Bubbles { items })
@@ -1102,7 +1161,12 @@ fn taken_back(m: &MsgView, l: Lang) -> Option<String> {
 
 fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
     let text = if images.is_empty() { t.to_string() } else { visible_text(t) };
-    Bubble { text, images, via, insert }
+    Bubble { text, images, via, insert, by: None }
+}
+
+/// `b`, which holds message `m`, with who said it when that is not the person.
+fn said_by(b: Bubble, m: &MsgView, w: &Words) -> Bubble {
+    Bubble { by: w.sent_by.clone().filter(|_| m.of_chat), ..b }
 }
 
 /// A tool call in one line. Janus's own tools read as what they did on the board.

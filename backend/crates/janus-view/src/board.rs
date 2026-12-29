@@ -295,6 +295,8 @@ impl BoardFold {
     /// The board at this point, with `st` the run's state there.
     pub(super) fn facts(&self, st: &RunState) -> BoardFacts {
         let mut pending = self.yours(st);
+        // The questions the chat that dispatched the run has are its to answer first.
+        pending.extend(st.inbox.iter().filter(|r| r.first.is_some()).map(|r| request_fact(st, r)));
         self.lead_facts(st, &mut pending);
         pending.sort_by(|a, b| b.you.cmp(&a.you).then(b.seq.unwrap_or(0).cmp(&a.seq.unwrap_or(0))));
         BoardFacts { pending }
@@ -304,7 +306,7 @@ impl BoardFold {
     /// an Agent out of quota, a lead that showed no sign of work, and a run or a session that has waited long for a slot
     /// or a seat.
     pub(super) fn yours(&self, st: &RunState) -> Vec<PendingFact> {
-        let mut open: Vec<PendingFact> = st.inbox.iter().map(|r| request_fact(st, r)).collect();
+        let mut open: Vec<PendingFact> = st.waiting().map(|r| request_fact(st, r)).collect();
         for (wait, n) in st.quota.iter().filter_map(|w| Some((w, self.quota.get(&w.key)?))) {
             let members: Vec<&str> = wait.members.iter().map(String::as_str).collect();
             // Its members' subtasks that wait for them now.
@@ -446,7 +448,7 @@ impl BoardFold {
     }
 }
 
-/// A request of the person's, as an open fact: who asks, what, and the answers one click gives.
+/// A request, as an open fact: who asks, what, and the answers one click gives.
 fn request_fact(st: &RunState, r: &Request) -> PendingFact {
     let t = r.subtask.as_deref().and_then(|id| st.subtask(id));
     let kind = match r.kind {
@@ -456,7 +458,7 @@ fn request_fact(st: &RunState, r: &Request) -> PendingFact {
         RequestKind::Session => PendingKind::Session,
     };
     let who = t.map(|t| t.member.clone()).or_else(|| r.member.clone()).unwrap_or_default();
-    let mut o = fact(PendingKey::Request { seq: r.seq, kind: r.kind.as_str() }, kind, Some(r.seq), true);
+    let mut o = fact(PendingKey::Request { seq: r.seq, kind: r.kind.as_str() }, kind, Some(r.seq), r.first.is_none());
     o.subtasks = r.subtask.iter().cloned().collect();
     o.members = vec![if who.is_empty() { "lead".into() } else { who.clone() }];
     o.who = who;
@@ -466,6 +468,8 @@ fn request_fact(st: &RunState, r: &Request) -> PendingFact {
         o.subtask_title = t.title.clone();
     }
     o.recommend = text(&r.d["recommend"]);
+    o.first = r.first.clone();
+    o.returned = r.d["returned"].clone();
     match r.kind {
         RequestKind::Question if r.subtask.is_some() => {
             let q = t.and_then(|t| t.question.as_ref());

@@ -77,6 +77,25 @@ pub fn solos_with(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Solos> {
 struct Nothing;
 
 impl janus_ports::GoalRuns for Nothing {
+    fn question_returned(
+        &self,
+        _: &str,
+        _: &str,
+        _: janus_model::session::first_asked::Returned,
+    ) -> anyhow::Result<bool> {
+        Ok(false)
+    }
+
+    fn answer_from_chat<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+    ) -> janus_ports::Boxed<'a, anyhow::Result<janus_session::first_asked::Stands>> {
+        Box::pin(async { anyhow::bail!("no goal runs here") })
+    }
+
     fn enqueue(&self, _: NewGoal) -> Boxed<'_, Result<String>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }
@@ -103,6 +122,14 @@ impl janus_ports::GoalRuns for Nothing {
 
     fn message_lead(&self, _: &str, _: &dyn Fn(Lang) -> String) -> Result<bool> {
         Ok(false)
+    }
+
+    fn tell_from_chat<'a>(&'a self, _: &'a str, _: &'a (dyn Fn(Lang) -> String + Sync)) -> Boxed<'a, Result<()>> {
+        Box::pin(async { bail!("no goal runs in this test") })
+    }
+
+    fn stop<'a>(&'a self, _: &'a str) -> Boxed<'a, Result<()>> {
+        Box::pin(async { bail!("no goal runs in this test") })
     }
 
     fn run_in_folder(&self, _: &Path) -> Option<String> {

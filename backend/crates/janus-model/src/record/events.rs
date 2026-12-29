@@ -171,8 +171,12 @@ wire_enum! {
         QuestionAsked = "question.asked",
         /// A question for the person. One Janus passes on from a collaborator has only its key and
         /// reason: what it asks is in the `question.asked` of that key. The lead's own carries the
-        /// question and its options.
+        /// question and its options. One that goes first to the chat that dispatched the run names it
+        /// (`FirstAsked`).
         QuestionEscalated = "question.escalated",
+        /// A question that went first to the chat that dispatched the run waits for the person now, and
+        /// why (`Returned`).
+        QuestionReturned = "question.returned",
         QuestionAnswered = "question.answered",
         AnswerDelivered = "answer.delivered",
         ApprovalRequested = "approval.requested",
@@ -190,6 +194,11 @@ wire_enum! {
         EmployeesProposed = "employees.proposed",
         EmployeesCreated = "employees.created",
         EmployeesDeclined = "employees.declined",
+        /// A chat's digital employee handed work out (`WorkDispatched`); what comes of it comes back as
+        /// a message (`HandedBack`).
+        WorkDispatched = "work.dispatched",
+        /// It stopped a piece of that work (`WorkStopped`), so its end is no news to it.
+        WorkStopped = "work.stopped",
         // Pages an agent published for the person (`publish_artifact`)
         ArtifactPublished = "artifact.published",
     }
@@ -320,6 +329,7 @@ mod tests {
             ("run.cancelled", "decisions"),
             ("question.asked", "messages"),
             ("question.escalated", "messages"),
+            ("question.returned", "messages"),
             ("approval.requested", "messages"),
             ("input.requested", "messages"),
             ("answer.delivered", "messages"),

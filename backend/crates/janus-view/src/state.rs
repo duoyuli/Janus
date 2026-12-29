@@ -16,11 +16,13 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::{Critique, Critiques};
 use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::status::StatusNote;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
 use janus_model::worktrees::Placed;
+use janus_session::action::By;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -223,6 +225,9 @@ pub struct RunInfo {
     /// What a chat's copy has that the person's branch does not, as last told.
     #[serde(skip)]
     pub left: Option<ChatChanges>,
+    /// What it last had there before all of it went to the branch; none while something is left.
+    #[serde(skip)]
+    pub brought: Option<ChatChanges>,
     pub git: bool,
     pub base_ref: String,
     pub error: String,
@@ -487,6 +492,13 @@ pub struct Request {
     /// The rest of the request as it was asked: reason, recommend, question, options, schema,
     /// url, command …
     pub d: Value,
+    /// The chat that dispatched the run has the question and answers it first; the person may answer it
+    /// too, and is asked once it comes back to them (`question.returned`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<FirstAsked>,
+    /// The chat that heard it first, also once it came back to the person.
+    #[serde(skip)]
+    pub heard: Option<FirstAsked>,
     /// A session's turn: the key of the conversation it waits in (`subtask:T1`, `member:lead`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
@@ -586,6 +598,9 @@ pub struct RunState {
     pub critiques: Critiques,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
+    /// Who answered instead of the person, by the question's key: the chat that heard it first.
+    #[serde(skip)]
+    pub answered_by: BTreeMap<String, String>,
     /// Why each of the lead's questions withdrawn while the run went on left, by its key
     /// (`decision.withdrawn`'s `data.reason`).
     #[serde(skip)]
@@ -708,6 +723,11 @@ impl RunState {
         t.status == SubtaskShown::WaitingForInput
             && t.question.as_ref().is_some_and(QuestionView::is_leads)
             && !self.inbox.iter().any(asks_person)
+    }
+
+    /// What waits on the person: every request but the questions the chat that dispatched the run has.
+    pub(super) fn waiting(&self) -> impl Iterator<Item = &Request> {
+        self.inbox.iter().filter(|r| r.first.is_none())
     }
 
     fn drop_key(&mut self, key: &str) {
@@ -904,9 +924,22 @@ impl RunState {
             // A collaborator's question passed on to the person, or a decision the lead hands over
             // itself (no subtask).
             EventKind::QuestionEscalated => self.on_question_escalated(e, d),
+            EventKind::QuestionReturned => {
+                let key = text(&d["key"]);
+                if let Some(r) = self.inbox.iter_mut().find(|r| r.kind == RequestKind::Question && r.key == key) {
+                    r.first = None;
+                    r.ts = e.ts;
+                    r.d["returned"] = d.clone();
+                }
+            }
             EventKind::QuestionAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["answer"].clone());
+                if let Some(first) = self.inbox.iter().find(|r| r.key == key).and_then(|r| r.heard.clone())
+                    && d["by"] == By::Chat.as_str()
+                {
+                    self.answered_by.insert(key.clone(), first.name);
+                }
                 self.drop_key(&key);
                 if let Some(id) = t.as_deref() {
                     let x = self.subtask_mut(id).expect("subtask");
@@ -1151,6 +1184,8 @@ impl RunState {
                     subtask: Some(id.into()),
                     member: None,
                     d: json!({}),
+                    first: None,
+                    heard: None,
                     session: Some(sessions::subtask_key(id)),
                 });
             }
@@ -1186,6 +1221,8 @@ impl RunState {
                 routed_seq: None,
                 delivered_seq: None,
                 retracted: None,
+                handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
+                of_chat: d["by"] == By::Chat.as_str(),
             });
         } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);
@@ -1238,6 +1275,8 @@ impl RunState {
             subtask: e.subtask.clone(),
             member: None,
             d: asked,
+            first: FirstAsked::of(d),
+            heard: FirstAsked::of(d),
             session: None,
         });
     }
@@ -1256,6 +1295,8 @@ impl RunState {
             subtask: e.subtask.clone(),
             member: Some(e.actor.clone()),
             d: d.clone(),
+            first: None,
+            heard: None,
             session: None,
         });
         let a = self.member(&e.actor);
@@ -1268,12 +1309,9 @@ impl RunState {
         self.run.move_to(RecordStatus::Interrupted);
         self.run.stopped_paused = AfterRestart::keeps_pause(d);
         self.run.parked = false;
-        // A Loop's questions outlive its session: the answer wakes it whenever it comes.
-        if self.run.kind == RecordKind::Solo(SoloKind::Loop) {
-            self.inbox.retain(|r| r.kind == RequestKind::Question);
-        } else {
-            self.inbox.clear();
-        }
+        // The lead's and a Loop's own questions outlive the session (`Pending::outlives_session`): the
+        // answer brings a run back and wakes a Loop whenever it comes.
+        self.inbox.retain(|r| r.kind == RequestKind::Question && r.subtask.is_none());
         for x in &mut self.subtasks {
             x.session = None;
             if let Some(at) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
@@ -1311,7 +1349,9 @@ impl RunState {
     /// What a chat's copy has that the branch does not: its diff is the chat's changes to review. One told
     /// before stays among the outputs, so comments begun on it can still be sent.
     fn on_left(&mut self, e: &Event, d: &Value) {
+        let had = self.run.left.take().or(self.run.brought.take());
         self.run.left = ChatChanges::deserialize(d).ok().filter(|c| c.files > 0);
+        self.run.brought = had.filter(|_| self.run.left.is_none());
         if let Some(c) = &self.run.left {
             self.outputs.push(OutputView {
                 name: c.name.clone(),

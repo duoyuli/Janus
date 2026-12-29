@@ -1,5 +1,6 @@
-//! A goal for a team to work on (`NewGoal`) and who asked for it (`Origin`): the person, a Loop's
-//! `dispatch` or the steward. Loops and the steward queue one through `janus_ports::GoalRuns`.
+//! A goal for a team to work on (`NewGoal`) and who asked for it (`Origin`): the person, the
+//! `dispatch` of a Loop or of a chat, or the steward. All but the person queue one through
+//! `janus_ports::GoalRuns`.
 
 use crate::record::Actor;
 use crate::record::status::RunOrigin;
@@ -36,6 +37,8 @@ pub enum Origin {
     /// The steward, dispatching what the person asked of it: its key names the person's message,
     /// so one message is one run a project.
     Steward { key: String },
+    /// A chat's `dispatch`: which chat, whose digital employee hands work out for the person.
+    Chat { id: String },
 }
 
 impl Origin {
@@ -45,6 +48,7 @@ impl Origin {
             Origin::User => RunOrigin::User,
             Origin::Loop { .. } => RunOrigin::Loop,
             Origin::Steward { .. } => RunOrigin::Steward,
+            Origin::Chat { .. } => RunOrigin::Chat,
         }
     }
 
@@ -52,7 +56,7 @@ impl Origin {
     pub fn actor(&self) -> Actor {
         match self {
             Origin::User => Actor::User,
-            Origin::Loop { .. } => Actor::Lead,
+            Origin::Loop { .. } | Origin::Chat { .. } => Actor::Lead,
             Origin::Steward { .. } => Actor::Steward,
         }
     }
@@ -65,6 +69,7 @@ impl Origin {
                 json!({ "kind": RunOrigin::Loop, "loop": id, "key": key, "sourceUrl": source })
             }
             Origin::Steward { key } => json!({ "kind": RunOrigin::Steward, "key": key }),
+            Origin::Chat { id } => json!({ "kind": RunOrigin::Chat, "chat": id }),
         }
     }
 }

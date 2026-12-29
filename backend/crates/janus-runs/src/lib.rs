@@ -37,7 +37,7 @@ use janus_model::session::SessionKey;
 use janus_model::tools::MemoryAccess;
 use janus_model::tools::{Tools, Toolset};
 use janus_model::worktrees::WorktreeWrites;
-use janus_ports::{FolderWork, ProjectMemory, RecordViews};
+use janus_ports::{FolderWork, HearsFirst, ProjectMemory, RecordViews};
 use janus_session::Sessions;
 use janus_session::registry::Registry;
 use std::sync::{Arc, OnceLock, Weak};
@@ -70,6 +70,10 @@ pub struct Runs {
     /// The chats at work in the person's folders. The Solos are made after goal runs, which they ask
     /// too, so they are given once both are there (`meet_chats`).
     chats: OnceLock<Weak<dyn FolderWork>>,
+    /// The chats that dispatched runs and hear their questions first, given like `chats` (`meet_askers`).
+    asking: OnceLock<Weak<dyn HearsFirst>>,
+    /// One question comes back to the person at a time, and once (`question_returned`).
+    returning: std::sync::Mutex<()>,
     /// One pass over the results that wait to be merged at a time (`merge_waiting`), with what the last
     /// one found of those left uncommitted.
     merging: tokio::sync::Mutex<std::collections::HashMap<String, orchestrator::committed_later::Looked>>,
@@ -100,6 +104,8 @@ impl Runs {
             views,
             memory,
             chats: OnceLock::new(),
+            asking: OnceLock::new(),
+            returning: Default::default(),
             merging: Default::default(),
             me: me.clone(),
         })
@@ -108,6 +114,11 @@ impl Runs {
     /// The chats that may be at work in the person's folders, once they are there.
     pub fn meet_chats(&self, chats: Weak<dyn FolderWork>) {
         let _ = self.chats.set(chats);
+    }
+
+    /// The chats that hear the questions of the runs they dispatched, once they are there.
+    pub fn meet_askers(&self, asking: Weak<dyn HearsFirst>) {
+        let _ = self.asking.set(asking);
     }
 
     /// Goal run `id`, while it is in memory.
