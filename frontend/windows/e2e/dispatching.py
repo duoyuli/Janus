@@ -1,0 +1,137 @@
+"""A chat whose digital employee hands work out: what it handed out, what of it waits on the person, and what comes back."""
+
+import os
+
+from app import drawn
+from lib import git_repo, wait
+from scenarios import fits, leave, scenario, served
+from talking import lead
+
+HUB = "接口人"
+
+
+def give(board, goal, title, who):
+    """The scripted agent of the chat hands `goal` out to the digital employee `who`; the id of the record it became."""
+    said, refused = board.call("dispatch", {"title": title, "goal": goal, "to": {"employee": who}})
+    if refused:
+        raise AssertionError(f"派活被拒绝：{said}")
+    return said
+
+
+def work(ctx, hub, lang="zh"):
+    """What the chat handed out, as the service says it stands: by title."""
+    page = ctx.api("GET", f"{ctx.at(hub)}/view?lang={lang}")["page"]["dispatched"]
+    return {} if page is None else {i["title"]: i for i in page["items"]}
+
+
+@scenario("dispatch")
+def dispatch(ctx, c):
+    """接口人派活：一件事一张卡片，顶部一行写着几件在做、几件等你；在右侧打开、铺满、直接说话；它的审批在接口人的对话里答；停一件先确认；交回的结果收成一行；侧栏收在接口人下面；深色、英文、小窗口"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    ctx.api("POST", "/api/setup/employees", {"id": "hub", "name": HUB, "duty": "派活、核对", "agent": "claude-e2e", "canDispatch": True})
+    folder = git_repo(os.path.join(ctx.path("work"), "账本"), {"README.md": "ledger\n"})
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
+    hub = ctx.api("POST", "/api/start", {"who": {"employee": "hub"}, "project": project, "text": "把发票合计和依赖都弄好"})["id"]
+    chat = ctx.run(hub)
+    wait(lambda: any("把发票合计" in e["data"].get("text", "") for e in chat.has("member.message")), "接口人回复了", 60)
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: s["run"] and s["run"]["loaded"], "接口人的对话打开了", "appearance light", f"open solo:{hub}")
+    note = ctx.api("GET", f"/api/solos/{hub}/view?lang=zh")["page"]["note"]
+    c(note and note in st["texts"] and not st["run"]["dispatched"]["items"], f"输入框旁边写着它自己不改（{note}）；没派过活，没有顶部那一行")
+
+    board = ctx.fake.board(hub, "lead")
+    give(board, "[slow] 合计先舍入再相加", "修正合计", ctx.employee)
+    give(board, "[ask-diff] 把依赖升到最新", "升级依赖", ctx.employee)
+    st = app.until(lambda s: [r["kind"] for r in lead(s)["rows"]].count("dispatched") == 2 and [r for r in lead(s)["requests"] if r["of"]], "两张卡片，一件等审批", show=lambda s: (s["run"]["dispatched"], lead(s)["requests"]))
+    now = work(ctx, hub)
+    given = st["run"]["dispatched"]
+    c({"修正合计", "升级依赖", given["line"], given["waitingLine"], now["修正合计"]["state"]["text"]} <= set(st["texts"]) and given["waitingLine"], f"卡片和顶部一行跟服务端说的一样（{given['line']}，{given['waitingLine']}）")
+    c(given["items"][0]["title"] == "升级依赖", "等用户的排在最前面")
+    c("来自：升级依赖" in st["texts"] and "打开这件活" in st["clickable"], "审批写着来自哪件活")
+    app.do("shot dispatch", "appearance dark", "shot dispatch-dark", "appearance light")
+    c(drawn(app.picture("dispatch")) and drawn(app.picture("dispatch-dark")), "卡片、顶部一行和审批，浅色、深色（dispatch.png、dispatch-dark.png）")
+    fits(app, c, "派活的卡片、顶部一行和审批")
+
+    line = " · ".join((given["line"], given["waitingLine"]))
+    each = [f"{i['title']} · {i['who']} · {i['state']['text']}" for i in now.values()]
+    st = app.until(lambda s: set(each) <= set(s["clickable"]), "顶部一行点开，列出全部", f"click {line}", show=lambda s: s["clickable"])
+    app.do("shot dispatch-all")
+    c(drawn(app.picture("dispatch-all")), "每件一行：谁在做、到哪一步（dispatch-all.png）")
+
+    app.do("draft member:lead 等会儿说", f"click {next(e for e in each if e.startswith('修正合计'))}")
+    fix, up = now["修正合计"]["id"], now["升级依赖"]["id"]
+    st = app.until(lambda s: (s["run"]["dispatched"]["open"] or {}).get("id") == fix and s["run"]["dispatched"]["open"]["loaded"], "右边是修正合计那件活", show=lambda s: s["run"]["dispatched"])
+    c(st["screen"] == f"solo:{hub}" and st["run"]["panel"] == f"work:{fix}" and st["run"]["dispatched"]["open"]["panel"] == "talk", "页面还是接口人的对话，那件活在右侧打开")
+    app.do("shot dispatch-beside")
+    st = app.do("click 铺满页面，收起对话", "shot dispatch-full")
+    c("还原，和对话并排" in st["clickable"] and st["screen"] == f"solo:{hub}", "铺满页面，还能还原（dispatch-beside.png、dispatch-full.png）")
+    app.do("click 还原，和对话并排", "size 1024x768", "shot dispatch-small", "size 1100x720")
+    c(all(drawn(app.picture(p)) for p in ("dispatch-beside", "dispatch-full", "dispatch-small")), "并排、铺满、小窗口都有内容（dispatch-small.png）")
+    st = app.do("click 关闭面板")
+    c(st["run"]["panel"] is None and st["run"]["dispatched"]["open"] is None and lead(st)["draft"] == "等会儿说", "关上以后回到接口人的对话，写了一半的还在")
+
+    # Its answer goes to the work and not to the chat.
+    app.until(lambda s: not lead(s)["requests"], "在接口人的对话里允许，审批消失", "click 允许一次", show=lambda s: lead(s)["requests"])
+    wait(lambda: ctx.run(up).has("approval.granted"), "那件活收到了批准", 30)
+    c(not chat.has("approval.granted"), "接口人自己的记录里没有这次审批")
+
+    app.do("answer no", "click 停止")
+    st = app.until(lambda s: s["asked"], "停下之前先问")
+    c("停下「修正合计」？" in str(st["asked"]) and work(ctx, hub)["修正合计"]["canStop"], f"答「不」，它还在做（{st['asked']}）")
+    app.do("answer yes", "click 停止")
+    wait(lambda: not work(ctx, hub)["修正合计"]["canStop"], "答「是」，那件活停下", 30)
+
+    back = lambda s: [r for r in lead(s)["rows"] if r["kind"] == "handedBack"]  # noqa: E731
+    st = app.until(lambda s: any(r["work"] == up for r in back(s)), "升级依赖交回来，是一行", show=lambda s: lead(s)["rows"][-6:])
+    row = next(r for r in back(st) if r["work"] == up)
+    st = app.do("shot dispatch-back", f"click {row['line']}", "shot dispatch-back-open")
+    c(row["line"] in st["texts"] and "打开这件活" in st["clickable"], f"收成一行，点开看全文，也能打开那件活（{row['line']}，dispatch-back.png、dispatch-back-open.png）")
+    c(not any(row["text"] == b["text"] for b in lead(st)["bubbles"]), "交回的结果不画成用户说的话")
+
+    rows = {r["id"]: r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"]}
+    c(hub in rows and not {fix, up} & set(rows) and {fix, up} == {r["id"] for r in rows[hub]["under"]["records"]}, "派出的活不单独列在项目下，收在接口人下面")
+    st = app.do()
+    c("展开派出的活" in st["clickable"] and "升级依赖" not in st["clickable"], "侧栏里默认收起")
+    st = app.until(lambda s: "收起派出的活" in s["clickable"] and "升级依赖" in s["clickable"], "点箭头展开", "click 展开派出的活", show=lambda s: s["sidebar"])
+    app.do("shot dispatch-sidebar")
+    app.until(lambda s: s["screen"] == f"solo:{up}", "点一件就打开它自己的页面", "click 升级依赖", show=lambda s: s["screen"])
+    app.do("shot dispatch-own-page")
+    c(all(drawn(app.picture(p)) for p in ("dispatch-sidebar", "dispatch-own-page")), "展开的侧栏和它自己的页面（dispatch-sidebar.png、dispatch-own-page.png）")
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']}，{st['problems']}）")
+    leave(app)
+
+    app = ctx.open(**{"janus.language": "en"})
+    app.ready("英文界面连上服务")
+    states = {i["state"]["text"] for i in work(ctx, hub, "en").values()}
+    st = app.until(lambda s: s["run"] and s["run"]["loaded"] and states <= set(s["texts"]), "英文的卡片", f"open solo:{hub}", show=lambda s: s["texts"])
+    c("Open" in st["clickable"] and hub in st["sidebar"]["unfolded"], f"按钮和状态都是英文，侧栏上次展开的还开着（{states}）")
+    app.do("shot dispatch-english")
+    c(drawn(app.picture("dispatch-english")), "英文（dispatch-english.png）")
+
+
+@scenario("may-dispatch", beside=True)
+def may_dispatch(ctx, c):
+    """数字员工设置里的「可以派活」：预置的接口人开着，别人默认关着；打开、保存以后服务端记下来，放弃就不变"""
+    ctx.serve()
+    ctx.hire()
+    ctx.checked()
+    app = ctx.open()
+    app.ready()
+    st = app.until(lambda s: "可以派活" in s["clickable"], "设置里有这个开关", "appearance light", "open settings:employees", "click 小周", show=lambda s: s["clickable"])
+    c("可以派活" not in st["on"] and not served(ctx, "employees")["zhou"].get("canDispatch"), "小周默认关着")
+    st = app.do("bring 可以派活", "click 可以派活", "shot may-dispatch")
+    c("可以派活" in st["on"] and st["employeeEdit"]["dirty"] and not served(ctx, "employees")["zhou"].get("canDispatch"), "打开以后等着保存（may-dispatch.png）")
+    st = app.do("click 放弃")
+    c("可以派活" not in st["on"], "放弃就回到关着")
+    app.do("click 可以派活", "key ctrl-s")
+    app.until(lambda s: not s["employeeEdit"]["dirty"], "保存好了")
+    c(served(ctx, "employees")["zhou"]["canDispatch"], "保存以后服务端记下来")
+    preset = [e for e in served(ctx, "employees").values() if e.get("canDispatch") and e["id"] != "zhou"]
+    c([e["name"] for e in preset] == [HUB], f"预置的数字员工里只有接口人能派活（{[e['name'] for e in preset]}）")
+    st = app.do(f"click {HUB}")
+    c("可以派活" in st["on"], "接口人的开关开着")
+    c(drawn(app.picture("may-dispatch")) and not st["unknown"], "没有不认的命令")
+    leave(app)
