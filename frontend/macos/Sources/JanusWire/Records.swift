@@ -152,6 +152,8 @@ package struct StartDraft: Equatable {
     package struct Place: Equatable {
         package let folder: String
         package let branch: String?
+        /// It works in a copy of the folder, not in the folder itself.
+        package let copy: Bool
         package let line: String
     }
 
@@ -189,7 +191,7 @@ package struct StartDraft: Equatable {
         whoName = j["whoName"].str
         team = j["team"].truthy
         let p = j["place"]
-        place = p == .null ? nil : Place(folder: p["folder"].str, branch: p["branch"].string, line: p["line"].str)
+        place = p == .null ? nil : Place(folder: p["folder"].str, branch: p["branch"].string, copy: p["copy"].truthy, line: p["line"].str)
         let u = j["uncommitted"]
         uncommitted = u == .null ? nil : Uncommitted(files: u["files"].strings, line: u["line"].str, canCarry: u["canCarry"].truthy)
         controls = j["controls"].array.map(Served.Session.Control.init)

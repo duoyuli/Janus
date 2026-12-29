@@ -5,7 +5,7 @@ namespace Janus.Wire;
 /// <summary>What the server says of something about to start (`POST /api/start/draft`).</summary>
 public sealed class StartDraft(Json j) : Served(j)
 {
-    public sealed record Spot(string Folder, string? Branch, string Line);
+    public sealed record Spot(string Folder, string? Branch, bool Copy, string Line);
     public sealed record Changes(string Line, Many<string> Files, bool CanCarry);
     /// <summary>An Agent out of quota when it was last used that some of those about to start are on. <paramref name="Instead"/> can take over for this once; null when none can.</summary>
     /// <param name="Line">What happens when they stay on it.</param>
@@ -13,7 +13,7 @@ public sealed class StartDraft(Json j) : Served(j)
     public sealed record OutOfQuota(string Agent, string Name, string? Instead, string InsteadName, string Line, string SwappedLine);
 
     /// <summary>Where it is worked on; null for a loose chat.</summary>
-    public Spot? Place { get; } = j["place"] is { IsNull: false } p ? new(p["folder"].Str, p["branch"].String, p["line"].Str) : null;
+    public Spot? Place { get; } = j["place"] is { IsNull: false } p ? new(p["folder"].Str, p["branch"].String, p["copy"].Truthy, p["line"].Str) : null;
     /// <summary>What was not committed there.</summary>
     public Changes? Uncommitted { get; } = j["uncommitted"] is { IsNull: false } u ? new(u["line"].Str, [.. u["files"].Strings], u["canCarry"].Truthy) : null;
     public Many<Control> Controls { get; } = [.. j["controls"].Array.Select(Control.Of)];

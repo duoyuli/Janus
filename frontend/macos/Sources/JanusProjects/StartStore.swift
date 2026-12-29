@@ -139,6 +139,9 @@ package final class StartStore: StartsWork {
         return b
     }
 
+    /// How everything else stands, as far as where this one works depends on it.
+    var others: JSON { .array(root.sidebar.projects.flatMap(\.records).map { [JSON($0.id), JSON($0.label.0), JSON($0.atWork)] }) }
+
     package func readDraft() async {
         let body = body
         let read = try? await root.api.post("/api/start/draft", body)

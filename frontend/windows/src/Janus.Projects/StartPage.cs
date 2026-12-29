@@ -36,6 +36,8 @@ public sealed partial class StartPage : View
         Watch(start, Draw);
         // Who and what can be picked, and what was put right in the settings.
         Watch(store, start.Picked, nameof(AppStore.Setup));
+        // Who begins next to another at work gets a copy.
+        Watch(store, start.OthersMoved, nameof(AppStore.Sidebar));
         composer.Loaded += (_, _) => composer.TakeFocus();
     }
 
@@ -96,9 +98,9 @@ public sealed partial class StartPage : View
         else if (draft?.Place is { } spot)
             yield return new("place", (spot, draft.Uncommitted), () =>
             {
-                var flow = new Flow { Across = 16, Children = { PathLine.Of(Format.Path(spot.Folder), color: Theme.Dim) } };
-                if (spot.Branch is { } branch) flow.Children.Add(Parts.Text(branch, Face.MonoText, Theme.Dim));
-                flow.Children.Add(Quiet(spot.Line));
+                var flow = new Flow { Across = 16, Children = { Fact(Parts.Symbol(Icon.Folder, 12, Theme.Dim), PathLine.Of(Format.Path(spot.Folder), color: Theme.Dim)) } };
+                if (spot.Branch is { } branch) flow.Children.Add(Fact(Parts.Branch(), Parts.Text(branch, Face.MonoText, Theme.Dim)));
+                flow.Children.Add(Fact(Parts.Symbol(spot.Copy ? Icon.Copy : Icon.Write, 12, Theme.Dim), Quiet(spot.Line)));
                 if (draft.Uncommitted is { } changes) flow.Children.Add(Uncommitted(changes));
                 return flow;
             });
@@ -116,6 +118,8 @@ public sealed partial class StartPage : View
         }
         foreach (var problem in draft?.Problems ?? []) yield return new("problem " + problem.Text, problem, () => FixLine.Of(store, problem));
     }
+
+    private static FrameworkElement Fact(FrameworkElement mark, FrameworkElement said) => Parts.Row(6, 1, mark, said);
 
     private FrameworkElement Uncommitted(StartDraft.Changes changes)
     {

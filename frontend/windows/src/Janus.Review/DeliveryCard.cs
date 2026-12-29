@@ -21,14 +21,13 @@ public sealed partial class DeliveryCard : View
     private readonly Action showChanges;
     private readonly Beside beside;
     private readonly KeyedPanel parts = new() { Spacing = 12 };
-    private readonly Border ground;
 
     /// <param name="showChanges">Opens the panel at the changes.</param>
     /// <param name="beside">Where the links in the lead's words lead.</param>
     public DeliveryCard(DeliveryReview review, Action showChanges, Beside beside)
     {
         (this.review, this.showChanges, this.beside) = (review, showChanges, beside);
-        Content = ground = new Border { Child = parts, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
+        Content = new Border { Child = parts, Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(18, 16, 18, 16) };
         Watch(review, Draw);
         Watch(review.Record.Root, Draw, nameof(AppStore.Setup));
     }
@@ -37,7 +36,6 @@ public sealed partial class DeliveryCard : View
     {
         Visibility = review.Delivery is null ? Visibility.Collapsed : Visibility.Visible;
         if (review.Delivery is not { } d) return;
-        ground.Background = d.Full && d.MergeWaits ? Theme.YouGround : Theme.Up;
         parts.Show(Pieces(d));
     }
 
@@ -120,13 +118,18 @@ public sealed partial class DeliveryCard : View
     private StackPanel Unresolved(Delivery d) =>
         Parts.Column(6, Said(d.Unresolved, Face.Text, d.Waits ? Theme.You : Theme.Dim), d.IssuesPage is { } page ? new ArtifactCard(review.Record, page) : null);
 
-    /// <summary>Where the result is, in the color of what waits when it is on no branch, and whose words it was merged by.</summary>
-    private static StackPanel Merge(Delivery d)
+    /// <summary>Where the result is, and whose words it was merged by. One on no branch stands apart in the color of what waits for the person: that it is not, why, and last what they can do.</summary>
+    private static Border Merge(Delivery d)
     {
         var where = Parts.Column(3);
-        for (var i = 0; i < d.MergeNote.Count; i++) where.Children.Add(Said(d.MergeNote[i], Face.Text, i == 0 && d.MergeWaits ? Theme.You : Theme.Dim));
+        for (var i = 0; i < d.MergeNote.Count; i++)
+        {
+            var (first, last) = (i == 0, i == d.MergeNote.Count - 1);
+            var (face, color) = !d.MergeWaits ? (Face.Text, Theme.Dim) : first ? (Face.Strong, Theme.You) : (Face.Text, last ? Theme.Dim : Theme.Ink);
+            where.Children.Add(Said(d.MergeNote[i], face, color));
+        }
         if (d.Asked.Length > 0) where.Children.Add(Said(d.Asked, Face.Note, Theme.Dim));
-        return where;
+        return d.MergeWaits ? new() { Child = where, Background = Theme.YouGround, CornerRadius = Radius.Control, Padding = new(14, 10, 14, 10) } : new() { Child = where };
     }
 
     /// <summary>What the lead suggests keeping in the project's shared context, and the way there: nothing is written before the person saves it there.</summary>

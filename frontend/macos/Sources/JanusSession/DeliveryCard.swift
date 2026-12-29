@@ -27,7 +27,7 @@ struct DeliveryCard: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(review.full && review.mergeWaits ? Color.youGround : Color.up, in: RoundedRectangle(cornerRadius: Radius.box))
+            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.box))
             .tourSpot(.delivery, run.store.tourStage)
         }
     }
@@ -121,17 +121,24 @@ struct ReviewBody: View {
         }
     }
 
-    /// Where the result is, the line that says it is on no branch in the colour of what waits for the
-    /// person, and whose words it was merged by.
+    /// Where the result is, and whose words it was merged by. One on no branch stands apart in the colour
+    /// of what waits for the person: that it is not, why, and last what they can do.
     @ViewBuilder private var merge: some View {
         if let review = st.review, !review.mergeNote.isEmpty {
+            let waits = review.mergeWaits
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(review.mergeNote.indices, id: \.self) { i in
-                    Text(verbatim: review.mergeNote[i]).foregroundStyle(i == 0 && review.mergeWaits ? Color.you : .dim)
+                    let last = i == review.mergeNote.count - 1
+                    Text(verbatim: review.mergeNote[i])
+                        .font(waits && i == 0 ? .strong : .text)
+                        .foregroundStyle(waits && i == 0 ? Color.you : waits && !last ? .ink : .dim)
                 }
                 if !review.asked.isEmpty { Text(verbatim: review.asked).font(.note).foregroundStyle(Color.dim) }
             }
             .selectable().fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, waits ? 14 : 0).padding(.vertical, waits ? 10 : 0)
+            .frame(maxWidth: waits ? .infinity : nil, alignment: .leading)
+            .background(waits ? Color.youGround : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         }
     }
 

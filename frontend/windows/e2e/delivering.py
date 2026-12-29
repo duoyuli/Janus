@@ -113,6 +113,65 @@ def delivery(ctx, c):
     c(drawn(app.picture("delivery-english")) and "Open" in st["clickable"] and "Open on another device" not in st["clickable"] and not st["unknown"], "英文，720×480（delivery-english.png）")
 
 
+@scenario("in-folder", beside=True)
+def in_folder(ctx, c):
+    """没有未提交内容的仓库里直接改：开始页写明在哪改、为什么，别的任务开工后跟着变成进副本；用户也改了同一个文件时，交付卡写明没提交、为什么、怎么办，「改动」里写明在哪改；提交了的写明提交了什么"""
+    ctx.serve()
+    t = ctx.team("in-folder", lead="claude", members=("m1",), script={"T1": ["sh:one.md"], "T2": ["sh:same.txt,t2-go"]}, clean=True)
+    app = ctx.open()
+    app.ready()
+
+    def line():
+        return t.draft()["place"]["line"]
+
+    before = line()
+    st = app.until(lambda s: s["start"]["place"] == before, "开始页写着在哪改", "appearance light", "size 1100x720", "open start:in-folder", show=lambda s: s["start"])
+    c(before.startswith("直接改这个文件夹") and before in st["texts"], f"没有没提交的内容：直接改（{before}）")
+    app.do("shot start-in-folder")
+    first = t.run("第一件事")
+    first.wait_event("run.created")
+    st = app.until(lambda s: "「第一件事」正在直接改" in (s["start"]["place"] or ""), "别的任务开工以后，开着的页面跟着变", show=lambda s: s["start"])
+    c(st["start"]["place"] == line() and line() in st["texts"], f"再开始会进副本，写明因为谁（{line()}）")
+    app.do("shot start-in-copy")
+    c(drawn(app.picture("start-in-folder")) and drawn(app.picture("start-in-copy")), "开始页（start-in-folder.png、start-in-copy.png）")
+
+    def note(run):
+        return ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["review"]["mergeNote"]
+
+    first.lead()
+    first.orchestrate(subtask("T1", t.member("m1")))
+    first.wait_event("subtask.succeeded", subtask="T1")
+    first.finish("第一件事做完了")
+    first.wait_status("delivered")
+    app.do(f"part delivery run:{first.id} member:lead")
+    st = app.until(lambda s: card(s).get("n") == 1, "第一件事的交付")
+    c("已提交到" in note(first)[0] and set(note(first)) <= set(st["texts"]) and not card(st)["mergeWaits"], f"写明提交到哪、提交了什么（{note(first)}）")
+    app.do("shot delivery-committed")
+
+    os.remove(os.path.join(t.fake.dir, "lead-go"))
+    second = t.run("第二件事")
+    second.orchestrate(subtask("T2", t.member("m1")))
+    wait(lambda: any("same.txt" in e["data"]["changed"] for e in second.has("run.own_files")), "任务改了 same.txt")
+    with open(os.path.join(t.repo, "same.txt"), "a", encoding="utf-8") as f:
+        f.write("mine\n")
+    t.fake.touch("t2-go")
+    second.wait_event("subtask.succeeded", subtask="T2")
+    second.finish("第二件事做完了")
+    second.wait_status("delivered")
+    app.do(f"part delivery run:{second.id} member:lead")
+    st = app.until(lambda s: card(s).get("n") == 1 and card(s)["mergeWaits"], "没提交的交付")
+    c(note(second)[0] == "改动在文件夹里，还没提交" and set(note(second)) <= set(st["texts"]), f"写明没提交、为什么、怎么办（{note(second)}）")
+    with open(os.path.join(t.repo, "same.txt"), encoding="utf-8") as f:
+        c(f.read().splitlines() == ["T2", "mine"], "两边写的都在")
+    app.do("shot delivery-uncommitted", "appearance dark", "shot delivery-uncommitted-dark", "appearance light")
+    c(all(drawn(app.picture(p)) for p in ("delivery-committed", "delivery-uncommitted", "delivery-uncommitted-dark")), "交付卡，浅色和深色（delivery-uncommitted.png）")
+    app.do(f"part changes run:{second.id} member:lead")
+    where = ctx.api("GET", f"{ctx.at(second.id)}/view?lang=zh")["page"]["git"]
+    st = app.until(lambda s: {where["from"], where["to"]} <= set(s["texts"]), "「改动」里写着在哪改", show=lambda s: s["texts"])
+    app.do("shot in-folder-changes")
+    c(not st["unknown"] and not st["problems"], f"「改动」里写明在哪改、提交了没有（{where['from']} · {where['to']}，{st['problems']}）")
+
+
 @scenario("documents", beside=True)
 def documents(ctx, c):
     """文档：Agent 写的 Markdown 在单独的窗口里排版显示，图片画出来；链接到标题、别的文档和文件各去各处，PDF 和图片用默认应用打开，程序不会被运行，别的机器不去碰；源文本、重新读取、读不到时写明"""

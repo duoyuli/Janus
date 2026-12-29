@@ -46,9 +46,10 @@ package struct StartView: View {
         }
         .onAppear { start.enter(place) }
         .onChange(of: place) { start.enter(place) }
-        // What the server says follows everything it depends on: what is picked here, the agents, and
-        // what was put right in the settings, which cover this page and leave it as it was.
-        .task(id: [start.body, .array(store.agents), JSON(store.showingSettings)], debounce: .milliseconds(60)) { await start.readDraft() }
+        // What the server says follows everything it depends on: what is picked here, the agents, what
+        // was put right in the settings, which cover this page and leave it as it was, and what else
+        // is at work: who begins next to another gets a copy.
+        .task(id: [start.body, .array(store.agents), JSON(store.showingSettings), start.others], debounce: .milliseconds(60)) { await start.readDraft() }
     }
 
     private var bar: some View {
@@ -202,11 +203,10 @@ package struct StartView: View {
     // MARK: Where the work happens
 
     private func under(_ p: StartDraft.Place) -> some View {
-        let team = start.draft?.team ?? false
-        return FlowLayout(spacing: 2, lines: 2) {
+        FlowLayout(spacing: 2, lines: 2) {
             fact("folder", L.tilde(p.folder), mono: true)
             if let b = p.branch { fact("arrow.triangle.branch", b, mono: true) }
-            fact(team && p.branch != nil ? "square.on.square" : "pencil", p.line)
+            fact(p.copy ? "square.on.square" : "pencil", p.line)
             if let u = start.draft?.uncommitted {
                 if u.canCarry {
                     Toggle(isOn: Binding(get: { start.carry }, set: { start.carry = $0 })) { Text(u.line) }

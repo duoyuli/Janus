@@ -303,6 +303,27 @@ public sealed class StartTests
         Assert.Equal(("", Employee("zhou")), (start.Text, start.Who));
     });
 
+    /// <summary>Another at work in the folder means a copy: the page asks again, and not for what changes nothing of that.</summary>
+    [Fact]
+    public void What_the_server_says_is_asked_again_when_something_else_begins() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        var start = new StartStore(root, new(root));
+        await start.ReadDraft();
+        var before = service.Count("POST /api/start/draft");
+        string Sidebar(string label, int waiting) => $$"""{"projects":[{"id":"ledger","waiting":{{waiting}},"records":[{"id":"r1","label":{"text":"{{label}}"},"atWork":true}]}]}""";
+        service.Says("/api/sidebar", Sidebar("推进中", 0));
+        service.Says("/api/start/draft", """{"problems":[],"place":{"folder":"/work/ledger","copy":true,"line":"在副本里改"}}""");
+        await root.LoadSidebar();
+        start.OthersMoved();
+        await OneThread.Until(() => start.Draft?.Place is { Copy: true }, "it says a copy");
+        service.Says("/api/sidebar", Sidebar("推进中", 1));
+        await root.LoadSidebar();
+        start.OthersMoved();
+        await Task.Delay(200);
+        Assert.Equal(before + 1, service.Count("POST /api/start/draft"));
+    });
+
     [Fact]
     public void What_the_server_says_is_asked_once_the_person_stops_for_a_moment() => OneThread.Run(async () =>
     {

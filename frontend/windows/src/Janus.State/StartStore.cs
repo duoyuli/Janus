@@ -26,6 +26,8 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     /// <summary>What <see cref="Draft"/> was said of.</summary>
     private Json? drafted;
     private int picks;
+    /// <summary>How everything else stood when the server was last asked for it.</summary>
+    private Many<(string, string, bool)> others = [];
 
     public string Text { get; set => Set(ref field, value); } = "";
     /// <summary>The pictures that go with it.</summary>
@@ -41,6 +43,15 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     {
         Tell();
         Team.Moved();
+        _ = ReadSoon();
+    }
+
+    /// <summary>Ask the server again when what else is at work changed: where this one works depends on it.</summary>
+    public void OthersMoved()
+    {
+        Many<(string, string, bool)> now = [.. root.Sidebar.Projects.SelectMany(p => p.Records).Select(r => (r.Id, r.Label.Text, r.AtWork))];
+        if (now.Equals(others)) return;
+        others = now;
         _ = ReadSoon();
     }
 
