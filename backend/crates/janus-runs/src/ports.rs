@@ -5,7 +5,6 @@
 use crate::Runs;
 use crate::store::merge_backs::MergeBacksDb;
 use anyhow::{Context, Result};
-use janus_base::lang::Lang;
 use janus_kernel::records::RecordRow;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::facts::OpFacts;
@@ -21,7 +20,8 @@ use janus_ports::{Boxed, GoalRuns, Holds};
 use janus_session::Deleted;
 use janus_session::action::{RecordAction, Refused};
 use janus_session::first_asked::Stands;
-use janus_session::{SendTo, Sender, Steer};
+use janus_session::messages::FromLoop;
+use janus_session::{SendTo, Steer};
 use std::path::Path;
 
 impl GoalRuns for Runs {
@@ -51,9 +51,9 @@ impl GoalRuns for Runs {
         self.k.db.merge_backs_since(since)
     }
 
-    fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool> {
+    fn tell_from_loop(&self, run_id: &str, title: &str, words: &str) -> Result<bool> {
         let Some(run) = self.run(run_id) else { return Ok(false) };
-        let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text(run.hub.lang), &[]);
+        let m = self.sessions.post_from_loop(&run, FromLoop { title, hears: false }, words);
         self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
         Ok(true)
     }

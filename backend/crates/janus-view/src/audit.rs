@@ -56,7 +56,7 @@ impl AuditFold {
             }
             // The run stopped with every attempt at work, as in its state (`RunState`): no attempt
             // has an end of its own then.
-            EventKind::RunInterrupted | EventKind::RunCancelled => self.active.clear(),
+            EventKind::RunInterrupted | EventKind::RunCancelled | EventKind::RunRoundStopped => self.active.clear(),
             EventKind::ResultSubmitted => {
                 self.submitted.insert(format!("{subtask}#{n}"));
             }

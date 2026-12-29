@@ -183,12 +183,11 @@ impl Critiques {
             EventKind::RunCreated | EventKind::RunCrew | EventKind::RunDelivered => {
                 self.base = files().map(|files| Mark { files, artifact: self.artifact });
                 self.base_artifact = self.artifact;
-                self.rounds.clear();
-                self.given.clear();
-                self.after.clear();
-                self.owed.clear();
+                self.begin_round();
                 self.delivered = e.seq;
             }
+            // What was left of it comes to nothing; the work still counts as changed since the delivery.
+            EventKind::RunRoundStopped => self.begin_round(),
             // The merge that came with it may have moved the files on: what changes from here on is
             // told from what it brought back (`changed`).
             EventKind::RunMerged => self.base = None,
@@ -288,6 +287,14 @@ impl Critiques {
             }
             _ => {}
         }
+    }
+
+    /// Nothing was critiqued yet since the last delivery, nor sent back.
+    fn begin_round(&mut self) {
+        self.rounds.clear();
+        self.given.clear();
+        self.after.clear();
+        self.owed.clear();
     }
 
     fn end_round(&mut self, id: &str, end: End) {
@@ -1293,6 +1300,18 @@ mod tests {
         l.done("subtask.succeeded", json!({ "skipped": true }));
         assert_eq!(l.next("f1"), Step::Done);
         assert_eq!(l.now().summary("f1", true).missing, Some(Missing::Skipped));
+    }
+
+    /// Stopped with its critique under way, a round leaves nothing to wait for: the next is critiqued anew.
+    #[test]
+    fn a_round_that_was_stopped_is_waited_for_no_more() {
+        let mut l = Loop::started();
+        l.open("f1", None);
+        l.done("subtask.skipped_by_decision", json!({}));
+        assert_eq!(l.next("f1"), Step::Wait);
+        l.add("run.round_stopped", json!({}));
+        assert_eq!(l.next("f1"), Step::Critique(1));
+        assert!(l.now().changed("f1", String::new), "it was not delivered");
     }
 
     /// A subtask's critique is counted on its own; what waits on it starts once nothing about it

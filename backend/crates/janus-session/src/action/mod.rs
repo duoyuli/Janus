@@ -50,6 +50,8 @@ janus_base::wire_enum! {
         /// The chat whose digital employee dispatched this record: what it adds, asks for or answers.
         /// Not the person's word, so nothing is merged or approved on it.
         Chat = "chat",
+        /// The Loop that dispatched this record: not the person's word either.
+        Loop = "loop",
     }
 }
 
@@ -62,11 +64,11 @@ impl By {
     }
 
     /// Whose event it is: everything read as the person's goes by `Actor::User`, so what a chat's agent
-    /// says is never theirs.
+    /// or a Loop says is never theirs.
     pub(crate) fn actor(self) -> Actor {
         match self {
             By::Person | By::Steward | By::Page => Actor::User,
-            By::Chat => Actor::Janus,
+            By::Chat | By::Loop => Actor::Janus,
         }
     }
 

@@ -189,8 +189,12 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     assert!(!err && text.contains("转告给它的负责人"), "{text}");
     let note = events(&h.app, &a).into_iter().rfind(|e| e.kind.as_str() == "user.message").unwrap();
     assert_eq!((note.actor.as_str(), note.to.as_deref()), ("janus", Some("lead")));
-    let said = note.data.unwrap()["text"].as_str().unwrap().to_string();
-    assert!(said.contains("来自项目的值班") && said.contains("UTF-8 BOM"), "says who it is from: {said}");
+    let said = note.data.unwrap();
+    assert_eq!(
+        (&said["text"], &said["by"], &said["byName"]),
+        (&json!("导出要支持 UTF-8 BOM"), &json!("loop"), &json!("盯着导出")),
+        "says who it is from beside the words"
+    );
     assert_eq!(h.app.k.db.dispatched_by(&id, 0, 10).unwrap().len(), 2, "a and b");
     // Only to its own runs: another Loop of the project with the same key passes nothing on.
     let (_, other) = new_loop(&h.app.solos, "盯着别的", Value::Null, true).await;

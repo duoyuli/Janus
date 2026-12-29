@@ -34,7 +34,7 @@ public static class SaidBubble
         if (line is Button) line.Margin = new(-4, 0, 0, 0);
         var words = Parts.Text(said.Text, Face.Note, Theme.Dim, wrap: true);
         words.IsTextSelectionEnabled = true;
-        return Parts.Column(6, Parts.Line(8, new Avatars(run.Root, by.People, 20, 3), line), new Border
+        return Parts.Column(6, Parts.Line(8, by.People.Count == 0 ? null : new Avatars(run.Root, by.People, 20, 3), line), new Border
         {
             Child = Parts.Column(8, said.Images.Count == 0 ? null : Pictures(run, said.Images), said.Text.Length == 0 ? null : words),
             Background = Theme.Up, CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9),

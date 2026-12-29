@@ -71,12 +71,13 @@ const SHOWN: &[EventKind] = &[
 ];
 
 /// Janus's own events that belong in the lead's conversation: the run it works on, where a chat
-/// went on (in a project, with others brought in), its team changed, a Loop's wakes and who or what its
+/// went on (in a project, with others brought in), its team changed, what it did after a delivery was stopped, a Loop's wakes and who or what its
 /// session goes on with, an Agent of the record out of quota until its members go on, and why it failed: a
 /// chat is opened again just by looking at it, and then nothing else says why a turn has no reply.
 const LEAD_MARKS: &[EventKind] = &[
     EventKind::RunCreated,
     EventKind::RunFailed,
+    EventKind::RunRoundStopped,
     EventKind::RunInProject,
     EventKind::RunCrew,
     EventKind::RunCrewChanged,
@@ -157,8 +158,8 @@ impl SessionFold {
         if kind == EventKind::MemberStatus && !shown && e.subtask.is_none() && d["session"].is_string() {
             self.turns.insert(e.actor.clone(), SessionTurn::OPENED);
         }
-        // Delivering ends the lead's turn, whatever its session's last status said.
-        if kind == EventKind::RunDelivered {
+        // Delivering ends the lead's turn, whatever its session's last status said; so does stopping it all.
+        if matches!(kind, EventKind::RunDelivered | EventKind::RunRoundStopped) {
             self.turns.insert("lead".into(), SessionTurn { idle: true, ..SessionTurn::OPENED });
         }
         // Nobody holds a session Janus closed; opened again, it is taken over anew.

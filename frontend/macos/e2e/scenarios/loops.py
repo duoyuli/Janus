@@ -109,9 +109,17 @@ def watch(ctx, c):
     wait(lambda: ctx.api("GET", ctx.at(dispatched))["run"]["status"] == "running", "派出的任务开始干活", 60)
     text, err = janus.call("dispatch", {"goal": "文件名里可能有全角空格", "key": "github:o/r#7"})
     told = [e for e in ctx.api("GET", ctx.at(dispatched))["events"] if e["type"] == "user.message" and e["actor"] == "janus"]
-    c(not err and told and "来自项目的值班" in told[-1]["data"]["text"] and "全角空格" in told[-1]["data"]["text"],
+    c(not err and told and told[-1]["data"]["byName"] == v["title"] and told[-1]["data"]["text"] == "文件名里可能有全角空格",
       f"同一个 key 再派时，值班的补充转给进行中的派出任务的负责人，写明来自值班（{text[:40]}）")
     if ctx.app:
+        def said(s):
+            r = s.get("run") or {}
+            # Of the two it was told, one may still wait for the turn to end.
+            told = ("再修一次", "文件名里可能有全角空格")
+            return r.get("id") == dispatched and [b for x in r["conversations"].values() for b in x["bubbles"] if b["text"] in told]
+        s = ctx.app.until(said, "应用：派出的任务里有值班补充的话", f"open run:{dispatched}", "shot loops-told")
+        c({b["by"] for b in said(s)} == {f"来自值班「{v['title']}」"} and drawn(ctx.app.picture("loops-told")),
+          f"应用：这句话上面写着来自哪个值班，正文只有它说的（{said(s)}；loops-told.png）")
         ctx.app.until(lambda s: listed(s, ws)[dispatched]["origin"] == "loop", "侧栏里派出的任务标出来自值班", f"open project:{ws}")
         ctx.app.until(lambda s: any(l["id"] == loop_id and l["wakes"] == view()["status"]["wakes"] and "每小时" in l["when"] for l in s["loops"])
                       and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["count"] == 1,

@@ -128,7 +128,7 @@ impl Solos {
     pub async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
         let _solos = self.registry.revival(id).await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
-        self.sessions.stop_for_delete(&self.registry, id).await;
+        self.sessions.take_out(&self.registry, id).await;
         let patch = block_in_place(|| self.put_away_copy(&row)).map_err(Refused::Invalid)?;
         self.sessions.remove_record(&row)?;
         Ok(Deleted { patch })

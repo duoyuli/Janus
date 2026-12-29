@@ -78,6 +78,14 @@ impl Runs {
         if let RecordAction::Crew { team } = action {
             return self.change_crew(run_id, team).await;
         }
+        // What a chat dispatched is stopped at any time: once it was delivered, that is what it does since.
+        if let RecordAction::Cancel = action
+            && self.run(run_id).is_some()
+            && self.k.db.record(run_id)?.is_some_and(|row| row.origin.chat_id().is_some())
+            && self.last_delivery_seq(run_id) > 0
+        {
+            return Ok(self.stop_round(run_id).await?);
+        }
         let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
             Some(run) => run,
@@ -346,6 +354,73 @@ impl Runs {
             tokio::spawn(async move { c.kill().await });
         }
         Ok(())
+    }
+
+    /// Stop what live run `run_id` does since its delivery, all of it: its lead's turn, its members' work and
+    /// critiques. What it delivered stands, and it is a delivered run again, out of memory: the next
+    /// message opens it as such.
+    async fn stop_round(&self, run_id: &str) -> Result<()> {
+        let idle = || anyhow!(self.k.language().pick("它现在没有在做", "It is not at work now").to_string());
+        let _turn = self.registry.revival(run_id).await;
+        let run = self.run(run_id).ok_or_else(idle)?;
+        {
+            // A delivery on its way is let finish first; then nothing may be left to stop.
+            let _deciding = run.delivering.lock().unwrap();
+            let since = self.last_delivery_seq(run_id);
+            let asked = janus_session::history::open_lead_questions(&self.k.db.events(run_id, since)?);
+            let mut st = run.hub.st.lock().unwrap();
+            if !self.at_work(&run, &st, since)? {
+                return Err(idle());
+            }
+            let moved = self.sessions.move_status(&*run, &mut st, RecordStatus::Delivered)?;
+            st.round_stopped = true;
+            let still_open = |t: &&mut Subtask| !t.status().terminal();
+            let dropped: Vec<String> = st
+                .subtasks
+                .iter_mut()
+                .filter(still_open)
+                .map(|t| {
+                    t.set_phase(SubtaskPhase::SkippedByDecision { because: None });
+                    t.def.id.clone()
+                })
+                .collect();
+            drop(st);
+            let reason = run.hub.lang.pick("这一轮停下了", "this round was stopped");
+            for id in dropped {
+                let e = ev(EventKind::SubtaskSkippedByDecision, Actor::User, format!("停下这一轮，不再做 {id}"));
+                self.sessions.emit(&*run, e.subtask(&id).data(json!({ "reason": reason })));
+            }
+            for (key, _) in asked {
+                let e = ev(EventKind::DecisionWithdrawn, Actor::Janus, "这一轮停下了，不再等这个回答");
+                self.sessions.emit(&*run, e.data(json!({ "key": key })));
+            }
+            let text = "停下这一轮，之前交付的结果不变";
+            self.sessions.emit(&*run, ev(EventKind::RunRoundStopped, Actor::User, text));
+            self.sessions.status_moved(&*run, RecordStatus::Delivered, moved);
+        }
+        run.board_wake.notify_waiters();
+        run.unpaused.notify_waiters();
+        run.lead_nudge.notify_one();
+        run.wake.notify_one();
+        self.sessions.take_out(&self.registry, run_id).await;
+        self.k.tell(Happened::Relisted(run_id));
+        // Its slot, if it had one again, goes to the queue.
+        self.pump();
+        Ok(())
+    }
+
+    /// Whether anything goes on in `run`, delivered at `since`, whose state `st` its caller holds: work on
+    /// the board or a critique, a turn of its lead's, or a message it has yet to begin one with.
+    fn at_work(&self, run: &Run, st: &RunSt, since: i64) -> Result<bool> {
+        if run.hub.driving.active() || st.main.in_turn() || st.lead.answering() || st.about_to_begin() {
+            return Ok(true);
+        }
+        let kinds = [EventKind::UserMessage, EventKind::MemberStatus, EventKind::RunRoundStopped];
+        let events = self.k.db.events_of_kinds(&run.hub.id, &kinds)?;
+        let of_lead = |e: &&Event| {
+            e.seq > since && e.subtask.is_none() && (e.to() == Some(Actor::Lead) || e.actor() == Actor::Lead)
+        };
+        Ok(events.iter().rfind(of_lead).is_some_and(|e| e.kind() == EventKind::UserMessage))
     }
 
     /// End a live run at work because its project is deleted, whatever the rule says (one whose

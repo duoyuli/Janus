@@ -22,6 +22,7 @@ package enum EventKind: String {
     case runDeliveryHeld = "run.delivery_held"
     case runFailed = "run.failed"
     case runCancelled = "run.cancelled"
+    case runRoundStopped = "run.round_stopped"
     case runInterrupted = "run.interrupted"
     case runRecovered = "run.recovered"
     case runPaused = "run.paused"

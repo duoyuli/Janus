@@ -99,6 +99,122 @@ async fn a_run_that_was_stopped_takes_no_more() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Work sent back after its delivery can be stopped at any time, by the chat and by the person on its
+/// page: that round ends with all that was at work in it, what was delivered stands, and it goes on when
+/// told more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_sent_back_after_its_delivery_is_stopped_for_that_round_alone() {
+    let mut h = harness("dispatch-rework", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "T2": ["slow"] }));
+    let hub = hub_chat(&mut h).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出" })).await;
+    let run = made["id"].as_str().unwrap().to_string();
+    let shown = async || {
+        let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
+        assert_eq!(status, 200, "{body}");
+        let item = serde_json::from_str::<Value>(&body).unwrap()["page"]["dispatched"]["items"][0].clone();
+        (item["state"]["text"].as_str().unwrap().to_string(), item["canStop"].as_bool().unwrap())
+    };
+    let status = || h.app.k.db.record(&run).unwrap().unwrap().status;
+    let deliveries = || count(&events(&h.app, &run), "run.delivered");
+    let prompts = || count(&events(&h.app, &run), "session.prompt");
+    let gone = async || eventually("its sessions closed", || h.app.runs.run(&run).is_none()).await;
+    wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
+    lead_idle(&h.app, &run).await;
+    let delivered = shown().await;
+    assert!(!delivered.1, "{delivered:?}");
+    let (text, err) = tool(&h.app, &hub, "lead", "stop", json!({ "id": run })).await;
+    assert!(err && text.contains("现在没有在做"), "{text}");
+
+    // Its lead is in a turn: the chat stops it, and hears nothing of what it did itself.
+    let before = prompts();
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "再补一个测试" })).await;
+    wait_until(&h.app, &run, "its lead goes on", |_| prompts() > before).await;
+    assert_eq!(shown().await, ("干活中".into(), true));
+    call(&h, &hub, "stop", json!({ "id": run })).await;
+    assert_eq!((shown().await, status()), (("已停止".into(), false), RecordStatus::Delivered));
+    gone().await;
+    let seen = call(&h, &hub, "dispatched", json!({ "id": run })).await;
+    assert_eq!(seen["state"], "stopped", "{seen}");
+
+    // So it is before its session opened: what it was told waits for the next word.
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "还没读到" })).await;
+    call(&h, &hub, "stop", json!({ "id": run })).await;
+    assert_eq!(shown().await, ("已停止".into(), false));
+    gone().await;
+
+    // Told more, it goes on; a member is at work when the person stops it on the chat's page.
+    let before = prompts();
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "接着补" })).await;
+    wait_until(&h.app, &run, "its lead goes on again", |_| prompts() > before).await;
+    let subtasks = json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))]);
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    wait_status(&h.app, &run, "running").await;
+    assert_eq!(shown().await, ("干活中".into(), true));
+    h.app.holding.request_action(&run, &req(json!({ "type": "cancel" }))).await.unwrap();
+    assert_eq!((shown().await, status()), (("已停止".into(), false), RecordStatus::Delivered));
+    wait_until(&h.app, &hub, "the person stopped it", |_| heard(&h, &hub, &run).len() == 2).await;
+    assert_eq!(heard(&h, &hub, &run)[1]["handed"]["why"], "stopped");
+    gone().await;
+    let evs = events(&h.app, &run);
+    for id in ["T1", "T2"] {
+        assert!(subtask_event(&evs, "subtask.skipped_by_decision", id), "{id}");
+    }
+    assert!(!has(&evs, "run.cancelled") && deliveries() == 1, "what it delivered stands");
+
+    // What was stopped does not start again by itself.
+    let before = prompts();
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "只回答：测试在哪里" })).await;
+    wait_until(&h.app, &run, "its lead answers", |_| prompts() > before).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "what came of it", |_| heard(&h, &hub, &run).len() == 3).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(heard(&h, &hub, &run).len(), 3, "told once each");
+    let evs = events(&h.app, &run);
+    let starts = evs.iter().filter(|e| e.kind == "attempt.started").count();
+    assert_eq!((heard(&h, &hub, &run)[2]["handed"]["why"].as_str(), starts), (Some("done"), 1));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Stopped while others find fault with what it did, that critique is over too: the next round is
+/// critiqued anew and delivered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_critique_that_was_stopped_holds_no_later_round() {
+    let members = &[("lead", false), ("m1", true), ("m2", true)];
+    let mut h = harness("dispatch-critique", members, json!({ "T1": ["write:a.txt"], "C1": ["slow"], "C2": ["ok"] }));
+    let hub = hub_chat(&mut h).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完" })).await;
+    let run = made["id"].as_str().unwrap().to_string();
+    let prompts = || count(&events(&h.app, &run), "session.prompt");
+    wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
+
+    let before = prompts();
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "补上 a.txt" })).await;
+    wait_until(&h.app, &run, "its lead goes on", |_| prompts() > before).await;
+    let subtasks = json!([subtask("T1", "m1", json!({}))]);
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &run, "the critique at work", |e| subtask_event(e, "attempt.started", "C1")).await;
+    call(&h, &hub, "stop", json!({ "id": run })).await;
+    eventually("its sessions closed", || h.app.runs.run(&run).is_none()).await;
+
+    let before = prompts();
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "可以了，交付吧" })).await;
+    wait_until(&h.app, &run, "its lead goes on again", |_| prompts() > before).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the second delivery", |_| heard(&h, &hub, &run).len() == 2).await;
+    let evs = events(&h.app, &run);
+    assert_eq!((count(&evs, "run.delivered"), count(&evs, "critique.opened")), (2, 2));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// What the chat's page says of a piece of one person's work, and whether it can be stopped, is so at each
 /// moment: its session still opening, stopped before it began, stopped in a turn with more waiting, done.
 #[tokio::test(flavor = "multi_thread")]

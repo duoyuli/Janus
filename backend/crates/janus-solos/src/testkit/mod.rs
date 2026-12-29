@@ -120,7 +120,7 @@ impl janus_ports::GoalRuns for Nothing {
         Ok(vec![])
     }
 
-    fn message_lead(&self, _: &str, _: &dyn Fn(Lang) -> String) -> Result<bool> {
+    fn tell_from_loop(&self, _: &str, _: &str, _: &str) -> Result<bool> {
         Ok(false)
     }
 
@@ -172,6 +172,11 @@ impl janus_ports::RecordViews for Nothing {
 pub fn with_loop_clock<T>(solos: &Solos, id: &str, f: impl FnOnce(bool) -> T) -> T {
     let timers = solos.loops.timers.lock().unwrap();
     f(timers.get(id).is_some_and(|t| t.wake.is_some()))
+}
+
+/// Whether a chat's copy can be looked at now: nobody holds `Copies`.
+pub fn copies_free(solos: &Solos) -> bool {
+    solos.copies.free()
 }
 
 /// A memory of `project` the lead of no run in particular wrote, put straight into `db`.

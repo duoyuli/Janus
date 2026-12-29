@@ -122,3 +122,30 @@ async fn the_page_is_told_what_starting_would_do() {
     assert!(d["problems"][0]["text"].as_str().unwrap().contains("至少还需要一名成员"), "{d}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// For someone who may hand work out the page says what the chat then does: it looks in the folder
+/// and changes nothing, so nothing is copied or brought, and nobody else at work there is in its way.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_says_one_who_hands_work_out_changes_nothing() {
+    let h = harness("start-draft-hub", &[("lead", false), ("m1", true)], json!({}));
+    let hub = json!({ "name": "接口人", "agent": "fake", "canDispatch": true });
+    let hub = post_ok(&h, "/api/setup/employees", hub).await["id"].clone();
+    let body = json!({ "project": "ws", "who": { "employee": hub } });
+    std::fs::remove_file(h.repo.join(LEFT_OPEN)).unwrap();
+    let open = json!({ "project": "ws", "who": { "employee": "m1" }, "text": "改首页" });
+    post_ok(&h, "/api/start", open).await;
+    std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
+
+    let zh = post_ok(&h, "/api/start/draft?lang=zh", body.clone()).await;
+    assert_eq!((&zh["place"]["line"], &zh["place"]["copy"]), (&json!("只看不改，要改的派出去"), &json!(false)));
+    assert_eq!(zh["uncommitted"]["line"], "1 个文件有没提交的改动");
+    assert_eq!((&zh["uncommitted"]["canCarry"], &zh["warnings"]), (&json!(false), &json!([])));
+    let en = post_ok(&h, "/api/start/draft?lang=en", body.clone()).await;
+    assert_eq!(en["place"]["line"], "Looks but changes nothing; what needs changing is dispatched");
+    assert_eq!(en["uncommitted"]["line"], "1 file has uncommitted changes");
+
+    let id = post_ok(&h, "/api/start", body).await["id"].as_str().unwrap().to_string();
+    let began = data_of(&events(&h.app, &id), "run.created").remove(0);
+    assert_eq!(began["place"]["why"], "dispatcher", "what it does is what the page said: {began}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

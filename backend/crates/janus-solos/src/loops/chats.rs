@@ -3,7 +3,7 @@
 //! in those words. The person may be asked things in the chat, stop it or go on in it; the Loop
 //! hears of that as it is.
 
-use super::dispatch::{Handed, from_loop};
+use super::dispatch::Handed;
 use crate::Solos;
 use crate::dispatch::{Passed, WorksFor};
 use anyhow::{Context, Result};
@@ -77,7 +77,7 @@ impl Solos {
         };
         let start = NewChat { who: one.clone(), project: def.project.clone(), ..NewChat::default() };
         let id = self.open_for_work(start, origin, handed.goal)?;
-        self.pass_to_chat(&id, WorksFor::Loop, &|l| loops_words(def, handed, l)).await?;
+        self.pass_to_chat(&id, WorksFor::Loop(&def.title()), &|l| loops_words(handed, l)).await?;
         Ok(tr!(
             lang,
             "已开对话 {id}，交给 {name}。它回复时会唤醒你。",
@@ -110,7 +110,8 @@ impl Solos {
                 "Key {key} was already dispatched: chat {id}, which the person stopped. Nothing was opened or passed on: their decision, so do not dispatch it again unless they ask."
             ));
         }
-        if self.pass_to_chat(id, WorksFor::Loop, &|l| loops_words(def, handed, l)).await? == Passed::Left {
+        let from = WorksFor::Loop(&def.title());
+        if self.pass_to_chat(id, from, &|l| loops_words(handed, l)).await? == Passed::Left {
             return Ok(tr!(
                 lang,
                 "key {key} 已经有对话 {id}，没有另开。它的 Agent 额度用完了，在等用户决定怎么接着做：goal 已留在那里，用户处理之后它会读到。不要因此再派。",
@@ -245,17 +246,13 @@ impl Solos {
     }
 }
 
-/// What the Loop hands over, as its chat reads it.
-fn loops_words(def: &LoopDef, handed: &Handed<'_>, l: Lang) -> String {
-    let mut words = from_loop(&def.title(), handed.goal, l);
-    if let Some(source) = handed.source {
-        words.push_str(&tr!(l, "\n来源：{source}", "\nSource: {source}"));
+/// What the Loop hands over, in its own words.
+fn loops_words(handed: &Handed<'_>, l: Lang) -> String {
+    let goal = handed.goal;
+    match handed.source {
+        Some(source) => tr!(l, "{goal}\n来源：{source}", "{goal}\nSource: {source}"),
+        None => goal.to_string(),
     }
-    words.push_str(l.pick(
-        "\n\n你这一轮的回复会转给这个值班：写清做完了什么、还差什么。",
-        "\n\nYour reply to this goes back to the Loop: say what is done and what is missing.",
-    ));
-    words
 }
 
 /// Whether message `e` of a chat a Loop opened is the Loop's.

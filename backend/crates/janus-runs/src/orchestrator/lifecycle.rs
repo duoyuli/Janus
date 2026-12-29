@@ -484,7 +484,7 @@ impl Runs {
         if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(id)? {
             return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
         }
-        self.sessions.stop_for_delete(&self.registry, id).await;
+        self.sessions.take_out(&self.registry, id).await;
         let patch = self.remove_worktree_for_delete(&row)?;
         self.sessions.remove_record(&row)?;
         Ok(Deleted { patch })

@@ -842,6 +842,7 @@ fn ended_it(e: &Event) -> bool {
         | EventKind::SubtaskFailed
         | EventKind::RunFailed
         | EventKind::RunCancelled
+        | EventKind::RunRoundStopped
         | EventKind::RunInterrupted
         | EventKind::LoopFailed => true,
         EventKind::SessionNotice => data(e)["severity"] == "error",

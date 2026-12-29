@@ -26,6 +26,7 @@ pub(super) const KINDS: &[EventKind] = &[
     EventKind::ApprovalDenied,
     EventKind::SessionInterrupted,
     EventKind::RunCancelled,
+    EventKind::RunRoundStopped,
     EventKind::MemberMessage,
     EventKind::MemberThought,
     EventKind::ToolCall,
@@ -144,7 +145,7 @@ impl Of {
                 }
             }
             EventKind::ApprovalDenied if by_person => vec![entry(EntryKind::Refusal, self.asked(db, &text("key"))?)],
-            EventKind::SessionInterrupted | EventKind::RunCancelled if by_person => {
+            EventKind::SessionInterrupted | EventKind::RunCancelled | EventKind::RunRoundStopped if by_person => {
                 vec![entry(EntryKind::Interrupted, e.text.clone())]
             }
             EventKind::MemberMessage => vec![entry(EntryKind::Message, text("text"))],

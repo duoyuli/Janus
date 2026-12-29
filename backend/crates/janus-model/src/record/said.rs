@@ -45,6 +45,9 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
+        EventKind::RunRoundStopped => {
+            l.pick("停下这一轮，之前交付的结果不变", "Stopped this round; what was delivered before stands").into()
+        }
         EventKind::RunRenamed => {
             let title = text(&d["title"]);
             tr!(l, "改名为「{title}」", "Renamed to “{title}”")

@@ -80,7 +80,7 @@ pub fn as_goal(events: &[Event]) -> &[Event] {
 
 impl Runs {
     /// Chat `row`, whose session is closed, goes on as a goal run `team` works on: queued like a
-    /// new one, under the id and with the log and files it had.
+    /// new one, under the id and with the log and files it had. The caller holds `worktree_writes`.
     // @project-doc docs/domains/20261120-chats.md#bring_in
     pub fn take_chat(&self, row: &RecordRow, team: &Team) -> Result<()> {
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
@@ -154,7 +154,6 @@ impl Runs {
         let mut moved = vec![(chat.data, goal.data.clone())];
         if let Some(copy) = copy {
             let from = RecordKind::Solo(SoloKind::Chat).copy_dir(&self.k.cfg.layout, id);
-            let _writing = self.worktree_writes.take();
             if from.exists() {
                 let gone = janus_model::worktrees::move_copy(&copy.repo, &from, &goal.work);
                 gone.inspect_err(|_| self.move_chat_back(&moved, None))?;

@@ -199,6 +199,27 @@ async fn an_approval_is_the_persons_wherever_they_answer_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The person goes into the work and says something there, which takes it over: what it asked still
+/// waits, so its card stays on the chat's page, with what they were writing on it, until it is answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_the_person_took_over_still_asks_on_the_chats_page() {
+    let h = harness("asks-taken", &[("lead", false), ("m1", true)], json!({}));
+    let desk = desk(&h).await;
+    let work = work(&h, &desk).await;
+    let before = page(&h, &desk).await["cards"].clone();
+    act(&h, &work, json!({ "type": "message", "member": "lead", "text": "改完告诉我" }));
+    assert!(h.app.k.db.taken_over(&work).unwrap());
+    let shown = page(&h, &desk).await;
+    assert_eq!(shown["cards"][0]["key"], before[0]["key"], "{shown}");
+    let above = shown["sessions"]["member:lead"]["requests"].as_array().unwrap();
+    assert!(above.iter().any(|r| r["key"] == before[0]["key"]), "{above:?}");
+
+    post_ok(&h, &format!("/api/solos/{work}/actions"), before[0]["actions"][0]["body"].clone()).await;
+    wait_until(&h.app, &work, "the decision", |e| has(e, "approval.granted")).await;
+    assert!(page(&h, &desk).await["cards"].as_array().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The person ends the chat while it has a question: they are asked, where the question is, and what is
 /// asked later goes straight to them.
 #[tokio::test(flavor = "multi_thread")]

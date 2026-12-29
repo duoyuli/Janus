@@ -33,6 +33,10 @@ impl Runs {
     /// `run` leaves memory. Its last event and status went out while it was still there, so the
     /// clients still read it as live: they hear of it again now and read it as it is.
     fn forget_run(&self, run: &Run) {
+        // Stopped in a round after its delivery, it left already, and may have been opened again since.
+        if !self.run(&run.hub.id).is_some_and(|held| std::ptr::eq(&*held, run)) {
+            return;
+        }
         if self.registry.remove(&run.hub.id).is_some() {
             self.k.tell(Happened::Relisted(&run.hub.id));
         }
