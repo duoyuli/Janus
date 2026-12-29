@@ -446,6 +446,8 @@ private struct ProjectHead: View {
     let group: SidebarView.Group
     let folded: Bool
     @Local private var adding = false
+    @Local private var plusId = UUID()
+    @Local private var liaisonId = UUID()
     private var store: AppStore { stores.root }
 
     var body: some View {
@@ -466,8 +468,15 @@ private struct ProjectHead: View {
                 Text(verbatim: "\(group.waiting)").font(.fine.weight(.semibold)).foregroundStyle(Color.you).padding(.trailing, 4)
             }
             IconButton(symbol: "plus", label: L.text("在 \(group.name) 里新建"), color: .faint(on: on)) { adding.toggle() }
-                .picker(isPresented: $adding, width: 270) {
+                .probedButton(L.text("在 \(group.name) 里新建"), id: plusId) { adding.toggle() }
+                .picker(isPresented: $adding, width: 270, upTo: 360) {
                     PickSection(L.text("在 \(group.name) 里新建"))
+                    if let liaison = store.liaison {
+                        let person = store.person(.employee(liaison.employee))
+                        let talk = { adding = false; store.startsWork?.prepare(liaison, in: group.id) }
+                        PickRow(title: person.name, detail: liaison.line, action: talk) { Face(person, size: 20) }
+                            .probedButton(liaison.talk, id: liaisonId, action: talk)
+                    }
                     PickRow(title: L.text("对话或团队任务"), detail: L.text("选一个人是对话，选几个人是团队")) {
                         adding = false
                         store.open(.start(.project(group.id)))

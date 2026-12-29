@@ -201,6 +201,31 @@ public sealed class StartTests
         records.Close();
     });
 
+    /// <summary>接口人 straight from a project: the start page there, set to it, the caret in the box even where that page is shown already, and nothing started. Gone from the setup, it is offered nowhere.</summary>
+    [Fact]
+    public void The_liaison_is_one_click_away_in_a_project() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        Assert.Null(root.Liaison);
+        var records = new RecordStore(root);
+        var start = new StartStore(root, records) { Text = "整理账本" };
+        root.StartsWork = start;
+        Assert.Null(root.Liaison);
+        service.Says("/api/setup", """{"employees":[{"id":"liaison","name":"小林","fixed":true}],"projects":[{"id":"ledger","name":"账本","who":{"agent":"codex"}}],"liaison":{"employee":"liaison","line":"说要什么","talk":"和小林聊"}}""");
+        await root.LoadSetup();
+        Assert.Equal(new Liaison("liaison", "说要什么", "和小林聊"), root.Liaison);
+        var written = 0;
+        start.Prepared += () => written++;
+        root.Talk(root.Liaison!, "ledger");
+        root.Talk(root.Liaison!, "ledger");
+        Assert.Equal((new Screen.Start(new("ledger")), new Who.Single(new(One.Kind.Employee, "liaison")), "ledger", "整理账本", 2), (root.Screen, start.Who, start.Project?.Id, start.Text, written));
+        Assert.DoesNotContain(service.Sent, s => s.Path == "/api/start");
+        service.Says("/api/setup", """{"employees":[],"projects":[],"liaison":null}""");
+        await root.LoadSetup();
+        Assert.Null(root.Liaison);
+        records.Close();
+    });
+
     /// <summary>Someone was missing: 招聘顾问 is asked, and who it makes joins what was being put together, back where that was.</summary>
     [Fact]
     public void Who_the_recruiter_makes_joins_what_was_about_to_start() => OneThread.Run(async () =>

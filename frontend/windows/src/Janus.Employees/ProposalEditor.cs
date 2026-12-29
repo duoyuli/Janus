@@ -152,7 +152,8 @@ internal sealed partial class ProposedRow : View
         var editor = Parts.Column(12,
             Parts.FormField(L.Text("名字"), Field(L.Text("名字"), "name")),
             Parts.FormField(L.Text("职责"), Field(L.Text("职责"), "duty", L.Text("一句话说清它做什么"))),
-            Parts.FormField(L.Text("分组"), Field(L.Text("分组"), "group", L.Text("不分组"))),
+            // One that always stays keeps its group.
+            proposed["change"]["fixed"].Truthy ? null : Parts.FormField(L.Text("分组"), Field(L.Text("分组"), "group", L.Text("不分组"))),
             Parts.Named(lead, L.Text("可以担任负责人")),
             Parts.FormField(L.Text("指令"), Field(L.Text("指令"), "prompt", lines: 160)));
         editor.Margin = new(36, 0, 0, 0);

@@ -210,7 +210,10 @@ public sealed partial class SessionBar : View
             yield return into;
         }
         if (run.Project is { } project && root.Project(project.Id) is not null)
+        {
             yield return Menus.Item(L.Text("在这个项目里新建"), () => root.Open(new Screen.Start(new(project.Id))));
+            if (root.Liaison is { } liaison) yield return Menus.Item(liaison.Talk, () => root.Talk(liaison, project.Id));
+        }
         yield return Menus.Item(L.Text("在文件资源管理器中显示"), () => root.Services.Effects.Reveal(view.Workdir), enabled: Directory.Exists(view.Workdir));
         yield return new MenuFlyoutSeparator();
         var whole = new ToggleMenuFlyoutItem { Text = L.Text("显示全部过程"), IsChecked = root.WholeProcess };

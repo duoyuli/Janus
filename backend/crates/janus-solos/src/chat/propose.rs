@@ -81,6 +81,8 @@ pub struct EmployeeChange {
     pub id: String,
     /// It as saved now; `None` when it was deleted since.
     pub was: Option<EmployeeFile>,
+    /// It always stays in its group (`janus_library::employee::fixed`), which cannot be changed.
+    pub fixed: bool,
     /// What the change gives it that differs from now.
     pub fields: Vec<EmployeeField>,
 }
@@ -194,6 +196,15 @@ impl Solos {
                     if employees.iter().any(|p| p.changes.as_deref() == Some(id)) {
                         return Err(at(tr!(lang, "{id} 在这一批里出现了两次", "{id} is in this set twice")));
                     }
+                    if employee.fixed() && e["group"].as_str().is_some_and(|g| g.trim() != employee.group) {
+                        return Err(at(tr!(
+                            lang,
+                            "「{}」是 Janus 自带的，固定在「{}」这一组，不能换分组；去掉 group 再交",
+                            "“{}” comes with Janus and stays in the group “{}”; leave out group and hand it in again",
+                            employee.name,
+                            employee.group
+                        )));
+                    }
                     employee.file()
                 }
             };
@@ -276,6 +287,9 @@ impl Solos {
             if employee.archived() {
                 v["archived"] = json!(true);
             }
+            if employee.fixed() {
+                v["fixed"] = json!(true);
+            }
             if full {
                 v["instructions"] = json!(employee.prompt);
             }
@@ -322,15 +336,19 @@ impl Solos {
         let employees = employees
             .into_iter()
             .enumerate()
-            .map(|(i, ProposedEmployee { employee, changes, reason })| {
+            .map(|(i, ProposedEmployee { mut employee, changes, reason })| {
                 let (existing, change) = match changes {
                     None => {
                         (saved.iter().find(|known| called(known, &employee.name)).map(|known| known.id.clone()), None)
                     }
                     Some(id) => {
-                        let was = saved.iter().find(|known| known.id == id).map(Employee::file);
+                        let known = saved.iter().find(|known| known.id == id);
+                        let (was, fixed) = (known.map(Employee::file), known.is_some_and(Employee::fixed));
+                        if let Some(was) = was.as_ref().filter(|_| fixed) {
+                            employee.group = was.group.clone();
+                        }
                         let fields = was.as_ref().map(|w| EmployeeField::changed(w, &employee)).unwrap_or_default();
-                        (None, Some(EmployeeChange { id, was, fields }))
+                        (None, Some(EmployeeChange { id, was, fixed, fields }))
                     }
                 };
                 NumberedEmployee { n: (i + 1).to_string(), employee, existing, change, reason }
@@ -492,8 +510,8 @@ impl ChatTool {
         let mut d = match self {
             ChatTool::ListEmployees => json!({
                 "description": t(
-                    "列出用户已有的数字员工：每位的 id、名字、职责、分组、能不能当负责人，最近用得多不多（usage），在哪些团队预设和项目里（presets、projects）；已归档的带 archived，恢复前不能用。给了 ids 时只列这几位，并附上指令全文。要修改或整理已有的人之前先用它看看。",
-                    "List the person's digital employees: each one's id, name, duty, group, whether it may lead, how much it is used lately (usage), and the team presets and projects it is in; an archived one says archived and cannot be used until restored. With ids, only those, with their full instructions. Use it before changing or tidying anyone."
+                    "列出用户已有的数字员工：每位的 id、名字、职责、分组、能不能当负责人，最近用得多不多（usage），在哪些团队预设和项目里（presets、projects）；已归档的带 archived，恢复前不能用；Janus 自带的带 fixed，可以改，不能归档、并走或换分组。给了 ids 时只列这几位，并附上指令全文。要修改或整理已有的人之前先用它看看。",
+                    "List the person's digital employees: each one's id, name, duty, group, whether it may lead, how much it is used lately (usage), and the team presets and projects it is in; an archived one says archived and cannot be used until restored; one that comes with Janus says fixed: it can be changed, but not archived, merged away or moved to another group. With ids, only those, with their full instructions. Use it before changing or tidying anyone."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "ids": { "type": "array", "items": { "type": "string" }, "description": t("要看指令全文的数字员工的 id。", "The ids of the digital employees whose instructions to read.") }

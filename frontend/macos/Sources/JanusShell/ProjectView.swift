@@ -15,6 +15,7 @@ struct ProjectView: View {
     private var store: AppStore { stores.root }
     /// What the folder is, as the server says: its branch, or that it is not a repository.
     @Local private var folder: JSON?
+    @Local private var talkId = UUID()
 
     var body: some View {
         VStack(spacing: 6) {
@@ -31,7 +32,11 @@ struct ProjectView: View {
                     if folder?["exists"].bool == false { Text(L.text("文件夹不见了")).foregroundStyle(Color.del) }
                 }
                 .foregroundStyle(Color.dim).padding(.top, 6)
-                quick.padding(.top, 20)
+                HStack(spacing: 8) {
+                    quick
+                    if let liaison = store.liaison { talk(to: liaison) }
+                }
+                .padding(.top, 20)
                 AdaptiveColumns(side: 334, minMain: 460, spacing: 40) {
                     RecordsPart(store: store, list: "/api/records?project=\(API.q(project.id))", split: true)
                     aside
@@ -59,6 +64,26 @@ struct ProjectView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).hoverable(Radius.pane)
+    }
+
+    /// Beside it, straight to a chat with 接口人.
+    private func talk(to liaison: Liaison) -> some View {
+        let person = store.person(.employee(liaison.employee))
+        let act = { store.startsWork?.prepare(liaison, in: project.id) ?? () }
+        return Button(action: act) {
+            HStack(spacing: 8) {
+                Face(person, size: 22)
+                Text(person.name).lineLimit(1).frame(maxWidth: 140).fixedSize()
+            }
+            .padding(.horizontal, 14).frame(minHeight: 48)
+            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+            .overlay(RoundedRectangle(cornerRadius: Radius.pane).strokeBorder(Color.line2))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).hoverable(Radius.pane)
+        .help(liaison.line)
+        .accessibilityLabel(liaison.talk)
+        .probedButton(liaison.talk, id: talkId, action: act)
     }
 
     private var aside: some View {

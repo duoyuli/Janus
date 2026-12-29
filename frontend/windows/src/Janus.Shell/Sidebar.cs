@@ -1,6 +1,7 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.Overview;
+using Janus.People;
 using Janus.Platform;
 using Janus.State;
 using Janus.Wire;
@@ -185,10 +186,33 @@ internal sealed partial class Sidebar : View
         var head = Parts.Row(0, 1,
             Parts.Symbol(folded ? Icon.ChevronRight : Icon.ChevronDown, folded ? L.Text($"展开 {p.Name}") : L.Text($"折叠 {p.Name}"), () => Model.Fold(p.Id), quiet, 10),
             open, folded && p.Waiting > 0 ? Parts.Text($"{p.Waiting}", Face.FineStrong, Theme.You) : null,
-            Parts.Symbol(Icon.Plus, L.Text($"在 {p.Name} 里新建"), () => Store.Open(new Screen.Start(new(p.Id))), quiet, 12));
+            Popover.Under(Parts.Symbol(Icon.Plus, L.Text($"在 {p.Name} 里新建"), () => { }, quiet, 12), 270, close => Adds(p, close), most: 360));
         (head.CornerRadius, head.Margin) = (Radius.Control, new(0, 4, 0, 0));
         head.Background = on ? Theme.Picked : Theme.Clear;
         return Menus.On(head, () => Store.Project(p.Id) is { } project ? ProjectMenu.Of(Store, project) : []);
+    }
+
+    /// <summary>What can be started in a project: a chat with 接口人, with anyone or a team, and a Loop.</summary>
+    private StackPanel Adds(SidebarView.Group p, Action close)
+    {
+        Button Row(string title, string detail, FrameworkElement lead, Action go) => PickList.Row(title, detail, on: false, enabled: true, lead, () =>
+        {
+            close();
+            go();
+        });
+        var liaison = Store.Liaison;
+        var who = liaison is null ? null : Store.Person(new(One.Kind.Employee, liaison.Employee));
+        return Parts.Column(0, PickList.Section(L.Text($"在 {p.Name} 里新建")),
+            liaison is null || who is null ? null : Row(who.Name, liaison.Line, new Avatar(Store, who, 20), () => Store.Talk(liaison, p.Id)),
+            Row(L.Text("对话或团队任务"), L.Text("选一个人是对话，选几个人是团队"), Mark(Icon.Plus), () => Store.Open(new Screen.Start(new(p.Id)))),
+            Row(L.Text("值班"), L.Text("让一个人按时间来看一眼"), Mark(Icon.Clock), () => Store.Show(new LoopSheet(p.Id))));
+
+        static FrameworkElement Mark(Icon icon)
+        {
+            var mark = Parts.Symbol(icon, 14, Theme.Dim);
+            mark.Width = 20;
+            return mark;
+        }
     }
 
     /// <summary>A repository on its way in, or one that did not come.</summary>

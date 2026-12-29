@@ -28,8 +28,8 @@ impl Library {
         Ok(self.everyone(lang)?.into_iter().filter(|e| !e.archived()).collect())
     }
 
-    /// Archive digital employee `id`, unless a preset or a project still has it: the person puts
-    /// someone else there first. One archived already stays as it is.
+    /// Archive digital employee `id`, unless it always stays (`fixed`), or a preset or a project
+    /// still has it: the person puts someone else there first. One archived already stays as it is.
     pub fn archive_employee(&self, id: &str) -> Result<Employee> {
         self.set_archived(id, |tx, lang, now| self.archive_within(tx, id, lang, now))
     }
@@ -66,6 +66,9 @@ impl Library {
     /// projects, those being cloned with them, and Loops as `tx` has them.
     pub(crate) fn archive_within(&self, tx: &Transaction<'_>, id: &str, lang: Lang, now: i64) -> Result<Employee> {
         let mut employee = self.employee_within(tx, id, lang)?;
+        if let Some(why) = employee.stays(lang).filter(|_| !employee.archived()) {
+            bail!(why);
+        }
         let one = One::Employee(id.to_string());
         let mut projects = Db::list_in::<Project>(tx)?;
         projects.extend(going_in(tx)?.into_iter().map(|c| c.project));

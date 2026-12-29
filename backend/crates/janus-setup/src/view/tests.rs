@@ -217,6 +217,7 @@ fn a_digital_employee_leads_before_an_agent_itself() {
         seed_updates: Default::default(),
         other_name: None,
         hue: Default::default(),
+        fixed: false,
     })
     .collect();
     let out = setup(agents, employees, |_| (Usage::default(), None), vec![], vec![], |_| String::new(), Zh);
@@ -241,6 +242,7 @@ fn those_most_at_work_come_first() {
         seed_updates: Default::default(),
         other_name: None,
         hue: Default::default(),
+        fixed: false,
     })
     .collect();
     let use_of = |e: &Employee| {

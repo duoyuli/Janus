@@ -1,5 +1,6 @@
 import JanusBase
 import JanusDesign
+import JanusPeople
 import JanusState
 import JanusWire
 import SwiftUI
@@ -61,6 +62,7 @@ struct RecordMenu: View {
         Button(L.text("重命名")) { store.renaming = .init(record.id, in: list) }
         if let id = record.project, store.project(id) != nil {
             Button(L.text("在这个项目里新建")) { store.open(.start(.project(id))) }
+            LiaisonItem(store: store, project: id)
         }
         if !record.folder.isEmpty { Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: record.folder)) } }
         Divider()

@@ -72,7 +72,7 @@ You have a bookkeeping project called ledger, and a customer is waiting for a fe
 
 No need to work out what to create first. Write what needs doing and choose who does it in the heading. One person makes it a chat, several make it a team task, and the box you type in is the same.
 
-When there is a lot to do, talk to just one person, the liaison: they work out what you need, hand the work to an Agent, or to a team when it is big, and bring the results back to the same chat.
+When there is a lot to do, talk to just one person, the liaison, first in the list behind the + next to a project: they work out what you need, hand the work to an Agent, or to a team when it is big, and bring the results back to the same chat.
 
 <p align="center">
   <picture>
@@ -159,7 +159,7 @@ Have someone check new issues every hour, or CI every morning. If all is well, t
 
 ### Different line of work, different team
 
-A **digital employee** is an agent with a name, a job and a way of working: the same Claude Code can be a product manager or a test engineer. Janus comes with a product development team of five. For any other field, talk to the Recruiter, who designs a team for you. When you have too many people, it can also suggest whom to merge or archive, and nothing happens until you agree.
+A **digital employee** is an agent with a name, a job and a way of working: the same Claude Code can be a product manager or a test engineer. Janus comes with a product development team of five and three who are always there: the Old Friend to think things through with, the Recruiter and the Liaison. For any other field, talk to the Recruiter, who designs a team for you. When you have too many people, it can also suggest whom to merge or archive, and nothing happens until you agree.
 
 Save a team that works well as a **team preset** and use it in any project. If you'd rather not create digital employees, agents can join a team directly, with a line on what each is there to do. Skills and MCP servers go into the Library, shared by everyone.
 

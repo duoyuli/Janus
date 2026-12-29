@@ -4,6 +4,7 @@ using Janus.People;
 using Janus.Session;
 using Janus.State;
 using Janus.Wire;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -38,8 +39,16 @@ public sealed partial class StartPage : View
         Watch(store, start.Picked, nameof(AppStore.Setup));
         // Who begins next to another at work gets a copy.
         Watch(store, start.OthersMoved, nameof(AppStore.Sidebar));
-        composer.Loaded += (_, _) => composer.TakeFocus();
+        composer.Loaded += (_, _) =>
+        {
+            composer.TakeFocus();
+            start.Prepared += Write;
+        };
+        composer.Unloaded += (_, _) => start.Prepared -= Write;
     }
+
+    /// <summary>After what was clicked is closed: the list it was in gives the keyboard back to its button.</summary>
+    private void Write() => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => composer.TakeFocus());
 
     private void Go() => _ = start.Start();
 
