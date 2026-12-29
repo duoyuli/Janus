@@ -82,7 +82,7 @@ def hub_chats(ctx, c):
         at_work = seen["sessions"]["member:lead"]
         told, box = [seen["lines"][str(r["seq"])] for r in at_work["rows"] if str(r.get("seq")) in seen["lines"]], at_work["mode"]["placeholder"]
         bubbles = [b for line in told if line["kind"] == "bubbles" for b in line["items"]]
-        c([b["text"] for b in bubbles] == ["[slow] 改 CSV 导出"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["接口人 派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
+        c([b["text"] for b in bubbles] == ["[slow] 改 CSV 导出"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["接口人派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
         c(box == "直接和 hub-chats fake 说，说了就由你接手", f"它自己的页面，输入框里写着在和哪个 Agent 说话（{box}）")
         now = page()
         c([i["id"] for i in now["dispatched"]["items"]] == [asks, goes] and now["dispatched"]["running"] == 1 and now["dispatched"]["waiting"] == 1,

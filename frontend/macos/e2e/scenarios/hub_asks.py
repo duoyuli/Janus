@@ -151,7 +151,9 @@ def hub_steward(ctx, c):
         ctx.api("POST", "/api/steward/consent", {"agree": True})
         t, desk, pid = desk_team(ctx, "hub-steward")
         people = said(ask(ctx, "谁能做", call("list_people", {})))
-        c(f"（{desk}，可以派活）" in people and f"（{t.member('worker')}）" in people, "管家看得到谁可以派活")
+        # A default employee's other name may stand between its id and what it does.
+        line = lambda id_: next((x for x in people.splitlines() if f"（{id_}，" in x or f"（{id_}）" in x), "")  # noqa: E731
+        c("可以派活）" in line(desk) and line(t.member("worker")) and people.count("可以派活") == 1, f"管家看得到谁可以派活，只有接口人（{people}）")
         ask(ctx, "对账太乱了，理一理", call("dispatch", {"project": pid, "who": desk, "goal": "理一理对账"}))
         draft = wait(lambda: server()["projects"]["drafts"], "先写草稿", 30)[0]
         ask(ctx, f"派{draft['code']}")
