@@ -198,7 +198,8 @@ def runtimes(ctx, c):
     reg.close()
     ctx.api("POST", "/api/runtimes/claude/install", {"version": "9.11.0"})
     r = row("安装源断开后更新失败", "claude", lambda r: r.get("state") == "failed")
-    c(r["current"] == NEW and "npm" not in r["reason"].lower(), f"失败不影响现在的版本，原因用 Janus 的话说（{r['reason']}）")
+    # The log's path may have any letters in it.
+    c(r["current"] == NEW and "npm" not in r["reason"].partition("详见")[0].lower(), f"失败不影响现在的版本，原因用 Janus 的话说（{r['reason']}）")
     st = app.do("click 更新没成功，查看原因", "shot-frame runtimes-failed")
     c("重试更新" in st["clickable"] and drawn(app.picture("runtimes-failed")), "写明原因，能重试（runtimes-failed.png）")
     st = app.do("click 查看日志")
