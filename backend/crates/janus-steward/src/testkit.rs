@@ -216,6 +216,25 @@ pub async fn idle(steward: &Steward) {
 struct Nothing;
 
 impl janus_ports::GoalRuns for Nothing {
+    fn question_returned(
+        &self,
+        _: &str,
+        _: &str,
+        _: janus_model::session::first_asked::Returned,
+    ) -> anyhow::Result<bool> {
+        Ok(false)
+    }
+
+    fn answer_from_chat<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+    ) -> janus_ports::Boxed<'a, anyhow::Result<janus_session::first_asked::Stands>> {
+        Box::pin(async { anyhow::bail!("no goal runs here") })
+    }
+
     fn enqueue(&self, _: NewGoal) -> Boxed<'_, Result<String>> {
         Box::pin(async { bail!("no goal runs in this test") })
     }

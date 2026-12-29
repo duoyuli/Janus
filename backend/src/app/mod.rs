@@ -139,6 +139,8 @@ impl App {
             janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
         let chats: std::sync::Weak<dyn janus_ports::FolderWork> = solos.me.clone();
         runs.meet_chats(chats);
+        let asking: std::sync::Weak<dyn janus_ports::HearsFirst> = solos.me.clone();
+        runs.meet_askers(asking);
         let holding = janus_holding::Holding::new(
             k.clone(),
             agents.clone(),

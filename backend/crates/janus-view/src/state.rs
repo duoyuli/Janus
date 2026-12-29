@@ -22,6 +22,7 @@ use janus_model::session::status::StatusNote;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
 use janus_model::worktrees::Placed;
+use janus_session::action::By;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -492,6 +493,9 @@ pub struct Request {
     /// too, and is asked once it comes back to them (`question.returned`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first: Option<FirstAsked>,
+    /// The chat that heard it first, also once it came back to the person.
+    #[serde(skip)]
+    pub heard: Option<FirstAsked>,
     /// A session's turn: the key of the conversation it waits in (`subtask:T1`, `member:lead`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
@@ -591,6 +595,9 @@ pub struct RunState {
     pub critiques: Critiques,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
+    /// Who answered instead of the person, by the question's key: the chat that heard it first.
+    #[serde(skip)]
+    pub answered_by: BTreeMap<String, String>,
     /// Why each of the lead's questions withdrawn while the run went on left, by its key
     /// (`decision.withdrawn`'s `data.reason`).
     #[serde(skip)]
@@ -925,6 +932,11 @@ impl RunState {
             EventKind::QuestionAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["answer"].clone());
+                if let Some(first) = self.inbox.iter().find(|r| r.key == key).and_then(|r| r.heard.clone())
+                    && d["by"] == By::Chat.as_str()
+                {
+                    self.answered_by.insert(key.clone(), first.name);
+                }
                 self.drop_key(&key);
                 if let Some(id) = t.as_deref() {
                     let x = self.subtask_mut(id).expect("subtask");
@@ -1170,6 +1182,7 @@ impl RunState {
                     member: None,
                     d: json!({}),
                     first: None,
+                    heard: None,
                     session: Some(sessions::subtask_key(id)),
                 });
             }
@@ -1258,6 +1271,7 @@ impl RunState {
             member: None,
             d: asked,
             first: FirstAsked::of(d),
+            heard: FirstAsked::of(d),
             session: None,
         });
     }
@@ -1277,6 +1291,7 @@ impl RunState {
             member: Some(e.actor.clone()),
             d: d.clone(),
             first: None,
+            heard: None,
             session: None,
         });
         let a = self.member(&e.actor);

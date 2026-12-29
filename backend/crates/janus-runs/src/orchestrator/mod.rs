@@ -9,7 +9,7 @@
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
 //! results, `changes` keeps what the work changed, `critique` has it looked at before it is delivered,
 //! `own_work` tells a run's changes from the person's in a folder they share, `merge` brings a worktree's result back, `merge_asked` when the person asks for it,
-//! `actions` applies what the person does to a run, `crew` changes its team, and `recovery` resumes runs and recovers them
+//! `actions` applies what the person does to a run, `asked_first` lets the chat that dispatched it answer first, `crew` changes its team, and `recovery` resumes runs and recovers them
 //! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
 //! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is the package `janus-holding`.
 
@@ -47,6 +47,7 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 pub mod actions;
+mod asked_first;
 pub mod changes;
 pub(crate) mod committed_later;
 pub mod conversation;

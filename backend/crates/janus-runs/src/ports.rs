@@ -13,11 +13,13 @@ use janus_model::record::status::RecordStatus;
 use janus_model::run::merge::{MergeBack, delivery_text};
 use janus_model::run::origin::NewGoal;
 use janus_model::run::status::SubtaskStatus;
+use janus_model::session::first_asked::Returned;
 use janus_model::session::status::Parked;
 use janus_model::who::Team;
 use janus_ports::{Boxed, GoalRuns, Holds};
 use janus_session::Deleted;
 use janus_session::action::{RecordAction, Refused};
+use janus_session::first_asked::Stands;
 use janus_session::{SendTo, Sender, Steer};
 use std::path::Path;
 
@@ -53,6 +55,23 @@ impl GoalRuns for Runs {
         let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text(run.hub.lang), &[]);
         self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
         Ok(true)
+    }
+
+    fn question_returned(&self, run_id: &str, key: &str, why: Returned) -> Result<bool> {
+        Runs::question_returned(self, run_id, key, why)
+    }
+
+    fn answer_from_chat<'a>(
+        &'a self,
+        chat: &'a str,
+        run_id: &'a str,
+        key: &'a str,
+        answer: &'a str,
+    ) -> Boxed<'a, Result<Stands>> {
+        Box::pin(async move {
+            let runs = self.me.upgrade().context("Janus is stopping")?;
+            runs.answer_from_chat(chat, run_id, key, answer).await
+        })
     }
 
     fn run_in_folder(&self, top: &Path) -> Option<String> {

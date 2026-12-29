@@ -943,8 +943,18 @@ impl Runs {
     /// The lead hands the person a decision only they can make. It does not wait here: the answer
     /// comes back through `wait`, and the lead keeps working on what does not depend on it.
     pub fn board_ask_user(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        self.sessions.escalate(&**run, args, None)?;
-        Ok(tr!(run.hub.lang, "已交给用户。", "Handed to the user."))
+        let first = self.first_asked(&run.hub.id);
+        let key = self.sessions.escalate(&**run, args, first.as_ref())?;
+        let Some(first) = first else {
+            return Ok(tr!(run.hub.lang, "已交给用户。", "Handed to the user."));
+        };
+        self.ask_first(&run.hub.id, &key);
+        let name = first.name;
+        Ok(tr!(
+            run.hub.lang,
+            "已交给派出这个任务的 {name}。它定不了的，会转给用户。",
+            "Handed to {name}, who dispatched this run. What it cannot decide goes to the user."
+        ))
     }
 }
 
