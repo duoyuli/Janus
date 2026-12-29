@@ -19,7 +19,7 @@ pub mod status;
 pub mod title;
 
 use crate::session::status::StatusNote;
-use crate::tools::{Dispatches, MemoryAccess, Tools, Toolset};
+use crate::tools::{ChatMay, Dispatches, MemoryAccess, Tools, Toolset};
 pub use actor::Actor;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_base::wire_enum;
@@ -198,14 +198,15 @@ impl SoloKind {
         }
     }
 
-    /// Its session's `janus` tools, given whether its member's digital employee proposes
-    /// digital employees (`Member::propose_employees`) and, for a Loop, what it dispatches.
-    pub fn tools(self, propose_employees: bool, dispatches: Dispatches) -> Tools {
+    /// Its session's `janus` tools, given what a chat's digital employee `may` do and what a Loop
+    /// dispatches.
+    pub fn tools(self, may: ChatMay, dispatches: Dispatches) -> Tools {
         match self {
-            // The artifacts, and proposing digital employees when its employee does. A chat
+            // The artifacts, and what its employee may do besides. A chat
             // in a project also has its memory (`janus_solos::tools`).
             SoloKind::Chat => {
-                Tools { own: propose_employees.then_some(Toolset::Proposer), memory: None, artifacts: true }
+                let own = (may != ChatMay::default()).then_some(Toolset::Chat(may));
+                Tools { own, memory: None, artifacts: true }
             }
             SoloKind::Loop => {
                 Tools { own: Some(Toolset::Loop(dispatches)), memory: Some(MemoryAccess::Write), artifacts: true }

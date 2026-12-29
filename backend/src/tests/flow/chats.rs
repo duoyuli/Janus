@@ -154,6 +154,8 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     // partner comes with a reason.
     let mut partner = employee("合伙人", true);
     partner["reason"] = json!("律所要有人牵头");
+    // What only the person turns on is not taken from it.
+    partner["canDispatch"] = json!(true);
     let (_, err) = call("propose_employees", json!({ "employees": [partner, employee("律师", false)] })).await;
     assert!(!err);
     let newer = h.app.solos.open_proposal(&id).unwrap().unwrap();
@@ -203,7 +205,13 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["律师", "主办合伙人"]);
     let partner = h.app.library.employee(&made[1].id).unwrap();
-    assert!(partner.lead && !partner.propose_employees && partner.group == "律所" && partner.agent == "fake");
+    assert!(
+        partner.lead
+            && !partner.propose_employees
+            && !partner.can_dispatch
+            && partner.group == "律所"
+            && partner.agent == "fake"
+    );
     assert_eq!(partner.prompt, "你是主办合伙人。");
     assert!(h.app.solos.open_proposal(&id).unwrap().is_none(), "acted on");
     assert!(h.app.solos.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");

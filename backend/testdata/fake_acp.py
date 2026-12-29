@@ -983,6 +983,10 @@ def prompt(msg):
         remember(sid, "lead")
         say(sid, "我来分工：先查清楚，再一起改。")
         return {"stopReason": "end_turn"}
+    if sid in CHATS and text.startswith(("（Janus 送来的", "(Sent by Janus")):
+        # What came of work it dispatched quotes a reply, whose marks were for the agent that did the work.
+        say(sid, "回复：" + text)
+        return {"stopReason": "end_turn"}
     if sid in CHATS:
         if "[slow]" in text and wait_cancel(600):
             return {"stopReason": "cancelled"}

@@ -1,0 +1,203 @@
+//! Where a piece of dispatched work stands, read off its own log: whether it has come to an end since
+//! the chat that dispatched it last said something there, and what that end is.
+
+use janus_base::lang::Lang;
+use janus_base::problem::agent::out_of_quota;
+use janus_model::dispatch::HandedWhy;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::quota::RanOut;
+use janus_model::record::status::{AfterRestart, RecordFailure};
+use janus_model::record::{Actor, RecordKind};
+use janus_model::run::merge::delivery_text;
+use janus_model::session::status::{MemberStatus, StatusNote};
+use janus_session::action::By;
+use janus_session::history::reached_at;
+use serde::Deserialize;
+use serde_json::Value;
+
+/// The events an end is read off (`end_of`).
+pub(super) const READ: [EventKind; 14] = [
+    EventKind::UserMessage,
+    EventKind::MessageRouted,
+    EventKind::MessageDelivered,
+    EventKind::MemberMessage,
+    EventKind::MemberStatus,
+    EventKind::SessionInterrupted,
+    EventKind::RunDelivered,
+    EventKind::RunFailed,
+    EventKind::RunCancelled,
+    EventKind::RunInterrupted,
+    EventKind::RunPaused,
+    EventKind::RunResumed,
+    EventKind::QuotaRanOut,
+    EventKind::QuotaSettled,
+];
+
+/// How a piece of work ended.
+#[derive(Debug, PartialEq)]
+pub(super) struct End {
+    pub why: HandedWhy,
+    /// Where in its log.
+    pub until: i64,
+    /// Its own words: the reply, the delivery, or why it broke off.
+    pub said: String,
+}
+
+/// Where in `events` (`READ`) what the chat last said there is.
+pub(super) fn last_told(events: &[Event]) -> Option<usize> {
+    let by_chat = |e: &Event| e.data.as_ref().is_some_and(|d| d["by"] == By::Chat.as_str());
+    events.iter().rposition(|e| e.kind() == EventKind::UserMessage && e.actor() == Actor::Janus && by_chat(e))
+}
+
+/// The end record of `kind` with `events` (`READ`) has come to since the chat last said something there; `None`
+/// while it is at work, or has yet to read that. A goal run was told its goal when it was made.
+pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End> {
+    let asked = last_told(events);
+    let later = &events[asked.map_or(0, |i| i + 1)..];
+    let id = asked.and_then(|i| events[i].data.as_ref()?["id"].as_str());
+    // Until it is read, a turn that ends or a delivery is of what came before.
+    let read = match id {
+        Some(id) => reached_at(id, later).unwrap_or(usize::MAX),
+        None => 0,
+    };
+    let goal = kind == RecordKind::Goal;
+    let mut delivered = events[..events.len() - later.len()].iter().any(|e| e.kind() == EventKind::RunDelivered);
+    let mut end: Option<End> = None;
+    let mut said = String::new();
+    let mut stopped = false;
+    let null = Value::Null;
+    for (i, e) in later.iter().enumerate() {
+        let d = e.data.as_ref().unwrap_or(&null);
+        let text = |k: &str| d[k].as_str().unwrap_or_default().to_string();
+        let ended = |why, said| Some(End { why, until: e.seq, said });
+        match e.kind() {
+            EventKind::MemberMessage if e.in_lead_session() => said = text("text"),
+            EventKind::SessionInterrupted if e.in_lead_session() => stopped = i >= read,
+            // Its turn is over with nothing waiting for it; before a goal is delivered that is no end.
+            EventKind::MemberStatus
+                if i >= read
+                    && e.in_lead_session()
+                    && d["status"] == MemberStatus::WaitingForInput.as_str()
+                    && d["note"] == StatusNote::TurnOver.as_str()
+                    && (!goal || delivered) =>
+            {
+                let why = if stopped { HandedWhy::Stopped } else { HandedWhy::Done };
+                stopped = false;
+                end = ended(why, said.clone());
+            }
+            EventKind::RunDelivered => {
+                delivered = true;
+                if i >= read {
+                    end = ended(HandedWhy::Done, delivery_text(d));
+                }
+            }
+            EventKind::RunCancelled => end = ended(HandedWhy::Stopped, String::new()),
+            // What it waits for comes right after; they are one end.
+            EventKind::RunFailed if out_of_quota(&text("error")) => {
+                end = ended(HandedWhy::OutOfQuota, text("error"));
+            }
+            EventKind::RunFailed => end = ended(HandedWhy::Failed, RecordFailure::of(d).text(l, &text("error"))),
+            EventKind::QuotaRanOut if end.as_ref().is_none_or(|x| x.why != HandedWhy::OutOfQuota) => {
+                let out = RanOut::deserialize(d).map(|o| o.text(l)).unwrap_or_default();
+                end = ended(HandedWhy::OutOfQuota, out);
+            }
+            EventKind::QuotaSettled | EventKind::RunResumed => end = None,
+            EventKind::RunPaused if e.actor() == Actor::Janus => end = ended(HandedWhy::Failed, text("error")),
+            // One that goes on by itself did not end, nor one the person paused.
+            EventKind::RunInterrupted if end.is_none() => match AfterRestart::of(d) {
+                Some(AfterRestart::GoesOn | AfterRestart::Paused) => {}
+                after => {
+                    let why = after.unwrap_or(AfterRestart::Person).text(l, &text("error"));
+                    end = ended(HandedWhy::Failed, why);
+                }
+            },
+            _ => {}
+        }
+    }
+    end
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use janus_model::record::log::{Ev, ev};
+    use janus_model::record::{LogOwner, SoloKind};
+    use serde_json::json;
+
+    const CHAT: RecordKind = RecordKind::Solo(SoloKind::Chat);
+
+    fn log(evs: Vec<Ev>) -> Vec<Event> {
+        let stored = evs.into_iter().enumerate();
+        stored.map(|(i, e)| Event { seq: i as i64 + 1, ..e.into_event("r", LogOwner::Solo) }).collect()
+    }
+
+    fn told(id: &str) -> Ev {
+        ev(EventKind::UserMessage, Actor::Janus, "").to(Actor::Lead).data(json!({ "id": id, "by": "chat" }))
+    }
+
+    fn read(id: &str) -> Ev {
+        ev(EventKind::MessageDelivered, Actor::Janus, "").to(Actor::Lead).data(json!({ "ids": [id] }))
+    }
+
+    fn reply(text: &str) -> Ev {
+        ev(EventKind::MemberMessage, Actor::Lead, "").data(json!({ "text": text }))
+    }
+
+    fn over() -> Ev {
+        janus_session::status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0)
+    }
+
+    fn end(evs: Vec<Ev>, kind: RecordKind) -> Option<(HandedWhy, i64, String)> {
+        end_of(&log(evs), kind, Lang::Zh).map(|e| (e.why, e.until, e.said))
+    }
+
+    /// The end of the turn that read it is its end, not that of the turn before, however late that comes.
+    #[test]
+    fn a_turn_that_ends_before_it_reads_the_message_is_of_what_came_before() {
+        assert_eq!(end(vec![told("a"), read("a"), reply("好了")], CHAT), None, "still in its turn");
+        let done = || vec![told("a"), read("a"), reply("好了"), over()];
+        assert_eq!(end(done(), CHAT), Some((HandedWhy::Done, 4, "好了".into())));
+        let more = || done().into_iter().chain([told("b"), reply("先前的"), over()]);
+        assert_eq!(end(more().collect(), CHAT), None);
+        let read = more().chain([read("b"), reply("也好了"), over()]).collect();
+        assert_eq!(end(read, CHAT), Some((HandedWhy::Done, 10, "也好了".into())));
+    }
+
+    /// Out of quota is one end, though two events say it, and none once it goes on; stopped by the
+    /// person is one with whatever it had said; broken off by a restart is one only when it had not
+    /// answered.
+    #[test]
+    fn each_other_end_is_told_from_the_rest() {
+        let begun = || vec![told("a"), read("a"), reply("在改")];
+        let with = |more: Vec<Ev>| begun().into_iter().chain(more).collect::<Vec<_>>();
+        let failed = |error: &str| RecordFailure::SessionEnded.event(error);
+        let out = || ev(EventKind::QuotaRanOut, Actor::Janus, "").data(json!({}));
+        let quota = "You've hit your usage limit";
+        let (why, until, _) = end(with(vec![failed(quota), out()]), CHAT).unwrap();
+        assert_eq!((why, until), (HandedWhy::OutOfQuota, 4));
+        let settled = ev(EventKind::QuotaSettled, Actor::User, "").data(json!({}));
+        assert_eq!(end(with(vec![failed(quota), out(), settled]), CHAT), None);
+        assert_eq!(end(with(vec![failed("进程退出了")]), CHAT).unwrap().0, HandedWhy::Failed);
+
+        let stop = ev(EventKind::SessionInterrupted, Actor::User, "").to(Actor::Lead);
+        assert_eq!(end(with(vec![stop, over()]), CHAT).unwrap().0, HandedWhy::Stopped);
+        let restart = || ev(EventKind::RunInterrupted, Actor::Janus, "").data(json!({ "after": AfterRestart::Person }));
+        assert_eq!(end(with(vec![restart()]), CHAT).unwrap().0, HandedWhy::Failed);
+        assert_eq!(end(with(vec![over(), restart()]), CHAT).unwrap().0, HandedWhy::Done);
+    }
+
+    /// A goal's lead rests many times before its delivery, which is the end; after it, a turn that
+    /// answers the chat without delivering again is.
+    #[test]
+    fn a_goal_ends_with_its_delivery_then_with_each_answer() {
+        let delivered = || ev(EventKind::RunDelivered, Actor::Janus, "").data(json!({ "headline": "做好了" }));
+        assert_eq!(end(vec![reply("拆好了"), over()], RecordKind::Goal), None);
+        let done = || vec![reply("拆好了"), over(), delivered()];
+        assert_eq!(end(done(), RecordKind::Goal), Some((HandedWhy::Done, 3, "做好了".into())));
+        let asked = || done().into_iter().chain([told("a"), read("a"), reply("测试在 CI 里")]);
+        assert_eq!(end(asked().collect(), RecordKind::Goal), None);
+        let answered = asked().chain([over()]).collect();
+        assert_eq!(end(answered, RecordKind::Goal), Some((HandedWhy::Done, 7, "测试在 CI 里".into())));
+    }
+}

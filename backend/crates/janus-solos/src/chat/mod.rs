@@ -64,7 +64,7 @@ impl Solos {
             "" => None,
             id => Some(self.library.project(id)?),
         };
-        let NewChat { id, text, images, .. } = c;
+        let NewChat { id, text, images, carry, .. } = c;
         let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
         let member = self.single_member(&employee)?;
         let lang = self.k.language();
@@ -89,7 +89,7 @@ impl Solos {
         // the folder.
         let _placing = project.is_some().then(|| self.worktree_writes.take());
         let place = match &project {
-            Some(_) => Some(self.place_chat(&id, folder.clone(), by, lang)?),
+            Some(_) => Some(self.place_chat(&id, folder.clone(), by, carry, lang)?),
             None => None,
         };
         if let (Some(all), Some(more)) = (snapshot.as_object_mut(), place.as_ref().map(ChatPlace::snapshot)) {
@@ -205,8 +205,12 @@ impl KindHooks for ChatHooks {
             .unwrap_or_default();
         let shared = shared_context_section(&project.shared_context, Wins::Chat, lang);
         let memory = solos.memories.memory_section(solo, MemoryAccess::Write);
-        let copy = solo.copy.as_ref().map(|c| format!("\n\n{}", c.guide(lang))).unwrap_or_default();
-        format!("{shared}{memory}{copy}")
+        let how = match solo.dispatches {
+            true => Some(solos.dispatch_guide(solo)),
+            false => solos.work_guide(solo, solo.copy.as_ref()).or_else(|| Some(solo.copy.as_ref()?.guide(lang))),
+        };
+        let how = how.map(|h| format!("\n\n{h}")).unwrap_or_default();
+        format!("{shared}{memory}{how}")
     }
 
     /// Whoever opened it hears what it said: a Loop waits for the reply.

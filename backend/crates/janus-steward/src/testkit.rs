@@ -264,6 +264,14 @@ impl janus_ports::GoalRuns for Nothing {
         Ok(false)
     }
 
+    fn tell_from_chat<'a>(&'a self, _: &'a str, _: &'a (dyn Fn(Lang) -> String + Sync)) -> Boxed<'a, Result<()>> {
+        Box::pin(async { bail!("no goal runs in this test") })
+    }
+
+    fn stop<'a>(&'a self, _: &'a str) -> Boxed<'a, Result<()>> {
+        Box::pin(async { bail!("no goal runs in this test") })
+    }
+
     fn run_in_folder(&self, _: &std::path::Path) -> Option<String> {
         None
     }

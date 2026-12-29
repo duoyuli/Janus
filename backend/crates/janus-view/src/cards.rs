@@ -229,7 +229,7 @@ pub(super) fn cards(st: &RunState, open: &[PendingFact], w: &Words, live: bool, 
 pub(super) fn dispatched_cards(
     cards: Vec<RequestCard>,
     st: &RunState,
-    of: &Of,
+    (of, w): (&Of, &Words),
     diffs: &BTreeMap<i64, Vec<DiffView>>,
     asks: impl Fn(&str) -> Option<Face>,
 ) -> Vec<RequestCard> {
@@ -240,10 +240,17 @@ pub(super) fn dispatched_cards(
         .map(|mut c| {
             c.key = format!("{}/{}", of.id, c.key);
             c.diffs = diffs.get(&c.seq).cloned().unwrap_or_default();
+            // `of` says whose it is.
+            c.facts.retain(|(label, _)| label != whence_label(w.lang));
             c.of = Some(Of { by: asks(&c.member), ..of.clone() });
             c
         })
         .collect()
+}
+
+/// What the fact that says who asks is called.
+fn whence_label(l: janus_base::lang::Lang) -> &'static str {
+    l.pick("来自", "From")
 }
 
 /// Whether a card can be answered now: never at a past position; any card of a run the service
@@ -263,7 +270,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             (Some(id), t) => format!("{id} · {}", t.map(|t| t.title.as_str()).unwrap_or("")),
             (None, _) => l.pick("负责人会话", "Lead Session").into(),
         };
-        (l.pick("来自", "From").into(), format!("{} · {place}", w.name(member)))
+        (whence_label(l).into(), format!("{} · {place}", w.name(member)))
     };
     let mut c = RequestCard {
         kind: CardKind::Session,
