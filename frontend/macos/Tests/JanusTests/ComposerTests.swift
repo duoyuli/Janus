@@ -220,3 +220,48 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     host.layoutSubtreeIfNeeded()
     #expect(window.makeFirstResponder(tv) && window.firstResponder === tv && tv.string == "写了一半")
 }
+
+extension RealWindow {
+    /// With the panel over the whole page, Esc reaches the page whatever has the cursor: nothing, since
+    /// the covered box let go of it, or the panel's own box. The covered one hears no key. A 「取消」 in the panel takes it first.
+    @Test(arguments: [false, true], [false, true]) @MainActor func escLeavesTheFullPage(typingInThePanel: Bool, cancels: Bool) async throws {
+        @MainActor final class Heard { var closed = 0; var left = 0, covered = 0, cancelled = 0 }
+        let heard = Heard()
+        func page(full: Bool) -> some View {
+            PanelBeside(width: 900, open: true, full: full) {
+                ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in heard.covered += 1; return true }, onSubmit: {})
+            } panel: {
+                ComposerField(text: .constant(""), height: .constant(40), disabled: false, sendKey: .returnKey, onNavigate: { _ in false }, onSubmit: {})
+                if cancels { Button("取消") { heard.cancelled += 1 }.keyboardShortcut(.cancelAction) }
+            }
+            .onEsc(perform: full ? { heard.left += 1 } : { heard.closed += 1 })
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        let host = NSHostingView(rootView: page(full: false))
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        func boxes(in view: NSView) -> [ComposerField.TextView] { (view as? ComposerField.TextView).map { [$0] } ?? view.subviews.flatMap(boxes) }
+        let found = boxes(in: host)
+        try #require(found.count == 2)
+        window.makeFirstResponder(found[0])
+        host.rootView = page(full: true)
+        for _ in 0..<5 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
+        if typingInThePanel { try #require(window.makeFirstResponder(found[1])) }
+        let esc = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        window.sendEvent(esc)
+        try await Task.sleep(for: .milliseconds(50))
+        if !cancels {
+            // Out of the full page, the next one closes the panel.
+            host.rootView = page(full: false)
+            for _ in 0..<5 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
+            window.sendEvent(esc)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(heard.closed == (cancels ? 0 : 1) && heard.left == (cancels ? 0 : 1) && heard.cancelled == (cancels ? 1 : 0) && heard.covered == 0, "closed \(heard.closed), left \(heard.left), cancelled \(heard.cancelled), first responder: \(String(describing: window.firstResponder))")
+    }
+}

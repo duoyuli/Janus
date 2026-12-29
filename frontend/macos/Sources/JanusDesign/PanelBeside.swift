@@ -123,3 +123,29 @@ package struct DragEdge: NSViewRepresentable {
         }
     }
 }
+
+extension View {
+    /// Esc on this page, for what nothing in it takes: whatever has the cursor, also nothing at all.
+    /// `onExitCommand` hears it only while SwiftUI's own focus is inside, which neither a composer
+    /// (an `NSTextView`) nor a page whose covered composer let go of the cursor has.
+    package func onEsc(perform leave: (() -> Void)?) -> some View { modifier(EscKey(leave: leave)) }
+}
+
+private struct EscKey: ViewModifier {
+    /// What Esc does as last drawn: a key's button keeps the action it was first given.
+    @MainActor private final class Latest { var leave: (() -> Void)? }
+
+    let leave: (() -> Void)?
+    @Local private var latest = Latest()
+
+    func body(content: Content) -> some View {
+        latest.leave = leave
+        // Over the page, so what the page itself puts Esc on comes first.
+        return content.overlay {
+            if leave != nil {
+                Button("") { [latest] in latest.leave?() }.keyboardShortcut(.escape, modifiers: []).buttonStyle(.plain)
+                    .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+}
