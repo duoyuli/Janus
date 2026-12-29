@@ -11,6 +11,7 @@ use janus_base::lang::Lang;
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_library::loops::{LoopDef, LoopState};
 use janus_model::chat::NewChat;
+use janus_model::dispatch::{HandedBack, HandedTo};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
 use janus_model::record::SoloKind;
@@ -49,6 +50,15 @@ impl SoloStarts for Solos {
 
     fn lists_read(&self) {
         self.branches_may_have_moved();
+    }
+
+    fn hand_back<'a>(
+        &'a self,
+        chat: &'a str,
+        back: &'a HandedBack,
+        words: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<HandedTo>> {
+        Box::pin(async move { self.tell_dispatcher(chat, back, words).await })
     }
 
     fn loop_of(&self, solo: &str) -> Option<LoopGlance> {
