@@ -50,6 +50,8 @@ janus_base::wire_enum! {
         /// The chat whose digital employee dispatched this record: what it adds, asks for or answers.
         /// Not the person's word, so nothing is merged or approved on it.
         Chat = "chat",
+        /// The Loop that dispatched this record: not the person's word either.
+        Loop = "loop",
     }
 }
 

@@ -113,13 +113,13 @@ impl Pages {
     }
 
     /// What the work a chat dispatched, `rows`, waits on the person for, as cards of the chat's own page.
-    /// Work the person took over is theirs to follow where it is.
+    /// Work the person took over still asks here: taking it over answers nothing.
     fn cards_of(&self, rows: &[RecordRow], lang: Lang) -> Result<Vec<RequestCard>> {
         let looks = self.library.looks()?;
         let mut out = vec![];
         for row in rows {
             let live = self.records.live(&row.id);
-            if !self.views.asks_of(row, live, lang)?.pending.iter().any(|p| p.you) || self.k.db.taken_over(&row.id)? {
+            if !self.views.asks_of(row, live, lang)?.pending.iter().any(|p| p.you) {
                 continue;
             }
             let of = Of {

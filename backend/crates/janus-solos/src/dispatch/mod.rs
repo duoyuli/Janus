@@ -20,10 +20,11 @@ use janus_kernel::records::solos::SolosDb;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_model::chat::NewChat;
+use janus_model::record::goal_title;
 use janus_model::record::quota::open;
-use janus_model::record::{Actor, goal_title};
 use janus_model::seats::Asker;
-use janus_session::{RecordSnapshot, SendTo, Sender, Steer};
+use janus_session::messages::FromLoop;
+use janus_session::{RecordSnapshot, SendTo, Steer};
 
 /// The work dispatched by chats, as it goes on.
 #[derive(Default)]
@@ -38,7 +39,8 @@ pub struct Dispatching {
 /// Who a chat works for: whose word its messages are, when they are not the person's.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum WorksFor<'a> {
-    Loop,
+    /// The Loop, by name.
+    Loop(&'a str),
     /// The chat's digital employee, by name.
     Chat(&'a str),
 }
@@ -80,7 +82,9 @@ impl Solos {
                 let words = words(RecordSnapshot::of(&row.snapshot)?.language);
                 match from {
                     WorksFor::Chat(name) => self.sessions.record_from_chat(id, name, &words)?,
-                    WorksFor::Loop => self.sessions.record_message(id, Actor::Janus, "lead", &words)?,
+                    WorksFor::Loop(title) => {
+                        self.sessions.record_from_loop(id, FromLoop { title, hears: true }, &words)?;
+                    }
                 }
                 return Ok(Passed::Left);
             }
@@ -89,7 +93,7 @@ impl Solos {
         let words = words(solo.hub.lang);
         let m = match from {
             WorksFor::Chat(name) => self.sessions.post_from_chat(&*solo, name, &words),
-            WorksFor::Loop => self.sessions.post_message(&*solo, Sender::Janus, "lead", "", &words, &[]),
+            WorksFor::Loop(title) => self.sessions.post_from_loop(&*solo, FromLoop { title, hears: true }, &words),
         };
         self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Message(m))?;
         Ok(Passed::Sent)

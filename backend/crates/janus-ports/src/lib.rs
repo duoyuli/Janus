@@ -69,9 +69,9 @@ pub trait GoalRuns: Send + Sync {
     /// Every run's merge-backs at or after `since` (ms), oldest first.
     fn merge_backs_since(&self, since: i64) -> Result<Vec<MergeBack>>;
 
-    /// Leave a message from Janus for the lead of run `run_id` while it is in memory, worded by
-    /// `text` in the run's language, and have the lead read it; `false` when it is not in memory.
-    fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool>;
+    /// Leave `words` of the Loop called `title` for the lead of run `run_id` while it is in memory,
+    /// and have the lead read them (`Sessions::post_from_loop`); `false` when it is not in memory.
+    fn tell_from_loop(&self, run_id: &str, title: &str, words: &str) -> Result<bool>;
 
     /// Question `key` of run `run_id`, which a chat had first, waits for the person from now on, and `why`
     /// says so; `false` when it is not with the chat any more.

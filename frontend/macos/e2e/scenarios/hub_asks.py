@@ -48,7 +48,7 @@ def cards_of(ctx, chat, work):
 
 @scenario("hub-asks", own=True, budget=150)
 def hub_asks(ctx, c):
-    """接口人派出的任务里，负责人要问用户的先问接口人：接口人在自己的对话里读到，用 dispatch 答回去，收件箱始终不出现；它没答就回到用户，收件箱只有一条，写着为什么，点开是接口人的对话，用户在那里答，任务收到、两处都收、再答一次说已经答过；拿审批的编号用 dispatch 来答被拒，审批照样等用户；服务重启时还没答的问题回到用户，写着重启过；接口人停了以后，问题直接问用户"""
+    """接口人派出的任务里，负责人要问用户的先问接口人：接口人在自己的对话里读到，用 dispatch 答回去，收件箱始终不出现；它没答就回到用户，收件箱只有一条，写着为什么，点开是接口人的对话，用户在那里答，任务收到、两处都收、再答一次说已经答过；拿审批的编号用 dispatch 来答被拒，审批照样等用户；用户自己去那件活里说了话，审批的卡片还在接口人的对话里；服务重启时还没答的问题回到用户，写着重启过；接口人停了以后，问题直接问用户"""
     with ctx.private("hub-asks") as ctx:
         t, desk, pid = desk_team(ctx, "hub-asks")
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "把对账理一理"})["id"])
@@ -103,6 +103,25 @@ def hub_asks(ctx, c):
         # Heard before Janus stops: in one turn with the person's words, its `[ask-diff]` would have the
         # stand-in ask again.
         wait(lambda: [e for e in chat.has("member.message") if "「写说明」" in e["data"].get("text", "") and "停下来了" in e["data"]["text"]], "接口人听到「写说明」做完了", 30)
+
+        # The person goes into the work and says something: it still waits, so its card stays where they were writing.
+        taken = handed_out(ctx, t, chat, goal="[ask-diff] 再写说明", title="再写说明", to=t.member("worker"))
+        taken.wait_event("approval.requested")
+        card = cards_of(ctx, chat, taken)[0]
+        here = lambda s: [x for x in s["run"]["cards"] if x["of"] == taken.id]
+        if ctx.app:
+            ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat.id and here(s), "接口人的对话里有它的卡片", f"open solo:{chat.id}")
+            ctx.app.do(f"card-note {card['key']} 先别动第二段")
+        taken.act("message", member="lead", text="改完告诉我")
+        c([x["key"] for x in cards_of(ctx, chat, taken)] == [card["key"]], "用户在那件活里说了话，它的审批还等着，接口人的对话里卡片还在")
+        if ctx.app:
+            s = ctx.app.do("shot hub-asks-taken")
+            c(here(s) and not [x for x in s["toasts"] if "不用回答了" in x] and drawn(ctx.app.picture("hub-asks-taken")),
+              "应用：卡片还在，写了的字没有被移走，也没说不用回答了（hub-asks-taken.png）")
+        ctx.api("POST", f"{ctx.at(taken.id)}/actions", card["actions"][0]["body"])
+        taken.wait_event("approval.granted")
+        wait(lambda: not cards_of(ctx, chat, taken), "批准以后卡片才收", 30)
+        wait(lambda: [e for e in taken.has("member.message") if "改完告诉我" in e["data"].get("text", "")], "它读到用户的话并做完", 60)
 
         # Janus stops while the chat is at a question.
         key = lead_asks("[hold] 币种要不要换算？")

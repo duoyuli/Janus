@@ -259,6 +259,25 @@ fn messages_say_how_they_went_in() {
     }
 }
 
+/// What a Loop says to a record it dispatched is under the Loop's name, not drawn as the person's.
+#[test]
+fn a_loops_message_is_under_its_name() {
+    let mut log = goal_run();
+    log.add(ev("user.message").actor("janus").to("lead").text("修好 lint").data(json!({
+        "id": "m1", "text": "修好 lint", "delivery": "pending", "by": "loop", "byName": "看看 CI",
+    })));
+    log.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
+    for (lang, by) in [(Lang::Zh, "来自值班「看看 CI」"), (Lang::En, "From the Loop “看看 CI”")] {
+        match &log.view_in(lang, true, &json!({})).lines[&6] {
+            Line::Bubbles { items } => {
+                assert_eq!(items[0].text, "修好 lint");
+                assert_eq!(items[0].by.as_ref().map(|b| b.line.as_str()), Some(by));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 /// A message steered in that the agent never confirmed says it may have gone in, and to send it
 /// again if it had no effect: Janus does not.
 #[test]

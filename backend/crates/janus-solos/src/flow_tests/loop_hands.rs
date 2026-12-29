@@ -121,9 +121,13 @@ async fn a_loop_opens_one_chat_a_key_and_hears_its_reply() {
     wait_until(&h.solos, &solo, "the reply's wake", |e| count(e, "loop.slept") == 2).await;
     let first = events(&h.solos, &chat).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     assert_eq!(first.actor, "janus", "not the person's words");
-    let said = first.data.unwrap()["text"].as_str().unwrap().to_string();
-    assert!(said.starts_with("（来自项目的值班「看看 CI」，不是用户本人）\n修好 lint\n细节"), "{said}");
-    assert!(said.contains("来源：https://example.com/1"), "{said}");
+    let said = first.data.unwrap();
+    assert_eq!(said["text"], "修好 lint\n细节\n来源：https://example.com/1", "as the person reads it");
+    assert_eq!((&said["by"], &said["byName"]), (&json!("loop"), &json!("看看 CI")));
+    let read = data_of(&events(&h.solos, &chat), "session.prompt");
+    let read = read.iter().find(|d| d["channel"] == "followup").unwrap()["prompt"].as_str().unwrap().to_string();
+    let head = "（来自项目的值班「看看 CI」，不是用户本人）\n修好 lint\n细节\n来源：https://example.com/1";
+    assert!(read.starts_with(head) && read.contains("回复会转给这个值班"), "{read}");
     let woke = events(&h.solos, &solo).into_iter().rfind(|e| e.kind.as_str() == "loop.woke").unwrap();
     assert_eq!(woke.data.unwrap()["reason"], "dispatch");
     let prompt = wake_prompts(&h.dir).pop().unwrap();

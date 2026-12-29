@@ -279,33 +279,36 @@ package final class RecordModel {
             body = reply.body
             body["action"] = JSON(action.rawValue)
         } else if !draft.missing.isEmpty { return }
-        answered.insert(card.key)
-        guard await send(.served(body), to: card.of?.ref) != .done else { return }
-        answered.remove(card.key)
+        // Where they wrote it, while its card still says so.
+        let target = composer(under: card)
+        answered[card.key] = .onItsWay
+        let arrived = await send(.served(body), to: card.of?.ref) == .done
+        answered[card.key] = arrived ? .arrived : nil
         // Its card may have gone while the answer was on its way.
-        if !state.cards.contains(where: { $0.key == card.key }) { keepWritten(on: [card]) }
+        if !state.cards.contains(where: { $0.key == card.key }) { settle(card, in: target) }
     }
 
-    /// The cards whose answer from here is on its way or arrived: what is written on them went with it.
-    @ObservationIgnored private var answered: Set<String> = []
+    private enum Answer { case onItsWay, arrived }
+    /// The cards answered from here: what is written on one goes with an answer that arrives.
+    @ObservationIgnored private var answered: [String: Answer] = [:]
 
-    /// `gone` no longer wait, and not for an answer from here (answered elsewhere, withdrawn): what the
-    /// person was writing on them goes into the composer on screen, after what is typed there.
-    private func keepWritten(on gone: [ServedCard]) {
-        var kept = false
-        for card in gone {
-            let words = card.written(note: notes[card.key] ?? "", form: forms[card.key]?.object ?? [:])
-            picks[card.key] = nil
-            notes[card.key] = nil
-            forms[card.key] = nil
-            guard !answered.contains(card.key), !words.isEmpty else { continue }
-            // The panel's when it is that conversation's card: that is where they wrote.
-            let target = shownSessions.last { state.session($0).requests.contains { $0.key == card.key } } ?? .member("lead")
-            let typed = sessionDrafts[target] ?? ""
-            sessionDrafts[target] = typed.isEmpty ? words : typed + "\n" + words
-            kept = true
-        }
-        if kept { store.show(L.text("这个请求不用回答了，你写的已移到输入框")) }
+    /// The composer of the conversation `card` waits in: the panel's when it is that one's.
+    private func composer(under card: ServedCard) -> SessionTarget {
+        shownSessions.last { state.session($0).requests.contains { $0.key == card.key } } ?? .member("lead")
+    }
+
+    /// `card` waits no more. Unless an answer from here arrived, what the person was writing on it goes
+    /// into the composer `target`, after what is typed there; while one is on its way, what comes of it decides.
+    private func settle(_ card: ServedCard, in target: SessionTarget) {
+        guard answered[card.key] != .onItsWay else { return }
+        let words = card.written(note: notes[card.key] ?? "", form: forms[card.key]?.object ?? [:])
+        picks[card.key] = nil
+        notes[card.key] = nil
+        forms[card.key] = nil
+        guard answered[card.key] == nil, !words.isEmpty else { return }
+        let typed = sessionDrafts[target] ?? ""
+        sessionDrafts[target] = typed.isEmpty ? words : typed + "\n" + words
+        store.show(L.text("这个请求不用回答了，你写的已移到输入框"))
     }
     /// Each composer's draft; a change asks the server what the composer offers for it.
     package var sessionDrafts: [SessionTarget: String] = [:] {
@@ -724,7 +727,7 @@ package final class RecordModel {
     /// the next read, and the conversation, kept at its bottom, jumped back when the preview went.
     func show(view: Served.Record) {
         let open = Set(view.cards.map(\.key))
-        keepWritten(on: state.cards.filter { !open.contains($0.key) })
+        for card in state.cards where !open.contains(card.key) { settle(card, in: composer(under: card)) }
         state = view
         viewSeq = view.seq
         showPreviews()

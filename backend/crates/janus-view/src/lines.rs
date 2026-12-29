@@ -185,16 +185,16 @@ pub struct Bubble {
     pub via: String,
     /// Cut into the turn running: drawn apart, its `via` above it.
     pub insert: bool,
-    /// Who it is from when that is not the person: the chat that dispatched this record.
+    /// Who it is from when that is not the person: the chat or the Loop that dispatched this record.
     pub by: Option<SentBy>,
 }
 
-/// Over what a chat said in a record it dispatched, there and on that record's page.
+/// Over what a chat or a Loop said in a record it dispatched, there and on that record's page.
 #[derive(Clone, Debug, Serialize)]
 pub struct SentBy {
     /// 「接口人派给求伯君」.
     pub line: String,
-    /// The chat's digital employee.
+    /// The chat's digital employee; nobody for a Loop.
     pub people: Vec<Face>,
 }
 
@@ -1182,7 +1182,14 @@ fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
 
 /// `b`, which holds message `m`, with who said it when that is not the person.
 fn said_by(b: Bubble, m: &MsgView, w: &Words) -> Bubble {
-    Bubble { by: w.sent_by.clone().filter(|_| m.of_chat), ..b }
+    let by = match &m.of_loop {
+        Some(title) => {
+            let line = tr!(w.lang, "来自值班「{title}」", "From the Loop “{title}”");
+            Some(SentBy { line, people: vec![] })
+        }
+        None => w.sent_by.clone().filter(|_| m.of_chat),
+    };
+    Bubble { by, ..b }
 }
 
 /// A tool call in one line. Janus's own tools read as what they did on the board.
