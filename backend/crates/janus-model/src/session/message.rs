@@ -31,6 +31,9 @@ pub struct MsgView {
     /// What came of work this conversation dispatched, when that is what it tells.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub handed: Option<HandedBack>,
+    /// From the chat that dispatched this record (`data.by`), not the person.
+    #[serde(skip)]
+    pub of_chat: bool,
 }
 
 wire_enum! {
