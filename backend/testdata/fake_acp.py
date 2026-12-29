@@ -379,6 +379,12 @@ def lead_told(sid, text):
     return {"stopReason": "end_turn"}
 
 
+def held(name):
+    """While FAKE_DIR/hold-<file> exists, no command or `edit:` of the file begins."""
+    while os.path.exists(os.path.join(DIR, f"hold-{name}")):
+        time.sleep(0.02)
+
+
 def edit(sid, name, line):
     """Append `line` to file `name` in the session's directory, reported as an edit."""
     with open(name, "a") as f:
@@ -390,6 +396,7 @@ def edit(sid, name, line):
 
 def command(sid, name, line):
     """Append `line` to file `name` with a command, reported as it begins and as it ends; FAKE_DIR/command-takes says after how many seconds it writes."""
+    held(name)
     call = f"sh-{name}-{time.time()}"
     told = {"toolCallId": call, "title": f"echo {line} >> {name}", "kind": "execute", "rawInput": {"command": f"echo {line} >> {name}"}}
     def say_so(update):
@@ -1273,6 +1280,7 @@ def prompt(msg):
         return {"stopReason": "cancelled"}
     if outcome.startswith("edit:"):
         for i, name in enumerate(outcome.split(":", 1)[1].split(",")):
+            held(name)
             with open(name, "a") as f:
                 f.write(f"{subtask}\n")
             told_after = os.path.join(DIR, "edit-told-after")

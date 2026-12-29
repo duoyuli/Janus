@@ -334,7 +334,13 @@ async fn what_is_written_as_the_look_at_a_command_waits_is_not_the_commands() {
     tokio::task::spawn_blocking({
         let notes = h.repo.join("notes.md");
         move || {
-            held.direct.as_ref().unwrap().as_a_look_goes_on(|| {
+            let direct = held.direct.as_ref().unwrap();
+            direct.as_a_look_goes_on(|| {
+                let end = std::time::Instant::now() + Duration::from_secs(30);
+                while direct.calls().0 > 0 {
+                    assert!(std::time::Instant::now() < end, "the command is out still");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
                 assert_eq!(std::fs::read_to_string(&notes).unwrap(), "T1\n");
                 std::fs::write(&notes, "T1\nmine\n").unwrap();
             })
@@ -350,6 +356,70 @@ async fn what_is_written_as_the_look_at_a_command_waits_is_not_the_commands() {
     let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
     assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
     assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
+}
+
+/// A call of one member's is over and a command of another's begins and writes, both before Janus looks again:
+/// the look at the first leaves what the second wrote to the second's. What the person wrote in between is theirs.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_writes_as_anothers_call_waits_for_a_look_is_its_own() {
+    for (first, mine) in [("edit", false), ("sh", false), ("sh", true)] {
+        let script = json!({ "T1": [format!("{first}:README.md")], "T2": ["sh:notes.md"] });
+        let h = clean(&format!("direct-both-{first}-{mine}"), script);
+        let fake = |name: &str| h.dir.join("fake").join(name);
+        let (edits, hold) = (fake("hold-README.md"), fake("hold-notes.md"));
+        std::fs::write(&hold, "").unwrap();
+        if first == "edit" {
+            std::fs::write(&edits, "").unwrap();
+        }
+        std::fs::write(fake("command-takes"), "2").unwrap();
+        let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+        wait_logged(&h, "T2 sh:notes.md").await;
+        let held = h.runs.run(&run).unwrap();
+        let out = usize::from(first == "sh");
+        wait_logged(&h, &format!("T1 {first}:README.md")).await;
+        eventually("the first is out", || held.direct.as_ref().unwrap().calls().0 == out).await;
+        let (notes, readme) = (h.repo.join("notes.md"), h.repo.join("README.md"));
+        tokio::task::spawn_blocking(move || {
+            let direct = held.direct.as_ref().unwrap();
+            let until = |what: &str, is: &dyn Fn() -> bool| {
+                let end = std::time::Instant::now() + Duration::from_secs(30);
+                while !is() {
+                    assert!(std::time::Instant::now() < end, "{what}");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            };
+            direct.as_a_look_goes_on(|| {
+                let _ = std::fs::remove_file(&edits);
+                until("the first is over", &|| direct.calls() == (0, true, 0));
+                if mine {
+                    std::fs::write(&readme, "test\nT1\nmine\n").unwrap();
+                    std::thread::sleep(Duration::from_millis(1500));
+                }
+                std::fs::remove_file(&hold).unwrap();
+                until("the second begins", &|| direct.calls() == (0, true, 1));
+                until("it wrote", &|| std::fs::read_to_string(&notes).is_ok_and(|s| s == "T2\n"));
+            });
+        })
+        .await
+        .unwrap();
+        subtask_done(&h, &run, "T2").await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+        if mine {
+            assert_eq!(
+                (state.as_str(), note.contains("README.md"), note.contains("notes.md")),
+                ("blocked", true, false),
+                "{note}"
+            );
+        } else {
+            assert_eq!(
+                (state.as_str(), committed(&h)),
+                ("merged", vec!["README.md".to_string(), "notes.md".into()]),
+                "{note}"
+            );
+        }
+    }
 }
 
 /// The person wrote in a file while nobody worked, and the lead then edits it: theirs is not

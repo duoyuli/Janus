@@ -52,8 +52,8 @@ enum Look {
 struct Since {
     edited: std::collections::BTreeMap<String, u32>,
     called: bool,
-    /// When the first command since was heard to begin.
-    began: Option<SystemTime>,
+    /// The commands heard to begin, and when, whose look for that is not over yet: other looks may come first.
+    beginning: HashMap<(SessionKey, String), SystemTime>,
     /// Between when, before a turn began, a file may have been written that the look before it missed.
     openings: Vec<(SystemTime, SystemTime)>,
     /// See `Between::gap`.
@@ -91,16 +91,18 @@ impl Direct {
         direct
     }
 
-    /// Does `then` once every call is heard to be over, while another look keeps theirs waiting.
+    /// Does `then` while another look keeps those of the calls that begin and end waiting.
     #[cfg(test)]
     pub(crate) fn as_a_look_goes_on(&self, then: impl FnOnce()) {
         let _looking = self.looking.lock().unwrap();
-        let end = Instant::now() + Duration::from_secs(30);
-        while !self.since.lock().unwrap().out.is_empty() {
-            assert!(Instant::now() < end, "a call is out still");
-            std::thread::sleep(Duration::from_millis(20));
-        }
         then();
+    }
+
+    /// How many commands are out, whether a call that is over waits for its look, and how many that begin do.
+    #[cfg(test)]
+    pub(crate) fn calls(&self) -> (usize, bool, usize) {
+        let since = self.since.lock().unwrap();
+        (since.out.len(), since.over_at.is_some(), since.beginning.len())
     }
 
     /// A chat's turn in the folder is over (`GoalRuns::chat_was_there`): it may be over before the next look.
@@ -116,7 +118,7 @@ impl Direct {
     /// not the turn's. With a command of another's out it may be that one's.
     fn turn_opens(&self, from: SystemTime) {
         let mut since = self.since.lock().unwrap();
-        if since.out.is_empty() && !since.called && since.began.is_none() {
+        if since.out.is_empty() && !since.called && since.beginning.is_empty() {
             self.files().turn_opens();
             since.openings.push((from, SystemTime::now()));
         }
@@ -170,20 +172,21 @@ impl Runs {
     /// Call `id` of `run` began (`Holder::call_began`).
     pub(super) fn watch_call_began(&self, run: &Run, session: SessionKey, id: &str, call: &Value) {
         let Some(direct) = run.direct.as_ref().filter(|_| !harmless(call)) else { return };
-        let command = command(call);
+        let (command, call_of) = (command(call), (session, id.to_string()));
         {
             let mut since = direct.since.lock().unwrap();
             since.moved = Some(Instant::now());
             if command {
-                since.began.get_or_insert_with(SystemTime::now);
+                since.beginning.insert(call_of.clone(), SystemTime::now());
             } else {
-                since.editing.insert((session.clone(), id.to_string()));
+                since.editing.insert(call_of.clone());
             }
         }
         self.look_as(run, Look::Begins);
         if command {
             let mut since = direct.since.lock().unwrap();
-            since.out.insert((session, id.to_string()));
+            since.beginning.remove(&call_of);
+            since.out.insert(call_of);
             // What changes right after is the command's too.
             since.called = true;
         }
@@ -230,14 +233,14 @@ impl Runs {
             Look::Opens(session) => !run.others_at_work(session),
             Look::Begins | Look::Between => false,
         };
-        let (edited, called, began, gap, was_out, was_editing, over_at, heard) = {
+        let (edited, called, beginning, gap, was_out, was_editing, over_at, heard) = {
             let mut since = direct.since.lock().unwrap();
             let over_at = since.over_at.take();
             let heard = over_at.filter(|_| !matches!(why, Look::Begins)).unwrap_or_else(SystemTime::now);
             (
                 std::mem::take(&mut since.edited),
                 std::mem::take(&mut since.called),
-                since.began.take(),
+                since.beginning.values().min().copied(),
                 std::mem::take(&mut since.gap),
                 !since.out.is_empty(),
                 !since.editing.is_empty(),
@@ -277,6 +280,8 @@ impl Runs {
             let those = |when: &dyn Fn(SystemTime) -> bool| -> std::collections::BTreeSet<String> {
                 times.iter().filter(|(_, at)| at.is_some_and(when)).map(|(p, _)| (*p).clone()).collect()
             };
+            // Only the look at a command that begins says what that one did already; another leaves it for that.
+            let began = beginning.filter(|_| matches!(why, Look::Begins));
             let (after, begun) = match why {
                 Look::Begins => {
                     // Between a call that was over and this one, however long both waited for this look.
@@ -284,7 +289,14 @@ impl Runs {
                     let after = between.map(|(over, began)| those(&|at| at > over && at + AT_ONCE < began));
                     (after.unwrap_or_default(), those(&|at| at > heard))
                 }
-                _ if over => (those(&|at| at > heard), Default::default()),
+                _ if over => match beginning {
+                    Some(began) => {
+                        let mut begun = those(&|at| at > heard && at + AT_ONCE >= began);
+                        begun.retain(|p| !edited.contains_key(p));
+                        (those(&|at| at > heard && at + AT_ONCE < began), begun)
+                    }
+                    None => (those(&|at| at > heard), Default::default()),
+                },
                 _ => Default::default(),
             };
             let before = those(&|at| openings.iter().any(|(from, to)| (from..to).contains(&&at)));
