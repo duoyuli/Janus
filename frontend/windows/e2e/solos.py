@@ -30,7 +30,7 @@ def loops(ctx, c):
     c("5 段" in str(why) and "只创建" not in st["clickable"], "写错时不能创建，原因是服务端说的")
     app.do("shot loop-wrong", "fill cron 表达式 0 9 * * 1-5")
     comes = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5&lang=zh")["upcoming"]
-    st = app.until(lambda s: comes in s["texts"] and "只创建" in s["clickable"], "写对了，接下来几次是服务端算的")
+    st = app.until(lambda s: comes and set(comes) <= set(s["texts"]) and "只创建" in s["clickable"], "写对了，接下来几次是服务端算的")
     app.do("shot loop-right", "size 1024x768", "shot loop-new-small", "size 1100x720", "click 只告诉我", "click 只创建")
     st = app.until(lambda s: s["sheet"] is None and len(s["loops"]) == 1, "新建后关上表单")
     made = served()[0]

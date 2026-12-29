@@ -120,7 +120,7 @@ def run(ctx, c):
     if app:
         st = app.do(f"steward-routine {n} edit", "shot steward-routine-form")
         c(st["sheet"] == f"routine:{n}", "应用：「修改…」打开表单（steward-routine-form.png）")
-        app.do("close-sheet")
+        app.do("close-sheet", "guide-language en", f"steward-routine {n} edit", "shot steward-routine-form-en", "close-sheet", "guide-language zh-Hans")
 
     # A proposal can be turned down, and a routine deleted.
     ask(ctx, call("propose_routine", {"name": "日报", "cron": "0 18 * * *", "look": "今天的事", "deliver": "日报"}))

@@ -134,10 +134,10 @@ public sealed class LoopTests
     public void A_schedule_is_checked_by_the_server() => Run(async () =>
     {
         var service = new FakeService();
-        service.Says("/api/loops/schedule", """{"upcoming":"接下来：今天 09:00"}""");
+        service.Says("/api/loops/schedule", """{"upcoming":["接下来：今天 09:00 ·","明天 09:00"]}""");
         var root = service.Store();
-        Assert.Equal(("接下来：今天 09:00", null), await root.Upcoming("0 9 * * *"));
+        Assert.Equal((Many.Of(["接下来：今天 09:00 ·", "明天 09:00"]), null), await root.Upcoming("0 9 * * *"));
         service.Says("/api/loops/schedule", """{"message":"要写 5 段"}""", HttpStatusCode.BadRequest);
-        Assert.Equal(("", "要写 5 段"), await root.Upcoming("0 9"));
+        Assert.Equal((Many.Of<string>([]), "要写 5 段"), await root.Upcoming("0 9"));
     });
 }

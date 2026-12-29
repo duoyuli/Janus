@@ -22,6 +22,7 @@ def watch(ctx, c):
     preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5")
     zone = ctx.api("GET", "/api/time-zone")["using"]
     c(len(preview["next"]) == 3 and preview["tz"] == zone, f"时间表由服务端按 Janus 的时区（{zone}）算出接下来三次（{preview['next']}）")
+    c(len(preview["upcoming"]) == 3, f"每一次单独写成一段，客户端只在段之间换行（{preview['upcoming']}）")
     code, why = ctx.api_error("GET", "/api/loops/schedule?cron=0+9+*+*")
     c(code == 400 and "5 段" in str(why), f"不是 5 段的 cron 被拒绝，说明原因（{code}）")
     # Anyone can watch, also someone who cannot lead; what is found goes to the team.
