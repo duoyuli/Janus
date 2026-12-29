@@ -440,6 +440,18 @@ def employees(ctx, c):
     now = served(ctx, "employees")["han"]
     c((now["duty"], now["prompt"]) == ("审查变更，找反例", "先读测试。"), "Ctrl+S 保存，服务端两处都是新的")
 
+    mine = os.path.join(ctx.tmp, "头像.png")
+    with open(mine, "wb") as f:
+        f.write(delivering.png(64, 64))
+    for _ in range(2):
+        app.do("click 换头像")
+        app.until(lambda s: "默认头像" in s["clickable"], "列出默认头像")
+        app.do("shot-frame employee-faces", "key escape")
+    app.do("click 换头像", f"pick-file {mine}", "click 选择图片…")
+    st = app.until(lambda s: s["employeeEdit"]["picture"], "选了自己的图片")
+    c(not st["problems"] and st["employeeEdit"]["dirty"], "头像打开两次、选图片，都能用，现在的那个圈出来（employee-faces.png）")
+    app.do("click 放弃")
+
     st = app.do("click 历史版本", "shot employee-history")
     versions = ctx.api("GET", "/api/employees/han/history?lang=zh")["versions"]
     c(len(versions) >= 3 and {v["title"] for v in versions} <= set(st["texts"]), f"历史列出 {len(versions)} 个版本（employee-history.png）")
