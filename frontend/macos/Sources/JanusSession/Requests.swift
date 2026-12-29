@@ -198,12 +198,9 @@ struct ApprovalAsk: View {
             FlowLayout(spacing: 8) {
                 ForEach(card.actions.indices, id: \.self) { i in
                     let o = card.actions[i]
-                    let button = Button(o.label) {
+                    ApprovalChoice(option: o, enabled: card.answerable && !o.disabled, help: help(o)) {
                         Task { await run.act(.served(o.body), to: card.of?.ref) }
                     }
-                    .disabled(!card.answerable || o.disabled)
-                    .help(help(o))
-                    if o.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.line) }
                 }
                 if let showAsked {
                     Button(L.text("在对话里看"), action: showAsked).buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
@@ -220,6 +217,21 @@ struct ApprovalAsk: View {
     private func help(_ o: QuickAction) -> String {
         let key = !docked ? "" : o.prominent ? L.text("输入框空着时按 ⌘↩") : o.deny ? L.text("输入框空着时按 ⌘⌫") : ""
         return [o.help, key].filter { !$0.isEmpty }.joined(separator: L.text("；"))
+    }
+}
+
+/// One of an approval's answers, which the driver can press by its words.
+private struct ApprovalChoice: View {
+    let option: QuickAction
+    let enabled: Bool
+    let help: String
+    let choose: () -> Void
+    @Local private var id = UUID()
+
+    var body: some View {
+        let button = Button(option.label, action: choose).disabled(!enabled).help(help)
+            .probedButton(option.label, id: id, enabled: enabled, action: choose)
+        if option.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.line) }
     }
 }
 
