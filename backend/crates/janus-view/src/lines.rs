@@ -493,6 +493,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                     Some(copy) => {
                         tr!(l, "从这里起在副本里改：{copy}{files}", "Works in a copy from here on: {copy}{files}")
                     }
+                    None if w.dispatches => tr!(
+                        l,
+                        "从这里起在 {folder} 里看，不改；要改的派出去{files}",
+                        "Looks in {folder} from here on, changes nothing; what needs changing is dispatched{files}"
+                    ),
                     None => tr!(
                         l,
                         "从这里起在 {folder} 里直接改，不另建副本{files}",
@@ -799,6 +804,12 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
                 text: tr!(l, "对话 · {name} · {at}", "Chat · {name} · {at}"),
                 sub: Some(if let Some(copy) = copy_line(d, l) {
                     copy
+                } else if project && c.words.dispatches {
+                    tr!(
+                        l,
+                        "在 {workdir} 里看，不改；要改的派出去 · 删对话不影响这个文件夹",
+                        "Looks in {workdir}, changes nothing; what needs changing is dispatched · deleting the chat leaves the folder as it is"
+                    )
                 } else if project {
                     tr!(
                         l,
