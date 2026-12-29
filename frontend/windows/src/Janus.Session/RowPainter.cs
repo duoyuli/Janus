@@ -111,8 +111,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), head.Stats, step }.Where(s => !string.IsNullOrEmpty(s)));
     }
 
-    /// <summary>What work that was handed out came to, one line until it is opened.</summary>
-    private StackPanel HandedBack(int seq, Line.HandedBack back) => Fold($"back {seq}", () => Parts.Row(6, 1, new Avatars(run.Root, back.People, 16, 3), Parts.Text(back.Brief, Face.Note, Theme.Dim)), back.Brief,
+    /// <summary>What work that was handed out came to, one line until it is opened. Opened, the line names the work: what it says is right under it.</summary>
+    private StackPanel HandedBack(int seq, Line.HandedBack back) => Fold($"back {seq}", () => Parts.Row(6, 1, new Avatars(run.Root, back.People, 16, 3),
+        Parts.Text(opened.Contains($"back {seq}") ? L.Text($"{back.Who}：{back.Title}") : back.Brief, Face.Note, Theme.Dim)), back.Brief,
         () => Parts.Column(8, Markdown(back.Text, Theme.Ink), View.Dispatched.Item(back.Id) is { } item ? Parts.Link(L.Text("打开这件活"), () => run.Open(item)) : null));
 
     // MARK: Calls

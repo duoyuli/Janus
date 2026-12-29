@@ -47,7 +47,7 @@ public abstract record Line
     public sealed record Dispatched(string Id) : Line;
     /// <summary>What such work came to. The agent reads it; the person can.</summary>
     /// <param name="Brief">What it says folded.</param>
-    public sealed record HandedBack(string Id, Many<Person> People, string Brief, string Text) : Line;
+    public sealed record HandedBack(string Id, Many<Person> People, string Who, string Title, string Brief, string Text) : Line;
     public sealed record Tool(Json Said) : Line
     {
         public enum States { Done, Waiting, Running, Failed, Cancelled }
@@ -101,7 +101,7 @@ public abstract record Line
             "proposal" => Proposal.Read(j),
             "artifact" => new Artifact(new(j)),
             "dispatched" => new Dispatched(j["id"].Str),
-            "handedBack" => new HandedBack(j["id"].Str, [.. j["people"].Array.Select(Person.Of)], j["line"].Str, j["text"].Str),
+            "handedBack" => new HandedBack(j["id"].Str, [.. j["people"].Array.Select(Person.Of)], j["who"].Str, j["title"].Str, j["line"].Str, j["text"].Str),
             _ => null,
         };
     }

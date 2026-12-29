@@ -26,8 +26,8 @@ public sealed partial class RequestCard : View
     private readonly List<Action> settle = [];
 
     private readonly StackPanel about, controls;
-    /// <summary>Who asks, over the title: the first to go where there is no room.</summary>
-    private readonly Grid head;
+    /// <summary>Who asks and from which work, over the title: the first to go where there is no room.</summary>
+    private readonly StackPanel head;
     private readonly TextBlock title;
     /// <summary>What <see cref="head"/> takes while it is there.</summary>
     private double headed;
@@ -56,15 +56,11 @@ public sealed partial class RequestCard : View
             case AskCard.Kinds.Form: Form(about, controls); break;
             default: Session(about, controls); break;
         }
-        if (card.Of is { } work)
-        {
-            var from = Parts.Row(4, 0, Parts.Text(L.Text($"来自：{work.Title}"), Face.Note, Theme.Dim), card.Kind == AskCard.Kinds.Session ? null : Parts.Link(L.Text("打开这件活"), () => asks.Record.Open(work)));
-            from.HorizontalAlignment = HorizontalAlignment.Left;
-            about.Children.Add(from);
-        }
         foreach (var (label, value) in card.Facts) about.Children.Add(Said(L.Text($"{label}：{value}"), Face.Note, Theme.Dim));
         // Docked, what the options mean makes room for what is asked, by whom and why.
         if (card.Kind == AskCard.Kinds.Approval) Add(docked ? about : controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
+        // An approval has it at the end of its row of answers, and a conversation as its one answer.
+        if (card.Of is not null && card.Kind is not (AskCard.Kinds.Approval or AskCard.Kinds.Session)) controls.Children.Add(There(card.Of));
         controls.Children.Add(OnItsWay());
         if (docked)
         {
@@ -167,10 +163,11 @@ public sealed partial class RequestCard : View
     private static Border Frame(FrameworkElement about, StackPanel controls) =>
         new() { Child = Parts.Column(10, about, controls), Background = Theme.YouGround, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(16, 14, 16, 14) };
 
-    private Grid Head()
+    private StackPanel Head()
     {
         var speaker = SpeakerLine.Of(asks.Record.Root, card.Of is { } work ? new(work.By, Leads: false) : asks.Record.Who(card.Member));
-        return Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), EventTime.Of(Format.Clock(card.At), card.Seq, card.Of is null ? asks.Record.Audited : null));
+        var who = Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), EventTime.Of(Format.Clock(card.At), card.Seq, card.Of is null ? asks.Record.Audited : null));
+        return Parts.Column(Gap, who, card.Of is { } from ? Said(L.Text($"来自：{from.Title}"), Face.Note, Theme.Dim) : null);
     }
 
     // MARK: Parts
@@ -260,8 +257,11 @@ public sealed partial class RequestCard : View
             var look = Parts.Link(L.Text("在对话里看"), showAsked);
             answers.Children.Add(Parts.Helped(look, L.Text("滚到对话里它要批准的那一步")));
         }
+        if (card.Of is { } work) answers.Children.Add(There(work));
         controls.Children.Add(answers);
     }
+
+    private Button There(AskOrigin work) => Parts.Link(L.Text("打开这件活"), () => asks.Record.Open(work));
 
     // MARK: A link, a form
 
