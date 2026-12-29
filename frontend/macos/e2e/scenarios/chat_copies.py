@@ -146,6 +146,11 @@ def hub_work(ctx, c):
         def back(chat, id_, n=1):
             return wait(lambda: len(heard(chat, id_)) == n and heard(chat, id_)[-1], f"第 {n} 次送回接口人", 60)
 
+        def rested_after(chat, id_):
+            """Whether a turn of the chat's ended since it was last told of work `id_`, which opens one if it is at rest."""
+            told = max(e["seq"] for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == id_)
+            return any(e["seq"] > told and e["data"].get("note") == "turn_over" for e in chat.has("member.status"))
+
         pid = project("账本", repo)
         _write(f"{repo}/草稿.md", "写到一半\n")
         pre = ctx.api("POST", "/api/start/draft?lang=zh", {"project": pid, "who": {"employee": desk}})
@@ -199,7 +204,8 @@ def hub_work(ctx, c):
         ctx.server.start()
         ctx.run(first).act("message", member="lead", text="我自己来")
         wait(lambda: ctx.replied(first, "我自己来"), "用户去那边说话", 60)
-        wait(lambda: ctx.replied(chat.id, "（Janus 送来的"), "接口人看过送回来的", 60)
+        # Said before it has read that, the person's words would go into the same turn and be answered with it.
+        wait(lambda: rested_after(chat, cut), "接口人看过重启打断的那件", 60)
         chat.act("message", member="lead", text="看看进展")
         wait(lambda: ctx.replied(chat.id, "看看进展"), "接口人还能接着用", 60)
         seen = next(w for w in call(chat, "dispatched")["work"] if w["id"] == first)
