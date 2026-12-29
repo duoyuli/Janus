@@ -121,6 +121,30 @@ struct SettledCardTests {
         #expect(run.sessionDrafts.isEmpty && run.notes.isEmpty && run.store.toast == nil)
     }
 
+    /// The card goes while an answer given here is on its way, and the answer then does not arrive:
+    /// what was written on it is in the composer. One that arrives takes its words along.
+    @Test func whatWasWrittenStaysWhenTheAnswerFailsAfterItsCardWent() async throws {
+        let card: JSON = ["key": "q1", "kind": "question", "title": "问", "answerable": true,
+                          "reply": ["body": ["type": "answer", "key": "q1", "answer": ""], "text": "answer", "needs": []]]
+        // Nothing listens there: the answer fails.
+        let unreachable = API(base: try #require(URL(string: "http://127.0.0.1:1")))
+        for (api, kept) in [(unreachable, "先这样\n先部署到测试"), (API(replay: AskingServer([])), "先这样")] {
+            let s = AppStores.forTests(api).root
+            Self.kept.append(s)
+            let run = RecordModel(id: "r1", owner: .run, store: s)
+            run.load = .loaded(live: true)
+            run.show(view: Served.Record(["seq": 5, "live": true, "cards": [card]]))
+            run.sessionDrafts[Self.lead] = "先这样"
+            run.notes["q1"] = "先部署到测试"
+            let answer = Task { await run.answer(run.state.cards[0]) }
+            await Task.yield()
+            run.show(view: Served.Record(["seq": 6, "live": true]))
+            await answer.value
+            #expect(run.sessionDrafts[Self.lead] == kept)
+            #expect(run.notes.isEmpty)
+        }
+    }
+
     /// Of a form, what was typed is kept, under the names its fields have; a choice is not.
     @Test func whatWasTypedInAFormIsKeptByItsFields() {
         let card = ServedCard(["key": "f", "kind": "form", "fields": [
