@@ -248,7 +248,7 @@ impl Library {
     pub fn tidy(&self, lang: Lang) -> Result<TidyView> {
         let employees = self.everyone(lang)?;
         let at_work = |id: &String| employees.iter().any(|e| e.id == *id && !e.archived());
-        let stays = |id: &String| employees.iter().any(|e| e.id == *id && e.fixed());
+        let stays = |id: &String| employees.iter().any(|e| e.id == *id && e.fixed().is_some());
         let suggestions: Vec<SuggestionView> = open(&self.k.db.conn())?
             .into_iter()
             .filter(|o| o.change.people().all(at_work) && !o.change.leaving().iter().any(stays))

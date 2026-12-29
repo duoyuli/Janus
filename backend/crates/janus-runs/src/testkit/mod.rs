@@ -178,8 +178,7 @@ pub fn test_run(project_size: usize) -> Run {
                 resources: vec![],
                 employee: String::new(),
                 employee_version: None,
-                propose_employees: false,
-                can_dispatch: false,
+                fixed: None,
                 own_agent: None,
                 left: false,
             })

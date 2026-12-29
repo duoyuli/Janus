@@ -43,6 +43,7 @@ struct RepliesTests {
         #expect(one.controls.map(\.label) == ["模式：ask"])
         let team = StartDraft(replies["draftForTeam"])
         #expect(one.place?.copy == false && team.place?.copy == true)
+        #expect(one.takesOthers && team.takesOthers && !StartDraft(replies["draftForLiaison"]).takesOthers)
         #expect(team.team && team.place?.branch != nil && team.controls.isEmpty && team.problems.isEmpty)
     }
 

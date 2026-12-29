@@ -18,11 +18,11 @@ public sealed class RepliesTests
     {
         var setup = new Setup(Replies["setup"]);
         Assert.Equal(["lead", "m1", "接口人"], setup.Employees.Select(e => e.Name).Order(StringComparer.Ordinal));
-        Assert.Equal("liaison", setup.Employees.Single(e => e.Json["canDispatch"].Truthy).Id);
+        Assert.Equal("liaison", setup.Employees.Single(e => e.Fixed).Id);
         Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "临时队伍")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
         Assert.All(setup.Employees, e => Assert.Equal(e.Json["fixed"], (Json)e.Fixed));
-        Assert.All(setup.Groups, g => Assert.False(g.Fixed));
-        Assert.Null(setup.Liaison);
+        Assert.Equal([true, false], setup.Groups.Select(g => g.Fixed));
+        Assert.Equal(new Liaison("liaison", "说要什么，它派人做并核对", "和接口人聊"), setup.Liaison);
         Assert.IsType<Who.Team>(setup.Projects.Single(p => p.Id == "ws").Who);
         Assert.Equal((new One(One.Kind.Agent, "fake"), new Who.Single(new(One.Kind.Agent, "fake"))), (setup.TemporaryWho, setup.NewProjectWho));
 
@@ -49,6 +49,7 @@ public sealed class RepliesTests
         var team = new StartDraft(Replies["draftForTeam"]);
         Assert.NotNull(team.Place?.Branch);
         Assert.Equal((false, true), (one.Place?.Copy, team.Place?.Copy));
+        Assert.Equal((true, true, false), (one.TakesOthers, team.TakesOthers, new StartDraft(Replies["draftForLiaison"]).TakesOthers));
         Assert.Equal((0, 0), (team.Controls.Count, team.Problems.Count));
     }
 

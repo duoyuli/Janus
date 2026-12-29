@@ -92,6 +92,7 @@ async fn answers(h: &Harness) -> Value {
         "rowInCopy": row_in_copy,
         "inbox": read(h, "/api/inbox?lang=zh").await,
         "draftForOne": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": project, "who": who })).await,
+        "draftForLiaison": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": { "employee": "liaison" } })).await,
         "draftForTeam": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": team })).await,
         "started": started,
         "record": record,
@@ -119,7 +120,7 @@ struct Dispatching {
 async fn dispatching(h: &Harness) -> Dispatching {
     let desk = janus_library::testkit::test_employee(
         "liaison",
-        json!({ "name": "接口人", "agent": "fake", "canDispatch": true }),
+        json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") }),
     );
     h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
     let begin = json!({ "project": "ws", "who": { "employee": "liaison" }, "text": "对账的两个问题" });

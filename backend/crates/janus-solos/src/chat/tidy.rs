@@ -3,7 +3,6 @@
 //! chat that button starts.
 
 use super::*;
-use janus_library::employee::RECRUITER;
 use janus_library::employee::tidy::Suggested;
 
 /// What `propose_tidy` takes.
@@ -30,20 +29,16 @@ impl Solos {
     }
 
     /// The person asks for the digital employees to be looked over: a temporary chat with the
-    /// recruiter, or, when they archived or never bound it, someone else who may propose digital
-    /// employees. Its id.
+    /// recruiter. Its id.
     pub fn ask_tidy(self: &Arc<Self>) -> Result<String> {
-        let mut who: Vec<Employee> = self.library.employees_at_work(self.k.language())?;
-        who.retain(|e| e.propose_employees && !e.agent.is_empty());
-        let at = who.iter().position(|e| e.id == RECRUITER).unwrap_or(0);
-        if who.is_empty() {
-            bail!("没有能整理名单的数字员工：招聘顾问要没有归档、选好 Agent，并打开「可以在对话里提议数字员工」");
-        }
+        let Some(recruiter) = self.library.recruiter(self.k.language())? else {
+            bail!("名单由招聘顾问整理：它要没有归档，并选好 Agent");
+        };
         let text = self.k.language().pick(
             "看一下我现在有哪些数字员工：职责重复的建议合并，用不上的建议归档。没有要动的就直接说。",
             "Look over my digital employees: suggest merging those who do the same and archiving those I don't need. If nothing should change, just say so.",
         );
-        let who = One::Employee(who.swap_remove(at).id);
+        let who = One::Employee(recruiter.id);
         self.start_chat(NewChat { who, text: text.into(), ..NewChat::default() }, RecordOrigin::User)
     }
 }

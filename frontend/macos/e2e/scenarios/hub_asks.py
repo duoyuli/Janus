@@ -11,12 +11,10 @@ from stand_in_steward import stand_in_sidecar
 
 
 def desk_team(ctx, name):
-    """A team, and 接口人 `desk` who may dispatch work, with a project whose folder is `chats/…`: there
+    """A team, and 接口人 `desk`, with a project whose folder is `chats/…`: there
     the stand-in agent answers a chat as a chat."""
-    t = ctx.team(name, members=("desk", "worker"), clean=True)
-    desk = t.member("desk")
-    saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
-    ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
+    t = ctx.team(name, members=("worker",), clean=True)
+    desk = t.liaison()
     repo = git_repo(ctx.path(name, "chats", "账本 ledger"))
     pid = ctx.api("POST", "/api/setup/projects", {"name": f"{name} 账本", "path": repo, "who": {"preset": t.preset["id"]}, "readCommits": False})["id"]
     return t, desk, pid
@@ -144,7 +142,7 @@ def hub_asks(ctx, c):
 
 @scenario("hub-steward", own=True, budget=90)
 def hub_steward(ctx, c):
-    """管家把事交给「可以派活」的人：它看得到谁可以派活，照项目的开关先写草稿，派出后是和接口人的对话；接口人派出的活要审批时，管家的对话里写着编号，用户没点到编号时管家替他批准被拒，点到以后批准发到那件活；要管家直接给那件活带话被拒，让它转给接口人；用户在接口人的对话里说了话以后，管家不再写"""
+    """管家把事交给接口人：它看得到谁可以派活，照项目的开关先写草稿，派出后是和接口人的对话；接口人派出的活要审批时，管家的对话里写着编号，用户没点到编号时管家替他批准被拒，点到以后批准发到那件活；要管家直接给那件活带话被拒，让它转给接口人；用户在接口人的对话里说了话以后，管家不再写"""
     with ctx.private("hub-steward") as ctx:
         stand_in_sidecar(ctx.home, ctx.python)
         server = lambda: ctx.api("GET", "/api/steward?lang=zh")

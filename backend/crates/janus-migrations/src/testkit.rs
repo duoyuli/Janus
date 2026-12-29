@@ -174,6 +174,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 164 {
+        before_fixed_abilities(conn);
+    }
     if version < 163 && has("runs", "folder_found") {
         conn.execute_batch("ALTER TABLE runs DROP COLUMN folder_found;").unwrap();
     }
@@ -437,6 +440,41 @@ pub fn before_solos(conn: &Connection) {
            WHERE kind = 'loop' AND json_extract(data, '$.solo') IS NOT NULL;",
     )
     .unwrap();
+}
+
+/// Version 164 took whether someone may propose digital employees or dispatch work, which only the
+/// default 招聘顾问 and 接口人 might, from the employees, their versions and the members of the records.
+fn before_fixed_abilities(conn: &Connection) {
+    conn.execute_batch(
+        "UPDATE configs SET data = json_set(data,
+             '$.proposeEmployees', json(iif(data ->> '$.seed.id' IS 'recruiter', 'true', 'false')),
+             '$.canDispatch', json(iif(data ->> '$.seed.id' IS 'liaison', 'true', 'false')))
+           WHERE kind = 'employee' AND data ->> '$.proposeEmployees' IS NULL;
+         UPDATE employee_revisions SET data = json_set(data,
+             '$.proposeEmployees', json(iif(employee_id = 'recruiter', 'true', 'false')),
+             '$.canDispatch', json(iif(employee_id = 'liaison', 'true', 'false')))
+           WHERE data ->> '$.proposeEmployees' IS NULL;",
+    )
+    .unwrap();
+    for table in ["runs", "solos"] {
+        // Set back already, by an earlier `rewind` of the test.
+        let there: bool = conn
+            .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = 'snapshot'", [table], |r| r.get(0))
+            .unwrap();
+        if !there {
+            continue;
+        }
+        conn.execute_batch(&format!(
+            "UPDATE {table} SET snapshot = json_set(snapshot, '$.members', (
+                 SELECT json_group_array(json(json_remove(json_set(m.value,
+                     '$.proposeEmployees', json(iif(m.value ->> '$.fixed' IS 'recruiter', 'true', 'false')),
+                     '$.canDispatch', json(iif(m.value ->> '$.fixed' IS 'liaison', 'true', 'false'))), '$.fixed')))
+                 FROM json_each(snapshot, '$.members') m))
+               WHERE json_valid(snapshot) AND json_type(snapshot, '$.members[0].employee') IS NOT NULL
+                 AND snapshot ->> '$.members[0].proposeEmployees' IS NULL;"
+        ))
+        .unwrap();
+    }
 }
 
 /// The fields version 96 renamed in each digital employee and in the members of each run's

@@ -41,9 +41,9 @@ fn they_are_the_defaults_of_their_group() {
     let app = started("files");
     let mut of: Vec<&str> =
         app.k.assets.employees.iter().filter(|d| d.file.group == GROUP.0).map(|d| d.id.as_str()).collect();
-    of.sort_by_key(|id| FIXED.iter().position(|f| f == id));
-    assert_eq!(of, FIXED);
-    assert!(!app.employee("zhang-yiming").unwrap().fixed() && !app.employee("dev").unwrap().fixed());
+    of.sort_by_key(|id| Fixed::ALL.iter().position(|f| f.as_str() == *id));
+    assert_eq!(of, Fixed::ALL.iter().map(|f| f.as_str()).collect::<Vec<_>>());
+    assert!(["zhang-yiming", "dev"].iter().all(|id| app.employee(id).unwrap().fixed().is_none()));
 }
 
 /// Everything about them can be changed but where they are listed, and none of the ways to be rid of
@@ -51,9 +51,9 @@ fn they_are_the_defaults_of_their_group() {
 #[test]
 fn they_change_but_do_not_go() {
     let app = started("stay");
-    for id in FIXED {
+    for id in Fixed::ALL.iter().map(|f| f.as_str()) {
         let called = format!("改名 {id}");
-        let change = json!({ "name": called, "prompt": "我的写法", "agent": "codex-1", "canDispatch": true });
+        let change = json!({ "name": called, "prompt": "我的写法", "agent": "codex-1" });
         let saved = edit(&app, id, change).unwrap();
         assert_eq!((&saved.name, saved.prompt.as_str(), saved.agent.as_str()), (&called, "我的写法", "codex-1"));
 
@@ -104,6 +104,33 @@ fn an_old_suggestion_takes_none_of_them() {
         assert!(app.decide_tidy(n, true, Lang::Zh).unwrap_err().to_string().contains("Janus 自带的"));
     }
     assert!(!app.employee("friend").unwrap().archived() && !app.employee("web").unwrap().archived());
+}
+
+/// Who proposes digital employees and who dispatches work is told by the default they came from, whatever
+/// they are called; the person's own under the same name or id, and other defaults, do neither.
+#[test]
+fn what_only_they_do_goes_with_who_they_are() {
+    let app = started("abilities");
+    edit(&app, "liaison", json!({ "name": "小周" })).unwrap();
+    let of = |f: fn(Fixed) -> bool| -> Vec<String> {
+        let all = app.everyone(Lang::Zh).unwrap().into_iter();
+        all.filter(|e| e.fixed().is_some_and(f)).map(|e| e.id).collect()
+    };
+    assert_eq!((of(Fixed::proposes), of(Fixed::dispatches)), (vec!["recruiter".into()], vec!["liaison".into()]));
+    assert!(app.recruiter(Lang::Zh).unwrap().is_none(), "it has no Agent yet");
+    edit(&app, "recruiter", json!({ "agent": "codex-1" })).unwrap();
+    assert_eq!(app.recruiter(Lang::Zh).unwrap().unwrap().id, "recruiter");
+
+    for id in ["liaison", "recruiter"] {
+        app.k.db.delete_employee(id).unwrap();
+        // Neither what an older editor sent nor where it came from is the person's to say.
+        let own = json!({ "id": id, "name": id, "agent": "codex-1", "proposeEmployees": true, "canDispatch": true,
+            "seed": crate::testkit::seed(id), "fixed": id });
+        app.save_employee(&input(own)).unwrap();
+        assert_eq!(app.employee(id).unwrap().fixed(), None);
+    }
+    assert!(of(Fixed::proposes).is_empty() && of(Fixed::dispatches).is_empty());
+    assert!(app.recruiter(Lang::Zh).unwrap().is_none());
 }
 
 /// One archived before stays archived until it is restored; one deleted before does not come back,
@@ -166,9 +193,9 @@ fn the_liaison_is_offered_while_it_is_there() {
     assert_eq!((zh.employee.as_str(), zh.talk.as_str()), ("liaison", "和接口人聊"));
     assert!(zh.line.contains("派人做"), "{}", zh.line);
     assert_eq!(entry(Lang::En).unwrap().talk, "Chat with Liaison");
-    edit(&app, "liaison", json!({ "name": "小周", "canDispatch": false })).unwrap();
+    edit(&app, "liaison", json!({ "name": "小周" })).unwrap();
     let own = entry(Lang::Zh).unwrap();
-    assert!(own.talk == "和小周聊" && !own.line.contains("派人做"), "{}", own.line);
+    assert!(own.talk == "和小周聊" && own.line == zh.line, "{}", own.line);
     older(&app, "liaison", json!({ "archivedAt": 7 }));
     assert!(entry(Lang::Zh).is_none());
 }

@@ -99,7 +99,7 @@ pub enum Toolset {
 /// What a chat's digital employee may do beyond chatting, as the person set it.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct ChatMay {
-    /// Propose digital employees (`Member::propose_employees`).
+    /// Propose digital employees (`Fixed::proposes`).
     pub propose: bool,
     /// Hand work out to others (`RecordRow::dispatches`).
     pub dispatch: bool,

@@ -215,8 +215,9 @@ def old_member(id_, name, runtime, lead, employee_id, version):
     `role_id` and their instructions its `role_prompt`; from 92 on they are `employee` and
     `employeePrompt`. From 96 on `desc`, `init` and `hires` are `duty`, `initials` and
     `proposeEmployees`. From 120 on it records the version of its digital employee it was made
-    from (`employeeVersion`), from 145 on it has no color or initials, and from 161 on it says
-    whether it may dispatch work (`canDispatch`). Data version 0 still
+    from (`employeeVersion`), from 145 on it has no color or initials, and from 161 to 163 it says
+    whether it may dispatch work (`canDispatch`). From 164 on it says neither what it may propose nor
+    dispatch, only which of the fixed ones it is, which none here is. Data version 0 still
     had the role label and the model label."""
     was = "employee" if version >= 86 else "role"
     m = {
@@ -242,7 +243,9 @@ def old_member(id_, name, runtime, lead, employee_id, version):
         m["employeeVersion"] = 1
     if version >= 145:
         del m["color"], m["initials"]
-    if version >= 161:
+    if version >= 164:
+        del m["proposeEmployees"]
+    elif version >= 161:
         m["canDispatch"] = False
     if version == 0:
         m.update({"role": "旧定位", "model_label": "Opus（Agent 默认）"})
@@ -931,12 +934,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         used = any(s.get("employee") == "generalist" for p in setup["presets"] for s in p["seats"] + [p["lead"]])
         check(general is None and not used or general is not None and "seed" not in general and general.get("group") != "通用",
               f"通用数字员工不再是默认：没人用就删掉，团队在用的留给用户（{'保留' if general else '删除'}，团队{'在用' if used else '没用'}）")
-        proposes = {rid: r.get("proposeEmployees") for rid, r in employees.items()}
-        check(proposes.get("recruiter") is True and not any(v for rid, v in proposes.items() if rid != "recruiter"),
-              f"升级后只有招聘顾问能在对话里提议数字员工（{proposes}）")
-        dispatch = {rid: r.get("canDispatch") for rid, r in employees.items()}
-        check(dispatch.get("liaison") is True and not any(v for rid, v in dispatch.items() if rid != "liaison"),
-              f"升级后只有接口人可以派活（{dispatch}）")
+        switched = [rid for rid, r in employees.items() if {"hires", "proposeEmployees", "canDispatch"} & set(r)]
+        check(not switched, f"升级后没有人再带「可以提议」「可以派活」的开关（{switched}）")
+        check((employees.get("liaison") or {}).get("seed", {}).get("id") == "liaison", "升级后有接口人，派活归它")
         rv = employees["lei-jun"]
         check(rv["prompt"] == "我自己写的质量要求：先跑全部测试。", "改过指令的 reviewer 保留用户的文本")
         check(rv["duty"] == current_seeds["lei-jun"][1], "reviewer 没改过的职责换成当前默认文本")
@@ -954,7 +954,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             b["duty"] = b.pop("desc")
         # Version 1 dropped `role`, version 9 may unbind a custom-command agent, version 11 dropped
         # `resources`, version 16 added `avatar` (empty, given a default face at the start), version 25 `group` and version
-        # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent
+        # 27 `hires` (`proposeEmployees` from 96, gone with `canDispatch` in 164; both checked above), and version 90 named the bound agent
         # `agent` (it was `connection`; checked below). `unavailable`, `permLabel`, `setupLine`,
         # `leadChoice` (an older service's `canLead`), `memberChoice`, `displayInit` (`displayInitials`
         # from 96), `line`, `modelLine`, `usage`, `presets`, `spare` and `inUse` are not stored: the

@@ -1483,7 +1483,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("LibraryItem", "Resource", false),
     ("ItemKind", "ResourceKind", true),
     // A digital employee's fields as the editor names them.
-    ("\"hires\"", "\"proposeEmployees\"", false),
+    ("\"hires\"", "Fixed::proposes", false),
     ("displayInit", "hue", true),
     ("display_init", "hue", true),
     ("displayInitials", "hue", true),

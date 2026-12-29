@@ -1,4 +1,4 @@
-//! Upgrades of the default digital employees: their ids, names, groups and who proposes employees.
+//! Upgrades of the default digital employees: their ids, names, groups and what only they do.
 
 use super::*;
 
@@ -16,8 +16,7 @@ fn default_roles_join_their_groups() {
     assert_eq!(config(&conn, "employee", "recruiter")["seed"]["id"], "recruiter", "招聘顾问 arrives as a default role");
 }
 
-/// Version 162: 接口人 arrives, may dispatch work and begins its history; nobody else may, and the
-/// person's digital employees, teams and projects stay as they were.
+/// Version 162: 接口人 arrives and begins its history; the person's digital employees, teams and projects stay as they were.
 #[test]
 fn the_liaison_joins_the_defaults() {
     let path = old_database("liaison");
@@ -36,7 +35,7 @@ fn the_liaison_joins_the_defaults() {
     .unwrap();
     let others = |conn: &Connection| -> Vec<(String, String)> {
         conn.prepare(
-            "SELECT kind || id, json_remove(data, '$.canDispatch') FROM configs WHERE id != 'liaison' ORDER BY 1",
+            "SELECT kind || id, json_remove(data, '$.canDispatch', '$.proposeEmployees') FROM configs WHERE id != 'liaison' ORDER BY 1",
         )
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -51,23 +50,16 @@ fn the_liaison_joins_the_defaults() {
     let conn = Connection::open(&path).unwrap();
     let liaison = config(&conn, "employee", "liaison");
     assert_eq!(
-        (&liaison["canDispatch"], &liaison["group"], &liaison["name"]),
-        (&json!(true), &json!("对话"), &json!("接口人"))
+        (&liaison["seed"]["id"], &liaison["group"], &liaison["name"]),
+        (&json!("liaison"), &json!("对话"), &json!("接口人"))
     );
     assert_eq!(others(&conn), before);
-    assert_eq!(config(&conn, "employee", "lei-jun")["canDispatch"], false);
     let count = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(count("SELECT COUNT(*) FROM employee_revisions WHERE employee_id = 'liaison' AND version = 1"), 1);
-    assert_eq!(count("SELECT COUNT(*) FROM employee_revisions WHERE data ->> '$.canDispatch' IS NULL"), 0);
-    assert_eq!(
-        count(
-            "SELECT COUNT(*) FROM runs WHERE id = 'r' AND chat_id IS NULL AND snapshot ->> '$.members[0].canDispatch' = 0"
-        ),
-        1
-    );
+    assert_eq!(count("SELECT COUNT(*) FROM runs WHERE id = 'r' AND chat_id IS NULL"), 1);
 }
 
-/// Version 162: a digital employee the person has under the id is theirs, and gets no more rights.
+/// Version 162: a digital employee the person has under the id is theirs.
 #[test]
 fn a_taken_liaison_stays_the_persons() {
     let path = old_database("liaison-taken");
@@ -82,8 +74,115 @@ fn a_taken_liaison_stays_the_persons() {
     drop(conn);
     open_db(&path).unwrap();
     let mine = config(&Connection::open(&path).unwrap(), "employee", "liaison");
-    assert_eq!(
-        (&mine["name"], &mine["canDispatch"], &mine["seed"]),
-        (&json!("我的接口"), &json!(false), &serde_json::Value::Null)
-    );
+    assert_eq!((&mine["name"], &mine["seed"]), (&json!("我的接口"), &serde_json::Value::Null));
+}
+
+/// Version 164: who proposes digital employees and who dispatches work is who they are. Whoever else the
+/// person had let loses it, those two have it though switched off, in every version and every record
+/// already there, and a record says which of those that always stay its member is.
+#[test]
+fn what_only_the_fixed_ones_do_leaves_everyone_else() {
+    let path = old_database("abilities");
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 163);
+    let may = |id: &str, proposes: bool, dispatches: bool| {
+        for (table, of) in [("configs", "kind = 'employee' AND id"), ("employee_revisions", "employee_id")] {
+            let set = format!(
+                "UPDATE {table} SET data = json_set(data, '$.proposeEmployees', json(?2), '$.canDispatch', json(?3)) WHERE {of} = ?1"
+            );
+            assert!(conn.execute(&set, [id, &proposes.to_string(), &dispatches.to_string()]).unwrap() > 0, "{id}");
+        }
+    };
+    // Switched on for others, off for the two.
+    may("lei-jun", true, true);
+    may("rmwm60uas", false, true);
+    may("recruiter", false, true);
+    may("liaison", true, false);
+    // A version whose switch is all it changed.
+    conn.execute(
+        "INSERT INTO employee_revisions (employee_id, version, data, editor, reason, created_at)
+           SELECT 'lei-jun', 99, json_set(data, '$.canDispatch', json('false')), editor, reason, created_at
+           FROM employee_revisions WHERE employee_id = 'lei-jun' LIMIT 1",
+        [],
+    )
+    .unwrap();
+    // The person's own under the id of a default that they deleted; one deleted with nobody in its place.
+    conn.execute_batch(
+        "UPDATE configs SET data = json_remove(data, '$.seed') WHERE kind = 'employee' AND id = 'friend';
+         DELETE FROM configs WHERE kind = 'employee' AND id = 'zhang-yiming';",
+    )
+    .unwrap();
+    let member = |employee: &str, proposes: bool, dispatches: bool| json!({ "id": "lead", "name": "n", "employee": employee, "proposeEmployees": proposes, "canDispatch": dispatches });
+    let was = [
+        ("liaison", false, false, Some("liaison")),
+        ("recruiter", false, true, Some("recruiter")),
+        ("lei-jun", true, true, None),
+        ("rmwm60uas", false, true, None),
+        ("friend", false, true, None),
+        ("zhang-yiming", true, true, None),
+        ("", true, true, None),
+    ];
+    let snapshot = json!({ "project": { "id": "p" }, "members": was.map(|(e, p, d, _)| member(e, p, d)) }).to_string();
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r', 'g', '/w', ?1, 'delivered', 0)",
+        [&snapshot],
+    )
+    .unwrap();
+    for (id, snapshot) in [("c", snapshot.as_str()), ("queued", "{}"), ("torn", "{\"members\"")] {
+        conn.execute(
+            "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, 'chat', '', '/w', ?2, 'running', 0)",
+            [id, snapshot],
+        )
+        .unwrap();
+    }
+    let versions = |conn: &Connection| -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM employee_revisions", [], |r| r.get(0)).unwrap()
+    };
+    let kept = versions(&conn);
+    drop(conn);
+    open_db(&path).unwrap();
+
+    let conn = Connection::open(&path).unwrap();
+    let left: i64 = conn
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM configs WHERE data LIKE '%proposeEmployees%' OR data LIKE '%canDispatch%')
+               + (SELECT COUNT(*) FROM employee_revisions WHERE data LIKE '%proposeEmployees%' OR data LIKE '%canDispatch%')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!((left, versions(&conn)), (0, kept), "no version goes: records name them by number");
+    let now = was.map(|(employee, _, _, fixed)| {
+        let mut m = json!({ "id": "lead", "name": "n", "employee": employee });
+        if let Some(fixed) = fixed {
+            m["fixed"] = json!(fixed);
+        }
+        m
+    });
+    for (table, id) in [("runs", "r"), ("solos", "c")] {
+        let snapshot: String =
+            conn.query_row(&format!("SELECT snapshot FROM {table} WHERE id = ?1"), [id], |r| r.get(0)).unwrap();
+        let snapshot: serde_json::Value = serde_json::from_str(&snapshot).unwrap();
+        assert_eq!(snapshot, json!({ "project": { "id": "p" }, "members": now }), "{table}");
+    }
+    // Again: nothing left to do.
+    let mut conn = conn;
+    let tx = conn.transaction().unwrap();
+    assert_eq!(crate::steps::employees::abilities_go_with_who_they_are(&tx).unwrap(), 0);
+    tx.commit().unwrap();
+
+    // A chat with one deleted since is with it still.
+    conn.execute("DELETE FROM configs WHERE kind = 'employee' AND id = 'liaison'", []).unwrap();
+    conn.execute(
+        "UPDATE solos SET snapshot = ?1 WHERE id = 'c'",
+        [json!({ "members": [member("liaison", false, true)] }).to_string()],
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    crate::steps::employees::abilities_go_with_who_they_are(&tx).unwrap();
+    tx.commit().unwrap();
+    let fixed: String =
+        conn.query_row("SELECT snapshot ->> '$.members[0].fixed' FROM solos WHERE id = 'c'", [], |r| r.get(0)).unwrap();
+    assert_eq!(fixed, "liaison");
 }

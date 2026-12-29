@@ -70,7 +70,7 @@ impl Solos {
         let lang = self.k.language();
         let by = match origin {
             RecordOrigin::Loop { .. } | RecordOrigin::Chat { .. } => StartedBy::Dispatch,
-            _ => StartedBy::person(member.can_dispatch),
+            _ => StartedBy::person(member.fixed),
         };
         let (folder, mut snapshot) = match &project {
             Some(p) => (self.library.existing_folder(&p.path)?, json!({ "project": ProjectOf::of(p) })),

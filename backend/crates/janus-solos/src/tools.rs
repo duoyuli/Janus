@@ -10,6 +10,7 @@ use crate::loops::LoopTool;
 use crate::solo::Solo;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_model::employee::fixed::Fixed;
 use janus_model::record::SoloKind;
 use janus_model::session::SessionKey;
 use janus_model::tools::{ChatMay, Dispatches, MemoryAccess, Tools, Toolset};
@@ -48,7 +49,7 @@ impl Solos {
     /// dispatches, and for a chat in a project, the project memory.
     pub fn session_tools(&self, solo: &Solo) -> Tools {
         let dispatches = self.loop_of(&solo.hub.id).map_or(Dispatches::Nothing, |def| def.dispatches());
-        let propose = solo.hub.lead().is_ok_and(|m| m.propose_employees);
+        let propose = solo.hub.lead().is_ok_and(|m| m.fixed.is_some_and(Fixed::proposes));
         let mut tools = solo.kind.tools(ChatMay { propose, dispatch: solo.dispatches }, dispatches);
         if solo.kind == SoloKind::Chat && self.sessions.run_project(&solo.hub.id).is_some() {
             tools.memory = Some(MemoryAccess::Write);

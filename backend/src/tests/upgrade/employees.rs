@@ -1,6 +1,8 @@
 //! Upgrades of the default and the person's digital employees, read with today's code.
 
 use super::*;
+use janus_library::employee::Employee;
+use janus_model::employee::fixed::Fixed;
 
 /// Version 15: data seeded before 老友 existed gets it as a default role with no agent bound. A
 /// person's own role under that id keeps its own settings; it becomes the default role only when
@@ -205,15 +207,16 @@ fn zhang_ruimin_becomes_lei_jun() {
     }
 }
 
-/// Version 27: only the default 招聘顾问 proposes digital employees; everyone else, and every
-/// member of a past run, does not.
+/// Version 27 let the default 招聘顾问 propose digital employees, and version 164 made that who it is:
+/// it is told from everyone else, and from every member of a past run, by that alone.
 #[test]
 fn only_the_recruiter_proposes_employees() {
     let path = old_database("hires");
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    for (id, hires) in [("recruiter", true), ("zhang-yiming", false), ("rmwm60uas", false)] {
-        assert_eq!(config(&conn, "employee", id)["proposeEmployees"], hires, "{id}");
+    for (id, fixed) in [("recruiter", Some(Fixed::Recruiter)), ("zhang-yiming", None), ("rmwm60uas", None)] {
+        let e: Employee = serde_json::from_value(config(&conn, "employee", id)).unwrap();
+        assert_eq!(e.fixed(), fixed, "{id}");
     }
     let snapshots: Vec<String> = conn
         .prepare("SELECT snapshot FROM runs")
@@ -226,7 +229,10 @@ fn only_the_recruiter_proposes_employees() {
         .iter()
         .flat_map(|c| serde_json::from_str::<Value>(c).unwrap()["members"].as_array().cloned().unwrap_or_default())
         .collect();
-    assert!(!members.is_empty() && members.iter().all(|m| m["proposeEmployees"] == false), "{members:?}");
+    assert!(
+        !members.is_empty() && members.iter().all(|m| m.get("fixed").is_none() && m.get("proposeEmployees").is_none()),
+        "{members:?}"
+    );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -384,8 +390,7 @@ fn roles_become_employees() {
             .unwrap();
         serde_json::from_str(&config).unwrap()
     };
-    let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试", "employeeVersion": null,
-        "canDispatch": false }]);
+    let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试", "employeeVersion": null }]);
     assert_eq!((&run("rg")["who"], &run("rg")["members"]), (&json!({ "preset": "p-w" }), &snapshot));
     assert_eq!(run("rc"), json!({ "members": snapshot }));
     assert_eq!(run("ra")["members"][0]["employee"], "", "a chat with an Agent itself stays one");
@@ -417,7 +422,7 @@ fn roles_become_employees() {
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(95, 2), (97, 2), (98, 4), (105, 1), (132, 2)]);
+    assert_eq!(changed(&report), [(95, 2), (97, 2), (98, 4), (105, 1), (132, 2), (161, 5), (164, 5)]);
 }
 
 /// Version 120: each employee begins its history with what it is now, kept by the upgrade at the
@@ -456,8 +461,8 @@ fn employees_begin_their_history() {
     let (_, report) = open_db(&path).unwrap();
     assert_eq!(
         changed(&report),
-        [(120, 2), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1), (161, 2)],
-        "two members"
+        [(120, 2), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1), (161, 4), (164, 4)],
+        "two members, and pm with its version"
     );
 
     let conn = Connection::open(&path).unwrap();
@@ -482,5 +487,5 @@ fn employees_begin_their_history() {
     conn.pragma_update(None, "user_version", 119).unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [], "nothing to do again");
+    assert_eq!(changed(&report), [(161, 4), (164, 4)], "nothing to do again but a switch that is put in and taken out");
 }

@@ -100,19 +100,21 @@ async fn a_chat_suggests_and_the_person_decides() {
     assert_eq!(send(http.post(format!("{base}/api/employees/nobody/archive"))).await.0, 404);
 }
 
-/// Asking for the list to be looked over starts a chat with the recruiter, or with someone else who
-/// may propose when it cannot; with nobody it says so and starts none.
+/// Asking for the list to be looked over starts a chat with the recruiter; without it, or
+/// with it archived, it says so and starts none.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_recruiter_is_asked_to_look_them_over() {
     let h = harness("tidy-ask", &[("lead", false), ("m1", true)], json!({}));
-    let save = |id: &str, extra: Value| {
-        let e = janus_library::testkit::test_employee(id, extra);
-        h.app.library.save_employee(&input(e)).unwrap();
+    let recruiter = |extra: Value| {
+        let mut e = janus_library::testkit::test_employee("recruiter", extra);
+        e["seed"] = janus_library::testkit::seed("recruiter");
+        h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &e, now_ms()).unwrap();
     };
-    let nobody = h.app.solos.ask_tidy().unwrap_err().to_string();
-    assert!(nobody.contains("招聘顾问"), "{nobody}");
-    save("m1", json!({ "agent": "fake", "proposeEmployees": true }));
-    save("recruiter", json!({ "agent": "fake", "proposeEmployees": true }));
+    let nobody = || h.app.solos.ask_tidy().unwrap_err().to_string();
+    assert!(nobody().contains("招聘顾问"), "{}", nobody());
+    recruiter(json!({}));
+    assert!(nobody().contains("选好 Agent"), "{}", nobody());
+    recruiter(json!({ "agent": "fake" }));
     let with = |id: &str| {
         let row = h.app.k.db.record(id).unwrap().unwrap();
         (row.snapshot["members"][0]["employee"].clone(), row.snapshot["project"].clone())
@@ -123,6 +125,6 @@ async fn the_recruiter_is_asked_to_look_them_over() {
         e.iter().any(|e| e.kind.as_str() == "user.message" && e.text.contains("数字员工"))
     })
     .await;
-    h.app.library.archive_employee("recruiter").unwrap();
-    assert_eq!(with(&h.app.solos.ask_tidy().unwrap()).0, "m1");
+    recruiter(json!({ "agent": "fake", "archivedAt": 7 }));
+    assert!(nobody().contains("归档"), "{}", nobody());
 }

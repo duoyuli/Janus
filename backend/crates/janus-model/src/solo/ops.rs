@@ -17,6 +17,8 @@ pub struct SoloFacts {
     pub live: bool,
     /// It works in a project.
     pub in_project: bool,
+    /// It is with 接口人, who hands work out (`Fixed::dispatches`), in a project or not.
+    pub liaison: bool,
     /// Its session is opening or in a turn, or waits for an answer.
     pub busy: bool,
 }
@@ -41,8 +43,8 @@ pub enum SoloWhy {
     NothingSaid,
     /// Its Agent is out of quota, and how it goes on is not settled: the team would wait for that too.
     OutOfQuota,
-    /// What it dispatched is not over, and it hears what comes of it only as a chat.
-    WorkOut,
+    /// 接口人 hands work to others: nobody is brought in, and what comes of it reaches it only as a chat.
+    HandsOut,
     /// Its session has to be between turns.
     Busy(RecordOp),
     /// Others were brought into it while this was asked: it is a goal run now, and no Solo.
@@ -60,7 +62,7 @@ impl Reason for SoloWhy {
     fn conflict(&self) -> bool {
         match self {
             SoloWhy::Common(c) => c.conflict(),
-            SoloWhy::Busy(_) | SoloWhy::InProject | SoloWhy::OutOfQuota | SoloWhy::WorkOut | SoloWhy::BecameRun => true,
+            SoloWhy::Busy(_) | SoloWhy::InProject | SoloWhy::OutOfQuota | SoloWhy::BecameRun => true,
             _ => false,
         }
     }
@@ -107,10 +109,10 @@ impl Reason for SoloWhy {
                     "Its Agent is out of quota; choose how it goes on first, then bring others in",
                 )
                 .into(),
-            SoloWhy::WorkOut => l
+            SoloWhy::HandsOut => l
                 .pick(
-                    "它派出去的事还没结束，等结束了再拉人",
-                    "Work it handed out is not over yet; bring others in once it is",
+                    "它把要做的事派给别人，不能拉人进来",
+                    "It hands work out to others; nobody can be brought in",
                 )
                 .into(),
             SoloWhy::Busy(RecordOp::Crew) => l
@@ -158,6 +160,7 @@ impl SoloFacts {
             RecordOp::ResumeRun => resumes(self.kind, self.status),
             RecordOp::Project | RecordOp::Crew if self.kind != SoloKind::Chat => Err(SoloWhy::OnlyChats(op)),
             RecordOp::Project if self.in_project => Err(SoloWhy::InProject),
+            RecordOp::Crew if self.liaison => Err(SoloWhy::HandsOut),
             RecordOp::Crew if !self.in_project => Err(SoloWhy::NoProject),
             RecordOp::Project | RecordOp::Crew if self.status == RecordStatus::Cancelled => Err(SoloWhy::Cancelled),
             RecordOp::Project | RecordOp::Crew if self.busy => Err(SoloWhy::Busy(op)),
@@ -179,7 +182,7 @@ mod tests {
     use super::*;
 
     fn facts(kind: SoloKind, status: RecordStatus, live: bool) -> SoloFacts {
-        SoloFacts { kind, status, live, in_project: false, busy: false }
+        SoloFacts { kind, status, live, in_project: false, liaison: false, busy: false }
     }
 
     /// A chat or a consolidation is stopped, never paused, live or not; only a goal is.
@@ -239,6 +242,18 @@ mod tests {
         assert_eq!(SoloFacts { busy: true, ..open }.rule(op), Err(SoloWhy::Busy(op)));
         assert_eq!(SoloFacts { status: RecordStatus::Cancelled, ..open }.rule(op), Err(SoloWhy::Cancelled));
         assert_eq!(SoloFacts { kind: SoloKind::Loop, ..open }.rule(op), Err(SoloWhy::OnlyChats(op)));
+    }
+
+    /// Nobody is brought into a chat with 接口人, whatever it is at; it still goes in a project.
+    #[test]
+    fn nobody_is_brought_into_a_chat_with_the_liaison() {
+        let loose = SoloFacts { liaison: true, ..facts(SoloKind::Chat, RecordStatus::Running, true) };
+        let open = SoloFacts { in_project: true, ..loose };
+        let stopped = SoloFacts { status: RecordStatus::Cancelled, live: false, ..open };
+        for chat in [loose, open, SoloFacts { busy: true, ..open }, stopped] {
+            assert_eq!(chat.rule(RecordOp::Crew), Err(SoloWhy::HandsOut), "{chat:?}");
+        }
+        assert!(loose.rule(RecordOp::Project).is_ok());
     }
 
     #[test]

@@ -154,8 +154,8 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     // partner comes with a reason.
     let mut partner = employee("合伙人", true);
     partner["reason"] = json!("律所要有人牵头");
-    // What only the person turns on is not taken from it.
-    partner["canDispatch"] = json!(true);
+    // Who it is is not its to say.
+    partner["seed"] = janus_library::testkit::seed("liaison");
     let (_, err) = call("propose_employees", json!({ "employees": [partner, employee("律师", false)] })).await;
     assert!(!err);
     let newer = h.app.solos.open_proposal(&id).unwrap().unwrap();
@@ -205,13 +205,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["律师", "主办合伙人"]);
     let partner = h.app.library.employee(&made[1].id).unwrap();
-    assert!(
-        partner.lead
-            && !partner.propose_employees
-            && !partner.can_dispatch
-            && partner.group == "律所"
-            && partner.agent == "fake"
-    );
+    assert!(partner.lead && partner.fixed().is_none() && partner.group == "律所" && partner.agent == "fake");
     assert_eq!(partner.prompt, "你是主办合伙人。");
     assert!(h.app.solos.open_proposal(&id).unwrap().is_none(), "acted on");
     assert!(h.app.solos.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");
@@ -312,7 +306,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
 /// A chat with `m1`, who may propose digital employees, once it has replied: its id, and the token
 /// and seat its session reaches the `janus` MCP server with.
-/// A chat with `m1`, which proposes digital employees when `proposes`, after its first reply, with
+/// A chat with `m1`, who is the recruiter when `proposes`, after its first reply, with
 /// the token its session opened with for the `janus` server.
 pub(super) struct ToolChat<'a> {
     h: &'a Harness,
@@ -322,7 +316,10 @@ pub(super) struct ToolChat<'a> {
 }
 
 pub(super) async fn tool_chat(h: &Harness, proposes: bool) -> ToolChat<'_> {
-    let r = janus_library::testkit::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
+    let mut r = janus_library::testkit::test_employee("m1", json!({ "agent": "fake" }));
+    if proposes {
+        r["seed"] = janus_library::testkit::seed("recruiter");
+    }
     h.app.k.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
     let id = chat(&h.app.solos, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;

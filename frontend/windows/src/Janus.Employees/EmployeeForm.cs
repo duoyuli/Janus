@@ -179,9 +179,6 @@ internal sealed partial class EmployeeForm : View
         var (lead, may) = (draft["lead"].Truthy, judged["canLead"].Truthy);
         // One that may no longer lead (its Agent changed) can still be switched off.
         yield return new("lead", (judged["leadNote"], lead, may), () => Turn(L.Text("可以担任负责人"), judged["leadNote"].Str, lead, on => edit.Put("lead", on), may || lead));
-        yield return new("propose", draft["proposeEmployees"], () => Turn(L.Text("可以在对话里提议数字员工"), L.Text("聊着聊着帮你设计新的人，你看过、勾选后才创建"), draft["proposeEmployees"].Truthy,
-            on => edit.Put("proposeEmployees", on)));
-        yield return new("dispatch", draft["canDispatch"], () => Turn(L.Text("可以派活"), L.Text("在项目的对话里把事交给 Agent 或团队做，核对后合并、告诉你结果"), draft["canDispatch"].Truthy, on => edit.Put("canDispatch", on)));
         foreach (var x in judged["permissions"].Array.Concat(judged["others"].Array).Where(Toggles))
             yield return new("control " + x["id"].Str, x, () => Turn(x["name"].Str, x["desc"].Str, x["value"].Truthy, on => edit.Choose(x, on)));
     }

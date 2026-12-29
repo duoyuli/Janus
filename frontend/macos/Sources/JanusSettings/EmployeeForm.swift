@@ -200,8 +200,6 @@ struct EmployeeForm: View {
                     // One that may no longer lead (its Agent changed) can still be switched off.
                     .disabled(!edit.judged["canLead"].truthy && !draft["lead"].truthy)
             }
-            SwitchRow(L.text("可以在对话里提议数字员工"), L.text("聊着聊着帮你设计新的人，你看过、勾选后才创建"), isOn: flag("proposeEmployees"))
-            SwitchRow(L.text("可以派活"), L.text("在项目的对话里把事交给 Agent 或团队做，核对后合并、告诉你结果"), isOn: flag("canDispatch"))
             ForEach(toggles, id: \.["id"].str) { x in
                 SwitchRow(x["name"].str, x["desc"].str, isOn: Binding(get: { x["value"].bool ?? false }, set: { set(x, JSON($0)) }))
             }

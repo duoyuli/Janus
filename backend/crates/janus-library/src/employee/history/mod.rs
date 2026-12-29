@@ -28,8 +28,6 @@ wire_enum! {
         Duty = "duty",
         Group = "group",
         Lead = "lead",
-        ProposeEmployees = "proposeEmployees",
-        CanDispatch = "canDispatch",
         Agent = "agent",
         Model = "model",
         Effort = "effort",
@@ -45,10 +43,6 @@ impl VersionField {
             VersionField::Duty => lang.pick("职责", "Duty"),
             VersionField::Group => lang.pick("分组", "Group"),
             VersionField::Lead => lang.pick("可以担任负责人", "May lead"),
-            VersionField::ProposeEmployees => {
-                lang.pick("可以在对话里提议数字员工", "May propose digital employees in a chat")
-            }
-            VersionField::CanDispatch => lang.pick("可以派活", "May dispatch work"),
             VersionField::Agent => "Agent",
             VersionField::Model => lang.pick("模型", "Model"),
             VersionField::Effort => lang.pick("推理强度", "Effort"),
@@ -64,8 +58,6 @@ impl VersionField {
             VersionField::Duty => a.duty != b.duty,
             VersionField::Group => a.group != b.group,
             VersionField::Lead => a.lead != b.lead,
-            VersionField::ProposeEmployees => a.propose_employees != b.propose_employees,
-            VersionField::CanDispatch => a.can_dispatch != b.can_dispatch,
             VersionField::Agent => a.agent != b.agent,
             VersionField::Model => a.model != b.model,
             VersionField::Effort => a.effort != b.effort,
@@ -171,14 +163,15 @@ impl Library {
         let changed = match before {
             None => lang.pick("最早的一版", "The first version").to_string(),
             Some(b) => {
-                // In the editor's order: the instructions come after whether it may propose.
-                let (head, rest) = VersionField::ALL.split_at(5);
+                // In the editor's order: the instructions come after whether it may lead.
+                let (head, rest) = VersionField::ALL.split_at(4);
                 let label = |f: &VersionField| f.differs(&b.employee, &r.employee).then(|| f.label(lang));
                 let prompt = (b.employee.prompt != r.employee.prompt).then(|| lang.pick("指令", "Instructions"));
                 let names: Vec<&str> =
                     head.iter().filter_map(label).chain(prompt).chain(rest.iter().filter_map(label)).collect();
                 if names.is_empty() {
-                    // It set the color or the text of the avatar, which employees had until data version 145.
+                    // It set what employees had once: the color or the text of the avatar, until data version 145;
+                    // whether it might propose digital employees or dispatch work, until 164.
                     lang.pick("只改了现在已经没有的设置", "Only a setting that is no longer there").to_string()
                 } else {
                     tr!(lang, "改了：{}", "Changed: {}", names.join(lang.list_sep()))
@@ -215,8 +208,6 @@ impl Library {
                 }
             }
             VersionField::Lead => yes_no(e.lead),
-            VersionField::ProposeEmployees => yes_no(e.propose_employees),
-            VersionField::CanDispatch => yes_no(e.can_dispatch),
             VersionField::Agent => match e.agent.as_str() {
                 "" => lang.pick("未选择", "None").into(),
                 agent => self.agents.agent(agent).map(|a| a.name).unwrap_or_else(|_| agent.to_string()),

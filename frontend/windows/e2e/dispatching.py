@@ -29,7 +29,7 @@ def work(ctx, hub, lang="zh"):
 
 @scenario("dispatch")
 def dispatch(ctx, c):
-    """接口人派活：一件事一张卡片，顶部一行写着几件在做、几件等你；在右侧打开、铺满、直接说话；它的审批在接口人的对话里答；停一件先确认；交回的结果收成一行；侧栏收在接口人下面；深色、英文、小窗口"""
+    """接口人派活：一件事一张卡片，顶部一行写着几件在做、几件等你；在右侧打开、铺满、直接说话；它的审批在接口人的对话里答；右上角不能拉人；停一件先确认；交回的结果收成一行；侧栏收在接口人下面；深色、英文、小窗口"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
@@ -45,6 +45,10 @@ def dispatch(ctx, c):
     st = app.until(lambda s: s["run"] and s["run"]["loaded"], "接口人的对话打开了", "appearance light", f"open solo:{hub}")
     note = ctx.api("GET", f"/api/solos/{hub}/view?lang=zh")["page"]["note"]
     c(note and note in st["texts"] and not st["run"]["dispatched"]["items"], f"输入框旁边写着它自己不改（{note}）；没派过活，没有顶部那一行")
+    c("拉人一起做" not in st["clickable"] and "拉人" not in st["texts"], "右上角只有头像，不能拉人进来")
+    team = {"lead": {"employee": "zhou"}, "seats": [{"employee": "zhou"}, {"employee": "liaison"}]}
+    code, why = ctx.api_error("POST", f"/api/solos/{hub}/actions", {"type": "crew", "team": team})
+    c(code == 400 and "不能拉人进来" in why, f"服务端也拒绝（{code}：{why[:80]}）")
 
     board = ctx.fake.board(hub, "lead")
     fix = give(board, "[slow] 合计先舍入再相加", "修正合计", AGENT)
@@ -133,24 +137,26 @@ def dispatch(ctx, c):
 
 @scenario("may-dispatch", beside=True)
 def may_dispatch(ctx, c):
-    """数字员工设置里的「可以派活」：预置的接口人开着，别人默认关着；打开、保存以后服务端记下来，放弃就不变"""
+    """只有接口人能派活、只有招聘顾问能提议数字员工：谁的设置里都没有这两个开关；设置接口里给别人写上也不认，他在项目的对话里没有派活的工具"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
+    gone = {"canDispatch", "proposeEmployees"}
     app = ctx.open()
     app.ready()
-    st = app.until(lambda s: "可以派活" in s["clickable"], "设置里有这个开关", "appearance light", "open settings:employees", "click 小周", show=lambda s: s["clickable"])
-    c("可以派活" not in st["on"] and not served(ctx, "employees")["zhou"].get("canDispatch"), "小周默认关着")
-    st = app.do("bring 可以派活", "click 可以派活", "shot may-dispatch")
-    c("可以派活" in st["on"] and st["employeeEdit"]["dirty"] and not served(ctx, "employees")["zhou"].get("canDispatch"), "打开以后等着保存（may-dispatch.png）")
-    st = app.do("click 放弃")
-    c("可以派活" not in st["on"], "放弃就回到关着")
-    app.do("click 可以派活", "click 保存")
-    app.until(lambda s: not s["employeeEdit"]["dirty"], "保存好了")
-    c(served(ctx, "employees")["zhou"]["canDispatch"], "保存以后服务端记下来")
-    preset = [e for e in served(ctx, "employees").values() if e.get("canDispatch") and e["id"] != "zhou"]
-    c([e["name"] for e in preset] == [HUB], f"预置的数字员工里只有接口人能派活（{[e['name'] for e in preset]}）")
-    st = app.do(f"click {HUB}")
-    c("可以派活" in st["on"], "接口人的开关开着")
-    c(drawn(app.picture("may-dispatch")) and not st["unknown"], "没有不认的命令")
+    for name, shot in (("小周", "may-dispatch-other"), (HUB, "may-dispatch-hub"), ("招聘顾问", "may-dispatch-recruiter")):
+        st = app.until(lambda s: "可以担任负责人" in s["texts"] and s["employeeEdit"]["draft"].get("name") == name, f"{name}的设置", "appearance light", "open settings:employees", f"click {name}", show=lambda s: s["texts"])
+        app.do("bring 可以担任负责人", f"shot {shot}")
+        c(not {"可以派活", "可以在对话里提议数字员工"} & set(st["texts"]) and not gone & set(st["employeeEdit"]["draft"]), f"{name}的设置里没有这两个开关（{shot}.png）")
+        c(drawn(app.picture(shot)), "表单画出来了")
+
+    ctx.api("POST", "/api/setup/employees", served(ctx, "employees")["zhou"] | dict.fromkeys(gone, True))
+    c(not gone & set(served(ctx, "employees")["zhou"]), "设置接口不认这两个字段")
+    folder = git_repo(ctx.path("work", "chats", "账本"), {"README.md": "ledger\n"})
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": "zhou"}})["id"]
+    chat = ctx.api("POST", "/api/start", {"who": {"employee": "zhou"}, "project": project, "text": "你来派"})["id"]
+    wait(lambda: ctx.run(chat).has("member.message"), "小周回复了", 60)
+    said, refused = ctx.fake.board(chat, "lead").call("dispatch", {"to": AGENT, "title": "x", "goal": "x"})
+    c(refused and "没有这个工具" in said, f"小周没有派活的工具（{said}）")
+    c(not app.do()["unknown"], "没有不认的命令")
     leave(app)

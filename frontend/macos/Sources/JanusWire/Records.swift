@@ -200,6 +200,8 @@ package struct StartDraft: Equatable {
 
     package let whoName: String
     package let team: Bool
+    /// Others can be picked to do it together with who does it.
+    package let takesOthers: Bool
     package let place: Place?
     package let uncommitted: Uncommitted?
     package let controls: [Served.Session.Control]
@@ -213,6 +215,7 @@ package struct StartDraft: Equatable {
         json = j
         whoName = j["whoName"].str
         team = j["team"].truthy
+        takesOthers = j["takesOthers"].truthy
         let p = j["place"]
         place = p == .null ? nil : Place(folder: p["folder"].str, branch: p["branch"].string, copy: p["copy"].truthy, line: p["line"].str)
         let u = j["uncommitted"]
