@@ -9,7 +9,7 @@
 use super::era::{self, Era, MODERN, RpcError};
 use super::open::Opening;
 use super::rpc::*;
-use super::web::{Events, Refused, Unlike, Web, is_stream};
+use super::web::{Events, Refused, Unlike, Web, cut_off, is_stream};
 use crate::McpServer;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
@@ -465,6 +465,8 @@ impl Backend {
         }
         if is_stream(&resp) {
             let inbox = self.inbox.clone();
+            // A reply to a request of the server's has an id too, one of the server's own.
+            let asked = msg.get("method").and_then(|_| msg["id"].as_u64());
             tokio::spawn(async move {
                 let mut events = Events::new(resp);
                 while let Ok(Some(e)) = events.next().await {
@@ -472,10 +474,15 @@ impl Backend {
                         inbox.receive(msg);
                     }
                 }
+                // The answer comes on this stream or not at all: whoever still waits for it is told
+                // (`unanswered`).
+                if let Some(id) = asked {
+                    inbox.pending.lock().unwrap().remove(&id);
+                }
             });
             return Ok(());
         }
-        let body = resp.bytes().await?;
+        let body = web.body(resp).await?;
         if !body.is_empty() {
             let all = serde_json::from_slice::<Value>(&body)
                 .map_err(|_| Unlike(tr!(self.lang, "服务器的回应不是 JSON", "The server’s answer is not JSON")))?;
@@ -531,16 +538,15 @@ impl Backend {
             _ => None,
         };
         let asked = tokio::time::timeout(wait, async {
-            let gone = |_| anyhow::Error::from(Gone(self.lang));
             let Some(web) = on_its_own else {
                 self.send(&msg).await?;
-                return rx.await.map_err(gone);
+                return rx.await.map_err(|_| self.unanswered());
             };
             let headers = era::request_headers(method, &msg["params"], self.listed(&msg["params"]["name"]).as_ref());
             tokio::select! {
                 reply = web.ask(headers, &msg) => reply,
                 // Nothing answers here: it ends when the backend is stopped.
-                ended = rx => ended.map_err(gone),
+                ended = rx => ended.map_err(|_| self.unanswered()),
             }
         });
         // A cancel that came before the request was sent wins: the request is not sent at all.
@@ -568,6 +574,18 @@ impl Backend {
             let _ = tokio::time::timeout(CANCEL_WAIT, self.send(&cancelled)).await;
         }
         Err(err)
+    }
+
+    /// Why a request that was sent will get no reply. A stream its reply was to come on may have
+    /// dropped: over Streamable HTTP that ends this request alone, over SSE the backend.
+    fn unanswered(&self) -> anyhow::Error {
+        let life = *self.inbox.life.lock().unwrap();
+        match (&self.link, life) {
+            (Link::Http { .. }, Life::Running) | (Link::Sse { .. }, Life::Running | Life::Exited) => {
+                anyhow!(cut_off(self.lang))
+            }
+            _ => Gone(self.lang).into(),
+        }
     }
 
     /// Tool `name` as the server listed it last.

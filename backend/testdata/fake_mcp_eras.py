@@ -22,13 +22,21 @@ upgrades a server or puts it back by writing the file:
 The log gets `start` when it starts, each request's method, and `ran <tool>` for each tool that ran.
 Tools: `echo` answers `text`; `region` too, and wants `text` in the header `Mcp-Param-Text` (HTTP,
 new way); `roots` answers the working directory the client gives; `login` needs the person to
-answer first (new way); `hang` never answers, and its end is logged as `cancelled`.
+answer first (new way); `hang` never answers, and its end is logged as `cancelled`; `cut` (HTTP)
+starts an answer and drops the connection halfway, as its `how` says: `json` and `sse` reset it in a
+body of that kind, `end` closes an event stream properly with no answer on it.
+
+Over HTTP it also takes the older SSE transport at /sse, in the old way whatever its kind; `cut` there
+resets the stream.
 """
 
 import base64
 import json
 import os
+import queue
 import select
+import socket
+import struct
 import sys
 import threading
 import time
@@ -37,7 +45,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 WAY, LOG, KIND = sys.argv[1:4]
 NEW, OLD = "2026-07-28", "2025-11-25"
 LOCK = threading.Lock()
-STATE = {"session": None, "count": 0, "ailed": False}
+STATE = {"session": None, "count": 0, "ailed": False, "stream": None}
 
 
 def tool(name, props=None):
@@ -52,6 +60,7 @@ TOOLS = [
     tool("roots"),
     tool("login"),
     tool("hang"),
+    tool("cut", {"how": {"type": "string"}}),
 ]
 # A definition MCP does not allow: a client over HTTP leaves it out.
 BAD = tool("badly_marked", {"n": {"type": "number", "x-mcp-header": "N"}})
@@ -225,6 +234,40 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         return bool(ready)
 
+    def reset(self):
+        """Drop the connection with a reset, not a proper close, once the client read what was sent."""
+        time.sleep(0.3)
+        linger = struct.pack("hh" if os.name == "nt" else "ii", 1, 0)
+        self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+        self.close_connection = True
+        # The socket closes only once the file over it did.
+        self.rfile.close()
+        self.connection.close()
+
+    def cut(self, how):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json" if how == "json" else "text/event-stream")
+        if how == "json":
+            self.send_header("Content-Length", "1000")
+        self.end_headers()
+        self.wfile.write(b'{"jsonrpc": "2.0", ' if how == "json" else b': working\n\ndata: {"jsonrpc"')
+        if how == "end":
+            self.close_connection = True
+        else:
+            self.reset()
+
+    def older(self, msg):
+        """A message of the older SSE transport, answered on its stream."""
+        self.give(202)
+        if msg.get("id") is None:
+            return
+        stream = STATE["stream"]
+        if msg["method"] == "tools/call" and msg["params"]["name"] == "cut":
+            return stream.put(None)
+        out = answer_old(msg)
+        if out is not None:
+            stream.put(reply(msg["id"], out))
+
     def mirrored(self, msg):
         """What is wrong with a new request's headers, or None."""
         params = msg.get("params") or {}
@@ -246,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
         k, mid, method = kind(), msg.get("id"), msg["method"]
         if mid is not None:
             log(method)
+        if self.path == "/messages":
+            return self.older(msg)
         if k == "login":
             return self.give(401, extra={"WWW-Authenticate": "Bearer"})
         if k == "down":
@@ -259,6 +304,8 @@ class Handler(BaseHTTPRequestHandler):
             wrong = self.mirrored(msg)
             if wrong:
                 return self.give(400, reply(mid, error(-32020, wrong)))
+            if method == "tools/call" and msg["params"]["name"] == "cut":
+                return self.cut(msg["params"]["arguments"]["how"])
             out = answer_new(msg)
             if out is None:
                 # The response is open, and says nothing until the client closes it.
@@ -288,6 +335,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.give(200, reply(mid, strange(k, msg)))
             # As the Python SDK answers: an id of its own.
             return self.give(404 if sid else 400, reply("server-error", error(-32600, "Bad Request: Missing session ID")))
+        if method == "tools/call" and msg["params"]["name"] == "cut":
+            return self.cut(msg["params"]["arguments"]["how"])
         out = answer_old(msg)
         if out is None:
             self.wait_for_the_client_to_leave()
@@ -301,7 +350,16 @@ class Handler(BaseHTTPRequestHandler):
         self.give(200)
 
     def do_GET(self):
-        self.give(405)
+        if self.path != "/sse":
+            return self.give(405)
+        stream = STATE["stream"] = queue.Queue()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(b"event: endpoint\ndata: /messages\n\n")
+        while (out := stream.get()) is not None:
+            self.wfile.write(f"data: {json.dumps(out)}\n\n".encode())
+        self.reset()
 
 
 if WAY == "stdio":

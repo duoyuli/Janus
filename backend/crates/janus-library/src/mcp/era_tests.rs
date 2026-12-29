@@ -343,6 +343,32 @@ async fn a_call_cut_off_is_not_said_to_have_missed_the_server() {
     }
 }
 
+/// The connection drops once the answer began, as it does on Windows when the server is killed: said
+/// as it is when no answer began, at once and not when the wait is over, and the call is not made
+/// again. The older SSE transport says it too when its stream drops.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_cut_off_in_its_answer_may_have_run() {
+    let cut = async |s: &Stand, how: &str| {
+        let b = s.open(None).await.unwrap();
+        s.logged();
+        let e = call(&b, "cut", json!({ "how": how })).await.unwrap_err();
+        assert_eq!(e.to_string(), "连接断了，没有收到服务器的回应，它可能已经执行了请求", "{how}: {e:#}");
+        assert_eq!(s.logged(), ["tools/call"], "{how}: asked once");
+        b
+    };
+    for kind in ["legacy", "modern"] {
+        for how in ["json", "sse", "end"] {
+            let b = cut(&Stand::new(Over::Http, kind), how).await;
+            assert!(b.usable(), "{kind} {how}: only this call was cut off");
+        }
+    }
+    let mut s = Stand::new(Over::Http, "legacy");
+    let McpServer::Http { url, .. } = &s.server else { unreachable!() };
+    s.server = McpServer::Sse { url: url.replace("/mcp", "/sse"), header_keys: vec![] };
+    let b = cut(&s, "stream").await;
+    assert!(!b.usable(), "the next use opens a stream again");
+}
+
 /// Added, a server is found out and its card keeps it; changed, it is a revision without a card,
 /// found out anew.
 #[tokio::test(flavor = "multi_thread")]
