@@ -255,7 +255,18 @@ async fn a_run_starts_from_what_was_committed_while_it_waited() {
 
 /// Makes git take long to tell what changed in `h`'s repository, as in a large one or on Windows.
 fn slow(h: &Harness) {
-    sh(&h.repo, &["config", "filter.slow.clean", "sleep 0.2; cat"]);
+    slow_by(h, Duration::from_millis(200));
+}
+
+fn slow_by(h: &Harness, by: Duration) {
+    let (fast, looks) = (h.dir.join("fast"), h.dir.join("looks"));
+    let wait = format!(
+        "test -e '{}' || {{ echo >> '{}'; sleep {}; }}; cat",
+        fast.display(),
+        looks.display(),
+        by.as_secs_f64()
+    );
+    sh(&h.repo, &["config", "filter.slow.clean", &wait]);
     std::fs::write(h.repo.join(".gitattributes"), "slow.txt filter=slow\n").unwrap();
     std::fs::write(h.repo.join("slow.txt"), "x\n").unwrap();
     sh(&h.repo, &["add", "-A"]);
@@ -265,7 +276,7 @@ fn slow(h: &Harness) {
     file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
     let start_of = std::time::Instant::now();
     janus_base::files::differing(&h.repo).unwrap();
-    assert!(start_of.elapsed() > Duration::from_millis(200), "it is slow");
+    assert!(start_of.elapsed() > by, "it is slow");
 }
 
 /// In a repository git takes long to look over, a command writes while Janus still looks because it began:
@@ -365,16 +376,46 @@ async fn what_the_person_wrote_between_turns_is_not_the_runs() {
 /// Janus is slow to look and resting from its last look: it has looked before the turn begins, the lead's, a
 /// member's or that of a run paused and resumed.
 async fn written_before(turn: &str) {
+    written_as_janus_looks(turn, Duration::from_millis(200), false).await;
+}
+
+/// The same where one look takes longer than word of an edit does.
+async fn written_before_a_long_look(turn: &str) {
+    written_as_janus_looks(turn, Duration::from_millis(1200), false).await;
+}
+
+/// `during`: as the look before the turn goes on, which may have passed the file already.
+async fn written_as_janus_looks(turn: &str, long: Duration, during: bool) {
     let script = json!({ "T1": ["sh:notes.md"], "T2": ["sh:notes.md"], "T3": ["sh:notes.md"] });
-    let h = clean(&format!("direct-before-{turn}"), script);
-    slow(&h);
+    let h = clean(&format!("direct-before-{turn}-{}-{during}", long.as_millis()), script);
+    slow_by(&h, long);
+    let fast = h.dir.join("fast");
+    std::fs::write(&fast, "").unwrap();
     let before = commits(&h);
     let run = one(&h, "T1").await;
     subtask_done(&h, &run, "T1").await;
-    let mine = || std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
-    // The look at what T1 did is over, and the next not due for ten times as long.
+    let mine = || {
+        let (notes, looks) = (h.repo.join("notes.md"), h.dir.join("looks"));
+        let write = move || std::fs::write(&notes, "T1\nmine\n").unwrap();
+        if !during {
+            write();
+        }
+        std::fs::remove_file(&fast).unwrap();
+        tokio::task::spawn_blocking(move || {
+            if during {
+                let end = std::time::Instant::now() + Duration::from_secs(30);
+                while !looks.exists() {
+                    assert!(std::time::Instant::now() < end, "nobody looks");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                write();
+            }
+        })
+    };
+    // The look at what T1 did is over, and nobody looks for a while.
     let resting = Duration::from_millis(1500);
     let mut start_of = before;
+    let wrote;
     match turn {
         "lead" => {
             finish_lead(&h);
@@ -382,15 +423,16 @@ async fn written_before(turn: &str) {
             lead_idle(&h.runs, &run).await;
             start_of = commits(&h);
             tokio::time::sleep(resting).await;
-            mine();
+            wrote = mine();
             request_action(&h.runs, &run, &person("[write notes.md]")).await.ok().unwrap();
             deliveries(&h, &run, 2).await;
         }
         "member" => {
             tokio::time::sleep(resting).await;
-            mine();
+            wrote = mine();
             plan(&h, &run, json!([subtask("T2", "m2", json!({}))])).await;
             subtask_done(&h, &run, "T2").await;
+            std::fs::write(&fast, "").unwrap();
             finish_lead(&h);
             wait_delivered(&h.runs, &run).await;
         }
@@ -399,13 +441,15 @@ async fn written_before(turn: &str) {
             wait_until(&h.runs, &run, "paused", |e| has(e, "run.paused")).await;
             plan(&h, &run, json!([subtask("T3", "m2", json!({}))])).await;
             tokio::time::sleep(resting).await;
-            mine();
+            wrote = mine();
             act(&h, &run, json!({ "type": "resume" }));
             subtask_done(&h, &run, "T3").await;
+            std::fs::write(&fast, "").unwrap();
             finish_lead(&h);
             wait_delivered(&h.runs, &run).await;
         }
     }
+    wrote.await.unwrap();
     let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
     assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{turn}: {note}");
     assert_eq!(commits(&h), start_of, "{turn}");
@@ -425,6 +469,30 @@ async fn what_was_written_before_a_members_turn_is_seen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_was_written_before_a_resumed_turn_is_seen() {
     written_before("resumed").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_turn_of_the_lead_is_seen_by_a_long_look() {
+    written_before_a_long_look("lead").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_members_turn_is_seen_by_a_long_look() {
+    written_before_a_long_look("member").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_resumed_turn_is_seen_by_a_long_look() {
+    written_before_a_long_look("resumed").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_as_the_look_before_a_turn_went_on_is_seen() {
+    let long = Duration::from_millis(1200);
+    let looks = ["lead", "member", "resumed"].map(|turn| tokio::spawn(written_as_janus_looks(turn, long, true)));
+    for look in looks {
+        look.await.unwrap();
+    }
 }
 
 /// A member begins while another's edit is made and not reported yet: the look before its turn waits for

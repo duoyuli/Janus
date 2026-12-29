@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::store::RunsDb;
-use janus_model::run::own_files::{Between, HEARD_WITHIN, OwnFiles};
+use janus_model::run::own_files::{Began, Between, HEARD_WITHIN, OwnFiles};
 use janus_model::worktrees::{changed_between, rev};
 use janus_session::{Before, DirectSnap, row_title};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 /// How often the folder is looked at while the run's agents work, so that what the person changes
 /// is seen before an agent edits the same file; a look that takes long is followed by a rest of ten
@@ -15,11 +15,10 @@ use std::time::Instant;
 const EVERY: Duration = Duration::from_secs(2);
 /// With nobody in a turn and no call beginning or ending for this long, nobody looks until the next.
 const QUIET: Duration = Duration::from_secs(60);
-/// A command that begins explains what changed since the last look, when that was this recent: its
-/// agent may have begun it before saying so.
+/// A command that begins explains what was written this recently: its agent may have begun it before saying
+/// so. By the files' own times: a look may take many seconds, and rest for many more.
 const JUST_NOW: Duration = Duration::from_secs(5);
-
-/// A command that begins this soon after a look may have done what that look saw.
+/// The same for what a look saw before the command was heard of.
 const AT_ONCE: Duration = Duration::from_secs(1);
 /// Word of an edit comes within this, or a change is nobody's of the run.
 const WORD: Duration = Duration::from_millis(HEARD_WITHIN as u64);
@@ -52,19 +51,19 @@ enum Look {
 struct Since {
     edited: std::collections::BTreeMap<String, u32>,
     called: bool,
-    /// See `Between::fresh`.
-    fresh: bool,
+    /// When the first command since was heard to begin.
+    began: Option<SystemTime>,
+    /// Between when, before a turn began, a file may have been written that the look before it missed.
+    openings: Vec<(SystemTime, SystemTime)>,
     /// See `Between::gap`.
     gap: bool,
     /// The commands out now, by session and call, and the calls that edit the files they name.
     out: HashSet<(SessionKey, String)>,
     editing: HashSet<(SessionKey, String)>,
-    /// When the last look was done.
-    looked: Option<Instant>,
     /// When a call last began or ended.
     moved: Option<Instant>,
     /// When a call was last heard to be over, which its look may come long after: it waits for one going on.
-    over_at: Option<std::time::SystemTime>,
+    over_at: Option<SystemTime>,
     /// Somebody looks every `EVERY`.
     sampled: bool,
     /// The last look could not tell the changed files: too many, or git failed.
@@ -105,6 +104,16 @@ impl Direct {
         self.files.lock().unwrap()
     }
 
+    /// A turn is about to begin, after a look that was taken from `from` on: whatever that saw or missed is
+    /// not the turn's. With a command of another's out it may be that one's.
+    fn turn_opens(&self, from: SystemTime) {
+        let mut since = self.since.lock().unwrap();
+        if since.out.is_empty() && !since.called && since.began.is_none() {
+            self.files().turn_opens();
+            since.openings.push((from, SystemTime::now()));
+        }
+    }
+
     /// Whether the changed files could not be told at the last look.
     pub(super) fn lost(&self) -> bool {
         self.since.lock().unwrap().lost
@@ -130,6 +139,14 @@ impl Direct {
     }
 }
 
+/// When what is at `path` was last written, moved or made there, as far as its times tell; for one that is
+/// not there, when something last came to its folder or left it.
+fn written_at(path: &Path) -> Option<SystemTime> {
+    let Ok(m) = std::fs::symlink_metadata(path) else { return std::fs::metadata(path.parent()?).ok()?.modified().ok() };
+    let times = [m.modified().ok(), m.created().ok(), janus_base::sys::status_changed(&m)];
+    times.into_iter().flatten().max()
+}
+
 /// Whether `call` changes files without saying which, as far as its kind tells: a command, a tool
 /// Janus does not know. One that reads changes none, one that edits names them.
 fn command(call: &Value) -> bool {
@@ -149,11 +166,9 @@ impl Runs {
         {
             let mut since = direct.since.lock().unwrap();
             since.moved = Some(Instant::now());
-            let within = |span: Duration| command && since.looked.is_some_and(|at| at.elapsed() < span);
-            let (called, fresh) = (within(JUST_NOW), within(AT_ONCE));
-            since.called |= called;
-            since.fresh |= fresh;
-            if !command {
+            if command {
+                since.began.get_or_insert_with(SystemTime::now);
+            } else {
                 since.editing.insert((session.clone(), id.to_string()));
             }
         }
@@ -179,7 +194,7 @@ impl Runs {
                 return;
             }
             since.moved = Some(Instant::now());
-            since.over_at = Some(std::time::SystemTime::now());
+            since.over_at = Some(SystemTime::now());
             // One that edits without naming what counts as a command.
             since.called |= was_out || command(call) || edited.is_empty();
             for path in edited {
@@ -207,17 +222,18 @@ impl Runs {
             Look::Opens(session) => !run.others_at_work(session),
             Look::Begins | Look::Between => false,
         };
-        let (edited, called, fresh, gap, was_out, was_editing, heard) = {
+        let (edited, called, began, gap, was_out, was_editing, over_at, heard) = {
             let mut since = direct.since.lock().unwrap();
-            let over_at = since.over_at.take().filter(|_| !matches!(why, Look::Begins));
-            let heard = over_at.unwrap_or_else(std::time::SystemTime::now);
+            let over_at = since.over_at.take();
+            let heard = over_at.filter(|_| !matches!(why, Look::Begins)).unwrap_or_else(SystemTime::now);
             (
                 std::mem::take(&mut since.edited),
                 std::mem::take(&mut since.called),
-                std::mem::take(&mut since.fresh),
+                since.began.take(),
                 std::mem::take(&mut since.gap),
                 !since.out.is_empty(),
                 !since.editing.is_empty(),
+                over_at,
                 heard,
             )
         };
@@ -233,7 +249,6 @@ impl Runs {
         let seen = {
             let mut since = direct.since.lock().unwrap();
             since.lost = now.is_none();
-            since.looked = Some(Instant::now());
             let Some(now) = now else {
                 // Whose the changes are by the next look cannot be told either.
                 since.gap = true;
@@ -245,17 +260,28 @@ impl Runs {
             let editing = was_editing || !since.editing.is_empty() || !since.edited.is_empty();
             let over = !(calling || editing || since.called) && (called || !edited.is_empty());
             let called = called || since.called;
+            let openings = std::mem::take(&mut since.openings);
             drop(since);
-            let late = |p: &&String| {
-                let written = std::fs::symlink_metadata(direct.repo.join(p)).and_then(|m| m.modified());
-                written.is_ok_and(|at| at > heard)
+            let times: Vec<(&String, Option<SystemTime>)> =
+                now.keys().map(|p| (p, written_at(&direct.repo.join(p)))).collect();
+            let those = |when: &dyn Fn(SystemTime) -> bool| -> std::collections::BTreeSet<String> {
+                times.iter().filter(|(_, at)| at.is_some_and(when)).map(|(p, _)| (*p).clone()).collect()
             };
-            let written = || now.keys().filter(late).cloned().collect();
             let (after, begun) = match why {
-                Look::Begins => (Default::default(), written()),
-                _ if over => (written(), Default::default()),
+                Look::Begins => {
+                    // Between a call that was over and this one, however long both waited for this look.
+                    let between = over_at.zip(began).filter(|_| !was_out && !was_editing);
+                    let after = between.map(|(over, began)| those(&|at| at > over && at + AT_ONCE < began));
+                    (after.unwrap_or_default(), those(&|at| at > heard))
+                }
+                _ if over => (those(&|at| at > heard), Default::default()),
                 _ => Default::default(),
             };
+            let before = those(&|at| openings.iter().any(|(from, to)| (from..to).contains(&&at)));
+            let began = began.map(|began| Began {
+                long_before: those(&|at| at + JUST_NOW < began),
+                before: those(&|at| at + AT_ONCE < began),
+            });
             direct.files().look(
                 &now,
                 &Between {
@@ -263,7 +289,8 @@ impl Runs {
                     edited,
                     editing,
                     called,
-                    fresh,
+                    began,
+                    before,
                     calling,
                     shared,
                     gap,
@@ -289,15 +316,17 @@ impl Runs {
         };
         Box::pin(async move {
             let looked = tokio::task::spawn_blocking(move || {
-                let start = Instant::now();
-                loop {
-                    runs.look_as(&run, Look::Opens(session.clone()));
-                    // Others are at work and one of them may have done it: word of that comes within this.
-                    if !run.direct.as_ref().is_some_and(|d| d.files().waiting()) || start.elapsed() >= WORD {
-                        break;
-                    }
+                let Some(direct) = &run.direct else { return };
+                let mut from = SystemTime::now();
+                runs.look_as(&run, Look::Opens(session.clone()));
+                // Others are at work and one of them may have done it: word of that comes within this of when
+                // it was seen, so what is waiting then was there before the turn.
+                if direct.files().waiting() {
                     std::thread::sleep(WORD);
+                    from = SystemTime::now();
+                    runs.look_as(&run, Look::Opens(session));
                 }
+                direct.turn_opens(from);
                 runs.keep_looking(&run);
             });
             janus_base::config::logged(looked.await.map_err(Into::into), "looking at the folder before a turn");
