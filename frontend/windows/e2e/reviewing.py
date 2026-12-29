@@ -64,7 +64,7 @@ def requests(ctx, c):
     c(run.wait_event("subtask.succeeded", subtask=other)["data"]["summary"] == "picked r1", "别处答过的审批，应用里的卡片自己消失")
 
     # A decision: an option goes with what is written as its note.
-    st = app.do(f"fill {NOTE} 先别发公告", "shot requests-note")
+    st = app.do(f"fill {NOTE} 先别发公告", "bring 回答", "shot requests-note")
     c(cards(st)[keys["lead"]]["note"] == "先别发公告" and "回答" in st["clickable"], "写了字才出现「回答」（requests-note.png）")
     app.do("click 测试")
     app.until(lambda s: keys["lead"] not in cards(s), "答过的决定卡片消失")
