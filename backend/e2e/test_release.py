@@ -695,6 +695,7 @@ class FromTheMac(Packed):
         (self.home / "status").write_text("success all of it")
         self.did, self.made = [], self.windows
         for at, name, new in ((release_windows, "ROOT", self.repo), (lib, "ROOT", str(self.repo)), (release_windows, "pack", self.pack), (release_windows, "WAIT_FOR_MAC", 0),
+                              (tempfile, "tempdir", str(self.tmp)),
                               (janus_tests, "choose", lambda: None), (janus_tests, "has_tools", lambda: None)):
             change = mock.patch.object(at, name, new)
             change.start()
