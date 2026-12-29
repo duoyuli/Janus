@@ -186,19 +186,30 @@ impl Files {
     }
 }
 
-/// A hash of every file that differs from the commit checked out or is not tracked; none when
-/// there are too many to name.
-fn differing(dir: &Path) -> Option<BTreeMap<String, String>> {
-    let args = ["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"];
-    let listed = git::read(dir, &args).unwrap_or_default();
+/// A hash of every file that differs from the commit checked out or is not tracked (`state_of`), an
+/// Agent's own untracked settings aside (`git::agent_settings`); none
+/// when there are too many to name, or git cannot tell.
+pub fn differing(dir: &Path) -> Option<BTreeMap<String, String>> {
+    let changed = git::read(dir, &["ls-files", "-z", "--modified", "--deleted"])?;
+    let new = git::read(dir, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+    let new = new.split('\0').filter(|p| !git::agent_settings(p));
     let staged = git::read(dir, &["diff-index", "-z", "--name-only", "--relative", "--cached", "HEAD"]);
-    let paths: BTreeSet<&str> =
-        listed.split('\0').chain(staged.iter().flat_map(|s| s.split('\0'))).filter(|p| !p.is_empty()).collect();
+    let paths: BTreeSet<&str> = changed
+        .split('\0')
+        .chain(new)
+        .chain(staged.iter().flat_map(|s| s.split('\0')))
+        .filter(|p| !p.is_empty())
+        .collect();
     if paths.len() > NAMED {
         return None;
     }
-    let hash = |p: &str| git::file_hash(&dir.join(p)).unwrap_or_else(|| "deleted".to_string());
-    Some(paths.into_iter().map(|p| (p.to_string(), hash(p))).collect())
+    Some(paths.into_iter().map(|p| (p.to_string(), state_of(dir, p))).collect())
+}
+
+/// What file `path` of `dir` holds, as `differing` tells it; every file that is gone, and every folder,
+/// the same.
+pub fn state_of(dir: &Path, path: &str) -> String {
+    git::file_hash(&dir.join(path)).unwrap_or_else(|| "deleted".to_string())
 }
 
 #[cfg(test)]

@@ -17,16 +17,23 @@ use janus_base::paths::{self, Written};
 use janus_base::process::Start;
 use janus_base::sys::RealPath;
 use janus_base::text::short_sha;
-use janus_base::tr;
 use janus_base::turn::Turns;
+use janus_base::{tr, wire_enum};
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
+
+mod direct;
+mod place;
+pub use direct::{Committed, NotCommitted, commit_own, named};
+pub use place::{PlaceWhy, Placed, StartedBy, judge};
 
 /// Taken around every write to worktrees and the repositories they belong to (adding, rebuilding,
 /// bringing back, removing, repairing, a Loop's worktree moving to the latest commit): adding one
 /// reads every worktree the repository has, and one being added at the same moment is half
 /// written (two runs created together failed with `failed to read
-/// .git/worktrees/<run>/commondir`); two results brought to one branch would race for its tip.
+/// .git/worktrees/<run>/commondir`); two results brought to one branch would race for its tip. Held
+/// from judging where work is done (`judge`) to having it on record, too: of two that start at once
+/// the second finds the first in the folder.
 #[derive(Default)]
 pub struct WorktreeWrites(Turns);
 
@@ -51,6 +58,9 @@ impl Checkout {
     /// `dir` in a git repository, or `None` outside one. A bare repository counts as outside: it
     /// has no files to work on.
     pub async fn of(dir: &Path) -> Result<Option<Checkout>> {
+        if !janus_base::git::in_repo(dir) {
+            return Ok(None);
+        }
         let inside = janus_base::git::query(dir, &["rev-parse", "--is-inside-work-tree"]).await;
         if !inside.is_ok_and(|o| o.trim() == "true") {
             return Ok(None);
@@ -153,7 +163,8 @@ fn add(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<Vec<String>
     rest
 }
 
-fn rev(dir: &Path, name: &str) -> Option<String> {
+/// The commit `name` (a branch, `HEAD`) is at in `dir`; `None` when there is none.
+pub fn rev(dir: &Path, name: &str) -> Option<String> {
     read(dir, &["rev-parse", "--verify", "--quiet", &format!("{name}^{{commit}}")]).map(|s| s.trim().to_string())
 }
 
@@ -525,15 +536,16 @@ impl std::fmt::Display for Stop {
 
 impl std::error::Error for Stop {}
 
-/// A git operation left halfway in a worktree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GitOp {
-    Rebase,
-    Merge,
-    CherryPick,
-    Revert,
-    /// No operation, but files still in conflict.
-    Conflicts,
+wire_enum! {
+    /// A git operation left halfway in a worktree.
+    pub enum GitOp {
+        Rebase = "rebase",
+        Merge = "merge",
+        CherryPick = "cherry_pick",
+        Revert = "revert",
+        /// No operation, but files still in conflict.
+        Conflicts = "conflicts",
+    }
 }
 
 impl GitOp {
@@ -625,6 +637,7 @@ pub fn bring_back(repo: &Path, path: &Path, branch: &str, since: &str, message: 
         return Err(stop.into());
     }
     write(path, &["add", "-A"])?;
+    leave_agent_settings(path)?;
     let staged = !janus_base::git::command(path)
         .args(["diff", "--cached", "--quiet"])
         .start_status()
@@ -765,6 +778,16 @@ fn registered(repo: &Path, path: &Path) -> bool {
     })
 }
 
+/// Take an Agent's own settings (`git::agent_settings`) out of what is staged at `path`, where they
+/// are not tracked yet.
+fn leave_agent_settings(path: &Path) -> Result<()> {
+    let added = janus_base::git::files(path, &["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A"]);
+    for file in added.into_iter().flatten().filter(|f| janus_base::git::agent_settings(f)) {
+        write(path, &["reset", "-q", "--", &format!(":(top,literal){file}")])?;
+    }
+    Ok(())
+}
+
 /// Move a Loop's worktree to `commit`, dropping whatever was changed or committed there since:
 /// tracked changes, new files and commits go; ignored files (the `.worktreeinclude` ones) stay.
 pub fn move_to(path: &Path, commit: &str) -> Result<()> {
@@ -781,6 +804,11 @@ pub fn changed_since(dir: &Path, base: &str) -> Option<Vec<String>> {
     files.sort();
     files.dedup();
     Some(files)
+}
+
+/// The files that differ between commits `from` and `to`; none when git cannot tell.
+pub fn changed_between(repo: &Path, from: &str, to: &str) -> Vec<String> {
+    janus_base::git::files(repo, &["diff-tree", "-r", "--name-only", from, to]).unwrap_or_default()
 }
 
 /// Whether the worktree at `path` has work its last merge-back does not: changes not committed,
@@ -822,8 +850,7 @@ pub fn uncommitted(repo: &Path) -> Vec<String> {
 /// Files with changes not committed in `dir`; `None` outside a git repository (or when git
 /// fails), where changes cannot be seen.
 pub fn changed_files(dir: &Path) -> Option<Vec<String>> {
-    let out = read(dir, &["status", "--porcelain", "-z", "--untracked-files=normal"])?;
-    Some(janus_base::git::status_files(&out))
+    janus_base::git::changes(dir)
 }
 
 /// Copy the ignored files `.worktreeinclude` names from the checkout into the worktree, the way

@@ -13,7 +13,7 @@ use std::path::Path;
 mod apart;
 mod new_files;
 mod remote;
-pub use apart::commit_apart;
+pub use apart::{commit_apart, tree_apart};
 pub use new_files::{new_file_diffs, quoted, unquoted};
 pub use remote::{Address, CloneError, Reach, address, clone, remote, repo_name};
 use std::process::Command;
@@ -146,10 +146,59 @@ pub fn status_files(out: &str) -> Vec<String> {
     files
 }
 
+/// Whether git would find a repository from `dir` up, by looking for its `.git`: no git is run in a
+/// folder that has none, only to fail there.
+pub fn in_repo(dir: &Path) -> bool {
+    use crate::sys::RealPath;
+    let real = dir.real_path().unwrap_or_else(|_| dir.to_path_buf());
+    real.ancestors().any(|up| up.join(".git").exists())
+}
+
+/// Where Claude Code keeps what the person answered "don't ask again" to, in the main checkout also when
+/// it works in a worktree. Untracked, it is no work of anybody's: it counts as no change and is
+/// committed by nobody.
+const AGENT_SETTINGS: &str = ".claude/settings.local.json";
+
+/// Whether `path` names an Agent's own settings (`AGENT_SETTINGS`), in any folder.
+pub fn agent_settings(path: &str) -> bool {
+    path.strip_suffix(AGENT_SETTINGS).is_some_and(|before| before.is_empty() || before.ends_with('/'))
+}
+
+/// The two questions that tell the files changed and not committed (`status_files` of both): every
+/// one but the Agents' own settings, and those where they are tracked.
+fn change_questions() -> [Vec<String>; 2] {
+    let ask = |untracked: &str, paths: &[String]| {
+        let fixed = ["status", "--porcelain", "-z", untracked, "--"].map(str::to_owned);
+        fixed.into_iter().chain(paths.iter().cloned()).collect()
+    };
+    [
+        ask("--untracked-files=normal", &[":(top)".into(), format!(":(top,exclude,glob)**/{AGENT_SETTINGS}")]),
+        ask("--untracked-files=no", &[format!(":(top,glob)**/{AGENT_SETTINGS}")]),
+    ]
+}
+
+/// The files of the repository `dir` is in with changes not committed, those not tracked among them (a new
+/// folder as one), but not an Agent's untracked settings (`AGENT_SETTINGS`); `None` when git
+/// cannot tell.
+pub fn changes(dir: &Path) -> Option<Vec<String>> {
+    let mut files = vec![];
+    for args in change_questions() {
+        files.extend(status_files(&read(dir, &args.iter().map(String::as_str).collect::<Vec<_>>())?));
+    }
+    Some(files)
+}
+
 /// Folder `path`'s Git state; `None` outside a Git repository.
 pub async fn state(path: &Path) -> Option<GitState> {
+    if !in_repo(path) {
+        return None;
+    }
     let branch = query(path, &["rev-parse", "--abbrev-ref", "HEAD"]).await.ok()?.trim().to_string();
-    let changed = query(path, &["status", "--porcelain", "-z"]).await.map(|s| status_files(&s)).unwrap_or_default();
+    let mut changed = vec![];
+    for args in change_questions() {
+        let said = query(path, &args.iter().map(String::as_str).collect::<Vec<_>>()).await;
+        changed.extend(said.map(|s| status_files(&s)).unwrap_or_default());
+    }
     Some(GitState { branch, changed })
 }
 
