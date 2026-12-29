@@ -4,6 +4,32 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.24
+
+- 修复：填在 Codex、Grok 和 Antigravity 的环境变量里的密钥，以前和普通设置一起存在数据库里。现在和其他密钥一样单独存放，文件只有你自己能读；升级时自动搬过去，不用重新填。
+- 升级后要知道：升级前自动留下的旧备份里仍有这些密钥的明文，Janus 不会改动它们。在意的话，确认新版本用着正常后，在 Finder 里前往 `~/.janus/backups`，把文件名里 `janus-v` 后面的数字小于 152 的删掉；自己另存过的副本也一样。或者到服务商那里换一个密钥。没在这三种 Agent 的环境变量里填过密钥的，不用处理。
+- 改进：「设置 › Agent」里的「历史版本」改名「版本」，最后多了一项「重新安装」：Agent 的程序文件坏了时，点它重新下载一份换上。有会话正在用时先不换，会告诉你等会话结束再试。
+- 修复：Agent 的程序不见了时，点「检查」会自动重新装上。以前重新安装同一个版本时，留下的还是原来那份坏的。
+- 改进：管家从 GitHub 通知里收集的 PR、issue 和提交，现在带着能打开的网页链接。发布新版本的通知仍然没有链接。
+- 修复：管家收集信息时，只保留真的读到过的链接，不再存下 AI 编出来的；Wiki 里引用的原话，也必须在原文里找得到。
+- 修复：删除项目或任务时，没合并的改动会先存成补丁。以前中途没删完，就没有地方告诉你补丁存在哪；现在侧栏下方会写明，点一下在 Finder 里显示，直到你关掉。
+- 修复：对话拉人进来变成团队任务后，之前打开的 Artifact 页面仍然能刷新、切换版本和发评论。以前会提示找不到页面。
+- 修复：审计日志里，拉人进来、请求合并、额度用完等 13 种记录以前都归在「子任务」下，用别的筛选看不到；现在各归各类。
+- 改进：让终端里的 Agent 用 `janus` 命令配置 Janus 时，它读到的说明现在覆盖全部六种 Agent，以前只写了 Codex、Claude Code 和 Pi。
+- 数据升级：数据版本升到 152，升级前照常自动备份。
+
+- Fixed: keys you put in the environment variables of a Codex, Grok or Antigravity agent used to be stored in the database with ordinary settings. They are now kept apart like every other key, in a file only you can read. Upgrading moves them for you, with nothing to enter again.
+- To know after upgrading: the backups made automatically before this upgrade still hold those keys in plain text, and Janus does not change them. If that matters to you, once the new version works well, go to `~/.janus/backups` in Finder and delete the files whose number after `janus-v` is below 152, along with any copies you made yourself. Or replace the key with your provider. If you never put a key in the environment variables of these three kinds of agent, there is nothing to do.
+- Improved: "History" in Settings › Agents is now "Version", and ends with a new item, Reinstall: when an agent's program files are broken, it downloads a fresh copy and puts it in place. While a session is using the program it is left alone, and you are told to try again once the session ends.
+- Fixed: when an agent's program is missing, Check installs it again. Installing the same version again used to keep the broken copy.
+- Improved: pull requests, issues and commits the Steward collects from GitHub notifications now have links that open their pages. Notifications of new releases still have no link.
+- Fixed: when the Steward collects information, it keeps only links it really read, and no longer stores ones the AI made up. Words quoted in the wiki must be found in the original, too.
+- Fixed: when you delete a project or a task, changes not merged yet are saved as a patch first. If the deletion could not finish, nothing told you where the patch was. The foot of the sidebar now says so and shows it in Finder with a click, until you close it.
+- Fixed: after you bring people into a chat and it becomes a team task, artifact pages you opened before can still be reloaded, switched between versions and commented on. They used to say the page was not found.
+- Fixed: 13 kinds of entries in the audit log, such as people brought in, a merge asked for or an agent out of quota, were all filed under Subtasks and missing from the other filters. Each is now under its own.
+- Improved: when an agent in your terminal sets Janus up with the `janus` command, the guide it reads now covers all six kinds of agent. It used to name only Codex, Claude Code and Pi.
+- Data upgrade: the data version goes to 152, with a backup made before upgrading as usual.
+
 ## 2026.12.23.8
 
 - 修复：Agent 从「复制本机配置」换成别的方式（API Key、token 或登录账号）后，复制来的设置不再留着。以前可能还在用复制来的模型服务商、环境变量、模型或登录。你自己加的设置保留；保存没成功时，一切回到保存前的样子。

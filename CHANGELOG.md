@@ -4,6 +4,28 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.29.1
+
+**Mac 和 Windows**
+
+- 新功能：从项目直接找接口人。点项目旁边的「+」，第一行就是接口人，点一下进入和它的新对话，直接打字就能发；项目页的输入框旁边、对话的菜单里也有。
+- 改进：Janus 自带的老友、招聘顾问和接口人固定在数字员工列表的最上面，不能删除或归档，免得误删后找不回来。名字、头像、指令和 Agent 照样能改；以前归档的保持归档，可以恢复。
+- 改进：更新内容每条连成一段，不再把第一句单独断成一行。
+
+**Windows**
+
+- 改进：点项目旁边的「+」弹出接口人、对话或团队任务、值班三项，和 Mac 一样。以前只能直接新建对话。
+
+**Mac and Windows**
+
+- New: go straight to the liaison from a project. They come first behind the "+" beside a project: one click opens a new chat with them, ready to type in. They are also beside the box on the project's page and in the menus of chats.
+- Improved: the friend, the recruiter and the liaison that come with Janus stay at the top of the digital employees and cannot be deleted or archived, so they are never lost by mistake. Their names, pictures, instructions and agents can still be changed, and those you archived before stay archived and can be restored.
+- Improved: each change of a version is one paragraph, no longer broken after its first sentence.
+
+**Windows**
+
+- Improved: the "+" beside a project offers the liaison, a chat or team task, and a Loop, as on the Mac. It used to open a new chat right away.
+
 ## 2026.12.29
 
 **Mac 和 Windows**
@@ -320,35 +342,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: when the Steward's process cannot read what it was sent, it says so at once instead of leaving you waiting for 5 minutes.
 - Stability: when Janus started several programs at once, in rare cases one of them could be left waiting for another to end. They now start one after another, so none waits on another.
 
-## 2026.12.24
-
-- 修复：填在 Codex、Grok 和 Antigravity 的环境变量里的密钥，以前和普通设置一起存在数据库里。现在和其他密钥一样单独存放，文件只有你自己能读；升级时自动搬过去，不用重新填。
-- 升级后要知道：升级前自动留下的旧备份里仍有这些密钥的明文，Janus 不会改动它们。在意的话，确认新版本用着正常后，在 Finder 里前往 `~/.janus/backups`，把文件名里 `janus-v` 后面的数字小于 152 的删掉；自己另存过的副本也一样。或者到服务商那里换一个密钥。没在这三种 Agent 的环境变量里填过密钥的，不用处理。
-- 改进：「设置 › Agent」里的「历史版本」改名「版本」，最后多了一项「重新安装」：Agent 的程序文件坏了时，点它重新下载一份换上。有会话正在用时先不换，会告诉你等会话结束再试。
-- 修复：Agent 的程序不见了时，点「检查」会自动重新装上。以前重新安装同一个版本时，留下的还是原来那份坏的。
-- 改进：管家从 GitHub 通知里收集的 PR、issue 和提交，现在带着能打开的网页链接。发布新版本的通知仍然没有链接。
-- 修复：管家收集信息时，只保留真的读到过的链接，不再存下 AI 编出来的；Wiki 里引用的原话，也必须在原文里找得到。
-- 修复：删除项目或任务时，没合并的改动会先存成补丁。以前中途没删完，就没有地方告诉你补丁存在哪；现在侧栏下方会写明，点一下在 Finder 里显示，直到你关掉。
-- 修复：对话拉人进来变成团队任务后，之前打开的 Artifact 页面仍然能刷新、切换版本和发评论。以前会提示找不到页面。
-- 修复：审计日志里，拉人进来、请求合并、额度用完等 13 种记录以前都归在「子任务」下，用别的筛选看不到；现在各归各类。
-- 改进：让终端里的 Agent 用 `janus` 命令配置 Janus 时，它读到的说明现在覆盖全部六种 Agent，以前只写了 Codex、Claude Code 和 Pi。
-- 数据升级：数据版本升到 152，升级前照常自动备份。
-
-- Fixed: keys you put in the environment variables of a Codex, Grok or Antigravity agent used to be stored in the database with ordinary settings. They are now kept apart like every other key, in a file only you can read. Upgrading moves them for you, with nothing to enter again.
-- To know after upgrading: the backups made automatically before this upgrade still hold those keys in plain text, and Janus does not change them. If that matters to you, once the new version works well, go to `~/.janus/backups` in Finder and delete the files whose number after `janus-v` is below 152, along with any copies you made yourself. Or replace the key with your provider. If you never put a key in the environment variables of these three kinds of agent, there is nothing to do.
-- Improved: "History" in Settings › Agents is now "Version", and ends with a new item, Reinstall: when an agent's program files are broken, it downloads a fresh copy and puts it in place. While a session is using the program it is left alone, and you are told to try again once the session ends.
-- Fixed: when an agent's program is missing, Check installs it again. Installing the same version again used to keep the broken copy.
-- Improved: pull requests, issues and commits the Steward collects from GitHub notifications now have links that open their pages. Notifications of new releases still have no link.
-- Fixed: when the Steward collects information, it keeps only links it really read, and no longer stores ones the AI made up. Words quoted in the wiki must be found in the original, too.
-- Fixed: when you delete a project or a task, changes not merged yet are saved as a patch first. If the deletion could not finish, nothing told you where the patch was. The foot of the sidebar now says so and shows it in Finder with a click, until you close it.
-- Fixed: after you bring people into a chat and it becomes a team task, artifact pages you opened before can still be reloaded, switched between versions and commented on. They used to say the page was not found.
-- Fixed: 13 kinds of entries in the audit log, such as people brought in, a merge asked for or an agent out of quota, were all filed under Subtasks and missing from the other filters. Each is now under its own.
-- Improved: when an agent in your terminal sets Janus up with the `janus` command, the guide it reads now covers all six kinds of agent. It used to name only Codex, Claude Code and Pi.
-- Data upgrade: the data version goes to 152, with a backup made before upgrading as usual.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.23.8 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.24 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -357,14 +353,14 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **收件箱**：审批、提问、交付和被耽搁的任务都汇总到一处，可以就地回答、推迟或忽略。
 - **数字员工**：默认带一支产品研发团队，名字有中英文两种，也能自己建；指令、头像和历史版本都能改，用 Markdown 文件导入导出。招聘顾问按你的要求提议新人，调整已有的人，也能建议合并或归档。
 - **项目记忆和「关于你」**：Agent 把项目里之后用得上的事记下来，定期整理，也从 Git 提交记录里学；你的做事方式和偏好带进每个会话。
-- **Agent**：接入 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，由 Janus 下载并核对它们的程序，可以沿用本机的配置和登录，也可以在应用里登录账号，或者填 API Key、自定义 API；显示用量、费用和剩余额度，额度用完时先问你换成谁，也可以提前定好。Codex 能看和操作这台 Mac 上的应用。
+- **Agent**：接入 Codex、Claude Code、Pi、OpenCode、Antigravity 和 Grok，由 Janus 下载并核对它们的程序，可以沿用本机的配置和登录，也可以在应用里登录账号，或者填 API Key、自定义 API；程序文件坏了能重新安装；显示用量、费用和剩余额度，额度用完时先问你换成谁，也可以提前定好。Codex 能看和操作这台 Mac 上的应用。
 - **资源库**：Skill 和 MCP 服务器装一次，所有数字员工都能用，按需查找；来自 GitHub 的自动更新。
 - **Artifact**：Agent 发布报告、图表和能点的原型，你在页面上写评论、填表单，它照着改；页面里能切换版本，也能在手机或别的电脑上看。
 - **管家**：只为你工作的助理。读你选定的文件夹、Agent 会话、系统通知、日历、提醒事项、备忘录，以及 GitHub、Gmail、Notion，整理成有出处、你能改的 Wiki，可以同步到你自己的私有 Git 仓库；记下你答应过的事、到期提醒，每天写简报；能在所有项目里派活、推进任务，也能按方案收拾文件夹、用资源库和命令行；可以在微信里和它说话。
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.23.8 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.24 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
@@ -373,7 +369,7 @@ What 2026.12.23.8 and the versions before it added up to, leaving out what was l
 - **Inbox**: approvals, questions, deliveries and tasks held up, all in one place, to answer there, snooze or ignore.
 - **Digital employees**: a product team comes with Janus, named in both Chinese and English, and you can add your own; instructions, avatars and past versions can be edited, and employees go in and out as Markdown files. The recruiter proposes new people to your brief, adjusts the ones you have, and suggests whom to merge or archive.
 - **Project memory and About You**: agents note what later work in a project will need, the notes are tidied regularly, and Git history is learned from too; how you like to work comes along in every session.
-- **Agents**: Codex, Claude Code, Pi, OpenCode, Antigravity and Grok. Janus downloads and checks their programs; use the setup and sign-in on your Mac, sign in to an account inside Janus, or use an API key or a custom API; usage, cost and remaining quota are shown. When an agent runs out of quota you are asked who takes over, or you can set that ahead of time. Codex can see and operate the apps on this Mac.
+- **Agents**: Codex, Claude Code, Pi, OpenCode, Antigravity and Grok. Janus downloads and checks their programs; use the setup and sign-in on your Mac, sign in to an account inside Janus, or use an API key or a custom API; program files that broke can be installed again; usage, cost and remaining quota are shown. When an agent runs out of quota you are asked who takes over, or you can set that ahead of time. Codex can see and operate the apps on this Mac.
 - **Library**: install a skill or an MCP server once and every digital employee can find and use it as needed; those from GitHub update themselves.
 - **Artifacts**: agents publish reports, charts and clickable prototypes; you comment and fill in forms on the page, and they revise it. Switch between versions on the page, or view it on your phone or another computer.
 - **The Steward**: an assistant that works only for you. It reads the folders, agent sessions, notifications, calendars, reminders and notes you choose, and GitHub, Gmail and Notion, into a wiki that cites its sources, that you can edit, and that can sync to your own private Git repository. It keeps what you promised, reminds you when it is due and writes a daily brief; it can hand out work and move tasks along in all your projects, tidy folders to a plan you approve, and use the library and the shell. You can talk to it in WeChat.
