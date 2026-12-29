@@ -112,7 +112,7 @@ def in_folder(ctx, c):
 
 @scenario("in-folder-restart", own=True, budget=90)
 def in_folder_restart(ctx, c):
-    """直接改文件夹的任务交付以后，用户再要求改一处，这一轮没做完时服务重启：改动没提交，任务写明；用户说一句话、负责人没再改，这一轮结束就提交。只问了一句话时重启，用户写到一半的文件不提交，也不提醒。分不清是谁改的，不自动提交，写明"""
+    """直接改文件夹的任务交付以后，用户再要求改一处，这一轮没做完时服务重启：改动没提交，任务写明；用户说一句话、负责人没再改，这一轮结束就提交。只问了一句话时重启，用户写到一半的文件不提交，也不提醒。命令写的、用户写的都一起提交，不分是谁写的"""
     with ctx.private("in-folder-restart") as ctx:
         t = ctx.team("in-folder-restart", script={"T1": ["sh:a.txt"]}, clean=True)
         run = t.run("改一个文件")
@@ -153,8 +153,11 @@ def in_folder_restart(ctx, c):
         start = head()
         cut_off("[quiet odd.md] [stay] 用命令写一份")
         wait(lambda: len(run.has("run.merge_handed_back")) == 2, "重启以后又写明一次")
-        said = run.events()[-1]["seq"]
+        with open(f"{t.repo}/mine.md", "w") as f:
+            f.write("mine\n")
+        delivered = len(run.has("run.delivered"))
         run.act("message", member="lead", text="好的")
-        wait(lambda: any(e["seq"] > said and "已结束" in e["text"] for e in run.has("member.status")), "负责人这一轮结束", 60)
-        note, _ = _shown(ctx, c, run, "分不清是谁改的，写明等用户说一声", True)
-        c(head() == start and status() == "?? odd.md\n", f"没有这一轮改文件的记录：不自动提交（{note}）")
+        wait(lambda: len(run.has("run.delivered")) > delivered, "下一轮结束又交付一次", 60)
+        note, _ = _shown(ctx, c, run, "命令写的提交以后写明已提交", False)
+        c(head() != start and status() == "" and _git(t.repo, "show", "--name-only", "--format=", "HEAD").split() == ["mine.md", "odd.md"],
+          f"命令写的和用户写的，不分是谁写的，一起提交（{note}）")

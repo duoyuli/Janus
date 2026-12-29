@@ -97,10 +97,6 @@ impl Runs {
                 "This run changes the user's folder itself, so it can only be committed to {on}, the branch it started on. If the user wants another branch, say they can make one after the commit."
             ));
         }
-        // Left there by a turn a restart cut off, or by the person: theirs to say.
-        if self.unmerged(run) && !direct.touched() {
-            direct.answers_for_all();
-        }
         let quote = clip(&asked.text, 80);
         let basis = self.basis(run, asked);
         if self.changed_since(run) {

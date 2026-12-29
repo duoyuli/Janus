@@ -125,7 +125,7 @@ impl Runs {
         Ok(())
     }
 
-    /// `run` as before any look: its files are those its last delivery listed, or a restart after it found there.
+    /// `run` as before any look: its files are those its last delivery listed, or a turn cut off after it left there.
     fn first_look(&self, run: &LeftThere) -> Result<Looked> {
         let since = match self.last_merged(&run.id)? {
             Some(result) => result,

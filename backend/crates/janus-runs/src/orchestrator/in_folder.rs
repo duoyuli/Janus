@@ -45,6 +45,17 @@ pub struct Found {
     after: i64,
 }
 
+/// What cut a turn off.
+enum CutOff {
+    Restart,
+    /// The person, or the chat that dispatched the run.
+    Stopped,
+}
+
+/// The events that say where a run's result is.
+const SAYS_WHERE: [EventKind; 4] =
+    [EventKind::RunDelivered, EventKind::RunMerged, EventKind::RunMergeAsked, EventKind::RunMergeHandedBack];
+
 impl Found {
     fn of(repo: &Path, after: i64) -> Found {
         let files = janus_base::files::print(repo, true, &Default::default());
@@ -86,11 +97,6 @@ impl Direct {
         })
     }
 
-    /// The person wants what is there committed, whoever changed it.
-    pub(super) fn answers_for_all(&self) {
-        *self.round.lock().unwrap() = Round::All;
-    }
-
     /// Whether there may be anything to commit: nothing a turn after a delivery left as it found it.
     pub(super) fn touched(&self) -> bool {
         let round = self.round.lock().unwrap().clone();
@@ -117,66 +123,66 @@ impl Runs {
         janus_base::config::logged(self.k.db.set_folder_found(run_id, None), "keeping that a turn is over");
     }
 
-    /// The delivered runs a restart cut off in a turn in the person's folder. One that found it as it is now
-    /// changed nothing. Of the others the result says that it is not all committed: where the run's own edits
-    /// are on record, the next turn goes on from there and commits them; else the person may have made the
-    /// changes since, and only their word commits them.
+    /// The delivered runs a restart cut off in a turn in the person's folder (`turn_cut_off`).
     pub(super) fn recover_cut_off_turns(&self) -> Result<()> {
         for (run_id, found) in self.k.db.folders_found()? {
             janus_base::config::logged(
-                self.recover_cut_off(&run_id, &found),
+                self.turn_cut_off(&run_id, &found, CutOff::Restart),
                 &format!("looking what run {run_id} left"),
             );
         }
         Ok(())
     }
 
-    fn recover_cut_off(&self, run_id: &str, found: &Found) -> Result<()> {
-        let row = self.k.db.record(run_id)?.context("run not found")?;
-        let Some(direct) = RecordSnapshot::of(&row.snapshot)?.direct else { return Ok(()) };
-        // Delivered since, with something that keeps it from the branch; or said already.
-        let said = self.k.db.latest_event(run_id, EventKind::RunMergeHandedBack)?.is_some_and(|e| e.seq > found.after);
-        if said || !self.left_nothing(run_id)? {
+    /// The round of run `run_id` was stopped: what its turn left in the person's folder (`turn_cut_off`).
+    pub(super) fn round_cut_off(&self, run_id: &str) -> Result<()> {
+        match self.k.db.folder_found(run_id)? {
+            Some(found) => self.turn_cut_off(run_id, &found, CutOff::Stopped),
+            None => Ok(()),
+        }
+    }
+
+    /// A turn of delivered run `run_id` that found the folder like `found` was cut off. When the folder is as it was
+    /// the turn is over; else the result says that not all there is committed, and the next turn goes on from
+    /// `found` and commits it, whoever wrote it.
+    fn turn_cut_off(&self, run_id: &str, found: &Found, by: CutOff) -> Result<()> {
+        let since = self.k.db.events_of_kinds(run_id, &SAYS_WHERE)?;
+        if since.iter().any(|e| e.seq > found.after && e.data.as_ref().is_some_and(|d| d["merge"].is_object())) {
             return Ok(());
         }
+        let row = self.k.db.record(run_id)?.context("run not found")?;
+        let Some(direct) = RecordSnapshot::of(&row.snapshot)?.direct else { return Ok(()) };
         let tree = Tree::of(&direct.repo, Some(&direct.repo));
         let left = tree.all_said(&tree.changed("HEAD"));
         if left.is_empty() || !found.changed(&direct.repo) {
             return self.k.db.set_folder_found(run_id, None);
         }
-        let calls = self.k.db.events_of(run_id, EventKind::ToolCall, found.after)?;
-        let edits = |e: &Event| e.data.as_ref().is_some_and(|d| d["paths"].as_array().is_some_and(|p| !p.is_empty()));
-        let own = calls.iter().any(edits);
-        if !own {
-            self.k.db.set_folder_found(run_id, None)?;
-        }
         let (l, n) = (self.k.run_lang(run_id), left.len());
-        let note = match own {
-            true => tr!(
+        let note = match by {
+            CutOff::Restart => tr!(
                 l,
-                "改动在文件夹里，还没提交。\n上一轮改到一半时 Janus 重启了，文件夹里没提交的共 {n} 个文件。\n你再说一句，那一轮做完就一起提交。",
-                "The changes are in the folder, not committed yet.\nJanus restarted in the middle of the last turn; files not committed in the folder: {n}.\nSay anything more, and they are all committed when that turn is over."
+                "上一轮做到一半时 Janus 重启了，文件夹里有 {n} 个文件还没提交。\n你再说一句，那一轮做完就一起提交。",
+                "Janus restarted in the middle of the last turn. Files not committed in the folder: {n}.\nSay anything more, and they are all committed when that turn is over."
             ),
-            false => tr!(
+            CutOff::Stopped => tr!(
                 l,
-                "文件夹里有 {n} 个文件还没提交。\n上一轮做到一半时 Janus 重启了，分不清是那一轮改的还是你改的，所以没有提交。\n要提交就在对话里说一声，或者你自己提交。",
-                "Files not committed in the folder: {n}.\nJanus restarted in the middle of the last turn and cannot tell whether that turn or you changed them, so they are not committed.\nSay so in the conversation to have them committed, or commit them yourself."
+                "上一轮做到一半时停下了，文件夹里有 {n} 个文件还没提交。\n你再说一句，那一轮做完就一起提交。",
+                "The last round was stopped midway. Files not committed in the folder: {n}.\nSay anything more, and they are all committed when that turn is over."
             ),
         };
         let data = json!({
             "merge": { "state": MergeState::Blocked, "note": note }, "cutOff": true, "changed": left,
         });
-        let text = "Janus 重启时那一轮没做完，文件夹里还有没提交的";
+        let text = "那一轮没做完，文件夹里还有没提交的";
         self.sessions.record(run_id, ev(EventKind::RunMergeHandedBack, Actor::Janus, text).data(data))?;
         Ok(())
     }
 
-    /// Whether the last thing said of run `run_id`'s result is that it is on its branch, or that there is none;
-    /// what a restart found there after that (`recover_cut_off_turns`) is not known to be its.
+    /// Whether the last thing said of run `run_id`'s result is that it is on its branch, or that there is none. So
+    /// it was before a turn that was cut off (`turn_cut_off`): once that turn is over with nothing left to commit,
+    /// thrown away by the person say, the folder is theirs.
     pub(super) fn left_nothing(&self, run_id: &str) -> Result<bool> {
-        let kinds =
-            [EventKind::RunDelivered, EventKind::RunMerged, EventKind::RunMergeAsked, EventKind::RunMergeHandedBack];
-        Ok(self.k.db.events_of_kinds(run_id, &kinds)?.pop().is_some_and(|e| {
+        Ok(self.k.db.events_of_kinds(run_id, &SAYS_WHERE)?.pop().is_some_and(|e| {
             e.kind() == EventKind::RunMerged
                 || e.data.is_some_and(|d| {
                     let state = MergeState::of_delivery(&d);
