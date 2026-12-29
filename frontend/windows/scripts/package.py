@@ -34,9 +34,10 @@ import zipfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[3] / ".github" / "scripts")]
 
 import pe  # noqa: E402
+import release_notes  # noqa: E402
 import update_signing  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -128,15 +129,6 @@ def add_node(app, cache):
                     shutil.copyfileobj(src, dst)
 
 
-def notes(version):
-    """What the version changed (CHANGELOG.md), by the script the Mac's package uses; "" for a build that is no release. Git's own bash: `bash`
-    alone may be the one of Windows' Linux."""
-    git = Path(shutil.which("git")).resolve()
-    bash = next(p / "bin" / "bash.exe" for p in git.parents if (p / "bin" / "bash.exe").exists())
-    said = subprocess.run([str(bash), "frontend/macos/scripts/release-notes.sh", version], cwd=ROOT, check=True, capture_output=True)
-    return said.stdout.decode("utf-8")
-
-
 def check(app, version, keys):
     """What a computer with nothing but Windows on it needs of the folder."""
     wrong = pe.missing(app)
@@ -214,9 +206,9 @@ def main():
         add_node(app, cache)
         # Only a release updates itself, from the same place as the Mac app.
         build(version, app, "duoyuli/Janus" if args.version else "", keys, secret)
-        changed = notes(version)
+        changed = release_notes.written(release_notes.section(version))
         if changed:
-            (app / "release-notes.md").write_text(changed, encoding="utf-8")
+            (app / "release-notes.md").write_text(changed + "\n", encoding="utf-8")
         check(app, version, keys)
         if args.previous:
             for old in args.previous.glob("*-full.nupkg"):

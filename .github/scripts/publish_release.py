@@ -25,6 +25,10 @@ import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import release_notes  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 REPO = os.environ.get("GITHUB_REPOSITORY") or "duoyuli/Janus"
 LAST = {"mac": "update.json", "windows": "releases.win.json"}
@@ -93,10 +97,14 @@ def files_of(platform, folder, version):
 
 
 def notes(version):
-    """The version's section of CHANGELOG.md, which is written before tagging."""
-    said = subprocess.run([str(ROOT / "frontend/macos/scripts/release-notes.sh"), version], check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip("\n")
+    """What the version changed, by kind, from its section of CHANGELOG.md, which is written before tagging."""
+    said = release_notes.written(release_notes.section(version))
     if not said:
         raise SystemExit(f"CHANGELOG.md 缺少「## {version}」一节：发布前先写这一版的 change log")
+    if found := release_notes.wrong(version):
+        raise SystemExit(f"CHANGELOG.md 的「## {version}」写得不对：\n" + "\n".join(f"  {one}" for one in found))
+    if any(line.strip() == "---" for line in said.split("\n")):
+        raise SystemExit(f"CHANGELOG.md 的「## {version}」里有一行只有 ---：应用只显示它上面的，去掉它")
     return said
 
 

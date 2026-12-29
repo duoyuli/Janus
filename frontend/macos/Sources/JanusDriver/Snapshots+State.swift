@@ -657,7 +657,7 @@ extension Snapshots {
         let shown = w.versions[w.shown], read = ReleaseNotes.grouped(ReleaseNotes.text(shown.notes, english: L.serverLanguage == "en"))
         return ["versions": JSON.array(w.versions.map { JSON($0.version) }), "shown": JSON(shown.version), "page": JSON(shown.page?.absoluteString),
                 "text": JSON(read.text), "groups": JSON.array(read.groups.map { g in
-                    ["kind": JSON(g.kind?.title), "changes": JSON.array(g.changes.map { ["title": JSON($0.title), "detail": JSON($0.detail)] })]
+                    ["kind": JSON(g.kind.title), "changes": JSON.array(g.changes.map { ["title": JSON($0.title), "detail": JSON($0.detail)] })]
                 })]
     }
 

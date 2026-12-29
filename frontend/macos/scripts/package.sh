@@ -116,7 +116,7 @@ sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s#__UPDATE_REPO__#
 printf 'APPL????' >"$app/Contents/PkgInfo"
 printf '{"version":"%s","node":"%s"}\n' "$version" "$node_hash" >"$app/Contents/Resources/update-parts.json"
 # What this version changed, for Settings › 关于; a local build's version has no section and gets no file.
-notes="$("$root/frontend/macos/scripts/release-notes.sh" "$version")"
+notes="$(python3 -I "$root/.github/scripts/release_notes.py" "$version")"
 if [ -n "$notes" ]; then printf '%s\n' "$notes" >"$app/Contents/Resources/release-notes.md"; fi
 "$app/Contents/MacOS/janus-server" --version
 rm -rf "$work"
