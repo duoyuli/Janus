@@ -514,7 +514,8 @@ pub struct ProjectWho {
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
 /// cannot run, how much it is used and what keeps it from being deleted (`use_of`), those most at
 /// work lately first, each project and team preset with what keeps its people from working, and the
-/// employee groups, none of which has anyone archived.
+/// employee groups, none of which has anyone archived, and the way into a chat with 接口人
+/// (`liaison`), null when it is not there.
 pub fn setup(
     agents: Vec<AgentView>,
     employees: Vec<EmployeeView>,
@@ -612,6 +613,7 @@ pub fn setup(
     json!({
         "leads": leads,
         "agents": agent_views, "employees": listed, "projects": project_views, "presets": preset_views,
+        "liaison": janus_library::employee::fixed::liaison(&employees, lang),
         "employeeGroups": janus_library::employee::groups::employee_groups(&at_work, lang),
         "limits": {
             "clones": janus_model::who::MAX_CLONES,

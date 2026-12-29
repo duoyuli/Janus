@@ -604,6 +604,52 @@ async fn what_ended_while_janus_was_down_is_told_once() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What the person says after a restart, before the chat has read what came back to it, is answered: the two go
+/// in together, in the order they came, once. The chat goes on from there.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_person_says_before_it_read_what_came_back_is_answered_with_it() {
+    let h = dispatching("dispatch-said-early");
+    let hub = chat_with(&h, "lead").await;
+    let cut = handed(&h, &hub, "[slow] 甲").await;
+    wait_until(&h.solos, &cut, "at work", |e| has(e, "session.prompt")).await;
+    stop(&h.solos).await;
+    // Told of it, but Janus stops again before its agent is up.
+    release(&h, "start-hold", "");
+    let told = |solos: &Solos| {
+        let said = data_of(&events(solos, &hub), "user.message");
+        said.iter().filter(|d| d["handed"]["id"] == json!(cut)).count()
+    };
+    let again = || {
+        let solos = served_solos(&h.dir, |_| {});
+        solos.recover().unwrap();
+        solos.follow_dispatched();
+        solos
+    };
+    let solos = again();
+    wait_until(&solos, &hub, "told", |_| told(&solos) == 1).await;
+    stop(&solos).await;
+
+    let solos = again();
+    let before = turns_of(&events(&solos, &hub));
+    let say = |text: &str| req(json!({ "type": "message", "member": "lead", "text": text }));
+    request_to(&solos, &hub, &say("看看进展")).await.unwrap();
+    std::fs::remove_file(h.dir.join("fake/start-hold")).unwrap();
+    let last_reply = |e: &[Event]| {
+        let last = data_of(e, "member.message").pop();
+        last.and_then(|d| d["text"].as_str().map(str::to_string)).unwrap_or_default()
+    };
+    wait_until(&solos, &hub, "one reply to both", |e| {
+        let said = last_reply(e);
+        said.starts_with("回复：（Janus 送来的") && said.contains(&cut) && said.ends_with("\n\n看看进展")
+    })
+    .await;
+    request_to(&solos, &hub, &say("还有吗")).await.unwrap();
+    wait_until(&solos, &hub, "it goes on", |e| last_reply(e) == "回复：还有吗").await;
+    assert_eq!((told(&solos), turns_of(&events(&solos, &hub))), (1, before + 2), "each is read once");
+    stop(&solos).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The same piece of work sent back and forth with nothing new changed is held until the person says
 /// something.
 #[tokio::test(flavor = "multi_thread")]

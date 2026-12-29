@@ -22,11 +22,13 @@ package struct EmployeeMenu: View {
         } else {
             Button(L.text("试聊")) { Task { await store.startsWork?.chat(with: .employee(employee.id)) } }
                 .disabled(employee.unavailable != nil)
-            Button(L.text("归档")) { Task { await agents.archive(employee.id, true) } }
+            if !employee.fixed { Button(L.text("归档")) { Task { await agents.archive(employee.id, true) } } }
         }
         Button(L.text("导出为文件…")) { Task { await agents.exportEmployee(employee) } }
-        Divider()
-        Button(L.text("删除…"), role: .destructive) { Task { await agents.remove(employee) } }
+        if !employee.fixed {
+            Divider()
+            Button(L.text("删除…"), role: .destructive) { Task { await agents.remove(employee) } }
+        }
     }
 }
 

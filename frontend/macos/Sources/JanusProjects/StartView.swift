@@ -180,7 +180,7 @@ package struct StartView: View {
         let one = start.who?.one.map { store.person($0).name }
         return Composer(text: Binding(get: { start.text }, set: { start.text = $0 }), images: Binding(get: { start.images }, set: { start.images = $0 }),
                         placeholder: one.map { L.text("想让 \($0) 做什么？") } ?? L.text("想要什么结果？写清楚怎样算完成，负责人会拆开派下去。"),
-                        disabled: start.starting, minHeight: 76, focusOnAppear: true, large: true) { send() } footer: {
+                        disabled: start.starting, minHeight: 76, focus: start.prepared, focusOnAppear: true, large: true) { send() } footer: {
             HStack(spacing: 2) {
                 if one != nil {
                     ScrollView(.horizontal, showsIndicators: false) {

@@ -62,9 +62,12 @@ internal sealed partial class EmployeeDetail : View
                 ToolTipService.SetToolTip(chat, L.Text($"和 {e.Name} 开一个对话试试"));
                 acts.Add(chat);
             }
-            var archive = Parts.Plain(L.Text("归档"), () => _ = store.Archive(id, away: true));
-            ToolTipService.SetToolTip(archive, L.Text("不再出现在选人的名单里，随时能恢复"));
-            acts.Add(archive);
+            if (!e.Fixed)
+            {
+                var archive = Parts.Plain(L.Text("归档"), () => _ = store.Archive(id, away: true));
+                ToolTipService.SetToolTip(archive, L.Text("不再出现在选人的名单里，随时能恢复"));
+                acts.Add(archive);
+            }
         }
         acts.Add(Menus.More(L.Text($"{e.Name} 的更多操作"), () => EmployeeMenu.Items(root, store, e)));
         var trail = Parts.Line(8, [.. acts]);

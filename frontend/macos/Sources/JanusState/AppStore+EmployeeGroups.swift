@@ -17,6 +17,9 @@ extension AppStore {
         servedEmployeeGroups.map { g in (g["group"].str, g["employees"].strings.compactMap { employee($0) }) }
     }
 
+    /// Whether `group` is the one that comes first and keeps its name, as the server says.
+    package func isFixed(group: String) -> Bool { servedEmployeeGroups.contains { $0["group"].str == group && $0["fixed"].truthy } }
+
     /// A group's name as the lists show it.
     package static func groupTitle(_ group: String) -> String { group.isEmpty ? L.text("未分组") : group }
 }

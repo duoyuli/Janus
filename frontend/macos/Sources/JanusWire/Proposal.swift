@@ -70,11 +70,14 @@ package struct ProposedChange: Hashable {
     package let summary: String
     package let gone: Bool
     package let wasPrompt: String?
+    /// It is one that always stays, in its own group (`Employee.fixed`).
+    package let fixed: Bool
 
     init(_ j: JSON) {
         id = j["id"].str
         summary = j["summary"].str
         gone = j["was"].isNull
+        fixed = j["fixed"].truthy
         wasPrompt = j["fields"].strings.contains("instructions") ? j["was"]["prompt"].str : nil
     }
 }
