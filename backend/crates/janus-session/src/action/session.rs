@@ -199,7 +199,7 @@ impl Sessions {
         self.resolve(h, key, e.to(Actor::of(to)).subtask(subtask), decision)
     }
 
-    /// The person's answer to question `key` of the session `of` names (its subtask and member):
+    /// The answer to question `key` of the session `of` names (its subtask and member), the person's or `by` another:
     /// on record, and handed to the session waiting on it. Returns what the record says of it.
     pub fn answered<H: Holder + ?Sized>(
         &self,
@@ -215,7 +215,7 @@ impl Sessions {
         if h.hub().st.lock().unwrap().pending.get(key).is_some_and(|p| p.ask != Ask::Question) {
             bail!("{key} 不是问题，不能用文字回答");
         }
-        let said = ev(EventKind::QuestionAnswered, Actor::User, format!("回答：{answer}"))
+        let said = ev(EventKind::QuestionAnswered, by.actor(), format!("回答：{answer}"))
             .subtask(subtask)
             .to(Actor::of(member))
             .data(data.clone());

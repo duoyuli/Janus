@@ -6,7 +6,7 @@ CREATE TABLE runs (
   snapshot TEXT NOT NULL,
   status TEXT NOT NULL,
   created_at INTEGER NOT NULL
-, origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', chat_id TEXT);
+, origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', chat_id TEXT, folder_found TEXT);
 CREATE TABLE attempts (
   run_id TEXT NOT NULL REFERENCES runs(id),
   subtask TEXT NOT NULL,
@@ -237,5 +237,5 @@ INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 162;
+PRAGMA user_version = 163;
 COMMIT;

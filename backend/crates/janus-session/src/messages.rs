@@ -581,7 +581,7 @@ pub struct FromLoop<'a> {
 impl<'a> FromLoop<'a> {
     /// The Loop that said the `user.message` with `data`, when one did.
     pub(crate) fn of(data: &'a Value) -> Option<Self> {
-        (data["by"] == By::Loop.as_str())
+        By::loop_said(data)
             .then(|| FromLoop { title: data["byName"].as_str().unwrap_or_default(), hears: data["hears"] == true })
     }
 

@@ -1362,6 +1362,24 @@ fn runs_keep_where_the_lead_read_the_board() {
     assert_eq!((read_to("r"), read_to("empty")), (3, 0));
 }
 
+/// Version 163: a run from before has no turn on that found the folder in any way.
+#[test]
+fn runs_from_before_keep_no_folder_a_turn_found() {
+    let path = temp_path("folder-found");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 162);
+    conn.execute_batch(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r', 'g', '/w', '{}', 'delivered', 0);",
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let found: Option<String> = conn.query_row("SELECT folder_found FROM runs", [], |r| r.get(0)).unwrap();
+    assert_eq!(found, None);
+}
+
 /// A run from before titles has none: the lists keep calling it by its goal.
 #[test]
 fn runs_from_before_titles_have_none() {

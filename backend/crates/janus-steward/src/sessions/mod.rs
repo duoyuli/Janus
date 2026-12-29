@@ -462,7 +462,7 @@ impl Steward {
             ..Part::default()
         };
         if r.known.is_none() {
-            part.entries.extend(of.first(row));
+            part.entries.extend(of.first(&self.k.db, row)?);
         }
         for e in &events {
             let (entries, taken_back) = of.read(&self.k.db, e)?;
