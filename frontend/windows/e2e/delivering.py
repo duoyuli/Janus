@@ -118,7 +118,7 @@ def delivery(ctx, c):
 
 @scenario("in-folder", beside=True)
 def in_folder(ctx, c):
-    """没有未提交内容的仓库里直接改：开始页写明在哪改、为什么，别的任务开工后跟着变成进副本；用户也改了同一个文件时，交付卡写明没提交、为什么、怎么办，「改动」里写明在哪改；提交了的写明提交了什么"""
+    """没有未提交内容的仓库里直接改：开始页写明在哪改、为什么，别的任务开工后跟着变成进副本；在副本里先做完的写明在等谁，等到以后写明已合并；用户也改了同一个文件时，交付卡写明没提交、为什么、怎么办，「改动」里写明在哪改；提交了的写明提交了什么"""
     ctx.serve()
     t = ctx.team("in-folder", lead="claude", members=("m1",), script={"T1": ["sh:one.md"], "T2": ["sh:same.txt,t2-go"]}, clean=True)
     app = ctx.open()
@@ -141,6 +141,19 @@ def in_folder(ctx, c):
     def note(run):
         return ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["review"]["mergeNote"]
 
+    # Another team's work in the same project is done first, in its copy.
+    other = ctx.team("in-folder-second", lead="claude", members=("m1",), script={"T1": ["sh:two.md"]}, clean=True)
+    waits = other.run("另一件事", project=t.project["id"])
+    waits.lead()
+    waits.orchestrate(subtask("T1", other.member("m1")))
+    waits.wait_event("subtask.succeeded", subtask="T1")
+    waits.finish("另一件事做完了")
+    waits.wait_status("delivered")
+    app.do(f"part delivery run:{waits.id} member:lead")
+    st = app.until(lambda s: card(s).get("n") == 1, "另一件事的交付")
+    c(any("第一件事" in line for line in note(waits)) and set(note(waits)) <= set(st["texts"]) and not card(st)["mergeWaits"], f"先做完的写明在等谁，不叫用户处理（{note(waits)}）")
+    app.do("shot delivery-in-line")
+
     first.lead()
     first.orchestrate(subtask("T1", t.member("m1")))
     first.wait_event("subtask.succeeded", subtask="T1")
@@ -150,6 +163,9 @@ def in_folder(ctx, c):
     st = app.until(lambda s: card(s).get("n") == 1, "第一件事的交付")
     c("已提交到" in note(first)[0] and set(note(first)) <= set(st["texts"]) and not card(st)["mergeWaits"], f"写明提交到哪、提交了什么（{note(first)}）")
     app.do("shot delivery-committed")
+    app.do(f"part delivery run:{waits.id} member:lead")
+    st = app.until(lambda s: any("结果已合并到" in x for x in s["texts"]), "等到以后写明已合并", show=lambda s: s["texts"])
+    c(set(note(waits)) <= set(st["texts"]), f"第一件事交付以后，等着的自己合并了（{note(waits)}）")
 
     os.remove(os.path.join(t.fake.dir, "lead-go"))
     second = t.run("第二件事")
@@ -167,7 +183,7 @@ def in_folder(ctx, c):
     with open(os.path.join(t.repo, "same.txt"), encoding="utf-8") as f:
         c(f.read().splitlines() == ["T2", "mine"], "两边写的都在")
     app.do("shot delivery-uncommitted", "appearance dark", "shot delivery-uncommitted-dark", "appearance light")
-    c(all(drawn(app.picture(p)) for p in ("delivery-committed", "delivery-uncommitted", "delivery-uncommitted-dark")), "交付卡，浅色和深色（delivery-uncommitted.png）")
+    c(all(drawn(app.picture(p)) for p in ("delivery-in-line", "delivery-committed", "delivery-uncommitted", "delivery-uncommitted-dark")), "交付卡，浅色和深色（delivery-uncommitted.png）")
     app.do(f"part changes run:{second.id} member:lead")
     where = ctx.api("GET", f"{ctx.at(second.id)}/view?lang=zh")["page"]["git"]
     st = app.until(lambda s: {where["from"], where["to"]} <= set(s["texts"]), "「改动」里写着在哪改", show=lambda s: s["texts"])
