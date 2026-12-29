@@ -119,6 +119,10 @@ mark-tested *reports:
 release-mac tag *args:
     .github/scripts/release-mac.sh {{tag}} {{args}}
 
+# GitHub 的 Windows 用不了时，在本机的 Windows 虚拟机里打包、真的装一遍，再在这台 Mac 上签名并发布：检出标签的提交后运行，不覆盖已经发布的；--dry-run 只打包和试装，--packed 接着发上次打好的
+release-windows tag *args:
+    python3 -I .github/scripts/release_windows.py {{tag}} {{args}}
+
 # 在 Windows 上打安装包和更新文件，放在 dist/windows/（--version <版本>）
 windows-package *args:
     python frontend/windows/scripts/package.py {{args}}

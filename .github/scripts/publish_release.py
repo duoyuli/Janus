@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Puts one platform's files on the GitHub release of a tag, and says how to install what is there. The release workflow runs it for each
-platform, and release-mac.sh for the Mac's from the maintainer's own Mac.
+platform, and release-mac.sh and release_windows.py from the maintainer's own Mac.
 
     publish_release.py mac DIR TAG               makes the release
     publish_release.py windows DIR TAG           adds to it, once the Mac's files are out
     publish_release.py wait-for-mac TAG MINUTES  returns once the Mac's files are out, whoever put them there
-    publish_release.py unpublished TAG           fails when the Mac's files are already out
+    publish_release.py unpublished PLATFORM TAG  fails when the platform's files are already out
     publish_release.py notes TAG                 fails when CHANGELOG.md has no section for it
     publish_release.py before TAG DIR            fetches what Windows' difference is made from into DIR, and says which release it is of
 
@@ -255,7 +255,7 @@ def before(tag, folder):
     if found:
         folder.mkdir(parents=True, exist_ok=True)
         gh("release", "download", found, "--repo", REPO, "--dir", folder, "--pattern", "Janus-*-full.nupkg", "--pattern", MANIFEST, "--pattern", "releases.win.json*")
-        print(found)
+    return found
 
 
 def check_signature(folder, tag):
@@ -263,6 +263,11 @@ def check_signature(folder, tag):
     import update_signing
 
     update_signing.check(folder, tag)
+
+
+def unpublished(platform, tag):
+    if published(release(tag), platform):
+        raise SystemExit(f"{tag} 已经发布，不覆盖。要改就用下一个序号重发。")
 
 
 def wait_for_mac(tag, minutes):
@@ -278,12 +283,10 @@ def wait_for_mac(tag, minutes):
 def main(argv):
     match argv:
         case [("mac" | "windows") as platform, folder, tag]: publish(platform, Path(folder), tag)
-        case ["unpublished", tag]:
-            if published(release(tag), "mac"):
-                raise SystemExit(f"{tag} 已经发布，不覆盖。要改就用下一个序号重发。")
+        case ["unpublished", ("mac" | "windows") as platform, tag]: unpublished(platform, tag)
         case ["wait-for-mac", tag, minutes]: wait_for_mac(tag, int(minutes))
         case ["notes", tag]: notes(tag.removeprefix("v"))
-        case ["before", tag, folder]: before(tag, Path(folder))
+        case ["before", tag, folder]: print(before(tag, Path(folder)) or "", end="")
         case _: raise SystemExit(__doc__)
 
 

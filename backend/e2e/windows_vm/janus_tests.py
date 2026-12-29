@@ -75,6 +75,8 @@ TOOLS = {
 # RunAsInvoker：名字里带 setup 的测试程序（janus_setup）会被 Windows 当成安装程序，普通用户启动时要求提升权限。
 ENV = {"__COMPAT_LAYER": "RunAsInvoker", "CI": "true", "PYTHONUTF8": "1", "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TERM_COLOR": "never", "CARGO_BUILD_TARGET": X64}
 
+TOOLCHAIN = [(["rustup", "toolchain", "install", "--no-self-update"], "backend"), (["rustup", "target", "add", X64], "backend")]
+
 
 @dataclass
 class Step:
@@ -104,9 +106,8 @@ def steps(only=()):
     parts = ones("backend")
     if len(parts) > 1:
         raise SystemExit("backend 一次只能选一份")
-    toolchain = [(["rustup", "toolchain", "install", "--no-self-update"], "backend"), (["rustup", "target", "add", X64], "backend")]
     all_steps = [
-        Step("service", "编译服务和后端测试", [*toolchain, (["cargo", "build", "--locked", "--bins"], "backend"),
+        Step("service", "编译服务和后端测试", [*TOOLCHAIN, (["cargo", "build", "--locked", "--bins"], "backend"),
              ([PYTHON, "e2e/windows/tests.py", "--build"], "backend"), ([PYTHON, "backend/e2e/windows/tests.py", "--only-prepare-python"], "")]),
         Step("app", "编译应用", [(["dotnet", "build", "Janus.slnx", "-c", "Release"], "frontend/windows"),
              (["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app"], "frontend/windows")]),
@@ -120,7 +121,7 @@ def steps(only=()):
              env={"JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
         Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", "--beside", "3", *(["--only", *ones("window")] if ones("window") else [])], "")],
              ("service", "app"), "window", 60 * 60, {"JANUS_APP_BUILT": f"{REPO}/frontend/windows/bin/app/Janus.exe", "JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}, window=True),
-        Step("lint", "Clippy", [*toolchain, (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")], (), "lint",
+        Step("lint", "Clippy", [*TOOLCHAIN, (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")], (), "lint",
              env={"CARGO_TARGET_DIR": f"{RUN}/clippy"}),
     ]
     wanted = [s for s in all_steps if s.group and (not chosen or s.group in chosen)]
@@ -144,9 +145,9 @@ def vm(*arguments):
 
 
 @contextlib.contextmanager
-def machine(memory, *stop):
+def machine(memory, *stop, holder="Janus 的 Windows 测试"):
     """开着的虚拟机，怎样结束都停掉。"""
-    vm("start", "--wait", "--for", "Janus 的 Windows 测试", "--memory", str(memory), "--cpus", str(CPUS))
+    vm("start", "--wait", "--for", holder, "--memory", str(memory), "--cpus", str(CPUS))
     try:
         yield
     except BaseException:
@@ -370,13 +371,23 @@ def collect(out):
             print(f"✗ {e}", file=sys.stderr)
 
 
+def choose():
+    if not shutil.which("qemu-system-aarch64") or not winvm.CLEAN.exists():
+        raise SystemExit("还没有 Windows 虚拟机，见 docs/operations/20261228-windows_vm.md#setup")
+    winvm.choose(COPY)
+
+
+def has_tools():
+    if not (winvm.COPIES / COPY / "saved").exists():
+        raise SystemExit("还没有装好工具的副本，先运行 just e2e-windows setup")
+
+
 def run(args):
     todo = steps(args.only)
     found = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", args.commit + "^{commit}"], capture_output=True, text=True)
     if found.returncode:
         raise SystemExit(f"没有这个提交：{args.commit}")
-    if not (winvm.COPIES / COPY / "saved").exists():
-        raise SystemExit("还没有装好工具的副本，先运行 just e2e-windows setup")
+    has_tools()
     commit = found.stdout.strip()
     out = (args.out or Path(tempfile.mkdtemp(prefix="janus-windows-e2e-"))).resolve()
     if out.exists() and any(out.iterdir()):
@@ -419,9 +430,7 @@ def main():
     for command in (first, test):
         command.add_argument("--memory", type=int, default=MEMORY_GB, help=f"虚拟机的内存，GB，默认 {MEMORY_GB}")
     args = parser.parse_args()
-    if not shutil.which("qemu-system-aarch64") or not winvm.CLEAN.exists():
-        raise SystemExit("还没有 Windows 虚拟机，见 docs/operations/20261228-windows_vm.md#setup")
-    winvm.choose(COPY)
+    choose()
     raise SystemExit(args.do(args))
 
 

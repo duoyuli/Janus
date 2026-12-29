@@ -7,9 +7,10 @@
 # --dry-run stops before publishing: it asks for no tag on GitHub, no mark and no release certificate.
 # The certificate is janus-signing.p12 with janus-signing.password, and the secret Janus signs in to GitHub
 # with is github-client-secret, all in ~/.config/janus/signing (JANUS_SIGNING_DIR for a test's own).
-# @project-doc docs/operations/20261228-release_flow.md#release_mac
+# @project-doc docs/operations/20261229-release_local.md#release_mac
 set -euo pipefail
 
+scripts="$(cd "$(dirname "$0")" && pwd)"
 cd "$(git rev-parse --show-toplevel)"
 export GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-duoyuli/Janus}"
 tag="${1:?用法：just release-mac <标签> [--dry-run]}"
@@ -17,19 +18,14 @@ dry="${2:-}"
 [ -z "$dry" ] || [ "$dry" = --dry-run ] || { echo "不认识的参数 $dry" >&2; exit 2; }
 version="${tag#v}"
 dir="${JANUS_SIGNING_DIR:-$HOME/.config/janus/signing}"
-sha="$(git rev-parse HEAD)"
 [ -z "$(git status --porcelain --untracked-files=all)" ] || { echo "工作区有没提交的改动，不能打包发布" >&2; exit 1; }
 
 # All that can stop it comes before the build.
 trial=--trial
 if [ -z "$dry" ]; then
   trial=""
-  at="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F$tag" --jq .sha)" || { echo "GitHub 上没有标签 $tag" >&2; exit 1; }
-  [ "$at" = "$sha" ] || { echo "这里检出的不是 $tag 的提交：先 git checkout $tag" >&2; exit 1; }
-  .github/scripts/release-channel.sh "$tag" "$sha"
-  .github/scripts/publish_release.py notes "$tag"
-  .github/scripts/publish_release.py unpublished "$tag"
-  .github/scripts/release-tested.sh "$sha"
+  "$scripts/release-ready.sh" "$tag"
+  "$scripts/publish_release.py" unpublished mac "$tag"
 fi
 for f in janus-signing.p12 janus-signing.password; do
   [ -r "$dir/$f" ] || { echo "签名目录里没有 $f" >&2; exit 1; }
@@ -43,4 +39,4 @@ MACOS_SIGNING_P12="$(base64 <"$dir/janus-signing.p12")" MACOS_SIGNING_PASSWORD="
   frontend/macos/scripts/with-signing-cert.sh frontend/macos/scripts/sign-app.sh
 frontend/macos/scripts/check-release.sh "$version" $trial
 if [ -n "$dry" ]; then echo "打好了，在 dist/，没有发布"; exit 0; fi
-.github/scripts/publish_release.py mac dist "$tag"
+"$scripts/publish_release.py" mac dist "$tag"

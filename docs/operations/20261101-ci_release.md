@@ -76,7 +76,7 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 4. 写更新记录，单独一个提交：`Write the change log for <版本>`。
 5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
 6. 推提交，[打测过的标记](20261228-release_flow.md#tested)，再打标签。推之前再 `git fetch`，main 动过就 rebase，换了提交要重新测。
-7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。Mac 一直排不到时，[在本机发](20261228-release_flow.md#release_mac)。
+7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。GitHub 一直排不到或用不了时，[在本机发](20261229-release_local.md)。
 
 ### 稳定版
 
@@ -106,4 +106,4 @@ git tag v2026.11.27 && git push origin v2026.11.27
 3. 告诉用户：跟随测试版的 Mac 要自己把渠道换成稳定版才会收到。
 4. 删掉 `rc/<名字>` 分支，RC 的标签和发布留着。
 
-打标签之后的事由工作流做：怎样算测过，排队、重跑和失败时怎么办，Mac 排不到时怎样在本机发，见[发布工作流和签名](20261228-release_flow.md)。
+打标签之后的事由工作流做：怎样算测过，排队、重跑和失败时怎么办，见[发布工作流和签名](20261228-release_flow.md)；GitHub 用不了时，见[从维护者的 Mac 发布](20261229-release_local.md)。

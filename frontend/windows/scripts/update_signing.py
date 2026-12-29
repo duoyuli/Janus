@@ -190,14 +190,18 @@ def make():
 两把都丢了，已经装上的 Windows 应用就再也收不到更新。""")
 
 
+def usable(private):
+    """Stop unless the private key's file is there for its owner alone. It is not read."""
+    if not private.is_file():
+        raise SystemExit(f"没有签名用的私钥：{private.name}")
+    if os.name == "posix" and stat.S_IMODE(private.stat().st_mode) & 0o077:
+        raise SystemExit(f"{private.name} 别的用户也能读，先 chmod 600")
+
+
 def sign(folder, tag, private):
     keys = public_keys()
-    if isinstance(private, bytes):
-        pass
-    elif not private.is_file():
-        raise SystemExit(f"没有签名用的私钥：{private.name}")
-    elif os.name == "posix" and stat.S_IMODE(private.stat().st_mode) & 0o077:
-        raise SystemExit(f"{private.name} 别的用户也能读，先 chmod 600")
+    if not isinstance(private, bytes):
+        usable(private)
     if public_of(private) not in keys:
         raise SystemExit("私钥和 update-keys.json 里的公钥对不上，签了应用也不认")
     for_release(folder, listed(folder, tag), keys)

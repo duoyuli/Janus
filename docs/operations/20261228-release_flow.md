@@ -1,6 +1,6 @@
 # 发布工作流和签名
 
-推送标签之后发生什么：每个任务做什么，怎样算测过，排队、重跑和失败时怎么办，Mac 排不到时怎样在本机发，以及签名的证书和钥匙。打标签之前的步骤见 [CI 与发布](20261101-ci_release.md#release_steps)，为什么这样做见[决策](../decisions/20261228-release_machines.md)。
+推送标签之后发生什么：每个任务做什么，怎样算测过，排队、重跑和失败时怎么办，以及签名的证书和钥匙。GitHub 用不了时[从维护者的 Mac 发](20261229-release_local.md)。打标签之前的步骤见 [CI 与发布](20261101-ci_release.md#release_steps)，为什么这样做见[决策](../decisions/20261228-release_machines.md)。
 
 <a id="release_flow"></a>
 ## 打标签之后
@@ -21,7 +21,7 @@ flowchart LR
 - **编译和签名分开。** 编译会运行第三方 crate 的构建脚本，那台机器上没有证书。签名和发布的任务在 `release` 环境里，[只有 `v*` 标签进得去](20261213-security_sources.md#hosted_runner)。
 - **只有编译用 Apple 芯片的 Mac**，那种机器[常常排不到](#queueing)。签名用 Intel 的，几秒就排到，它不运行包里的程序。
 - **Xcode 的版本写在工作流里**，和维护者的 Mac 相同，不跟镜像的默认走。镜像去掉那个版本时，编译会直接失败，改成新的再发。
-- **两个平台各走各的。** 一边排不到、失败、取消或重跑，不影响另一边。Windows 版等 Mac 版的 Release 出现才加进去，不管它是工作流发的还是[本机发的](#release_mac)，最多等 3 小时：只有 Windows 文件的 Release 会成为最新版，Mac 用户在那里没有东西可下载。
+- **两个平台各走各的。** 一边排不到、失败、取消或重跑，不影响另一边。Windows 版等 Mac 版的 Release 出现才加进去，不管它是工作流发的还是[本机发的](20261229-release_local.md#release_mac)，最多等 3 小时：只有 Windows 文件的 Release 会成为最新版，Mac 用户在那里没有东西可下载。
 
 <a id="tested"></a>
 ## 测过的标记
@@ -85,26 +85,13 @@ just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 
 **排满 15 分钟还没分到机器，GitHub 就取消那个任务**，注明「not acquired by Runner」，工作流里改不了，`timeout-minutes` 只管跑起来之后。
 
-- **Mac 排不到**：[`release-retry.yml`](../../.github/workflows/release-retry.yml) 只对这一种原因自动重新排队，最多排 10 次，约两个半小时。急着发就[在本机发](#release_mac)，Windows 版会自己接上；还在排的那次运行取消掉，忘了取消也只会发现已经发布而失败，不覆盖。
+- **Mac 排不到**：[`release-retry.yml`](../../.github/workflows/release-retry.yml) 只对这一种原因自动重新排队，最多排 10 次，约两个半小时。急着发就[在本机发](20261229-release_local.md#release_mac)，Windows 版会自己接上。
 - **没有标记**：打上[标记](#tested)后，两次运行都 `gh run rerun <run id> --failed`。
 - **测试真的没通过**：在分支上修好，用下一个序号重发，把没发出去的一节并进新的一节。旧标签确认没有 Release、用户同意后再删。
-- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条命令重跑 Release for Windows 那次运行；试更新用的包只留一天，别的包留 7 天，过后要用 `--job` 从打包重跑。真的有问题就等下一版。
+- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条命令重跑 Release for Windows 那次运行；试更新用的包只留一天，别的包留 7 天，过后要用 `--job` 从打包重跑。托管的机器一直用不了，就[在本机发](20261229-release_local.md#release_windows)。真的有问题就等下一版。
 - **取消了**：用 `--failed` 重跑取消掉的任务。已经发布的平台不要整次重跑，重新打的包会被拒绝。
 
 手动运行 Release 工作流只打 Mac 的包，不发布，用来试打包；证书只在 `release` 环境里时，它是 ad-hoc 签名。试 Windows 安装包运行 [`windows-package.yml`](../../.github/workflows/windows-package.yml)。
-
-<a id="release_mac"></a>
-## 在本机发 Mac 版
-
-托管的 Mac 排不到时用。检出标签的提交，工作区干净，一条命令打包、签名、发布，附件和工作流发的相同（[`release-mac.sh`](../../.github/scripts/release-mac.sh)）：
-
-```sh
-git checkout v2026.11.27 && just release-mac v2026.11.27
-```
-
-- 标签、更新记录、测过的标记、有没有发过，都在打包之前核对。已经发布的不覆盖。
-- 用 `~/.config/janus/signing/` 里的证书，放进一个临时的钥匙串，用完就删。还要登录 GitHub 用的密钥：放在同一个目录的 `github-client-secret`，或设 `JANUS_GITHUB_CLIENT_SECRET`。
-- `--dry-run` 只打包、不发布，不要标签和标记。平时试一次，用的时候才不会缺东西。
 
 <a id="windows_release"></a>
 ## Windows 安装包

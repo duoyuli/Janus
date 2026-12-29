@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of how a release goes out (`.github/scripts/`): what publish_release.py puts on a release and what it refuses to change, the mark
-`janus/tested` that a release asks for, and what stops `just release-mac` before it builds. GitHub is a stand-in `gh` that keeps one
+`janus/tested` that a release asks for, and what stops `just release-mac` and `just release-windows`, the latter with no Windows started. GitHub is a stand-in `gh` that keeps one
 release in a file, and the keys are made for the test. Run: `python3 -I backend/e2e/test_release.py`.
 """
 
@@ -30,6 +30,7 @@ import publish_release  # noqa: E402
 import release_files  # noqa: E402
 import release_notes  # noqa: E402
 import release_page  # noqa: E402
+import release_windows  # noqa: E402
 import update_signing as u  # noqa: E402
 
 GH = '''#!%s -I
@@ -90,6 +91,9 @@ elif args[:2] == ["release", "upload"]:
     add(files()); save()
 elif args[:2] == ["release", "edit"]:
     rel["body"] = sys.stdin.read(); rel["isDraft"] = False; save()
+elif args[0] == "api" and "/actions/workflows/release-windows.yml/runs?" in args[1]:
+    runs = home / "runs"
+    print(json.dumps({"workflow_runs": json.loads(runs.read_text()) if runs.exists() else []}))
 elif args[0] == "api" and "/statuses/" in " ".join(args):
     fields = dict(a.split("=", 1) for a in args if "=" in a)
     (home / "status").write_text(fields["state"] + " " + fields["description"] + "\\n" + fields["context"] + "\\n" + args[3])
@@ -157,7 +161,9 @@ class Release(unittest.TestCase):
         return [line for line in at.read_text().splitlines() if what in line] if at.exists() else []
 
 
-class Publishing(Release):
+class Packed(Release):
+    """What was packed, for keys of the test's own."""
+
     def setUp(self):
         super().setUp()
         self.keys = self.tmp / "keys"
@@ -217,14 +223,28 @@ class Publishing(Release):
         lines = [{"tag": tag, "pre": "-rc." in tag, "at": {MANIFEST: f"https://api/assets/{tag}"} if tag not in files else files[tag]} for tag in tags]
         (self.home / "releases").write_text("\n".join(json.dumps(line) for line in lines))
 
+    def links(self, rel):
+        """The files the table offers, each at its own address in this release."""
+        found = re.findall(r"\[(\S+)\]\(https://github.com/duoyuli/Janus/releases/download/v(\S+?)/(\S+)\) \|", rel["body"])
+        for said, version, file in found:
+            self.assertEqual(said, file)
+            self.assertIn(version, file)
+        return [file for _, _, file in found]
+
+    def uses(self, rel):
+        """The files whose use is told."""
+        return re.findall(r"^\| `(\S+)` \|", rel["body"], re.M)
+
     def parts(self):
         """The parts of the list that is out."""
         [at] = [a["apiUrl"] for a in self.there()[1]["assets"] if a["name"] == MANIFEST]
         return release_files.read((self.home / at.rsplit("/", 1)[1]).read_text())
 
+
+class Publishing(Packed):
     def test_the_mac_s_files_go_out_once_and_stay_as_they_are(self):
         mac = self.mac()
-        self.passes(*self.cli("unpublished", TAG))
+        self.passes(*self.cli("unpublished", "mac", TAG))
         self.passes(*self.cli("mac", mac, TAG))
         files, rel = self.there()
         self.assertEqual(set(files), {*MAC.values(), "update.json", MANIFEST})
@@ -233,7 +253,7 @@ class Publishing(Release):
         self.assertNotIn("Windows", rel["body"].split("\n---\n")[1])
         # Again: nothing to do. Others in their place: refused, and nothing is touched.
         self.passes(*self.cli("mac", mac, TAG))
-        self.refused("不覆盖", *self.cli("unpublished", TAG))
+        self.refused("不覆盖", *self.cli("unpublished", "mac", TAG))
         self.refused("不覆盖", *self.cli("mac", self.mac(said=b"another build"), TAG))
         self.assertEqual(self.there()[0], files)
         self.assertEqual(self.asked("release upload"), [])
@@ -244,7 +264,7 @@ class Publishing(Release):
                 (self.home / "release.json").unlink(missing_ok=True)
                 self.not_published("没有成功", "mac", self.mac(said=b"an earlier build"), GH_BREAKS_AT=where)
                 self.assertTrue(self.there()[1]["isDraft"])
-                self.passes(*self.cli("unpublished", TAG))
+                self.passes(*self.cli("unpublished", "mac", TAG))
                 self.publish("mac", self.mac())
                 files, rel = self.there()
                 self.assertEqual((set(files), rel["isDraft"]), ({*MAC.values(), "update.json", MANIFEST}, False))
@@ -407,7 +427,7 @@ class Publishing(Release):
                 files, rel = self.there()
                 self.assertEqual(set(files), {*names, *WINDOWS.values(), *([u.OLD_MANIFEST, u.OLD_SIGNATURE] if there else [])})
                 self.assertEqual(set(self.uses(rel)), set(files))
-                self.refused("不覆盖", *self.cli("unpublished", TAG))
+                self.refused("不覆盖", *self.cli("unpublished", "mac", TAG))
 
     def test_when_the_releases_cannot_be_read_older_apps_are_served(self):
         self.publish("mac", self.mac(), GH_NO_LIST="1")
@@ -420,8 +440,8 @@ class Publishing(Release):
     def test_the_release_before_is_found_by_either_list(self):
         def found(tag):
             with mock.patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()) as said:
-                publish_release.before(tag, self.tmp / "before")
-            return said.getvalue().strip()
+                publish_release.main(["before", tag, str(self.tmp / "before")])
+            return said.getvalue()
         for tag, parts in (("v2026.01.05", {"mac": {}}), ("v2026.01.04", {"mac": {}, "windows": {}}), ("v2026.01.06-rc.1", {"windows": {}})):
             (self.home / f"list-{tag}").write_text(json.dumps({"platforms": parts}))
         old = {"v2026.01.03": {"releases.win.json": ""}, "v2026.01.02": {"update.json": ""}}
@@ -442,18 +462,6 @@ class Publishing(Release):
         self.assertTrue(rel["pre"])
         self.assertIn("测试版（RC）", rel["body"])
         self.assertEqual(self.links(rel), [f"Janus-Installer-macOS-{version}.dmg"])
-
-    def links(self, rel):
-        """The files the table offers, each at its own address in this release."""
-        found = re.findall(r"\[(\S+)\]\(https://github.com/duoyuli/Janus/releases/download/v(\S+?)/(\S+)\) \|", rel["body"])
-        for said, version, file in found:
-            self.assertEqual(said, file)
-            self.assertIn(version, file)
-        return [file for _, _, file in found]
-
-    def uses(self, rel):
-        """The files whose use is told."""
-        return re.findall(r"^\| `(\S+)` \|", rel["body"], re.M)
 
 
 class Notes(unittest.TestCase):
@@ -664,6 +672,235 @@ class Marking(Release):
         (self.home / "commit").unlink()
         self.refused("没有标签", *cmd, cwd=self.repo)
         self.refused("没有 janus-signing.p12", *cmd, "--dry-run", cwd=self.repo, JANUS_SIGNING_DIR=str(self.tmp))
+
+
+class FromTheMac(Packed):
+    """`just release-windows`, with a stand-in for what goes on in Windows."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo, origin, self.signing = self.tmp / "repo", self.tmp / "origin.git", self.tmp / "signing"
+        for cmd in (["init", "-q", "-b", "main", self.repo], ["init", "-q", "--bare", origin]):
+            subprocess.run(["git", *cmd], check=True)
+        (self.repo / ".gitignore").write_text("/dist/\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+        self.git("remote", "add", "origin", str(origin))
+        self.git("push", "-q", "origin", "main")
+        self.sha = self.git("rev-parse", "HEAD")
+        self.signing.mkdir()
+        (self.signing / "windows-update.pem").write_bytes((self.keys / "in-use.pem").read_bytes())
+        (self.signing / "windows-update.pem").chmod(0o600)
+        (self.signing / "github-client-secret").write_text("not-a-secret\n")
+        (self.home / "commit").write_text(self.sha)
+        (self.home / "status").write_text("success all of it")
+        self.did, self.made = [], self.windows
+        for at, name, new in ((release_windows, "ROOT", self.repo), (lib, "ROOT", str(self.repo)), (release_windows, "pack", self.pack), (release_windows, "WAIT_FOR_MAC", 0),
+                              (release_windows, "try_it", lambda commit, version, name, *_: self.did.append(("try", name))),
+                              (janus_tests, "choose", lambda: None), (janus_tests, "has_tools", lambda: None)):
+            change = mock.patch.object(at, name, new)
+            change.start()
+            self.addCleanup(change.stop)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
+
+    def pack(self, commit, version, secret, before, memory, out, into):
+        self.did.append(("pack", commit, version, secret))
+        self.made(signed=False).rename(into / "windows")
+
+    def go(self, *args, tag=TAG, **env):
+        said = io.StringIO()
+        with mock.patch.dict(os.environ, {**self.env, "JANUS_SIGNING_DIR": str(self.signing), **env}, clear=True), contextlib.redirect_stdout(said):
+            release_windows.main([tag, *args])
+        return said.getvalue()
+
+    def stops(self, why, *args, **kw):
+        with self.assertRaisesRegex(SystemExit, why):
+            self.go(*args, **kw)
+
+    def touched(self):
+        """What was asked of GitHub that changes something there."""
+        return [line for line in self.asked("") if line.startswith(("release upload", "release create", "release edit")) or "PATCH" in line or "DELETE" in line or "POST" in line]
+
+    def test_it_packs_tries_signs_and_adds_the_same_as_the_workflow(self):
+        self.publish("mac", self.mac())
+        self.go()
+        self.assertEqual(self.did, [("pack", self.sha, VERSION, "not-a-secret"), ("try", "windows"), ("try", "trial")])
+        files = self.there()[0]
+        self.assertEqual(set(files), {*MAC.values(), *WINDOWS.values(), "update.json", u.OLD_MANIFEST, u.OLD_SIGNATURE, MANIFEST})
+        part = self.parts()["windows"]
+        self.assertTrue(u.signed_by(u.public_keys(), part["manifest"].encode(), base64.b64decode(part["signature"])))
+        # Again: it is out, and nothing is packed.
+        self.stops("已经发布，不覆盖")
+        self.assertEqual(len(self.did), 3)
+        self.assertEqual(self.there()[0], files)
+
+    def test_whatever_is_wrong_is_said_before_it_packs(self):
+        self.publish("mac", self.mac())
+        before = self.touched()
+        def without(at):
+            said = at.read_bytes()
+            at.unlink()
+            return lambda: (at.write_bytes(said), at.chmod(0o600))
+        def instead(at, said):
+            back = at.read_text() if at.exists() else None
+            at.write_text(said)
+            return lambda: at.write_text(back) if back is not None else at.unlink()
+        def open_to_all():
+            (self.signing / "windows-update.pem").chmod(0o644)
+            return lambda: (self.signing / "windows-update.pem").chmod(0o600)
+        with contextlib.redirect_stderr(io.StringIO()):
+            for why, change in (
+                ("没提交的改动", lambda: instead(self.repo / "x", "x")),
+                ("^1$", lambda: instead(self.home / "commit", "0" * 40)),
+                ("^1$", lambda: without(self.home / "commit")),
+                ("^1$", lambda: without(self.home / "status")),
+                ("^1$", lambda: instead(self.home / "status", "failure x")),
+                ("没有签名用的私钥", lambda: without(self.signing / "windows-update.pem")),
+                ("别的用户也能读", open_to_all),
+                ("没有登录 GitHub 用的密钥", lambda: without(self.signing / "github-client-secret")),
+                ("两边一起传.*gh run cancel 7", lambda: instead(self.home / "runs", json.dumps([{"id": 6, "status": "completed"}, {"id": 7, "status": "waiting"}]))),
+            ):
+                back = change()
+                with self.subTest(why):
+                    self.stops(why)
+                back()
+            with mock.patch.object(u, "KEYS", self.tmp / "none.json"):
+                (self.tmp / "none.json").write_text('{"inUse": "", "spare": ""}')
+                self.stops("还没有更新签名的公钥")
+            self.stops("不是 Janus 的版本号", tag="v1.2")
+        self.assertEqual((self.did, self.touched()), ([], before))
+        # Nothing else was in the way.
+        self.go()
+
+    def test_the_commit_that_goes_out_is_the_tag_s_and_was_tested(self):
+        """What the checks of the two say, which the terminal shows."""
+        ready = SCRIPTS / "release-ready.sh"
+        self.passes(ready, TAG, cwd=self.repo)
+        (self.home / "commit").write_text("0" * 40)
+        self.refused("这里检出的不是", ready, TAG, cwd=self.repo)
+        (self.home / "commit").write_text(self.sha)
+        (self.home / "status").unlink()
+        self.refused("没有 janus/tested 标记", ready, TAG, cwd=self.repo)
+        self.git("commit", "-q", "--allow-empty", "-m", "not on main")
+        (self.home / "commit").write_text(self.git("rev-parse", "HEAD"))
+        self.refused("只能打在 main 的提交上", ready, TAG, cwd=self.repo)
+
+    def test_without_the_mac_s_release_it_makes_none_and_goes_on_from_there_later(self):
+        self.stops("Mac 版还没有发布(.|\n)*--packed")
+        self.assertEqual(self.touched(), [])
+        self.publish("mac", self.mac())
+        self.go("--packed")
+        self.assertEqual([one[0] for one in self.did], ["pack", "try", "try"])
+        self.assertIn("windows", self.parts())
+        # Out already, by these very files: a text that was not written is.
+        rel = self.there()[1]
+        (self.home / "release.json").write_text(json.dumps({**rel, "body": ""}))
+        self.go("--packed")
+        self.assertEqual(self.links(self.there()[1]), [MAC["installer"], WINDOWS["installer"]])
+
+    def test_only_what_was_packed_and_tried_for_the_tag_is_gone_on_with(self):
+        self.publish("mac", self.mac())
+        before = self.touched()
+        self.stops("不带 --packed 重新来", "--packed")
+        # One that was packed to try has no secret in it, and is not what a release needs.
+        (self.signing / "github-client-secret").unlink()
+        (self.signing / "windows-update.pem").unlink()
+        (self.home / "commit").unlink()
+        (self.home / "status").unlink()
+        self.assertIn("也没有发布", self.go("--dry-run"))
+        self.assertEqual(self.did[0][3], "")
+        self.assertTrue((self.repo / "dist" / "windows" / WINDOWS["installer"]).is_file())
+        self.assertFalse((self.repo / "dist" / "windows" / u.OLD_SIGNATURE).exists())
+        (self.home / "commit").write_text(self.sha)
+        (self.home / "status").write_text("success")
+        (self.signing / "windows-update.pem").write_bytes((self.keys / "in-use.pem").read_bytes())
+        (self.signing / "windows-update.pem").chmod(0o600)
+        self.stops("不带 --packed 重新来", "--packed")
+        (self.repo / "dist" / "windows-packed.json").write_text(json.dumps({"tag": TAG, "commit": "0" * 40}))
+        self.stops("不带 --packed 重新来", "--packed")
+        self.assertEqual(self.touched(), before)
+
+    def test_what_is_not_signed_as_the_app_asks_does_not_go_out(self):
+        self.publish("mac", self.mac())
+        before, signed = self.touched(), u.sign
+        def then(change):
+            def sign(folder, tag, private):
+                signed(folder, tag, private)
+                change(folder)
+            return mock.patch.object(u, "sign", sign)
+        def stranger(folder):
+            u.put(folder, self.keys / "stranger.pem")
+        def another(folder):
+            parts = release_files.read((folder / MANIFEST).read_text())
+            parts["windows"]["manifest"] = parts["windows"]["manifest"].replace("2026.12.01", "2026.12.02")
+            release_files.write(folder / MANIFEST, parts)
+        for change in (stranger, another, lambda folder: (folder / u.OLD_SIGNATURE).unlink()):
+            with then(change):
+                self.stops("没有签名，或者签名不对")
+        # A key that is none of the app's.
+        (self.signing / "windows-update.pem").write_bytes((self.keys / "stranger.pem").read_bytes())
+        self.stops("对不上")
+        # The app inside asks for others: it was packed for a test.
+        (self.signing / "windows-update.pem").write_bytes((self.keys / "in-use.pem").read_bytes())
+        self.did.clear()
+        with mock.patch.object(u, "for_release", side_effect=SystemExit("不是正式版的公钥")):
+            self.stops("不是正式版的公钥")
+        self.assertEqual([one[0] for one in self.did], ["pack"])
+        self.assertEqual(self.touched(), before)
+
+    def test_the_workflow_that_began_meanwhile_is_not_joined(self):
+        self.publish("mac", self.mac())
+        before = self.touched()
+        def pack(*args):
+            self.pack(*args)
+            (self.home / "runs").write_text(json.dumps([{"id": 7, "status": "in_progress"}]))
+        with mock.patch.object(release_windows, "pack", pack):
+            self.stops("两边一起传(.|\n)*--packed")
+        self.assertEqual(self.touched(), before)
+
+    def test_one_that_did_not_pass_is_not_kept(self):
+        self.publish("mac", self.mac())
+        with mock.patch.object(release_windows, "try_it", side_effect=SystemExit("✗ 正式包")):
+            self.stops("✗ 正式包")
+        self.assertFalse((self.repo / "dist" / "windows").exists())
+        self.stops("不带 --packed 重新来", "--packed")
+
+    def test_no_program_is_handed_the_secrets(self):
+        self.publish("mac", self.mac())
+        seen = []
+        def pack(*args):
+            seen.append({name: os.environ.get(name) for name in ("JANUS_GITHUB_CLIENT_SECRET", "WINDOWS_UPDATE_KEY")})
+            self.pack(*args)
+        with mock.patch.object(release_windows, "pack", pack):
+            self.go(JANUS_GITHUB_CLIENT_SECRET="given", WINDOWS_UPDATE_KEY="a key")
+        self.assertEqual(seen, [{"JANUS_GITHUB_CLIENT_SECRET": None, "WINDOWS_UPDATE_KEY": None}])
+        self.assertEqual(self.did[0][3], "given")
+
+
+class InWindows(unittest.TestCase):
+    """What is asked of the machine, without one."""
+
+    def test_the_secret_is_in_the_file_that_is_given_and_nowhere_else(self):
+        did, given = [], []
+        def vm(*args):
+            did.append(args[0])
+            if args[0] == "give":
+                given.append((Path(args[1]).read_text(), Path(args[1]).stat().st_mode & 0o777, args[1]))
+        def step(one):
+            did.append(one.name)
+            self.assertNotIn("the-secret", repr(one))
+            self.assertEqual("GITHUB_CLIENT_SECRET" in repr(one), one.name == "pack")
+            return 0, 1.0
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(janus_tests, "vm", vm), mock.patch.object(janus_tests, "run_step", step), \
+                mock.patch.object(janus_tests, "put_checkout"), mock.patch.object(janus_tests, "collect"), mock.patch.object(release_windows.winvm, "scp"), \
+                mock.patch.object(release_windows.winvm, "powershell"), mock.patch.object(release_windows.packing, "fetch"), \
+                mock.patch.object(release_windows.winvm, "copy", lambda *_: did.append("copy")):
+            release_windows.pack("c", VERSION, "the-secret", None, 14, Path(tmp) / "out", Path(tmp))
+        self.assertEqual(did, ["start", "pack-trial", "give", "pack", "take-back", "copy", "copy", "copy", "stop"])
+        self.assertEqual(given[0][:2], ("the-secret", 0o600))
+        self.assertFalse(Path(given[0][2]).exists())
 
 
 class Retrying(Release):

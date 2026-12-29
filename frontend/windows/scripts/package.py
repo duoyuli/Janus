@@ -94,6 +94,16 @@ def fetch(url, sha256, into):
     return at
 
 
+def fetch_node(cache):
+    version, sha256 = NODE
+    return fetch(f"https://nodejs.org/dist/v{version}/node-v{version}-win-x64.zip", sha256, cache)
+
+
+def fetch_vpk(cache):
+    version, sha256 = VPK
+    return fetch(f"https://api.nuget.org/v3-flatcontainer/vpk/{version}/vpk.{version}.nupkg", sha256, cache / "vpk")
+
+
 def build(version, app, repo, keys, secret):
     """The app in `app`, and the service built beside it: the two do not wait for each other. The service alone is given `secret`."""
     flags = f"CARGO_TARGET_{TARGET.upper().replace('-', '_')}_RUSTFLAGS"
@@ -123,9 +133,8 @@ def build(version, app, repo, keys, secret):
 def add_node(app, cache):
     """node, npm and npx, what the agents' programs use: no headers and no corepack. `npm.ps1` stays out, since PowerShell would take it before
     `npm.cmd` and by default runs no scripts."""
-    version, sha256 = NODE
-    name = f"node-v{version}-win-x64"
-    archive = fetch(f"https://nodejs.org/dist/v{version}/{name}.zip", sha256, cache)
+    archive = fetch_node(cache)
+    name = archive.stem
     keep = ("node.exe", "npm", "npm.cmd", "npx", "npx.cmd", "LICENSE", "node_modules/npm/")
     with zipfile.ZipFile(archive) as z:
         for item in z.infolist():
@@ -161,8 +170,8 @@ def check(app, version, keys):
 
 def vpk(cache, work):
     """The tool that makes the installer, from the one package whose sum is above: `dotnet tool` keeps no sums of its own."""
-    version, sha256 = VPK
-    fetch(f"https://api.nuget.org/v3-flatcontainer/vpk/{version}/vpk.{version}.nupkg", sha256, cache / "vpk")
+    version = VPK[0]
+    fetch_vpk(cache)
     config = work / "nuget.config"
     config.write_text(f'<configuration><packageSources><clear/><add key="here" value="{cache / "vpk"}"/></packageSources></configuration>', encoding="utf-8")
     # A cache of packages of its own: one of the same name from elsewhere is not taken for it.
