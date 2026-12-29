@@ -151,4 +151,28 @@ struct WorkBesideTests {
         #expect(await run.act(.pause))
         #expect(server.written.last?.path == "/api/solos/hub/actions" && server.written.last?.body["expectedSequence"].int == 3, "its own keeps its position")
     }
+
+    /// Its question is answered at the work that asked, and what was half written when it is settled
+    /// elsewhere stays with this conversation.
+    @Test func aQuestionOfTheWorkIsAnsweredThere() async throws {
+        let (_, run, server) = try await opened()
+        defer { run.close() }
+        func asking(_ keys: [String]) -> Served.Record {
+            var view = hub([item("w1", waiting: true)])
+            view["cards"] = .array(keys.map { key in
+                ["key": JSON("w1/\(key)"), "kind": "question", "seq": 1, "title": "用哪种", "answerable": true, "of": ["id": "w1", "owner": "solo", "title": "做 w1", "people": [bojun]],
+                 "reply": ["body": ["type": "answer", "key": JSON(key), "answer": "", "note": ""], "pick": "answer", "text": "note", "free": "answer",
+                           "needs": [["at": ["answer"], "title": "回答"]]]]
+            })
+            return Served.Record(view)
+        }
+        run.show(view: asking(["q1", "q2"]))
+        run.notes["w1/q1"] = "按行"
+        await run.answer(try #require(run.state.cards.first))
+        let sent = try #require(server.written.last)
+        #expect(sent.path == "/api/solos/w1/actions" && sent.body["key"].str == "q1" && !sent.body["expectedSequence"].exists)
+        run.notes["w1/q2"] = "写到一半"
+        run.show(view: asking([]))
+        #expect(run.sessionDrafts[.member("lead")] == "写到一半", "what was sent does not come back")
+    }
 }

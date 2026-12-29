@@ -38,7 +38,7 @@ Janus 是 ACP 客户端：每个会话启动一个 Agent 的运行组件，经 s
 - 不用计划模式：打开时关掉，也不列给用户选。
 - 有的权限模式只在打开会话时生效（`Profile::opening_modes`），这样打开的会话中途不能切换模式。
 - Janus 自己的工具在每种 Agent 里都要不经询问就能调用，不然选了会询问的模式，协作者连结果都交不上来。做法各不相同：请求里认得出工具的由 Janus 直接允许（[`janus_own`](../../backend/crates/janus-session/src/calls.rs)），认不出的写进 Agent 自己的规则（OpenCode 的 `launch_opening`）。
-- 其他批准和表单原样交给用户，选项一个不少，回复的是 Agent 自己的选项。用户拒绝而 Agent 没给拒绝的选项时，回复「已取消」，绝不退成某个允许的选项（[`Sessions::user_request`](../../backend/crates/janus-session/src/requests.rs)）。
+- 其他批准和表单原样交给用户，选项一个不少，回复的是 Agent 自己的选项。用户拒绝而 Agent 没给拒绝的选项时，回复「已取消」，绝不退成某个允许的选项（[`Sessions::user_request`](../../backend/crates/janus-session/src/requests.rs)）。Agent 进程在等回答时退出，请求跟着撤回。
 
 <a id="turns"></a>
 ## 一轮、目标和插话

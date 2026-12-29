@@ -62,6 +62,7 @@ With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt; with a `lead-thinks-dies` file it
 thinks and then fails each of them; with a `goal-refuse` file it turns its
 "/goal" away once, as Claude Code in an untrusted folder ("only available in trusted workspaces"), and the file is removed.
+With an `ask-dies` file it exits while a request of its own waits for the person (the file is removed).
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup; with a
 `start-hold` file it answers only once the file is gone, like an agent slow to start (logged "start held").
 With a `child` file it keeps a program going that heeds nothing and ends by itself after ten minutes, like a server an
@@ -552,6 +553,15 @@ def on_term(signum, _frame):
 signal.signal(signal.SIGTERM, on_term)
 
 
+def die_asking(answered):
+    """Exit once FAKE_DIR/ask-dies is there (removed), as an agent that dies while the person is asked."""
+    path = os.path.join(DIR, "ask-dies")
+    while not answered.wait(0.05):
+        if os.path.exists(path):
+            os.remove(path)
+            os._exit(1)
+
+
 def ask_client(method, params):
     """Send a request to the client and block until its response arrives. One for approval is not sent by an
     agent that skips them: it is as if the person allowed it once."""
@@ -559,9 +569,12 @@ def ask_client(method, params):
         return {"outcome": {"outcome": "selected", "optionId": params["options"][0]["optionId"]}}
     rid = f"fake-{method}"
     send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+    answered = threading.Event()
+    threading.Thread(target=die_asking, args=(answered,), daemon=True).start()
     for line in STDIN:
         msg = json.loads(line)
         if msg.get("id") == rid and "method" not in msg:
+            answered.set()
             return msg.get("result")
     sys.exit(0)
 

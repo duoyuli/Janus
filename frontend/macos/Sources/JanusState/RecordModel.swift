@@ -274,13 +274,38 @@ package final class RecordModel {
     /// cancelling a form (`action`) sends the reply's body with that action and nothing filled in.
     package func answer(_ card: ServedCard, action: InputAction = .accept) async {
         guard let reply = card.reply, let draft = drafted(card) else { return }
+        var body = draft.body
         if action != .accept {
-            var body = reply.body
+            body = reply.body
             body["action"] = JSON(action.rawValue)
-            await act(.served(body), to: card.of?.ref)
-        } else if draft.missing.isEmpty {
-            await act(.served(draft.body), to: card.of?.ref)
+        } else if !draft.missing.isEmpty { return }
+        answered.insert(card.key)
+        guard await send(.served(body), to: card.of?.ref) != .done else { return }
+        answered.remove(card.key)
+        // Its card may have gone while the answer was on its way.
+        if !state.cards.contains(where: { $0.key == card.key }) { keepWritten(on: [card]) }
+    }
+
+    /// The cards whose answer from here is on its way or arrived: what is written on them went with it.
+    @ObservationIgnored private var answered: Set<String> = []
+
+    /// `gone` no longer wait, and not for an answer from here (answered elsewhere, withdrawn): what the
+    /// person was writing on them goes into the composer on screen, after what is typed there.
+    private func keepWritten(on gone: [ServedCard]) {
+        var kept = false
+        for card in gone {
+            let words = card.written(note: notes[card.key] ?? "", form: forms[card.key]?.object ?? [:])
+            picks[card.key] = nil
+            notes[card.key] = nil
+            forms[card.key] = nil
+            guard !answered.contains(card.key), !words.isEmpty else { continue }
+            // The panel's when it is that conversation's card: that is where they wrote.
+            let target = shownSessions.last { state.session($0).requests.contains { $0.key == card.key } } ?? .member("lead")
+            let typed = sessionDrafts[target] ?? ""
+            sessionDrafts[target] = typed.isEmpty ? words : typed + "\n" + words
+            kept = true
         }
+        if kept { store.show(L.text("这个请求不用回答了，你写的已移到输入框")) }
     }
     /// Each composer's draft; a change asks the server what the composer offers for it.
     package var sessionDrafts: [SessionTarget: String] = [:] {
@@ -698,6 +723,8 @@ package final class RecordModel {
     /// after asking. Counted from the asking, the record and its preview were drawn together until
     /// the next read, and the conversation, kept at its bottom, jumped back when the preview went.
     func show(view: Served.Record) {
+        let open = Set(view.cards.map(\.key))
+        keepWritten(on: state.cards.filter { !open.contains($0.key) })
         state = view
         viewSeq = view.seq
         showPreviews()
@@ -767,8 +794,14 @@ package final class RecordModel {
     /// A Run action: de-duplicated by `commandId`, guarded by `expectedSequence`; a 409 refreshes once and tries again.
     /// `to`: it goes to a piece of work handed out instead, shown here; that record's own sequence is not known here.
     @discardableResult
-    package func act(_ action: RunAction, to: RecordRef? = nil) async -> Bool {
-        guard replay == nil else { return false }
+    package func act(_ action: RunAction, to: RecordRef? = nil) async -> Bool { await send(action, to: to) != .failed }
+
+    /// What came of an action: done; an answer to a request already settled elsewhere, which changed
+    /// nothing; or not done.
+    private enum Outcome { case done, settled, failed }
+
+    private func send(_ action: RunAction, to: RecordRef? = nil) async -> Outcome {
+        guard replay == nil else { return .failed }
         var body = action.body
         body["commandId"] = JSON(UUID().uuidString)
         for attempt in 0..<2 {
@@ -776,13 +809,18 @@ package final class RecordModel {
             do {
                 let answer = try await api.post("\(to.map { $0.owner.path($0.id) } ?? base)/actions", body)
                 // An answer to a request settled elsewhere meanwhile: the server says so, in words.
-                if let note = answer["note"].string { store.show(note) }
-                if to != nil { scheduleLoad(); return true }
+                if let note = answer["note"].string {
+                    store.show(note)
+                    // The card answered here is still shown: read what is so.
+                    scheduleLoad()
+                    return .settled
+                }
+                if to != nil { scheduleLoad(); return .done }
                 switch action {
                 case .crew where owner == .solo && answer["owner"].string == Owner.run.rawValue:
                     // The chat became a task under the same id: its page is a task's from here on.
                     store.becameRun(id)
-                    return true
+                    return .done
                 case .crew, .project: await read()
                 default: break
                 }
@@ -792,16 +830,16 @@ package final class RecordModel {
                     // Opening a chat is the person looking at it: nothing to tell them.
                     if action != .open { store.show(action == .resumeRun ? L.text("已从中断处继续") : L.text("正在接上会话")) }
                 }
-                return true
+                return .done
             } catch let err as APIError where err.status == 409 && attempt == 0 && to == nil {
                 await read()
                 continue
             } catch {
                 store.fail(error)
-                return false
+                return .failed
             }
         }
-        return false
+        return .failed
     }
 
     // MARK: Members
