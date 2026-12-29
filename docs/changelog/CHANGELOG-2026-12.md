@@ -4,6 +4,18 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.25
+
+- 修复：发给管家的话里带有一种特殊的换行（从微信粘贴的文字里常有）时，管家 5 分钟没有反应，然后提示模型没有回应，之后的每一句也都失败。现在能正常回答，以前卡住的对话不用清空，再发一句就行。
+- 修复：同样的换行出现在回复里时，Mac 应用可能不会马上显示那条回复，要等下一条消息来了才补上；Pi 的回复里有它时可能丢掉一段。现在都完整显示。更新后，Pi 的运行组件会自动重新安装一次。
+- 改进：管家的进程读不懂收到的内容时马上说明，不再让你等 5 分钟。
+- 稳定性：Janus 同时启动几个程序时，极少数情况下其中一个可能会一直等另一个结束。现在一个一个启动，不会再互相等。
+
+- Fixed: when a message to the Steward held a special kind of line break, common in text pasted from WeChat, the Steward went quiet for 5 minutes, said the model had not responded, and failed on every message after it. It now answers as usual. A conversation that got stuck this way does not need clearing: just send another message.
+- Fixed: when the same line break was in a reply, the Mac app might not show that reply until the next message came, and part of a reply from Pi could be lost. Both are now shown in full. After the update, Pi's runtime installs itself again once.
+- Improved: when the Steward's process cannot read what it was sent, it says so at once instead of leaving you waiting for 5 minutes.
+- Stability: when Janus started several programs at once, in rare cases one of them could be left waiting for another to end. They now start one after another, so none waits on another.
+
 ## 2026.12.24
 
 - 修复：填在 Codex、Grok 和 Antigravity 的环境变量里的密钥，以前和普通设置一起存在数据库里。现在和其他密钥一样单独存放，文件只有你自己能读；升级时自动搬过去，不用重新填。

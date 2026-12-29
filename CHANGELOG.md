@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Only the latest 10 versions are here; the earlier ones are summed up in the last section, and their own notes are in [docs/changelog/](docs/changelog/). How to write a section and release it is in [CI and releases](docs/operations/20261101-ci_release.md#release).
 
+## 2026.12.29.2
+
+**Mac 和 Windows**
+
+- 改进：提议新的数字员工只找招聘顾问，把活派出去只找接口人，各找各的人，不用再设置。数字员工的编辑页去掉了「可以在对话里提议数字员工」和「可以派活」两个开关。以前给别人打开过的，更新后不再有这项能力；给招聘顾问或接口人关掉过的，更新后会重新有。
+- 改进：和接口人的对话不能再拉人进来，要别人做的事由它派出去。开始页选了接口人时，也不再有「拉人一起做」和「临时拉一支队伍」。以前要等它派出去的活都结束才能拉人。
+- 数据版本升到 164。升级前照常自动备份。
+
+**Mac and Windows**
+
+- Improved: only the recruiter proposes new digital employees, and only the liaison hands work out, so it is clear whom to ask and there is nothing to set up. The editor of a digital employee no longer has the switches "Can propose digital employees in a chat" and "Can hand out work". Anyone else you had turned them on for can no longer do it after the update, and the recruiter and the liaison can again if you had turned them off.
+- Improved: you can no longer bring people into a chat with the liaison, who hands out whatever others should do. With the liaison picked on the start page, "Bring People In" and "Put a Team Together" are gone too. Before, you could bring people in once everything the liaison had handed out was over.
+- The data version is now 164. A backup is made before the upgrade, as always.
+
 ## 2026.12.29.1
 
 **Mac 和 Windows**
@@ -330,21 +344,9 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: text and symbols across the app now come in a few set sizes, and in the light appearance the two shades of secondary text can be told apart.
 - New: in a team task, the lead and the collaborators can see how someone else's subtask is being done: what was said lately, which commands ran and which failed, with any one of them opened in full. Work going the wrong way is noticed sooner, and something found midway can be used without waiting for the result. Whoever looks for problems before delivery does not see any of this, so their judgment stays their own.
 
-## 2026.12.25
-
-- 修复：发给管家的话里带有一种特殊的换行（从微信粘贴的文字里常有）时，管家 5 分钟没有反应，然后提示模型没有回应，之后的每一句也都失败。现在能正常回答，以前卡住的对话不用清空，再发一句就行。
-- 修复：同样的换行出现在回复里时，Mac 应用可能不会马上显示那条回复，要等下一条消息来了才补上；Pi 的回复里有它时可能丢掉一段。现在都完整显示。更新后，Pi 的运行组件会自动重新安装一次。
-- 改进：管家的进程读不懂收到的内容时马上说明，不再让你等 5 分钟。
-- 稳定性：Janus 同时启动几个程序时，极少数情况下其中一个可能会一直等另一个结束。现在一个一个启动，不会再互相等。
-
-- Fixed: when a message to the Steward held a special kind of line break, common in text pasted from WeChat, the Steward went quiet for 5 minutes, said the model had not responded, and failed on every message after it. It now answers as usual. A conversation that got stuck this way does not need clearing: just send another message.
-- Fixed: when the same line break was in a reply, the Mac app might not show that reply until the next message came, and part of a reply from Pi could be lost. Both are now shown in full. After the update, Pi's runtime installs itself again once.
-- Improved: when the Steward's process cannot read what it was sent, it says so at once instead of leaving you waiting for 5 minutes.
-- Stability: when Janus started several programs at once, in rare cases one of them could be left waiting for another to end. They now start one after another, so none waits on another.
-
 ## 更早的版本 / Earlier versions
 
-2026.12.24 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
+2026.12.25 及以前的版本加起来做了这些，后来去掉的不列。逐版的变化见 [12 月](docs/changelog/CHANGELOG-2026-12.md)和 [11 月](docs/changelog/CHANGELOG-2026-11.md)的归档。
 
 - **项目**：项目是电脑上的一个文件夹，可以选已有的、新建，或者克隆一个 Git 仓库；在里面交给一个人是对话，交给几个人是团队任务，记忆和共享资料大家共用。
 - **团队任务**：负责人把目标拆成带验收标准的子任务，派给协作者并行做；交付前请没做这件事的人挑错，最多两轮，没解决的问题逐条列给你选。在 Git 仓库里用副本改，没有遗留问题时合回你的分支，冲突由负责人解决；没提交的改动可以选带不带上。任务能暂停、接管、插话、返工、加人换人，有一条时间线看每个人在做什么；服务重启后从断的地方继续，重开一次仍没有进展就停下等你。团队预设哪个项目都能用，也可以为一次任务临时拉一支队伍。
@@ -360,7 +362,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - **应用**：中英文界面，应用内更新和测试版渠道，新手引导和演示，时区、开机时打开、一键反馈；终端里的 Agent 可以用 `janus` 命令替你配好 Janus。
 - **安全**：接口只在本机监听并要令牌，凭据单独存放，不进数据库和日志；Agent 的配置和你自己的分开。升级数据前自动备份。
 
-What 2026.12.24 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
+What 2026.12.25 and the versions before it added up to, leaving out what was later removed. The notes of each version are in the archives for [December](docs/changelog/CHANGELOG-2026-12.md) and [November](docs/changelog/CHANGELOG-2026-11.md).
 
 - **Projects**: a project is a folder on your Mac, one you have, a new one, or a Git repository to clone. Hand something to one person there and it is a chat, to several and it is a team task, and they all share the project's memory and context.
 - **Team tasks**: a lead splits the goal into subtasks with acceptance criteria and hands them to collaborators who work in parallel. Before delivery, someone who did not do the work looks for problems, in at most two rounds, and what is unresolved is listed for you to decide on one by one. In a Git repository the work happens in a copy and is merged back into your branch when nothing is unresolved, with conflicts settled by the lead; you choose whether uncommitted changes come along. A task can be paused, taken over, steered and sent back, and people added or changed; a timeline shows who is doing what. It goes on where it broke off after a restart, and stops to wait for you when a second start gets nowhere. Team presets work in any project, and a team can be put together for one task.
