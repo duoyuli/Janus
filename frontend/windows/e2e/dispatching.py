@@ -1,5 +1,6 @@
 """A chat whose digital employee hands work out: what it handed out, what of it waits on the person, and what comes back."""
 
+import json
 import os
 
 from app import drawn
@@ -12,10 +13,10 @@ HUB = "接口人"
 
 def give(board, goal, title, who):
     """The scripted agent of the chat hands `goal` out to the digital employee `who`; the id of the record it became."""
-    said, refused = board.call("dispatch", {"title": title, "goal": goal, "to": {"employee": who}})
+    said, refused = board.call("dispatch", {"to": who, "title": title, "goal": goal})
     if refused:
         raise AssertionError(f"派活被拒绝：{said}")
-    return said
+    return json.loads(said)["id"]
 
 
 def work(ctx, hub, lang="zh"):
@@ -43,8 +44,8 @@ def dispatch(ctx, c):
     c(note and note in st["texts"] and not st["run"]["dispatched"]["items"], f"输入框旁边写着它自己不改（{note}）；没派过活，没有顶部那一行")
 
     board = ctx.fake.board(hub, "lead")
-    give(board, "[slow] 合计先舍入再相加", "修正合计", ctx.employee)
-    give(board, "[ask-diff] 把依赖升到最新", "升级依赖", ctx.employee)
+    fix = give(board, "[slow] 合计先舍入再相加", "修正合计", ctx.employee)
+    up = give(board, "[ask-diff] 把依赖升到最新", "升级依赖", ctx.employee)
     st = app.until(lambda s: [r["kind"] for r in lead(s)["rows"]].count("dispatched") == 2 and [r for r in lead(s)["requests"] if r["of"]], "两张卡片，一件等审批", show=lambda s: (s["run"]["dispatched"], lead(s)["requests"]))
     now = work(ctx, hub)
     given = st["run"]["dispatched"]
@@ -62,7 +63,6 @@ def dispatch(ctx, c):
     c(drawn(app.picture("dispatch-all")), "每件一行：谁在做、到哪一步（dispatch-all.png）")
 
     app.do("draft member:lead 等会儿说", f"click {next(e for e in each if e.startswith('修正合计'))}")
-    fix, up = now["修正合计"]["id"], now["升级依赖"]["id"]
     st = app.until(lambda s: (s["run"]["dispatched"]["open"] or {}).get("id") == fix and s["run"]["dispatched"]["open"]["loaded"], "右边是修正合计那件活", show=lambda s: s["run"]["dispatched"])
     c(st["screen"] == f"solo:{hub}" and st["run"]["panel"] == f"work:{fix}" and st["run"]["dispatched"]["open"]["panel"] == "talk", "页面还是接口人的对话，那件活在右侧打开")
     app.do("shot dispatch-beside")
@@ -78,10 +78,10 @@ def dispatch(ctx, c):
     wait(lambda: ctx.run(up).has("approval.granted"), "那件活收到了批准", 30)
     c(not chat.has("approval.granted"), "接口人自己的记录里没有这次审批")
 
-    app.do("answer no", "click 停止")
+    app.do("answer no", "click 停止 修正合计")
     st = app.until(lambda s: s["asked"], "停下之前先问")
     c("停下「修正合计」？" in str(st["asked"]) and work(ctx, hub)["修正合计"]["canStop"], f"答「不」，它还在做（{st['asked']}）")
-    app.do("answer yes", "click 停止")
+    app.do("answer yes", "click 停止 修正合计")
     wait(lambda: not work(ctx, hub)["修正合计"]["canStop"], "答「是」，那件活停下", 30)
 
     back = lambda s: [r for r in lead(s)["rows"] if r["kind"] == "handedBack"]  # noqa: E731
@@ -93,15 +93,19 @@ def dispatch(ctx, c):
 
     rows = {r["id"]: r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"]}
     c(hub in rows and not {fix, up} & set(rows) and {fix, up} == {r["id"] for r in rows[hub]["under"]["records"]}, "派出的活不单独列在项目下，收在接口人下面")
+    title = rows[hub]["title"]
     st = app.do()
-    c("展开派出的活" in st["clickable"] and "升级依赖" not in st["clickable"], "侧栏里默认收起")
-    st = app.until(lambda s: "收起派出的活" in s["clickable"] and "升级依赖" in s["clickable"], "点箭头展开", "click 展开派出的活", show=lambda s: s["sidebar"])
+    c(f"展开派出的活 {title}" in st["clickable"] and "升级依赖" not in st["clickable"], "侧栏里默认收起")
+    st = app.until(lambda s: f"收起派出的活 {title}" in s["clickable"] and "升级依赖" in s["clickable"], "点箭头展开", f"click 展开派出的活 {title}", show=lambda s: s["sidebar"])
     app.do("shot dispatch-sidebar")
     app.until(lambda s: s["screen"] == f"solo:{up}", "点一件就打开它自己的页面", "click 升级依赖", show=lambda s: s["screen"])
-    app.do("shot dispatch-own-page")
-    app.do("click 收起派出的活", "shot dispatch-folded")
+    st = app.until(lambda s: s["run"]["loaded"] and s["run"]["dispatched"]["from"] == hub, "它自己的页面写着是谁派的", "shot dispatch-own-page", show=lambda s: s["run"]["dispatched"])
+    told = lead(st)["bubbles"][0]
+    c(told["by"] and told["by"] in st["clickable"], f"交代的话写着是谁派的，不画成用户说的（{told['by']}）")
+    app.do(f"click 收起派出的活 {title}", "shot dispatch-folded")
     c(drawn(app.picture("dispatch-folded")), "收起以后，接口人那一行亮着（dispatch-folded.png）")
-    app.do("click 展开派出的活")
+    app.do(f"click 展开派出的活 {title}")
+    st = app.until(lambda s: s["screen"] == f"solo:{hub}", "回到接口人的对话", f"click {told['by']}", show=lambda s: s["screen"])
     c(all(drawn(app.picture(p)) for p in ("dispatch-sidebar", "dispatch-own-page")), "展开的侧栏和它自己的页面（dispatch-sidebar.png、dispatch-own-page.png）")
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']}，{st['problems']}）")
     leave(app)
@@ -110,7 +114,7 @@ def dispatch(ctx, c):
     app.ready("英文界面连上服务")
     states = {i["state"]["text"] for i in work(ctx, hub, "en").values()}
     st = app.until(lambda s: s["run"] and s["run"]["loaded"] and states <= set(s["texts"]), "英文的卡片", f"open solo:{hub}", show=lambda s: s["texts"])
-    c("Open" in st["clickable"] and hub in st["sidebar"]["unfolded"], f"按钮和状态都是英文，侧栏上次展开的还开着（{states}）")
+    c("Open 升级依赖" in st["clickable"] and hub in st["sidebar"]["unfolded"], f"按钮和状态都是英文，侧栏上次展开的还开着（{states}）")
     app.do("shot dispatch-english")
     c(drawn(app.picture("dispatch-english")), "英文（dispatch-english.png）")
 

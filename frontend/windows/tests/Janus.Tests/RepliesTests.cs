@@ -17,7 +17,8 @@ public sealed class RepliesTests
     public void What_is_set_up_and_the_sidebar()
     {
         var setup = new Setup(Replies["setup"]);
-        Assert.Equal(["lead", "m1"], setup.Employees.Select(e => e.Name));
+        Assert.Equal(["lead", "m1", "接口人"], setup.Employees.Select(e => e.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("liaison", setup.Employees.Single(e => e.Json["canDispatch"].Truthy).Id);
         Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "临时队伍")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
         Assert.IsType<Who.Team>(setup.Projects.Single(p => p.Id == "ws").Who);
         Assert.Equal((new One(One.Kind.Agent, "fake"), new Who.Single(new(One.Kind.Agent, "fake"))), (setup.TemporaryWho, setup.NewProjectWho));
@@ -82,6 +83,25 @@ public sealed class RepliesTests
         Assert.Equal(2, row.InCopy?.Files);
         Assert.EndsWith("\n2 个文件还在副本里，没进 main", row.InCopy?.Hint, StringComparison.Ordinal);
         Assert.All(new SidebarView(Replies["sidebar"]).All, r => Assert.Null(r.InCopy));
+    }
+
+    [Fact]
+    public void A_chat_that_handed_work_out_and_that_work()
+    {
+        var view = new RecordView(Replies["chatDispatching"]);
+        var item = Assert.Single(view.Dispatched.Items);
+        Assert.Equal(("改 CSV 导出", "m1", Owner.Solo, "还没合并", "改了 1 个文件", false, false), (item.Title, item.Who, item.Owner, item.State.Text, item.Detail, item.Waiting, item.CanStop));
+        Assert.Equal(("", null), (view.Dispatched.Lines, view.From));
+        Assert.NotNull(view.Note);
+        var lines = Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).ToList();
+        Assert.Contains(new Line.Dispatched(item.Id), lines);
+        var back = Assert.Single(lines.OfType<Line.HandedBack>());
+        Assert.Equal((item.Id, "m1交回给接口人：改好了。", "改好了。\n\n测试都过了。"), (back.Id, back.Brief, back.Text));
+
+        var chat = new RecordRow(Replies["rowDispatching"]);
+        Assert.Equal((0, 0, item.Id), (chat.Under!.Waiting, chat.Under.More, chat.Under.Records.Single().Id));
+        var from = new RecordView(Replies["chatDispatched"]).From!;
+        Assert.Equal((chat.Id, Owner.Solo), (from.Id, from.Owner));
     }
 
     [Fact]

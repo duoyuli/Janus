@@ -2168,3 +2168,4 @@
 "收起派出的活" = "Hide the work handed out";
 "还有 %lld 件" = "%lld more";
 "这个请求不用回答了，你写的已移到输入框" = "This request no longer needs an answer. What you wrote is in the message box.";
+"来自对话" = "From a chat";

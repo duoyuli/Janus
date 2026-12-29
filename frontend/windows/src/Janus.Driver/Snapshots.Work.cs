@@ -196,7 +196,7 @@ public sealed partial class Snapshots
             ("suggestions", Json.List(talk.Suggestions.Rows.Select(r => Json.Of(("label", r.Label), ("group", r.Group), ("from", r.From))))), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
             ("onTheirWay", Strings(talk.Session.Pending.Select(p => p.Text))),
-            ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("images", b.Images.Count))))),
+            ("bubbles", Json.List(talk.Rows.OfType<Row.Item>().Select(i => i.Piece.Line).OfType<Line.Bubbles>().SelectMany(b => b.Items).Select(b => Json.Of(("text", b.Text), ("via", b.Via), ("by", b.By?.Line), ("images", b.Images.Count))))),
             ("controls", Strings(talk.Session.Controls.Select(c => c.Label))));
     }
 
@@ -216,7 +216,7 @@ public sealed partial class Snapshots
     };
 
     /// <summary>What a chat handed out, and the piece in its panel.</summary>
-    private static Json Handed(RecordModel run) => Json.Of(("line", run.View.Dispatched.Line), ("waitingLine", run.View.Dispatched.WaitingLine), ("waiting", run.View.Dispatched.Waiting),
+    private static Json Handed(RecordModel run) => Json.Of(("from", run.View.From?.Id), ("line", run.View.Dispatched.Line), ("waitingLine", run.View.Dispatched.WaitingLine), ("waiting", run.View.Dispatched.Waiting),
         ("items", Json.List(run.View.Dispatched.Items.Select(i => Json.Of(("id", i.Id), ("title", i.Title), ("who", i.Who), ("state", i.State.Text), ("detail", i.Detail), ("waiting", i.Waiting), ("canStop", i.CanStop))))),
         ("open", run.Work is not { } work ? Json.Null : Json.Of(("id", work.Id), ("loaded", work.Loaded), ("panel", Name(work.Panel.Open)), ("changes", work.Reviews.Shown?.Path),
             ("conversations", Json.Of([.. work.Shown.Select(t => (t.Target.Key, Talk(work, t)))])))));

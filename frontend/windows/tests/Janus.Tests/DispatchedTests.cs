@@ -67,6 +67,17 @@ public sealed class DispatchedTests
         Assert.Equal(("", 0, "在副本里改"), (none.Dispatched.Lines, none.Dispatched.Items.Count, none.Note));
     }
 
+    [Fact]
+    public void What_the_chat_told_the_one_who_does_it_is_not_the_persons()
+    {
+        var said = Assert.IsType<Line.Bubbles>(Line.Of(Json.Parse("""
+            {"kind":"bubbles","items":[{"text":"改 CSV 导出","by":{"line":"接口人派给 m1","people":[{"id":"hub","name":"接口人"}]}},{"text":"列名改成中文","by":null},{"text":"旧的"}]}
+            """)));
+        Assert.Equal(["接口人派给 m1", null, null], said.Items.Select(b => b.By?.Line));
+        Assert.Equal("接口人", said.Items[0].By!.People.Single().Name);
+        Assert.Equal(Starter.Chat, new RecordRow(Json.Parse("""{"id":"w1","origin":"chat"}""")).From);
+    }
+
     /// <summary>Events are counted by record: the seventh of the work is not the seventh of the chat.</summary>
     [Fact]
     public void A_request_of_the_work_is_not_taken_for_one_of_the_chats_own_events()

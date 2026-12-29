@@ -57,8 +57,10 @@ internal static class DispatchedCard
     public static Border Of(RecordModel run, Dispatched item)
     {
         var words = Parts.Column(2, Parts.Text(item.Title, Face.Strong), Parts.Line(10, Parts.Text(item.Who, Face.Note, Theme.Dim), item.Detail.Length == 0 ? null : Parts.Text(item.Detail, Face.Note, Theme.Faint)));
-        var ways = Parts.Line(4, Parts.Link(L.Text("打开"), () => run.Open(item)), item.CanStop ? Parts.Link(L.Text("停止"), () => _ = run.Stop(item)) : null);
+        var ways = Parts.Line(4, Act(L.Text("打开"), () => run.Open(item)), item.CanStop ? Act(L.Text("停止"), () => _ = run.Stop(item)) : null);
         ways.HorizontalAlignment = HorizontalAlignment.Right;
+        // Several cards have the same buttons: each says whose it is.
+        Button Act(string words, Action act) => Parts.Named(Parts.Link(words, act), $"{words} {item.Title}");
         return Parts.Named(new Border
         {
             Child = Parts.Column(4, Parts.Row(10, 1, new Avatars(run.Root, item.People, 28, 3), words, State(item)), ways),

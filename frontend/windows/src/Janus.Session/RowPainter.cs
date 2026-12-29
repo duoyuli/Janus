@@ -223,7 +223,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         switch (line)
         {
             case Line.Divider(var when, var where, var images) when e.Opens && View.Task:
-                var goal = SaidBubble.Of(run, new(View.Goal, images, ""));
+                var goal = SaidBubble.Of(run, new(View.Goal, images, "", View.From?.By));
                 ToolTipService.SetToolTip(goal, string.Join('\n', [when, .. where]));
                 return goal;
             case Line.Divider(var text, var under, var images):

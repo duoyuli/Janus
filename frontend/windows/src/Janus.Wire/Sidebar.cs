@@ -9,7 +9,7 @@ public sealed record Pill(string Text, Tone Tone)
 }
 
 /// <summary>Who else than the person starts work.</summary>
-public enum Starter { Loop, Steward }
+public enum Starter { Loop, Steward, Chat }
 
 /// <summary>A task or a chat as every list shows it (`ListedRecord`, `backend/crates/janus-holding/src/lists.rs`).</summary>
 public sealed class RecordRow(Json j) : Served(j)
@@ -29,7 +29,7 @@ public sealed class RecordRow(Json j) : Served(j)
     public string? Project { get; } = j["project"].String;
     public string? ProjectName { get; } = j["projectName"].String;
     /// <summary>Who started it, when that was not the person.</summary>
-    public Starter? From { get; } = j["origin"].Str switch { "loop" => Starter.Loop, "steward" => Starter.Steward, _ => null };
+    public Starter? From { get; } = j["origin"].Str switch { "loop" => Starter.Loop, "steward" => Starter.Steward, "chat" => Starter.Chat, _ => null };
     /// <summary>What it handed out; null for nothing.</summary>
     public UnderRecord? Under { get; } = j["under"] is { IsNull: false } under ? new(under["waiting"].Int ?? 0, [.. under["records"].Array.Select(r => new RecordRow(r))], under["more"].Int ?? 0) : null;
     /// <summary>The folder it works in; empty for one with none.</summary>

@@ -202,6 +202,8 @@ public sealed class RecordView(Json j) : Served(j)
     public string? Summary { get; } = j["page"]["summary"].String;
 
     /// <summary>What it handed out.</summary>
+    /// <summary>The chat that handed this out; null for what the person began.</summary>
+    public DispatchedFrom? From { get; } = j["page"]["from"].IsNull ? null : new(j["page"]["from"]);
     public DispatchedWork Dispatched { get; } = DispatchedWork.Of(j["page"]["dispatched"]);
 
     /// <summary>What is said beside where the person writes in a chat: what it does itself and what it hands out, or that it works in a copy of the repository. Null for

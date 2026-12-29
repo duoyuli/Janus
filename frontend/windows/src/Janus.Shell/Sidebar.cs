@@ -110,12 +110,13 @@ internal sealed partial class Sidebar : View
         var help = string.Join('\n', new[] { r.InCopy?.Hint ?? r.Title, inset > 0 ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
         if (Store.Renaming == (r.Id, AppStore.ListPlace.Sidebar))
             return new("record " + r.Id, "renamed", () => new Border { Child = RecordLine.Rename(Store, r), Padding = new(inset, 0, 0, 0) });
-        // The arrow stands in the room its row is set in by: where there is none, what it handed out is listed by itself.
+        // The arrow stands in the room its row is set in by: where there is none, what it handed out stays folded.
         bool? open = inset > 0 && r.Under is not null ? Model.Unfolded.Contains(r.Id) : null;
+        // Folded, its row says what waits in there, and stands for a page of it: else no row would be lit.
+        var folded = open == true ? null : r.Under;
         var row = Row(new("record " + r.Id, r.Title)
         {
-            // Folded, it stands for the page of any it handed out: else no row would be lit.
-            On = On is Screen.Record(var id, _) && (id == r.Id || open == false && r.Under!.Records.Any(u => u.Id == id)), People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = given ? null : r.InCopy?.Files, Help = help, Inset = inset, Waiting = open == false ? r.Under!.Waiting : 0,
+            On = On is Screen.Record(var id, _) && (id == r.Id || folded?.Records.Any(u => u.Id == id) == true), People = r.People, Lit = r.AtWork || r.Waiting > 0 || folded?.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = given ? null : r.InCopy?.Files, Help = help, Inset = inset, Waiting = folded?.Waiting ?? 0,
         }, new Screen.Record(r.Id, r.Owner));
         // What its menu does goes by more than the row shows.
         return row with { Content = (row.Content, r, open), Make = () => Menus.On(open is { } unfolded ? Unfolds(r, row.Make(), unfolded, inset) : row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
@@ -124,7 +125,7 @@ internal sealed partial class Sidebar : View
     /// <summary><paramref name="row"/> with the arrow that lists what the chat handed out, or folds it.</summary>
     private Grid Unfolds(RecordRow r, UIElement row, bool open, double inset)
     {
-        var arrow = Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, open ? L.Text("收起派出的活") : L.Text("展开派出的活"), () => Model.Unfold(r.Id), Theme.Faint, 9);
+        var arrow = Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, $"{(open ? L.Text("收起派出的活") : L.Text("展开派出的活"))} {r.Title}", () => Model.Unfold(r.Id), Theme.Faint, 9);
         (arrow.Width, arrow.HorizontalAlignment, arrow.Margin) = (inset, HorizontalAlignment.Left, new(4, 0, 0, 0));
         return new() { Children = { row, arrow } };
     }
