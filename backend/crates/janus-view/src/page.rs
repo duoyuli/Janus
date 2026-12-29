@@ -209,7 +209,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::OutputCreated | EventKind::ArtifactPublished => "output",
         EventKind::ContextHandoff => "handoff",
         EventKind::QuestionAsked => "question",
-        EventKind::QuestionEscalated => "escalate",
+        EventKind::QuestionEscalated | EventKind::QuestionReturned => "escalate",
         EventKind::QuestionAnswered
         | EventKind::InputRequested
         | EventKind::ResultAmended
@@ -250,6 +250,7 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::RunMerged => Some(Tone::Green),
         EventKind::QuestionAsked
         | EventKind::QuestionEscalated
+        | EventKind::QuestionReturned
         | EventKind::ApprovalRequested
         | EventKind::InputRequested
         | EventKind::RunPaused

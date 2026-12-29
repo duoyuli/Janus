@@ -47,6 +47,8 @@ janus_base::wire_enum! {
         Steward = "steward",
         /// A page the session published: the comments and forms the person left on it.
         Page = "page",
+        /// The agent of the chat that dispatched the run (`dispatch`): its own words, not the person's.
+        Chat = "chat",
     }
 }
 

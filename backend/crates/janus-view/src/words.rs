@@ -18,6 +18,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
+use janus_model::session::first_asked::Returned;
 use janus_model::session::status::MemberStatus;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
@@ -65,6 +66,11 @@ pub struct QuotaNow {
 /// A collaborator that asked the lead, wherever its status is written.
 pub(super) fn lead_answers(l: Lang) -> &'static str {
     l.pick("等负责人回答", "Waiting for the lead's answer")
+}
+
+/// A question the chat that dispatched the run has: whose it is to answer, and that the person may.
+pub(super) fn first_has_it(name: &str, l: Lang) -> String {
+    tr!(l, "先交给 {name} 回答了，你也可以直接答", "{name} has it first; you can answer it yourself too")
 }
 
 impl Words {
@@ -676,6 +682,14 @@ impl Words {
             } else {
                 format!("{subtask} · {}", o.subtask_title)
             };
+            // Whose it is before the person, or why it came back from them.
+            let who = match &o.first {
+                Some(first) => first_has_it(&first.name, l),
+                None => Returned::told(&o.returned, l),
+            };
+            if !who.is_empty() {
+                o.sub = if o.sub.is_empty() { who } else { format!("{} · {who}", o.sub) };
+            }
         }
     }
 

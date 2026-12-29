@@ -10,6 +10,7 @@ use janus_base::text::show_hidden;
 use janus_base::tr;
 use janus_model::pending::Approval;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction};
+use janus_model::session::first_asked::Returned;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -413,6 +414,14 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                 }
             }
         }
+    }
+    if let Some(first) = &r.first {
+        c.pill = Pill { text: tr!(l, "先问了 {}", "{} has it first", first.name), tone: Tone::Gray };
+        c.footnote = super::words::first_has_it(&first.name, l);
+    }
+    let returned = Returned::told(&d["returned"], l);
+    if !returned.is_empty() {
+        c.reason = [c.reason, returned].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
     }
     c
 }

@@ -943,7 +943,7 @@ impl Runs {
     /// The lead hands the person a decision only they can make. It does not wait here: the answer
     /// comes back through `wait`, and the lead keeps working on what does not depend on it.
     pub fn board_ask_user(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        self.sessions.escalate(&**run, args)?;
+        self.sessions.escalate(&**run, args, None)?;
         Ok(tr!(run.hub.lang, "已交给用户。", "Handed to the user."))
     }
 }

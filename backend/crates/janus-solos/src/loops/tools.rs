@@ -158,7 +158,7 @@ impl Solos {
         match tool {
             LoopTool::Dispatch => self.loop_dispatch(&def, args, lang).await.map_err(failed),
             LoopTool::AskUser => {
-                self.sessions.escalate(&**run, args)?;
+                self.sessions.escalate(&**run, args, None)?;
                 Ok(tr!(lang, "已交给用户决定。", "Handed to the person to decide."))
             }
             LoopTool::SettleQuestions => self.sessions.settle_questions(&**run, args),

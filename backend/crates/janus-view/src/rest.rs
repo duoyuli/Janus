@@ -105,6 +105,7 @@ impl RunState {
                 subtask: None,
                 member: Some(Actor::Lead.as_str().into()),
                 d: json!({}),
+                first: None,
                 session: Some(member_key(Actor::Lead.as_str())),
             });
         }
