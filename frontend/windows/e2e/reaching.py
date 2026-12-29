@@ -39,7 +39,8 @@ def deliver(app, run):
     return app.until(lambda s: s["run"] and (s["run"]["delivery"] or {}).get("n") == 1 and "看改动" in s["clickable"], "交付出现在页面上", show=lambda s: s["run"] and s["run"]["delivery"])
 
 
-@scenario("reach-task", beside=True)
+# Alone: a contrast theme is the whole desktop's, so the windows beside it would change too.
+@scenario("reach-task")
 def reach_task(ctx, c):
     """任务页放大和对比度主题：等审批、子任务、验收标准、交付、看改动、产出和新建项目，在 150%（1280×720）和 200%（960×540）的大小里没有被切掉的字和按钮；对比度主题下每一处都画出来"""
     app, run, asked = at_work(ctx, c)
