@@ -152,7 +152,7 @@ fn git<T>(done: anyhow::Result<T>) -> Done<T> {
 // @project-doc docs/decisions/20261228-where_work_happens.md#own_files
 pub fn commit_own(top: &Path, branch: &str, own: &BTreeMap<String, String>, message: &str) -> Done<Committed> {
     let head = still_there(top, branch)?;
-    let modules = submodules(top, own)?;
+    let modules = git(submodules(top, |f| own.contains_key(f)))?;
     let (left_out, files): (Vec<&String>, Vec<&String>) =
         own.keys().partition(|f| f.ends_with('/') || modules.contains(f.as_str()));
     let left_out = left_out.into_iter().cloned().collect();
@@ -209,14 +209,14 @@ fn still_there(top: &Path, branch: &str) -> Done<String> {
     rev(top, "HEAD").ok_or(NotCommitted::Gone)
 }
 
-/// Which of `own` are submodules.
-fn submodules(top: &Path, own: &BTreeMap<String, String>) -> Done<BTreeSet<String>> {
+/// The submodules of the repository at `top` among the files `of` picks.
+pub(super) fn submodules(top: &Path, of: impl Fn(&str) -> bool) -> anyhow::Result<BTreeSet<String>> {
     if !top.join(".gitmodules").exists() {
         return Ok(BTreeSet::new());
     }
-    let listed = git(janus_base::git::query_here(top, &["ls-files", "-s", "-z"]))?;
+    let listed = janus_base::git::query_here(top, &["ls-files", "-s", "-z"])?;
     let links = listed.split('\0').filter(|l| l.starts_with("160000 "));
-    Ok(links.filter_map(|l| l.split_once('\t')).map(|(_, f)| f.to_string()).filter(|f| own.contains_key(f)).collect())
+    Ok(links.filter_map(|l| l.split_once('\t')).map(|(_, f)| f.to_string()).filter(|f| of(f)).collect())
 }
 
 fn index_lock(top: &Path) -> Option<std::path::PathBuf> {

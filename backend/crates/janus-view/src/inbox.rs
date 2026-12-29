@@ -7,13 +7,15 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::tr;
-use janus_kernel::records::{RecordRow, RecordsDb};
+use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
+use janus_model::chat::ChatChanges;
 use janus_model::inbox::{Alert, InboxEntry, InboxKind, RecordEntries};
 use janus_model::pending::{LeadStop, PendingKind};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::{AfterRestart, RecordStatus};
 use janus_model::record::{RecordKind, SoloKind};
+use serde::Deserialize;
 
 /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
 pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
@@ -55,7 +57,13 @@ impl Views {
             }
             _ => None,
         };
-        let c = Candidate { row, project_name, stopped };
+        let left = match (&row.origin, row.kind) {
+            (RecordOrigin::Loop { .. }, RecordKind::Solo(SoloKind::Chat)) if row.snapshot["worktree"].is_object() => {
+                self.k.db.latest_event(&row.id, EventKind::ChatChanges)?
+            }
+            _ => None,
+        };
+        let c = Candidate { row, project_name, stopped, left };
         let words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let read = reads_events(row) || self.stopped_for_quota(row)?;
         let asks = if read { Some(self.asks_of(row, live, lang)?) } else { None };
@@ -83,6 +91,8 @@ pub struct Candidate<'a> {
     /// The last `run.failed` or `run.interrupted` of a goal run that failed or was interrupted: why
     /// it stopped; none for any other.
     pub stopped: Option<Event>,
+    /// The last `chat.changes` of a chat a Loop opened in a copy.
+    pub left: Option<Event>,
 }
 
 /// Whether the inbox reads record `r`'s events: a run at work or on the queue (it may have waited
@@ -257,6 +267,24 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
     // A chat or a Loop asks none of this: its session closing between messages or wakes is how it
     // rests, and the next message or wake reopens it.
     let at = row.created_at;
+    // Each time what it has changes is another entry: one ignored does not hide the next.
+    if let Some(e) = &c.left
+        && let Some(text) = e.data.as_ref().and_then(|d| ChatChanges::deserialize(d).ok()).and_then(|c| c.words(l))
+    {
+        out.push(entry(
+            InboxKind::LeftInCopy,
+            &format!("left_in_copy-{}", e.seq),
+            l.pick("还没合并", "Not merged").into(),
+            l.pick("值班派出的对话有改动没合并", "Changes in a chat a Loop opened are not merged").into(),
+            text,
+            l.pick(
+                "看过改动后在对话里说「合并」；忽略的话一直留在副本里",
+                "Say “merge” in the chat after a look at the changes; if ignored, they stay in the copy",
+            )
+            .into(),
+            e.ts,
+        ));
+    }
     match (row.kind, row.status) {
         (RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Loop), _) => {}
         // A consolidation of the project memory asks only to be looked at, and is ignored once seen.

@@ -58,7 +58,7 @@ def worktrees(ctx, c):
         c(code == 400 and ctx.api_error("GET", f"/api/runs/{stuck.id}")[0] == 200, f"日志删不掉的任务没删完，还在列表里（{said}）")
         patch = os.path.join(ctx.home, "data", "deleted-runs", f"{stuck.id}.patch")
         told = lambda: next((k for k in ctx.api("GET", "/api/sidebar?lang=zh")["kept"] if k["id"] == stuck.id), None)  # noqa: E731
-        c(told()["files"] == [patch] and "删除任务「没删完的任务」时" in told()["line"] and "half done" in read_file(patch),
+        c(told()["files"] == [patch] and "删除「没删完的任务」时" in told()["line"] and "half done" in read_file(patch),
           f"没删完，侧栏写着它的改动存在哪（{told()['line']}）")
     ctx.api("DELETE", ctx.at(stuck.id))
     c(ctx.api_error("GET", f"/api/runs/{stuck.id}")[0] == 404 and told()["files"] == [patch], "再删一次删完了，侧栏仍写着，直到关掉")

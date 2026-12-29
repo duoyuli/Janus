@@ -4,7 +4,6 @@
 
 use crate::git;
 use crate::paths::Written;
-use crate::process::Start;
 use crate::sys::RealPath;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -65,39 +64,10 @@ pub fn print_of_commit(dir: &Path, commit: &str) -> Option<String> {
     Some(format!("git:{}", tree.trim()))
 }
 
-fn git_path(dir: &Path, name: &str) -> Option<PathBuf> {
-    git::read(dir, &["rev-parse", "--git-path", name]).map(|p| dir.join(p.trim_end()))
-}
-
-/// The tree of `dir`'s files. Git writes the objects it makes and the index it stages them in to a
-/// folder of their own, gone afterwards.
+/// The tree of `dir`'s files. Git writes what it makes of them to a folder of its own, gone afterwards.
 fn tree(dir: &Path) -> Option<String> {
-    let own = tempfile::tempdir().ok()?;
-    let (index, objects) = (own.path().join("index"), own.path().join("objects"));
-    std::fs::create_dir(&objects).ok()?;
-    let shared = git_path(dir, "objects")?;
-    // Its times let Git skip the files it has read before; a repository without one has none.
-    let _ = std::fs::copy(git_path(dir, "index")?, &index);
-    // Every file counts as a big one, which Git puts in one pack: a file of its own for each of thousands
-    // takes seconds.
-    let quick = ["-c", "core.compression=0", "-c", "core.bigFileThreshold=1"];
-    let run = |args: &[&str]| -> Option<String> {
-        let out = git::command(dir)
-            .args(["-c", "core.hooksPath=/dev/null", "-c", "advice.addEmbeddedRepo=false"])
-            .args(quick)
-            .args(args)
-            .env("GIT_INDEX_FILE", &index)
-            .env("GIT_OBJECT_DIRECTORY", &objects)
-            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &shared)
-            .start_output()
-            .ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
-    };
     let caches = CACHES.map(|c| format!(":(top,exclude,glob)**/{c}/**"));
-    let add = ["add", "-A", "--", ":/"].into_iter().chain(caches.iter().map(String::as_str)).collect::<Vec<_>>();
-    // A file an agent removes while it is read fails the first try.
-    run(&add).or_else(|| run(&add))?;
-    run(&["write-tree"])
+    git::Scratch::of(dir).and_then(|scratch| scratch.tree(&caches)).ok()
 }
 
 /// Every file under `dir` with its size and time, hidden, cache and build folders left out.

@@ -28,10 +28,12 @@ public sealed partial class DiffPane : View
     private readonly Border state = new(), bar;
     private readonly TextField summary;
     private readonly List<Button> sends = [];
+    private readonly Action? inWindow;
 
-    public DiffPane(Reviews reviews, DiffReview review, UIElement? top = null)
+    /// <param name="inWindow">Opens it in a window of its own, from a chat's first heading.</param>
+    public DiffPane(Reviews reviews, DiffReview review, UIElement? top = null, Action? inWindow = null)
     {
-        (this.reviews, this.review) = (reviews, review);
+        (this.reviews, this.review, this.inWindow) = (reviews, review, inWindow);
         search = new(L.Text("按路径搜索文件"), review.Query, text => _ = review.Search(text), L.Text("按路径搜索文件"));
         heading.Margin = new(0, 6, 0, 6);
         hint.Margin = sent.Margin = new(0, 12, 0, 0);
@@ -94,11 +96,16 @@ public sealed partial class DiffPane : View
     {
         var line = new Flow();
         line.Children.Add(count);
-        void Send(Button button, string help)
+        void Send(Button button, string? help)
         {
             ToolTipService.SetToolTip(button, help);
             sends.Add(button);
             line.Children.Add(button);
+        }
+        if (reviews.Changes.OfChat)
+        {
+            Send(Parts.Primary(L.Text($"发给{reviews.Record.Who(Reviews.Lead).Person.Name}"), () => _ = review.Send(Reviews.Lead)), null);
+            return line;
         }
         // The whole run's diff has no one agent behind it: its review goes to the lead.
         if (reviews.Changes.Doer(review.Output) is { } member)
@@ -136,6 +143,7 @@ public sealed partial class DiffPane : View
     private (string Said, string? Help) Words(DiffRow row) => row switch
     {
         DiffRow.File f => ($"{FileLine.Said(f.Path, f.Added, f.Removed, New(f))} {(f.Open ? L.Text("已展开") : L.Text("已收起"))}", f.Path),
+        DiffRow.Heading h => (h.Text, null),
         DiffRow.Hunk h => (h.Header, null),
         DiffRow.Line { Of: var l } => ($"{l.New ?? l.Old} {l.Mark}{l.Text}", reviews.Changes.Heard ? L.Text("对这一行写评论") : null),
         DiffRow.Comment c => (c.Added ? c.Text : $"{c.Text} {L.Text("还没加上，点这里接着写")}", L.Text("改这条评论")),
@@ -156,6 +164,11 @@ public sealed partial class DiffPane : View
                     Child = Parts.Row(6, 1, Parts.Symbol(f.Open ? Icon.ChevronDown : Icon.ChevronRight, 9, Theme.Faint), FileLine.Of(f.Path, f.Added, f.Removed, New(f))),
                     Padding = new(0, 7, 0, 7), BorderBrush = Theme.Line, BorderThickness = new(0, 1, 0, 0),
                 };
+            case DiffRow.Heading h:
+                var heading = Parts.Row(8, 0, Parts.Heading(Parts.Text(h.Text, Face.Note, Theme.Dim)),
+                    h.First && inWindow is { } open ? Parts.Symbol(Icon.NewWindow, L.Text("在单独的窗口里审阅"), open) : null);
+                (heading.MinHeight, heading.Margin) = (34, new(0, h.First ? 0 : 14, 0, 0));
+                return heading;
             case DiffRow.Hunk h:
                 return new Border { Child = Parts.Text(h.Header, Face.MonoText, Theme.Faint), Background = Theme.Ground, Padding = new(10, 4, 10, 4) };
             case DiffRow.Note n:

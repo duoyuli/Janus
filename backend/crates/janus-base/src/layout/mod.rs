@@ -276,6 +276,17 @@ impl Layout {
         }
     }
 
+    /// The copies of the person's repositories that chats work in, one per chat (`chat_copy`): apart from
+    /// `work/chats`, where each temporary chat has a directory of its own.
+    pub fn chat_copies(&self) -> PathBuf {
+        self.work().join("copies")
+    }
+
+    /// Chat `id`'s copy of the person's repository.
+    pub fn chat_copy(&self, id: &str) -> PathBuf {
+        self.chat_copies().join(id)
+    }
+
     /// Changes never committed in the worktree of a run that was deleted, `<run>.patch`.
     pub fn deleted_runs(&self) -> PathBuf {
         self.data().join("deleted-runs")

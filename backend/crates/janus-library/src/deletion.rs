@@ -48,12 +48,12 @@ janus_base::wire_enum! {
     /// What was deleted when changes were kept.
     pub enum KeptOf {
         Project = "project",
-        /// A task (`Run`) by itself.
+        /// A task or a chat by itself.
         Run = "run",
     }
 }
 
-/// What the deletion of a project, or of a task by itself, kept, until the person has seen where it
+/// What the deletion of a project, or of a task or a chat by itself, kept, until the person has seen where it
 /// is (`configs` kind `kept_patches`).
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -200,7 +200,7 @@ impl Library {
         Ok(found)
     }
 
-    /// The deletion of task `run` by itself, titled `name`, did not get to its end: say where its
+    /// The deletion of task or chat `run` by itself, titled `name`, did not get to its end: say where its
     /// changes are, if any were kept, until the person has seen it; once, however many tries it
     /// takes. Its worktree is gone by then, so the try that succeeds does not come upon them again.
     pub fn say_kept_of_run(&self, run: &str, name: String) -> Result<()> {
@@ -252,7 +252,7 @@ impl Library {
                     id: k.id,
                     line: match k.of {
                         KeptOf::Project => tr!(l, "删除项目「{}」时，{what}", "Deleting project “{}”: {what}", k.name),
-                        KeptOf::Run => tr!(l, "删除任务「{}」时，{what}", "Deleting run “{}”: {what}", k.name),
+                        KeptOf::Run => tr!(l, "删除「{}」时，{what}", "Deleting “{}”: {what}", k.name),
                     },
                     files: files.iter().map(|f| f.written()).collect(),
                     show,

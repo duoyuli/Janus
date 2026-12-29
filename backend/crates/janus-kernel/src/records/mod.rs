@@ -403,6 +403,9 @@ pub trait RecordsDb {
     /// The latest event of type `kind` in a run, without reading the rest of its log.
     fn latest_event(&self, record_id: &str, kind: EventKind) -> Result<Option<Event>>;
 
+    /// The latest event of type `kind` of each record of `ids` that has one, by id: one lookup each.
+    fn latest_events(&self, ids: &[&str], kind: EventKind) -> Result<std::collections::HashMap<String, Event>>;
+
     /// Run `record_id`'s last delivery, with what was done with its result since
     /// (`janus_model::run::merge::follow_up`): one that was on no branch says so until it is on one.
     fn last_delivery(&self, record_id: &str) -> Result<Option<Event>> {
@@ -650,6 +653,17 @@ impl RecordsDb for Db {
                 event_row,
             )
             .optional()?)
+    }
+
+    fn latest_events(&self, ids: &[&str], kind: EventKind) -> Result<std::collections::HashMap<String, Event>> {
+        let found: Vec<Event> = self.rows(
+            "SELECT e.record_id, e.seq, e.ts, e.type, e.actor, e.to_member, e.subtask, e.attempt, e.text, e.data, e.owner
+             FROM json_each(?1) JOIN events e ON e.record_id = value
+              AND e.seq = (SELECT MAX(seq) FROM events WHERE record_id = value AND type = ?2)",
+            params![serde_json::to_string(ids)?, kind.as_str()],
+            event_row,
+        )?;
+        Ok(found.into_iter().map(|e| (e.record_id.clone(), e)).collect())
     }
 
     fn max_seq(&self, record_id: &str) -> Result<i64> {

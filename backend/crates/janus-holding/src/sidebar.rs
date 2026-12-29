@@ -129,6 +129,7 @@ fn pick(heads: &[&RecordHead], most: usize, waits: impl Fn(&str) -> bool) -> Pic
 impl Holding {
     /// The sidebar, written in `lang`.
     pub fn sidebar(&self, lang: Lang) -> Result<Sidebar> {
+        self.loops.lists_read();
         let clock = self.k.clock();
         let inbox = self.inbox(lang, clock.now)?;
         let heads = self.k.db.record_heads()?;

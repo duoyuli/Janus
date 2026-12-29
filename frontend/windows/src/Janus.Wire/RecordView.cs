@@ -198,6 +198,11 @@ public sealed class RecordView(Json j) : Served(j)
     /// <summary>The delivery to look over, as text to pass on; null while there is none.</summary>
     public string? Summary { get; } = j["page"]["summary"].String;
 
+    /// <summary>What a chat in a copy of the repository says of where it works; null for one in the folder itself.</summary>
+    public string? CopyNote { get; } = j["page"]["copy"]["note"].String;
+    /// <summary>What that copy holds that the branch does not, in words; null with nothing.</summary>
+    public string? LeftInCopy { get; } = j["page"]["copy"]["left"]["text"].String;
+
     /// <summary>The branches the result can go to.</summary>
     public Many<MergeTarget> MergeTargets { get; } = [.. j["page"]["git"]["targets"].Array.Select(t => new MergeTarget(t["label"].Str, t["chosen"].Truthy, t["body"]))];
 

@@ -58,8 +58,8 @@ async fn what_does_not_go_together_starts_nothing() {
 }
 
 /// The page is told where the work is done and how, the changes there and what else is at work,
-/// for one person and for a team: a team works in the folder of a clean repository, and in a copy,
-/// where it can bring the changes, of one with uncommitted ones; one person works in the folder.
+/// for one person and for a team, by the same rule: in the folder of a clean repository, and in a copy
+/// of one with uncommitted changes, which a team can bring and one person always does.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_page_is_told_what_starting_would_do() {
     let h = harness("start-draft", &[("lead", false), ("m1", true)], json!({}));
@@ -73,6 +73,9 @@ async fn the_page_is_told_what_starting_would_do() {
     let d = draft(json!({ "project": "ws", "who": team })).await;
     assert_eq!(d["place"]["line"], format!("直接改这个文件夹，交付时提交到 {branch}"));
     assert_eq!((&d["uncommitted"], &d["warnings"]), (&Value::Null, &json!([])));
+    let d = draft(json!({ "project": "ws", "who": one })).await;
+    assert_eq!(d["place"]["line"], "直接改这个文件夹，你说提交才提交");
+    assert_eq!((&d["place"]["copy"], &d["uncommitted"]), (&json!(false), &Value::Null));
 
     std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
     let d = draft(json!({ "project": "ws", "who": team })).await;
@@ -83,7 +86,8 @@ async fn the_page_is_told_what_starting_would_do() {
 
     let d = draft(json!({ "project": "ws", "who": one })).await;
     assert_eq!((&d["team"], &d["uncommitted"]["canCarry"]), (&json!(false), &json!(false)));
-    assert_eq!(d["place"]["line"], "直接改这个文件夹，不另建副本");
+    assert_eq!((&d["place"]["line"], &d["place"]["copy"]), (&json!("在副本里改，因为有 1 个文件没提交"), &json!(true)));
+    assert_eq!(d["uncommitted"]["line"], "这 1 个文件也带上");
     assert_eq!(d["controls"][0]["label"], "模式：ask", "the choice of its Agent");
 
     // Outside Git a team works in the folder too, where a chat is open.

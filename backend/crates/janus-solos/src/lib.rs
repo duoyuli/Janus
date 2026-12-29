@@ -65,6 +65,8 @@ pub struct Solos {
     /// One write to worktrees and their repositories at a time, shared with goal runs
     /// (`worktrees`).
     pub worktree_writes: Arc<WorktreeWrites>,
+    /// The copies of the person's repositories chats work in (`solo::copy`).
+    pub copies: crate::solo::copy::Copies,
     /// Goal runs: the runs a Loop dispatched and the ones a consolidation learns from.
     runs: Arc<dyn GoalRuns>,
     /// What a record's log comes to: who has a record paused, what a run used.
@@ -100,6 +102,7 @@ impl Solos {
             consolidation_starts: Default::default(),
             settling: Default::default(),
             worktree_writes,
+            copies: Default::default(),
             runs,
             views,
             me: me.clone(),

@@ -19,6 +19,9 @@ pub enum InboxKind {
     },
     /// A delivery whose result did not reach the person's branch.
     MergeBlocked,
+    /// A chat a Loop opened has changes in its copy that are not on the person's branch: nobody was there
+    /// when it made them.
+    LeftInCopy,
     /// The person interrupted the lead; what the turn changed is not delivered yet.
     Held,
     Interrupted,
@@ -34,6 +37,7 @@ impl InboxKind {
             InboxKind::Pending(k) => k.as_str(),
             InboxKind::Delivered { .. } => "delivered",
             InboxKind::MergeBlocked => "merge_blocked",
+            InboxKind::LeftInCopy => "left_in_copy",
             InboxKind::Held => "held",
             InboxKind::Interrupted => "interrupted",
             InboxKind::Failed => "failed",
@@ -48,7 +52,10 @@ impl InboxKind {
     pub fn tone(self, can_wait: bool) -> Tone {
         match self {
             InboxKind::Delivered { unfinished: false } | InboxKind::Consolidated => Tone::Green,
-            InboxKind::Delivered { unfinished: true } | InboxKind::MergeBlocked | InboxKind::Held => Tone::Amber,
+            InboxKind::Delivered { unfinished: true }
+            | InboxKind::MergeBlocked
+            | InboxKind::LeftInCopy
+            | InboxKind::Held => Tone::Amber,
             InboxKind::Interrupted => Tone::Gray,
             InboxKind::Failed | InboxKind::ConsolidationFailed => Tone::Red,
             InboxKind::Pending(_) if can_wait => Tone::Amber,

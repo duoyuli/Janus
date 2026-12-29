@@ -125,7 +125,7 @@ mod tests {
         assert!(failed("CONFLICT (content): Merge conflict in a.txt", Lang::Zh).unwrap().title == "合并时有冲突");
         assert!(failed("fatal: Unable to create '/r/.git/index.lock': File exists.", Lang::Zh).is_some());
         assert!(failed("fatal: not a git repository (or any of the parent directories): .git", Lang::Zh).is_some());
-        let full = "创建任务的独立副本失败: git worktree add --quiet --detach /w 4baa826：error: unable to create file a.pdf: No space left on device\nfatal: cannot create directory at 'b': No space left on device";
+        let full = "创建独立副本失败: git worktree add --quiet --detach /w 4baa826：error: unable to create file a.pdf: No space left on device\nfatal: cannot create directory at 'b': No space left on device";
         let p = failed(full, Lang::Zh).unwrap();
         assert!(
             p.title == "磁盘空间不够了" && p.fix.contains("删除") && p.detail.ends_with("No space left on device"),

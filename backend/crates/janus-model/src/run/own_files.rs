@@ -23,9 +23,11 @@ pub struct Between {
     pub editing: bool,
     /// A call that may change files it does not name (a command) began or ended.
     pub called: bool,
-    /// The call began right after the earlier look, which may have seen what it did: its agent says that
-    /// a command runs a moment after it does.
-    pub fresh: bool,
+    /// Of a call that began, for each file when it was last written against when that was heard of: its
+    /// agent says that a command runs a moment after it does.
+    pub began: Option<Began>,
+    /// Files written before an agent was given its turn, with no command out: none of that turn's did it.
+    pub before: BTreeSet<String>,
     /// Such a call was out when the later look was taken.
     pub calling: bool,
     /// Another session works in the folder too: what a command changed may be its.
@@ -42,6 +44,15 @@ pub struct Between {
     pub begun: BTreeSet<String>,
     /// The files of the commits its branch got since the earlier look.
     pub committed: Vec<String>,
+}
+
+/// The files a command that was heard to begin did not write: they were written too long before.
+#[derive(Clone, Debug, Default)]
+pub struct Began {
+    /// Not even with the agent slow to say so.
+    pub long_before: BTreeSet<String>,
+    /// By more than a moment, which is as much as is given to a change an earlier look saw already.
+    pub before: BTreeSet<String>,
 }
 
 /// One changed file.
@@ -83,6 +94,8 @@ struct Unexplained {
     looks: u32,
     /// Written after a call that may have written it first.
     maybe: bool,
+    /// There, or partly, before a turn began (`Between::before`): somebody else's but for what an edit says.
+    before: bool,
 }
 
 /// The changed files of the folder a run works in, and whose they are, as far as told.
@@ -98,6 +111,12 @@ pub struct OwnFiles {
     work: BTreeSet<String>,
     /// Every file the run ever changed.
     ever: BTreeSet<String>,
+}
+
+impl Began {
+    fn may_have_done(&self, path: &str, seen_already: bool) -> bool {
+        !if seen_already { &self.before } else { &self.long_before }.contains(path)
+    }
 }
 
 impl OwnFiles {
@@ -177,21 +196,26 @@ impl OwnFiles {
                     edits,
                     looks: 1,
                     maybe: waited.is_some_and(|w| w.maybe),
+                    before: waited.is_some_and(|w| w.before),
                 },
             };
-            changed.maybe |= after && between.called;
+            changed.before |= between.before.contains(path);
+            let begun = between.began.as_ref().is_some_and(|b| b.may_have_done(path, waited.is_some()));
+            let called = between.called || begun;
+            changed.maybe |= after && called;
             let running = between.calling || was_calling;
             let may_be_told = !between.settled && (between.editing || between.at - changed.at < HEARD_WITHIN);
             let (ours, theirs) = if between.gap {
                 (true, true)
             } else if edits > 0 && changed.changes <= edits {
                 (true, false)
-            } else if between.shared && (between.called || running) {
+            } else if between.shared && (called || running) {
                 (true, true)
-            } else if between.called
+            } else if called
                 && !after
+                && !changed.before
                 && changed.looks <= 2
-                && (waited.is_none() || was_calling || was_editing || between.fresh)
+                && (waited.is_none() || was_calling || was_editing || begun)
             {
                 (true, false)
             } else if may_be_told {
@@ -200,7 +224,7 @@ impl OwnFiles {
             } else {
                 // Changed more often than it was edited; in the middle of a command, or while a tool was out
                 // that ended without saying what it edited, it may be the run's as well.
-                (was_calling || edits > 0 || changed.maybe || between.called && was_editing, true)
+                (was_calling || edits > 0 || changed.maybe || called && was_editing, true)
             };
             let (o, t) = before.map_or((false, false), |b| (b.ours, b.theirs));
             seen.changed.insert(path.clone(), Changed { holds: holds.clone(), ours: o || ours, theirs: t || theirs });
@@ -215,6 +239,13 @@ impl OwnFiles {
         seen.clean = self.files.keys().filter(|p| !now.contains_key(*p)).cloned().collect();
         self.take(&seen);
         (seen != Seen::default()).then_some(seen)
+    }
+
+    /// An agent is about to be given its turn: what is not told yet is none of that turn's.
+    pub fn turn_opens(&mut self) {
+        for change in self.unexplained.values_mut() {
+            change.before = true;
+        }
     }
 
     /// Whether some change is not told yet whose it is.
@@ -314,7 +345,7 @@ mod tests {
         assert_eq!(told(&own), (v(&["a"]), v(&[])));
 
         // A command explains what the look just before it saw, not what two looks had seen already.
-        let begins = Between { called: true, fresh: true, ..quiet() };
+        let begins = Between { began: Some(Began::default()), ..quiet() };
         let mut own = OwnFiles::default();
         assert_eq!(own.look(&one("1"), &Between { at: 100, ..quiet() }), None);
         assert_eq!(own.look(&one("1"), &Between { at: 300, ..quiet() }), None);
@@ -347,13 +378,41 @@ mod tests {
     /// does not.
     #[test]
     fn a_command_heard_of_right_after_a_look_did_what_it_saw() {
-        for (fresh, theirs) in [(true, false), (false, true)] {
+        let long_ago = Began { before: ["a".to_string()].into(), ..Began::default() };
+        for (began, theirs) in [(Began::default(), false), (long_ago, true)] {
             let mut own = OwnFiles::default();
             assert_eq!(own.later(&files(&[("a", "1")]), &quiet()), None);
-            let began = Between { called: true, calling: true, fresh, ..Default::default() };
+            let began = Between { began: Some(began), calling: true, ..Default::default() };
             let seen = own.later(&files(&[("a", "1")]), &began).unwrap();
             assert_eq!((seen.changed["a"].ours, seen.changed["a"].theirs), (!theirs, theirs));
         }
+    }
+
+    /// What was in the folder before a turn is not that turn's, however soon it runs a command and whatever
+    /// that adds to the same file; an edit heard of late still says who made it.
+    #[test]
+    fn what_was_there_before_a_turn_is_not_its_commands() {
+        let command = || Between { called: true, ..quiet() };
+        let before = || Between { before: ["a".to_string()].into(), ..command() };
+        let mut own = OwnFiles::default();
+        own.later(&files(&[("a", "1")]), &before());
+        own.later(&files(&[("a", "1")]), &quiet());
+        assert_eq!((told(&own).0, own.others()), (v(&[]), v(&["a"])));
+
+        for (then, ours) in [(command(), false), (edited("a"), true)] {
+            let mut own = OwnFiles::default();
+            assert_eq!(own.look(&files(&[("a", "1")]), &quiet()), None);
+            own.turn_opens();
+            own.look(&files(&[("a", "1")]), &Between { at: 100, ..then });
+            own.later(&files(&[("a", "1")]), &quiet());
+            assert_eq!(own.others().is_empty(), ours);
+        }
+        let mut own = OwnFiles::default();
+        assert_eq!(own.look(&files(&[("a", "1")]), &quiet()), None);
+        own.turn_opens();
+        own.later(&files(&[("a", "2")]), &Between { calling: true, ..quiet() });
+        own.later(&files(&[("a", "2")]), &command());
+        assert_eq!(told(&own), (v(&["a"]), v(&["a"])), "both changed it");
     }
 
     /// A commit made while a command of the run's was out has its work, though no look saw the files

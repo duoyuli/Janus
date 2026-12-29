@@ -35,13 +35,27 @@ public sealed record DiffList(Many<DiffFile> Files, int Total, int Matched)
         var found = searching ? L.Text($"找到 {n} 个文件") : L.Text($"{n} 个文件");
         return Files.Count < n ? L.Text($"{found}，列出前 {Files.Count} 个") : found;
     }
+
+    /// <summary>The files of a chat's copy: what its agent changed, then what the person had not committed. Counted only when every file is listed.</summary>
+    public Many<(string Title, Many<DiffFile> Files)> OfCopy(bool searching)
+    {
+        var whole = !searching && Files.Count == Total;
+        Many<DiffFile> theirs = [.. Files.Where(f => !f.Carried)], brought = [.. Files.Where(f => f.Carried)];
+        (string Title, Many<DiffFile> Files)[] groups =
+        [
+            (whole ? L.Text($"它改的 {theirs.Count} 个") : L.Text("它改的"), theirs),
+            (whole ? L.Text($"你原来没提交、带进来的 {brought.Count} 个") : L.Text("你原来没提交、带进来的"), brought),
+        ];
+        return [.. groups.Where(g => g.Files.Count > 0)];
+    }
 }
 
-/// <summary>One file of a saved diff as the server parsed it (`backend/crates/janus-model/src/run/diff/mod.rs`). <see cref="Hunks"/> is null when the list left them out.</summary>
-public sealed record DiffFile(int Id, string Path, Many<DiffHunk>? Hunks, int Added, int Removed, int Cut, bool Untracked)
+/// <summary>One file of a saved diff as the server parsed it (`backend/crates/janus-model/src/run/diff/mod.rs`). <see cref="Hunks"/> is null when the list left them out;
+/// <see cref="Carried"/>, the person had it uncommitted before the chat began, and the agent has not touched it.</summary>
+public sealed record DiffFile(int Id, string Path, Many<DiffHunk>? Hunks, int Added, int Removed, int Cut, bool Untracked, bool Carried)
 {
     public static DiffFile Of(Json j) => new(j["id"].Int ?? 0, j["path"].Str, j["hunks"].IsNull ? null : [.. j["hunks"].Array.Select(DiffHunk.Of)],
-        j["added"].Int ?? 0, j["removed"].Int ?? 0, j["cut"].Int ?? 0, j["untracked"].Truthy);
+        j["added"].Int ?? 0, j["removed"].Int ?? 0, j["cut"].Int ?? 0, j["untracked"].Truthy, j["carried"].Truthy);
 }
 
 public sealed record DiffHunk(int Id, string Header, Many<DiffLine> Lines)
@@ -60,7 +74,7 @@ public sealed record DiffLine(int Id, DiffLine.Kinds Kind, string Text, int? Old
 }
 
 /// <summary>What a record's view says of its changes: the diffs to review, where the result goes, and what a conversation's one person edited.</summary>
-public sealed class Changes(Json view) : Served(Json.List([view["page"]["inspector"]["diffs"], view["page"]["git"], view["subtasks"], view["sessions"][Lead], view["diffs"], view["run"]["workdir"]]))
+public sealed class Changes(Json view) : Served(Json.List([view["page"]["inspector"]["diffs"], view["page"]["git"], view["subtasks"], view["sessions"][Lead], view["diffs"], view["run"]["workdir"], view["run"]["kind"], view["title"]]))
 {
     private const string Lead = "member:lead";
     private readonly Dictionary<string, (string Member, string Title)> subtasks =
@@ -74,6 +88,10 @@ public sealed class Changes(Json view) : Served(Json.List([view["page"]["inspect
     /// <summary>The lead still hears what is written on a diff.</summary>
     public bool Heard { get; } = view["sessions"][Lead]["mode"]["enabled"].Truthy;
     public string Folder { get; } = view["run"]["workdir"].Str;
+    /// <summary>A chat's: one person's, in a copy of the repository.</summary>
+    public bool OfChat { get; } = view["run"]["kind"].Str == "chat";
+    /// <summary>What the record is called.</summary>
+    public string Title { get; } = view["title"].Str;
 
     /// <summary>Who did <paramref name="output"/>'s subtask, when that is not the lead.</summary>
     public string? Doer(Output output) =>

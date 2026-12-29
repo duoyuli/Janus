@@ -20,7 +20,7 @@ use janus_session::DirectSnap;
 use janus_store::{Db, sql_status};
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
 pub struct OriginRow<'a> {
@@ -58,8 +58,8 @@ pub struct Adopted<'a> {
     pub goal: &'a str,
     pub workdir: &'a str,
     pub snapshot: &'a Value,
-    /// Where what Janus keeps of it was, and where it is now.
-    pub moved: (&'a Path, &'a Path),
+    /// Where what Janus keeps of it and its copy were, and where they are now.
+    pub moved: &'a [(PathBuf, PathBuf)],
     /// `run.crew`, then `run.queued`.
     pub events: [Event; 2],
 }
@@ -236,7 +236,7 @@ impl RunsDb for Db {
         let quoted = |s: &str| Value::from(s).to_string().trim_matches('"').to_string();
         tx.execute("UPDATE events SET owner = ?2 WHERE record_id = ?1", params![a.id, LogOwner::Run.as_str()])?;
         let ways = |folder: &std::path::Path| janus_base::paths::spellings(&folder.written());
-        for (from, to) in ways(a.moved.0).into_iter().zip(ways(a.moved.1)) {
+        for (from, to) in a.moved.iter().flat_map(|(from, to)| ways(from).into_iter().zip(ways(to))) {
             tx.execute(
                 "UPDATE events SET text = REPLACE(text, ?2, ?3), data = REPLACE(data, ?4, ?5) WHERE record_id = ?1",
                 params![a.id, from, to, quoted(&from), quoted(&to)],

@@ -56,6 +56,19 @@ class WinVm(unittest.TestCase):
             with self.subTest(name), self.assertRaises(SystemExit):
                 winvm.choose(name)
 
+    def test_a_machine_that_cannot_be_used_is_not_left_running(self):
+        winvm.CLEAN.mkdir()
+        args = argparse.Namespace(memory=8, cpus=4, holder="")
+        for broken, error in (("wait_ssh", SystemExit), ("close_welcome", KeyboardInterrupt)):
+            with self.subTest(broken), mock.patch.multiple(winvm, launch=mock.DEFAULT, wait_ssh=mock.DEFAULT, close_welcome=mock.DEFAULT, halt=mock.DEFAULT) as did:
+                did[broken].side_effect = error
+                with self.assertRaises(error):
+                    winvm.start(args)
+                did["halt"].assert_called_once_with(force=True)
+        with mock.patch.object(winvm, "halt") as halt, self.running("other"), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            winvm.start(args)
+        halt.assert_not_called()
+
     def test_what_someone_else_runs_is_not_stopped_or_used(self):
         winvm.choose("mine")
         with self.running("other"), mock.patch.object(winvm, "take_lock"), mock.patch.object(winvm, "halt") as halted, \

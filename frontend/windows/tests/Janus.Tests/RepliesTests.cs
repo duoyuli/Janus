@@ -70,6 +70,21 @@ public sealed class RepliesTests
     }
 
     [Fact]
+    public void A_chat_in_a_copy()
+    {
+        var view = new RecordView(Replies["chatInCopy"]);
+        Assert.Equal(("在副本里改", "2 个文件还在副本里，没进 main"), (view.CopyNote, view.LeftInCopy));
+        Assert.True(new Changes(Replies["chatInCopy"]) is { OfChat: true, Diffs: [{ OfRun: true }] });
+        var direct = new RecordView(Replies["chat"]);
+        Assert.Equal((null, null), (direct.CopyNote, direct.LeftInCopy));
+
+        var row = new RecordRow(Replies["rowInCopy"]);
+        Assert.Equal(2, row.InCopy?.Files);
+        Assert.EndsWith("\n2 个文件还在副本里，没进 main", row.InCopy?.Hint, StringComparison.Ordinal);
+        Assert.All(new SidebarView(Replies["sidebar"]).All, r => Assert.Null(r.InCopy));
+    }
+
+    [Fact]
     public void A_teams_work()
     {
         var view = new RecordView(Replies["task"]);

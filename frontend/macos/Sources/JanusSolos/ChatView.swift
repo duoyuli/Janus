@@ -14,7 +14,7 @@ package struct ChatView: View {
     }
 
     package var body: some View {
-        SessionPage(run: run, plan: L.text("计划"), note: run.projectName.map { L.text("直接改 \($0)") } ?? L.text("临时对话，在单独的文件夹里")) {
+        SessionPage(run: run, plan: L.text("计划"), note: run.shown.page.copy?.note ?? run.projectName.map { L.text("直接改 \($0)") } ?? L.text("临时对话，在单独的文件夹里")) {
             EmptyView()
         } pane: { _ in
             let steps = run.shown.session(.member("lead")).plan

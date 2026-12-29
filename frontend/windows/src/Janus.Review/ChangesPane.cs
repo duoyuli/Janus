@@ -51,9 +51,9 @@ public sealed partial class ChangesPane : View
         if (shown != review)
         {
             shown = review;
-            Content = new DiffPane(reviews, review, top = new());
+            Content = new DiffPane(reviews, review, top = new(), () => OpenWindow(review.Output));
         }
-        top.Child = Parts.Column(0, Place(changes), Which(changes, output), changes.Diffs.Contains(output) ? null : Newer());
+        top.Child = Parts.Column(0, Place(changes), chat ? null : Which(changes, output), changes.Diffs.Contains(output) ? null : Newer());
     }
 
     private Grid Which(Changes changes, Output output)
@@ -69,7 +69,7 @@ public sealed partial class ChangesPane : View
 
     private void OpenWindow(Output output)
     {
-        var title = output.OfRun ? L.Text($"审阅整个任务的改动 · {output.Name}") : L.Text($"审阅 {output.Subtask} 的改动 · {output.Name}");
+        var title = chat ? L.Text($"审阅副本里的改动 · {reviews.Changes.Title}") : output.OfRun ? L.Text($"审阅整个任务的改动 · {output.Name}") : L.Text($"审阅 {output.Subtask} 的改动 · {output.Name}");
         windows.Show("changes", output.Path, title, this, new SizeInt32(1040, 760), new SizeInt32(720, 480), () => new DiffPane(reviews, reviews.Of(output)));
     }
 

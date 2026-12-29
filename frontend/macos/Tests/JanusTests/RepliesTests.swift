@@ -59,6 +59,16 @@ struct RepliesTests {
         #expect(LivePreview(replies["live"]["previews"]["member:lead"]).text.hasPrefix("第 1 行"))
     }
 
+    @Test func aChatInACopy() {
+        let copy = Served.Record(replies["chatInCopy"]).page.copy
+        #expect(copy?.note == "在副本里改" && copy?.left?.text == "2 个文件还在副本里，没进 main" && copy?.left?.diff.ofRun == true)
+        #expect(Served.Record(replies["chat"]).page.copy == nil, "one in the folder itself says nothing of a copy")
+
+        let row = RecordRow(replies["rowInCopy"])
+        #expect(row.inCopy?.files == 2 && row.inCopy?.hint.hasSuffix("\n2 个文件还在副本里，没进 main") == true)
+        #expect(SidebarView(replies["sidebar"]).projects.flatMap(\.records).allSatisfy { $0.inCopy == nil })
+    }
+
     @Test func aTeamsWork() {
         let task = Served.Record(replies["task"])
         #expect(task.run.kind == .goal && task.run.status == .delivered && task.run.goal == "测试")

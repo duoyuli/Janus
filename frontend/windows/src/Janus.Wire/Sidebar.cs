@@ -34,6 +34,8 @@ public sealed class RecordRow(Json j) : Served(j)
     public string Folder { get; } = j["workdir"].Str;
     /// <summary>Why it cannot be deleted now, as the server says; null when it can.</summary>
     public string? Undeletable { get; } = j["delete"]["ok"].Bool == false ? j["delete"]["why"].Str : null;
+    /// <summary>How many files a chat's copy of the repository holds that its branch does not, and the row's hint with it in words; null with nothing.</summary>
+    public (int Files, string Hint)? InCopy { get; } = j["inCopy"] is { IsNull: false } copy ? (copy["files"].Int ?? 0, copy["hint"].Str) : null;
 }
 
 /// <summary>Everything the sidebar shows (`GET /api/sidebar`).</summary>

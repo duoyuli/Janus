@@ -56,6 +56,36 @@ public sealed class DiffReviewTests
         Assert.Equal(2, service.Count($"GET {Diff}"));
     });
 
+    /// <summary>What its agent changed comes first and starts open, wherever the server lists it.</summary>
+    [Fact]
+    public void A_chats_changes_come_in_two_parts() => Run(async () =>
+    {
+        var service = new FakeService();
+        var brought = File(1, "a.cs", Hunks).Replace("\"untracked\":false", "\"untracked\":false,\"carried\":true", StringComparison.Ordinal);
+        var total = 2;
+        service.Answers[Diff] = ask => (HttpStatusCode.OK, ask.RequestUri!.Query.Contains("file=8", StringComparison.Ordinal) ? "{\"file\":" + File(8, "src/b.cs", Hunks) + "}"
+            : $$"""{"files":[{{brought}},{{File(8, "src/b.cs", "null")}}],"total":{{total}},"matched":{{total}}}""");
+        service.Says($"{Diff}/message", """{"text":"审阅意见"}""");
+        var record = new FakeRecord(service);
+        var reviews = new Reviews(record) { Pause = TimeSpan.FromMilliseconds(5) };
+        reviews.Show(new(Json.Parse(View(Of("d", "run_changes")).ToString().Replace("{\"page\"", "{\"title\":\"加合计\",\"run\":{\"kind\":\"chat\"},\"page\"", StringComparison.Ordinal))));
+        Assert.Equal((true, "加合计"), (reviews.Changes.OfChat, reviews.Changes.Title));
+        var review = reviews.Of(reviews.Shown!);
+        await review.Begin();
+        Assert.Equal(["它改的 1 个", "你原来没提交、带进来的 1 个"], review.Rows.OfType<DiffRow.Heading>().Select(h => h.Text));
+        Assert.Equal("heading 它改的 1 个, file 8, hunk 0, line 1, line 2, heading 你原来没提交、带进来的 1 个, file 1", Keys(review));
+        // A list cut short does not say how many there are.
+        total = 900;
+        await review.Retry();
+        Assert.Equal(["它改的", "你原来没提交、带进来的"], review.Rows.OfType<DiffRow.Heading>().Select(h => h.Text));
+        // It goes to the one person, by name.
+        review.Edit(2);
+        review.Type(2, "改这里");
+        review.Add(2);
+        await review.Send(Reviews.Lead);
+        Assert.Equal($"已发给{record.Who(Reviews.Lead).Person.Name}", review.Sent);
+    });
+
     [Fact]
     public void Only_the_search_the_person_stopped_at_is_read() => Run(async () =>
     {

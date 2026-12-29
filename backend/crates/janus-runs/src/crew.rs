@@ -22,7 +22,7 @@ use janus_model::session::delivery::PromptChannel;
 use janus_model::who::{Team, Who};
 use janus_session::converse::moved_since_session;
 use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
-use janus_session::{Ask, LeadPicks, Member, Owner, ProjectOf, RecordSnapshot};
+use janus_session::{Ask, LeadPicks, Member, Owner, ProjectOf, RecordSnapshot, WorktreeSnap};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -99,10 +99,15 @@ impl Runs {
         let goal =
             tr!(snapshot.language, "把前面聊的这件事做完：{title}", "Finish what we talked about above: {title}");
         // What the person and the agent left uncommitted in the project's folder is the work so far.
-        let config = json!({
+        let mut config = json!({
             "project": ProjectOf::of(&project), "who": Who::Team(team), "language": snapshot.language, "carry": true,
             "leadPicks": picks,
         });
+        // One in a copy goes on in it: what it was made with and all the chat did is there.
+        if let Some(copy) = &snapshot.worktree {
+            config["worktree"] = json!(copy);
+            config["baseRef"] = json!(snapshot.base_ref);
+        }
         let mut data = json!(from);
         data["members"] = members.iter().map(|m| json!({ "id": m.id, "name": m.name, "lead": m.lead })).collect();
         let crew =
@@ -111,21 +116,18 @@ impl Runs {
             "goal": goal, "project": { "id": project.id, "name": project.name }, "images": [],
             "origin": Origin::User.view(),
         }));
-        let moved = self.move_chat_files(&row.id)?;
+        let moved = self.move_chat_files(&row.id, snapshot.worktree.as_ref())?;
         let adopted = self.k.db.adopt_chat(Adopted {
             id: &row.id,
             goal: &goal,
             workdir: &folder.written(),
             snapshot: &config,
-            moved: (&moved.0, &moved.1),
+            moved: &moved,
             events: [crew.into_event(&row.id, LogOwner::Run), queued.into_event(&row.id, LogOwner::Run)],
         });
         let events = adopted.inspect_err(|_| {
             // The chat is still a chat: its files go back where it looks for them.
-            janus_base::config::logged(
-                janus_base::sys::rename(&moved.1, &moved.0).map_err(Into::into),
-                "putting a chat back",
-            );
+            self.move_chat_back(&moved, snapshot.worktree.as_ref());
         })?;
         self.k.tell(Happened::BecameGoal(&row.id));
         for e in events {
@@ -138,8 +140,9 @@ impl Runs {
 
     /// What Janus keeps of chat `id` moves to where a goal run's is: from and to. Its process logs
     /// follow, and the directory it had before it was put in a project (its own `.git` stayed
-    /// there), so deleting the run deletes them too.
-    fn move_chat_files(&self, id: &str) -> Result<(PathBuf, PathBuf)> {
+    /// there), so deleting the run deletes them too. The copy it works in moves to where a run's is, or
+    /// nothing does.
+    fn move_chat_files(&self, id: &str, copy: Option<&WorktreeSnap>) -> Result<Vec<(PathBuf, PathBuf)>> {
         let chat = RecordKind::Solo(SoloKind::Chat).dirs(&self.k.cfg.layout, id);
         let goal = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
         for dir in [&goal.data, &goal.logs] {
@@ -148,6 +151,16 @@ impl Runs {
         std::fs::create_dir_all(&chat.data)?;
         janus_base::sys::rename(&chat.data, &goal.data)
             .with_context(|| format!("对话的文件没能移到 {}", goal.data.display()))?;
+        let mut moved = vec![(chat.data, goal.data.clone())];
+        if let Some(copy) = copy {
+            let from = RecordKind::Solo(SoloKind::Chat).copy_dir(&self.k.cfg.layout, id);
+            let _writing = self.worktree_writes.take();
+            if from.exists() {
+                let gone = janus_model::worktrees::move_copy(&copy.repo, &from, &goal.work);
+                gone.inspect_err(|_| self.move_chat_back(&moved, None))?;
+                moved.push((from, goal.work));
+            }
+        }
         for (from, to) in [(chat.logs, goal.logs), (chat.work, goal.data.join("chat-work"))] {
             if from.exists() {
                 janus_base::config::logged(
@@ -156,7 +169,18 @@ impl Runs {
                 );
             }
         }
-        Ok((chat.data, goal.data))
+        Ok(moved)
+    }
+
+    /// What `move_chat_files` moved goes back.
+    fn move_chat_back(&self, moved: &[(PathBuf, PathBuf)], copy: Option<&WorktreeSnap>) {
+        for (from, to) in moved {
+            let back = janus_base::sys::rename(to, from).map_err(Into::into);
+            janus_base::config::logged(back, "putting a chat back");
+        }
+        if let (Some(copy), Some((root, _))) = (copy, moved.get(1)) {
+            janus_base::git::repair_worktree(&copy.repo, root);
+        }
     }
 
     /// What still waits in `run` as its agents start again: every message not delivered, not joined

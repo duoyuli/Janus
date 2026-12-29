@@ -13,6 +13,7 @@ use janus_kernel::records::RecordRow;
 use janus_library::project::Project;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::who::Who;
+use janus_model::worktrees::Carried;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -125,13 +126,28 @@ impl TeamOf {
     }
 }
 
-/// The worktree a run works in, as its snapshot keeps it: the repository and the branch it
+/// The worktree a run or a chat works in, as its snapshot keeps it: the repository and the branch it
 /// started on (none on a detached `HEAD`).
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct WorktreeSnap {
     pub repo: PathBuf,
     #[serde(default)]
     pub branch: Option<String>,
+    /// What the person had not committed, which a chat's was made with. A run made of the chat keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carried: Option<Carried>,
+}
+
+impl WorktreeSnap {
+    /// The commit it was made from, the record's `base` being the one the person had checked out.
+    pub fn made_from<'a>(&'a self, base: &'a str) -> &'a str {
+        self.carried_commit().unwrap_or(base)
+    }
+
+    /// The commit of what the person had not committed.
+    pub fn carried_commit(&self) -> Option<&str> {
+        self.carried.as_ref().map(|c| c.commit.as_str()).filter(|c| !c.is_empty())
+    }
 }
 
 /// The repository a run changes in the person's folder itself, as its snapshot keeps it: its top and

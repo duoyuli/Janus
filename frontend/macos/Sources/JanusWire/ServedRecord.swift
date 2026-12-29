@@ -619,6 +619,15 @@ package struct ServedPage {
     package var subtasks: [String: SubtaskPage] = [:]
     /// Where a run in its own worktree was made from and where its result goes (`git`).
     package var git: GitPlace?
+    /// What a chat in a copy of the repository says of it (`copy`); nil for one in the folder itself.
+    package var copy: ChatCopy?
+
+    /// The server's `ChatCopy`: where it works, and what the copy holds that the branch does not.
+    package struct ChatCopy {
+        package struct Left { package let text: String; package let diff: Output }
+        package let note: String
+        package let left: Left?
+    }
 
     /// The server's `GitPlace`: two lines to read and the places the result can go instead.
     package struct GitPlace {
@@ -648,6 +657,8 @@ package struct ServedPage {
         delivered = j["inspector"]["delivered"].array.map(RunDoc.init)
         written = j["inspector"]["written"].array.map(RunDoc.init)
         subtasks = j["subtasks"].object.mapValues(SubtaskPage.init)
+        let c = j["copy"]
+        copy = c.isNull ? nil : ChatCopy(note: c["note"].str, left: c["left"].isNull ? nil : .init(text: c["left"]["text"].str, diff: Output(c["left"]["diff"])))
         let g = j["git"]
         git = g.isNull ? nil : GitPlace(from: g["from"].str, to: g["to"].str, targets: g["targets"].array.map {
             GitPlace.Target(label: $0["label"].str, chosen: $0["chosen"].bool ?? false, body: $0["body"])

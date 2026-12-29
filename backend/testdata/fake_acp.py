@@ -81,7 +81,7 @@ session/new fails once ("Authentication required"; the file is removed).
 A prompt that is not a subtask's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
 One that names "[merge]" has Janus merge the result by that very message, in the turn it asks in (logged "merge taken|refused"), and says what came of it.
-A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
+A chat with one digital employee (a session in a `/chats/` or, in a copy of its project, a `/copies/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[plan]" first sets out a plan of three steps, on the second, and says its context is 26% full; "[work]" first works in five steps of
@@ -379,6 +379,12 @@ def lead_told(sid, text):
     return {"stopReason": "end_turn"}
 
 
+def held(name):
+    """While FAKE_DIR/hold-<file> exists, no command or `edit:` of the file begins."""
+    while os.path.exists(os.path.join(DIR, f"hold-{name}")):
+        time.sleep(0.02)
+
+
 def edit(sid, name, line):
     """Append `line` to file `name` in the session's directory, reported as an edit."""
     with open(name, "a") as f:
@@ -390,6 +396,7 @@ def edit(sid, name, line):
 
 def command(sid, name, line):
     """Append `line` to file `name` with a command, reported as it begins and as it ends; FAKE_DIR/command-takes says after how many seconds it writes."""
+    held(name)
     call = f"sh-{name}-{time.time()}"
     told = {"toolCallId": call, "title": f"echo {line} >> {name}", "kind": "execute", "rawInput": {"command": f"echo {line} >> {name}"}}
     def say_so(update):
@@ -1273,6 +1280,7 @@ def prompt(msg):
         return {"stopReason": "cancelled"}
     if outcome.startswith("edit:"):
         for i, name in enumerate(outcome.split(":", 1)[1].split(",")):
+            held(name)
             with open(name, "a") as f:
                 f.write(f"{subtask}\n")
             told_after = os.path.join(DIR, "edit-told-after")
@@ -1703,7 +1711,7 @@ def log_collaboration(params):
     system = ((params.get("_meta") or {}).get("systemPrompt") or {}).get("append", "")
     if lead_session(params):
         log("collaboration ok" + (" resumed" if "从中断处继续：" in system or "Resuming after an interruption:" in system else ""))
-    if "/chats/" in params.get("cwd", "").replace(os.sep, "/"):
+    if re.search("/(chats|copies)/", params.get("cwd", "").replace(os.sep, "/")):
         # A chat: Janus adds no instructions of its own; the employee's, if any, follow.
         log("chat session " + params.get("cwd", "") + (" janus-collaboration" if "There is no team" in system else ""))
         return True

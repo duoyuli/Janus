@@ -36,6 +36,8 @@ package struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.permissions.refresh()
+            // Merged or committed in a terminal meanwhile: reading the lists has the server look.
+            Task { await model.store?.loadRuns() }
         }
         .janusLook()
         .appEnvironment(model.services)

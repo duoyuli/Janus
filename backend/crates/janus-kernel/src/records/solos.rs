@@ -1,7 +1,9 @@
 //! The rows of `solos`: what changes on a Solo besides its events. It is inserted, read and
 //! deleted with the runs (`insert_solo`, `record`, `delete_record`).
 
+use super::{RecordRow, select_solos, solo_row};
 use anyhow::Result;
+use janus_model::record::SoloKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_store::Db;
@@ -29,7 +31,11 @@ pub trait SolosDb {
 
     /// It works in `project` (its snapshot of it) from now on, in folder `workdir`; an error when the
     /// project is gone meanwhile (`in_open_project`).
-    fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value) -> Result<()>;
+    /// `more` goes into its snapshot too (the copy it works in).
+    fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value, more: &Value) -> Result<()>;
+
+    /// The chats that work in a copy of the person's repository (`snapshot.worktree`).
+    fn chats_in_copies(&self) -> Result<Vec<RecordRow>>;
 
     /// Its snapshot changed (a Loop's session was handed to someone else).
     fn set_solo_snapshot(&self, id: &str, snapshot: &Value) -> Result<()>;
@@ -68,14 +74,23 @@ impl SolosDb for Db {
         Ok(())
     }
 
-    fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value) -> Result<()> {
+    fn put_solo_in_project(&self, id: &str, workdir: &str, project: &Value, more: &Value) -> Result<()> {
         let conn = self.conn();
         super::in_open_project(&conn, &serde_json::json!({ "project": project }))?;
         conn.execute(
-            "UPDATE solos SET workdir = ?2, snapshot = json_set(snapshot, '$.project', json(?3)) WHERE id = ?1",
-            params![id, workdir, project.to_string()],
+            "UPDATE solos SET workdir = ?2, snapshot = json_patch(json_set(snapshot, '$.project', json(?3)), json(?4))
+             WHERE id = ?1",
+            params![id, workdir, project.to_string(), more.to_string()],
         )?;
         Ok(())
+    }
+
+    fn chats_in_copies(&self) -> Result<Vec<RecordRow>> {
+        self.rows(
+            &select_solos("WHERE kind = ?1 AND json_extract(snapshot, '$.worktree.repo') IS NOT NULL"),
+            [SoloKind::Chat.as_str()],
+            solo_row,
+        )
     }
 
     fn set_solo_snapshot(&self, id: &str, snapshot: &Value) -> Result<()> {

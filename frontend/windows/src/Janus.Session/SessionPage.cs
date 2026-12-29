@@ -15,7 +15,7 @@ public sealed record Around
     /// <summary>Between the title and the conversation: a team's timeline.</summary>
     public UIElement? Above { get; init; }
     /// <summary>Who hears what is written in the conversation, said beside where it is written; null where that is plain.</summary>
-    public Func<string>? Note { get; init; }
+    public Func<string?>? Note { get; init; }
     /// <summary>At the end of the title's row, before the panel's buttons.</summary>
     public UIElement? Tools { get; init; }
     /// <summary>The tabs the panel always has between the changes and the files, each with a button in the title's row.</summary>
@@ -44,7 +44,7 @@ public sealed partial class SessionPage : View
     {
         (this.run, this.around, this.windows) = (run, around ??= new(), windows);
         always = [(new PanelTab.Changes(), L.Text("改动"), Icon.Changes), .. around.Tabs, (new PanelTab.Files(), L.Text("产出"), Icon.Files)];
-        lead = new(run, run.Lead, services, windows, focus: true, around.Note);
+        lead = new(run, run.Lead, services, windows, focus: true, around.Note ?? (() => run.View.CopyNote));
         beside = new(middle);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() } };
         foreach (var (part, row) in new (UIElement?, int)[] { (new SessionBar(run, around.Tools, toggles), 0), (around.Above, 1), (beside, 2) })

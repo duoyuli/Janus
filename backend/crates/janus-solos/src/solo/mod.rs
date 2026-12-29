@@ -5,12 +5,14 @@
 
 pub mod actions;
 pub mod conversation;
+pub mod copy;
 pub mod create;
 pub mod crew;
 pub mod in_project;
 pub mod kind;
 mod quota;
 
+use self::copy::ChatCopy;
 use crate::Solos;
 use janus_model::record::SoloKind;
 
@@ -26,10 +28,10 @@ use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
 use janus_model::solo::ops::{SoloFacts, SoloWhy};
 use janus_session::action::Refused;
-use janus_session::{Ctx, Holder, Hub, HubState, Log, Member, Own};
+use janus_session::{Before, Ctx, Holder, Hub, HubState, Log, Member, Own};
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 /// How long an idle session gets to close.
@@ -46,6 +48,10 @@ pub struct Solo {
     pub kind: SoloKind,
     /// The project it works in; none for a temporary chat. Moving into one opens it anew.
     pub project: Option<String>,
+    /// The copy of the person's repository a chat works in; `None` when it works in the folder itself.
+    pub copy: Option<ChatCopy>,
+    /// The top of the repository whose folder it works in itself, once asked (`Solo::repository`).
+    repository: OnceLock<Option<PathBuf>>,
 }
 
 /// What a Solo keeps beside its session, under its hub's lock.
@@ -55,6 +61,10 @@ pub struct SoloState {
     /// running while it is open, interrupted once it closed to free its seat, failed when it broke
     /// off, cancelled when the person stopped it.
     pub status: RecordStatus,
+    /// It is in a turn in the person's folder itself, and the goal runs there may see what it changes.
+    pub(crate) in_folder: bool,
+    /// What else works in that folder, as the person was last told.
+    pub(crate) beside: Option<String>,
 }
 
 /// What a Solo is made of, from its creation or its record.
@@ -62,6 +72,7 @@ pub struct SoloRecord {
     pub id: String,
     pub kind: SoloKind,
     pub project: Option<String>,
+    pub copy: Option<ChatCopy>,
     pub workdir: PathBuf,
     pub member: Member,
     pub lang: Lang,
@@ -84,10 +95,12 @@ impl Solo {
                 vec![r.member],
                 r.asker,
                 Log::new(LogOwner::Solo, r.last_seq),
-                SoloState { status: r.status },
+                SoloState { status: r.status, ..SoloState::default() },
             ),
             kind: r.kind,
             project: r.project,
+            copy: r.copy,
+            repository: OnceLock::new(),
         }
     }
 
@@ -161,6 +174,18 @@ impl Holder for Solo {
     /// is watching, and a consolidation runs in the background with nobody waiting on it.
     fn tells_waits(&self) -> bool {
         self.kind == SoloKind::Loop
+    }
+
+    /// A chat that works in the person's folder itself is on record there, and the person told what else is.
+    fn before_prompt(&self, _ctx: &Ctx<'_>) -> Before {
+        let solos = self.solos().filter(|_| self.in_persons_folder());
+        let Some((solos, me)) = solos.and_then(|s| Some((s.clone(), s.solo(&self.hub.id)?))) else {
+            return Box::pin(std::future::ready(()));
+        };
+        Box::pin(async move {
+            let begins = tokio::task::spawn_blocking(move || solos.begins_in_folder(&me)).await;
+            janus_base::config::logged(begins.map_err(Into::into), "seeing who else works in a chat's folder");
+        })
     }
 
     /// The watchdog looks for calls going in circles, Janus's own tools aside.

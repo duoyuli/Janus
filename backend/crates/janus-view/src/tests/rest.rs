@@ -37,7 +37,7 @@ fn inbox_in(log: &Log, lang: Lang) -> Vec<InboxEntry> {
         queue_position: None,
         title: String::new(),
     };
-    let c = Candidate { row: &row, project_name: "BigA".into(), stopped: None };
+    let c = Candidate { row: &row, project_name: "BigA".into(), stopped: None, left: None };
     inbox_entries(&c, Some(&fold(&log.events).asks(true, &words(lang))), &words(lang))
 }
 

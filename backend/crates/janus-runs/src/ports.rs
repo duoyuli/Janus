@@ -19,6 +19,7 @@ use janus_ports::{Boxed, GoalRuns, Holds};
 use janus_session::Deleted;
 use janus_session::action::{RecordAction, Refused};
 use janus_session::{SendTo, Sender, Steer};
+use std::path::Path;
 
 impl GoalRuns for Runs {
     fn enqueue(&self, goal: NewGoal) -> Boxed<'_, Result<String>> {
@@ -52,6 +53,18 @@ impl GoalRuns for Runs {
         let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text(run.hub.lang), &[]);
         self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
         Ok(true)
+    }
+
+    fn run_in_folder(&self, top: &Path) -> Option<String> {
+        self.direct_run_there(top, "")
+    }
+
+    fn chat_was_there(&self, top: &Path) {
+        for run in self.all() {
+            if let Some(direct) = run.direct.as_ref().filter(|d| d.repo == top) {
+                direct.visited();
+            }
+        }
     }
 }
 

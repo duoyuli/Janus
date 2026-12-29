@@ -12,9 +12,11 @@ use janus_kernel::records::{RecordRow, RecordsDb, RecordsPage, Within};
 use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_library::project::Project;
+use janus_model::chat::ChatChanges;
 use janus_model::employee::hue::Hue;
 use janus_model::inbox::InboxEntry;
 use janus_model::json::text;
+use janus_model::record::events::EventKind;
 use janus_model::record::glance::RecordGlance;
 use janus_model::record::ops::{self, OpAnswer, RecordOp};
 use janus_model::record::status::RecordStatus;
@@ -53,6 +55,16 @@ pub struct ListedRecord {
     /// That project's name now, or as the record keeps it when the project is gone; `None`
     /// with no project.
     pub project_name: Option<String>,
+    /// For a chat whose copy has changes the person's branch does not.
+    pub in_copy: Option<InCopy>,
+}
+
+/// What a chat's row says of the changes still in its copy.
+#[derive(Clone, Serialize)]
+pub struct InCopy {
+    pub files: usize,
+    /// What pointing at the row says: its title, and 「5 个文件还在副本里，没进 main」.
+    pub hint: String,
 }
 
 /// Which page of the records a client asks for.
@@ -108,6 +120,7 @@ impl Holding {
             rows.extend(found);
             more |= further;
         }
+        self.loops.lists_read();
         rows.sort_by(|a, b| (b.created_at, &b.id).cmp(&(a.created_at, &a.id)));
         more |= rows.len() > limit;
         rows.truncate(limit);
@@ -135,6 +148,15 @@ impl Holding {
         }
         let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
         let logged = self.k.db.last_logged(&ids.iter().map(String::as_str).collect::<Vec<_>>())?;
+        let in_copies: Vec<&str> = rows
+            .iter()
+            .filter(|r| r.kind == RecordKind::Solo(SoloKind::Chat) && r.snapshot["worktree"].is_object())
+            .map(|r| r.id.as_str())
+            .collect();
+        let mut left: HashMap<String, ChatChanges> = HashMap::new();
+        for (id, e) in self.k.db.latest_events(&in_copies, EventKind::ChatChanges)? {
+            left.extend(e.data.and_then(|d| ChatChanges::deserialize(d).ok()).map(|c| (id, c)));
+        }
         let listed = rows
             .into_iter()
             .map(|row| {
@@ -152,8 +174,24 @@ impl Holding {
                 };
                 let people = self.people_of(&row.snapshot, &looks);
                 let (owner, waiting) = (row.kind.owner(), asked.len());
+                let in_copy = left
+                    .get(&row.id)
+                    .and_then(|c| Some(InCopy { files: c.files, hint: format!("{title}\n{}", c.words(lang)?) }));
                 let row = RecordRow { snapshot: listed_snapshot(&row.snapshot), ..row };
-                ListedRecord { row, owner, title, people, label, waiting, time, delete, at_work, project, project_name }
+                ListedRecord {
+                    row,
+                    owner,
+                    title,
+                    people,
+                    label,
+                    waiting,
+                    time,
+                    delete,
+                    at_work,
+                    project,
+                    project_name,
+                    in_copy,
+                }
             })
             .collect();
         Ok(listed)

@@ -243,6 +243,12 @@ impl janus_ports::GoalRuns for Nothing {
     fn message_lead(&self, _: &str, _: &dyn Fn(Lang) -> String) -> Result<bool> {
         Ok(false)
     }
+
+    fn run_in_folder(&self, _: &std::path::Path) -> Option<String> {
+        None
+    }
+
+    fn chat_was_there(&self, _: &std::path::Path) {}
 }
 
 impl janus_ports::SoloStarts for Nothing {
@@ -253,6 +259,8 @@ impl janus_ports::SoloStarts for Nothing {
     fn loops(&self) -> Result<Vec<LoopGlance>> {
         Ok(vec![])
     }
+
+    fn lists_read(&self) {}
 
     fn wake_loop_now(&self, _: &str) -> Result<()> {
         bail!("no Loops in this test")

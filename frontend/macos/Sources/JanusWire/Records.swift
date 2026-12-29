@@ -23,7 +23,15 @@ package struct RecordRow: Hashable, Identifiable {
     package let createdAt: Double
     /// The folder it works in.
     package let folder: String
+    /// What a chat's copy of the repository holds that its branch does not; nil with nothing.
+    package let inCopy: InCopy?
     let json: JSON
+
+    /// How many files, and the row's hint with it in words.
+    package struct InCopy: Equatable {
+        package let files: Int
+        package let hint: String
+    }
 
     package init(_ j: JSON) {
         json = j
@@ -41,6 +49,8 @@ package struct RecordRow: Hashable, Identifiable {
         delete = j["delete"]
         createdAt = j["createdAt"].double ?? 0
         folder = j["workdir"].str
+        let copy = j["inCopy"]
+        inCopy = copy.isNull ? nil : InCopy(files: copy["files"].int ?? 0, hint: copy["hint"].str)
     }
 
     package static func == (a: RecordRow, b: RecordRow) -> Bool { a.json == b.json }

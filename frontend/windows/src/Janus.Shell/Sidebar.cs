@@ -99,12 +99,12 @@ internal sealed partial class Sidebar : View
 
     private Keyed Record(RecordRow r, bool inside)
     {
-        var help = string.Join('\n', new[] { r.Title, inside ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
+        var help = string.Join('\n', new[] { r.InCopy?.Hint ?? r.Title, inside ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
         if (Store.Renaming == (r.Id, AppStore.ListPlace.Sidebar))
             return new("record " + r.Id, "renamed", () => new Border { Child = RecordLine.Rename(Store, r), Padding = new(inside ? Inset : 0, 0, 0, 0) });
         var row = Row(new("record " + r.Id, r.Title)
         {
-            On = On is Screen.Record(var id, _) && id == r.Id, People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, Help = help, Inside = inside,
+            On = On is Screen.Record(var id, _) && id == r.Id, People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = r.InCopy?.Files, Help = help, Inside = inside,
         }, new Screen.Record(r.Id, r.Owner));
         // What its menu does goes by more than the row shows.
         return row with { Content = (row.Content, r), Make = () => Menus.On(row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
@@ -123,6 +123,8 @@ internal sealed partial class Sidebar : View
         public int Waiting { get; init; }
         public string Trail { get; init; } = "";
         public bool TrailWaits { get; init; }
+        /// <summary>How many files its copy of the repository has that its branch does not.</summary>
+        public int? InCopy { get; init; }
         public string Help { get; init; } = "";
         /// <summary>In a project, set in under its name.</summary>
         public bool Inside { get; init; }
@@ -136,6 +138,7 @@ internal sealed partial class Sidebar : View
         FrameworkElement mark = item.People is { } people ? Parts.People(people, item.Lit)
             : new Grid { Width = 16, Children = { item.Mark is { } icon ? Parts.Symbol(icon, 14, item.On ? Theme.Accent : Theme.Dim) : new Border() } };
         var line = Parts.Row(9, 1, mark, Parts.Text(item.Title, color: item.Faint ? quiet : item.On || item.Lit ? Theme.Ink : Theme.Dim),
+            item.InCopy is { } files ? Parts.Line(4, Parts.Symbol(Icon.Copy, 11, quiet), Parts.Text($"{files}", Face.Fine, quiet)) : null,
             item.Trail.Length == 0 ? null : Parts.Text(item.Trail, item.TrailWaits ? Face.FineStrong : Face.Fine, item.TrailWaits ? Theme.You : quiet),
             Parts.Waiting(item.Waiting));
         var button = Parts.Entry(line, item.Title, item.On, click, item.Inside ? Inset : 0);

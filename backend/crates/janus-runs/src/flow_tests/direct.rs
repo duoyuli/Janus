@@ -1,4 +1,4 @@
-//! Runs that change the person's folder itself (docs/decisions/20261228-where_work_happens.md): a clean
+//! Runs that change the person's folder itself: a clean
 //! repository nobody else works in gets no copy, and a delivery commits what the run changed and
 //! nothing else; who comes second gets a copy, whose result waits until the first is over; and
 //! whatever becomes of the run, the person's files stay as they are and the folder is free again.
@@ -16,7 +16,9 @@ fn clean(name: &str, script: Value) -> Harness {
     h
 }
 
+/// A run with one subtask. Its lead works until the next `finish_lead`, whatever told the last run's to end.
 async fn one(h: &Harness, id: &str) -> String {
+    let _ = std::fs::remove_file(h.dir.join("fake/lead-go"));
     start(h, json!([subtask(id, "m1", json!({}))])).await
 }
 
@@ -255,7 +257,18 @@ async fn a_run_starts_from_what_was_committed_while_it_waited() {
 
 /// Makes git take long to tell what changed in `h`'s repository, as in a large one or on Windows.
 fn slow(h: &Harness) {
-    sh(&h.repo, &["config", "filter.slow.clean", "sleep 0.2; cat"]);
+    slow_by(h, Duration::from_millis(200));
+}
+
+fn slow_by(h: &Harness, by: Duration) {
+    let (fast, looks) = (h.dir.join("fast"), h.dir.join("looks"));
+    let wait = format!(
+        "test -e '{}' || {{ echo >> '{}'; sleep {}; }}; cat",
+        fast.display(),
+        looks.display(),
+        by.as_secs_f64()
+    );
+    sh(&h.repo, &["config", "filter.slow.clean", &wait]);
     std::fs::write(h.repo.join(".gitattributes"), "slow.txt filter=slow\n").unwrap();
     std::fs::write(h.repo.join("slow.txt"), "x\n").unwrap();
     sh(&h.repo, &["add", "-A"]);
@@ -265,7 +278,7 @@ fn slow(h: &Harness) {
     file.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
     let start_of = std::time::Instant::now();
     janus_base::files::differing(&h.repo).unwrap();
-    assert!(start_of.elapsed() > Duration::from_millis(200), "it is slow");
+    assert!(start_of.elapsed() > by, "it is slow");
 }
 
 /// In a repository git takes long to look over, a command writes while Janus still looks because it began:
@@ -323,7 +336,13 @@ async fn what_is_written_as_the_look_at_a_command_waits_is_not_the_commands() {
     tokio::task::spawn_blocking({
         let notes = h.repo.join("notes.md");
         move || {
-            held.direct.as_ref().unwrap().as_a_look_goes_on(|| {
+            let direct = held.direct.as_ref().unwrap();
+            direct.as_a_look_goes_on(|| {
+                let end = std::time::Instant::now() + Duration::from_secs(30);
+                while direct.calls().0 > 0 {
+                    assert!(std::time::Instant::now() < end, "the command is out still");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
                 assert_eq!(std::fs::read_to_string(&notes).unwrap(), "T1\n");
                 std::fs::write(&notes, "T1\nmine\n").unwrap();
             })
@@ -339,6 +358,70 @@ async fn what_is_written_as_the_look_at_a_command_waits_is_not_the_commands() {
     let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
     assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
     assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
+}
+
+/// A call of one member's is over and a command of another's begins and writes, both before Janus looks again:
+/// the look at the first leaves what the second wrote to the second's. What the person wrote in between is theirs.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_writes_as_anothers_call_waits_for_a_look_is_its_own() {
+    for (first, mine) in [("edit", false), ("sh", false), ("sh", true)] {
+        let script = json!({ "T1": [format!("{first}:README.md")], "T2": ["sh:notes.md"] });
+        let h = clean(&format!("direct-both-{first}-{mine}"), script);
+        let fake = |name: &str| h.dir.join("fake").join(name);
+        let (edits, hold) = (fake("hold-README.md"), fake("hold-notes.md"));
+        std::fs::write(&hold, "").unwrap();
+        if first == "edit" {
+            std::fs::write(&edits, "").unwrap();
+        }
+        std::fs::write(fake("command-takes"), "2").unwrap();
+        let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+        wait_logged(&h, "T2 sh:notes.md").await;
+        let held = h.runs.run(&run).unwrap();
+        let out = usize::from(first == "sh");
+        wait_logged(&h, &format!("T1 {first}:README.md")).await;
+        eventually("the first is out", || held.direct.as_ref().unwrap().calls().0 == out).await;
+        let (notes, readme) = (h.repo.join("notes.md"), h.repo.join("README.md"));
+        tokio::task::spawn_blocking(move || {
+            let direct = held.direct.as_ref().unwrap();
+            let until = |what: &str, is: &dyn Fn() -> bool| {
+                let end = std::time::Instant::now() + Duration::from_secs(30);
+                while !is() {
+                    assert!(std::time::Instant::now() < end, "{what}");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            };
+            direct.as_a_look_goes_on(|| {
+                let _ = std::fs::remove_file(&edits);
+                until("the first is over", &|| direct.calls() == (0, true, 0));
+                if mine {
+                    std::fs::write(&readme, "test\nT1\nmine\n").unwrap();
+                    std::thread::sleep(Duration::from_millis(1500));
+                }
+                std::fs::remove_file(&hold).unwrap();
+                until("the second begins", &|| direct.calls() == (0, true, 1));
+                until("it wrote", &|| std::fs::read_to_string(&notes).is_ok_and(|s| s == "T2\n"));
+            });
+        })
+        .await
+        .unwrap();
+        subtask_done(&h, &run, "T2").await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+        if mine {
+            assert_eq!(
+                (state.as_str(), note.contains("README.md"), note.contains("notes.md")),
+                ("blocked", true, false),
+                "{note}"
+            );
+        } else {
+            assert_eq!(
+                (state.as_str(), committed(&h)),
+                ("merged", vec!["README.md".to_string(), "notes.md".into()]),
+                "{note}"
+            );
+        }
+    }
 }
 
 /// The person wrote in a file while nobody worked, and the lead then edits it: theirs is not
@@ -365,16 +448,46 @@ async fn what_the_person_wrote_between_turns_is_not_the_runs() {
 /// Janus is slow to look and resting from its last look: it has looked before the turn begins, the lead's, a
 /// member's or that of a run paused and resumed.
 async fn written_before(turn: &str) {
+    written_as_janus_looks(turn, Duration::from_millis(200), false).await;
+}
+
+/// The same where one look takes longer than word of an edit does.
+async fn written_before_a_long_look(turn: &str) {
+    written_as_janus_looks(turn, Duration::from_millis(1200), false).await;
+}
+
+/// `during`: as the look before the turn goes on, which may have passed the file already.
+async fn written_as_janus_looks(turn: &str, long: Duration, during: bool) {
     let script = json!({ "T1": ["sh:notes.md"], "T2": ["sh:notes.md"], "T3": ["sh:notes.md"] });
-    let h = clean(&format!("direct-before-{turn}"), script);
-    slow(&h);
+    let h = clean(&format!("direct-before-{turn}-{}-{during}", long.as_millis()), script);
+    slow_by(&h, long);
+    let fast = h.dir.join("fast");
+    std::fs::write(&fast, "").unwrap();
     let before = commits(&h);
     let run = one(&h, "T1").await;
     subtask_done(&h, &run, "T1").await;
-    let mine = || std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
-    // The look at what T1 did is over, and the next not due for ten times as long.
+    let mine = || {
+        let (notes, looks) = (h.repo.join("notes.md"), h.dir.join("looks"));
+        let write = move || std::fs::write(&notes, "T1\nmine\n").unwrap();
+        if !during {
+            write();
+        }
+        std::fs::remove_file(&fast).unwrap();
+        tokio::task::spawn_blocking(move || {
+            if during {
+                let end = std::time::Instant::now() + Duration::from_secs(30);
+                while !looks.exists() {
+                    assert!(std::time::Instant::now() < end, "nobody looks");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                write();
+            }
+        })
+    };
+    // The look at what T1 did is over, and nobody looks for a while.
     let resting = Duration::from_millis(1500);
     let mut start_of = before;
+    let wrote;
     match turn {
         "lead" => {
             finish_lead(&h);
@@ -382,15 +495,16 @@ async fn written_before(turn: &str) {
             lead_idle(&h.runs, &run).await;
             start_of = commits(&h);
             tokio::time::sleep(resting).await;
-            mine();
+            wrote = mine();
             request_action(&h.runs, &run, &person("[write notes.md]")).await.ok().unwrap();
             deliveries(&h, &run, 2).await;
         }
         "member" => {
             tokio::time::sleep(resting).await;
-            mine();
+            wrote = mine();
             plan(&h, &run, json!([subtask("T2", "m2", json!({}))])).await;
             subtask_done(&h, &run, "T2").await;
+            std::fs::write(&fast, "").unwrap();
             finish_lead(&h);
             wait_delivered(&h.runs, &run).await;
         }
@@ -399,13 +513,15 @@ async fn written_before(turn: &str) {
             wait_until(&h.runs, &run, "paused", |e| has(e, "run.paused")).await;
             plan(&h, &run, json!([subtask("T3", "m2", json!({}))])).await;
             tokio::time::sleep(resting).await;
-            mine();
+            wrote = mine();
             act(&h, &run, json!({ "type": "resume" }));
             subtask_done(&h, &run, "T3").await;
+            std::fs::write(&fast, "").unwrap();
             finish_lead(&h);
             wait_delivered(&h.runs, &run).await;
         }
     }
+    wrote.await.unwrap();
     let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
     assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{turn}: {note}");
     assert_eq!(commits(&h), start_of, "{turn}");
@@ -425,6 +541,30 @@ async fn what_was_written_before_a_members_turn_is_seen() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_was_written_before_a_resumed_turn_is_seen() {
     written_before("resumed").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_turn_of_the_lead_is_seen_by_a_long_look() {
+    written_before_a_long_look("lead").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_members_turn_is_seen_by_a_long_look() {
+    written_before_a_long_look("member").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_resumed_turn_is_seen_by_a_long_look() {
+    written_before_a_long_look("resumed").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_as_the_look_before_a_turn_went_on_is_seen() {
+    let long = Duration::from_millis(1200);
+    let looks = ["lead", "member", "resumed"].map(|turn| tokio::spawn(written_as_janus_looks(turn, long, true)));
+    for look in looks {
+        look.await.unwrap();
+    }
 }
 
 /// A member begins while another's edit is made and not reported yet: the look before its turn waits for
@@ -465,6 +605,7 @@ async fn a_folder_without_a_commit_gets_no_worktree() {
     let run = one(&h, "T2").await;
     assert_eq!(place(&h, &run), json!({ "why": "no_commit" }));
     subtask_done(&h, &run, "T2").await;
+    finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     assert_eq!(worktrees(&h), 1);
     assert!(git_out(&h.repo, &["rev-list", "--all"]).is_empty() && read(&h, "b.md") == "T2\n");
@@ -740,4 +881,57 @@ async fn a_result_half_committed_and_half_thrown_away_is_committed() {
     std::fs::remove_file(h.repo.join("b.md")).unwrap();
     h.runs.merge_waiting().await;
     assert!(has(&events(&h.runs, &run), "run.merged"));
+}
+
+/// The chats in the person's folder, as goal runs hear of them: one, in a turn or not.
+struct AChat {
+    in_turn: bool,
+}
+
+impl janus_ports::FolderWork for AChat {
+    fn chat_at_work(&self, _: &Path) -> Option<String> {
+        self.in_turn.then(|| "随口一问".into())
+    }
+
+    fn chat_in_turn(&self, _: &Path) -> bool {
+        self.in_turn
+    }
+}
+
+/// A chat writes in the folder while a run's command is out there, in a turn that goes on as Janus looks or
+/// that came and went between two looks: it is not committed as the run's, nor is what Janus cannot tell
+/// apart from it, and all of it is there.
+async fn a_chat_writes_beside_a_run(name: &str, in_turn: bool) {
+    let h = clean(name, json!({ "T1": ["sh:notes.md,t1-go"] }));
+    std::fs::write(h.dir.join("fake/command-takes"), "3").unwrap();
+    let chats: Arc<dyn janus_ports::FolderWork> = Arc::new(AChat { in_turn });
+    let before = commits(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    assert!(in_folder(&h, &run));
+    // It begins its turn after the run got the folder.
+    h.runs.meet_chats(Arc::downgrade(&chats));
+    wait_until(&h.runs, &run, "the command is out", |e| has(e, "tool.call")).await;
+    std::fs::write(h.repo.join("chat.md"), "the chat's\n").unwrap();
+    if !in_turn {
+        janus_ports::GoalRuns::chat_was_there(&*h.runs, &h.repo.real_path().unwrap());
+    }
+    release(&h, "t1-go", "");
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    let expected = if in_turn { ("blocked", before) } else { ("merged", before + 1) };
+    assert_eq!((state.as_str(), commits(&h)), expected, "{note}");
+    assert!(!committed(&h).contains(&"chat.md".to_string()), "{note}");
+    assert_eq!((read(&h, "chat.md"), read(&h, "notes.md")), ("the chat's\n".into(), "T1\n".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_chat_writes_in_its_turn_is_not_the_runs() {
+    a_chat_writes_beside_a_run("direct-chat-in-turn", true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_chat_wrote_between_two_looks_is_not_the_runs() {
+    a_chat_writes_beside_a_run("direct-chat-was-there", false).await;
 }

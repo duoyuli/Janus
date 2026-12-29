@@ -1,6 +1,7 @@
 //! Chats: a conversation with one digital employee, a Solo of its own kind. The employee is the
 //! Solo's one member and holds its session; there is no board, no goal and no delivery. The
-//! conversation works in its project's folder, or for a temporary chat in a scratch directory under
+//! conversation works in its project's folder, or in a copy of the repository when that is not free
+//! (`solo::copy`), or for a temporary chat in a scratch directory under
 //! Janus home made for it, and everything else
 //! (messages, steering, approvals and forms, images, `@` files, controls, usage, reopening after a
 //! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
@@ -15,6 +16,7 @@ mod tidy;
 pub use propose::*;
 
 use crate::solo::Solo;
+use crate::solo::copy::ChatPlace;
 use crate::solo::create::created_data;
 use crate::solo::kind::KindHooks;
 use anyhow::Result;
@@ -35,6 +37,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::tools::MemoryAccess;
 use janus_model::who::One;
+use janus_model::worktrees::StartedBy;
 use janus_session::ProjectOf;
 use janus_session::action::By;
 use janus_session::action::RecordAction;
@@ -63,7 +66,9 @@ impl Solos {
         let NewChat { id, text, images, .. } = c;
         let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
         let member = self.single_member(&employee)?;
-        let (workdir, snapshot) = match &project {
+        let lang = self.k.language();
+        let by = if matches!(origin, RecordOrigin::Loop { .. }) { StartedBy::Dispatch } else { StartedBy::Person };
+        let (folder, mut snapshot) = match &project {
             Some(p) => (self.library.existing_folder(&p.path)?, json!({ "project": ProjectOf::of(p) })),
             None => (self.own_workdir(SoloKind::Chat, &id)?, json!({})),
         };
@@ -74,9 +79,28 @@ impl Solos {
         };
         let line = line(&member.name);
         // Titled by its first message, once there is one (`title_by_first_message`).
-        let solo = self.new_solo((SoloKind::Chat, origin), &id, member, workdir, "", snapshot)?;
+        // Held until the chat has its first message: of two that start at once, the second finds the first in
+        // the folder.
+        let _placing = project.is_some().then(|| self.worktree_writes.take());
+        let place = match &project {
+            Some(_) => Some(self.place_chat(&id, folder.clone(), by, lang)?),
+            None => None,
+        };
+        if let (Some(all), Some(more)) = (snapshot.as_object_mut(), place.as_ref().map(ChatPlace::snapshot)) {
+            all.extend(more.as_object().cloned().unwrap_or_default());
+        }
+        let workdir = place.as_ref().map_or(folder, |p| p.workdir.clone());
+        let made = self.new_solo((SoloKind::Chat, origin), &id, member, workdir, "", snapshot);
+        let solo = made.inspect_err(|_| {
+            if let Some(place) = &place {
+                self.take_back_copy(&id, place);
+            }
+        })?;
         let name = solo.hub.lead()?.name.clone();
         let mut data = created_data(&solo, &employee.id);
+        if let (Some(data), Some(place)) = (data.as_object_mut(), &place) {
+            data.extend(place.told().as_object().cloned().unwrap_or_default());
+        }
         if let Some(p) = &project {
             data["project"] = json!({ "id": p.id, "name": p.name });
         }
@@ -174,7 +198,9 @@ impl KindHooks for ChatHooks {
             .flatten()
             .unwrap_or_default();
         let shared = shared_context_section(&project.shared_context, Wins::Chat, lang);
-        format!("{shared}{}", solos.memories.memory_section(solo, MemoryAccess::Write))
+        let memory = solos.memories.memory_section(solo, MemoryAccess::Write);
+        let copy = solo.copy.as_ref().map(|c| format!("\n\n{}", c.guide(lang))).unwrap_or_default();
+        format!("{shared}{memory}{copy}")
     }
 
     /// Whoever opened it hears what it said: a Loop waits for the reply.

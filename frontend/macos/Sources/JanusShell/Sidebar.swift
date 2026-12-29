@@ -236,11 +236,19 @@ struct Sidebar: View {
         } else {
             let selected = store.shownRun == r.id
             SidebarRow(title: r.title, selected: selected, bright: r.waiting > 0 || r.atWork,
-                       help: [r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
+                       help: [r.inCopy?.hint ?? r.title, project ? r.projectName ?? "" : "", r.people.map(\.name).joined(separator: L.text("、")), r.label.0].filter { !$0.isEmpty }.joined(separator: "\n"),
                        inside: inside, action: { store.open(.record(r.id, r.owner)) }) {
                 PeopleDots(r.people, pace: r.pace)
             } trail: {
-                Text(r.time).fontWeight(r.waiting > 0 ? .semibold : .regular).foregroundStyle(r.waiting > 0 ? Color.you : .faint(on: selected))
+                HStack(spacing: 8) {
+                    if let copy = r.inCopy {
+                        HStack(spacing: 3) {
+                            Image(systemName: "square.on.square").font(.icon(.small)).accessibilityHidden(true)
+                            Text(verbatim: "\(copy.files)").accessibilityLabel(L.text("\(copy.files) 个文件还在副本里"))
+                        }
+                    }
+                    Text(r.time).fontWeight(r.waiting > 0 ? .semibold : .regular).foregroundStyle(r.waiting > 0 ? Color.you : .faint(on: selected))
+                }
             }
             .contextMenu { RecordMenu(store: store, record: r, list: .sidebar) }
         }

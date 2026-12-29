@@ -17,7 +17,7 @@ use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::who::{One, Who};
-use janus_model::worktrees::{Checkout, PlaceWhy, Placed, StartedBy, judge};
+use janus_model::worktrees::{Checkout, StartedBy, judge};
 use janus_ports::SoloStarts;
 use janus_setup::readiness;
 use serde::{Deserialize, Serialize};
@@ -124,7 +124,8 @@ pub(crate) struct Uncommitted {
     pub files: Vec<String>,
     /// How many there are, and what becomes of them.
     pub line: String,
-    /// Whether the person can choose to bring them (`Start::carry`): a team works in a copy.
+    /// Whether the person can choose to bring them (`Start::carry`), which a team in a copy may do
+    /// without; a chat in a copy always has them.
     pub can_carry: bool,
 }
 
@@ -265,40 +266,41 @@ impl App {
         Ok(out)
     }
 
-    /// Where work in `p` is done and why, the person's changes there, and what else is at work in it. A
-    /// team's place is judged as starting it does (`worktrees::judge`), so the page says what will happen;
+    /// Where work in `p` is done and why, the person's changes there, and what else is at work in it. The
+    /// place is judged as starting it does (`worktrees::judge`), so the page says what will happen;
     /// what is at work in the folder itself does not meet one that works in a copy.
     async fn look_at(&self, p: &Project, team: bool, out: &mut Drafted, l: Lang) -> Result<()> {
         let folder = Path::new(&p.path);
         let git = janus_base::git::state(folder).await;
         let branch = git.as_ref().map(|g| g.branch.clone()).filter(|b| b != "HEAD");
-        let placed = if team {
-            let checkout = Checkout::of(folder)?;
-            let other = checkout.as_ref().and_then(|c| self.runs.at_work_there(&c.top, ""));
-            Some(judge(checkout.as_ref(), StartedBy::Person, other)?)
-        } else {
-            None
-        };
-        let copy = placed.as_ref().is_some_and(Placed::in_copy);
-        let line = match (&placed, &branch) {
-            (Some(p), Some(b)) if p.commits_there() => {
-                let words = p.words(l);
+        let checkout = Checkout::of(folder)?;
+        let other = checkout.as_ref().and_then(|c| self.runs.at_work_there(&c.top, ""));
+        let placed = judge(checkout.as_ref(), StartedBy::Person, other)?;
+        let (copy, words) = (placed.in_copy(), placed.words(l));
+        let line = match (&branch, team) {
+            (Some(b), true) if placed.commits_there() => {
                 tr!(l, "{words}，交付时提交到 {b}", "{words}, committed to {b} on delivery")
             }
-            (Some(p), _) => p.words(l),
-            (None, _) if git.is_none() => Placed::from(PlaceWhy::NoGit).words(l),
-            (None, _) => l.pick("直接改这个文件夹，不另建副本", "Works in this folder itself, no copy").to_string(),
+            (_, false) if placed.commits_there() => {
+                tr!(l, "{words}，你说提交才提交", "{words}, committed when you say so")
+            }
+            _ => words,
         };
         out.place = Some(Place { folder: p.path.clone(), branch, copy, line });
         if let Some(mut changed) = git.map(|g| g.changed).filter(|c| !c.is_empty()) {
             let files = changed.len();
-            let line = if copy {
+            let line = if copy && !team {
+                match (l, files) {
+                    (Lang::En, 1) => "This file comes along".into(),
+                    _ => tr!(l, "这 {files} 个文件也带上", "These {files} files come along"),
+                }
+            } else if copy {
                 tr!(l, "带上这 {files} 个文件", "Bring these files: {files}")
             } else {
                 tr!(l, "{files} 个文件有没提交的改动", "{files} files have uncommitted changes")
             };
             changed.truncate(NAMED_CHANGES);
-            out.uncommitted = Some(Uncommitted { files: changed, line, can_carry: copy });
+            out.uncommitted = Some(Uncommitted { files: changed, line, can_carry: copy && team });
         }
         if !copy {
             let at_work = self.sessions.at_work_in(folder, l)?;
