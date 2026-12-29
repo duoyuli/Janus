@@ -72,7 +72,7 @@ You have a bookkeeping project called ledger, and a customer is waiting for a fe
 
 No need to work out what to create first. Write what needs doing and choose who does it in the heading. One person makes it a chat, several make it a team task, and the box you type in is the same.
 
-When there is a lot to do, talk to just one person, the liaison: they work out what you need, hand the work to others or a team, and bring the results back to the same chat.
+When there is a lot to do, talk to just one person, the liaison: they work out what you need, hand the work to an Agent, or to a team when it is big, and bring the results back to the same chat.
 
 <p align="center">
   <picture>

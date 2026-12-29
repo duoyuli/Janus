@@ -1,6 +1,6 @@
 //! What a chat's digital employee dispatches, when it may (`RecordRow::dispatches`): it stays with the
-//! person in one chat and others do the work, one person in a chat of their own (`work`), a team as
-//! a goal run. What comes of each (`ends`) comes back to the chat by itself (`watch`, `told`) as a
+//! person in one chat and others do the work, an Agent in a chat of its own (`work`), a team as a goal
+//! run; no digital employee does. What comes of each (`ends`) comes back to the chat by itself (`watch`, `told`) as a
 //! message that says it is not the person's. A Loop hands work out the same way (`open_for_work`,
 //! `pass_to_chat`) and hears of it in its wakes.
 

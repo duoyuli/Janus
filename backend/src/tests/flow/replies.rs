@@ -125,7 +125,7 @@ async fn dispatching(h: &Harness) -> Dispatching {
     let begin = json!({ "project": "ws", "who": { "employee": "liaison" }, "text": "对账的两个问题" });
     let desk = post_ok(h, "/api/start?lang=zh", begin).await["id"].as_str().unwrap().to_string();
     wait_until(&h.app, &desk, "the reply", |e| rests_after(e, 1)).await;
-    let work = NewChat { who: One::Employee("m1".into()), project: "ws".into(), ..Default::default() };
+    let work = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     h.app.k.db.set_title(&work, LogOwner::Solo, "改 CSV 导出").unwrap();
     let solo = |id: &str| h.app.solos.solo(id).unwrap();
@@ -138,17 +138,17 @@ async fn dispatching(h: &Harness) -> Dispatching {
     let back = HandedBack {
         id: work.clone(),
         title: "改 CSV 导出".into(),
-        who: "m1".into(),
+        who: "Fake".into(),
         why: HandedWhy::Done,
         until: h.app.k.db.max_seq(&work).unwrap(),
         said: "改好了。\n\n测试都过了。".into(),
         key: None,
     };
-    let back = sessions.post_handed_back(&*solo(&desk), &back, "m1 交回来了");
+    let back = sessions.post_handed_back(&*solo(&desk), &back, "Fake 交回来了");
     sessions.send_steer(&*solo(&desk), SendTo::LEAD, Steer::Message(back)).unwrap();
     wait_until(&h.app, &desk, "the reply to it", |e| rests_after(e, 2)).await;
     // Another piece waits for the person: they answer it on the chat's page or on its own.
-    let asks = NewChat { who: One::Employee("m1".into()), project: "ws".into(), ..Default::default() };
+    let asks = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let asks = h.app.solos.start_chat(asks, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     h.app.k.db.set_title(&asks, LogOwner::Solo, "写说明").unwrap();
     let said = sessions.post_from_chat(&*solo(&asks), "接口人", "写说明 [ask-diff]");

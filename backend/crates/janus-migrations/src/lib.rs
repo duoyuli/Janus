@@ -1008,7 +1008,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 162,
-        name: "加默认数字员工「接口人」：听用户说要什么，派给合适的人做，核对后汇报；已有的数字员工、团队和项目默认交给谁都不变",
+        name: "加默认数字员工「接口人」：听用户说要什么，派给 Agent 或团队做，核对后汇报；已有的数字员工、团队和项目默认交给谁都不变",
         steps: &[Step::Defaults(steps::employees::add_liaison)],
     },
 ];

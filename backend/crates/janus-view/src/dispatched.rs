@@ -8,7 +8,7 @@ use super::{RunState, text};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
-use janus_base::text::{first_line, plain};
+use janus_base::text::{first_line, joined_zh, plain};
 use janus_base::tr;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::Face;
@@ -141,7 +141,10 @@ impl Pages {
         let who = snapshot.members().iter().find(|m| m.lead).map(|m| m.name.clone()).unwrap_or_default();
         let to = self.library.who_does(row, lang)?;
         let sent_by = SentBy {
-            line: tr!(lang, "{who}派给{to}", "{who} to {to}"),
+            line: match lang {
+                Lang::Zh => joined_zh(&[&who, "派给", &to]),
+                Lang::En => format!("{who} to {to}"),
+            },
             people: self.library.people_of(&chat.snapshot, &self.library.looks()?),
         };
         let owner = chat.kind.owner();

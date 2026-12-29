@@ -1,6 +1,7 @@
-"""A real liaison hands two pieces of work out from one sentence, checks what comes back and merges it
-(`--real`): once on Claude Code, once on Codex, each on a copy of examples/calc. Both pieces
-add to the ends of the same two files, so the one merged later has to catch up and resolve a conflict."""
+"""A real liaison (`--real`), on Claude Code and on Codex, each on a copy of examples/calc. It hands two
+pieces of work out from one sentence, checks what comes back and merges it: both add to the ends of the
+same two files, so the one merged later has to catch up and resolve a conflict. And it picks who work goes
+to by how big it is: an Agent for a small piece, the team for one that takes several people."""
 
 import os
 import shutil
@@ -10,9 +11,13 @@ from lib import ROOT, Server, free_addr, git_repo, http, wait
 from scenarios import scenario
 from scenarios.real import LABELS, add_agents, forget_agents
 
-ASK = ("两件事，分别派给两个人同时做：一件给 calc.py 加 mod(a, b)，返回余数，b 为 0 时抛 ZeroDivisionError；"
+ASK = ("两件事，分别派出去同时做：一件给 calc.py 加 mod(a, b)，返回余数，b 为 0 时抛 ZeroDivisionError；"
        "另一件给 calc.py 加 power(a, b)，返回 a 的 b 次方。各自在 test_calc.py 末尾补上测试。做完核对好就合并，全部合并以后告诉我。")
 MINUTES = 25
+
+SMALL = "给 calc.py 加 mod(a, b)，返回余数，b 为 0 时抛 ZeroDivisionError，在 test_calc.py 末尾补上测试。直接派出去做，不用再问我。"
+BIG = ("把这个项目做成一个能发布的命令行计算器。先定下表达式的语法和错误规则，后面几部分都照它做；再分头做解析器、求值器、命令行界面（交互模式和历史记录）"
+       "和一份用户手册，几部分要对得上；最后找没参与写的人专门挑一遍错，改完再给我。范围就是这些，其余你定，直接派出去做，不用再问我。")
 
 
 @scenario("real-hub-claude", own=True, real=True, budget=None, takes=("claude",))
@@ -27,9 +32,22 @@ def real_hub_codex(ctx, c):
     on(ctx, c, "codex")
 
 
-def on(ctx, c, kind):
-    """A service of its own with the agent `kind`, and `hand_out` on it."""
-    name = f"real-hub-{kind}"
+@scenario("real-hub-size-claude", own=True, real=True, budget=None, takes=("claude",))
+def real_hub_size_claude(ctx, c):
+    """真实接口人（Claude Code）按大小选谁做：小活派给 Agent，要几个人分工、专门挑错的大活派给团队，都不派给数字员工"""
+    on(ctx, c, "claude", by_size)
+
+
+@scenario("real-hub-size-codex", own=True, real=True, budget=None, takes=("codex",))
+def real_hub_size_codex(ctx, c):
+    """真实接口人（Codex）按大小选谁做：同 real-hub-size-claude"""
+    on(ctx, c, "codex", by_size)
+
+
+def on(ctx, c, kind, what=None):
+    """A service of its own with the agent `kind`, and `what` (`hand_out`) on it."""
+    what = what or hand_out
+    name = f"real-hub-{kind}" + ("-size" if what is by_size else "")
     home, addr = ctx.path(name, "home"), free_addr()
     server = Server(ctx.server_bin, home, os.path.join(ctx.report, f"janus-{name}.log"), addr=addr,
                     env={k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}, host_home=ctx.path(name, "host"))
@@ -39,27 +57,60 @@ def on(ctx, c, kind):
         agent = add_agents(api, c, (kind,), ctx.path(name, "settings"))[kind]
         employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
         c(employees["liaison"]["canDispatch"], "预置的接口人开着「可以派活」")
-        hand_out(ctx, api, c, employees, kind, agent)
+        what(ctx, api, c, employees, kind, agent)
     finally:
         server.stop()
         forget_agents(home)
 
 
-def hand_out(ctx, api, c, employees, kind, agent):
-    """`ASK` of a liaison on `agent`, whose two people are on it too, and what is on the branch in the end."""
-    name = LABELS[kind]
-
+def team_of(api, employees, kind, agent):
+    """A liaison on `agent`, and a team whose people are on it too: their ids."""
     def person(base, label, **more):
         fields = {k: v for k, v in employees[base].items() if k in ("duty", "group", "prompt")}
         return api("POST", "/api/setup/employees", {**fields, "name": f"{label} {kind}", "agent": agent, **more})["id"]
 
     desk = person("liaison", "接口人", canDispatch=True)
-    dev = person("qiu-bojun", "研发一")
-    person("qiu-bojun", "研发二")
+    lead = {"employee": person("zhang-yiming", "负责人", lead=True)}
+    seats = [lead, *({"employee": person("qiu-bojun", x)} for x in ("研发一", "研发二"))]
+    team = api("POST", "/api/setup/presets", {"id": "crew", "name": "研发小队", "lead": lead, "seats": seats})["id"]
+    return desk, team
+
+
+def calc(ctx, api, name, who):
+    """A project of a copy of examples/calc: its repository and its id."""
     src = os.path.join(ROOT, "examples", "calc")
     files = {n: open(os.path.join(src, n)).read() for n in ("calc.py", "test_calc.py", "README.md", ".gitignore")}
-    repo = git_repo(ctx.path("real-hub", f"calc-{kind}"), files)
-    pid = api("POST", "/api/setup/projects", {"name": f"calc-{kind}", "path": repo, "who": {"employee": dev}, "readCommits": False})["id"]
+    repo = git_repo(ctx.path("real-hub", name), files)
+    return repo, api("POST", "/api/setup/projects", {"name": name, "path": repo, "who": who, "readCommits": False})["id"]
+
+
+def by_size(ctx, api, c, employees, kind, agent):
+    """`SMALL` and `BIG`, each to a liaison of its own: who each is handed to. The work is stopped then."""
+    name = LABELS[kind]
+    desk, team = team_of(api, employees, kind, agent)
+    chats = {}
+    for size, ask in (("small", SMALL), ("big", BIG)):
+        _, pid = calc(ctx, api, f"calc-{size}-{kind}", {"employee": desk})
+        chats[size] = api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": ask})["id"]
+
+    def handed(size):
+        """Every piece handed out once the turn that did it is over."""
+        said = api("GET", f"/api/solos/{chats[size]}")["events"]
+        out = [e for e in said if e["type"] == "work.dispatched"]
+        over = [e for e in said if e["type"] == "member.status" and e["data"].get("note") == "turn_over" and out and e["ts"] > out[-1]["ts"]]
+        return over and [e["data"]["owner"] for e in out]
+
+    for size, want, who in (("small", "solo", "一个 Agent"), ("big", "run", "团队")):
+        got = wait(lambda: handed(size), f"{name} 接口人派出{size}", MINUTES * 60, every=3)
+        said = [e["text"] for e in api("GET", f"/api/solos/{chats[size]}")["events"] if e["type"] == "work.dispatched"]
+        c(got == [want], f"{name}：{'小活' if size == 'small' else '大活'}派给{who}（{said}）")
+
+
+def hand_out(ctx, api, c, employees, kind, agent):
+    """`ASK` of a liaison on `agent`, and what is on the branch in the end."""
+    name = LABELS[kind]
+    desk, _ = team_of(api, employees, kind, agent)
+    repo, pid = calc(ctx, api, f"calc-{kind}", {"employee": desk})
     with open(os.path.join(repo, "notes.md"), "w") as f:
         f.write("mine\n")
 
@@ -88,6 +139,7 @@ def hand_out(ctx, api, c, employees, kind, agent):
             f.write("\n\n".join(f"[{e['type']}] {(e.get('data') or {}).get('text') or e['text']}" for e in said if e["type"] in ("user.message", "member.message", "work.dispatched", "work.stopped", "tool.call")))
     work = [e["data"]["id"] for e in said if e["type"] == "work.dispatched"]
     back = [e["data"]["handed"] for e in said if e["type"] == "user.message" and (e.get("data") or {}).get("handed")]
+    c({e["data"]["owner"] for e in said if e["type"] == "work.dispatched"} == {"solo"}, f"{name}：两件都派给 Agent，没有动用团队")
     c(len(work) == 2 and {h["id"] for h in back} == set(work), f"{name}：一句话派出两件，都送回来了（派出 {len(work)} 件，送回 {[h['why'] for h in back]}）")
     starts = [next(e["ts"] for e in events(i) if e["type"] == "session.prompt" and e["data"].get("via") != "system") for i in work]
     first_back = min(e["ts"] for e in said if (e.get("data") or {}).get("handed"))

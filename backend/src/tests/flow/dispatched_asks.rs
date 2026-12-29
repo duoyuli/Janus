@@ -41,9 +41,9 @@ fn liaison(h: &Harness) {
     h.app.k.db.put_config(ConfigKind::Project, "notes", &notes, now_ms()).unwrap();
 }
 
-/// A chat with m1 the chat `desk` dispatched, waiting for the person's approval of an edit.
+/// A chat with an Agent the chat `desk` dispatched, waiting for the person's approval of an edit.
 async fn work(h: &Harness, desk: &str) -> String {
-    let work = NewChat { who: One::Employee("m1".into()), project: "notes".into(), ..Default::default() };
+    let work = NewChat { who: One::Agent("fake".into()), project: "notes".into(), ..Default::default() };
     let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.to_string() }).unwrap();
     let solo = h.app.solos.solo(&work).unwrap();
     let said = h.app.sessions.post_from_chat(&*solo, "接口人", "写说明 [ask-diff]");

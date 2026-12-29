@@ -76,18 +76,18 @@ struct RepliesTests {
         let asks = desk.page.dispatched?.items.first, item = desk.page.dispatched?.items.last
         #expect(asks?.waiting == true && asks?.state.0 == "等你审批" && asks?.canStop == true && desk.page.dispatched?.waitingLine == "1 件等你")
         let card = desk.cards.first
-        #expect(card?.of?.ref == asks?.ref && card?.of?.by?.name == "m1" && card?.key.hasPrefix("\(asks?.id ?? "-")/") == true && card?.diffs.first?.path.hasSuffix("team.md") == true)
+        #expect(card?.of?.ref == asks?.ref && card?.of?.by?.name == "Fake" && card?.key.hasPrefix("\(asks?.id ?? "-")/") == true && card?.diffs.first?.path.hasSuffix("team.md") == true)
         #expect(desk.session(.member("lead")).requests.map(\.key) == desk.cards.map(\.key), "it is asked over this conversation's composer")
         #expect(InboxEntry(replies["inbox"]["pending"].array[0]).at == .solo(replies["rowDispatching"]["id"].str), "and the inbox leads here")
-        #expect(desk.page.dispatched?.items.count == 2 && item?.ref.title == "改 CSV 导出" && item?.ref.owner == .solo && item?.who == "m1" && item?.canStop == false)
+        #expect(desk.page.dispatched?.items.count == 2 && item?.ref.title == "改 CSV 导出" && item?.ref.owner == .solo && item?.who == "Fake" && item?.canStop == false)
         #expect(desk.page.dispatched?.line == "" && desk.page.note == "只看不改，要改的派出去" && item?.state.0 == "还没合并")
         #expect(desk.lines.values.contains { if case .dispatched(let id) = $0 { id == item?.id } else { false } })
-        #expect(desk.lines.values.contains { if case .handedBack(let b) = $0 { b.id == item?.id && b.who == "m1" && b.line == "m1交回给接口人：改好了。" && b.text.hasSuffix("测试都过了。") } else { false } })
+        #expect(desk.lines.values.contains { if case .handedBack(let b) = $0 { b.id == item?.id && b.who == "Fake" && b.line == "Fake 交回给接口人：改好了。" && b.text.hasSuffix("测试都过了。") } else { false } })
 
         let work = Served.Record(replies["chatDispatched"])
         #expect(work.page.from?.id == replies["rowDispatching"]["id"].string && work.page.from?.title == "对账的两个问题" && work.page.dispatched == nil)
-        #expect(work.page.from?.owner == .solo && work.page.from?.by?.line == "接口人派给m1" && work.page.from?.by?.people.map(\.name) == ["接口人"])
-        #expect(work.lines.values.contains { if case .bubbles(let said) = $0 { said.first?.by?.line == "接口人派给m1" } else { false } })
+        #expect(work.page.from?.owner == .solo && work.page.from?.by?.line == "接口人派给 Fake" && work.page.from?.by?.people.map(\.name) == ["接口人"])
+        #expect(work.lines.values.contains { if case .bubbles(let said) = $0 { said.first?.by?.line == "接口人派给 Fake" } else { false } })
         #expect(desk.lines.values.contains { if case .bubbles(let said) = $0 { said.count == 1 && said[0].by == nil } else { false } }, "what the person said is theirs")
         let row = RecordRow(replies["rowDispatching"])
         #expect(row.under?.records.map(\.id) == desk.page.dispatched?.items.map(\.id) && row.under?.label == "等你审批" && row.under?.records.first?.origin == .chat)

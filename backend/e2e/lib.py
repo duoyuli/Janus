@@ -777,6 +777,16 @@ class Team:
         """The member id (and orchestration member) of collaborator `m`."""
         return self.employees[m]
 
+    def agent(self):
+        """The id of the Agent the collaborators are on, once it passed its check: a chat dispatches work to an
+        Agent or a team, and only to an Agent that can work."""
+        id_ = self.member_agent["id"]
+        phase = lambda: next(a["phase"] for a in self.ctx.api("GET", "/api/setup")["agents"] if a["id"] == id_)  # noqa: E731
+        if phase() != "ok":
+            self.ctx.api("POST", f"/api/agents/{id_}/check")
+            wait(lambda: phase() == "ok", f"{id_} 检查通过", 90)
+        return id_
+
     def run(self, goal, **extra):
         r = self.ctx.api("POST", "/api/start", dict({"text": goal, "project": self.project["id"], "who": {"preset": self.preset["id"]}}, **extra))
         return RunH(self.ctx, r["id"], self.fake)

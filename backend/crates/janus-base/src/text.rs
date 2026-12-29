@@ -433,9 +433,32 @@ pub fn plain(t: &str) -> String {
         .join("\n")
 }
 
+/// `parts` in one Chinese line, a space where one written in Latin letters or digits (「Claude Code」)
+/// meets a Chinese one. Within a part nothing changes: it may be a name.
+pub fn joined_zh(parts: &[&str]) -> String {
+    let han = |c: char| ('\u{4e00}'..='\u{9fff}').contains(&c);
+    let mut said = String::new();
+    for part in parts {
+        if let (Some(a), Some(b)) = (said.chars().next_back(), part.chars().next())
+            && (han(a) && b.is_ascii_alphanumeric() || a.is_ascii_alphanumeric() && han(b))
+        {
+            said.push(' ');
+        }
+        said.push_str(part);
+    }
+    said
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latin_names_stand_apart_in_a_chinese_line() {
+        assert_eq!(joined_zh(&["接口人", "派给", "Claude Code"]), "接口人派给 Claude Code");
+        assert_eq!(joined_zh(&["Codex", "交回给", "研发A组", "："]), "Codex 交回给研发A组：");
+        assert_eq!(joined_zh(&["", "派给", "求伯君"]), "派给求伯君");
+    }
 
     #[test]
     fn tokens_count_wide_characters_one_each() {
