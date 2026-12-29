@@ -12,6 +12,7 @@ Usage: python product.py [--out DIR] [--only NAME ...] [--part 1/3] [--list]
 
 import argparse
 import concurrent.futures
+import itertools
 import os
 import shutil
 import sys
@@ -57,13 +58,18 @@ def main():
     os.makedirs(out, exist_ok=True)
     server, app = build_server(), build_app()
 
-    def one(name):
-        fn = SCENARIOS[name]
+    def made(name):
         ctx = Ctx(server, app, os.path.join(tmp, name), os.path.join(out, "app"))
-        ctx.beside = args.beside > 1 and fn.beside
+        ctx.beside = args.beside > 1 and SCENARIOS[name].beside
+        return ctx
+
+    def one(name, ctx=None):
+        ctx = ctx or made(name)
         try:
-            result = run_scenario(fn, ctx, name)
+            result = run_scenario(SCENARIOS[name], ctx, name)
         finally:
+            # One that ended before it had a window keeps nobody waiting for it.
+            ctx.opened.set()
             ctx.close()
         # What ended the app or kept a part of it from being drawn: a scenario may not have looked there.
         noted = os.path.join(ctx.logs, "app-errors.log")
@@ -77,8 +83,14 @@ def main():
 
     # The sharing ones first: a window that opens comes in front of the one a key is meant for.
     sharing = [name for name in chosen if args.beside > 1 and SCENARIOS[name].beside]
+    menus = [name for name in sharing if SCENARIOS[name].menus]
     with concurrent.futures.ThreadPoolExecutor(args.beside) as pool:
-        done = dict(pool.map(one, sharing))
+        done = dict(pool.map(one, (name for name in sharing if name not in menus)))
+        for at_once in itertools.batched(menus, args.beside):
+            ctxs = [made(name) for name in at_once]
+            for ctx in ctxs:
+                ctx.among = [each.opened for each in ctxs]
+            done |= dict(pool.map(one, at_once, ctxs))
     done |= dict(map(one, (name for name in chosen if name not in done)))
     results = [done[name] for name in chosen]
     write_report(os.path.join(out, "report.md" if of == 1 else f"report-{at}.md"), "Windows 应用端到端测试", results)

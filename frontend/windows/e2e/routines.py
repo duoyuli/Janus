@@ -9,7 +9,7 @@ from scenarios import scenario
 from stewarding import begin, call, set_up, tell
 
 
-@scenario("steward-routines", beside=True)
+@scenario("steward-routines", menus=True)
 def steward_routines(ctx, c):
     """管家的例行：交代一次，管家复述什么时候做、看什么、交什么，点「同意」才生效；收进符合的新内容后草稿进对话，点草稿的标题到那条例行；「例行」页能看历史和草稿全文、暂停、恢复、现在做一次、改成按时间、删除，删除先问；提议点「不要」就没了；浅色、深色和窄窗口"""
     server = begin(ctx, JANUS_STEWARD_TICK_MS="2000")

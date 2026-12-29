@@ -6,6 +6,7 @@ import re
 import struct
 import subprocess
 import sys
+import threading
 import zlib
 
 import host_windows
@@ -16,11 +17,12 @@ from lib import Fake, Server, free_addr, git_repo, wait
 SCENARIOS = {}
 
 
-def scenario(name, beside=False):
+def scenario(name, beside=False, menus=False):
     """`beside`: it uses no real key or mouse, no clipboard, nothing else there is one of on a desktop, and does not care whether its window is in front, so others
-    run at the same time. The app refuses such a scenario the real keys and mouse (`Hand`)."""
+    run at the same time. The app refuses such a scenario the real keys and mouse (`Hand`). `menus`: it does, and opens menus or what else a click beside it closes. Windows
+    closes those as another window comes in front, so none may open meanwhile: it runs with others of its kind, which all open their one window before any goes on."""
     def add(fn):
-        fn.beside = beside
+        fn.beside, fn.menus = beside or menus, menus
         SCENARIOS[name] = fn
         return fn
     return add
@@ -36,6 +38,8 @@ class Ctx(lib.Ctx):
         self.home, self.logs = self.path("janus home 中文"), self.path("logs")
         self.apps, self.server, self.fake, self.employee = [], None, None, None
         self.beside = False
+        # Set once its window is open; `among` has those of all that run with it and open menus, its own too.
+        self.opened, self.among = threading.Event(), []
         stand_in(self.home)
 
     def hire(self):
@@ -61,6 +65,8 @@ class Ctx(lib.Ctx):
 
     def open(self, size="1100x720", env=None, **settings):
         """The app; without `serve` it starts the service itself. `size` is what its window is made, None to leave it as it opens."""
+        if self.among and self.opened.is_set():
+            raise lib.Failure("它和别的场景同时跑，都开着菜单：再开一个窗口会收起别人的菜单，去掉这个场景的 menus")
         n = len(self.apps) + 1
         # A test's app is one run from source, so it takes the service this names.
         app = App(self.app_binary, self.home, self.addr, os.path.join(self.tmp, f"snapshots-{n}"), os.path.join(self.logs, f"app-{n}.log"),
@@ -69,6 +75,9 @@ class Ctx(lib.Ctx):
                   settings=settings)
         self.apps.append(app)
         app.do(*([f"size {size}"] if size else []), timeout=120)
+        self.opened.set()
+        for other in self.among:
+            other.wait()
         return app
 
     def holder(self):
@@ -585,7 +594,7 @@ def library(ctx, c):
     c("MCP 3" in st["clickable"] and "Add Server" in st["clickable"], "英文，1024×768，打开就是上次看的 MCP 一页（library-english.png）")
 
 
-@scenario("proposal", beside=True)
+@scenario("proposal", menus=True)
 def proposal(ctx, c):
     """招聘顾问提议的数字员工：看指令、改名字、去掉不要的、选 Agent，确认前什么都不保存，关掉再打开还在；提议修改已有的人时写明改了什么、和原来的指令对照"""
     staff(ctx)
