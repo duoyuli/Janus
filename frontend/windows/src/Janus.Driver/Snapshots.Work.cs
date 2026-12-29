@@ -37,7 +37,7 @@ public sealed partial class Snapshots
             // The sidebar has a row with the same title, and the window a 「更多」 of its own.
             case "click-bar": await Buttons.Click(Buttons.Everything(window).OfType<SessionBar>().FirstOrDefault() ?? throw new InvalidOperationException("no title on screen"), arg); break;
             case "page": if (stores.Records.Shown is { } run) Page(run, arg); break;
-            case "focus": Buttons.Everything(ViewOf(arg)).OfType<TextBox>().First().Focus(FocusState.Keyboard); await Task.Delay(50); break;
+            case "focus": Composing(arg).Focus(FocusState.Keyboard); await Task.Delay(50); break;
             case "type": Composing().Focus(FocusState.Programmatic); await Task.Delay(50); Hand.Type(window, arg); await Task.Delay(200); break;
             case "press": await Press(first, rest); break;
             case "paste": await Paste(arg); break;
@@ -86,13 +86,15 @@ public sealed partial class Snapshots
 
     private T Seen<T>() where T : FrameworkElement => Buttons.Everything(window).OfType<T>().FirstOrDefault() ?? throw new InvalidOperationException($"no {typeof(T).Name} on screen");
 
-    private TextBox Composing() => Buttons.Everything(Seen<Composer>()).OfType<TextBox>().First();
+    /// <summary>Where a message is written: the first on the page, or in the conversation <paramref name="session"/>. A question over it has a field of its own, which comes before.</summary>
+    private TextBox Composing(string session = "") =>
+        Buttons.Everything(session.Length == 0 ? Seen<Composer>() : Buttons.Everything(ViewOf(session)).OfType<Composer>().First()).OfType<TextBox>().First();
 
     /// <summary>`press return|shift-return|command-return|command-backspace|escape|command-return-held|command-backspace-held [member:lead|subtask:&lt;id&gt;]` in the composer, the first on the page or that conversation's: `command` is Ctrl here.</summary>
     private async Task Press(string key, string session)
     {
         const ushort enter = 0x0D, back = 0x08, escape = 0x1B, shift = 0x10, control = 0x11;
-        (session.Length == 0 ? Composing() : Buttons.Everything(Buttons.Everything(ViewOf(session)).OfType<Composer>().First()).OfType<TextBox>().First()).Focus(FocusState.Programmatic);
+        Composing(session).Focus(FocusState.Programmatic);
         await Task.Delay(50);
         var pressed = key == "escape" ? escape : key.StartsWith("command-backspace", StringComparison.Ordinal) ? back : enter;
         ushort[] with = key == "shift-return" ? [shift] : key.StartsWith("command-", StringComparison.Ordinal) ? [control] : [];
