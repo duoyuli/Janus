@@ -4,6 +4,20 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.23.7
+
+- 新功能：可以在 Janus 里登录 Claude 和 Grok 账号了。在「设置 › Agent」添加时选「Claude 账号」或「Grok 账号」，创建后在浏览器里登录，不用再打开终端。登录只给这个 Agent 用，不影响你平时用的 Claude Code 和 Grok；添加两个同类的 Agent，可以各用各的账号。
+- 新功能：可以在 Janus 里登录 Antigravity 的 Google 账号了，没登录过或想换账号时都可以用。它会改变这台 Mac 上 Antigravity 当前的账号，所有用这个账号的 Antigravity Agent 一起变，所以登录前会先问你。
+- 这三种登录还没有用真实账号试过。登录不了时，可以先用原来的方式，并告诉我们。原来的方式都保留：复制本机配置、Claude 订阅的 token，以及 API Key 或自定义 API。
+- 改进：登录可以取消了，Codex 的 ChatGPT 登录也一样。没有登录成功时，会写明是取消、超时还是失败，可以马上再试；浏览器没有自动打开时，Codex、Grok 和 Antigravity 会给出登录页的链接。
+- 修复：正在登录时退出 Janus，登录也跟着结束。以前登录程序会留在后台。
+
+- New: sign in to your Claude or Grok account inside Janus. When you add an agent in Settings › Agents, choose Claude Account or Grok Account, then sign in through the browser once it is created; no terminal needed. The sign-in is for that agent alone and doesn't affect the Claude Code or Grok you use yourself. Two agents of the same kind can use different accounts.
+- New: sign in to Antigravity's Google account inside Janus, for the first time or to switch accounts. This changes the account Antigravity uses on this Mac, for every Antigravity agent on that account, so Janus asks you first.
+- These three sign-ins have not been tried with real accounts yet. If one doesn't work for you, use one of the earlier ways for now and let us know. They are all still there: copying the setup on your Mac, a Claude subscription token, and an API key or custom API.
+- Improved: a sign-in can be cancelled, including Codex's ChatGPT sign-in. If it doesn't go through, Janus says whether it was cancelled, timed out or failed, and you can try again right away. If the browser doesn't open by itself, Codex, Grok and Antigravity give you a link to the sign-in page.
+- Fixed: quitting Janus during a sign-in now ends the sign-in too. Its program used to stay behind in the background.
+
 ## 2026.12.23.6
 
 - 改进：Antigravity 改文件、运行命令时，默认不再停下来问你。以前没给它选过权限的，升级后都是这样，已有的对话、任务和值班也一样，和 Codex、Claude Code 的默认一致。想让它先问：在「设置 › 数字员工和团队」里点开这位数字员工，把「由谁来做」下面的「Skip permissions」换成 Default、Accept edits 或 Auto，从新开的会话起生效；直接和 Antigravity 聊时，在新对话的输入框里选。以前选过这三种之一的，照你选的来。
