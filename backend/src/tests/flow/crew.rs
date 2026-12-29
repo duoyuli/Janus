@@ -121,6 +121,39 @@ async fn a_chat_goes_on_as_a_goal_run_its_agent_leads() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Deleting a chat takes the turn to write worktrees, then keeps everyone from its copy; so does
+/// bringing others in: waiting for that turn it holds no copy, or the two would wait for each other for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn bringing_others_in_waits_for_worktrees_before_it_holds_the_copies() {
+    let h = harness("crew-locks", &[("lead", false), ("m1", true)], json!({}));
+    let (project, folder) = ledger(&h);
+    std::fs::write(folder.join("draft.md"), "half done\n").unwrap();
+    let id = talked(&h, "lead", &project).await;
+    // Its look at its copy after the turn is over.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (held, wait) = (std::sync::mpsc::channel::<()>(), std::sync::mpsc::channel::<()>());
+    let writes = h.app.solos.worktree_writes.clone();
+    let holder = std::thread::spawn(move || {
+        let _writing = writes.take();
+        held.0.send(()).unwrap();
+        wait.1.recv().unwrap();
+    });
+    held.1.recv().unwrap();
+    let (app, path) = (h.app.clone(), format!("/api/solos/{id}/actions"));
+    let bringing =
+        tokio::spawn(async move { post(&app, &path, json!({ "type": "crew", "team": pair("lead") })).await });
+    eventually("its session closed for the team", || h.app.solos.solo(&id).is_none()).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let free = janus_solos::testkit::copies_free(&h.app.solos);
+    assert!(!bringing.is_finished(), "it waits for the worktrees");
+    wait.0.send(()).unwrap();
+    holder.join().unwrap();
+    let (status, said) = bringing.await.unwrap();
+    assert_eq!(status, 200, "{said}");
+    assert!(free, "it held the copies while it waited for the worktrees");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Someone else leads: they start a session of their own and read what was said to whom.
 #[tokio::test(flavor = "multi_thread")]
 async fn another_lead_reads_what_was_said() {
