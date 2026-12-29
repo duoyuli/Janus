@@ -28,12 +28,13 @@ extension Snapshots {
         let agents = stores.agents
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
-                                 "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
+                                 "at": JSON($0.at?.driverName), "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
         }
         let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"]] }) }
         // Records as the sidebar draws them.
-        let records = { (xs: [RecordRow]) in
-            JSON.array(xs.map { ["id": JSON($0.id), "owner": JSON($0.owner.rawValue), "title": JSON($0.title), "label": JSON($0.label.0), "waiting": JSON($0.waiting),
+        func records(_ xs: [RecordRow]) -> JSON {
+            JSON.array(xs.map { ["under": $0.under.map { ["label": JSON($0.label), "more": JSON($0.more), "records": records($0.records)] } ?? .null,
+                                 "id": JSON($0.id), "owner": JSON($0.owner.rawValue), "title": JSON($0.title), "label": JSON($0.label.0), "waiting": JSON($0.waiting),
                                  "time": JSON($0.time), "atWork": JSON($0.atWork), "inCopy": JSON($0.inCopy?.files ?? 0), "project": JSON($0.project), "origin": JSON($0.origin?.rawValue),
                                  "people": JSON.array($0.people.map { JSON($0.name) })] })
         }
@@ -106,7 +107,7 @@ extension Snapshots {
                 ["id": JSON(p.id), "name": JSON(p.name), "line": JSON(p.line), "crew": p.crew.json, "usedBy": JSON.array(p.usedBy.map { JSON($0) })]
             }),
             // The sidebar: how the person keeps it, and what it lists.
-            "sidebar": ["open": JSON(side.open), "grouping": JSON(side.grouping.rawValue), "folded": JSON.array(side.folded.sorted().map { JSON($0) }),
+            "sidebar": ["open": JSON(side.open), "grouping": JSON(side.grouping.rawValue), "folded": JSON.array(side.folded.sorted().map { JSON($0) }), "unfolded": JSON.array(side.unfolded.sorted().map { JSON($0) }),
                         "projects": groups(store.sidebar.projects), "leftovers": store.sidebar.leftovers.map { groups([$0])[0] } ?? .null, "leftoversOpen": JSON(side.leftoversOpen), "byState": groups(store.sidebar.byState),
                         "loose": records(store.sidebar.loose), "looseMore": JSON(store.sidebar.looseMore),
                         "cloning": JSON.array(store.sidebar.cloning.map { ["id": JSON($0.id), "name": JSON($0.name), "failed": JSON($0.failed), "line": JSON($0.line), "why": JSON($0.why)] }),
@@ -380,7 +381,7 @@ extension Snapshots {
                 // submit button off).
                 "cards": JSON.array(r.state.cards.map { c in
                     let d = r.drafted(c)
-                    return ["key": JSON(c.key), "kind": JSON(c.kind.rawValue), "title": JSON(c.title), "text": JSON(c.text),
+                    return ["of": JSON(c.of?.ref.id), "from": JSON(c.of?.ref.title), "by": JSON(c.of?.by?.name), "key": JSON(c.key), "kind": JSON(c.kind.rawValue), "title": JSON(c.title), "text": JSON(c.text),
                             "warning": JSON(c.warning), "answerable": .bool(c.answerable), "body": d?.body ?? .null,
                             "missing": JSON.array((d?.missing ?? []).map { JSON($0.title) })]
                 }),
@@ -417,6 +418,7 @@ extension Snapshots {
                 "git": r.shown.page.git.map { g in .object(["from": JSON(g.from), "to": JSON(g.to),
                     "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
                 "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
+                "note": JSON(r.shown.page.note), "dispatched": dispatched(r.shown), "work": work(r),
                 // What a chat in a copy says over and in its composer, and its changes under their headings
                 // while the panel shows them.
                 "copy": r.shown.page.copy.map { ["note": JSON($0.note), "left": JSON($0.left?.text)] as JSON } ?? .null,
@@ -486,7 +488,7 @@ extension Snapshots {
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .item(let e, _) = row, case .bubbles(let items)? = s.lines[e.seq] else { return [] }
-                            return items.map { ["text": JSON($0.text), "via": JSON($0.via)] }
+                            return items.map { ["text": JSON($0.text), "via": JSON($0.via), "by": JSON($0.by?.line)] }
                         }),
                         // Janus's own one-line notes shown, as the server words and colours them.
                         "notes": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
@@ -581,7 +583,33 @@ extension Snapshots {
         case .plan: "plan"
         case .files: "files"
         case .audit: "audit"
+        case .work(let id): "work:\(id)"
         }
+    }
+
+    /// What the open conversation handed out as its page shows it, on the cards and over the
+    /// conversation; null when it never did.
+    func dispatched(_ st: Served.Record) -> JSON {
+        guard let work = st.page.dispatched else { return .null }
+        return ["line": JSON(work.line), "waitingLine": JSON(work.waitingLine), "waiting": JSON(work.waiting), "items": JSON.array(work.items.map {
+            ["id": JSON($0.id), "owner": JSON($0.ref.owner.rawValue), "title": JSON($0.ref.title), "who": JSON($0.who), "state": JSON($0.state.0), "detail": JSON($0.detail),
+             "waiting": .bool($0.waiting), "canStop": .bool($0.canStop)]
+        }), "cards": lines(st) { if case .dispatched(let id) = $0 { JSON(id) } else { nil } },
+        "handedBack": lines(st) { if case .handedBack(let b) = $0 { ["id": JSON(b.id), "line": JSON(b.line), "text": JSON(b.text)] } else { nil } }]
+    }
+
+    /// The lines of the lead's conversation that `read` takes, in their order there.
+    private func lines(_ st: Served.Record, _ read: (ServedLine) -> JSON?) -> JSON {
+        JSON.array(st.session(.member("lead")).evs.compactMap { st.lines[$0.seq].flatMap(read) })
+    }
+
+    /// The piece of work the panel shows, as its own page would say it; null while it shows none.
+    func work(_ r: RecordModel) -> JSON {
+        guard let work = r.work else { return .null }
+        let info = work.shown.session(.member("lead"))
+        return ["id": JSON(work.id), "owner": JSON(work.owner.rawValue), "loaded": .bool(work.loaded), "panel": work.panel.map { JSON(panelPart($0)) } ?? .null,
+                "placeholder": JSON(info.mode.placeholder), "draft": JSON(work.sessionDrafts[.member("lead")] ?? ""), "requests": JSON.array(info.requests.map { JSON($0.key) }),
+                "said": JSON.array(info.evs.filter { $0.type == .memberMessage }.map { JSON($0.data["text"].str) })]
     }
 
     /// A post as the end-to-end test compares it with the server's.

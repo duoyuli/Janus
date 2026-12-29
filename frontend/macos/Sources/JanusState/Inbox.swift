@@ -12,6 +12,8 @@ package struct InboxEntry: Identifiable, Equatable {
     package let run: String
     /// Whose it is: where it opens and is answered.
     package let owner: Owner
+    /// The conversation it shows in, when that is not `run`: the one that handed the work out.
+    package let at: Screen?
     /// What its run is called in the lists.
     package let runTitle: String
     /// The name of its project now; empty for a loose chat.
@@ -42,6 +44,7 @@ package struct InboxEntry: Identifiable, Equatable {
         key = j["key"].str
         run = j["run"].str
         owner = Owner(j["owner"].str)
+        at = j["at"]["id"].string.map { .record($0, Owner(j["at"]["owner"].str)) }
         runTitle = j["runTitle"].str
         projectName = j["projectName"].str
         title = j["title"].str

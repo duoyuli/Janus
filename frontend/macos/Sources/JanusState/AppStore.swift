@@ -253,7 +253,7 @@ package final class AppStore {
         guard told || sidebar != before else { return }
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
-        if let r = run, r.state.run.status == .queued { await r.read() }
+        for r in [run, run?.work].compactMap({ $0 }) where r.state.run.status == .queued { await r.read() }
         listsReads += 1
         for listener in listeners { await listener.listsRead() }
     }

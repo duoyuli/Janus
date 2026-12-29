@@ -24,7 +24,7 @@ struct SessionItem: View {
         // conversation is a line across it.
         case .divider(let text, let sub, let git, let images)?:
             if e.type == .runCreated, st.run.kind == .goal {
-                UserBubble(run: run, text: st.run.goal, images: images)
+                Asked(run: run, st: st, text: st.run.goal, images: images, by: st.page.from?.by)
                     .help([text, sub, git].compactMap { $0 }.joined(separator: "\n"))
             } else {
                 VStack(spacing: 4) {
@@ -52,7 +52,7 @@ struct SessionItem: View {
             .help(hint)
         case .bubbles(let items)?:
             VStack(alignment: .trailing, spacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, b in UserBubble(run: run, text: b.text, images: b.images, via: b.via) }
+                ForEach(Array(items.enumerated()), id: \.offset) { _, b in Asked(run: run, st: st, text: b.text, images: b.images, via: b.via, by: b.by) }
             }
         // What was handed in, folded to a line; what it says is missing is said beside it.
         case .result(let title, let unresolved)?:
@@ -62,7 +62,7 @@ struct SessionItem: View {
             }
         // A request still waiting is answered right here, with the same card as the inbox.
         case .request(_, let open, let text, let tone, let docked)?:
-            if open, let card = st.cards.first(where: { $0.seq == e.seq }) {
+            if open, let card = st.cards.first(where: { $0.seq == e.seq && $0.of == nil }) {
                 if self.docked { note(docked, .amber) } else { RequestCard(run: run, st: st, card: card) }
             } else {
                 note(text, tone)
@@ -75,6 +75,10 @@ struct SessionItem: View {
             ProposalCard(run: run, card: p)
         case .artifact(let a)?:
             ArtifactCard(run: run, card: a)
+        case .dispatched(let id)?:
+            if let item = st.page.dispatched?.item(id) { DispatchedCard(run: run, item: item) }
+        case .handedBack(let back)?:
+            HandedBackRow(run: run, st: st, back: back)
         }
     }
 

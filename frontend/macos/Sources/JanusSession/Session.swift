@@ -12,6 +12,13 @@ package enum SessionPlace {
     case plain
     /// In the panel beside another conversation, narrower and closer set.
     case panel
+    /// In the panel too, but the whole of a piece of work handed out: what stopped it is said there as on its own page.
+    case work
+
+    /// Narrower and closer set.
+    var narrow: Bool { self == .panel || self == .work }
+    /// Says over its composer what its record's own page would.
+    var whole: Bool { self == .page || self == .work }
 }
 
 /// One conversation view for every session.
@@ -42,11 +49,12 @@ package struct SessionCard: View {
     }
 
     package var body: some View {
-        let side: CGFloat = place == .panel ? 16 : 24
+        let side: CGFloat = place.narrow ? 16 : 24
         VStack(spacing: 0) {
+            if !place.narrow, let work = st.page.dispatched { DispatchedBar(run: run, work: work) }
             SessionScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, working: info.working,
                           last: info.evs.last?.seq ?? 0, sent: sent, density: density, quiet: info.quiet,
-                          inset: EdgeInsets(top: place == .panel ? 14 : 22, leading: side, bottom: 14, trailing: side),
+                          inset: EdgeInsets(top: place.narrow ? 14 : 22, leading: side, bottom: 14, trailing: side),
                           docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
                 run.sessionOpen[target, default: [:]][id] = open
             }
@@ -115,7 +123,7 @@ struct ComposerArea: View {
         let card = list[shownIndex(list)].card
         guard card.kind == .approval else { return nil }
         return RecordModel.Dock(target: target, key: card.key, primary: card.actions.first { $0.prominent && !$0.disabled },
-                             deny: card.actions.first { $0.deny && !$0.disabled })
+                             deny: card.actions.first { $0.deny && !$0.disabled }, of: card.of?.ref)
     }
 
     var body: some View {
@@ -123,13 +131,13 @@ struct ComposerArea: View {
         let m = info.mode
         let placeholder = canTakeBack ? L.text("\(m.placeholder) · Esc 撤回上一条") : m.placeholder
         // The composer is a little wider than the conversation over it: their words line up.
-        let inner: CGFloat = place == .panel ? 0 : 16
+        let inner: CGFloat = place.narrow ? 0 : 16
         VStack(spacing: 8) {
             // What the agent waits on sits right above where the person answers; the conversation
             // keeps one line where it was asked. A long one (an approval with a big diff) scrolls in
             // its place instead of pushing the conversation and the composer out of the window.
             let list = live ? requests : []
-            let noted = place == .page && Notices.any(run, st)
+            let noted = place.whole && Notices.any(run, st)
             if noted || !list.isEmpty {
                 Yielding {
                     VStack(alignment: .leading, spacing: 8) {
@@ -138,7 +146,7 @@ struct ComposerArea: View {
                             let i = shownIndex(list)
                             let shown = list[i]
                             if list.count > 1 { pager(i, of: list) }
-                            RequestCard(run: run, st: st, card: shown.card, docked: true,
+                            RequestCard(run: run, st: st, card: shown.card, docked: place != .work,
                                         showAsked: shown.row.map { row in { run.showAsked(target, row: row) } })
                                 // Its own field: the next request does not take over the keys typed on this one.
                                 .id(shown.card.key)
@@ -150,7 +158,7 @@ struct ComposerArea: View {
             }
             PlanStrip(steps: info.plan, left: info.planLeft).padding(.horizontal, inner)
             PendingTray(pending: info.pending).padding(.horizontal, inner)
-            if place == .page, let left = st.page.copy?.left {
+            if place.whole, let left = st.page.copy?.left {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "square.on.square").font(.icon(.small)).accessibilityHidden(true)
                     Text(verbatim: left.text).lineLimit(1).truncationMode(.middle)
@@ -169,19 +177,19 @@ struct ComposerArea: View {
             // arrow and a gap to the window's top.
             let room = over - 60
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled,
-                     minHeight: place == .panel ? 22 : 40, focus: to == .member("lead") ? run.leadFocus : 0,
+                     minHeight: place.narrow ? 22 : 40, focus: to == .member("lead") ? run.leadFocus : 0,
                      onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil },
-                     large: place != .panel, onSubmit: { send(.message) }) { footer(live) }
+                     large: !place.narrow, onSubmit: { send(.message) }) { footer(live) }
                 .popover(isPresented: Binding(get: { run.janusPanel[to] != nil && room > 0 }, set: { if !$0 { run.janusPanel[to] = nil } }),
                          width: run.janusPanel[to] == .mcp ? Popover.wide : Popover.table, arrowEdge: .top) {
                     SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills, room: room)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { over = $0 }
-                .probedComposer(to.label)
+                .probedComposer(place == .work ? "work" : to.label)
                 .onAppear { picker.opened = { run.janusPanel[to] = $0 } }
         }
         .frame(maxWidth: SessionRhythm.reading + 32)
-        .padding(.horizontal, place == .panel ? 12 : 8).padding(.top, 6).padding(.bottom, place == .panel ? 12 : 14)
+        .padding(.horizontal, place.narrow ? 12 : 8).padding(.top, 6).padding(.bottom, place.narrow ? 12 : 14)
         .frame(maxWidth: .infinity)
         .onChange(of: dock(live), initial: true) { _, now in
             if now != nil || run.dock?.target == target { run.dock = now }
@@ -244,7 +252,7 @@ struct ComposerArea: View {
         if b.primary {
             SendButton(label: b.label, enabled: !nothing && blocked == nil) { send(b.act) }
                 .help(blocked ?? (nothing ? L.text("写点什么，或者贴张图") : "\(b.label) \(sendKey.symbol)"))
-        } else if b.danger, place != .panel {
+        } else if b.danger, !place.narrow {
             // ⌘. stops the turn, as it stops a running command elsewhere on the Mac: the one in the
             // middle of the page, not the one beside it.
             Button(b.label) { send(b.act) }.buttonStyle(.option).keyboardShortcut(".", modifiers: .command).help("⌘.")

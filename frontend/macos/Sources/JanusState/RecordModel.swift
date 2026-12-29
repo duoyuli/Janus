@@ -9,13 +9,15 @@ package enum RunPanel: Hashable {
     /// One piece of work, or one person: each with the session it is done in.
     case subtask(String), member(String)
     case changes, plan, files, audit
+    /// A piece of work handed out, by its record's id: that record itself (`RecordModel.work`), with tabs of its own.
+    case work(String)
 
     /// The session it shows. The lead's is the conversation in the middle, which is not shown twice.
     package var session: SessionTarget? {
         switch self {
         case .subtask(let id): return .subtask(id)
         case .member(let id): return id == "lead" ? nil : .member(id)
-        case .changes, .plan, .files, .audit: return nil
+        case .changes, .plan, .files, .audit, .work: return nil
         }
     }
 
@@ -206,7 +208,43 @@ package final class RecordModel {
             if let panel, panel.isFocus { focus = panel }
             if panel?.session != oldValue?.session { loadServed() }
             if panel == nil { panelFull = false }
+            if panel != oldValue { followWork() }
         }
+    }
+    /// The work handed out that the panel shows, read and followed as its own page would be. Its own
+    /// `panel` is the tab shown there; none is its conversation.
+    package private(set) var work: RecordModel?
+    /// What was looked at there while this page is open, so a draft written to one is there on coming back.
+    @ObservationIgnored private var works: [String: RecordModel] = [:]
+
+    /// Whether this record is on the page: the one the window shows, or the one in its panel.
+    private var isOpen: Bool { store.run === self || store.run?.work === self }
+
+    /// Read what the panel shows of the work handed out, and let go of what it showed before.
+    private func followWork() {
+        guard case .work(let id)? = panel, let ref = state.page.dispatched?.item(id)?.ref else {
+            work?.close()
+            work = nil
+            // Deleted meanwhile, or never handed out here.
+            if case .work? = panel { panel = nil }
+            return
+        }
+        guard work?.id != id || work?.owner != ref.owner else { return }
+        work?.close()
+        let had = works[id], next: RecordModel
+        if let had, had.owner == ref.owner { next = had } else {
+            next = RecordModel(id: id, owner: ref.owner, store: store)
+            if let had { next.takeDrafts(of: had) }
+        }
+        works[id] = next
+        work = next
+        Task { await next.read() }
+    }
+
+    /// Shows a piece of work handed out: beside this conversation, or on a page of its own where
+    /// there is no panel.
+    package func openWork(_ ref: RecordRef) {
+        if isChat, store.run === self { panel = .work(ref.id) } else { store.open(.record(ref.id, ref.owner)) }
     }
     /// The panel takes the page, the conversation put away.
     package var panelFull = false
@@ -242,7 +280,7 @@ package final class RecordModel {
             body["action"] = JSON(action.rawValue)
         } else if !draft.missing.isEmpty { return }
         answered.insert(card.key)
-        guard await send(.served(body)) != .done else { return }
+        guard await send(.served(body), to: card.of?.ref) != .done else { return }
         answered.remove(card.key)
         // Its card may have gone while the answer was on its way.
         if !state.cards.contains(where: { $0.key == card.key }) { keepWritten(on: [card]) }
@@ -396,12 +434,15 @@ package final class RecordModel {
         /// The answer the server suggests (⌘↩) and the plain refusal (⌘⌫), when it offers them.
         package let primary: QuickAction?
         package let deny: QuickAction?
+        /// The work handed out that asks (`ServedCard.of`): the answer goes there.
+        package let of: RecordRef?
 
-        package init(target: SessionTarget, key: String, primary: QuickAction?, deny: QuickAction?) {
+        package init(target: SessionTarget, key: String, primary: QuickAction?, deny: QuickAction?, of: RecordRef? = nil) {
             self.target = target
             self.key = key
             self.primary = primary
             self.deny = deny
+            self.of = of
         }
     }
     // Audit view state
@@ -528,7 +569,7 @@ package final class RecordModel {
     /// row waits longer, up to `Backoff.cap`, until the service answers. A whole read waiting
     /// covers a view's.
     private func retryLater(_ kind: Retry) {
-        guard store.run === self else { return }
+        guard isOpen else { return }
         let kind: Retry = retrying == .whole ? .whole : kind
         retryTask?.cancel()
         failures += 1
@@ -536,7 +577,7 @@ package final class RecordModel {
         let wait = backoff.delay(after: failures)
         retryTask = Task { [weak self] in
             try? await Task.sleep(for: wait)
-            guard let self, !Task.isCancelled, self.store.run === self else { return }
+            guard let self, !Task.isCancelled, self.isOpen else { return }
             self.retryTask = nil
             self.retrying = nil
             switch kind {
@@ -548,6 +589,7 @@ package final class RecordModel {
 
     /// The service answers again (the global stream opened): a retry waiting its turn goes now.
     func serviceBack() {
+        work?.serviceBack()
         guard let kind = retrying else { return }
         retryTask?.cancel()
         retryTask = nil
@@ -561,10 +603,12 @@ package final class RecordModel {
 
     /// The language changed: the server writes the view in the new one.
     package func refreshLocalizedState() {
+        work?.refreshLocalizedState()
         loadServed()
     }
 
     func close() {
+        work?.close()
         streamTask?.cancel()
         logTask?.cancel()
         batchTask?.cancel()
@@ -684,6 +728,7 @@ package final class RecordModel {
         state = view
         viewSeq = view.seq
         showPreviews()
+        if case .work? = panel { followWork() }
     }
 
     /// A live frame of the run's stream: the previews it brings wait for the view that covers its
@@ -705,8 +750,8 @@ package final class RecordModel {
     }
 
     /// The global stream says the lists show this run differently (`run`): it may have changed
-    /// with no event of its own (it left the server's memory after its last event), so the page
-    /// reads its view again.
+    /// with no event of its own (it left the server's memory after its last event, or work it handed out
+    /// moved on), so the page reads its view again.
     func relisted() {
         scheduleLoad()
     }
@@ -741,21 +786,22 @@ package final class RecordModel {
     static let spacing = 0.3
 
     /// A Run action: de-duplicated by `commandId`, guarded by `expectedSequence`; a 409 refreshes once and tries again.
+    /// `to`: it goes to a piece of work handed out instead, shown here; that record's own sequence is not known here.
     @discardableResult
-    package func act(_ action: RunAction) async -> Bool { await send(action) != .failed }
+    package func act(_ action: RunAction, to: RecordRef? = nil) async -> Bool { await send(action, to: to) != .failed }
 
     /// What came of an action: done; an answer to a request already settled elsewhere, which changed
     /// nothing; or not done.
     private enum Outcome { case done, settled, failed }
 
-    private func send(_ action: RunAction) async -> Outcome {
+    private func send(_ action: RunAction, to: RecordRef? = nil) async -> Outcome {
         guard replay == nil else { return .failed }
         var body = action.body
         body["commandId"] = JSON(UUID().uuidString)
         for attempt in 0..<2 {
-            body["expectedSequence"] = JSON(lastSeq)
+            if to == nil { body["expectedSequence"] = JSON(lastSeq) }
             do {
-                let answer = try await api.post("\(base)/actions", body)
+                let answer = try await api.post("\(to.map { $0.owner.path($0.id) } ?? base)/actions", body)
                 // An answer to a request settled elsewhere meanwhile: the server says so, in words.
                 if let note = answer["note"].string {
                     store.show(note)
@@ -763,6 +809,7 @@ package final class RecordModel {
                     scheduleLoad()
                     return .settled
                 }
+                if to != nil { scheduleLoad(); return .done }
                 switch action {
                 case .crew where owner == .solo && answer["owner"].string == Owner.run.rawValue:
                     // The chat became a task under the same id: its page is a task's from here on.
@@ -778,7 +825,7 @@ package final class RecordModel {
                     if action != .open { store.show(action == .resumeRun ? L.text("已从中断处继续") : L.text("正在接上会话")) }
                 }
                 return .done
-            } catch let err as APIError where err.status == 409 && attempt == 0 {
+            } catch let err as APIError where err.status == 409 && attempt == 0 && to == nil {
                 await read()
                 continue
             } catch {
@@ -805,6 +852,24 @@ package final class RecordModel {
 
         /// What it is responsible for (the members snapshot's `duty`).
         package var duty: String { m["duty"].str }
+
+        /// Someone on another record, known here by their face and name alone.
+        package init(person: Person) {
+            self.init(id: person.id, name: person.name, agentName: "", model: "", lead: false, m: .null, person: person)
+        }
+
+        init(id: String, name: String, agentName: String, model: String, lead: Bool, m: JSON, person: Person, employee: String = "", setup: String = "", version: String = "") {
+            self.id = id
+            self.name = name
+            self.agentName = agentName
+            self.model = model
+            self.lead = lead
+            self.m = m
+            self.person = person
+            self.employee = employee
+            self.setup = setup
+            self.version = version
+        }
     }
 
     package func who(_ id: String) -> Who {

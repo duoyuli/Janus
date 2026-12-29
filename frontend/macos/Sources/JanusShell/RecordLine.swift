@@ -44,7 +44,8 @@ extension RecordRow {
         switch origin {
         case .loop: L.text("来自值班")
         case .steward: L.text("来自管家")
-        default: nil
+        case .chat: L.text("来自对话")
+        case .user, nil: nil
         }
     }
 }

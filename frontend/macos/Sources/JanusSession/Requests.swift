@@ -48,18 +48,24 @@ struct AskShell<Content: View, Controls: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Speaker(who: run.who(card.member))
+                Speaker(who: card.of?.by.map(RecordModel.Who.init(person:)) ?? run.who(card.member))
                 Text(card.pill.0).font(.note).foregroundStyle(Color.you)
                 Spacer(minLength: 8)
-                EventTime(run: run, ts: card.ts, seq: card.seq)
+                EventTime(run: run, ts: card.ts, seq: card.of == nil ? card.seq : nil)
             }
+            if let of = card.of { Text(L.text("来自：\(of.ref.title)")).font(.note).foregroundStyle(Color.dim).lineLimit(2).selectable() }
             Text(card.title).font(.strong).fixedSize(horizontal: false, vertical: true).selectable()
             content
             ForEach(card.facts.indices, id: \.self) { i in
                 Text(verbatim: L.text("\(card.facts[i].0)：\(card.facts[i].1)")).font(.note).foregroundStyle(Color.dim)
                     .fixedSize(horizontal: false, vertical: true).selectable()
             }
-            VStack(alignment: .leading, spacing: 10) { controls }.slabControls()
+            VStack(alignment: .leading, spacing: 10) {
+                controls
+                // An approval has it at the end of its row of answers.
+                if let of = card.of, card.kind != .approval { OpenWork(run: run, work: of.ref) }
+            }
+            .slabControls()
         }
         .slab(waits: true)
     }
@@ -180,29 +186,27 @@ struct ApprovalAsk: View {
     let showAsked: (() -> Void)?
 
     var body: some View {
-        let diffs = st.diffs[card.seq] ?? []
+        let diffs = card.of == nil ? st.diffs[card.seq] ?? [] : card.diffs
         AskShell(run: run, card: card) {
             if !card.text.isEmpty { Text(card.text).font(.note).fixedSize(horizontal: false, vertical: true).selectable() }
             if !card.warning.isEmpty { Text(card.warning).font(.note).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true) }
             if !card.command.isEmpty { CodeBlock(text: card.command).background(Color.pane, in: RoundedRectangle(cornerRadius: Radius.control)) }
             ForEach(diffs.indices, id: \.self) { i in
-                InlineDiff(path: L.inTeam(diffs[i].path, st.run.workdir), lines: diffs[i].lines)
+                InlineDiff(path: L.inTeam(diffs[i].path, card.of?.folder ?? st.run.workdir), lines: diffs[i].lines)
             }
         } controls: {
             FlowLayout(spacing: 8) {
                 ForEach(card.actions.indices, id: \.self) { i in
                     let o = card.actions[i]
-                    let button = Button(o.label) {
-                        Task { await run.act(.served(o.body)) }
+                    ApprovalChoice(option: o, enabled: card.answerable && !o.disabled, help: help(o)) {
+                        Task { await run.act(.served(o.body), to: card.of?.ref) }
                     }
-                    .disabled(!card.answerable || o.disabled)
-                    .help(help(o))
-                    if o.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.line) }
                 }
                 if let showAsked {
                     Button(L.text("在对话里看"), action: showAsked).buttonStyle(.textLink).font(.note).foregroundStyle(Color.dim)
                         .help(L.text("滚到对话里它要批准的那一步"))
                 }
+                if let of = card.of { OpenWork(run: run, work: of.ref) }
             }
             let about = [card.impact, card.always].filter { !$0.isEmpty }.joined(separator: "\n")
             if !about.isEmpty { Text(about).font(.note).foregroundStyle(Color.faint).fixedSize(horizontal: false, vertical: true) }
@@ -216,6 +220,21 @@ struct ApprovalAsk: View {
     }
 }
 
+/// One of an approval's answers, which the driver can press by its words.
+private struct ApprovalChoice: View {
+    let option: QuickAction
+    let enabled: Bool
+    let help: String
+    let choose: () -> Void
+    @Local private var id = UUID()
+
+    var body: some View {
+        let button = Button(option.label, action: choose).disabled(!enabled).help(help)
+            .probedButton(option.label, id: id, enabled: enabled, action: choose)
+        if option.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.line) }
+    }
+}
+
 extension RecordModel {
     /// ⌘↩ or ⌘⌫ from the 「任务」 menu: the approval above the composer answered with its
     /// suggested option or its plain refusal. A key pressed in another text field that holds text
@@ -226,7 +245,8 @@ extension RecordModel {
             return
         }
         guard canAct, let a = deny ? dock?.deny : dock?.primary else { return }
-        Task { await act(.served(a.body)) }
+        let of = dock?.of
+        Task { await act(.served(a.body), to: of) }
     }
 }
 

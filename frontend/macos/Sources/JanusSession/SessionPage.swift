@@ -48,40 +48,72 @@ package struct SessionPage<Above: View, Pane: View>: View {
             }
         }
         // Esc leaves a replay first, then the full page, then the panel.
-        .onExitCommand { if run.isReplaying { run.replay = nil } else if run.panelFull { run.panelFull = false } else { run.panel = nil } }
+        // Beside a piece of work handed out, what its own tab shows goes before the panel does.
+        .onExitCommand { if run.isReplaying { run.replay = nil } else if run.panelFull { run.panelFull = false } else if let work = run.work, work.panel != nil { work.panel = nil } else { run.panel = nil } }
     }
 
-    private func side(_ open: RunPanel) -> some View {
-        SidePanel(run: run, st: run.shown, open: open, plan: plan) {
-            switch open {
-            case .changes: ChangesPane(run: run, st: run.shown)
-            case .files: FilesPane(run: run, st: run.shown)
-            default: pane(open)
+    @ViewBuilder private func side(_ open: RunPanel) -> some View {
+        if case .work = open {
+            // Its own tabs, and what is this conversation's not among them.
+            pane(open)
+        } else {
+            SidePanel(tabs: tabs(open), open: open, full: Bindable(run).panelFull, pick: { run.panel = $0 }, close: { run.panel = nil }) {
+                switch open {
+                case .changes: ChangesPane(run: run, st: run.shown)
+                case .files: FilesPane(run: run, st: run.shown)
+                default: pane(open)
+                }
             }
         }
+    }
+
+    private func tabs(_ open: RunPanel) -> [PanelTab] {
+        [run.focus.map { PanelTab($0, run.name(of: $0)) }, PanelTab(.changes, L.text("改动")), PanelTab(.plan, plan), PanelTab(.files, L.text("产出")),
+         // Asked for from the menu or an event, not looked at every day.
+         open == .audit ? PanelTab(.audit, L.text("审计")) : nil].compactMap { $0 }
+    }
+}
+
+extension RecordModel {
+    /// What the tab of someone's work is called.
+    func name(of focus: RunPanel) -> String {
+        switch focus {
+        case .subtask(let id): "\(id) \(who(shown.subtasks[id]?.member ?? "").name)"
+        case .member(let id): who(id).name
+        default: ""
+        }
+    }
+}
+
+/// A tab of the panel beside a conversation; `part` nil is the conversation of the work shown there (`WorkPanel`).
+struct PanelTab: Hashable {
+    let part: RunPanel?
+    let title: String
+
+    init(_ part: RunPanel?, _ title: String) {
+        self.part = part
+        self.title = title
     }
 }
 
 /// The panel beside a conversation: its tabs, and what the open one shows.
 struct SidePanel<Content: View>: View {
-    let run: RecordModel
-    let st: Served.Record
-    let open: RunPanel
-    let plan: String
+    let tabs: [PanelTab]
+    let open: RunPanel?
+    @Binding var full: Bool
+    let pick: (RunPanel?) -> Void
+    let close: () -> Void
     @ViewBuilder let content: Content
+    @Local private var probes = UUID()
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                if let focus = run.focus { tab(focus, name(focus)) }
-                tab(.changes, L.text("改动"))
-                tab(.plan, plan)
-                tab(.files, L.text("产出"))
-                // Asked for from the menu or an event, not looked at every day.
-                if open == .audit { tab(.audit, L.text("审计")) }
+                ForEach(tabs, id: \.self) { tab($0) }
                 Spacer(minLength: 4)
-                PanelFullButton(full: Bindable(run).panelFull)
-                IconButton(symbol: "xmark", label: L.text("关闭面板（esc）"), size: .small) { run.panel = nil }
+                PanelFullButton(full: $full)
+                IconButton(symbol: "xmark", label: L.text("关闭面板（esc）"), size: .small, action: close)
+                    .probedButton(L.text("关闭面板（esc）"), id: probes, action: close)
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
             .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
@@ -90,24 +122,16 @@ struct SidePanel<Content: View>: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func tab(_ panel: RunPanel, _ title: String) -> some View {
-        let on = panel == open
-        return Button { run.panel = panel } label: {
-            Text(verbatim: title).font(.note.weight(on ? .medium : .regular)).foregroundStyle(on ? Color.ink : .dim).lineLimit(1)
+    private func tab(_ tab: PanelTab) -> some View {
+        let on = tab.part == open
+        return Button { pick(tab.part) } label: {
+            Text(verbatim: tab.title).font(.note.weight(on ? .medium : .regular)).foregroundStyle(on ? Color.ink : .dim).lineLimit(1)
                 .padding(.horizontal, 10).frame(minHeight: 26)
                 .background(on ? Color.up2 : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func name(_ focus: RunPanel) -> String {
-        switch focus {
-        case .subtask(let id): "\(id) \(run.who(st.subtasks[id]?.member ?? "").name)"
-        case .member(let id): run.who(id).name
-        default: ""
-        }
     }
 }
 
