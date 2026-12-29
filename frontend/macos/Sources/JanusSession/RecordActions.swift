@@ -65,6 +65,13 @@ extension RecordModel {
     }
 }
 
+/// Stops a piece of work handed out, once the person said so: a chat's turn, or a team's whole task.
+@MainActor
+func stopWork(_ item: DispatchedItem, from run: RecordModel) {
+    guard confirm(L.text("停下「\(item.ref.title)」？"), L.text("改到一半的内容留着，\(run.who("lead").name)会知道它停了。"), ok: L.text("停止")) else { return }
+    Task { await run.act(item.ref.owner == .solo ? .interrupt(.member("lead")) : .cancel, to: item.ref) }
+}
+
 /// 「停止」, once the person said so.
 @MainActor
 package func cancelRun(_ run: RecordModel) {

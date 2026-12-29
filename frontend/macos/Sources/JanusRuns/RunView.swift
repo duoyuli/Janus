@@ -16,24 +16,38 @@ package struct RunView: View {
     }
 
     package var body: some View {
-        if run.state.run.status == .queued || run.state.run.status == .cancelled && run.members.isEmpty {
+        if QueuedWork.holds(run) {
             QueuedView(run: run)
         } else {
             let st = run.shown
             SessionPage(run: run, plan: L.text("验收标准"), note: L.text("发给 \(run.who("lead").name)。要和别人说，点时间线上那个人的一段")) {
                 if run.isReplaying { ReplayBar(run: run) }
                 if let t = st.timeline { TimelinePane(run: run, st: st, timeline: t).tourSpot(.subtasks, run.store.tourStage) }
-            } pane: { open in
-                switch open {
-                case .subtask(let id): SubtaskPane(run: run, st: st, id: id).id(id)
-                case .member(let id): MemberPane(run: run, st: st, id: id).id(id)
-                case .plan: PlanPane(run: run, st: st)
-                case .audit: AuditPane(run: run)
-                case .changes, .files: EmptyView()
-                }
-            }
+            } pane: { RunPane(run: run, open: $0) }
             // Its delivery is on this page: looked at, it leaves the inbox. Not under the settings.
             .task(id: run.loaded && !run.store.showingSettings ? run.store.inbox.delivery(of: run.id)?.key : nil) { await run.store.inbox.see(run.store) }
+        }
+    }
+}
+
+/// The tabs of the panel that are a task's own.
+package struct RunPane: View {
+    let run: RecordModel
+    let open: RunPanel
+
+    package init(run: RecordModel, open: RunPanel) {
+        self.run = run
+        self.open = open
+    }
+
+    package var body: some View {
+        let st = run.shown
+        switch open {
+        case .subtask(let id): SubtaskPane(run: run, st: st, id: id).id(id)
+        case .member(let id): MemberPane(run: run, st: st, id: id).id(id)
+        case .plan: PlanPane(run: run, st: st)
+        case .audit: AuditPane(run: run)
+        case .changes, .files, .work: EmptyView()
         }
     }
 }
@@ -120,34 +134,49 @@ struct QueuedView: View {
     let run: RecordModel
 
     var body: some View {
-        let st = run.state
         VStack(spacing: 6) {
-            SessionBar(run: run, st: st, plan: nil)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    UserBubble(run: run, text: st.run.goal, images: st.run.images)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(verbatim: runLabel(run.runJSON).0).font(.strong)
-                        let waits = st.run.status == .queued
-                        Text(waits ? L.text("同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。") : L.text("排队时就停下了，没有人开始做。"))
-                            .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
-                        if waits {
-                            HStack(spacing: 8) {
-                                Button(L.text("马上开工")) { Task { await run.act(.start) } }.buttonStyle(.primary)
-                                    .disabled(!st.allowed.ok("start")).help(st.allowed.ok("start") ? L.text("跳过排队，马上开工") : st.allowed.why("start"))
-                                Button(L.text("取消任务")) { cancelRun(run) }.buttonStyle(.line)
-                            }
+            SessionBar(run: run, st: run.state, plan: nil)
+            QueuedWork(run: run).pane()
+        }
+    }
+}
+
+/// What a waiting run will do, where it stands in the queue, and starting it now.
+package struct QueuedWork: View {
+    let run: RecordModel
+
+    package init(run: RecordModel) { self.run = run }
+
+    /// Whether `run` waits there, or was stopped while it did: it has only this to show.
+    package static func holds(_ run: RecordModel) -> Bool {
+        run.state.run.status == .queued || run.state.run.status == .cancelled && run.members.isEmpty
+    }
+
+    package var body: some View {
+        let st = run.state
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                UserBubble(run: run, text: st.run.goal, images: st.run.images)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: runLabel(run.runJSON).0).font(.strong)
+                    let waits = st.run.status == .queued
+                    Text(waits ? L.text("同时做的任务已经到上限，前面的做完或暂停后，这个会自动开始。") : L.text("排队时就停下了，没有人开始做。"))
+                        .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+                    if waits {
+                        HStack(spacing: 8) {
+                            Button(L.text("马上开工")) { Task { await run.act(.start) } }.buttonStyle(.primary)
+                                .disabled(!st.allowed.ok("start")).help(st.allowed.ok("start") ? L.text("跳过排队，马上开工") : st.allowed.why("start"))
+                            Button(L.text("取消任务")) { cancelRun(run) }.buttonStyle(.line)
                         }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
                 }
-                .frame(maxWidth: SessionRhythm.reading)
-                .padding(24)
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
             }
-            .pane()
+            .frame(maxWidth: SessionRhythm.reading)
+            .padding(24)
+            .frame(maxWidth: .infinity)
         }
     }
 }

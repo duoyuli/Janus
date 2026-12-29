@@ -137,7 +137,7 @@ private struct EntryView: View {
 
     private var detail: String { [entry.text, entry.sub].filter { !$0.isEmpty }.joined(separator: "\n") }
 
-    private func open() { store.open(.record(entry.run, entry.owner)) }
+    private func open() { store.open(entry.at ?? .record(entry.run, entry.owner)) }
     private func snooze(_ until: Date) { Task { await store.inbox.snooze(entry.key, until: until, store: store) } }
 
     private static func tomorrowMorning() -> Date {

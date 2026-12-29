@@ -1,0 +1,154 @@
+import Foundation
+@testable import JanusBase
+@testable import JanusSession
+@testable import JanusShell
+@testable import JanusState
+@testable import JanusWire
+import Testing
+
+// What a conversation handed out to others: how it reads back, what the panel shows of it, and where
+// an answer given beside it goes.
+
+private let bojun: JSON = ["id": "qiu-bojun", "name": "求伯君", "hue": 1]
+
+private func item(_ id: String, owner: String = "solo", waiting: Bool = false) -> JSON {
+    ["id": JSON(id), "owner": JSON(owner), "title": JSON("做 \(id)"), "people": [bojun], "who": "求伯君",
+     "state": ["text": JSON(waiting ? "等你审批" : "在做"), "tone": JSON(waiting ? "amber" : "blue")], "detail": "跑测试", "waiting": .bool(waiting), "canStop": true]
+}
+
+/// The view of a chat that handed out `items`, one of which asks when `asks`.
+private func hub(_ items: [JSON], asks: Bool = false) -> JSON {
+    let card: JSON = ["kind": "approval", "key": "w1/a-1", "seq": 7, "title": "运行命令", "answerable": true, "diffs": [["path": "/w/a.md", "lines": [["mark": "+", "text": "一行"]]]],
+                      "actions": [["label": "允许一次", "prominent": true, "body": ["type": "approve", "key": "a-1"]]],
+                      "of": ["id": "w1", "owner": "solo", "title": "做 w1", "people": [bojun], "by": ["id": "lei-jun", "name": "雷军"], "folder": "/w"]]
+    return ["run": ["status": "running", "kind": "chat"], "live": true, "seq": 3,
+            "page": ["note": "只看不改，要改的派出去", "dispatched": ["line": "2 件在做", "waitingLine": "1 件等你", "running": 2, "waiting": 1, "items": .array(items)]],
+            "cards": asks ? [card] : [],
+            "events": [["seq": 1, "type": "work.dispatched"], ["seq": 2, "type": "work.handed_back"], ["seq": 3, "type": "work.dispatched"]],
+            "lines": ["1": ["kind": "dispatched", "id": "w1"],
+                      "2": ["kind": "handedBack", "id": "w0", "people": [bojun], "title": "做 w0", "line": "求伯君交回给接口人：改好了", "text": "改好了\n\n- 一处"]]]
+}
+
+@Test func whatWasHandedOutReadsBack() throws {
+    let st = Served.Record(hub([item("w1", waiting: true), item("w2", owner: "run")], asks: true))
+    let work = try #require(st.page.dispatched)
+    #expect(work.line == "2 件在做" && work.waitingLine == "1 件等你" && work.waiting == 1 && st.page.note == "只看不改，要改的派出去")
+    #expect(work.items.map(\.id) == ["w1", "w2"] && work.item("w2")?.ref.owner == .run && work.item("w9") == nil)
+    #expect(work.items[0].waiting && work.items[0].state == ("等你审批", .amber) && work.items[0].canStop && work.items[0].who == "求伯君")
+    if case .dispatched(let id)? = st.lines[1] { #expect(id == "w1") } else { Issue.record("the card's line") }
+    if case .handedBack(let back)? = st.lines[2] { #expect(back.line == "求伯君交回给接口人：改好了" && back.text.contains("- 一处") && back.people.map(\.name) == ["求伯君"]) } else { Issue.record("what came back") }
+    let of = try #require(st.cards[0].of)
+    #expect(of.ref.id == "w1" && of.ref.owner == .solo && of.by?.name == "雷军" && of.folder == "/w" && st.cards[0].diffs.map(\.path) == ["/w/a.md"])
+    #expect(Served.Record(["page": [:]]).page.dispatched == nil, "one that never handed anything out")
+}
+
+@Test func whatWasHandedOutIsListedUnderWhoDid() {
+    let row = { (id: String) -> JSON in ["id": JSON(id), "owner": "solo", "title": JSON(id)] }
+    var hub = row("hub")
+    hub["under"] = ["waiting": 1, "records": [row("w1"), row("w2")], "more": 3]
+    let side = SidebarView(["projects": [["id": "p", "name": "p", "records": [hub, row("other")]]]])
+    let under = side.projects[0].records[0].under
+    #expect(under?.records.map(\.id) == ["w1", "w2"] && under?.waiting == 1 && under?.more == 3)
+    #expect(side.projects[0].records[1].under == nil)
+    #expect(side.rows.map(\.id) == ["hub", "w1", "w2", "other"], "found by its id wherever it is listed")
+}
+
+/// A service with a chat, `hub`, that handed out two pieces of work; it keeps what is asked of it.
+private final class HubServer: ServedReplay, @unchecked Sendable {
+    private let lock = NSLock()
+    private var asked: [String] = []
+    private var sent: [(path: String, body: JSON)] = []
+    private var items = [item("w1", waiting: true), item("w2", owner: "run")]
+
+    var written: [(path: String, body: JSON)] { lock.withLock { sent } }
+    func views(of path: String) -> Int { lock.withLock { asked.filter { $0.hasPrefix(path + "/view") }.count } }
+    func drop(_ id: String) { lock.withLock { items.removeAll { $0["id"].str == id } } }
+
+    func answer(_ path: String) -> JSON {
+        lock.withLock {
+            asked.append(path)
+            if path.hasPrefix("/api/solos/hub/view") { return hub(items, asks: true) }
+            if path.hasPrefix("/api/solos/hub") { return ["run": ["id": "hub", "kind": "chat"], "seq": 3, "live": true] }
+            if path.contains("/view") { return ["run": ["status": "running", "kind": path.contains("solos") ? "chat" : "goal"], "seq": 1, "live": true] }
+            return ["run": ["kind": path.contains("solos") ? "chat" : "goal"], "seq": 1, "live": true]
+        }
+    }
+    func wrote(_ method: String, _ path: String, _ body: JSON) { lock.withLock { sent.append((path, body)) } }
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error> { AsyncThrowingStream { _ in } }
+}
+
+@MainActor private func until(_ what: () -> Bool) async throws {
+    for _ in 0..<200 where !what() { try await Task.sleep(for: .milliseconds(10)) }
+}
+
+@MainActor
+struct WorkBesideTests {
+    /// Kept to the end of the tests: a record holds its store `unowned`.
+    private static var kept: [AppStores] = []
+
+    private func opened() async throws -> (AppStore, RecordModel, HubServer) {
+        let server = HubServer()
+        let stores = AppStores.forTests(API(replay: server))
+        Self.kept.append(stores)
+        stores.root.present(.solo("hub"))
+        let run = try #require(stores.root.run)
+        try await until { run.state.page.dispatched != nil }
+        return (stores.root, run, server)
+    }
+
+    /// It opens beside the conversation, with what was written to it there on coming back; one
+    /// deleted meanwhile leaves the panel.
+    @Test func theWorkOpensBesideTheConversation() async throws {
+        let (store, run, server) = try await opened()
+        defer { run.close() }
+        let ref = try #require(run.state.page.dispatched?.item("w1")?.ref)
+        run.openWork(ref)
+        #expect(run.panel == .work("w1") && store.screen == .solo("hub"), "the conversation stays")
+        let first = try #require(run.work)
+        try await until { first.loaded }
+        #expect(first.owner == .solo && first.loaded && first.isChat)
+        first.sessionDrafts[.member("lead")] = "写了一半"
+        run.panel = .work("w2")
+        #expect(run.work?.id == "w2" && run.work?.owner == .run)
+        run.panel = .changes
+        #expect(run.work == nil, "this conversation's own tab shows none of it")
+        run.panel = .work("w1")
+        #expect(run.work === first && first.sessionDrafts[.member("lead")] == "写了一半")
+
+        server.drop("w1")
+        run.heardOf("w1")
+        try await until { run.panel == nil }
+        #expect(run.panel == nil && run.work == nil)
+        run.panel = .work("nothing")
+        #expect(run.panel == nil && run.work == nil, "what was not handed out here does not open")
+    }
+
+    /// News of a piece of work reads this conversation again, whose cards say how it stands; news of anything else does not.
+    @Test func newsOfTheWorkReadsTheConversationAgain() async throws {
+        let (_, run, server) = try await opened()
+        defer { run.close() }
+        try await Task.sleep(for: .milliseconds(400))
+        let before = server.views(of: "/api/solos/hub")
+        run.heardOf("elsewhere")
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(server.views(of: "/api/solos/hub") == before)
+        run.heardOf("w1")
+        try await until { server.views(of: "/api/solos/hub") > before }
+        #expect(server.views(of: "/api/solos/hub") == before + 1)
+    }
+
+    /// What is answered or stopped here goes to the record that asked, without this one's position.
+    @Test func anAnswerGoesToTheWorkThatAsked() async throws {
+        let (_, run, server) = try await opened()
+        defer { run.close() }
+        let card = try #require(run.state.cards.first)
+        #expect(await run.act(.served(card.actions[0].body), to: card.of?.ref))
+        let answer = try #require(server.written.last)
+        #expect(answer.path == "/api/solos/w1/actions" && answer.body["key"].str == "a-1" && !answer.body["commandId"].str.isEmpty)
+        #expect(!answer.body["expectedSequence"].exists)
+        #expect(await run.act(.cancel, to: run.state.page.dispatched?.item("w2")?.ref))
+        #expect(server.written.last?.path == "/api/runs/w2/actions" && server.written.last?.body["type"].str == "cancel")
+        #expect(await run.act(.pause))
+        #expect(server.written.last?.path == "/api/solos/hub/actions" && server.written.last?.body["expectedSequence"].int == 3, "its own keeps its position")
+    }
+}

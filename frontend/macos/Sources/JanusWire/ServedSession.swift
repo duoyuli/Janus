@@ -505,7 +505,7 @@ package struct LivePreview: Equatable {
 package enum ServedLine {
     /// What a served line is (`Line` in `backend/crates/janus-view/src/lines.rs`, its `kind`).
     enum Kind: String, CaseIterable {
-        case divider, attempt, note, prompt, bubbles, result, request, tool, thought, proposal, artifact
+        case divider, attempt, note, prompt, bubbles, result, request, tool, thought, proposal, artifact, dispatched, handedBack
     }
 
     package struct Bubble { package let text: String; package let images: [String]; package let via: String; package let insert: Bool }
@@ -554,6 +554,9 @@ package enum ServedLine {
     case thought(label: String)
     case proposal(ProposalLine)
     case artifact(ArtifactLine)
+    /// Work handed out to others, by its record's id: `ServedPage.dispatched` has how it stands.
+    case dispatched(id: String)
+    case handedBack(HandedBack)
 
     init?(_ j: JSON) {
         let tone = Tone(rawValue: j["tone"].str)
@@ -577,6 +580,8 @@ package enum ServedLine {
                               preview: j["preview"].str))
         case .proposal: self = .proposal(ProposalLine(j))
         case .artifact: self = .artifact(ArtifactLine(j))
+        case .dispatched: self = .dispatched(id: j["id"].str)
+        case .handedBack: self = .handedBack(HandedBack(j))
         case nil: return nil
         }
     }
@@ -646,6 +651,22 @@ package struct ServedCard {
         }
     }
 
+    /// A piece of work handed out, as a card it asks with names it.
+    package struct Asker {
+        package let ref: RecordRef
+        /// Who of those on it asks.
+        package let by: Person?
+        /// The folder it works in.
+        package let folder: String
+
+        init?(_ j: JSON) {
+            guard let ref = RecordRef(j) else { return nil }
+            self.ref = ref
+            by = j["by"].isNull ? ref.people.first : Person(j["by"])
+            folder = j["folder"].str
+        }
+    }
+
     package let kind: Kind
     package let key: String
     package let seq: Int
@@ -674,6 +695,10 @@ package struct ServedCard {
     /// It can be answered now, as the server says (`RequestCard.answerable`): a lead's decision
     /// also while the service does not hold the run, which answering it brings back.
     package let answerable: Bool
+    /// The work handed out that asks: the card shows where it was handed out, and is answered there. Nil for one of this record's own.
+    package let of: Asker?
+    /// The changes an approval of `of` is about; one of this record's own has them by its event (`Served.Record.diffs`).
+    package let diffs: [ServedDiff]
 
     init(_ j: JSON) {
         kind = Kind(rawValue: j["kind"].str) ?? .session
@@ -699,6 +724,8 @@ package struct ServedCard {
         session = SessionTarget(label: j["session"].str)
         reply = j["reply"].isNull ? nil : Reply(j["reply"])
         answerable = j["answerable"].bool ?? false
+        of = Asker(j["of"])
+        diffs = j["diffs"].array.map(ServedDiff.init)
     }
 }
 

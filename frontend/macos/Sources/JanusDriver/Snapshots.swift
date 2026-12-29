@@ -14,9 +14,9 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights.
 ///
-///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|replay:<n> | audit all|subtasks|critiques|messages|outputs|decisions|progress (the audit log's filter)
+///     open start | open start:loose | open start:<project> | open inbox | open steward | open project:<id> | open loops:<project> | open memory:<project> | open run:<id> | open solo:<id> | open settings:<tab> (library:skill|library:mcp for the library's tabs, presets for the team presets; updates|host-env|wechat for a section of a pane) | page talk|changes|plan|files|audit|subtask:<id>|member:<id>|work:<id>|replay:<n> | work talk|changes|plan|files|text <text>|return (the piece of work handed out in the panel: its tab, its composer) | audit all|subtasks|critiques|messages|outputs|decisions|progress (the audit log's filter)
 ///     start-project <id>|loose | start-who <who, as JSON> | start-control <id> <value> | start-carry on|off | start-swap <agent> <instead>|own | start-text <text> | start-go (the start page) | try-chat <employee>
-///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar all <project>|loose|leftovers | sidebar leftovers open|closed (what removed projects left)
+///     sidebar open|closed | sidebar group project|state | sidebar fold <group> | sidebar under <record> (the work it handed out) | sidebar all <project>|loose|leftovers | sidebar leftovers open|closed (what removed projects left)
 ///     new-project | project <id> | shared-context <id> [text] (`\n` a new line in it) | preset <id>|new (their sheets) | project-switch <project> aboutYou|readCommits on|off
 ///     loop <id> (its project's page, on it) | loop-new <project> | loop-edit <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     memory <id> (its sheet) | memory-filter all|attention|<kind> [words] | consolidate <project>
@@ -184,10 +184,23 @@ package final class Snapshots {
             case "plan": r.panel = .plan
             case "files": r.panel = .files
             case "audit": r.panel = .audit
+            case "work": r.panel = .work(kv.last ?? "")
             case "full": r.panelFull.toggle()
             case "timeline": UserDefaults.janus.set(!UserDefaults.janus.bool(forKey: "janus.timelineFolded"), forKey: "janus.timelineFolded")
             case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.panel = nil
             default: r.panel = nil; r.replay = nil
+            }
+        case "work":
+            guard let work = store.run?.work else { return }
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            switch p.first {
+            case "changes": work.panel = .changes
+            case "plan": work.panel = .plan
+            case "files": work.panel = .files
+            case "return":
+                if let field = composer(last: true) { press("\r", 36, in: field) }
+            case "text": work.sessionDrafts[.member("lead")] = p.count > 1 ? p[1] : ""
+            default: work.panel = nil
             }
         // The audit log's filter by kind of event (`audit decisions`), as its menu sets it.
         case "audit": store.run?.auditCat = arg.isEmpty ? "all" : arg
@@ -266,6 +279,7 @@ package final class Snapshots {
             switch p.first {
             case "group": side.grouping = SidebarModel.Grouping(rawValue: p.last ?? "") ?? .project
             case "fold": side.fold(p.last ?? "")
+            case "under": side.unfold(p.last ?? "")
             case "width": side.resize(to: CGFloat(Double(p.last ?? "") ?? 0))
             case "all": await side.showAll(p.last == "loose" ? .loose : p.last == "leftovers" ? .leftovers : .project(p.last ?? ""))
             case "leftovers": side.leftoversOpen = p.last == "open"
@@ -532,11 +546,7 @@ package final class Snapshots {
         case "press":
             let flags: NSEvent.ModifierFlags = arg == "shift-return" ? .shift : arg == "command-return" ? .command : []
             let (key, code): (String, UInt16) = arg == "escape" ? ("\u{1b}", 53) : ("\r", 36)
-            if let v = composer(), let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: v.window?.windowNumber ?? 0,
-                                                             context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) {
-                v.window?.makeFirstResponder(v)
-                v.keyDown(with: e)
-            }
+            if let v = composer() { press(key, code, flags, in: v) }
         // Esc in the sheet over the main window: the button that has it as its shortcut runs.
         case "press-sheet":
             if arg == "escape", let sheet = NSApp.windows.lazy.compactMap(\.attachedSheet).first,
@@ -687,10 +697,20 @@ package final class Snapshots {
     /// The first composer of the key window, or of another visible window when the key one has
     /// none: scenarios share the app, and a sheet another one left open (a note, the shared
     /// material) is the key window then.
-    private func composer() -> ComposerField.TextView? {
+    /// `last`: the one of the panel, laid out after the conversation beside it.
+    private func composer(last: Bool = false) -> ComposerField.TextView? {
         let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
-        func find(_ v: NSView) -> ComposerField.TextView? { (v as? ComposerField.TextView) ?? v.subviews.lazy.compactMap(find).first }
-        return (wins.filter(\.isKeyWindow) + wins.filter { !$0.isKeyWindow }).lazy.compactMap { $0.contentView.flatMap(find) }.first
+        func find(_ v: NSView) -> [ComposerField.TextView] { (v as? ComposerField.TextView).map { [$0] } ?? v.subviews.flatMap(find) }
+        let found = (wins.filter(\.isKeyWindow) + wins.filter { !$0.isKeyWindow }).lazy.map { $0.contentView.map(find) ?? [] }.first { !$0.isEmpty }
+        return last ? found?.last : found?.first
+    }
+
+    /// A key press in `field`, through the same handler as typing.
+    private func press(_ key: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [], in field: ComposerField.TextView) {
+        guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: field.window?.windowNumber ?? 0,
+                                       context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) else { return }
+        field.window?.makeFirstResponder(field)
+        field.keyDown(with: e)
     }
 
     /// The main menu's item titled `title`, in whichever menu it is.

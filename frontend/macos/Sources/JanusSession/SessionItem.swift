@@ -62,7 +62,7 @@ struct SessionItem: View {
             }
         // A request still waiting is answered right here, with the same card as the inbox.
         case .request(_, let open, let text, let tone, let docked)?:
-            if open, let card = st.cards.first(where: { $0.seq == e.seq }) {
+            if open, let card = st.cards.first(where: { $0.seq == e.seq && $0.of == nil }) {
                 if self.docked { note(docked, .amber) } else { RequestCard(run: run, st: st, card: card) }
             } else {
                 note(text, tone)
@@ -75,6 +75,10 @@ struct SessionItem: View {
             ProposalCard(run: run, card: p)
         case .artifact(let a)?:
             ArtifactCard(run: run, card: a)
+        case .dispatched(let id)?:
+            if let item = st.page.dispatched?.item(id) { DispatchedCard(run: run, item: item) }
+        case .handedBack(let back)?:
+            HandedBackRow(run: run, st: st, back: back)
         }
     }
 

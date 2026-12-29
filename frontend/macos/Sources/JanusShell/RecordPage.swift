@@ -20,7 +20,7 @@ struct RecordPage: View {
             } else if !run.loaded {
                 opening { ProgressView(L.text("正在读取…")) }
             } else if run.isChat {
-                ChatView(run: run)
+                ChatView(run: run) { WorkBeside(host: run, work: $0) }
             } else if run.isLoop {
                 LoopSessionView(run: run, loops: loops)
             } else if run.isConsolidation {
@@ -30,9 +30,7 @@ struct RecordPage: View {
             }
         }
         .id(run.id)
-        // Links to local Markdown files in agent prose open in Janus; a path is seen from where they work.
-        .environment(\.proseFolder, URL(fileURLWithPath: run.shown.run.workdir.isEmpty ? "/" : run.shown.run.workdir, isDirectory: true))
-        .environment(\.openURL, OpenURLAction { DocLinks.handle($0, store: run.store, source: run.docs) })
+        .linksOpen(from: run)
     }
 
     private func opening(@ViewBuilder _ content: () -> some View) -> some View {
@@ -40,5 +38,34 @@ struct RecordPage: View {
             Bar { EmptyView() }
             content().frame(maxWidth: .infinity, maxHeight: .infinity).pane()
         }
+    }
+}
+
+/// A piece of work handed out, in the panel beside the conversation that did: a chat or a task.
+private struct WorkBeside: View {
+    let host: RecordModel
+    let work: RecordModel
+
+    var body: some View {
+        let chat = work.isChat
+        let plan = !chat ? L.text("验收标准") : work.shown.session(.member("lead")).plan.isEmpty ? nil : L.text("计划")
+        WorkPanel(host: host, work: work, plan: plan, queued: !chat && QueuedWork.holds(work)) { open in
+            if let open {
+                if chat { ChatPlan(run: work) } else { RunPane(run: work, open: open) }
+            } else {
+                QueuedWork(run: work)
+            }
+        }
+        .opensChat(work)
+        .linksOpen(from: work)
+    }
+}
+
+private extension View {
+    /// Links to local Markdown files in agent prose open in Janus; a path is seen from where they work.
+    func linksOpen(from run: RecordModel) -> some View {
+        let folder = run.shown.run.workdir
+        return environment(\.proseFolder, URL(fileURLWithPath: folder.isEmpty ? "/" : folder, isDirectory: true))
+            .environment(\.openURL, OpenURLAction { DocLinks.handle($0, store: run.store, source: run.docs) })
     }
 }
