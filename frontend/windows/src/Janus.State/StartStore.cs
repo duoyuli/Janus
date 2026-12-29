@@ -318,6 +318,9 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         Team.Take(Crew with { Seats = [.. Crew.Seats, .. made.Where(m => !Crew.Has(m)).Select(m => new Seat(m))] });
     }
 
+    /// <summary>The page was set to someone from elsewhere: the caret goes to its box, on the page already shown too.</summary>
+    public event Action? Prepared;
+
     public void Prepare(Who who, string? project)
     {
         var to = project is null ? StartPlace.Anywhere : new StartPlace(project);
@@ -326,6 +329,7 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
         // A team works in a project: the loose chat picked there last is not for it.
         if (who is not Who.Single) loose = false;
         PickWho(who);
+        Prepared?.Invoke();
     }
 }
 

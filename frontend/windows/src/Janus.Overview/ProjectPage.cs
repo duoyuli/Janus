@@ -55,7 +55,7 @@ public sealed partial class ProjectPage : View
         head.Show([
             new("name", project.Name, () => Parts.Heading(Parts.Text(project.Name, Face.Display))),
             new("folder", (project.Path, folder), () => Where(project.Path)),
-            new("quick", (project.Name, project.Who, project.WhoName, project.Who is { } who ? Store.People(who) : null), () => Quick(project)),
+            new("quick", (project.Name, project.Who, project.WhoName, project.Who is { } who ? Store.People(who) : null, Store.Liaison, Liaison), () => Starts(project)),
         ]);
         DrawAside();
     }
@@ -99,13 +99,34 @@ public sealed partial class ProjectPage : View
     }
 
     /// <summary>Looks like the box to write in, and goes to it.</summary>
+    private Person? Liaison => Store.Liaison is { } liaison ? Store.Person(new(One.Kind.Employee, liaison.Employee)) : null;
+
+    /// <summary>The box, and beside it the way straight to a chat with 接口人.</summary>
+    private Grid Starts(Project project)
+    {
+        Button? talk = null;
+        if (Store.Liaison is { } liaison && Liaison is { } who)
+        {
+            var name = Parts.Text(who.Name);
+            name.MaxWidth = 140;
+            var line = Parts.Line(8, new Avatar(Store, who, 22), name);
+            (line.Padding, line.MinHeight, line.Background, line.CornerRadius, line.BorderBrush, line.BorderThickness) = (new(14, 0, 14, 0), 48, Theme.Up, Radius.Pane, Theme.Line2, new(1));
+            talk = Parts.Bare(line, liaison.Talk, () => Store.Talk(liaison, project.Id));
+            talk.CornerRadius = Radius.Pane;
+            ToolTipService.SetToolTip(talk, liaison.Line);
+        }
+        var starts = Parts.Row(8, 0, Quick(project), talk);
+        starts.Margin = new(0, 20, 0, 0);
+        return starts;
+    }
+
     private Button Quick(Project project)
     {
         var words = project.Who is null ? L.Text($"在 {project.Name} 里做点什么") : L.Text($"在 {project.Name} 里做点什么，默认交给 {project.WhoName}");
         var line = Parts.Row(10, 1, project.Who is { } who ? new Avatars(Store, Store.People(who), 22, 5) : null, Parts.Text(words, color: Theme.Faint), Parts.Symbol(Icon.Send, 14, Theme.Faint));
         (line.Padding, line.MinHeight, line.Background, line.CornerRadius, line.BorderBrush, line.BorderThickness) = (new(14, 0, 14, 0), 48, Theme.Up, Radius.Pane, Theme.Line2, new(1));
         var quick = Parts.Bare(line, words, () => Store.Open(new Screen.Start(new(project.Id))));
-        (quick.HorizontalAlignment, quick.Margin, quick.CornerRadius) = (HorizontalAlignment.Stretch, new(0, 20, 0, 0), Radius.Pane);
+        (quick.HorizontalAlignment, quick.CornerRadius) = (HorizontalAlignment.Stretch, Radius.Pane);
         return quick;
     }
 

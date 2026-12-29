@@ -27,6 +27,9 @@ package final class StartStore: StartsWork {
         didSet { UserDefaults.janus.set(lastChat?.remembered, forKey: "janus.lastChat") }
     }
 
+    /// How often the page was set to someone from elsewhere: each time the caret goes to its box, on
+    /// the page already shown too.
+    package private(set) var prepared = 0
     /// What is written so far, and the images pasted with it.
     package var text = ""
     package var images: [PastedImage] = []
@@ -234,6 +237,7 @@ package final class StartStore: StartsWork {
     }
 
     package func prepare(_ who: Who, in project: String?) {
+        prepared += 1
         if let project { root.open(.start(.project(project))) } else { root.open(.start(.anywhere)) }
         enter(project.map(StartPlace.project) ?? .anywhere)
         // A team works in a project: the loose chat picked there last is not for it.

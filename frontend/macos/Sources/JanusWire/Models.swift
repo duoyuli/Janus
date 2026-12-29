@@ -76,3 +76,19 @@ package struct Employee: Hashable, Identifiable {
     /// The model it runs, and its effort; nil until it is bound to an Agent.
     package var modelLine: String? { json["modelLine"].string }
 }
+
+/// The way straight into a new chat with 接口人 in a project (`liaison` of `GET /api/setup`), in the
+/// server's words: what it does, and what a menu calls it.
+package struct Liaison: Hashable {
+    package let employee: String
+    package let line: String
+    package let talk: String
+
+    /// Nil when there is no such one, or it is archived (`null`).
+    package init?(_ j: JSON) {
+        guard let id = j["employee"].string else { return nil }
+        employee = id
+        line = j["line"].str
+        talk = j["talk"].str
+    }
+}

@@ -285,6 +285,7 @@
       }
     ],
     "presets": [],
+    "liaison": null,
     "employeeGroups": [
       {
         "group": "",

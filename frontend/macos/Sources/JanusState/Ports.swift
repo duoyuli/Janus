@@ -22,3 +22,8 @@ package protocol StartsWork: AnyObject {
     /// it is with one person).
     func join(_ ids: [String])
 }
+
+extension StartsWork {
+    /// Show the start page set to a chat with 接口人 in `project`: nothing starts before the first words.
+    package func prepare(_ liaison: Liaison, in project: String) { prepare(.one(.employee(liaison.employee)), in: project) }
+}

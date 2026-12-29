@@ -121,6 +121,7 @@ fn those_gone_before_stay_gone() {
     app.sync_seeds().unwrap();
     assert!(app.employee("liaison").is_err());
     app.save_employee(&input(json!({ "id": "liaison", "name": "接口人", "group": "对话" }))).unwrap();
+    assert!(liaison(&app.employees(Lang::Zh).unwrap(), Lang::Zh).is_none());
     app.archive_employee("liaison").unwrap();
     app.delete_employee("liaison").unwrap();
 }
@@ -153,4 +154,21 @@ fn their_group_stays_as_it_is() {
     let as_shown = EmployeeInput::from(&app.employee("friend").unwrap());
     assert_eq!(as_shown.group, "Chats");
     app.save_employee(&as_shown).unwrap();
+}
+
+/// The way in to 接口人 is by what it is called now, whether or not it has an Agent yet, and is not
+/// there once it is archived.
+#[test]
+fn the_liaison_is_offered_while_it_is_there() {
+    let app = started("entry");
+    let entry = |lang| liaison(&app.employees(lang).unwrap(), lang);
+    let zh = entry(Lang::Zh).unwrap();
+    assert_eq!((zh.employee.as_str(), zh.talk.as_str()), ("liaison", "和接口人聊"));
+    assert!(zh.line.contains("派人做"), "{}", zh.line);
+    assert_eq!(entry(Lang::En).unwrap().talk, "Chat with Liaison");
+    edit(&app, "liaison", json!({ "name": "小周", "canDispatch": false })).unwrap();
+    let own = entry(Lang::Zh).unwrap();
+    assert!(own.talk == "和小周聊" && !own.line.contains("派人做"), "{}", own.line);
+    older(&app, "liaison", json!({ "archivedAt": 7 }));
+    assert!(entry(Lang::Zh).is_none());
 }

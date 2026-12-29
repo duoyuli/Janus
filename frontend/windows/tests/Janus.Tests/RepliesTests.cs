@@ -22,6 +22,7 @@ public sealed class RepliesTests
         Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "临时队伍")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
         Assert.All(setup.Employees, e => Assert.Equal(e.Json["fixed"], (Json)e.Fixed));
         Assert.All(setup.Groups, g => Assert.False(g.Fixed));
+        Assert.Null(setup.Liaison);
         Assert.IsType<Who.Team>(setup.Projects.Single(p => p.Id == "ws").Who);
         Assert.Equal((new One(One.Kind.Agent, "fake"), new Who.Single(new(One.Kind.Agent, "fake"))), (setup.TemporaryWho, setup.NewProjectWho));
 

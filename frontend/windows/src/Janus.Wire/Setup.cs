@@ -127,6 +127,13 @@ public sealed class Preset(Json j) : Served(j)
 /// <param name="Fixed">It comes first and keeps its name.</param>
 public sealed record EmployeeGroup(string Name, Many<string> Employees, bool Fixed);
 
+/// <summary>The way straight into a new chat with 接口人 in a project, in the server's words: what it does, and what a menu calls it.</summary>
+public sealed record Liaison(string Employee, string Line, string Talk)
+{
+    /// <summary>Null when there is no such one, or it is archived.</summary>
+    public static Liaison? Of(Json j) => j["employee"].String is { } id ? new(id, j["line"].Str, j["talk"].Str) : null;
+}
+
 /// <summary>The setup objects (`GET /api/setup`).</summary>
 public sealed class Setup(Json j) : Served(j)
 {
@@ -138,6 +145,8 @@ public sealed class Setup(Json j) : Served(j)
     public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
     /// <summary>The groups they are listed under, in the server's order.</summary>
     public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, [.. g["employees"].Strings], g["fixed"].Truthy))];
+    /// <summary>接口人, for the ways straight into a chat with it; null once it is archived or gone.</summary>
+    public Liaison? Liaison { get; } = Liaison.Of(j["liaison"]);
     public Many<Project> Projects { get; } = [.. j["projects"].Array.Select(p => new Project(p))];
     public Many<Preset> Presets { get; } = [.. j["presets"].Array.Select(p => new Preset(p))];
     /// <summary>How long a project's shared context may be, in characters.</summary>

@@ -4,9 +4,10 @@
 //! by the default they came from (`SeedMark`), never by a name, which the person may change. One
 //! archived or deleted before this was so stays as it is.
 
-use super::Employee;
+use super::{Employee, EmployeeView};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use serde::Serialize;
 
 /// The default digital employee to talk something through with.
 const FRIEND: &str = "friend";
@@ -57,6 +58,30 @@ impl Employee {
             )
         })
     }
+}
+
+/// The way straight into a new chat with 接口人 in a project (`liaison` of `GET /api/setup`): who
+/// it is, what it does in a line, and what a menu calls it.
+#[derive(Serialize)]
+pub struct LiaisonEntry {
+    pub employee: String,
+    pub line: String,
+    pub talk: String,
+}
+
+/// 接口人 of `employees`, `None` once it is archived or gone.
+pub fn liaison(employees: &[EmployeeView], lang: Lang) -> Option<LiaisonEntry> {
+    let of = |e: &Employee| e.seed.as_ref().is_some_and(|s| s.id == LIAISON) && !e.archived();
+    let e = employees.iter().map(|v| &v.employee).find(|e| of(e))?;
+    // It has work done by others only while the person lets it.
+    let line = if e.can_dispatch {
+        lang.pick("说要什么，它派人做并核对", "It gets what you ask done and checked")
+    } else {
+        lang.pick("说说这个项目里的事", "Talk about this project")
+    };
+    Some(LiaisonEntry {
+        employee: e.id.clone(), line: line.into(), talk: tr!(lang, "和{}聊", "Chat with {}", e.name)
+    })
 }
 
 #[cfg(test)]
