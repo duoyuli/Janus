@@ -30,7 +30,6 @@ import threading
 import time
 import traceback
 import uuid
-from ctypes import wintypes
 
 if not sys.flags.utf8_mode:
     sys.exit(subprocess.run([sys.executable, "-X", "utf8", *sys.argv]).returncode)
@@ -40,6 +39,7 @@ os.getuid = lambda: 0  # lib.py names a lock by it
 import lib  # noqa: E402
 from lib import Ctx, Server, wait  # noqa: E402
 from model_api import DONE, MODEL, ModelApi  # noqa: E402
+from shown import Watch, of_taskbar  # noqa: E402
 
 HOME = os.environ["USERPROFILE"]
 SKILL = "---\nname: {0}\ndescription: {0}\n---\n{0}\n"
@@ -58,9 +58,6 @@ SETUP = {
     ".gemini/GEMINI.md": "MARK-gemini-instructions\n",
 }
 GIT_NAME = "MARK-git-name"
-# Windows opens its widgets by itself. By name alone, not all that is Windows' own: so is the console a command would show.
-NOT_OURS = ("WindowsDashboard",)
-
 # Run by the agent: what it finds, written into the project, and a program left running.
 PROBE = r"""
 import ctypes, json, os, subprocess, sys
@@ -93,49 +90,6 @@ def slashes(path):
 def public(text):
     """`text` without where this account's home is: the log is public."""
     return re.sub(r"(?i)[a-z]:[\\/]+users[\\/]+[^\\/\"'\s]+", "<HOME>", str(text))
-
-
-def windows():
-    """The windows anyone could see now but Windows' widgets: the handle, class and title of each."""
-    found = []
-    user = ctypes.windll.user32
-
-    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    def each(hwnd, _):
-        if user.IsWindowVisible(hwnd):
-            name, title = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(200)
-            user.GetClassNameW(hwnd, name, 200)
-            user.GetWindowTextW(hwnd, title, 200)
-            if name.value not in NOT_OURS:
-                found.append((hwnd, name.value, title.value))
-        return True
-
-    user.EnumWindows(each, 0)
-    return found
-
-
-class Watch:
-    """Which windows open while it runs. What a program of its own would open is seen first, so that seeing
-    none means none."""
-
-    def __init__(self):
-        self.before, self.seen, self.over = {w[0] for w in windows()}, {}, threading.Event()
-        threading.Thread(target=self.look, daemon=True).start()
-        control = subprocess.Popen(["cmd", "/c", "ping -n 3 127.0.0.1 >nul"], creationflags=subprocess.CREATE_NEW_CONSOLE)
-        control.wait()
-        self.works = bool(self.seen)
-        # Its window stays a moment longer than the program, and would count as one of Janus's.
-        until = time.monotonic() + 10
-        while {w[0] for w in windows()} - self.before and time.monotonic() < until:
-            time.sleep(0.05)
-        time.sleep(0.5)
-        self.seen.clear()
-
-    def look(self):
-        while not self.over.wait(0.05):
-            for hwnd, name, title in windows():
-                if hwnd not in self.before:
-                    self.seen[hwnd] = (name, public(title))
 
 
 def processes(of):
@@ -354,10 +308,11 @@ def main(folder):
         wrong.append("命令留下的程序没有在运行，看不出结束时有没有收掉")
     if left:
         wrong.append(f"Janus 结束后还留着 {[(p['Name'], public(p['CommandLine'])[:200]) for p in left]}")
-    print(f"看得到自己开的窗口：{watch.works}；期间出现的窗口：{list(watch.seen.values())}")
+    opened = watch.opened()
+    print(public(f"看得到自己开的窗口：{watch.works}；期间出现的窗口：{opened}；Windows 任务栏自己的，不算：{[w for w in watch.seen.values() if of_taskbar(w)]}"))
     if not watch.works:
         print("这台机器上看不到新开的窗口，所以只以命令自己的控制台窗口为准")
-    if watch.seen:
+    if opened:
         wrong.append("运行期间出现了窗口")
     if wrong:
         print(public(server.tail(15)))
