@@ -628,8 +628,9 @@ def chat_copy(ctx, c):
 
     branch = git("branch", "--show-current")
     words = f"2 个文件还在副本里，没进 {branch}"
-    st = app.until(lambda s: words in s["texts"] and "看改动" in s["clickable"], "输入框上方写着还有几个文件没进分支", f"open solo:{chat.id}", show=lambda s: s["texts"])
-    c("2" in st["texts"] and "在副本里改" in st["texts"], "侧栏那一行有数字，输入框里写着在副本里改")
+    app.until(lambda s: words in s["texts"] and "看改动" in s["clickable"], "输入框上方写着还有几个文件没进分支", f"open solo:{chat.id}", show=lambda s: s["texts"])
+    # The sidebar's number is read on its own and can come after the words above the box.
+    app.until(lambda s: {"2", "在副本里改"} <= set(s["texts"]), "侧栏那一行有数字，输入框里写着在副本里改", show=lambda s: s["texts"])
     app.do("shot chat-copy")
     groups = {"它改的 1 个", "你原来没提交、带进来的 1 个"}
     st = app.until(lambda s: groups <= set(s["texts"]), "点开看改动，分成两组", "click 看改动", show=lambda s: s["texts"])
