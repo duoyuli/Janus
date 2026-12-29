@@ -32,7 +32,7 @@ def hub_chats(ctx, c):
         t = ctx.team("hub-chats", members=("desk",))
         desk, worker = t.member("desk"), t.agent()
         if ctx.app:
-            st = ctx.app.until(lambda s: s["employeeEdit"] and s["employeeEdit"]["id"] == desk, "数字员工的设置", "reload", f"employee {desk}", "shot hub-employee")
+            st = ctx.app.until(lambda s: s["employeeEdit"] and s["employeeEdit"]["id"] == desk, "数字员工的设置", "reload", "size 1280x1060", f"employee {desk}", "shot hub-employee", "size 1280x860")
             c(not st["employeeEdit"]["draft"].get("canDispatch") and drawn(ctx.app.picture("hub-employee")), "应用：「可以派活」默认关着（hub-employee.png）")
         pid = desk_project(ctx, "hub-chats", desk)
 
@@ -60,15 +60,23 @@ def hub_chats(ctx, c):
         wait(lambda: (item(asks) or {}).get("waiting") and item(goes), "两件都派出去了，一件在等审批", 60)
         wait(lambda: ctx.run(goes).has("message.routed", data__delivery="prompt"), "另一件开始做了", 60)
         # What tells the agent whose words these are is not shown to the person.
-        told = ctx.api("GET", f"{ctx.at(goes)}/view?lang=zh")["lines"].values()
+        seen = ctx.api("GET", f"{ctx.at(goes)}/view?lang=zh")
+        at_work = seen["sessions"]["member:lead"]
+        told, box = [seen["lines"][str(r["seq"])] for r in at_work["rows"] if str(r.get("seq")) in seen["lines"]], at_work["mode"]["placeholder"]
         bubbles = [b for line in told if line["kind"] == "bubbles" for b in line["items"]]
-        c({b["text"] for b in bubbles} == {"[slow] 改 CSV 导出"} and any(b["by"] for b in bubbles), f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
+        c([b["text"] for b in bubbles] == ["[slow] 改 CSV 导出"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["hub-chats desk 派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
+        c(box == "直接和 hub-chats fake 说，说了就由你接手", f"它自己的页面，输入框里写着在和哪个 Agent 说话（{box}）")
         now = page()
         c([i["id"] for i in now["dispatched"]["items"]] == [asks, goes] and now["dispatched"]["running"] == 1 and now["dispatched"]["waiting"] == 1,
           f"等用户的排最前，顶部写着「{now['dispatched']['line']}」")
         c(ctx.owner(asks) == "solo" and [x["id"] for x in ctx.api("GET", "/api/sidebar?lang=zh")["loose"]] == [], "派出的活不单独列在侧栏")
         card = next(x for x in ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")["cards"] if (x.get("of") or {}).get("id") == asks)
         c(card["of"]["title"] == "写团队说明" and card["kind"] == "approval", "审批显示在接口人的对话里，写着来自哪件活")
+        # The Agent by its name and mark wherever the work shows.
+        own = {"id": worker, "name": t.member_agent["name"], "agentKind": "claude"}
+        faces = {"卡片": item(asks)["people"], "审批": [card["of"]["by"]],
+                 "侧栏": next(r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for x in p["records"] if x["id"] == chat.id for r in x["under"]["records"] if r["id"] == asks)["people"]}
+        c(item(asks)["who"] == own["name"] and all([{k: f.get(k) for k in own} for f in who] == [own] for who in faces.values()), f"派给的是 Agent 自己：每一处都是它的名字和图标（{faces}）")
 
         if ctx.app:
             in_app(ctx, c, pid, chat, asks, goes, page, item, shown)
