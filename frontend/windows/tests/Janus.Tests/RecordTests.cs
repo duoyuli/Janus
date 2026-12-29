@@ -176,6 +176,41 @@ public sealed class RecordTests
         records.Close();
     });
 
+    /// <summary>A session that closed, as when its Agent could not start, opens again when the person comes back to the chat, and not behind another page.</summary>
+    [Fact]
+    public void A_chats_session_is_opened_each_time_the_person_comes_to_it() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says(Path + "/actions", "{}");
+        var (root, records, model) = await Shown(service);
+        await OneThread.Until(() => service.Opened.Count() == 1, "the session asked to open");
+        root.Open(new Screen.Inbox());
+        await model.Reread();
+        await Task.Delay(50);
+        Assert.Equal([Path + "/actions"], service.Opened);
+        root.GoBack();
+        await OneThread.Until(() => service.Opened.Count() == 2, "it asked again");
+        // Reading it anew is not coming to it.
+        await model.Reread();
+        await Task.Delay(50);
+        Assert.Equal([Path + "/actions", Path + "/actions"], service.Opened);
+        Assert.Empty(root.Problems);
+        records.Close();
+    });
+
+    [Fact]
+    public void A_task_is_not_asked_to_open_a_session() => OneThread.Run(async () =>
+    {
+        var service = Service(2, "你好");
+        service.Says(Path + "/view", View(2, true, "你好").Replace("\"kind\":\"chat\"", "\"kind\":\"task\"", StringComparison.Ordinal));
+        var (root, records, _) = await Shown(service);
+        root.Open(new Screen.Inbox());
+        root.GoBack();
+        await Task.Delay(50);
+        Assert.Empty(service.Opened);
+        records.Close();
+    });
+
     [Fact]
     public void A_delivery_is_seen_only_once_its_page_is_there_again() => OneThread.Run(async () =>
     {
@@ -187,7 +222,7 @@ public sealed class RecordTests
         service.Says("/api/inbox/marks", "{}");
         await root.Inbox.Refresh();
         await Task.Delay(50);
-        Assert.Empty(service.Sent);
+        Assert.Empty(service.Done);
         root.GoBack();
         await OneThread.Until(() => service.Sent.Any(s => s.Path == "/api/inbox/marks"), "the mark");
         records.Close();
@@ -218,7 +253,9 @@ public sealed class RecordTests
     public void What_was_sent_goes_through_after_another_record_is_opened() => OneThread.Run(async () =>
     {
         var service = Service(2, "你好");
+        service.Says(Path + "/actions", "{}");
         var (root, records, model) = await Shown(service);
+        await OneThread.Until(() => service.Opened.Any(), "its session asked to open");
         var refused = 0;
         service.Answers[Path + "/actions"] = _ =>
         {
@@ -231,7 +268,7 @@ public sealed class RecordTests
         root.Open(new Screen.Record("s2", Owner.Solo));
         Assert.True(model.Closed.IsCancellationRequested);
         await sending;
-        Assert.Equal([2, 7], service.Sent.Where(s => s.Path == Path + "/actions").Select(s => s.Body["expectedSequence"].Int));
+        Assert.Equal([2, 7], service.Done.Where(s => s.Path == Path + "/actions").Select(s => s.Body["expectedSequence"].Int));
         // As from the review's own window, whose record the main one has left.
         Assert.True(await model.Act(Json.Of(("type", "message"))));
         Assert.Empty(root.Problems);

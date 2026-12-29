@@ -84,6 +84,10 @@ internal sealed class FakeService : HttpMessageHandler
     /// <summary>What was asked, as `GET /api/setup`, without the language.</summary>
     public List<string> Asked { get; } = [];
     public List<(string Path, Json Body)> Sent { get; } = [];
+    /// <summary>What was sent because the person did something, without what looking at a chat sends (`RecordModel.Look`).</summary>
+    public IEnumerable<(string Path, Json Body)> Done => Sent.Where(s => s.Body["type"].Str != "open");
+    /// <summary>Whose session was asked to open, in order.</summary>
+    public IEnumerable<string> Opened => Sent.Where(s => s.Body["type"].Str == "open").Select(s => s.Path);
     public List<PipeStream> Streams { get; } = [];
     /// <summary>The service is gone: nothing is reached.</summary>
     public bool Gone { get; set; }

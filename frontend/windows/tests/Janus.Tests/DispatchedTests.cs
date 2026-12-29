@@ -97,7 +97,7 @@ public sealed class DispatchedTests
         var read = service.Count($"GET {Chat}/view");
         Assert.True(hub.AnswerDocked(hub.Lead, deny: false));
         await Until(() => service.Count($"GET {Chat}/view") > read, "the chat read again");
-        var (path, body) = Assert.Single(service.Sent, s => s.Path.EndsWith("/actions", StringComparison.Ordinal));
+        var (path, body) = Assert.Single(service.Done, s => s.Path.EndsWith("/actions", StringComparison.Ordinal));
         Assert.Equal((Work + "/actions", "a", "yes"), (path, body["key"].Str, body["option"].Str));
         Assert.True(body["commandId"].Truthy && body["expectedSequence"].IsNull);
         root.Close();
@@ -260,6 +260,24 @@ public sealed class DispatchedTests
     });
 
     [Fact]
+    public void A_chat_opened_beside_it_has_its_session_opened_too() => Run(async () =>
+    {
+        var service = Service();
+        service.Says(Work + "/view", """{"seq":9,"live":true,"run":{"kind":"chat"},"sessions":{"member:lead":{"mode":{"enabled":true}}}}""");
+        var (hub, root) = await Open(service);
+        await Until(() => service.Opened.Any(), "its own session");
+        hub.Panel.Show(new PanelTab.Work("w1", Owner.Solo));
+        await Until(() => service.Opened.Count() == 2, "the session of the one beside it");
+        Assert.Equal([Chat + "/actions", Work + "/actions"], service.Opened);
+        root.Open(new Screen.Inbox());
+        root.GoBack();
+        await Until(() => service.Opened.Count() == 4, "both asked again");
+        Assert.Equal([Chat + "/actions", Work + "/actions"], service.Opened.Skip(2).Order(StringComparer.Ordinal));
+        root.Close();
+        hub.Close();
+    });
+
+    [Fact]
     public void Stopping_one_asks_first_and_is_said_to_that_one() => Run(async () =>
     {
         var service = Service();
@@ -267,11 +285,11 @@ public sealed class DispatchedTests
         var (chat, task) = (hub.View.Dispatched.Items[0], hub.View.Dispatched.Items[1]);
         await hub.Stop(chat);
         Assert.Equal(("停下「修正合计」？", "改到一半的内容留着，雷军会知道它停了。"), (service.Effects.Asked!.Title, service.Effects.Asked.Text));
-        Assert.Empty(service.Sent);
+        Assert.Empty(service.Done);
         service.Effects.Yes = true;
         await hub.Stop(chat);
         await hub.Stop(task);
-        Assert.Equal([(Work + "/actions", "interrupt"), ("/api/runs/w2/actions", "cancel")], service.Sent.Select(s => (s.Path, s.Body["type"].Str)));
+        Assert.Equal([(Work + "/actions", "interrupt"), ("/api/runs/w2/actions", "cancel")], service.Done.Select(s => (s.Path, s.Body["type"].Str)));
         root.Close();
         hub.Close();
     });
