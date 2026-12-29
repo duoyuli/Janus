@@ -112,11 +112,12 @@ internal sealed partial class Sidebar : View
             return new("record " + r.Id, "renamed", () => new Border { Child = RecordLine.Rename(Store, r), Padding = new(inset, 0, 0, 0) });
         // The arrow stands in the room its row is set in by: where there is none, what it handed out stays folded.
         bool? open = inset > 0 && r.Under is not null ? Model.Unfolded.Contains(r.Id) : null;
+        var (end, waits) = r.End(folded: open != true);
         // Folded, its row says what waits in there, and stands for a page of it: else no row would be lit.
         var folded = open == true ? null : r.Under;
         var row = Row(new("record " + r.Id, r.Title)
         {
-            On = On is Screen.Record(var id, _) && (id == r.Id || folded?.Records.Any(u => u.Id == id) == true), People = r.People, Lit = r.AtWork || r.Waiting > 0 || folded?.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = given ? null : r.InCopy?.Files, Help = help, Inset = inset, Waiting = folded?.Waiting ?? 0,
+            On = On is Screen.Record(var id, _) && (id == r.Id || folded?.Records.Any(u => u.Id == id) == true), People = r.People, Lit = r.AtWork || waits, Trail = end, TrailWaits = waits, InCopy = given ? null : r.InCopy?.Files, Help = help, Inset = inset,
         }, new Screen.Record(r.Id, r.Owner));
         // What its menu does goes by more than the row shows.
         return row with { Content = (row.Content, r, open), Make = () => Menus.On(open is { } unfolded ? Unfolds(r, row.Make(), unfolded, inset) : row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };

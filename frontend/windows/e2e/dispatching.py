@@ -52,6 +52,8 @@ def dispatch(ctx, c):
     c({"修正合计", "升级依赖", given["line"], given["waitingLine"], now["修正合计"]["state"]["text"]} <= set(st["texts"]) and given["waitingLine"], f"卡片和顶部一行跟服务端说的一样（{given['line']}，{given['waitingLine']}）")
     c(given["items"][0]["title"] == "升级依赖", "等用户的排在最前面")
     c("来自：升级依赖" in st["texts"] and "打开这件活" in st["clickable"], "审批写着来自哪件活")
+    label = next(r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"] if r["id"] == hub)["under"]["label"]
+    c(label and app.until(lambda s: label in s["texts"], "侧栏收起时，接口人那一行写着有事等你", show=lambda s: s["texts"]), f"侧栏行尾是「{label}」")
     app.do("shot dispatch", "appearance dark", "shot dispatch-dark", "appearance light")
     c(drawn(app.picture("dispatch")) and drawn(app.picture("dispatch-dark")), "卡片、顶部一行和审批，浅色、深色（dispatch.png、dispatch-dark.png）")
     fits(app, c, "派活的卡片、顶部一行和审批")

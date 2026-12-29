@@ -292,6 +292,17 @@ public sealed class DispatchedTests
         Assert.Empty(new SidebarModel(defaults).Unfolded);
     }
 
+    [Fact]
+    public void Folded_the_row_ends_with_what_waits_under_it_unless_it_waits_itself()
+    {
+        static RecordRow Chat(int waiting, string label) => new(Json.Parse($$"""{"id":"hub","waiting":{{waiting}},"time":"14:32","under":{"waiting":1,"label":"{{label}}","records":[],"more":0} }"""));
+        Assert.Equal(("等你审批", true), Chat(0, "等你审批").End(folded: true));
+        Assert.Equal(("14:32", false), Chat(0, "等你审批").End(folded: false));
+        Assert.Equal(("14:32", true), Chat(1, "等你审批").End(folded: true));
+        Assert.Equal(("14:32", false), Chat(0, "").End(folded: true));
+        Assert.Equal(("14:32", false), new RecordRow(Json.Parse("""{"id":"alone","time":"14:32","under":null}""")).End(folded: true));
+    }
+
     /// <summary>It is answered where it is asked, and opened where the person talks about it.</summary>
     [Fact]
     public void What_waits_in_the_inbox_opens_the_chat_that_handed_it_out()
