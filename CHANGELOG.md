@@ -58,6 +58,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：没打开管家页时，侧栏也显示你给管家起的名字和待处理的数字。
 - 修复：Artifact 卡片上不再有用不了的「在别的设备上打开」。
 - 修复：复制后马上退出 Janus，刚复制的内容还能粘贴。
+- 修复：给数字员工换头像时，Janus 不再自己退出。以前第二次打开头像列表就会这样。
 - 修复：开着两个以上文档窗口时退出，Janus 不再留在后台运行。
 - 修复：打开的 Markdown 文件已经不在了时，写明它可能被移走或删除了，以前是一句英文报错。
 - 安全：打开任务时，不再去查 Agent 提到的网络路径上的文档，以前这会向那台电脑发出登录信息。
@@ -121,6 +122,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: the sidebar shows the name you gave the Steward and how many things wait before you open its page.
 - Fixed: Artifact cards no longer offer to open on other devices, which did not work.
 - Fixed: what you copied can still be pasted after quitting Janus right away.
+- Fixed: Janus no longer quits by itself when you change a digital employee's avatar. It used to the second time you opened the list.
 - Fixed: quitting with two or more document windows open no longer leaves Janus running in the background.
 - Fixed: when a Markdown file you open is gone, Janus says that it may have been moved or deleted, instead of showing an error from the system.
 - Security: opening a task no longer looks for documents an agent names on other computers, which sent your sign-in to that computer.
