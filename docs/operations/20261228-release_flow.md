@@ -13,11 +13,12 @@ flowchart LR
     check[核对标签、更新记录和测过的标记] --> build[编译 Janus.app] --> sign[签名、打 DMG] --> out[发布]
   end
   subgraph win[Windows]
-    check2[同样的核对] --> pack[打安装包] --> try[真的装一遍] --> add[签更新清单，加进 Release]
+    check2[同样的核对] --> pack[打安装包，核对文件] --> add[签更新清单，加进 Release]
   end
   out -. Release 出现 .-> add
 ```
 
+- **只看文件对不对，不启动应用。** 能不能用、装不装得上、能不能更新，打标签之前在同一个提交上[测过](#tested)。发布用的包从提交重新编译，不用缓存，也不用 CI 编出来的。
 - **编译和签名分开。** 编译会运行第三方 crate 的构建脚本，那台机器上没有证书。签名和发布的任务在 `release` 环境里，[只有 `v*` 标签进得去](20261213-security_sources.md#hosted_runner)。
 - **只有编译用 Apple 芯片的 Mac**，那种机器[常常排不到](#queueing)。签名用 Intel 的，几秒就排到，它不运行包里的程序。
 - **Xcode 的版本写在工作流里**，和维护者的 Mac 相同，不跟镜像的默认走。镜像去掉那个版本时，编译会直接失败，改成新的再发。
@@ -88,10 +89,10 @@ just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 - **Mac 排不到**：[`release-retry.yml`](../../.github/workflows/release-retry.yml) 只对这一种原因自动重新排队，最多排 10 次，约两个半小时。急着发就[在本机发](20261229-release_local.md#release_mac)，Windows 版会自己接上。
 - **没有标记**：打上[标记](#tested)后，两次运行都 `gh run rerun <run id> --failed`。
 - **测试真的没通过**：在分支上修好，用下一个序号重发，把没发出去的一节并进新的一节。旧标签确认没有 Release、用户同意后再删。
-- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条命令重跑 Release for Windows 那次运行；试更新用的包只留一天，别的包留 7 天，过后要用 `--job` 从打包重跑。托管的机器一直用不了，就[在本机发](20261229-release_local.md#release_windows)。真的有问题就等下一版。
+- **Windows 的任务没通过**：Mac 的已经发出去，不受影响。偶发的用同一条命令重跑 Release for Windows 那次运行；打好的包留 7 天，过后要用 `--job` 从打包重跑。托管的机器一直用不了，就[在本机发](20261229-release_local.md#release_windows)。真的有问题就等下一版。
 - **取消了**：用 `--failed` 重跑取消掉的任务。已经发布的平台不要整次重跑，重新打的包会被拒绝。
 
-手动运行 Release 工作流只打 Mac 的包，不发布，用来试打包；证书只在 `release` 环境里时，它是 ad-hoc 签名。试 Windows 安装包运行 [`windows-package.yml`](../../.github/workflows/windows-package.yml)。
+手动运行 Release 工作流只打 Mac 的包，不发布，用来试打包；证书只在 `release` 环境里时，它是 ad-hoc 签名。试 Windows 安装包用 `just e2e-windows run --only install`。
 
 <a id="windows_release"></a>
 ## Windows 安装包

@@ -77,11 +77,10 @@ public sealed partial class ReleaseTests
         ], (from job in Jobs() from Match write in Write().Matches(job.Text) select $"{job.Workflow} {job.Job} {write.Value.Trim()}").Order(StringComparer.Ordinal));
     }
 
-    /// <summary>The repository is public: what gets a job onto a machine of ours runs anything there. A job that names no machine
-    /// calls another workflow here, whose own jobs are among these.</summary>
+    /// <summary>The repository is public: what gets a job onto a machine of ours runs anything there.</summary>
     [Fact]
     public void No_job_runs_on_a_machine_of_ours() =>
-        Assert.All(Jobs().Where(job => !Calls().IsMatch(job.Text)), job => Assert.Matches(@"^(ubuntu-24\.04|xcode-27|macos-26-intel|windows-2025|\$\{\{ matrix\.\w+ \}\})$", RunsOn().Match(job.Text).Groups[1].Value));
+        Assert.All(Jobs(), job => Assert.Matches(@"^(ubuntu-24\.04|xcode-27|macos-26-intel|windows-2025)$", RunsOn().Match(job.Text).Groups[1].Value));
 
     /// <summary>A commit without the mark is refused before anything is packed: every job of a release comes after the one that asks for it.</summary>
     [Fact]
@@ -107,6 +106,16 @@ public sealed partial class ReleaseTests
         Assert.Contains("name: windows, path: dist/windows,", jobs["windows-pack"], StringComparison.Ordinal);
     }
 
+    /// <summary>A release is built from the commit alone. A cache is filled by other runs, and so are the files a run kept: what got into one would get into what people are given.</summary>
+    [Fact]
+    public void A_release_takes_nothing_from_another_run() =>
+        Assert.All(Jobs().Where(job => job.Workflow.StartsWith("release", StringComparison.Ordinal)), job => Assert.DoesNotMatch(@"actions/cache|\bcache: |run-id:|run download", job.Text));
+
+    /// <summary>What a stranger sends runs nothing here, not even after someone looked at it.</summary>
+    [Fact]
+    public void A_pull_request_starts_nothing() =>
+        Assert.All(Workflows, path => Assert.DoesNotMatch("(?m)^[^#]*(pull_request|issue_comment)", File.ReadAllText(path)));
+
     private static string Step(string job, string name) =>
         Assert.Single(job.Split("\n      - "), step => step.StartsWith($"name: {name}\n", StringComparison.Ordinal));
 
@@ -115,9 +124,6 @@ public sealed partial class ReleaseTests
 
     [GeneratedRegex(@"^    runs-on: (.+)$", RegexOptions.Multiline)]
     private static partial Regex RunsOn();
-
-    [GeneratedRegex(@"^    uses: \./\.github/workflows/[\w-]+\.yml$", RegexOptions.Multiline)]
-    private static partial Regex Calls();
 
     [GeneratedRegex(@"secrets\.\w+")]
     private static partial Regex Secret();

@@ -1,6 +1,11 @@
-# The Windows part of a release (release.yml has the Mac's): a tag v<version> packs the installer, tries it for real, and
+# The Windows part of a release (release.yml has the Mac's): a tag v<version> packs the installer, looks at what is in it, and
 # adds it to the tag's release once that is there, whether the workflow or the maintainer's own Mac put it there. It is
 # a workflow of its own so that either can be run again or cancelled while the other goes on.
+#
+#   check ─ windows-pack ─ windows-publish
+#
+# It asks one thing, whether the files are right: that Janus works, and installs, updates and uninstalls, was tried before the
+# tag, on the same commit, and the mark `janus/tested` stands for it. Nothing here comes from a cache or from another run.
 # @project-doc docs/operations/20261228-release_flow.md#windows_release
 name: Release for Windows
 
@@ -33,8 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/release-tested.sh "$GITHUB_SHA"
 
-  # Windows: packed, then installed, opened, updated and uninstalled for real, as windows-package.yml does on a push. What is packed is
-  # built with other people's code: these jobs only read, and the one secret there is what goes into the installer anyway.
+  # What is packed is built with other people's code: this job only reads, and the one secret there is what goes into the installer anyway.
   # @project-doc docs/operations/20261213-security_sources.md#hosted_runner
   windows-pack:
     name: Pack for Windows
@@ -72,16 +76,9 @@ jobs:
             python frontend/windows/scripts/update_signing.py check before "$before" || { rm -rf before; before="none, its signature is not ours"; }
           fi
           echo "The release before: ${before:-none}"
-      # For the test alone: the same version and one after it, with keys made here and gone with the machine. The one for people takes nothing
-      # signed with them, so it cannot be seen to update; it is seen to refuse.
-      - name: Pack two to try updating with
-        run: |
-          python frontend/windows/scripts/update_signing.py trial "$RUNNER_TEMP/keys"
-          python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" --trial "$RUNNER_TEMP/keys" --out dist/trial
-          python frontend/windows/scripts/package.py --version 2999.01.01 --trial "$RUNNER_TEMP/keys" --previous dist/trial --out dist/next
-          rm -rf "$RUNNER_TEMP/keys"
-      # As the Mac's: it goes into the service, where the GitHub connector signs in with it. Here and nowhere else on these machines, and only
-      # for a tag, which is not packed without it.
+      # It looks at what it made, and stops when that is not right (`check`, `whole` and `rebuilds` in package.py). As the Mac's, the secret goes
+      # into the service, where the GitHub connector signs in with it. Here and nowhere else on these machines, and only for a tag, which
+      # is not packed without it.
       - name: Pack
         env:
           JANUS_GITHUB_CLIENT_SECRET: ${{ secrets.JANUS_GITHUB_CLIENT_SECRET }}
@@ -92,46 +89,12 @@ jobs:
           python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" "${before[@]}"
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/windows, retention-days: 7, compression-level: 0 }
-      - uses: actions/upload-artifact@v7
-        with: { name: windows-trial, path: dist/trial, retention-days: 1, compression-level: 0 }
-      - uses: actions/upload-artifact@v7
-        with: { name: windows-next, path: dist/next, retention-days: 1, compression-level: 0 }
 
-  windows-check:
-    name: Install, open, update, uninstall (${{ matrix.package }}, ${{ matrix.machine }})
-    needs: windows-pack
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [windows-2025, windows-11-arm]
-        # `windows` is the one people get, `windows-trial` the same with a test's keys.
-        package: [windows, windows-trial]
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      PYTHONUTF8: "1"
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false }
-      - uses: actions/download-artifact@v8
-        with: { name: "${{ matrix.package }}", path: package }
-      - uses: actions/download-artifact@v8
-        with: { name: windows-next, path: next }
-      - name: Install, open, update, uninstall
-        shell: bash
-        run: python frontend/windows/e2e/install.py --package package --version "${GITHUB_REF_NAME#v}" --next next --next-version 2999.01.01 --out out ${{ matrix.package == 'windows' && '--official' || '' }}
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with: { name: "check-${{ matrix.package }}-${{ matrix.machine }}", path: out, retention-days: 7 }
-
-  # It signs the files that were tried, and adds them to the release once the Mac's are out. A release of Windows' alone
+  # It signs the files, and adds them to the release once the Mac's are out. A release of Windows' alone
   # would be the latest, with nothing in it for a Mac.
   windows-publish:
     name: Publish for Windows
-    needs: windows-check
+    needs: windows-pack
     runs-on: ubuntu-24.04
     timeout-minutes: 200
     environment: release

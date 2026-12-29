@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Tests of how `frontend/windows/e2e/product.py` runs the Windows app's scenarios side by side: no window opens
-while another scenario may have a menu open. And of what `install.py` tries of an installer. They run anywhere, with scenarios and apps of their own.
+while another scenario may have a menu open. And of what `install.py` tries of an installer, and `package.py` sees in what it packed. They run anywhere, with scenarios and apps of their own.
 Run: `python3 -I backend/e2e/test_windows_app.py`.
 """
 
+import contextlib
+import io
 import os
 import random
 import sys
@@ -11,6 +13,8 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
+from pathlib import Path
 from unittest import mock
 
 sys.dont_write_bytecode = True
@@ -22,6 +26,7 @@ if os.name != "nt":
         sys.modules[name] = mock.MagicMock(name=name)
     os.environ |= {name: "/nowhere" for name in ("LOCALAPPDATA", "APPDATA", "USERPROFILE", "SystemRoot")}
 import install  # noqa: E402
+import package  # noqa: E402
 import product  # noqa: E402
 import scenarios  # noqa: E402
 
@@ -127,6 +132,35 @@ class Installer(unittest.TestCase):
             with self.subTest(asked), mock.patch.object(sys, "stderr"), self.assertRaises(SystemExit) as said:
                 self.tried(*asked)
             self.assertEqual(said.exception.code, 2)
+
+class Packed(unittest.TestCase):
+    def look(self, change=lambda files: None, installer=lambda package: b"MZ" + package + b"end"):
+        """What `whole` says of a package of a folder with two programs in it, once `change` was at what is in the package."""
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            app, out = Path(tmp, "app"), Path(tmp, "out")
+            files = {"Janus.exe": b"app", "node/node.exe": b"node", "Janus.pdb": b"symbols", "createdump.exe": b"dumps"}
+            for name, said in files.items():
+                (app / name).parent.mkdir(parents=True, exist_ok=True)
+                (app / name).write_bytes(said)
+            del files["Janus.pdb"], files["createdump.exe"]
+            files["Squirrel.exe"] = b"updater"
+            change(files)
+            out.mkdir()
+            called = package.release_files.names("windows", "2026.12.29")
+            with zipfile.ZipFile(out / called["full"], "w") as z:
+                for name, said in files.items():
+                    z.writestr(f"lib/app/{name}", said)
+            (out / called["installer"]).write_bytes(installer((out / called["full"]).read_bytes()))
+            package.whole(app, out, "2026.12.29")
+
+    def test_all_that_was_looked_at_is_in_the_package_and_that_in_the_installer(self):
+        self.look()
+        for said, change in (("node/node.exe", lambda files: files.pop("node/node.exe")), ("Janus.exe", lambda files: files.update({"Janus.exe": b"another"})),
+                             ("Squirrel.exe", lambda files: files.pop("Squirrel.exe"))):
+            with self.subTest(said), self.assertRaisesRegex(SystemExit, f"1 个：{said}"):
+                self.look(change)
+        with self.assertRaisesRegex(SystemExit, "不是同一个"):
+            self.look(installer=lambda package: b"MZ" + package[:-1])
 
 
 if __name__ == "__main__":
