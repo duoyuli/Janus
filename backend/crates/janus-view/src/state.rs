@@ -1253,7 +1253,7 @@ impl RunState {
                 retracted: None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
                 of_chat: By::chat_said(d),
-                of_loop: (d["by"] == By::Loop.as_str()).then(|| text(&d["byName"])),
+                of_loop: By::loop_said(d).then(|| text(&d["byName"])),
             });
         } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);

@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_model::session::first_asked::{FirstAsked, Returned};
+use janus_ports::GoalRuns;
 use janus_ports::HearsFirst;
 use janus_session::action::{ActionReply, RecordAction};
 use janus_session::first_asked::Stands;
@@ -99,10 +100,10 @@ async fn whoever_answers_first_settles_the_question() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What the chat answered is on record as not the person's: whoever critiques the work reads who it is from,
+/// What the chat answered, or a Loop said, is on record as not the person's: whoever critiques the work reads who it is from,
 /// apart from what the person said.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_chats_answer_is_not_the_persons_word() {
+async fn what_a_chat_or_a_loop_says_is_not_the_persons_word() {
     let members = [("lead", false), ("m1", true), ("m2", true)];
     let h = harness("asked-first-word", &members, json!({ "T1": ["write:a.txt"] }));
     let _chat = chat(&h);
@@ -111,6 +112,7 @@ async fn the_chats_answer_is_not_the_persons_word() {
     act(&h, &run, json!({ "type": "answer", "key": theirs, "subtask": "", "answer": "用 CSV" }));
     let key = ask(&h, &run, "先做哪个？").await;
     h.runs.answer_from_chat("c1", &run, &key, "先做 A").await.unwrap();
+    assert!(h.runs.tell_from_loop(&run, "看看 CI", "CI 又红了").unwrap());
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
@@ -120,9 +122,12 @@ async fn the_chats_answer_is_not_the_persons_word() {
     assert_eq!(by, ["user", "janus"]);
     let started = evs.iter().find(|e| e.kind == "attempt.started" && e.subtask.as_deref() == Some("C1")).unwrap();
     let prompt = started.data.as_ref().unwrap()["prompt"].as_str().unwrap();
-    let (before, chats) = prompt.split_once("不是用户说的").expect("whose it is");
+    let (before, others) = prompt.split_once("不是用户说的").expect("whose it is");
     let persons = before.split_once("用户后来说过的话").unwrap().1;
-    assert!(persons.contains("用 CSV") && !persons.contains("先做 A") && chats.contains("先做 A"), "{prompt}");
+    assert!(persons.contains("用 CSV"), "{prompt}");
+    for words in ["先做 A", "CI 又红了"] {
+        assert!(!persons.contains(words) && others.contains(words), "{prompt}");
+    }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

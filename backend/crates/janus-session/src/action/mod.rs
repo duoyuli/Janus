@@ -77,6 +77,11 @@ impl By {
         d["by"] == By::Chat.as_str()
     }
 
+    /// Whether the Loop that dispatched the record said it, as the data of its event has it.
+    pub fn loop_said(d: &Value) -> bool {
+        d["by"] == By::Loop.as_str()
+    }
+
     /// Whether the person said it themselves in the conversation, as its event has it.
     pub fn person_said(e: &janus_model::record::log::Event) -> bool {
         e.actor() == Actor::User && e.data.as_ref().is_some_and(|d| d["by"].is_null())
