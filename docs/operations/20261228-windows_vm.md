@@ -43,4 +43,4 @@ just e2e-windows run --only window --only backend:1/40   # 只跑几组，冒号
 - 默认要 16 GB 内存，另给本机留 6 GB；本机忙时用 `--memory` 少给一点，会慢。
 - 测试开在虚拟机的桌面上，由普通用户跑。系统是中文的，和 GitHub 上英文的机器不同，读系统文字的测试在这里才查得出问题。界面场景跑之前，中文输入法换成美式键盘，不然模拟的按键会先被它收走。
 - 界面场景会真的按键，窗口必须在最前面，所以一个一个跑；只有标着 `beside` 的（不用真键盘鼠标和剪贴板）先几个同时跑。会打开菜单的标 `menus`：别的窗口一到前面，Windows 就收起菜单，所以同一组的窗口都开好才一起往下跑。见 [`scenario`](../../frontend/windows/e2e/scenarios.py)。Windows 默认不让后台启动的程序抢前台，这一步开始时先放开，只在这次登录里有效。
-- **这条命令不包含的**：x64 真机；[安装包](20261227-windows.md#package)的安装、更新和卸载，它们在 `just release-windows <标签> --dry-run` 里；[真实的 Agent](20261227-windows.md#real_agents)。
+- **这条命令不包含的**：x64 真机；[安装包](20261227-windows.md#package)的安装和卸载，它们在 `just release-windows <标签> --dry-run` 里；[真实的 Agent](20261227-windows.md#real_agents)。

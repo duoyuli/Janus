@@ -696,7 +696,7 @@ class FromTheMac(Packed):
         (self.home / "status").write_text("success all of it")
         self.did, self.made = [], self.windows
         for at, name, new in ((release_windows, "ROOT", self.repo), (lib, "ROOT", str(self.repo)), (release_windows, "pack", self.pack), (release_windows, "WAIT_FOR_MAC", 0),
-                              (release_windows, "try_it", lambda commit, version, name, *_: self.did.append(("try", name))),
+                              (release_windows, "try_it", lambda *_: self.did.append(("try",))),
                               (janus_tests, "choose", lambda: None), (janus_tests, "has_tools", lambda: None)):
             change = mock.patch.object(at, name, new)
             change.start()
@@ -707,7 +707,7 @@ class FromTheMac(Packed):
 
     def pack(self, commit, version, secret, before, memory, out, into):
         self.did.append(("pack", commit, version, secret))
-        self.made(signed=False).rename(into / "windows")
+        self.made(signed=False).rename(into)
 
     def go(self, *args, tag=TAG, **env):
         said = io.StringIO()
@@ -726,14 +726,14 @@ class FromTheMac(Packed):
     def test_it_packs_tries_signs_and_adds_the_same_as_the_workflow(self):
         self.publish("mac", self.mac())
         self.go()
-        self.assertEqual(self.did, [("pack", self.sha, VERSION, "not-a-secret"), ("try", "windows"), ("try", "trial")])
+        self.assertEqual(self.did, [("pack", self.sha, VERSION, "not-a-secret"), ("try",)])
         files = self.there()[0]
         self.assertEqual(set(files), {*MAC.values(), *WINDOWS.values(), "update.json", u.OLD_MANIFEST, u.OLD_SIGNATURE, MANIFEST})
         part = self.parts()["windows"]
         self.assertTrue(u.signed_by(u.public_keys(), part["manifest"].encode(), base64.b64decode(part["signature"])))
         # Again: it is out, and nothing is packed.
         self.stops("已经发布，不覆盖")
-        self.assertEqual(len(self.did), 3)
+        self.assertEqual(len(self.did), 2)
         self.assertEqual(self.there()[0], files)
 
     def test_whatever_is_wrong_is_said_before_it_packs(self):
@@ -792,7 +792,7 @@ class FromTheMac(Packed):
         self.assertEqual(self.touched(), [])
         self.publish("mac", self.mac())
         self.go("--packed")
-        self.assertEqual([one[0] for one in self.did], ["pack", "try", "try"])
+        self.assertEqual([one[0] for one in self.did], ["pack", "try"])
         self.assertIn("windows", self.parts())
         # Out already, by these very files: a text that was not written is.
         rel = self.there()[1]
@@ -862,8 +862,8 @@ class FromTheMac(Packed):
 
     def test_one_that_did_not_pass_is_not_kept(self):
         self.publish("mac", self.mac())
-        with mock.patch.object(release_windows, "try_it", side_effect=SystemExit("✗ 正式包")):
-            self.stops("✗ 正式包")
+        with mock.patch.object(release_windows, "try_it", side_effect=SystemExit("✗ 安装")):
+            self.stops("✗ 安装")
         self.assertFalse((self.repo / "dist" / "windows").exists())
         self.stops("不带 --packed 重新来", "--packed")
 
@@ -891,14 +891,13 @@ class InWindows(unittest.TestCase):
         def step(one):
             did.append(one.name)
             self.assertNotIn("the-secret", repr(one))
-            self.assertEqual("GITHUB_CLIENT_SECRET" in repr(one), one.name == "pack")
             return 0, 1.0
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), mock.patch.object(janus_tests, "vm", vm), mock.patch.object(janus_tests, "run_step", step), \
                 mock.patch.object(janus_tests, "put_checkout"), mock.patch.object(janus_tests, "collect"), mock.patch.object(release_windows.winvm, "scp"), \
                 mock.patch.object(release_windows.winvm, "powershell"), mock.patch.object(release_windows.packing, "fetch"), \
                 mock.patch.object(release_windows.winvm, "copy", lambda *_: did.append("copy")):
             release_windows.pack("c", VERSION, "the-secret", None, 14, Path(tmp) / "out", Path(tmp))
-        self.assertEqual(did, ["start", "pack-trial", "give", "pack", "take-back", "copy", "copy", "copy", "stop"])
+        self.assertEqual(did, ["start", "give", "pack", "take-back", "copy", "stop"])
         self.assertEqual(given[0][:2], ("the-secret", 0o600))
         self.assertFalse(Path(given[0][2]).exists())
 
