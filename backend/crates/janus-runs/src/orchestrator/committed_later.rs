@@ -120,10 +120,12 @@ impl Runs {
         let (text, mut data) = committed_event(repo, branch, &back);
         data["note"] = json!(there_already(branch, &back.result, self.k.run_lang(&run.id)));
         self.sessions.note(&self.registry, &run.id, ev(EventKind::RunMerged, Actor::Janus, text).data(data))?;
+        let (live, stored) = (self.run(&run.id), Direct::new(run.direct.clone()));
+        self.folder_is_theirs(&run.id, live.as_ref().and_then(|r| r.direct.as_ref()).unwrap_or(&stored));
         Ok(())
     }
 
-    /// `run` as before any look: its files are those its last delivery listed.
+    /// `run` as before any look: its files are those its last delivery listed, or a turn cut off after it left there.
     fn first_look(&self, run: &LeftThere) -> Result<Looked> {
         let since = match self.last_merged(&run.id)? {
             Some(result) => result,
@@ -132,8 +134,10 @@ impl Runs {
                 RecordSnapshot::of(&row.snapshot)?.base_ref
             }
         };
-        let delivered = self.k.db.last_delivery(&run.id)?.and_then(|e| e.data).unwrap_or_default();
-        let files = delivered["changed"].as_array().into_iter().flatten();
+        let kinds = [EventKind::RunDelivered, EventKind::RunMergeHandedBack];
+        let listed = self.k.db.events_of_kinds(&run.id, &kinds)?.into_iter().rev();
+        let listed = listed.filter_map(|e| e.data).find(|d| d["changed"].is_array()).unwrap_or_default();
+        let files = listed["changed"].as_array().into_iter().flatten();
         let files = files.filter_map(|f| f.as_str().map(str::to_owned)).collect();
         Ok(Looked { upto: run.last, tip: since.clone(), since, files, there: false, left: None })
     }

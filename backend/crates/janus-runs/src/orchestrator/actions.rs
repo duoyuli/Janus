@@ -403,6 +403,7 @@ impl Runs {
         run.lead_nudge.notify_one();
         run.wake.notify_one();
         self.sessions.take_out(&self.registry, run_id).await;
+        janus_base::config::logged(self.round_cut_off(run_id), "looking what a stopped round left");
         self.k.tell(Happened::Relisted(run_id));
         // Its slot, if it had one again, goes to the queue.
         self.pump();

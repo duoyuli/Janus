@@ -144,7 +144,8 @@ async fn bringing_others_in_waits_for_worktrees_before_it_holds_the_copies() {
         tokio::spawn(async move { post(&app, &path, json!({ "type": "crew", "team": pair("lead") })).await });
     eventually("its session closed for the team", || h.app.solos.solo(&id).is_none()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let free = janus_solos::testkit::copies_free(&h.app.solos);
+    // A look at some copy may hold them for a moment; what waits for the worktrees would for good.
+    let free = settle(&h.app, Duration::from_secs(5), || janus_solos::testkit::copies_free(&h.app.solos)).await;
     assert!(!bringing.is_finished(), "it waits for the worktrees");
     wait.0.send(()).unwrap();
     holder.join().unwrap();

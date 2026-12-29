@@ -117,6 +117,8 @@ async fn a_question_the_chat_answers_never_reaches_the_person() {
     assert!(!err && told.contains("已经答给对方"), "{told}");
     let answered = data_of(&events(&h.app, &run), "question.answered");
     assert!(answered.len() == 1 && answered[0].to_string().contains("先做 A"), "{answered:?}");
+    let said = h.app.solos.memories.said_in(&run, |_| true);
+    assert!(!said.iter().any(|s| s.text.contains("先做 A")), "no word of the person's for the memory: {said:?}");
     release(&h, "chat-go", "");
     wait_until(&h.app, &desk, "the turn over", |e| count(e, "member.message") == 2).await;
     tokio::time::sleep(Duration::from_millis(300)).await;

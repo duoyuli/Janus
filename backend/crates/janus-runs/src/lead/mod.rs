@@ -303,7 +303,7 @@ impl Runs {
                 if let Some(direct) = &run.direct
                     && !st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
                 {
-                    direct.is_committed();
+                    self.folder_is_theirs(&run.hub.id, direct);
                 }
                 false
             }

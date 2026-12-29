@@ -6,6 +6,7 @@ use super::db::New;
 use anyhow::Result;
 use janus_agents::session_records::{Entry, EntryKind, question_and_answer};
 use janus_kernel::records::{RecordRow, RecordsDb};
+use janus_library::loops::LoopDef;
 use janus_model::record::Actor;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
@@ -82,11 +83,23 @@ impl Of {
         self.snapshot.project.as_ref().map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or(row.workdir.clone())
     }
 
-    /// A goal run's goal, the first thing the person said in it.
-    pub(super) fn first(&self, row: &RecordRow) -> Option<New> {
-        let goal = self.goal.clone().filter(|g| !g.is_empty())?;
-        let entry = Entry::new(EntryKind::Person, row.created_at, goal);
-        Some(New { entry, who: String::new(), aside: String::new(), origin: 0, part: 0 })
+    /// A goal run's goal, the first thing the person said in it, or the agent of the chat or the Loop that
+    /// dispatched it.
+    pub(super) fn first(&self, db: &Db, row: &RecordRow) -> Result<Option<New>> {
+        let Some(goal) = self.goal.clone().filter(|g| !g.is_empty()) else { return Ok(None) };
+        let (kind, who) = match (row.origin.chat_id(), row.origin.loop_id()) {
+            (Some(chat), _) => {
+                let chat = db.record(chat)?.and_then(|chat| RecordSnapshot::of(&chat.snapshot).ok());
+                let name = chat.and_then(|s| s.members().first().map(|m| m.name.clone()));
+                (EntryKind::Message, name.unwrap_or_default())
+            }
+            (None, Some(of_loop)) => {
+                (EntryKind::Message, db.get::<LoopDef>(of_loop)?.map(|l| l.title()).unwrap_or_default())
+            }
+            (None, None) => (EntryKind::Person, String::new()),
+        };
+        let entry = Entry::new(kind, row.created_at, goal);
+        Ok(Some(New { entry, who, aside: String::new(), origin: 0, part: 0 }))
     }
 
     /// What request `key` asked.

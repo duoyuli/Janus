@@ -133,7 +133,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
                 open.iter().filter(|(key, _)| carried.iter().any(|k| k == key.as_str())).cloned().collect();
             let said = match FromLoop::of(&d) {
                 Some(from) => from.as_read(&text_of(&d), lang),
-                None if d["by"] == By::Chat.as_str() => {
+                None if By::chat_said(&d) => {
                     crate::messages::from_chat(d["byName"].as_str().unwrap_or_default(), &text_of(&d), lang)
                 }
                 None => text_of(&d),
@@ -148,7 +148,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus if d["handed"].is_object() => Sender::Dispatched,
-                Actor::Janus if d["by"] == By::Chat.as_str() => Sender::Dispatcher,
+                Actor::Janus if By::chat_said(&d) => Sender::Dispatcher,
                 Actor::Janus => Sender::Janus,
                 Actor::User | Actor::Steward | Actor::Member(_) => Sender::User,
             };

@@ -91,7 +91,10 @@ impl Runs {
             )?;
         }
         let direct = match snapshot.direct.clone() {
-            Some(d) => Some(Direct::restored(d, previous == RecordStatus::Delivered && self.left_nothing(run_id)?)),
+            Some(d) => {
+                let committed = previous == RecordStatus::Delivered && self.left_nothing(run_id)?;
+                Some(Direct::restored(d, self.k.db.folder_found(run_id)?, committed))
+            }
             None => None,
         };
         let tree = self.tree_of(run_id, &workdir, worktree.as_ref(), direct.as_ref());
@@ -259,6 +262,7 @@ impl Runs {
         for run_id in self.k.db.unfinished_runs()? {
             janus_base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
         }
+        self.recover_cut_off_turns()?;
         for row in self.k.db.worktree_runs()? {
             let id = row.id.as_str();
             let snapshot = janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"));

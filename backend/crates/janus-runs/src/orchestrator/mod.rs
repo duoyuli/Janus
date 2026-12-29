@@ -81,7 +81,7 @@ use janus_session::action::{RecordAction, Refused, SessionAction};
 use janus_session::mcp::session_token;
 use prompts::*;
 
-pub use in_folder::Direct;
+pub use in_folder::{Direct, Found};
 pub use run_state::*;
 
 use janus_kernel::records::RecordsDb;

@@ -6,6 +6,7 @@
 
 pub mod merge_backs;
 
+use crate::orchestrator::Found;
 use anyhow::Result;
 use janus_base::paths::Written;
 use janus_kernel::records::{
@@ -104,6 +105,15 @@ pub trait RunsDb {
 
     /// Run `id`'s lead read the board up to event `seq`.
     fn set_lead_read_to(&self, id: &str, seq: i64) -> Result<()>;
+
+    /// How run `id`'s turn that is not over found the person's folder it changes itself.
+    fn folder_found(&self, id: &str) -> Result<Option<Found>>;
+
+    /// A turn of run `id` found the folder so, or is over (`None`).
+    fn set_folder_found(&self, id: &str, found: Option<&Found>) -> Result<()>;
+
+    /// The delivered runs with a turn that is not over, and how it found the folder.
+    fn folders_found(&self) -> Result<Vec<(String, Found)>>;
 
     /// The dispatch queue: queued runs, the one waiting longest first.
     fn queued_runs(&self) -> Result<Vec<String>>;
@@ -298,6 +308,26 @@ impl RunsDb for Db {
     fn set_lead_read_to(&self, id: &str, seq: i64) -> Result<()> {
         self.conn().execute("UPDATE runs SET lead_read_to = ?2 WHERE id = ?1", params![id, seq])?;
         Ok(())
+    }
+
+    fn folder_found(&self, id: &str) -> Result<Option<Found>> {
+        let conn = self.conn();
+        let found = conn.query_row("SELECT folder_found FROM runs WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        let found: Option<String> = found.flatten();
+        Ok(found.map(|f| serde_json::from_str(&f)).transpose()?)
+    }
+
+    fn set_folder_found(&self, id: &str, found: Option<&Found>) -> Result<()> {
+        let found = found.map(serde_json::to_string).transpose()?;
+        self.conn().execute("UPDATE runs SET folder_found = ?2 WHERE id = ?1", params![id, found])?;
+        Ok(())
+    }
+
+    fn folders_found(&self) -> Result<Vec<(String, Found)>> {
+        let found = "SELECT id, folder_found FROM runs WHERE status = ?1 AND folder_found IS NOT NULL";
+        let rows: Vec<(String, String)> =
+            self.rows(found, [RecordStatus::Delivered.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.into_iter().map(|(id, found)| Ok((id, serde_json::from_str(&found)?))).collect()
     }
 
     fn queued_runs(&self) -> Result<Vec<String>> {
