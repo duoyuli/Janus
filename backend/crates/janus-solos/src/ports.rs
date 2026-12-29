@@ -189,11 +189,3 @@ impl ProjectMemory for Memories {
         self.consolidation_corrections(id)
     }
 }
-
-impl janus_ports::HearsFirst for Solos {
-    fn first_asked(&self, _run: &str) -> Option<janus_model::session::first_asked::FirstAsked> {
-        None
-    }
-
-    fn ask(&self, _run: &str, _key: &str) {}
-}

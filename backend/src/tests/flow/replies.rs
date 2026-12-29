@@ -139,6 +139,7 @@ async fn dispatching(h: &Harness) -> Dispatching {
         why: HandedWhy::Done,
         until: h.app.k.db.max_seq(&work).unwrap(),
         said: "改好了。\n\n测试都过了。".into(),
+        key: None,
     };
     let back = sessions.post_handed_back(&*solo(&desk), &back, "m1 交回来了");
     sessions.send_steer(&*solo(&desk), SendTo::LEAD, Steer::Message(back)).unwrap();

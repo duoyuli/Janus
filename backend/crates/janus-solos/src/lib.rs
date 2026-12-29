@@ -123,6 +123,7 @@ impl Listener for Solos {
         if let Some(me) = self.me.upgrade() {
             me.loops_heard(what);
         }
+        self.questions_heard(what);
         self.consolidation_heard(what);
         if let Happened::ItemChanged(id) = what {
             for solo in self.all() {

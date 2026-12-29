@@ -8,9 +8,9 @@ use janus_session::action::{ActionReply, RecordAction};
 use janus_session::first_asked::Stands;
 use std::sync::Mutex;
 
-/// The chat that dispatched every run, and what it was asked.
+/// The chat that dispatched every run: what it was asked, and what it was told the person answered.
 #[derive(Default)]
-struct Chat(Mutex<Vec<String>>);
+struct Chat(Mutex<Vec<String>>, Mutex<Vec<String>>);
 
 impl HearsFirst for Chat {
     fn first_asked(&self, _: &str) -> Option<FirstAsked> {
@@ -19,6 +19,10 @@ impl HearsFirst for Chat {
 
     fn ask(&self, _: &str, key: &str) {
         self.0.lock().unwrap().push(key.to_string());
+    }
+
+    fn answered(&self, _: &str, key: &str) {
+        self.1.lock().unwrap().push(key.to_string());
     }
 }
 
@@ -73,6 +77,7 @@ async fn whoever_answers_first_settles_the_question() {
     act(&h, &run, json!({ "type": "answer", "key": second, "subtask": "", "answer": "B" }));
     let late = h.runs.answer_from_chat("c1", &run, &second, "A").await.unwrap();
     assert_eq!(late, Stands::Answered { answer: "B".into(), by: String::new() }, "the person was first");
+    assert_eq!(*chat.1.lock().unwrap(), [second], "the chat hears of the person's answer, not of its own");
 
     // Both at once.
     for n in 0..5 {

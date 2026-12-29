@@ -20,6 +20,13 @@ impl Runs {
         }
     }
 
+    /// The person answered question `key` of run `run`: the chat it was put to need not any more.
+    pub(crate) fn answered_by_person(&self, run: &str, key: &str) {
+        if let Some(chats) = self.asking.get().and_then(|c| c.upgrade()) {
+            chats.answered(run, key);
+        }
+    }
+
     /// The chat that had question `key` of run `run` first does not answer it: it waits for the person
     /// from now on, and `why` says so. False when it is not with the chat any more.
     pub fn question_returned(&self, run: &str, key: &str, why: Returned) -> Result<bool> {

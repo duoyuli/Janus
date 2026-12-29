@@ -115,6 +115,10 @@ pub trait HearsFirst: Send + Sync {
     /// Question `key` of run `run` is on record as its chat's to answer: told there in the background. One
     /// it cannot be told, or does not answer, comes back (`GoalRuns::question_returned`).
     fn ask(&self, run: &str, key: &str);
+
+    /// The person answered question `key` of run `run` themselves: the chat it was put to is told, with
+    /// what it reads next.
+    fn answered(&self, run: &str, key: &str);
 }
 
 /// What the other parts ask of the project memory: goal runs, what a session that may write it is

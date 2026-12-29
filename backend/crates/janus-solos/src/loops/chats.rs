@@ -164,7 +164,7 @@ impl Solos {
     }
 
     /// Whether chat `id` waits for the person to say how it goes on without quota.
-    fn waits_for_quota_of(&self, id: &str) -> Result<bool> {
+    pub(crate) fn waits_for_quota_of(&self, id: &str) -> Result<bool> {
         Ok(!open(&self.k.db.events(id, 0)?).is_empty())
     }
 

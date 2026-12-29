@@ -47,4 +47,7 @@ pub struct HandedBack {
     /// Its own words, in Markdown: the reply, the question, or why it broke off.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub said: String,
+    /// The question it asks, by its key (`HandedWhy::Asked`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
