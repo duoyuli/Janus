@@ -198,7 +198,7 @@ def writing(ctx, c):
     app.do("press return")
     # The scripted agent repeats what reached it: the words, then where the picture is.
     st = app.until(lambda s: replies(s)[-1].startswith("回复：看图") and "[Image 1]" in replies(s)[-1], "带图片的消息有了回复，图片也到了 Agent 那里")
-    c(lead(st)["bubbles"][-1] == {"text": "看图", "via": "作为新一轮发送", "images": 1} and lead(st)["images"] == [], f"图片随消息发出，输入框空了（{lead(st)['bubbles'][-1]}）")
+    c(lead(st)["bubbles"][-1] == {"text": "看图", "via": "作为新一轮发送", "by": None, "images": 1} and lead(st)["images"] == [], f"图片随消息发出，输入框空了（{lead(st)['bubbles'][-1]}）")
     app.do("shot pictured")
     c(drawn(app.picture("pictured")), "消息里的图片（pictured.png）")
 

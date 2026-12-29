@@ -30,11 +30,11 @@ def dispatch(ctx, c):
     ctx.serve()
     ctx.hire()
     ctx.checked()
-    ctx.api("POST", "/api/setup/employees", {"id": "hub", "name": HUB, "duty": "派活、核对", "agent": "claude-e2e", "canDispatch": True})
+    ctx.api("POST", "/api/setup/employees", {**served(ctx, "employees")["liaison"], "agent": "claude-e2e"})
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     folder = git_repo(ctx.path("work", "chats", "账本"), {"README.md": "ledger\n"})
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
-    hub = ctx.api("POST", "/api/start", {"who": {"employee": "hub"}, "project": project, "text": "把发票合计和依赖都弄好"})["id"]
+    hub = ctx.api("POST", "/api/start", {"who": {"employee": "liaison"}, "project": project, "text": "把发票合计和依赖都弄好"})["id"]
     chat = ctx.run(hub)
     wait(lambda: any("把发票合计" in e["data"].get("text", "") for e in chat.has("member.message")), "接口人回复了", 60)
     app = ctx.open()
