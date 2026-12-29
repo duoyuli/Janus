@@ -121,9 +121,6 @@ impl Sessions {
                     commands: None,
                     mode: Default::default(),
                 };
-                if *key == SessionKey::Lead && std::mem::take(&mut st.stop_first) {
-                    let _ = open.steer.send(Steer::Interrupt);
-                }
                 st.sessions.insert(key.clone(), open);
             }
             st.stopped() || deleted

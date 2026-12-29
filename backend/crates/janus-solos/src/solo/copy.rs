@@ -362,7 +362,7 @@ impl Solos {
     pub(crate) fn chat_there(&self, top: &Path, but: &str) -> Option<String> {
         let there = |s: &Arc<Solo>| {
             let begins = |st: &janus_session::HubState<super::SoloState>| {
-                st.notes.get("lead").is_some_and(|n| !n.is_empty()) && st.status != RecordStatus::Cancelled
+                st.about_to_begin() && st.status != RecordStatus::Cancelled
             };
             s.hub.id != but && s.works_in(top) && {
                 let st = s.hub.st.lock().unwrap();

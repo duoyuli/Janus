@@ -37,7 +37,7 @@ impl Sessions {
     pub fn post_from_chat<H: Holder + ?Sized>(&self, h: &H, text: &str) -> Msg {
         let (id, e) = from_chat_event(text);
         self.emit(h, e);
-        Msg { id, text: text.to_string(), from: Sender::Janus }
+        Msg { id, text: text.to_string(), from: Sender::Dispatcher }
     }
 
     /// `post_from_chat` in record `id`, which is not live: its next session takes it with the others
@@ -711,7 +711,7 @@ fn notes_text(notes: &[Msg], lang: janus_base::lang::Lang) -> String {
             Sender::Lead => {
                 janus_base::tr!(lang, "\n\n负责人的留言：\n{lines}", "\n\nNotes from the lead:\n{lines}")
             }
-            Sender::Janus | Sender::Dispatched => {
+            Sender::Janus | Sender::Dispatched | Sender::Dispatcher => {
                 janus_base::tr!(lang, "\n\nJanus 的通知：\n{lines}", "\n\nNotices from Janus:\n{lines}")
             }
         });

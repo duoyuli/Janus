@@ -5,13 +5,14 @@
 use super::{By, SessionAction, SessionTarget};
 use crate::Sessions;
 use crate::messages::ReadWith;
-use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
+use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer, status_ev};
 use anyhow::{Result, anyhow, bail};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
 use janus_model::session::delivery::Delivery;
+use janus_model::session::status::{MemberStatus, StatusNote};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -24,7 +25,13 @@ impl Sessions {
         // chosen, or finds the message among the notes it takes when it starts.
         let left = {
             let mut st = run.hub().st.lock().unwrap();
-            match (st.session_for(to), to.member(), cmd) {
+            let main = to == SendTo::LEAD && !run.takes_over();
+            if main && matches!(cmd, Steer::Message(_) | Steer::Goal(_)) {
+                st.stopped_unread = false;
+            }
+            // Its agent is there seconds before the session: what is said meanwhile waits with the rest.
+            let open = st.session_for(to).filter(|_| !(main && st.main.unopened()));
+            match (open, to.member(), cmd) {
                 (Some(tx), _, cmd) => {
                     tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
                     None
@@ -35,12 +42,11 @@ impl Sessions {
                     st.notes.entry(member.to_string()).or_default().push(Note::new(m, to.subtask().unwrap_or("")));
                     Some((member, id))
                 }
-                // What it was told waits for the session that is opening.
-                (None, Some("lead"), Steer::Interrupt)
-                    if !run.takes_over() && st.notes.get("lead").is_some_and(|n| !n.is_empty()) =>
-                {
-                    st.stop_first = true;
-                    None
+                (None, _, Steer::Interrupt) if main && st.main.unopened() && st.about_to_begin() => {
+                    st.stopped_unread = true;
+                    drop(st);
+                    self.stop_unread(run);
+                    return Ok(());
                 }
                 (None, _, _) => bail!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default()),
             }
@@ -49,6 +55,15 @@ impl Sessions {
             self.route_message(run, member, "", 0, &id, Delivery::Next);
         }
         Ok(())
+    }
+
+    /// The main session is stopped before it opened: on record as a turn that was, though nothing it was told
+    /// is read (`unread`).
+    fn stop_unread<H: Holder + ?Sized>(&self, h: &H) {
+        let text = format!("停止 {} 这一轮", h.hub().member_name("lead"));
+        let e = ev(EventKind::SessionInterrupted, Actor::User, text).to(Actor::Lead);
+        self.emit(h, e.data(json!({ "finish": false, "unread": true })));
+        self.emit(h, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
     }
 
     /// What the person does to one of a holder's sessions the same way for a goal run and a Solo:

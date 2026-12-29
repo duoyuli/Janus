@@ -60,7 +60,13 @@ impl Solos {
             | RecordAction::Quota { .. } => {
                 unreachable!("{} does not go through a live Solo", action.name())
             }
-            RecordAction::Session(a) => self.sessions.session_action(&**solo, a, ""),
+            RecordAction::Session(a) => {
+                self.sessions.session_action(&**solo, a, "")?;
+                if matches!(a, SessionAction::Interrupt(_)) && solo.hub.st.lock().unwrap().stopped_unread {
+                    self.k.tell(Happened::ChatStopped(&solo.hub.id));
+                }
+                Ok(())
+            }
         }
     }
 

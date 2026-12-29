@@ -5,6 +5,7 @@
 //! (`held_when_stopped`). The same for a goal run and a Solo.
 
 use super::{HubState, Msg, Note, Sender};
+use crate::action::By;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
@@ -133,6 +134,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus if d["handed"].is_object() => Sender::Dispatched,
+                Actor::Janus if d["by"] == By::Chat.as_str() => Sender::Dispatcher,
                 Actor::Janus => Sender::Janus,
                 Actor::User | Actor::Steward | Actor::Member(_) => Sender::User,
             };
@@ -140,6 +142,12 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             st.notes.entry(member.to_string()).or_default().push(Note::new(msg, e.subtask.as_deref().unwrap_or("")));
         }
     }
+    let to_lead = |e: &Event| e.to() == Some(Actor::Lead);
+    let said = events.iter().rposition(|e| e.kind() == EventKind::UserMessage && to_lead(e));
+    let stopped = |e: &Event| {
+        e.kind() == EventKind::SessionInterrupted && to_lead(e) && e.data.as_ref().is_some_and(|d| d["unread"] == true)
+    };
+    st.stopped_unread = said.is_some_and(|i| events[i..].iter().any(stopped));
 }
 
 fn text_of(d: &Value) -> String {

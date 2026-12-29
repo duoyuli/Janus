@@ -393,7 +393,6 @@ impl Sessions {
             match cmd {
                 Steer::Message(m) | Steer::Goal(m) => unread.push(m),
                 Steer::Retract(id) => unread.retain(|m| m.id != id),
-                Steer::Interrupt => h.hub().st.lock().unwrap().stop_first = true,
                 _ => {}
             }
         }
@@ -754,7 +753,8 @@ impl Sessions {
             // after the first prompt as they would in a turn.
             let mut prompt = {
                 let mut st = h.hub().st.lock().unwrap();
-                st.notes.remove("lead").unwrap_or_default().into_iter().map(|n| n.msg).collect::<Vec<_>>()
+                let notes = if st.stopped_unread { None } else { st.notes.remove("lead") };
+                notes.unwrap_or_default().into_iter().map(|n| n.msg).collect::<Vec<_>>()
             };
             let later = prompt.split_off(crate::messages::first_batch(&prompt));
             ctl.queued.extend(later);

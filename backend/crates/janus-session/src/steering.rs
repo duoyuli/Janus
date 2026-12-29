@@ -135,6 +135,16 @@ impl Sessions {
         } else if h.takes_over() && !c.held_by_person() {
             c.set_hold(h, Hold::Person);
         }
+        // What the chat that dispatched this one said is stopped with it, and waits for its next word.
+        let mut unread = false;
+        if !finish && !h.takes_over() {
+            let (left, rest) = std::mem::take(&mut c.queued).into_iter().partition(|m| m.from == Sender::Dispatcher);
+            c.queued = rest;
+            let left: Vec<Msg> = left;
+            unread = !left.is_empty();
+            left.into_iter().for_each(|m| self.leave_note(h, member, m));
+            h.hub().st.lock().unwrap().stopped_unread |= unread;
+        }
         let name = h.hub().member_name(member);
         let text = if finish {
             format!("停止 {name} 这一轮，并以当前结果完成子任务")
@@ -149,7 +159,7 @@ impl Sessions {
                 .subtask(subtask)
                 .attempt(n)
                 .to(Actor::of(member))
-                .data(json!({ "finish": finish })),
+                .data(json!({ "finish": finish, "unread": unread })),
         );
         Ok(())
     }
