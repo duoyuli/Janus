@@ -105,7 +105,7 @@ def hub_asks(ctx, c):
         wait(lambda: [e for e in chat.has("member.message") if "「写说明」" in e["data"].get("text", "") and "停下来了" in e["data"]["text"]], "接口人听到「写说明」做完了", 30)
 
         # The person goes into the work and says something: it still waits, so its card stays where they were writing.
-        taken = handed_out(ctx, t, chat, goal="[ask-diff] 再写说明", title="再写说明", to=t.member("worker"))
+        taken = handed_out(ctx, t, chat, goal="[ask-diff] 再写说明", title="再写说明", to=t.agent())
         taken.wait_event("approval.requested")
         card = cards_of(ctx, chat, taken)[0]
         here = lambda s: [x for x in s["run"]["cards"] if x["of"] == taken.id]
