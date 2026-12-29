@@ -28,6 +28,9 @@ pub struct HubState<X> {
     pub mcp_token: String,
     /// The main session: the lead's, a chat's, a Loop's or a consolidation's.
     pub main: MainSession,
+    /// It was stopped before it read what waits for it among the notes (`Sessions::stop_unread`): they
+    /// start no turn, and go in with the next message to it.
+    pub stopped_unread: bool,
     holder: X,
 }
 
@@ -40,8 +43,14 @@ impl<X> HubState<X> {
             quota: vec![],
             mcp_token: String::new(),
             main: MainSession::default(),
+            stopped_unread: false,
             holder,
         }
+    }
+
+    /// Whether the main session begins a turn with what waits for it.
+    pub fn about_to_begin(&self) -> bool {
+        !self.stopped_unread && self.notes.get("lead").is_some_and(|n| !n.is_empty())
     }
 
     /// The control channel of the session something sent `to` goes to now.
@@ -80,8 +89,10 @@ pub struct MainSession(Main);
 
 #[derive(Default)]
 enum Main {
-    /// None open: before it opens, and after it ended.
+    /// Not open yet: what it is told waits among the notes.
     #[default]
+    Unopened,
+    /// It ended.
     Closed,
     /// Open: `in_turn` while it works on a prompt (a follow-up goal included), else it waits for
     /// the next message; `used` is when it was last used (ms), and the longest unused closes first
@@ -138,6 +149,10 @@ impl MainSession {
         }
     }
 
+    pub(crate) fn unopened(&self) -> bool {
+        matches!(self.0, Main::Unopened)
+    }
+
     pub fn in_turn(&self) -> bool {
         matches!(self.0, Main::Open { in_turn: true, .. })
     }
@@ -150,7 +165,7 @@ impl MainSession {
     pub fn sid(&self) -> Option<&str> {
         match &self.0 {
             Main::Open { sid, .. } => Some(sid),
-            Main::Closed | Main::Parking => None,
+            Main::Unopened | Main::Closed | Main::Parking => None,
         }
     }
 
@@ -158,7 +173,7 @@ impl MainSession {
     pub fn idle_since(&self) -> Option<i64> {
         match self.0 {
             Main::Open { in_turn: false, used, .. } => Some(used),
-            Main::Open { in_turn: true, .. } | Main::Closed | Main::Parking => None,
+            Main::Open { in_turn: true, .. } | Main::Unopened | Main::Closed | Main::Parking => None,
         }
     }
 }

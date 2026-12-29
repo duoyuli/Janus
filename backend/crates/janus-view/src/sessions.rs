@@ -72,9 +72,11 @@ const SHOWN: &[EventKind] = &[
 
 /// Janus's own events that belong in the lead's conversation: the run it works on, where a chat
 /// went on (in a project, with others brought in), its team changed, a Loop's wakes and who or what its
-/// session goes on with, and an Agent of the record out of quota until its members go on.
+/// session goes on with, an Agent of the record out of quota until its members go on, and why it failed: a
+/// chat is opened again just by looking at it, and then nothing else says why a turn has no reply.
 const LEAD_MARKS: &[EventKind] = &[
     EventKind::RunCreated,
+    EventKind::RunFailed,
     EventKind::RunInProject,
     EventKind::RunCrew,
     EventKind::RunCrewChanged,

@@ -98,3 +98,76 @@ async fn a_run_that_was_stopped_takes_no_more() {
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// What the chat's page says of a piece of one person's work, and whether it can be stopped, is so at each
+/// moment: its session still opening, stopped before it began, stopped in a turn with more waiting, done.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_offers_to_stop_work_just_when_it_can_be_stopped() {
+    let mut h = harness("dispatch-page", &[("lead", false), ("m1", true)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    release(&h, "open-hold", "");
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "甲", "to": "m1" })).await;
+    let id = made["id"].as_str().unwrap().to_string();
+    let shown = async || {
+        let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
+        assert_eq!(status, 200, "{body}");
+        let item = serde_json::from_str::<Value>(&body).unwrap()["page"]["dispatched"]["items"][0].clone();
+        (item["state"]["text"].as_str().unwrap().to_string(), item["canStop"].as_bool().unwrap())
+    };
+    let rested = async |what: &str| {
+        let resting = || h.app.solos.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.idle_since().is_some());
+        eventually(what, resting).await;
+    };
+    let interrupt = req(json!({ "type": "interrupt", "member": "lead" }));
+    wait_logged(&h, "open held").await;
+    assert_eq!(shown().await, ("干活中".into(), true));
+    h.app.holding.request_action(&id, &interrupt).await.unwrap();
+    assert_eq!(shown().await, ("已停止".into(), false));
+    assert!(h.app.holding.request_action(&id, &interrupt).await.is_err(), "nothing is left to stop");
+    std::fs::remove_file(h.dir.join("fake/open-hold")).unwrap();
+    rested("open, and waiting").await;
+    assert_eq!(shown().await, ("已停止".into(), false));
+
+    call(&h, &hub, "dispatch", json!({ "id": id, "goal": "[slow] 接着做" })).await;
+    let begun = |e: &[Event]| data_of(e, "session.prompt").iter().any(|d| d["via"] != "system");
+    wait_until(&h.app, &id, "at work", begun).await;
+    assert_eq!(shown().await, ("干活中".into(), true));
+    call(&h, &hub, "dispatch", json!({ "id": id, "goal": "还有一处" })).await;
+    h.app.holding.request_action(&id, &interrupt).await.unwrap();
+    rested("stopped").await;
+    assert_eq!(shown().await, ("已停止".into(), false));
+
+    call(&h, &hub, "dispatch", json!({ "id": id, "goal": "做完它" })).await;
+    wait_until(&h.app, &id, "its reply to both", |e| {
+        let replies = data_of(e, "member.message");
+        let both = |t: &str| t.contains("做完它") && t.contains("还有一处");
+        replies.iter().any(|d| d["text"].as_str().is_some_and(both))
+    })
+    .await;
+    rested("done").await;
+    assert_eq!(shown().await, ("做完了".into(), false));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Work that failed still reads as broken off after the person looked into its chat, which opens its session
+/// again.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_that_failed_reads_as_broken_off_once_looked_at() {
+    let mut h = harness("dispatch-failed-seen", &[("lead", false), ("m1", false)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "[fail] 改一下", "to": "m1" })).await;
+    let id = made["id"].as_str().unwrap();
+    wait_until(&h.app, id, "it fails", |e| has(e, "run.failed")).await;
+    let row = h.app.k.db.record(id).unwrap().unwrap();
+    h.app.solos.act_on_solo(&row, &action_of(json!({ "type": "open" }))).await.unwrap();
+    wait_until(&h.app, id, "its session opened again", |e| {
+        data_of(e, "member.status").iter().any(|d| d["note"] == "session_open")
+    })
+    .await;
+    let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?session=member:lead&events=1&lang=zh")).await;
+    assert_eq!(status, 200, "{body}");
+    let page: Value = serde_json::from_str(&body).unwrap();
+    let item = &page["page"]["dispatched"]["items"][0];
+    assert_eq!((&item["id"], &item["state"]["text"]), (&json!(id), &json!("中断了")), "{item}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

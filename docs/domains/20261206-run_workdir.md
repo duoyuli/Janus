@@ -7,7 +7,7 @@
 
 开始时由 [`judge`](../../backend/crates/janus-model/src/worktrees/place.rs) 判断一次，和理由一起记在 `run.created`，中途不换：
 
-- **直接改**：Git 仓库里没有未提交的内容，也没有别的活在直接改。交付时 Janus 提交任务改过的文件。
+- **直接改**：Git 仓库里没有未提交的内容，也没有别的活在直接改。交付时 Janus 提交文件夹里没提交的全部改动。
 - **在副本里改**：其余有提交的 Git 仓库，包括值班派出的和从对话接着做的。每个任务有自己的 worktree，从用户当前的提交开始，不检出任何分支。负责人和协作者共用它。
 - **其他目录**（非 Git、没有提交、裸仓库）：直接改，没有 diff，Janus 不提交。同一个目录上已有任务在做时只提醒。
 - **项目是仓库里的一个文件夹时**（`apps/client`），worktree 仍是整个仓库，会话从其中的那个文件夹开始。Git 列的文件从仓库根写，Agent 写的路径和 `owns` 从项目文件夹写，比较之前由 [`Tree`](../../backend/crates/janus-model/src/run/tree.rs) 统一换成从仓库根写。改动页、diff 和交付的 `changed` 从仓库根写；看板、提醒和说明从项目文件夹写，和 `owns` 一致。
@@ -15,14 +15,14 @@
 - 隔离的只有文件。端口、本机数据库这类共享资源由项目自己避免冲突。
 
 <a id="workdir_direct"></a>
-## 直接改时，交付只提交自己改过的文件
+## 直接改时，交付把文件夹里没提交的一起提交
 
-哪些改动是任务的，由 [`OwnFiles`](../../backend/crates/janus-model/src/run/own_files.rs) 从定时采样推出，规则见[决策](../decisions/20261228-where_work_happens.md#own_files)。提交在 [`commit_own`](../../backend/crates/janus-model/src/worktrees/direct.rs)：
+不分是谁写的，[为什么](../decisions/20261228-where_work_happens.md#one_space)。提交在 [`commit_all`](../../backend/crates/janus-model/src/worktrees/direct.rs)：
 
-- 用临时的暂存区，只放任务的文件；用户的暂存区照旧，钩子不跑。
+- 用临时的暂存区，不跑钩子。交付后的一轮有没有改动文件夹，看 [`Direct`](../../backend/crates/janus-runs/src/orchestrator/in_folder.rs)。
 - 任何一个条件不满足（[`NotCommitted`](../../backend/crates/janus-model/src/worktrees/direct.rs)）就整次不提交，改动留在文件夹里，交付写明原因。没解决完的按下面「先不合并的情况」处理，用户要求后提交。
 - 没提交的改动，用户或负责人之后自己提交了，交付改为「已提交」（[`Runs::find_committed`](../../backend/crates/janus-runs/src/orchestrator/committed_later.rs)）。
-- 分支检出的文件夹里有任务在直接改时，别的任务的结果等它结束再合并（[`Runs::merge_waiting`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。
+- 分支检出的文件夹里有任务在直接改时，别的任务的结果等它结束再合并；有对话或别的任务在里面改时，交付也等它结束再提交（[`Runs::merge_waiting`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。
 
 <a id="workdir_merge"></a>
 ## 副本里的结果，交付时合并

@@ -246,11 +246,11 @@ fn a_sessions_turn_follows_its_events() {
     };
     let mut turn = SessionTurn::OPENED;
     turn = after(turn, "member.status", json!({ "status": "waiting_for_input" }));
-    assert_eq!(turn, SessionTurn { person: false, idle: true, retrying: None });
+    assert_eq!(turn, SessionTurn { person: false, idle: true, ..SessionTurn::OPENED });
     turn = after(turn, "session.taken_over", json!({}));
     assert!(turn.person && turn.idle, "taking over keeps the turn's state");
     turn = after(turn, "user.message", json!({ "delivery": "prompt" }));
-    assert_eq!(turn, SessionTurn { person: true, idle: false, retrying: None });
+    assert_eq!(turn, SessionTurn { person: true, ..SessionTurn::OPENED });
     let finish = json!({ "finish": true });
     assert_eq!(after(turn, "session.interrupted", finish.clone()), SessionTurn::OPENED, "finishing lets go of it");
     assert_eq!(
@@ -259,6 +259,11 @@ fn a_sessions_turn_follows_its_events() {
         "and takes nothing over"
     );
     assert_eq!(after(turn, "session.handed_back", json!({})), SessionTurn::OPENED);
+    let idle = SessionTurn { idle: true, ..SessionTurn::OPENED };
+    let told = after(idle, "message.routed", json!({ "delivery": "next" }));
+    assert!(told.opening && told.idle, "about to begin, not in a turn yet");
+    assert_eq!(after(told, "message.delivered", json!({ "ids": ["a"] })), SessionTurn::OPENED);
+    assert_eq!(after(told, "member.status", json!({ "status": "waiting_for_input" })), idle);
 }
 
 /// A queued run is only its goal until it starts.

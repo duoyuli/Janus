@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Session;
 
-/// <summary>What a record's state asks the person to know and to do, over the composer: it failed, Janus paused it, it stopped short and can go on, an Agent ran out of quota.</summary>
+/// <summary>What a record's state asks the person to know and to do, over the composer: it or its last turn failed, Janus paused it, it stopped short and can go on, an Agent ran out of quota.</summary>
 internal static class Stops
 {
     public static IEnumerable<Keyed> Of(RecordModel run)
@@ -14,7 +14,7 @@ internal static class Stops
         var view = run.View;
         // Out of quota a chat has failed, and may be waiting for its answer with its session closed: the card says both what went wrong and how it goes on.
         var asked = run.Replay is null && run.OutOfQuota.Count > 0;
-        if (!asked && view is { Status: "failed", Problem: { } problem })
+        if (!asked && view.Problem is { } problem)
             yield return new("problem", problem, () => ProblemView.Note(problem, run.Root));
         if (view.PauseNote is { } paused)
         {

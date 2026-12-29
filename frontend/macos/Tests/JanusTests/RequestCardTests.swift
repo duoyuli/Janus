@@ -162,6 +162,10 @@ extension RealWindow {
     #expect(Notices.any(run, spent) && Notices.failure(run, spent) == nil && Notices.resumeNote(run, spent) == nil)
     let broken = Served.Record(["run": failed, "resumeNote": "中断了"])
     #expect(Notices.failure(run, broken) != nil && Notices.resumeNote(run, broken) == "中断了")
+    // Opened again, it is the server that says whether its last turn still failed.
+    let again = Served.Record(["run": ["status": "running", "goal": "x", "problem": ["title": "凭据失效", "fix": "重新登录"]]])
+    #expect(Notices.failure(run, again)?.title == "凭据失效")
+    #expect(Notices.failure(run, Served.Record(["run": ["status": "running", "goal": "x"]])) == nil)
     run.replay = 1
     #expect(run.outOfQuota(spent).isEmpty)
 }

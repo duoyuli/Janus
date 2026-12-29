@@ -325,7 +325,6 @@ impl Runs {
     /// A round is what happened since the last delivery: the person reviews only that.
     pub fn deliver(&self, run: &Run) {
         let since = self.last_delivery_seq(&run.hub.id);
-        self.look(run, true);
         // As it was critiqued, before the merge below may bring in what others put on the branch.
         let files = self.files_print(run);
         self.note_reworked(run, &files);
@@ -349,13 +348,11 @@ impl Runs {
             let mut asked = None;
             if let DeliveryMerge::Merged { text, data, .. } | DeliveryMerge::Committed { text, data, .. } = &merge {
                 self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));
-                // What is still changed in the person's folder is none of the run's.
-                self.look(run, true);
                 asked = janus_model::run::merge::Asked::of(data);
             }
             let note = match (&run.worktree, &run.direct) {
                 (Some(w), _) => self.delivery_note(&run.hub.id, w, &merge, again),
-                (None, Some(direct)) => self.direct_note(run, direct, &merge),
+                (None, Some(direct)) => self.direct_note(&run.hub.id, direct, &merge),
                 (None, None) => String::new(),
             };
             let state = merge.state(again);

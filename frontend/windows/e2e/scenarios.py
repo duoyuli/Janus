@@ -103,15 +103,16 @@ def stand_in(home):
         stand_in_runtime(home, name, package)
 
 
-def stand_in_runtime(home, name, package):
+def stand_in_runtime(home, name, package, number=lib.STAND_IN_VERSION):
+    """The one of runtime `name`, as its version `number`: the very one Janus fixes, for those in `lib.FIXED_RUNTIMES`."""
     runtime = os.path.join(home, "cache", "runtimes", name)
-    version = os.path.join(runtime, lib.STAND_IN_VERSION)
+    version = os.path.join(runtime, number)
     at = os.path.join(version, "node_modules", *package.split("/"))
     os.makedirs(at)
-    for path, text in ((os.path.join(at, "package.json"), json.dumps({"name": package, "version": lib.STAND_IN_VERSION, "bin": {package.split("/")[1]: "shim.js"}})),
+    for path, text in ((os.path.join(at, "package.json"), json.dumps({"name": package, "version": number, "bin": {package.split("/")[-1]: "shim.js"}})),
                        (os.path.join(at, "shim.js"), lib.stand_in_shim(sys.executable)),
                        (os.path.join(version, ".janus-runtime.json"),
-                        json.dumps({"id": name, "version": lib.STAND_IN_VERSION, "ref": lib.STAND_IN_VERSION, "package": package, "installedAt": 1}))):
+                        json.dumps({"id": name, "version": number, "ref": number, "package": package, "installedAt": 1}))):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     import _winapi  # Windows alone has it.
@@ -353,8 +354,9 @@ def presets(ctx, c):
     unbound = [e["name"] for e in people.values() if not e.get("agent")]
     c("Claude Code" in st["clickable"] and set(unbound) & set(st["texts"]) and "还没有绑定 Agent" in st["texts"] and not set(unbound) & set(st["clickable"]), f"选人列表里有 Agent 和数字员工，没绑 Agent 的写明原因、不能选（people-list.png，共 {len(offered)} 位）")
     c(st["focused"] == "找人", f"列表打开后焦点在搜索框（{st['focused']}）")
-    st = app.do("click 其余 4 位")
-    c({"小周", "林舟", "韩松"} <= set(st["clickable"]), "点「其余 4 位」列出所有人，绑了 Agent 的都能选")
+    more = next(b for b in st["clickable"] if b.startswith("其余 "))
+    st = app.do(f"click {more}")
+    c(more == f"其余 {len(offered) - 6} 位" and {"小周", "林舟", "韩松"} <= set(st["clickable"]) and set(offered) <= set(st["texts"]), f"先列 6 位，点「{more}」列出全部 {len(offered)} 位，绑了 Agent 的都能选")
     st = app.do("fill 找人 ", "letters 审查", "shot-frame people-search")
     c("韩松" in st["clickable"] and "小周" not in st["clickable"], "输入「审查」，按职责只剩韩松（people-search.png）")
     st = app.do("key down")
@@ -676,6 +678,7 @@ import delivering  # noqa: E402,F401  What an agent hands over.
 import reviewing  # noqa: E402,F401  What the person answers and reviews; it adds its scenarios here.
 import talking  # noqa: E402,F401  Starting work and talking about it; it adds its scenarios here.
 import dispatching  # noqa: E402,F401  A chat that hands work out.
+import passing  # noqa: E402,F401  What dispatched work asks, on its way to the person.
 import starting  # noqa: E402,F401  A team put together on the start page.
 import overview  # noqa: E402,F401  The inbox and the projects; it adds its scenarios here.
 import preferences  # noqa: E402,F401  Settings; it adds its scenarios here.

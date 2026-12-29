@@ -28,8 +28,8 @@ public static class SaidBubble
 
     private static StackPanel Handed(RecordModel run, Line.Bubble said, HandedBy by)
     {
-        // Beside that chat already, there is nowhere to go back to.
-        UIElement line = run.View.From is { } from && run.Panel.Home is null ? Parts.Link(by.Line, () => run.Open(from)) : Parts.Text(by.Line, Face.Note, Theme.Dim);
+        // It leads back to the page of that chat. Beside it already, there is nowhere to go.
+        UIElement line = run.View.From is { } from && run.Panel.Home is null ? Parts.Link(by.Line, () => run.Root.Open(new Screen.Record(from.Id, from.Owner))) : Parts.Text(by.Line, Face.Note, Theme.Dim);
         var words = Parts.Text(said.Text, Face.Note, Theme.Dim, wrap: true);
         words.IsTextSelectionEnabled = true;
         return Parts.Column(6, Parts.Line(8, new Avatars(run.Root, by.People, 20, 3), line), new Border

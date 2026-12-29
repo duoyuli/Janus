@@ -24,7 +24,7 @@ def _shown(ctx, c, run, what, waits, pages=()):
 
 @scenario("in-folder", budget=150)
 def in_folder(ctx, c):
-    """没有未提交内容的仓库里，团队直接改项目的文件夹：开始前和任务页写明在哪改、为什么；同时开始的第二个任务进副本，先做完也等第一个交付才合并；交付时只提交任务改过的文件，用户同时写的留着没提交；用户也改了同一个文件时一个都不提交、内容不丢，用户自己提交以后任务显示已提交"""
+    """没有未提交内容的仓库里，团队直接改项目的文件夹：开始前和任务页写明在哪改、为什么；同时开始的第二个任务进副本，先做完也等第一个交付才合并；交付时文件夹里没提交的一起提交，用户同时写的也在内；暂存区里另有一份版本时一个都不提交、内容不丢，用户自己提交以后任务显示已提交"""
     t = ctx.team("in-folder", script={"T1": ["sh:a.txt,t1-go"], "T2": ["sh:same.txt,t2-go"]}, clean=True)
     # Another team in the same project, on a stand-in of its own: each lead finishes when told.
     other = ctx.team("in-folder-second", script={"T1": ["sh:b.txt"]}, clean=True)
@@ -53,13 +53,11 @@ def in_folder(ctx, c):
     first.orchestrate(subtask("T1", t.member("m1")))
     second.orchestrate(subtask("T1", other.member("m1")))
     second.wait_event("subtask.succeeded", subtask="T1")
-    # What the person writes before Janus heard the command is over would count as the command's.
     first.wait_event("tool.call", subtask="T1")
-    wait(lambda: os.path.exists(f"{t.repo}/a.txt"), "第一个任务写了 a.txt")
     c(not os.path.exists(f"{t.repo}/b.txt"), "第二个任务的文件不在项目的文件夹里")
-    # The person writes meanwhile, one file staged and one not.
-    for name in ("mine.md", "idea.md"):
-        with open(f"{t.repo}/{name}", "w") as f:
+    # The person writes meanwhile: a file they stage, one they do not, and the member's own.
+    for name in ("mine.md", "idea.md", "a.txt"):
+        with open(f"{t.repo}/{name}", "a") as f:
             f.write("mine\n")
     _git(t.repo, "add", "mine.md")
 
@@ -75,24 +73,23 @@ def in_folder(ctx, c):
     second.wait_event("run.merged")
     mine, theirs = _git(t.repo, "log", "--format=%H", f"{start}..HEAD").split()[::-1]
     names = lambda commit: _git(t.repo, "show", "--name-only", "--format=", commit).split()  # noqa: E731
-    c(names(mine) == ["a.txt"] and names(theirs) == ["b.txt"], f"第一个任务的提交只含 a.txt，第二个随后自己合并（{names(mine)}，{names(theirs)}）")
-    c(_git(t.repo, "status", "--porcelain") == "A  mine.md\n?? idea.md\n", "用户暂存的和新写的都没提交，还是原来的样子")
+    c(names(mine) == ["a.txt", "idea.md", "mine.md"] and names(theirs) == ["b.txt"], f"第一个任务的提交里有任务写的和用户写的，第二个随后自己合并（{names(mine)}，{names(theirs)}）")
+    c(_git(t.repo, "status", "--porcelain") == "" and read_file(f"{t.repo}/a.txt") == "T1\nmine\n", "文件夹里没有剩下没提交的，两边写在同一个文件里的都在")
     first.wait_status("delivered")
     note, place = _shown(ctx, c, first, "第一个任务写明提交到哪、提交了什么", False, pages=("talk",))
-    c(f"已提交到 {branch}（提交 {mine[:8]}）" in note and "1 个文件" in note and "mine.md" in note and "idea.md" in note, f"交付写明提交了什么、没放进去什么（{note}）")
+    c(f"已提交到 {branch}（提交 {mine[:8]}）" in note and "3 个文件" in note, f"交付写明提交到哪、几个文件（{note}）")
     c("直接改" in place["from"], f"任务页写明在哪改（{place['from']} · {place['to']}）")
     note, _ = _shown(ctx, c, second, "等到以后，第二个任务写明已合并", False)
     c("结果已合并到" in note, f"第二个任务的交付换成已合并（{note}）")
 
-    # The person changes the very file the task did: whose is whose cannot be told.
-    _git(t.repo, "add", "-A")
-    _git(t.repo, "commit", "-q", "-m", "mine")
+    # The person stages the task's file and then writes on: a commit would lose what is staged.
     t.fake.remove("lead-go")
     third = t.run("第三件事")
     c(third.wait_event("run.created")["data"]["place"] == {"why": "clean"}, "文件夹空出来、也没有没提交的内容了，下一个任务又直接改")
     third.orchestrate(subtask("T2", t.member("m1")))
-    wait(lambda: any("same.txt" in e["data"]["changed"] for e in third.has("run.own_files")), "任务改了 same.txt")
+    wait(lambda: os.path.exists(f"{t.repo}/same.txt"), "任务改了 same.txt")
     third.wait_event("tool.call", subtask="T2")
+    _git(t.repo, "add", "same.txt")
     with open(f"{t.repo}/same.txt", "a") as f:
         f.write("mine\n")
     t.fake.touch("t2-go")
@@ -101,8 +98,8 @@ def in_folder(ctx, c):
     third.finish("第三件事做完了")
     third.wait_status("delivered")
     note, _ = _shown(ctx, c, third, "没提交的写明为什么、怎么办", True, pages=("talk",))
-    c("还没提交" in note and "same.txt" in note and _git(t.repo, "rev-parse", "HEAD").strip() == head and _git(t.repo, "status", "--porcelain") == "?? same.txt\n"
-      and read_file(f"{t.repo}/same.txt") == "T2\nmine\n", f"用户也改了同一个文件：没有自动提交，两边写的都在（{note}）")
+    c("还没提交" in note and "same.txt" in note and _git(t.repo, "rev-parse", "HEAD").strip() == head and _git(t.repo, "status", "--porcelain") == "AM same.txt\n"
+      and read_file(f"{t.repo}/same.txt") == "T2\nmine\n", f"暂存区里另有一份：没有自动提交，两份都在（{note}）")
     if ctx.app:
         ctx.app.do("appearance dark", f"open run:{third.id}", "page changes", "shot in-folder-dark", "appearance light")
         c(drawn(ctx.app.picture("in-folder-dark")), "深色下的交付和「改动」页（in-folder-dark.png）")

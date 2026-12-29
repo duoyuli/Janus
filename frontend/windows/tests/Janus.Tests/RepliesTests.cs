@@ -104,7 +104,7 @@ public sealed class RepliesTests
         var lines = Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()).OfType<Row.Item>().Select(r => r.Piece.Line).ToList();
         Assert.Contains(new Line.Dispatched(item.Id), lines);
         var back = Assert.Single(lines.OfType<Line.HandedBack>());
-        Assert.Equal((item.Id, "m1交回给接口人：改好了。", "改好了。\n\n测试都过了。"), (back.Id, back.Brief, back.Text));
+        Assert.Equal((item.Id, "m1", item.Title, "m1交回给接口人：改好了。", "改好了。\n\n测试都过了。"), (back.Id, back.Who, back.Title, back.Brief, back.Text));
 
         var chat = new RecordRow(Replies["rowDispatching"]);
         Assert.Equal((1, 0), (chat.Under!.Waiting, chat.Under.More));

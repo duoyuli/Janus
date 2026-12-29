@@ -135,8 +135,6 @@ impl janus_ports::GoalRuns for Nothing {
     fn run_in_folder(&self, _: &Path) -> Option<String> {
         None
     }
-
-    fn chat_was_there(&self, _: &Path) {}
 }
 
 impl janus_ports::RecordViews for Nothing {

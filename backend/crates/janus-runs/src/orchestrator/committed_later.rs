@@ -5,7 +5,6 @@
 //! one question to git for each branch, however many runs left something there.
 
 use super::merge::{committed_event, there_already};
-use super::own_work::Direct;
 use super::*;
 use crate::store::{LeftThere, RunsDb};
 use janus_kernel::records::RecordsDb;
@@ -20,7 +19,7 @@ pub struct Looked {
     upto: i64,
     /// Where its own changes start: its last commit, or its start.
     since: String,
-    /// The files it changed.
+    /// The files its delivery listed.
     files: BTreeSet<String>,
     /// The commit its branch was at.
     tip: String,
@@ -66,7 +65,7 @@ impl Asked {
     }
 
     fn changed(&mut self, repo: &Path) -> Option<&BTreeSet<String>> {
-        let ask = || Some(janus_base::files::differing(repo)?.into_keys().collect());
+        let ask = || Some(janus_base::git::each_change(repo).ok()?.into_iter().collect());
         self.changed.entry(repo.to_path_buf()).or_insert_with(ask).as_ref()
     }
 }
@@ -124,7 +123,7 @@ impl Runs {
         Ok(())
     }
 
-    /// `run` as before any look: which files are its own takes its whole log to tell.
+    /// `run` as before any look: its files are those its last delivery listed.
     fn first_look(&self, run: &LeftThere) -> Result<Looked> {
         let since = match self.last_merged(&run.id)? {
             Some(result) => result,
@@ -133,10 +132,9 @@ impl Runs {
                 RecordSnapshot::of(&row.snapshot)?.base_ref
             }
         };
-        let files = match self.run(&run.id).as_ref().and_then(|r| r.direct.as_ref()) {
-            Some(direct) => direct.files().work_files(),
-            None => Direct::restored(run.direct.clone(), &self.k.db.events(&run.id, 0)?, false).files().work_files(),
-        };
+        let delivered = self.k.db.last_delivery(&run.id)?.and_then(|e| e.data).unwrap_or_default();
+        let files = delivered["changed"].as_array().into_iter().flatten();
+        let files = files.filter_map(|f| f.as_str().map(str::to_owned)).collect();
         Ok(Looked { upto: run.last, tip: since.clone(), since, files, there: false, left: None })
     }
 }

@@ -1,6 +1,9 @@
 """One person's chat in a copy of the repository: what the person has not committed is in it, and what the
-agent does stays there until the person says to merge. A chat in the folder itself is in project_chats.py."""
+agent does stays there until the person says to merge. And the work a chat hands out, each in a copy of its
+own, as the repository sees it; what the person sees of that is in hub_chats.py. A chat in the folder itself
+is in project_chats.py."""
 
+import json
 import os
 import subprocess
 
@@ -108,3 +111,100 @@ def chat_copies(ctx, c):
         said = ctx.api("DELETE", ctx.at(chat.id)).get("note")
         c(os.path.exists(patch) and "total.ts" in read_file(patch) and patch in (said or "") and not os.path.exists(copy), f"删除没合并的对话：改动先存成补丁，写明在哪（{said}）")
         c(len(_git(repo, "worktree", "list").splitlines()) == 1 and os.path.exists(f"{repo}/side.ts"), "副本清掉了，用户的文件夹没动")
+
+
+@scenario("hub-work", own=True, budget=150)
+def hub_work(ctx, c):
+    """接口人派活，仓库里发生什么：两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉接口人一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除接口人的对话，派出去的活和副本还在"""
+    with ctx.private("hub-work") as ctx:
+        t = ctx.team("hub-work", members=("desk", "worker"))
+        desk, worker = t.member("desk"), t.member("worker")
+        saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
+        ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
+        repo = git_repo(ctx.path("hub-work", "chats", "账本"), {"README.md": "ledger\n"})
+        plain = ctx.path("hub-work", "chats", "手稿")
+        os.makedirs(plain, exist_ok=True)
+
+        def project(name, path):
+            return ctx.api("POST", "/api/setup/projects", {"name": name, "path": path, "who": {"employee": worker}, "readCommits": False})["id"]
+
+        def hub(pid):
+            chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "有几件事"})["id"])
+            wait(lambda: ctx.replied(chat.id, "有几件事"), "接口人回复", 60)
+            return chat
+
+        def call(chat, name, **args):
+            said, err = t.fake.board(chat.id, "lead").call(name, args)
+            return said if err else json.loads(said)
+
+        def heard(chat, id_):
+            return [e["data"] for e in chat.has("user.message") if (e["data"].get("handed") or {}).get("id") == id_]
+
+        def back(chat, id_, n=1):
+            return wait(lambda: len(heard(chat, id_)) == n and heard(chat, id_)[-1], f"第 {n} 次送回接口人", 60)
+
+        pid = project("账本", repo)
+        _write(f"{repo}/草稿.md", "写到一半\n")
+        chat = hub(pid)
+        c(os.path.realpath(chat.detail()["run"]["workdir"]) == os.path.realpath(repo), "接口人自己在用户的文件夹里，有没提交的内容也不用副本")
+        before = [_git(repo, "status", "--porcelain"), _git(repo, "rev-parse", "HEAD")]
+        first, second = (call(chat, "dispatch", goal=f"[write total.ts] {x}", title=x)["id"] for x in ("加合计", "加税率"))
+        told = [back(chat, i) for i in (first, second)]
+        c(all(d["handed"]["why"] == "done" and d["text"].startswith("（Janus 送来的，不是用户说的）") for d in told), "没写交给谁就用项目默认的；两件都做完，各送回一次，标明不是用户说的")
+        c([_git(repo, "status", "--porcelain"), _git(repo, "rev-parse", "HEAD")] == before, "用户的文件夹、没提交的内容和分支都没变")
+        names = t.fake.board(first, "lead").tools()
+        refused, err = t.fake.board(first, "lead").call("dispatch", {"goal": "再派一层"})
+        c("dispatch" not in names and err and "没有这个工具" in refused, f"派出去的人没有派活的工具，直接调用被拒绝（{refused}）")
+
+        def commit(id_, text):
+            copy = call(chat, "dispatched", id=id_)["copy"]["path"]
+            _write(f"{copy}/total.ts", text)
+            _git(copy, "add", "-A")
+            _git(copy, "commit", "-qm", "total")
+            return copy
+
+        def merge(id_):
+            seen = call(chat, "dispatched", id=id_)["copy"]
+            if seen["onTopOfBranch"]:
+                _git(repo, "merge", "-q", "--ff-only", seen["commit"])
+            return seen["onTopOfBranch"]
+
+        commit(first, "合计\n")
+        copy = commit(second, "税率\n")
+        c(merge(first) and not merge(second), "先合一件；另一件改了同一处，不在最新提交之上，不合")
+        call(chat, "dispatch", id=second, goal="跟上最新提交，解决冲突")
+        back(chat, second, 2)
+        sent = ctx.run(second).has("user.message")[-1]["data"]
+        c(sent["by"] == "chat" and sent["byName"] and "来自接口人" not in sent["text"], "发回给原来的人，记着是接口人说的，原话里不带写给 Agent 的说明")
+        _git(copy, "reset", "-q", "--hard", _git(repo, "rev-parse", "HEAD").strip())
+        commit(second, "合计\n税率\n")
+        c(merge(second) and read_file(f"{repo}/total.ts") == "合计\n税率\n" and read_file(f"{repo}/草稿.md") == "写到一半\n",
+          "跟上以后合进去，两边的改动都在，用户没提交的内容也在")
+
+        cut = call(chat, "dispatch", goal="[slow] 做很久")["id"]
+        wait(lambda: ctx.run(cut).has("session.prompt"), "第三件开始做", 60)
+        ctx.server.stop()
+        ctx.server.start()
+        c(back(chat, cut)["handed"]["why"] == "failed", "服务重启打断的那件，重启后告诉接口人是中断的")
+        ctx.server.stop()
+        ctx.server.start()
+        ctx.run(first).act("message", member="lead", text="我自己来")
+        wait(lambda: ctx.replied(first, "我自己来"), "用户去那边说话", 60)
+        wait(lambda: ctx.replied(chat.id, "（Janus 送来的"), "接口人看过送回来的", 60)
+        chat.act("message", member="lead", text="看看进展")
+        wait(lambda: ctx.replied(chat.id, "看看进展"), "接口人还能接着用", 60)
+        seen = next(w for w in call(chat, "dispatched")["work"] if w["id"] == first)
+        c([len(heard(chat, i)) for i in (first, second, cut)] == [1, 2, 1] and seen.get("takenOver"), "再重启也不重复送；用户说过话的算接手，不再送回，查看时写着")
+
+        loose = hub(project("手稿", plain))
+        one = call(loose, "dispatch", goal="[hold] 改第一章")["id"]
+        no = call(loose, "dispatch", goal="改第二章")
+        c(isinstance(no, str) and "不是 Git 仓库" in no and one in no, f"不是 Git 仓库：前一件没结束，第二件退回（{no}）")
+        t.fake.touch("chat-go")
+        back(loose, one)
+        back(loose, call(loose, "dispatch", goal="改第二章")["id"])
+        c(True, "前一件结束以后，第二件派得出去")
+
+        ctx.api("DELETE", ctx.at(chat.id))
+        row = next((r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] if p["id"] == pid for r in p["records"] if r["id"] == second), None)
+        c(row and os.path.exists(f"{copy}/total.ts"), "删除接口人的对话以后，派出去的活回到项目的列表里，副本还在")

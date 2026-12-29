@@ -129,14 +129,17 @@ pub struct SessionTurn {
     /// longer does.
     #[serde(skip)]
     pub retrying: Option<i64>,
+    /// A message waits for its session, which is opening: it is about to begin a turn.
+    #[serde(skip)]
+    pub opening: bool,
 }
 
 impl SessionTurn {
     /// A session that just opened: the agent at work.
-    pub const OPENED: SessionTurn = SessionTurn { person: false, idle: false, retrying: None };
+    pub const OPENED: SessionTurn = SessionTurn { person: false, idle: false, retrying: None, opening: false };
 
     fn with_idle(self, idle: bool) -> SessionTurn {
-        SessionTurn { idle, ..self }
+        SessionTurn { idle, opening: false, ..self }
     }
 
     /// The turn after `e`.
@@ -156,6 +159,7 @@ impl SessionTurn {
                 // A new turn: a retry the service was stopped in is not this one's.
                 SessionTurn { idle: false, retrying: None, ..self }
             }
+            EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Next) => SessionTurn { opening: true, ..self },
             EventKind::MessageDelivered => self.with_idle(false),
             _ => self,
         }
@@ -611,6 +615,10 @@ pub struct RunState {
     /// The lead's newest reply in its own conversation, for what shows where the lead is without its
     /// whole conversation.
     pub lead_reply: Option<LeadReply>,
+    /// The lead's last turn, or what was to begin one, was stopped, and it was told nothing since. Its
+    /// session closing and opening again changes nothing of that, as it does of `SessionTurn`.
+    #[serde(skip)]
+    pub(super) lead_stopped: bool,
     /// The lead ended its goal: from then on its report is Janus's to deliver, or to wake it over.
     #[serde(skip)]
     pub(super) lead_reported: bool,
@@ -768,6 +776,17 @@ impl RunState {
         janus_model::record::quota::follow(&mut self.quota, e);
         if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor() == Actor::Lead {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
+        }
+        match e.kind() {
+            EventKind::SessionInterrupted if e.in_lead_session() => self.lead_stopped = !truthy(&d["finish"]),
+            EventKind::MessageDelivered if e.in_lead_session() => self.lead_stopped = false,
+            EventKind::MessageRouted
+                if e.in_lead_session()
+                    && matches!(delivery_of(d), Some(Delivery::Prompt | Delivery::Next | Delivery::Interrupt)) =>
+            {
+                self.lead_stopped = false;
+            }
+            _ => {}
         }
         self.proposals.apply(e, d);
         if e.kind() == EventKind::ArtifactPublished {
@@ -991,6 +1010,8 @@ impl RunState {
                 self.run.move_to(RecordStatus::Failed);
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
+            // The person dealt with it, or a stand-in took over: the quota is no reason any more.
+            EventKind::QuotaSettled if self.run.kind.solo().is_some() => self.run.error.clear(),
             EventKind::RunInterrupted => self.on_interrupted(e, d),
             // The lead's agent closed while idle to give its seat back: a chat or a Loop's session
             // reads as closed, as after a restart; a goal keeps its status.
@@ -1162,9 +1183,13 @@ impl RunState {
             x.progress = p;
         }
         // A chat's session opened (again): the conversation is going, whatever ended the
-        // last one.
+        // last one. Why that one failed is still to be dealt with (`Words::problems`).
         if single && !d["session"].is_null() {
             self.run.move_to(RecordStatus::Running);
+        }
+        // A turn that ended in its own time got through; a session that opened and waits has yet to try.
+        let opened = StatusNote::parse(&text(&d["note"])) == Some(StatusNote::SessionOpen);
+        if single && turn_over(d) && !opened {
             self.run.error.clear();
         }
         // A chat (or a Loop) waiting for the next message is its normal state, not

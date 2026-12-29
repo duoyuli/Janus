@@ -32,6 +32,7 @@ async fn chat_in(h: &Harness, text: &str) -> String {
 /// `chat_in`, its reply there and its turn over.
 async fn talked(h: &Harness, text: &str) -> String {
     let id = chat_in(h, text).await;
+    wait_until(&h.solos, &id, text, |e| replied(e, text)).await;
     rested(h, &id).await;
     id
 }
@@ -43,6 +44,7 @@ async fn say(h: &Harness, id: &str, text: &str) {
     rested(h, id).await;
 }
 
+/// Its session is open and in no turn: so it is too just before its first one, whose reply is waited for first.
 async fn rested(h: &Harness, id: &str) {
     eventually("between turns", || {
         h.solos.solo(id).is_some_and(|s| s.hub.st.lock().unwrap().main.idle_since().is_some())
@@ -56,6 +58,11 @@ fn copy_of(h: &Harness, id: &str) -> PathBuf {
 
 fn workdir(h: &Harness, id: &str) -> PathBuf {
     PathBuf::from(h.solos.k.db.record(id).unwrap().unwrap().workdir)
+}
+
+/// Where it was put, and why there.
+fn place(h: &Harness, id: &str) -> Value {
+    data_of(&events(&h.solos, id), "run.created")[0]["place"].clone()
 }
 
 /// How many files are said to be left in the copy, by each word of it.
@@ -138,14 +145,13 @@ async fn a_chat_works_in_a_free_folder_itself() {
     let layer = h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &h.solos.solo(&first).unwrap());
     assert!(!layer.contains("副本"), "{layer}");
     let second = talked(&h, "你好").await;
-    assert_eq!(workdir(&h, &second), top, "nobody is in a turn there");
+    assert_eq!(workdir(&h, &second), top, "nobody is in a turn there: {}", place(&h, &second));
 
     act(&h, &first, json!({ "type": "message", "member": "lead", "text": "[hold] 算一下" }));
-    eventually("it is in a turn", || h.solos.chat_in_turn(&top)).await;
+    eventually("it is in a turn", || h.solos.chat_at_work(&top).is_some()).await;
     let third = talked(&h, "[write third.md]").await;
     assert_eq!(workdir(&h, &third), copy_of(&h, &third).real_path().unwrap());
-    let place = data_of(&events(&h.solos, &third), "run.created")[0]["place"].clone();
-    assert_eq!(place, json!({ "why": "at_work", "other": "你好" }));
+    assert_eq!(place(&h, &third), json!({ "why": "at_work", "other": "你好" }));
     for text in ["一起改", "接着改"] {
         say(&h, &second, text).await;
     }
@@ -154,7 +160,7 @@ async fn a_chat_works_in_a_free_folder_itself() {
     assert_eq!(notices[0]["title"], "「你好」正在直接改这个文件夹");
     release(&h, "chat-go", "");
     rested(&h, &first).await;
-    assert!(!h.solos.chat_in_turn(&top) && h.solos.chat_at_work(&top).is_none());
+    assert!(h.solos.chat_at_work(&top).is_none());
     say(&h, &second, "都停了").await;
     assert_eq!(count(&events(&h.solos, &second), "session.notice"), 1);
 
@@ -164,6 +170,24 @@ async fn a_chat_works_in_a_free_folder_itself() {
     assert_eq!((workdir(&h, &a), copy_of(&h, &b).exists()), (top, true));
     std::fs::remove_file(h.dir.join("fake/start-hold")).unwrap();
     rested(&h, &b).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// From the moment a chat is made until its reply is there, its folder is never free: not while its first
+/// message goes from waiting into the turn either.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_is_not_free_while_a_chats_first_turn_begins() {
+    let h = clean("copy-begins");
+    let top = h.repo.real_path().unwrap();
+    let id = chat_in(&h, "你好").await;
+    // Asked over and over, on a thread of its own: the moment is short.
+    let (solos, chat) = (h.solos.clone(), id.clone());
+    let freed_early = tokio::task::spawn_blocking(move || {
+        while solos.chat_at_work(&top).is_some() {}
+        !replied(&events(&solos, &chat), "你好")
+    });
+    let freed_early = tokio::time::timeout(std::time::Duration::from_secs(30), freed_early).await;
+    assert!(!freed_early.expect("its turn ends").unwrap(), "free before the chat's first turn was over");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

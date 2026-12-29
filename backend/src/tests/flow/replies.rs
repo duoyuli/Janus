@@ -14,6 +14,9 @@ use std::collections::BTreeSet;
 /// Set to a file, the answers of this run are written there (`just replies`).
 const OUT: &str = "JANUS_REPLIES_OUT";
 
+/// The answers' maps from a record's or a project's id: which ids they hold is no part of their shape.
+const BY_ID: [&str; 3] = [".inbox.byRun", ".inbox.byProject", ".inbox.projectCounts"];
+
 /// The fields of the answers and the kinds of their values are those the apps' tests are given.
 /// What differs from run to run (times, ids, what an agent was quick enough to say in one piece)
 /// is no part of the comparison.
@@ -243,7 +246,8 @@ fn beyond<'a>(
 }
 
 /// Every field of `v` with the kind of its value, once each: those of a list's items together, of
-/// an object that says its `kind` by that kind, and of a map by event number as one.
+/// an object that says its `kind` by that kind, and of a map as one: those by event number, and
+/// the fields `BY_ID` names.
 fn shape(v: &Value) -> BTreeSet<(String, &'static str)> {
     fn walk(v: &Value, at: &str, out: &mut BTreeSet<(String, &'static str)>) {
         let is = match v {
@@ -257,8 +261,9 @@ fn shape(v: &Value) -> BTreeSet<(String, &'static str)> {
             }
             Value::Object(fields) => {
                 let at = v["kind"].as_str().map_or(at.to_string(), |kind| format!("{at}<{kind}>"));
+                let by_id = BY_ID.iter().any(|map| at.ends_with(map));
                 for (name, field) in fields {
-                    let name = if name.parse::<u64>().is_ok() { "#" } else { name };
+                    let name = if by_id || name.parse::<u64>().is_ok() { "#" } else { name };
                     walk(field, &format!("{at}.{name}"), out);
                 }
                 "object"

@@ -304,9 +304,6 @@ impl Conversant for Solo {
     }
 
     fn off_turn(&self) {
-        if let Some(solos) = self.solos() {
-            solos.leaves_folder(self);
-        }
         self.hub.st.lock().unwrap().main.set_in_turn(false);
     }
 

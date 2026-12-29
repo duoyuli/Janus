@@ -41,20 +41,12 @@ pub trait Holder {
     /// it changed. A goal run watches for calls going in circles and keeps the run's traces.
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64);
 
-    /// A prompt is about to go to the session `ctx` speaks for, which goes out once this is done: a goal run that
-    /// works in the person's own folder sees first what is changed there already. The agent does
-    /// nothing before it has the prompt, so none of that is the turn's.
+    /// A prompt is about to go to the session `ctx` speaks for, which goes out once this is done: what
+    /// works in the person's own folder looks first at what is there. The agent does nothing before it has
+    /// the prompt.
     fn before_prompt(&self, _ctx: &Ctx<'_>) -> Before {
         Box::pin(std::future::ready(()))
     }
-
-    /// Tool call `id` of the session `ctx` speaks for began, before its agent carries it out as far
-    /// as Janus can tell. A goal run that works in the person's own folder looks at its files.
-    fn call_began(&self, _ctx: &Ctx<'_>, _id: &str, _call: &Value) {}
-
-    /// Tool call `id` is over, however it ended (its turn was cut off too); `edited` as for
-    /// `call_ended`.
-    fn call_over(&self, _ctx: &Ctx<'_>, _id: &str, _call: &Value, _edited: &[String]) {}
 
     /// Whether `call` of the session `ctx` speaks for is the sleep its lead waits for its board in
     /// (Codex's, `NativeWait::Sleep`), which a message ends.
@@ -155,14 +147,6 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).before_prompt(ctx)
     }
 
-    fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {
-        (**self).call_began(ctx, id, call)
-    }
-
-    fn call_over(&self, ctx: &Ctx<'_>, id: &str, call: &Value, edited: &[String]) {
-        (**self).call_over(ctx, id, call, edited)
-    }
-
     fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {
         (**self).sleeps_in(ctx, call)
     }
@@ -237,14 +221,6 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn before_prompt(&self, ctx: &Ctx<'_>) -> Before {
         (**self).before_prompt(ctx)
-    }
-
-    fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {
-        (**self).call_began(ctx, id, call)
-    }
-
-    fn call_over(&self, ctx: &Ctx<'_>, id: &str, call: &Value, edited: &[String]) {
-        (**self).call_over(ctx, id, call, edited)
     }
 
     fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {

@@ -212,15 +212,16 @@ fn chat_standing(
     let turn = st.lead_turn();
     let left = st.run.left.as_ref();
     let who = &by.name;
-    if live && !turn.idle {
+    if st.run.status == Some(RecordStatus::Cancelled) || st.lead_stopped {
+        return stopped(l, left.is_some());
+    }
+    if live && (!turn.idle || turn.opening) {
         let s = Standing::new(At::Running, l.pick("干活中", "Working"), Tone::Blue, doing().unwrap_or_default());
         return Standing { can_stop: true, ..s };
     }
-    if st.run.status == Some(RecordStatus::Cancelled) || turn.person {
-        return stopped(l, left.is_some());
-    }
-    // One Janus closed between turns did not break off.
-    if matches!(st.run.status, Some(RecordStatus::Failed | RecordStatus::Interrupted)) && !st.run.parked {
+    // One Janus closed between turns did not break off; one whose last turn failed did, opened again since or not.
+    let broken = matches!(st.run.status, Some(RecordStatus::Failed | RecordStatus::Interrupted)) && !st.run.parked;
+    if broken || !st.run.error.is_empty() {
         return broke_off(st, l);
     }
     let Some(left) = left else {

@@ -212,7 +212,8 @@ impl Listener for Holding {
             | Happened::TimeZoneChanged
             | Happened::Opened
             | Happened::ChatReplied { .. }
-            | Happened::ChatBrokeOff { .. } => {}
+            | Happened::ChatBrokeOff { .. }
+            | Happened::ChatStopped(_) => {}
         }
     }
 }

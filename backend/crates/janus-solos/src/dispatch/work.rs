@@ -265,11 +265,9 @@ impl Solos {
         let _telling = self.dispatching.telling.lock().await;
         match row.kind {
             RecordKind::Goal => self.runs.stop(id).await?,
+            // By its log, as its state is told: a turn that is about to begin is not one yet in memory.
             RecordKind::Solo(_) => {
-                let live = self.solo(id).filter(|s| {
-                    let st = s.hub.st.lock().unwrap();
-                    st.main.in_turn()
-                });
+                let live = self.solo(id).filter(|_| matches!(self.end_of_work(&row, l), Ok(None)));
                 let live = live.context(l.pick("它现在没有在做", "It is not at work now"))?;
                 self.sessions.send_steer(&*live, SendTo::LEAD, Steer::Interrupt)?;
             }

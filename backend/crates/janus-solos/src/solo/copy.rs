@@ -362,11 +362,11 @@ impl Solos {
     pub(crate) fn chat_there(&self, top: &Path, but: &str) -> Option<String> {
         let there = |s: &Arc<Solo>| {
             let begins = |st: &janus_session::HubState<super::SoloState>| {
-                st.notes.get("lead").is_some_and(|n| !n.is_empty()) && st.status != RecordStatus::Cancelled
+                st.about_to_begin() && st.status != RecordStatus::Cancelled
             };
             s.hub.id != but && s.works_in(top) && {
                 let st = s.hub.st.lock().unwrap();
-                st.main.in_turn() || st.in_folder || begins(&st)
+                st.main.in_turn() || begins(&st)
             }
         };
         let chat = self.all().into_iter().find(there)?;
@@ -374,30 +374,18 @@ impl Solos {
         Some(row_title(&row, self.k.language()))
     }
 
-    /// `solo` is about to begin a turn: when it works in the folder of a repository itself, that is on record
-    /// for the goal runs there, and the person is told, once for each, what else changes files in it. The
+    /// `solo` is about to begin a turn: when it works in the folder of a repository itself, the person is told,
+    /// once for each, what else changes files in it. The
     /// turn goes on either way.
     // @project-doc docs/decisions/20261228-where_work_happens.md#occupied
     pub(super) fn begins_in_folder(&self, solo: &Solo) {
         let Some(top) = solo.repository() else { return };
-        solo.hub.st.lock().unwrap().in_folder = true;
         let other = self.runs.run_in_folder(top).or_else(|| self.chat_there(top, &solo.hub.id));
         let told = std::mem::replace(&mut solo.hub.st.lock().unwrap().beside, other.clone());
         let Some(other) = other.filter(|o| told.as_ref() != Some(o)) else { return };
         let title = tr!(solo.hub.lang, "「{other}」正在直接改这个文件夹", "“{other}” is changing this folder too");
         let said = ev(EventKind::SessionNotice, Actor::Janus, title.as_str());
         self.sessions.emit(solo, said.data(json!({ "severity": "info", "title": title, "description": "" })));
-    }
-
-    /// The turn is over. The goal runs there hear before the chat is out of it: one of the two always tells
-    /// them that it was there.
-    pub(super) fn leaves_folder(&self, solo: &Solo) {
-        if solo.hub.st.lock().unwrap().in_folder
-            && let Some(top) = solo.repository()
-        {
-            self.runs.chat_was_there(top);
-        }
-        solo.hub.st.lock().unwrap().in_folder = false;
     }
 }
 

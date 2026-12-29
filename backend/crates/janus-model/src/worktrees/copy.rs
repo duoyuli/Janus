@@ -3,10 +3,10 @@
 //! the branch does not have is told from git alone, whoever brought the rest over and however (merged,
 //! picked, squashed, by hand).
 
-use super::direct::submodules;
+use super::direct::not_committed;
 use super::rev;
 use anyhow::{Context, Result};
-use janus_base::git::{Scratch, commit_tree_apart, each_change, names, tree_apart};
+use janus_base::git::{Scratch, commit_tree_apart, names, tree_apart};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use serde::{Deserialize, Serialize};
@@ -36,10 +36,7 @@ pub struct Carried {
 /// only from the copy made of it.
 // @project-doc docs/decisions/20261228-where_work_happens.md#carried
 pub fn commit_uncommitted(top: &Path, head: &str, l: Lang) -> Result<Option<Carried>> {
-    let changed: BTreeSet<String> = each_change(top).context("读取仓库里没提交的改动失败")?.into_iter().collect();
-    let modules = submodules(top, |f| changed.contains(f))?;
-    let (left_out, files): (Vec<String>, Vec<String>) =
-        changed.into_iter().partition(|f| f.ends_with('/') || modules.contains(f));
+    let (files, left_out) = not_committed(top).context("读取仓库里没提交的改动失败")?;
     let tree = tree_apart(top, head, &files.iter().collect::<Vec<_>>()).context("没能带上你还没提交的改动")?;
     let before = janus_base::git::query_here(top, &["rev-parse", &format!("{head}^{{tree}}")])?;
     if tree == before.trim() {
