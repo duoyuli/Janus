@@ -39,6 +39,9 @@ wire_enum! {
         /// longer names it.
         RunRenamed = "run.renamed",
         /// A temporary chat was put in a project: from here on it works in the project's folder.
+        /// What a chat's copy of the person's repository has that their branch does not, found to have
+        /// changed after a turn or once the branch moved (`ChatChanges`).
+        ChatChanges = "chat.changes",
         RunInProject = "run.in_project",
         /// Others were brought into a chat: from here on it is a goal run, its lead going on from
         /// what was said.
@@ -250,7 +253,7 @@ impl EventKind {
             )
         {
             AuditCategory::Messages
-        } else if matches!(self, MemberMessage | TurnStopped | RunOwnFiles) {
+        } else if matches!(self, MemberMessage | TurnStopped | RunOwnFiles | ChatChanges) {
             AuditCategory::Progress
         } else if matches!(family, "critique" | "issue") {
             AuditCategory::Critiques

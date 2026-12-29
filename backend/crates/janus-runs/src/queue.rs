@@ -401,7 +401,8 @@ impl Runs {
         let writing = self.worktree_writes.take();
         let checkout = worktrees::Checkout::of(&workdir)?;
         let is_git = checkout.is_some();
-        let (base_ref, branch) = checkout.as_ref().map(|c| (c.head.clone(), c.branch.clone())).unwrap_or_default();
+        let (mut base_ref, mut branch) =
+            checkout.as_ref().map(|c| (c.head.clone(), c.branch.clone())).unwrap_or_default();
         let other = checkout.as_ref().and_then(|c| self.at_work_there(&c.top, id));
         let placed = worktrees::judge(checkout.as_ref(), by, other)?;
         // A worktree is of the whole repository; a project that is a folder inside it (`apps/client`)
@@ -410,7 +411,16 @@ impl Runs {
             Some(checkout) if placed.in_copy() => {
                 let top = checkout.top.clone();
                 let path = self.worktree_dir(id);
-                let (included, carried) = self.make_worktree(id, &top, &base_ref, queued.carry)?;
+                let (included, carried) = match &queued.worktree {
+                    // The chat it was worked in this copy: it goes on from what is there.
+                    Some(copy) => {
+                        (base_ref, branch) = (queued.base_ref.clone(), copy.branch.clone());
+                        let from = [copy.made_from(&base_ref), &base_ref];
+                        worktrees::again(&copy.repo, &self.worktree_root(id), &from, id)?;
+                        (vec![], copy.carried.clone().unwrap_or_default().files)
+                    }
+                    None => self.make_worktree(id, &top, &base_ref, queued.carry)?,
+                };
                 // The path the agents' own tools report (`/private/var/…` for `/var/…` on macOS), so
                 // the files they edit resolve against it.
                 let start = checkout.start_in(path.real_path().unwrap_or(path));

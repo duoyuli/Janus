@@ -2,6 +2,7 @@
 //! `run.created` data. A chat (`chat`), a Loop's session (`loops`) and a consolidation
 //! (`memory::consolidation`) are each made this way.
 
+use super::copy::ChatCopy;
 use super::{Solo, SoloKind, SoloRecord};
 use crate::Solos;
 use anyhow::{Context, Result};
@@ -65,6 +66,7 @@ impl Solos {
             id: id.to_string(),
             kind,
             project: janus_session::RecordSnapshot::project_in(&config).map(|p| p.id),
+            copy: ChatCopy::of(&janus_session::RecordSnapshot::of(&config)?).filter(|_| kind == SoloKind::Chat),
             workdir,
             member,
             lang,

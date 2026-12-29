@@ -1,4 +1,4 @@
-//! Runs that change the person's folder itself (docs/decisions/20261228-where_work_happens.md): a clean
+//! Runs that change the person's folder itself: a clean
 //! repository nobody else works in gets no copy, and a delivery commits what the run changed and
 //! nothing else; who comes second gets a copy, whose result waits until the first is over; and
 //! whatever becomes of the run, the person's files stay as they are and the folder is free again.
@@ -808,4 +808,57 @@ async fn a_result_half_committed_and_half_thrown_away_is_committed() {
     std::fs::remove_file(h.repo.join("b.md")).unwrap();
     h.runs.merge_waiting().await;
     assert!(has(&events(&h.runs, &run), "run.merged"));
+}
+
+/// The chats in the person's folder, as goal runs hear of them: one, in a turn or not.
+struct AChat {
+    in_turn: bool,
+}
+
+impl janus_ports::FolderWork for AChat {
+    fn chat_at_work(&self, _: &Path) -> Option<String> {
+        self.in_turn.then(|| "随口一问".into())
+    }
+
+    fn chat_in_turn(&self, _: &Path) -> bool {
+        self.in_turn
+    }
+}
+
+/// A chat writes in the folder while a run's command is out there, in a turn that goes on as Janus looks or
+/// that came and went between two looks: it is not committed as the run's, nor is what Janus cannot tell
+/// apart from it, and all of it is there.
+async fn a_chat_writes_beside_a_run(name: &str, in_turn: bool) {
+    let h = clean(name, json!({ "T1": ["sh:notes.md,t1-go"] }));
+    std::fs::write(h.dir.join("fake/command-takes"), "3").unwrap();
+    let chats: Arc<dyn janus_ports::FolderWork> = Arc::new(AChat { in_turn });
+    let before = commits(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    assert!(in_folder(&h, &run));
+    // It begins its turn after the run got the folder.
+    h.runs.meet_chats(Arc::downgrade(&chats));
+    wait_until(&h.runs, &run, "the command is out", |e| has(e, "tool.call")).await;
+    std::fs::write(h.repo.join("chat.md"), "the chat's\n").unwrap();
+    if !in_turn {
+        janus_ports::GoalRuns::chat_was_there(&*h.runs, &h.repo.real_path().unwrap());
+    }
+    release(&h, "t1-go", "");
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    let expected = if in_turn { ("blocked", before) } else { ("merged", before + 1) };
+    assert_eq!((state.as_str(), commits(&h)), expected, "{note}");
+    assert!(!committed(&h).contains(&"chat.md".to_string()), "{note}");
+    assert_eq!((read(&h, "chat.md"), read(&h, "notes.md")), ("the chat's\n".into(), "T1\n".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_chat_writes_in_its_turn_is_not_the_runs() {
+    a_chat_writes_beside_a_run("direct-chat-in-turn", true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_chat_wrote_between_two_looks_is_not_the_runs() {
+    a_chat_writes_beside_a_run("direct-chat-was-there", false).await;
 }

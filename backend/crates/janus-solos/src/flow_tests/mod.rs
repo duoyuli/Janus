@@ -22,6 +22,7 @@ use std::time::Duration;
 mod harness;
 use harness::*;
 
+mod chat_copies;
 mod chats;
 mod loop_hands;
 mod loop_settings;

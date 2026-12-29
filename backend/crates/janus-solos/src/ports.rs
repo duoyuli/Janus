@@ -8,8 +8,7 @@ use crate::memory::store::MemoryDb;
 use crate::solo::Solo;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
-use janus_base::sys::RealPath;
-use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
+use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_library::loops::{LoopDef, LoopState};
 use janus_model::chat::NewChat;
 use janus_model::loops::LoopGlance;
@@ -24,7 +23,7 @@ use janus_ports::{Boxed, FolderWork, Holds, KeptMemories, ProjectMemory, SoloSta
 use janus_session::action::{RecordAction, Refused};
 use janus_session::converse::Conversant;
 use janus_session::serve::Caller;
-use janus_session::{Deleted, SendTo, Steer, row_title};
+use janus_session::{Deleted, SendTo, Steer};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
@@ -46,6 +45,10 @@ impl SoloStarts for Solos {
 
     fn wake_loop_now(&self, id: &str) -> Result<()> {
         Solos::wake_loop_now(self, id).map(drop)
+    }
+
+    fn lists_read(&self) {
+        self.branches_may_have_moved();
     }
 
     fn loop_of(&self, solo: &str) -> Option<LoopGlance> {
@@ -92,11 +95,10 @@ impl Holds for Solos {
     fn delete<'a>(&'a self, id: &'a str) -> Boxed<'a, Result<Deleted, Refused>> {
         Box::pin(async move {
             let solos = self.me.upgrade().ok_or_else(|| anyhow!("Janus is stopping"))?;
-            match self.loop_of(id) {
-                Some(def) => solos.delete_loop(&def.id).await?,
+            Ok(match self.loop_of(id) {
+                Some(def) => solos.delete_loop(&def.id).await.map(|()| Deleted::default())?,
                 None => solos.delete_solo(id).await?,
-            }
-            Ok(Deleted::default())
+            })
         })
     }
 
@@ -105,9 +107,9 @@ impl Holds for Solos {
         self.delete(id)
     }
 
-    /// A Solo has no result to bring anywhere: it works in the person's folder, or in its own.
-    fn unmerged(&self, _: &RecordRow) -> bool {
-        false
+    /// Only a chat in a copy of the person's repository has something to bring anywhere.
+    fn unmerged(&self, row: &RecordRow) -> bool {
+        self.unmerged_chat(row)
     }
 
     fn idlest(&self) -> Option<(i64, String)> {
@@ -145,14 +147,11 @@ impl Holds for Solos {
 
 impl FolderWork for Solos {
     fn chat_at_work(&self, top: &Path) -> Option<String> {
-        let there = |s: &Arc<Solo>| {
-            s.kind == SoloKind::Chat
-                && s.hub.workdir.real_path().is_ok_and(|dir| dir.starts_with(top) || s.hub.workdir.starts_with(top))
-                && s.hub.st.lock().unwrap().main.in_turn()
-        };
-        let chat = self.all().into_iter().find(there)?;
-        let row = janus_base::config::logged(self.k.db.record(&chat.hub.id), "reading a chat's title").flatten()?;
-        Some(row_title(&row, self.k.language()))
+        self.chat_there(top, "")
+    }
+
+    fn chat_in_turn(&self, top: &Path) -> bool {
+        self.all().iter().any(|s| s.works_in(top) && s.hub.st.lock().unwrap().in_folder)
     }
 }
 

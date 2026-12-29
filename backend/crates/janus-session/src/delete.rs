@@ -71,7 +71,9 @@ impl Sessions {
                 return Err(anyhow!("删除 {} 失败：{err}", path.display()));
             }
         }
-        self.agents.forget_dir(&dirs.work)?;
+        for dir in [dirs.work, row.kind.copy_dir(&self.k.cfg.layout, &row.id)] {
+            self.agents.forget_dir(&dir)?;
+        }
         self.k.db.delete_record(&row.id, row.kind.owner())?;
         self.k.tell(Happened::Gone(row));
         Ok(())

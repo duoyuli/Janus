@@ -1,7 +1,10 @@
 //! A chat to start, and what a folder is called.
 
 use crate::who::One;
+use janus_base::lang::Lang;
 use janus_base::paths::Written;
+use janus_base::tr;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -27,4 +30,42 @@ pub struct NewChat {
 /// without.
 pub fn project_name(path: &std::path::Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.written())
+}
+
+/// What a chat's copy of the person's repository has that their branch does not (`chat.changes` `data`):
+/// how many files, and their diff.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChanges {
+    /// How many files are not on the branch: none once all of it is.
+    pub files: usize,
+    /// The branch it goes to; `None` when the person had none checked out.
+    #[serde(default)]
+    pub branch: Option<String>,
+    /// The diff's name, where it is and what tells it from another; empty for no files.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub hash: String,
+    /// The branch's commit it was told against.
+    #[serde(default)]
+    pub tip: String,
+}
+
+impl ChatChanges {
+    /// What the person reads of it; `None` when all of it is on the branch.
+    pub fn words(&self, l: Lang) -> Option<String> {
+        let n = self.files;
+        if n == 0 {
+            return None;
+        }
+        let there = self.branch.clone();
+        let there = there.unwrap_or_else(|| l.pick("你的文件夹", "your folder").to_string());
+        Some(match (l, n) {
+            (Lang::En, 1) => format!("1 file is still in the copy, not on {there}"),
+            _ => tr!(l, "{n} 个文件还在副本里，没进 {there}", "{n} files are still in the copy, not on {there}"),
+        })
+    }
 }

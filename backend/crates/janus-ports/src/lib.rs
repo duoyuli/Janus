@@ -69,14 +69,24 @@ pub trait GoalRuns: Send + Sync {
     /// Leave a message from Janus for the lead of run `run_id` while it is in memory, worded by
     /// `text` in the run's language, and have the lead read it; `false` when it is not in memory.
     fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool>;
+
+    /// The title of the run that changes the repository folder `top` itself, `None` when none does.
+    fn run_in_folder(&self, top: &Path) -> Option<String>;
+
+    /// A chat that changes `top` itself was in a turn until now: what changed there since a run in that
+    /// folder last looked may be the chat's.
+    fn chat_was_there(&self, top: &Path);
 }
 
 /// What goal runs ask of the Solos: which of them is changing files in a folder right now. The Solos
 /// answer it.
 pub trait FolderWork: Send + Sync {
-    /// The title of a chat that is in the middle of a turn in the folder `top` or one inside it,
-    /// `None` when none is.
+    /// The title of a chat that is in the middle of a turn in the folder `top` or one inside it, or about
+    /// to begin one; `None` when none is.
     fn chat_at_work(&self, top: &Path) -> Option<String>;
+
+    /// Whether a chat is in the middle of a turn there now, and so may be changing files.
+    fn chat_in_turn(&self, top: &Path) -> bool;
 }
 
 /// What the other parts ask of the project memory: goal runs, what a session that may write it is
@@ -130,6 +140,10 @@ pub trait SoloStarts: Send + Sync {
 
     /// Wake Loop `id` now, as when the person wakes it; an error when there is no such Loop.
     fn wake_loop_now(&self, id: &str) -> Result<()>;
+
+    /// The lists are read: what the chats' copies have that the person's branches do not may have changed
+    /// since (merged in a terminal). Looked at in the background, and the lists hear of it.
+    fn lists_read(&self);
 
     /// The Loop whose session Solo `solo` is; `None` for any other record.
     fn loop_of(&self, solo: &str) -> Option<LoopGlance>;

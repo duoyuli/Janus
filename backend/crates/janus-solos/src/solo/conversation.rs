@@ -2,6 +2,7 @@
 //! opened when the Solo is created or brought back, closed when it is idle, the person stops it
 //! or it breaks off. Its status follows the session.
 
+use super::copy::ChatCopy;
 use super::in_project::moved_note;
 use super::{CLOSING, Solo, SoloKind, SoloRecord};
 use crate::Solos;
@@ -131,10 +132,15 @@ impl Solos {
         let snapshot = janus_session::RecordSnapshot::of(&row.snapshot)?;
         let member = snapshot.members().iter().find(|m| m.lead).cloned().context("no lead")?;
         self.sessions.spec_for(&member.agent)?;
+        let copy = ChatCopy::of(&snapshot).filter(|_| kind == SoloKind::Chat);
+        if let Some(copy) = &copy {
+            self.ready_copy(id, copy, row.workdir.as_ref())?;
+        }
         let solo = Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,
             project: snapshot.project_id().map(str::to_owned),
+            copy,
             workdir: PathBuf::from(row.workdir.as_str()),
             member,
             lang: snapshot.language,
@@ -244,7 +250,12 @@ impl Conversant for Solo {
         false
     }
 
-    fn turn_streamed(&self) {}
+    /// What a chat did in its copy may not be on the person's branch yet, or is now.
+    fn turn_streamed(&self) {
+        if let Some(solos) = self.solos().filter(|_| self.copy.is_some()) {
+            solos.look_at_copy(&self.hub.id);
+        }
+    }
 
     /// A `/goal` its agent refused is said on record; a Solo has no goal to fail.
     fn turn_ended(&self, prompt: &str, text: &str) -> Result<Next> {
@@ -287,6 +298,9 @@ impl Conversant for Solo {
     }
 
     fn off_turn(&self) {
+        if let Some(solos) = self.solos() {
+            solos.leaves_folder(self);
+        }
         self.hub.st.lock().unwrap().main.set_in_turn(false);
     }
 

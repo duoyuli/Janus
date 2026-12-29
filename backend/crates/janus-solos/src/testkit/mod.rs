@@ -104,6 +104,12 @@ impl janus_ports::GoalRuns for Nothing {
     fn message_lead(&self, _: &str, _: &dyn Fn(Lang) -> String) -> Result<bool> {
         Ok(false)
     }
+
+    fn run_in_folder(&self, _: &Path) -> Option<String> {
+        None
+    }
+
+    fn chat_was_there(&self, _: &Path) {}
 }
 
 impl janus_ports::RecordViews for Nothing {

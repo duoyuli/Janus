@@ -7,6 +7,7 @@ use crate::store::RunsDb;
 use janus_model::run::own_files::{Began, Between, HEARD_WITHIN, OwnFiles};
 use janus_model::worktrees::{changed_between, rev};
 use janus_session::{Before, DirectSnap, row_title};
+use std::sync::Weak;
 use std::time::{Instant, SystemTime};
 
 /// How often the folder is looked at while the run's agents work, so that what the person changes
@@ -57,6 +58,8 @@ struct Since {
     openings: Vec<(SystemTime, SystemTime)>,
     /// See `Between::gap`.
     gap: bool,
+    /// A chat was at work in the folder since the last look, and is not any more.
+    visited: bool,
     /// The commands out now, by session and call, and the calls that edit the files they name.
     out: HashSet<(SessionKey, String)>,
     editing: HashSet<(SessionKey, String)>,
@@ -98,6 +101,11 @@ impl Direct {
             std::thread::sleep(Duration::from_millis(20));
         }
         then();
+    }
+
+    /// A chat's turn in the folder is over (`GoalRuns::chat_was_there`): it may be over before the next look.
+    pub(crate) fn visited(&self) {
+        self.since.lock().unwrap().visited = true;
     }
 
     pub(super) fn files(&self) -> std::sync::MutexGuard<'_, OwnFiles> {
@@ -237,7 +245,9 @@ impl Runs {
                 heard,
             )
         };
-        let shared = self.at_work_there(&direct.repo, &run.hub.id).is_some();
+        // A chat says it was there before it is out of its turn, so one of the two tells.
+        let there = self.direct_run_there(&direct.repo, &run.hub.id).is_some() || self.chat_in_turn(&direct.repo);
+        let shared = std::mem::take(&mut direct.since.lock().unwrap().visited) || there;
         let now = janus_base::files::differing(&direct.repo);
         // After the files: what is committed in between was seen changed, and is not missed.
         let tip = rev(&direct.repo, &format!("refs/heads/{}", direct.branch));
@@ -365,16 +375,20 @@ impl Runs {
     }
 
     /// What works in the repository's folder `top` itself, `but` run aside, by its title: a run that
-    /// has no copy (`direct_run_there`), or a chat in the middle of a turn.
+    /// has no copy (`direct_run_there`), or a chat in the middle of a turn or about to begin one.
     pub fn at_work_there(&self, top: &Path, but: &str) -> Option<String> {
         self.direct_run_there(top, but).or_else(|| self.chats.get()?.upgrade()?.chat_at_work(top))
+    }
+
+    fn chat_in_turn(&self, top: &Path) -> bool {
+        self.chats.get().and_then(Weak::upgrade).is_some_and(|chats| chats.chat_in_turn(top))
     }
 
     /// The run that changes the folder `top` itself, `but` aside, by its title: from its start until it
     /// is delivered or stopped, paused and cut off by a restart included, and while it works again on
     /// what it delivered. Read from the runs' statuses: nothing is kept that a crash could leave.
     // @project-doc docs/decisions/20261228-where_work_happens.md#occupied
-    pub(super) fn direct_run_there(&self, top: &Path, but: &str) -> Option<String> {
+    pub(crate) fn direct_run_there(&self, top: &Path, but: &str) -> Option<String> {
         let l = self.k.language();
         let there = |row: &RecordRow| {
             row.id != but && RecordSnapshot::of(&row.snapshot).is_ok_and(|s| s.direct.is_some_and(|d| d.repo == top))

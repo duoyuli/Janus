@@ -98,7 +98,7 @@ pub fn current_branch(repo: &Path) -> Option<String> {
 /// what the ones before it made.
 // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
 pub fn create(repo: &Path, path: &Path, base: &str, run_id: &str) -> Result<Vec<String>> {
-    add(repo, path, base, run_id).context("创建任务的独立副本失败")
+    add(repo, path, base, run_id).context("创建独立副本失败")
 }
 
 /// Bring back the worktree of a run that is working again after it was removed, at
@@ -109,13 +109,26 @@ pub fn ensure(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<bool
         return Ok(false);
     }
     if !repo.is_dir() {
-        bail!("没法重建任务的独立副本：仓库 {} 不在了（移动或删除了）", repo.display());
+        bail!("没法重建独立副本：仓库 {} 不在了（移动或删除了）", repo.display());
     }
     // A worktree directory removed by hand leaves its entry (locked) behind; git would refuse the
     // path until that one entry goes.
-    drop_worktree(repo, path).context("重建任务的独立副本失败")?;
-    add(repo, path, from, run_id).context("重建任务的独立副本失败")?;
+    drop_worktree(repo, path).context("重建独立副本失败")?;
+    add(repo, path, from, run_id).context("重建独立副本失败")?;
     Ok(true)
+}
+
+/// The copy at `path` with what a chat did in it is there to go on in: repaired when git cannot read it, and
+/// made again when somebody removed it, at the commit it was on as far as the repository still knows, else
+/// at the first of `from` there is.
+pub fn again(repo: &Path, path: &Path, from: &[&str], id: &str) -> Result<()> {
+    janus_base::git::heal_worktree(repo, path);
+    if path.exists() {
+        return Ok(());
+    }
+    let known = from.iter().find_map(|c| rev(repo, c));
+    let at = last_head(repo, path).or(known).unwrap_or_else(|| "HEAD".to_string());
+    ensure(repo, path, &at, id).map(drop)
 }
 
 /// Bring the person's uncommitted changes in `repo` into the new worktree at `path`, leaving theirs
@@ -718,9 +731,9 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str, from: &str) -
         if !path.exists() {
             return Ok(None);
         }
-        std::fs::create_dir_all(kept).context("创建保留目录失败，任务的副本保留，没有删除")?;
+        std::fs::create_dir_all(kept).context("创建保留目录失败，副本保留，没有删除")?;
         let to = kept.join(run_id);
-        janus_base::sys::rename(path, &to).context("移走任务的副本失败，副本保留，没有删除")?;
+        janus_base::sys::rename(path, &to).context("移走副本失败，副本保留，没有删除")?;
         return Ok(Some(to));
     }
     if !path.exists() {
@@ -729,15 +742,15 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str, from: &str) -
         return Ok(None);
     }
     // Nothing goes before the changes are safe: a step that fails leaves the worktree in place.
-    write(path, &["add", "-A"]).context("暂存副本里的改动失败，任务的副本保留，没有删除")?;
+    write(path, &["add", "-A"]).context("暂存副本里的改动失败，副本保留，没有删除")?;
     let from = if rev(path, from).is_some() { from } else { "HEAD" };
     let patch = write(path, &["diff", "--cached", "--binary", from])
-        .context("读取副本里还没合并回分支的改动失败，任务的副本保留，没有删除")?;
+        .context("读取副本里还没合并回分支的改动失败，副本保留，没有删除")?;
     let mut saved = None;
     if !patch.trim().is_empty() {
-        std::fs::create_dir_all(kept).context("创建补丁目录失败，任务的副本保留，没有删除")?;
+        std::fs::create_dir_all(kept).context("创建补丁目录失败，副本保留，没有删除")?;
         let file = kept.join(format!("{run_id}.patch"));
-        std::fs::write(&file, patch).context("保存补丁失败，任务的副本保留，没有删除")?;
+        std::fs::write(&file, patch).context("保存补丁失败，副本保留，没有删除")?;
         saved = Some(file);
     }
     drop_worktree(repo, path)?;
@@ -763,12 +776,12 @@ fn drop_worktree(repo: &Path, path: &Path) -> Result<()> {
     let p = path.written();
     if path.is_dir() {
         // Git would take what it can and leave the rest.
-        janus_base::sys::wait_until_free(path).context("删除任务的副本失败")?;
+        janus_base::sys::wait_until_free(path).context("删除副本失败")?;
     }
     if let Err(err) = write(repo, &["worktree", "remove", "--force", "--force", &p])
         && registered(repo, path)
     {
-        return Err(err.context("删除任务的副本失败"));
+        return Err(err.context("删除副本失败"));
     }
     if path.exists() {
         janus_base::sys::remove_dir_all(path).with_context(|| format!("删除 {} 失败", path.display()))?;
@@ -776,13 +789,47 @@ fn drop_worktree(repo: &Path, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Remove the worktree at `path`, keeping nothing of it: all of it is somewhere else.
+pub fn discard(repo: &Path, path: &Path) -> Result<()> {
+    drop_worktree(repo, path)
+}
+
+/// Move the worktree at `from` to `to`, where nothing is yet, and tell its repository. It stays where it was
+/// when it cannot be moved.
+pub fn move_copy(repo: &Path, from: &Path, to: &Path) -> Result<()> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    janus_base::sys::rename(from, to).with_context(|| format!("副本没能移到 {}", to.display()))?;
+    janus_base::git::repair_worktree(repo, to);
+    Ok(())
+}
+
+/// The newest commit the worktree at `path` and commit `tip` both have.
+pub fn fork(path: &Path, tip: &str) -> Option<String> {
+    read(path, &["merge-base", "HEAD", tip]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// The commit the worktree at `path` was on when its directory went (removed by hand): its entry still
+/// says so.
+pub fn last_head(repo: &Path, path: &Path) -> Option<String> {
+    let list = read(repo, &["worktree", "list", "--porcelain"])?;
+    let entry = list.split("\n\n").find(|e| e.lines().next().is_some_and(|l| is_entry(l, path)))?;
+    let head = entry.lines().find_map(|l| l.strip_prefix("HEAD "))?;
+    rev(repo, head)
+}
+
 /// Whether the repository has a worktree entry for `path`.
 fn registered(repo: &Path, path: &Path) -> bool {
+    read(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default().lines().any(|l| is_entry(l, path))
+}
+
+/// Whether `line` of `git worktree list --porcelain` begins the entry of the worktree at `path`.
+fn is_entry(line: &str, path: &Path) -> bool {
     let place = |p: &Path| p.real_path().ok().or_else(|| Some(p.parent()?.real_path().ok()?.join(p.file_name()?)));
-    let want = place(path);
-    read(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default().lines().any(|l| {
-        l.strip_prefix("worktree ")
-            .is_some_and(|w| Path::new(w) == path || (want.is_some() && place(Path::new(w)) == want))
+    line.strip_prefix("worktree ").is_some_and(|w| {
+        let want = place(path);
+        Path::new(w) == path || (want.is_some() && place(Path::new(w)) == want)
     })
 }
 

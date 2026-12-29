@@ -23,7 +23,7 @@ use crate::tools::{Dispatches, MemoryAccess, Tools, Toolset};
 pub use actor::Actor;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_base::wire_enum;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 wire_enum! {
     /// Whose log an event is in (`events.owner`): a goal run's or a Solo's.
@@ -131,14 +131,23 @@ impl RecordKind {
     pub fn dirs(self, layout: &Layout, id: &str) -> RecordDirs {
         layout.record_dirs(self.dir(), id)
     }
+
+    /// Where the copy of the person's repository goes that record `id` of this kind works in, when it has
+    /// one. A chat may have had a directory of its own before it was put in a project.
+    pub fn copy_dir(self, layout: &Layout, id: &str) -> PathBuf {
+        match self {
+            RecordKind::Solo(SoloKind::Chat) => layout.chat_copy(id),
+            _ => self.dirs(layout, id).work,
+        }
+    }
 }
 
-/// Whether `path` is an output of a goal run, `data/goals/<run>/outputs/<subtask>/<file>` or what
-/// the whole run changed, `data/goals/<run>/changes/<file>`: the only Janus files a client reads as
-/// a run's, since the rest of the home holds the database and secrets.
+/// Whether `path` is an output of a goal run, `data/goals/<run>/outputs/<subtask>/<file>`, or what
+/// the whole run or a chat in a copy changed, `data/<goals|chats>/<id>/changes/<file>`: the only Janus
+/// files a client reads as a record's, since the rest of the home holds the database and secrets.
 pub fn is_output(layout: &Layout, path: &Path) -> bool {
-    let goals = [RecordKind::Goal.dir()];
-    layout.stored(path, &goals, "outputs", 3) || layout.stored(path, &goals, "changes", 2)
+    let (goals, chats) = (RecordKind::Goal.dir(), RecordKind::Solo(SoloKind::Chat).dir());
+    layout.stored(path, &[goals], "outputs", 3) || layout.stored(path, &[goals, chats], "changes", 2)
 }
 
 /// Whether `path` is an image pasted into a run, a chat or a Loop, `data/<goals|chats|loops>/<id>/attachments/<file>`.

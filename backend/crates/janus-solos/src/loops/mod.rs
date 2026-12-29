@@ -428,7 +428,7 @@ impl Solos {
             self.drop_loop_worktree(&def).await?;
         }
         match self.delete_solo(&def.solo).await {
-            Ok(()) | Err(Refused::NotFound) => {}
+            Ok(_) | Err(Refused::NotFound) => {}
             Err(Refused::Conflict(m)) => bail!(m),
             Err(Refused::Invalid(e)) => return Err(e),
         }

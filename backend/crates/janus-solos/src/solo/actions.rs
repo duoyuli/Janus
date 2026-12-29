@@ -16,11 +16,13 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::record::ops::{Common, RecordOp, Why};
 use janus_model::record::status::{AfterRestart, RecordStatus};
+use janus_session::Deleted;
 use janus_session::acp::client::AcpConn;
 use janus_session::action::{RecordAction, Refused, Reply, Said, SessionAction};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::task::block_in_place;
 
 impl Solos {
     /// An action on a live Solo.
@@ -115,12 +117,15 @@ impl Solos {
     }
 
     /// Delete Solo `id` (the service's `delete_record`, or a Loop's session with its Loop): a chat goes
-    /// while it talks, its session stopped first.
-    pub async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
+    /// while it talks, its session stopped first, and its copy with it, what the person's branch does not
+    /// have of it kept as a patch.
+    pub async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
         let _solos = self.registry.revival(id).await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         self.sessions.stop_for_delete(&self.registry, id).await;
-        Ok(self.sessions.remove_record(&row)?)
+        let patch = block_in_place(|| self.put_away_copy(&row)).map_err(Refused::Invalid)?;
+        self.sessions.remove_record(&row)?;
+        Ok(Deleted { patch })
     }
 
     /// The person stops a live Solo the rule lets stop: its session ends and nothing opens it
@@ -159,13 +164,15 @@ impl Solos {
             // One closing to free its place opens anew once it has gone (`resume_solo`).
             if !st.main.parking() {
                 st.main.used_now();
+                drop(st);
+                self.look_at_copy(id);
                 return Ok(());
             }
         }
-        if row.status == RecordStatus::Cancelled {
-            return Ok(());
+        if row.status != RecordStatus::Cancelled {
+            self.resume_solo(id).await?;
         }
-        self.resume_solo(id).await?;
+        self.look_at_copy(id);
         Ok(())
     }
 
@@ -194,6 +201,7 @@ impl Solos {
     /// A chat whose files were moving into a project first is there, or back where it was.
     pub fn recover(&self) -> anyhow::Result<()> {
         self.recover_moves();
+        janus_base::config::logged(self.recover_copies(), "recovering the chats' copies");
         for id in self.k.db.unfinished_solos()? {
             let recovered = self
                 .sessions

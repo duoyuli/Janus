@@ -228,7 +228,7 @@ mod tests {
         write(&repo.join("a.txt"), "then changed\n");
         std::fs::remove_file(repo.join("b.txt")).unwrap();
         #[cfg(unix)]
-        std::os::unix::fs::symlink("a.txt", repo.join("link")).unwrap();
+        janus_base::sys::link("a.txt", repo.join("link")).unwrap();
         let before = theirs(&repo);
         let (head, carried) = copied(&repo, &copy);
         let carried = carried.unwrap();

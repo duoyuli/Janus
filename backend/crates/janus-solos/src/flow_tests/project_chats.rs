@@ -73,19 +73,26 @@ async fn put_in(h: &Harness, id: &str, project: &str) -> Result<ActionReply, Ref
     request(h, id, &req(json!({ "type": "project", "project": project }))).await
 }
 
-/// A temporary chat put in a project works in its folder from then on, in the session it had: the
-/// agent is told once, with the person's next message, and its files are there.
+/// A temporary chat put in a project works there from then on, in the session it had, in a copy when the
+/// project's folder has something not committed: the agent is told once, with the person's next message,
+/// and its files are there and not in the folder.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_temporary_chat_goes_on_in_the_project_it_is_put_in() {
     let h = harness("chat-into", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h.solos, "m1", "你好").await;
     first_turn_over(&h, &id).await;
     wrote(&h, &id, "草稿.md", "写好的");
-    let folder = h.repo.real_path().unwrap();
     assert!(matches!(put_in(&h, &id, "ws").await, Ok(ActionReply::Done)));
     wait_until(&h.solos, &id, "the session in the project", |_| h.calls().contains("loaded in")).await;
+    let folder = h.solos.k.cfg.layout.chat_copy(&id).real_path().unwrap();
     assert!(h.calls().contains(&format!("loaded in {}", folder.display())), "{}", h.calls());
     assert_eq!(std::fs::read_to_string(folder.join("草稿.md")).unwrap(), "写好的");
+    assert_eq!(std::fs::read_to_string(folder.join(LEFT_OPEN)).unwrap(), "mine\n", "with what is not committed");
+    assert!(!h.repo.join("草稿.md").exists());
+    wait_until(&h.solos, &id, "what it brought is on no branch", |e| {
+        data_of(e, "chat.changes").last().is_some_and(|d| d["files"] == 2)
+    })
+    .await;
     let row = h.solos.k.db.record(&id).unwrap().unwrap();
     assert_eq!((Path::new(&row.workdir), janus_session::project_of(&row).as_deref()), (folder.as_path(), Some("ws")));
 
@@ -102,6 +109,7 @@ async fn a_temporary_chat_goes_on_in_the_project_it_is_put_in() {
     let told: Vec<String> = prompts(&events(&h.solos, &id)).into_iter().filter(|p| p.contains("放进了项目")).collect();
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("接着说") && told[0].contains("项目记忆"), "with the message and the memory: {}", told[0]);
+    assert!(told[0].contains("你在一个副本里工作"), "and how its changes get to the branch: {}", told[0]);
 
     // Once in a project it stays there.
     assert!(matches!(put_in(&h, &id, "ws").await, Err(Refused::Conflict(_))));
@@ -183,7 +191,9 @@ async fn a_move_the_service_stopped_after_is_finished() {
     let d = moved[0].data.as_ref().unwrap();
     assert_eq!(d["project"]["id"], "ws");
     assert_eq!(d["files"], json!([{ "name": "草稿.md", "to": "草稿.md", "what": "file" }]));
-    assert_eq!(std::fs::read_to_string(h.repo.join("草稿.md")).unwrap(), "写好的");
+    let copy = h.solos.k.cfg.layout.chat_copy(&id);
+    assert_eq!(std::fs::read_to_string(copy.join("草稿.md")).unwrap(), "写好的");
+    assert_eq!(d["worktree"]["carried"], json!([LEFT_OPEN]), "and where it works: {d}");
     let data = RecordKind::Solo(SoloKind::Chat).dirs(&h.solos.k.cfg.layout, &id).data;
     assert!(!data.join("moving.jsonl").exists());
     let _ = std::fs::remove_dir_all(&h.dir);

@@ -27,6 +27,10 @@ impl Solos {
         // Nothing opens it while it changes hands: a message sent meanwhile waits for this.
         let _handing_over = self.registry.revival(&row.id).await;
         self.close_between_turns(&row.id, RecordOp::Crew, Parked::Crew).await?;
-        Ok(self.runs.take_chat(row, &team)?)
+        // Its copy goes with it: nothing looks at it meanwhile.
+        let mut told_at = self.copies.hold();
+        self.runs.take_chat(row, &team)?;
+        told_at.remove(&row.id);
+        Ok(())
     }
 }

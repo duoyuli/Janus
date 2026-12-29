@@ -1,9 +1,11 @@
-//! Putting a temporary chat in a project: from then on it works in the project's folder, reads its
+//! Putting a temporary chat in a project: from then on it works in the project's folder, or in a copy
+//! of it when that is not free (`solo::copy`), reads its
 //! shared context and memory, and others can be brought in. What was said stays; the files it
 //! wrote in its own directory move to the project's folder with it. What moves is written down first
 //! (`Brought`), so a move the service was stopped in is finished or taken back when it starts again.
 
 use super::CLOSING;
+use super::copy::ChatCopy;
 use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
@@ -14,6 +16,7 @@ use janus_base::wire_enum;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
+use janus_library::project::Project;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Event, ev};
@@ -21,10 +24,11 @@ use janus_model::record::ops::RecordOp;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::status::Parked;
 use janus_model::solo::ops::SoloWhy;
+use janus_model::worktrees::StartedBy;
 use janus_session::action::Refused;
 use janus_session::{ProjectOf, RecordSnapshot, SendTo, Steer};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use tokio::task::block_in_place;
@@ -46,7 +50,7 @@ wire_enum! {
 
 impl Solos {
     /// Put temporary chat `row` in project `id` (`SoloFacts::rule` says when). Its session closes,
-    /// its files move, and the session opens again in the project's folder; a chat nobody had open
+    /// its files move, and the session opens again where it works in the project; a chat nobody had open
     /// stays closed.
     // @project-doc docs/domains/20261120-chats.md#into_project
     pub async fn put_in_project(&self, row: &RecordRow, id: &str) -> Result<(), Refused> {
@@ -57,16 +61,9 @@ impl Solos {
             // it in its new folder.
             let _moving = self.registry.revival(&row.id).await;
             let was_open = self.close_between_turns(&row.id, RecordOp::Project, Parked::Project).await?;
-            let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);
-            // Between volumes the files are copied, which may take minutes. Not awaited, so that a
-            // request given up meanwhile does not leave them moved and the chat where it was.
-            let brought = block_in_place(|| Brought::all(&dirs.work, &folder, dirs.data.join(MOVING)))?;
-            let there = json!(ProjectOf::of(&project));
-            if let Err(err) = self.k.db.put_solo_in_project(&row.id, &folder.written(), &there) {
-                block_in_place(|| brought.back());
-                return Err(err.into());
-            }
-            block_in_place(|| self.moved_with(&row.id, &project.id, &project.name, &brought))?;
+            // Not awaited, so that a request given up meanwhile does not leave them moved and the chat
+            // where it was.
+            block_in_place(|| self.bring_into(row, &project, folder))?;
             was_open
         };
         self.k.tell(Happened::Relisted(&row.id));
@@ -77,9 +74,37 @@ impl Solos {
         Ok(())
     }
 
-    /// Chat `id` is stored as project `project`'s: nothing of what it brought stays behind, and its
+    /// Chat `row`, its session closed, works in `project` from now on: where in it is judged as for a chat
+    /// that starts there, and its files go to that place, the project's folder or the chat's copy. All of
+    /// it, or none.
+    fn bring_into(&self, row: &RecordRow, project: &Project, folder: PathBuf) -> Result<()> {
+        let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);
+        let place = {
+            // Not longer: between volumes the files are copied, which may take minutes, and a chat that is not
+            // in a turn keeps nobody out of the folder.
+            let _writing = self.worktree_writes.take();
+            self.place_chat(&row.id, folder, StartedBy::Person, Lang::of_snapshot(&row.snapshot))?
+        };
+        let take_back = || {
+            let _writing = self.worktree_writes.take();
+            self.take_back_copy(&row.id, &place);
+        };
+        let brought = Brought::all(&dirs.work, &place.workdir, dirs.data.join(MOVING)).inspect_err(|_| take_back())?;
+        let there = json!(ProjectOf::of(project));
+        let stored = self.k.db.put_solo_in_project(&row.id, &place.workdir.written(), &there, &place.snapshot());
+        stored.inspect_err(|_| {
+            brought.back();
+            take_back();
+        })?;
+        self.moved_with(&row.id, &project.id, &project.name, &brought, place.told())?;
+        // What it wrote is in the copy, and on no branch.
+        self.look_at_copy(&row.id);
+        Ok(())
+    }
+
+    /// Chat `id` is stored as project `project`'s, `place` saying where it works: nothing of what it brought stays behind, and its
     /// log says where it went.
-    fn moved_with(&self, id: &str, project: &str, name: &str, brought: &Brought) -> Result<()> {
+    fn moved_with(&self, id: &str, project: &str, name: &str, brought: &Brought, place: Value) -> Result<()> {
         let settled = brought.settled();
         // A chat is put in a project once.
         if self.k.db.latest_event(id, EventKind::RunInProject)?.is_none() {
@@ -90,7 +115,8 @@ impl Solos {
                 ev(EventKind::RunInProject, Actor::User, format!("放进项目「{name}」")).to(Actor::Lead).data(json!({
                     "project": { "id": project, "name": name },
                     "from": own.real_path().unwrap_or_else(|_| own.clone()), "workdir": brought.folder, "files": moved,
-                })),
+                }))
+                .also(place),
             )?;
         }
         brought.over(settled, "a chat's moved file not removed");
@@ -121,8 +147,10 @@ impl Solos {
         // A folder on a volume that is not there now says nothing of what is in it.
         anyhow::ensure!(brought.folder.is_dir(), "{} is not there", brought.folder.display());
         let row = self.k.db.record(id)?.context("the chat is not there")?;
-        match RecordSnapshot::of(&row.snapshot)?.project.filter(|p| !p.id.is_empty()) {
-            Some(project) => self.moved_with(id, &project.id, &project.name, &brought),
+        let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        let place = ChatCopy::of(&snapshot).map_or_else(|| json!({}), |c| c.told());
+        match snapshot.project.filter(|p| !p.id.is_empty()) {
+            Some(project) => self.moved_with(id, &project.id, &project.name, &brought, place),
             None => {
                 brought.back();
                 Ok(())
