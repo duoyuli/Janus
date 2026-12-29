@@ -67,8 +67,8 @@ impl WorkTool {
             }),
             WorkTool::Stop => json!({
                 "description": t(
-                    "停下一件正在做的事。一个人做的停这一轮，之后还能用 dispatch 接着做；团队的任务停了就结束。已经改的留在副本里。",
-                    "Stop a piece of work under way. One person's stops this turn and can go on with dispatch later; a team's run ends for good. What was changed stays in its copy."
+                    "停下一件正在做的事。Agent 做的停这一轮，之后还能用 dispatch 接着做。团队的任务还没交付就停，任务就结束，不能再接；交付过又在返工的只停这一轮，交付过的结果不变。已经改的不撤回：在副本里做的留在副本里，直接改文件夹的（例如不是 Git 仓库）就留在文件夹里。",
+                    "Stop a piece of work under way. An Agent's stops this turn and can go on with dispatch later. A team's run stopped before it delivered ends for good; one that goes on after its delivery stops that round alone, and what it delivered stands. Nothing changed is undone: it stays in the copy when the work is done in one, and in the folder itself when that is changed directly (outside a Git repository, for one)."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "id": s("要停的那件事的 id。", "The id of the work to stop.")
@@ -96,6 +96,7 @@ impl Solos {
 #[cfg(test)]
 mod tests {
     use super::WorkTool;
+    use janus_base::lang::Lang;
     use janus_model::tools::{CalledTool, JanusTool};
 
     /// The view reads these calls by the names they have here.
@@ -110,5 +111,15 @@ mod tests {
             assert_eq!(read.as_str(), tool.as_str());
         }
         assert!(CalledTool::of("janus.dispatch").is(JanusTool::Dispatch));
+    }
+
+    /// Not all work is done in a copy, so what is said of stopping it names the folder as well.
+    #[test]
+    fn stopping_says_where_the_changes_stay_in_a_copy_or_not() {
+        for (lang, words) in [(Lang::Zh, ["副本", "文件夹", "交付"]), (Lang::En, ["copy", "folder", "delivered"])]
+        {
+            let said = WorkTool::Stop.definition(lang)["description"].as_str().unwrap().to_string();
+            assert!(words.iter().all(|w| said.contains(w)), "{said}");
+        }
     }
 }

@@ -51,6 +51,17 @@ pub(super) fn last_told(events: &[Event]) -> Option<usize> {
     events.iter().rposition(|e| e.kind() == EventKind::UserMessage && e.actor() == Actor::Janus && by_chat(e))
 }
 
+/// Whether, after `e`, a goal's report waits to be delivered, which it did (`waits`) or not before.
+fn report_waits(waits: bool, e: &Event) -> bool {
+    match e.kind() {
+        EventKind::RunDelivered | EventKind::RunRoundStopped => false,
+        EventKind::MemberStatus if e.in_lead_session() => {
+            waits || e.data.as_ref().is_some_and(|d| d["note"] == StatusNote::ReportReady.as_str())
+        }
+        _ => waits,
+    }
+}
+
 /// The end record of `kind` with `events` (`READ`) has come to since the chat last said something there; `None`
 /// while it is at work, or has yet to read that. A goal run was told its goal when it was made.
 pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End> {
@@ -63,7 +74,11 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
         None => 0,
     };
     let goal = kind == RecordKind::Goal;
-    let mut delivered = events[..events.len() - later.len()].iter().any(|e| e.kind() == EventKind::RunDelivered);
+    let before = &events[..events.len() - later.len()];
+    let mut delivered = before.iter().any(|e| e.kind() == EventKind::RunDelivered);
+    // A report of the lead's waits for what comes before it (a critique, its collaborators): until the
+    // delivery, what it says in between is no end.
+    let mut reported = before.iter().fold(false, report_waits);
     let mut end: Option<End> = None;
     let mut said = String::new();
     let mut stopped = false;
@@ -72,6 +87,7 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
         let d = e.data.as_ref().unwrap_or(&null);
         let text = |k: &str| d[k].as_str().unwrap_or_default().to_string();
         let ended = |why, said| Some(End { why, until: e.seq, said });
+        reported = report_waits(reported, e);
         match e.kind() {
             EventKind::MemberMessage if e.in_lead_session() => said = text("text"),
             EventKind::SessionInterrupted if e.in_lead_session() && d["unread"] == true => {
@@ -84,7 +100,7 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
                     && e.in_lead_session()
                     && d["status"] == MemberStatus::WaitingForInput.as_str()
                     && d["note"] == StatusNote::TurnOver.as_str()
-                    && (!goal || delivered) =>
+                    && (!goal || delivered && (stopped || !reported)) =>
             {
                 let why = if stopped { HandedWhy::Stopped } else { HandedWhy::Done };
                 stopped = false;
@@ -214,5 +230,28 @@ mod tests {
         assert_eq!(end(asked().collect(), RecordKind::Goal), None);
         let answered = asked().chain([over()]).collect();
         assert_eq!(end(answered, RecordKind::Goal), Some((HandedWhy::Done, 7, "测试在 CI 里".into())));
+    }
+
+    /// With its report left to a critique, a turn of the lead's in between is no end, whoever it answers; the
+    /// delivery is, or the stop of that round. The next round is judged anew.
+    #[test]
+    fn a_word_while_the_report_waits_for_a_critique_is_no_end() {
+        let delivered =
+            |headline: &str| ev(EventKind::RunDelivered, Actor::Janus, "").data(json!({ "headline": headline }));
+        let ready = || janus_session::status_ev("lead", MemberStatus::WaitingForInput, StatusNote::ReportReady, 0);
+        let waits = || vec![delivered("做好了"), told("a"), read("a"), reply("补好了"), ready()];
+        let word = || waits().into_iter().chain([reply("在等挑错"), over()]);
+        assert_eq!(end(word().collect(), RecordKind::Goal), None);
+        // The chat asked something meanwhile, and the round goes on from before that.
+        let asked = || word().chain([told("b"), read("b"), reply("还没有结果"), over()]);
+        assert_eq!(end(asked().collect(), RecordKind::Goal), None);
+        let done = || asked().chain([delivered("补好了")]);
+        assert_eq!(end(done().collect(), RecordKind::Goal), Some((HandedWhy::Done, 12, "补好了".into())));
+        let answered = || vec![told("c"), read("c"), reply("在 CI 里"), over()];
+        let after = done().chain(answered()).collect();
+        assert_eq!(end(after, RecordKind::Goal), Some((HandedWhy::Done, 16, "在 CI 里".into())));
+        let stopped = ev(EventKind::RunRoundStopped, Actor::User, "");
+        let after = word().chain([stopped]).chain(answered()).collect();
+        assert_eq!(end(after, RecordKind::Goal), Some((HandedWhy::Done, 12, "在 CI 里".into())));
     }
 }
