@@ -6963,7 +6963,7 @@
               "danger": false
             }
           ],
-          "placeholder": "直接和Fake说，说了就由你接手",
+          "placeholder": "直接和 Fake 说，说了就由你接手",
           "enabled": true
         },
         "pending": [],

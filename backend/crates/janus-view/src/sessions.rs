@@ -9,6 +9,7 @@ use super::turns::{self, EditedFile, Row};
 use super::{RunState, SessionTurn, text, turn_over};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
+use janus_base::text::joined_zh;
 use janus_base::tr;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
@@ -413,8 +414,10 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let mut mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
         if drawn.reports && mode.enabled {
             let name = drawn.name;
-            mode.placeholder =
-                tr!(l, "直接和{name}说，说了就由你接手", "Talk to {name} directly; from then on it is yours");
+            mode.placeholder = match l {
+                Lang::Zh => joined_zh(&["直接和", name, "说，说了就由你接手"]),
+                Lang::En => format!("Talk to {name} directly; from then on it is yours"),
+            };
         }
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
         let rows = turns::rows(&shown, &options);
