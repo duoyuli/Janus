@@ -50,6 +50,9 @@ pub struct Solo {
     pub project: Option<String>,
     /// The copy of the person's repository a chat works in; `None` when it works in the folder itself.
     pub copy: Option<ChatCopy>,
+    /// A chat whose digital employee hands work out (`RecordRow::dispatches`): it only looks at the
+    /// folder it is in, so it keeps nobody out of it.
+    pub dispatches: bool,
     /// The top of the repository whose folder it works in itself, once asked (`Solo::repository`).
     repository: OnceLock<Option<PathBuf>>,
 }
@@ -73,6 +76,7 @@ pub struct SoloRecord {
     pub kind: SoloKind,
     pub project: Option<String>,
     pub copy: Option<ChatCopy>,
+    pub dispatches: bool,
     pub workdir: PathBuf,
     pub member: Member,
     pub lang: Lang,
@@ -100,6 +104,7 @@ impl Solo {
             kind: r.kind,
             project: r.project,
             copy: r.copy,
+            dispatches: r.dispatches,
             repository: OnceLock::new(),
         }
     }

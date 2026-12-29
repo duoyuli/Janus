@@ -29,6 +29,7 @@ wire_enum! {
         Group = "group",
         Lead = "lead",
         ProposeEmployees = "proposeEmployees",
+        CanDispatch = "canDispatch",
         Agent = "agent",
         Model = "model",
         Effort = "effort",
@@ -47,6 +48,7 @@ impl VersionField {
             VersionField::ProposeEmployees => {
                 lang.pick("可以在对话里提议数字员工", "May propose digital employees in a chat")
             }
+            VersionField::CanDispatch => lang.pick("可以派活", "May dispatch work"),
             VersionField::Agent => "Agent",
             VersionField::Model => lang.pick("模型", "Model"),
             VersionField::Effort => lang.pick("推理强度", "Effort"),
@@ -63,6 +65,7 @@ impl VersionField {
             VersionField::Group => a.group != b.group,
             VersionField::Lead => a.lead != b.lead,
             VersionField::ProposeEmployees => a.propose_employees != b.propose_employees,
+            VersionField::CanDispatch => a.can_dispatch != b.can_dispatch,
             VersionField::Agent => a.agent != b.agent,
             VersionField::Model => a.model != b.model,
             VersionField::Effort => a.effort != b.effort,
@@ -213,6 +216,7 @@ impl Library {
             }
             VersionField::Lead => yes_no(e.lead),
             VersionField::ProposeEmployees => yes_no(e.propose_employees),
+            VersionField::CanDispatch => yes_no(e.can_dispatch),
             VersionField::Agent => match e.agent.as_str() {
                 "" => lang.pick("未选择", "None").into(),
                 agent => self.agents.agent(agent).map(|a| a.name).unwrap_or_else(|_| agent.to_string()),

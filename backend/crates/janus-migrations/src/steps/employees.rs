@@ -3,7 +3,7 @@
 //! (17), groups (25), who proposes digital employees (27), the general digital employee leaving the
 //! defaults (28, which undoes 6), the defaults named after people (32, 33, and once more in 143) and
 //! named in either language (144), `role` becoming `employee` everywhere (86) and the fields named as
-//! the screens name them (96). Defaults are named as they were at each version and get today's text
+//! the screens name them (96), and who dispatches work (161), with the default that does (162). Defaults are named as they were at each version and get today's text
 //! (`seed_once_named`).
 
 use crate::Given;
@@ -750,6 +750,65 @@ pub fn employees_have_no_color_or_initials(tx: &rusqlite::Transaction) -> Result
         |d| each(d.get_mut("args").and_then(|a| a.get_mut("employees"))),
     )?;
     Ok(changed)
+}
+
+/// Data version 161: who may dispatch work (`canDispatch`) is on record; nobody could, so every version
+/// of an employee and every member of a record says so. What has it already stays, so it can run again.
+pub fn nobody_dispatched_yet(tx: &rusqlite::Transaction) -> Result<usize> {
+    fn cannot(v: &mut Value) -> bool {
+        v.as_object_mut().is_some_and(|o| {
+            let new = !o.contains_key("canDispatch");
+            if new {
+                o.insert("canDispatch".into(), json!(false));
+            }
+            new
+        })
+    }
+    let mut changed = edit_naming(tx, "employee_revisions", "data", ("employee_id != ?1", ""), cannot)?;
+    for table in ["runs", "solos"] {
+        changed += edit_naming(tx, table, "snapshot", ("snapshot LIKE ?1", "%\"members\"%"), |s| {
+            let members = s.get_mut("members").and_then(Value::as_array_mut);
+            members.into_iter().flatten().fold(false, |any, m| cannot(m) | any)
+        })?;
+    }
+    Ok(changed)
+}
+
+/// Data version 162: 接口人, for data seeded before it existed; data never seeded gets it on its first
+/// start instead. As a first start makes it (its picture comes with the next one, `sync_seeds`), with
+/// the version its history begins with. A digital employee the person has under this id stays theirs.
+pub fn add_liaison(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
+    const ID: &str = "liaison";
+    let there: bool = tx.query_row(
+        "SELECT NOT EXISTS (SELECT 1 FROM configs WHERE kind = 'meta' AND id = 'seeded')
+             OR EXISTS (SELECT 1 FROM configs WHERE kind = 'employee' AND id = ?1)",
+        [ID],
+        |r| r.get(0),
+    )?;
+    if there {
+        return Ok(0);
+    }
+    let r = given.defaults.iter().find(|r| r.id == ID).expect("a default employee");
+    let kept = json!({
+        "name": r.file.name, "defaultName": true, "duty": r.file.duty, "group": r.file.group,
+        "prompt": r.file.prompt, "agent": "", "model": "", "effort": "", "session": {}, "lead": r.file.lead,
+        "proposeEmployees": r.propose_employees, "canDispatch": r.can_dispatch, "avatar": "",
+    });
+    let mut employee = kept.clone();
+    employee["id"] = json!(ID);
+    employee["seed"] =
+        json!({ "id": ID, "duty": text_hash(&r.file.duty), "prompt": text_hash(&r.file.prompt), "avatar": null });
+    let now = janus_base::util::now_ms();
+    tx.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('employee', ?1, ?2, ?3)",
+        rusqlite::params![ID, employee.to_string(), now],
+    )?;
+    tx.execute(
+        "INSERT OR IGNORE INTO employee_revisions (employee_id, version, data, editor, reason, created_at)
+         VALUES (?1, 1, ?2, '{\"kind\":\"migration\"}', '', ?3)",
+        rusqlite::params![ID, kept.to_string(), now],
+    )?;
+    Ok(1)
 }
 
 /// Edit the JSON in `column` of the rows of `table` that `at` picks (a condition on `?1`, and what

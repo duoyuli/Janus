@@ -384,7 +384,8 @@ fn roles_become_employees() {
             .unwrap();
         serde_json::from_str(&config).unwrap()
     };
-    let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试", "employeeVersion": null }]);
+    let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试", "employeeVersion": null,
+        "canDispatch": false }]);
     assert_eq!((&run("rg")["who"], &run("rg")["members"]), (&json!({ "preset": "p-w" }), &snapshot));
     assert_eq!(run("rc"), json!({ "members": snapshot }));
     assert_eq!(run("ra")["members"][0]["employee"], "", "a chat with an Agent itself stays one");
@@ -453,7 +454,11 @@ fn employees_begin_their_history() {
     .unwrap();
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(120, 2), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1)], "two members");
+    assert_eq!(
+        changed(&report),
+        [(120, 2), (123, 4), (124, 2), (128, 1), (129, 1), (132, 2), (137, 1), (161, 2)],
+        "two members"
+    );
 
     let conn = Connection::open(&path).unwrap();
     let kept: Vec<(String, i64, String, String, i64)> = conn

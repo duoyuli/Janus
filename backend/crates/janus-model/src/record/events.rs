@@ -190,6 +190,9 @@ wire_enum! {
         EmployeesProposed = "employees.proposed",
         EmployeesCreated = "employees.created",
         EmployeesDeclined = "employees.declined",
+        /// A chat's digital employee handed work out (`WorkDispatched`); what comes of it comes back as
+        /// a message (`HandedBack`).
+        WorkDispatched = "work.dispatched",
         // Pages an agent published for the person (`publish_artifact`)
         ArtifactPublished = "artifact.published",
     }

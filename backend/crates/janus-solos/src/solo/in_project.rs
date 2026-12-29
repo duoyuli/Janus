@@ -79,18 +79,21 @@ impl Solos {
     /// it, or none.
     fn bring_into(&self, row: &RecordRow, project: &Project, folder: PathBuf) -> Result<()> {
         let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);
+        let there = json!(ProjectOf::of(project));
+        let mut with_project = row.snapshot.clone();
+        with_project["project"] = there.clone();
         let place = {
             // Not longer: between volumes the files are copied, which may take minutes, and a chat that is not
             // in a turn keeps nobody out of the folder.
             let _writing = self.worktree_writes.take();
-            self.place_chat(&row.id, folder, StartedBy::Person, Lang::of_snapshot(&row.snapshot))?
+            let by = if row.origin.dispatches(&with_project) { StartedBy::Dispatcher } else { StartedBy::Person };
+            self.place_chat(&row.id, folder, by, Lang::of_snapshot(&row.snapshot))?
         };
         let take_back = || {
             let _writing = self.worktree_writes.take();
             self.take_back_copy(&row.id, &place);
         };
         let brought = Brought::all(&dirs.work, &place.workdir, dirs.data.join(MOVING)).inspect_err(|_| take_back())?;
-        let there = json!(ProjectOf::of(project));
         let stored = self.k.db.put_solo_in_project(&row.id, &place.workdir.written(), &there, &place.snapshot());
         stored.inspect_err(|_| {
             brought.back();

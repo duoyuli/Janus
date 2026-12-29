@@ -64,6 +64,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::LeadRouted,
     // Digital employees a chat proposed: a card where it proposed them.
     EventKind::EmployeesProposed,
+    // Work a chat dispatched: a card where it did.
+    EventKind::WorkDispatched,
     // A page an agent published: a card where it published it.
     EventKind::ArtifactPublished,
 ];
@@ -316,6 +318,8 @@ pub(super) struct Drawn<'a> {
     pub counts: &'a dyn Fn(i64, usize) -> (usize, usize),
     pub lang: Lang,
     pub detail: bool,
+    /// `Words::reports`.
+    pub reports: bool,
     /// What a chat's or a Loop's composer calls the one it talks to: the employee, the Loop.
     pub name: &'a str,
     /// The one session laid out in full (`Layout::session`); the others keep their state only.
@@ -403,7 +407,12 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             counts: drawn.counts,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
-        let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
+        let mut mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
+        if drawn.reports && mode.enabled {
+            let name = drawn.name;
+            mode.placeholder =
+                tr!(l, "直接和{name}说，说了就由你接手", "Talk to {name} directly; from then on it is yours");
+        }
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
         let rows = turns::rows(&shown, &options);
         let requests = aside::requests(&evs, st, &rows);

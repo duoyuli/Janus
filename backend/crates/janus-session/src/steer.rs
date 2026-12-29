@@ -64,11 +64,13 @@ pub struct Msg {
 
 wire_enum! {
     /// Who a message to an agent is from: the person, the lead (its `reply`), or Janus (a notice
-    /// or a prompt of its own). It is the message's `actor`, and heads the note it becomes.
+    /// or a prompt of its own, or what came of work the session dispatched). It is the message's `actor`, and heads the note it becomes.
     pub enum Sender {
         User = "user",
         Lead = "lead",
         Janus = "janus",
+        /// Work the session dispatched, come back (`HandedBack`): told by Janus once its turn is over.
+        Dispatched = "dispatched",
     }
 }
 
@@ -79,7 +81,7 @@ impl Sender {
         match self {
             Sender::User => Actor::User,
             Sender::Lead => Actor::Lead,
-            Sender::Janus => Actor::Janus,
+            Sender::Janus | Sender::Dispatched => Actor::Janus,
         }
     }
 }
