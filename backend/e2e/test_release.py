@@ -7,10 +7,10 @@ release in a file, and the keys are made for the test. Run: `python3 -I backend/
 import argparse
 import base64
 import contextlib
-import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -27,6 +27,9 @@ import all as all_tests  # noqa: E402
 import janus_tests  # noqa: E402
 import lib  # noqa: E402
 import publish_release  # noqa: E402
+import release_files  # noqa: E402
+import release_notes  # noqa: E402
+import release_page  # noqa: E402
 import update_signing as u  # noqa: E402
 
 GH = '''#!%s -I
@@ -47,8 +50,34 @@ def files():
 def add(paths):
     for p in map(Path, paths):
         if p.name == os.environ.get("GH_BREAKS_AT"): save(); sys.exit("upload broke off")
+        if any(a["name"] == p.name for a in rel["assets"]) and "--clobber" not in args: sys.exit("asset under the same name already exists")
         rel["assets"] = [a for a in rel["assets"] if a["name"] != p.name]
-        rel["assets"].append({"name": p.name, "state": "uploaded", "digest": "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest()})
+        rel["n"] = n = rel.get("n", 0) + 1
+        (home / str(n)).write_bytes(p.read_bytes())
+        rel["assets"].append({"name": p.name, "state": "uploaded", "digest": "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest(), "apiUrl": "https://api/assets/" + str(n)})
+def broken(what):
+    if os.environ.get("GH_BREAKS_AT") == what: sys.exit("HTTP 502")
+if args[0] == "api" and "/assets/" in " ".join(args):
+    at_ = next(a for a in args if "/assets/" in a)
+    if rel is None or not any(a["apiUrl"] == at_ for a in rel["assets"]):
+        # One of an earlier release.
+        old = home / ("list-" + at_.rsplit("/", 1)[1])
+        sys.exit("HTTP 404") if not old.exists() else sys.stdout.write(old.read_text()); sys.exit()
+    asset = next(a for a in rel["assets"] if a["apiUrl"] == at_)
+    if "DELETE" in args: broken("delete"); rel["assets"].remove(asset); save()
+    elif "PATCH" in args:
+        broken("rename"); name = value("-f").split("=", 1)[1]
+        if any(a["name"] == name for a in rel["assets"]): sys.exit("HTTP 422")
+        asset["name"] = name; save()
+    else: sys.stdout.write((home / at_.rsplit("/", 1)[1]).read_text())
+    # Another's hand in between, once.
+    if (home / "meanwhile").exists() and "PATCH" not in args and "DELETE" not in args:
+        (home / "meanwhile").rename(home / "done"); (home / "release.json").write_text((home / "done").read_text())
+    sys.exit()
+if args[:2] == ["release", "download"]: sys.exit()
+if args[0] == "api" and any("/releases?" in a for a in args):
+    if os.environ.get("GH_NO_LIST"): sys.exit("HTTP 502")
+    print((home / "releases").read_text() if (home / "releases").exists() else ""); sys.exit()
 if args[:2] == ["release", "view"]:
     if os.environ.get("GH_DOWN"): sys.exit("HTTP 502")
     if rel is None: sys.exit("release not found")
@@ -83,10 +112,9 @@ else: sys.exit("not known: " + " ".join(args))
 # The newest version with a section in the change log, which is what may be published.
 VERSION = next(line[3:].strip() for line in (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines() if line.startswith("## 20"))
 TAG = "v" + VERSION
-
-
-def sums(folder, names):
-    return "".join(f"{hashlib.sha256((folder / n).read_bytes()).hexdigest()}  {n}\n" for n in names)
+MANIFEST = release_files.MANIFEST
+MAC, WINDOWS = release_files.names("mac", VERSION), release_files.names("windows", VERSION)
+CASES = ROOT / "backend" / "testdata" / "release-notes"
 
 
 class Release(unittest.TestCase):
@@ -130,112 +158,359 @@ class Release(unittest.TestCase):
 
 
 class Publishing(Release):
+    def setUp(self):
+        super().setUp()
+        self.keys = self.tmp / "keys"
+        u.trial(self.keys)
+        for change in (mock.patch.object(u, "KEYS", self.keys / "keys.json"), mock.patch.object(publish_release, "PAUSE", 0.001), mock.patch.object(publish_release, "PATIENCE", 0.003)):
+            change.start()
+            self.addCleanup(change.stop)
+
     def mac(self, version=VERSION, said=b"app"):
-        folder = self.tmp / "mac"
+        """As sign-app.sh leaves it."""
+        folder, called = self.tmp / "mac", release_files.names("mac", version)
         folder.mkdir(exist_ok=True)
-        names = [f"Janus-{version}.dmg", f"Janus-{version}-app.tar.gz", f"Janus-{version}-node.tar.gz", "update.json"]
-        for name in names:
+        for name in called.values():
             (folder / name).write_bytes(said + name.encode())
-        (folder / "SHA256SUMS.txt").write_text(sums(folder, names))
+        part = lambda kind: {"name": kind, "file": called[kind], "sha256": release_files.sum_of(folder / called[kind]), "size": (folder / called[kind]).stat().st_size, "content": kind}  # noqa: E731
+        (folder / "update.json").write_text(json.dumps({"version": version, "build": 1, "minimumSystemVersion": "15.0", "parts": [part("app"), part("node")]}))
+        self.passes(sys.executable, "-I", SCRIPTS / "release_files.py", "mac", folder)
         return folder
 
-    def windows(self):
-        """As package.py leaves it, for the keys the repository names; signed by nobody."""
+    def windows(self, signed=True, delta=True):
+        """As package.py leaves it, for the test's keys."""
         from package import package_version
 
-        folder = self.tmp / "windows"
-        folder.mkdir()
-        packed = package_version(VERSION)
-        full = f"Janus-{packed}-full.nupkg"
-        with zipfile.ZipFile(folder / full, "w") as z:
+        folder = Path(tempfile.mkdtemp(dir=self.tmp))
+        with zipfile.ZipFile(folder / WINDOWS["full"], "w") as z:
             z.writestr("lib/app/Janus.dll", "MZ" + "\0".join(u.public_keys()))
-        data = (folder / full).read_bytes()
-        (folder / u.MANIFEST).write_text(json.dumps({"Assets": [{"PackageId": "Janus", "Version": packed, "Type": "Full", "FileName": full, "Size": len(data),
-                                                               "SHA256": hashlib.sha256(data).hexdigest()}]}))
-        (folder / f"Janus-{VERSION}-setup.exe").write_bytes(b"setup")
-        (folder / "SHA256SUMS-windows.txt").write_text(sums(folder, [full, f"Janus-{VERSION}-setup.exe", u.MANIFEST]))
+        (folder / WINDOWS["installer"]).write_bytes(b"setup")
+        kinds = {"installer": {}, "full": {}}
+        if delta:
+            (folder / WINDOWS["delta"]).write_bytes(b"what differs")
+            kinds["delta"] = {"from": "2026.12.01"}
+        old = [{"PackageId": "Janus", "Version": package_version(VERSION), "Type": kind.title(), "FileName": WINDOWS[kind], "Size": (folder / WINDOWS[kind]).stat().st_size,
+                "SHA256": release_files.sum_of(folder / WINDOWS[kind]).upper()} for kind in kinds if kind != "installer"]
+        (folder / u.OLD_MANIFEST).write_text(json.dumps({"Assets": old}))
+        release_files.write(folder / MANIFEST, {"windows": release_files.part("windows", VERSION, "10.0.22000", folder, kinds)})
+        if signed:
+            self.sign(folder)
         return folder
 
-    def publish(self, *args):
+    def sign(self, folder):
+        with contextlib.redirect_stdout(io.StringIO()):
+            u.sign(folder, TAG, (self.keys / "in-use.pem").read_bytes())
+
+    def publish(self, platform, folder, tag=TAG, **env):
+        with mock.patch.dict(os.environ, {**self.env, **env}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            publish_release.publish(platform, folder, tag)
+
+    def not_published(self, why, *args, **env):
+        with self.assertRaisesRegex(SystemExit, why):
+            self.publish(*args, **env)
+
+    def cli(self, *args):
         return [SCRIPTS / "publish_release.py", *args]
+
+    def before_it(self, *tags, **files):
+        """The releases there were: each a tag, those in `files` with more than the list for all."""
+        lines = [{"tag": tag, "pre": "-rc." in tag, "at": {MANIFEST: f"https://api/assets/{tag}"} if tag not in files else files[tag]} for tag in tags]
+        (self.home / "releases").write_text("\n".join(json.dumps(line) for line in lines))
+
+    def parts(self):
+        """The parts of the list that is out."""
+        [at] = [a["apiUrl"] for a in self.there()[1]["assets"] if a["name"] == MANIFEST]
+        return release_files.read((self.home / at.rsplit("/", 1)[1]).read_text())
 
     def test_the_mac_s_files_go_out_once_and_stay_as_they_are(self):
         mac = self.mac()
-        self.passes(*self.publish("unpublished", TAG))
-        self.passes(*self.publish("mac", mac, TAG))
+        self.passes(*self.cli("unpublished", TAG))
+        self.passes(*self.cli("mac", mac, TAG))
         files, rel = self.there()
-        self.assertEqual(set(files), {p.name for p in mac.iterdir()})
-        self.assertEqual(len(files), 5)
+        self.assertEqual(set(files), {*MAC.values(), "update.json", MANIFEST})
         self.assertIn("系统设置 › 隐私与安全性", rel["body"])
-        self.assertNotIn("setup.exe", rel["body"].split("\n---\n")[1])
+        self.assertEqual(self.links(rel), [MAC["installer"]])
+        self.assertNotIn("Windows", rel["body"].split("\n---\n")[1])
         # Again: nothing to do. Others in their place: refused, and nothing is touched.
-        self.passes(*self.publish("mac", mac, TAG))
-        self.refused("不覆盖", *self.publish("unpublished", TAG))
-        self.refused("不覆盖", *self.publish("mac", self.mac(said=b"another build"), TAG))
+        self.passes(*self.cli("mac", mac, TAG))
+        self.refused("不覆盖", *self.cli("unpublished", TAG))
+        self.refused("不覆盖", *self.cli("mac", self.mac(said=b"another build"), TAG))
         self.assertEqual(self.there()[0], files)
         self.assertEqual(self.asked("release upload"), [])
 
     def test_one_that_stopped_halfway_is_completed(self):
-        mac = self.mac()
-        # gh leaves the draft it was filling.
-        self.refused("没有成功", *self.publish("mac", mac, TAG), GH_BREAKS_AT="update.json")
-        self.assertTrue(self.there()[1]["isDraft"])
-        self.passes(*self.publish("unpublished", TAG))
-        self.passes(*self.publish("mac", mac, TAG))
-        files, rel = self.there()
-        self.assertEqual((len(files), rel["isDraft"]), (5, False))
-        self.assertTrue(self.asked("release upload")[-1].split(" --")[0].endswith("update.json"))
+        for where in (MAC["app"], "update.json", MANIFEST):
+            with self.subTest(where):
+                (self.home / "release.json").unlink(missing_ok=True)
+                self.not_published("没有成功", "mac", self.mac(said=b"an earlier build"), GH_BREAKS_AT=where)
+                self.assertTrue(self.there()[1]["isDraft"])
+                self.passes(*self.cli("unpublished", TAG))
+                self.publish("mac", self.mac())
+                files, rel = self.there()
+                self.assertEqual((set(files), rel["isDraft"]), ({*MAC.values(), "update.json", MANIFEST}, False))
+                self.assertEqual({f["sha256"] for f in json.loads(self.parts()["mac"]["manifest"])["files"]}, {files[name].removeprefix("sha256:") for name in MAC.values()})
 
     def test_what_cannot_be_read_is_not_taken_for_nothing(self):
-        self.refused("读不到", *self.publish("mac", self.mac(), TAG), GH_DOWN="1")
+        self.refused("读不到", *self.cli("mac", self.mac(), TAG), GH_DOWN="1")
         self.assertEqual(self.asked("release create"), [])
 
     def test_only_the_files_of_the_version_go_out(self):
+        """Swapped or damaged on the way from where they were packed: the installer, a file of an update, either list."""
+        for name in (MAC["installer"], MAC["app"], MAC["node"]):
+            mac = self.mac()
+            (mac / name).write_text("changed")
+            self.not_published(f"{re.escape(name)} 和 {MANIFEST} 里的不一样", "mac", mac)
+            (mac / name).unlink()
+            self.not_published(f"缺少 {re.escape(name)}", "mac", mac)
         mac = self.mac()
-        (mac / "update.json").write_text("changed")
-        self.refused("不一样", *self.publish("mac", mac, TAG))
-        self.refused("不对", *self.publish("mac", self.mac("2020.01.01"), TAG))
-        self.refused("缺少", *self.publish("notes", "v2020.01.01"))
+        old = json.loads((mac / "update.json").read_text())
+        old["parts"][0]["sha256"] = "0" * 64
+        (mac / "update.json").write_text(json.dumps(old))
+        self.not_published("update.json 和 .* 里的更新文件不一样", "mac", mac)
+        (mac / "update.json").unlink()
+        self.not_published("缺少 update.json", "mac", mac)
+        self.not_published("不是 mac", "mac", self.mac("2020.01.01"))
+        (mac / MANIFEST).unlink()
+        self.not_published(f"缺少 {MANIFEST}", "mac", mac)
+        for name in (WINDOWS["installer"], WINDOWS["full"], WINDOWS["delta"]):
+            windows = self.windows()
+            (windows / name).write_text("changed")
+            self.not_published("不一样", "windows", windows)
+        self.refused("缺少", *self.cli("notes", "v2020.01.01"))
         self.assertFalse((self.home / "release.json").exists())
 
     def test_windows_comes_after_the_mac_and_signed(self):
+        self.not_published("没有签名", "windows", self.windows(signed=False))
+        self.refused("还没有发布", *self.cli("wait-for-mac", TAG, 0))
+        self.not_published("先发 Mac 版", "windows", self.windows())
+        self.publish("mac", self.mac())
+        self.passes(*self.cli("wait-for-mac", TAG, 0))
+        # Its part changed after it was signed, or its signature gone: nothing goes out.
+        for change in (lambda part: part.pop("signature"), lambda part: part.update(manifest=part["manifest"].replace('"from": "2026.12.01"', '"from": "2026.12.02"'))):
+            windows = self.windows()
+            parts = release_files.read((windows / MANIFEST).read_text())
+            change(parts["windows"])
+            release_files.write(windows / MANIFEST, parts)
+            self.not_published("没有签名，或者签名不对", "windows", windows)
         windows = self.windows()
-        self.refused("没有签名", *self.publish("windows", windows, TAG))
-        self.refused("还没有发布", *self.publish("wait-for-mac", TAG, 0))
-        self.passes(*self.publish("mac", self.mac(), TAG))
-        self.passes(*self.publish("wait-for-mac", TAG, 0))
-        self.refused("没有签名", *self.publish("windows", windows, TAG))
+        (windows / u.OLD_SIGNATURE).unlink()
+        self.not_published("没有签名，或者签名不对", "windows", windows)
         self.assertEqual(self.asked("release upload"), [])
 
-    def test_a_signed_list_goes_up_last_and_both_say_how_to_install(self):
-        """All of Windows' way out, with a test's keys: signed with the key as the workflow gives it, then added to the Mac's release."""
-        keys = self.tmp / "keys"
-        u.trial(keys)
-        self.passes(*self.publish("mac", self.mac(), TAG))
-        with mock.patch.object(u, "KEYS", keys / "keys.json"), mock.patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()):
-            windows = self.windows()
-            u.sign(windows, TAG, (keys / "in-use.pem").read_bytes())
-            publish_release.publish("windows", windows, TAG)
-            publish_release.publish("windows", windows, TAG)
+    def test_windows_joins_the_list_and_leaves_the_mac_s_as_it_is(self):
+        self.publish("mac", self.mac())
+        before, mac = self.there()[0], self.parts()["mac"]
+        self.publish("windows", windows := self.windows())
         files, rel = self.there()
-        self.assertEqual(set(files), {p.name for p in windows.iterdir()} | {p.name for p in self.mac().iterdir()})
-        self.assertEqual(list(files)[-1], u.MANIFEST)
-        self.assertEqual(len(self.asked("release upload")), 2)
-        # The Mac's once more, as a rerun does: Windows' words stay.
-        self.passes(*self.publish("mac", self.mac(), TAG))
-        self.assertEqual(self.there()[1]["body"], rel["body"])
-        for name in (f"Janus-{VERSION}.dmg", f"Janus-{VERSION}-setup.exe"):
-            self.assertIn(name, rel["body"].split("\n---\n")[1])
+        self.assertEqual(set(files), {*MAC.values(), *WINDOWS.values(), "update.json", u.OLD_MANIFEST, u.OLD_SIGNATURE, MANIFEST})
+        self.assertEqual({n: files[n] for n in before if n != MANIFEST}, {n: said for n, said in before.items() if n != MANIFEST})
+        parts = self.parts()
+        self.assertEqual(parts["mac"], mac)
+        self.assertEqual(parts["windows"], release_files.read((windows / MANIFEST).read_text())["windows"])
+        self.assertTrue(u.signed_by(u.public_keys(), parts["windows"]["manifest"].encode(), base64.b64decode(parts["windows"]["signature"])))
+        # What older apps look for goes up when the rest is there, and the list for all after that.
+        uploads = [line.split(" --")[0].rsplit("/", 1)[1] for line in self.asked("release upload")]
+        self.assertEqual(uploads[-2:], [u.OLD_MANIFEST, release_files.PENDING])
+        self.assertEqual(self.links(rel), [MAC["installer"], WINDOWS["installer"]])
+        self.assertEqual(set(self.uses(rel)), set(files))
+        # Once more, signed anew as a rerun of the job does, and the Mac's too: nothing changes.
+        self.sign(windows)
+        self.publish("windows", windows)
+        self.publish("mac", self.mac())
+        self.assertEqual(self.there(), (files, rel))
+        self.not_published("不覆盖", "windows", self.windows(delta=False))
 
-    def test_neither_platform_takes_the_other_s_words_away(self):
-        self.passes(*self.publish("mac", self.mac(), TAG))
+    def test_wherever_windows_stopped_the_mac_s_is_not_harmed_and_it_is_completed(self):
+        for where in (WINDOWS["full"], u.OLD_MANIFEST, release_files.PENDING, "delete", "rename"):
+            for legacy in (True, False):
+                with self.subTest(where, legacy=legacy):
+                    self.before_it(*([] if legacy else ["v2026.01.03", "v2026.01.02", "v2026.01.01"]))
+                    (self.home / "release.json").unlink(missing_ok=True)
+                    self.publish("mac", self.mac())
+                    before, windows = self.there()[0], self.windows()
+                    if where == u.OLD_MANIFEST and not legacy:
+                        continue
+                    self.not_published("没有成功", "windows", windows, GH_BREAKS_AT=where)
+                    now = self.there()[0]
+                    self.assertEqual({n: now.get(n) for n in before if n != MANIFEST}, {n: said for n, said in before.items() if n != MANIFEST})
+                    if where != "rename":
+                        self.assertEqual(now[MANIFEST], before[MANIFEST])
+                    # The Mac's job once more in between: it promises nothing of Windows that is not there.
+                    self.publish("mac", self.mac())
+                    self.assertIn("mac", self.parts())
+                    self.sign(windows)
+                    self.publish("windows", windows)
+                    files, rel = self.there()
+                    self.assertEqual(set(self.parts()), {"mac", "windows"})
+                    self.assertNotIn(release_files.PENDING, files)
+                    self.assertEqual(self.links(rel), [MAC["installer"], WINDOWS["installer"]])
+                    self.assertEqual(u.OLD_MANIFEST in files, legacy)
+
+    def test_two_at_the_list_at_once_lose_nothing(self):
+        """Another platform's part comes in after the list was read: it is read again."""
+        self.publish("mac", self.mac())
         rel = self.there()[1]
-        rel["assets"].append({"name": "releases.win.json", "state": "uploaded", "digest": "sha256:0"})
+        both = {**self.parts(), "linux": {"manifest": "?"}}
+        (self.home / "900").write_text(json.dumps({"platforms": both}))
+        other = [{**a, "apiUrl": "https://api/assets/900", "digest": "sha256:900"} if a["name"] == MANIFEST else a for a in rel["assets"]]
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            (self.home / "meanwhile").write_text(json.dumps({**rel, "assets": other}))
+            publish_release.add_to_list(TAG, "windows", {"manifest": "!"})
+        self.assertEqual(self.parts(), {**both, "windows": {"manifest": "!"}})
+        # The name of the next one is taken by somebody who is at it still: it is waited for.
+        rel = self.there()[1]
+        seen = []
+        def pause(_):
+            seen.append(1)
+            if len(seen) == 2:
+                now = self.there()[1]
+                now["assets"] = [a for a in now["assets"] if a["name"] != release_files.PENDING]
+                (self.home / "release.json").write_text(json.dumps(now))
+        (self.home / "release.json").write_text(json.dumps({**rel, "assets": [*rel["assets"], {"name": release_files.PENDING, "state": "starter", "digest": None, "apiUrl": "https://api/assets/901"}]}))
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(publish_release, "PATIENCE", 60), mock.patch.object(publish_release, "PAUSE", 5), mock.patch("time.sleep", pause):
+            publish_release.add_to_list(TAG, "plan9", {"manifest": "9"})
+        self.assertEqual(set(self.parts()), {"mac", "linux", "windows", "plan9"})
+        self.assertEqual(len(seen), 2)
+
+    def test_a_list_that_lost_the_mac_s_part_is_not_put_out(self):
+        self.publish("mac", mac := self.mac())
+        rel = self.there()[1]
+        rel["assets"] = [a for a in rel["assets"] if a["name"] != MANIFEST]
         (self.home / "release.json").write_text(json.dumps(rel))
-        self.passes(*self.publish("mac", self.mac(), TAG))
-        body = self.there()[1]["body"].split("\n---\n")[1]
-        self.assertIn(f"Janus-{VERSION}.dmg", body)
-        self.assertIn(f"Janus-{VERSION}-setup.exe", body)
+        self.not_published("先重跑 Mac 的发布", "windows", windows := self.windows())
+        self.publish("mac", mac)
+        self.publish("windows", windows)
+        self.assertEqual(set(self.parts()), {"mac", "windows"})
+
+    def test_the_lists_for_older_apps_go_out_with_three_stable_releases(self):
+        stable = ["v2026.01.01", "v2026.01.02", "v2026.01.02.1", "v2026.01.03"]
+        old = {"v2025.12.31": {"update.json": "", "releases.win.json": ""}}
+        for before, tag, there in ((0, TAG, True), (1, TAG, True), (2, TAG, True), (3, TAG, False), (4, TAG, False),
+                                   # A candidate does as the stable release before it, and counts for none.
+                                   (0, "v2099.12.31-rc.2", True), (3, "v2099.12.31-rc.2", True), (4, "v2099.12.31-rc.2", False)):
+            with self.subTest(before=before, tag=tag):
+                (self.home / "release.json").unlink(missing_ok=True)
+                self.before_it("v2099.12.30-rc.1", "v2026.01.02-rc.1", *stable[:before], "v2025.12.31", "v2100.01.01", **old)
+                version = tag[1:]
+                section = release_notes.section
+                with mock.patch.object(release_notes, "section", lambda v, text=None: section(v, f"## {v}\n\n- 修复：崩溃。\n\n- Fixed: a crash.\n")), \
+                        mock.patch.object(release_notes, "wrong", lambda v: []):
+                    self.publish("mac", self.mac(version), tag)
+                    names = [*release_files.names("mac", version).values(), MANIFEST, *(["update.json"] if there else [])]
+                    self.assertEqual(set(self.there()[0]), set(names))
+                    if tag != TAG:
+                        continue
+                    # However many came out since, or cannot be read: Windows, and any rerun, does as this release's Mac.
+                    self.before_it(*(stable if there else []), **old)
+                    self.publish("windows", self.windows(), tag, **({"GH_NO_LIST": "1"} if not there else {}))
+                    self.publish("mac", self.mac(version), tag)
+                files, rel = self.there()
+                self.assertEqual(set(files), {*names, *WINDOWS.values(), *([u.OLD_MANIFEST, u.OLD_SIGNATURE] if there else [])})
+                self.assertEqual(set(self.uses(rel)), set(files))
+                self.refused("不覆盖", *self.cli("unpublished", TAG))
+
+    def test_when_the_releases_cannot_be_read_older_apps_are_served(self):
+        self.publish("mac", self.mac(), GH_NO_LIST="1")
+        self.assertIn("update.json", self.there()[0])
+        (self.home / "release.json").unlink()
+        (self.home / "releases").write_text("{not json")
+        self.publish("mac", self.mac())
+        self.assertIn("update.json", self.there()[0])
+
+    def test_the_release_before_is_found_by_either_list(self):
+        def found(tag):
+            with mock.patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()) as said:
+                publish_release.before(tag, self.tmp / "before")
+            return said.getvalue().strip()
+        for tag, parts in (("v2026.01.05", {"mac": {}}), ("v2026.01.04", {"mac": {}, "windows": {}}), ("v2026.01.06-rc.1", {"windows": {}})):
+            (self.home / f"list-{tag}").write_text(json.dumps({"platforms": parts}))
+        old = {"v2026.01.03": {"releases.win.json": ""}, "v2026.01.02": {"update.json": ""}}
+        self.assertEqual(found(TAG), "")
+        self.before_it("v2026.01.06-rc.1", "v2026.01.05", "v2026.01.04", "v2026.01.03", **old)
+        self.assertEqual((found(TAG), found("v2099.01.01-rc.1")), ("v2026.01.04", "v2026.01.06-rc.1"))
+        self.before_it("v2026.01.05", "v2026.01.03", "v2026.01.02", **old)
+        self.assertEqual(found(TAG), "v2026.01.03")
+        self.assertIn("Janus-*-full.nupkg", self.asked("release download")[-1])
+
+    def test_a_candidate_goes_out_as_one_with_the_same_page(self):
+        version = "2099.12.31-rc.2"
+        said = f"## {version}\n\n- 修复：崩溃。\n\n- Fixed: a crash.\n"
+        section, wrong = release_notes.section, release_notes.wrong
+        with mock.patch.object(release_notes, "section", lambda v, text=None: section(v, said)), mock.patch.object(release_notes, "wrong", lambda v: wrong(v, said)):
+            self.publish("mac", self.mac(version), "v" + version)
+        rel = self.there()[1]
+        self.assertTrue(rel["pre"])
+        self.assertIn("测试版（RC）", rel["body"])
+        self.assertEqual(self.links(rel), [f"Janus-Installer-macOS-{version}.dmg"])
+
+    def links(self, rel):
+        """The files the table offers, each at its own address in this release."""
+        found = re.findall(r"\[(\S+)\]\(https://github.com/duoyuli/Janus/releases/download/v(\S+?)/(\S+)\) \|", rel["body"])
+        for said, version, file in found:
+            self.assertEqual(said, file)
+            self.assertIn(version, file)
+        return [file for _, _, file in found]
+
+    def uses(self, rel):
+        """The files whose use is told."""
+        return re.findall(r"^\| `(\S+)` \|", rel["body"], re.M)
+
+
+class Notes(unittest.TestCase):
+    """The text both apps and GitHub show, from CHANGELOG.md."""
+
+    def test_the_cases_the_apps_are_tested_with_are_what_is_written(self):
+        said = (CASES / "changelog.md").read_text(encoding="utf-8")
+        names = [*release_files.names("mac", "2099.01.02").values(), *release_files.names("windows", "2099.01.02").values(), MANIFEST]
+        self.assertEqual(release_page.body("2099.01.02", ["mac", "windows"], names, release_notes.written(release_notes.section("2099.01.02", said))) + "\n",
+                         (CASES / "body.md").read_text(encoding="utf-8"))
+        self.assertEqual(release_notes.wrong("2099.01.02", said), [])
+        self.assertEqual(release_notes.written(release_notes.section("2099.01.01", said)), "### 修复\n\n- 只有中文  \n  真的。")
+        self.assertEqual(release_notes.written(release_notes.section("2099.01.03", said)), "")
+
+    def test_nothing_that_was_written_is_lost_or_said_twice(self):
+        versions = [line[3:].strip() for line in release_notes.CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("## 20")]
+        self.assertGreater(len(versions), 5)
+        word = re.compile(r"^- (?:%s)[：:]\s*" % "|".join(w for words, _ in release_notes.KINDS for w in words))
+        # Without what is told apart by where it stands: the kind, the platform, and the stop between the first sentence and the rest.
+        bare = lambda line: re.sub(r"^- (\*\*(macOS|Windows)\*\* · )?", "- ", line).replace(". ", "").rstrip("。.").casefold()  # noqa: E731
+        whole = lambda line: re.sub(r"[。.\s]", "", bare(line))  # noqa: E731
+        for version in versions:
+            with self.subTest(version):
+                said = release_notes.section(version)
+                wrote = [whole(word.sub("- ", line)) for line in said.splitlines() if line.strip() and not release_notes.heading(line)]
+                shown = [line for line in release_notes.written(said).replace("  \n  ", "").splitlines() if line.strip()]
+                left = [whole(line) for line in shown if not line.startswith(("### ", "<!-- -->", "**Windows** · ", "**macOS** · "))]
+                self.assertEqual(sorted(wrote), sorted(left))
+                self.assertEqual([shown.count(tag) for tag in (release_notes.FOLD, release_notes.END)], [1, 1])
+                self.assertEqual(release_notes.wrong(version), [])
+
+    def test_a_language_is_told_by_how_its_items_are_written(self):
+        """Not by how many words of each are in it."""
+        said = "**Mac**\n\n- 修复：Codex CLI MCP server OAuth token refresh 失败。\n\n**Mac**\n\n- Fixed: 「负责人空闲时也能接管」 is told apart."
+        self.assertEqual(release_notes.languages(said), tuple(said.split("\n\n**Mac**\n\n- Fixed")[0:1]) + ("**Mac**\n\n- Fixed: 「负责人空闲时也能接管」 is told apart.",))
+
+    def test_what_is_written_wrong_is_said_with_its_line(self):
+        good = "# x\n\n## 1\n\n**Mac 和 Windows**\n\n- 新功能：甲。\n- 修复：乙。\n\n**Mac**\n\n- 安全：丙。\n\n**Mac and Windows**\n\n- New: a.\n- Fixed: b.\n\n**Mac**\n\n- Security: c.\n"
+        self.assertEqual(release_notes.wrong("1", good), [])
+        for old, new, why in (("- Fixed: b.\n", "", "第 14 行起：Windows / macOS 的「修复」英文有 0 条，中文（第 5 行起）有 1 条"),
+                              ("- Fixed: b.", "- Improved: b.", "「改进」英文有 1 条"),
+                              ("**Mac and Windows**", "**Mac and Linux**", "第 14 行：认不出的小节标题「**Mac and Linux**」"),
+                              ("**Mac**\n\n- Security", "**Windows**\n\n- Security", "中英文的小节标题对不上"),
+                              ("**Mac**\n\n- 安全", "### Mac\n\n- 安全", "第 10 行：认不出的小节标题「### Mac」"),
+                              ("- 安全：丙。", "- Security: c.", "英文是 macOS（第 10 行）"),
+                              ("- Security: c.", "- 安全：丙。", "第 21 行：中文条目写在了英文后面（第 16 行已经是英文）"),
+                              (good[good.index("**Mac and"):], "", "第 5 行起：只有中文")):
+            with self.subTest(why):
+                self.assertIn(why, "\n".join(release_notes.wrong("1", good.replace(old, new, 1))))
+
+    def test_an_app_from_before_shows_no_tags(self):
+        """Up to 2026.12.28.1 both apps show what is above the first `---`, HTML as it is written, but no line that is a comment (the Mac's by this
+        very pattern, Windows' by how it starts)."""
+        above = (CASES / "body.md").read_text(encoding="utf-8").split("\n---\n")[0]
+        for line in above.splitlines():
+            if "<" in line:
+                self.assertRegex(line, "^<!--.*-->$")
 
 
 class WindowsKey(Release):

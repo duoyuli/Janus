@@ -11,6 +11,7 @@ It installs into this account and works in its real Janus home. Where either is 
 """
 
 import argparse
+import base64
 import glob
 import json
 import os
@@ -27,11 +28,12 @@ if not hasattr(os, "getuid"):
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..", "..")
 sys.path[:0] = [HERE, os.path.join(ROOT, "frontend", "windows", "scripts"), os.path.join(ROOT, "frontend", "macos", "e2e"), os.path.join(ROOT, "backend", "e2e"),
-                os.path.join(ROOT, "backend", "e2e", "windows")]
+                os.path.join(ROOT, "backend", "e2e", "windows"), os.path.join(ROOT, ".github", "scripts")]
 
 import lib  # noqa: E402
 from app import App, drawn, run_scenario, write_report  # noqa: E402
 from model_api import MODEL, ModelApi  # noqa: E402
+import release_files  # noqa: E402
 from package import package_version  # noqa: E402
 from lib import free_addr, say, scratch, wait  # noqa: E402
 from releases import Releases  # noqa: E402
@@ -154,7 +156,7 @@ class Ctx(lib.Ctx):
     def __init__(self, args, tmp, out):
         super().__init__(tmp=tmp, addr=free_addr(), version=args.version, home=HOME, out=out, app=None, github=None, model=None,
                          next=os.path.abspath(args.next), next_version=args.next_version, official=args.official)
-        self.setup = os.path.join(os.path.abspath(args.package), f"Janus-{args.version}-setup.exe")
+        self.setup = os.path.join(os.path.abspath(args.package), release_files.names("windows", args.version)["installer"])
 
     def publish(self):
         """The next release, as GitHub would have it."""
@@ -249,9 +251,9 @@ def opens(ctx, c):
 def unsigned(ctx, c, packages):
     """A release whoever can write to GitHub's could make, and nobody who has the key did."""
     files, release = ctx.github.files, ctx.github.list[0]
-    manifest, sig = "releases.win.json", "releases.win.json.sig"
-    said, signed = files[manifest], files[sig]
-    [name] = [n for n in files if n.endswith("-full.nupkg")]
+    manifest = release_files.MANIFEST
+    kept = files[manifest]
+    mine = release_files.read(kept)["windows"]
 
     def refuses(what, why="签名"):
         ctx.app.do("open updates")
@@ -262,17 +264,18 @@ def unsigned(ctx, c, packages):
         c(why in st["update"]["problem"]["title"] and not any(p.endswith(".nupkg") for p in ctx.github.asked) and ctx.api("GET", "/api/meta")["version"] == ctx.version,
           f"{what}：一个更新文件也没有下载，旧版照常在用（{st['update']['problem']['title']}）")
 
-    release["assets"] = [a for a in ctx.assets if a["name"] != sig]
+    def lists(**part):
+        files[manifest] = json.dumps({"platforms": {"windows": part}}).encode()
+
+    lists(manifest=mine["manifest"])
     refuses("没有签名的新版本不装")
-    release["assets"] = ctx.assets
-    files[sig] = files["strange.sig"]
+    lists(manifest=mine["manifest"], signature=base64.b64encode(files["strange.sig"]).decode())
     refuses("别人的钥匙签的不装")
-    files[sig] = signed
-    changed = json.loads(said)
-    next(a for a in changed["Assets"] if a["FileName"] == name)["SHA256"] = "0" * 64
-    files[manifest] = json.dumps(changed).encode()
+    changed = json.loads(mine["manifest"])
+    next(f for f in changed["files"] if f["kind"] == "full")["sha256"] = "0" * 64
+    lists(manifest=json.dumps(changed), signature=mine["signature"])
     refuses("签名以后改过更新清单的不装")
-    files[manifest] = said
+    files[manifest] = kept
     if ctx.official:
         refuses("测试钥匙签的，正式版不装")
     else:
@@ -302,7 +305,7 @@ def updates(ctx, c):
     ctx.github.broken = True
     ctx.app.do("update download")
     st = ctx.app.until(lambda s: said(s)["problem"], "说明下载的不对", timeout=180)
-    c("不完整" in said(st)["problem"]["title"] and not [n for n in os.listdir(packages) if package_version(ctx.next_version) in n], f"被改过的下载没有留下，也没有装（{said(st)['problem']['title']}）")
+    c("不完整" in said(st)["problem"]["title"] and not [n for n in os.listdir(packages) if ctx.next_version in n or package_version(ctx.next_version) in n], f"被改过的下载没有留下，也没有装（{said(st)['problem']['title']}）")
     c(ctx.api("GET", "/api/meta")["version"] == ctx.version, "旧版照常在用")
     ctx.github.broken = False
     # Velopack clears its folder after a download that failed; most people's still have the package they installed from.

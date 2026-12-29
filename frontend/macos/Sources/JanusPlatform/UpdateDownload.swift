@@ -3,7 +3,7 @@ import Foundation
 extension Updater {
     /// How far a download is, over all the parts of the update as one.
     package struct Download: Equatable {
-        /// Each part's size, as update.json gives it.
+        /// Each part's size, as the release's list gives it.
         let parts: [Int]
         /// Bytes here so far. It never goes back: news of a part can come after the next one started.
         package private(set) var done = 0

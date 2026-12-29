@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Janus.Base;
 
@@ -53,8 +54,8 @@ public sealed class UpdateException(string message) : Exception(message);
 /// <param name="keys">Who may say what a release is made of: whoever can change a release cannot sign for it.</param>
 public sealed partial class Releases(HttpClient http, Uri api, UpdateKeys keys)
 {
-    /// <summary>What scripts/package.py says of the files of a release for Windows.</summary>
-    private const string Manifest = "releases.win.json", Signature = Manifest + ".sig";
+    /// <summary>The list of a release's files for every platform (.github/scripts/release_files.py), each platform's part of it a text of its own.</summary>
+    private const string Manifest = "Janus-Update-manifest.json";
 
     /// <summary>The release to update to, if there is one, and on RC a stable version newer than the one running when there is no newer candidate. A release
     /// without files for Windows counts as none: the Mac's is not held up by it.</summary>
@@ -70,12 +71,15 @@ public sealed partial class Releases(HttpClient http, Uri api, UpdateKeys keys)
             // A tag has no release while it is being built, or when that failed.
             if (await Usable(await Get($"releases/tags/v{version}", stop), channel, current, stop) is { } found) return (found, null);
         if (!versions.Any(v => Channel.Stable.Carries(v) && Versions.IsNewer(v, current))) return (null, null);
-        return (null, await Get("releases/latest", stop) is { } latest && ForWindows(latest) is not null && Version(latest) is var stable && Versions.IsNewer(stable, current) ? stable : null);
+        return (null, await Get("releases/latest", stop) is { } latest && Version(latest) is var stable && Versions.IsNewer(stable, current) && await ForWindows(latest, stop) is not null ? stable : null);
     }
 
     private static string Version(Json release) => release["tag_name"].Str is ['v', .. var version] ? version : release["tag_name"].Str;
 
-    private static Uri? ForWindows(Json release) => release["draft"].Truthy ? null : Assets(release).GetValueOrDefault(Manifest);
+    /// <summary>Windows' part of the release's list; null when there is none. The list is away for a moment while a platform's part is added to it, so that is no
+    /// failure, and the other platforms' parts are none of this one's business.</summary>
+    private async Task<Json?> ForWindows(Json release, CancellationToken stop) =>
+        !release["draft"].Truthy && Assets(release).GetValueOrDefault(Manifest) is { } list && await Read(list, stop) is { } all && all["platforms"]["windows"] is { Object.Count: > 0 } mine ? mine : null;
 
     private static Dictionary<string, Uri> Assets(Json release)
     {
@@ -88,28 +92,38 @@ public sealed partial class Releases(HttpClient http, Uri api, UpdateKeys keys)
     private async Task<UpdateRelease?> Usable(Json? release, Channel channel, string current, CancellationToken stop)
     {
         if (release is not { } there || Version(there) is var version && (!channel.Carries(version) || !Versions.IsNewer(version, current))) return null;
-        if (ForWindows(there) is not { } manifest) return null;
-        var assets = Assets(there);
-        var said = await Fetch(manifest, stop) ?? throw new UpdateException(L.Text("发布里的更新清单不完整"));
-        // Before a word of it is read.
-        if (!assets.TryGetValue(Signature, out var signature) || await Fetch(signature, stop) is not { } signed || !keys.Signed(said, signed))
-            throw new UpdateException(L.Text("新版本没有 Janus 的签名，或者签名不对，没有更新"));
-        return Release(version, Parse(said), assets, there["body"].Str, Uri.TryCreate(there["html_url"].Str, UriKind.Absolute, out var page) ? page : null);
+        if (await ForWindows(there, stop) is not { } mine) return null;
+        // Before a word of it is read: the signature is of the whole text.
+        var said = Encoding.UTF8.GetBytes(mine["manifest"].Str);
+        if (!keys.Signed(said, Base64(mine["signature"].Str))) throw new UpdateException(L.Text("新版本没有 Janus 的签名，或者签名不对，没有更新"));
+        return Release(version, Parse(said), Assets(there), there["body"].Str, Uri.TryCreate(there["html_url"].Str, UriKind.Absolute, out var page) ? page : null);
     }
 
-    /// <summary>The release its manifest describes. One that does not say all of it, or says it of another version, is not taken.</summary>
-    internal static UpdateRelease Release(string version, Json manifest, Dictionary<string, Uri> assets, string notes, Uri? page)
+    /// <summary>Nothing for what is none: no key signs that.</summary>
+    private static byte[] Base64(string text)
     {
+        var read = new byte[text.Length];
+        return Convert.TryFromBase64String(text, read, out var length) ? read[..length] : [];
+    }
+
+    /// <summary>The release its manifest describes; null when this Windows is older than it asks for. One that does not say all of it, or says it of another version or
+    /// platform, is not taken.</summary>
+    internal static UpdateRelease? Release(string version, Json manifest, Dictionary<string, Uri> assets, string notes, Uri? page)
+    {
+        if (manifest["platform"].Str != "windows" || manifest["version"].Str != version || !System.Version.TryParse(manifest["minimumSystemVersion"].Str, out var minimum))
+            throw new UpdateException(L.Text("发布里的更新清单不完整"));
+        if (Environment.OSVersion.Version < minimum) return null;
         UpdateFile? full = null, difference = null;
-        foreach (var file in manifest["Assets"].Array)
+        foreach (var file in manifest["files"].Array.Where(f => f["kind"].Str is "full" or "delta"))
         {
-            var name = file["FileName"].Str;
+            var (name, delta) = (file["name"].Str, file["kind"].Str == "delta");
+            var from = delta ? Versions.OfPackage(file["from"].Str) : null;
             // The name is where it is put: nothing but a name.
-            if (file["PackageId"].Str != "Janus" || file["Version"].Str != Versions.OfPackage(version) || !Package().IsMatch(name) || !Sum().IsMatch(file["SHA256"].Str)
-                || file["Size"].Double is not > 0 || !assets.TryGetValue(name, out var url)) throw new UpdateException(L.Text("发布里的更新清单不完整"));
-            var one = new UpdateFile(name, file["SHA256"].Str, (long)file["Size"].Double!.Value, url, file["From"].String);
-            if (file["Type"].Str == "Full") full = one;
-            else if (file["Type"].Str == "Delta" && one.From is not null) difference = one;
+            if (!Package().IsMatch(name) || !Sum().IsMatch(file["sha256"].Str) || file["size"].Double is not > 0 || delta && from is null
+                || !assets.TryGetValue(name, out var url)) throw new UpdateException(L.Text("发布里的更新清单不完整"));
+            var one = new UpdateFile(name, file["sha256"].Str, (long)file["size"].Double!.Value, url, from);
+            if (delta) difference = one;
+            else full = one;
         }
         return new(version, full ?? throw new UpdateException(L.Text("发布里的更新清单不完整")), difference, notes, page);
     }

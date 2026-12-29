@@ -68,7 +68,6 @@
 "Token 用量偏高：已上报 %@ tokens，达到默认提醒阈值 %@" = "High token usage: %1$@ tokens reported, reaching the default threshold of %2$@";
 "macOS 权限" = "macOS Permissions";
 "shell 环境变量" = "Shell Environment Variables";
-"update.json 不完整" = "update.json is incomplete";
 "yyyy年M月d日" = "MMM d, yyyy";
 "yyyy年M月d日 HH:mm" = "MMM d, yyyy, HH:mm";
 "⚠ 有 %lld 个未提交改动（不会带进任务）" = "⚠ Uncommitted changes: %lld. Runs start without them.";
@@ -87,7 +86,6 @@
 "下一条事件" = "Next Event";
 "下一条事件（→）" = "Next Event (→)";
 "下载 %@ 失败" = "Could not download %@";
-"下载 update.json 失败" = "Could not download update.json";
 "不再提醒" = "Don’t ask again";
 "不到 1 秒" = "Under 1 sec";
 "跳过，让 Agent 接着干" = "Skip it and let the Agent carry on";
@@ -338,7 +336,6 @@
 "更多操作" = "More Actions";
 "更改" = "Change";
 "更改来源" = "Change Source";
-"最新的发布 %@ 没有 update.json，只能下载 DMG 手动安装" = "The latest release, %@, has no update.json. Download the DMG to install it manually.";
 "最近 %lld 个任务：%@" = "Last %lld runs: %@";
 "有新消息" = "New Messages";
 "有新消息，回到最新" = "New messages, jump to latest";
@@ -2062,6 +2059,7 @@
 "新功能" = "New";
 "改进" = "Improved";
 "修复" = "Fixed";
+"其他改动" = "Other";
 "帮助" = "Help";
 "再试一次。一直不行的话，在浏览器中打开发布页，下载安装包手动装。" = "Try again. If it keeps failing, open the release in your browser and install from there by hand.";
 "新版本没能换上，还在用原来的版本" = "The new version couldn't be put in place, so the old one is still in use";

@@ -1,19 +1,21 @@
 """Settings › 关于 › 更新 and what the sidebar says of it, from a stand-in for GitHub's releases to the moment the app would be replaced: that itself is
 install.py's, with an app that was installed."""
 
-import hashlib
+import base64
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from app import drawn
 from lib import wait
-from releases import Releases
+from releases import Releases, body, written
 from scenarios import scenario
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+import release_files  # noqa: E402
 import update_signing  # noqa: E402
 
 OLD, NEW, CANDIDATE = "2026.12.22.2", "2026.12.23", "2026.12.24-rc.1"
@@ -24,29 +26,40 @@ OLD_NOTES = """- 改进：默认数字员工有了英文名，界面是英文时
 
 - Improved: the default digital employees have English names.
 - Fixed: people in one task had the same color in the sidebar."""
-NEW_NOTES = """- 新功能：任务页有一条**时间线**，看得到每个人什么时候在做什么，也可以收起成一行。
+NEW_NOTES = """**Mac 和 Windows**
+
+- 新功能：任务页有一条**时间线**，看得到每个人什么时候在做什么，也可以收起成一行。
 - 改进：负责人在等协作者时，不再提醒你「等你回话」。只有没有你就进行不下去时才提醒。
 - 修复：重启后仍处于暂停的任务，管家看不到。
 
+**Windows**
+
+- 安全：不再去查网络路径上的文档。
+
+**Mac and Windows**
+
 - New: a task has a **timeline** of who was doing what, and when.
 - Improved: when the lead waits for its collaborators, you are no longer told so. You are only told when nothing goes on without you.
-- Fixed: the Steward could not see a task that was still paused after a restart."""
+- Fixed: the Steward could not see a task that was still paused after a restart.
+
+**Windows**
+
+- Security: documents on network paths are no longer looked for."""
 
 
 def publish(source, version, notes, key, size=SIZE):
-    """A release of `version` with what the app for Windows takes: its package, the manifest that describes it, and what `key` signs that with."""
-    year, month, day, *more = version.split("-")[0].split(".")
-    packed = f"{year}.{int(month) * 100 + int(day)}.{more[0] if more else 0}" + "".join(f"-{c}" for c in version.split("-")[1:])
-    name, data, manifest = f"Janus-{packed}-full.nupkg", os.urandom(size), f"{version}/releases.win.json"
+    """A release of `version` with what the app for Windows takes: its package, and the list whose part for Windows `key` signs."""
+    name, at, data = release_files.names("windows", version)["full"], f"{version}/list", os.urandom(size)
     source.files[name] = data
-    source.files[manifest] = json.dumps({"Assets": [{"PackageId": "Janus", "Version": packed, "Type": "Full", "FileName": name, "Size": size,
-                                                     "SHA256": hashlib.sha256(data).hexdigest().upper()}]}).encode()
-    source.files[manifest + ".sig"] = update_signing.signature(key, source.files[manifest])
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / name).write_bytes(data)
+        part = release_files.part("windows", version, "10.0.22000", Path(folder), {"full": {}})
+    part["signature"] = base64.b64encode(update_signing.signature(key, part["manifest"].encode())).decode()
+    source.files[at] = json.dumps({"platforms": {"mac": {"manifest": "{}"}, "windows": part}}).encode()
     source.list.insert(0, {"tag_name": f"v{version}", "draft": False, "prerelease": "-rc." in version, "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{version}",
-                           "body": f"{notes}\n\n---\n\n下载 Janus-{version}-setup.exe，双击安装。\n\nDownload Janus-{version}-setup.exe and run it.",
+                           "body": body(version, ["mac", "windows"], [name, release_files.MANIFEST], written(notes)),
                            "assets": [{"name": name, "browser_download_url": f"{source.url}/files/{name}"},
-                                      {"name": "releases.win.json", "browser_download_url": f"{source.url}/files/{manifest}"},
-                                      {"name": "releases.win.json.sig", "browser_download_url": f"{source.url}/files/{manifest}.sig"}]})
+                                      {"name": release_files.MANIFEST, "browser_download_url": f"{source.url}/files/{at}"}]})
 
 
 @scenario("updates")
@@ -66,7 +79,7 @@ def updates(ctx, c):
     update_signing.trial(keys)
     publish(source, OLD, OLD_NOTES, keys / "in-use.pem")
     with open(os.path.join(ctx.path("installed"), "release-notes.md"), "w", encoding="utf-8") as f:
-        f.write(OLD_NOTES)
+        f.write(written(OLD_NOTES) + "\n")
     env = {"JANUS_E2E_UPDATES": json.dumps({"releases": source.url, "version": OLD, "folder": ctx.path("installed"), "keys": update_signing.public_keys(keys / "keys.json")})}
     try:
         walk(ctx, c, source, env, keys)
@@ -112,8 +125,9 @@ def walk(ctx, c, source, env, keys):
     shot("updates-available")
     st = app.do("click 更新内容", "shot updates-notes-new")
     said = "\n".join(st["texts"])
-    c(f"{NEW} 更新了什么" in st["texts"] and [t for t in st["texts"] if t in ("新功能", "改进", "修复")] == ["新功能", "改进", "修复"], "先是新版本的，新功能、改进、修复依次分开")
-    c("Improved" not in said and "双击安装" not in said and "改进：" not in said, "只有中文，不带安装说明，每条不再重复是哪一类")
+    c(f"{NEW} 更新了什么" in st["texts"] and [t for t in st["texts"] if t in ("新功能", "改进", "修复", "其他")] == ["新功能", "改进", "修复", "其他"], "先是新版本的，新功能、改进、修复和其他依次分开")
+    c("Improved" not in said and "SmartScreen" not in said and "改进：" not in said, "只有中文，不带安装说明，每条不再重复是哪一类")
+    c("Windows · 安全" in said and "details" not in said and "###" not in said and "Mac 和 Windows" not in said, "只在一个平台上有的写明是哪个；没有折叠用的标记，也没有多出来的小标题")
     st = app.do("click 在 GitHub 上看")
     c(st["opened"][-1].endswith(NEW), "能去 GitHub 上看")
     st = app.do("click 现在这一版", "shot updates-notes-switched")

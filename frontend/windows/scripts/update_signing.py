@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The signature an installed Janus asks of a release before it updates: over `releases.win.json`, which names every file with its SHA-256.
+"""The signature an installed Janus asks of a release before it updates: over Windows' part of the list of update files
+(.github/scripts/release_files.py), which names every file with its SHA-256. The list for apps of 2026.12.28.1 or before, releases.win.json, is signed as well.
 The app is packed with two public keys (frontend/windows/update-keys.json): the one in use, and a spare for when that one is damaged or is to be replaced.
 
     update_signing.py make             once, by the maintainer on their Mac: makes both, in ~/.config/janus/signing/
@@ -27,11 +28,13 @@ import zipfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / ".github" / "scripts"))
+import release_files  # noqa: E402
 
 KEPT = Path.home() / ".config" / "janus" / "signing"
 KEYS = Path(__file__).resolve().parents[1] / "update-keys.json"
-MANIFEST = "releases.win.json"
-SIGNATURE = MANIFEST + ".sig"
+MANIFEST = release_files.MANIFEST
+OLD_SIGNATURE, OLD_MANIFEST = release_files.LEGACY["windows"]
 NAMES = ("inUse", "spare")
 # What comes before the point of every P-256 public key.
 P256 = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
@@ -107,31 +110,56 @@ def signed_by(keys, said, signed):
     return None
 
 
+def lists(folder):
+    """What there is to sign in `folder`, each with its signature: Windows' part of the list, and the list for older apps. A release has the first,
+    the second or both, by when it came out."""
+    found = []
+    if (folder / MANIFEST).is_file():
+        part = release_files.read((folder / MANIFEST).read_text(encoding="utf-8")).get("windows", {})
+        try:
+            found.append((part.get("manifest", "").encode(), base64.b64decode(part.get("signature", ""), validate=True)))
+        except ValueError:
+            found.append((part["manifest"].encode(), b""))
+    if (folder / OLD_MANIFEST).is_file():
+        found.append(((folder / OLD_MANIFEST).read_bytes(), (folder / OLD_SIGNATURE).read_bytes() if (folder / OLD_SIGNATURE).is_file() else b""))
+    return found
+
+
 def listed(folder, tag, every=True):
-    """The files the list in `folder` names, all of them of version `tag` and as it says; without `every`, one that is not there is left out."""
+    """The update files the lists in `folder` name, {kind: name}, all of them of version `tag` and as they say; without `every`, one that is not
+    there is left out."""
     from package import package_version
 
-    packed = package_version(tag.removeprefix("v"))
-    files = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))["Assets"]
-    if sorted(f["Type"] for f in files) not in (["Full"], ["Delta", "Full"]):
-        raise SystemExit("更新清单里的文件不对：要一个整包，至多再加一个差分")
-    for file in files:
-        name = file["FileName"]
-        if file["PackageId"] != "Janus" or file["Version"] != packed or not re.fullmatch(r"Janus-[0-9A-Za-z.\-]+\.nupkg", name):
-            raise SystemExit(f"更新清单里的 {name} 不是 {tag} 的")
-        if every or (folder / name).exists():
-            data = (folder / name).read_bytes()
-            if len(data) != file["Size"] or hashlib.sha256(data).hexdigest() != file["SHA256"].lower():
-                raise SystemExit(f"{name} 和更新清单说的不一样")
-    return files
+    version = tag.removeprefix("v")
+    said = []
+    if (folder / MANIFEST).is_file():
+        part = json.loads(release_files.read((folder / MANIFEST).read_text(encoding="utf-8"))["windows"]["manifest"])
+        said.append([{**f, "ours": (part["platform"], part["version"]) == ("windows", version)} for f in part["files"] if f["kind"] != "installer"])
+    if (folder / OLD_MANIFEST).is_file():
+        said.append([{"kind": f["Type"].lower(), "name": f["FileName"], "size": f["Size"], "sha256": f["SHA256"].lower(),
+                      "ours": f["PackageId"] == "Janus" and f["Version"] == package_version(version)}
+                     for f in json.loads((folder / OLD_MANIFEST).read_text(encoding="utf-8"))["Assets"]])
+    for files in said:
+        if sorted(f["kind"] for f in files) not in (["full"], ["delta", "full"]):
+            raise SystemExit("更新清单里的文件不对：要一个整包，至多再加一个差分")
+        for file in files:
+            name = file["name"]
+            if not file["ours"] or not re.fullmatch(r"Janus-[0-9A-Za-z.\-]+\.nupkg", name):
+                raise SystemExit(f"更新清单里的 {name} 不是 {tag} 的")
+            if every or (folder / name).exists():
+                data = (folder / name).read_bytes()
+                if len(data) != file["size"] or hashlib.sha256(data).hexdigest() != file["sha256"]:
+                    raise SystemExit(f"{name} 和更新清单说的不一样")
+    if not said or any({f["kind"]: f["name"] for f in files} != {f["kind"]: f["name"] for f in said[0]} for files in said):
+        raise SystemExit("更新清单不全，或者两份说的文件不一样")
+    return {f["kind"]: f["name"] for f in said[0]}
 
 
 def for_release(folder, files, keys):
     """Stop unless nothing but `files` would go out, and the app in them asks for these keys: one packed for a test asks for others."""
-    if {p.name for p in folder.glob("*.nupkg")} != {f["FileName"] for f in files}:
+    if {p.name for p in folder.glob("*.nupkg")} != set(files.values()):
         raise SystemExit("有更新清单里没有的更新文件")
-    [full] = [f["FileName"] for f in files if f["Type"] == "Full"]
-    with zipfile.ZipFile(folder / full) as z:
+    with zipfile.ZipFile(folder / files["full"]) as z:
         [app] = [n for n in z.namelist() if n.endswith("/Janus.dll")]
         said = z.read(app)
     if not all(key.encode() in said for key in keys):
@@ -173,14 +201,21 @@ def sign(folder, tag, private):
     if public_of(private) not in keys:
         raise SystemExit("私钥和 update-keys.json 里的公钥对不上，签了应用也不认")
     for_release(folder, listed(folder, tag), keys)
-    said = (folder / MANIFEST).read_bytes()
-    (folder / SIGNATURE).write_bytes(signature(private, said))
+    put(folder, private)
     check(folder, tag)
+
+
+def put(folder, private):
+    """Sign both lists. The new one carries its signature, over all the text of Windows' part."""
+    part = release_files.read((folder / MANIFEST).read_text(encoding="utf-8"))["windows"]["manifest"]
+    release_files.write(folder / MANIFEST, {"windows": {"manifest": part, "signature": base64.b64encode(signature(private, part.encode())).decode()}})
+    (folder / OLD_SIGNATURE).write_bytes(signature(private, (folder / OLD_MANIFEST).read_bytes()))
 
 
 def check(folder, tag):
     keys = public_keys()
-    if not (folder / SIGNATURE).is_file() or not signed_by(keys, (folder / MANIFEST).read_bytes(), (folder / SIGNATURE).read_bytes()):
+    there = lists(folder)
+    if not there or not all(signed_by(keys, said, signed) for said, signed in there):
         raise SystemExit(f"{tag} 的更新清单没有签名，或者签名不对")
     listed(folder, tag, every=False)
     print(f"{tag} 的更新清单签名正确")

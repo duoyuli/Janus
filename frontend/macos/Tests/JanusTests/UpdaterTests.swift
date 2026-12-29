@@ -32,17 +32,18 @@ import Testing
     let tags = ["2026.11.26.9", "2026.11.27-rc.1", "2026.11.27-rc.10", "2026.11.27-rc.9", "2026.11.27", "2026.11.20-rc.4", "2026.11.28", "x"]
     #expect(Updater.candidates(tags, newerThan: "2026.11.26") == ["2026.11.27-rc.10", "2026.11.27-rc.9"])
     #expect(Updater.candidates(tags, newerThan: "2026.11.27").isEmpty, "the version a candidate led to is newer than it")
-    let rel = { (draft: Bool, manifest: Bool) -> JSON in ["draft": JSON(draft), "assets": manifest ? [["name": "update.json"]] : []] }
+    let rel = { (draft: Bool, manifest: Bool) -> JSON in ["draft": JSON(draft), "assets": manifest ? [["name": "Janus-Update-manifest.json"]] : []] }
     #expect(Updater.installable(rel(false, true)) && !Updater.installable(rel(true, true)) && !Updater.installable(rel(false, false)))
 }
 
 private func release(node: String) throws -> Updater.Release {
-    let m: JSON = ["version": "2026.11.02", "minimumSystemVersion": "14.0", "parts": [
-        ["name": "app", "file": "Janus-2026.11.02-app.tar.gz", "sha256": JSON(String(repeating: "a", count: 64)), "size": 5_000_000, "content": "2026.11.02"],
-        ["name": "node", "file": "Janus-2026.11.02-node.tar.gz", "sha256": JSON(String(repeating: "b", count: 64)), "size": 50_000_000, "content": JSON(node)],
+    let m: JSON = ["version": "2026.11.02", "minimumSystemVersion": "14.0", "files": [
+        ["kind": "installer", "name": "Janus-Installer-macOS-2026.11.02.dmg", "sha256": "?", "size": 1],
+        ["kind": "app", "name": "Janus-Update-macOS-2026.11.02-app.tar.gz", "sha256": JSON(String(repeating: "a", count: 64)), "size": 5_000_000, "content": "2026.11.02"],
+        ["kind": "node", "name": "Janus-Update-macOS-2026.11.02-nodejs.tar.gz", "sha256": JSON(String(repeating: "b", count: 64)), "size": 50_000_000, "content": JSON(node)],
     ]]
     let base = "https://github.com/o/r/releases/download/v2026.11.02/"
-    let assets = Dictionary(uniqueKeysWithValues: ["Janus-2026.11.02-app.tar.gz", "Janus-2026.11.02-node.tar.gz"].map { ($0, URL(string: base + $0)!) })
+    let assets = Dictionary(uniqueKeysWithValues: ["Janus-Update-macOS-2026.11.02-app.tar.gz", "Janus-Update-macOS-2026.11.02-nodejs.tar.gz"].map { ($0, URL(string: base + $0)!) })
     return try Updater.release(from: m, assets: assets, notes: "", page: nil)
 }
 
@@ -52,7 +53,7 @@ private func release(node: String) throws -> Updater.Release {
     #expect(Updater.plan(r, installedNode: "n0").map(\.name) == ["app", "node"])
     #expect(Updater.plan(r, installedNode: nil).map(\.name) == ["app", "node"], "an app without update-parts.json")
     // A part the release does not carry makes the manifest unusable.
-    #expect(throws: UpdateError.self) { try Updater.release(from: ["version": "1", "parts": [["name": "app", "file": "x", "sha256": JSON(String(repeating: "a", count: 64))]]], assets: [:], notes: "", page: nil) }
+    #expect(throws: UpdateError.self) { try Updater.release(from: ["version": "1", "files": [["kind": "app", "name": "x", "sha256": JSON(String(repeating: "a", count: 64))]]], assets: [:], notes: "", page: nil) }
 }
 
 /// The parts of an update make one progress: bytes over the size of all of them. It never goes back,
