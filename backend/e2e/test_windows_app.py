@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Tests of how `frontend/windows/e2e/product.py` runs the Windows app's scenarios side by side: no window opens
-while another scenario may have a menu open. And of what `install.py` tries of an installer, and `package.py` sees in what it packed. They run anywhere, with scenarios and apps of their own.
+while another scenario may have a menu open. Of a key that did not reach the app. And of what `install.py` tries of an installer, and `package.py` sees in what it packed. They run anywhere, with scenarios and apps of their own.
 Run: `python3 -I backend/e2e/test_windows_app.py`.
 """
 
 import contextlib
 import io
+import json
 import os
 import random
 import sys
@@ -29,6 +30,8 @@ import install  # noqa: E402
 import package  # noqa: E402
 import product  # noqa: E402
 import scenarios  # noqa: E402
+import lib  # noqa: E402  (product puts where it and `app` are on the path)
+import app as driven  # noqa: E402
 
 
 class Beside(unittest.TestCase):
@@ -105,6 +108,31 @@ class Beside(unittest.TestCase):
             ctx.open()
 
         self.assertEqual(self.run_all({"a": ["menus"]}, body)[0], 1)
+
+
+class Missed(unittest.TestCase):
+    def test_a_key_that_did_not_reach_the_app_ends_the_scenario(self):
+        """The app here is a stand-in that takes each batch and writes the state the driver would."""
+        def told(app, *lines, **state):
+            def answer():
+                at = Path(app.dir)
+                while not (at / "cmd").exists() or not (at / "cmd").stat().st_size:
+                    time.sleep(0.01)
+                name = (at / "cmd").read_text(encoding="utf-8").split("state ")[-1].strip()
+                (at / "cmd").write_text("")
+                (at / f"{name}.json").write_text(json.dumps(state), encoding="utf-8")
+            writer = threading.Thread(target=answer)
+            writer.start()
+            try:
+                return app.do(*lines)
+            finally:
+                writer.join()
+        with tempfile.TemporaryDirectory() as tmp:
+            app = object.__new__(driven.App)
+            app.dir, app.n, app.lock, app.proc = tmp, 0, threading.Lock(), mock.Mock(poll=lambda: None)
+            self.assertEqual(told(app, "letters 审查", missed=[], focused="找人")["focused"], "找人")
+            with self.assertRaisesRegex(lib.Failure, "没打进去.*letters 审查: in front is"):
+                told(app, "letters 审查", "key down", missed=["letters 审查: in front is ConsoleWindowClass"])
 
 
 class Installer(unittest.TestCase):

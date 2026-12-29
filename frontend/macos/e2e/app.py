@@ -97,7 +97,11 @@ class App:
                         return json.load(f)
                 if ended is not None:
                     raise Failure(f"应用执行 {' / '.join(lines) or 'state'} 时退出了（{ended}）")
-            return wait(told, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
+            st = wait(told, f"应用执行 {' / '.join(lines) or 'state'}", timeout)
+            # What follows would be about an app that was not told what it should have been.
+            if st.get("missed"):
+                raise Failure(f"没打进去，按键或点击没有到应用：{'；'.join(st['missed'])}")
+            return st
 
     def until(self, pred, what, *lines, timeout=60, show=None):
         """Repeat the commands until the state satisfies `pred`; the last state is returned. On

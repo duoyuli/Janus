@@ -88,7 +88,7 @@ def dispatch_asks_settled(ctx, c):
     run.act("answer", key=asked[0], answer="甲")
     st = app.until(lambda s: waits(s) == [f"{run.id}/{asked[1]}"] and notes(s) == [""], "别处答掉的提问消失，换成下一个，空着", show=waits)
     c(lead(st)["draft"] == "还有一件\nabc", f"写的字移到输入框，接在原来那句后面（{lead(st)['draft']!r}）")
-    st = app.do("letters xyz", "shot dispatch-asks-kept")
+    st = app.do("letters-anywhere xyz", "shot dispatch-asks-kept")
     c(notes(st) == [""], f"接着打的字没有进下一个（{notes(st)}）")
     c(all(drawn(app.picture(p)) for p in ("dispatch-asks-writing", "dispatch-asks-kept")) and not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']} {st['problems']}，dispatch-asks-writing.png、dispatch-asks-kept.png）")
     leave(app)

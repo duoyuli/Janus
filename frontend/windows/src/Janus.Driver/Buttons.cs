@@ -138,7 +138,7 @@ internal static class Buttons
             ?? throw new InvalidOperationException($"no link 「{said}」 on screen");
         link.Focus(FocusState.Keyboard);
         await Task.Delay(50);
-        Hand.Press(window, 0x0D);
+        await Hand.Press(window, 0x0D);
         await Task.Delay(300);
     }
 

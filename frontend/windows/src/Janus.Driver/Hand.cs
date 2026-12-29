@@ -17,7 +17,7 @@ internal static partial class Hand
     /// <summary>The pointer to the middle of what is seen of <paramref name="on"/>.</summary>
     public static async Task Point(MainWindow window, FrameworkElement on)
     {
-        var handle = Front(window);
+        var handle = await Front(window);
         var page = window.Page;
         var seen = on.TransformToVisual(page).TransformBounds(new(0, 0, on.ActualWidth, on.ActualHeight));
         seen.Intersect(new Rect(0, 0, page.ActualWidth, page.ActualHeight));
@@ -79,18 +79,18 @@ internal static partial class Hand
     }
 
     /// <summary>A key, with the one held down meanwhile.</summary>
-    public static void Press(MainWindow window, ushort key, ushort? with = null) => Press(window, key, with is { } one ? [one] : []);
+    public static Task Press(MainWindow window, ushort key, ushort? with = null) => Press(window, key, with is { } one ? [one] : []);
 
-    public static void Press(MainWindow window, ushort key, IReadOnlyList<ushort> with)
+    public static async Task Press(MainWindow window, ushort key, IReadOnlyList<ushort> with)
     {
-        Front(window);
+        await Front(window);
         Send([.. with.Select(k => Key(k, up: false)), Key(key, up: false), Key(key, up: true), .. with.Reverse().Select(k => Key(k, up: true))]);
     }
 
     /// <summary>A key kept down for a second, which goes on being heard as a keyboard repeats it. Not all at once: Windows makes one of the repeats an app has not come to yet.</summary>
     public static async Task Hold(MainWindow window, ushort key, IReadOnlyList<ushort> with)
     {
-        Front(window);
+        await Front(window);
         Send([.. with.Select(k => Key(k, up: false))]);
         for (var i = 0; i < 20; i++)
         {
@@ -101,20 +101,45 @@ internal static partial class Hand
     }
 
     /// <summary>Text as a keyboard of any language gives it, letter by letter.</summary>
-    public static void Type(MainWindow window, string text)
+    public static async Task Type(MainWindow window, string text)
     {
         const uint unicode = 4, up = 2;
-        Front(window);
+        await Front(window);
         foreach (var letter in text) Send(new Input { Kind = 1, Scan = letter, KeyFlags = unicode }, new Input { Kind = 1, Scan = letter, KeyFlags = unicode | up });
     }
 
-    /// <summary>The app's window in front of the others, as the person works in it.</summary>
-    public static nint Front(MainWindow window)
+    /// <summary>The app's window in front of the others, as the person works in it. Windows may refuse that, or something else come in front for a moment; what is typed then
+    /// goes there, and nothing says so. So this waits until the window, or one it owns, is in front, and `Missed` tells which one stayed there.</summary>
+    public static async Task<nint> Front(MainWindow window)
     {
         if (Shared) throw new InvalidOperationException("this scenario runs beside others and has no keys, mouse or window in front: take `beside` off it");
+        const uint rootOwner = 3;
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         SetForegroundWindow(handle);
+        for (var waited = 0; GetAncestor(GetForegroundWindow(), rootOwner) != handle; waited++)
+        {
+            if (waited == 50) throw new Missed($"the app's window did not come in front in five seconds; {InFront()} is");
+            await Task.Delay(100);
+            SetForegroundWindow(handle);
+        }
         return handle;
+    }
+
+    /// <summary>The window in front: its kind, its title and whose it is.</summary>
+    public static unsafe string InFront()
+    {
+        var front = GetForegroundWindow();
+        if (front == 0) return "no window";
+        char* kind = stackalloc char[128], title = stackalloc char[128];
+        _ = GetWindowThreadProcessId(front, out var id);
+        var whose = "";
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById((int)id);
+            whose = process.ProcessName;
+        }
+        catch (ArgumentException) { }
+        return $"{new string(kind, 0, GetClassNameW(front, kind, 128))} 「{new string(title, 0, GetWindowTextW(front, title, 128))}」 of {whose} ({id})";
     }
 
     private static Input Key(ushort key, bool up) => new() { Kind = 1, Key = key, Scan = (ushort)MapVirtualKeyW(key, 0), KeyFlags = (up ? 2u : 0) | (key is >= 0x21 and <= 0x28 ? 1u : 0) };
@@ -155,9 +180,20 @@ internal static partial class Hand
     [LibraryImport("user32")]
     private static partial nint WindowFromPoint(Place p);
     [LibraryImport("user32")]
+    private static partial nint GetForegroundWindow();
+    [LibraryImport("user32")]
+    private static partial nint GetAncestor(nint window, uint which);
+    [LibraryImport("user32")]
+    private static partial uint GetWindowThreadProcessId(nint window, out uint process);
+    [LibraryImport("user32")]
+    private static unsafe partial int GetWindowTextW(nint window, char* text, int size);
+    [LibraryImport("user32")]
     private static unsafe partial int GetClassNameW(nint window, char* name, int size);
     [LibraryImport("user32")]
     private static partial uint MapVirtualKeyW(uint code, uint type);
     [LibraryImport("user32", SetLastError = true)]
     private static partial uint SendInput(uint count, [In] Input[] inputs, int size);
 }
+
+/// <summary>What was typed or clicked did not get to where it was meant to. The rest of the batch is not run: it would be about something else.</summary>
+internal sealed class Missed(string why) : Exception(why);
