@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from app import drawn
 from lib import subtask, wait
-from scenarios import scenario, tab_to
+from scenarios import leave, scenario, tab_to
 
 NOTE = "补充说明，或写别的回答"
 
@@ -191,29 +191,54 @@ def answering(ctx, c):
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
 
 
-@scenario("settled-elsewhere", beside=True)
+@scenario("settled-elsewhere")
 def settled_elsewhere(ctx, c):
-    """表单写到一半，在别处答掉了：卡片消失，写了的字移到输入框，接在原来那句后面，并说一句；接着打的字不进下一张卡片"""
+    """回答写到一半，在别处答掉了：对话里成员的表单、输入框上方负责人的提问都会消失，写了的字移到输入框，接在原来那句后面，并说一句；接着打的字不进下一张卡片"""
     ctx.serve()
     t = ctx.team("settled", lead="claude", members=("m1", "m2"), script={"T1": ["elicit"], "T2": ["elicit"]})
     run = t.run("先问清楚再做")
+    lead = run.lead()
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
-    first, second = (run.wait_event("input.requested", subtask=id_)["data"]["key"] for id_ in ("T1", "T2"))
+    form = [run.wait_event("input.requested", subtask=id_)["data"]["key"] for id_ in ("T1", "T2")][0]
     app = ctx.open()
     app.ready()
-    waits = lambda s: [r["key"] for r in s["run"]["conversations"]["member:lead"]["requests"]] if s["run"] and s["run"]["loaded"] else []  # noqa: E731
-    st = app.until(lambda s: set(waits(s)) == {first, second}, "两张表单等着", "appearance light", f"open run:{run.id}", show=waits)
-    front, behind = waits(st)
-    subtask_of = {first: "T1", second: "T2"}
-    app.do("draft member:lead 还有一件", "fill Name 写到一半", "shot settled-writing")
-    run.act("input", key=front, subtask=subtask_of[front], action="decline")
-    st = app.until(lambda s: waits(s) == [behind], "别处答掉的那张消失", show=waits)
-    draft = st["run"]["conversations"]["member:lead"]["draft"]
-    c(draft == "还有一件\nName：写到一半", f"写了一半的字移到输入框，接在原来那句后面（{draft!r}）")
+
+    def talk(s):
+        return s["run"]["conversations"]["member:lead"] if s["run"] and s["run"]["loaded"] else {"requests": [], "draft": ""}
+
+    def waits(s):
+        return [r["key"] for r in talk(s)["requests"]]
+
+    def written(s, name):
+        return [f["text"] for f in s["fields"] if f["name"] == name]
+
+    # What a member asks is in the conversation, where it asked.
+    app.until(lambda s: written(s, "Name") == ["", ""], "两个成员的表单在负责人的对话里", "appearance light", f"open run:{run.id}", show=lambda s: s["fields"])
+    st = app.do("draft member:lead 还有一件", "fill Name 写到一半", "shot settled-writing")
+    c(written(st, "Name") == ["写到一半", ""], f"写在第一张里（{written(st, 'Name')}）")
+    run.act("input", key=form, subtask="T1", action="decline")
+    st = app.until(lambda s: written(s, "Name") == [""], "别处答掉的那张消失，另一张还空着", show=lambda s: s["fields"])
+    draft = "还有一件\nName：写到一半"
+    c(talk(st)["draft"] == draft, f"写了一半的字移到输入框，接在原来那句后面（{talk(st)['draft']!r}）")
     c("这个请求不用回答了，你写的已移到输入框" in st["toasts"], "说了一句字到哪去了")
+
+    # What the lead asks is over the composer, one at a time: the next one takes its place under the person's fingers.
+    asked = []
+    for question in ("部署到哪个环境？", "什么时候发？"):
+        _, err = lead.call("ask_user", {"question": question, "why": "只有你能定", "options": ["甲", "乙"]})
+        c(not err, f"负责人提问：{question}")
+        asked.append(run.wait_event("question.escalated", data__question=question)["data"]["key"])
+    st = app.until(lambda s: set(waits(s)) == set(asked) and written(s, NOTE), "两个提问在输入框上方", show=waits)
+    front, behind = waits(st)
+    tab_to(app, NOTE)
+    st = app.do("letters abc", "shot settled-asked")
+    c(written(st, NOTE) == ["abc"], f"正写着第一个的回答（{written(st, NOTE)}）")
+    run.act("answer", key=front, answer="甲")
+    st = app.until(lambda s: waits(s) == [behind], "别处答掉的提问消失，换成下一个", show=waits)
+    c(talk(st)["draft"] == draft + "\nabc", f"写的字也移到输入框（{talk(st)['draft']!r}）")
     st = app.do("letters xyz", "shot settled-kept")
-    c(not any("xyz" in f["text"] for f in st["fields"] if f["name"] == "Name"), "接着打的字没有进下一张表单（settled-writing.png、settled-kept.png）")
-    c(drawn(app.picture("settled-kept")) and not st["unknown"], "没有不认的命令")
+    c(not any("xyz" in text for text in written(st, NOTE)), f"接着打的字没有进下一张（{written(st, NOTE)}，settled-writing.png、settled-asked.png、settled-kept.png）")
+    c(all(drawn(app.picture(p)) for p in ("settled-writing", "settled-asked", "settled-kept")) and not st["unknown"] and not st["problems"], f"没有不认的命令，也没出错（{st['unknown']} {st['problems']}）")
     leave(app)
     t.fake.finish_lead("停在这里")
 
