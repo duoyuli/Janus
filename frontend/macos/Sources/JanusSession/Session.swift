@@ -148,6 +148,17 @@ struct ComposerArea: View {
             }
             PlanStrip(steps: info.plan, left: info.planLeft).padding(.horizontal, inner)
             PendingTray(pending: info.pending).padding(.horizontal, inner)
+            if place == .page, let left = st.page.copy?.left {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "square.on.square").font(.icon(.small)).accessibilityHidden(true)
+                    Text(verbatim: left.text).lineLimit(1).truncationMode(.middle)
+                    Button(L.text("看改动")) { run.showChanges() }.buttonStyle(.textLink)
+                        .probedButton(L.text("看改动"), id: buttonsId) { run.showChanges() }
+                }
+                .font(.note).foregroundStyle(Color.dim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, inner)
+            }
             let to = target
             let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }

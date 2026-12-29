@@ -12,7 +12,7 @@ public sealed partial class StewardStore
     public async Task<bool> SetDirect(string project, bool on)
     {
         if (on && !await Root.Services.Effects.Ask(new(L.Text($"让管家在「{Root.Project(project)?.Name ?? project}」里直接开工？"),
-            L.Text("它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。"),
+            L.Text("它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。不是 Git 仓库的，直接改项目文件夹；Git 仓库里没有没提交的内容、也没有别的活在直接改时直接改，否则先改副本。团队做的交付时没有遗留问题就自动提交或合并，一个人做的等你说了才提交或合并。\n\n中途停下，已经做的不会撤回。"),
             L.Text("允许直接开工")))) return false;
         return await Save(("autoDispatch", Json.Of((project, on))));
     }

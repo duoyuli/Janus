@@ -84,3 +84,18 @@ import Testing
     review.removeComment(4)
     #expect(run.reviewed([new, piece]) == new)
 }
+
+/// A chat's changes are read in two parts, counted only when every file is listed.
+@Test func aChatsChangesTellWhatWasBroughtIn() {
+    let files: JSON = [["id": 0, "path": "a.ts", "carried": true], ["id": 1, "path": "b.ts"], ["id": 2, "path": "c.md", "carried": true]]
+    let all = DiffList(["files": files, "total": 3, "matched": 3]).ofCopy(searching: false)
+    #expect(all.map(\.title) == [L.text("它改的 \(1) 个"), L.text("你原来没提交、带进来的 \(2) 个")])
+    #expect(all.map { $0.files.map(\.path) } == [["b.ts"], ["a.ts", "c.md"]])
+
+    let some = DiffList(["files": files, "total": 900, "matched": 900])
+    #expect(some.ofCopy(searching: false).map(\.title) == [L.text("它改的"), L.text("你原来没提交、带进来的")], "a list cut short does not say how many there are")
+    #expect(some.ofCopy(searching: true).count == 2)
+
+    let own = DiffList(["files": [["id": 0, "path": "b.ts"]], "total": 1, "matched": 1])
+    #expect(own.ofCopy(searching: false).map(\.title) == [L.text("它改的 \(1) 个")], "nothing brought in has no heading")
+}

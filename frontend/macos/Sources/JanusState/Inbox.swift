@@ -73,7 +73,7 @@ package enum InboxKind: String, CaseIterable {
     case leadQuestion = "lead_question"
     case failed, blocked
     case delivered
-    case mergeBlocked = "merge_blocked"
+    case mergeBlocked = "merge_blocked", leftInCopy = "left_in_copy"
     case held, interrupted, consolidated
     case consolidationFailed = "consolidation_failed"
 
@@ -88,6 +88,7 @@ package enum InboxKind: String, CaseIterable {
         case .loopTouched, .trace: "doc.badge.ellipsis"
         case .loopFailed: "exclamationmark.triangle"
         case .conflict, .mergeBlocked: "arrow.triangle.merge"
+        case .leftInCopy: "square.on.square"
         case .overstep: "arrow.right.to.line"
         case .splitRequest: "exclamationmark.circle.fill"
         case .leadQuestion: "questionmark.circle.fill"

@@ -80,8 +80,6 @@ def project_chats(ctx, c):
     c(not err and [m["title"] for m in kept] == ["README 要短"] and kept[0]["recordId"] == chat, f"一个人做时能记项目记忆，记着是哪个对话写的（{said[:40]}）")
     again = draft()
     c(len(again["warnings"]) == 1 and text in again["warnings"][0], f"同一个文件夹里再开一件事时提醒开着的那个（{again['warnings']}）")
-    with open(os.path.join(project, "todo.md"), "w") as f:
-        f.write("not committed\n")
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: listed(s, pid)[chat]["people"] == [t.member_agent["name"]] and chat not in [x["id"] for x in s["sidebar"]["loose"]],
                "对话打开，侧栏把它列在项目下，不在临时对话里", pages=("open solo:" + chat,))
@@ -101,6 +99,8 @@ def project_chats(ctx, c):
           f"应用：试聊直接开了和数字员工的临时对话，在它自己的目录里，等用户先说（{tried['workdir']}）")
         ctx.api("DELETE", ctx.at(tried['id']))
 
+    with open(os.path.join(project, "todo.md"), "w") as f:
+        f.write("not committed\n")
     ctx.api("DELETE", ctx.at(chat))
     c(read_file(os.path.join(project, "todo.md")) == "not committed\n" and read_file(os.path.join(project, "README.md")) == "notes\n",
       "删除对话不碰项目文件夹里的文件")

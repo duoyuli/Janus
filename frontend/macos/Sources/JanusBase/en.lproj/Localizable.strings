@@ -743,7 +743,7 @@
 "没有写职责" = "No duty written";
 "会话中" = "In session";
 "已结束" = "Ended";
-"%@的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 %@ 里的文件不受影响。" = "The messages and logs of %1$@ are deleted for good; a live session stops. The files in the project %2$@ stay as they are.";
+"%@的聊天记录和日志都会删除，找不回来；进行中的会话会停止。还没合并回分支的改动先存成补丁；项目 %@ 里的文件不受影响。" = "The messages and logs of %1$@ are deleted for good; a live session stops. Changes not merged into your branch yet are kept as a patch first; the files in the project %2$@ stay as they are.";
 "想让 %@ 做什么？" = "What should %@ do?";
 "先写下想做的事" = "Write what you want done first";
 "试聊" = "Try";
@@ -1648,7 +1648,7 @@
 "让管家直接开工" = "Let the steward start work directly";
 "打开：你让它做的事马上开始。关着：先给你看草稿，你点「派出」才开始。" = "On: what you ask for starts right away. Off: you see a draft first, and it starts when you click Dispatch.";
 "让管家在「%@」里直接开工？" = "Let the steward start work directly in %@?";
-"它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。一个人做的，和不是 Git 仓库的，直接改项目文件夹；Git 仓库里团队做的先改副本，交付时没有遗留问题就自动合并。\n\n中途停下，已经做的不会撤回。" = "It may mishear you, pick the wrong project or person, or be misled by words in an email or a web page, and work begins before you have looked.\n\nThe agents doing it change this project's files, run commands and use up your quota. Work done by one person, or in a folder that is not a Git repository, changes the project folder directly. A team in a Git repository changes a copy, merged automatically on delivery when nothing is left unresolved.\n\nStopping halfway does not take back what was done.";
+"它可能听错、选错项目或人，也可能被邮件、网页里的话带偏，你还没看就开始做。\n\n做事的 Agent 会改这个项目的文件、运行命令，也会消耗额度。不是 Git 仓库的，直接改项目文件夹；Git 仓库里没有没提交的内容、也没有别的活在直接改时直接改，否则先改副本。团队做的交付时没有遗留问题就自动提交或合并，一个人做的等你说了才提交或合并。\n\n中途停下，已经做的不会撤回。" = "It may mishear you, pick the wrong project or person, or be misled by words in an email or a web page, and work begins before you have looked.\n\nThe agents doing it change this project's files, run commands and use up your quota. A folder that is not a Git repository is changed directly. So is a Git repository with nothing uncommitted and no other work changing it directly; otherwise a copy is changed. A team's work is committed or merged automatically on delivery when nothing is left unresolved; one person's waits for you to say so.\n\nStopping halfway does not take back what was done.";
 "允许直接开工" = "Let It Start Directly";
 "项目不在了" = "Project Not There";
 "它已经从 Janus 里删除，项目文件夹没有动。想接着用，就用这个文件夹再新建一个项目。" = "It was deleted from Janus; its folder was not touched. To keep working there, add a project with that folder again.";
@@ -1996,6 +1996,12 @@
 "直接改 %@" = "Works in %@ itself";
 "看哪一部分的改动" = "Which changes to show";
 "看改动" = "Changes";
+"%lld 个文件还在副本里" = "Files still in the copy: %lld";
+"它改的 %lld 个" = "What it changed: %lld";
+"它改的" = "What it changed";
+"你原来没提交、带进来的 %lld 个" = "What you had not committed, brought in: %lld";
+"你原来没提交、带进来的" = "What you had not committed, brought in";
+"审阅副本里的改动 · %@" = "Review changes in the copy · %@";
 "看第 %lld 条事件时的样子" = "See it as it was at event %lld";
 "看这个人的什么" = "What to show of this member";
 "看这个子任务的什么" = "What to show of this subtask";

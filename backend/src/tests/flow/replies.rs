@@ -64,17 +64,23 @@ async fn answers(h: &Harness) -> Value {
     wait_until(&h.app, &chat, "the request", |e| has(e, "approval.requested")).await;
     let waiting = read(h, &view).await;
 
+    let goal = delivered_run(h).await;
+    let team =
+        json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
+    let sidebar = read(h, "/api/sidebar?lang=zh").await;
+
     // In a repository with something not committed, so in a copy, where it changes a file too.
     let begin = json!({ "project": "ws", "who": who, "text": "改一下 [write agent.md]" });
     let in_copy = post_ok(h, "/api/start?lang=zh", begin).await["id"].as_str().unwrap().to_string();
     wait_until(&h.app, &in_copy, "what is left in the copy", |e| has(e, "chat.changes")).await;
-
-    let goal = delivered_run(h).await;
-    let team =
-        json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
+    // Read apart from the sidebar: an answered chat is a first result, and the first steps go with it.
+    let with_copy = read(h, "/api/sidebar?lang=zh").await;
+    let rows = with_copy["projects"].as_array().unwrap().iter().flat_map(|p| p["records"].as_array().unwrap());
+    let row_in_copy = rows.clone().find(|r| r["id"] == in_copy.as_str()).unwrap();
     let answers = json!({
         "setup": read(h, "/api/setup?lang=zh").await,
-        "sidebar": read(h, "/api/sidebar?lang=zh").await,
+        "sidebar": sidebar,
+        "rowInCopy": row_in_copy,
         "inbox": read(h, "/api/inbox?lang=zh").await,
         "draftForOne": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": project, "who": who })).await,
         "draftForTeam": post_ok(h, "/api/start/draft?lang=zh", json!({ "project": "ws", "who": team })).await,

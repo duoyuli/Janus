@@ -80,7 +80,7 @@ public sealed partial class AppStore
         {
             var chat = title.Length == 0 ? L.Text("这个对话") : L.Text($"「{title}」");
             return Services.Effects.Ask(new(L.Text("删除对话？"), inProject is { } project
-                ? L.Text($"{chat}的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 {project} 里的文件不受影响。")
+                ? L.Text($"{chat}的聊天记录和日志都会删除，找不回来；进行中的会话会停止。还没合并回分支的改动先存成补丁；项目 {project} 里的文件不受影响。")
                 : L.Text($"{chat}的聊天记录、日志和专属工作目录（含 Agent 留下的文件）都会删除，找不回来；进行中的会话会停止。"), L.Text("删除")));
         }
         if (Services.Defaults.Bool(DeleteUnasked)) return Task.FromResult(true);

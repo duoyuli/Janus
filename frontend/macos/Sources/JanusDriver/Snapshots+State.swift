@@ -34,7 +34,7 @@ extension Snapshots {
         // Records as the sidebar draws them.
         let records = { (xs: [RecordRow]) in
             JSON.array(xs.map { ["id": JSON($0.id), "owner": JSON($0.owner.rawValue), "title": JSON($0.title), "label": JSON($0.label.0), "waiting": JSON($0.waiting),
-                                 "time": JSON($0.time), "atWork": JSON($0.atWork), "project": JSON($0.project), "origin": JSON($0.origin?.rawValue),
+                                 "time": JSON($0.time), "atWork": JSON($0.atWork), "inCopy": JSON($0.inCopy?.files ?? 0), "project": JSON($0.project), "origin": JSON($0.origin?.rawValue),
                                  "people": JSON.array($0.people.map { JSON($0.name) })] })
         }
         let groups = { (xs: [SidebarView.Group]) in
@@ -417,6 +417,12 @@ extension Snapshots {
                 "git": r.shown.page.git.map { g in .object(["from": JSON(g.from), "to": JSON(g.to),
                     "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
                 "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
+                // What a chat in a copy says over and in its composer, and its changes under their headings
+                // while the panel shows them.
+                "copy": r.shown.page.copy.map { ["note": JSON($0.note), "left": JSON($0.left?.text)] as JSON } ?? .null,
+                "changes": JSON.array((r.isChat && r.panel == .changes ? r.reviewed(r.shown.page.diffs).flatMap { r.review($0).list.value?.ofCopy(searching: false) } ?? [] : []).map {
+                    ["title": JSON($0.title), "files": JSON.array($0.files.map { JSON($0.path) })]
+                }),
                 "chat": JSON(r.isChat), "consolidation": JSON(r.isConsolidation),
                 "proposals": proposals,
                 "artifacts": artifacts,

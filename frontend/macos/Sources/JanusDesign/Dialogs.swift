@@ -85,7 +85,7 @@ package func confirmDeleteRun(_ title: String) -> Bool {
 @MainActor
 package func confirmDeleteChat(_ title: String, project: String?) -> Bool {
     let name = title.isEmpty ? L.text("这个对话") : L.text("「\(title)」")
-    let what = project.map { L.text("\(name)的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 \($0) 里的文件不受影响。") }
+    let what = project.map { L.text("\(name)的聊天记录和日志都会删除，找不回来；进行中的会话会停止。还没合并回分支的改动先存成补丁；项目 \($0) 里的文件不受影响。") }
         ?? L.text("\(name)的聊天记录、日志和专属工作目录（含 Agent 留下的文件）都会删除，找不回来；进行中的会话会停止。")
     return confirm(L.text("删除对话？"), what, ok: L.text("删除"))
 }

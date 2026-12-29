@@ -14,7 +14,7 @@ package enum DiffWindow {
         let review = run.review(output)
         let windows = run.store.services.windows
         windows.reviewing(review)
-        let title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
+        let title = run.isChat ? L.text("审阅副本里的改动 · \(run.shown.page.title)") : output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
         windows.diffs.show(output.path, title: title, DiffReviewView(run: run, review: review) { EmptyView() }.background(Color.pane).janusLook().appEnvironment(run.store.services))
     }
 }
@@ -23,6 +23,8 @@ package enum DiffWindow {
 struct DiffReviewView<Top: View>: View {
     let run: RecordModel
     @Bindable var review: DiffReview
+    /// Opens the review in a window of its own, from a chat's first heading.
+    var inWindow: (() -> Void)?
     @ViewBuilder let top: Top
     /// Files the person opened or folded; the first starts open.
     @Local private var opened: [Int: Bool] = [:]
@@ -42,7 +44,15 @@ struct DiffReviewView<Top: View>: View {
                             Text(list.heading(searching: !review.query.isEmpty)).font(.note).foregroundStyle(Color.faint).padding(.bottom, 6)
                         }
                         // Not by number, which is a line's too: the lazy list drops one of the two.
-                        ForEach(list.files, id: \.row) { file($0, first: $0.id == list.files.first?.id) }
+                        if run.isChat {
+                            let groups = list.ofCopy(searching: !review.query.isEmpty)
+                            ForEach(groups, id: \.title) { g in
+                                heading(g.title, first: g == groups.first)
+                                ForEach(g.files, id: \.row) { file($0, first: $0.id == first(list)?.id) }
+                            }
+                        } else {
+                            ForEach(list.files, id: \.row) { file($0, first: $0.id == first(list)?.id) }
+                        }
                         if !list.files.isEmpty, takesComments, review.comments.isEmpty {
                             Text(L.text("点一行写评论，写完一起发过去。")).font(.note).foregroundStyle(Color.faint).padding(.top, 12)
                         }
@@ -58,8 +68,23 @@ struct DiffReviewView<Top: View>: View {
         // A search waits for the typing to pause: each one reads the whole diff.
         .task(id: review.query, debounce: review.query.isEmpty ? .zero : .milliseconds(300)) {
             await review.load()
-            if let first = review.list.value?.files.first, first.hunks == nil { await review.loadFile(first.id) }
+            if let first = review.list.value.flatMap(first), first.hunks == nil { await review.loadFile(first.id) }
         }
+    }
+
+    /// The file on top, which starts open.
+    private func first(_ list: DiffList) -> DiffFile? {
+        run.isChat ? list.ofCopy(searching: !review.query.isEmpty).first?.files.first : list.files.first
+    }
+
+    private func heading(_ title: String, first: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(verbatim: title).font(.note).foregroundStyle(Color.dim).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if first, let inWindow { IconButton(symbol: "arrow.up.forward.square", label: L.text("在单独的窗口里审阅"), action: inWindow) }
+        }
+        .frame(minHeight: 34)
+        .padding(.top, first ? 0 : 14)
     }
 
     /// The lead, or the one who did it, still hears what is written here.
@@ -165,8 +190,13 @@ struct DiffReviewView<Top: View>: View {
                     Button(L.text("发给\(name)")) { send(to: member, label: name) }.buttonStyle(.line)
                         .help(L.text("直接发给做这个子任务的协作者：在线就插进这一轮，不在线就下次会话带给它"))
                 }
-                Button(L.text("一起发给负责人")) { send(to: "lead", label: L.text("负责人")) }.buttonStyle(.primary)
-                    .help(L.text("负责人读完决定：让协作者修改、重做，或者自己处理"))
+                if run.isChat {
+                    let name = run.who("lead").name
+                    Button(L.text("发给\(name)")) { send(to: "lead", label: name) }.buttonStyle(.primary)
+                } else {
+                    Button(L.text("一起发给负责人")) { send(to: "lead", label: L.text("负责人")) }.buttonStyle(.primary)
+                        .help(L.text("负责人读完决定：让协作者修改、重做，或者自己处理"))
+                }
             }
             .disabled(!takesComments)
         }
@@ -203,25 +233,27 @@ struct ChangesPane: View {
     var body: some View {
         let diffs = st.page.diffs
         if let output = run.reviewed(diffs) {
-            DiffReviewView(run: run, review: run.review(output)) {
+            DiffReviewView(run: run, review: run.review(output), inWindow: { DiffWindow.open(run: run, output: output) }) {
                 place
-                HStack(spacing: 4) {
-                    if diffs.count > 1 {
-                        OptionMenu(label(output), help: L.text("看哪一部分的改动")) {
-                            ForEach(diffs, id: \.path) { d in
-                                Button { run.changesOf = d.path } label: {
-                                    if d == output || d.ofRun && output.ofRun { Label(label(d), systemImage: "checkmark") } else { Text(label(d)) }
+                if !run.isChat {
+                    HStack(spacing: 4) {
+                        if diffs.count > 1 {
+                            OptionMenu(label(output), help: L.text("看哪一部分的改动")) {
+                                ForEach(diffs, id: \.path) { d in
+                                    Button { run.changesOf = d.path } label: {
+                                        if d == output || d.ofRun && output.ofRun { Label(label(d), systemImage: "checkmark") } else { Text(label(d)) }
+                                    }
                                 }
                             }
+                            .padding(.leading, -8)
+                        } else {
+                            Text(label(output)).font(.note).foregroundStyle(Color.dim)
                         }
-                        .padding(.leading, -8)
-                    } else {
-                        Text(label(output)).font(.note).foregroundStyle(Color.dim)
+                        Spacer(minLength: 8)
+                        IconButton(symbol: "arrow.up.forward.square", label: L.text("在单独的窗口里审阅")) { DiffWindow.open(run: run, output: output) }
                     }
-                    Spacer(minLength: 8)
-                    IconButton(symbol: "arrow.up.forward.square", label: L.text("在单独的窗口里审阅")) { DiffWindow.open(run: run, output: output) }
+                    .frame(minHeight: 34)
                 }
-                .frame(minHeight: 34)
                 if !diffs.contains(output) {
                     Text(L.text("后来又有新的改动。这里还是你写评论时的那一份，评论发出去或删掉后换成最新的。"))
                         .font(.note).foregroundStyle(Color.you).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
