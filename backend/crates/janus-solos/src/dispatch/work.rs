@@ -260,7 +260,7 @@ impl Solos {
         Ok(told)
     }
 
-    /// `stop`: one person's turn ends, a team's run is over.
+    /// `stop`: an Agent's turn ends; so does a team's run, or its round once it delivered.
     pub(super) async fn stop_work(&self, solo: &Solo, args: &Value) -> Result<Value> {
         let l = solo.hub.lang;
         let which: Which = read(args, l)?;
