@@ -8,6 +8,7 @@ use janus_agents::kinds::{BoardWait, NativeWait};
 use janus_base::paths::{Written, slashed};
 use janus_model::record::RecordKind;
 use janus_model::run::critique::Critiques;
+use janus_model::worktrees::Placed;
 use janus_session::watch::CallsOut;
 use janus_session::{Ask, Pending};
 
@@ -637,7 +638,7 @@ impl LeadState {
 }
 
 /// Where a run on a git repository works: its own worktree of `repo` (see `janus_model::worktrees`).
-/// A run without one works in the project directory itself.
+/// A run without one works in the project directory itself (`Direct` in a repository with commits).
 #[derive(Clone, Debug)]
 pub struct WorktreeOf {
     pub repo: PathBuf,
@@ -667,6 +668,9 @@ pub struct RunRecord {
     pub goal: String,
     pub workdir: PathBuf,
     pub worktree: Option<WorktreeOf>,
+    pub direct: Option<Direct>,
+    /// See `Run::placed`.
+    pub placed: Option<Placed>,
     /// See `Run::tree`.
     pub tree: Tree,
     pub members: Vec<Member>,
@@ -693,6 +697,11 @@ pub struct Run {
     /// The goal the lead pursues with its collaborators.
     pub goal: String,
     pub worktree: Option<WorktreeOf>,
+    /// The repository it changes in the person's folder itself; never with a worktree. `None` for
+    /// both, it works in a folder Janus commits nothing in.
+    pub direct: Option<Direct>,
+    /// Where it works and why, as judged at its start (only known then).
+    pub placed: Option<Placed>,
     /// The files it works on: what they are compared as, and what git is asked about.
     pub tree: Tree,
     pub git: bool,
@@ -730,12 +739,18 @@ impl Run {
 
     /// The Git facts a session of this run works with, for the person to see (`data.git` of
     /// `attempt.started`): the repository, the branch accepting merges back into (`null` for a
-    /// detached `HEAD`), the worktree and the commit it is at now. `None` outside a worktree.
+    /// detached `HEAD`), the worktree (`null` in the person's folder) and the commit it is at now. `None`
+    /// where Janus commits nothing.
     pub async fn git_facts(&self) -> Option<Value> {
-        let w = self.worktree.as_ref()?;
+        let (repo, branch) = match (&self.worktree, &self.direct) {
+            (Some(w), _) => (&w.repo, w.branch.as_ref()),
+            (None, Some(d)) => (&d.repo, Some(&d.branch)),
+            (None, None) => return None,
+        };
+        let worktree = self.worktree.as_ref().map(|_| &self.hub.workdir);
         let head =
             janus_base::git::query(&self.hub.workdir, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_string());
-        Some(json!({ "repo": w.repo, "branch": w.branch, "worktree": self.hub.workdir, "head": head }))
+        Some(json!({ "repo": repo, "branch": branch, "worktree": worktree, "head": head }))
     }
 
     pub fn new(r: RunRecord) -> Run {
@@ -752,6 +767,8 @@ impl Run {
             runs: r.runs,
             goal: r.goal,
             worktree: r.worktree,
+            direct: r.direct,
+            placed: r.placed,
             tree: r.tree,
             git: r.git,
             base_ref: r.base_ref,
@@ -888,6 +905,14 @@ impl Holder for Run {
     /// in its own way also hears of a finished subtask (`push_board`).
     fn written(&self, e: &Event) {
         self.critiques.lock().unwrap().read(e);
+        if let Some(direct) = &self.direct {
+            direct.heard(e);
+            if e.kind() == EventKind::SessionPrompt
+                && let Some(runs) = self.runs()
+            {
+                runs.keep_looking(self, true);
+            }
+        }
         if wakes_board_wait(e) {
             self.board_wake.notify_waiters();
         }
@@ -945,6 +970,18 @@ impl Holder for Run {
         }
     }
 
+    fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {
+        if let Some(runs) = self.runs() {
+            runs.watch_call_began(self, ctx.session(), id, call);
+        }
+    }
+
+    fn call_over(&self, ctx: &Ctx<'_>, id: &str, call: &Value, edited: &[String]) {
+        if let Some(runs) = self.runs() {
+            runs.watch_call_over(self, ctx.session(), id, call, edited);
+        }
+    }
+
     fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {
         ctx.subtask.is_none()
             && self.board_wait().native == NativeWait::Sleep
@@ -982,10 +1019,14 @@ impl Holder for Run {
         }
     }
 
-    /// A run that stops working frees its slot for the next queued one.
+    /// A run that stops working frees its slot for the next queued one, and the person's folder for
+    /// the results that wait for it.
     fn status_changed(&self) {
         let Some(runs) = self.runs() else { return };
         runs.pump();
+        if self.direct.is_some() {
+            runs.merge_waiting_soon();
+        }
     }
 
     fn quota_settled(&self) {

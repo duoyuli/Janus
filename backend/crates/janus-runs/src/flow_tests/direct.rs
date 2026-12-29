@@ -1,0 +1,454 @@
+//! Runs that change the person's folder itself (docs/decisions/20261228-where_work_happens.md): a clean
+//! repository nobody else works in gets no copy, and a delivery commits what the run changed and
+//! nothing else; who comes second gets a copy, whose result waits until the first is over; and
+//! whatever becomes of the run, the person's files stay as they are and the folder is free again.
+
+use super::*;
+use janus_base::sys::RealPath;
+use janus_session::action::ActionRequest;
+
+/// `harness` over a repository with nothing uncommitted.
+fn clean(name: &str, script: Value) -> Harness {
+    let h = harness(name, &[("lead", false), ("m1", true), ("m2", true)], script);
+    std::fs::remove_file(h.repo.join(LEFT_OPEN)).unwrap();
+    h
+}
+
+async fn one(h: &Harness, id: &str) -> String {
+    start(h, json!([subtask(id, "m1", json!({}))])).await
+}
+
+fn place(h: &Harness, run: &str) -> Value {
+    data_of(&events(&h.runs, run), "run.created")[0]["place"].clone()
+}
+
+fn in_folder(h: &Harness, run: &str) -> bool {
+    cwd_of(h, run) == h.repo.real_path().unwrap()
+}
+
+fn last(h: &Harness, run: &str, kind: &str) -> Value {
+    data_of(&events(&h.runs, run), kind).pop().unwrap_or_default()
+}
+
+fn commits(h: &Harness) -> usize {
+    git_out(&h.repo, &["rev-list", "--count", "HEAD"]).trim().parse().unwrap()
+}
+
+/// The files of the last commit.
+fn committed(h: &Harness) -> Vec<String> {
+    git_out(&h.repo, &["show", "--name-only", "--format=", "HEAD"]).lines().map(str::to_owned).collect()
+}
+
+fn status_of(h: &Harness) -> String {
+    git_out(&h.repo, &["status", "--porcelain"])
+}
+
+fn read(h: &Harness, file: &str) -> String {
+    std::fs::read_to_string(h.repo.join(file)).unwrap()
+}
+
+/// How many worktrees git knows of, the person's own checkout among them.
+fn worktrees(h: &Harness) -> usize {
+    git_out(&h.repo, &["worktree", "list"]).lines().count()
+}
+
+async fn subtask_done(h: &Harness, run: &str, id: &str) {
+    wait_until(&h.runs, run, id, |e| subtask_event(e, "subtask.succeeded", id)).await;
+}
+
+/// The subtask that stays at work on `file` has changed it, and Janus saw it did.
+async fn seen(h: &Harness, run: &str, file: &str) {
+    wait_until(&h.runs, run, file, |e| data_of(e, "run.own_files").iter().any(|d| !d["changed"][file].is_null())).await;
+}
+
+fn person(text: &str) -> ActionRequest {
+    req(json!({ "type": "message", "member": "lead", "text": text }))
+}
+
+async fn deliveries(h: &Harness, run: &str, n: usize) {
+    wait_until(&h.runs, run, "a delivery", |e| data_of(e, "run.delivered").len() == n).await;
+}
+
+async fn restarted(h: &mut Harness) {
+    stop_runs(&h.runs).await;
+    h.runs = served_runs(&h.dir, |_| {});
+    h.runs.recover().unwrap();
+    h.runs.sessions.recover().unwrap();
+}
+
+/// A clean repository: the run works in the folder with no worktree, its subtasks side by side, and the
+/// delivery adds one commit with the files they changed. What the person staged and wrote meanwhile
+/// is in no commit and as it was. Work after the delivery is another commit, a turn that only
+/// talks none, and the folder is free in between.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clean_folder_is_changed_itself_and_committed_on_delivery() {
+    let h = clean("direct", json!({ "T1": ["sh:notes.md,t1-go"], "T2": ["edit:README.md"] }));
+    let before = commits(&h);
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    assert!(in_folder(&h, &run));
+    assert_eq!(place(&h, &run), json!({ "why": "clean" }));
+    assert_eq!(worktrees(&h), 1);
+    seen(&h, &run, "notes.md").await;
+    subtask_done(&h, &run, "T2").await;
+    std::fs::write(h.repo.join("mine.txt"), "staged\n").unwrap();
+    sh(&h.repo, &["add", "mine.txt"]);
+    std::fs::write(h.repo.join("idea.txt"), "an idea\n").unwrap();
+    release(&h, "t1-go", "");
+    subtask_done(&h, &run, "T1").await;
+    assert_eq!(commits(&h), before, "nothing before the delivery");
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+
+    let d = last(&h, &run, "run.delivered");
+    assert_eq!(merge_of(&d).0, "merged", "{d}");
+    assert_eq!(d["changed"], json!(["README.md", "notes.md"]));
+    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["README.md".to_string(), "notes.md".into()]));
+    assert_eq!(status_of(&h), "A  mine.txt\n?? idea.txt\n", "the person's stay as they were");
+    let (_, note) = merge_of(&d);
+    assert!(note.contains("只含这个任务改的 2 个文件") && note.contains("你同时在改的 idea.txt、mine.txt"), "{note}");
+    assert_eq!((read(&h, "notes.md"), read(&h, "README.md")), ("T1\n".into(), "test\nT2\n".into()));
+    let merged = last(&h, &run, "run.merged");
+    assert_eq!(merged["commit"], json!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim()), "{merged}");
+    assert!(!h.runs.k.cfg.layout.home().join("work/goals").join(&run).exists(), "no copy anywhere");
+
+    lead_idle(&h.runs, &run).await;
+    assert_eq!(h.runs.at_work_there(&h.repo.real_path().unwrap(), ""), None, "free once delivered");
+    request_action(&h.runs, &run, &person("[write lead.md]")).await.ok().unwrap();
+    deliveries(&h, &run, 2).await;
+    assert_eq!((commits(&h), committed(&h)), (before + 2, vec!["lead.md".to_string()]));
+    lead_idle(&h.runs, &run).await;
+    request_action(&h.runs, &run, &person("谢谢")).await.ok().unwrap();
+    lead_idle(&h.runs, &run).await;
+    assert_eq!(commits(&h), before + 2);
+    assert_eq!(status_of(&h), "A  mine.txt\n?? idea.txt\n");
+}
+
+/// Of two runs started at once, one gets the folder and the other a copy; the one in the copy,
+/// delivered first, is not merged under the other's feet and says what it waits for. Once the other is
+/// delivered it is merged by itself, and the next run gets the folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn who_comes_second_gets_a_copy_and_waits_to_be_merged() {
+    let h = clean("direct-two", json!({ "T1": ["sh:first.md,t1-go"], "T2": ["sh:second.md"], "T3": ["ok"] }));
+    let new = |goal: &str| NewGoal { goal: goal.into(), project: "ws".into(), ..Default::default() };
+    let (a, b) = tokio::join!(h.runs.enqueue(new("甲")), h.runs.enqueue(new("乙")));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    for run in [&a, &b] {
+        wait_until(&h.runs, run, "created", |e| has(e, "run.created")).await;
+    }
+    let (first, second) = if in_folder(&h, &a) { (a, b) } else { (b, a) };
+    assert!(in_folder(&h, &first) && !in_folder(&h, &second), "one of them, not both");
+    let title = if place(&h, &second)["other"] == "甲" { "甲" } else { "乙" };
+    assert_eq!(place(&h, &second), json!({ "why": "at_work", "other": title }));
+    for (run, id) in [(&first, "T1"), (&second, "T2")] {
+        wait_until(&h.runs, run, "its lead", |_| {
+            h.runs.run(run).is_some_and(|r| r.hub.with_watch(&SessionKey::Lead, 0, |_| ()).is_some())
+        })
+        .await;
+        let given = json!({ "subtasks": [subtask(id, "m1", json!({}))] });
+        let (text, err) = tool(&h.runs, run, "lead", "orchestrate", given).await;
+        assert!(!err, "{text}");
+    }
+    seen(&h, &first, "first.md").await;
+    subtask_done(&h, &second, "T2").await;
+    let before = commits(&h);
+    // Both leads finish; the first run's subtask still works.
+    finish_lead(&h);
+    wait_delivered(&h.runs, &second).await;
+    let (state, note) = merge_of(&last(&h, &second, "run.delivered"));
+    assert_eq!(state, "waiting", "{note}");
+    assert!(note.contains(title), "{note}");
+    assert_eq!(commits(&h), before);
+    assert!(!h.repo.join("second.md").exists());
+
+    release(&h, "t1-go", "");
+    wait_delivered(&h.runs, &first).await;
+    wait_until(&h.runs, &second, "merged", |e| has(e, "run.merged")).await;
+    assert_eq!((read(&h, "first.md"), read(&h, "second.md")), ("T1\n".into(), "T2\n".into()));
+    assert_eq!(status_of(&h), "", "both are committed");
+    assert!(git_out(&h.repo, &["show", "--name-only", "--format=", ":/甲"]).lines().count() == 1);
+    let third = one(&h, "T3").await;
+    assert!(in_folder(&h, &third), "{}", place(&h, &third));
+}
+
+/// The person writes in a file the run changed too, while it works: nothing is committed, what they wrote is
+/// there, and the delivery names the file. Asked to commit, Janus still does not guess.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_the_person_changed_too_is_not_committed() {
+    let h = clean("direct-shared", json!({ "T1": ["sh:notes.md"], "T2": ["sh:other.md,t2-go"] }));
+    let before = commits(&h);
+    let subtasks = json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))]);
+    let run = start(&h, subtasks).await;
+    subtask_done(&h, &run, "T1").await;
+    seen(&h, &run, "notes.md").await;
+    std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
+    release(&h, "t2-go", "");
+    subtask_done(&h, &run, "T2").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!(state, "blocked", "{note}");
+    assert!(note.contains("notes.md") && !note.contains("other.md"), "{note}");
+    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
+    assert_eq!(status_of(&h), "?? notes.md\n?? other.md\n", "nor half of it");
+
+    lead_idle(&h.runs, &run).await;
+    act_on(&h.runs, &run, json!({ "type": "message", "member": "lead", "text": "提交吧" }));
+    let id = last(&h, &run, "user.message")["id"].clone();
+    let (text, err) = tool(&h.runs, &run, "lead", "merge", json!({ "message": id })).await;
+    assert!(err && text.contains("notes.md"), "{text}");
+    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\n".into()));
+}
+
+/// The person wrote in a file while nobody worked, and the lead then edits it: theirs is not
+/// committed as the run's.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_person_wrote_between_turns_is_not_the_runs() {
+    let h = clean("direct-between", json!({ "T1": ["sh:notes.md"] }));
+    let run = one(&h, "T1").await;
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
+    let before = commits(&h);
+    std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
+    std::fs::write(h.dir.join("fake/write-after"), "3").unwrap();
+    request_action(&h.runs, &run, &person("[write notes.md]")).await.ok().unwrap();
+    deliveries(&h, &run, 2).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
+    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\nfollow-up\n".into()));
+}
+
+/// Outside Git a run works in the folder, with no repository or worktree made; in one with no commit
+/// too, and there Janus makes none.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_without_a_commit_gets_no_worktree() {
+    let h = clean("direct-no-git", json!({ "T1": ["sh:a.md"], "T2": ["sh:b.md"] }));
+    std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
+    let run = one(&h, "T1").await;
+    assert!(in_folder(&h, &run));
+    assert_eq!(place(&h, &run), json!({ "why": "no_git" }));
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(merge_of(&last(&h, &run, "run.delivered")).0, "in_place");
+    assert!(!h.repo.join(".git").exists() && read(&h, "a.md") == "T1\n");
+    assert!(!h.runs.k.cfg.layout.home().join("work/goals").join(&run).exists());
+
+    sh(&h.repo, &["init", "-q"]);
+    let run = one(&h, "T2").await;
+    assert_eq!(place(&h, &run), json!({ "why": "no_commit" }));
+    subtask_done(&h, &run, "T2").await;
+    wait_delivered(&h.runs, &run).await;
+    assert_eq!(worktrees(&h), 1);
+    assert!(git_out(&h.repo, &["rev-list", "--all"]).is_empty() && read(&h, "b.md") == "T2\n");
+}
+
+/// A run cancelled lets go of the folder and leaves what it did there, uncommitted; paused, or cut off as
+/// Janus was killed, it keeps the folder until it is over.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_folder_is_free_once_the_run_is_over_and_not_before() {
+    let mut h = clean("direct-over", json!({ "T1": ["sh:notes.md,never"], "T2": ["ok"] }));
+    let top = h.repo.real_path().unwrap();
+    let before = commits(&h);
+    let run = one(&h, "T1").await;
+    seen(&h, &run, "notes.md").await;
+    let held = |h: &Harness| h.runs.at_work_there(&top, "");
+    assert_eq!(held(&h).as_deref(), Some("测试"));
+    assert_eq!(h.runs.at_work_there(&top, &run), None, "it is not in its own way");
+    act(&h, &run, json!({ "type": "pause" }));
+    wait_until(&h.runs, &run, "paused", |e| has(e, "run.paused")).await;
+    assert!(held(&h).is_some(), "paused, it goes on there");
+
+    restarted(&mut h).await;
+    assert!(held(&h).is_some(), "it can be continued: {}", status(&h.runs, &run));
+    let second = one(&h, "T2").await;
+    assert_eq!(place(&h, &second)["why"], "at_work");
+
+    request_action(&h.runs, &run, &req(json!({ "type": "resumeRun" }))).await.ok().unwrap();
+    wait_live(&h.runs, &run).await;
+    act(&h, &run, json!({ "type": "cancel" }));
+    wait_status(&h.runs, &run, "cancelled").await;
+    assert_eq!(held(&h), None);
+    assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\n".into()), "what it did stays");
+    let third = one(&h, "T2").await;
+    assert_eq!(place(&h, &third), json!({ "why": "uncommitted", "files": 1 }));
+}
+
+/// Janus killed while the run works and started again: the run goes on in the folder. What changed
+/// meanwhile may be the person's, so none of it is committed by itself and all of it is there; what was
+/// seen before is still known to be the run's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_cut_off_goes_on_in_the_folder() {
+    for touched in [false, true] {
+        let mut h = clean(&format!("direct-cut-{touched}"), json!({ "T1": ["sh:notes.md,never", "sh:more.md"] }));
+        let before = commits(&h);
+        let run = one(&h, "T1").await;
+        seen(&h, &run, "notes.md").await;
+        stop_runs(&h.runs).await;
+        if touched {
+            std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
+        }
+        restarted(&mut h).await;
+        request_action(&h.runs, &run, &req(json!({ "type": "resumeRun" }))).await.ok().unwrap();
+        subtask_done(&h, &run, "T1").await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        assert!(in_folder(&h, &run));
+        let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+        if touched {
+            assert_eq!((state.as_str(), commits(&h)), ("blocked", before), "{note}");
+            assert_eq!(read(&h, "notes.md"), "T1\nmine\n");
+        } else {
+            assert_eq!((state.as_str(), commits(&h)), ("merged", before + 1), "{note}");
+            assert_eq!(committed(&h), ["more.md", "notes.md"]);
+        }
+    }
+}
+
+/// The person switches branches while the run works in their folder: nothing goes on the branch they are on
+/// now, nor on the one it started on, and the delivery says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_branch_checked_out_meanwhile_gets_no_commit() {
+    let h = clean("direct-switched", json!({ "T1": ["sh:notes.md,t1-go"] }));
+    let (branch, before) = (git_branch(&h.repo), commits(&h));
+    let run = one(&h, "T1").await;
+    seen(&h, &run, "notes.md").await;
+    sh(&h.repo, &["switch", "-q", "-c", "elsewhere"]);
+    release(&h, "t1-go", "");
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!(state, "blocked", "{note}");
+    assert!(note.contains(&branch) && note.contains("elsewhere"), "{note}");
+    assert_eq!((commits(&h), status_of(&h)), (before, "?? notes.md\n".into()));
+    assert_eq!(git_out(&h.repo, &["rev-parse", &branch]), git_out(&h.repo, &["rev-parse", "HEAD"]));
+}
+
+/// What is left unfinished keeps the changes uncommitted until the person asks, and then they are
+/// committed with the issue let be.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_with_an_open_issue_is_committed_when_the_person_asks() {
+    let h = clean("direct-held", json!({ "T1": ["sh:notes.md"], "C1": ["still"], "C2": ["still"] }));
+    let before = commits(&h);
+    let run = one(&h, "T1").await;
+    subtask_done(&h, &run, "T1").await;
+    for issue in [
+        json!({ "raise": [{ "what": "漏了单位", "basis": "notes.md 第 1 行" }] }),
+        json!({ "decline": [{ "issue": "I1", "reason": "等用户定" }] }),
+    ] {
+        let (text, err) = tool(&h.runs, &run, "lead", "issues", issue).await;
+        assert!(!err, "{text}");
+    }
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
+    let d = last(&h, &run, "run.delivered");
+    assert_eq!((merge_of(&d).0.as_str(), commits(&h)), ("held", before), "{d}");
+    assert_eq!(status_of(&h), "?? notes.md\n");
+    let (text, err) = tool(&h.runs, &run, "lead", "merge", json!({ "message": "nobody" })).await;
+    assert!(err && commits(&h) == before, "not without the person's words: {text}");
+
+    act_on(&h.runs, &run, json!({ "type": "message", "member": "lead", "text": "就这样提交" }));
+    let id = last(&h, &run, "user.message")["id"].clone();
+    let (text, err) = tool(&h.runs, &run, "lead", "merge", json!({ "message": id })).await;
+    assert!(!err, "{text}");
+    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["notes.md".to_string()]));
+    assert_eq!(last(&h, &run, "run.merged")["acceptedIssues"], json!(["I1"]));
+}
+
+/// A critique in the folder sees the run's own files, not the person's, and what it finds is sent
+/// back and committed with the rest, once.
+#[tokio::test(flavor = "multi_thread")]
+async fn critiqued_work_is_committed_once_with_its_fixes() {
+    let script = json!({ "T1": ["sh:notes.md", "sh:notes.md"], "C1": ["find:T1"], "C2": ["ok"] });
+    let h = clean("direct-critique", script);
+    let before = commits(&h);
+    let run = one(&h, "T1").await;
+    subtask_done(&h, &run, "T1").await;
+    std::fs::write(h.repo.join("mine.txt"), "mine\n").unwrap();
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let evs = events(&h.runs, &run);
+    let ran =
+        |id: &str| evs.iter().filter(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some(id)).count();
+    assert_eq!((ran("C1"), ran("T1")), (1, 2), "critiqued, then done again");
+    let d = last(&h, &run, "run.delivered");
+    assert_eq!((merge_of(&d).0.as_str(), &d["changed"]), ("merged", &json!(["notes.md"])), "{d}");
+    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["notes.md".to_string()]));
+    assert_eq!((read(&h, "notes.md"), status_of(&h)), ("T1\nT1\n".into(), "?? mine.txt\n".into()));
+}
+
+/// The lead commits its work itself: the delivery adds no commit of its own and says where the work is.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_lead_committed_is_not_committed_again() {
+    let h = clean("direct-by-lead", json!({ "T1": ["ok"] }));
+    let run = one(&h, "T1").await;
+    subtask_done(&h, &run, "T1").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    lead_idle(&h.runs, &run).await;
+    let before = commits(&h);
+    request_action(&h.runs, &run, &person("[write lead.md] [commit]")).await.ok().unwrap();
+    deliveries(&h, &run, 2).await;
+    assert_eq!((commits(&h), status_of(&h)), (before + 1, String::new()));
+    let d = last(&h, &run, "run.delivered");
+    assert_eq!(merge_of(&d).0, "merged", "{d}");
+}
+
+/// What Claude Code notes of the person's answers in their folder is in no commit and keeps no later run
+/// out of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agents_own_settings_are_not_committed() {
+    let settings = ".claude/settings.local.json";
+    let h = clean(
+        "direct-settings",
+        json!({ "T1": ["sh:notes.md", "ok"], "T2": [format!("edit:{settings}")], "T3": ["ok"] }),
+    );
+    sh(&h.repo, &["config", "core.excludesFile", "/dev/null"]);
+    std::fs::create_dir_all(h.repo.join(".claude")).unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    subtask_done(&h, &run, "T1").await;
+    subtask_done(&h, &run, "T2").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!((state.as_str(), committed(&h)), ("merged", vec!["notes.md".to_string()]), "{note}");
+    assert!(h.repo.join(settings).exists() && !note.contains("settings"), "{note}");
+    let next = one(&h, "T3").await;
+    assert!(in_folder(&h, &next), "{}", place(&h, &next));
+}
+
+/// The person commits themselves what Janus left uncommitted: the delivery says it is committed, also when
+/// Janus was started anew meanwhile; half of it committed changes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_person_commits_themselves_is_seen() {
+    for anew in [false, true] {
+        let mut h = clean(&format!("direct-theirs-{anew}"), json!({ "T1": ["sh:a.md"], "T2": ["sh:b.md,t2-go"] }));
+        let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+        subtask_done(&h, &run, "T1").await;
+        seen(&h, &run, "a.md").await;
+        std::fs::write(h.repo.join("a.md"), "T1\nmine\n").unwrap();
+        release(&h, "t2-go", "");
+        subtask_done(&h, &run, "T2").await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        assert_eq!(merge_of(&last(&h, &run, "run.delivered")).0, "blocked");
+        lead_idle(&h.runs, &run).await;
+        if anew {
+            restarted(&mut h).await;
+        }
+        for (file, seen) in [("a.md", false), ("b.md", true)] {
+            sh(&h.repo, &["add", file]);
+            sh(&h.repo, &["commit", "-q", "-m", file]);
+            h.runs.merge_waiting().await;
+            assert_eq!(has(&events(&h.runs, &run), "run.merged"), seen, "{file}");
+        }
+        let merged = last(&h, &run, "run.merged");
+        assert_eq!(merged["result"], json!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim()), "{merged}");
+        assert!(merged["note"].as_str().unwrap().contains("已经提交在"), "{merged}");
+        h.runs.merge_waiting().await;
+        assert_eq!(data_of(&events(&h.runs, &run), "run.merged").len(), 1, "once");
+    }
+}

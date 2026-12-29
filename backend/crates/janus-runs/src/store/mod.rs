@@ -8,10 +8,14 @@ pub mod merge_backs;
 
 use anyhow::Result;
 use janus_base::paths::Written;
-use janus_kernel::records::{RecordRow, in_open_project, insert_event_in, run_row, select_runs, sql_statuses};
+use janus_kernel::records::{
+    RecordRow, in_open_project, insert_event_in, run_row, select_runs, sql_kinds, sql_statuses,
+};
+use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::{AttemptStatus, RecordStatus, RunOrigin};
 use janus_model::record::{LogOwner, SoloKind};
+use janus_model::run::status::MergeState;
 use janus_store::{Db, sql_status};
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
@@ -106,6 +110,18 @@ pub trait RunsDb {
     /// Goal runs that work in a worktree (`snapshot.worktree`).
     fn worktree_runs(&self) -> Result<Vec<RecordRow>>;
 
+    /// Goal runs that change the person's folder itself in a repository (`snapshot.direct`) and are not
+    /// over: starting, at work or cut off by a restart.
+    fn direct_runs(&self) -> Result<Vec<RecordRow>>;
+
+    /// Delivered goal runs whose result waits for another run to leave the person's folder before it is
+    /// merged (`merge.state` `waiting`, as the last thing said of the merge), the one waiting longest first.
+    fn merges_waiting(&self) -> Result<Vec<String>>;
+
+    /// Delivered goal runs that changed the person's folder itself and whose changes were left there
+    /// uncommitted (`merge.state` `blocked` or `held`, as the last thing said of them).
+    fn uncommitted_runs(&self) -> Result<Vec<String>>;
+
     fn unfinished_runs(&self) -> Result<Vec<String>>;
 
     fn start_attempt(&self, run_id: &str, subtask: &str, n: i64, member: &str, agent: &str, now: i64) -> Result<()>;
@@ -123,6 +139,29 @@ pub trait RunsDb {
     fn orphaned_attempts(&self) -> Result<Vec<(String, String, i64)>>;
 
     fn insert_output(&self, a: &OutputRow<'_>) -> Result<()>;
+}
+
+/// Delivered goal runs `r` that hold `which` and of whose merge the last thing said is one of `states`,
+/// the longest ago first.
+fn merges_left(db: &Db, states: [MergeState; 2], which: &str) -> Result<Vec<String>> {
+    let kinds = sql_kinds(&[
+        EventKind::RunDelivered,
+        EventKind::RunMerged,
+        EventKind::RunMergeAsked,
+        EventKind::RunMergeHandedBack,
+    ]);
+    db.rows(
+        &format!(
+            "SELECT d.record_id FROM runs r JOIN events d ON d.record_id = r.id
+             WHERE r.status = ?1 AND d.type IN ({kinds}) AND {which}
+               AND json_extract(d.data, '$.merge.state') IN (?2, ?3)
+               AND NOT EXISTS (SELECT 1 FROM events e WHERE e.record_id = d.record_id AND e.seq > d.seq
+                               AND e.type IN ({kinds}))
+             ORDER BY d.ts"
+        ),
+        [RecordStatus::Delivered.as_str(), states[0].as_str(), states[1].as_str()],
+        |r| r.get(0),
+    )
 }
 
 impl RunsDb for Db {
@@ -258,6 +297,21 @@ impl RunsDb for Db {
 
     fn worktree_runs(&self) -> Result<Vec<RecordRow>> {
         self.rows(&select_runs("WHERE json_extract(snapshot, '$.worktree.repo') IS NOT NULL"), [], run_row)
+    }
+
+    fn direct_runs(&self) -> Result<Vec<RecordRow>> {
+        let going = sql_statuses(|s| s.is_active() || s == RecordStatus::Interrupted);
+        let direct = format!("WHERE status IN {going} AND json_extract(snapshot, '$.direct.repo') IS NOT NULL");
+        self.rows(&select_runs(&direct), [], run_row)
+    }
+
+    fn merges_waiting(&self) -> Result<Vec<String>> {
+        merges_left(self, [MergeState::Waiting, MergeState::Waiting], "TRUE")
+    }
+
+    fn uncommitted_runs(&self) -> Result<Vec<String>> {
+        let direct = "json_extract(r.snapshot, '$.direct.repo') IS NOT NULL";
+        merges_left(self, [MergeState::Blocked, MergeState::Held], direct)
     }
 
     fn unfinished_runs(&self) -> Result<Vec<String>> {

@@ -173,11 +173,18 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                             true => review.unfinished.text.clone(),
                             false => l.pick("有没完成的", "Work left unfinished").into(),
                         };
-                        tr!(
-                            l,
-                            "{what}，还没放进你的分支：看过后在对话里说一声就合并",
-                            "{what}; not on your branch yet: say so in the conversation after a look to have it merged"
-                        )
+                        match review.direct {
+                            true => tr!(
+                                l,
+                                "{what}，改动还没提交：看过后在对话里说一声就提交",
+                                "{what}; the changes are not committed yet: say so in the conversation after a look to have them committed"
+                            ),
+                            false => tr!(
+                                l,
+                                "{what}，还没放进你的分支：看过后在对话里说一声就合并",
+                                "{what}; not on your branch yet: say so in the conversation after a look to have it merged"
+                            ),
+                        }
                     } else if review.left_unfinished() {
                         review.unfinished.text.clone()
                     } else if review.to_look_at() == 0 {
@@ -191,7 +198,12 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     out.push(InboxEntry { key, ..entry(kind, "", label, title, first_line, sub, r.ts) });
                 }
                 ReviewStage::Blocked => {
-                    let sub = if review.conflict {
+                    let sub = if review.direct {
+                        l.pick(
+                            "在对话里说一声就提交，或者你自己提交；忽略的话改动一直留在文件夹里",
+                            "Say so in the conversation to have them committed, or commit them yourself; if ignored, they stay in the folder",
+                        )
+                    } else if review.conflict {
                         l.pick(
                             "在对话里告诉负责人怎么解决冲突；忽略的话这一版不会进你的分支",
                             "Tell the lead in the conversation how to resolve the conflict; if ignored, this version never reaches your branch",
@@ -202,9 +214,23 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                             "Clear what is in the way, then say so in the conversation to have it merged; if ignored, this version never reaches your branch",
                         )
                     };
-                    let title = l.pick("结果没进你的分支", "The result is not on your branch").into();
-                    let label = l.pick("结果没进分支", "Not on branch").into();
-                    let note = janus_model::json::text(&r.d["merge"]["note"]);
+                    let (title, label) = match review.direct {
+                        true => {
+                            (l.pick("改动还没提交", "The changes are not committed"), l.pick("没提交", "Not committed"))
+                        }
+                        false => (
+                            l.pick("结果没进你的分支", "The result is not on your branch"),
+                            l.pick("结果没进分支", "Not on branch"),
+                        ),
+                    };
+                    let (title, label) = (title.into(), label.into());
+                    let mut note = janus_model::json::text(&r.d["merge"]["note"]);
+                    if review.direct
+                        && let Some((_, why)) = note.split_once('\n')
+                    {
+                        // Its first line is the title again.
+                        note = why.to_string();
+                    }
                     out.push(entry(
                         InboxKind::MergeBlocked,
                         &format!("merge_blocked-{n}"),

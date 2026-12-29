@@ -18,6 +18,8 @@ the current build on the same home. Then it checks what the upgrade promises:
 - the settings and records written in the second start keep their values;
 - from a release that already has projects, the person's employees, presets, projects, chats and
   Loops are as they were (`write_projects`);
+- from such a release, a team's task that was under way is done where it was begun
+  (`check_work_under_way`);
 - a second start upgrades nothing and takes no new backup;
 - a database from a newer Janus is refused.
 
@@ -51,8 +53,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import system  # noqa: E402
-from lib import (HOMES, ROOT, ApiError, Checks, Failure, Fake, Server, build_server, foreign, free_addr, git_repo, home_db, http, lower_priority, machine_lock, read_file, run,  # noqa: E402
-                 say, stand_in_runtimes, wait)
+from lib import (HOMES, ROOT, ApiError, Checks, Ctx, Failure, Fake, Server, build_server, foreign, free_addr, git_repo, home_db, http, lower_priority, machine_lock, read_file, run,  # noqa: E402
+                 say, stand_in_runtimes, subtask, wait)
 
 check = Checks("升级")
 
@@ -636,6 +638,44 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, stewa
     check_settled(tag, os.path.dirname(home), home, new, new_bin, old_version, latest)
 
 
+def check_work_under_way(tag, tmp, old_bin, new_bin):
+    """A team's task a release began in a copy, stopped with the release in the middle of it, is done in
+    that copy and merged as it was begun, though the folder has nothing uncommitted; the next one works in the folder."""
+    home, log = os.path.join(tmp, "home-work-" + tag), os.path.join(tmp, f"janus-work-{tag}.log")
+    stand_in_runtimes(home, sys.executable)
+    old, new = Release(old_bin, home, log, env=QUIET), Fresh(new_bin, home, log, env=QUIET)
+    old.start()
+    ctx = Ctx(addr=old.addr, home=home, tmp=os.path.join(tmp, "work-" + tag))
+    try:
+        t = ctx.team("under-way", script={"T1": ["write:notes.md"], "T2": ["sh:more.md"]}, clean=True)
+        under_way = t.run("升级时做到一半的事")
+        under_way.orchestrate(subtask("T1", t.member("m1")))
+        under_way.wait_event("subtask.succeeded", subtask="T1")
+        copy = under_way.workdir()
+    finally:
+        old.stop()
+    new.start()
+    ctx.addr = new.addr
+    try:
+        same = under_way.workdir()
+        t.fake.wait_call("lead resumed ")
+        under_way.finish("做完了")
+        merged = under_way.wait_event("run.merged")["data"]
+        note = ctx.api("GET", f"{ctx.at(under_way.id)}/view?lang=zh")["page"]["git"]["from"]
+        head = subprocess.run(["git", "-C", t.repo, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        check(same == copy != t.repo and merged["commit"] == head and read_file(os.path.join(t.repo, "notes.md")) == "T1\n",
+              "升级时做到一半的任务照旧在它的副本里做完，交付时合并回来")
+        check(note.startswith("从分支 "), f"它的来源还按原来的写，不编一个原因（{note}）")
+        t.fake.remove("lead-go")
+        after = t.run("升级以后的事")
+        after.orchestrate(subtask("T2", t.member("m1")))
+        after.wait_event("subtask.succeeded", subtask="T2")
+        check(after.wait_event("run.created")["data"]["place"] == {"why": "clean"} and os.path.realpath(after.workdir()) == os.path.realpath(t.repo),
+              "升级以后开始的任务按新规则直接改文件夹")
+    finally:
+        new.stop()
+
+
 # ---- a release's home in one file, for a system that release does not run on
 
 # What a packed home leaves out: what every start or install makes again, the token of the machine, the pictures of the digital
@@ -826,7 +866,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         old.stop()
     old_version = db_version(home)
     if projects:
-        return check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, current_seeds, log)
+        check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, steward, current_seeds, log)
+        return check_work_under_way(tag, tmp, old_bin, new_bin)
     was = setup_names(before)
     teams = {t["name"]: t["id"] for t in before[was["teams"]]}
     insert_old_run(home, old_version, ws, ids, teams["e2e"])

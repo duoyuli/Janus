@@ -1,6 +1,6 @@
 //! The dispatch queue: every goal run (one the person writes on a project's home, one a Loop
 //! dispatches, one the steward passes on) waits here until fewer than `max_running_runs` goal runs are working. A queued run
-//! is only its record and its `run.queued` event; its project, library, base commit and worktree are
+//! is only its record and its `run.queued` event; its project, library, base commit and where it works are
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
 
 use crate::Runs;
@@ -22,15 +22,16 @@ use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Ev;
 use janus_model::record::log::ev;
-use janus_model::record::status::RecordStatus;
+use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::seats::Asker;
 use janus_model::who::{Team, Who};
+use janus_model::worktrees::{self, StartedBy};
 use janus_session::action::Refused;
-use janus_session::{ProjectOf, RecordSnapshot, TeamOf};
+use janus_session::{DirectSnap, ProjectOf, RecordSnapshot, TeamOf};
 use serde_json::json;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// What the dispatch queue keeps in memory besides its queued rows.
@@ -366,7 +367,8 @@ impl Runs {
     }
 
     /// Take the snapshot a queued run works with, from its project and team as they are now (members,
-    /// library, base commit), make its worktree and start its lead.
+    /// library, base commit), judge where it works (`worktrees::judge`), make its worktree if it gets one
+    /// and start its lead.
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.k.db.record(id)?.context("任务不存在")?;
         let queued = RecordSnapshot::of(&row.snapshot)?;
@@ -390,51 +392,34 @@ impl Runs {
         let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
-        // A run on a git repository works in its own worktree, so runs on one repository do not
-        // write over each other; one without commits yet, or outside git, works in place. The
-        // worktree is of the whole repository; a project that is a folder inside it
-        // (`apps/client`) has its sessions start in that folder of the worktree.
-        let (workdir, worktree) = if let Some(checkout) = checkout.filter(|c| !c.head.is_empty()) {
-            let top = checkout.top.clone();
-            let path = self.worktree_dir(id);
-            let branch = janus_model::worktrees::current_branch(&top);
-            let (included, carried) = {
-                let _writing = self.worktree_writes.take();
-                // A start the service did not finish (it stopped) left its worktree: begin again
-                // from a clean one.
-                if path.exists() {
-                    janus_model::worktrees::remove(
-                        &top,
-                        &self.worktree_root(id),
-                        &self.k.cfg.layout.deleted_runs(),
-                        id,
-                        "HEAD",
-                    )?;
-                }
-                let included = janus_model::worktrees::create(&top, &path, &base_ref, id)?;
-                let carried = if queued.carry {
-                    janus_model::worktrees::carry(&top, &path).inspect_err(|_| {
-                        if let Err(err) = janus_model::worktrees::remove(
-                            &top,
-                            &self.worktree_root(id),
-                            &self.k.cfg.layout.deleted_runs(),
-                            id,
-                            "HEAD",
-                        ) {
-                            janus_base::config::log(format!("could not take back the worktree of {id}: {err:#}"));
-                        }
-                    })?
-                } else {
-                    vec![]
-                };
-                (included, carried)
-            };
-            // The path the agents' own tools report (`/private/var/…` for `/var/…` on macOS), so
-            // the files they edit resolve against it.
-            let start = checkout.start_in(path.real_path().unwrap_or(path));
-            (start, Some(WorktreeOf { repo: top, branch, included, carried }))
-        } else {
-            (workdir, None)
+        let by = match self.k.db.latest_event(id, EventKind::RunCrew)? {
+            Some(_) => StartedBy::Chat,
+            None if row.origin == RunOrigin::Loop => StartedBy::Dispatch,
+            None => StartedBy::Person,
+        };
+        // Held until it is on record where the run works: of two that start at once, the second finds
+        // the first in the folder.
+        let writing = self.worktree_writes.take();
+        let other = checkout.as_ref().and_then(|c| self.at_work_there(&c.top, id));
+        let placed = worktrees::judge(checkout.as_ref(), by, other)?;
+        let branch = checkout.as_ref().and_then(|c| worktrees::current_branch(&c.top));
+        // A worktree is of the whole repository; a project that is a folder inside it (`apps/client`)
+        // has its sessions start in that folder of the worktree.
+        let (workdir, worktree, direct) = match checkout {
+            Some(checkout) if placed.in_copy() => {
+                let top = checkout.top.clone();
+                let path = self.worktree_dir(id);
+                let (included, carried) = self.make_worktree(id, &top, &base_ref, queued.carry)?;
+                // The path the agents' own tools report (`/private/var/…` for `/var/…` on macOS), so
+                // the files they edit resolve against it.
+                let start = checkout.start_in(path.real_path().unwrap_or(path));
+                (start, Some(WorktreeOf { repo: top, branch, included, carried }), None)
+            }
+            Some(checkout) if placed.commits_there() => {
+                let branch = branch.context("没有检出分支")?;
+                (workdir, None, Some(DirectSnap { repo: checkout.top, branch }))
+            }
+            _ => (workdir, None, None),
         };
         let (goal_images, lang) = (queued.goal_images, queued.language);
         let mut config = json!({
@@ -447,13 +432,20 @@ impl Runs {
         if let Some(w) = &worktree {
             config["worktree"] = json!({ "repo": w.repo, "branch": w.branch });
         }
+        if let Some(d) = &direct {
+            config["direct"] = json!(d);
+        }
         self.k.db.start_run(id, &workdir.written(), &config)?;
-        let tree = self.tree_of(id, &workdir, worktree.as_ref());
+        drop(writing);
+        let direct = direct.map(|d| Direct::new(d.repo, d.branch));
+        let tree = self.tree_of(id, &workdir, worktree.as_ref(), direct.as_ref());
         let run = Arc::new(Run::new(RunRecord {
             id: id.to_string(),
             goal: row.goal.as_str().to_string(),
             workdir,
             worktree,
+            direct,
+            placed: Some(placed),
             tree,
             members,
             git: is_git && !base_ref.is_empty(),
@@ -470,6 +462,29 @@ impl Runs {
         self.registry.insert(run.clone());
         self.launch(run, Phase::Start);
         Ok(())
+    }
+
+    /// Make run `id`'s worktree of the repository at `top` from `base`, with the person's uncommitted
+    /// changes when they `carry` them: the ignored files brought along, and the changes carried. The
+    /// caller holds `worktree_writes`.
+    fn make_worktree(&self, id: &str, top: &Path, base: &str, carry: bool) -> Result<(Vec<String>, Vec<String>)> {
+        let (path, root) = (self.worktree_dir(id), self.worktree_root(id));
+        let take_back = || worktrees::remove(top, &root, &self.k.cfg.layout.deleted_runs(), id, "HEAD");
+        // A start the service did not finish (it stopped) left its worktree: begin again from a clean
+        // one.
+        if path.exists() {
+            take_back()?;
+        }
+        let included = worktrees::create(top, &path, base, id)?;
+        if !carry {
+            return Ok((included, vec![]));
+        }
+        let carried = worktrees::carry(top, &path).inspect_err(|_| {
+            if let Err(err) = take_back() {
+                janus_base::config::log(format!("could not take back the worktree of {id}: {err:#}"));
+            }
+        })?;
+        Ok((included, carried))
     }
 }
 

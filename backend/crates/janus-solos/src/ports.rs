@@ -8,7 +8,8 @@ use crate::memory::store::MemoryDb;
 use crate::solo::Solo;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
-use janus_kernel::records::{RecordOrigin, RecordRow};
+use janus_base::sys::RealPath;
+use janus_kernel::records::{RecordOrigin, RecordRow, RecordsDb};
 use janus_library::loops::{LoopDef, LoopState};
 use janus_model::chat::NewChat;
 use janus_model::loops::LoopGlance;
@@ -19,12 +20,13 @@ use janus_model::record::status::{CutOff, RunOrigin};
 use janus_model::session::SessionKey;
 use janus_model::session::status::Parked;
 use janus_model::tools::Tools;
-use janus_ports::{Boxed, Holds, KeptMemories, ProjectMemory, SoloStarts};
+use janus_ports::{Boxed, FolderWork, Holds, KeptMemories, ProjectMemory, SoloStarts};
 use janus_session::action::{RecordAction, Refused};
 use janus_session::converse::Conversant;
 use janus_session::serve::Caller;
-use janus_session::{Deleted, SendTo, Steer};
+use janus_session::{Deleted, SendTo, Steer, row_title};
 use serde_json::Value;
+use std::path::Path;
 use std::sync::Arc;
 
 impl SoloStarts for Solos {
@@ -138,6 +140,19 @@ impl Holds for Solos {
 
     fn holds_agent(&self, agent: &str) -> bool {
         self.all().iter().any(|s| s.hub.members().iter().any(|m| m.agent == agent) && s.holds_agents())
+    }
+}
+
+impl FolderWork for Solos {
+    fn chat_at_work(&self, top: &Path) -> Option<String> {
+        let there = |s: &Arc<Solo>| {
+            s.kind == SoloKind::Chat
+                && s.hub.workdir.real_path().is_ok_and(|dir| dir.starts_with(top) || s.hub.workdir.starts_with(top))
+                && s.hub.st.lock().unwrap().main.in_turn()
+        };
+        let chat = self.all().into_iter().find(there)?;
+        let row = janus_base::config::logged(self.k.db.record(&chat.hub.id), "reading a chat's title").flatten()?;
+        Some(row_title(&row, self.k.language()))
     }
 }
 

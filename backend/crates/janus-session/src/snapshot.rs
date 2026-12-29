@@ -44,6 +44,9 @@ pub struct RecordSnapshot {
     /// The worktree it works in, when it has one.
     #[serde(default)]
     pub worktree: Option<WorktreeSnap>,
+    /// The repository a goal run changes in the person's folder itself, committing there what it did.
+    #[serde(default)]
+    pub direct: Option<DirectSnap>,
     /// Images pasted with the goal (`attachments`).
     #[serde(default)]
     pub goal_images: Vec<Value>,
@@ -131,6 +134,14 @@ pub struct WorktreeSnap {
     pub branch: Option<String>,
 }
 
+/// The repository a run changes in the person's folder itself, as its snapshot keeps it: its top and
+/// the branch it started on, where a delivery commits.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DirectSnap {
+    pub repo: PathBuf,
+    pub branch: String,
+}
+
 fn known_lang<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Lang, D::Error> {
     Ok(Option::<String>::deserialize(d)?.as_deref().and_then(Lang::parse).unwrap_or_default())
 }
@@ -178,9 +189,8 @@ pub fn row_title(row: &RecordRow, lang: Lang) -> String {
 }
 
 impl crate::Sessions {
-    /// The records at work in folder `cwd` itself, each with what the lists call it: a goal of a
-    /// project outside Git, a chat open in a project. (A goal in a Git repository works in its own
-    /// copy, not in the folder.)
+    /// The records at work in folder `cwd` itself, each with what the lists call it: a goal that
+    /// has no copy of its own, a chat open in a project.
     pub fn at_work_in(&self, cwd: &std::path::Path, lang: Lang) -> Result<Vec<(RecordKind, String)>> {
         let rows = janus_kernel::records::RecordsDb::active_in(&self.k.db, &cwd.written())?;
         Ok(rows.iter().map(|r| (r.kind, row_title(r, lang))).collect())

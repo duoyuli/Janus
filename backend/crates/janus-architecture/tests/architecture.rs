@@ -664,7 +664,7 @@ fn only_start_rs_opens_the_pid_file() {
 /// ones of runs that have ended: a folder made straight in the system's temporary folder stays
 /// there for good (thousands did, one per test and run), and one from `tempfile::tempdir` is gone
 /// before a failing test's files can be looked at. The upgrade dry run removes its copy, the print
-/// of a repository's files (`files.rs`) the objects Git wrote for it, and `commit_apart` its index.
+/// of a repository's files (`files.rs`) the objects Git wrote for it, and `apart.rs` its index.
 #[test]
 fn tests_take_their_folders_from_scratch() {
     let mut direct = Vec::new();

@@ -39,6 +39,9 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
         // for what was left unfinished before it; the other reminders do not.
         Some(ReviewStage::Delivered) if review.is_some_and(Review::left_unfinished) => return delivered_unfinished(l),
         Some(ReviewStage::Delivered) => return pill(l.pick("已交付", "Delivered"), Tone::Green),
+        Some(ReviewStage::Blocked) if !st.run.direct.is_empty() => {
+            return pill(l.pick("没提交", "Not committed"), Tone::Amber);
+        }
         Some(ReviewStage::Blocked) => {
             return pill(l.pick("结果没进你的分支", "The result is not on your branch"), Tone::Amber);
         }

@@ -89,9 +89,10 @@ pub fn accepted_issues(d: &Value) -> Option<Vec<&str>> {
 
 /// Delivery `d` (`run.delivered` `data`) once event `kind` after it said more of its result
 /// (`data`): the person asked for it on their branch, so nothing in it waits for them
-/// (`merge.settled`), and one that was on no branch says where it is now.
+/// (`merge.settled`), and one that was on no branch says where it is now, or what else keeps it off
+/// (`data.merge`).
 pub fn follow_up(d: &mut Value, kind: EventKind, data: &Value) {
-    if !matches!(kind, EventKind::RunMerged | EventKind::RunMergeAsked) {
+    if !matches!(kind, EventKind::RunMerged | EventKind::RunMergeAsked | EventKind::RunMergeHandedBack) {
         return;
     }
     // A delivery from before a delivery merged says nothing of a merge; taken as it is all the same.
@@ -100,6 +101,10 @@ pub fn follow_up(d: &mut Value, kind: EventKind, data: &Value) {
     }
     if !d["merge"].is_object() {
         return;
+    }
+    if let Some(said) = data["merge"].as_object() {
+        d["merge"]["state"] = said["state"].clone();
+        d["merge"]["note"] = said["note"].clone();
     }
     if kind == EventKind::RunMerged && data["note"].is_string() {
         d["merge"]["state"] = json!(MergeState::Merged);

@@ -250,7 +250,7 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
 
 /// The Git facts a session works with, in one line: the repository, the branch accepting merges
 /// back into and the commit; where Janus keeps its copy is not the person's concern. None for a
-/// run outside a worktree.
+/// run in a folder Janus commits nothing in.
 fn git_note(repo: &str, branch: &str, head: &str, l: Lang) -> Option<String> {
     if repo.is_empty() {
         return None;
@@ -286,10 +286,11 @@ pub(super) fn section_note(e: &Event, l: Lang) -> Option<SectionNote> {
                 git: git_note(&text(&g["repo"]), &text(&g["branch"]), &text(&g["head"]), l),
             })
         }
-        EventKind::RunCreated => Some(SectionNote {
-            note: String::new(),
-            git: git_note(&text(&d["worktree"]["repo"]), &text(&d["worktree"]["branch"]), &text(&d["baseRef"]), l),
-        }),
+        EventKind::RunCreated => {
+            let at = if d["direct"].is_object() { &d["direct"] } else { &d["worktree"] };
+            let git = git_note(&text(&at["repo"]), &text(&at["branch"]), &text(&d["baseRef"]), l);
+            Some(SectionNote { note: String::new(), git })
+        }
         _ => None,
     }
 }

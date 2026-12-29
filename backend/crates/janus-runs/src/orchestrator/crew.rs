@@ -306,7 +306,7 @@ impl Runs {
             // Its next session takes it with whatever else was left for it.
             return Ok(self.sessions.record_message(id, Actor::Janus, "lead", &note)?);
         };
-        let on_branch = self.result_brought(id, run.worktree.is_some());
+        let on_branch = self.result_brought(id, run.commits());
         let (conns, open): (Vec<Arc<AcpConn>>, Vec<(String, String)>) = {
             // Changed and recorded under one lock: the scheduler hands nobody work the log does not
             // have in the team, and what one who left had open is not settled in between.

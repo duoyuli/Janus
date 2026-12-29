@@ -18,6 +18,7 @@ use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::status::StatusNote;
 use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
+use janus_model::worktrees::Placed;
 use serde::Deserialize;
 use std::collections::BTreeSet;
 
@@ -200,6 +201,12 @@ pub struct RunInfo {
     /// Where the last merge-back put the result; none before one. The app does not read it.
     #[serde(skip)]
     pub last_merge: Option<LastMerge>,
+    /// The branch a run commits to in the person's folder itself; empty for one that does not.
+    #[serde(skip)]
+    pub direct: String,
+    /// Where the run works and why, as judged when it started.
+    #[serde(skip)]
+    pub place: Option<Placed>,
     /// The branch the result goes to when chosen (`run.merge_target`); empty for where it started.
     pub target: String,
     /// The run's own new branch (`worktrees::own_branch`), for a run in a worktree.
@@ -997,7 +1004,7 @@ impl RunState {
             EventKind::RunCrew => self.run.kind = RecordKind::Goal,
             // A delivery brought the result to its branch, or it went there after one, as the person
             // asked: that delivery says so from then on.
-            EventKind::RunMerged | EventKind::RunMergeAsked => {
+            EventKind::RunMerged | EventKind::RunMergeAsked | EventKind::RunMergeHandedBack => {
                 if e.kind() == EventKind::RunMerged {
                     self.run.merged_back(d);
                 }
@@ -1023,6 +1030,8 @@ impl RunState {
         self.run.repo = text(&d["worktree"]["repo"]);
         self.run.branch = text(&d["worktree"]["branch"]);
         self.run.carried = list(&d["worktree"]["carried"]).len();
+        self.run.direct = text(&d["direct"]["branch"]);
+        self.run.place = Placed::deserialize(&d["place"]).ok();
         if !self.run.repo.is_empty() {
             self.run.own_branch = janus_model::worktrees::own_branch(&e.record_id);
         }

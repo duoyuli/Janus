@@ -5,7 +5,7 @@
 //! unresolved then counts as let be. It is merged the way a delivery is (`merge`).
 
 use super::actions::handed_back;
-use super::merge::{MergedBack, after, merged_data, on_branch, the_branch};
+use super::merge::{MergedBack, WaitsFor, after, merged_data, on_branch, the_branch};
 use super::*;
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -30,7 +30,7 @@ impl Runs {
     /// Whether the person's next words may ask for the merge: `run` is delivered, and its result is
     /// on no branch. The lead then reads which message they are (`goes_by`).
     pub(super) fn unmerged(&self, run: &Run) -> bool {
-        run.worktree.is_some()
+        run.commits()
             && run.hub.st.lock().unwrap().status == RecordStatus::Delivered
             && janus_base::config::logged(self.k.db.last_delivery(&run.hub.id), "reading the last delivery")
                 .flatten()
@@ -55,14 +55,14 @@ impl Runs {
     // @project-doc docs/operations/20261031-security.md#merge_on_request
     pub fn board_merge(&self, run: &Run, args: &Value) -> Result<String, String> {
         let lang = run.hub.lang;
-        let Some(w) = &run.worktree else {
+        if !run.commits() {
             return Err(lang
                 .pick(
                     "这个任务直接在用户的文件夹里做，改动已经在那里了，没有要合并的",
                     "This run works in the user's folder itself: its changes are there already, with nothing to merge",
                 )
                 .into());
-        };
+        }
         if run.hub.st.lock().unwrap().status != RecordStatus::Delivered {
             return Err(lang
                 .pick(
@@ -73,7 +73,76 @@ impl Runs {
         }
         let asked = self.words_for(run, args["message"].as_str().unwrap_or_default().trim())?;
         let branch = args["branch"].as_str().map(str::trim).filter(|b| !b.is_empty());
-        self.merge_as_asked(run, w, asked, branch).map_err(|err| format!("{err:#}"))
+        match (&run.worktree, &run.direct) {
+            (Some(w), _) => self.merge_as_asked(run, w, asked, branch).map_err(|err| format!("{err:#}")),
+            (None, Some(direct)) => self.commit_as_asked(run, direct, asked, branch),
+            (None, None) => Ok(String::new()),
+        }
+    }
+
+    /// `board_merge` for a run that changes the person's folder itself: its files are committed there,
+    /// what is unresolved let be. Files somebody else changed too are not: telling them apart takes the
+    /// person, whom the lead asks.
+    fn commit_as_asked(
+        &self,
+        run: &Run,
+        direct: &Direct,
+        asked: Asked,
+        branch: Option<&str>,
+    ) -> Result<String, String> {
+        let (lang, on) = (run.hub.lang, &direct.branch);
+        if branch.is_some_and(|b| b != on) {
+            return Err(tr!(
+                lang,
+                "这个任务直接改用户的文件夹，只能提交到它开始时的分支 {on}。用户要放到别的分支时，说明可以在提交之后自己建分支。",
+                "This run changes the user's folder itself, so it can only be committed to {on}, the branch it started on. If the user wants another branch, say they can make one after the commit."
+            ));
+        }
+        let quote = clip(&asked.text, 80);
+        let basis = self.basis(run, asked);
+        if self.changed_since(run) {
+            let text = format!("用户要求把改动提交到分支 {on}，依据：「{quote}」。下一次交付时提交");
+            self.sessions.emit(run, ev(EventKind::RunMergeAsked, Actor::Lead, text).data(basis));
+            return Ok(tr!(
+                lang,
+                "交付之后你又改过成果，现在不提交：这一轮结束后 Janus 找人挑错，再次交付时按用户的要求提交到 {on}。之后新发现的问题没解决时，仍会先不提交。",
+                "You changed the result after the delivery, so it is not committed now: after this turn Janus has it critiqued, and the next delivery commits it to {on} as the user asked. An issue found from here on still holds it back until it is resolved."
+            ));
+        }
+        let done = self.commit_at_delivery(run, direct);
+        let note = self.direct_note(run, direct, &done);
+        match done {
+            DeliveryMerge::Committed { mut data, .. } => {
+                let at = short_sha(data["result"].as_str().unwrap_or_default()).to_string();
+                data["asked"] = basis["asked"].clone();
+                data["acceptedIssues"] = basis["acceptedIssues"].clone();
+                data["note"] = json!(note);
+                let text = format!("按用户的要求把改动提交到分支 {on}（提交 {at}），依据：「{quote}」");
+                self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Lead, text).data(data));
+                self.look(run, true);
+                Ok(tr!(
+                    lang,
+                    "{note}用户还要求推送的，现在推：git push origin {on}；没有说就不要推。",
+                    "{note} If the user asked for a push too, push now: git push origin {on}. If they did not, do not push."
+                ))
+            }
+            DeliveryMerge::Uncommitted { why, .. } => Err({
+                let why = why.words(lang);
+                tr!(
+                    lang,
+                    "没有提交：{why}。改动都在文件夹里。把原因告诉用户，问清怎么办；用户明确同意把这些文件整个提交时，由你用 git 提交，只加用户同意的文件。",
+                    "Not committed: {why}. The changes are all in the folder. Tell the user why and ask what to do; once they clearly agree to have these files committed whole, commit them with git yourself, adding only the files they agreed to."
+                )
+            }),
+            _ => Ok(note),
+        }
+    }
+
+    /// What a merge the person asked for in `asked` records: their words, and the issues let be.
+    fn basis(&self, run: &Run, asked: Asked) -> Value {
+        let critiques = run.critiques.lock().unwrap();
+        let issues: Vec<&str> = critiques.issues.open().filter(|i| i.wrong()).map(|i| i.id.as_str()).collect();
+        json!({ "asked": asked, "acceptedIssues": issues })
     }
 
     /// The person's words `id` names, if a merge can go by them: their own, in this run's
@@ -196,10 +265,8 @@ impl Runs {
                     .into(),
             });
         }
-        let issues: Vec<String> =
-            run.critiques.lock().unwrap().issues.open().filter(|i| i.wrong()).map(|i| i.id.clone()).collect();
-        let basis = json!({ "asked": asked, "acceptedIssues": issues });
         let quote = clip(&asked.text, 80);
+        let basis = self.basis(run, asked);
         let retarget = target != current;
         let a_new_one = target != start && target != current;
         // What it changed since nobody has looked at: that goes with the delivery it ends in.
@@ -236,11 +303,20 @@ impl Runs {
                     }
                     m
                 }
+                Err(err) if err.is::<WaitsFor>() => {
+                    retargeted()?;
+                    let waits = DeliveryMerge::Waiting(err.downcast::<WaitsFor>().map(|w| w.0).unwrap_or_default());
+                    let note = self.delivery_note(run_id, w, &waits, false);
+                    let mut basis = basis;
+                    basis["merge"] = json!({ "state": waits.state(false), "note": note });
+                    self.asked(run, w, &target, &quote, basis);
+                    return Ok(note);
+                }
                 Err(err) => {
                     let hand = merge_handback(&err, MergeAt::Request, lang).ok_or(err)?;
                     retargeted()?;
                     self.asked(run, w, &target, &quote, basis);
-                    self.sessions.emit(run, handed_back(&hand));
+                    self.sessions.emit(run, handed_back(&hand, None));
                     return Ok(hand.prompt);
                 }
             }
@@ -264,7 +340,7 @@ impl Runs {
     fn merged_as_asked(&self, run: &Run, w: &WorktreeOf, m: &MergedBack, quote: &str, basis: Value) -> String {
         let (lang, branch, at) = (run.hub.lang, &m.branch, short_sha(&m.back.result));
         let aside = |l: Lang| m.back.set_aside.as_ref().map(|s| s.words(l)).unwrap_or_default();
-        let mut data = merged_data(w, m);
+        let mut data = merged_data(&w.repo, branch, &m.back);
         data["asked"] = basis["asked"].clone();
         data["acceptedIssues"] = basis["acceptedIssues"].clone();
         let place = the_branch(branch, lang);

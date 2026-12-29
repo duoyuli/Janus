@@ -74,8 +74,12 @@ pub fn show_if_failed(dir: &Path) {
     println!("== calls.log\n{}", std::fs::read_to_string(dir.join("fake/calls.log")).unwrap_or_default());
 }
 
+/// A file of the person's in `scene`'s repository that they have not committed.
+pub const LEFT_OPEN: &str = "left-open.txt";
+
 /// A scratch folder for test `name`: the scripted agents' folder with `script`, and a git
-/// repository with one commit, the project's folder. Returns both.
+/// repository with one commit, the project's folder. Returns both. The person has a file there they
+/// have not committed (`LEFT_OPEN`), so a team works in a copy; without it, in the folder itself.
 pub fn scene(name: &str, script: Value) -> (PathBuf, PathBuf) {
     let dir = janus_base::testkit::scratch::dir(&format!("flow-{name}"));
     let (repo, fake) = (dir.join("repo"), dir.join("fake"));
@@ -89,6 +93,7 @@ pub fn scene(name: &str, script: Value) -> (PathBuf, PathBuf) {
     std::fs::write(repo.join("README.md"), "test\n").unwrap();
     sh(&repo, &["add", "-A"]);
     sh(&repo, &["commit", "-q", "-m", "init"]);
+    std::fs::write(repo.join(LEFT_OPEN), "mine\n").unwrap();
     (dir, repo)
 }
 
@@ -190,6 +195,12 @@ pub fn git_branch(repo: &Path) -> String {
 
 pub fn sh(cwd: &Path, args: &[&str]) {
     janus_base::testkit::git(cwd, args);
+}
+
+/// Commit in `scene`'s repository everything but what the person left open there.
+pub fn commit_all(repo: &Path, message: &str) {
+    sh(repo, &["add", "-A", "--", ".", &format!(":!{LEFT_OPEN}")]);
+    sh(repo, &["commit", "-q", "-m", message]);
 }
 
 pub fn events(app: &impl HasKernel, run: &str) -> Vec<Event> {

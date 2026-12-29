@@ -227,7 +227,7 @@ impl TimelineFold {
             }
         }
         match e.kind() {
-            EventKind::RunMergeHandedBack => lead.next = LeadWork::Merge,
+            EventKind::RunMergeHandedBack if d["stop"].is_string() => lead.next = LeadWork::Merge,
             EventKind::OrchestrationAccepted => {
                 lead.planned = true;
                 // What began as an answer to the person turned into work to hand out.

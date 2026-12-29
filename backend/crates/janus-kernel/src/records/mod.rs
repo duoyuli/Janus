@@ -409,7 +409,7 @@ pub trait RecordsDb {
         let Some(mut delivery) = self.latest_event(record_id, EventKind::RunDelivered)? else { return Ok(None) };
         let since = delivery.seq;
         if let Some(d) = delivery.data.as_mut() {
-            let kinds = [EventKind::RunMerged, EventKind::RunMergeAsked];
+            let kinds = [EventKind::RunMerged, EventKind::RunMergeAsked, EventKind::RunMergeHandedBack];
             for e in self.events_of_kinds(record_id, &kinds)?.iter().filter(|e| e.seq > since) {
                 janus_model::run::merge::follow_up(d, e.kind(), e.data.as_ref().unwrap_or(&Value::Null));
             }

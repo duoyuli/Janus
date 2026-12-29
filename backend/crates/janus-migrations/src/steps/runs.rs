@@ -9,7 +9,7 @@
 //! screens name them (94), its record, outputs and folders named as the screens name them
 //! (95), chats, Loops' sessions and consolidations moved out to `solos` (97), and the logs and
 //! commands that are a run's or a Solo's naming the record they belong to (98), and the start of
-//! an MCP call naming its server (142).
+//! an MCP call naming its server (142), and each run's start saying where it changes files (160).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -51,6 +51,17 @@ pub const LISTING_ARTIFACTS_IS_READING: &str =
     "UPDATE events SET data = json_set(data, '$.tool', 'janus.read_artifact')
              WHERE type IN ('tool.started', 'tool.completed') AND data LIKE '%janus.list_artifacts%'
                AND json_valid(data) AND json_extract(data, '$.tool') = 'janus.list_artifacts';";
+/// Data version 160: each goal run's start says where it changes files and why (`data.place`). A run in
+/// a copy got one because every team did (`team`); one in the folder itself had no Git (`no_git`) or
+/// no commit (`no_commit`) to make a copy from, or is from before there were copies (`clean`).
+pub const WHERE_RUNS_WORK: &str = "UPDATE events SET data = json_set(data, '$.place', json_object('why', CASE
+                 WHEN json_extract(data, '$.worktree.repo') IS NOT NULL THEN 'team'
+                 WHEN COALESCE(json_extract(data, '$.git'), 0) = 0 THEN 'no_git'
+                 WHEN COALESCE(json_extract(data, '$.baseRef'), '') = '' THEN 'no_commit'
+                 ELSE 'clean' END))
+             WHERE owner = 'run' AND type = 'run.created' AND json_valid(data)
+               AND COALESCE(json_extract(data, '$.kind'), 'goal') = 'goal'
+               AND json_type(data, '$.place') IS NULL;";
 /// Data version 31.
 pub const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);";
 /// Data version 35.

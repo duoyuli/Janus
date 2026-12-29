@@ -992,6 +992,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "新用户有一份「开始使用」清单：已经接入过 Agent、有项目，或者做过任务和对话的，不再显示它（get_started），从帮助里能打开",
         steps: &[Step::Sql(steps::settings::WHO_HAS_STARTED_IS_SHOWN_NO_FIRST_STEPS)],
     },
+    Migration {
+        version: 160,
+        name: "任务开始时记下在哪里改文件、为什么（run.created 的 place）：以前 Git 仓库里的任务都在副本里做，记为团队；在文件夹里做的，按有没有 Git 起点记为没有提交过或不是 Git 仓库；做到一半的任务照旧在原来的地方做完",
+        steps: &[Step::Sql(steps::runs::WHERE_RUNS_WORK)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

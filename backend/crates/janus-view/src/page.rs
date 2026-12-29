@@ -19,6 +19,8 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::event_data::OutputKind;
 use janus_model::run::issues::{Issue, IssueKind};
+use janus_model::run::status::MergeState;
+use janus_model::worktrees::PlaceWhy;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -56,7 +58,8 @@ pub struct Page {
     pub inspector: Inspector,
     /// Each subtask's page, by its id.
     pub subtasks: BTreeMap<String, SubtaskPage>,
-    /// For a run in its own worktree: where its code came from and where it goes back.
+    /// Where a goal run changes files and why, and where its result goes; none for one from before that was
+    /// on record.
     pub git: Option<GitPlace>,
 }
 
@@ -267,12 +270,13 @@ pub struct Line {
     pub value: String,
 }
 
-/// Where a run's worktree was made from and where its result goes, for the person to read, with
-/// the places it can go instead.
+/// Where a run changes files, its worktree with what that was made from or the person's folder, and
+/// where its result goes, for the person to read, with the places it can go instead.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitPlace {
-    /// 「从分支 main 的 af85866 切出」, and the uncommitted changes it started from.
+    /// 「在副本里改，因为有 3 个文件没提交；从分支 main 的 af85866 切出」, and the uncommitted changes it
+    /// started from.
     pub from: String,
     /// 「交付时合并到 main」, where the last merge-back put it, or that the latest delivery's
     /// result is held off it for work left unfinished.
@@ -364,7 +368,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
                 (t.id.clone(), subtask_page(st, traces, notes, &t.id, only.is_none_or(|k| k == key), w))
             })
             .collect(),
-        git: (!st.run.repo.is_empty()).then(|| git_place(&st.run, held(st), w)),
+        git: work_place(st, w),
     }
 }
 
@@ -663,13 +667,36 @@ fn issues(st: &RunState, t: &SubtaskView, w: &Words) -> Vec<IssueView> {
     st.critiques.issues.all().iter().filter(about).map(|i| IssueView::of(i, w)).collect()
 }
 
-/// The latest delivery's result waits in the worktree until the person asks for it (`held_off_branch`).
-fn held(st: &RunState) -> bool {
-    st.result().is_some_and(super::review::held_off_branch)
+/// Where the run works and where its result goes (`GitPlace`).
+fn work_place(st: &RunState, w: &Words) -> Option<GitPlace> {
+    let merge = st.result().and_then(|r| MergeState::of_delivery(&r.d));
+    if !st.run.repo.is_empty() {
+        return Some(git_place(&st.run, merge, w));
+    }
+    let (l, r) = (w.lang, &st.run);
+    let from = r.place.as_ref()?.words(l);
+    let to = if r.direct.is_empty() {
+        l.pick("改动直接在文件夹里，Janus 不提交", "The changes stay in the folder; Janus commits nothing").to_string()
+    } else {
+        let b = &r.direct;
+        match (merge, &r.last_merge) {
+            (Some(MergeState::Held), _) => {
+                tr!(l, "改动还没提交到 {b}：有没完成的", "Changes not committed to {b} yet: work left unfinished")
+            }
+            (Some(MergeState::Blocked), _) => tr!(l, "改动还没提交到 {b}", "Changes not committed to {b} yet"),
+            (_, Some(last)) => {
+                let at = short_sha(&last.result);
+                tr!(l, "改动已提交到 {b}（{at}）", "Changes committed to {b} ({at})")
+            }
+            (_, None) => tr!(l, "交付时提交到 {b}", "Committed to {b} on delivery"),
+        }
+    };
+    Some(GitPlace { from, to, look: None, targets: vec![] })
 }
 
-fn git_place(r: &super::RunInfo, held: bool, w: &Words) -> GitPlace {
+fn git_place(r: &super::RunInfo, merge: Option<MergeState>, w: &Words) -> GitPlace {
     let l = w.lang;
+    let held = merge == Some(MergeState::Held);
     let base = short_sha(&r.base_ref);
     let mut from = if r.branch.is_empty() {
         tr!(l, "从提交 {base} 切出", "Made from commit {base}")
@@ -681,11 +708,22 @@ fn git_place(r: &super::RunInfo, held: bool, w: &Words) -> GitPlace {
         let n = r.carried;
         from += &tr!(l, "，带上了 {n} 个没提交的文件", ", with {n} uncommitted files");
     }
+    // One from when every team worked in a copy has nothing to explain.
+    if let Some(place) = r.place.as_ref().filter(|p| p.why != PlaceWhy::Team) {
+        let why = place.words(l);
+        from = tr!(l, "{why}；{from}", "{why}. {from}");
+    }
     let target = r.merge_target();
     let new = target != r.branch;
-    let last = r.last_merge.as_ref().filter(|m| !held && m.branch == target);
+    let last = r.last_merge.as_ref().filter(|m| !held && merge != Some(MergeState::Waiting) && m.branch == target);
     let to = if held {
         tr!(l, "结果还没放进 {target}：有没完成的", "Result not on {target} yet: work left unfinished")
+    } else if merge == Some(MergeState::Waiting) {
+        tr!(
+            l,
+            "结果还没放进 {target}：等另一个任务改完这个文件夹",
+            "Result not on {target} yet: another run is changing this folder"
+        )
     } else if let Some(last) = last {
         let at = short_sha(&last.result);
         match new {

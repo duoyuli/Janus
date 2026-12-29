@@ -584,6 +584,10 @@ class Fake:
         self.touch("lead-go", text)
 
 
+# What the person has not committed in a scenario team's repository.
+LEFT_OPEN = "left-open"
+
+
 def git_repo(path, files=None):
     os.makedirs(path, exist_ok=True)
     for name, text in (files or {"README.md": "e2e\n"}).items():
@@ -717,12 +721,14 @@ class Ctx:
         wait(lambda: self.run(run_id).has("member.status", data__status="waiting_for_input"), what, 60)
 
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude",
-             read_commits=False):
+             read_commits=False, clean=False):
         """A project and the preset its work goes to: a lead on a stand-in `lead` runtime (codex, claude or grok) and collaborators
         on the stand-in `member_kind` runtime (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`. Its consolidations read its
         repository's commits only with `read_commits` (on, saving it starts the first consolidation):
-        off, a scenario's team does only what the scenario does."""
+        off, a scenario's team does only what the scenario does. The person has a file open there,
+        LEFT_OPEN, not committed, so its runs work in copies of their own; `clean` leaves it out,
+        and the first run works in the folder itself."""
         # Scenarios share the run's folder, a private server's too: a second team of the same name
         # would share the first one's repository and stand-in agents.
         if os.path.exists(os.path.join(self.tmp, name, "repo")):
@@ -731,6 +737,9 @@ class Ctx:
         for f in fake_files:
             fake.touch(f)
         repo = git_repo(self.path(name, "repo"), files)
+        if not clean:
+            with open(os.path.join(repo, LEFT_OPEN), "w") as f:
+                f.write("half written\n")
         env = f"FAKE_DIR={fake.dir}"
         def agent(suffix, kind):
             auth = ({"auth": "apikey", "envText": env + "\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"} if kind == "claude"

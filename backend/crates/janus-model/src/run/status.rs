@@ -126,6 +126,9 @@ wire_enum! {
         /// (failed, not run, or an issue still open, by the rule that colours a delivery),
         /// so it waits in the worktree until the person asks for it.
         Held = "held",
+        /// Not brought back yet: another run works in the folder the branch is checked out in, and
+        /// Janus brings it once that one is done.
+        Waiting = "waiting",
         /// Not a Git repository: the run changed the person's folder directly.
         InPlace = "in_place",
     }
@@ -137,9 +140,16 @@ impl MergeState {
         MergeState::parse(d["merge"]["state"].as_str()?)
     }
 
-    /// The run has a result that is on no branch: it waits in the run's worktree.
+    /// The run has a result that is on no branch: it waits in the run's worktree, or uncommitted in
+    /// the person's folder.
     pub fn off_branch(self) -> bool {
-        matches!(self, MergeState::Resolving | MergeState::Conflict | MergeState::Blocked | MergeState::Held)
+        self.waits_for_person() || matches!(self, MergeState::Resolving | MergeState::Waiting)
+    }
+
+    /// Its result is on no branch until the person says or does something. One the lead sees to, or that
+    /// waits for another run, asks nothing of them.
+    pub fn waits_for_person(self) -> bool {
+        matches!(self, MergeState::Conflict | MergeState::Blocked | MergeState::Held)
     }
 }
 

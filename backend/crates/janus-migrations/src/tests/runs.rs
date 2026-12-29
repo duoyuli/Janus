@@ -533,7 +533,12 @@ fn dreams_become_consolidations() {
     };
     // Version 95 names the working directory `workdir`.
     assert_eq!(data("rd"), json!({ "kind": "consolidation", "workdir": new_work, "git": false }));
-    assert_eq!(data("rg"), json!({ "kind": "goal", "workdir": "/w/dreams/rd" }));
+    let place = json!({ "why": "no_git" });
+    assert_eq!(
+        data("rg"),
+        json!({ "kind": "goal", "workdir": "/w/dreams/rd", "place": place }),
+        "`place` is version 160's"
+    );
     let keys: Vec<String> = conn
         .prepare("SELECT key FROM inbox_marks ORDER BY key")
         .unwrap()
@@ -611,7 +616,12 @@ fn working_directories_become_workdirs() {
         json!({ "goal": "g", "project": { "id": "w", "name": "W" } }),
         "a queued run's team is version 88's, and the project it became version 132's"
     );
-    assert_eq!(data(2), json!({ "goal": "g", "baseRef": "abc", "worktree": { "repo": "/code" } }));
+    let place = json!({ "why": "team" });
+    assert_eq!(
+        data(2),
+        json!({ "goal": "g", "baseRef": "abc", "worktree": { "repo": "/code" }, "place": place }),
+        "`place` is version 160's"
+    );
     assert_eq!(data(3), json!({ "session": "s", "workdir": "/w" }), "version 92 names the working directory `workdir`");
     assert_eq!(data(4), json!({ "session": "s2", "workdir": "/w" }));
 }
@@ -1406,4 +1416,46 @@ fn listing_artifacts_is_reading() {
     want[0]["tool"] = json!("janus.read_artifact");
     want[1]["tool"] = json!("janus.read_artifact");
     assert_eq!(data, want);
+}
+
+/// Version 160: a run from before says where it works as it always did, and keeps the copy it is in;
+/// one that says already, and a chat's start, stay as they are.
+#[test]
+fn runs_from_before_say_where_they_work() {
+    let path = temp_path("run-place");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 159);
+    let copy = json!({ "repo": "/r", "branch": "main" });
+    let snapshot = json!({ "members": [], "baseRef": "abc", "worktree": copy }).to_string();
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('copy', 'g', '/w', ?1, 'running', 0)",
+        [&snapshot],
+    )
+    .unwrap();
+    let starts = [
+        ("copy", "run", json!({ "git": true, "baseRef": "abc", "worktree": copy }), Some("team")),
+        ("plain", "run", json!({ "git": false, "baseRef": "", "worktree": null }), Some("no_git")),
+        ("empty", "run", json!({ "git": true, "baseRef": "" }), Some("no_commit")),
+        ("said", "run", json!({ "git": true, "baseRef": "abc", "place": { "why": "at_work" } }), Some("at_work")),
+        ("chat", "solo", json!({ "kind": "chat" }), None),
+    ];
+    for (id, owner, data, _) in &starts {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES (?1, 1, 0, 'run.created', 'user', '', ?2, ?3)",
+            rusqlite::params![id, data.to_string(), owner],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (id, _, _, why) in starts {
+        let said: Option<String> = conn
+            .query_row("SELECT json_extract(data, '$.place.why') FROM events WHERE record_id = ?1", [id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(said.as_deref(), why, "{id}");
+    }
+    let kept: String = conn.query_row("SELECT snapshot FROM runs WHERE id = 'copy'", [], |r| r.get(0)).unwrap();
+    assert_eq!(kept, snapshot);
 }

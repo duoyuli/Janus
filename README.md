@@ -84,7 +84,7 @@ No need to work out what to create first. Write what needs doing and choose who 
 It works right in the folder, with everything it can do natively. The plan, the thinking and every tool call are in plain view, screenshots paste straight in, and you can switch the model or permissions at any time.
 
 **Give it to several · you just set the goal**<br>
-Choose a saved team, or put one together on the spot. In a Git repository, the team works in a copy and doesn't touch your files. Go and do something else; you're called in only when a decision is yours.
+Choose a saved team, or put one together on the spot. If you have uncommitted work, the team works in a copy and doesn't touch your files. Go and do something else; you're called in only when a decision is yours.
 
 **Halfway in and one isn't enough · bring in more**<br>
 When a chat grows into something bigger, click Bring In and it becomes a team task. The agent you were talking to stays on as the lead, so you don't have to repeat a word. People can also join or leave while a task is under way.
@@ -228,7 +228,7 @@ It works the same way, with Windows' own controls; when you close the window, it
 Yes, and where you can see it.
 
 - **One agent**: it changes the folder directly, just as it would in your terminal.
-- **A team, in a Git repository**: it works in a copy (a worktree). A result with nothing left unresolved is merged on delivery into the branch it started from, possibly before you've looked at it. If you don't like it, ask for changes or `git revert` it yourself; you can also choose beforehand to have it put on a new branch. A result with something unresolved, including fixes nobody has confirmed yet, is merged only when you say so. Your branch is never left half merged, your uncommitted changes aren't lost, and Janus never pushes on its own.
+- **A team, in a Git repository**: when nothing in the folder is uncommitted and nothing else is working there, it changes the folder itself, and on delivery Janus commits only the files that task changed. If you changed one of them too and Janus can't tell whose changes are whose, nothing is committed. Otherwise it works in a copy (a worktree), merged on delivery into the branch it started from. You're told which one and why before it starts. The result may reach your branch before you've looked at it. If you don't like it, ask for changes or `git revert` it yourself; you can also choose beforehand to have it put on a new branch. A result with something unresolved, including fixes nobody has confirmed yet, is committed or merged only when you say so. Your branch is never left half merged, your uncommitted changes aren't lost, and Janus never pushes on its own.
 - **A team, in a folder that isn't a Git repository**: there is no copy. The folder is changed directly, with no diff to look at and no way back through Git. If you want isolation, run `git init` and make a commit first.
 
 ### Is it safe? Where does my data go?

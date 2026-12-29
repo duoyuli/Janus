@@ -17,6 +17,7 @@ use janus_model::record::status::RunOrigin;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::who::{One, Who};
+use janus_model::worktrees::{Checkout, PlaceWhy, Placed, StartedBy, judge};
 use janus_ports::SoloStarts;
 use janus_setup::readiness;
 use serde::{Deserialize, Serialize};
@@ -107,7 +108,9 @@ pub(crate) struct Place {
     pub folder: String,
     /// The branch checked out; `None` outside Git and on a detached HEAD.
     pub branch: Option<String>,
-    /// How it works there, in words.
+    /// It works in a copy, not in the folder itself.
+    pub copy: bool,
+    /// How it works there and why, in words.
     pub line: String,
 }
 
@@ -262,31 +265,35 @@ impl App {
         Ok(out)
     }
 
-    /// Where work in `p` is done, the person's changes there, and what else is at work in it. A
-    /// team in a Git repository works in a copy (`worktrees`), so what is at work in the folder
-    /// itself does not meet it.
+    /// Where work in `p` is done and why, the person's changes there, and what else is at work in it. A
+    /// team's place is judged as starting it does (`worktrees::judge`), so the page says what will happen;
+    /// what is at work in the folder itself does not meet one that works in a copy.
     async fn look_at(&self, p: &Project, team: bool, out: &mut Drafted, l: Lang) -> Result<()> {
         let folder = Path::new(&p.path);
         let git = janus_base::git::state(folder).await;
-        let copy = team && git.is_some();
         let branch = git.as_ref().map(|g| g.branch.clone()).filter(|b| b != "HEAD");
-        let line = match (&git, copy, &branch) {
-            (None, ..) => l
-                .pick("不是 Git 仓库，直接改这个文件夹", "Not a Git repository: works in this folder itself")
-                .to_string(),
-            (_, false, _) => l.pick("直接改这个文件夹，不另建副本", "Works in this folder itself, no copy").to_string(),
-            (_, true, Some(b)) => {
-                tr!(l, "在副本里做，交付时合并回 {b}", "Works in a copy, merged back into {b} on delivery")
-            }
-            (_, true, None) => {
-                l.pick("在副本里做，交付时放到新分支", "Works in a copy, put on a new branch on delivery").to_string()
-            }
+        let placed = if team {
+            let checkout = Checkout::of(folder).await?;
+            let other = checkout.as_ref().and_then(|c| self.runs.at_work_there(&c.top, ""));
+            Some(judge(checkout.as_ref(), StartedBy::Person, other)?)
+        } else {
+            None
         };
-        out.place = Some(Place { folder: p.path.clone(), branch, line });
+        let copy = placed.as_ref().is_some_and(Placed::in_copy);
+        let line = match (&placed, &branch) {
+            (Some(p), Some(b)) if p.commits_there() => {
+                let words = p.words(l);
+                tr!(l, "{words}，交付时提交到 {b}", "{words}, committed to {b} on delivery")
+            }
+            (Some(p), _) => p.words(l),
+            (None, _) if git.is_none() => Placed::from(PlaceWhy::NoGit).words(l),
+            (None, _) => l.pick("直接改这个文件夹，不另建副本", "Works in this folder itself, no copy").to_string(),
+        };
+        out.place = Some(Place { folder: p.path.clone(), branch, copy, line });
         if let Some(mut changed) = git.map(|g| g.changed).filter(|c| !c.is_empty()) {
             let files = changed.len();
             let line = if copy {
-                tr!(l, "带上 {files} 个没提交的改动", "Bring {files} uncommitted changes")
+                tr!(l, "带上这 {files} 个文件", "Bring these files: {files}")
             } else {
                 tr!(l, "{files} 个文件有没提交的改动", "{files} files have uncommitted changes")
             };

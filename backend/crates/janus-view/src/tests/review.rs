@@ -171,6 +171,18 @@ fn a_result_on_no_branch_waits_until_the_person_asks() {
     }
 }
 
+/// A result merged once another run is over asks nothing of the person: shown like any delivery.
+#[test]
+fn a_result_that_waits_for_another_run_does_not_wait_for_the_person() {
+    let mut log = start();
+    let note = "结果还没合并进分支 main：任务「甲」正在直接改这个文件夹。";
+    delivered(&mut log, json!({ "headline": "h", "merge": { "state": "waiting", "note": note } }));
+    let v = log.view();
+    let review = v.review.as_ref().unwrap();
+    assert!(!review.merge_waits && review.tone == Tone::Green && review.merge_note == [note]);
+    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付", Tone::Green));
+}
+
 /// A result held off the branch for work left unfinished is shown like any delivery, in amber
 /// even when the delivery's own round left nothing unfinished.
 #[test]

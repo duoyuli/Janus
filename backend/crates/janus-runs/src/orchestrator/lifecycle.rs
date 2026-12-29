@@ -82,10 +82,17 @@ impl Runs {
         dir.real_path().unwrap_or(dir)
     }
 
-    /// The files of a run whose sessions start in `workdir`: its whole worktree, or, working in
-    /// place, that folder.
-    pub fn tree_of(&self, run_id: &str, workdir: &Path, worktree: Option<&WorktreeOf>) -> Tree {
-        Tree::of(workdir, worktree.map(|_| self.worktree_root(run_id)).as_deref())
+    /// The files of a run whose sessions start in `workdir`: its whole worktree, the whole repository
+    /// it changes itself, or, where Janus commits nothing, that folder.
+    pub fn tree_of(
+        &self,
+        run_id: &str,
+        workdir: &Path,
+        worktree: Option<&WorktreeOf>,
+        direct: Option<&Direct>,
+    ) -> Tree {
+        let top = worktree.map(|_| self.worktree_root(run_id)).or_else(|| direct.map(|d| d.repo.clone()));
+        Tree::of(workdir, top.as_deref())
     }
 
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
@@ -96,6 +103,12 @@ impl Runs {
         if let Some(w) = &run.worktree {
             data["worktree"] =
                 json!({ "repo": w.repo, "included": w.included, "carried": w.carried, "branch": w.branch });
+        }
+        if let Some(d) = &run.direct {
+            data["direct"] = json!({ "repo": d.repo, "branch": d.branch });
+        }
+        if let Some(placed) = &run.placed {
+            data["place"] = json!(placed);
         }
         self.sessions.emit(run, ev(EventKind::RunCreated, Actor::User, format!("创建目标：{}", run.goal)).data(data));
         self.goal(run, false).await
@@ -312,32 +325,39 @@ impl Runs {
     /// A round is what happened since the last delivery: the person reviews only that.
     pub fn deliver(&self, run: &Run) {
         let since = self.last_delivery_seq(&run.hub.id);
+        self.look(run, true);
         // As it was critiqued, before the merge below may bring in what others put on the branch.
         let files = self.files_print(run);
         self.note_reworked(run, &files);
         let (issues, critique) = self.critiqued(run, &files, since);
         // Listed before the merge below takes them onto the branch.
-        let unmerged = run.worktree.as_ref().map(|w| self.unmerged_files(&run.hub.id, w, &run.base_ref));
-        // A run in a worktree brings its result to its branch now, unless work since the last
-        // merge-back was left unfinished; what takes judgement goes to the lead, unless its last
-        // turn left the same stop as it was.
-        let merge = run.worktree.as_ref().map(|w| {
-            let merge = self.bring_at_delivery(run, w);
+        let unmerged = run.commits().then(|| self.unbrought_files(run));
+        // The run's result goes to its branch now, unless work since the last merge-back was left
+        // unfinished; what takes judgement goes to the lead, unless its last turn left the same stop
+        // as it was.
+        let merge = self.bring_at_delivery(run).map(|merge| {
             let again = match &merge {
                 DeliveryMerge::HandBack(h) => self.merge_stop(&run.hub.id).as_deref() == Some(h.key.as_str()),
                 DeliveryMerge::Merged { .. }
+                | DeliveryMerge::Committed { .. }
+                | DeliveryMerge::Waiting(_)
                 | DeliveryMerge::Nothing
                 | DeliveryMerge::Failed(_)
+                | DeliveryMerge::Uncommitted { .. }
                 | DeliveryMerge::Held(_) => false,
             };
-            if let DeliveryMerge::Merged { text, data, .. } = &merge {
+            let mut asked = None;
+            if let DeliveryMerge::Merged { text, data, .. } | DeliveryMerge::Committed { text, data, .. } = &merge {
                 self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));
+                // What is still changed in the person's folder is none of the run's.
+                self.look(run, true);
+                asked = janus_model::run::merge::Asked::of(data);
             }
-            let asked = match &merge {
-                DeliveryMerge::Merged { data, .. } => janus_model::run::merge::Asked::of(data),
-                _ => None,
+            let note = match (&run.worktree, &run.direct) {
+                (Some(w), _) => self.delivery_note(&run.hub.id, w, &merge, again),
+                (None, Some(direct)) => self.direct_note(run, direct, &merge),
+                (None, None) => String::new(),
             };
-            let note = self.delivery_note(&run.hub.id, w, &merge, again);
             let state = merge.state(again);
             let hand_back = match merge {
                 DeliveryMerge::HandBack(hand) if !again => Some(hand),
@@ -448,7 +468,7 @@ impl Runs {
             .emit(run, ev(EventKind::RunDelivered, Actor::Janus, "负责人完成了目标，交付结果已准备好").data(result));
         janus_base::config::logged(self.sessions.set_status(run, RecordStatus::Delivered), "delivering a run");
         if let Some((_, Some(hand))) = merge
-            && let Err(err) = self.hand_merge_to_lead(run, &hand)
+            && let Err(err) = self.hand_merge_to_lead(run, &hand, None)
         {
             janus_base::config::log(format!("run {}: could not hand the merge to the lead: {err:#}", run.hub.id));
         }

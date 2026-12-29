@@ -77,7 +77,7 @@ impl Runs {
             st.lead.pursue();
             // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
-                st.last_diff = run.tree.diff("HEAD", &[]);
+                st.last_diff = self.whole_diff(run, "HEAD");
             }
             st.lead.cursor = read_to;
             if st.mcp_token.is_empty() {
@@ -286,7 +286,7 @@ impl Runs {
         }
     }
 
-    /// A delivered run in a worktree that has work since its last merge-back: a turn of
+    /// A delivered run that has work since its last merge-back (`unbrought`): a turn of
     /// the lead's conversation changed files or made commits (the person asked for more) that are
     /// not on the branch, so it is delivered again, which merges them. Questions about the result
     /// leave the delivery as it was, a delivery that held its result off the branch too
@@ -295,10 +295,10 @@ impl Runs {
         if run.hub.st.lock().unwrap().status != RecordStatus::Delivered {
             return false;
         }
-        match &run.worktree {
-            Some(_) => self.moved_on_since_merge(&run.hub.id, &run.base_ref) && !self.held_as_delivered(run),
+        match run.commits() {
+            true => self.unbrought(run) && !self.held_as_delivered(run),
             // No Git to ask: the lead's own edits since the delivery, from its tool calls.
-            None => {
+            false => {
                 let since = self.last_delivery_seq(&run.hub.id);
                 !run.hub.st.lock().unwrap().traces.lead_edited_since(since).is_empty()
             }

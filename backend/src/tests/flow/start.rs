@@ -58,20 +58,26 @@ async fn what_does_not_go_together_starts_nothing() {
 }
 
 /// The page is told where the work is done and how, the changes there and what else is at work,
-/// for one person and for a team: a team in a repository works in a copy and can bring the
-/// changes, everyone else works in the folder.
+/// for one person and for a team: a team works in the folder of a clean repository, and in a copy,
+/// where it can bring the changes, of one with uncommitted ones; one person works in the folder.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_page_is_told_what_starting_would_do() {
     let h = harness("start-draft", &[("lead", false), ("m1", true)], json!({}));
     let draft = async |body: Value| post_ok(&h, "/api/start/draft?lang=zh", body).await;
-    std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
     let team =
         json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] } });
     let one = json!({ "employee": "m1" });
+    let branch = janus_model::worktrees::current_branch(&h.repo).unwrap();
+    std::fs::remove_file(h.repo.join(LEFT_OPEN)).unwrap();
 
     let d = draft(json!({ "project": "ws", "who": team })).await;
+    assert_eq!(d["place"]["line"], format!("直接改这个文件夹，交付时提交到 {branch}"));
+    assert_eq!((&d["uncommitted"], &d["warnings"]), (&Value::Null, &json!([])));
+
+    std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
+    let d = draft(json!({ "project": "ws", "who": team })).await;
     assert_eq!((&d["team"], &d["whoName"], &d["controls"]), (&json!(true), &json!("临时队伍"), &json!([])));
-    assert!(d["place"]["line"].as_str().unwrap().starts_with("在副本里做，交付时合并回"), "{d}");
+    assert_eq!((&d["place"]["line"], &d["place"]["copy"]), (&json!("在副本里改，因为有 1 个文件没提交"), &json!(true)));
     assert_eq!((&d["uncommitted"]["files"], &d["uncommitted"]["canCarry"]), (&json!(["draft.md"]), &json!(true)));
     assert_eq!(d["problems"], json!([]));
 

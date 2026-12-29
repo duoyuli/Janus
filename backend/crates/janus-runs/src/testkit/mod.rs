@@ -157,6 +157,8 @@ pub fn test_run(project_size: usize) -> Run {
         goal: "测试目标".into(),
         workdir: PathBuf::from("/tmp"),
         worktree: None,
+        direct: None,
+        placed: None,
         tree: Tree::of(std::path::Path::new("/tmp"), None),
         members: (0..project_size)
             .map(|i| Member {

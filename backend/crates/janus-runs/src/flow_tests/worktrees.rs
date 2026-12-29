@@ -22,8 +22,7 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     let h = harness("worktree-merge", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     std::fs::write(h.repo.join(".gitignore"), ".env\n").unwrap();
     std::fs::write(h.repo.join(".worktreeinclude"), ".env\n").unwrap();
-    sh(&h.repo, &["add", "-A"]);
-    sh(&h.repo, &["commit", "-q", "-m", "ignore"]);
+    commit_all(&h.repo, "ignore");
     std::fs::write(h.repo.join(".env"), "KEY=1\n").unwrap();
 
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -84,8 +83,7 @@ async fn a_delivery_names_files_as_they_are() {
     let script = json!({ "T1": ["write:预算.py"], "T2": ["write:新 增.md"], "T3": [format!("write:{quote}")] });
     let h = harness("worktree-names", &[("lead", false), ("m1", true)], script);
     std::fs::write(h.repo.join("预算.py"), "x = 1\n").unwrap();
-    sh(&h.repo, &["add", "-A"]);
-    sh(&h.repo, &["commit", "-q", "-m", "budget"]);
+    commit_all(&h.repo, "budget");
     let owns = [("T1", "预算.py"), ("T2", "新 增.md"), ("T3", quote.as_str())];
     let run = start(&h, json!(owns.map(|(id, file)| subtask(id, "m1", json!({ "owns": [file] }))))).await;
     wait_until(&h.runs, &run, "all done", |e| owns.iter().all(|(id, _)| subtask_event(e, "subtask.succeeded", id)))
@@ -110,8 +108,7 @@ fn folder_project(name: &str, files: &[&str], script: Value) -> Harness {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "x = 1\n").unwrap();
     }
-    sh(&h.repo, &["add", "-A"]);
-    sh(&h.repo, &["commit", "-q", "-m", "files"]);
+    commit_all(&h.repo, "files");
     let mut project = h.runs.library.project("ws").unwrap();
     project.path = h.repo.join("apps/client").real_path().unwrap().written();
     h.runs.k.db.put(&project, janus_base::util::now_ms()).unwrap();
@@ -432,9 +429,9 @@ async fn a_run_can_bring_the_persons_changes() {
     assert_eq!(std::fs::read_to_string(cwd.join("draft.md")).unwrap(), "half done\n");
     assert_eq!(std::fs::read_to_string(cwd.join("README.md")).unwrap(), "edited\n");
     let created = events(&h.runs, &carried).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap();
-    assert_eq!(created.data.unwrap()["worktree"]["carried"], json!(["README.md", "draft.md"]));
+    assert_eq!(created.data.unwrap()["worktree"]["carried"], json!(["README.md", "draft.md", LEFT_OPEN]));
     assert_eq!(std::fs::read_to_string(h.repo.join("README.md")).unwrap(), "edited\n", "theirs stays");
-    assert_eq!(git_out(&h.repo, &["status", "--porcelain"]).lines().count(), 2, "still not committed");
+    assert_eq!(git_out(&h.repo, &["status", "--porcelain"]).lines().count(), 3, "still not committed");
     let plain = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     assert!(!cwd_of(&h, &plain).join("draft.md").exists(), "without asking, from the last commit only");
 

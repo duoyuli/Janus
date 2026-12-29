@@ -916,7 +916,7 @@ impl Runs {
         let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         // The files it changed against its role: the lead sees where they differ, and what else is worth knowing (files outside it) as notes that need nothing.
         let (gaps, notes) = {
-            let changed = run.git.then(|| run.tree.changed("HEAD"));
+            let changed = run.git.then(|| run.own(run.tree.changed("HEAD")).into_iter().collect());
             let st = run.hub.st.lock().unwrap();
             st.subtasks
                 .iter()

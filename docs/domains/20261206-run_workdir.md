@@ -1,18 +1,31 @@
 # 任务的工作目录
 
-任务在哪里改文件，结果怎样回到用户的分支。为什么这样做见[决策：任务的结果怎样回到用户的分支](../decisions/20261223-result_to_branch.md)，任务本身怎样运行见[任务怎样运行](20261223-runs.md)，对用户仓库的写入边界见[安全边界](../operations/20261031-security.md#workdir_access)。全部 Git 操作在 [`worktrees/mod.rs`](../../backend/crates/janus-model/src/worktrees/mod.rs)，何时合并、放到哪在 [`orchestrator/merge.rs`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)。
+任务在哪里改文件，结果怎样到用户的分支上。为什么这样做见[决策：活在哪里改，谁提交](../decisions/20261228-where_work_happens.md)和[决策：任务的结果怎样回到用户的分支](../decisions/20261223-result_to_branch.md)，任务本身怎样运行见[任务怎样运行](20261223-runs.md)，对用户仓库的写入边界见[安全边界](../operations/20261031-security.md#workdir_access)。全部 Git 操作在 [`worktrees/mod.rs`](../../backend/crates/janus-model/src/worktrees/mod.rs)，何时合并、放到哪在 [`orchestrator/merge.rs`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)。
 
 <a id="workdir_model"></a>
 ## 在哪里工作
 
-- **有提交的 Git 仓库**：每个任务有自己的 worktree，从用户当前的提交开始，不检出任何分支。负责人和协作者共用它。同一仓库上的任务做的时候互不影响，合并到同一个分支时仍可能冲突。
-- **其他目录**（非 Git、空仓库、裸仓库）：直接在用户的文件夹里改，没有 diff，也没有合并。同一个目录上已有任务在做时只提醒。
+开始时由 [`judge`](../../backend/crates/janus-model/src/worktrees/place.rs) 判断一次，和理由一起记在 `run.created`，中途不换：
+
+- **直接改**：Git 仓库里没有未提交的内容，也没有别的活在直接改。交付时 Janus 提交任务改过的文件。
+- **在副本里改**：其余有提交的 Git 仓库，包括值班派出的和从对话接着做的。每个任务有自己的 worktree，从用户当前的提交开始，不检出任何分支。负责人和协作者共用它。
+- **其他目录**（非 Git、没有提交、裸仓库）：直接改，没有 diff，Janus 不提交。同一个目录上已有任务在做时只提醒。
 - **项目是仓库里的一个文件夹时**（`apps/client`），worktree 仍是整个仓库，会话从其中的那个文件夹开始。Git 列的文件从仓库根写，Agent 写的路径和 `owns` 从项目文件夹写，比较之前由 [`Tree`](../../backend/crates/janus-model/src/run/tree.rs) 统一换成从仓库根写。改动页、diff 和交付的 `changed` 从仓库根写；看板、提醒和说明从项目文件夹写，和 `owns` 一致。
 - 用户没提交的改动默认不带进去，开始前提醒，用户可以选择带上（[`carry`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。被忽略的文件只带用户在 `.worktreeinclude` 里列出的。依赖和构建产物由 Agent 按项目的方式准备。
 - 隔离的只有文件。端口、本机数据库这类共享资源由项目自己避免冲突。
 
+<a id="workdir_direct"></a>
+## 直接改时，交付只提交自己改过的文件
+
+哪些改动是任务的，由 [`OwnFiles`](../../backend/crates/janus-model/src/run/own_files.rs) 从定时采样推出，规则见[决策](../decisions/20261228-where_work_happens.md#own_files)。提交在 [`commit_own`](../../backend/crates/janus-model/src/worktrees/direct.rs)：
+
+- 用临时的暂存区，只放任务的文件；用户的暂存区照旧，钩子不跑。
+- 任何一个条件不满足（[`NotCommitted`](../../backend/crates/janus-model/src/worktrees/direct.rs)）就整次不提交，改动留在文件夹里，交付写明原因。没解决完的按下面「先不合并的情况」处理，用户要求后提交。
+- 没提交的改动，用户或负责人之后自己提交了，交付改为「已提交」（[`Runs::committed_since`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。
+- 分支检出的文件夹里有任务在直接改时，别的任务的结果等它结束再合并（[`Runs::merge_waiting`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。
+
 <a id="workdir_merge"></a>
-## 交付时合并
+## 副本里的结果，交付时合并
 
 每次交付，Janus 把 worktree 里没提交的改动做成一个提交，变基到分支最新的提交上，再快进分支（[`bring_back`](../../backend/crates/janus-model/src/worktrees/mod.rs)）。必须守住的：
 
@@ -22,7 +35,7 @@
 - **对 worktree 和仓库的写入依次进行**（[`WorktreeWrites`](../../backend/crates/janus-model/src/worktrees/mod.rs)），同时新建或合并会互相破坏。
 - 结果回到任务开始时的分支；用户可以改到一个新分支，但不能选已有的其他分支（[`Runs::set_merge_target`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。开始时没有检出分支，或原来的分支已被删除，就放到新分支 `janus/<任务>`。
 
-**先不合并的情况**：上次合并之后的工作里，还有失败或没执行的子任务，或没解决的问题（[`Runs::unfinished_to_bring`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。照常交付并写明原因，结果留在 worktree。看的是上次合并之后，不只是这一轮，否则之后一次无关的小改动会把留下的一起带进去。已知缺口和写明理由取消的子任务不挡。
+**先不合并的情况**：上次合并之后的工作里，还有失败或没执行的子任务，或没解决的问题（[`Runs::unfinished_to_bring`](../../backend/crates/janus-runs/src/orchestrator/merge.rs)）。照常交付并写明原因，结果留在原处。看的是上次合并之后，不只是这一轮，否则之后一次无关的小改动会把留下的一起带进去。已知缺口和写明理由取消的子任务不挡。
 
 <a id="workdir_handback"></a>
 ## 合并不下去
@@ -40,7 +53,7 @@
 <a id="workdir_commit"></a>
 ## 提交和推送
 
-负责人和协作者只在用户要求时提交、推送或部署。要推送时先合并再推，或先在 worktree 里变基到最新的分支再推，保证本地和远端一致。负责人不在用户的目录里运行会改东西的 Git 命令。
+负责人和协作者只在用户要求时提交、推送或部署。要推送时先合并再推，或先在 worktree 里变基到最新的分支再推，保证本地和远端一致。在副本里改时，负责人不在用户的目录里运行会改东西的 Git 命令；直接改时不切分支、不暂存用户的文件，也不丢弃改动。
 
 <a id="workdir_cleanup"></a>
 ## 清理和删除

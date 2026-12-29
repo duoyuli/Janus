@@ -15,7 +15,7 @@ import os
 import shutil
 import subprocess
 
-from lib import Failure, read_file
+from lib import LEFT_OPEN, Failure, read_file
 from scenarios import scenario
 from scenarios.real import drive, real_team, wrong
 
@@ -47,6 +47,10 @@ RIGHT = {"1h30m": 5400, "45m": 2700, "90s": 90, "1h1m1s": 3661}
 def real_critique(ctx, c):
     """真实 Agent 挑错：做好的实现换成只管正常输入的，没做这件事的人在新会话里找出漏掉的，点了名的发回去在原会话里改、没点名的交给负责人，再换一个新会话核对，最多两轮就交付；都确认改好了才合并"""
     with real_team(ctx, c, "real-critique") as (api, repo, _):
+        # A file of the person's not committed, so it works in a copy: what the test puts in its files
+        # below would be somebody else's changes in the folder itself.
+        with open(os.path.join(repo, LEFT_OPEN), "w") as f:
+            f.write("half written\n")
         run = api("POST", "/api/start", {"project": "calc", "who": {"preset": "calc"}, "text": GOAL})["id"]
         c(True, f"提交目标（Run {run}）")
         events = lambda: api("GET", f"/api/runs/{run}")["events"]  # noqa: E731

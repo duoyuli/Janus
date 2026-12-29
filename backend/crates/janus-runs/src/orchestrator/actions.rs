@@ -13,8 +13,9 @@ impl Runs {
     /// Bringing the result back stopped on something that takes judgement: the lead deals with it
     /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
     /// turns delivers the run again until one merges (`merge_stop`).
-    pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack) -> Result<()> {
-        self.sessions.emit(run, handed_back(hand));
+    /// `merge` is what its delivery says of the merge from now on, when that was something else.
+    pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack, merge: Option<Value>) -> Result<()> {
+        self.sessions.emit(run, handed_back(hand, merge));
         let m = self.sessions.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
         self.sessions.send_steer(run, SendTo::LEAD, Steer::Message(m))
     }
@@ -336,7 +337,7 @@ impl Runs {
 
     /// Stop a live run the rule lets stop (`GoalFacts::allowed`).
     fn cancel(&self, run: &Run) -> Result<()> {
-        let on_branch = self.result_brought(&run.hub.id, run.worktree.is_some());
+        let on_branch = self.result_brought(&run.hub.id, run.commits());
         for c in self.end_at_once(run, |st| Ok(facts_in(st, on_branch).allowed(RecordOp::Cancel)?))? {
             tokio::spawn(async move { c.kill().await });
         }
@@ -387,7 +388,7 @@ impl Runs {
 
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub fn live_facts(&self, run: &Run) -> GoalFacts {
-        let on_branch = self.result_brought(&run.hub.id, run.worktree.is_some());
+        let on_branch = self.result_brought(&run.hub.id, run.commits());
         facts_in(&run.hub.st.lock().unwrap(), on_branch)
     }
 
@@ -398,7 +399,7 @@ impl Runs {
             live: false,
             on_branch: self.result_brought(
                 &row.id,
-                RecordSnapshot::of(&row.snapshot).ok().and_then(|s| WorktreeOf::of_snapshot(&s)).is_some(),
+                RecordSnapshot::of(&row.snapshot).is_ok_and(|s| s.worktree.is_some() || s.direct.is_some()),
             ),
             never_started: never_started(row),
             // A pause lives in the service's memory; a run it does not hold is not at work.
@@ -408,10 +409,14 @@ impl Runs {
 }
 
 /// `run.merge_handed_back`: what stopped bringing the result back, for the lead to deal with.
-pub(super) fn handed_back(hand: &HandBack) -> janus_model::record::log::Ev {
+pub(super) fn handed_back(hand: &HandBack, merge: Option<Value>) -> janus_model::record::log::Ev {
+    let mut data = json!({ "stop": hand.key });
+    if let Some(merge) = merge {
+        data["merge"] = merge;
+    }
     ev(EventKind::RunMergeHandedBack, Actor::Janus, format!("把结果带回时停下，交给负责人处理：{}", hand.why))
         .to(Actor::Lead)
-        .data(json!({ "stop": hand.key }))
+        .data(data)
 }
 
 /// A goal run that left the queue but never got its snapshot: setup writes the whole snapshot

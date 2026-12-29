@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import system
 from app import drawn
-from lib import read_file, subtask, wait
+from lib import LEFT_OPEN, read_file, subtask, wait
 from scenarios import scenario
 
 SUB = "apps/client"
@@ -115,12 +115,12 @@ def _work(ctx, c, name, folder):
         with open(os.path.join(t.repo, f), "a") as out:
             out.write("draft\n")
     pre = t.draft()["uncommitted"]
-    c(len(pre["files"]) == 4, f"{name} 开始之前：提醒有 4 个文件没提交（{pre['files']}）")
+    c(len(pre["files"]) == 5, f"{name} 开始之前：提醒有 5 个文件没提交（{pre['files']}）")
     other = t.run("带上没提交的", carry=True)
     carried = other.wait_event("run.created")["data"]["worktree"]["carried"]
     root = other.workdir()[: -len(folder)] if folder else other.workdir()
-    c(sorted(carried) == sorted([f"{SUB}/budget.py", f"{SUB}/draft.md", "lib/draft.md", "lib/util.py"])
-      and all(read_file(os.path.join(root, f)).endswith("draft\n") for f in carried), f"{name} 带上没提交的改动：四个文件都带进副本（{carried}）")
+    c(sorted(carried) == sorted([f"{SUB}/budget.py", f"{SUB}/draft.md", "lib/draft.md", "lib/util.py", LEFT_OPEN])
+      and all(read_file(os.path.join(root, f)).endswith("draft\n") for f in carried if f != LEFT_OPEN), f"{name} 带上没提交的改动：五个文件都带进副本（{carried}）")
     other.act("cancel")
     wait(lambda: other.status() == "cancelled", "取消")
 

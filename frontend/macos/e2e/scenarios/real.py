@@ -99,18 +99,24 @@ def real(ctx, c):
         used = [e for e in events if e["type"] == "skill.used"]
         c(any(e["data"]["item"] == conventions["id"] for e in used),
           f"真实 Agent 从 janus-skills 的目录里找到了任务用得上的 Skill 并读了它：{[(e.get('subtask') or e['actor'], e['data']['skill']) for e in used]}")
-        worktree = api("GET", f"/api/runs/{run}")["run"]["workdir"]
-        c("def mod" in open(os.path.join(worktree, "calc.py")).read(), "任务的 worktree 里 calc.py 有 mod 函数")
-        c("def test_mod_" in open(os.path.join(worktree, "test_calc.py")).read(), "新测试照 Skill 的写法命名（test_mod_…）")
-        tests = subprocess.run([shutil.which("python3") or "python3", "-m", "unittest", "-q"], cwd=worktree, capture_output=True, text=True)
-        c(tests.returncode == 0, f"worktree 里的测试通过：{(tests.stderr or tests.stdout).strip().splitlines()[-1:]}")
+        # Nothing there was uncommitted: the real agents changed the project's folder itself.
+        workdir = api("GET", f"/api/runs/{run}")["run"]["workdir"]
+        c(os.path.realpath(workdir) == os.path.realpath(repo), "任务直接在项目的文件夹里做，没有另建副本")
+        c("def mod" in open(os.path.join(repo, "calc.py")).read(), "calc.py 有 mod 函数")
+        c("def test_mod_" in open(os.path.join(repo, "test_calc.py")).read(), "新测试照 Skill 的写法命名（test_mod_…）")
+        tests = subprocess.run([shutil.which("python3") or "python3", "-m", "unittest", "-q"], cwd=repo, capture_output=True, text=True)
+        c(tests.returncode == 0, f"文件夹里的测试通过：{(tests.stderr or tests.stdout).strip().splitlines()[-1:]}")
         usage = api("GET", f"/api/runs/{run}/usage")
         c(usage["run"]["tokens"]["total"], f"真实 Agent 上报了用量：{usage['run']['tokens']}")
         # What nobody could confirm, or was not done, is the person's to settle before it is merged.
         delivered = [e for e in events if e["type"] == "run.delivered"][-1]["data"]
-        left, merged = wrong(delivered["issues"]) + delivered["notDone"], "def mod" in open(os.path.join(repo, "calc.py")).read()
-        c(delivered["merge"]["state"] == ("held" if left else "merged") and merged == (not left),
-          f"没有没解决的问题时，交付就把结果合并回项目文件夹所在的分支，有的话留给用户决定（还列着 {left}，{delivered['merge']}）")
+        left = wrong(delivered["issues"]) + delivered["notDone"]
+        git = lambda *args: subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True).stdout  # noqa: E731
+        committed = "def mod" in git("show", "HEAD:calc.py")
+        c(delivered["merge"]["state"] == ("held" if left else "merged") and committed == (not left),
+          f"没有没解决的问题时，交付就把结果提交到项目文件夹所在的分支，有的话留给用户决定（还列着 {left}，{delivered['merge']}）")
+        # Whose the files are was told from what the real agents report of their tools: all theirs, none missed.
+        c(left or not git("status", "--porcelain").strip(), f"真实 Agent 改的文件都认得出是任务的，没有漏下没提交的（{git('status', '--porcelain').split()}）")
 
 
 def wrong(issues):

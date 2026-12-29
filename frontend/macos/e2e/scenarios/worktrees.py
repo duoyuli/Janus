@@ -18,15 +18,15 @@ def _git(repo, *args):
 def worktrees(ctx, c):
     """worktree：同一个仓库上的两个任务各自在 worktree 里改同一个文件互不干扰、.worktreeinclude 带上被忽略的文件、未提交改动的提醒和带上它们开始、删除时把副本里没提交的改动存成补丁、没删完时侧栏写着补丁在哪、交付时合并回任务开始时的分支且不碰用户没提交的改动、交付后负责人按要求做的提交再次交付并合并、冲突时不动用户目录并交给负责人一次；非 Git 目录上有任务在跑时提醒"""
     t = ctx.team("worktrees", members=("m1", "m2"), script={"T1": ["write:a.txt"], "T2": ["write:a.txt"]},
-                 files={"README.md": "wt\n", ".gitignore": ".env\n", ".worktreeinclude": ".env\n"})
+                 files={"README.md": "wt\n", ".gitignore": ".env\n", ".worktreeinclude": ".env\n"}, clean=True)
     with open(os.path.join(t.repo, ".env"), "w") as f:
         f.write("KEY=1\n")
     with open(os.path.join(t.repo, "draft.md"), "w") as f:
         f.write("half done\n")
     pre = t.draft()
     c(len(pre["uncommitted"]["files"]) == 1 and pre["uncommitted"]["canCarry"] is True and pre["warnings"] == []
-      and pre["place"]["line"].startswith("在副本里做，交付时合并回"),
-      f"开始之前：在副本里做，有 1 个文件没提交，可以带进任务（{pre['place']['line']}，{pre['uncommitted']['line']}）")
+      and pre["place"]["line"].startswith("在副本里改，因为有 1 个文件没提交"),
+      f"开始之前：在副本里改，因为有 1 个文件没提交，可以带进任务（{pre['place']['line']}，{pre['uncommitted']['line']}）")
     # Brought along at the person's choice: the run's copy has it, theirs stays as it was.
     carried = t.run("带上改动的任务", carry=True)
     created = carried.wait_event("run.created")["data"]
@@ -161,7 +161,7 @@ def worktrees(ctx, c):
         g = ctx.api("GET", f"{ctx.at(run.id)}/view")["page"]["git"]
         return {"from": g["from"], "to": g["to"], "targets": [{"label": t["label"], "chosen": t["chosen"]} for t in g["targets"]]}
     served = place(won)
-    c(served["from"].startswith(f"从分支 {branch} 的 {start[:8]} 切出") and served["to"].startswith(f"结果已合并到 {branch}")
+    c(f"从分支 {branch} 的 {start[:8]} 切出" in served["from"] and served["from"].startswith("在副本里改") and served["to"].startswith(f"结果已合并到 {branch}")
       and [t["chosen"] for t in served["targets"]] == [True, False],
       f"服务端写好来源和去向：{served['from']} · {served['to']}")
     ctx.ui(c, won.id, lambda r, s: r.get("git") == served, "右栏上方的来源和去向、合并目标的选项与服务端一致", pages=("talk",))
@@ -185,6 +185,7 @@ def worktrees(ctx, c):
     run.orchestrate(subtask("P1", plain.member("m1")))
     run.wait_event("attempt.started", subtask="P1")
     c(os.path.realpath(run.workdir()) == os.path.realpath(plain.repo), "非 Git 目录上的任务直接在目录里运行")
+    c(not os.path.exists(os.path.join(plain.repo, ".git")) and not os.path.exists(os.path.join(ctx.home, "work", "goals", run.id)), "没有给它建 worktree，也没有把目录变成仓库")
     pre = plain.draft()
     c(len(pre["warnings"]) == 1 and "非 Git 目录上的任务" in pre["warnings"][0] and "不是 Git 仓库" in pre["place"]["line"],
       f"非 Git 目录上有任务在跑时，开始之前提醒（{pre['warnings']}）")

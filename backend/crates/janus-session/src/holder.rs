@@ -38,6 +38,14 @@ pub trait Holder {
     /// it changed. A goal run watches for calls going in circles and keeps the run's traces.
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64);
 
+    /// Tool call `id` of the session `ctx` speaks for began, before its agent carries it out as far
+    /// as Janus can tell. A goal run that works in the person's own folder looks at its files.
+    fn call_began(&self, _ctx: &Ctx<'_>, _id: &str, _call: &Value) {}
+
+    /// Tool call `id` is over, however it ended (its turn was cut off too); `edited` as for
+    /// `call_ended`.
+    fn call_over(&self, _ctx: &Ctx<'_>, _id: &str, _call: &Value, _edited: &[String]) {}
+
     /// Whether `call` of the session `ctx` speaks for is the sleep its lead waits for its board in
     /// (Codex's, `NativeWait::Sleep`), which a message ends.
     fn sleeps_in(&self, _ctx: &Ctx<'_>, _call: &Value) -> bool {
@@ -133,6 +141,14 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).call_ended(ctx, entry, edited, seq)
     }
 
+    fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {
+        (**self).call_began(ctx, id, call)
+    }
+
+    fn call_over(&self, ctx: &Ctx<'_>, id: &str, call: &Value, edited: &[String]) {
+        (**self).call_over(ctx, id, call, edited)
+    }
+
     fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {
         (**self).sleeps_in(ctx, call)
     }
@@ -203,6 +219,14 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         (**self).call_ended(ctx, entry, edited, seq)
+    }
+
+    fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {
+        (**self).call_began(ctx, id, call)
+    }
+
+    fn call_over(&self, ctx: &Ctx<'_>, id: &str, call: &Value, edited: &[String]) {
+        (**self).call_over(ctx, id, call, edited)
     }
 
     fn sleeps_in(&self, ctx: &Ctx<'_>, call: &Value) -> bool {

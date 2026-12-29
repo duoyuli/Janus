@@ -257,6 +257,13 @@ pub async fn main() -> Result<()> {
     periodic(&app, "dispatch queue not looked over", queue_every, queue_every, |app| async move {
         tokio::task::spawn_blocking(move || app.runs.watch_queue()).await?
     });
+    // Results that wait for a run to leave the person's folder are merged as it does; what tells
+    // nobody (`Runs::merge_waiting`) is found here.
+    let minute = Duration::from_secs(60);
+    periodic(&app, "waiting results not merged", minute, minute, |app| async move {
+        app.runs.merge_waiting().await;
+        Ok(())
+    });
     // What the runs the steward dispatched ask and deliver, into its conversation.
     app.steward.watch_team_messages();
     // The inbox's marks of entries that are gone: forgotten as runs move on, never while reading.

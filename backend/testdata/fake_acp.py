@@ -2,7 +2,7 @@
 """A scripted ACP agent for orchestrator tests.
 
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
-"ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "think-fail" (thinks, then fails at once), "plan-fail" (writes a plan, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "play:<name>" (sends the updates acp_updates.json keeps under that name, then hands in its result), "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
+"ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "think-fail" (thinks, then fails at once), "plan-fail" (writes a plan, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "play:<name>" (sends the updates acp_updates.json keeps under that name, then hands in its result), "write:<file>" (changes the file and reports no call), "sh:<file>" (changes it with a command, reported as one; "sh:<file>,<gate>" then stays at work until FAKE_DIR/<gate> exists), "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
 `locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "leave:<issue>,<file>" (sent back with issues: edits the file and hands in that it left that issue as it was), "gaps:<n>,<file>" (edits the file and hands in n things it could not find, worded anew each time), "unresolved" (hands in its result with one
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
@@ -386,6 +386,18 @@ def edit(sid, name, line):
     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
         "sessionUpdate": "tool_call", "toolCallId": f"edit-{name}-{time.time()}", "title": f"Edit {name}", "kind": "edit",
         "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), name)}], "rawInput": {"file_path": name}}}})
+
+
+def command(sid, name, line):
+    """Append `line` to file `name` with a command, reported as it begins and as it ends."""
+    call = f"sh-{name}-{time.time()}"
+    told = {"toolCallId": call, "title": f"echo {line} >> {name}", "kind": "execute", "rawInput": {"command": f"echo {line} >> {name}"}}
+    def say_so(update):
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": update}})
+    say_so({"sessionUpdate": "tool_call", "status": "in_progress", **told})
+    with open(name, "a") as f:
+        f.write(line + "\n")
+    say_so({"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed"})
 
 
 def change(sid, names):
@@ -1114,7 +1126,11 @@ def prompt(msg):
     w = re.search(r"\[write (\S+)\]", text)
     if w and not subtask_of(text) and not critique_of(text):
         # A follow-up asking for a file: written in the session's directory, the turn ends.
-        # Reported like any edit, so Janus knows of it without Git too.
+        # Reported like any edit, so Janus knows of it without Git too; after FAKE_DIR/write-after
+        # seconds, as a model thinks before it edits.
+        after = os.path.join(DIR, "write-after")
+        if os.path.exists(after) and wait_cancel(float(open(after).read())):
+            return {"stopReason": "cancelled"}
         edit(sid, w.group(1), "follow-up")
         if "[commit]" in text:
             # Asked to commit: the agent commits in its own checkout (a worktree's detached HEAD).
@@ -1292,6 +1308,12 @@ def prompt(msg):
                     "sessionUpdate": "tool_call", "toolCallId": f"skill-{subtask}-{i}", "title": f"Read {os.path.basename(p)}",
                     "kind": "read", "status": "completed", "locations": [{"path": p}], "rawInput": {"file_path": p}}}})
         log(f"skill {name} {'read' if found else 'missing'}")
+    if outcome.startswith("sh:"):
+        name, _, gate = outcome.split(":", 1)[1].partition(",")
+        command(sid, name, subtask)
+        while gate and not os.path.exists(os.path.join(DIR, gate)):
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
     if outcome.startswith("write:"):
         name = outcome.split(":", 1)[1]
         with open(name, "a") as f:

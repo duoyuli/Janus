@@ -32,6 +32,7 @@ use janus_session::serve::Caller;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
 
 /// What a port's `async` method returns: a future the caller awaits, boxed so the port stays a
@@ -68,6 +69,14 @@ pub trait GoalRuns: Send + Sync {
     /// Leave a message from Janus for the lead of run `run_id` while it is in memory, worded by
     /// `text` in the run's language, and have the lead read it; `false` when it is not in memory.
     fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool>;
+}
+
+/// What goal runs ask of the Solos: which of them is changing files in a folder right now. The Solos
+/// answer it.
+pub trait FolderWork: Send + Sync {
+    /// The title of a chat that is in the middle of a turn in the folder `top` or one inside it,
+    /// `None` when none is.
+    fn chat_at_work(&self, top: &Path) -> Option<String>;
 }
 
 /// What the other parts ask of the project memory: goal runs, what a session that may write it is

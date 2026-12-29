@@ -21,6 +21,8 @@ package enum MergeState: String {
     /// Not brought back: work since the last merge-back was left unfinished, so the result waits
     /// in the run's worktree until the person asks for it in the conversation.
     case held
+    /// Not brought back yet: another run changes the person's folder itself, and it is merged once that is over.
+    case waiting
     /// Not a Git repository: the run changed the person's folder directly.
     case inPlace = "in_place"
 }

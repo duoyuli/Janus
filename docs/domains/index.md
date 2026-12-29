@@ -16,7 +16,7 @@ Janus 的业务规则和状态机。接口归入[接口](../interfaces/index.md)
 ## 任务
 
 - [任务怎样运行](20261223-runs.md)：负责人、协作者和编排器各做什么，状态、排队、失败、额度、挑错、交付、等待和重启后的恢复。阅读时机：修改 `janus-runs`、`janus-model` 的 `run/`，或看板工具。
-- [任务的工作目录](20261206-run_workdir.md)：worktree、交付时合并、合并不下去怎么办、清理和删除。阅读时机：修改 `worktrees`、`orchestrator/merge.rs`，或任务对用户仓库做的 Git 操作。
+- [任务的工作目录](20261206-run_workdir.md)：直接改还是用副本、交付时提交或合并、合并不下去怎么办、清理和删除。阅读时机：修改 `worktrees`、`orchestrator/merge.rs`，或任务对用户仓库做的 Git 操作。
 
 ## 对话、值班与项目记忆
 

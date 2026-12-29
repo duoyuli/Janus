@@ -110,7 +110,8 @@ pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> Str
 }
 
 /// What the lead is told about the run's working directory, after its path: a worktree is the
-/// run's own checkout, which delivery brings back to the user's branch.
+/// run's own checkout, which delivery brings back to the user's branch; in the user's folder, delivery
+/// commits the run's own files.
 pub fn workdir_collaboration(run: &Run, target: &str) -> String {
     let lang = run.hub.lang;
     match &run.worktree {
@@ -122,6 +123,11 @@ pub fn workdir_collaboration(run: &Run, target: &str) -> String {
                 "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}; while a subtask failed or never ran, or an issue is unresolved, the result stays here until the user asks for the merge in the conversation. Do not check out a branch here, and do not run git in the user's repository at {repo}."
             )
         }
+        None if run.direct.is_some() => tr!(
+            lang,
+            "这是用户自己的文件夹，在分支 {target} 上，用户可能同时在里面改文件。交付时 Janus 把这个任务改过的文件提交到 {target}，别人改的不动；还有失败或没执行的子任务、没解决的问题时先不提交，用户在对话里要求了才提交。不要切换分支、暂存、stash、reset 或丢弃不是这个任务做的改动。",
+            "This is the user's own folder, on branch {target}, and the user may be changing files in it too. On delivery, Janus commits the files this run changed to {target} and leaves anyone else's alone; while a subtask failed or never ran, or an issue is unresolved, nothing is committed until the user asks for it in the conversation. Do not switch branches, stage, stash, reset, or discard changes this run did not make."
+        ),
         None if run.git => lang.pick("这是一个 Git 仓库。", "It is a Git repository.").into(),
         None => lang.pick("这个目录不在 Git 仓库中。", "It is not in a Git repository.").into(),
     }
@@ -137,7 +143,16 @@ pub fn commit_rule(run: &Run, target: &str) -> String {
         "只有用户要求时（在目标里、回答里或之后的消息里）才 commit、push、部署或发布，并且只做到要求的程度：要求提交不等于要求推送。照做时不再询问；子任务要做其中一件时，写进它的说明。",
         "Commit, push, deploy, or release only when the user asks (in the goal, an answer, or a later message), and only as far as asked: a request to commit is not one to push. Carry it out without asking again; when a subtask is to do one of them, say so in its instructions.",
     );
-    let Some(w) = &run.worktree else { return rule.into() };
+    let Some(w) = &run.worktree else {
+        if run.direct.is_none() {
+            return rule.into();
+        }
+        return tr!(
+            lang,
+            "{rule}要求提交时，做完并交付即可，交付会把任务改过的文件提交到 {target}；要求推送时，先把这个任务改过的文件提交，再 git push origin {target}。",
+            "{rule} When asked to commit, finish and deliver: delivery commits the files this run changed to {target}. When asked to push, commit the files this run changed first, then git push origin {target}."
+        );
+    };
     let (home, push) = (result_home(w, target, lang), push_rule(w, target, lang));
     match lang {
         Lang::Zh => format!("{rule}要求提交或合并时，做完并交付即可，交付会把结果合并到{home}；要求推送时，{push}。"),
@@ -149,6 +164,12 @@ pub fn commit_rule(run: &Run, target: &str) -> String {
 
 /// What a collaborator is told about the working directory, after its path in the subtask prompt.
 fn workdir_note(run: &Run) -> String {
+    if run.direct.is_some() {
+        return run.hub.lang.pick(
+            "（用户自己的文件夹，用户可能同时在里面改文件。说明没要求提交时不要提交，交付时由 Janus 提交；不要切换分支、暂存、stash、reset 或丢弃不是你做的改动。）",
+            " (the user's own folder, where the user may be changing files too. Unless your instructions ask you to commit, do not: Janus commits on delivery. Do not switch branches, stage, stash, reset, or discard changes you did not make.)",
+        ).into();
+    }
     if run.worktree.is_none() {
         return String::new();
     }

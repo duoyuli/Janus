@@ -32,6 +32,9 @@ wire_enum! {
         RunMergeAsked = "run.merge_asked",
         RunMergeTarget = "run.merge_target",
         RunMergeHandedBack = "run.merge_handed_back",
+        /// Whose the changed files are in the person's folder a goal run works in itself, each time
+        /// more is told of them (`run::own_files`).
+        RunOwnFiles = "run.own_files",
         /// The person gave a goal run or a chat its title (`rename`): its goal or its first message no
         /// longer names it.
         RunRenamed = "run.renamed",
@@ -247,7 +250,7 @@ impl EventKind {
             )
         {
             AuditCategory::Messages
-        } else if matches!(self, MemberMessage | TurnStopped) {
+        } else if matches!(self, MemberMessage | TurnStopped | RunOwnFiles) {
             AuditCategory::Progress
         } else if matches!(family, "critique" | "issue") {
             AuditCategory::Critiques
@@ -304,6 +307,7 @@ mod tests {
             ("run.merged", "decisions"),
             ("run.merge_asked", "decisions"),
             ("run.merge_target", "decisions"),
+            ("run.own_files", "progress"),
             ("run.renamed", "decisions"),
             ("run.in_project", "decisions"),
             ("run.crew", "decisions"),

@@ -205,8 +205,13 @@ impl Runs {
 
     /// What the files of `run`'s working directory are now, in a line: equal for equal files.
     /// Recorded as `outcome` in `run.created`, `critique.opened` and `run.delivered`, which
-    /// `Critiques` compares to tell whether the work changed.
+    /// `Critiques` compares to tell whether the work changed. In the person's folder only the run's own
+    /// files count.
     pub(crate) fn files_print(&self, run: &Run) -> String {
+        if let Some(direct) = &run.direct {
+            self.look(run, false);
+            return own_print(run, direct);
+        }
         let edited = run.hub.st.lock().unwrap().traces.edited_since(0);
         let edited = edited.iter().map(|p| p.as_str().to_string()).collect();
         janus_base::files::print(run.tree.root(), run.git, &edited)
@@ -217,6 +222,9 @@ impl Runs {
     /// says, so they count as they are now (`files`) unless somebody is on record as having changed
     /// some since (`touched`).
     fn files_at_start(&self, run: &Run, files: &str, touched: bool) -> String {
+        if run.direct.is_some() {
+            return print_of(&[]);
+        }
         if run.git {
             let merged = janus_base::config::logged(self.last_merged(&run.hub.id), "reading the last merge").flatten();
             let commit = merged.unwrap_or_else(|| run.base_ref.clone());
@@ -550,7 +558,7 @@ impl Runs {
 
     /// Tell the lead what its round leaves undone (`run.delivery_held`): what failed or waits, once a round
     /// (`first`), and each piece of work that is to follow a fix once that is made. Returns
-    /// whether there was anything. In a worktree the work not on the branch yet counts, since the
+    /// whether there was anything. Where Janus commits the result, the work not on the branch yet counts, since the
     /// last merge-back: what an earlier delivery held off the branch still holds this one
     /// (`unfinished_to_bring`), and the lead hears it. `results`, what else it has to hear, goes along.
     fn tell_undone(&self, run: &Run, since: i64, first: bool, results: Option<&str>) -> bool {
@@ -573,9 +581,9 @@ impl Runs {
         if left.is_empty() {
             return false;
         }
-        let from = match &run.worktree {
-            Some(w) => self.last_brought_seq(&run.hub.id, w).min(since),
-            None => since,
+        let from = match run.commits() {
+            true => self.last_brought_seq(run).min(since),
+            false => since,
         };
         let Some(events) =
             janus_base::config::logged(self.k.db.events(&run.hub.id, from), "reading the round before delivery")
@@ -609,7 +617,7 @@ impl Runs {
             ),
         };
         let lines = left.iter().map(line).collect::<Vec<_>>().join("\n");
-        let (work, merge) = match run.worktree.is_some() {
+        let (work, merge) = match run.commits() {
             true => (
                 tr!(lang, "还没放进用户分支的工作里", "The work not on the user's branch yet leaves"),
                 tr!(
@@ -659,6 +667,28 @@ impl Runs {
         self.hold_for_lead(run, &text);
         true
     }
+}
+
+/// The print of the files `run` ever changed in the person's folder itself that are not as it found them,
+/// each with what it holds: the same before and after they are committed, and whatever the person does
+/// to other files.
+fn own_print(run: &Run, direct: &Direct) -> String {
+    let changed = run.tree.changed(&run.base_ref);
+    let own = direct.files();
+    let held: Vec<(String, String)> = changed
+        .iter()
+        .filter(|p| own.ever(p.as_str()))
+        .map(|p| (p.as_str().to_string(), janus_base::files::state_of(&direct.repo, p.as_str())))
+        .collect();
+    print_of(&held)
+}
+
+fn print_of(files: &[(String, String)]) -> String {
+    let mut hash = Sha256::new();
+    for (path, holds) in files {
+        hash.update(format!("{path}\0{holds}\0"));
+    }
+    format!("own:{}", janus_base::util::hex(&hash.finalize()))
 }
 
 /// The last critique of `scope`, and what it left that goes back to be fixed.

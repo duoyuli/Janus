@@ -37,10 +37,10 @@ use janus_model::session::SessionKey;
 use janus_model::tools::MemoryAccess;
 use janus_model::tools::{Tools, Toolset};
 use janus_model::worktrees::WorktreeWrites;
-use janus_ports::{ProjectMemory, RecordViews};
+use janus_ports::{FolderWork, ProjectMemory, RecordViews};
 use janus_session::Sessions;
 use janus_session::registry::Registry;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 /// Goal runs: the runs in memory and their turns at the slots, over the session layer
 /// (`Sessions`) and the library. It holds its own state, and asks what it does not know of the
@@ -67,6 +67,11 @@ pub struct Runs {
     views: Arc<dyn RecordViews>,
     /// What a working session is told of its project's memory.
     memory: Arc<dyn ProjectMemory>,
+    /// The chats at work in the person's folders. The Solos are made after goal runs, which they ask
+    /// too, so they are given once both are there (`meet_chats`).
+    chats: OnceLock<Weak<dyn FolderWork>>,
+    /// One pass over the results that wait to be merged at a time (`merge_waiting`).
+    merging: tokio::sync::Mutex<()>,
     /// The `Arc` it lives in, for work a status change starts in the background (the next queued
     /// run, a run's driver).
     pub me: Weak<Runs>,
@@ -93,8 +98,15 @@ impl Runs {
             worktree_writes,
             views,
             memory,
+            chats: OnceLock::new(),
+            merging: Default::default(),
             me: me.clone(),
         })
+    }
+
+    /// The chats that may be at work in the person's folders, once they are there.
+    pub fn meet_chats(&self, chats: Weak<dyn FolderWork>) {
+        let _ = self.chats.set(chats);
     }
 
     /// Goal run `id`, while it is in memory.

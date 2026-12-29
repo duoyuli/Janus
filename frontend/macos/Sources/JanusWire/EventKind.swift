@@ -15,6 +15,7 @@ package enum EventKind: String {
     case runMergeAsked = "run.merge_asked"
     case runMergeTarget = "run.merge_target"
     case runMergeHandedBack = "run.merge_handed_back"
+    case runOwnFiles = "run.own_files"
     case runRenamed = "run.renamed"
     case runInProject = "run.in_project"
     case runCrew = "run.crew"

@@ -328,6 +328,10 @@ pub(super) fn not_on_branch(merge: MergeState, lang: Lang) -> Option<&'static st
             "结果还没放进项目的分支（合并没有完成，等负责人或用户处理）；你的副本里看不到这些修改，不要因此再派",
             "its result is not on the project's branch yet (the merge is not done; the lead or the person deals with it); you do not see those changes in your copy, which is no reason to dispatch it again",
         )),
+        MergeState::Waiting => Some(lang.pick(
+            "另一个任务正在直接改用户的文件夹，它的结果等那个任务结束后自动合并；你的副本里现在还看不到这些修改，不要因此再派",
+            "another run is changing the person's folder itself, and its result is merged by itself once that one is over; you do not see those changes in your copy yet, which is no reason to dispatch it again",
+        )),
         MergeState::Merged | MergeState::Nothing | MergeState::InPlace => None,
     }
 }

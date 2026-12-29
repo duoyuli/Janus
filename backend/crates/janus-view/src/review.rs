@@ -49,14 +49,17 @@ pub struct Review {
     /// on (`blocked`, `held`), gray at the other stages.
     pub tone: Tone,
     /// The merge did not bring the result to the person's branch and the person decides what
-    /// happens next (`conflict`, `blocked`, `held`): the merge note's first line is drawn as a warning.
+    /// happens next (`conflict`, `blocked`, `held`), or it waits for another run (`waiting`): the merge note's first line is drawn as a warning.
     pub merge_waits: bool,
     /// Where the result is, as the delivery says it, a line each: for one on no branch, that it is
     /// not and why, then what happens next.
     pub merge_note: Vec<String>,
-    /// The result waits in the run's worktree because the work since the last merge-back left
+    /// The result waits in the run's worktree, or in the person's folder uncommitted, because the work since the last merge-back left
     /// something unfinished (`MergeState::Held`), until the person asks for it.
     pub held: bool,
+    /// The run changed the person's folder itself, where the result is committed rather than merged.
+    #[serde(skip)]
+    pub direct: bool,
     /// The person's words the result was merged by (`words`: 「依据你说的：…」); empty for one a
     /// delivery merged by itself.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -123,8 +126,7 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         _ => Tone::Gray,
     };
     let full = matches!(stage, ReviewStage::Delivered | ReviewStage::Blocked);
-    let merge_waits =
-        matches!(MergeState::of_delivery(&r.d), Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held));
+    let merge_waits = MergeState::of_delivery(&r.d).is_some_and(MergeState::waits_for_person);
     Some(Review {
         stage,
         conflict,
@@ -133,6 +135,7 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         merge_waits,
         merge_note: text(&r.d["merge"]["note"]).lines().map(str::to_owned).collect(),
         held,
+        direct: !s.run.direct.is_empty(),
         asked: text(&r.d["merge"]["asked"]),
         settled,
         decisions: texts(&r.d["decisions"]),
@@ -145,9 +148,8 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
     })
 }
 
-/// Delivery `r`'s result waits in the worktree for what was left unfinished
-/// (`MergeState::Held`). The one rule for the review, the run page and its Git line.
-pub(super) fn held_off_branch(r: &DeliveryView) -> bool {
+/// Delivery `r`'s result is kept off the branch for what was left unfinished (`MergeState::Held`).
+fn held_off_branch(r: &DeliveryView) -> bool {
     MergeState::of_delivery(&r.d) == Some(MergeState::Held)
 }
 
