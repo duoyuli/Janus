@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # @project-doc docs/operations/20261031-testing.md#running_tests
-"""`just e2e`: every check a requirement needs before it is done, side by side.
+"""`just e2e`: the checks a big change and a release need, side by side. Of the product's scenarios it runs those a release needs
+(release_scope.py), which it says first, and all of them with `--all`; every other step runs whole.
 
 Everything is built first, once: the service and the app with its tests, side by side. The steps get what was built and build nothing
 themselves, so none waits on another's lock on a build directory.
@@ -14,9 +15,10 @@ The product test runs that many scenarios at once too.
 The app's tests and the ones with a user interface run in one virtual machine (vm.py), started here beside the builds. Everything runs at a lower priority
 (lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
 as it ends, with its time, the end of the log of any that failed, and the product test's summary,
-and leaves in `summary.json` there the times and which commit was tested, which `just mark-tested` goes by. Arguments other than `--jobs` go to the product test.
+and leaves in `summary.json` there the times, which commit was tested and which scenarios ran, which `just mark-tested` goes by. Other arguments go to the product test;
+with an `--only` among them it runs those scenarios alone.
 
-Usage: just e2e [--jobs N] [product test arguments …]
+Usage: just e2e [--all] [--jobs N] [product test arguments …]
 """
 
 import argparse
@@ -32,18 +34,15 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e"), os.path.join(HERE, "..", "..", ".github", "scripts")]
 
-from app import APP_BUILT, build_app  # noqa: E402
+from app import APP_BUILT, build_app, read_report  # noqa: E402
 from lib import JOBS, ROOT, SERVER_BUILT, Failure, build_server, clean_commit, jobs, lower_priority, machine_lock, scratch  # noqa: E402
 from mark_tested import lacking  # noqa: E402
+import release_scope  # noqa: E402
 import vm  # noqa: E402
 
 
-# Arguments that leave no test out.
-WHOLE = {"--packaged", "--real", "--keep"}
-
-
 def for_a_release(args, summary):
-    """What a run of every test that passed, on a commit, is told at its end."""
+    """What a run that passed, on a commit, is told at its end."""
     without = lacking("mac", args)
     if without:
         return f"这次没带 {'、'.join(without)}，不能凭它打测过的标记；要用这个提交发版，运行 just e2e --packaged --real 和 just e2e-windows run"
@@ -53,23 +52,39 @@ def for_a_release(args, summary):
 def main():
     p = argparse.ArgumentParser(add_help=False)
     p.add_argument("--jobs")
+    p.add_argument("--all", action="store_true")
     a, args = p.parse_known_args()
     n_jobs = jobs(a.jobs)
     if "--this-mac" in args:
         raise Failure("just e2e 里的应用测试和有页面操作的测试都在虚拟机里跑，不接受 --this-mac；要在本机打开窗口，单独运行 just e2e-product --this-mac 或 just e2e-browser --this-mac")
+    scope = None
+    if not any(arg.startswith("--only") for arg in args):
+        scope = release_scope.plan(clean_commit(), a.all)
+        print(release_scope.told(scope, "mac") + ("" if "--real" in args else "\n没带 --real，其中用真实 Agent 和模型的（real*）这次不跑"), flush=True)
+    elif a.all:
+        raise Failure("--all 和 --only 只能选一个")
     # Its steps run under this lock: they find it held and do not queue.
     machine_lock(" ".join(["just e2e"] + sys.argv[1:]))
     lower_priority()
     with vm.machine() as machine:
         try:
-            verify(args, n_jobs, machine)
+            verify(args, scope, a.all, n_jobs, machine)
         except BaseException:
             # Ends what the steps still run in it, which they would wait for.
             machine.close()
             raise
 
 
-def verify(args, n_jobs, machine):
+def ran(log):
+    """The scenarios the product test ran, from the report its log names; none when it made none."""
+    report = next((line.removeprefix("报告：") for line in reversed(log) if line.startswith("报告：")), None)
+    try:
+        return [r.name for r in read_report(report)] if report else []
+    except (OSError, ValueError):
+        return []
+
+
+def verify(args, scope, everything, n_jobs, machine):
     logs = scratch("janus-e2e-all-")
     t0, commit = time.time(), clean_commit()
     print("构建服务（cargo build）和应用及其测试（swift build --build-tests）…", flush=True)
@@ -89,7 +104,7 @@ def verify(args, n_jobs, machine):
 
     # The longest first: with fewer slots than steps the others queue behind it, in this order.
     steps = [
-        ("产品端到端测试", " ".join(["just", "e2e-product"] + args)),
+        ("产品端到端测试", " ".join(["just", "e2e-product", *args, *(f"--only {name}" for name in (scope.mac if scope and not scope.whole else ()))])),
         ("格式、静态检查和后端测试", "just lint && just test"),
         ("Artifact 页面测试", "just e2e-browser"),
         ("数据升级测试", "just e2e-upgrade"),
@@ -97,7 +112,7 @@ def verify(args, n_jobs, machine):
         ("测试脚本自己的测试", "python3 -I backend/e2e/script_tests.py"),
     ]
     print(f"运行 {len(steps)} 步，同时最多 {min(n_jobs, len(steps))} 步（--jobs {n_jobs}），日志在 {logs}", flush=True)
-    results, lock, t2 = {}, threading.Lock(), time.time()
+    results, scenarios, lock, t2 = {}, [], threading.Lock(), time.time()
     # Built above: no step builds the service or the app again (a packaged build,
     # --packaged, still makes its own release builds of the service and the app). The product
     # test runs as many scenarios at once as there are slots here.
@@ -121,6 +136,8 @@ def verify(args, n_jobs, machine):
         with open(log) as f:
             lines = f.read().splitlines()
         if name in ("产品端到端测试", "Artifact 页面测试"):
+            if name == "产品端到端测试":
+                scenarios = ran(lines)
             # Its own summary: scenarios passed, the failed ones, the report and the rerun command.
             tail = lines[next((i for i in range(len(lines) - 1, -1, -1) if lines[i].startswith(f"{name}：")), max(0, len(lines) - 20)):]
             if code != 0:
@@ -133,15 +150,16 @@ def verify(args, n_jobs, machine):
     # Something changed while it ran: no commit is what was tested.
     commit = commit if commit == clean_commit() else None
     summary = os.path.join(logs, "summary.json")
+    asked = (["--all"] if everything else []) + args
     with open(summary, "w") as f:
-        json.dump({"system": "mac", "commit": commit, "whole": set(args) <= WHOLE, "args": args, "command": " ".join(["just e2e"] + args), "seconds": round(total, 1), "passed": not failed,
+        json.dump({"system": "mac", "commit": commit, "ran": {"scenarios": scenarios}, "args": asked, "command": " ".join(["just e2e"] + asked), "seconds": round(total, 1), "passed": not failed,
                    "build": {"seconds": round(build_seconds, 1)},
                    "steps": [{"name": name, "command": cmd, "seconds": round(results[name][1], 1), "passed": results[name][0] == 0}
                              for name, cmd in steps]}, f, ensure_ascii=False, indent=1)
     print(f"\n端到端验证：{len(steps) - len(failed)}/{len(steps)} 步通过，用时 {total:.0f} 秒"
           f"（构建 {build_seconds:.0f} 秒，各步 {time.time() - t2:.0f} 秒）"
           + (f"；没通过：{'、'.join(failed)}" if failed else ""))
-    if commit and not failed and set(args) <= WHOLE:
+    if commit and not failed and scope:
         print(for_a_release(args, summary))
     sys.exit(1 if failed else 0)
 

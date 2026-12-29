@@ -35,12 +35,13 @@ python3 -I backend/e2e/windows_vm/winvm.py remove
 ```sh
 just e2e-windows setup           # 第一次，或改了工具的版本：在副本 `janus` 里装好工具，预先编译依赖
 just e2e-windows run [提交]      # 默认是当前提交，没提交的改动不带进去
+just e2e-windows run --all       # 场景全跑，也试安装、更新和卸载
 just e2e-windows run --only window --only scenarios:service-restart   # 只跑几组，冒号后面只跑一项
 just e2e-windows run --only install                      # 只试安装、更新和卸载
 just e2e-windows run --only lint --only app --only backend   # CI 查的，平时不跑
 ```
 
-[`janus_tests.py`](../../backend/e2e/windows_vm/janus_tests.py) 把提交的文件传进去，编译服务和应用，再同时跑不开界面的场景和界面场景，[打安装包](20261227-windows.md#install_check)试安装、更新和卸载，用[真实的 Agent](20261227-windows.md#real_agents) 走一遍。测完取回每步的日志、报告、截图和 Janus 崩溃时的内存转储（`dumps/`），停掉并还原虚拟机；`summary.md` 写着各步的结果和用时，`summary.json` 和 Mac 的一起给[打「测过」的标记](20261228-release_flow.md#tested)用：发布两份都要。前面的步骤没通过，靠它的就标「没跑」，不算通过。
+[`janus_tests.py`](../../backend/e2e/windows_vm/janus_tests.py) 把提交的文件传进去，编译服务和应用，再同时跑不开界面的场景和界面场景，用[真实的 Agent](20261227-windows.md#real_agents) 走一遍；改到安装、更新、打包或依赖时，还[打安装包](20261227-windows.md#install_check)试安装、更新和卸载。跑哪些场景[由脚本定](20261229-release_scope.md)，开始时写明。测完取回每步的日志、报告、截图和 Janus 崩溃时的内存转储（`dumps/`），停掉并还原虚拟机；`summary.md` 写着各步的结果和用时，`summary.json` 和 Mac 的一起给[打「测过」的标记](20261228-release_flow.md#tested)用：发布两份都要。前面的步骤没通过，靠它的就标「没跑」，不算通过。
 
 - 默认要 16 GB 内存，另给本机留 6 GB；本机忙时用 `--memory` 少给一点，会慢。
 - 测试开在虚拟机的桌面上，由普通用户跑。系统是中文的，和 GitHub 上英文的机器不同，所以[读系统文字的改动要在这里跑后端测试](20261227-windows.md#ci)。界面场景跑之前，中文输入法换成美式键盘，不然模拟的按键会先被它收走。

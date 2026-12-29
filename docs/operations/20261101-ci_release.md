@@ -33,7 +33,7 @@ flowchart LR
 - **应用测试只编译，不运行。** 在这种机器上，主线程上的测试偶尔一直停着，没有输出，原因还没查明。**明确接受**：应用测试弄坏了，推送后看不出来，要等本机的 `just test-mac` 或发布前的 `just e2e`。
 - **只有没排到机器才这样。** 排到以后编译失败、测试失败或超时，都是红的。
 - 不自动再排。想再排一次，点「Re-run all jobs」。
-- 漏掉的由发布前的 `just e2e` 补：它在本机跑全部 Mac 测试，不论这里排到没有。
+- 漏掉的由发布前的 `just e2e` 补：它在本机把这里查的都跑一遍，还运行应用测试，不论这里排到没有。
 - 不用 Intel 的机器，[为什么](../decisions/20261228-release_machines.md#mac_checks)。
 
 <a id="rust_toolchain"></a>
@@ -103,7 +103,7 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 
 3. 审查上次发布之后的全部改动：`/code-review medium`，照 [`REVIEW.md`](../../REVIEW.md)。修掉确认的问题，只复看修的那几处，不整轮重审。
 4. 写更新记录，单独一个提交：`Write the change log for <版本>`。
-5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。先把它推到 `ci/<名字>`，CI 和它们同时跑。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
+5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。跑哪些场景[由脚本定](20261229-release_scope.md)，先 `git fetch --tags`；改动大时两条都加 `--all`。先把它推到 `ci/<名字>`，CI 和它们同时跑。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
 6. 推提交，[打测过的标记](20261228-release_flow.md#tested)，再打标签。推之前再 `git fetch`，main 动过就 rebase，换了提交要重新测。
 7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。GitHub 一直排不到或用不了时，[在本机发](20261229-release_local.md)。
 

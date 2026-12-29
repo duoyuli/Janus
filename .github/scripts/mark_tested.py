@@ -2,7 +2,8 @@
 """`just mark-tested REPORT REPORT`: gives the commit checked out here the status `janus/tested`, the one thing a release asks for
 (release-tested.sh), on the word of the reports of the tests that ran on it.
 
-A report is the summary.json that `just e2e` (the Mac's) and `just e2e-windows run` leave and name at their end. It counts when every test was in the run and passed, and
+A report is the summary.json that `just e2e` (the Mac's) and `just e2e-windows run` leave and name at their end. It counts when all it ran passed, when that has
+every scenario and step a release of this commit needs, worked out here again (backend/e2e/release_scope.py), and
 when it was of this very commit, with nothing uncommitted beside it, and with the arguments a release asks for. There has to be one of every system in `SYSTEMS`. What
 a report lists as not passing yet, which it does not count as failed, is printed for whoever marks. The commit has to be on GitHub
 already, on any branch, and ci.yml has to have passed on it as a whole (ci_passed.py): the report of the Windows machine does not repeat what it checks.
@@ -18,9 +19,10 @@ import sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[2] / "backend" / "e2e")]
 
 import ci_passed  # noqa: E402
+import release_scope  # noqa: E402
 
 REPO = os.environ.get("GITHUB_REPOSITORY") or "duoyuli/Janus"
 # Whose tests a release needs, and the arguments they have to have run with: without the Mac's two the app is not the packed one and no
@@ -38,11 +40,16 @@ def lacking(system, args):
     return [arg for arg in SYSTEMS[system] if arg not in args]
 
 
-def checked(at, commit):
-    """The report in the file `at`; stops unless it says that all the tests passed on `commit`."""
+# What a report calls the kinds of things it ran.
+KINDS = {"steps": "步骤", "scenarios": "场景", "window": "界面场景"}
+
+
+def checked(at, commit, scope):
+    """The report in the file `at`; stops unless it says that all `scope` asks for ran on `commit`, and that all that ran passed."""
     try:
         said = json.loads(Path(at).read_text(encoding="utf-8"))
-        system, tested, whole, args, passed, steps = (said[key] for key in ("system", "commit", "whole", "args", "passed", "steps"))
+        system, tested, args, passed, steps = (said[key] for key in ("system", "commit", "args", "passed", "steps"))
+        ran = {kind: set(said["ran"][kind]) for kind in (KINDS if system == "windows" else ("scenarios",))}
         # Only the Windows tests keep such a list; theirs has to be in the report, empty or not.
         for one in said["known"] if system == "windows" else ():
             one["name"], one["why"]
@@ -54,14 +61,15 @@ def checked(at, commit):
         raise SystemExit("这份报告测的时候工作区有没提交的改动，或者中途换了提交，不能算数：提交后重新跑")
     if tested != commit:
         raise SystemExit(f"这份报告测的是 {tested}，不是检出的 {commit}")
-    if not whole:
-        raise SystemExit(f"{said['command']} 只跑了一部分测试，不能算数")
     without = lacking(system, args)
     if without:
         raise SystemExit(f"{said['command']} 缺 {'、'.join(without)}，不能算数：发布前要带上 {' '.join(SYSTEMS[system])} 跑")
     failed = [step["name"] for step in steps if not step["passed"]]
     if passed is not True or failed or not steps:
         raise SystemExit(f"测试没有全部通过：{'、'.join(failed) or '没有结果'}")
+    missing = [f"{KINDS[kind]} {'、'.join(left)}" for kind, names in scope.needs(system).items() if (left := [n for n in names if n not in ran[kind]])]
+    if missing:
+        raise SystemExit(f"{said['command']} 少跑了发版要跑的，不能算数：{'；'.join(missing)}。为什么要跑它们，运行 just e2e-scope 看")
     return said
 
 
@@ -84,7 +92,9 @@ def main(reports):
     code, commit = run("git", "rev-parse", "HEAD")
     if code:
         raise SystemExit("这里不是 Git 仓库")
-    said = [checked(at, commit) for at in reports]
+    # Of the repository it is run in, as the commit is.
+    scope = release_scope.plan(commit, repo=".")
+    said = [checked(at, commit, scope) for at in reports]
     for one in said:
         for line in still_failing(one):
             print(line)

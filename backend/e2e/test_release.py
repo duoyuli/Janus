@@ -11,6 +11,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,12 +25,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / ".github" / "scripts"
 sys.path[:0] = [str(ROOT / "frontend" / "windows" / "scripts"), str(SCRIPTS), str(ROOT / "backend" / "e2e" / "windows_vm"), str(ROOT / "backend" / "e2e")]
 import all as all_tests  # noqa: E402
+from app import write_report  # noqa: E402
 import janus_tests  # noqa: E402
 import lib  # noqa: E402
 import publish_release  # noqa: E402
 import release_files  # noqa: E402
 import release_notes  # noqa: E402
 import release_page  # noqa: E402
+import release_scope  # noqa: E402
 import release_windows  # noqa: E402
 import update_signing as u  # noqa: E402
 
@@ -555,7 +558,25 @@ class Marking(Release):
         self.repo = self.tmp / "repo"
         self.repo.mkdir()
         self.git("init", "-q")
+        # What there is to run is read from the commit.
+        for folder in (release_scope.MAC, release_scope.WINDOWS):
+            shutil.copytree(ROOT / folder, self.repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
         self.sha = self.commit("one")
+        # Nothing released before: every scenario is needed, unless a test says otherwise (`after_a_release`).
+        self.scope = release_scope.plan(self.sha, repo=self.repo)
+        (self.home / "commit").write_text(self.sha)
+        self.ci()
+
+    def after_a_release(self, *changed):
+        """The commit tested changes the files `changed` since a stable release."""
+        self.git("tag", "v2026.1.1")
+        for name in changed:
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            with open(self.repo / name, "a") as f:
+                f.write("\n")
+        self.sha = self.commit("two")
+        self.scope = release_scope.plan(self.sha, repo=self.repo)
+        self.assertFalse(self.scope.whole)
         (self.home / "commit").write_text(self.sha)
         self.ci()
 
@@ -578,22 +599,27 @@ class Marking(Release):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
 
     def commit(self, said):
+        self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", said)
         return self.git("rev-parse", "HEAD")
 
-    def report(self, **changed):
-        """As `just e2e` leaves it."""
-        at = self.tmp / "summary.json"
-        at.write_text(json.dumps({"system": "mac", "commit": self.sha, "whole": True, "args": ["--packaged", "--real"], "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
+    def report(self, without=(), **changed):
+        """As `just e2e` leaves it when it ran what the release needs, but for the scenarios `without`."""
+        at = Path(tempfile.mkdtemp(dir=self.tmp)) / "summary.json"
+        at.write_text(json.dumps({"system": "mac", "commit": self.sha, "ran": {"scenarios": [n for n in self.scope.mac if n not in without]}, "args": ["--packaged", "--real"], "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
                                   "steps": [{"name": "数据升级测试", "passed": True}], **changed}))
         return at
 
-    def windows(self, only=(), failed=None, known=(), **changed):
-        """As `just e2e-windows run` leaves it, written by what writes it."""
-        todo = janus_tests.steps(only)
+    def windows(self, only=(), failed=None, known=(), without=(), **changed):
+        """As `just e2e-windows run` leaves it, written by what writes it, but for the scenarios `without`."""
+        todo = janus_tests.steps(only or self.scope.windows())
         came = {step.name: (1 if step.name == failed else 0, 60.0) for step in todo}
         out = Path(tempfile.mkdtemp(dir=self.tmp))
-        janus_tests.write_json(changed.pop("commit", self.sha), argparse.Namespace(only=list(only)), todo, came, 100, list(known), out)
+        for step, at, names in (("scenarios", "scenarios/report", self.scope.service), ("window", "window", self.scope.window)):
+            if any(s.name == step for s in todo):
+                (out / "report" / at).mkdir(parents=True)
+                (out / "report" / at / "report.json").write_text(json.dumps({"scenarios": [{"name": n} for n in names if n not in without]}))
+        janus_tests.write_json(changed.pop("commit", self.sha), argparse.Namespace(only=list(only), all=False), todo, came, 100, list(known), out)
         at = out / "summary.json"
         at.write_text(json.dumps({**json.loads(at.read_text(encoding="utf-8")), **changed}))
         return at
@@ -613,7 +639,8 @@ class Marking(Release):
         for why, changed in (
             ("不能算数", {"commit": None}),
             ("这份报告测的是", {"commit": "0" * 40}),
-            ("只跑了一部分", {"whole": False}),
+            ("不是 just e2e 或 just e2e-windows 的报告", {"ran": None}),
+            ("少跑了发版要跑的，不能算数：场景 about-you、", {"ran": {"scenarios": []}}),
             ("just e2e 缺 --packaged、--real，", {"args": [], "command": "just e2e"}),
             ("缺 --real，", {"args": ["--packaged"]}),
             ("缺 --packaged，", {"args": ["--real", "--keep"]}),
@@ -685,7 +712,7 @@ class Marking(Release):
             ("还缺 mac", self.windows()),
             ("不能算数", self.report(), self.windows(commit=None)),
             ("这份报告测的是", self.report(), self.windows(commit="0" * 40)),
-            ("just e2e-windows run --only window 只跑了一部分", self.report(), self.windows(only=["window"])),
+            ("just e2e-windows run --only window 少跑了发版要跑的，不能算数：步骤 start、scenarios、upgrade、agents、pack、install；场景 about-you、", self.report(), self.windows(only=["window"])),
             ("没有全部通过：不开界面的场景", self.report(), self.windows(failed="scenarios")),
             ("没有全部通过", self.report(), self.windows(failed="service")),
             ("不是 just e2e 或 just e2e-windows 的报告", self.report(), without),
@@ -693,6 +720,31 @@ class Marking(Release):
             with self.subTest(why):
                 self.refused(why, *self.mark(*reports), cwd=self.repo)
         self.assertFalse((self.home / "status").exists())
+
+    def test_one_short_of_what_a_release_needs_is_not_and_is_told_which(self):
+        self.after_a_release("backend/crates/janus-steward/src/wechat/mod.rs", "frontend/windows/scripts/package.py")
+        self.assertNotIn("usage", self.scope.mac)
+        for why, *reports in (
+            # One of the list, and one for what changed; on each side, and of each kind.
+            ("少跑了发版要跑的，不能算数：场景 goal-codex。", self.report(without=["goal-codex"]), self.windows()),
+            ("少跑了发版要跑的，不能算数：场景 wechat。", self.report(without=["wechat"]), self.windows()),
+            ("少跑了发版要跑的，不能算数：场景 real。", self.report(without=["real"]), self.windows()),
+            ("少跑了发版要跑的，不能算数：场景 wechat。", self.report(), self.windows(without=["wechat"])),
+            ("少跑了发版要跑的，不能算数：界面场景 tray。", self.report(), self.windows(without=["tray"])),
+            ("少跑了发版要跑的，不能算数：步骤 pack、install。", self.report(), self.windows(only=[one for one in self.scope.windows() if one != "install"])),
+            ("少跑了发版要跑的，不能算数：步骤 agents。", self.report(), self.windows(only=[one for one in self.scope.windows() if one != "agents"])),
+        ):
+            with self.subTest(why):
+                self.refused(why, *self.mark(*reports), cwd=self.repo)
+        self.assertFalse((self.home / "status").exists())
+        self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo)
+
+    def test_more_than_a_release_needs_is(self):
+        everything = self.report(), self.windows()
+        self.after_a_release("backend/crates/janus-solos/src/lib.rs")
+        for at in everything:
+            at.write_text(at.read_text().replace(self.git("rev-parse", "HEAD~"), self.sha))
+        self.passes(*self.mark(*everything), cwd=self.repo)
 
     def test_what_does_not_pass_on_windows_yet_is_told_to_whoever_marks(self):
         known = [{"name": "a::b", "why": "还没做"}, {"name": "tour", "why": "时好时坏", "checks": ["第一步", "第二步"]}]
@@ -710,6 +762,13 @@ class Marking(Release):
                 said = all_tests.for_a_release(args, "/s.json")
                 self.assertIn(without, said)
                 self.assertNotIn("mark-tested", said)
+
+    def test_a_run_says_which_scenarios_have_a_result(self):
+        report = self.tmp / "report.md"
+        write_report(str(report), "x", [lib.Checks("setup"), lib.Checks("real")])
+        self.assertEqual(all_tests.ran(["产品端到端测试：2/2 个场景通过", f"报告：{report}", "截图：x"]), ["setup", "real"])
+        for log in ([], [f"报告：{self.tmp}/nowhere.md"], ["✗ 没能构建"]):
+            self.assertEqual(all_tests.ran(log), [])
 
     def test_a_run_says_which_commit_it_tested(self):
         with mock.patch.object(lib, "ROOT", str(self.repo)):
