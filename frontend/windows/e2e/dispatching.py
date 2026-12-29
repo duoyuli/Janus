@@ -1,7 +1,6 @@
 """A chat whose digital employee hands work out: what it handed out, what of it waits on the person, and what comes back."""
 
 import json
-import os
 
 from app import drawn
 from lib import git_repo, wait
@@ -32,7 +31,8 @@ def dispatch(ctx, c):
     ctx.hire()
     ctx.checked()
     ctx.api("POST", "/api/setup/employees", {"id": "hub", "name": HUB, "duty": "派活、核对", "agent": "claude-e2e", "canDispatch": True})
-    folder = git_repo(os.path.join(ctx.path("work"), "账本"), {"README.md": "ledger\n"})
+    # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
+    folder = git_repo(ctx.path("work", "chats", "账本"), {"README.md": "ledger\n"})
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
     hub = ctx.api("POST", "/api/start", {"who": {"employee": "hub"}, "project": project, "text": "把发票合计和依赖都弄好"})["id"]
     chat = ctx.run(hub)
