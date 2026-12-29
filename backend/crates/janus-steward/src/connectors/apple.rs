@@ -56,7 +56,7 @@ fn helper(app: &Steward) -> Result<PathBuf> {
     if beside.is_file() {
         return Ok(beside);
     }
-    if option_env!("JANUS_VERSION").is_some() {
+    if janus_base::config::packaged() {
         bail!("Janus.app 里缺了 janus-apple，重新安装 Janus 后再试");
     }
     bail!(

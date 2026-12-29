@@ -18,7 +18,7 @@ pub fn initialize(req: &Value, name: &str, instructions: &str) -> Value {
     json!({
         "protocolVersion": agreed_version(&req["params"]["protocolVersion"]),
         "capabilities": { "tools": { "listChanged": false } },
-        "serverInfo": { "name": name, "version": janus_base::config::VERSION },
+        "serverInfo": { "name": name, "version": janus_base::config::version() },
         "instructions": instructions,
     })
 }

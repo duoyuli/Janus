@@ -201,7 +201,7 @@ impl AcpConn {
                                     // client that does not take them gets no output from Codex at all.
                                     "_meta": { "jetbrains": { "air": {} }, "terminal_output_delta": true }
                                 },
-                                "clientInfo": { "name": "janus", "version": janus_base::config::VERSION }
+                                "clientInfo": { "name": "janus", "version": janus_base::config::version() }
                             }),
                         )?)
                         .block_task()

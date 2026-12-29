@@ -9,12 +9,26 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-/// The release this build is: the date version a package build sets (`JANUS_VERSION`), else
-/// the crate version. The app compares it with its own to tell a stale service.
-pub const VERSION: &str = match option_env!("JANUS_VERSION") {
-    Some(v) => v,
-    None => env!("CARGO_PKG_VERSION"),
-};
+/// The release this program is, which `main.rs` was built with and says as it starts. Process-wide as
+/// `LOG_FILE` is: it is set once and never changes. Read here at build time instead, every package would
+/// be compiled again for each release.
+static RELEASE: OnceLock<&'static str> = OnceLock::new();
+
+/// Say which release this program is; a build from source says nothing.
+pub fn release_is(version: &'static str) {
+    RELEASE.get_or_init(|| version);
+}
+
+/// The release: a package build's date version, else the crate version. The app compares it with
+/// its own to tell a stale service.
+pub fn version() -> &'static str {
+    RELEASE.get().copied().unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// Whether this is a package build (the installer's), not one from source.
+pub fn packaged() -> bool {
+    RELEASE.get().is_some()
+}
 
 // @project-doc docs/interfaces/20261031-configuration.md#settings
 pub struct Settings {

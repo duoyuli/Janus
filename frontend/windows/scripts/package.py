@@ -105,15 +105,14 @@ def fetch_vpk(cache):
 
 
 def build(version, app, repo, keys, secret):
-    """The app in `app`, and the service built beside it: the two do not wait for each other. The service alone is given `secret`."""
+    """The app in `app`, and the service built beside it: the two do not wait for each other. The service alone is given `secret`,
+    and only once all but its last file is built: the programs that others' code runs as it is compiled are not beside it."""
     flags = f"CARGO_TARGET_{TARGET.upper().replace('-', '_')}_RUSTFLAGS"
     # The C library inside the programs: a new Windows has no vcruntime140.dll, and without it they end before their first line.
     env = {**os.environ, "JANUS_VERSION": version, flags: "-C target-feature=+crt-static"}
-    if secret:
-        env["JANUS_GITHUB_CLIENT_SECRET"] = secret
+    cargo = ["cargo", "build", "--release", "--locked", "--bins", "--target", TARGET]
     log = tempfile.TemporaryFile()
-    service = subprocess.Popen(["cargo", "build", "--release", "--locked", "--bins", "--target", TARGET], cwd=ROOT / "backend", env=env,
-                               stdout=log, stderr=subprocess.STDOUT)
+    service = subprocess.Popen(cargo, cwd=ROOT / "backend", env=env, stdout=log, stderr=subprocess.STDOUT)
     try:
         run(["dotnet", "publish", WINDOWS / "src" / "Janus", "-c", "Release", "-o", app, f"-p:JanusVersion={version}", f"-p:JanusUpdateRepo={repo}",
              *(f"-p:{name}={key}" for name, key in zip(("JanusUpdateKey", "JanusUpdateKeySpare"), keys, strict=False)), "-v", "q", "--nologo"], cwd=WINDOWS)
@@ -124,6 +123,8 @@ def build(version, app, repo, keys, secret):
         print(said if failed else said[-300:], flush=True)
     if failed:
         raise SystemExit("Janus 服务没有编译成功")
+    if secret:
+        run(cargo, cwd=ROOT / "backend", env={**env, "JANUS_GITHUB_CLIENT_SECRET": secret})
     built = ROOT / "backend" / "target" / TARGET / "release"
     shutil.copy2(built / "janus.exe", app / "janus-server.exe")
     # The service starts it from beside itself.

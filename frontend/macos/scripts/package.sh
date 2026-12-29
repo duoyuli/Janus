@@ -42,7 +42,16 @@ mkdir -p "$work"
 # The server and the app do not depend on each other: build them side by side, each into its own
 # log, shown when it fails (and its last line when it does not).
 echo "==> Janus server (Rust) and Janus app (SwiftUI)"
-(cd "$root/backend" && JANUS_VERSION="$version" cargo build --release --locked) >"$work/server.log" 2>&1 &
+# The secret Janus signs in to GitHub with (`steward::connectors::oauth`) goes in with the last file alone: the
+# programs that others' code runs as it is compiled are not beside it.
+secret="${JANUS_GITHUB_CLIENT_SECRET:-}"
+unset JANUS_GITHUB_CLIENT_SECRET
+(
+  cd "$root/backend"
+  export JANUS_VERSION="$version"
+  cargo build --release --locked
+  [ -z "$secret" ] || JANUS_GITHUB_CLIENT_SECRET="$secret" cargo build --release --locked
+) >"$work/server.log" 2>&1 &
 server=$!
 (cd "$root/frontend/macos" && swift build -c release) >"$work/app.log" 2>&1 &
 app=$!
