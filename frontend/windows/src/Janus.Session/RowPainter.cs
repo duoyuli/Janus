@@ -28,7 +28,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     private RecordView View => run.View;
 
     /// <summary>The card of a request in the conversation.</summary>
-    private AskCard? Asked(Piece piece) => View.Cards.FirstOrDefault(c => c.Seq == piece.Event.Seq);
+    private AskCard? Asked(Piece piece) => View.Card(piece.Event.Seq);
 
     /// <summary>The space the server puts above a row, in pixels.</summary>
     public static double Space(Gap gap) => gap switch
@@ -51,6 +51,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
             Row.Post post => PostView.Drawn(run, post.News),
+            Row.Item { Piece.Line: Line.Dispatched given } => View.Dispatched.Item(given.Id),
+            Row.Item { Piece.Line: Line.HandedBack back } => View.Dispatched.Item(back.Id) is not null,
             Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
             Row.Item { Piece.Line: Line.Proposal } => run.Root.StartsWork?.Recruits(run.Id),
             _ => null,
@@ -108,6 +110,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
         return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), head.Stats, step }.Where(s => !string.IsNullOrEmpty(s)));
     }
+
+    /// <summary>What work that was handed out came to, one line until it is opened.</summary>
+    private StackPanel HandedBack(int seq, Line.HandedBack back) => Fold($"back {seq}", () => Parts.Row(6, 1, new Avatars(run.Root, back.People, 16, 3), Parts.Text(back.Brief, Face.Note, Theme.Dim)), back.Brief,
+        () => Parts.Column(8, Markdown(back.Text, Theme.Ink), View.Dispatched.Item(back.Id) is { } item ? Parts.Link(L.Text("打开这件活"), () => run.Open(item)) : null));
 
     // MARK: Calls
 
@@ -217,7 +223,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         switch (line)
         {
             case Line.Divider(var when, var where, var images) when e.Opens && View.Task:
-                var goal = SaidBubble.Of(run, new(View.Goal, images, ""));
+                var goal = SaidBubble.Of(run, new(View.Goal, images, "", View.From?.By));
                 ToolTipService.SetToolTip(goal, string.Join('\n', [when, .. where]));
                 return goal;
             case Line.Divider(var text, var under, var images):
@@ -254,6 +260,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 return new ProposalCard(run, proposal);
             case Line.Artifact(var page):
                 return new ArtifactCard(run, page);
+            case Line.Dispatched given when View.Dispatched.Item(given.Id) is { } item:
+                return DispatchedCard.Of(run, item);
+            case Line.HandedBack back:
+                return HandedBack(e.Seq, back);
             default:
                 return e.Says ? Markdown(data["text"].Str.Trim(), Theme.Ink) : new Border();
         }

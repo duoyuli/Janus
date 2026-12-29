@@ -56,6 +56,12 @@ public sealed partial class RequestCard : View
             case AskCard.Kinds.Form: Form(about, controls); break;
             default: Session(about, controls); break;
         }
+        if (card.Of is { } work)
+        {
+            var from = Parts.Row(4, 0, Parts.Text(L.Text($"来自：{work.Title}"), Face.Note, Theme.Dim), card.Kind == AskCard.Kinds.Session ? null : Parts.Link(L.Text("打开这件活"), () => asks.Record.Open(work)));
+            from.HorizontalAlignment = HorizontalAlignment.Left;
+            about.Children.Add(from);
+        }
         foreach (var (label, value) in card.Facts) about.Children.Add(Said(L.Text($"{label}：{value}"), Face.Note, Theme.Dim));
         // Docked, what the options mean makes room for what is asked, by whom and why.
         if (card.Kind == AskCard.Kinds.Approval) Add(docked ? about : controls, string.Join('\n', new[] { card.Impact, card.Always }.Where(s => s.Length > 0)), Face.Note, Theme.Faint);
@@ -163,8 +169,8 @@ public sealed partial class RequestCard : View
 
     private Grid Head()
     {
-        var speaker = SpeakerLine.Of(asks.Record.Root, asks.Record.Who(card.Member));
-        return Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), EventTime.Of(Format.Clock(card.At), card.Seq, asks.Record.Audited));
+        var speaker = SpeakerLine.Of(asks.Record.Root, card.Of is { } work ? new(work.By, Leads: false) : asks.Record.Who(card.Member));
+        return Parts.Row(8, 1, speaker, Parts.Text(card.Pill.Text, Face.Note, Theme.You), EventTime.Of(Format.Clock(card.At), card.Seq, card.Of is null ? asks.Record.Audited : null));
     }
 
     // MARK: Parts
@@ -240,7 +246,7 @@ public sealed partial class RequestCard : View
         Add(about, card.Text, Face.Note);
         Add(about, card.Warning, Face.Note, Theme.You);
         if (card.Command.Length > 0) about.Children.Add(Code.Block(card.Command, docked ? double.PositiveInfinity : 240));
-        foreach (var diff in diffs) about.Children.Add(Code.Diff(diff, asks.Record.Folder));
+        foreach (var diff in diffs) about.Children.Add(Code.Diff(diff, card.Of?.Folder ?? asks.Record.Folder));
         var answers = new Flow { Down = 8 };
         foreach (var action in card.Actions)
         {
@@ -303,6 +309,13 @@ public sealed partial class RequestCard : View
     private void Session(StackPanel about, StackPanel controls)
     {
         Add(about, card.Text, Face.Note, Theme.Dim);
+        if (card.Of is { } of)
+        {
+            var there = Parts.Primary(L.Text("打开这件活"), () => asks.Record.Open(of));
+            there.HorizontalAlignment = HorizontalAlignment.Left;
+            controls.Children.Add(there);
+            return;
+        }
         if (card.Session is not { } session) return;
         var open = Parts.Primary(session == SessionTarget.Lead ? L.Text("回复") : L.Text("打开会话"), () => asks.Record.OpenSession(session));
         open.HorizontalAlignment = HorizontalAlignment.Left;

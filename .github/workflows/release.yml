@@ -1,5 +1,5 @@
 # Pushing a tag v<version> releases it, all of it on GitHub's own machines. This is the Mac's part: Janus.app for
-# Apple silicon with the server and Node.js inside, packed into Janus-<version>.dmg. A stable version
+# Apple silicon with the server and Node.js inside, packed into Janus-Installer-macOS-<version>.dmg. A stable version
 # (v<YYYY.MM.DD>[.N], from main) becomes the latest release, a release candidate (v<YYYY.MM.DD>[.N]-rc.K, from any
 # branch) a prerelease that only the RC channel installs. release-windows.yml adds the Windows installer to it.
 #
@@ -133,10 +133,9 @@ jobs:
         with:
           name: mac
           path: |
-            dist/Janus-*.dmg
-            dist/Janus-*.tar.gz
+            dist/Janus-Installer-macOS-*.dmg
+            dist/Janus-Update-*
             dist/update.json
-            dist/SHA256SUMS.txt
           retention-days: 7
           compression-level: 0
 

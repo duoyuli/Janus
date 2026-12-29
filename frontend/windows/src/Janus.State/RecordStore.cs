@@ -16,7 +16,11 @@ public sealed class RecordStore : Base.Observable, IStreamListener
         root.Changed += what =>
         {
             if (what == nameof(AppStore.Screen)) Follow();
-            else if (what == nameof(AppStore.WholeProcess)) kept?.News();
+            else if (what == nameof(AppStore.WholeProcess))
+            {
+                kept?.News();
+                kept?.Work?.News();
+            }
             else if (what is nameof(AppStore.InFront) or nameof(AppStore.ShowingSettings)) See();
         };
         root.Left += page =>
@@ -41,17 +45,17 @@ public sealed class RecordStore : Base.Observable, IStreamListener
             Rest();
             return;
         }
-        if (kept is { Gone: false } had && had.Id == wanted.Id && had.Owner == wanted.Owner)
+        if (kept is { Gone: false } there && there.Id == wanted.Id && there.Owner == wanted.Owner)
         {
-            if (Shown == had) return;
-            Shown = had;
-            had.Refresh();
+            if (Shown == there) return;
+            Shown = there;
+            there.Refresh();
             See();
             return;
         }
         kept?.Close();
         var opened = new RecordModel(root, wanted.Id, wanted.Owner);
-        if (kept?.Id == opened.Id) opened.TakeDrafts(kept);
+        if (kept?.Of(opened.Id) is { } had) opened.TakeDrafts(had);
         Shown = kept = opened;
         opened.Changed += what =>
         {
@@ -82,7 +86,7 @@ public sealed class RecordStore : Base.Observable, IStreamListener
     /// <summary>The lists show it differently: it may have changed with no event of its own.</summary>
     Task IStreamListener.Heard(StreamNotice notice)
     {
-        if (notice is StreamNotice.Run { Id: var id } && kept?.Id == id) kept.News();
+        if (notice is StreamNotice.Run { Id: var id }) kept?.Heard(id);
         return Task.CompletedTask;
     }
 

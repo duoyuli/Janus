@@ -233,6 +233,7 @@ def run_all(todo, run=run_step, say=print):
     pool = concurrent.futures.ThreadPoolExecutor(max(1, len(left)))
     try:
         while left or running:
+            waiting = len(left)
             for step in list(left):
                 if any(came.get(name, (0,)) is None or came.get(name, (0,))[0] for name in step.after):
                     came[step.name] = None
@@ -243,6 +244,8 @@ def run_all(todo, run=run_step, say=print):
                     running[pool.submit(run, step)] = step
                     left.remove(step)
             if not running:
+                if len(left) == waiting:
+                    raise SystemExit("有步骤永远等不到前面的：" + "；".join(f"{s.name} 等 {'、'.join(name for name in s.after if name not in came)}" for s in left))
                 continue
             for done in concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED).done:
                 step = running.pop(done)

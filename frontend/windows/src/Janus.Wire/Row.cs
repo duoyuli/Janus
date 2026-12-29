@@ -64,6 +64,8 @@ public abstract record Row(int Id, Gap Gap)
             Row? row = r["kind"].Str switch
             {
                 "section" when one is not null => new Section(id, gap, one, Pieces(r["injected"])),
+                // Work that was deleted since has no card: it is no longer among what the chat handed out.
+                "item" when one is { Line: Line.Dispatched given } && view.Dispatched.Item(given.Id) is null => null,
                 "item" when one is not null => new Item(id, gap, one),
                 "head" => new Head(id, gap, r["member"].Str, r["running"].Truthy, r["start"].Double ?? 0, r["stats"].Str, r["summary"].Str,
                     r["step"].Int is { } step ? view.Piece(step) : null, Open(r)),

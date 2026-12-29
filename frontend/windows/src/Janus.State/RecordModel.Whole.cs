@@ -58,6 +58,7 @@ public sealed partial class RecordModel
     internal void TakeDrafts(RecordModel was)
     {
         foreach (var talk in was.talks.Values.Where(t => !t.Empty)) (Talk(talk.Target).Draft, Talk(talk.Target).Images) = (talk.Draft, talk.Images);
+        foreach (var (id, work) in was.works) works.TryAdd(id, work);
         Asks.TakeDrafts(was.Asks);
     }
 

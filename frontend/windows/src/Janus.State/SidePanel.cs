@@ -15,6 +15,10 @@ public abstract record PanelTab
     public sealed record Plan : PanelTab;
     public sealed record Files : PanelTab;
     public sealed record Audit : PanelTab;
+    /// <summary>A piece of work a chat handed out, a record of its own with its conversation, its changes and what it made.</summary>
+    public sealed record Work(string Id, Owner Owner) : PanelTab, IElsewhere;
+    /// <summary>The conversation with the lead, of a record that is itself in a panel.</summary>
+    public sealed record Talk : PanelTab;
 
     /// <summary>The conversation it shows. The lead's is the one in the middle, which is not shown twice.</summary>
     public SessionTarget? Session => this switch
@@ -26,16 +30,20 @@ public abstract record PanelTab
 }
 
 /// <summary>The panel beside the conversation of a task or a chat, for as long as that is open.</summary>
-public sealed class SidePanel : Observable
+/// <param name="home">What it shows when nothing else is asked for; null for a panel that closes then. A record in another's panel has all it shows in one place, and its
+/// conversation is the first of it.</param>
+public sealed class SidePanel(PanelTab? home = null) : Observable
 {
+    public PanelTab? Home { get; } = home;
+
     /// <summary>What it shows; null while it is closed.</summary>
-    public PanelTab? Open { get; private set => Set(ref field, value); }
+    public PanelTab? Open { get; private set => Set(ref field, value); } = home;
 
     /// <summary>The piece of work or the person opened last: its tab stays beside the others.</summary>
     public PanelTab? Focus { get; private set => Set(ref field, value); }
 
     /// <summary>It takes the page, the conversation put away.</summary>
-    public bool Full { get; set => Set(ref field, value && Open is not null); }
+    public bool Full { get; set => Set(ref field, value && Open != Home); }
 
     /// <summary>In a narrow page it lies over the conversation.</summary>
     public bool Covers { get; set; }
@@ -44,7 +52,7 @@ public sealed class SidePanel : Observable
     public void Uncover()
     {
         Full = false;
-        if (Covers) Close();
+        if (Covers || Home is not null) Close();
     }
 
     public void Show(PanelTab tab)
@@ -63,13 +71,13 @@ public sealed class SidePanel : Observable
     public void Close()
     {
         Full = false;
-        Open = null;
+        Open = Home;
     }
 
     /// <summary>Esc: out of the whole page first, then closed. Whether there was anything to leave.</summary>
     public bool Leave()
     {
-        if (Open is null) return false;
+        if (Open == Home) return false;
         if (Full) Full = false;
         else Close();
         return true;

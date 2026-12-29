@@ -630,6 +630,8 @@ impl Agents {
         Ok(ids)
     }
 
+    /// `text` without what agent `id` signs in with, and without what looks like a key of any other: one
+    /// copied from this Mac is in the agent's own files.
     pub fn redact(&self, id: &str, text: &str) -> String {
         let mut out = text.to_string();
         let Ok(secrets) = read_secrets(&self.k.cfg.layout.agent_secrets(id)) else { return "<secret>".into() };
@@ -648,7 +650,7 @@ impl Agents {
         for value in values {
             out = out.replace(value, "<secret>");
         }
-        out
+        feedback::tokens(&out)
     }
 
     /// Remove what any agent kept of these sessions in its configuration directory

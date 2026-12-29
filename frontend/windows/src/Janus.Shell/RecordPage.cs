@@ -29,6 +29,8 @@ internal sealed partial class RecordPage : View
         consolidation = now;
         var services = stores.Root.Services;
         Content = now ? new ConsolidationPage(stores, run, new Transcript(run, run.Lead, services.Effects, windows))
-            : run.Owner == Owner.Run ? new RunPage(run, services, windows) : new SessionPage(run, services, windows);
+            : run.Owner == Owner.Run ? new RunPage(run, services, windows, Work) : new SessionPage(run, services, windows, new() { Work = Work });
+
+        Around Work(RecordModel work) => work.Owner == Owner.Run ? RunPage.Panes(work, services, windows) : new();
     }
 }

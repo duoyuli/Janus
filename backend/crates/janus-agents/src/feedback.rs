@@ -165,7 +165,7 @@ fn token_char(c: char) -> bool {
 
 /// `line` with what looks like a credential taken out: a word starting as a service's tokens do,
 /// and the word after `Bearer`, `token=` and the like.
-fn tokens(line: &str) -> String {
+pub(crate) fn tokens(line: &str) -> String {
     let lower = line.to_ascii_lowercase();
     let mut cut: Vec<(usize, usize)> = vec![];
     for start in TOKEN_STARTS {

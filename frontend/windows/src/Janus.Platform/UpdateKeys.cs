@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace Janus.Platform;
 
-/// <summary>The public keys a release's list of files is signed with (scripts/update_signing.py): the one in use, and the spare that takes its place
+/// <summary>The public keys Windows' part of a release's list of files is signed with (scripts/update_signing.py): the one in use, and the spare that takes its place
 /// if that one is lost or known to others. ECDSA P-256: .NET and macOS both come with it.</summary>
 public sealed class UpdateKeys
 {

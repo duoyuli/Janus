@@ -30,7 +30,7 @@ public sealed partial class QueuedView : View
         var team = TeamView.Of(run.View);
         var (waits, may) = (team.Status == "queued", team.May("start"));
         rows.Show([
-            new("goal", (run.View.Goal, run.View.GoalImages), () => SaidBubble.Of(run, new(run.View.Goal, run.View.GoalImages, ""))),
+            new("goal", (run.View.Goal, run.View.GoalImages, run.View.From?.By), () => SaidBubble.Of(run, new(run.View.Goal, run.View.GoalImages, "", run.View.From?.By))),
             new("standing", (run.View.Label, waits, may, team.WhyNot("start")), () => new Border
             {
                 Child = Parts.Column(10, Parts.Text(run.View.Label.Text, Face.Strong),

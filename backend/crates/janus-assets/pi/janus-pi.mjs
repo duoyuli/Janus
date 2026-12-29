@@ -15,9 +15,11 @@
 //
 // What Pi writes ends a line at "\n" alone, as JSON lines do, but pi-acp reads them with
 // `node:readline`, which also ends one at U+2028 and U+2029, and drops the pieces. Both leave here
-// escaped, which reads as the same text.
+// escaped, which reads as the same text. A model request that failed leaves in words pi-acp passes on
+// (`janus-pi-report.mjs`).
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { reporter } from "./janus-pi-report.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const launch = JSON.parse(process.env.JANUS_PI_LAUNCH || "{}");
@@ -31,8 +33,9 @@ for (const skill of launch.skills ?? []) args.push("--skill", skill);
 if (launch.system) args.push("--append-system-prompt", launch.system);
 
 const write = process.stdout.write.bind(process.stdout);
+const reported = reporter();
 const escaped = (text) => text.replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
-process.stdout.write = (chunk, ...rest) => write(typeof chunk === "string" ? escaped(chunk) : chunk, ...rest);
+process.stdout.write = (chunk, ...rest) => write(typeof chunk === "string" ? escaped(reported(chunk)) : chunk, ...rest);
 
 const cli = join(here, "node_modules", "@earendil-works", "pi-coding-agent", "dist", "bundle", "cli.js");
 process.argv = [process.argv[0], cli, ...process.argv.slice(2), ...args];

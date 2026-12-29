@@ -109,6 +109,33 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     assert_eq!(get(&h.app, &asset(&work.join("other doc.md"))).await.1, "另一份", "a document it links to");
     assert_eq!(get(&h.app, &asset(&work.join("README.md"))).await.0, 403, "a file it does not link to");
 
+    // A link names its whole file, spaces and all: what it leads to reads, in what is said and in a document,
+    // and nothing a link is not to: a file beside it, one of no document's kind, one of Janus's own.
+    for name in ["周 报.md", "周 报 2.md", "没 提到.md", "名 单.txt"] {
+        std::fs::write(work.join(name), name).unwrap();
+    }
+    let kept = h.app.k.cfg.layout.home().join("不 给.md");
+    std::fs::write(&kept, "Janus 自己的").unwrap();
+    let said =
+        format!("[周报](周 报.md)、[目录](目 录.md)、[名单](名 单.txt)、[别处](<{}>)，没 提到.md", kept.written());
+    std::fs::write(work.join("目 录.md"), "[二](周 报 2.md)").unwrap();
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": said }));
+    let doc = |p: &Path| format!("/api/runs/{run}/doc?path={}", q(&p.written()));
+    wait_until(&h.app, &run, "the links", |e| e.iter().any(|e| e.text.contains("周 报.md"))).await;
+    assert_eq!(get(&h.app, &doc(&work.join("周 报.md"))).await, (200, "周 报.md".to_string()));
+    for refused in [work.join("没 提到.md"), work.join("名 单.txt"), work.join("周 报 2.md"), kept] {
+        assert_eq!(get(&h.app, &doc(&refused)).await.0, 403, "{}", refused.display());
+    }
+    let from_list = |p: &str| {
+        format!(
+            "/api/runs/{run}/doc/asset?doc={}&path={}",
+            q(&work.join("目 录.md").written()),
+            q(&work.join(p).written())
+        )
+    };
+    assert_eq!(get(&h.app, &from_list("周 报 2.md")).await.0, 200, "a document it links to");
+    assert_eq!(get(&h.app, &from_list("没 提到.md")).await.0, 403, "a document it does not link to");
+
     // A review of the diff comes back as one message in the run's language.
     let line = files["files"][0]["hunks"][0]["lines"][0]["id"].clone();
     let r = mac(&h.app)

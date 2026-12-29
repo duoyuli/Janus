@@ -21,10 +21,22 @@ public sealed class SidebarModel(Defaults defaults) : Observable
 
     public Many<string> Folded { get; private set => Set(ref field, value); } = [.. defaults.Strings("janus.sidebarFolded")];
 
+    /// <summary>The chats whose handed-out work is listed: folded until the person opens it.</summary>
+    public Many<string> Unfolded { get; private set => Set(ref field, value); } = [.. defaults.Strings("janus.sidebarUnfolded")];
+
+    /// <summary>List what chat <paramref name="id"/> handed out, or fold it.</summary>
+    public void Unfold(string id)
+    {
+        Unfolded = Turned(Unfolded, id);
+        defaults.Set("janus.sidebarUnfolded", Json.List(Unfolded.Select(f => (Json)f)));
+    }
+
+    private static Many<string> Turned(Many<string> had, string id) => had.Contains(id) ? [.. had.Where(f => f != id)] : [.. had.Append(id).Order(StringComparer.Ordinal)];
+
     /// <summary>Fold group <paramref name="id"/>, or unfold it.</summary>
     public void Fold(string id)
     {
-        Folded = Folded.Contains(id) ? [.. Folded.Where(f => f != id)] : [.. Folded.Append(id).Order(StringComparer.Ordinal)];
+        Folded = Turned(Folded, id);
         defaults.Set("janus.sidebarFolded", Json.List(Folded.Select(f => (Json)f)));
     }
 }

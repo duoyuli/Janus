@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Holds what sign-app.sh left in dist/ to what a release is, and writes its SHA256SUMS.txt.
+# Holds what sign-app.sh left in dist/ to what a release is.
 #
 #   frontend/macos/scripts/check-release.sh <version> [--trial]
 #
@@ -40,9 +40,6 @@ fi
 # The update parts put back together are the same signed app (what the in-app updater does).
 t="$(mktemp -d)"
 trap 'rm -rf "$t"' EXIT
-tar -xzf "Janus-$version-app.tar.gz" -C "$t"
-tar -xzf "Janus-$version-node.tar.gz" -C "$t/Janus.app/Contents/Resources"
+tar -xzf "Janus-Update-macOS-$version-app.tar.gz" -C "$t"
+tar -xzf "Janus-Update-macOS-$version-nodejs.tar.gz" -C "$t/Janus.app/Contents/Resources"
 signed "$t/Janus.app" "拼回来的更新"
-
-# Bare file names, so `shasum -a 256 -c SHA256SUMS.txt` works next to the download.
-shasum -a 256 "Janus-$version.dmg" "Janus-$version-app.tar.gz" "Janus-$version-node.tar.gz" update.json | tee SHA256SUMS.txt

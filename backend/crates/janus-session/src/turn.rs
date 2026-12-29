@@ -50,6 +50,9 @@ struct Streaming<'t> {
     said_from: usize,
     /// Work on the holder's board was open when last looked at (`Holder::work_open`).
     work_open: bool,
+    /// Why the turn failed, for an agent that says so before it ends the turn as any other
+    /// (`Profile::turn_failed`).
+    failed: Option<String>,
 }
 
 /// Janus asked the lead whether its goal is done.
@@ -150,6 +153,7 @@ impl Sessions {
             asked: None,
             said_from: 0,
             work_open: false,
+            failed: None,
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { sessions: self, h, ctx };
@@ -241,6 +245,10 @@ impl Sessions {
         if let Some(retrying) = conn.kind.profile().retrying.and_then(|read| read(u)) {
             return self.retrying(h, retrying, s.turn, ctx);
         }
+        if let Some(why) = conn.kind.profile().turn_failed.and_then(|read| read(u)) {
+            s.failed = Some(self.redacted(h, &why, ctx));
+            return;
+        }
         let plan = conn.kind.profile().plan_call.and_then(|read| read(u));
         if plan.is_some() && u["sessionUpdate"] == "tool_call" {
             // What it said before the call is a piece of its own, as before any other call.
@@ -296,6 +304,9 @@ impl Sessions {
         let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
         if s.flushed == 0 {
             conn.kind.profile().answered(&s.out)?;
+        }
+        if let Some(why) = s.failed.take().filter(|_| !interrupted) {
+            bail!(why);
         }
         s.heard = tokio::time::Instant::now();
         // The lead answered Janus's ask: a confirmation ends the goal here, unless it went on to do more
@@ -672,18 +683,27 @@ impl Sessions {
     fn retrying<H: Holder + ?Sized>(
         &self,
         h: &H,
-        now: janus_agents::kinds::Retrying,
+        mut now: janus_agents::kinds::Retrying,
         turn: &mut crate::acp::updates::Turn,
         ctx: &Ctx<'_>,
     ) {
         if turn.retrying.as_ref() == Some(&now) {
             return;
         }
+        turn.retrying = Some(now.clone());
+        now.reason = self.redacted(h, &now.reason, ctx);
         let agent = h.hub().member(ctx.member).map(|m| m.agent_name.clone()).unwrap_or_default();
         h.hub().with_watch(&ctx.session(), ctx.attempt.unwrap_or(0), |w| w.retrying = Some(now.reason.clone()));
         let data = json!({ "step": now.step, "reason": now.reason, "agentName": agent });
         self.show(h, (EventKind::SessionRetrying, clip(&format!("正在重试：{}", now.reason), 200), data), ctx);
-        turn.retrying = Some(now);
+    }
+
+    /// `said`, an error of the member's agent, without the key a provider may repeat in it.
+    fn redacted<H: Holder + ?Sized>(&self, h: &H, said: &str, ctx: &Ctx<'_>) -> String {
+        match h.hub().member(ctx.member) {
+            Some(m) => self.agents.redact(&m.agent, said),
+            None => said.to_string(),
+        }
     }
 
     /// The agent got on with its work, or its turn is over: it tries nothing again any more.

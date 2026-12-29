@@ -12,7 +12,7 @@ namespace Janus.Session;
 /// <summary>The panel beside a conversation: a row of tabs, and under it what the open one shows. What someone did is a tab too, once it was opened.</summary>
 public sealed partial class PanelTabs : View
 {
-    private readonly SidePanel panel;
+    private readonly SidePanel panel, frame;
     private readonly IReadOnlyList<(PanelTab Tab, string Title)> always;
     private readonly Func<PanelTab, string> name;
     private readonly Func<PanelTab, UIElement> make;
@@ -20,12 +20,13 @@ public sealed partial class PanelTabs : View
     private readonly Border shows = new();
     private PanelTab? shown;
 
+    /// <param name="frame">The page's own panel, which <paramref name="panel"/> is in: the same but for a record in another's.</param>
     /// <param name="always">The tabs that are always there, with their titles.</param>
     /// <param name="name">What the tab of a piece of work or of a person, or one that is only there while it is open, is called.</param>
     /// <param name="make">What a tab shows, made when it is opened.</param>
-    public PanelTabs(SidePanel panel, IReadOnlyList<(PanelTab Tab, string Title)> always, Func<PanelTab, string> name, Func<PanelTab, UIElement> make)
+    public PanelTabs(SidePanel panel, SidePanel frame, IReadOnlyList<(PanelTab Tab, string Title)> always, Func<PanelTab, string> name, Func<PanelTab, UIElement> make)
     {
-        (this.panel, this.always, this.name, this.make) = (panel, always, name, make);
+        (this.panel, this.frame, this.always, this.name, this.make) = (panel, frame, always, name, make);
         var row = Parts.Row(4, 0, tabs, tools);
         var line = new Border { Child = row, Padding = new(8, 6, 8, 6), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() } };
@@ -34,6 +35,7 @@ public sealed partial class PanelTabs : View
         page.Children.Add(shows);
         Content = page;
         Watch(panel, Draw);
+        if (frame != panel) Watch(frame, Draw, nameof(SidePanel.Full));
     }
 
     /// <summary>What a tab shows as text, scrolling inside the panel.</summary>
@@ -49,11 +51,12 @@ public sealed partial class PanelTabs : View
         if (panel.Open is not { } open) return;
         IEnumerable<(PanelTab Tab, string Title)> all = always;
         if (panel.Focus is { } focus) all = all.Prepend((focus, name(focus)));
+        if (panel.Home is { } home) all = all.Prepend((home, name(home)));
         if (all.All(t => t.Tab != open)) all = all.Append((open, name(open)));
         tabs.Show(all.Select(t => new Keyed($"{t.Tab}", (t, t.Tab == open), () => new Tab(t.Title, t.Tab == open, () => panel.Show(t.Tab)))));
         tools.Show([
-            new("full", panel.Full, () => PanelBeside.FullButton(panel.Full, on => panel.Full = on)),
-            new("close", null, () => Parts.Symbol(Icon.Close, L.Text("关闭面板"), panel.Close, size: 11)),
+            new("full", frame.Full, () => PanelBeside.FullButton(frame.Full, on => frame.Full = on)),
+            new("close", null, () => Parts.Symbol(Icon.Close, L.Text("关闭面板"), frame.Close, size: 11)),
         ]);
         if (shown == open) return;
         shown = open;

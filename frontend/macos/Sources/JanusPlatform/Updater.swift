@@ -39,9 +39,9 @@ package struct UpdatingApp {
 
 /// In-app updates of Janus.app from the GitHub releases of `JanusUpdateRepo` (Info.plist).
 ///
-/// A release carries update.json and two parts: the bundle without Node.js, and Node.js. Only the
+/// A release carries `manifestName` and, for the Mac, two parts: the bundle without Node.js, and Node.js. Only the
 /// parts that changed are downloaded (Node.js is reused when its content hash is the same), each
-/// checked against update.json's SHA-256, put together under `cache/updates/<version>/` in Janus
+/// checked against the SHA-256 it gives, put together under `cache/updates/<version>/` in Janus
 /// home, and checked as signed code: valid, and, when the running app has a stable signing identity,
 /// signed by that same identity. It then waits (`State.ready`) until it is swapped in: a small
 /// script does it after the app quits and opens the new one, which clears away all of it but
@@ -322,14 +322,16 @@ package final class Updater {
     /// `rel` to install, when it is of `channel`, newer than `current` and runs on this macOS.
     private nonisolated static func usable(_ rel: JSON, on channel: Channel, newerThan current: String) async throws -> Release? {
         let fits = { (version: String) in channel.carries(version) && isNewer(version, than: current) }
-        guard fits(version(of: rel)) else { return nil }
-        let release = try await manifest(of: rel)
+        guard fits(version(of: rel)), let release = try await manifest(of: rel) else { return nil }
         return fits(release.version) && systemAllows(release.minimumSystemVersion) ? release : nil
     }
 
-    /// Whether a release can be installed: published (not a draft), with update.json.
+    /// The list of a release's files for every platform (.github/scripts/release_files.py).
+    nonisolated static let manifestName = "Janus-Update-manifest.json"
+
+    /// Whether a release can be installed: published (not a draft), with the list of its files.
     nonisolated static func installable(_ rel: JSON) -> Bool {
-        !rel["draft"].truthy && rel["assets"].array.contains { $0["name"].str == "update.json" }
+        !rel["draft"].truthy && rel["assets"].array.contains { $0["name"].str == manifestName }
     }
 
     /// A release's version: its tag without the leading `v`.
@@ -355,24 +357,29 @@ package final class Updater {
         return try JSON.parse(data)
     }
 
-    /// The release's update.json, read into a `Release`.
-    private nonisolated static func manifest(of rel: JSON) async throws -> Release {
+    /// The Mac's part of the release's list, read into a `Release`; nil when there is none. The list is away for a moment while
+    /// another platform's part is added to it, so that is no failure.
+    private nonisolated static func manifest(of rel: JSON) async throws -> Release? {
         var assets: [String: URL] = [:]
         for a in rel["assets"].array { if let u = URL(string: a["browser_download_url"].str) { assets[a["name"].str] = u } }
-        guard let manifestURL = assets["update.json"] else { throw UpdateError(L.text("最新的发布 \(rel["tag_name"].str) 没有 update.json，只能下载 DMG 手动安装")) }
+        guard let manifestURL = assets[manifestName] else { return nil }
         var mreq = URLRequest(url: manifestURL)
         mreq.timeoutInterval = 30
         let (mdata, mresp) = try await URLSession.shared.data(for: mreq)
-        guard (mresp as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError(L.text("下载 update.json 失败")) }
-        return try release(from: JSON.parse(mdata), assets: assets, notes: rel["body"].str, page: URL(string: rel["html_url"].str))
+        let status = (mresp as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 { return nil }
+        guard status == 200 else { throw UpdateError(L.text("GitHub 返回 \(status)")) }
+        // The other platforms' parts, ones this version has not heard of too, are none of its business.
+        guard let mine = try JSON.parse(mdata)["platforms"]["mac"]["manifest"].string else { return nil }
+        return try release(from: JSON.parse(Data(mine.utf8)), assets: assets, notes: rel["body"].str, page: URL(string: rel["html_url"].str))
     }
 
     nonisolated static func release(from m: JSON, assets: [String: URL], notes: String, page: URL?) throws -> Release {
-        let parts = m["parts"].array.map { p in
-            Part(name: p["name"].str, file: p["file"].str, sha256: p["sha256"].str.lowercased(), size: p["size"].int ?? 0, content: p["content"].str, url: assets[p["file"].str])
+        let parts = m["files"].array.filter { ["app", "node"].contains($0["kind"].str) }.map { p in
+            Part(name: p["kind"].str, file: p["name"].str, sha256: p["sha256"].str.lowercased(), size: p["size"].int ?? 0, content: p["content"].str, url: assets[p["name"].str])
         }
         guard m["version"].truthy, parts.contains(where: { $0.name == "app" }), parts.allSatisfy({ $0.url != nil && $0.sha256.count == 64 }) else {
-            throw UpdateError(L.text("update.json 不完整"))
+            throw UpdateError(L.text("发布里的更新清单不完整"))
         }
         return Release(version: m["version"].str, parts: parts, minimumSystemVersion: m["minimumSystemVersion"].string ?? "15.0", notes: notes, page: page)
     }

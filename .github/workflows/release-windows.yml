@@ -66,13 +66,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "$GITHUB_REF_NAME" in *-rc.*) candidate=true ;; *) candidate=false ;; esac
-          before="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=50" --jq "first(.[] | select((.draft | not) and .prerelease == ${candidate}
-            and .tag_name != \"${GITHUB_REF_NAME}\" and any(.assets[]; .name == \"releases.win.json\"))) | .tag_name")"
-          mkdir -p before
+          before="$(python .github/scripts/publish_release.py before "$GITHUB_REF_NAME" before)"
+          # One that is not as it was signed (by a key that was replaced, too) is not built on: people then fetch the whole package.
           if [ -n "$before" ]; then
-            gh release download "$before" --repo "$GITHUB_REPOSITORY" --pattern 'Janus-*-full.nupkg' --pattern 'releases.win.json*' --dir before
-            # One that is not as it was signed (by a key that was replaced, too) is not built on: people then fetch the whole package.
             python frontend/windows/scripts/update_signing.py check before "$before" || { rm -rf before; before="none, its signature is not ours"; }
           fi
           echo "The release before: ${before:-none}"
@@ -94,8 +90,6 @@ jobs:
           before=()
           if ls before/*-full.nupkg >/dev/null 2>&1; then before=(--previous before); fi
           python frontend/windows/scripts/package.py --version "$GITHUB_REF_NAME" "${before[@]}"
-          # The Mac's sums have the plain name in the release.
-          mv dist/windows/SHA256SUMS.txt dist/windows/SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/windows, retention-days: 7, compression-level: 0 }
       - uses: actions/upload-artifact@v7

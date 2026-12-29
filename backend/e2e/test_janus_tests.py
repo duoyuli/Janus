@@ -57,6 +57,15 @@ class Order(unittest.TestCase):
         self.assertEqual(came["window"], None)
         self.assertEqual(came["app-tests"], (0, 1.0))
 
+    def test_a_step_that_waits_for_one_that_is_not_there_is_said(self):
+        run = mock.Mock(return_value=(0, 1.0))
+        for steps, said in (([t.Step("pack", "", [], ("service",)), t.Step("install", "", [], ("pack",))], "pack 等 service；install 等 pack"),
+                            ([t.Step("app", "", []), t.Step("pack", "", [], ("app", "service"))], "pack 等 service$"),
+                            ([t.Step("a", "", [], ("b",)), t.Step("b", "", [], ("a",))], "a 等 b；b 等 a")):
+            with self.subTest(said), self.assertRaisesRegex(SystemExit, said):
+                t.run_all(steps, run, say=lambda _: None)
+        self.assertEqual([c.args[0].name for c in run.call_args_list], ["app"])
+
     def test_stopping_does_not_wait_for_what_runs(self):
         going, ended = threading.Event(), threading.Event()
         self.addCleanup(ended.set)

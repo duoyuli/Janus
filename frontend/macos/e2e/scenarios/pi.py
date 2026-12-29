@@ -4,6 +4,7 @@ the scripted agent the way pi-acp runs Pi (`as_pi` in backend/testdata/fake_acp.
 
 import json
 
+from app import drawn
 from lib import FIXED_RUNTIMES, subtask, wait
 from scenarios import scenario
 
@@ -13,7 +14,7 @@ BANNER = "pi v0.0.0-fake"
 
 @scenario("pi")
 def pi(ctx, c):
-    """Pi：编辑器里的类型说明和自定义 API（接口格式、Base URL、API Key、默认模型）；运行组件的版本由 Janus 锁定，不能手动切换；不能担任负责人（保存为负责人被拒）；做协作者时启动就拿到看板和自定义 API，交回结果；对话的回复不带启动横幅"""
+    """Pi：编辑器里的类型说明和自定义 API（接口格式、Base URL、API Key、默认模型）；运行组件的版本由 Janus 锁定，不能手动切换；不能担任负责人（保存为负责人被拒）；做协作者时启动就拿到看板和自定义 API，交回结果；对话的回复不带启动横幅；模型接口报错时，对话写明原因和怎么处理，不带密钥，也不只写「没有回复」"""
     meta = ctx.api("GET", "/api/meta")
     kind = next(k for k in meta["kinds"] if k["id"] == "pi")
     auths = {a["id"]: a for a in kind["auths"]}
@@ -59,8 +60,24 @@ def pi(ctx, c):
     c(said[0]["text"].startswith("回复：你好") and BANNER not in json.dumps(said, ensure_ascii=False),
       f"Pi 对话的第一句就是回复，没有启动横幅（{said[0]['text'][:40]}）")
 
+    # Its model did not answer: pi-acp ends the turn as any other, and the chat says why.
+    failed = {}
+    for name, title in (("badkey", "凭据失效"), ("nomodel", "用的模型不存在"), ("offline", "拒绝了连接")):
+        failed[name] = ctx.open_chat(member, opened=False)
+        failed[name].act("message", member="lead", text=f"[pi-fail:{name}]")
+        wait(lambda: failed[name].has("run.failed"), f"Pi 的模型报错（{name}）后对话失败", 60)
+        view = ctx.api("GET", f"{ctx.at(failed[name].id)}/view")
+        problem = view["run"]["problem"]
+        c(title in problem["title"] and problem["fix"], f"Pi 的模型报错（{name}）：对话写明原因和怎么处理（{problem['title']}：{problem['fix']}）")
+        kept = json.dumps([view, failed[name].events()], ensure_ascii=False)
+        c("sk-stand-in" not in kept and "janus:" not in kept, f"报错（{name}）里的密钥遮掉了，启动器的标记不出现")
+    tries = [e["data"] for e in failed["offline"].has("session.retrying")]
+    c([t.get("step") for t in tries] == ["1/3", "2/3", "3/3", None] and tries[-1]["over"], f"断网时 Pi 自己重试三次，都记作重试，不当回复（{tries}）")
+
     if not ctx.app:
         return
+    st = ctx.app.until(lambda s: s["run"]["status"] == "failed" and s["run"]["loaded"], "应用读到 Pi 的对话失败", f"open solo:{failed['badkey'].id}", "shot pi-failed")
+    c(drawn(ctx.app.picture("pi-failed")), "应用：Pi 的对话写着凭据失效和怎么处理（pi-failed.png）")
     # The editor of a new Pi on a custom API: its fields, and no environment lines brought in.
     st = ctx.app.do("reload", "agent-edit new pi apikey", "shot pi-agent-editor")
     c(st["agentEditorEnv"] == "", "应用：新建 Pi 的自定义 API 不带环境变量模板")

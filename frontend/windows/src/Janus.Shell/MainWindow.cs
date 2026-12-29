@@ -60,7 +60,7 @@ public sealed class MainWindow : Window
         model.Services.Notifier.Opened += alert =>
         {
             Come();
-            model.Stores?.Root.Open(new Screen.Record(alert.Record, alert.Owner));
+            model.Stores?.Root.Open(new Screen.Record(alert.At.Id, alert.At.Owner));
         };
         tray = new(this);
         tray.Chosen += Come;

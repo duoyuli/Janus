@@ -55,7 +55,7 @@ private struct VersionChanges: View {
                 let group = read.groups[i]
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
-                        Text(group.kind?.title ?? L.text("其他")).font(.section).accessibilityAddTraits(.isHeader)
+                        Text(group.kind.title).font(.section).accessibilityAddTraits(.isHeader)
                         Text(verbatim: "\(group.changes.count)").font(.note).foregroundStyle(Color.faint).monospacedDigit()
                     }
                     ForEach(group.changes.indices, id: \.self) { n in

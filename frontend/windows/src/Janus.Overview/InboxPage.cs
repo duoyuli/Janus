@@ -79,7 +79,7 @@ public sealed partial class InboxPage : View
     private Border Seen(InboxEntry entry, Many<Person> people) => new()
     {
         Child = Lines.Line(new Avatars(store, people, 20, 3), Lines.Two(entry.Title, entry.Detail),
-            Parts.Line(12, entry.At > 0 ? Parts.Text(Format.Ago(entry.At, Format.NowMs()), Face.Note, Theme.Faint) : null, Parts.Plain(L.Text("去看看"), () => Open(entry)))),
+            Parts.Line(12, entry.Came > 0 ? Parts.Text(Format.Ago(entry.Came, Format.NowMs()), Face.Note, Theme.Faint) : null, Parts.Plain(L.Text("去看看"), () => Open(entry)))),
         BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1),
     };
 
@@ -120,5 +120,5 @@ public sealed partial class InboxPage : View
         Lines.Two(entry.RecordTitle, string.Join(L.Text("，"), new[] { entry.ProjectName, L.Text($"到 {Format.When(entry.SnoozedUntil ?? 0, Format.NowMs())} 再提醒") }.Where(s => s.Length > 0))),
         Parts.Plain(L.Text("现在处理"), () => _ = Inbox.Wake(entry.Key))));
 
-    private void Open(InboxEntry entry) => store.Open(new Screen.Record(entry.Record, entry.Owner));
+    private void Open(InboxEntry entry) => store.Open(new Screen.Record(entry.At.Id, entry.At.Owner));
 }

@@ -7,7 +7,7 @@
 <a id="macos_app"></a>
 ## 从安装包安装
 
-1. 在 GitHub Release 下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。只支持 Apple 芯片、macOS 15 及以上。
+1. 在 GitHub Release 下载 `Janus-Installer-macOS-<版本>.dmg`，把 Janus 拖进「应用程序」。只支持 Apple 芯片、macOS 15 及以上。
 2. 第一次打开会被拦下，因为没有用 Apple 开发者证书签名：到「系统设置 › 隐私与安全性」点「仍要打开」。之后在应用内更新，不再问。
 
 安装包自带服务和 Node.js，Agent 的程序在第一次用到时下载。应用打开时先连接用同一个 Janus home 的服务，没有才启动自带的，退出时停掉它。

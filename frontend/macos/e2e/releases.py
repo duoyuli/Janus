@@ -2,23 +2,26 @@
 downloads, unpacks and verifies them for real, over HTTP on this Mac; the swap itself is only noted
 (`DriverEffects`), so no Janus.app is ever replaced."""
 
-import hashlib
 import json
 import os
 import plistlib
 import shutil
 import subprocess
+import sys
 import tarfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-INSTALL = ("下载 Janus-{v}.dmg，打开后把 Janus 拖进「应用程序」。安装包没有用 Apple 开发者证书签名。\n\n"
-           "Download Janus-{v}.dmg, open it and drag Janus into Applications. The package is not signed with an Apple developer certificate.")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".github", "scripts"))
+import release_files  # noqa: E402
+from release_notes import written  # noqa: E402
+from release_page import body  # noqa: E402
 
 
 def bundle(at, version, notes="", node="n1", size=0):
-    """A small signed Janus.app of `version` in folder `at`, laid out as package.sh does, `size` bytes
-    of padding in it; its path."""
+    """A small signed Janus.app of `version` in folder `at`, laid out as package.sh does, `notes` a section of
+    CHANGELOG.md, `size` bytes of padding in it; its path."""
     app = os.path.join(at, "Janus.app")
     shutil.rmtree(app, ignore_errors=True)
     res = os.path.join(app, "Contents", "Resources")
@@ -32,7 +35,7 @@ def bundle(at, version, notes="", node="n1", size=0):
         json.dump({"version": version, "node": node}, f)
     if notes:
         with open(os.path.join(res, "release-notes.md"), "w") as f:
-            f.write(notes + "\n")
+            f.write(written(notes) + "\n")
     # Padding that does not compress, so a part is as large as it says.
     with open(os.path.join(res, "padding"), "wb") as f:
         f.write(os.urandom(size))
@@ -86,22 +89,22 @@ class Releases:
         os.makedirs(at)
         app = bundle(at, version, notes, node=f"node of {version}", size=size)
         node = os.path.join(app, "Contents", "Resources", "node")
-        parts = []
+        called = release_files.names("mac", version)
         for name, src, arc in (("app", app, "Janus.app"), ("node", node, "node")):
-            file = f"Janus-{version}-{name}.tar.gz"
-            path = os.path.join(at, file)
+            path = os.path.join(at, called[name])
             with tarfile.open(path, "w:gz") as t:
                 t.add(src, arc, filter=lambda i: None if name == "app" and i.name.startswith("Janus.app/Contents/Resources/node") else i)
-            data = open(path, "rb").read()
-            parts.append({"name": name, "file": file, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "content": f"{name} of {version}"})
-            self.files[file] = data
-        self.files[f"{version}/update.json"] = json.dumps({"version": version, "build": 1, "minimumSystemVersion": "15.0", "parts": parts}).encode()
-        assets = [{"name": p["file"], "browser_download_url": f"{self.url}/files/{p['file']}"} for p in parts]
-        assets.append({"name": "update.json", "browser_download_url": f"{self.url}/files/{version}/update.json"})
+            with open(path, "rb") as f:
+                self.files[called[name]] = f.read()
+        part = release_files.part("mac", version, "15.0", Path(at), {name: {"content": f"{name} of {version}"} for name in ("app", "node")})
+        # One of a platform this app has never heard of is none of its business.
+        self.files[f"{version}/list"] = json.dumps({"platforms": {"plan9": {"manifest": "?"}, "mac": part}}).encode()
+        assets = [{"name": called[name], "browser_download_url": f"{self.url}/files/{called[name]}"} for name in ("app", "node")]
+        assets.append({"name": release_files.MANIFEST, "browser_download_url": f"{self.url}/files/{version}/list"})
         self.list.insert(0, {"tag_name": f"v{version}", "draft": False, "prerelease": "-rc." in version, "assets": assets,
                              "html_url": f"https://github.com/duoyuli/Janus/releases/tag/v{version}",
-                             "body": f"{notes}\n\n---\n\n{INSTALL.format(v=version)}"})
-        return sum(p["size"] for p in parts)
+                             "body": body(version, ["mac"], [a["name"] for a in assets], written(notes))})
+        return sum(len(self.files[called[name]]) for name in ("app", "node"))
 
     def answer(self, req):
         path = req.path.split("?")[0]

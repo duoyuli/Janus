@@ -1,5 +1,6 @@
 using Janus.Base;
 using Janus.Design;
+using Janus.People;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -7,11 +8,12 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Session;
 
-/// <summary>What the person said: at the right, on its own ground.</summary>
+/// <summary>What was said to the agent: the person's at the right, on its own ground; what someone handed it over with at the left, under who did.</summary>
 public static class SaidBubble
 {
     public static StackPanel Of(RecordModel run, Line.Bubble said)
     {
+        if (said.By is { } by) return Handed(run, said, by);
         var words = Parts.Text(said.Text, wrap: true);
         (words.IsTextSelectionEnabled, words.LineHeight) = (true, Reading.LineHeight);
         var ground = new Border
@@ -22,6 +24,19 @@ public static class SaidBubble
         var via = said.Via.Length == 0 ? null : Parts.Text(said.Via, Face.Fine, Theme.Faint);
         if (via is not null) via.HorizontalAlignment = HorizontalAlignment.Right;
         return Parts.Column(3, ground, via);
+    }
+
+    private static StackPanel Handed(RecordModel run, Line.Bubble said, HandedBy by)
+    {
+        // Beside that chat already, there is nowhere to go back to.
+        UIElement line = run.View.From is { } from && run.Panel.Home is null ? Parts.Link(by.Line, () => run.Open(from)) : Parts.Text(by.Line, Face.Note, Theme.Dim);
+        var words = Parts.Text(said.Text, Face.Note, Theme.Dim, wrap: true);
+        words.IsTextSelectionEnabled = true;
+        return Parts.Column(6, Parts.Line(8, new Avatars(run.Root, by.People, 20, 3), line), new Border
+        {
+            Child = Parts.Column(8, said.Images.Count == 0 ? null : Pictures(run, said.Images), said.Text.Length == 0 ? null : words),
+            Background = Theme.Up, CornerRadius = Radius.Box, Padding = new(14, 9, 14, 9),
+        }, said.Via.Length == 0 ? null : Parts.Text(said.Via, Face.Fine, Theme.Faint));
     }
 
     /// <summary>The pictures of a message, as the service keeps them.</summary>

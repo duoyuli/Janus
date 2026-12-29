@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Signs dist/Janus.app, as package.sh built it, and makes from it what people download: Janus-<version>.dmg
-# and the update parts Janus-<version>-app.tar.gz (the bundle without Node.js), Janus-<version>-node.tar.gz
-# and update.json.
+# Signs dist/Janus.app, as package.sh built it, and makes from it what people download: Janus-Installer-macOS-<version>.dmg,
+# the update parts Janus-Update-macOS-<version>-app.tar.gz (the bundle without Node.js) and Janus-Update-macOS-<version>-nodejs.tar.gz,
+# and the lists of them: Janus-Update-manifest.json (.github/scripts/release_files.py), and update.json for apps of 2026.12.28.1 or before.
 #
 #   frontend/macos/scripts/sign-app.sh [--no-dmg]
 #
@@ -40,8 +40,8 @@ codesign -dr - "$app" 2>&1 | sed -n 's/^designated => /==> designated requiremen
 echo "==> Update parts"
 # No AppleDouble files or extended attributes: the parts unpack to exactly the signed files.
 export COPYFILE_DISABLE=1
-app_part="Janus-$version-app.tar.gz"
-node_part="Janus-$version-node.tar.gz"
+app_part="Janus-Update-macOS-$version-app.tar.gz"
+node_part="Janus-Update-macOS-$version-nodejs.tar.gz"
 tar --no-mac-metadata -czf "$out/$app_part" -C "$out" --exclude 'Janus.app/Contents/Resources/node' Janus.app
 tar --no-mac-metadata -czf "$out/$node_part" -C "$app/Contents/Resources" node
 part_json() { # name file content
@@ -54,13 +54,13 @@ printf '{"version":"%s","build":%s,"minimumSystemVersion":"15.0","parts":[%s,%s]
 cat "$out/update.json"
 
 if [ "$make_dmg" = 1 ]; then
-  echo "==> Janus-$version.dmg"
+  echo "==> Janus-Installer-macOS-$version.dmg"
   stage="$out/dmg"
   rm -rf "$stage"
   mkdir -p "$stage"
   cp -R "$app" "$stage/"
   ln -s /Applications "$stage/Applications"
-  dmg="$out/Janus-$version.dmg"
+  dmg="$out/Janus-Installer-macOS-$version.dmg"
   rm -f "$dmg"
   # hdiutil now and then fails with "Resource busy" on CI machines; try again.
   for i in 1 2 3; do
@@ -69,6 +69,7 @@ if [ "$make_dmg" = 1 ]; then
     sleep 5
   done
   rm -rf "$stage"
+  python3 -I "$root/.github/scripts/release_files.py" mac "$out"
   echo "$dmg"
 fi
 echo "$app"

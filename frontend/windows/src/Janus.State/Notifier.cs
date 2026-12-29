@@ -36,7 +36,7 @@ public sealed class Notifier
         seen = [.. alerts.Select(a => a.Key)];
         TakeBack(a => !seen.Contains(a.Key));
         if (known is null || system is null) return;
-        foreach (var alert in alerts.Where(a => !known.Contains(a.Key) && a.Record != before))
+        foreach (var alert in alerts.Where(a => !known.Contains(a.Key) && a.At.Id != before))
         {
             posted[alert.Key] = alert;
             system.Post(alert.Key, alert.Title, alert.Text);
@@ -44,7 +44,7 @@ public sealed class Notifier
     }
 
     /// <summary>Record <paramref name="id"/> is before the person now: what was posted for it is seen.</summary>
-    public void LookedAt(string id) => TakeBack(a => a.Record == id);
+    public void LookedAt(string id) => TakeBack(a => a.At.Id == id);
 
     /// <summary>The app ends: a click on one left behind would find nobody.</summary>
     public void Close() => TakeBack(_ => true);

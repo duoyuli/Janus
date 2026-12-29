@@ -21,7 +21,7 @@ public static class RecordLine
 
     private static FrameworkElement Line(AppStore store, RecordRow record, bool project)
     {
-        var from = record.From switch { Starter.Loop => L.Text("来自值班"), Starter.Steward => L.Text("来自管家"), _ => null };
+        var from = record.From switch { Starter.Loop => L.Text("来自值班"), Starter.Steward => L.Text("来自管家"), Starter.Chat => L.Text("来自对话"), _ => null };
         var name = Parts.Column(1, Parts.Text(record.Title), project && record.ProjectName is { } of ? Parts.Text(of, Face.Note, Theme.Faint) : null);
         var time = Parts.Text(record.Time, record.Waiting > 0 ? Face.FineStrong : Face.Fine, record.Waiting > 0 ? Theme.You : Theme.Faint);
         (time.MinWidth, time.TextAlignment) = (64, TextAlignment.Right);

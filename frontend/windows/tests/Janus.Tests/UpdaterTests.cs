@@ -56,12 +56,46 @@ public sealed class UpdaterTests
         Assert.Equal("2026.12.09-rc.1", (await github.Releases.Find(Channel.Rc, Now, TestContext.Current.CancellationToken)).Release?.Version);
     });
 
+    /// <summary>The list is away for a moment while a platform's part is added to it: that is no failure.</summary>
+    [Fact]
+    public void A_release_whose_list_is_away_for_a_moment_is_no_update_yet() => OneThread.Run(async () =>
+    {
+        using var github = new GitHub();
+        github.Publish("2026.12.08");
+        var list = github.Files["/2026.12.08.json"];
+        github.Files.Remove("/2026.12.08.json");
+        var updater = github.Updater(Now, new(), new Installer());
+        await updater.Check();
+        Assert.IsType<Updater.Phase.UpToDate>(updater.Now);
+        github.Files["/2026.12.08.json"] = list;
+        await updater.Check();
+        Assert.Equal("2026.12.08", updater.Latest?.Version);
+    });
+
+    private static readonly string[] Kinds = ["full", "delta"];
+
+    /// <summary>What a list says of the files, as scripts/package.py writes it.</summary>
+    [Fact]
+    public void A_difference_is_from_the_release_it_names()
+    {
+        var urls = new Dictionary<string, Uri>();
+        foreach (var kind in Kinds) { urls[$"Janus-a-{kind}.nupkg"] = new Uri($"https://files.test/Janus-a-{kind}.nupkg"); }
+        UpdateRelease? Read(string minimum, string from) => Releases.Release("2026.12.29", Json.Parse($$"""
+            {"platform":"windows","version":"2026.12.29","minimumSystemVersion":"{{minimum}}","files":[{"kind":"installer","name":"Janus-Installer-Windows-2026.12.29.exe"},
+            {"kind":"delta","name":"Janus-a-delta.nupkg","size":1,"sha256":"{{new string('a', 64)}}","from":"{{from}}"},{"kind":"full","name":"Janus-a-full.nupkg","size":2,"sha256":"{{new string('b', 64)}}"}]}
+            """), urls, "", null);
+        Assert.Equal(("Janus-a-full.nupkg", "2026.1228.1", null), (Read("10.0.22000", "2026.12.28.1")!.Full.Name, Read("10.0.22000", "2026.12.28.1")!.Difference?.From, Read("10.0.22000", "2026.12.28.1")!.Full.From));
+        Assert.Null(Read("99.0", "2026.12.28.1"));
+        Assert.Throws<UpdateException>(() => Read("10.0.22000", "the one before"));
+    }
+
     [Theory]
-    [InlineData("FileName", "..\\\\Janus-x.nupkg")]
-    [InlineData("FileName", "Janus-elsewhere.nupkg")]
-    [InlineData("SHA256", "")]
-    [InlineData("Version", "2026.1207.3")]
-    [InlineData("PackageId", "Other")]
+    [InlineData("name", "..\\\\Janus-x.nupkg")]
+    [InlineData("name", "Janus-elsewhere.nupkg")]
+    [InlineData("sha256", "")]
+    [InlineData("version", "2026.12.07.3")]
+    [InlineData("platform", "mac")]
+    [InlineData("minimumSystemVersion", "")]
     public void A_manifest_that_says_something_else_is_refused(string field, string value) => OneThread.Run(async () =>
     {
         using var github = new GitHub();
@@ -75,7 +109,7 @@ public sealed class UpdaterTests
     [InlineData("unsigned")]
     [InlineData("empty")]
     [InlineData("not a signature")]
-    [InlineData("a page")]
+    [InlineData("no base64")]
     [InlineData("cut short")]
     [InlineData("something after")]
     [InlineData("zeros")]
@@ -88,24 +122,26 @@ public sealed class UpdaterTests
         using var github = new GitHub();
         using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         github.Publish("2026.12.08");
-        var (list, sig) = ("/2026.12.08.json", "/2026.12.08.json.sig");
+        const string list = "/2026.12.08.json";
+        var (said, signed) = github.Part(list);
+        void Signed(byte[] by) => github.Files[list] = GitHub.List(said, Convert.ToBase64String(by));
         switch (how)
         {
-            case "unsigned": github.Files.Remove(sig); break;
-            case "empty": github.Files[sig] = []; break;
-            case "not a signature": github.Files[sig] = "signed, honestly"u8.ToArray(); break;
-            case "a page": github.Files[sig] = "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>"u8.ToArray(); break;
-            case "cut short": github.Files[sig] = github.Files[sig][..^10]; break;
-            case "something after": github.Files[sig] = [.. github.Files[sig], 0]; break;
+            case "unsigned": github.Files[list] = GitHub.List(said, null); break;
+            case "empty": Signed([]); break;
+            case "no base64": github.Files[list] = GitHub.List(said, "signed, honestly"); break;
+            case "not a signature": Signed("signed, honestly"u8.ToArray()); break;
+            case "cut short": Signed(signed[..^10]); break;
+            case "something after": Signed([.. signed, 0]); break;
             // The form of a signature, and numbers no key makes.
-            case "zeros": github.Files[sig] = [0x30, 6, 2, 1, 0, 2, 1, 0]; break;
-            case "numbers too long": github.Files[sig] = [0x30, 84, 2, 40, .. Enumerable.Repeat((byte)0x7f, 40), 2, 40, .. Enumerable.Repeat((byte)0x7f, 40)]; break;
-            case "a stranger's": github.Files[sig] = GitHub.Sign(stranger, github.Files[list]); break;
+            case "zeros": Signed([0x30, 6, 2, 1, 0, 2, 1, 0]); break;
+            case "numbers too long": Signed([0x30, 84, 2, 40, .. Enumerable.Repeat((byte)0x7f, 40), 2, 40, .. Enumerable.Repeat((byte)0x7f, 40)]); break;
+            case "a stranger's": Signed(GitHub.Sign(stranger, Encoding.UTF8.GetBytes(said))); break;
             // One space more says the same, and is not what was signed.
-            case "changed after": github.Files[list] = [.. github.Files[list], (byte)' ']; break;
+            case "changed after": github.Files[list] = GitHub.List(said + " ", Convert.ToBase64String(signed)); break;
             case "another's":
                 github.Publish("2026.12.09-rc.1");
-                github.Files[sig] = github.Files["/2026.12.09-rc.1.json.sig"];
+                Signed(github.Part("/2026.12.09-rc.1.json").Signature);
                 break;
         }
         var installer = new Installer();
@@ -126,7 +162,7 @@ public sealed class UpdaterTests
         using var github = new GitHub();
         github.Publish("2026.12.07.2");
         github.Publish("2026.12.08");
-        foreach (var end in (string[])[".json", ".json.sig"]) github.Files["/2026.12.08" + end] = github.Files["/2026.12.07.2" + end];
+        github.Files["/2026.12.08.json"] = github.Files["/2026.12.07.2.json"];
         var e = await Assert.ThrowsAsync<UpdateException>(() => github.Releases.Find(Channel.Stable, Now, TestContext.Current.CancellationToken));
         Assert.Equal("发布里的更新清单不完整", e.Message);
     });
@@ -335,20 +371,30 @@ public sealed class UpdaterTests
 
         public void Publish(string version, bool windows = true, (string Field, string Value)? change = null)
         {
-            var name = $"Janus-{Versions.OfPackage(version)}-full.nupkg";
+            var name = $"Janus-Update-Windows-{version}-full.nupkg";
             var content = $"all of {version}";
             Files[$"/{name}"] = Encoding.UTF8.GetBytes(content);
             var said = new Dictionary<string, string>
             {
-                ["PackageId"] = "Janus", ["Version"] = Versions.OfPackage(version)!, ["FileName"] = name, ["SHA256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content))),
+                ["platform"] = "windows", ["version"] = version, ["minimumSystemVersion"] = "10.0.22000", ["name"] = name, ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content))),
             };
             if (change is { } c) said[c.Field] = c.Value;
-            var list = Encoding.UTF8.GetBytes($$"""{"Assets":[{"Type":"Full","Size":{{content.Length}},{{string.Join(',', said.Select(s => $"\"{s.Key}\":\"{s.Value}\""))}}}]}""");
-            Files[$"/{version}.json"] = list;
-            Files[$"/{version}.json.sig"] = Sign(SignsWithSpare ? spare : key, list);
-            var manifest = windows ? $$""",{"name":"releases.win.json","browser_download_url":"https://files.test/{{version}}.json"},{"name":"releases.win.json.sig","browser_download_url":"https://files.test/{{version}}.json.sig"}""" : "";
-            releases.Insert(0, (version, $$"""{"tag_name":"v{{version}}","body":"改了什么","html_url":"https://github.test/{{version}}","assets":[{"name":"{{name}}","browser_download_url":"https://files.test/{{name}}"}{{manifest}}]}"""));
+            string Fields(params string[] names) => string.Join(',', names.Select(n => $"\"{n}\":\"{said[n]}\""));
+            var part = $$"""{{{Fields("platform", "version", "minimumSystemVersion")}},"files":[{"kind":"full","size":{{content.Length}},{{Fields("name", "sha256")}}}]}""";
+            Files[$"/{version}.json"] = windows ? List(part, Convert.ToBase64String(Sign(SignsWithSpare ? spare : key, Encoding.UTF8.GetBytes(part)))) : Encoding.UTF8.GetBytes("""{"platforms":{"mac":{"manifest":"{}"}}}""");
+            releases.Insert(0, (version, $$"""{"tag_name":"v{{version}}","body":"改了什么","html_url":"https://github.test/{{version}}","assets":[{"name":"{{name}}","browser_download_url":"https://files.test/{{name}}"},{"name":"Janus-Update-manifest.json","browser_download_url":"https://files.test/{{version}}.json"}]}"""));
         }
+
+        /// <summary>A release's list with Windows' part <paramref name="said"/>, beside platforms this app does not know.</summary>
+        public static byte[] List(string said, string? signature)
+        {
+            var mine = signature is null ? Json.Of(("manifest", said)) : Json.Of(("manifest", said), ("signature", signature));
+            return Encoding.UTF8.GetBytes(Json.Of(("platforms", Json.Of(("plan9", Json.Of(("manifest", "?"))), ("windows", mine)))).ToString());
+        }
+
+        /// <summary>Windows' part of the list at <paramref name="path"/>, and what signs it.</summary>
+        public (string Said, byte[] Signature) Part(string path) =>
+            Json.Parse(Files[path])["platforms"]["windows"] is var mine ? (mine["manifest"].Str, Convert.FromBase64String(mine["signature"].Str)) : default;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

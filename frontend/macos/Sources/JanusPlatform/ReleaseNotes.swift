@@ -1,134 +1,82 @@
 import Foundation
 import JanusBase
 
-/// What a version changed, as its page (「更新内容」) shows it. The text comes from CHANGELOG.md, Chinese
-/// then English: from the GitHub release for a newer version, where how to install the DMG follows
-/// under a rule, and from the app's own resources for the one running (package.sh).
+/// What a version changed, as its page (「更新内容」) shows it. The text is release_notes.py's, from CHANGELOG.md: the changes
+/// by kind, each its first sentence on a line and the rest under it, Chinese, then English folded. It comes from the GitHub release for a newer version, where the downloads
+/// follow, and from the app's own resources for the one running (package.sh).
 package enum ReleaseNotes {
-    /// The changes in `raw` (Markdown) in one language: how to install the DMG and GitHub's own
-    /// links left out. Notes written in one language only are shown as they are; empty when there
-    /// is nothing about changes.
+    /// The changes in `raw` (Markdown) in one language: without the tags that fold the English on GitHub, and what
+    /// follows. Notes written in one language only are shown as they are.
     package static func text(_ raw: String, english: Bool) -> String {
-        let lines = raw.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
-        // Everything under the rule is about installing.
+        let lines = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        // Everything under the rule is about downloading.
         let changes = lines.prefix { $0.trimmingCharacters(in: .whitespaces) != "---" }
-        let parts = changes.split { $0.allSatisfy(\.isWhitespace) }.map { $0.joined(separator: "\n") }
-            // The first releases had no rule and no changes: only how to install, and GitHub's link.
-            .filter { part in !["下载 Janus-", "Download Janus-", "**Full Changelog**"].contains(where: part.hasPrefix) }
-        let mine = parts.filter { isEnglish($0) == english }
-        return (mine.isEmpty ? parts : mine).joined(separator: "\n\n")
+        let parts = changes.split(maxSplits: 1, omittingEmptySubsequences: false) { isTag($0, "<details>") }
+        let mine = english && parts.count > 1 ? parts[1].prefix { !isTag($0, "</details>") } : parts[0]
+        return mine.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Whether a part is English: more words in Latin letters than Chinese characters. A name or a
-    /// command in the other language does not outweigh the sentence it is in.
-    private static func isEnglish(_ text: String) -> Bool {
-        var words = 0, characters = 0, inWord = false
-        for u in text.unicodeScalars {
-            let latin = u.isASCII && u.properties.isAlphabetic
-            if latin && !inWord { words += 1 }
-            inWord = latin
-            if (0x4E00...0x9FFF).contains(u.value) { characters += 1 }
-        }
-        return words > characters
-    }
+    /// Whether a line is the one that folds or ends the fold: between comments, so that it is not words of a change.
+    private static func isTag(_ line: String, _ tag: String) -> Bool { line.hasPrefix("<!-- -->\(tag)") }
 
     // MARK: What there is, at a glance
 
-    /// The kinds of change CHANGELOG.md starts its items with, in the order they are shown.
+    /// The kinds of change, in the order they are shown.
     package enum Kind: String, CaseIterable, Sendable {
-        case new, improved, fixed
+        case new, improved, fixed, other
 
         package var title: String {
             switch self {
             case .new: L.text("新功能")
             case .improved: L.text("改进")
             case .fixed: L.text("修复")
+            case .other: L.text(key: "其他改动", "其他")
             }
         }
 
-        /// The words that say it, those of older versions too.
-        fileprivate var words: [String] {
-            switch self {
-            case .new: ["新功能", "新增", "New"]
-            case .improved: ["改进", "Improved"]
-            case .fixed: ["修复", "Fixed", "Fix"]
+        /// The kind a line is the heading of, in either language.
+        fileprivate init?(heading line: String) {
+            switch line {
+            case "### 新功能", "### New": self = .new
+            case "### 改进", "### Improved": self = .improved
+            case "### 修复", "### Fixed": self = .fixed
+            case "### 其他", "### Other": self = .other
+            default: return nil
             }
         }
     }
 
-    /// One change: its first sentence, and what else is said of it (Markdown both).
+    /// One change: its first sentence, which names the platform (`**Windows** · `) when it is of one alone, and what else is said of it (Markdown both).
     package struct Change: Equatable {
         package let title: String
         package let detail: String
     }
 
-    /// The changes of one kind; of none of them (`开发：`, `安全：`) when there is no kind.
     package struct Group: Equatable {
-        package let kind: Kind?
+        package let kind: Kind
         package let changes: [Change]
     }
 
-    /// The changes in `text` (`text(_:english:)`) by kind, those of no kind last, and the text that
-    /// comes with them. Notes that name no kind, as older ones do, are all text, as they were written.
+    /// The changes in `text` (`text(_:english:)`) under each heading, and what is said before the first of them.
     package static func grouped(_ text: String) -> (text: String, groups: [Group]) {
-        var words: [String] = [], items: [[String]] = [], after = ""
+        var words: [String] = [], found: [(kind: Kind, items: [[String]])] = []
         for line in text.components(separatedBy: "\n") {
-            if line.hasPrefix("- ") {
-                items.append([String(line.dropFirst(2))])
-            } else if items.isEmpty || (after.isEmpty && !line.hasPrefix(" ")) {
+            if let kind = Kind(heading: line) {
+                found.append((kind, []))
+            } else if found.isEmpty {
                 words.append(line)
+            } else if line.hasPrefix("- ") || found[found.count - 1].items.isEmpty {
+                if !line.isEmpty { found[found.count - 1].items.append([line.hasPrefix("- ") ? String(line.dropFirst(2)) : line]) }
             } else {
-                items[items.count - 1].append(line.hasPrefix("  ") ? String(line.dropFirst(2)) : line)
+                let last = found[found.count - 1].items.count - 1
+                found[found.count - 1].items[last].append(line.hasPrefix("  ") ? String(line.dropFirst(2)) : line)
             }
-            after = line
         }
-        var found: [Kind?: [Change]] = [:]
-        for lines in items {
-            let (kind, first) = kind(of: lines[0])
-            let (title, rest) = firstSentence(first)
-            let detail = ([rest] + lines.dropFirst()).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            found[kind, default: []].append(Change(title: title, detail: detail))
-        }
-        guard found.keys.contains(where: { $0 != nil }) else { return (text, []) }
-        let order = Kind.allCases.map(Optional.some) + [nil]
-        return (words.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines),
-                order.compactMap { kind in found[kind].map { Group(kind: kind, changes: $0) } })
-    }
-
-    /// The kind an item starts with and the item without it; an item of no kind as it is.
-    private static func kind(of item: String) -> (Kind?, String) {
-        for kind in Kind.allCases {
-            let word = "(?:\(kind.words.joined(separator: "|")))(?:（[^）]*）| \\([^)]*\\))?"
-            // Bold in some of the older ones, with the colon or without it.
-            let start = "^(?:\(word)[：:]|\\*\\*\(word)[：:]\\*\\*|\\*\\*\(word)\\*\\*[：:])\\s*"
-            guard let found = item.range(of: start, options: .regularExpression) else { continue }
-            let rest = item[found.upperBound...]
-            // "Fixed: a crash." starts a line of its own now; a name in its own case (macOS) stays.
-            let name = rest.prefix { $0.isLetter }
-            return (kind, name == name.lowercased() ? rest.prefix(1).uppercased() + rest.dropFirst() : String(rest))
-        }
-        return (nil, item)
-    }
-
-    /// The first sentence of `text` without its full stop, and the rest: a stop inside brackets,
-    /// quotes, code or bold ends nothing, nor does a dot inside a name or a number.
-    private static func firstSentence(_ text: String) -> (String, String) {
-        let all = Array(text)
-        var open = 0, inCode = false, inBold = false
-        for (i, c) in all.enumerated() {
-            if c == "`" { inCode.toggle() }
-            if inCode { continue }
-            if c == "*", i > 0, all[i - 1] == "*" { inBold.toggle() }
-            if "（(「『“[".contains(c) { open += 1 }
-            if "）)」』”]".contains(c) { open = max(open - 1, 0) }
-            guard open == 0, !inBold, c == "。" || c == "." else { continue }
-            let rest = all[(i + 1)...]
-            if c == ".", !rest.isEmpty {
-                guard rest.first == " ", let next = rest.dropFirst().first, !next.isLowercase else { continue }
-            }
-            return (String(all[..<i]), String(rest).trimmingCharacters(in: .whitespaces))
-        }
-        return (text, "")
+        return (words.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), found.filter { !$0.items.isEmpty }.map { kind, items in
+            Group(kind: kind, changes: items.map { lines in
+                Change(title: lines[0].trimmingCharacters(in: .whitespaces), detail: lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+            })
+        })
     }
 }
 

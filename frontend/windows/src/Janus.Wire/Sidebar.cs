@@ -9,7 +9,7 @@ public sealed record Pill(string Text, Tone Tone)
 }
 
 /// <summary>Who else than the person starts work.</summary>
-public enum Starter { Loop, Steward }
+public enum Starter { Loop, Steward, Chat }
 
 /// <summary>A task or a chat as every list shows it (`ListedRecord`, `backend/crates/janus-holding/src/lists.rs`).</summary>
 public sealed class RecordRow(Json j) : Served(j)
@@ -29,7 +29,11 @@ public sealed class RecordRow(Json j) : Served(j)
     public string? Project { get; } = j["project"].String;
     public string? ProjectName { get; } = j["projectName"].String;
     /// <summary>Who started it, when that was not the person.</summary>
-    public Starter? From { get; } = j["origin"].Str switch { "loop" => Starter.Loop, "steward" => Starter.Steward, _ => null };
+    public Starter? From { get; } = j["origin"].Str switch { "loop" => Starter.Loop, "steward" => Starter.Steward, "chat" => Starter.Chat, _ => null };
+    /// <summary>What it handed out; null for nothing.</summary>
+    public UnderRecord? Under { get; } = j["under"] is { IsNull: false } under ? new(under["waiting"].Int ?? 0, under["label"].Str, [.. under["records"].Array.Select(r => new RecordRow(r))], under["more"].Int ?? 0) : null;
+    /// <summary>How its row ends, and whether that asks something of the person: what it waits for itself comes first, then what waits in the work <paramref name="folded"/> away under it.</summary>
+    public (string Text, bool Waits) End(bool folded) => Waiting == 0 && folded && Under is { Label.Length: > 0 } under ? (under.Label, true) : (Time, Waiting > 0);
     /// <summary>The folder it works in; empty for one with none.</summary>
     public string Folder { get; } = j["workdir"].Str;
     /// <summary>Why it cannot be deleted now, as the server says; null when it can.</summary>
@@ -37,6 +41,12 @@ public sealed class RecordRow(Json j) : Served(j)
     /// <summary>How many files a chat's copy of the repository holds that its branch does not, and the row's hint with it in words; null with nothing.</summary>
     public (int Files, string Hint)? InCopy { get; } = j["inCopy"] is { IsNull: false } copy ? (copy["files"].Int ?? 0, copy["hint"].Str) : null;
 }
+
+/// <summary>The work a chat handed out, listed under it and not by itself in the project.</summary>
+/// <param name="Waiting">How many of them wait on the person.</param>
+/// <param name="Label">What they wait for, in a word; empty when none does.</param>
+/// <param name="More">How many are not listed.</param>
+public sealed record UnderRecord(int Waiting, string Label, Many<RecordRow> Records, int More);
 
 /// <summary>Everything the sidebar shows (`GET /api/sidebar`).</summary>
 public sealed class SidebarView(Json j) : Served(j)
@@ -80,7 +90,7 @@ public sealed class SidebarView(Json j) : Served(j)
     public GetStarted? GetStarted { get; } = j["getStarted"] is { IsNull: false } g ? new(g) : null;
 
     /// <summary>Every row it lists, wherever.</summary>
-    public IEnumerable<RecordRow> All => Projects.SelectMany(p => p.Records).Concat(Loose);
+    public IEnumerable<RecordRow> All => Projects.SelectMany(p => p.Records).Concat(Loose).SelectMany(r => (r.Under?.Records ?? []).Prepend(r));
     /// <summary>What is at work or in the queue, in every project.</summary>
     public Many<RecordRow> AtWork => ByState.FirstOrDefault(g => g.Id == "working")?.Records ?? [];
 

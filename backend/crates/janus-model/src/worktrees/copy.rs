@@ -233,9 +233,8 @@ mod tests {
         let (head, carried) = copied(&repo, &copy);
         let carried = carried.unwrap();
         assert_eq!(theirs(&repo), before);
-        let mut brought = vec!["a.txt", "b.txt", "new/deep/新 增.md"];
-        #[cfg(unix)]
-        brought.insert(2, "link");
+        let link: &[&str] = if cfg!(unix) { &["link"] } else { &[] };
+        let brought = [&["a.txt", "b.txt"], link, &["new/deep/新 增.md"]].concat();
         assert_eq!((carried.files.iter().map(String::as_str).collect::<Vec<_>>(), carried.left_out), (brought, vec![]));
         assert_eq!(std::fs::read_to_string(copy.join("a.txt")).unwrap(), "then changed\n");
         assert_eq!(std::fs::read_to_string(copy.join("new/deep/新 增.md")).unwrap(), "new\n");

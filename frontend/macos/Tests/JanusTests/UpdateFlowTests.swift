@@ -116,22 +116,36 @@ private actor Gate {
     nonisolated private static func release(_ version: String, in dir: URL, api: URL, store: Files) throws -> JSON {
         let at = dir.appendingPathComponent(version)
         _ = try signedApp(at, version: version)
-        let file = "Janus-\(version)-app.tar.gz"
+        let file = "Janus-Update-macOS-\(version)-app.tar.gz"
         try Updater.run("/usr/bin/tar", ["-czf", at.appendingPathComponent(file).path, "-C", at.path, "Janus.app"])
         let data = try Data(contentsOf: at.appendingPathComponent(file))
-        let part: JSON = ["name": "app", "file": JSON(file), "sha256": JSON(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()),
+        let part: JSON = ["kind": "app", "name": JSON(file), "sha256": JSON(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()),
                           "size": JSON(data.count), "content": JSON(version)]
         store["/repo/files/\(file)"] = data
-        store["/repo/files/\(version)/update.json"] = JSON.object(["version": JSON(version), "minimumSystemVersion": "14.0", "parts": .array([part])]).data()
+        let mine = String(decoding: JSON.object(["version": JSON(version), "minimumSystemVersion": "14.0", "files": .array([part])]).data(), as: UTF8.self)
+        store["/repo/files/\(version)/list"] = JSON.object(["platforms": ["plan9": ["manifest": "?"], "mac": ["manifest": JSON(mine)]]]).data()
         let asset = { (name: String, path: String) -> JSON in ["name": JSON(name), "browser_download_url": JSON(api.appendingPathComponent("files/\(path)").absoluteString)] }
         let release: JSON = ["tag_name": JSON("v\(version)"), "draft": false, "prerelease": JSON(version.contains("-rc.")), "body": JSON("- 改进：\(version)"),
-                             "assets": .array([asset(file, file), asset("update.json", "\(version)/update.json")])]
+                             "assets": .array([asset(file, file), asset("Janus-Update-manifest.json", "\(version)/list")])]
         store["/repo/releases/tags/v\(version)"] = release.data()
         return release
     }
 
     /// The part a release has, not what its checksum was taken of.
-    func breakRelease(_ version: String) { store["/repo/files/Janus-\(version)-app.tar.gz"] = Data("no archive".utf8) }
+    func breakRelease(_ version: String) { store["/repo/files/Janus-Update-macOS-\(version)-app.tar.gz"] = Data("no archive".utf8) }
+
+    /// Takes the list of a release's files away, or the Mac's part of it; what it returns puts all back.
+    func withoutList(_ version: String, _ how: String) -> () -> Void {
+        let list = "/repo/files/\(version)/list", pages = ["/repo/releases/latest", "/repo/releases/tags/v\(version)"]
+        let before = ([list] + pages).map { ($0, store[$0]) }
+        switch how {
+        case "gone since": store[list] = nil
+        case "no part": store[list] = Data(#"{"platforms":{"windows":{"manifest":"{}"}}}"#.utf8)
+        default:
+            for page in pages { store[page] = store[page].map { Data(String(decoding: $0, as: UTF8.self).replacingOccurrences(of: "Janus-Update-manifest.json", with: "update.json").utf8) } }
+        }
+        return { [store] in for (path, data) in before { store[path] = data } }
+    }
 
     /// The versions waiting on disk to be put in place.
     var onDisk: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent("home/cache/updates").path)) ?? []).sorted() }
@@ -148,10 +162,10 @@ private actor Gate {
 /// With automatic updates off, the person downloads a new version and it waits for them to restart:
 /// nothing is swapped in on its own, and what they restart into is what was downloaded and verified.
 @MainActor @Test func aVersionIsDownloadedThenSwappedInWhenAsked() async throws {
-    let rig = try await Rig(running: "2026.12.22", notes: "- 改进：现在这一版\n\n- Improved: this one", releases: ["2026.12.23"])
+    let rig = try await Rig(running: "2026.12.22", notes: "### 改进\n\n- 现在这一版\n\n<!-- --><details><summary>English</summary><!-- -->\n\n### Improved\n\n- This one\n\n<!-- --></details><!-- -->", releases: ["2026.12.23"])
     let u = rig.updater!
     #expect(u.status.action == .check)
-    #expect(u.currentNotes.map { ReleaseNotes.text($0, english: false) } == "- 改进：现在这一版")
+    #expect(u.currentNotes.map { ReleaseNotes.text($0, english: false) } == "### 改进\n\n- 现在这一版")
     #expect(u.versionNotes.map(\.version) == ["2026.12.22"])
     await u.check()
     #expect(u.versionNotes.map(\.version) == ["2026.12.23", "2026.12.22"], "the newer one first")
@@ -327,61 +341,48 @@ private actor Gate {
     #expect(rig.updater.state == .upToDate && rig.swapped.isEmpty)
 }
 
-/// The changes of a version in the interface's language alone, without how to install the DMG.
-@Test func releaseNotesAreTheChangesInOneLanguage() {
-    let changes = "- 改进：默认数字员工有了英文名，`janus employee bind` 两种名字都认。\n  - 起过的名字不变\n- 修复：崩溃。\n\n- Improved: the employees have English names: Yiming (张一鸣), Robin (李彦宏), Pony (马化腾).\n  - Names you gave stay\n- Fixed: a crash."
-    let install = "\n\n---\n\n下载 Janus-2026.12.23.dmg，打开后把 Janus 拖进「应用程序」。\n\nDownload Janus-2026.12.23.dmg, open it and drag Janus into Applications."
-    let zh = "- 改进：默认数字员工有了英文名，`janus employee bind` 两种名字都认。\n  - 起过的名字不变\n- 修复：崩溃。"
-    let en = "- Improved: the employees have English names: Yiming (张一鸣), Robin (李彦宏), Pony (马化腾).\n  - Names you gave stay\n- Fixed: a crash."
-    for raw in [changes, changes + install, (changes + install).replacingOccurrences(of: "\n", with: "\r\n")] {
-        #expect(ReleaseNotes.text(raw, english: false) == zh)
-        #expect(ReleaseNotes.text(raw, english: true) == en)
+/// The list of a release's files is away for a moment while another platform's part is added to it, and one may be there without
+/// the Mac's: neither is an update, nor a failure.
+@MainActor @Test(arguments: ["no asset", "gone since", "no part"]) func aReleaseWhoseListIsAwayIsNoUpdateYet(how: String) async throws {
+    for channel in [Updater.Channel.stable, .rc] {
+        let version = channel == .rc ? "2026.11.28-rc.1" : "2026.11.28"
+        let rig = try await Rig(running: "2026.11.27", releases: [version], channel: channel)
+        let kept = rig.withoutList(version, how)
+        await rig.updater.check()
+        #expect(rig.updater.state == .upToDate)
+        kept()
+        await rig.updater.check()
+        #expect(rig.updater.latest?.version == version)
     }
-    // An item of its own paragraph, and a line about the version before the list.
-    #expect(ReleaseNotes.text("这一版只改了发布流程：\n\n- 修复：打包。\n\nOnly the release process changed:\n\n- Fixed: packaging.", english: false) == "这一版只改了发布流程：\n\n- 修复：打包。")
 }
 
-/// Releases as they were written before: with changes in Chinese alone they show as they are; the
-/// first ones only said how to install, which is nothing to show.
-@Test func olderReleaseNotesStillRead() {
-    let install = "下载 Janus-2026.11.16.dmg，打开后把 Janus 拖进「应用程序」。只支持 Apple 芯片（M 系列）的 Mac。"
-    #expect(ReleaseNotes.text("- 修复：更新后停住。\n\n---\n\n\(install)", english: true) == "- 修复：更新后停住。")
-    let first = "\(install)\n\n**Full Changelog**: https://github.com/duoyuli/Janus/compare/v2026.11.15.11...v2026.11.16"
-    #expect(ReleaseNotes.text(first, english: false).isEmpty && ReleaseNotes.text(first, english: true).isEmpty)
-    #expect(ReleaseNotes.text("", english: false).isEmpty)
+/// The changes of a version in the interface's language alone, without the tags GitHub folds them by and without the
+/// downloads, by kind, each with the platform it is of. The text is what publish_release.py writes for the cases in
+/// `backend/testdata/release-notes`; its own test and the Windows app's read the same.
+@MainActor @Test func releaseNotesAreTheChangesInOneLanguageByKind() throws {
+    let root = ProcessInfo.processInfo.environment["JANUS_E2E_GUEST"] == "1"
+        ? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        : URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardizedFileURL
+    let cases = root.appendingPathComponent("backend/testdata/release-notes")
+    let written = try String(contentsOf: cases.appendingPathComponent("body.md"), encoding: .utf8)
+    let expected = try JSON.parse(Data(contentsOf: cases.appendingPathComponent("read.json")))
+    for raw in [written, written.replacingOccurrences(of: "\n", with: "\r\n"), written.components(separatedBy: "\n\n---\n")[0]] {
+        for language in ["zh", "en"] {
+            let read = ReleaseNotes.grouped(ReleaseNotes.text(raw, english: language == "en")), said = expected[language]
+            #expect(read.text == said["text"].str)
+            #expect(read.groups == said["groups"].array.map { group in
+                .init(kind: ReleaseNotes.Kind(rawValue: group["kind"].str)!, changes: group["changes"].array.map { .init(title: $0["title"].str, detail: $0["detail"].str) })
+            })
+            #expect(read.groups.count == 4)
+        }
+    }
 }
 
-/// The changes by kind, whatever order they were written in, each by its first sentence; what is of
-/// no kind comes last with its own word, and a line before the list stays over it.
-@MainActor @Test func changesAreGroupedByKind() {
-    let zh = ReleaseNotes.grouped("""
-    这一版要先备份。
-
-    - 修复：崩溃。
-    - 改进：升级到 v2.1 更快（不用等。真的）。以前要等「下载好。」才行。
-      - 小的也快
-    - 开发：换了 `a. B`。
-    - 新功能：**时间线**，看得到谁在做什么
-    - 改进（内部）：少读一次盘。
-    """)
-    #expect(zh.text == "这一版要先备份。")
-    #expect(zh.groups == [
-        .init(kind: .new, changes: [.init(title: "**时间线**，看得到谁在做什么", detail: "")]),
-        .init(kind: .improved, changes: [.init(title: "升级到 v2.1 更快（不用等。真的）", detail: "以前要等「下载好。」才行。\n- 小的也快"), .init(title: "少读一次盘", detail: "")]),
-        .init(kind: .fixed, changes: [.init(title: "崩溃", detail: "")]),
-        .init(kind: nil, changes: [.init(title: "开发：换了 `a. B`", detail: "")]),
-    ])
-    let en = ReleaseNotes.grouped("- Improved: tasks redo less. Gaps in v1.2, e.g. estimates, are told.\n- **Fixed**: macOS asked twice.").groups
-    #expect(en == [
-        .init(kind: .improved, changes: [.init(title: "Tasks redo less", detail: "Gaps in v1.2, e.g. estimates, are told.")]),
-        .init(kind: .fixed, changes: [.init(title: "macOS asked twice", detail: "")]),
-    ])
-}
-
-/// Notes that name no kind are shown as they were written.
-@MainActor @Test func changesOfNoKindStayAsWritten() {
-    for old in ["- **对话**：可以改名。很快。\n- **值班**：写明时间。", "只改了发布流程。", ""] {
-        let read = ReleaseNotes.grouped(old)
+/// Notes in one language show in the other too, and words under no heading stay as they were written.
+@MainActor @Test func releaseNotesInOneLanguageStillRead() {
+    #expect(ReleaseNotes.text("### 修复\n\n- 更新后停住。\n\n---\n\n## 下载", english: true) == "### 修复\n\n- 更新后停住。")
+    for old in ["只改了发布流程。", ""] {
+        let read = ReleaseNotes.grouped(ReleaseNotes.text(old, english: false))
         #expect(read.text == old && read.groups.isEmpty)
     }
 }
