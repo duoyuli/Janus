@@ -1,7 +1,7 @@
 //! What a run the steward dispatched does that the person hears of: a question passed to
 //! them, an approval or a form waiting, a delivery, a failure, a stop, a lead with no sign of work,
-//! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what a chat it started said when a turn ended,
-//! until the person takes the chat over; and the same of the other goal runs of every project but
+//! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what
+//! a chat it started asks, and what it said when a turn ended, until the person takes the chat over; and the same of the other goal runs of every project but
 //! their deliveries and stops, and a Loop's session waiting long for an agent seat. Janus writes each into the
 //! steward's conversation from the events, in words of its own, without the model; a run asked
 //! for from WeChat, and the other runs while WeChat is connected, have them sent there too
@@ -32,6 +32,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::status::StatusNote;
 use janus_session::row_title;
 use serde_json::{Value, json};
@@ -43,6 +44,7 @@ use tokio::sync::broadcast::error::RecvError;
 /// are), looked over again in every run's log when they went by unseen.
 const RUN_KINDS: &[EventKind] = &[
     EventKind::QuestionEscalated,
+    EventKind::QuestionReturned,
     EventKind::ApprovalRequested,
     EventKind::InputRequested,
     EventKind::RunDelivered,
@@ -121,7 +123,9 @@ fn holdup(kind: TeamMessageKind) -> Option<PendingKind> {
 
 fn message_kind(e: &Event) -> Option<TeamMessageKind> {
     Some(match e.kind() {
-        EventKind::QuestionEscalated => TeamMessageKind::Question,
+        // One the chat that dispatched the run has first is told once it comes to the person.
+        EventKind::QuestionEscalated if e.data.as_ref().and_then(FirstAsked::of).is_some() => return None,
+        EventKind::QuestionEscalated | EventKind::QuestionReturned => TeamMessageKind::Question,
         EventKind::ApprovalRequested => TeamMessageKind::Approval,
         EventKind::InputRequested => TeamMessageKind::Input,
         EventKind::RunDelivered => TeamMessageKind::Delivered,
@@ -344,8 +348,8 @@ impl Steward {
     /// the steward is set up: of a run it dispatched to a project still there, what the
     /// person hears of; of any other goal run, what it asks,
     /// its failure and what holds it up, and of a Loop's session a long wait for a seat; an ask
-    /// or a holdup only while it lasts. Of a chat it started, only a turn ending, until the person
-    /// takes the chat over. None for anything else, and for an event noted already.
+    /// or a holdup only while it lasts. Of a chat it started, a turn ending and what it asks, until
+    /// the person takes the chat over. None for anything else, and for an event noted already.
     fn team_message_of_event(&self, e: &Event, n: i64) -> Result<Option<Note>> {
         let Some(kind) = message_kind(e) else { return Ok(None) };
         // Written once: an event seen again (caught up, or twice on the stream) costs one read.
@@ -360,8 +364,9 @@ impl Steward {
         let Some(noted) = self.noted(kind, &row)? else { return Ok(None) };
         let chat = matches!(&noted, Noted::Dispatched(d) if d.to.target() == DispatchTarget::Chat);
         // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
-        // of a chat, only what it said, while the steward still holds it.
-        if chat != (kind == TeamMessageKind::Replied) {
+        // of a chat, what it said and what it asks, while the steward still holds it.
+        let of_chat = matches!(kind, TeamMessageKind::Replied) || kind.asks();
+        if (chat && !of_chat) || (!chat && kind == TeamMessageKind::Replied) {
             return Ok(None);
         }
         if let Noted::Dispatched(d) = &noted
@@ -545,7 +550,7 @@ impl Steward {
     }
 
     fn one_team_message_current(&self, t: TeamMessage) -> Result<bool> {
-        if !t.asks() && holdup(t.kind).is_none() {
+        if !t.kind.asks() && holdup(t.kind).is_none() {
             return Ok(true);
         }
         let Some(row) = self.k.db.record(&t.run)? else { return Ok(false) };
@@ -730,5 +735,18 @@ mod tests {
         assert!(!other_writes(looped, TeamMessageKind::Failed) && !other_writes(looped, TeamMessageKind::Question));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Consolidation), TeamMessageKind::SeatWait));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Chat), TeamMessageKind::SeatWait));
+    }
+
+    /// A question the chat that dispatched the run has first is not the person's yet; once it comes
+    /// back to them it is told as any question is.
+    #[test]
+    fn a_question_asked_of_a_chat_first_is_told_once_it_comes_back() {
+        let kind = |k: EventKind, d: Value| message_kind(&event(k, d));
+        let first = json!({ "key": "q1", "firstAsked": { "chat": "r-1", "name": "接口人" } });
+        assert_eq!(kind(EventKind::QuestionEscalated, first), None);
+        let back = json!({ "key": "q1", "why": "unanswered", "name": "接口人" });
+        assert_eq!(kind(EventKind::QuestionReturned, back), Some(TeamMessageKind::Question));
+        assert_eq!(kind(EventKind::QuestionEscalated, json!({ "key": "q1" })), Some(TeamMessageKind::Question));
+        assert!(RUN_KINDS.contains(&EventKind::QuestionReturned));
     }
 }

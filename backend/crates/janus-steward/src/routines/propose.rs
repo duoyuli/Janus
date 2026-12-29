@@ -232,7 +232,11 @@ impl Steward {
                 let of = self.k.db.routine(n)?.filter(|r| r.created_at <= said.at);
                 let waits = of.as_ref().is_some_and(|r| r.state == RoutineState::Proposed);
                 if (said.text.contains('#') || !waits)
-                    && self.k.db.team_message_numbered(n)?.is_some_and(|(asked, at, _)| asked.asks() && at <= said.at)
+                    && self
+                        .k
+                        .db
+                        .team_message_numbered(n)?
+                        .is_some_and(|(asked, at, _)| asked.kind.asks() && at <= said.at)
                 {
                     return Ok(None);
                 }

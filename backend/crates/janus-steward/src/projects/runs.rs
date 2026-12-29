@@ -303,33 +303,35 @@ impl Steward {
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
         let action = RecordAction::Message { text: message, images: vec![], to, by: By::Steward };
-        let chat = match &held.whose {
-            Whose::StewardChat(d) => Some(d.id.clone()),
+        self.pass_into(&held, action).await?;
+        let passed = self.held_to(&held);
+        let words = passed.words(l);
+        log(self, wake, ActivityData::Relayed(RelayedLog { run: held.row.id, to: passed, text: clip(text, 300) }))?;
+        Ok(match held.whose {
+            Whose::StewardChat(_) => tr!(l, "已转给{words}。", "Passed on to {words}."),
+            _ => tr!(l, "已转给{words}的负责人。", "Passed on to the lead of {words}."),
+        })
+    }
+
+    /// Send `action` to run or chat `held` for the person. A message into a chat is counted before it
+    /// is sent, as the chat's turn may end before this returns: it is the steward's, not the person's
+    /// taking the chat over.
+    async fn pass_into(&self, held: &Held, action: RecordAction) -> Result<()> {
+        let chat = match (&held.whose, &action) {
+            (Whose::StewardChat(d), RecordAction::Message { .. }) => Some(&d.id),
             _ => None,
         };
-        // Counted before it is sent: the chat's turn may end before this returns, and the message
-        // is the steward's, not the person's taking the chat over.
-        if let Some(d) = &chat {
+        if let Some(d) = chat {
             self.k.db.add_chat_send(d, 1)?;
         }
-        let sent = self
-            .ports
-            .records
-            .request_action(&held.row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
-            .await;
-        if let Err(e) = sent {
-            if let Some(d) = &chat {
+        let ask = ActionRequest { command_id: None, expected_sequence: None, action };
+        if let Err(e) = self.ports.records.request_action(&held.row.id, &ask).await {
+            if let Some(d) = chat {
                 self.k.db.add_chat_send(d, -1)?;
             }
             return Err(refused(e));
         }
-        let passed = self.held_to(&held);
-        let words = passed.words(l);
-        log(self, wake, ActivityData::Relayed(RelayedLog { run: held.row.id, to: passed, text: clip(text, 300) }))?;
-        Ok(match chat {
-            None => tr!(l, "已转给{words}的负责人。", "Passed on to the lead of {words}."),
-            Some(_) => tr!(l, "已转给{words}。", "Passed on to {words}."),
-        })
+        Ok(())
     }
 
     /// Act on #N of the conversation as the person replied: answer a question, decide an
@@ -340,10 +342,10 @@ impl Steward {
         let said = answering(wake)?;
         let n = r.n;
         let (note, at, wechat_at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
-        let event = match note.kind {
-            TeamMessageKind::Question => EventKind::QuestionEscalated,
-            TeamMessageKind::Approval => EventKind::ApprovalRequested,
-            TeamMessageKind::Input => EventKind::InputRequested,
+        let asked: &[EventKind] = match note.kind {
+            TeamMessageKind::Question => &[EventKind::QuestionEscalated, EventKind::QuestionReturned],
+            TeamMessageKind::Approval => &[EventKind::ApprovalRequested],
+            TeamMessageKind::Input => &[EventKind::InputRequested],
             _ => bail!("#{n} 不是在等用户回复的提问、审批或输入"),
         };
         // Seen where they said it: in WeChat, once it went there before their message.
@@ -366,7 +368,7 @@ impl Steward {
             .iter()
             .find(|o| o.decision == key)
             .with_context(|| format!("#{n} 已经有人处理过了，或者对方撤回了"))?;
-        let e = self.k.db.events_of_kinds(&row.id, &[event])?.into_iter().find(|e| e.seq == note.seq);
+        let e = self.k.db.events_of_kinds(&row.id, asked)?.into_iter().find(|e| e.seq == note.seq);
         let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
         let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
         let options = crate::projects::messages::choices(o, l);
@@ -471,18 +473,9 @@ impl Steward {
             ) => SessionTarget { member: member.clone(), subtask: subtask.clone() },
             _ => SessionTarget::default(),
         };
-        self.ports
-            .records
-            .request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
-            .await
-            .map_err(refused)?;
+        self.pass_into(&held, action).await?;
         if let Some(text) = more {
-            let message = RecordAction::Message { text, images: vec![], to: session, by: By::Steward };
-            self.ports
-                .records
-                .request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action: message })
-                .await
-                .map_err(refused)?;
+            self.pass_into(&held, RecordAction::Message { text, images: vec![], to: session, by: By::Steward }).await?;
         }
         let passed = self.held_to(&held);
         let to = passed.words(l);

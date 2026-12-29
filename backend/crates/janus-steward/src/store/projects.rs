@@ -178,10 +178,10 @@ pub struct TeamMessage {
     pub wechat: Option<WechatDelivery>,
 }
 
-impl TeamMessage {
+impl TeamMessageKind {
     /// Whether it asks the person for an answer, which they give by its number.
-    pub fn asks(&self) -> bool {
-        matches!(self.kind, TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input)
+    pub fn asks(self) -> bool {
+        matches!(self, TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input)
     }
 }
 

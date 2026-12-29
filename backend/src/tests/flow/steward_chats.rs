@@ -389,3 +389,34 @@ async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
     wait_until(&h.app, &chat, "the chat's first reply", |e| replied(e, "补上发布流程的记忆")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// An approval a chat the steward started waits for is written into the conversation with its number,
+/// once, and decided there by the person's own words: the steward asking how things stand does not
+/// decide it, and what they added goes into the chat without being taken for the person there.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_of_its_chat_is_decided_by_number() {
+    let h = harness("steward-chat-approval", &[("m1", true)], json!({}));
+    with_steward(&h);
+    let ask = json!({ "goal": "写一份说明 [ask-diff]", "who": "m1" });
+    say(&h.app, &format!("写说明\ncall dispatch {ask}")).await;
+    say(&h.app, "派1").await;
+    let id = chats(&h.app).into_iter().next().expect("a chat started").id;
+    wait_until(&h.app, &id, "the approval", |e| has(e, "approval.requested")).await;
+    let asked = super::steward::wait_note(&h.app, TeamMessageKind::Approval).await;
+    assert!(asked.text.starts_with("和 m1 的对话 · 等你审批 #1"), "{}", asked.text);
+
+    let refused = say(&h.app, &format!("现在怎样\ncall answer_run {}", json!({ "n": 1, "choice": "A" }))).await;
+    assert!(refused.contains("没有点到 #1"), "{refused}");
+    assert!(!has(&events(&h.app, &id), "approval.granted"));
+
+    let reply = json!({ "n": 1, "choice": "A", "answer": "写短一点" });
+    let done = say(&h.app, &format!("#1 选 A，写短一点\ncall answer_run {reply}")).await;
+    assert!(done.contains("已把 #1 的回复转给和 m1 的对话"), "{done}");
+    wait_until(&h.app, &id, "the approval granted", |e| has(e, "approval.granted")).await;
+    let status = say(&h.app, &format!("call run_status {}", json!({ "run": id }))).await;
+    assert!(!status.contains("接手"), "{status}");
+    h.app.steward.catch_up_team_messages(0).unwrap();
+    let approvals = h.app.k.db.messages(0).unwrap().into_iter().filter(|m| m.text.contains("等你审批 #")).count();
+    assert_eq!(approvals, 1, "told once");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
