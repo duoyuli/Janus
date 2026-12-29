@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""在 Windows 虚拟机里编译一个提交，跑完要启动整个产品的测试，把报告和截图取回来。Clippy、后端测试和应用的单元测试由 GitHub 的 CI 跑，
-这里点名才跑。
+"""在 Windows 虚拟机里编译一个提交，跑发版要跑的、要启动整个产品的测试，把报告和截图取回来。跑哪些场景、要不要试安装，由 release_scope.py 定，
+开始时写明。Clippy、后端测试和应用的单元测试由 GitHub 的 CI 跑，这里点名才跑。
 
     just e2e-windows setup            # 第一次，或工具换了版本：在副本 `janus` 里装好工具，预先编译依赖
     just e2e-windows run [提交]       # 默认是当前提交；没提交的改动不带进去
+    just e2e-windows run --all        # 场景全跑，也试安装、更新和卸载
     just e2e-windows run --only window --only scenarios:service-restart   # 只跑几组，冒号后面只跑其中一项
     just e2e-windows run --only backend     # CI 跑过的，在中文的 Windows 上再跑一遍
 
@@ -34,6 +35,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parents[2] / "frontend" / 
 import fetch  # noqa: E402
 import lib  # noqa: E402
 import package  # noqa: E402
+import release_scope  # noqa: E402
 import winvm  # noqa: E402
 
 ROOT = HERE.parents[2]
@@ -100,7 +102,7 @@ class Step:
 
 
 def steps(only=()):
-    """要跑的各步，不点名时是 `IN_CI` 以外的各组。`only` 是组名，可以带一项：`backend:1/40`、`scenarios:名字`、`window:名字`。"""
+    """要跑的各步，`only` 是空的时候是 `IN_CI` 以外的各组，场景全跑。`only` 是组名，可以带一项：`backend:1/40`、`scenarios:名字`、`window:名字`。"""
     chosen = {}
     for asked in only:
         group, _, one = asked.partition(":")
@@ -358,14 +360,24 @@ def known(commit):
     return found
 
 
+def what_ran(todo, came, out):
+    """真的跑了哪些：步骤，和取回的报告里有结果的场景。"""
+    def reported(*at):
+        try:
+            return [r["name"] for r in json.loads(out.joinpath("report", *at, "report.json").read_text(encoding="utf-8"))["scenarios"]]
+        except (OSError, ValueError):
+            return []
+    return {"steps": [s.name for s in todo if came[s.name] is not None], "scenarios": reported("scenarios", "report"), "window": reported("window")}
+
+
 def write_json(tested, args, todo, came, seconds, listed, out):
     """`summary.json`，和 `just e2e` 的一样，打测过的标记时读它。`tested` 不能算数时是 None。"""
-    asked = [x for one in args.only for x in ("--only", one)]
+    asked = [*(["--all"] if args.all else []), *(x for one in args.only for x in ("--only", one))]
     builds = [s for s in todo if not s.group]
     ran = [s for s in todo if s.group]
     (out / "summary.json").write_text(json.dumps({
         "system": "windows", "commit": tested,
-        "whole": not args.only and all(came[s.name] is not None for s in todo),
+        "ran": what_ran(todo, came, out),
         "args": asked, "command": " ".join(["just e2e-windows run", *asked]), "seconds": round(seconds, 1),
         "passed": all(at is not None and at[0] == 0 for at in came.values()),
         # 两边同时编译，用时是长的那个。
@@ -452,12 +464,18 @@ def has_tools():
 
 
 def run(args):
+    if args.all and args.only:
+        raise SystemExit("--all 和 --only 只能选一个")
     todo = steps(args.only)
     found = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", args.commit + "^{commit}"], capture_output=True, text=True)
     if found.returncode:
         raise SystemExit(f"没有这个提交：{args.commit}")
     has_tools()
     commit = found.stdout.strip()
+    if not args.only:
+        scope = release_scope.plan(commit, args.all)
+        todo = steps(scope.windows())
+        print(release_scope.told(scope, "windows"))
     out = (args.out or Path(tempfile.mkdtemp(prefix="janus-windows-e2e-"))).resolve()
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out} 不是空的：里面的旧报告会被当成这一次的")
@@ -501,6 +519,7 @@ def main():
     test = commands.add_parser("run")
     test.add_argument("commit", nargs="?", default="HEAD")
     test.add_argument("--only", action="append", default=[], metavar="组[:一项]", help=f"只跑这几组（可以写多次）：{'、'.join(GROUPS)}")
+    test.add_argument("--all", action="store_true", help="场景全跑，也试安装、更新和卸载，不看改了什么")
     test.add_argument("--out", type=Path, help="报告放在这个目录，要是空的；默认是一个新的临时目录")
     test.set_defaults(do=run)
     for command in (first, test):

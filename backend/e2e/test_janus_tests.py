@@ -21,6 +21,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "windows_vm")]
 
 import janus_tests as t  # noqa: E402
+import release_scope  # noqa: E402
 
 
 def quiet(_):
@@ -128,20 +129,29 @@ class Report(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             fine = t.summary("c", todo, came, 100, list(known), out)
-            t.write_json(commit, argparse.Namespace(only=list(only)), todo, came, 100, list(known), out)
+            for at, name in (("scenarios/report", "restart"), ("window", "service")):
+                (out / "report" / at).mkdir(parents=True)
+                (out / "report" / at / "report.json").write_text(json.dumps({"scenarios": [{"name": name}]}))
+            t.write_json(commit, argparse.Namespace(only=list(only), all=False), todo, came, 100, list(known), out)
             return fine, (out / "summary.md").read_text(), json.loads((out / "summary.json").read_text())
 
     def test_it_is_what_marks_a_commit_as_tested(self):
         fine, _, said = self.report()
         self.assertTrue(fine)
-        self.assertEqual({k: said[k] for k in ("system", "commit", "whole", "args", "command", "passed")},
-                         {"system": "windows", "commit": "c", "whole": True, "args": [], "command": "just e2e-windows run", "passed": True})
+        self.assertEqual({k: said[k] for k in ("system", "commit", "args", "command", "passed")},
+                         {"system": "windows", "commit": "c", "args": [], "command": "just e2e-windows run", "passed": True})
+        self.assertEqual(said["ran"], {"steps": [s.name for s in t.steps()], "scenarios": ["restart"], "window": ["service"]})
         self.assertEqual({tuple(s) for s in said["steps"]}, {("name", "command", "seconds", "passed")})
         self.assertEqual(said["build"], {"seconds": 60.0})
 
-    def test_a_part_is_not_the_whole(self):
+    def test_a_part_says_what_it_ran(self):
         said = self.report(["window"])[2]
-        self.assertEqual((said["whole"], said["args"]), (False, ["--only", "window"]))
+        self.assertEqual((said["ran"]["steps"], said["args"]), (["service", "app", "window"], ["--only", "window"]))
+
+    def test_what_did_not_run_or_left_no_report_is_not_said_to_have(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            todo = t.steps(["window"])
+            self.assertEqual(t.what_ran(todo, {"service": (1, 1.0), "app": (0, 1.0), "window": None}, Path(tmp)), {"steps": ["service", "app"], "scenarios": [], "window": []})
 
     def test_a_failure_shows_in_both(self):
         fine, text, said = self.report(code=3)
@@ -174,13 +184,18 @@ class Machine(unittest.TestCase):
 
     def test_a_commit_that_is_none_starts_no_machine(self):
         with mock.patch.object(t, "vm") as vm, contextlib.redirect_stderr(io.StringIO()), self.assertRaisesRegex(SystemExit, "没有这个提交"):
-            t.run(argparse.Namespace(commit="no-such-commit", only=[], out=None, memory=8))
+            t.run(argparse.Namespace(commit="no-such-commit", only=[], all=False, out=None, memory=8))
+        vm.assert_not_called()
+
+    def test_all_of_them_and_some_of_them_is_refused(self):
+        with mock.patch.object(t, "vm") as vm, self.assertRaisesRegex(SystemExit, "只能选一个"):
+            t.run(argparse.Namespace(commit="HEAD", only=["window"], all=True, out=None, memory=8))
         vm.assert_not_called()
 
 
 class Whole(unittest.TestCase):
-    def run_at(self, *seen, only=()):
-        """A run of the commit "abc" that passes, with `seen` as what is checked out before and after: (what is printed, its report)."""
+    def run_at(self, *seen, only=(), scope=release_scope.Plan([], [], [], True, True)):
+        """A run of the commit "abc" that passes, for which `scope` is to run, with `seen` as what is checked out before and after: (what is printed, its report)."""
         found = mock.Mock(returncode=0, stdout="abc\n")
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as printed, contextlib.ExitStack() as patched:
             (Path(tmp) / t.COPY).mkdir()
@@ -190,11 +205,12 @@ class Whole(unittest.TestCase):
                                 ("run_all", lambda todo: {s.name: (0, 1.0) for s in todo})):
                 patched.enter_context(mock.patch.object(t, name, value))
             patched.enter_context(mock.patch.object(t.winvm, "COPIES", Path(tmp)))
+            patched.enter_context(mock.patch.object(t.release_scope, "plan", return_value=scope))
             patched.enter_context(mock.patch.object(t.lib, "clean_commit", mock.Mock(side_effect=seen)))
             patched.enter_context(mock.patch.object(t.subprocess, "run", return_value=found))
-            self.assertEqual(t.run(argparse.Namespace(commit="HEAD", only=list(only), out=out, memory=8)), 0)
+            self.assertEqual(t.run(argparse.Namespace(commit="HEAD", only=list(only), all=False, out=out, memory=8)), 0)
             # What it needs is fetched for the step that packs alone.
-            self.assertEqual(t.put_packing.called, not only or "install" in only)
+            self.assertEqual(t.put_packing.called, "install" in only if only else scope.install)
             self.assertEqual((t.put_npm_cache.called, t.keep_npm_cache.called), (not only or "agents" in only,) * 2)
             return printed.getvalue(), json.loads((out / "summary.json").read_text(encoding="utf-8"))
 
@@ -202,6 +218,15 @@ class Whole(unittest.TestCase):
         printed, said = self.run_at("abc", "abc")
         self.assertEqual(said["commit"], "abc")
         self.assertIn("just mark-tested", printed)
+
+    def test_what_a_release_needs_runs_and_no_more(self):
+        printed, said = self.run_at("abc", "abc", scope=release_scope.Plan([], ["restart"], ["service", "tray"], False, False, ["because"]))
+        self.assertIn("- because", printed)
+        self.assertEqual(said["ran"]["steps"], ["service", "app", "start", "scenarios", "upgrade", "window", "agents"])
+        ran = {s["name"]: s["command"] for s in said["steps"]}
+        self.assertTrue(ran["界面场景"].endswith("--only service tray"))
+        self.assertTrue(ran["不开界面的场景"].endswith("--only restart"))
+        self.assertEqual((said["args"], said["command"]), ([], "just e2e-windows run"))
 
     def test_changed_before_or_meanwhile_or_in_part_it_marks_nothing(self):
         for seen in ((None, None), ("abc", None), ("abc", "def"), ("def", "def")):

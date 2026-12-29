@@ -34,11 +34,15 @@ test *args:
 diskio *args:
     @python3 -I "{{justfile_directory()}}/backend/e2e/diskio.py" "$@"
 
-# 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑用真实 Agent 和模型的场景（发布前、改了 ACP 或适配器时），模型配置在 ~/.config/janus/e2e，只把用到的带进虚拟机
+# 开始时写明要跑哪些产品场景、为什么：主流程和高频的每次都跑，其余的改到才跑；--all 全跑，大改动时用。其他参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑用真实 Agent 和模型的场景（发布前、改了 ACP 或适配器时），模型配置在 ~/.config/janus/e2e，只把用到的带进虚拟机
 # --jobs N 是同时跑几样（默认 6，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
 # 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试和测试脚本自己的测试，都跑完再汇总；全部 Swift 测试和有页面操作的测试都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
+
+# 列出发版前两个平台各要跑哪些场景、为什么，不启动任何东西：不带提交时看现在的工作区（--all 看全套）
+e2e-scope *args:
+    @python3 -I backend/e2e/release_scope.py {{args}}
 
 # 产品端到端测试：真实的服务和应用，替身 Agent 跑完每条用户旅程，在虚拟机里跑（--only <场景>、--list、--no-app、--keep、--jobs N；--this-mac 留在本机跑，窗口开在桌面上）
 e2e-product *args:
@@ -48,7 +52,7 @@ e2e-product *args:
 e2e-vm do="setup":
     python3 -I backend/e2e/vm_setup.py {{do}}
 
-# 在本机的 Windows 虚拟机里编译一个提交并跑完 Windows 的测试，取回报告和截图：setup 准备（一次），run [提交]（--only <组[:一项]>、--out <目录>）
+# 在本机的 Windows 虚拟机里编译一个提交，跑发版要跑的 Windows 测试，取回报告和截图：setup 准备（一次），run [提交]（--all 场景全跑，也试安装；--only <组[:一项]>、--out <目录>）
 [positional-arguments]
 e2e-windows *args:
     @python3 -I backend/e2e/windows_vm/janus_tests.py "$@"
@@ -111,7 +115,7 @@ app:
 dmg:
     frontend/macos/scripts/package.sh
 
-# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e --packaged --real 和 just e2e-windows run 各自写出的 summary.json：都要是这个提交的、全部测试都跑了也都通过；GitHub 的 CI 也要在这个提交上整套通过，没排到 Mac 除外。提交要先推送，工作区要干净
+# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e --packaged --real 和 just e2e-windows run 各自写出的 summary.json：都要是这个提交的，发版要跑的（just e2e-scope）一个不少，也都通过；GitHub 的 CI 也要在这个提交上整套通过，没排到 Mac 除外。提交要先推送，工作区要干净
 mark-tested *reports:
     python3 -I .github/scripts/mark_tested.py {{reports}}
 
