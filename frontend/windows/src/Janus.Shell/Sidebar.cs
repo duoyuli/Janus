@@ -86,7 +86,7 @@ internal sealed partial class Sidebar : View
             {
                 yield return Record(r, Inset);
                 if (r.Under is not { } under || !Model.Unfolded.Contains(r.Id)) continue;
-                foreach (var given in under.Records) yield return Record(given, 2 * Inset);
+                foreach (var given in under.Records) yield return Record(given, 2 * Inset, given: true);
                 if (under.More > 0) yield return Row(new("more under " + r.Id, L.Text($"还有 {under.More} 件")) { Faint = true, Inset = 2 * Inset }, new Screen.Record(r.Id, r.Owner));
             }
         }
@@ -104,7 +104,8 @@ internal sealed partial class Sidebar : View
     }
 
     /// <param name="inset">0 in a list that is of no one project.</param>
-    private Keyed Record(RecordRow r, double inset = 0)
+    /// <param name="given">It is under the chat that handed it out, which brings its copy back: that the copy holds something is no news.</param>
+    private Keyed Record(RecordRow r, double inset = 0, bool given = false)
     {
         var help = string.Join('\n', new[] { r.InCopy?.Hint ?? r.Title, inset > 0 ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
         if (Store.Renaming == (r.Id, AppStore.ListPlace.Sidebar))
@@ -113,7 +114,8 @@ internal sealed partial class Sidebar : View
         bool? open = inset > 0 && r.Under is not null ? Model.Unfolded.Contains(r.Id) : null;
         var row = Row(new("record " + r.Id, r.Title)
         {
-            On = On is Screen.Record(var id, _) && id == r.Id, People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = r.InCopy?.Files, Help = help, Inset = inset, Waiting = open == false ? r.Under!.Waiting : 0,
+            // Folded, it stands for the page of any it handed out: else no row would be lit.
+            On = On is Screen.Record(var id, _) && (id == r.Id || open == false && r.Under!.Records.Any(u => u.Id == id)), People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = given ? null : r.InCopy?.Files, Help = help, Inset = inset, Waiting = open == false ? r.Under!.Waiting : 0,
         }, new Screen.Record(r.Id, r.Owner));
         // What its menu does goes by more than the row shows.
         return row with { Content = (row.Content, r, open), Make = () => Menus.On(open is { } unfolded ? Unfolds(r, row.Make(), unfolded, inset) : row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
