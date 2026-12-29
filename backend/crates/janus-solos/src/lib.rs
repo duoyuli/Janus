@@ -11,6 +11,7 @@
 
 pub mod api;
 pub mod chat;
+mod dispatch;
 #[cfg(test)]
 mod flow_tests;
 pub mod loops;

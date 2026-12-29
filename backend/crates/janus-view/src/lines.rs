@@ -185,6 +185,17 @@ pub struct Bubble {
     pub via: String,
     /// Cut into the turn running: drawn apart, its `via` above it.
     pub insert: bool,
+    /// Who it is from when that is not the person: the chat that dispatched this record.
+    pub by: Option<SentBy>,
+}
+
+/// Over what a chat said in a record it dispatched, there and on that record's page.
+#[derive(Clone, Debug, Serialize)]
+pub struct SentBy {
+    /// 「接口人派给求伯君」.
+    pub line: String,
+    /// The chat's digital employee.
+    pub people: Vec<Face>,
 }
 
 /// A tool call in one line.
@@ -988,7 +999,7 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
         bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
     };
-    Some(Line::Bubbles { items: vec![item] })
+    Some(Line::Bubbles { items: vec![said_by(item, m, c.words)] })
 }
 
 /// What came of work the chat dispatched, as the person reads it.
@@ -1036,7 +1047,8 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 }
                 _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
             };
-            bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false)
+            let b = bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false);
+            said_by(b, m, c.words)
         })
         .collect();
     Some(Line::Bubbles { items })
@@ -1149,7 +1161,12 @@ fn taken_back(m: &MsgView, l: Lang) -> Option<String> {
 
 fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {
     let text = if images.is_empty() { t.to_string() } else { visible_text(t) };
-    Bubble { text, images, via, insert }
+    Bubble { text, images, via, insert, by: None }
+}
+
+/// `b`, which holds message `m`, with who said it when that is not the person.
+fn said_by(b: Bubble, m: &MsgView, w: &Words) -> Bubble {
+    Bubble { by: w.sent_by.clone().filter(|_| m.of_chat), ..b }
 }
 
 /// A tool call in one line. Janus's own tools read as what they did on the board.

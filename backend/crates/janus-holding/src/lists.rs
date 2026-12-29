@@ -62,6 +62,9 @@ pub struct ListedRecord {
 pub struct Under {
     /// How many things in all of it wait on the person.
     pub waiting: usize,
+    /// What waits on the person there, in its own words when it is one record's: 「等你审批」,
+    /// 「2 件等你」; empty when nothing does. The end of the chat's row says it while these are folded.
+    pub label: String,
     pub records: Vec<ListedRecord>,
     /// How many of it are not listed.
     pub more: usize,

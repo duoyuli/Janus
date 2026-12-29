@@ -3,6 +3,7 @@
 //! look at, and the answers one click gives. Written here once for every client.
 
 use super::board::BoardFacts;
+use super::lines::SentBy;
 use super::review::Review;
 use super::timeline::Person;
 use super::{PermissionKind, RunState, text, truthy};
@@ -53,6 +54,8 @@ pub struct Words {
     pub quota: HashMap<String, QuotaNow>,
     /// Who works on each record this chat dispatched, by its id.
     pub dispatched: HashMap<String, Vec<Face>>,
+    /// For a record another chat dispatched: that it did, over what it said here.
+    pub sent_by: Option<SentBy>,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
     pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
@@ -112,6 +115,7 @@ impl Words {
             loop_title: None,
             quota: HashMap::new(),
             dispatched: HashMap::new(),
+            sent_by: None,
             reports: false,
             zone,
         }

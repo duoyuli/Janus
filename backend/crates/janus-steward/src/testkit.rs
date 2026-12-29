@@ -18,6 +18,7 @@ use janus_base::pill::{Pill, Tone};
 use janus_kernel::Config;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
+use janus_model::dispatch::{HandedBack, HandedTo};
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
@@ -283,6 +284,15 @@ impl janus_ports::SoloStarts for Nothing {
 
     fn wake_loop_now(&self, _: &str) -> Result<()> {
         bail!("no Loops in this test")
+    }
+
+    fn hand_back<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a HandedBack,
+        _: &'a (dyn Fn(Lang) -> String + Sync),
+    ) -> Boxed<'a, Result<HandedTo>> {
+        Box::pin(async { bail!("no chats in this test") })
     }
 
     fn loop_of(&self, _: &str) -> Option<LoopGlance> {

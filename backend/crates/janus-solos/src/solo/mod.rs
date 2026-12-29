@@ -35,7 +35,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 /// How long an idle session gets to close.
-const CLOSING: Duration = Duration::from_secs(20);
+pub(crate) const CLOSING: Duration = Duration::from_secs(20);
 
 /// One agent working on its own: a chat, a Loop's session or a consolidation.
 // @project-doc docs/decisions/20261223-code_structure.md#runs_and_solos

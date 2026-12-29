@@ -10,15 +10,14 @@ use janus_base::text::one_line;
 use janus_base::tr;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
-use janus_model::dispatch::{HandedBack, HandedWhy};
+use janus_model::dispatch::{HandedBack, HandedTo, HandedWhy};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
-use janus_model::seats::Asker;
 use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_session::first_asked::{HeardFirst, Stands};
 use janus_session::history::reached_at;
-use janus_session::{RecordSnapshot, SendTo, Sender, Steer, row_title};
+use janus_session::{RecordSnapshot, Sender, row_title};
 use serde::Deserialize;
 
 impl janus_ports::HearsFirst for Solos {
@@ -31,11 +30,13 @@ impl janus_ports::HearsFirst for Solos {
         let (run, key) = (run.to_string(), key.to_string());
         tokio::spawn(async move {
             let why = match solos.put_question(&run, &key).await {
-                Ok(()) => {
+                Ok(None) => return,
+                Ok(Some(HandedTo::Told)) => {
                     // A turn that takes long, or a queue for a seat, must not leave a team waiting on nobody.
                     tokio::time::sleep(solos.sessions.cfg.stall_after).await;
                     Returned::TookLong
                 }
+                Ok(Some(HandedTo::Left | HandedTo::Stopped | HandedTo::Gone)) => solos.cannot_answer(&run, &key),
                 Err(err) => {
                     janus_base::config::log(format!("question {key} of {run} not put to its chat: {err:#}"));
                     solos.cannot_answer(&run, &key)
@@ -66,10 +67,11 @@ impl Solos {
         Ok(Some(FirstAsked { chat: chat.id, name }))
     }
 
-    /// Put question `key` of run `run` to the chat it goes to first.
-    async fn put_question(&self, run: &str, key: &str) -> Result<()> {
+    /// Put question `key` of run `run` to the chat it goes to first; `None` when it is not the chat's
+    /// to answer any more.
+    async fn put_question(&self, run: &str, key: &str) -> Result<Option<HandedTo>> {
         let Some(q) = self.sessions.heard_first(run, key)?.filter(|q| q.stands == Stands::WithChat) else {
-            return Ok(());
+            return Ok(None);
         };
         let row = self.k.db.record(run)?.context("没有这个任务")?;
         let chat = self.k.db.record(&q.first.chat)?.context("没有这个对话")?;
@@ -83,11 +85,8 @@ impl Solos {
             said: q.question.clone(),
             key: Some(q.key.clone()),
         };
-        let words = question_words(&q, &handed, lang);
-        let solos = self.me.upgrade().context("Janus is stopping")?;
-        let chat = solos.resume_solo_by(&chat.id, Asker::Schedule).await?;
-        let m = self.sessions.post_handed_back(&*chat, &handed, &words);
-        self.sessions.send_steer(&*chat, SendTo::LEAD, Steer::Message(m))
+        let words = |lang: Lang| question_words(&q, &handed, lang);
+        Ok(Some(self.tell_dispatcher(&q.first.chat, &handed, &words).await?))
     }
 
     /// Why chat of question `key` of run `run` could not be told of it.

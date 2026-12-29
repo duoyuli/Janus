@@ -69,6 +69,7 @@ impl Pages {
         let live = until.is_none() && self.records.live(id);
         let facts = self.records.facts(&row);
         let from = self.dispatched_from(&row, lang)?;
+        words.sent_by = from.as_ref().map(|f| f.sent_by.clone());
         words.reports = from.is_some() && !self.k.db.taken_over(id)?;
         // Who the rows of the work it dispatched show, before they are written.
         let given = if row.dispatches() { self.k.db.dispatched_by_chat(id)? } else { vec![] };
