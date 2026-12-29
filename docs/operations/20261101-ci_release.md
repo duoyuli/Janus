@@ -25,11 +25,12 @@ flowchart LR
 <a id="ci_mac"></a>
 ### Mac 的检查
 
-[`ci-mac.yml`](../../.github/workflows/ci-mac.yml) 和上面同时开始，单独一个工作流，Windows 和 Ubuntu 的结论不等它。只有一个任务，排到一次就跑完：Clippy、后端测试、应用测试（要窗口真的显示的除外）、只有 Mac 能跑的脚本测试。机器和 Xcode 跟打正式包的一样。
+[`ci-mac.yml`](../../.github/workflows/ci-mac.yml) 和上面同时开始，单独一个工作流，Windows 和 Ubuntu 的结论不等它。只有一个任务，排到一次就跑完：Clippy、后端测试、编译应用和它的测试、只有 Mac 能跑的脚本测试。机器和 Xcode 跟打正式包的一样。
 
 **这种机器不一定排得到。** 约 15 分钟没排到，GitHub 就取消任务。[`no-mac.yml`](../../.github/workflows/no-mac.yml) 随后重跑一次，这次不再排队，直接通过：
 
 - **绿色不等于在 Mac 上测过。** 没排到时，运行里有一个成功的「No Mac was free」，摘要写着「没排到 Mac，这次没测」。`just mark-tested` 也会说。
+- **应用测试只编译，不运行。** 在这种机器上，主线程上的测试偶尔一直停着，没有输出，原因还没查明。**明确接受**：应用测试弄坏了，推送后看不出来，要等本机的 `just test-mac` 或发布前的 `just e2e`。
 - **只有没排到机器才这样。** 排到以后编译失败、测试失败或超时，都是红的。
 - 不自动再排。想再排一次，点「Re-run all jobs」。
 - 漏掉的由发布前的 `just e2e` 补：它在本机跑全部 Mac 测试，不论这里排到没有。
