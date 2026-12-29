@@ -103,7 +103,7 @@ async fn a_chat_gets_a_copy_with_what_is_not_committed() {
     assert_eq!(made["worktree"]["carried"], json!(["README.md", LEFT_OPEN]));
     let short = git(&copy, &["rev-parse", "HEAD"])[..8].to_string();
     let layer = h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &h.solos.solo(&id).unwrap());
-    assert!(layer.contains(&format!("单独做成提交 {short}")) && layer.contains("只有一种例外"), "{layer}");
+    assert!(layer.contains(&format!("单独做成提交 {short}")) && layer.contains("合并时只有一种例外"), "{layer}");
     assert!(h.calls().contains("detached HEAD"), "in the system layer it opened with");
     assert!(left(&h, &id).is_empty(), "nothing of its own yet");
 
