@@ -169,9 +169,10 @@ def service(ctx, c):
     c(st["detail"] and st["detail"]["scrolls"] > 0 and st["detail"]["below"] < 2, f"日志停在最后一行，那里写着原因（{st['detail']}）")
     c(drawn(app.picture("service-ended")), "启动页（service-ended.png）")
     app.do("click 重试")
-    st = app.ready("点「重试」后重新连上")
+    app.ready("点「重试」后重新连上")
+    app.until(lambda s: names(s) == ["账本"], "项目还在", show=names)
     second = ctx.holder()
-    c(second != first and names(st) == ["账本"], "点「重试」启动了新的服务，项目还在")
+    c(second != first, "点「重试」启动了新的服务，项目还在")
 
     code = leave(app)
     c(code == 0 and wait(lambda: not runs(second), "服务停下", 15), f"退出应用（退出码 {code}），它启动的服务也停下了")
