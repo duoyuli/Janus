@@ -46,6 +46,15 @@ public sealed partial class AppStore
         await LoadSidebar();
     }
 
+    /// <summary>Do <paramref name="body"/> to a record that is not open here: once, and as things stand there. Whether it was done; if not, why is said.</summary>
+    public async Task<bool> ActOn(IElsewhere record, Json body, Func<Task>? then = null)
+    {
+        var answer = await Mutate(api => api.Post($"{record.Owner.Path(record.Id)}/actions", body.With("commandId", Guid.NewGuid().ToString())), then: then);
+        // Settled elsewhere meanwhile: the server says so.
+        if (answer?["note"].String is { } note) Show(note);
+        return answer is not null;
+    }
+
     public Task Delete(RecordRow record) => Delete(record.Id, record.Owner, record.Title, record.ProjectName, record.Undeletable);
 
     /// <summary>Delete record <paramref name="id"/> with everything Janus kept for it, once the person agrees; one the server says cannot go now says why instead

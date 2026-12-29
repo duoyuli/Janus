@@ -173,7 +173,9 @@ public sealed class Conversation(SessionTarget target) : Observable
         if (at is not null && Preview is { } writing) (next, Preview) = (next ?? (0, writing), null);
         (view, Loaded) = (read, true);
         Session = read.Session(Target);
-        Waiting = [.. Session.Requests.Select(r => (Card: read.Cards.FirstOrDefault(c => c.Key == r.Key), r.Row)).Where(w => w.Card is not null).Select(w => (w.Card!, w.Row))];
+        Waiting = [.. Session.Requests.Select(r => (Card: read.Cards.FirstOrDefault(c => c.Key == r.Key), r.Row))
+            // A chat the service does not hold asks nothing itself; what it handed out may.
+            .Where(w => w.Card is not null && (read.Live || w.Card.Of is not null)).Select(w => (w.Card!, w.Row))];
         // In one go with the preview whose words are on record in it: drawn together, a reply would show twice for a moment.
         ShowPreview();
         Lay();

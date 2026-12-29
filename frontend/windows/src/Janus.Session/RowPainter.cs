@@ -28,7 +28,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     private RecordView View => run.View;
 
     /// <summary>The card of a request in the conversation.</summary>
-    private AskCard? Asked(Piece piece) => View.Cards.FirstOrDefault(c => c.Seq == piece.Event.Seq);
+    private AskCard? Asked(Piece piece) => View.Card(piece.Event.Seq);
 
     /// <summary>The space the server puts above a row, in pixels.</summary>
     public static double Space(Gap gap) => gap switch
@@ -51,6 +51,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
             Row.Post post => PostView.Drawn(run, post.News),
+            Row.Dispatched given => View.Dispatched.Item(given.Work),
+            Row.HandedBack back => View.Dispatched.Item(back.Work) is not null,
             Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
             Row.Item { Piece.Line: Line.Proposal } => run.Root.StartsWork?.Recruits(run.Id),
             _ => null,
@@ -75,6 +77,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         Row.Text text => Words(text.Id, text.Words, text.Reply ? Theme.Ink : Theme.Dim, text.Whole),
         Row.Edits edits => Edits(edits),
         Row.Post post => PostView.Of(run, post.News, effects, beside, named: named, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
+        Row.Dispatched given when View.Dispatched.Item(given.Work) is { } item => DispatchedCard.Of(run, item),
+        Row.HandedBack back => HandedBack(back),
         _ => new Border(),
     };
 
@@ -108,6 +112,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         var step = head.Step is { Line: Line.Tool tool } call ? Said(tool, Live(call)).Words : "";
         return string.Join(" · ", new[] { L.Text($"正在工作 · {took}"), head.Stats, step }.Where(s => !string.IsNullOrEmpty(s)));
     }
+
+    /// <summary>What work that was handed out came to, one line until it is opened.</summary>
+    private StackPanel HandedBack(Row.HandedBack back) => Fold($"back {back.Id}", () => Parts.Row(6, 1, new Avatars(run.Root, back.People, 16, 3), Parts.Text(back.Line, Face.Note, Theme.Dim)), back.Line,
+        () => Parts.Column(8, Markdown(back.Words, Theme.Ink), View.Dispatched.Item(back.Work) is { } item ? Parts.Link(L.Text("打开这件活"), () => run.Open(item)) : null));
 
     // MARK: Calls
 

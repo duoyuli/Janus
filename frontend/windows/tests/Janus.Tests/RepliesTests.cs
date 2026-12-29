@@ -73,10 +73,10 @@ public sealed class RepliesTests
     public void A_chat_in_a_copy()
     {
         var view = new RecordView(Replies["chatInCopy"]);
-        Assert.Equal(("在副本里改", "2 个文件还在副本里，没进 main"), (view.CopyNote, view.LeftInCopy));
+        Assert.Equal(("在副本里改", "2 个文件还在副本里，没进 main"), (view.Note, view.LeftInCopy));
         Assert.True(new Changes(Replies["chatInCopy"]) is { OfChat: true, Diffs: [{ OfRun: true }] });
         var direct = new RecordView(Replies["chat"]);
-        Assert.Equal((null, null), (direct.CopyNote, direct.LeftInCopy));
+        Assert.Equal((null, null), (direct.Note, direct.LeftInCopy));
 
         var row = new RecordRow(Replies["rowInCopy"]);
         Assert.Equal(2, row.InCopy?.Files);

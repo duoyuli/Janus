@@ -125,7 +125,7 @@ public sealed class Asks(IRecord record) : Observable
         going.Add(card.Key);
         Tell(Sending);
         var arrived = false;
-        try { arrived = await Record.Act(body); }
+        try { arrived = await (card.Of is { } work ? Record.ActOn(work, body) : Record.Act(body)); }
         finally
         {
             going.Remove(card.Key);

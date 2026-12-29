@@ -62,9 +62,7 @@ public sealed class InboxModel : Observable
     {
         if (action.Disabled || Answering.Contains(entry.Key)) return;
         Answering = [.. Answering, entry.Key];
-        var answer = await root.Mutate(api => api.Post($"{entry.Owner.Path(entry.Record)}/actions", action.Body.With("commandId", Guid.NewGuid().ToString())), then: Refresh);
-        // Answered elsewhere meanwhile (by the steward): the server says so.
-        if (answer?["note"].String is { } note) root.Show(note);
+        await root.ActOn(entry, action.Body, then: Refresh);
         Answering = [.. Answering.Where(k => k != entry.Key)];
     }
 

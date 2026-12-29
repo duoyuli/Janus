@@ -48,7 +48,7 @@ public sealed partial class Snapshots
         return true;
     }
 
-    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`; `replay:3` shows the page as it was at event 3; `full` gives it the page or puts it back; anything
+    /// <summary>What shows beside the conversation: `page subtask:T1`, `member:lead`, `changes`, `plan`, `files`, `audit`, `work:&lt;id&gt;` (what the chat handed out); `replay:3` shows the page as it was at event 3; `full` gives it the page or puts it back; anything
     /// else closes it.</summary>
     private static void Page(RecordModel run, string arg)
     {
@@ -61,6 +61,7 @@ public sealed partial class Snapshots
             "plan" => new PanelTab.Plan(),
             "files" => new PanelTab.Files(),
             "audit" => new PanelTab.Audit(),
+            "work" when run.View.Dispatched.Item(id) is { } work => new PanelTab.Work(id, work.Owner),
             _ => null,
         };
         if (what == "replay") run.GoTo(int.Parse(id, System.Globalization.CultureInfo.InvariantCulture));
@@ -74,6 +75,7 @@ public sealed partial class Snapshots
     {
         PanelTab.Subtask(var id) => $"subtask:{id}",
         PanelTab.Member(var id) => $"member:{id}",
+        PanelTab.Work(var id, _) => $"work:{id}",
         PanelTab other => other.GetType().Name.ToLowerInvariant(),
         null => null,
     };
@@ -177,7 +179,7 @@ public sealed partial class Snapshots
             ("subtasks", Json.List(team.Subtasks.Select(t => Json.Of(("id", t.Id), ("pill", t.Pill.Text), ("member", t.Member), ("attempts", t.Tries.Count), ("attemptLabel", t.AttemptLabel))))),
             ("replay", run.Replay), ("audit", run.Audit is var log && !log.Loaded ? Json.Null : Json.Of(("events", log.Events.Count), ("rows", Json.List(log.Rows.Select(e => (Json)e.Seq))), ("category", log.Category), ("subtask", log.Subtask), ("actor", log.Actor),
                 ("open", log.Selected), ("ok", log.Rules.Ok), ("line", log.Rules.Text))),
-            ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])),
+            ("conversations", Json.Of([.. run.Shown.Select(t => (t.Target.Key, Talk(run, t)))])), ("note", view.Note), ("dispatched", Handed(run)),
             ("lastReply", Strings(Reader.Read(view.LastSaid).Select(Named))),
             ("conversation", Reading(talks.FirstOrDefault())), ("beside", Reading(talks.Skip(1).LastOrDefault())));
 
@@ -189,7 +191,7 @@ public sealed partial class Snapshots
         var (offered, resources) = (talk.Suggestions.Now, talk.Asked?.ToString().ToLowerInvariant());
         return Json.Of(
             ("rows", Json.List(talk.Rows.Select(Row))), ("working", talk.Session.Working), ("quiet", talk.Session.Quiet?.Text), ("draft", talk.Draft), ("images", Strings(talk.Images.Select(i => i.Name))), ("preview", talk.Preview?.Text),
-            ("requests", Json.List(talk.Waiting.Select(w => Json.Of(("key", w.Card.Key), ("kind", w.Card.Json["kind"]), ("title", w.Card.Title), ("open", run.Asks.Open(w.Card)))))),
+            ("requests", Json.List(talk.Waiting.Select(w => Json.Of(("key", w.Card.Key), ("kind", w.Card.Json["kind"]), ("title", w.Card.Title), ("open", run.Asks.Open(w.Card)), ("of", w.Card.Of?.Id))))),
             ("placeholder", talk.Session.Mode.Placeholder), ("enabled", talk.Session.Mode.Enabled), ("buttons", Strings(talk.Session.Mode.Buttons.Select(b => b.Label))),
             ("suggestions", Json.List(talk.Suggestions.Rows.Select(r => Json.Of(("label", r.Label), ("group", r.Group), ("from", r.From))))), ("ghost", offered?.Ghost), ("suggestNote", offered?.Note), ("blocked", offered?.Blocked),
             ("janus", resources), ("resources", resources is null ? Json.Null : talk.Resources.Value?[resources] ?? Json.Null), ("retract", talk.Session.Retract?.Id),
@@ -208,8 +210,16 @@ public sealed partial class Snapshots
         Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words)),
         Row.Edits e => Json.Of(("kind", "edits"), ("files", Json.List(e.Files.Select(f => Json.Of(("path", f.Path), ("added", f.Added), ("removed", f.Removed)))))),
         Row.Post p => Json.Of(("kind", "post"), ("id", p.Id), ("title", p.News.Title), ("subtask", p.News.Subtask)),
+        Row.Dispatched d => Json.Of(("kind", "dispatched"), ("id", d.Id), ("work", d.Work)),
+        Row.HandedBack h => Json.Of(("kind", "handedBack"), ("id", h.Id), ("work", h.Work), ("line", h.Line), ("text", h.Words)),
         _ => Json.Null,
     };
+
+    /// <summary>What a chat handed out, and the piece in its panel.</summary>
+    private static Json Handed(RecordModel run) => Json.Of(("line", run.View.Dispatched.Line), ("waiting", run.View.Dispatched.Waiting),
+        ("items", Json.List(run.View.Dispatched.Items.Select(i => Json.Of(("id", i.Id), ("title", i.Title), ("who", i.Who), ("state", i.State.Text), ("detail", i.Detail), ("waiting", i.Waiting), ("canStop", i.CanStop))))),
+        ("open", run.Work is not { } work ? Json.Null : Json.Of(("id", work.Id), ("loaded", work.Loaded), ("panel", Name(work.Panel.Open)), ("changes", work.Reviews.Shown?.Path),
+            ("conversations", Json.Of([.. work.Shown.Select(t => (t.Target.Key, Talk(work, t)))])))));
 
     private static Json Opened(bool? open) => open is { } yes ? yes : Json.Null;
 

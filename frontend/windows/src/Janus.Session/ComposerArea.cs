@@ -93,7 +93,8 @@ public sealed partial class ComposerArea : View
     {
         asked.Show([
             .. talk == run.Lead ? Stops.Of(run) : [],
-            .. run.Live ? Requests() : [],
+            // What it handed out asks whether this one is held or not.
+            .. run.Live || talk.Waiting.All(w => w.Card.Of is not null) ? Requests() : [],
         ]);
         dock.Visibility = asked.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         over.Show([

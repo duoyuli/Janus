@@ -187,7 +187,10 @@ public sealed class RecordView(Json j) : Served(j)
     public string? Subtitle { get; } = j["page"]["subtitle"].String;
 
     /// <summary>The edits <paramref name="card"/> asks about.</summary>
-    public Many<CallDiff> Diffs(AskCard card) => Diffs(card.Seq);
+    public Many<CallDiff> Diffs(AskCard card) => card.Of is null ? Diffs(card.Seq) : card.Diffs;
+
+    /// <summary>The request event <paramref name="seq"/> of this record made, while it waits. One from work handed out counts its events by itself.</summary>
+    public AskCard? Card(int seq) => Cards.FirstOrDefault(c => c.Of is null && c.Seq == seq);
 
     /// <summary>The edits event <paramref name="seq"/> made.</summary>
     public Many<CallDiff> Diffs(int seq) => [.. Json["diffs"][seq.ToString(System.Globalization.CultureInfo.InvariantCulture)].Array.Select(CallDiff.Of)];
@@ -198,8 +201,12 @@ public sealed class RecordView(Json j) : Served(j)
     /// <summary>The delivery to look over, as text to pass on; null while there is none.</summary>
     public string? Summary { get; } = j["page"]["summary"].String;
 
-    /// <summary>What a chat in a copy of the repository says of where it works; null for one in the folder itself.</summary>
-    public string? CopyNote { get; } = j["page"]["copy"]["note"].String;
+    /// <summary>What it handed out.</summary>
+    public DispatchedWork Dispatched { get; } = DispatchedWork.Of(j["page"]["dispatched"]);
+
+    /// <summary>What is said beside where the person writes in a chat: what it does itself and what it hands out, or that it works in a copy of the repository. Null for
+    /// nothing.</summary>
+    public string? Note { get; } = j["page"]["note"].String ?? j["page"]["copy"]["note"].String;
     /// <summary>What that copy holds that the branch does not, in words; null with nothing.</summary>
     public string? LeftInCopy { get; } = j["page"]["copy"]["left"]["text"].String;
 

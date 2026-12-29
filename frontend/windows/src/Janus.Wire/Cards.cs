@@ -49,6 +49,10 @@ public sealed class AskCard(Json j) : Served(j)
     public SessionTarget? Session { get; } = SessionTarget.Of(j["session"].Str);
     /// <summary>None for an approval, whose <see cref="Actions"/> carry their bodies.</summary>
     public AskReply? Reply { get; } = j["reply"].IsNull ? null : new(j["reply"]);
+    /// <summary>The work it comes from, in the chat that handed that out: it is answered there. Null for a request of the record that shows it.</summary>
+    public AskOrigin? Of { get; } = j["of"].IsNull ? null : new(j["of"]);
+    /// <summary>The edits it asks about, where they come with it: those of a request of the record itself are in its view (`RecordView.Diffs`).</summary>
+    public Many<CallDiff> Diffs { get; } = [.. j["diffs"].Array.Select(CallDiff.Of)];
     /// <summary>It can be answered now, as the server says.</summary>
     public bool Answerable { get; } = j["answerable"].Truthy;
 }

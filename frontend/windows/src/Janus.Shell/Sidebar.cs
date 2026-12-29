@@ -41,7 +41,7 @@ internal sealed partial class Sidebar : View
         Watch(Store.Services.Updater, Draw, nameof(Updater.Status));
         // What the steward is called and how much waits there is said here before its page is opened.
         if (!stores.Steward.Read.Asked) _ = stores.Steward.Load();
-        Watch(Model, Draw, nameof(SidebarModel.Grouping), nameof(SidebarModel.Folded));
+        Watch(Model, Draw, nameof(SidebarModel.Grouping), nameof(SidebarModel.Folded), nameof(SidebarModel.Unfolded));
     }
 
     private Screen? On => Store.ShowingSettings ? null : Store.Screen;
@@ -79,13 +79,19 @@ internal sealed partial class Sidebar : View
             yield return new("project " + p.Id, (p.Name, folded, on, folded ? p.Waiting : 0), () => ProjectHead(p, folded, on));
             if (folded) continue;
             if (p.Loops is { } loops)
-                yield return Row(new("loops " + p.Id, L.Text("值班")) { On = On is Screen.Loops(var l) && l == p.Id, Mark = Icon.Clock, Waiting = loops.Waiting, Trail = loops.Line, Inside = true }, new Screen.Loops(p.Id));
+                yield return Row(new("loops " + p.Id, L.Text("值班")) { On = On is Screen.Loops(var l) && l == p.Id, Mark = Icon.Clock, Waiting = loops.Waiting, Trail = loops.Line, Inset = Inset }, new Screen.Loops(p.Id));
             if (p.Records.Count == 0 && p.More == 0)
-                yield return Row(new("empty " + p.Id, L.Text("还没有内容，从这里开始")) { Faint = true, Inside = true }, new Screen.Start(new(p.Id)));
-            foreach (var r in p.Records) yield return Record(r, inside: true);
+                yield return Row(new("empty " + p.Id, L.Text("还没有内容，从这里开始")) { Faint = true, Inset = Inset }, new Screen.Start(new(p.Id)));
+            foreach (var r in p.Records)
+            {
+                yield return Record(r, Inset);
+                if (r.Under is not { } under || !Model.Unfolded.Contains(r.Id)) continue;
+                foreach (var given in under.Records) yield return Record(given, 2 * Inset);
+                if (under.More > 0) yield return Row(new("more under " + r.Id, L.Text($"还有 {under.More} 件")) { Faint = true, Inset = 2 * Inset }, new Screen.Record(r.Id, r.Owner));
+            }
         }
         yield return new("loose", null, () => Head(L.Text("临时对话"), Parts.Symbol(Icon.Plus, L.Text("新建临时对话"), () => Store.Open(new Screen.Start(StartPlace.InNone)), Theme.Faint)));
-        foreach (var r in side.Loose) yield return Record(r, inside: false);
+        foreach (var r in side.Loose) yield return Record(r);
     }
 
     private IEnumerable<Keyed> ByState()
@@ -93,21 +99,32 @@ internal sealed partial class Sidebar : View
         foreach (var g in Store.Sidebar.ByState)
         {
             yield return new("state " + g.Id, g.Name, () => Head(g.Name));
-            foreach (var r in g.Records) yield return Record(r, inside: false);
+            foreach (var r in g.Records) yield return Record(r);
         }
     }
 
-    private Keyed Record(RecordRow r, bool inside)
+    /// <param name="inset">0 in a list that is of no one project.</param>
+    private Keyed Record(RecordRow r, double inset = 0)
     {
-        var help = string.Join('\n', new[] { r.InCopy?.Hint ?? r.Title, inside ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
+        var help = string.Join('\n', new[] { r.InCopy?.Hint ?? r.Title, inset > 0 ? "" : r.ProjectName ?? "", string.Join(L.Text("、"), r.People.Select(p => p.Name)), r.Label.Text }.Where(s => s.Length > 0));
         if (Store.Renaming == (r.Id, AppStore.ListPlace.Sidebar))
-            return new("record " + r.Id, "renamed", () => new Border { Child = RecordLine.Rename(Store, r), Padding = new(inside ? Inset : 0, 0, 0, 0) });
+            return new("record " + r.Id, "renamed", () => new Border { Child = RecordLine.Rename(Store, r), Padding = new(inset, 0, 0, 0) });
+        // The arrow stands in the room its row is set in by: where there is none, what it handed out is listed by itself.
+        bool? open = inset > 0 && r.Under is not null ? Model.Unfolded.Contains(r.Id) : null;
         var row = Row(new("record " + r.Id, r.Title)
         {
-            On = On is Screen.Record(var id, _) && id == r.Id, People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = r.InCopy?.Files, Help = help, Inside = inside,
+            On = On is Screen.Record(var id, _) && id == r.Id, People = r.People, Lit = r.AtWork || r.Waiting > 0, Trail = r.Time, TrailWaits = r.Waiting > 0, InCopy = r.InCopy?.Files, Help = help, Inset = inset, Waiting = open == false ? r.Under!.Waiting : 0,
         }, new Screen.Record(r.Id, r.Owner));
         // What its menu does goes by more than the row shows.
-        return row with { Content = (row.Content, r), Make = () => Menus.On(row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
+        return row with { Content = (row.Content, r, open), Make = () => Menus.On(open is { } unfolded ? Unfolds(r, row.Make(), unfolded, inset) : row.Make(), () => RecordLine.Menu(Store, r, AppStore.ListPlace.Sidebar)) };
+    }
+
+    /// <summary><paramref name="row"/> with the arrow that lists what the chat handed out, or folds it.</summary>
+    private Grid Unfolds(RecordRow r, UIElement row, bool open, double inset)
+    {
+        var arrow = Parts.Symbol(open ? Icon.ChevronDown : Icon.ChevronRight, open ? L.Text("收起派出的活") : L.Text("展开派出的活"), () => Model.Unfold(r.Id), Theme.Faint, 9);
+        (arrow.Width, arrow.HorizontalAlignment, arrow.Margin) = (inset, HorizontalAlignment.Left, new(4, 0, 0, 0));
+        return new() { Children = { row, arrow } };
     }
 
     /// <summary>One line: a mark, the words, a quiet end. The page it opens is lit.</summary>
@@ -126,8 +143,8 @@ internal sealed partial class Sidebar : View
         /// <summary>How many files its copy of the repository has that its branch does not.</summary>
         public int? InCopy { get; init; }
         public string Help { get; init; } = "";
-        /// <summary>In a project, set in under its name.</summary>
-        public bool Inside { get; init; }
+        /// <summary>How far it is set in: in a project it is under its name.</summary>
+        public double Inset { get; init; }
     }
 
     private Keyed Row(Item item, Screen to) => Row(item, () => Store.Open(to));
@@ -141,7 +158,7 @@ internal sealed partial class Sidebar : View
             item.InCopy is { } files ? Parts.Line(4, Parts.Symbol(Icon.Copy, 11, quiet), Parts.Text($"{files}", Face.Fine, quiet)) : null,
             item.Trail.Length == 0 ? null : Parts.Text(item.Trail, item.TrailWaits ? Face.FineStrong : Face.Fine, item.TrailWaits ? Theme.You : quiet),
             Parts.Waiting(item.Waiting));
-        var button = Parts.Entry(line, item.Title, item.On, click, item.Inside ? Inset : 0);
+        var button = Parts.Entry(line, item.Title, item.On, click, item.Inset);
         if (item.Help.Length > 0) ToolTipService.SetToolTip(button, item.Help);
         return button;
     });

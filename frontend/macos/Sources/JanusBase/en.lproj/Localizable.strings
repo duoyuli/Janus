@@ -2158,3 +2158,10 @@
 "没能打开文件资源管理器" = "Couldn't open File Explorer";
 "没能打开选择文件的窗口，再试一次" = "Couldn't open the file picker. Try again.";
 "装不了，查看原因" = "Can't be installed. See why.";
+"打开这件活" = "Open This Work";
+"来自：%@" = "From: %@";
+"停下「%@」？" = "Stop “%@”?";
+"改到一半的内容留着，%@会知道它停了。" = "What it has done so far stays, and %@ hears that it stopped.";
+"展开派出的活" = "Show the work handed out";
+"收起派出的活" = "Hide the work handed out";
+"还有 %lld 件" = "%lld more";
