@@ -200,6 +200,9 @@ impl Library {
                 .pick("不能把你自己归档或并走", "You cannot suggest archiving or merging away yourself")
                 .into());
         }
+        if let Some(why) = employees.iter().filter(|e| change.leaving().contains(&e.id)).find_map(|e| e.stays(lang)) {
+            return Err(why);
+        }
         match change {
             TidyChange::Archive(a) => {
                 let p = self.places().map_err(|e| e.to_string())?;
@@ -240,13 +243,15 @@ impl Library {
     }
 
     /// The suggestions the person has not decided on. One that names someone deleted or archived
-    /// since is left out: there is nothing to accept any more.
+    /// since is left out: there is nothing to accept any more. So is one an older Janus kept that
+    /// has someone leave who always stays.
     pub fn tidy(&self, lang: Lang) -> Result<TidyView> {
         let employees = self.everyone(lang)?;
         let at_work = |id: &String| employees.iter().any(|e| e.id == *id && !e.archived());
+        let stays = |id: &String| employees.iter().any(|e| e.id == *id && e.fixed());
         let suggestions: Vec<SuggestionView> = open(&self.k.db.conn())?
             .into_iter()
-            .filter(|o| o.change.people().all(at_work))
+            .filter(|o| o.change.people().all(at_work) && !o.change.leaving().iter().any(stays))
             .map(|o| {
                 let face =
                     |id: &String| employees.iter().find(|e| e.id == *id).map(|e| self.face_of(e)).expect("at work");

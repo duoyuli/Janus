@@ -248,7 +248,7 @@ extension Snapshots {
             "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
             // Settings › 数字员工和团队 as listed: each group's title and its employees, in order.
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
-                ["group": g["group"], "title": g["title"], "employees": g["employees"]]
+                ["group": g["group"], "title": g["title"], "employees": g["employees"], "fixed": g["fixed"]]
             }),
             // The proposal sheet as shown: whose chat, each employee (number, name, lead, whether
             // the name is taken), the groups they are listed under and which are ticked.

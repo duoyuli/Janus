@@ -28,6 +28,9 @@ struct PeopleMenuTests {
         let rest = [L.text("导出为文件…"), "", L.text("删除…")]
         #expect(titles(EmployeeMenu(store: s, agents: stores.agents, employee: Employee(employee("a")))) == [L.text("试聊"), L.text("归档")] + rest)
         #expect(titles(EmployeeMenu(store: s, agents: stores.agents, employee: Employee(employee("a", ["archived": true])))) == [L.text("恢复")] + rest)
+        // One that always stays offers neither 归档 nor 删除…; archived before, it can come back.
+        #expect(titles(EmployeeMenu(store: s, agents: stores.agents, employee: Employee(employee("friend", ["fixed": true])))) == [L.text("试聊"), L.text("导出为文件…")])
+        #expect(titles(EmployeeMenu(store: s, agents: stores.agents, employee: Employee(employee("friend", ["fixed": true, "archived": true])))) == [L.text("恢复"), L.text("导出为文件…")])
         #expect(titles(PresetMenu(store: s, preset: Preset(["id": "p", "name": "P"]))) == [L.text("修改…"), L.text("用它开始"), "", L.text("删除…")])
     }
 

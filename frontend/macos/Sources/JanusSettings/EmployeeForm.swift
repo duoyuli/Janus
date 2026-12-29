@@ -29,7 +29,11 @@ struct EmployeeForm: View {
                     .popover(isPresented: $face, width: Popover.width) { FacePicker(store: store, agents: agents, edit: edit) { face = false } }
                 HStack(spacing: 8) {
                     Text(L.text("分组")).foregroundStyle(Color.dim)
-                    GroupField(groups: store.employeeGroups.filter { !$0.isEmpty }, group: text("group"))
+                    if draft["fixed"].truthy {
+                        Text(draft["group"].str).help(L.text("Janus 自带的，固定在这一组"))
+                    } else {
+                        GroupField(groups: store.employeeGroups.filter { !$0.isEmpty }, group: text("group"))
+                    }
                 }
             }
             FormField(L.text("名字")) { TextField("", text: text("name")).field().accessibilityLabel(L.text("名字")) }

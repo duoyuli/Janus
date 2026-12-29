@@ -286,10 +286,14 @@ impl Library {
         Ok(project)
     }
 
-    /// Delete a digital employee, unless a preset, a project or a Loop still has it: the person puts
-    /// someone else there first.
+    /// Delete a digital employee, unless it always stays (`employee::fixed`), or a preset, a project
+    /// or a Loop still has it: the person puts someone else there first.
     pub fn delete_employee(&self, id: &str) -> Result<()> {
+        let lang = self.k.language();
         let _one_at_a_time = self.placing();
+        if let Some(why) = self.everyone(lang)?.iter().find(|e| e.id == id).and_then(|e| e.stays(lang)) {
+            bail!(why);
+        }
         if let Some(why) = self.used_by(&One::Employee(id.to_string()))? {
             bail!(why);
         }

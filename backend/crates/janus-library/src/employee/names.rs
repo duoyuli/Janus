@@ -19,13 +19,14 @@ impl Library {
         self.k.assets.employees.iter().find(|d| d.id == id)
     }
 
-    /// `employee` by the name it goes by in `lang`.
+    /// `employee` by the name it goes by in `lang`, in the group it is listed under there.
     pub(crate) fn called(&self, mut employee: Employee, lang: Lang) -> Employee {
         if employee.default_name
             && let Some(default) = self.default_of(&employee.id)
         {
             employee.name = default.name(lang).to_string();
         }
+        employee.group = employee.group_in(lang).to_string();
         employee
     }
 

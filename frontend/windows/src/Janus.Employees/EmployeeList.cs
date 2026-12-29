@@ -80,7 +80,7 @@ internal sealed partial class EmployeeList : View
         foreach (var (id, name) in Agents) bind.Items.Add(Menus.Item(name, () => _ = store.BindGroup(group, id)));
         yield return bind;
         if (group.Length == 0) yield break;
-        yield return Menus.Item(L.Text("重命名…"), () => root.Show(new GroupSheet(new(group))));
+        if (root.Setup?.Groups.Any(g => g.Name == group && g.Fixed) != true) yield return Menus.Item(L.Text("重命名…"), () => root.Show(new GroupSheet(new(group))));
         yield return Menus.Item(L.Text("导出为文件…"), () => _ = store.ExportGroup(group));
     }
 }
@@ -94,9 +94,10 @@ internal static class EmployeeMenu
         else
         {
             if (root.StartsWork is { } starts) yield return Menus.Item(L.Text("试聊"), () => _ = starts.Chat(new(One.Kind.Employee, e.Id)), enabled: e.Unavailable is null);
-            yield return Menus.Item(L.Text("归档"), () => _ = store.Archive(e.Id, away: true));
+            if (!e.Fixed) yield return Menus.Item(L.Text("归档"), () => _ = store.Archive(e.Id, away: true));
         }
         yield return Menus.Item(L.Text("导出为文件…"), () => _ = store.Export(e));
+        if (e.Fixed) yield break;
         yield return new MenuFlyoutSeparator();
         yield return Menus.Item(L.Text("删除…"), () => _ = store.Remove(e.Id), destroys: true);
     }

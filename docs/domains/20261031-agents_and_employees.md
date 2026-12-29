@@ -69,7 +69,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 ### 版本和归档
 
 - 每次改动留一个版本，记下谁改的、为什么，可以恢复。所以写数字员工只经 [`Library::put_employee`](../../backend/crates/janus-library/src/employee/mod.rs)。归档不算改动，不留版本。
-- 不想再用的人归档：选人的地方不再出现，正在做的事照常做完。还在预设、项目或值班里的不能归档，也不能删，要先换人（[`used_in`](../../backend/crates/janus-library/src/preset.rs)）。
+- 不想再用的人归档，[固定的三位](#fixed_employees)除外：选人的地方不再出现，正在做的事照常做完。还在预设、项目或值班里的不能归档，也不能删，要先换人（[`used_in`](../../backend/crates/janus-library/src/preset.rs)）。
 
 <a id="proposals"></a>
 ### Agent 只能提议
@@ -81,6 +81,16 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 ### 默认数字员工
 
 编在程序里（[`EMPLOYEE_FILES`](../../backend/crates/janus-assets/src/lib.rs)），第一次启动时创建，删掉的不再回来。所以新增一个还要加一条迁移，否则老用户拿不到。升级时，用户没改过的职责和指令换成新的，改过的不动，只提示有新版（[`Library::sync_seeds`](../../backend/crates/janus-library/src/employee/mod.rs)）。
+
+<a id="fixed_employees"></a>
+### 固定的三位
+
+老友、招聘顾问和接口人总在，产品别处会直接带用户去找他们（开始页、管家的跟进）。
+
+- 不能删除、归档、并给别人，也不能换分组；名字、头像、指令、Agent 和开关照常能改。设置接口和招聘顾问的提议走的是同一处拒绝（[`Employee::stays`](../../backend/crates/janus-library/src/employee/fixed.rs)），应用按服务端给的 `fixed` 不显示做不到的操作。
+- 按来自哪一位默认数字员工认，不按名字、分组和 id：改了名的还是，用户自己建的同名的不是。
+- 他们的组「对话」排最前，不能改名；用户把自己的人放进来或移出去不受限。分组在读取时定，记录里写着别的组也归到这里，所以没有迁移。
+- 以前归档的保持归档，能恢复；以前删掉的不补回来。
 
 <a id="employee_names"></a>
 ### 名字

@@ -176,7 +176,7 @@ private struct EmployeeList: View {
             }
             .disabled(store.agents.isEmpty)
             if !group.isEmpty {
-                Button(L.text("重命名…")) { newName = group; renaming = group }
+                if !store.isFixed(group: group) { Button(L.text("重命名…")) { newName = group; renaming = group } }
                 Button(L.text("导出为文件…")) { Task { await agents.exportEmployeeGroup(group) } }
             }
         }
@@ -237,9 +237,11 @@ private struct EmployeePage: View {
                     .buttonStyle(.line)
                     .disabled(employee.unavailable != nil)
                     .help(employee.unavailable ?? L.text("和 \(employee.name) 开一个对话试试"))
-                Button(L.text("归档")) { Task { await agents.archive(employee.id, true) } }
-                    .buttonStyle(.line)
-                    .help(L.text("不再出现在选人的名单里，随时能恢复"))
+                if !employee.fixed {
+                    Button(L.text("归档")) { Task { await agents.archive(employee.id, true) } }
+                        .buttonStyle(.line)
+                        .help(L.text("不再出现在选人的名单里，随时能恢复"))
+                }
             }
             MoreMenu(label: L.text("\(employee.name) 的更多操作")) { EmployeeMenu(store: store, agents: agents, employee: employee) }
                 .atRowEnd()

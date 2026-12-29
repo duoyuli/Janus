@@ -35,6 +35,9 @@ package struct Employee: Hashable, Identifiable {
     /// What keeps it from being deleted: where it is used, what to do and the buttons that go there;
     /// nil when nothing does.
     package var inUse: Problem? { Problem(json["inUse"]) }
+    /// One of the default ones that always stay (「老友」「招聘顾问」「接口人」): it is not deleted,
+    /// archived or put in another group, as the server says.
+    package var fixed: Bool { json["fixed"].truthy }
     /// Whether a team can take it in (it is bound to an Agent), as the server says.
     package var memberChoice: Bool { json["memberChoice"].bool == true }
 

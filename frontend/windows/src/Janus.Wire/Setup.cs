@@ -61,6 +61,8 @@ public sealed class Employee(Json j) : Served(j)
     public string Avatar { get; } = j["avatar"].Str;
     /// <summary>What keeps it from being deleted: where it is used, and what to do; null when nothing does.</summary>
     public Problem? InUse { get; } = Problem.Of(j["inUse"]);
+    /// <summary>One of the default ones that always stay (「老友」「招聘顾问」「接口人」): it is not deleted, archived or put in another group.</summary>
+    public bool Fixed { get; } = j["fixed"].Truthy;
     /// <summary>In no team preset.</summary>
     public bool Spare { get; } = j["spare"].Truthy;
     /// <summary>Used before, and not lately.</summary>
@@ -122,7 +124,8 @@ public sealed class Preset(Json j) : Served(j)
 }
 
 /// <summary>A group digital employees are listed under, with who is in it, those most at work lately first; "" for those in none.</summary>
-public sealed record EmployeeGroup(string Name, Many<string> Employees);
+/// <param name="Fixed">It comes first and keeps its name.</param>
+public sealed record EmployeeGroup(string Name, Many<string> Employees, bool Fixed);
 
 /// <summary>The setup objects (`GET /api/setup`).</summary>
 public sealed class Setup(Json j) : Served(j)
@@ -134,7 +137,7 @@ public sealed class Setup(Json j) : Served(j)
     public Many<Json> Agents { get; } = [.. j["agents"].Array];
     public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
     /// <summary>The groups they are listed under, in the server's order.</summary>
-    public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, [.. g["employees"].Strings]))];
+    public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, [.. g["employees"].Strings], g["fixed"].Truthy))];
     public Many<Project> Projects { get; } = [.. j["projects"].Array.Select(p => new Project(p))];
     public Many<Preset> Presets { get; } = [.. j["presets"].Array.Select(p => new Preset(p))];
     /// <summary>How long a project's shared context may be, in characters.</summary>

@@ -3,6 +3,7 @@
 
 pub(crate) mod archive;
 pub mod employee_files;
+pub mod fixed;
 pub mod groups;
 pub mod history;
 pub mod looks;
@@ -11,6 +12,8 @@ pub mod similar;
 pub(crate) mod stats;
 pub mod tidy;
 pub mod usage;
+
+pub use fixed::RECRUITER;
 
 use crate::Library;
 use crate::employee::history::store::EmployeeHistoryDb;
@@ -39,9 +42,6 @@ use serde_json::Value;
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::path::Path;
-
-/// The default digital employee that designs and tidies up the others.
-pub const RECRUITER: &str = "recruiter";
 
 /// A digital employee, as stored (`configs` kind `employee`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -96,7 +96,8 @@ impl AsRef<Employee> for Employee {
 
 /// An employee as the app sees it (`Library::employees`): a default employee the person edited also
 /// carries `seedUpdates`, the newer default text of the edited fields, and one with another name in
-/// the other language `otherName`, to be found by. `hue` is the color it goes by (`looks`).
+/// the other language `otherName`, to be found by. `hue` is the color it goes by (`looks`), and
+/// `fixed` says it always stays (`fixed`): no one offers to delete, archive or move it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmployeeView {
@@ -107,6 +108,7 @@ pub struct EmployeeView {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other_name: Option<&'static str>,
     pub hue: Hue,
+    pub fixed: bool,
 }
 
 impl AsRef<Employee> for EmployeeView {
@@ -255,6 +257,7 @@ impl Library {
                 seed_updates: seed_updates(&employee, &self.k.assets.employees),
                 other_name: self.other_name(&employee, lang),
                 hue: self.hue(&employee),
+                fixed: employee.fixed(),
                 employee,
             })
             .collect())
@@ -329,6 +332,10 @@ impl Library {
         }
         // The session controls this employee chose, checked against what its agent declares.
         let prev = self.k.db.get::<Employee>(&id)?;
+        let group = janus_model::employee::file::group_name(&input.group)?;
+        if prev.as_ref().is_some_and(Employee::fixed) && !fixed::is_fixed_group(&group) {
+            bail!("「{name}」是 Janus 自带的，固定在「{}」这一组，不能换分组", fixed::fixed_group(self.k.language()));
+        }
         let session = match input.agent.as_str() {
             "" => json!({}),
             c => {
@@ -341,7 +348,7 @@ impl Library {
             name: name.to_string(),
             default_name: self.takes_default_name(prev.as_ref(), name, lang),
             duty: input.duty.clone(),
-            group: janus_model::employee::file::group_name(&input.group)?,
+            group,
             prompt: input.prompt.trim().to_string(),
             agent: input.agent.clone(),
             model: input.model.clone(),
