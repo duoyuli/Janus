@@ -114,13 +114,15 @@ pub fn words(s: &Shape, l: Lang) -> String {
     }
 }
 
-/// The times a schedule comes round next, in a line: 「接下来：…」; `None` when it never does.
-pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Option<String> {
-    let times: Vec<String> = next.iter().map(|at| clock.date_time(*at, lang)).collect();
-    (!times.is_empty()).then(|| {
-        let times = times.join(" · ");
-        tr!(lang, "接下来：{times}", "Next: {times}")
-    })
+/// The times a schedule comes round next, as the pieces of a line: 「接下来：… ·」「…」; none when it never does.
+/// The clients break the line between the pieces only: a date in Chinese could be broken after any figure.
+pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Vec<String> {
+    let times = next.iter().enumerate().map(|(i, at)| {
+        let time = clock.date_time(*at, lang);
+        let time = if i == 0 { tr!(lang, "接下来：{time}", "Next: {time}") } else { time };
+        if i + 1 < next.len() { format!("{time} ·") } else { time }
+    });
+    times.collect()
 }
 
 #[cfg(test)]
@@ -129,11 +131,12 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn the_next_times_come_in_one_line_and_none_when_it_never_comes_round() {
+    fn the_next_times_come_whole_and_none_when_it_never_comes_round() {
         let clock = Clock { now: 0, zone: jiff::tz::TimeZone::UTC };
         let (a, b) = (clock.date_time(3_600_000, Lang::Zh), clock.date_time(7_200_000, Lang::Zh));
-        assert_eq!(upcoming(&[3_600_000, 7_200_000], &clock, Lang::Zh), Some(format!("接下来：{a} · {b}")));
-        assert_eq!(upcoming(&[], &clock, Lang::En), None);
+        assert_eq!(upcoming(&[3_600_000, 7_200_000], &clock, Lang::Zh), [format!("接下来：{a} ·"), b]);
+        assert_eq!(upcoming(&[3_600_000], &clock, Lang::Zh), [format!("接下来：{a}")]);
+        assert!(upcoming(&[], &clock, Lang::En).is_empty());
     }
 
     #[test]

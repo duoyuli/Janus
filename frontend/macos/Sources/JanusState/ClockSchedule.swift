@@ -93,12 +93,12 @@ package struct ScheduleDraft: Equatable {
 
 /// What the server said of a schedule being set.
 package struct ScheduleCheck: Equatable {
-    /// 「接下来：…」, as the server writes when it comes round; empty while unknown.
-    package var upcoming = ""
+    /// 「接下来：… ·」「…」, as the server writes when it comes round, each time a piece that stays on one line; empty while unknown.
+    package var upcoming: [String] = []
     /// Why it is not a schedule.
     package var problem: String?
 
-    package init(upcoming: String = "", problem: String? = nil) {
+    package init(upcoming: [String] = [], problem: String? = nil) {
         self.upcoming = upcoming
         self.problem = problem
     }
@@ -113,7 +113,7 @@ extension AppStore {
         guard let cron = draft.schedule?.cron else { return ScheduleCheck() }
         if cron.isEmpty { return ScheduleCheck(problem: L.text("写一条 5 段的 cron 表达式：分 时 日 月 星期")) }
         do {
-            return ScheduleCheck(upcoming: try await api.get("/api/loops/schedule?cron=\(API.q(cron))")["upcoming"].str)
+            return ScheduleCheck(upcoming: try await api.get("/api/loops/schedule?cron=\(API.q(cron))")["upcoming"].array.compactMap(\.string))
         } catch let e as APIError {
             return ScheduleCheck(problem: e.message)
         } catch {

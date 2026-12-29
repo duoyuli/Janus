@@ -39,7 +39,12 @@ package struct ScheduleFields: View {
                     if let problem = checked.problem {
                         Text(problem).foregroundStyle(Color.del).fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Text(checked.upcoming).foregroundStyle(Color.dim).lineLimit(2)
+                        // A time goes on the next line whole.
+                        FlowLayout(spacing: 4, lines: 2) {
+                            ForEach(Array(checked.upcoming.enumerated()), id: \.offset) { Text($1) }
+                        }
+                        .foregroundStyle(Color.dim)
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 .font(.note)

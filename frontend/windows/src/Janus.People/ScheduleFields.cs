@@ -14,9 +14,9 @@ public sealed partial class ScheduleFields : UserControl
     private readonly Many<int> minutes;
     private readonly Action changed;
     private readonly KeyedPanel rows = new() { Spacing = 8 };
-    private readonly TextBlock comes = Parts.Text("", Face.Note, Theme.Dim, wrap: true);
-    /// <summary>「接下来：…」, as the server writes when the schedule comes round; empty while unknown. Why it is none.</summary>
-    private (string Next, string? Wrong) upcoming = ("", null);
+    private readonly Flow comes = new() { Across = 4, Down = 2, VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>「接下来：… ·」「…」, as the server writes when the schedule comes round, each time a piece that stays on one line; empty while unknown. Why it is none.</summary>
+    private (Many<string> Next, string? Wrong) upcoming = ([], null);
     private int checks;
     private string? asked;
     private readonly bool made;
@@ -35,7 +35,7 @@ public sealed partial class ScheduleFields : UserControl
     public ScheduleDraft Now { get; private set; }
 
     /// <summary>Why it cannot be saved yet; null when it can.</summary>
-    public string? Blocked => Now.Schedule is null || upcoming is { Next.Length: > 0, Wrong: null } ? null : upcoming.Wrong ?? L.Text("正在核对时间");
+    public string? Blocked => Now.Schedule is null || upcoming is { Next.Count: > 0, Wrong: null } ? null : upcoming.Wrong ?? L.Text("正在核对时间");
 
     private void Put(ScheduleDraft to)
     {
@@ -54,7 +54,9 @@ public sealed partial class ScheduleFields : UserControl
     private void Lay()
     {
         var now = Now;
-        (comes.Text, comes.Foreground) = (upcoming.Wrong ?? upcoming.Next, upcoming.Wrong is null ? Theme.Dim : Theme.Del);
+        comes.Children.Clear();
+        if (upcoming.Wrong is { } wrong) comes.Children.Add(Parts.Text(wrong, Face.Note, Theme.Del, wrap: true));
+        else foreach (var time in upcoming.Next) comes.Children.Add(Parts.Text(time, Face.Note, Theme.Dim));
         // The parts of the time stay as they are while they are picked in; another shape brings its own.
         rows.Show([
             new("often", null, () => new ChoiceField(L.Text("什么时候"), [.. offered.Select(o => new Option(o.ToString(), Called(o)))], now.When.ToString(), o => Put(Now.In(Enum.Parse<ScheduleDraft.Often>(o))))),
@@ -103,7 +105,7 @@ public sealed partial class ScheduleFields : UserControl
         if (cron == asked) return;
         asked = cron;
         var mine = ++checks;
-        upcoming = ("", null);
+        upcoming = ([], null);
         if (cron is { Length: > 0 })
         {
             Tell();
@@ -113,7 +115,7 @@ public sealed partial class ScheduleFields : UserControl
             if (mine != checks) return;
             upcoming = came;
         }
-        else if (cron is not null) upcoming = ("", L.Text("写一条 5 段的 cron 表达式：分 时 日 月 星期"));
+        else if (cron is not null) upcoming = ([], L.Text("写一条 5 段的 cron 表达式：分 时 日 月 星期"));
         Tell();
     }
 }
