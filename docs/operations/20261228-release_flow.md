@@ -98,10 +98,10 @@ just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 <a id="windows_release"></a>
 ## Windows 安装包
 
-打标签后不用另做什么：工作流打包、真的装一遍，等 Mac 的 Release 建好，再给更新清单签名，加上安装包和更新文件，把 Windows 加进下载表。
+打标签后不用另做什么：工作流打包、核对文件，等 Mac 的 Release 建好，再给更新清单签名，加上安装包和更新文件，把 Windows 加进下载表。
 
 - 清单里没有 Windows 一段的 Release，Windows 应用当作没有。
-- 会多打两个带临时钥匙的包，只用来试更新，不发布。正式包不收它们签的更新，所以对它只试安装和拒绝。
+- **只核对，不安装**，和[本机发](20261229-release_local.md#release_windows)同一个标准：应用在没装过别的东西的 Windows 上缺不缺文件，版本号、更新来源和公钥对不对，更新包和安装包里的文件齐不齐，差分拼不拼得回完整包（[`package.py`](../../frontend/windows/scripts/package.py)）。安装、更新和卸载在[打标记之前](#tested)试过，用临时钥匙的包也只在那时打。
 - 差分是和同一渠道里上一个有 Windows 文件的版本比的，第一次没有。那一版只有旧清单也行。
 
 <a id="windows_keys"></a>
