@@ -754,7 +754,13 @@ impl Sessions {
             // after the first prompt as they would in a turn.
             let mut prompt = {
                 let mut st = h.hub().st.lock().unwrap();
-                st.notes.remove("lead").unwrap_or_default().into_iter().map(|n| n.msg).collect::<Vec<_>>()
+                let notes = st.notes.remove("lead").unwrap_or_default();
+                // Under the lock they are taken with: whoever asks whether it is at work sees them
+                // waiting, or it in the turn they begin.
+                if !notes.is_empty() {
+                    st.main.set_in_turn(true);
+                }
+                notes.into_iter().map(|n| n.msg).collect::<Vec<_>>()
             };
             let later = prompt.split_off(crate::messages::first_batch(&prompt));
             ctl.queued.extend(later);

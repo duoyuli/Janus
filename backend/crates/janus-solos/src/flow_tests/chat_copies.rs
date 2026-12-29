@@ -167,6 +167,24 @@ async fn a_chat_works_in_a_free_folder_itself() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// From the moment a chat is made until its reply is there, its folder is never free: not while its first
+/// message goes from waiting into the turn either.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_is_not_free_while_a_chats_first_turn_begins() {
+    let h = clean("copy-begins");
+    let top = h.repo.real_path().unwrap();
+    let id = chat_in(&h, "你好").await;
+    // Asked over and over, on a thread of its own: the moment is short.
+    let (solos, chat) = (h.solos.clone(), id.clone());
+    let freed_early = tokio::task::spawn_blocking(move || {
+        while solos.chat_at_work(&top).is_some() {}
+        !replied(&events(&solos, &chat), "你好")
+    });
+    let freed_early = tokio::time::timeout(std::time::Duration::from_secs(30), freed_early).await;
+    assert!(!freed_early.expect("its turn ends").unwrap(), "free before the chat's first turn was over");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// After a restart, and when its copy was removed by hand, the chat goes on where it was, with what it
 /// committed; its session is told the same.
 #[tokio::test(flavor = "multi_thread")]
