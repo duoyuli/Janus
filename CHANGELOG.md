@@ -27,8 +27,8 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：你正在回答的问题已经在别处答掉时，写了一半的字移到输入框，不再丢掉，也不会误填进下一个问题。
 - 修复：回复里的文件链接，文件名带空格的也点得开。
 - 修复：用网址连接的 MCP 服务器中途断开时，写明这次调用可能已经执行，不再显示一段英文报错；旧版协议的服务器断开时马上结束，不再等到超时。
-- 其他：升级了服务和管家用到的几个依赖。
-- 其他：数据版本升到 162。升级前照常自动备份。
+- 升级了服务和管家用到的几个依赖。
+- 数据版本升到 162。升级前照常自动备份。
 
 **Mac and Windows**
 
@@ -51,8 +51,8 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: when a question you are answering is answered elsewhere, what you had written moves to the message box. It is no longer lost, or typed into the next question.
 - Fixed: links to files in replies open when the file name has spaces.
 - Fixed: when an MCP server reached by URL drops the connection halfway, Janus says the call may have run instead of showing a raw error; with a server on the older protocol, the call ends at once instead of waiting until it times out.
-- Other: several dependencies of the service and the steward are upgraded.
-- Other: the data version is now 162. A backup is made before the upgrade, as always.
+- Several dependencies of the service and the steward are upgraded.
+- The data version is now 162. A backup is made before the upgrade, as always.
 
 ## 2026.12.28.1
 
