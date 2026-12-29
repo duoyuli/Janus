@@ -93,11 +93,11 @@ Janus 从外面取来、在用户或维护者的机器上运行的东西：从�
 <a id="hosted_runner"></a>
 ## GitHub 托管的机器
 
-[`release.yml`](../../.github/workflows/release.yml) 和 [`release-windows.yml`](../../.github/workflows/release-windows.yml) 在 GitHub 的机器上打包、签名和发布，推送后的检查（[`ci.yml`](../../.github/workflows/ci.yml)）也在那里。那些机器不归我们管：
+[`release.yml`](../../.github/workflows/release.yml) 和 [`release-windows.yml`](../../.github/workflows/release-windows.yml) 在 GitHub 的机器上打包、签名和发布，推送后的检查（[`ci.yml`](../../.github/workflows/ci.yml)、[`ci-mac.yml`](../../.github/workflows/ci-mac.yml)）也在那里。那些机器不归我们管：
 
 - **能签名、能发布的任务都在 `release` 环境里。** 环境只让 `v*` 标签进，分支和手动运行拿不到里面的密钥。这些任务只运行仓库自己的脚本和 GitHub 官方的 action，不编译，也不用第三方的 action；签名的密钥只给签名那一步。
 - **编译的任务只读仓库。** 它们会运行第三方依赖的构建脚本，所以只在编译正式包的那一步拿到管家登录 GitHub 用的密钥，它本来就随安装包公开，[为什么](../decisions/20261228-release_machines.md#windows_secret)。编译的机器被攻破时，偷不走签名的密钥，也写不了仓库，但能让我们给它改过的程序签名。
-- **别的工作流没有密钥，也不能写仓库**，只有[重新排队](20261228-release_flow.md#queueing)的任务能重跑工作流，[查提交测过没有](20261101-ci_release.md#ci)的任务另外能读运行记录和缓存的名字。测试只用替身。再加密钥先写决策。
+- **别的工作流没有密钥，也不能写仓库**，只有[没排到机器时重跑](20261228-release_flow.md#queueing)的任务能重跑工作流，[查提交测过没有](20261101-ci_release.md#ci)的任务另外能读运行记录和缓存的名字。测试只用替身。再加密钥先写决策。
 - 签名和发布只收同一次运行打的包。附件任何人都能下载，里面只有公开的代码编出来的程序和测试编的内容。
 - **缓存只放依赖，发布不用。** 第三方 crate 的源码包和编译结果下一轮 CI 直接用，不重新核对；写进去的只有推到 `main` 的运行。发布的工作流不读缓存，也不取别的运行的附件，由源码测试检查。
 - **Pull Request 不触发任何工作流**，也同样不批准外部贡献者的工作流。

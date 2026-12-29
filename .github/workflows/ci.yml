@@ -1,7 +1,7 @@
 # Whether the code is right: lints, builds, and the tests that run no product. Every push to main and to a ci/ branch, on GitHub's own
 # machines; pull requests run nothing. What starts the whole product, with a window or without, is tried before a release on the
 # maintainer's Mac (just e2e, just e2e-windows run), and the files a release is made of are looked at as they are packed (release.yml,
-# release-windows.yml): the three ask different things, and none asks what another does.
+# release-windows.yml): the three ask different things. A Mac's part of this is in ci-mac.yml, for there may be no Mac to run it.
 #
 #   before            whether this commit passed already, on a ci/ branch
 #   repository        what is the same on every system: the documents, the rules of the source, the scripts that test and release

@@ -6,7 +6,7 @@
 #   check ─ mac-build ─ mac-sign ─ mac-publish
 #
 # GitHub cancels a job that got no machine within 15 minutes, and its Apple silicon Macs are often short: only
-# mac-build needs one, release-retry.yml queues it again, and `just release-mac <tag>` does all of this on the
+# mac-build needs one, no-mac.yml queues it again, and `just release-mac <tag>` does all of this on the
 # maintainer's own Mac. Run by hand it packs and signs the app as an artifact and publishes nothing.
 #
 # The jobs that hold a key or may write are in the environment `release`, which GitHub gives to tags v* alone. They

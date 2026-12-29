@@ -921,11 +921,12 @@ class Retrying(Release):
 
     def retry(self, *stopped, attempt=1):
         (self.home / "run").write_text(json.dumps({"attempt": attempt, "stopped": stopped}))
-        return [SCRIPTS / "retry-release.sh", "7"]
+        return [SCRIPTS / "rerun-unmet.sh", "7"]
 
     def test_only_a_run_that_got_no_machine_is_queued_again(self):
         self.passes(*self.retry((9, "Process completed with exit code 1.")))
         self.passes(*self.retry((0, "The run was canceled by a person.")))
+        self.passes(*self.retry((9, "The job has exceeded the maximum execution time of 1h0m0s")))
         self.passes(*self.retry(self.NO_MACHINE, (9, "Process completed with exit code 1.")))
         self.refused("just release-mac", *self.retry(self.NO_MACHINE, attempt=10))
         self.assertEqual(self.asked("rerun-failed-jobs"), [])

@@ -71,7 +71,7 @@ public sealed partial class ReleaseTests
             Assert.Contains("\npermissions:\n  contents: read\n", text[..text.IndexOf("\njobs:\n", StringComparison.Ordinal)], StringComparison.Ordinal);
         });
         Assert.Equal([
-            "release-retry.yml retry actions: write",
+            "no-mac.yml retry actions: write",
             "release-windows.yml windows-publish contents: write",
             "release.yml mac-publish contents: write",
         ], (from job in Jobs() from Match write in Write().Matches(job.Text) select $"{job.Workflow} {job.Job} {write.Value.Trim()}").Order(StringComparer.Ordinal));
