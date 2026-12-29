@@ -9,6 +9,7 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
+use janus_model::solo::ops::resumes_after;
 use janus_model::who::Who;
 use janus_store::{ConfigKind, Db, sql_status, wire};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -500,8 +501,21 @@ pub trait RecordsDb {
     fn dispatched_by_chat(&self, chat_id: &str) -> Result<Vec<RecordRow>>;
 
     /// Whether the person has taken record `id` over from the chat that dispatched it: they wrote in
-    /// it since that chat last did. From then on what comes of it is theirs, and the chat is not told.
+    /// it since that chat last did, the steward passing on their words not counting. From then on what
+    /// comes of it is theirs, and the chat is not told.
     fn taken_over(&self, id: &str) -> Result<bool>;
+
+    /// The chat that dispatched `row` and hears what comes of it: none once the person stopped or
+    /// deleted that chat, made it a team's, or took `row` over.
+    fn heard_by(&self, row: &RecordRow) -> Result<Option<RecordRow>> {
+        let Some(chat) = row.origin.chat_id().map(|id| self.record(id)).transpose()?.flatten() else {
+            return Ok(None);
+        };
+        let hears = chat.kind == RecordKind::Solo(SoloKind::Chat)
+            && resumes_after(SoloKind::Chat, chat.status).is_ok()
+            && !self.taken_over(&row.id)?;
+        Ok(hears.then_some(chat))
+    }
 
     /// The goal runs of project `project` with a delivery (`run.delivered`) after `after` (ms), by
     /// their log and whenever they were made, latest delivery first; not the cancelled ones.
@@ -871,6 +885,7 @@ impl RecordsDb for Db {
         // What the chat says there is Janus's to send, and marked (`Sessions::post_from_chat`).
         Ok(self.conn().query_row(
             "SELECT EXISTS (SELECT 1 FROM events WHERE record_id = ?1 AND type = ?2 AND actor = ?3
+               AND data ->> '$.by' IS NULL
                AND seq > COALESCE((SELECT MAX(seq) FROM events WHERE record_id = ?1 AND type = ?2 AND actor = ?4
                                      AND data ->> '$.by' IS NOT NULL), 0))",
             params![id, EventKind::UserMessage.as_str(), Actor::User.as_str(), Actor::Janus.as_str()],

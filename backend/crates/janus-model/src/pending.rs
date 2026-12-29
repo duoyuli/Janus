@@ -5,6 +5,7 @@
 //! out from the events (`janus_view`); the inbox, goal runs, the Loops and the steward read them.
 
 use crate::json::{list, text, truthy};
+use crate::session::first_asked::FirstAsked;
 use crate::session::permission::PermissionKind;
 use janus_base::lang::Lang;
 use janus_base::text::show_hidden;
@@ -118,6 +119,12 @@ pub struct PendingFact {
     /// kinds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quota: Option<QuotaAsk>,
+    /// Who has a question before the person does (`Request::first`).
+    #[serde(skip)]
+    pub first: Option<FirstAsked>,
+    /// Why a question came back to the person from who had it first (`question.returned`'s data).
+    #[serde(skip)]
+    pub returned: Value,
     /// Why the lead waits for the person, for its own session's item; none for the other kinds.
     #[serde(skip)]
     pub lead_stop: Option<LeadStop>,
@@ -156,6 +163,8 @@ impl PendingFact {
             other: String::new(),
             by_lead: false,
             quota: None,
+            first: None,
+            returned: Value::Null,
             lead_stop: None,
             approval: None,
             data: Value::Null,

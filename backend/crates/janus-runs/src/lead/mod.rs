@@ -573,13 +573,23 @@ impl Runs {
             if !live {
                 continue;
             }
-            let esc = ev(EventKind::QuestionEscalated, Actor::Janus, "负责人已经结束，协作者的提问转交给你")
-                .to(Actor::User)
-                .data(json!({
-                    "key": key, "reason": "负责人的会话已经结束，没有人在看板上回答这个问题。",
-                    "recommend": e.data.as_ref().map_or(&Value::Null, |d| &d["recommend"]),
-                }));
+            let mut data = json!({
+                "key": key, "reason": "负责人的会话已经结束，没有人在看板上回答这个问题。",
+                "recommend": e.data.as_ref().map_or(&Value::Null, |d| &d["recommend"]),
+            });
+            let first = self.first_asked(&run.hub.id);
+            let said = match &first {
+                Some(first) => format!("负责人已经结束，协作者的提问先问 {}", first.name),
+                None => "负责人已经结束，协作者的提问转交给你".into(),
+            };
+            if let Some(first) = &first {
+                data["firstAsked"] = json!(first);
+            }
+            let esc = ev(EventKind::QuestionEscalated, Actor::Janus, said).to(Actor::User).data(data);
             self.sessions.emit(run, esc.subtask(e.subtask.as_deref().unwrap_or_default()));
+            if first.is_some() {
+                self.ask_first(&run.hub.id, &key);
+            }
         }
     }
 

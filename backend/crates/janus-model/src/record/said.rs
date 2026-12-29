@@ -11,6 +11,7 @@ use crate::record::log::Event;
 use crate::record::quota::{Moved, RanOut, Settled};
 use crate::record::status::{AfterRestart, RecordFailure};
 use crate::run::issues::IssueKind;
+use crate::session::first_asked::Returned;
 use crate::session::goal_settle::GoalState;
 use crate::session::status::{Parked, StatusNote};
 use crate::session::withdrawal::Withdrawal;
@@ -87,6 +88,13 @@ pub fn said(e: &Event, l: Lang) -> String {
         EventKind::LoopRetuned => Retuned::deserialize(d).map_or_else(|_| e.text.clone(), |r| r.text(l)),
         EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
             Some(why) => why.text(l).to_string(),
+            None => e.text.clone(),
+        },
+        EventKind::QuestionReturned => match d["why"].as_str().and_then(Returned::parse) {
+            Some(why) => {
+                let why = why.text(&text(&d["name"]), l);
+                tr!(l, "问题转给你：{why}", "The question is yours now: {why}")
+            }
             None => e.text.clone(),
         },
         EventKind::MemberStatus => StatusNote::parse(&text(&d["note"]))

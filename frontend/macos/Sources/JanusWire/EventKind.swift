@@ -119,6 +119,7 @@ package enum EventKind: String {
     // Requests that wait on someone
     case questionAsked = "question.asked"
     case questionEscalated = "question.escalated"
+    case questionReturned = "question.returned"
     case questionAnswered = "question.answered"
     case answerDelivered = "answer.delivered"
     case approvalRequested = "approval.requested"

@@ -11,6 +11,7 @@ use crate::Solos;
 use janus_kernel::records::RecordOrigin;
 use janus_kernel::records::chats::ChatsDb;
 mod propose;
+mod questions;
 mod tidy;
 
 pub use propose::*;

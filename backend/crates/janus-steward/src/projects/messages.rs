@@ -1,7 +1,8 @@
 //! What a run the steward dispatched does that the person hears of: a question passed to
 //! them, an approval or a form waiting, a delivery, a failure, a stop, a lead with no sign of work,
-//! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what a chat it started said when a turn ended,
-//! until the person takes the chat over; and the same of the other goal runs of every project but
+//! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what
+//! a chat it started asks, and what it said when a turn ended, until the person takes the chat over; what
+//! waits on the person in the work such a chat dispatched; and the same of the other goal runs of every project but
 //! their deliveries and stops, and a Loop's session waiting long for an agent seat. Janus writes each into the
 //! steward's conversation from the events, in words of its own, without the model; a run asked
 //! for from WeChat, and the other runs while WeChat is connected, have them sent there too
@@ -23,7 +24,7 @@ use janus_base::lang::Lang;
 use janus_base::text::{clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::json::text;
 use janus_model::json::texts;
 use janus_model::pending::PendingFact;
@@ -32,6 +33,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::status::StatusNote;
 use janus_session::row_title;
 use serde_json::{Value, json};
@@ -43,6 +45,7 @@ use tokio::sync::broadcast::error::RecvError;
 /// are), looked over again in every run's log when they went by unseen.
 const RUN_KINDS: &[EventKind] = &[
     EventKind::QuestionEscalated,
+    EventKind::QuestionReturned,
     EventKind::ApprovalRequested,
     EventKind::InputRequested,
     EventKind::RunDelivered,
@@ -72,6 +75,9 @@ pub(super) enum Noted {
     /// A run the steward dispatched to a project still there, or a chat it started there or in
     /// none: all it does that the person hears of.
     Dispatched(Box<Dispatch>),
+    /// Work a chat it started dispatched: what the person has to do about it. How it goes, that chat
+    /// hears and says itself.
+    Below(Box<Dispatch>),
     /// Any other goal run, or a Loop's session, for what `other_writes` names. Its project's
     /// name, and whether it is still there: the steward answers nothing for one removed.
     Other { project: String, there: bool },
@@ -121,7 +127,9 @@ fn holdup(kind: TeamMessageKind) -> Option<PendingKind> {
 
 fn message_kind(e: &Event) -> Option<TeamMessageKind> {
     Some(match e.kind() {
-        EventKind::QuestionEscalated => TeamMessageKind::Question,
+        // One the chat that dispatched the run has first is told once it comes to the person.
+        EventKind::QuestionEscalated if e.data.as_ref().and_then(FirstAsked::of).is_some() => return None,
+        EventKind::QuestionEscalated | EventKind::QuestionReturned => TeamMessageKind::Question,
         EventKind::ApprovalRequested => TeamMessageKind::Approval,
         EventKind::InputRequested => TeamMessageKind::Input,
         EventKind::RunDelivered => TeamMessageKind::Delivered,
@@ -315,13 +323,24 @@ impl Steward {
 
     /// Whose run `row` is, an event of kind `kind` in it, when the person hears of it in the conversation: a run the
     /// steward dispatched to a project still there, or a chat it started there or in
-    /// none; any other goal run, for what `other_writes` names; none for the rest.
-    pub(super) fn noted(&self, kind: TeamMessageKind, row: &janus_kernel::records::RecordRow) -> Result<Option<Noted>> {
+    /// none; what such a chat dispatched, for what waits on the person; any other goal run, for what
+    /// `other_writes` names; none for the rest.
+    pub(super) fn noted(&self, kind: TeamMessageKind, row: &RecordRow) -> Result<Option<Noted>> {
         let d = self.k.db.dispatch_of_run(&row.id)?;
         if let Some(d) = d.map(|d| self.as_it_stands(d, row))
             && self.place_there(&d.to.project)
         {
             return Ok(Some(Noted::Dispatched(Box::new(d))));
+        }
+        if let Some(d) = self.heard_for(row)?
+            && self.place_there(&d.to.project)
+        {
+            let theirs = kind.asks() || (row.kind == RecordKind::Goal && holdup(kind).is_some());
+            return Ok(theirs.then(|| Noted::Below(Box::new(d))));
+        }
+        // What the person's own chat dispatched and still hears of fails to that chat.
+        if kind == TeamMessageKind::Failed && self.k.db.heard_by(row)?.is_some() {
+            return Ok(None);
         }
         // What another run writes is known before its project is looked up.
         if !other_writes(row.kind, kind) {
@@ -344,8 +363,8 @@ impl Steward {
     /// the steward is set up: of a run it dispatched to a project still there, what the
     /// person hears of; of any other goal run, what it asks,
     /// its failure and what holds it up, and of a Loop's session a long wait for a seat; an ask
-    /// or a holdup only while it lasts. Of a chat it started, only a turn ending, until the person
-    /// takes the chat over. None for anything else, and for an event noted already.
+    /// or a holdup only while it lasts. Of a chat it started, a turn ending and what it asks, until
+    /// the person takes the chat over. None for anything else, and for an event noted already.
     fn team_message_of_event(&self, e: &Event, n: i64) -> Result<Option<Note>> {
         let Some(kind) = message_kind(e) else { return Ok(None) };
         // Written once: an event seen again (caught up, or twice on the stream) costs one read.
@@ -360,8 +379,9 @@ impl Steward {
         let Some(noted) = self.noted(kind, &row)? else { return Ok(None) };
         let chat = matches!(&noted, Noted::Dispatched(d) if d.to.target() == DispatchTarget::Chat);
         // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
-        // of a chat, only what it said, while the steward still holds it.
-        if chat != (kind == TeamMessageKind::Replied) {
+        // of a chat, what it said and what it asks, while the steward still holds it.
+        let of_chat = matches!(kind, TeamMessageKind::Replied) || kind.asks();
+        if (chat && !of_chat) || (!chat && kind == TeamMessageKind::Replied) {
             return Ok(None);
         }
         if let Noted::Dispatched(d) = &noted
@@ -479,7 +499,7 @@ impl Steward {
         // Where it is told: where the person asked for the run; another run goes to WeChat
         // whenever WeChat is connected.
         let (to, via) = match &noted {
-            Noted::Dispatched(d) => (self.passed(d, l), d.asked.via()),
+            Noted::Dispatched(d) | Noted::Below(d) => (self.passed(d, l), d.asked.via()),
             Noted::Other { project, .. } => {
                 (PassedTo::Team { project: project.clone() }, if connected { Via::Wechat } else { Via::App })
             }
@@ -545,7 +565,7 @@ impl Steward {
     }
 
     fn one_team_message_current(&self, t: TeamMessage) -> Result<bool> {
-        if !t.asks() && holdup(t.kind).is_none() {
+        if !t.kind.asks() && holdup(t.kind).is_none() {
             return Ok(true);
         }
         let Some(row) = self.k.db.record(&t.run)? else { return Ok(false) };
@@ -574,7 +594,16 @@ impl Steward {
         let mut dispatches: HashMap<String, Dispatch> =
             self.k.db.dispatches_of_runs(&runs)?.into_iter().filter_map(|d| Some((d.run.clone()?, d))).collect();
         let mut about = HashMap::new();
+        let mut about_of = |row: &RecordRow, to: PassedTo, page: &RecordRow| {
+            let shown = About { to: to.words(l), title: row_title(row, l), kind: page.kind, page: page.id.clone() };
+            about.insert(row.id.clone(), shown);
+        };
         for row in self.k.db.records_of(&runs)? {
+            // Work a chat the steward started dispatched is dealt with in that chat.
+            if let Some((d, chat)) = self.started_above(&row)? {
+                about_of(&row, self.passed(&d, l), &chat);
+                continue;
+            }
             let to = match dispatches.remove(&row.id) {
                 Some(d) => self.passed(&self.as_it_stands(d, &row), l),
                 // Another run: its project, as it is named now, or as the run has it once it is gone.
@@ -584,7 +613,7 @@ impl Steward {
                     PassedTo::Team { project }
                 }
             };
-            about.insert(row.id.clone(), About { to: to.words(l), title: row_title(&row, l), kind: row.kind });
+            about_of(&row, to, &row);
         }
         Ok(TeamMessageParts { messages: notes, about })
     }
@@ -618,7 +647,7 @@ impl Steward {
         let words = m.text.split_once('\n').map_or("", |(_, words)| words);
         let delivery = ts[0].wechat.map(|d| crate::view::brief_delivery(d, l));
         if let [t] = ts.as_slice() {
-            let About { to, title, kind } = parts.about.get(&t.run).cloned().unwrap_or_default();
+            let About { to, title, kind, page } = parts.about.get(&t.run).cloned().unwrap_or_default();
             let solo = kind != RecordKind::Goal;
             return json!({
                 "head": format!("◆ {to}"),
@@ -626,8 +655,8 @@ impl Steward {
                 "title": goal_title(&title),
                 "words": words,
                 // The page it opens: a run's, or a chat's or a Loop's.
-                "run": (!solo).then_some(&t.run),
-                "solo": solo.then_some(&t.run),
+                "run": (!solo).then_some(&page),
+                "solo": solo.then_some(&page),
                 "open": open_words(kind, l),
                 // How it went to WeChat, when it was to go there.
                 "delivery": delivery,
@@ -669,11 +698,13 @@ pub(crate) struct TeamMessageParts {
     about: HashMap<String, About>,
 }
 
-/// What a team message's run, chat or Loop session shows: whom it went to, its title, what it is.
+/// What a team message's run, chat or Loop session shows: whom it went to, its title, what it opens.
 #[derive(Clone, Default)]
 struct About {
     to: String,
     title: String,
+    /// The record it opens, and what that is.
+    page: String,
     kind: RecordKind,
 }
 
@@ -730,5 +761,18 @@ mod tests {
         assert!(!other_writes(looped, TeamMessageKind::Failed) && !other_writes(looped, TeamMessageKind::Question));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Consolidation), TeamMessageKind::SeatWait));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Chat), TeamMessageKind::SeatWait));
+    }
+
+    /// A question the chat that dispatched the run has first is not the person's yet; once it comes
+    /// back to them it is told as any question is.
+    #[test]
+    fn a_question_asked_of_a_chat_first_is_told_once_it_comes_back() {
+        let kind = |k: EventKind, d: Value| message_kind(&event(k, d));
+        let first = json!({ "key": "q1", "firstAsked": { "chat": "r-1", "name": "接口人" } });
+        assert_eq!(kind(EventKind::QuestionEscalated, first), None);
+        let back = json!({ "key": "q1", "why": "unanswered", "name": "接口人" });
+        assert_eq!(kind(EventKind::QuestionReturned, back), Some(TeamMessageKind::Question));
+        assert_eq!(kind(EventKind::QuestionEscalated, json!({ "key": "q1" })), Some(TeamMessageKind::Question));
+        assert!(RUN_KINDS.contains(&EventKind::QuestionReturned));
     }
 }

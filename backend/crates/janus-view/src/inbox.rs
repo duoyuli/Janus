@@ -115,6 +115,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             run: row.id.clone(),
             run_kind: row.kind,
             owner: row.kind.owner(),
+            at: None,
             goal: row.goal.clone(),
             run_title: janus_session::row_title(row, words.lang),
             project: janus_model::json::text(&row.snapshot["project"]["id"]),

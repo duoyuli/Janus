@@ -139,6 +139,8 @@ impl App {
             janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
         let chats: std::sync::Weak<dyn janus_ports::FolderWork> = solos.me.clone();
         runs.meet_chats(chats);
+        let asking: std::sync::Weak<dyn janus_ports::HearsFirst> = solos.me.clone();
+        runs.meet_askers(asking);
         let holding = janus_holding::Holding::new(
             k.clone(),
             agents.clone(),
@@ -193,11 +195,12 @@ impl App {
     /// After a restart, what the previous process left unfinished, in the order each relies on:
     /// goal runs and the Solos put their records on record as interrupted, then the session layer
     /// interrupts the commands that were running and withdraws the requests nobody waits on any
-    /// more.
+    /// more; the questions still open that a chat had first then wait for the person.
     pub fn recover(&self) -> anyhow::Result<()> {
         self.runs.recover()?;
         self.solos.recover()?;
-        self.sessions.recover()
+        self.sessions.recover()?;
+        self.solos.return_questions()
     }
 }
 

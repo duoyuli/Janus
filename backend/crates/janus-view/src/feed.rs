@@ -189,7 +189,7 @@ impl FeedFold {
             }
             if let Some(mut p) = post(e, d, st, &mut handed, w) {
                 p.you = match p.kind {
-                    PostKind::Ask => st.inbox.iter().any(|r| r.key == p.key && !r.key.is_empty()),
+                    PostKind::Ask => st.waiting().any(|r| r.key == p.key && !r.key.is_empty()),
                     PostKind::Delivery => p.n == delivered && review.is_some_and(|r| r.merge_waits),
                     _ => false,
                 };
@@ -197,7 +197,11 @@ impl FeedFold {
                     p.brief = brief(&p.text);
                 }
                 if p.kind == PostKind::Ask && !p.you {
-                    p.settled = settled(st, &p.key, e.kind(), w);
+                    let first = st.inbox.iter().find(|r| r.key == p.key).and_then(|r| r.first.as_ref());
+                    p.settled = match first {
+                        Some(first) => super::words::first_has_it(&first.name, w.lang),
+                        None => settled(st, &p.key, e.kind(), w),
+                    };
                 }
                 out.push(p);
             }
@@ -508,7 +512,10 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::QuestionAnswered => {
             subtask.as_ref()?;
             p.kind = PostKind::Message;
-            p.title = l.pick("回答", "Answer").into();
+            p.title = match st.answered_by.get(&text(&d["key"])) {
+                Some(name) => tr!(l, "{name} 的回答", "Answer from {name}"),
+                None => l.pick("回答", "Answer").into(),
+            };
             p.text = text(&d["answer"]);
             p.lines = [text(&d["note"])].into_iter().filter(|s| !s.is_empty()).collect();
         }
@@ -631,7 +638,10 @@ fn settled(st: &RunState, key: &str, kind: EventKind, w: &Words) -> String {
                 Value::String(s) => s.clone(),
                 v => v.to_string(),
             };
-            tr!(l, "回答：{}", "Answered: {}", clip(&a, 200))
+            match st.answered_by.get(key) {
+                Some(name) => tr!(l, "{name} 答了：{}", "{name} answered: {}", clip(&a, 200)),
+                None => tr!(l, "回答：{}", "Answered: {}", clip(&a, 200)),
+            }
         }
         None => match st.withdrawn.get(key) {
             Some(why) => why.settled(l).into(),

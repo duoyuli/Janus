@@ -5,7 +5,7 @@
 use super::{By, SessionAction, SessionTarget};
 use crate::Sessions;
 use crate::messages::ReadWith;
-use crate::{ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
+use crate::{Ask, ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
 use anyhow::{Result, anyhow, bail};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
@@ -189,6 +189,10 @@ impl Sessions {
     ) -> Result<Value> {
         let mut data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
         by.mark(&mut data);
+        // An approval or a form is decided (`decide`), never answered in words.
+        if h.hub().st.lock().unwrap().pending.get(key).is_some_and(|p| p.ask != Ask::Question) {
+            bail!("{key} 不是问题，不能用文字回答");
+        }
         let said = ev(EventKind::QuestionAnswered, Actor::User, format!("回答：{answer}"))
             .subtask(subtask)
             .to(Actor::of(member))

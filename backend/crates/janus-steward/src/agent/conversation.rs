@@ -384,7 +384,7 @@ impl Steward {
         let Some(before) = before.filter(|b| b.via == said.via && !asked(b)) else { return Ok(None) };
         let since = |m: &&Message| m.kind == MessageKind::Team && m.at >= before.at && m.at <= said.at;
         let since: Vec<&str> = earlier.iter().filter(since).map(|m| m.id.as_str()).collect();
-        if self.k.db.team_messages_of(&since)?.iter().any(|t| t.asks()) {
+        if self.k.db.team_messages_of(&since)?.iter().any(|t| t.kind.asks()) {
             return Ok(None);
         }
         Ok(Some(before.id.clone()))
