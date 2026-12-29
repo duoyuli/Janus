@@ -17,7 +17,7 @@ internal sealed partial class EmployeeForm : View
     private readonly EmployeeEdit edit;
     private readonly Action<string> look;
     private readonly TextField name, duty, prompt;
-    private readonly KeyedPanel group = new(), underDuty = new() { Spacing = 8 }, underPrompt = new(), engine = new(), switches = new();
+    private readonly KeyedPanel group = new() { VerticalAlignment = VerticalAlignment.Center }, underDuty = new() { Spacing = 8 }, underPrompt = new(), engine = new(), switches = new();
     /// <summary>What had the keyboard when saving began, and has it again after.</summary>
     private Control? before;
 
@@ -66,7 +66,6 @@ internal sealed partial class EmployeeForm : View
     private static TextBlock Kept(string group)
     {
         var words = Parts.Text(group);
-        words.VerticalAlignment = VerticalAlignment.Center;
         ToolTipService.SetToolTip(words, L.Text("Janus 自带的，固定在这一组"));
         return words;
     }
