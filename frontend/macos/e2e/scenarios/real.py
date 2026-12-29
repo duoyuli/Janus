@@ -187,13 +187,13 @@ def forget_agents(home):
         shutil.rmtree(os.path.join(home, "data", d), ignore_errors=True)
 
 
-def drive(api, run, c, timeout, until=None):
-    """Wait for the run to settle, answering what reaches the person the way a cautious person
-    would: the recommended or first option, approvals allowed once. Its status then, or None once
-    `until`, asked every second with the run's events, says to stop waiting."""
+def drive(api, run, c, timeout, until=None, at="/api/runs"):
+    """Wait for the run, or the chat (`at` /api/solos), to settle, answering what reaches the person
+    the way a cautious person would: the recommended or first option, approvals allowed once. Its
+    status then, or None once `until`, asked every second with the run's events, says to stop waiting."""
     end, answered = time.time() + timeout, set()
     while time.time() < end:
-        d = api("GET", f"/api/runs/{run}")
+        d = api("GET", f"{at}/{run}")
         status = d["run"]["status"]
         if status in ("delivered", "failed", "cancelled", "interrupted"):
             return status
@@ -215,7 +215,7 @@ def drive(api, run, c, timeout, until=None):
             elif e["type"] == "input.requested":
                 body = {"type": "input", "key": key, "subtask": e.get("subtask") or "", "action": "decline"}
             if body:
-                api("POST", f"/api/runs/{run}/actions", body)
+                api("POST", f"{at}/{run}/actions", body)
                 answered.add(key)
                 c(True, f"替用户处理：{e['type']} → {body.get('answer') or body.get('label') or body.get('action')}")
         time.sleep(1 if until else 5)
