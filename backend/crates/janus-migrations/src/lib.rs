@@ -1016,6 +1016,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "直接改文件夹的任务交付之后又开始一轮时，记下那一轮开始时文件夹的样子（runs.folder_found），重启后据此认出被打断的那一轮改过没有；以前的都没有记",
         steps: &[Step::Custom(steps::runs::turns_keep_how_they_found_the_folder)],
     },
+    Migration {
+        version: 164,
+        name: "提议数字员工只归招聘顾问，派活只归接口人：数字员工和它们的每一版去掉这两个开关（proposeEmployees、canDispatch），别人开过的不再有，这两位关掉过的也有；任务和对话里的成员改为记下是固定的哪一位（fixed）",
+        steps: &[Step::Custom(steps::employees::abilities_go_with_who_they_are)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

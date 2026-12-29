@@ -575,7 +575,7 @@ fn the_goal_a_chat_gave_is_not_the_persons_word() {
     let desk = json!({ "members": [{
         "id": "lead", "name": "接口人", "duty": "", "agent": "fake", "agentName": "Codex", "lead": true, "model": "",
         "effort": "", "session": {}, "permission": "", "kind": "codex", "prompt": "", "employeePrompt": "",
-        "resources": [], "employee": "liaison", "employeeVersion": null, "proposeEmployees": false, "canDispatch": true,
+        "resources": [], "employee": "liaison", "employeeVersion": null, "fixed": "liaison",
     }] });
     app.k.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "对账", "/work/site", &desk, 700).unwrap();
     begin(&app, "g1", RecordKind::Goal, "把对账拆开做");

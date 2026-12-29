@@ -196,7 +196,7 @@ impl Solos {
                     if employees.iter().any(|p| p.changes.as_deref() == Some(id)) {
                         return Err(at(tr!(lang, "{id} 在这一批里出现了两次", "{id} is in this set twice")));
                     }
-                    if employee.fixed() && e["group"].as_str().is_some_and(|g| g.trim() != employee.group) {
+                    if employee.fixed().is_some() && e["group"].as_str().is_some_and(|g| g.trim() != employee.group) {
                         return Err(at(tr!(
                             lang,
                             "「{}」是 Janus 自带的，固定在「{}」这一组，不能换分组；去掉 group 再交",
@@ -287,7 +287,7 @@ impl Solos {
             if employee.archived() {
                 v["archived"] = json!(true);
             }
-            if employee.fixed() {
+            if employee.fixed().is_some() {
                 v["fixed"] = json!(true);
             }
             if full {
@@ -343,7 +343,7 @@ impl Solos {
                     }
                     Some(id) => {
                         let known = saved.iter().find(|known| known.id == id);
-                        let (was, fixed) = (known.map(Employee::file), known.is_some_and(Employee::fixed));
+                        let (was, fixed) = (known.map(Employee::file), known.and_then(Employee::fixed).is_some());
                         if let Some(was) = was.as_ref().filter(|_| fixed) {
                             employee.group = was.group.clone();
                         }

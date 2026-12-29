@@ -119,7 +119,7 @@ struct Dispatching {
 async fn dispatching(h: &Harness) -> Dispatching {
     let desk = janus_library::testkit::test_employee(
         "liaison",
-        json!({ "name": "接口人", "agent": "fake", "canDispatch": true }),
+        json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") }),
     );
     h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
     let begin = json!({ "project": "ws", "who": { "employee": "liaison" }, "text": "对账的两个问题" });

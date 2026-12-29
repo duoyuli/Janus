@@ -3,6 +3,7 @@
 //! by (whether something else works in the folder) still holds when the answer is on record.
 
 use super::{Checkout, GitOp, Stop, changed_files, unfinished};
+use crate::employee::fixed::Fixed;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::{tr, wire_enum};
@@ -22,9 +23,9 @@ pub enum StartedBy {
 }
 
 impl StartedBy {
-    /// The person, for work of one who may hand work out (`Employee::can_dispatch`), or may not.
-    pub fn person(can_dispatch: bool) -> StartedBy {
-        if can_dispatch { StartedBy::Dispatcher } else { StartedBy::Person }
+    /// The person, for work with one who hands work out (`Fixed::dispatches`), or with anyone else.
+    pub fn person(with: Option<Fixed>) -> StartedBy {
+        if with.is_some_and(Fixed::dispatches) { StartedBy::Dispatcher } else { StartedBy::Person }
     }
 }
 

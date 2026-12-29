@@ -21,20 +21,8 @@ pub const SHAPES: &[Shape] = &[
     Shape {
         kind: ConfigKind::Employee,
         required: &[
-            "id",
-            "name",
-            "duty", // The group it is listed under; empty for none.
-            "group",
-            "prompt",
-            "agent",
-            "model",
-            "effort",
-            "session",
-            "lead",
-            // Whether it proposes digital employees in a chat (`propose_employees`).
-            "proposeEmployees",
-            // Whether it dispatches work in a chat of a project (`dispatch`).
-            "canDispatch",
+            "id", "name", "duty", // The group it is listed under; empty for none.
+            "group", "prompt", "agent", "model", "effort", "session", "lead",
             // The hash of its picture (`data/employees/<id>/avatar.png`); empty until the start that gives it one.
             "avatar",
         ],

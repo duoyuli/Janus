@@ -13,8 +13,6 @@ pub(crate) mod stats;
 pub mod tidy;
 pub mod usage;
 
-pub use fixed::RECRUITER;
-
 use crate::Library;
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::employee::history::{Edit, Editor};
@@ -71,12 +69,6 @@ pub struct Employee {
     pub session: Value,
     /// Whether it may lead a team.
     pub lead: bool,
-    /// Whether, in a chat, it may propose new digital employees for the person to create
-    /// (`propose_employees`). Only the person turns it on, in the editor: an employee file never does.
-    pub propose_employees: bool,
-    /// Whether, in a chat of a project, it may dispatch work to others (`dispatch`). Only the person
-    /// turns it on, in the editor: neither an employee file nor a proposal ever does.
-    pub can_dispatch: bool,
     /// The hash of its picture (`data/employees/<id>/avatar.png`); empty when it has none.
     pub avatar: String,
     /// When the person archived it: it is chosen for nothing until it is restored
@@ -151,8 +143,6 @@ pub struct EmployeeInput {
     pub effort: String,
     pub session: Value,
     pub lead: bool,
-    pub propose_employees: bool,
-    pub can_dispatch: bool,
 }
 
 impl From<&Employee> for EmployeeInput {
@@ -169,8 +159,6 @@ impl From<&Employee> for EmployeeInput {
             effort: employee.effort.clone(),
             session: employee.session.clone(),
             lead: employee.lead,
-            propose_employees: employee.propose_employees,
-            can_dispatch: employee.can_dispatch,
         }
     }
 }
@@ -257,7 +245,7 @@ impl Library {
                 seed_updates: seed_updates(&employee, &self.k.assets.employees),
                 other_name: self.other_name(&employee, lang),
                 hue: self.hue(&employee),
-                fixed: employee.fixed(),
+                fixed: employee.fixed().is_some(),
                 employee,
             })
             .collect())
@@ -333,7 +321,7 @@ impl Library {
         // The session controls this employee chose, checked against what its agent declares.
         let prev = self.k.db.get::<Employee>(&id)?;
         let group = janus_model::employee::file::group_name(&input.group)?;
-        if prev.as_ref().is_some_and(Employee::fixed) && !fixed::is_fixed_group(&group) {
+        if prev.as_ref().and_then(Employee::fixed).is_some() && !fixed::is_fixed_group(&group) {
             bail!("「{name}」是 Janus 自带的，固定在「{}」这一组，不能换分组", fixed::fixed_group(self.k.language()));
         }
         let session = match input.agent.as_str() {
@@ -355,8 +343,6 @@ impl Library {
             effort: input.effort.clone(),
             session,
             lead: input.lead,
-            propose_employees: input.propose_employees,
-            can_dispatch: input.can_dispatch,
             // The picture changes through `set_employee_avatar`.
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
             // It is archived and restored by the person's own action, not by an edit.
@@ -497,12 +483,7 @@ impl Library {
         if self.k.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
             for default in self.k.assets.employees.iter() {
                 let mut employee = self.employee_of(
-                    &EmployeeInput {
-                        id: default.id.clone(),
-                        propose_employees: default.propose_employees,
-                        can_dispatch: default.can_dispatch,
-                        ..EmployeeInput::from(&default.file)
-                    },
+                    &EmployeeInput { id: default.id.clone(), ..EmployeeInput::from(&default.file) },
                     Lang::Zh,
                 )?;
                 employee.default_name = true;
@@ -842,12 +823,6 @@ mod seed_tests {
             assert_eq!(
                 (employee["prompt"].as_str().unwrap(), employee["seed"]["prompt"].as_str().unwrap()),
                 (default.file.prompt.as_str(), text_hash(&default.file.prompt).as_str())
-            );
-            assert_eq!(
-                employee["proposeEmployees"],
-                default.id == "recruiter",
-                "only 招聘顾问 proposes employees: {}",
-                default.id
             );
         }
         // A deleted default employee stays deleted on the next start.

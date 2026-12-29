@@ -5,18 +5,12 @@
 //! archived or deleted before this was so stays as it is.
 
 use super::{Employee, EmployeeView};
+use crate::Library;
+use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_model::employee::fixed::Fixed;
 use serde::Serialize;
-
-/// The default digital employee to talk something through with.
-const FRIEND: &str = "friend";
-/// The default digital employee that designs and tidies up the others.
-pub const RECRUITER: &str = "recruiter";
-/// The default digital employee that has work done for the person and answers for it.
-pub const LIAISON: &str = "liaison";
-
-const FIXED: [&str; 3] = [FRIEND, RECRUITER, LIAISON];
 
 /// The group they are listed under, in Chinese (as records keep it) and in English.
 const GROUP: (&str, &str) = ("对话", "Chats");
@@ -36,20 +30,20 @@ pub(super) fn group_in(group: &str, lang: Lang) -> &str {
 }
 
 impl Employee {
-    /// Whether it is one of those that always stay.
+    /// Which of those that always stay it is, and so what only that one does; `None` for anyone else.
     // @project-doc docs/domains/20261031-agents_and_employees.md#fixed_employees
-    pub fn fixed(&self) -> bool {
-        self.seed.as_ref().is_some_and(|s| FIXED.contains(&s.id.as_str()))
+    pub fn fixed(&self) -> Option<Fixed> {
+        self.seed.as_ref().and_then(|s| Fixed::parse(&s.id))
     }
 
     /// The group it is listed under, as `lang` calls it, whatever its record says.
     pub(super) fn group_in(&self, lang: Lang) -> &str {
-        if self.fixed() { fixed_group(lang) } else { group_in(&self.group, lang) }
+        if self.fixed().is_some() { fixed_group(lang) } else { group_in(&self.group, lang) }
     }
 
     /// Why it cannot go, when it is one that always stays.
     pub(crate) fn stays(&self, lang: Lang) -> Option<String> {
-        self.fixed().then(|| {
+        self.fixed().map(|_| {
             tr!(
                 lang,
                 "「{}」是 Janus 自带的，不能删除、归档或并给别人；名字、指令和 Agent 都可以改",
@@ -57,6 +51,14 @@ impl Employee {
                 self.name
             )
         })
+    }
+}
+
+impl Library {
+    /// 招聘顾问 as `lang` calls it, while a chat with it can start: not archived, with an Agent.
+    pub fn recruiter(&self, lang: Lang) -> Result<Option<Employee>> {
+        let at_work = self.employees_at_work(lang)?;
+        Ok(at_work.into_iter().find(|e| e.fixed() == Some(Fixed::Recruiter) && !e.agent.is_empty()))
     }
 }
 
@@ -71,14 +73,9 @@ pub struct LiaisonEntry {
 
 /// 接口人 of `employees`, `None` once it is archived or gone.
 pub fn liaison(employees: &[EmployeeView], lang: Lang) -> Option<LiaisonEntry> {
-    let of = |e: &Employee| e.seed.as_ref().is_some_and(|s| s.id == LIAISON) && !e.archived();
+    let of = |e: &Employee| e.fixed() == Some(Fixed::Liaison) && !e.archived();
     let e = employees.iter().map(|v| &v.employee).find(|e| of(e))?;
-    // It has work done by others only while the person lets it.
-    let line = if e.can_dispatch {
-        lang.pick("说要什么，它派人做并核对", "It gets what you ask done and checked")
-    } else {
-        lang.pick("说说这个项目里的事", "Talk about this project")
-    };
+    let line = lang.pick("说要什么，它派人做并核对", "It gets what you ask done and checked");
     Some(LiaisonEntry {
         employee: e.id.clone(), line: line.into(), talk: tr!(lang, "和{}聊", "Chat with {}", e.name)
     })

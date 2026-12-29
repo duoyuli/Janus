@@ -1,5 +1,5 @@
 {
-  "dataVersion": 163,
+  "dataVersion": 164,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -82,8 +82,6 @@
         "effort",
         "session",
         "lead",
-        "proposeEmployees",
-        "canDispatch",
         "avatar"
       ],
       "optional": [

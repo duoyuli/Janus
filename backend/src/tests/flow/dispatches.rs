@@ -7,7 +7,7 @@ use janus_model::chat::NewChat;
 use janus_model::record::RecordKind;
 use janus_model::who::One;
 
-/// A chat with 「lead」, who may dispatch work, in project 「ws」, its first turn over.
+/// A chat with 「lead」, who is 接口人, in project 「ws」, its first turn over.
 async fn hub_chat(h: &mut Harness) -> String {
     let at = h.dir.join("chats/repo");
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
@@ -18,7 +18,7 @@ async fn hub_chat(h: &mut Harness) -> String {
     project["path"] = json!(janus_base::sys::RealPath::real_path(h.repo.as_path()).unwrap());
     db.put_config(ConfigKind::Project, "ws", &project, now_ms()).unwrap();
     let mut lead = db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
-    lead["canDispatch"] = json!(true);
+    lead["seed"] = janus_library::testkit::seed("liaison");
     db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     h.app.solos.follow_dispatched();
     // The project's team, saved as one: work is dispatched to a team by its name.
@@ -36,6 +36,38 @@ async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Value {
     let (text, err) = tool(&h.app, chat, "lead", name, args).await;
     assert!(!err, "{text}");
     serde_json::from_str(&text).unwrap()
+}
+
+/// Someone else hands out nothing in the same project and proposes nobody, whatever the settings are
+/// told of them or an earlier version of them said.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_is_given_what_the_liaison_does() {
+    let mut h = harness("dispatch-given", &[("lead", false), ("m1", true)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    assert!(call(&h, &hub, "dispatched", json!({})).await["work"].is_array());
+
+    let mut m1 = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    m1["duty"] = json!("改过");
+    for (field, value) in [("proposeEmployees", json!(true)), ("canDispatch", json!(true)), ("fixed", json!("liaison"))]
+    {
+        m1[field] = value;
+    }
+    m1["seed"] = janus_library::testkit::seed("liaison");
+    post_ok(&h, "/api/setup/employees", m1).await;
+    post_ok(&h, "/api/employees/m1/history/1/restore", json!({})).await;
+    let saved = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    for field in ["proposeEmployees", "canDispatch", "fixed", "seed"] {
+        assert!(saved.get(field).is_none(), "{field} in {saved}");
+    }
+    let who = One::Employee("m1".into());
+    let c = NewChat { who, project: "ws".into(), text: "你好".into(), ..NewChat::default() };
+    let id = h.app.solos.create_chat(c).await.unwrap();
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
+    for name in ["dispatch", "dispatched", "stop", "propose_employees", "propose_tidy", "list_employees"] {
+        let (text, err) = tool(&h.app, &id, "lead", name, json!({ "goal": "x", "to": "fake" })).await;
+        assert!(err && text.contains("没有这个工具"), "{name}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 fn heard(h: &Harness, chat: &str, id: &str) -> Vec<Value> {

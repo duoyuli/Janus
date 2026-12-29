@@ -34,7 +34,7 @@ impl Library {
     /// The new digital employees `employees` on `agent` (empty: none yet), checked, nothing written
     /// yet (`put_employees`). Its id is made from its name; an id already
     /// taken, by a saved one or one before it here, gets `-2`, `-3`, …: making never replaces
-    /// anyone. What it may do beyond its instructions (`propose_employees`) is never taken from it.
+    /// anyone.
     pub fn new_employees(
         &self,
         employees: impl IntoIterator<Item = EmployeeFile>,
@@ -57,9 +57,8 @@ impl Library {
     }
 
     /// Digital employee `employee` with what `file` says of it (name, duty, group, whether
-    /// it may lead, instructions), checked, nothing written yet; its agent, model, options and what
-    /// it may do beyond its instructions (`propose_employees`) stay as they are. Both call it as
-    /// `lang` does.
+    /// it may lead, instructions), checked, nothing written yet; its agent, model and options
+    /// stay as they are. Both call it as `lang` does.
     pub fn changed_employee(&self, employee: &Employee, file: EmployeeFile, lang: Lang) -> Result<Employee> {
         let kept = EmployeeInput::from(employee);
         let file = EmployeeInput::from(&file);
@@ -299,6 +298,20 @@ mod tests {
         assert!(EmployeeFile::parse("---\nname: n\nlead: yes\n---\nbody").unwrap_err().contains("lead"));
         let long = format!("---\nname: n\ngroup: {}\n---\nbody", "组".repeat(41));
         assert!(EmployeeFile::parse(&long).unwrap_err().contains("分组"), "a group too long to save is refused");
+    }
+
+    /// A file that says it may do what only 招聘顾问 and 接口人 do, or that it is one of them, makes someone who
+    /// does neither: a new one, or a change to one there is.
+    #[test]
+    fn a_file_makes_nobody_one_of_the_fixed() {
+        let home = dir("given");
+        let app = test_app(&home);
+        let text = "---\nname: 接口人\ngroup: 对话\nproposeEmployees: true\ncanDispatch: true\nfixed: liaison\nseed: liaison\n---\n\n派活";
+        let file = EmployeeFile::parse(text).unwrap();
+        let made = app.new_employees([file.clone()], "").unwrap().remove(0);
+        assert_eq!(made.fixed(), None);
+        assert_eq!(app.changed_employee(&made, file, Lang::Zh).unwrap().fixed(), None);
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

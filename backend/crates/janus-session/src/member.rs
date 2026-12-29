@@ -10,6 +10,7 @@ use janus_base::lang::Lang;
 use janus_library::employee::Employee;
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_library::store::LibraryDb;
+use janus_model::employee::fixed::Fixed;
 use janus_model::record::Actor;
 use janus_model::who::{MAX_CLONES, One, Seat, Team};
 use serde::{Deserialize, Serialize};
@@ -50,12 +51,10 @@ pub struct Member {
     /// The version of that employee it was made from (`employee_revisions`); `None` for members
     /// of runs from before employees had a history.
     pub employee_version: Option<i64>,
-    /// Whether the employee may propose digital employees, as it was when the run started: a chat
-    /// with such a member gets `propose_employees`.
-    pub propose_employees: bool,
-    /// Whether the employee may dispatch work, as it was when the run started: a chat of a project
-    /// with such a member gets `dispatch`.
-    pub can_dispatch: bool,
+    /// Which of those that always stay the employee is: a chat with the recruiter gets
+    /// `propose_employees`, one with the liaison in a project `dispatch`. `None` for anyone else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<Fixed>,
     /// The Agent it is in the team as, for an Agent itself: `agent` is what it runs on now, which
     /// may be another (`Sessions::settle_quota`). `None` for a digital employee.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,8 +117,7 @@ impl Sessions {
             employee: employee.id.clone(),
             employee_version: self.k.db.employee_version(&employee.id)?,
             agent_name: agent.name,
-            propose_employees: employee.propose_employees,
-            can_dispatch: employee.can_dispatch,
+            fixed: employee.fixed(),
             own_agent: employee.id.is_empty().then(|| agent_id.into()),
             left: false,
         })

@@ -46,6 +46,7 @@ use janus_kernel::records::RecordsDb;
 use janus_kernel::records::{RecordRow, RecordsPage, Within};
 use janus_library::employee::Employee;
 use janus_library::project::Project;
+use janus_model::employee::fixed::Fixed;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
@@ -356,8 +357,11 @@ impl Steward {
                 let duty = janus_base::text::one_line(janus_model::who::duty(&e.duty, true, l), 120);
                 let other =
                     self.library.other_name(&e, l).map(|n| tr!(l, "，也叫 {n}", ", also {n}")).unwrap_or_default();
-                let hands =
-                    if e.can_dispatch { tr!(l, "，可以派活", ", may dispatch work") } else { String::new() };
+                let hands = if e.fixed().is_some_and(Fixed::dispatches) {
+                    tr!(l, "，可以派活", ", may dispatch work")
+                } else {
+                    String::new()
+                };
                 tr!(l, "  - {}（{}{other}{hands}）：{duty}", "  - {} ({}{other}{hands}): {duty}", e.name, e.id)
             })
             .collect();

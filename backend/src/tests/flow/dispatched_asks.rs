@@ -17,7 +17,7 @@ use janus_steward::store::wechat::WechatDb;
 use janus_steward::store::{StewardDb, Via};
 use janus_steward::testkit::TestStewardDb;
 
-/// A chat with 接口人, who may dispatch, that has said its first words.
+/// A chat with 接口人 that has said its first words.
 async fn desk(h: &Harness) -> String {
     liaison(h);
     let begin = json!({ "project": "notes", "who": { "employee": "liaison" }, "text": "先聊聊" });
@@ -30,7 +30,7 @@ async fn desk(h: &Harness) -> String {
 fn liaison(h: &Harness) {
     let desk = janus_library::testkit::test_employee(
         "liaison",
-        json!({ "name": "接口人", "agent": "fake", "canDispatch": true }),
+        json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") }),
     );
     h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
     // The scripted agent chats in a folder under a `chats` one.

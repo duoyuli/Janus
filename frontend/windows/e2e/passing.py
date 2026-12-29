@@ -14,10 +14,8 @@ NOTE = "补充说明，或写别的回答"
 def handed_out(ctx, c):
     """The liaison's chat, and the task it handed to the team."""
     ctx.serve()
-    t = ctx.team("passing", lead="claude", members=("desk", "worker"), clean=True)
-    desk = t.member("desk")
-    saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
-    ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
+    t = ctx.team("passing", lead="claude", members=("worker",), clean=True)
+    desk = t.liaison()
     # The scripted agent answers a chat as one in a folder under `chats`.
     folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"preset": t.preset["id"]}, "readCommits": False})["id"]

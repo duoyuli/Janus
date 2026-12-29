@@ -277,7 +277,7 @@ impl App {
         let other = checkout.as_ref().and_then(|c| self.runs.at_work_there(&c.top, ""));
         // Someone deleted since is said in the problems.
         let one = out.who.as_ref().and_then(Who::one).and_then(|one| self.library.person(&one).ok());
-        let by = StartedBy::person(one.is_some_and(|e| e.can_dispatch));
+        let by = StartedBy::person(one.and_then(|e| e.fixed()));
         let placed = judge(checkout.as_ref(), by, other)?;
         let (copy, words) = (placed.in_copy(), placed.words(l));
         let line = match (&branch, team) {

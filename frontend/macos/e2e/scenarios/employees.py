@@ -10,8 +10,7 @@ from scenarios import scenario
 def employee(ctx, **fields):
     """Save a digital employee as the editor does; returns it."""
     body = dict({"name": "", "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
-                 "session": {}, "lead": False, "proposeEmployees": False,
-                 "canDispatch": False}, **fields)
+                 "session": {}, "lead": False}, **fields)
     return ctx.api("POST", "/api/setup/employees", body)
 
 
@@ -125,9 +124,6 @@ def employees(ctx, c):
 
     # 招聘顾问: a chat whose agent proposes the team it designed, which the person creates from the chat.
     recruiter = setup["recruiter"]
-    c(recruiter["proposeEmployees"] is True and not any(r["proposeEmployees"] for r in ctx.api("GET", "/api/setup")["employees"] if r["id"] != "recruiter"),
-      "只有招聘顾问可以在对话里提议数字员工")
-    c([r["id"] for r in ctx.api("GET", "/api/setup")["employees"] if r["canDispatch"]] == ["liaison"], "只有接口人可以派活")
     ctx.api("POST", "/api/setup/employees", dict({k: v for k, v in recruiter.items() if k != "seedUpdates"}, agent=t.member_agent["id"]))
     team = [{"name": "店铺负责人", "duty": "统筹店铺运营", "group": "电商运营", "lead": True, "instructions": "你负责店铺运营。"},
             {"name": "文案", "duty": "写商品详情和活动文案", "group": "电商运营", "instructions": "你写文案。"},
@@ -223,8 +219,8 @@ def employees(ctx, c):
     shop = [r for r in ctx.api("GET", "/api/setup")["employees"] if r["group"] == "电商运营"]
     c(sorted(r["name"] for r in shop) == ["店长", "文案"], "勾选的两位成为「电商运营」组，没勾选的客服没有创建")
     c(next(r for r in shop if r["name"] == "店长")["prompt"] == edited["prompt"], "店铺负责人按改过的名字和指令创建")
-    c(all(r["agent"] == t.member_agent["id"] and not r["proposeEmployees"] for r in shop) and any(r["lead"] for r in shop),
-      "创建的人用选定的 Agent，负责人保留，没有提议数字员工的能力")
+    c(all(r["agent"] == t.member_agent["id"] and "seed" not in r for r in shop) and any(r["lead"] for r in shop),
+      "创建的人用选定的 Agent，负责人保留，谁也不是固定的那几位")
     code, text = ctx.api_error("POST", f"/api/chats/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["3"], "agent": t.member_agent["id"]})
     c(code == 400 and "已经处理过" in text, "同一批不能再创建一次")
     # 招聘顾问 also changes someone it made: 文案 writes live-stream scripts too, and a new 主播 joins.

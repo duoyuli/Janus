@@ -56,7 +56,6 @@ def on(ctx, c, kind, what=None):
     try:
         agent = add_agents(api, c, (kind,), ctx.path(name, "settings"))[kind]
         employees = {e["id"]: e for e in api("GET", "/api/setup")["employees"]}
-        c(employees["liaison"]["canDispatch"], "预置的接口人开着「可以派活」")
         what(ctx, api, c, employees, kind, agent)
     finally:
         server.stop()
@@ -64,12 +63,13 @@ def on(ctx, c, kind, what=None):
 
 
 def team_of(api, employees, kind, agent):
-    """A liaison on `agent`, and a team whose people are on it too: their ids."""
+    """接口人 on `agent`, and a team whose people are on it too: their ids."""
     def person(base, label, **more):
         fields = {k: v for k, v in employees[base].items() if k in ("duty", "group", "prompt")}
         return api("POST", "/api/setup/employees", {**fields, "name": f"{label} {kind}", "agent": agent, **more})["id"]
 
-    desk = person("liaison", "接口人", canDispatch=True)
+    desk = {k: v for k, v in employees["liaison"].items() if k != "seedUpdates"}
+    desk = api("POST", "/api/setup/employees", {**desk, "agent": agent})["id"]
     lead = {"employee": person("zhang-yiming", "负责人", lead=True)}
     seats = [lead, *({"employee": person("qiu-bojun", x)} for x in ("研发一", "研发二"))]
     team = api("POST", "/api/setup/presets", {"id": "crew", "name": "研发小队", "lead": lead, "seats": seats})["id"]

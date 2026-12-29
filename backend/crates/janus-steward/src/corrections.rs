@@ -14,7 +14,6 @@ use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
-use janus_library::employee::RECRUITER;
 use janus_model::memory::{Corrections, kind_label};
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
@@ -88,7 +87,7 @@ impl Steward {
     /// recruiter while it is there with an Agent to run on, as a chat in a folder of its own.
     pub(super) fn suggested_for(&self, by: &NotedBy, l: Lang) -> Option<Value> {
         let NotedBy::Consolidation { .. } = by else { return None };
-        let e = self.library.employee_in(RECRUITER, l).ok().filter(|e| !e.agent.is_empty() && !e.archived())?;
+        let e = self.library.recruiter(l).ok().flatten()?;
         let name = &e.name;
         Some(json!({ "employee": e.id, "name": name, "label": tr!(l, "交给 {name}", "Pass to {name}") }))
     }

@@ -80,7 +80,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     let h = harness("memory-follow-up", &[("lead", false), ("m1", true)], json!({}));
     let recruiter = janus_library::testkit::test_employee(
         "recruiter",
-        json!({ "name": "招聘顾问", "agent": "fake", "proposeEmployees": true }),
+        json!({ "name": "招聘顾问", "agent": "fake", "seed": janus_library::testkit::seed("recruiter") }),
     );
     h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
     for (id, name) in [("lead", "李雷"), ("m1", "马化腾")] {

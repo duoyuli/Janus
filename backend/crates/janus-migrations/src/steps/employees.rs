@@ -11,6 +11,7 @@ use anyhow::Result;
 use janus_model::employee::seeds::EmployeeSeed;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::Path;
 
 /// The hash a default text is remembered by (`seed`): the first 16 hex digits of its SHA-256.
@@ -792,7 +793,7 @@ pub fn add_liaison(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     let kept = json!({
         "name": r.file.name, "defaultName": true, "duty": r.file.duty, "group": r.file.group,
         "prompt": r.file.prompt, "agent": "", "model": "", "effort": "", "session": {}, "lead": r.file.lead,
-        "proposeEmployees": r.propose_employees, "canDispatch": r.can_dispatch, "avatar": "",
+        "proposeEmployees": false, "canDispatch": true, "avatar": "",
     });
     let mut employee = kept.clone();
     employee["id"] = json!(ID);
@@ -809,6 +810,47 @@ pub fn add_liaison(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
         rusqlite::params![ID, kept.to_string(), now],
     )?;
     Ok(1)
+}
+
+/// Data version 164: only 招聘顾问 proposes digital employees and only 接口人 hands work out, because of
+/// who they are: whether someone may (`proposeEmployees`, `canDispatch`) leaves the employees, their
+/// versions and the members of the records. A member is on record as which of those that always stay it
+/// is (`fixed`), so its chats have what is theirs whatever the person had switched, and nobody else's
+/// do. Which one it is is told by the default the employee came from; a deleted one is known only by the
+/// id defaults have. A version that changed nothing else stays, so the numbers the records name still say
+/// the same version. Done already, nothing is left to do, so it can run again.
+pub fn abilities_go_with_who_they_are(tx: &rusqlite::Transaction) -> Result<usize> {
+    const FIXED: [&str; 3] = ["friend", "recruiter", "liaison"];
+    fn plain(v: &mut Value) -> bool {
+        v.as_object_mut().is_some_and(|o| o.remove("proposeEmployees").is_some() | o.remove("canDispatch").is_some())
+    }
+    // Whom each employee there is came from; `None` for the person's own.
+    let from: HashMap<String, Option<String>> = tx
+        .prepare(
+            "SELECT id, CASE WHEN json_valid(data) THEN data ->> '$.seed.id' END FROM configs WHERE kind = 'employee'",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let member = |m: &mut Value| {
+        let had = plain(m);
+        let id = m["employee"].as_str().unwrap_or_default();
+        let default = from.get(id).map_or(Some(id), Option::as_deref);
+        let Some(which) = FIXED.into_iter().find(|f| Some(*f) == default) else { return had };
+        if m["fixed"] == which {
+            return had;
+        }
+        m["fixed"] = json!(which);
+        true
+    };
+    let mut changed = edit_naming(tx, "configs", "data", ("kind = ?1", "employee"), plain)?;
+    changed += edit_naming(tx, "employee_revisions", "data", ("employee_id != ?1", ""), plain)?;
+    for table in ["runs", "solos"] {
+        changed += edit_naming(tx, table, "snapshot", ("snapshot LIKE ?1", "%\"members\"%"), |s| {
+            let members = s.get_mut("members").and_then(Value::as_array_mut);
+            members.into_iter().flatten().fold(false, |any, m| member(m) | any)
+        })?;
+    }
+    Ok(changed)
 }
 
 /// Edit the JSON in `column` of the rows of `table` that `at` picks (a condition on `?1`, and what

@@ -199,8 +199,8 @@ fn connections_become_agents() {
     assert_eq!(
         snapshot["members"],
         json!([
-            { "id": "lead", "agent": "cx", "agentName": "Codex", "model": "m", "employeeVersion": null, "canDispatch": false },
-            { "id": "m1", "agent": "cx", "agentName": "Codex", "employeeVersion": null, "canDispatch": false },
+            { "id": "lead", "agent": "cx", "agentName": "Codex", "model": "m", "employeeVersion": null },
+            { "id": "m1", "agent": "cx", "agentName": "Codex", "employeeVersion": null },
         ])
     );
     let left: i64 = conn.query_row("SELECT COUNT(*) FROM configs WHERE kind = 'connection'", [], |r| r.get(0)).unwrap();

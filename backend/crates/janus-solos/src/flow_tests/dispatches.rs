@@ -96,7 +96,7 @@ async fn a_chat_that_is_not_open_is_told_too() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Employee `lead` may dispatch work, `m1` and `m2` may not; the project's folder is one the scripted agent answers
+/// Employee `lead` is the liaison, `m1` and `m2` are not; the project's folder is one the scripted agent answers
 /// in as in a chat, with nothing uncommitted. What ends of the work is followed.
 fn dispatching(name: &str) -> Harness {
     let mut h = harness(name, &[("lead", false), ("m1", true), ("m2", true)], json!({}));
@@ -105,7 +105,7 @@ fn dispatching(name: &str) -> Harness {
     std::fs::remove_file(h.repo.join(LEFT_OPEN)).unwrap();
     let db = &h.solos.k.db;
     let mut lead = db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
-    lead["canDispatch"] = json!(true);
+    lead["seed"] = janus_library::testkit::seed("liaison");
     db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     h.solos.follow_dispatched();
     h
@@ -168,10 +168,10 @@ fn commit(copy: &Path, name: &str, text: &str) -> String {
     git(copy, &["rev-parse", "HEAD"])
 }
 
-/// Only who may dispatch, in a project, has the tools and reads of them; who it hands work to has neither,
+/// Only the liaison, in a project, has the tools and reads of them; who it hands work to has neither,
 /// and calls refused by the server leave nothing behind.
 #[tokio::test(flavor = "multi_thread")]
-async fn only_who_may_dispatch_has_the_tools_and_not_who_they_hand_work_to() {
+async fn only_the_liaison_has_the_tools_and_not_who_it_hands_work_to() {
     let h = dispatching("dispatch-may");
     let layer = |id: &str| {
         let solo = h.solos.solo(id).unwrap();
@@ -570,7 +570,7 @@ async fn what_the_person_takes_over_comes_back_no_more() {
 async fn what_ended_while_janus_was_down_is_told_once() {
     let h = harness("dispatch-restart", &[("lead", false), ("m1", true)], json!({}));
     let mut lead = h.solos.k.db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
-    lead["canDispatch"] = json!(true);
+    lead["seed"] = janus_library::testkit::seed("liaison");
     h.solos.k.db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     super::loop_hands::chats_in_project(&h);
     let hub = chat_with(&h, "lead").await;

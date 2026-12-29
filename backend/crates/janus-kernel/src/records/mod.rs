@@ -4,6 +4,7 @@
 //! that part's module.
 
 use anyhow::Result;
+use janus_model::employee::fixed::Fixed;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
@@ -185,7 +186,7 @@ pub struct RecordRow {
 }
 
 impl RecordRow {
-    /// A chat whose digital employee hands work out (`canDispatch` as it was taken): in a project,
+    /// A chat whose digital employee hands work out (`Fixed::dispatches`): in a project,
     /// and the person's own. Whoever was dispatched dispatches nobody further.
     pub fn dispatches(&self) -> bool {
         self.kind == RecordKind::Solo(SoloKind::Chat) && self.origin.dispatches(&self.snapshot)
@@ -216,7 +217,7 @@ impl RecordOrigin {
     pub fn dispatches(&self, snapshot: &Value) -> bool {
         matches!(self, RecordOrigin::User | RecordOrigin::Steward { .. })
             && snapshot["project"].is_object()
-            && snapshot["members"].as_array().into_iter().flatten().any(|m| m["canDispatch"] == true)
+            && Fixed::among(&snapshot["members"]).any(Fixed::dispatches)
     }
 
     pub fn kind(&self) -> RunOrigin {

@@ -16,6 +16,7 @@ use janus_kernel::Kernel;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::Library;
 use janus_library::employee::looks::Looks;
+use janus_model::employee::fixed::Fixed;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::ops;
@@ -148,7 +149,7 @@ impl Pages {
     /// that proposes changes to digital employees, everyone.
     fn looks(&self, snapshot: &Value) -> Result<Looks> {
         let members = super::list(&snapshot["members"]);
-        if members.iter().any(|m| m["proposeEmployees"] == true) {
+        if Fixed::among(&snapshot["members"]).any(Fixed::proposes) {
             return self.library.looks();
         }
         self.library.looks_of(members.iter().filter_map(|m| m["employee"].as_str()).filter(|id| !id.is_empty()))

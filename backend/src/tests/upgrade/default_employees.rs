@@ -41,7 +41,7 @@ fn everywhere(id: &str, name: &str) -> Vec<(&'static str, Value)> {
         json!({
             "id": member, "name": "张小龙", "duty": "", "agent": "claude", "agentName": "Claude Code", "lead": false,
             "model": "", "effort": "", "session": {}, "permission": "", "kind": "claude", "prompt": "",
-            "employeePrompt": "", "resources": [], "employee": id, "employeeVersion": 1, "proposeEmployees": false, "canDispatch": false,
+            "employeePrompt": "", "resources": [], "employee": id, "employeeVersion": 1,
         })
     };
     let snapshot = json!({ "project": { "id": "w", "name": "官网" }, "who": team, "members": [member(THEN)] });
@@ -340,7 +340,6 @@ fn employees_leave_their_color_and_initials_behind() {
             "id": id, "name": id, "duty": "", "agent": "claude", "agentName": "Claude Code", "lead": id == "lead",
             "model": "", "effort": "", "session": {}, "permission": "", "kind": "claude", "prompt": "",
             "employeePrompt": "", "resources": [], "employee": employee, "employeeVersion": version,
-            "proposeEmployees": false, "canDispatch": false,
         })
     };
     let (member, agent) = (someone("lead", "lei-jun", Some(2)), someone("codex", "", None));

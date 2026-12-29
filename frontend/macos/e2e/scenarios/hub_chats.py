@@ -7,6 +7,9 @@ from app import drawn
 from lib import Failure, git_repo, wait
 from scenarios import listed, scenario
 
+# What the settings of a digital employee once held, and nobody's do.
+GONE = {"canDispatch", "proposeEmployees"}
+
 
 def hand_out(desk_board, who, title, text):
     """The chat's agent hands a piece of work out to Agent `who` with its own tool; the record it became."""
@@ -18,23 +21,32 @@ def hand_out(desk_board, who, title, text):
 
 def desk_project(ctx, name, desk):
     """A project of a repository with nothing uncommitted, whose chats are the stand-in agent's to
-    answer (it knows one by its folder); `desk` may hand out work."""
-    saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
-    ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
+    answer (it knows one by its folder)."""
     repo = git_repo(ctx.path(name, "chats", "ledger"), {"README.md": "ledger\n"})
     return ctx.api("POST", "/api/setup/projects", {"name": "ledger", "path": repo, "who": {"employee": desk}, "readCommits": False})["id"]
 
 
 @scenario("hub-chats", own=True, budget=120)
 def hub_chats(ctx, c):
-    """接口人对话把活派出去：打开「可以派活」以后才派得出去，输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在接口人下面；那件活的审批显示在接口人的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
+    """接口人对话把活派出去：别的数字员工在同一个项目里没有派活的工具，设置接口里写了也没有；接口人的设置里没有派活的开关；输入框写着只看不改；派出的每件活在对话里是一张卡片，状态在原卡片上更新，侧栏收在接口人下面；那件活的审批显示在接口人的对话里，在哪处答掉两处都收；做完的结果收成一行，点开看全文；对话顶部一行写着几件在做、几件等你，都做完就没有；「打开」在右侧看那件活，能铺满、能直接说话，Esc 一层层回到原处；停止先确认"""
     with ctx.private("hub-chats") as ctx:
-        t = ctx.team("hub-chats", members=("desk",))
-        desk, worker = t.member("desk"), t.agent()
+        t = ctx.team("hub-chats", members=("m1",))
+        desk, worker = t.liaison(), t.agent()
         if ctx.app:
             st = ctx.app.until(lambda s: s["employeeEdit"] and s["employeeEdit"]["id"] == desk, "数字员工的设置", "reload", "size 1280x1060", f"employee {desk}", "shot hub-employee", "size 1280x860")
-            c(not st["employeeEdit"]["draft"].get("canDispatch") and drawn(ctx.app.picture("hub-employee")), "应用：「可以派活」默认关着（hub-employee.png）")
+            c(not GONE & set(st["employeeEdit"]["draft"]) and drawn(ctx.app.picture("hub-employee")), "应用：接口人的设置里没有派活和提议的开关（hub-employee.png）")
         pid = desk_project(ctx, "hub-chats", desk)
+
+        # Anyone else, whatever the settings are told of them.
+        other = t.member("m1")
+        saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == other)
+        c(not GONE & set(ctx.api("POST", "/api/setup/employees", saved | dict.fromkeys(GONE, True))), "设置接口不认这两个字段")
+        theirs = ctx.api("POST", "/api/start", {"who": {"employee": other}, "project": pid, "text": "你来派"})["id"]
+        wait(lambda: ctx.replied(theirs, "你来派"), "别的数字员工回复", 60)
+        for tool in ("dispatch", "propose_employees"):
+            said, refused = t.fake.board(theirs, "lead").call(tool, {"to": worker, "title": "x", "goal": "x"})
+            c(refused and "没有这个工具" in said, f"别的数字员工没有 {tool}（{said}）")
+        ctx.api("DELETE", ctx.at(theirs))
 
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "对账的两个问题"})["id"])
         wait(lambda: ctx.replied(chat.id, "对账的两个问题"), "接口人回复", 60)
@@ -64,7 +76,7 @@ def hub_chats(ctx, c):
         at_work = seen["sessions"]["member:lead"]
         told, box = [seen["lines"][str(r["seq"])] for r in at_work["rows"] if str(r.get("seq")) in seen["lines"]], at_work["mode"]["placeholder"]
         bubbles = [b for line in told if line["kind"] == "bubbles" for b in line["items"]]
-        c([b["text"] for b in bubbles] == ["[slow] 改 CSV 导出"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["hub-chats desk 派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
+        c([b["text"] for b in bubbles] == ["[slow] 改 CSV 导出"] and [b["by"] and b["by"]["line"] for b in bubbles] == ["接口人 派给 hub-chats fake"], f"那件活的气泡里只有接口人说的话，上面写着谁派给谁（{bubbles}）")
         c(box == "直接和 hub-chats fake 说，说了就由你接手", f"它自己的页面，输入框里写着在和哪个 Agent 说话（{box}）")
         now = page()
         c([i["id"] for i in now["dispatched"]["items"]] == [asks, goes] and now["dispatched"]["running"] == 1 and now["dispatched"]["waiting"] == 1,
@@ -156,10 +168,10 @@ def in_app(ctx, c, pid, chat, asks, goes, page, item, shown):
 
 @scenario("hub-english", own=True, app=True)
 def hub_english(ctx, c):
-    """英文界面里派活的卡片、顶部一行、设置开关都是英文，窄窗口也放得下"""
+    """英文界面里派活的卡片、顶部一行、接口人的设置都是英文，窄窗口也放得下"""
     with ctx.private("hub-english", settings={"janus.language": "en"}) as ctx:
-        t = ctx.team("hub-english", members=("desk",))
-        desk, worker = t.member("desk"), t.agent()
+        t = ctx.team("hub-english")
+        desk, worker = t.liaison(), t.agent()
         pid = desk_project(ctx, "hub-english", desk)
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": pid, "text": "Two things"})["id"])
         wait(lambda: ctx.replied(chat.id, "Two things"), "接口人回复", 60)

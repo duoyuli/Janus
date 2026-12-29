@@ -432,10 +432,9 @@ def employees(ctx, c):
     app.do("click 放弃")
     # Who does it and what it may do are under the fold: the Tab key goes there, and the page along with it.
     app.do("fill 找人 审查")
-    last = "可以在对话里提议数字员工"
-    st = tab_to(app, last)
+    st = tab_to(app, "可以担任负责人")
     app.do("shot employee-form", "appearance dark", "shot employee-form-dark", "appearance light")
-    c({"由谁来做", "可以担任负责人", last} <= set(st["texts"]), "用 Tab 走到表单最下面：由谁来做、能做什么（employee-form.png、employee-form-dark.png）")
+    c({"由谁来做", "可以担任负责人"} <= set(st["texts"]), "用 Tab 走到表单最下面：由谁来做、能做什么（employee-form.png、employee-form-dark.png）")
     st = app.do("fill 找人 后端")
     c("林舟" in st["clickable"] and "小周" not in st["clickable"], "按职责找到林舟")
 

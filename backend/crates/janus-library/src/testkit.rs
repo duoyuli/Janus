@@ -3,6 +3,7 @@
 //! default employees.
 
 use crate::Library;
+use crate::employee::text_hash;
 use janus_base::util::now_ms;
 use janus_kernel::Config;
 use janus_kernel::assets::Assets;
@@ -16,12 +17,19 @@ use std::sync::{Arc, LazyLock};
 pub fn test_employee(id: &str, extra: Value) -> Value {
     let mut r = json!({
         "id": id, "name": id, "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
-        "session": {}, "lead": false, "proposeEmployees": false, "canDispatch": false, "avatar": "",
+        "session": {}, "lead": false, "avatar": "",
     });
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {
         r[k] = v;
     }
     r
+}
+
+/// The `seed` of an employee made from the default `id` of today, for a test that writes one directly:
+/// with `friend`, `recruiter` or `liaison` it is that one of those that always stay.
+pub fn seed(id: &str) -> Value {
+    let default = assets().employees.iter().find(|d| d.id == id).expect("a default employee");
+    json!({ "id": id, "duty": text_hash(&default.file.duty), "prompt": text_hash(&default.file.prompt) })
 }
 
 /// An Agent that may lead, `codex-1`, and digital employees on it, each by id and whether it may lead.

@@ -1,4 +1,4 @@
-//! The `janus` tools of a chat whose digital employee may dispatch work: what each does and how it is
+//! The `janus` tools of a chat with the liaison: what each does and how it is
 //! described to its agent. How to work with them is in `guide`.
 
 use crate::Solos;

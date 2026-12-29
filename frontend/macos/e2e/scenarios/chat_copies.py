@@ -117,10 +117,8 @@ def chat_copies(ctx, c):
 def hub_work(ctx, c):
     """接口人派活，仓库里发生什么：派给数字员工、没写交给谁都被拒绝，说明能派给谁；派给 Agent 的两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉接口人一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除接口人的对话，派出去的活和副本还在"""
     with ctx.private("hub-work") as ctx:
-        t = ctx.team("hub-work", members=("desk", "worker"))
-        desk, worker, agent = t.member("desk"), t.member("worker"), t.agent()
-        saved = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk)
-        ctx.api("POST", "/api/setup/employees", dict(saved, canDispatch=True))
+        t = ctx.team("hub-work", members=("worker",))
+        desk, worker, agent = t.liaison(), t.member("worker"), t.agent()
         repo = git_repo(ctx.path("hub-work", "chats", "账本"), {"README.md": "ledger\n"})
         plain = ctx.path("hub-work", "chats", "手稿")
         os.makedirs(plain, exist_ok=True)
