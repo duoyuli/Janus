@@ -223,7 +223,7 @@ def differences(one, other):
 def rebuilds(pack, work, old, difference, full):
     """Stop unless the difference, put on the package it is from, gives the whole one: it is what most people's Janus updates by."""
     made = work / "rebuilt.nupkg"
-    run([pack, "delta", "patch", "--base", old, "--patch", difference, "--outputFile", made], cwd=work)
+    run([pack, "delta", "patch", "--base", old, "--patch", difference, "--output", made], cwd=work)
     if wrong := differences(made, full):
         raise SystemExit(f"差分包拼不回完整包，{len(wrong)} 个文件不一样：{'、'.join(wrong[:5])}")
     print("差分包拼得回完整包")
