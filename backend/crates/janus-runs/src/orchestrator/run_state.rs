@@ -10,7 +10,7 @@ use janus_model::record::RecordKind;
 use janus_model::run::critique::Critiques;
 use janus_model::worktrees::Placed;
 use janus_session::watch::CallsOut;
-use janus_session::{Ask, Pending};
+use janus_session::{Ask, Before, Pending};
 
 /// A failed attempt is tried again after this long, not at once: what made it fail (a runtime
 /// that did not start, a dropped connection) often lasts a moment (AT-10). It does not grow: the agent
@@ -907,11 +907,6 @@ impl Holder for Run {
         self.critiques.lock().unwrap().read(e);
         if let Some(direct) = &self.direct {
             direct.heard(e);
-            if e.kind() == EventKind::SessionPrompt
-                && let Some(runs) = self.runs()
-            {
-                runs.keep_looking(self, true);
-            }
         }
         if wakes_board_wait(e) {
             self.board_wake.notify_waiters();
@@ -967,6 +962,13 @@ impl Holder for Run {
                 None if Actor::of(ctx.member) == Actor::Lead => runs.record_lead_edits(self, edited, seq),
                 None => {}
             }
+        }
+    }
+
+    fn before_prompt(&self, ctx: &Ctx<'_>) -> Before {
+        match self.runs() {
+            Some(runs) => runs.look_before_turn(self, ctx.session()),
+            None => Box::pin(std::future::ready(())),
         }
     }
 

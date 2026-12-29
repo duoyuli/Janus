@@ -67,7 +67,7 @@ pub struct Seen {
 }
 
 /// How long a change waits for word of the call that did it.
-const HEARD_WITHIN: i64 = 1000;
+pub const HEARD_WITHIN: i64 = 1000;
 
 /// A changed file nobody is known to have changed yet.
 #[derive(Clone, Debug)]
@@ -215,6 +215,11 @@ impl OwnFiles {
         seen.clean = self.files.keys().filter(|p| !now.contains_key(*p)).cloned().collect();
         self.take(&seen);
         (seen != Seen::default()).then_some(seen)
+    }
+
+    /// Whether some change is not told yet whose it is.
+    pub fn waiting(&self) -> bool {
+        !self.unexplained.is_empty()
     }
 
     /// The run's changes not committed yet, each with what it holds, and those of them somebody else

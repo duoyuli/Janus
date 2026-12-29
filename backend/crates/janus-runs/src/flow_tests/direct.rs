@@ -253,11 +253,8 @@ async fn a_run_starts_from_what_was_committed_while_it_waited() {
     }
 }
 
-/// In a repository git takes long to look over, a command writes while Janus still looks because it began:
-/// that is the command's all the same, and an edit's.
-#[tokio::test(flavor = "multi_thread")]
-async fn what_a_command_writes_during_a_slow_look_is_its_own() {
-    let h = clean("direct-slow-look", json!({ "T1": ["sh:one.md"], "T2": ["edit:two.md"], "T3": ["sh:one.md"] }));
+/// Makes git take long to tell what changed in `h`'s repository, as in a large one or on Windows.
+fn slow(h: &Harness) {
     sh(&h.repo, &["config", "filter.slow.clean", "sleep 0.2; cat"]);
     std::fs::write(h.repo.join(".gitattributes"), "slow.txt filter=slow\n").unwrap();
     std::fs::write(h.repo.join("slow.txt"), "x\n").unwrap();
@@ -269,6 +266,14 @@ async fn what_a_command_writes_during_a_slow_look_is_its_own() {
     let start_of = std::time::Instant::now();
     janus_base::files::differing(&h.repo).unwrap();
     assert!(start_of.elapsed() > Duration::from_millis(200), "it is slow");
+}
+
+/// In a repository git takes long to look over, a command writes while Janus still looks because it began:
+/// that is the command's all the same, and an edit's.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_writes_during_a_slow_look_is_its_own() {
+    let h = clean("direct-slow-look", json!({ "T1": ["sh:one.md"], "T2": ["edit:two.md"], "T3": ["sh:one.md"] }));
+    slow(&h);
     std::fs::write(h.dir.join("fake/command-takes"), "0.1").unwrap();
     let after = |id: &str| json!({ "deps": [id] });
     let subtasks =
@@ -320,6 +325,90 @@ async fn what_the_person_wrote_between_turns_is_not_the_runs() {
     let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
     assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{note}");
     assert_eq!((commits(&h), read(&h, "notes.md")), (before, "T1\nmine\nfollow-up\n".into()));
+}
+
+/// The person writes in the run's file while nobody works, right before a turn that changes it too, and
+/// Janus is slow to look and resting from its last look: it has looked before the turn begins, the lead's, a
+/// member's or that of a run paused and resumed.
+async fn written_before(turn: &str) {
+    let script = json!({ "T1": ["sh:notes.md"], "T2": ["sh:notes.md"], "T3": ["sh:notes.md"] });
+    let h = clean(&format!("direct-before-{turn}"), script);
+    slow(&h);
+    let before = commits(&h);
+    let run = one(&h, "T1").await;
+    subtask_done(&h, &run, "T1").await;
+    let mine = || std::fs::write(h.repo.join("notes.md"), "T1\nmine\n").unwrap();
+    // The look at what T1 did is over, and the next not due for ten times as long.
+    let resting = Duration::from_millis(1500);
+    let mut start_of = before;
+    match turn {
+        "lead" => {
+            finish_lead(&h);
+            wait_delivered(&h.runs, &run).await;
+            lead_idle(&h.runs, &run).await;
+            start_of = commits(&h);
+            tokio::time::sleep(resting).await;
+            mine();
+            request_action(&h.runs, &run, &person("[write notes.md]")).await.ok().unwrap();
+            deliveries(&h, &run, 2).await;
+        }
+        "member" => {
+            tokio::time::sleep(resting).await;
+            mine();
+            plan(&h, &run, json!([subtask("T2", "m2", json!({}))])).await;
+            subtask_done(&h, &run, "T2").await;
+            finish_lead(&h);
+            wait_delivered(&h.runs, &run).await;
+        }
+        _ => {
+            act(&h, &run, json!({ "type": "pause" }));
+            wait_until(&h.runs, &run, "paused", |e| has(e, "run.paused")).await;
+            plan(&h, &run, json!([subtask("T3", "m2", json!({}))])).await;
+            tokio::time::sleep(resting).await;
+            mine();
+            act(&h, &run, json!({ "type": "resume" }));
+            subtask_done(&h, &run, "T3").await;
+            finish_lead(&h);
+            wait_delivered(&h.runs, &run).await;
+        }
+    }
+    let (state, note) = merge_of(&last(&h, &run, "run.delivered"));
+    assert_eq!((state.as_str(), note.contains("notes.md")), ("blocked", true), "{turn}: {note}");
+    assert_eq!(commits(&h), start_of, "{turn}");
+    assert!(read(&h, "notes.md").starts_with("T1\nmine\n"), "{turn}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_turn_of_the_lead_is_seen() {
+    written_before("lead").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_members_turn_is_seen() {
+    written_before("member").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_written_before_a_resumed_turn_is_seen() {
+    written_before("resumed").await;
+}
+
+/// A member begins while another's edit is made and not reported yet: the look before its turn waits for
+/// word of it instead of taking it for the person's.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_not_heard_of_yet_as_a_turn_begins_is_the_runs() {
+    let h = clean("direct-unheard", json!({ "T1": ["sh:notes.md"], "T2": ["edit:README.md"] }));
+    std::fs::write(h.dir.join("fake/edit-told-after"), "0.9").unwrap();
+    let run = one(&h, "T2").await;
+    let edited = || read(&h, "README.md").contains("T2");
+    assert!(settle(&h.runs, Duration::from_secs(30), edited).await);
+    plan(&h, &run, json!([subtask("T1", "m2", json!({}))])).await;
+    subtask_done(&h, &run, "T1").await;
+    subtask_done(&h, &run, "T2").await;
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let d = last(&h, &run, "run.delivered");
+    assert_eq!((merge_of(&d).0.as_str(), &d["changed"]), ("merged", &json!(["README.md", "notes.md"])), "{d}");
 }
 
 /// Outside Git a run works in the folder, with no repository or worktree made; in one with no commit

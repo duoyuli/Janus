@@ -14,6 +14,9 @@ use janus_model::session::SessionKey;
 use serde_json::Value;
 use std::sync::Arc;
 
+/// What has to be done before a prompt goes out (`Holder::before_prompt`).
+pub type Before = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
 pub trait Holder {
     /// The holder's own state, under the hub's lock with its sessions'.
     type Own: Own;
@@ -37,6 +40,13 @@ pub trait Holder {
     /// A tool call of the session `ctx` speaks for ended, recorded at `seq`; `edited` are the files
     /// it changed. A goal run watches for calls going in circles and keeps the run's traces.
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64);
+
+    /// A prompt is about to go to the session `ctx` speaks for, which goes out once this is done: a goal run that
+    /// works in the person's own folder sees first what is changed there already. The agent does
+    /// nothing before it has the prompt, so none of that is the turn's.
+    fn before_prompt(&self, _ctx: &Ctx<'_>) -> Before {
+        Box::pin(std::future::ready(()))
+    }
 
     /// Tool call `id` of the session `ctx` speaks for began, before its agent carries it out as far
     /// as Janus can tell. A goal run that works in the person's own folder looks at its files.
@@ -141,6 +151,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).call_ended(ctx, entry, edited, seq)
     }
 
+    fn before_prompt(&self, ctx: &Ctx<'_>) -> Before {
+        (**self).before_prompt(ctx)
+    }
+
     fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {
         (**self).call_began(ctx, id, call)
     }
@@ -219,6 +233,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         (**self).call_ended(ctx, entry, edited, seq)
+    }
+
+    fn before_prompt(&self, ctx: &Ctx<'_>) -> Before {
+        (**self).before_prompt(ctx)
     }
 
     fn call_began(&self, ctx: &Ctx<'_>, id: &str, call: &Value) {

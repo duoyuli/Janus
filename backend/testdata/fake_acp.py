@@ -4,7 +4,7 @@
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
 "ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "think-fail" (thinks, then fails at once), "plan-fail" (writes a plan, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "play:<name>" (sends the updates acp_updates.json keeps under that name, then hands in its result), "write:<file>" (changes the file and reports no call), "sh:<file>" (changes it with a command, reported as one; "sh:<file>,<gate>" then stays at work until FAKE_DIR/<gate> exists), "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
-`locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "leave:<issue>,<file>" (sent back with issues: edits the file and hands in that it left that issue as it was), "gaps:<n>,<file>" (edits the file and hands in n things it could not find, worded anew each time), "unresolved" (hands in its result with one
+`locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; each reported FAKE_DIR/edit-told-after seconds after it is made; then stays busy for two seconds so subtasks overlap), "leave:<issue>,<file>" (sent back with issues: edits the file and hands in that it left that issue as it was), "gaps:<n>,<file>" (edits the file and hands in n things it could not find, worded anew each time), "unresolved" (hands in its result with one
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
@@ -1275,6 +1275,9 @@ def prompt(msg):
         for i, name in enumerate(outcome.split(":", 1)[1].split(",")):
             with open(name, "a") as f:
                 f.write(f"{subtask}\n")
+            told_after = os.path.join(DIR, "edit-told-after")
+            if os.path.exists(told_after):
+                threading.Event().wait(float(open(told_after).read()))
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
                 "sessionUpdate": "tool_call", "toolCallId": f"edit-{subtask}" + (f"-{i}" if i else ""), "title": f"Edit {name}",
                 "kind": "edit", "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), name)}],

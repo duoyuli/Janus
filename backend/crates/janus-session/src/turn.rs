@@ -138,6 +138,7 @@ impl Sessions {
             let params = json!({ "sessionId": sid, "prompt": self.prompt_blocks(h, conn, text) });
             Box::pin(conn.send_request("session/prompt", params, None))
         };
+        h.before_prompt(ctx).await;
         let mut prompt = send(text);
         let mut s = Streaming {
             turn,
@@ -202,6 +203,7 @@ impl Sessions {
             match next {
                 Next::Wait => {}
                 Next::Send(text) => {
+                    h.before_prompt(ctx).await;
                     prompt = send(&text);
                     s.following = false;
                     s.said_from = s.out.len();

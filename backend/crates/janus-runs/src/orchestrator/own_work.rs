@@ -4,9 +4,9 @@
 
 use super::*;
 use crate::store::RunsDb;
-use janus_model::run::own_files::{Between, OwnFiles};
+use janus_model::run::own_files::{Between, HEARD_WITHIN, OwnFiles};
 use janus_model::worktrees::{changed_between, rev};
-use janus_session::{DirectSnap, row_title};
+use janus_session::{Before, DirectSnap, row_title};
 use std::time::Instant;
 
 /// How often the folder is looked at while the run's agents work, so that what the person changes
@@ -21,6 +21,8 @@ const JUST_NOW: Duration = Duration::from_secs(5);
 
 /// A command that begins this soon after a look may have done what that look saw.
 const AT_ONCE: Duration = Duration::from_secs(1);
+/// Word of an edit comes within this, or a change is nobody's of the run.
+const WORD: Duration = Duration::from_millis(HEARD_WITHIN as u64);
 
 /// The repository a run changes in the person's folder itself, and what it did there so far.
 pub struct Direct {
@@ -35,11 +37,12 @@ pub struct Direct {
 }
 
 /// When a look is taken.
-#[derive(Clone, Copy, PartialEq)]
 enum Look {
     /// A call was heard to begin.
     Begins,
     Between,
+    /// This session is about to begin a turn.
+    Opens(SessionKey),
     /// The run's agents are done for now.
     Settled,
 }
@@ -147,7 +150,7 @@ impl Runs {
             // What changes right after is the command's too.
             since.called = true;
         }
-        self.keep_looking(run, false);
+        self.keep_looking(run);
     }
 
     /// Call `id` of `run` is over (`Holder::call_over`), having edited `edited`.
@@ -171,7 +174,7 @@ impl Runs {
             }
         }
         self.look(run, false);
-        self.keep_looking(run, false);
+        self.keep_looking(run);
     }
 
     /// Look at the folder `run` changes itself, and put on record what changed since the last look
@@ -183,6 +186,12 @@ impl Runs {
     fn look_as(&self, run: &Run, why: Look) {
         let Some(direct) = &run.direct else { return };
         let _one = direct.looking.lock().unwrap();
+        // Who else is at work is asked with the lock held: whoever begins a turn after this looks first too.
+        let settled = match &why {
+            Look::Settled => true,
+            Look::Opens(session) => !run.others_at_work(session),
+            Look::Begins | Look::Between => false,
+        };
         let (edited, called, fresh, gap, was_out, was_editing, heard) = {
             let mut since = direct.since.lock().unwrap();
             let heard = std::time::SystemTime::now();
@@ -228,10 +237,9 @@ impl Runs {
             let written = || now.keys().filter(late).cloned().collect();
             let (after, begun) = match why {
                 Look::Begins => (Default::default(), written()),
-                Look::Between | Look::Settled if over => (written(), Default::default()),
-                Look::Between | Look::Settled => Default::default(),
+                _ if over => (written(), Default::default()),
+                _ => Default::default(),
             };
-            let settled = why == Look::Settled;
             direct.files().look(
                 &now,
                 &Between {
@@ -256,16 +264,39 @@ impl Runs {
         self.sessions.emit(run, ev(EventKind::RunOwnFiles, Actor::Janus, text).data(json!(seen)));
     }
 
-    /// Look every few seconds from now on, until the run has been quiet for a while or is over; `now`:
-    /// at once too, as a turn begins, so what changed while nobody worked is none of the turn's.
-    pub(super) fn keep_looking(&self, run: &Run, now: bool) {
+    /// Look before `session` of `run` gets a prompt, and only then let it go out: looked at any later, what the
+    /// person wrote before the turn would be seen together with what the turn does, and be taken for it.
+    /// Whoever looks already may be resting for long, where a look is slow.
+    pub(super) fn look_before_turn(&self, run: &Run, session: SessionKey) -> Before {
+        let (Some(_), Some(runs), Some(run)) = (&run.direct, self.me.upgrade(), self.run(&run.hub.id)) else {
+            return Box::pin(std::future::ready(()));
+        };
+        Box::pin(async move {
+            let looked = tokio::task::spawn_blocking(move || {
+                let start = Instant::now();
+                loop {
+                    runs.look_as(&run, Look::Opens(session.clone()));
+                    // Others are at work and one of them may have done it: word of that comes within this.
+                    if !run.direct.as_ref().is_some_and(|d| d.files().waiting()) || start.elapsed() >= WORD {
+                        break;
+                    }
+                    std::thread::sleep(WORD);
+                }
+                runs.keep_looking(&run);
+            });
+            janus_base::config::logged(looked.await.map_err(Into::into), "looking at the folder before a turn");
+        })
+    }
+
+    /// Look every few seconds from now on, until the run has been quiet for a while or is over.
+    pub(super) fn keep_looking(&self, run: &Run) {
         let Some(direct) = &run.direct else { return };
         let (Some(runs), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id)) else { return };
         if std::mem::replace(&mut direct.since.lock().unwrap().sampled, true) {
             return;
         }
         tokio::spawn(async move {
-            let mut nap = if now { Duration::ZERO } else { EVERY };
+            let mut nap = EVERY;
             loop {
                 tokio::time::sleep(nap).await;
                 let (r, it) = (runs.clone(), run.clone());
@@ -321,6 +352,13 @@ impl Run {
     pub(super) fn in_hand(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         st.main.in_turn() || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
+    }
+
+    /// Whether anybody but `session` is in a turn: what they do may not be heard of yet.
+    fn others_at_work(&self, session: &SessionKey) -> bool {
+        let st = self.hub.st.lock().unwrap();
+        let member = |t: &Subtask| t.status() == SubtaskStatus::Running && SessionKey::subtask(&t.def.id) != *session;
+        *session != SessionKey::Lead && st.main.in_turn() || st.subtasks.iter().any(member)
     }
 
     /// Whether its result is commits Janus puts on a branch: made in a copy and merged, or in the
