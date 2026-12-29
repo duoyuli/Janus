@@ -67,7 +67,11 @@ impl Solos {
         let id = if id.is_empty() { janus_base::util::new_id("r") } else { id };
         let member = self.single_member(&employee)?;
         let lang = self.k.language();
-        let by = if matches!(origin, RecordOrigin::Loop { .. }) { StartedBy::Dispatch } else { StartedBy::Person };
+        let by = match origin {
+            RecordOrigin::Loop { .. } | RecordOrigin::Chat { .. } => StartedBy::Dispatch,
+            _ if member.can_dispatch => StartedBy::Dispatcher,
+            _ => StartedBy::Person,
+        };
         let (folder, mut snapshot) = match &project {
             Some(p) => (self.library.existing_folder(&p.path)?, json!({ "project": ProjectOf::of(p) })),
             None => (self.own_workdir(SoloKind::Chat, &id)?, json!({})),
@@ -76,6 +80,7 @@ impl Solos {
             RecordOrigin::User => format!("和 {name} 开始对话"),
             RecordOrigin::Steward { .. } => format!("管家替你和 {name} 开始对话"),
             RecordOrigin::Loop { .. } => format!("值班交给 {name} 一件事"),
+            RecordOrigin::Chat { .. } => format!("接口人派给 {name} 一件事"),
         };
         let line = line(&member.name);
         // Titled by its first message, once there is one (`title_by_first_message`).

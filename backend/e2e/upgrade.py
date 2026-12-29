@@ -213,7 +213,8 @@ def old_member(id_, name, runtime, lead, employee_id, version):
     `role_id` and their instructions its `role_prompt`; from 92 on they are `employee` and
     `employeePrompt`. From 96 on `desc`, `init` and `hires` are `duty`, `initials` and
     `proposeEmployees`. From 120 on it records the version of its digital employee it was made
-    from (`employeeVersion`), and from 145 on it has no color or initials. Data version 0 still
+    from (`employeeVersion`), from 145 on it has no color or initials, and from 161 on it says
+    whether it may dispatch work (`canDispatch`). Data version 0 still
     had the role label and the model label."""
     was = "employee" if version >= 86 else "role"
     m = {
@@ -239,6 +240,8 @@ def old_member(id_, name, runtime, lead, employee_id, version):
         m["employeeVersion"] = 1
     if version >= 145:
         del m["color"], m["initials"]
+    if version >= 161:
+        m["canDispatch"] = False
     if version == 0:
         m.update({"role": "旧定位", "model_label": "Opus（Agent 默认）"})
     return m
@@ -916,8 +919,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         recruiter = employees.get("recruiter") or {}
         check(recruiter.get("seed", {}).get("id") == "recruiter" and (recruiter.get("duty"), recruiter.get("prompt")) == current_seeds["recruiter"][1:],
               "升级后有默认的数字员工「招聘顾问」，文本是当前版本的")
-        groups = {rid: employees[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", tester["id"])}
-        check(groups == {"zhang-yiming": "产品研发", "lei-jun": "产品研发", "friend": "对话", "recruiter": "对话", tester["id"]: ""},
+        groups = {rid: employees[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", "liaison", tester["id"])}
+        check(groups == {"zhang-yiming": "产品研发", "lei-jun": "产品研发", "friend": "对话", "recruiter": "对话", "liaison": "对话", tester["id"]: ""},
               f"升级后默认数字员工只在「产品研发」和「对话」两个组，自己建的不分组（{groups}）")
         # The general digital employee left the defaults: gone when nothing used it, else the person's own.
         general = employees.get("generalist")
@@ -927,6 +930,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         proposes = {rid: r.get("proposeEmployees") for rid, r in employees.items()}
         check(proposes.get("recruiter") is True and not any(v for rid, v in proposes.items() if rid != "recruiter"),
               f"升级后只有招聘顾问能在对话里提议数字员工（{proposes}）")
+        dispatch = {rid: r.get("canDispatch") for rid, r in employees.items()}
+        check(dispatch.get("liaison") is True and not any(v for rid, v in dispatch.items() if rid != "liaison"),
+              f"升级后只有接口人可以派活（{dispatch}）")
         rv = employees["lei-jun"]
         check(rv["prompt"] == "我自己写的质量要求：先跑全部测试。", "改过指令的 reviewer 保留用户的文本")
         check(rv["duty"] == current_seeds["lei-jun"][1], "reviewer 没改过的职责换成当前默认文本")
@@ -950,7 +956,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # from 96), `line`, `modelLine`, `usage`, `presets`, `spare` and `inUse` are not stored: the
         # service says why the employee cannot run now, whether a team can take it in and which do, how
         # much it is used and what keeps it from being deleted, and writes its lines. `archived` came with projects: nobody is.
-        changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "unavailable", "permLabel",
+        changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "canDispatch", "unavailable", "permLabel",
                    "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine", "usage", "presets", "init",
                    "spare", "inUse", "archived", "otherName", "color", "initials", "hue")
         differ = {k: (b.get(k), t.get(k)) for k in {**b, **t} if k not in changed and b.get(k) != t.get(k)}

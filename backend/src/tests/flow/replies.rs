@@ -4,6 +4,11 @@
 
 use super::*;
 use janus_base::paths::Written;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
+use janus_model::chat::NewChat;
+use janus_model::dispatch::{HandedBack, HandedWhy, WorkDispatched};
+use janus_model::who::One;
+use janus_session::{SendTo, Steer};
 use std::collections::BTreeSet;
 
 /// Set to a file, the answers of this run are written there (`just replies`).
@@ -77,6 +82,7 @@ async fn answers(h: &Harness) -> Value {
     let with_copy = read(h, "/api/sidebar?lang=zh").await;
     let rows = with_copy["projects"].as_array().unwrap().iter().flat_map(|p| p["records"].as_array().unwrap());
     let row_in_copy = rows.clone().find(|r| r["id"] == in_copy.as_str()).unwrap();
+    let hub = dispatching(h).await;
     let answers = json!({
         "setup": read(h, "/api/setup?lang=zh").await,
         "sidebar": sidebar,
@@ -90,11 +96,58 @@ async fn answers(h: &Harness) -> Value {
         "chatWaiting": waiting,
         "chatInCopy": read(h, &format!("/api/solos/{in_copy}/view?session=member:lead&events=1&lang=zh")).await,
         "task": read(h, &format!("/api/runs/{goal}/view?session=member:lead&events=1&lang=zh")).await,
+        "chatDispatching": hub.page,
+        "chatDispatched": hub.work_page,
+        "rowDispatching": hub.row,
         "live": live,
         "notices": { "projects": projects, "run": run, "event": event },
     });
     stop(&h.app).await;
     anywhere(answers, &h.dir, &[(project, "notes"), (chat, "chat"), (goal, "goal")])
+}
+
+/// A chat whose digital employee dispatched a piece of work that came back, as the apps read it.
+struct Dispatching {
+    page: Value,
+    work_page: Value,
+    row: Value,
+}
+
+async fn dispatching(h: &Harness) -> Dispatching {
+    let desk = janus_library::testkit::test_employee(
+        "liaison",
+        json!({ "name": "接口人", "agent": "fake", "canDispatch": true }),
+    );
+    h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
+    let begin = json!({ "project": "ws", "who": { "employee": "liaison" }, "text": "对账的两个问题" });
+    let desk = post_ok(h, "/api/start?lang=zh", begin).await["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &desk, "the reply", |e| rests_after(e, 1)).await;
+    let work = NewChat { who: One::Employee("m1".into()), project: "ws".into(), ..Default::default() };
+    let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
+    h.app.k.db.set_title(&work, LogOwner::Solo, "改 CSV 导出").unwrap();
+    let solo = |id: &str| h.app.solos.solo(id).unwrap();
+    let sessions = &h.app.sessions;
+    let said = sessions.post_from_chat(&*solo(&work), "改 CSV 导出 [write export.md]");
+    sessions.send_steer(&*solo(&work), SendTo::LEAD, Steer::Message(said)).unwrap();
+    let dispatched = json!(WorkDispatched { id: work.clone(), owner: LogOwner::Solo });
+    sessions.emit(&*solo(&desk), ev(EventKind::WorkDispatched, Actor::Lead, "").data(dispatched));
+    wait_until(&h.app, &work, "what is left in the copy", |e| has(e, "chat.changes")).await;
+    let back = HandedBack {
+        id: work.clone(),
+        title: "改 CSV 导出".into(),
+        who: "m1".into(),
+        why: HandedWhy::Done,
+        until: h.app.k.db.max_seq(&work).unwrap(),
+        said: "改好了。\n\n测试都过了。".into(),
+    };
+    let back = sessions.post_handed_back(&*solo(&desk), &back, "m1 交回来了");
+    sessions.send_steer(&*solo(&desk), SendTo::LEAD, Steer::Message(back)).unwrap();
+    wait_until(&h.app, &desk, "the reply to it", |e| rests_after(e, 2)).await;
+    let page = |id: &str| format!("/api/solos/{id}/view?session=member:lead&events=1&lang=zh");
+    let rows = read(h, "/api/sidebar?lang=zh").await;
+    let mut rows = rows["projects"].as_array().unwrap().iter().flat_map(|p| p["records"].as_array().unwrap());
+    let row = rows.find(|r| r["id"] == desk.as_str()).unwrap().clone();
+    Dispatching { page: read(h, &page(&desk)).await, work_page: read(h, &page(&work)).await, row }
 }
 
 /// Whether the agent has given `replies` replies and its turn is over.

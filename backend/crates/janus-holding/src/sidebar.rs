@@ -6,7 +6,7 @@
 use crate::Holding;
 use crate::get_started::GetStarted;
 use crate::inbox::Inbox;
-use crate::lists::{ListedRecord, in_progress};
+use crate::lists::{ListedRecord, Under, in_progress};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
@@ -15,11 +15,13 @@ use janus_kernel::records::{RecordHead, RecordsDb};
 use janus_library::clone::CloneRow;
 use janus_library::deletion::KeptRow;
 use janus_model::loops::LoopGlance;
+use janus_model::record::LogOwner;
 use janus_model::record::status::RecordStatus;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// How many of a project's latest records it lists, besides those waiting on the person.
+/// How many of a project's latest records it lists, and of what a chat dispatched below it, besides
+/// those waiting on the person.
 const OF_PROJECT: usize = 5;
 /// The same for the lists that are not a project's: the temporary chats, what is left of removed
 /// projects, and the records with nothing going on.
@@ -134,7 +136,12 @@ impl Holding {
         let inbox = self.inbox(lang, clock.now)?;
         let heads = self.k.db.record_heads()?;
         let busy: HashSet<String> = self.at_work().into_iter().collect();
-        let waits = |id: &str| inbox.by_run.contains_key(id);
+        let under = under_chats(&heads);
+        let below = |id: &str| under.get(id).into_iter().flatten();
+        let asks = |id: &str| inbox.by_run.contains_key(id);
+        // A chat stands as what it dispatched does: that has no row beside it.
+        let waits = |id: &str| asks(id) || below(id).any(|h| asks(&h.id));
+        let nested: HashSet<&str> = under.values().flatten().map(|h| h.id.as_str()).collect();
 
         let current = self.library.projects()?;
         let going = self.going()?;
@@ -143,7 +150,7 @@ impl Holding {
         let mut loose: Vec<&RecordHead> = vec![];
         let mut left: Vec<&RecordHead> = vec![];
         let mut by_standing: BTreeMap<Standing, Vec<&RecordHead>> = BTreeMap::new();
-        for h in &heads {
+        for h in heads.iter().filter(|h| !nested.contains(h.id.as_str())) {
             match h.project.as_deref() {
                 Some(id) if known.contains(id) => of_project.entry(id).or_default().push(h),
                 Some(id) if going.contains(id) => continue,
@@ -153,7 +160,9 @@ impl Holding {
                 }
                 None => loose.push(h),
             }
-            by_standing.entry(self.standing(h, &waits, &busy)).or_default().push(h);
+            let stands = below(&h.id).map(|b| self.standing(b, &waits, &busy));
+            let stands = stands.chain([self.standing(h, &waits, &busy)]).min().unwrap_or(Standing::Other);
+            by_standing.entry(stands).or_default().push(h);
         }
 
         let ids: Vec<&str> = current.iter().map(|p| p.id.as_str()).collect();
@@ -174,22 +183,33 @@ impl Holding {
             })
             .collect();
 
+        let under_picked: HashMap<&str, Picked> =
+            under.iter().map(|(id, heads)| (*id, pick(heads, OF_PROJECT, asks))).collect();
+
         let shown: HashSet<&str> = projects
             .iter()
             .map(|(_, p)| p)
             .chain(by_standing.iter().map(|(_, p)| p))
             .chain([&loose, &left_picked])
+            .chain(under_picked.values())
             .flat_map(|p| p.ids.iter().map(String::as_str))
             .collect();
         let rows = self.k.db.records_of(&shown.into_iter().collect::<Vec<_>>())?;
-        let listed: HashMap<String, ListedRecord> =
+        let mut listed: HashMap<String, ListedRecord> =
             self.listed_with(rows, &inbox, lang)?.into_iter().map(|r| (r.row.id.clone(), r)).collect();
+        for (id, picked) in &under_picked {
+            let records: Vec<ListedRecord> = picked.ids.iter().filter_map(|id| listed.get(id)).cloned().collect();
+            let waiting = below(id).filter_map(|h| inbox.by_run.get(&h.id)).map(|w| w.count).sum();
+            if let Some(chat) = listed.get_mut(*id).filter(|_| !records.is_empty()) {
+                chat.under = Some(Under { waiting, records, more: picked.more });
+            }
+        }
         // One deleted since the heads were read is left out.
         let records =
             |p: &Picked| -> Vec<ListedRecord> { p.ids.iter().filter_map(|id| listed.get(id)).cloned().collect() };
 
         let at_work = |id: &str| {
-            let of = of_project.get(id).into_iter().flatten();
+            let of = heads.iter().filter(|h| h.project.as_deref() == Some(id));
             of.filter(|h| self.working(&h.id, h.owner, h.status, &busy)).count()
         };
         Ok(Sidebar {
@@ -244,6 +264,19 @@ impl Holding {
     }
 }
 
+/// What each chat among `heads` dispatched, by the chat's id, newest first as `heads` are. What a
+/// chat that is gone dispatched, or one others were brought into since, stands for itself.
+fn under_chats(heads: &[RecordHead]) -> HashMap<&str, Vec<&RecordHead>> {
+    let chats: HashSet<&str> = heads.iter().filter(|h| h.owner == LogOwner::Solo).map(|h| h.id.as_str()).collect();
+    let mut under: HashMap<&str, Vec<&RecordHead>> = HashMap::new();
+    for h in heads {
+        if let Some(chat) = h.chat_id.as_deref().filter(|id| chats.contains(id)) {
+            under.entry(chat).or_default().push(h);
+        }
+    }
+    under
+}
+
 /// How many things wait on the person in the Loops of project `id`.
 fn loops_waiting(inbox: &Inbox, id: &str) -> usize {
     let rows = inbox.by_project.get(id).into_iter().flatten();
@@ -271,7 +304,6 @@ fn loops_row(loops: &[&LoopGlance], waiting: usize, clock: &Clock, l: Lang) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
-    use janus_model::record::LogOwner;
 
     /// The newest are listed with every one that waits on the person, however old; the rest are
     /// counted.
@@ -283,11 +315,35 @@ mod tests {
                 owner: LogOwner::Run,
                 project: None,
                 status: RecordStatus::Delivered,
+                chat_id: None,
             })
             .collect();
         let picked = pick(&heads.iter().collect::<Vec<_>>(), 5, |id| id == "r1" || id == "r7");
         assert_eq!(picked.ids, ["r0", "r1", "r2", "r3", "r4", "r7"]);
         assert_eq!(picked.more, 3);
+    }
+
+    /// What a chat dispatched goes below it, unless the chat is gone or a goal run by now.
+    #[test]
+    fn dispatched_work_is_under_its_chat() {
+        let head = |id: &str, owner, chat: Option<&str>| RecordHead {
+            id: id.into(),
+            owner,
+            project: Some("p".into()),
+            status: RecordStatus::Running,
+            chat_id: chat.map(Into::into),
+        };
+        let heads = [
+            head("team", LogOwner::Run, Some("hub")),
+            head("one", LogOwner::Solo, Some("hub")),
+            head("alone", LogOwner::Solo, Some("deleted")),
+            head("grown", LogOwner::Solo, Some("crew")),
+            head("crew", LogOwner::Run, None),
+            head("hub", LogOwner::Solo, None),
+        ];
+        let under = under_chats(&heads);
+        assert_eq!(under.keys().collect::<Vec<_>>(), [&"hub"]);
+        assert_eq!(under["hub"].iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), ["team", "one"]);
     }
 
     /// A project's Loops say the most of what there is to say: one at work, else the first to wake,

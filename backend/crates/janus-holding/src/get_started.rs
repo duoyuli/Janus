@@ -350,7 +350,7 @@ mod tests {
     use serde_json::json;
 
     fn head(id: &str, status: RecordStatus) -> RecordHead {
-        RecordHead { id: id.into(), owner: LogOwner::Run, project: Some("p".into()), status }
+        RecordHead { id: id.into(), owner: LogOwner::Run, project: Some("p".into()), status, chat_id: None }
     }
 
     /// Each step in turn is the next one, and says where it is taken.

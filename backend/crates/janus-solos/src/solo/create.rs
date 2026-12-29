@@ -67,6 +67,7 @@ impl Solos {
             kind,
             project: janus_session::RecordSnapshot::project_in(&config).map(|p| p.id),
             copy: ChatCopy::of(&janus_session::RecordSnapshot::of(&config)?).filter(|_| kind == SoloKind::Chat),
+            dispatches: kind == SoloKind::Chat && origin.dispatches(&config),
             workdir,
             member,
             lang,

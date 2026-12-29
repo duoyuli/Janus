@@ -53,6 +53,9 @@ pub struct Member {
     /// Whether the employee may propose digital employees, as it was when the run started: a chat
     /// with such a member gets `propose_employees`.
     pub propose_employees: bool,
+    /// Whether the employee may dispatch work, as it was when the run started: a chat of a project
+    /// with such a member gets `dispatch`.
+    pub can_dispatch: bool,
     /// The Agent it is in the team as, for an Agent itself: `agent` is what it runs on now, which
     /// may be another (`Sessions::settle_quota`). `None` for a digital employee.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -116,6 +119,7 @@ impl Sessions {
             employee_version: self.k.db.employee_version(&employee.id)?,
             agent_name: agent.name,
             propose_employees: employee.propose_employees,
+            can_dispatch: employee.can_dispatch,
             own_agent: employee.id.is_empty().then(|| agent_id.into()),
             left: false,
         })

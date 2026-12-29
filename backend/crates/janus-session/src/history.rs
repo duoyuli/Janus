@@ -34,7 +34,7 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
         Speakers::Lead => lang.pick("负责人：", "Lead: ").to_string(),
         Speakers::Named(name) => tr!(lang, "{name}：", "{name}: "),
     };
-    let user = lang.pick("用户：", "User: ");
+    let (user, janus) = (lang.pick("用户：", "User: "), lang.pick("Janus：", "Janus: "));
     // A message still waiting for the agent is not history: it is the prompt the new session gets.
     // One the person took back is not either: they wanted it gone.
     let taken = taken_back(events);
@@ -54,7 +54,11 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
             EventKind::MemberMessage if !e.text.trim().is_empty() => {
                 Some(format!("{agent}{}", clip(e.text.trim(), 500)))
             }
-            EventKind::UserMessage if !e.text.trim().is_empty() => Some(format!("{user}{}", clip(e.text.trim(), 500))),
+            // Janus tells an agent things too (what came of dispatched work): not the person's words.
+            EventKind::UserMessage if !e.text.trim().is_empty() => {
+                let who = if e.actor() == Actor::User { user } else { janus };
+                Some(format!("{who}{}", clip(e.text.trim(), 500)))
+            }
             _ => None,
         })
         .take(12)
@@ -128,6 +132,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             );
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
+                Actor::Janus if d["handed"].is_object() => Sender::Dispatched,
                 Actor::Janus => Sender::Janus,
                 Actor::User | Actor::Steward | Actor::Member(_) => Sender::User,
             };

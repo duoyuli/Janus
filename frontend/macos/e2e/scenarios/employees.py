@@ -10,7 +10,8 @@ from scenarios import scenario
 def employee(ctx, **fields):
     """Save a digital employee as the editor does; returns it."""
     body = dict({"name": "", "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
-                 "session": {}, "lead": False, "proposeEmployees": False}, **fields)
+                 "session": {}, "lead": False, "proposeEmployees": False,
+                 "canDispatch": False}, **fields)
     return ctx.api("POST", "/api/setup/employees", body)
 
 
@@ -126,6 +127,7 @@ def employees(ctx, c):
     recruiter = setup["recruiter"]
     c(recruiter["proposeEmployees"] is True and not any(r["proposeEmployees"] for r in ctx.api("GET", "/api/setup")["employees"] if r["id"] != "recruiter"),
       "只有招聘顾问可以在对话里提议数字员工")
+    c([r["id"] for r in ctx.api("GET", "/api/setup")["employees"] if r["canDispatch"]] == ["liaison"], "只有接口人可以派活")
     ctx.api("POST", "/api/setup/employees", dict({k: v for k, v in recruiter.items() if k != "seedUpdates"}, agent=t.member_agent["id"]))
     team = [{"name": "店铺负责人", "duty": "统筹店铺运营", "group": "电商运营", "lead": True, "instructions": "你负责店铺运营。"},
             {"name": "文案", "duty": "写商品详情和活动文案", "group": "电商运营", "instructions": "你写文案。"},

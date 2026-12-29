@@ -254,7 +254,8 @@ fn a_wait_on_the_queue_is_timed_by_its_events() {
         Duration::from_secs(30 * 60),
         "half an hour unless a test shortens it"
     );
-    let origin = janus_runs::store::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None };
+    let origin =
+        janus_runs::store::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None, chat_id: None };
     let queue = |id: &str, minutes_ago: i64| {
         let mut e =
             ev(EventKind::RunQueued, Actor::User, "排队").data(json!({ "goal": id })).into_event(id, LogOwner::Run);
