@@ -277,10 +277,12 @@ def pages(ctx, c):
     for name in ("run.exe", "a.pdf"):
         with open(os.path.join(folder, name), "wb") as f:
             f.write(b"MZ")
+    with open(os.path.join(folder, "使用 步骤.md"), "w", encoding="utf-8") as f:
+        f.write("# 使用步骤\n\n先打开，再点开始。\n")
     app = ctx.open()
     app.ready()
     app.do(f"open solo:{chat.id}", "appearance light", "size 1024x768")
-    chat.act("message", text="[artifact] [write guide.md] 见[说明](guide.md)、[程序](run.exe)、[报告](a.pdf)和[旧图](没有.png)", member="lead")
+    chat.act("message", text="[artifact] [write guide.md] 见[说明](guide.md)、[程序](run.exe)、[报告](a.pdf)、[步骤](使用 步骤.md)和[旧图](没有.png)", member="lead")
     st = app.until(lambda s: "季度报告" in s["texts"] and any("见" in t for t in s["texts"]), "对话里出现页面的卡片")
     published = chat.has("artifact.published")[0]["data"]["artifact"]
     app.do("shot pages")
@@ -306,6 +308,8 @@ def pages(ctx, c):
     st = app.until(lambda s: "不在任何项目里。" in s["read"], "读到自己选的文件", show=lambda s: s["read"])
     c(len(st["windows"]) == 2, f"自己选的 Markdown 文件在另一个窗口里打开（{st['windows']}）")
     c(not st["unknown"] and not st["problems"], f"执行中没有出错（{st['unknown']} {st['problems']}）")
+    app.do("link 步骤")
+    app.until(lambda s: "先打开，再点开始。" in s["read"], "回复里的链接打开名字带空格的文档", show=lambda s: s["read"])
     os.remove(mine)
     app.do(f"pick-file {mine}", "key ctrl-o")
     app.until(lambda s: "找不到「我的笔记.md」，它可能被移走或删除了。" in s["read"], "文件不在了就写明", show=lambda s: s["read"])

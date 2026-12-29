@@ -33,6 +33,26 @@ struct ProseLinkTests {
         #expect(MDLink.file("/a.swift", exists: { _ in false }) == "/a.swift")
     }
 
+    @Test func aNameWithSpacesIsReadWhole() {
+        for text in ["[a](a b.md)", "[a](<a b.md>)", "[a](a%20b.md)", "[a](a b.md \"说明\")", "[a]( <a b.md> )"] {
+            #expect(leads(text) == ["/work/books/a b.md"], "\(text)")
+        }
+        #expect(leads("[a](a b.md:12)、[b](<周 报/c d.md:3>) (顺便) [c](e f.MD)") == ["/work/books/a b.md:12", "/work/books/周 报/c d.md:3", "/work/books/e f.MD"])
+        #expect(leads("[a](报告(终稿).md) [b](报告 (终稿).md) [c](<报告 (终稿).md>)") == ["/work/books/报告(终稿).md", "/work/books/报告 (终稿).md", "/work/books/报告 (终稿).md"])
+        #expect(leads(#"[a](a b \(1\).md) [b](100% 完成.md) [c](/abs/a b.md)"#) == ["/work/books/a b (1).md", "/work/books/100% 完成.md", "/abs/a b.md"])
+        #expect(leads("[`a b.md`](a b.md)") == ["/work/books/a b.md"])
+    }
+
+    /// Only a Markdown file's name is joined: other words in brackets, an address and code stay as written.
+    @Test func wordsInBracketsAreNoFile() {
+        for text in ["[a](见 图 1)", "[a](b c.pdf)", "`[a](a b.md)`", "[a](a\nb.md)"] {
+            #expect(leads(text).isEmpty, "\(text)")
+            #expect(MDLink.namingFiles(text) == text)
+        }
+        let address = "[a](https://example.com/a b.md)"
+        #expect(MDLink.namingFiles(address) == address)
+    }
+
     @Test func anAddressIsNoFileWithALine() {
         let addresses = ["mailto:a@b.co", "tel:10086", "http://localhost:80", "https://example.com:8080/a.md:3"]
         #expect(leads(addresses.map { "[x](\($0))" }.joined(separator: " ")) == addresses)

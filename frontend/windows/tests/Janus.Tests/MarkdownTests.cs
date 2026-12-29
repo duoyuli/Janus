@@ -38,6 +38,47 @@ public sealed class MarkdownTests
         Assert.Equal("第一行\n第二行", Reader.Plain(Words("第一行  \n第二行")));
     }
 
+    /// <summary>The ways agents write a link to a file whose name holds spaces, brackets or the line in it.</summary>
+    [Theory]
+    [InlineData("[看](a b.md)", "a b.md")]
+    [InlineData("[看](<a b.md>)", "a b.md")]
+    [InlineData("[看](a%20b.md)", "a b.md")]
+    [InlineData("[看](a b.md \"说明\")", "a b.md")]
+    [InlineData("# [看](周 报/第 1 周.md:12)", "周 报/第 1 周.md")]
+    [InlineData("- [看](报告 (终稿).md#结论)", "报告 (终稿).md")]
+    [InlineData("[看](报告(终稿).md)", "报告(终稿).md")]
+    [InlineData("|一|\n|-|\n|[看](a b.MD)|", "a b.MD")]
+    public void A_link_names_its_whole_file(string text, string file)
+    {
+        var target = Reader.Read(text).SelectMany(All).Single(w => w.Text == "看").Target;
+        var folder = Path.GetFullPath("/work/books/");
+        Assert.Equal(new Janus.State.DocLink.Doc(Path.GetFullPath(Path.Combine(folder, file))), Janus.State.DocLink.Of(folder, target!));
+
+        static IEnumerable<Span> All(Block block) => block switch
+        {
+            Block.Paragraph p => p.Words,
+            Block.Heading h => h.Words,
+            Block.List l => l.Items.SelectMany(i => i.Blocks).SelectMany(All),
+            Block.Table t => t.Rows.SelectMany(r => r).SelectMany(c => c),
+            _ => [],
+        };
+    }
+
+    /// <summary>Only a Markdown file's name is joined: other words in brackets, an address and code stay as written.</summary>
+    [Theory]
+    [InlineData("[看](见 图 1)")]
+    [InlineData("[看](b c.pdf)")]
+    [InlineData("[看](https://example.com/a b.md)")]
+    public void Words_in_brackets_are_no_file(string text) => Assert.All(Words(text), w => Assert.Null(w.Target));
+
+    [Fact]
+    public void A_link_in_code_stays_as_written()
+    {
+        Assert.Equal(new("[看](a b.md)", Code: true), Assert.Single(Words("`[看](a b.md)`")));
+        Assert.Equal(new Block.Code("", "[看](a b.md)"), Assert.Single(Reader.Read("```\n[看](a b.md)\n```")));
+        Assert.Equal(new Block.Code("", "[看](a b.md)"), Assert.Single(Reader.Read("~~~\n[看](a b.md)\n~~~")));
+    }
+
     /// <summary>A reply is what a model wrote after reading who knows what: only the web is gone to from it.</summary>
     [Theory]
     [InlineData("[看](https://example.com/a)", true)]

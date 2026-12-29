@@ -485,6 +485,38 @@ fn the_files_a_delivery_changed_are_its_deliverables() {
     assert!(found.iter().all(|d| d.source == Source::Deliverable));
 }
 
+/// A link leads to the whole file it names, however its spaces and brackets are written, and to no other: the end of
+/// the name is no file of its own, and a name with spaces said without a link stays unread.
+#[test]
+fn a_link_to_a_file_with_spaces_in_its_name_is_read_whole() {
+    let there = ["a b.md", "b.md", "20b.md", "周报/第 1 周(终稿).md", "没有 链接.md", "c d.txt", "图 1.md"]
+        .map(|f| whole(&format!("/w/{f}")));
+    let found = |text: &str| -> Vec<String> {
+        let mut docs = DocsFold::default();
+        let mut log = Log::default();
+        log.add(ev("post.added").actor("lead").text(text));
+        docs.apply(&log.events[0], &json!({}));
+        docs.existing(places(&whole("/w")), |p| there.iter().any(|t| t == p)).into_iter().map(|d| d.path).collect()
+    };
+    for text in [
+        "写好了 [稿子](a b.md)",
+        "[稿子](<a b.md>)",
+        "[稿子](a%20b.md)",
+        "[稿子](a b.md:12)",
+        "[稿子](./a%20b.md#结论)",
+    ] {
+        assert_eq!(found(text), [whole("/w/a b.md")], "{text}");
+    }
+    assert_eq!(found(&format!("[稿子](<{}>)", whole("/w/a b.md"))), [whole("/w/a b.md")]);
+    for text in ["[x](周报/第 1 周(终稿).md)", "[x](%E5%91%A8%E6%8A%A5/第%201%20周%28终稿%29.md)"] {
+        assert_eq!(found(text), [whole("/w/周报/第 1 周(终稿).md")], "{text}");
+    }
+    assert_eq!(found("[一](a b.md)、[二](b.md)，另见 图 1.md"), [whole("/w/a b.md"), whole("/w/b.md")]);
+    for text in ["看 没有 链接.md", "[x](c d.txt)", "[x](https://example.com/a b.md)", "[x](../w2/a b.md)"] {
+        assert!(!found(text).iter().any(|p| p.contains(' ')), "{text}: {:?}", found(text));
+    }
+}
+
 /// A run whose files are all in `dir`, where its sessions start.
 fn places(dir: &str) -> Places<'_> {
     Places { workdir: dir, top: dir, home: Path::new("/h"), moved: None }

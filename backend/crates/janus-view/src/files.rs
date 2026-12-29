@@ -3,7 +3,7 @@
 //! file, and a runtime's install log. Each route serves only what the run names (`view::docs`) or
 //! Janus stored for it; the rest of the disk, and of Janus home, is refused.
 
-use crate::Pages;
+use crate::{Pages, links};
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
@@ -109,74 +109,17 @@ fn image_type(path: &Path) -> Option<&'static str> {
     DOCUMENT_IMAGES.contains(&served).then_some(served)
 }
 
-/// `%20` and the like in a link, decoded.
-fn decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%'
-            && i + 2 < b.len()
-            && let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16)
-        {
-            out.push(v);
-            i += 3;
-        } else {
-            out.push(b[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// The link targets written in a Markdown text: `[a](target)`, `![a](target "title")`,
-/// `[a](<target>)`, `[id]: target` and `<img src="target">`.
-pub(crate) fn link_targets(text: &str) -> Vec<String> {
-    let mut out = vec![];
-    let mut rest = text;
-    while let Some(i) = rest.find("](") {
-        let after = &rest[i + 2..];
-        let t = match after.strip_prefix('<') {
-            Some(a) => a.split('>').next().unwrap_or(""),
-            None => after.split(|c: char| c == ')' || c.is_whitespace()).next().unwrap_or(""),
-        };
-        out.push(t.to_string());
-        rest = after;
-    }
-    for line in text.lines() {
-        let l = line.trim_start();
-        if l.starts_with('[')
-            && let Some((_, t)) = l.split_once("]:")
-        {
-            out.extend(t.split_whitespace().next().map(|t| t.trim_matches(['<', '>']).to_string()));
-        }
-    }
-    let mut rest = text;
-    while let Some(i) = rest.find("src=") {
-        let after = &rest[i + 4..];
-        let q = after.chars().next().filter(|c| *c == '"' || *c == '\'');
-        let t = match q {
-            Some(q) => after[1..].split(q).next().unwrap_or(""),
-            None => after.split(|c: char| c == '>' || c.is_whitespace()).next().unwrap_or(""),
-        };
-        out.push(t.to_string());
-        rest = after;
-    }
-    out.retain(|t| !t.is_empty());
-    out
-}
-
-/// Where link `target` of document `doc` leads: from the document's folder, `~` from the person's
-/// `home`, `%20` and the like decoded, without a `#heading` or `?query`.
-fn resolve(doc: &Path, target: &str, home: &Path) -> PathBuf {
-    let t = decode(target.split(['#', '?']).next().unwrap_or(""));
-    if t.starts_with("~/") {
+/// Where link `target` of document `doc` leads, when it is a file: from the document's folder, `~` from the
+/// person's `home`.
+fn resolve(doc: &Path, target: &str, home: &Path) -> Option<PathBuf> {
+    let t = links::path_of(target)?;
+    Some(if t.starts_with("~/") {
         janus_base::util::expand_home(&t, home)
     } else if Path::new(&t).has_root() {
         PathBuf::from(janus_base::paths::read(&t))
     } else {
         doc.parent().unwrap_or(Path::new("/")).join(&t)
-    }
+    })
 }
 
 /// What a document links to or shows (`path`, resolved): an image, or another Markdown file.
@@ -192,9 +135,9 @@ pub(crate) async fn doc_asset(
     let real = real_file(Path::new(&q.path))?;
     let source = std::fs::read_to_string(&doc).unwrap_or_default();
     let asked = Path::new(&q.path);
-    let linked = link_targets(&source)
+    let linked = links::targets(&source)
         .iter()
-        .map(|t| resolve(&doc, t, &pages.k.cfg.host_home))
+        .filter_map(|t| resolve(&doc, t, &pages.k.cfg.host_home))
         // The document's other links may name other computers, which hear of it when one is looked for.
         .filter(|p| !is_elsewhere(p) || p == asked)
         .any(|p| p.real_path().is_ok_and(|p| p == real));

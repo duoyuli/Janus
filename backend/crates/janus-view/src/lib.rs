@@ -29,6 +29,7 @@ pub use folds::Views;
 pub mod inbox;
 mod issues;
 pub mod lines;
+mod links;
 mod page;
 mod pages;
 pub use pages::Pages;

@@ -95,10 +95,32 @@ package enum MDLink {
 
     private static let bareLines = regex(##"(`+)[\s\S]*?\1(?!`)|\]\((?=[^\s()<>:/\\#?]*\.[^\s()<>:/\\#?]*(?::\d+){1,2}[\s)#?])"##)
 
-    /// `text` with `./` before each link to a file by its name alone with a line after it (`a.swift:12`): what is
-    /// before the colon reads as a scheme otherwise, or, where it cannot be one (`报告.md:3`), the link is lost.
+    /// A link's destination in `<>`, and one to a Markdown file with a space in its name.
+    private static let spacedNames = regex(##"(?i)(`+)[\s\S]*?\1(?!`)|\]\([ \t]*(?:<([^<>\n]*)>|(?![A-Za-z][A-Za-z0-9+.-]+:)((?:[^()<>\n"]|\([^()\n]*\))*?[ \t](?:[^()<>\n"]|\([^()\n]*\))*?\.(?:md|markdown)(?::\d+){0,2}(?:#[^()\s]*)?))(?=[ \t]*(?:[ \t]["'][^\n]*)?\))"##)
+    private static let ascii = CharacterSet(charactersIn: "\u{0}"..."\u{7F}")
+    private static let barePercent = regex("%(?![0-9A-Fa-f]{2})")
+
+    /// `text` with the names of files in links written as addresses are (`a%20b.md`): Markdown ends a destination at a
+    /// space, and agents write `[x](a b.md)`. Code is left as it is.
+    private static func joiningNames(_ text: String) -> String {
+        guard text.contains("](") else { return text }
+        let out = NSMutableString(string: text)
+        for m in spacedNames.matches(in: text, range: NSRange(location: 0, length: out.length)).reversed() where m.range(at: 1).location == NSNotFound {
+            let pointed = m.range(at: 2).location != NSNotFound
+            var name = barePercent.replacing(in: out.substring(with: m.range(at: pointed ? 2 : 3)), with: "%25")
+            for (mark, code) in [("\\(", "%28"), ("\\)", "%29"), ("(", "%28"), (")", "%29"), (" ", "%20"), ("\t", "%09")] { name = name.replacingOccurrences(of: mark, with: code) }
+            // `URL` codes a name again that is coded only in part.
+            out.replaceCharacters(in: m.range, with: "](" + (name.addingPercentEncoding(withAllowedCharacters: ascii) ?? name))
+        }
+        return out as String
+    }
+
+    /// `text` with the names in its links joined (`joiningNames`), and `./` before each link to a file by its name
+    /// alone with a line after it (`a.swift:12`): what is before the colon reads as a scheme otherwise, or, where it
+    /// cannot be one (`报告.md:3`), the link is lost.
     /// A name has a dot, as no scheme written in prose does (`tel:10086`). Code is left as it is.
     static func namingFiles(_ text: String) -> String {
+        let text = joiningNames(text)
         let out = NSMutableString(string: text)
         for m in bareLines.matches(in: text, range: NSRange(location: 0, length: out.length)).reversed() where m.range(at: 1).location == NSNotFound {
             out.insert("./", at: m.range.location + m.range.length)
@@ -116,7 +138,7 @@ package enum MDLink {
 /// Agent prose: its blocks for `MarkdownText`, and inline marks for one-line notes.
 package enum MD {
     private static let oneLineList = regex(#"([：:。；;）)])\s+-\s+(?=\S)"#)
-    private static let marks = regex(#"`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+?)\*\*"#)
+    private static let marks = regex(#"`([^`\n]+)`|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|\*\*([^*\n]+?)\*\*"#)
 
     /// Agents sometimes send a whole list on one line ("…： - a - b"); split it only then.
     static func prose(_ text: String) -> String {
