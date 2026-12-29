@@ -193,6 +193,8 @@ wire_enum! {
         /// A chat's digital employee handed work out (`WorkDispatched`); what comes of it comes back as
         /// a message (`HandedBack`).
         WorkDispatched = "work.dispatched",
+        /// It stopped a piece of that work (`WorkStopped`), so its end is no news to it.
+        WorkStopped = "work.stopped",
         // Pages an agent published for the person (`publish_artifact`)
         ArtifactPublished = "artifact.published",
     }

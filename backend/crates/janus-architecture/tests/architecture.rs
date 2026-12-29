@@ -1474,7 +1474,7 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("displayInitials", "hue", true),
     ("EmployeeField::Desc", "EmployeeField::Duty", false),
     ("EmployeeField::Look", "EmployeeField::Avatar", false),
-    ("Caller::Hiring", "Toolset::Proposer", false),
+    ("Caller::Hiring", "Toolset::Chat", false),
     ("Responsibilities", "Duty", false),
     // One entry of a project memory is a memory, not a note; the page's comments are comments.
     ("NoteRef", "MemoryRef", true),

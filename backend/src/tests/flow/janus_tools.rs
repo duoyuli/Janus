@@ -11,7 +11,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
-use janus_model::tools::{Dispatches, Tools, Toolset};
+use janus_model::tools::{ChatMay, Dispatches, Tools, Toolset};
 use janus_runs::board::entries::board_entry;
 use janus_runs::board::tools::LeadTool;
 use janus_runs::orchestrator::Subtask;
@@ -24,10 +24,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 /// The tools a run or a Solo of `kind` gives `seat` (`janus_runs::tools`, `SoloKind::tools`), a
-/// Solo's one member proposing digital employees or not.
+/// Solo's one member proposing digital employees and dispatching work, or neither.
 fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     match kind.solo() {
-        Some(solo) => solo.tools(proposes, Dispatches::Runs),
+        Some(solo) => solo.tools(ChatMay { propose: proposes, dispatch: proposes }, Dispatches::Runs),
         None => janus_runs::tools(&test_run(2), seat),
     }
 }

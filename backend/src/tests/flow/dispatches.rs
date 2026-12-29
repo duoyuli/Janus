@@ -1,0 +1,100 @@
+//! What a chat dispatches to a team: a goal run like any other, whose delivery comes back to the chat, and
+//! what the chat's page hears of it as it goes on.
+
+use super::*;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
+use janus_model::chat::NewChat;
+use janus_model::record::RecordKind;
+use janus_model::who::One;
+
+/// A chat with 「lead」, who may dispatch work, in project 「ws」, its first turn over.
+async fn hub_chat(h: &mut Harness) -> String {
+    let at = h.dir.join("chats/repo");
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::fs::rename(&h.repo, &at).unwrap();
+    h.repo = at;
+    let db = &h.app.k.db;
+    let mut project = db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
+    project["path"] = json!(janus_base::sys::RealPath::real_path(h.repo.as_path()).unwrap());
+    db.put_config(ConfigKind::Project, "ws", &project, now_ms()).unwrap();
+    let mut lead = db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
+    lead["canDispatch"] = json!(true);
+    db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
+    h.app.solos.follow_dispatched();
+    let who = One::Employee("lead".into());
+    let c = NewChat { who, project: "ws".into(), text: "你好".into(), ..NewChat::default() };
+    let id = h.app.solos.create_chat(c).await.unwrap();
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
+    id
+}
+
+async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Value {
+    let (text, err) = tool(&h.app, chat, "lead", name, args).await;
+    assert!(!err, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+fn heard(h: &Harness, chat: &str, id: &str) -> Vec<Value> {
+    let said = data_of(&events(&h.app, chat), "user.message");
+    said.into_iter().filter(|d| d["handed"]["id"] == id).collect()
+}
+
+/// With nobody named the project's team gets it. Its delivery is told the chat, more is for the same run,
+/// also after it, and its answer comes back too; the chat's page hears of the run without asking.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_delivers_to_the_chat_that_dispatched_it_and_goes_on_when_told_more() {
+    let mut h = harness("dispatch-team", &[("lead", false), ("m1", false)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    let mut notices = Notices::new(&h.app);
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出" })).await;
+    let run = made["id"].as_str().unwrap().to_string();
+    let row = h.app.k.db.record(&run).unwrap().unwrap();
+    assert_eq!((row.kind, &row.origin), (RecordKind::Goal, &RecordOrigin::Chat { chat_id: hub.clone() }));
+    wait_until(&h.app, &run, "its lead works", |e| {
+        e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
+    })
+    .await;
+    told(&h.app, &mut notices, &hub, 1, "its work goes on").await;
+    let seen = call(&h, &hub, "dispatched", json!({})).await;
+    let work = &seen["work"][0];
+    assert_eq!((&work["title"], &work["state"], &work["team"]), (&json!("导出"), &json!("working"), &json!(true)));
+
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
+    let told_it = heard(&h, &hub, &run).remove(0);
+    assert_eq!(told_it["handed"]["why"], "done");
+    assert!(told_it["text"].as_str().unwrap().contains("目标已完成"), "{told_it}");
+
+    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "再补一个测试" })).await;
+    let said = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "user.message").unwrap();
+    assert_eq!((said.actor.as_str(), &said.data.unwrap()["by"]), ("janus", &json!("chat")));
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "what came of it", |_| heard(&h, &hub, &run).len() == 2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(heard(&h, &hub, &run).len(), 2, "told once each");
+    assert_eq!(h.app.k.db.dispatched_by_chat(&hub).unwrap().len(), 1);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A run the chat stops is over and nothing comes back of it; one the person stops is told as their
+/// decision, and neither takes more.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_was_stopped_takes_no_more() {
+    let mut h = harness("dispatch-team-stop", &[("lead", false), ("m1", false)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    let mut runs = vec![];
+    for goal in ["甲", "乙"] {
+        let made = call(&h, &hub, "dispatch", json!({ "goal": goal })).await;
+        runs.push(made["id"].as_str().unwrap().to_string());
+    }
+    call(&h, &hub, "stop", json!({ "id": runs[0] })).await;
+    h.app.holding.request_action(&runs[1], &req(json!({ "type": "cancel" }))).await.unwrap();
+    wait_until(&h.app, &hub, "the person stopped it", |_| heard(&h, &hub, &runs[1]).len() == 1).await;
+    assert_eq!(heard(&h, &hub, &runs[1])[0]["handed"]["why"], "stopped");
+    assert!(heard(&h, &hub, &runs[0]).is_empty());
+    for run in &runs {
+        let (text, err) = tool(&h.app, &hub, "lead", "dispatch", json!({ "id": run, "goal": "接着" })).await;
+        assert!(err && text.contains("已经停止"), "{text}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
