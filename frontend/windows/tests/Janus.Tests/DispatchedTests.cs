@@ -13,8 +13,10 @@ public sealed class DispatchedTests
 
     /// <summary>The chat, which asks nothing itself and handed out a chat and a task; the first waits for an approval.</summary>
     private const string View = """
-        {"seq":2,"live":true,"run":{"kind":"chat","status":"running"},"events":[],
-         "page":{"note":"只看不改，要改的派出去","copy":{"note":"在副本里改"},"dispatched":{"line":"1 件在做，1 件等你","running":1,"waiting":1,"items":[
+        {"seq":2,"live":true,"run":{"kind":"chat","status":"running"},"events":[{"seq":3,"type":"work.dispatched"},{"seq":4,"type":"work.dispatched"},{"seq":5,"type":"message.delivered"}],
+         "lines":{"3":{"kind":"dispatched","id":"w1"},"4":{"kind":"dispatched","id":"deleted"},
+           "5":{"kind":"handedBack","id":"w2","people":[{"id":"a","name":"甲"}],"who":"产品研发","title":"升级依赖","line":"甲交回给接口人：升好了","text":"# 升好了"}},
+         "page":{"note":"只看不改，要改的派出去","copy":{"note":"在副本里改"},"dispatched":{"line":"1 件在做","waitingLine":"1 件等你","running":1,"waiting":1,"items":[
            {"id":"w1","owner":"solo","title":"修正合计","people":[{"id":"qiu","name":"求伯君"}],"who":"求伯君","state":{"text":"等你审批","tone":"amber"},"detail":"要运行命令","waiting":true,"canStop":true},
            {"id":"w2","owner":"run","title":"升级依赖","people":[{"id":"a","name":"甲"},{"id":"b","name":"乙"}],"who":"产品研发","state":{"text":"会话中","tone":"blue"},"detail":"","waiting":false,"canStop":true}]}},
          "cards":[{"kind":"approval","key":"w1/a","seq":7,"answerable":true,"diffs":[{"path":"/w/a.md","lines":[{"mark":"+","text":"一"}]}],
@@ -22,8 +24,7 @@ public sealed class DispatchedTests
            "actions":[{"label":"允许一次","prominent":true,"body":{"type":"permission","key":"a","option":"yes"}}]}],
          "diffs":{"7":[{"path":"/hub/other.md","lines":[]}]},
          "sessions":{"member:lead":{"mode":{"enabled":true},"requests":[{"key":"w1/a","row":null}],"rows":[
-           {"kind":"dispatched","id":3,"gap":"block","work":"w1"},{"kind":"dispatched","id":4,"gap":"block","work":"deleted"},
-           {"kind":"handedBack","id":5,"gap":"block","work":"w2","people":[{"id":"a","name":"甲"}],"title":"升级依赖","line":"甲交回给接口人：升好了","text":"# 升好了"}]}}}
+           {"kind":"item","id":3,"gap":"block","seq":3},{"kind":"item","id":4,"gap":"block","seq":4},{"kind":"item","id":5,"gap":"block","seq":5}]}}}
         """;
 
     private static FakeService Service()
@@ -56,14 +57,14 @@ public sealed class DispatchedTests
     public void A_chat_shows_what_it_handed_out_as_it_stands_and_what_came_back()
     {
         var view = new RecordView(Json.Parse(View));
-        Assert.Equal(("1 件在做，1 件等你", 1, "只看不改，要改的派出去"), (view.Dispatched.Line, view.Dispatched.Waiting, view.Note));
+        Assert.Equal(("1 件在做 · 1 件等你", 1, "只看不改，要改的派出去"), (view.Dispatched.Lines, view.Dispatched.Waiting, view.Note));
         Assert.Equal([("w1", Owner.Solo, "求伯君", true), ("w2", Owner.Run, "产品研发", false)], view.Dispatched.Items.Select(i => (i.Id, i.Owner, i.Who, i.Waiting)));
         // One deleted since has no card.
         Assert.Collection(Row.All(view.Session(SessionTarget.Lead).Rows, view, new Dictionary<int, bool>()),
-            row => Assert.Equal("w1", Assert.IsType<Row.Dispatched>(row).Work),
-            row => Assert.Equal(("w2", "甲交回给接口人：升好了", "# 升好了"), (Assert.IsType<Row.HandedBack>(row).Work, ((Row.HandedBack)row).Line, ((Row.HandedBack)row).Words)));
+            row => Assert.Equal(new Line.Dispatched("w1"), Assert.IsType<Row.Item>(row).Piece.Line),
+            row => Assert.Equal(new Line.HandedBack("w2", [new("a", "甲", Hue.Grey, false, null)], "甲交回给接口人：升好了", "# 升好了"), Assert.IsType<Row.Item>(row).Piece.Line));
         var none = new RecordView(Json.Parse("""{"page":{"dispatched":null,"copy":{"note":"在副本里改"}}}"""));
-        Assert.Equal(("", 0, "在副本里改"), (none.Dispatched.Line, none.Dispatched.Items.Count, none.Note));
+        Assert.Equal(("", 0, "在副本里改"), (none.Dispatched.Lines, none.Dispatched.Items.Count, none.Note));
     }
 
     /// <summary>Events are counted by record: the seventh of the work is not the seventh of the chat.</summary>

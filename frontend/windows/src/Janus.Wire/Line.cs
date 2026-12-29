@@ -42,6 +42,12 @@ public abstract record Line
 
     /// <summary>A version of a page the agent published.</summary>
     public sealed record Artifact(ArtifactLine Page) : Line;
+    /// <summary>Work the agent handed out from the chat: how it stands now is said at its card (`DispatchedWork`), not in a line at each step.</summary>
+    /// <param name="Id">Its record.</param>
+    public sealed record Dispatched(string Id) : Line;
+    /// <summary>What such work came to. The agent reads it; the person can.</summary>
+    /// <param name="Brief">What it says folded.</param>
+    public sealed record HandedBack(string Id, Many<Person> People, string Brief, string Text) : Line;
     public sealed record Tool(Json Said) : Line
     {
         public enum States { Done, Waiting, Running, Failed, Cancelled }
@@ -93,6 +99,8 @@ public abstract record Line
             "tool" => new Tool(j),
             "proposal" => Proposal.Read(j),
             "artifact" => new Artifact(new(j)),
+            "dispatched" => new Dispatched(j["id"].Str),
+            "handedBack" => new HandedBack(j["id"].Str, [.. j["people"].Array.Select(Person.Of)], j["line"].Str, j["text"].Str),
             _ => null,
         };
     }

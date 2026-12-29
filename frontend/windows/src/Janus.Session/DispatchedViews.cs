@@ -26,12 +26,12 @@ internal sealed partial class DispatchedStrip : View
     private void Draw()
     {
         var work = run.View.Dispatched;
-        lines.Show(work.Line.Length == 0 ? [] : [new("line", (work, open), () => Strip(work))]);
+        lines.Show(work.Lines.Length == 0 ? [] : [new("line", (work, open), () => Strip(work))]);
     }
 
     private Border Strip(DispatchedWork work)
     {
-        var line = Parts.FoldLine(Parts.Text(work.Line, Face.Note, work.Waiting > 0 ? Theme.You : Theme.Dim), work.Line, open, () =>
+        var line = Parts.FoldLine(Parts.Line(8, Said(work.Line, Face.Note, Theme.Dim), Said(work.WaitingLine, Face.NoteStrong, Theme.You)), work.Lines, open, () =>
         {
             open = !open;
             Draw();
@@ -40,6 +40,8 @@ internal sealed partial class DispatchedStrip : View
         var all = !open ? null : new ScrollViewer { Content = Parts.Column(0, [.. work.Items.Select(Line)]), MaxHeight = 200, Margin = new(0, 4, 0, 0) };
         return new() { Child = Parts.Column(0, line, all), Padding = new(24, 6, 16, 6), BorderBrush = Theme.Line, BorderThickness = new(0, 0, 0, 1) };
     }
+
+    private static TextBlock? Said(string line, Face face, Brush ink) => line.Length == 0 ? null : Parts.Text(line, face, ink);
 
     private Button Line(Dispatched item)
     {

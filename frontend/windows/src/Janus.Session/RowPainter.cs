@@ -51,8 +51,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
             Row.Post post => PostView.Drawn(run, post.News),
-            Row.Dispatched given => View.Dispatched.Item(given.Work),
-            Row.HandedBack back => View.Dispatched.Item(back.Work) is not null,
+            Row.Item { Piece.Line: Line.Dispatched given } => View.Dispatched.Item(given.Id),
+            Row.Item { Piece.Line: Line.HandedBack back } => View.Dispatched.Item(back.Id) is not null,
             Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
             Row.Item { Piece.Line: Line.Proposal } => run.Root.StartsWork?.Recruits(run.Id),
             _ => null,
@@ -77,8 +77,6 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         Row.Text text => Words(text.Id, text.Words, text.Reply ? Theme.Ink : Theme.Dim, text.Whole),
         Row.Edits edits => Edits(edits),
         Row.Post post => PostView.Of(run, post.News, effects, beside, named: named, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
-        Row.Dispatched given when View.Dispatched.Item(given.Work) is { } item => DispatchedCard.Of(run, item),
-        Row.HandedBack back => HandedBack(back),
         _ => new Border(),
     };
 
@@ -114,8 +112,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     /// <summary>What work that was handed out came to, one line until it is opened.</summary>
-    private StackPanel HandedBack(Row.HandedBack back) => Fold($"back {back.Id}", () => Parts.Row(6, 1, new Avatars(run.Root, back.People, 16, 3), Parts.Text(back.Line, Face.Note, Theme.Dim)), back.Line,
-        () => Parts.Column(8, Markdown(back.Words, Theme.Ink), View.Dispatched.Item(back.Work) is { } item ? Parts.Link(L.Text("打开这件活"), () => run.Open(item)) : null));
+    private StackPanel HandedBack(int seq, Line.HandedBack back) => Fold($"back {seq}", () => Parts.Row(6, 1, new Avatars(run.Root, back.People, 16, 3), Parts.Text(back.Brief, Face.Note, Theme.Dim)), back.Brief,
+        () => Parts.Column(8, Markdown(back.Text, Theme.Ink), View.Dispatched.Item(back.Id) is { } item ? Parts.Link(L.Text("打开这件活"), () => run.Open(item)) : null));
 
     // MARK: Calls
 
@@ -262,6 +260,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 return new ProposalCard(run, proposal);
             case Line.Artifact(var page):
                 return new ArtifactCard(run, page);
+            case Line.Dispatched given when View.Dispatched.Item(given.Id) is { } item:
+                return DispatchedCard.Of(run, item);
+            case Line.HandedBack back:
+                return HandedBack(e.Seq, back);
             default:
                 return e.Says ? Markdown(data["text"].Str.Trim(), Theme.Ink) : new Border();
         }

@@ -28,12 +28,16 @@ public sealed class Dispatched(Json j) : Served(j), IElsewhere
 }
 
 /// <summary>What a chat handed out: in a line, and each of it, what waits on the person first.</summary>
-/// <param name="Line">Empty once all of it is done.</param>
-public sealed record DispatchedWork(string Line, int Waiting, Many<Dispatched> Items)
+/// <param name="Line">How much of it goes on; empty when nothing does.</param>
+/// <param name="WaitingLine">How much of it waits on the person; empty when nothing does.</param>
+public sealed record DispatchedWork(string Line, string WaitingLine, int Waiting, Many<Dispatched> Items)
 {
-    public static readonly DispatchedWork None = new("", 0, []);
+    public static readonly DispatchedWork None = new("", "", 0, []);
 
-    public static DispatchedWork Of(Json j) => new(j["line"].Str, j["waiting"].Int ?? 0, [.. j["items"].Array.Select(i => new Dispatched(i))]);
+    public static DispatchedWork Of(Json j) => new(j["line"].Str, j["waitingLine"].Str, j["waiting"].Int ?? 0, [.. j["items"].Array.Select(i => new Dispatched(i))]);
+
+    /// <summary>Both in one; empty once all of it is done.</summary>
+    public string Lines => string.Join(" · ", new[] { Line, WaitingLine }.Where(s => s.Length > 0));
 
     public Dispatched? Item(string id) => Items.FirstOrDefault(i => i.Id == id);
 }

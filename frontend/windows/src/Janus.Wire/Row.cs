@@ -28,12 +28,6 @@ public abstract record Row(int Id, Gap Gap)
     public sealed record Edits(int Id, Gap Gap, Many<EditedFile> Files) : Row(Id, Gap);
     /// <summary>News of the team in the lead's conversation. <paramref name="Whole"/> as for <see cref="Text"/>.</summary>
     public sealed record Post(int Id, Gap Gap, Wire.Post News, bool? Whole) : Row(Id, Gap);
-    /// <summary>Work the agent handed out from the chat: how it stands now is said here (`DispatchedWork`), not in a row of its own at each step.</summary>
-    /// <param name="Work">The id of its record.</param>
-    public sealed record Dispatched(int Id, Gap Gap, string Work) : Row(Id, Gap);
-    /// <summary>What such work came to. The agent reads it; the person can.</summary>
-    /// <param name="Line">What it says folded.</param>
-    public sealed record HandedBack(int Id, Gap Gap, string Work, Many<Person> People, string Line, string Words) : Row(Id, Gap);
 
     /// <summary>How a row stands under the one above it.</summary>
     /// <param name="Again">The lead goes on in its turn after someone else's news: its name is said again.</param>
@@ -70,6 +64,8 @@ public abstract record Row(int Id, Gap Gap)
             Row? row = r["kind"].Str switch
             {
                 "section" when one is not null => new Section(id, gap, one, Pieces(r["injected"])),
+                // Work that was deleted since has no card: it is no longer among what the chat handed out.
+                "item" when one is { Line: Line.Dispatched given } && view.Dispatched.Item(given.Id) is null => null,
                 "item" when one is not null => new Item(id, gap, one),
                 "head" => new Head(id, gap, r["member"].Str, r["running"].Truthy, r["start"].Double ?? 0, r["stats"].Str, r["summary"].Str,
                     r["step"].Int is { } step ? view.Piece(step) : null, Open(r)),
@@ -77,9 +73,6 @@ public abstract record Row(int Id, Gap Gap)
                 "text" when Pieces(r["events"]) is { Count: > 0 } said => Said(id, gap, said, r, Open(r)),
                 "edits" => new Edits(id, gap, [.. r["files"].Array.Select(f => EditedFile.Of(f, view.Json["diffs"]))]),
                 "post" => new Post(id, gap, new(r["post"]), Open(r)),
-                // One that was deleted since is no longer among them.
-                "dispatched" when view.Dispatched.Item(r["work"].Str) is not null => new Dispatched(id, gap, r["work"].Str),
-                "handedBack" => new HandedBack(id, gap, r["work"].Str, [.. r["people"].Array.Select(Person.Of)], r["line"].Str, r["text"].Str),
                 _ => null,
             };
             if (row is not null) rows.Add(row);

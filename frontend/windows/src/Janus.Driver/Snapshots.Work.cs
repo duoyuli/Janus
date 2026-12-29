@@ -204,19 +204,19 @@ public sealed partial class Snapshots
     private static Json Row(Row row) => row switch
     {
         Row.Section s => Json.Of(("kind", "section"), ("type", s.Opening.Event.Type)),
+        Row.Item { Piece: { Line: Line.Dispatched d, Event.Seq: var seq } } => Json.Of(("kind", "dispatched"), ("seq", seq), ("work", d.Id)),
+        Row.Item { Piece: { Line: Line.HandedBack h, Event.Seq: var seq } } => Json.Of(("kind", "handedBack"), ("seq", seq), ("work", h.Id), ("line", h.Brief), ("text", h.Text)),
         Row.Item i => Json.Of(("kind", "item"), ("type", i.Piece.Event.Type), ("seq", i.Piece.Event.Seq)),
         Row.Head h => Json.Of(("kind", "head"), ("id", h.Id), ("member", h.Member), ("open", Opened(h.Open)), ("running", h.Running), ("stats", h.Stats), ("summary", h.Summary)),
         Row.Activity a => Json.Of(("kind", "activity"), ("id", a.Id), ("calls", a.Calls.Count), ("open", Opened(a.Open))),
         Row.Text t => Json.Of(("kind", t.Reply ? "reply" : "text"), ("id", t.Id), ("text", t.Words)),
         Row.Edits e => Json.Of(("kind", "edits"), ("files", Json.List(e.Files.Select(f => Json.Of(("path", f.Path), ("added", f.Added), ("removed", f.Removed)))))),
         Row.Post p => Json.Of(("kind", "post"), ("id", p.Id), ("title", p.News.Title), ("subtask", p.News.Subtask)),
-        Row.Dispatched d => Json.Of(("kind", "dispatched"), ("id", d.Id), ("work", d.Work)),
-        Row.HandedBack h => Json.Of(("kind", "handedBack"), ("id", h.Id), ("work", h.Work), ("line", h.Line), ("text", h.Words)),
         _ => Json.Null,
     };
 
     /// <summary>What a chat handed out, and the piece in its panel.</summary>
-    private static Json Handed(RecordModel run) => Json.Of(("line", run.View.Dispatched.Line), ("waiting", run.View.Dispatched.Waiting),
+    private static Json Handed(RecordModel run) => Json.Of(("line", run.View.Dispatched.Line), ("waitingLine", run.View.Dispatched.WaitingLine), ("waiting", run.View.Dispatched.Waiting),
         ("items", Json.List(run.View.Dispatched.Items.Select(i => Json.Of(("id", i.Id), ("title", i.Title), ("who", i.Who), ("state", i.State.Text), ("detail", i.Detail), ("waiting", i.Waiting), ("canStop", i.CanStop))))),
         ("open", run.Work is not { } work ? Json.Null : Json.Of(("id", work.Id), ("loaded", work.Loaded), ("panel", Name(work.Panel.Open)), ("changes", work.Reviews.Shown?.Path),
             ("conversations", Json.Of([.. work.Shown.Select(t => (t.Target.Key, Talk(work, t)))])))));
