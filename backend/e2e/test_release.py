@@ -695,7 +695,6 @@ class FromTheMac(Packed):
         (self.home / "status").write_text("success all of it")
         self.did, self.made = [], self.windows
         for at, name, new in ((release_windows, "ROOT", self.repo), (lib, "ROOT", str(self.repo)), (release_windows, "pack", self.pack), (release_windows, "WAIT_FOR_MAC", 0),
-                              (release_windows, "try_it", lambda *_: self.did.append(("try",))),
                               (janus_tests, "choose", lambda: None), (janus_tests, "has_tools", lambda: None)):
             change = mock.patch.object(at, name, new)
             change.start()
@@ -722,17 +721,17 @@ class FromTheMac(Packed):
         """What was asked of GitHub that changes something there."""
         return [line for line in self.asked("") if line.startswith(("release upload", "release create", "release edit")) or "PATCH" in line or "DELETE" in line or "POST" in line]
 
-    def test_it_packs_tries_signs_and_adds_the_same_as_the_workflow(self):
+    def test_it_packs_signs_and_adds_the_same_as_the_workflow(self):
         self.publish("mac", self.mac())
         self.go()
-        self.assertEqual(self.did, [("pack", self.sha, VERSION, "not-a-secret"), ("try",)])
+        self.assertEqual(self.did, [("pack", self.sha, VERSION, "not-a-secret")])
         files = self.there()[0]
         self.assertEqual(set(files), {*MAC.values(), *WINDOWS.values(), "update.json", u.OLD_MANIFEST, u.OLD_SIGNATURE, MANIFEST})
         part = self.parts()["windows"]
         self.assertTrue(u.signed_by(u.public_keys(), part["manifest"].encode(), base64.b64decode(part["signature"])))
         # Again: it is out, and nothing is packed.
         self.stops("已经发布，不覆盖")
-        self.assertEqual(len(self.did), 2)
+        self.assertEqual(len(self.did), 1)
         self.assertEqual(self.there()[0], files)
 
     def test_whatever_is_wrong_is_said_before_it_packs(self):
@@ -791,7 +790,7 @@ class FromTheMac(Packed):
         self.assertEqual(self.touched(), [])
         self.publish("mac", self.mac())
         self.go("--packed")
-        self.assertEqual([one[0] for one in self.did], ["pack", "try"])
+        self.assertEqual([one[0] for one in self.did], ["pack"])
         self.assertIn("windows", self.parts())
         # Out already, by these very files: a text that was not written is.
         rel = self.there()[1]
@@ -799,7 +798,7 @@ class FromTheMac(Packed):
         self.go("--packed")
         self.assertEqual(self.links(self.there()[1]), [MAC["installer"], WINDOWS["installer"]])
 
-    def test_only_what_was_packed_and_tried_for_the_tag_is_gone_on_with(self):
+    def test_only_what_was_packed_for_the_tag_is_gone_on_with(self):
         self.publish("mac", self.mac())
         before = self.touched()
         self.stops("不带 --packed 重新来", "--packed")
@@ -859,11 +858,15 @@ class FromTheMac(Packed):
             self.stops("两边一起传(.|\n)*--packed")
         self.assertEqual(self.touched(), before)
 
-    def test_one_that_did_not_pass_is_not_kept(self):
+    def test_one_whose_packing_failed_is_not_kept(self):
         self.publish("mac", self.mac())
-        with mock.patch.object(release_windows, "try_it", side_effect=SystemExit("✗ 安装")):
-            self.stops("✗ 安装")
-        self.assertFalse((self.repo / "dist" / "windows").exists())
+        def damaged(*args):
+            self.pack(*args)
+            (args[-1] / WINDOWS["delta"]).write_bytes(b"cut short")
+        for pack, why in ((mock.Mock(side_effect=SystemExit("✗ 打包")), "✗ 打包"), (damaged, "和更新清单说的不一样")):
+            with self.subTest(why), mock.patch.object(release_windows, "pack", pack):
+                self.stops(why)
+            self.assertFalse((self.repo / "dist" / "windows").exists())
         self.stops("不带 --packed 重新来", "--packed")
 
     def test_no_program_is_handed_the_secrets(self):
@@ -880,6 +883,17 @@ class FromTheMac(Packed):
 
 class InWindows(unittest.TestCase):
     """What is asked of the machine, without one."""
+
+    def test_a_difference_that_gives_another_package_is_seen(self):
+        import package
+
+        with tempfile.TemporaryDirectory() as tmp:
+            at = [Path(tmp) / name for name in ("whole", "same", "other", "less")]
+            for path, inside in zip(at, ({"a": "1", "b": "2"}, {"b": "2", "a": "1"}, {"a": "1", "b": "3"}, {"a": "1"}), strict=True):
+                with zipfile.ZipFile(path, "w") as z:
+                    for name, said in inside.items():
+                        z.writestr(name, said)
+            self.assertEqual([package.differences(one, at[0]) for one in at[1:]], [[], ["b"], ["b"]])
 
     def test_the_secret_is_in_the_file_that_is_given_and_nowhere_else(self):
         did, given = [], []

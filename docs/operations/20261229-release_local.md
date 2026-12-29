@@ -33,14 +33,14 @@ just release-windows v2026.11.27
 
 ```mermaid
 flowchart LR
-  check[Mac：核对，取上一版] --> pack[虚拟机：打包] --> try[还原后：真的装一遍] --> wait[Mac：等 Mac 版] --> sign[Mac：签名、发布]
+  check[Mac：核对，取上一版] --> pack[虚拟机：打包] --> look[Mac：核对打出的包] --> wait[Mac：等 Mac 版] --> sign[Mac：签名、发布]
 ```
 
-- **打包和试装都从还原过的虚拟机开始**，包先取回 Mac 再放进去试：装得上、打得开、服务起得来、卸得掉。发布的就是试过的那几个文件，在 `dist/windows/`；日志、报告和截图在开头写出的临时目录里。
-- **这里不试更新**，那是功能测试，发布之前跑，不在发布时重做。
+- **从还原过的虚拟机开始，打完再还原。** 包取回 `dist/windows/`，日志在开头写出的临时目录里。
+- **只核对，不安装**：文件齐全、版本和校验值对、应用里是正式的公钥、差分拼得回完整包（[`package.py`](../../frontend/windows/scripts/package.py) 和 [`update_signing.py`](../../frontend/windows/scripts/update_signing.py)，工作流也用它们）。装不装得上、能不能更新是功能，由[测过的标记](20261228-release_flow.md#tested)保证，发布时不重做。
 - **私钥只在最后一步读**，不进虚拟机。签完用应用里的公钥验过才上传。
 - **Mac 版还没有时**，打好包以后等它，最多 3 小时，和工作流一样；不会先建一个只有 Windows 的 Release。
-- **最后一步没成功**（等不到 Mac 版、上传断了）就加 `--packed` 再运行一次，接着发打好的那一份。不要重新打：每次打出的包都不同，发了一半的 Release 只有原来那份能补齐。只认同一个标签、同一个提交打好又试过的。
+- **最后一步没成功**（等不到 Mac 版、上传断了）就加 `--packed` 再运行一次，接着发打好的那一份。不要重新打：每次打出的包都不同，发了一半的 Release 只有原来那份能补齐。只认同一个标签、同一个提交打好的。
 - 默认要 16 GB 内存，可以用 `--memory` 少给。
 
 <a id="one_at_a_time"></a>
@@ -55,6 +55,5 @@ flowchart LR
 <a id="differences"></a>
 ### 和工作流的差别
 
-- 只在 Arm 版 Windows 11 上试装，工作流还在 x64 的 Windows Server 上装一遍。
 - C++ 编译器、Windows SDK 和 .NET SDK 是虚拟机里装的那一版，不是 GitHub 镜像里的；Rust 的版本和依赖两边一样，按仓库里写定的。
 - 所以包里的文件清单一样，Janus 自己编译的那些 `.exe` 和 `.dll` 内容不同（链接器的版本、写在里面的编译目录），别的文件逐个相同。上一版是另一边打的时，差分包会大一些。

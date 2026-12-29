@@ -213,6 +213,22 @@ def describe(out, version, before):
             other.unlink()
 
 
+def differences(one, other):
+    """The files that are not the same in two packages, or only in one."""
+    with zipfile.ZipFile(one) as a, zipfile.ZipFile(other) as b:
+        said = [{(i.filename, i.file_size, i.CRC) for i in z.infolist()} for z in (a, b)]
+    return sorted({name for name, _, _ in said[0] ^ said[1]})
+
+
+def rebuilds(pack, work, old, difference, full):
+    """Stop unless the difference, put on the package it is from, gives the whole one: it is what most people's Janus updates by."""
+    made = work / "rebuilt.nupkg"
+    run([pack, "delta", "patch", "--base", old, "--patch", difference, "--outputFile", made], cwd=work)
+    if wrong := differences(made, full):
+        raise SystemExit(f"差分包拼不回完整包，{len(wrong)} 个文件不一样：{'、'.join(wrong[:5])}")
+    print("差分包拼得回完整包")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", default="", help="the release, as its tag says it without the v; without one, a build that is no release")
@@ -252,6 +268,9 @@ def main():
              "--mainExe", "Janus.exe", "--icon", WINDOWS / "src" / "Janus" / "Assets" / "Janus.ico", "--channel", CHANNEL, "--runtime", "win-x64",
              "--shortcuts", "StartMenuRoot", "--noPortable", "--outputDir", out], cwd=work)
         describe(out, version, before)
+        if before:
+            called = release_files.names("windows", version)
+            rebuilds(pack, work, args.previous.resolve() / next(iter(before)), out / called["delta"], out / called["full"])
         if args.trial:
             update_signing.put(out, args.trial / "in-use.pem")
             # A stranger's signature of the same, for the tests of what is refused.

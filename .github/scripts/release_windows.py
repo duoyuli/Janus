@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""`just release-windows TAG`: packs, tries and publishes the Windows part of a release from the maintainer's own Mac, for when GitHub's machines
+"""`just release-windows TAG`: packs and publishes the Windows part of a release from the maintainer's own Mac, for when GitHub's machines
 do not. It uses the scripts of release-windows.yml and makes the same files; Windows is the machine of `just e2e-windows`.
 
     release_windows.py TAG [--dry-run | --packed] [--memory GB]     on the tagged commit, with nothing uncommitted
 
-It packs in one Windows and tries what came out in another, each put back to how it was before: what is tried and published is what
-was fetched to the Mac. The key updates are signed with never goes in there. It is used here, by the last step, and in no other.
+It packs in a Windows that is put back to how it was, before and after. What comes out is looked at and not run: that it installs, opens, updates
+and uninstalls is for the tests the mark stands for. The key updates are signed with never goes in there: it is used here, by the last step alone.
 
---dry-run stops before publishing: it asks for no tag on GitHub, no mark and no secrets. --packed publishes what an earlier run packed and
-tried, when only the end of it did not succeed: what is packed anew is never the same, and would not complete a release that is half out.
+--dry-run stops before publishing: it asks for no tag on GitHub, no mark and no secrets. --packed publishes what an earlier run packed,
+when only the end of it did not succeed: what is packed anew is never the same, and would not complete a release that is half out.
 
 The key is windows-update.pem, and the secret Janus signs in to GitHub with is github-client-secret or JANUS_GITHUB_CLIENT_SECRET, both in
 ~/.config/janus/signing (JANUS_SIGNING_DIR for a test's own).
@@ -36,7 +36,7 @@ import package as packing  # noqa: E402
 import publish_release  # noqa: E402
 import update_signing  # noqa: E402
 import winvm  # noqa: E402
-from janus_tests import OUT, PYTHON, REPO, Step, lasted  # noqa: E402
+from janus_tests import PYTHON, REPO, Step, lasted  # noqa: E402
 
 SECRET = "github-client-secret"
 WAIT_FOR_MAC = 180
@@ -97,16 +97,6 @@ def pack(commit, version, secret, before, memory, out, into):
         winvm.copy(f"{winvm.USER}@127.0.0.1:{REPO}/dist/windows", str(into))
 
 
-def try_it(commit, version, package, memory, out):
-    """Whether what people get installs, opens with its service, and uninstalls, on a Windows it was not packed on. That it updates is for the tests before."""
-    with windows(commit, memory, out):
-        janus_tests.keep_dumps()
-        winvm.scp(winvm.USER, package, f"{janus_tests.RUN}/package")
-        # Without what the tests set so that Windows asks for no administrator: whether it asks is seen here.
-        do(Step("install", "安装、打开、卸载", [([PYTHON, "frontend/windows/e2e/install.py", "--package", f"{janus_tests.RUN}/package", "--version", version, "--out", f"{OUT}/install"], "")],
-                env={"__COMPAT_LAYER": ""}, window=True), out)
-
-
 # ---- Here ----
 
 def release_before(tag, folder):
@@ -123,16 +113,15 @@ def release_before(tag, folder):
 
 
 def make(tag, commit, secret, memory, folder):
-    """Pack and try; what goes out is then in `folder`, unsigned."""
+    """Pack and look at it; what goes out is then in `folder`, unsigned."""
     version = tag.removeprefix("v")
     out = Path(tempfile.mkdtemp(prefix="janus-windows-release-"))
-    print(f"日志和报告在 {out}", flush=True)
+    print(f"日志在 {out}", flush=True)
     with tempfile.TemporaryDirectory(prefix="janus-windows-packed-") as tmp:
         packed = Path(tmp)
         pack(commit, version, secret, release_before(tag, packed / "before"), memory, out / "pack", packed / "windows")
-        # What signing would refuse is said before it is tried.
+        # What signing would refuse is said now, and in a dry run too.
         update_signing.for_release(packed / "windows", update_signing.listed(packed / "windows", tag), update_signing.public_keys())
-        try_it(commit, version, packed / "windows", memory, out / "try")
         folder.parent.mkdir(exist_ok=True)
         shutil.move(packed / "windows", folder)
 
@@ -144,8 +133,8 @@ def main(argv):
     ap = argparse.ArgumentParser(prog="just release-windows", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("tag")
     how = ap.add_mutually_exclusive_group()
-    how.add_argument("--dry-run", action="store_true", help="pack and try, publish nothing")
-    how.add_argument("--packed", action="store_true", help="publish what an earlier run packed and tried")
+    how.add_argument("--dry-run", action="store_true", help="pack, publish nothing")
+    how.add_argument("--packed", action="store_true", help="publish what an earlier run packed")
     ap.add_argument("--memory", type=int, default=janus_tests.MEMORY_GB, help=f"of the machine, in GB; {janus_tests.MEMORY_GB} if not given")
     args = ap.parse_args(argv)
     tag, began = args.tag, time.monotonic()
@@ -166,7 +155,7 @@ def main(argv):
     mine = {"tag": tag, "commit": commit}
     if args.packed:
         if not record.is_file() or json.loads(record.read_text(encoding="utf-8")) != mine:
-            raise SystemExit(f"dist/windows/ 里没有 {tag} 打好又试过的包：不带 --packed 重新来")
+            raise SystemExit(f"dist/windows/ 里没有 {tag} 打好的包：不带 --packed 重新来")
     else:
         if not args.dry_run:
             publish_release.unpublished("windows", tag)
@@ -179,7 +168,7 @@ def main(argv):
         record.unlink(missing_ok=True)
         shutil.rmtree(folder, ignore_errors=True)
         make(tag, commit, secret, args.memory, folder)
-        print(f"打好了，也装过了，在 {folder}，用了 {lasted(time.monotonic() - began)}", flush=True)
+        print(f"打好了，核对过，在 {folder}，用了 {lasted(time.monotonic() - began)}", flush=True)
         if args.dry_run:
             print("没有签名，也没有发布")
             return
