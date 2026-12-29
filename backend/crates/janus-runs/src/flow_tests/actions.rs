@@ -106,6 +106,25 @@ async fn answering_again_says_the_request_was_settled() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An agent that dies while the person is asked takes its request with it: withdrawn, so no card is
+/// left that answers nobody, and the attempt ends as one whose agent died.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_goes_with_the_agent_that_asked() {
+    let h = harness("actions-asker-dies", &[("lead", false), ("m1", false)], json!({ "T1": ["elicit", "ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.runs, &run, "the form", |e| has(e, "input.requested")).await;
+    release(&h, "ask-dies", "");
+    wait_until(&h.runs, &run, "the form withdrawn", |e| has(e, "decision.withdrawn")).await;
+    wait_until(&h.runs, &run, "the attempt over", |e| has(e, "attempt.failed")).await;
+    let evs = events(&h.runs, &run);
+    let of = |kind: &str| evs.iter().find(|e| e.kind.as_str() == kind).and_then(|e| e.data.clone()).unwrap();
+    assert_eq!(of("decision.withdrawn")["key"], of("input.requested")["key"]);
+    let late = json!({ "type": "input", "key": of("input.requested")["key"], "subtask": "T1", "action": "decline" });
+    assert!(matches!(request_action(&h.runs, &run, &req(late)).await, Ok(ActionReply::Settled(Settled::Withdrawn))));
+    h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Runs created at the same moment get distinct ids: the second used to fail on the runs table's
 /// unique id when both landed in the same millisecond.
 #[tokio::test(flavor = "multi_thread")]
