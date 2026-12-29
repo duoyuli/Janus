@@ -28,9 +28,11 @@ def quiet(_):
 
 
 class Steps(unittest.TestCase):
-    def test_all_of_them_by_default_and_a_group_with_what_it_needs(self):
-        everything = {s.group for s in t.steps() if s.group}
-        self.assertEqual(everything, set(t.GROUPS))
+    def test_what_ci_does_not_run_by_default_and_a_group_with_what_it_needs(self):
+        self.assertEqual({s.group for s in t.steps() if s.group}, {"scenarios", "window", "install", "agents"})
+        self.assertEqual({s.group for s in t.steps(t.GROUPS) if s.group}, set(t.GROUPS))
+        self.assertEqual([s.name for s in t.steps(["backend"])], ["service", "backend"])
+        self.assertIn("start", [s.name for s in t.steps()], "whether another account reads the data is asked nowhere else")
         self.assertEqual([s.name for s in t.steps(["app"])], ["app", "app-tests"])
         self.assertEqual([s.name for s in t.steps(["window:a", "window:b"])], ["service", "app", "window"])
         window = t.steps(["window:a", "window:b"])[-1].commands[0][0]
@@ -62,7 +64,7 @@ class Order(unittest.TestCase):
         def run(step):
             ran.append(step.name)
             return (1 if step.name == "service" else 0), 1.0
-        came = t.run_all(t.steps(), run, quiet)
+        came = t.run_all(t.steps(["app", "window"]), run, quiet)
         self.assertEqual(sorted(ran), ["app", "app-tests", "service"])
         self.assertEqual(came["window"], None)
         self.assertEqual(came["app-tests"], (0, 1.0))
@@ -122,7 +124,7 @@ class Order(unittest.TestCase):
 class Report(unittest.TestCase):
     def report(self, only=(), code=0, commit="c", known=()):
         todo = t.steps(only)
-        came = {s.name: (code if s.name == "backend" else 0, 60.0) for s in todo}
+        came = {s.name: (code if s.name == "scenarios" else 0, 60.0) for s in todo}
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             fine = t.summary("c", todo, came, 100, list(known), out)
@@ -145,7 +147,7 @@ class Report(unittest.TestCase):
         fine, text, said = self.report(code=3)
         self.assertFalse(fine or said["passed"])
         self.assertIn("没通过（3）", text)
-        self.assertEqual([s["name"] for s in said["steps"] if not s["passed"]], ["后端测试"])
+        self.assertEqual([s["name"] for s in said["steps"] if not s["passed"]], ["不开界面的场景"])
 
     def test_what_is_known_to_fail_is_told(self):
         _, text, said = self.report(known=[{"name": "a::b", "why": "还没做"}])

@@ -36,6 +36,7 @@ just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
 ```
 
 - **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，没有挑着跑，每一步都通过；Mac 的要带 `--packaged` 和 `--real`。提交要先推送到任意分支。
+- **CI 也要在这个提交上真的整套跑过并通过**，Windows 的验收不重跑它查的东西。没跑完、红了、被跳过或 GitHub 查不到，都不打，也没有跳过的参数。只有[没排到 Mac](20261101-ci_release.md#ci_mac) 可以打，会说明这次 CI 没在 Mac 上测。真要绕过，由维护者自己在 GitHub 上打状态。
 - Windows [还过不了的](20261227-windows.md#known_failures)不算没通过，打标记时会逐项列出来，看过再发。
 - 报告在系统的临时目录里，Mac 的过一天会被下一次运行清掉，测完就打。
 - 要哪些系统的报告、各要带什么参数，写在 `mark_tested.py` 的 `SYSTEMS` 里。

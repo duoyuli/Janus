@@ -18,7 +18,7 @@ flowchart LR
 - **每个提交都跑全部**，不按改了哪些文件挑：挑错了就漏测。
 - 合并前想先看结果，推到 `ci/<名字>` 分支；再推一次，旧的一轮自动取消。`main` 上的每一轮都跑完。
 - **同一个提交在 `ci/` 分支上整套通过，快进到 `main` 时不再跑**（[`ci_passed.py`](../../.github/scripts/ci_passed.py)）。跳过的运行也显示成功，但不算证据：每个任务都真的跑过才算。查不到就照常跑。要再跑一遍，点「Re-run all jobs」。
-- **红了不会自动拦住发布**，要当成自己的改动弄坏的来修。发布只看[测过的标记](20261228-release_flow.md#tested)。
+- **红了就发不了版**：[测过的标记](20261228-release_flow.md#tested)要它在同一个提交上整套通过，Windows 的验收不重跑它查的东西。
 - 别人的 crate 编译出来的留到下一轮用，只有 `main` 写得进去。所以改了依赖或编译器后，`main` 上即使跳过测试，也会编译一次把缓存填上。Janus 自己的每次重新编译。
 - Pull Request 不触发，由维护者在本机验证后合并。
 
@@ -102,7 +102,7 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 
 3. 审查上次发布之后的全部改动：`/code-review medium`，照 [`REVIEW.md`](../../REVIEW.md)。修掉确认的问题，只复看修的那几处，不整轮重审。
 4. 写更新记录，单独一个提交：`Write the change log for <版本>`。
-5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
+5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。先把它推到 `ci/<名字>`，CI 和它们同时跑。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
 6. 推提交，[打测过的标记](20261228-release_flow.md#tested)，再打标签。推之前再 `git fetch`，main 动过就 rebase，换了提交要重新测。
 7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。GitHub 一直排不到或用不了时，[在本机发](20261229-release_local.md)。
 
