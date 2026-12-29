@@ -267,11 +267,13 @@ def main(folder):
 
     kinds = [("codex", "codex"), ("claude", "claude"), ("opencode", "opencode"), ("pi", "pi"),
              ("antigravity", "antigravity"), ("grok", "grok")]
-    trying = [threading.Thread(target=one, args=k) for k in kinds]
-    for t in trying:
+    first = {kind: threading.Thread(target=one, args=(kind, name)) for kind, name in kinds}
+    for t in first.values():
         t.start()
-    for t in trying:
-        t.join()
+    # Antigravity's program takes minutes to download, and nothing below needs it.
+    for kind, t in first.items():
+        if kind != "antigravity":
+            t.join()
     # On the runtime installed by now: the sandbox Janus chooses, in the mode that may change the project.
     one("codex", "codex-workspace", "workspace-write")
     # With the project in the home folder, some look from it upwards and come upon the person's setup, on
@@ -280,7 +282,7 @@ def main(folder):
               for k in ("codex", "claude", "opencode", "pi")]
     for t in trying:
         t.start()
-    for t in trying:
+    for t in (*trying, first["antigravity"]):
         t.join()
 
     wrong = []

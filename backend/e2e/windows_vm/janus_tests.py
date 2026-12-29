@@ -212,6 +212,34 @@ def put_packing():
     winvm.scp(winvm.USER, cache, f"{PACKING}/dist/cache")
 
 
+NPM_CACHE, NPM_CACHE_LIMIT = winvm.DOWNLOADS / "janus-npm-cache.tar", 3 * 1024**3
+
+
+def put_npm_cache():
+    """上几次装真实 Agent 时 npm 下载的包，放回它自己的缓存：装的时候照样问 npm 最新版，包按 npm 给的校验值取用，没有或对不上就下载。"""
+    if NPM_CACHE.exists():
+        try:
+            winvm.scp(winvm.USER, NPM_CACHE, f"{RUN}/npm.tar")
+            winvm.powershell(winvm.USER, f"tar -xf {RUN}/npm.tar -C $env:LOCALAPPDATA; if ($LASTEXITCODE) {{ throw 'tar' }}; Remove-Item {RUN}/npm.tar")
+        except SystemExit as e:
+            print(f"npm 的缓存没有放进去，这次重新下载：{e}", file=sys.stderr)
+
+
+def keep_npm_cache():
+    """取回缓存，还原虚拟机之前。只给这一步的测试用，打包不用它。旧版本的包会越攒越多，太大就从头来。"""
+    try:
+        winvm.powershell(winvm.USER, f"tar -cf {RUN}/npm.tar -C $env:LOCALAPPDATA npm-cache/_cacache; if ($LASTEXITCODE) {{ throw 'tar' }}")
+        fresh = NPM_CACHE.with_suffix(".new")
+        winvm.copy(f"{winvm.USER}@127.0.0.1:{RUN}/npm.tar", str(fresh))
+        if fresh.stat().st_size > NPM_CACHE_LIMIT:
+            fresh.unlink()
+            NPM_CACHE.unlink(missing_ok=True)
+        else:
+            fresh.replace(NPM_CACHE)
+    except (SystemExit, OSError) as e:
+        print(f"npm 的缓存没有取回，下次重新下载：{e}", file=sys.stderr)
+
+
 def keep_dumps():
     """让 Windows 在 Janus 崩溃时留下整个内存，随报告取回；WinUI 结束应用（0xC000027B）的原因只在里面。还原虚拟机后就没有了。"""
     winvm.powershell(winvm.ADMIN, f"""New-Item {OUT}/dumps -ItemType Directory -Force | Out-Null; icacls {backslashed(OUT)}\\dumps /grant 'tester:(OI)(CI)M' /Q | Out-Null
@@ -441,7 +469,12 @@ def run(args):
         keep_dumps()
         if any(s.name == "pack" for s in todo):
             put_packing()
+        agents = any(s.name == "agents" for s in todo)
+        if agents:
+            put_npm_cache()
         came = run_all(todo)
+        if agents and came["agents"] and came["agents"][0] == 0:
+            keep_npm_cache()
         collect(out)
         seconds = time.monotonic() - began
     fine = summary(commit, todo, came, seconds, listed, out)

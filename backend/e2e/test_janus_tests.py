@@ -186,7 +186,7 @@ class Whole(unittest.TestCase):
             (Path(tmp) / t.COPY).mkdir()
             (Path(tmp) / t.COPY / "saved").touch()
             out = Path(tmp) / "out"
-            for name, value in (("machine", lambda *_: contextlib.nullcontext()), ("put_checkout", mock.Mock()), ("put_packing", mock.Mock()), ("collect", mock.Mock()), ("known", lambda _: []),
+            for name, value in (("machine", lambda *_: contextlib.nullcontext()), ("put_checkout", mock.Mock()), ("put_packing", mock.Mock()), ("put_npm_cache", mock.Mock()), ("keep_npm_cache", mock.Mock()), ("collect", mock.Mock()), ("known", lambda _: []),
                                 ("run_all", lambda todo: {s.name: (0, 1.0) for s in todo})):
                 patched.enter_context(mock.patch.object(t, name, value))
             patched.enter_context(mock.patch.object(t.winvm, "COPIES", Path(tmp)))
@@ -195,6 +195,7 @@ class Whole(unittest.TestCase):
             self.assertEqual(t.run(argparse.Namespace(commit="HEAD", only=list(only), out=out, memory=8)), 0)
             # What it needs is fetched for the step that packs alone.
             self.assertEqual(t.put_packing.called, not only or "install" in only)
+            self.assertEqual((t.put_npm_cache.called, t.keep_npm_cache.called), (not only or "agents" in only,) * 2)
             return printed.getvalue(), json.loads((out / "summary.json").read_text(encoding="utf-8"))
 
     def test_it_counts_for_the_commit_checked_out_all_along(self):
@@ -209,6 +210,29 @@ class Whole(unittest.TestCase):
                 self.assertIsNone(said["commit"])
                 self.assertNotIn("just mark-tested", printed)
         self.assertNotIn("just mark-tested", self.run_at("abc", "abc", only=["window"])[0])
+
+
+
+class NpmCacheTest(unittest.TestCase):
+    def kept(self, copied, limit=100):
+        """缓存原来有 `old`，取回时做 `copied`：之后缓存里是什么。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            at = Path(tmp, "cache.tar")
+            at.write_bytes(b"old")
+            with mock.patch.multiple(t, NPM_CACHE=at, NPM_CACHE_LIMIT=limit), mock.patch.multiple(t.winvm, powershell=mock.Mock(), copy=copied), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                t.keep_npm_cache()
+            return at.read_bytes() if at.exists() else None
+
+    def test_the_new_one_takes_the_place_of_the_old(self):
+        self.assertEqual(self.kept(lambda _, to: Path(to).write_bytes(b"new")), b"new")
+
+    def test_one_that_did_not_come_back_leaves_the_old_and_fails_nothing(self):
+        self.assertEqual(self.kept(mock.Mock(side_effect=SystemExit("断了"))), b"old")
+        self.assertEqual(self.kept(mock.Mock(side_effect=OSError("满了"))), b"old")
+
+    def test_one_grown_too_large_starts_over(self):
+        self.assertIsNone(self.kept(lambda _, to: Path(to).write_bytes(b"new"), limit=2))
 
 
 if __name__ == "__main__":
