@@ -97,6 +97,8 @@ def steward(ctx, c):
     server = begin(ctx)
     app = ctx.open()
     app.ready()
+    st = app.until(lambda s: s["steward"], "没打开管家页，侧栏就读到了它")
+    c(st["screen"] != "steward" and st["steward"]["name"] in st["clickable"], f"侧栏一开始就写它的名字，不等打开它的页（{st['steward']['name']}）")
 
     # Setting it up, as the page leads.
     st = app.until(lambda s: s["steward"] and "让管家替你留意" in s["texts"], "管家页说它要什么", "open steward")

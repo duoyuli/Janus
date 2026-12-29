@@ -20,14 +20,15 @@ public sealed partial class QuotaCard : View
         var card = Parts.Column(10, Parts.Row(8, 1, new Avatars(run.Root, [.. wait.Members.Select(run.Who)]), Said(wait.Title, Face.Strong)), Said(wait.Line, Face.Note, Theme.Dim), Said(wait.Resets, Face.Note, Theme.Dim));
 
         RadioButton? swap = null;
-        TextBlock? other = null, changes = null;
+        DropDownButton? others = null;
+        TextBlock? changes = null;
+        string? marked = null;
         if (answer.Other is { } first)
         {
             swap = Way(L.Text("换成"), wait.Key, () => { if (!answer.Swapping) answer.Swap(answer.Other!.Agent); });
             // The server lists other accounts of the same kind first.
-            var menu = Parts.Choice(first.Name, L.Text("换成哪个 Agent"), wait.Choices.Select(c => Parts.Pick(c.Name, c.Agent == first.Agent, () => answer.Swap(c.Agent))));
-            (other, changes) = ((TextBlock)menu.Content, Under());
-            card.Children.Add(Parts.Column(2, Parts.Line(4, swap, menu, Middle(Parts.Text(L.Text("接着做")))), changes));
+            (others, changes) = (Parts.Choice(first.Name, L.Text("换成哪个 Agent"), []), Under());
+            card.Children.Add(Parts.Column(2, Parts.Line(4, swap, others, Middle(Parts.Text(L.Text("接着做")))), changes));
         }
         var stay = Way(L.Text($"我处理好了，还用 {wait.Agent}"), wait.Key, () => { if (answer.Swapping) answer.Stay(); });
         var note = Under();
@@ -50,7 +51,12 @@ public sealed partial class QuotaCard : View
         {
             stay.IsChecked = !answer.Swapping;
             if (swap is not null) swap.IsChecked = answer.Swapping;
-            if (answer.Other is { } now && other is not null) (other.Text, changes!.Text) = (now.Name, now.Line);
+            if (answer.Other is { } now && others is not null)
+            {
+                (((TextBlock)others.Content).Text, changes!.Text) = (now.Name, now.Line);
+                if (marked != now.Agent) others.Flyout = Parts.Menu(wait.Choices.Select(c => Parts.Pick(c.Name, c.Agent == now.Agent, () => answer.Swap(c.Agent))));
+                marked = now.Agent;
+            }
             Parts.Named(go, answer.GoOn);
             go.Content = answer.GoOn;
             go.IsEnabled = !answer.Sending;

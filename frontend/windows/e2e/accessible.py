@@ -4,6 +4,7 @@ settings are changed for it, and put back as they were."""
 import contextlib
 import ctypes
 import os
+import time
 import winreg
 
 from app import drawn
@@ -67,7 +68,7 @@ def main_path(ctx):
 
 @scenario("contrast")
 def in_contrast(ctx, c):
-    """对比度主题：应用开着时打开和关上，颜色当场跟着变；主路径上每一页都画出来，选中的行看得出来"""
+    """对比度主题：应用开着时打开和关上，颜色当场跟着变；主路径上每一页都画出来，选中的行看得出来；来回开关很多次，应用不退出"""
     ctx.serve()
     pages = main_path(ctx)
     app = ctx.open()
@@ -83,6 +84,13 @@ def in_contrast(ctx, c):
         app.do("key ctrl-shift-n", "shot contrast-sheet", "key escape")
         c(drawn(app.picture("contrast-sheet")), "弹窗（contrast-sheet.png）")
     st = app.until(lambda s: s["colors"] == usual, "关上以后颜色回来", show=lambda s: s["colors"])
+
+    # Windows telling the app of other colors has ended it, one time in five.
+    for _ in range(15):
+        with contrast_theme("High Contrast Black"):
+            time.sleep(0.4)
+        time.sleep(0.4)
+    st = app.until(lambda s: s["colors"] == usual, "开关 15 次后颜色还是对的", show=lambda s: s["colors"])
     c(not st["unknown"], "没有不认的命令，执行中没有出错")
 
 

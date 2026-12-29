@@ -95,6 +95,14 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
     assert!(app.undo_steward(&tidied.id).await.is_err(), "undone once");
 }
 
+/// Thirty files that cannot be moved are not thirty reasons in one message.
+#[test]
+fn only_a_few_reasons_are_said() {
+    let whys = |n: usize| (1..=n).map(|i| format!("「{i}」移不过去")).collect::<Vec<_>>();
+    assert_eq!(super::few(whys(3), Lang::Zh), whys(3));
+    assert_eq!(super::few(whys(30), Lang::Zh), [&whys(3)[..], &["还有 27 项".to_string()]].concat());
+}
+
 /// What the person leaves out is not made; what changed since the plan, is gone, or would
 /// overwrite is left alone and said why; the rest is made.
 #[tokio::test]

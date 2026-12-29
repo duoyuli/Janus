@@ -64,6 +64,12 @@ public sealed partial class AppStore
     /// <summary>The sheet's work goes on: what it said went wrong before is past.</summary>
     public void ClearSheetProblems() => Drop(p => p.Sheet is not null && p.Key is null);
 
+    /// <summary>What the person asked for was done after all: that it failed before, shown as <paramref name="context"/>, is past.</summary>
+    internal void Done(string context) => Drop(p => p.Key is null && p.Problem.Context == context);
+
+    /// <summary>What reached nobody before, shown as <paramref name="context"/>, did now. One the server refused stays: it can be of another thing than was done now.</summary>
+    private void Reached(string? context) => Drop(p => p.Key is null && p.Problem.Context == context && p.Problem.From == Problem.Origin.Unreachable);
+
     /// <summary>The person closed it.</summary>
     public void Dismiss(Raised raised)
     {

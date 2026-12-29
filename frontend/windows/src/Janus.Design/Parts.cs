@@ -234,11 +234,16 @@ public static partial class Parts
     /// <summary>A choice: what is chosen, and a menu of the others.</summary>
     public static DropDownButton Choice(string shown, string label, IEnumerable<MenuFlyoutItemBase> menu, Face? face = null)
     {
-        var flyout = new MenuFlyout();
-        foreach (var item in menu) flyout.Items.Add(item);
         var words = Text(shown, face ?? Face.Note);
         words.MaxWidth = 320;
-        return Named(new DropDownButton { Content = words, Flyout = flyout, Padding = new(8, 3, 8, 4), CornerRadius = Radius.Control, Background = Theme.Clear, BorderBrush = Theme.Line2 }, label);
+        return Named(new DropDownButton { Content = words, Flyout = Menu(menu), Padding = new(8, 3, 8, 4), CornerRadius = Radius.Control, Background = Theme.Clear, BorderBrush = Theme.Line2 }, label);
+    }
+
+    public static MenuFlyout Menu(IEnumerable<MenuFlyoutItemBase> of)
+    {
+        var menu = new MenuFlyout();
+        foreach (var item in of) menu.Items.Add(item);
+        return menu;
     }
 
     /// <summary>A line of a menu of which one is chosen. The mark says what is so (<paramref name="on"/>), not what was clicked, which may not be kept: what follows from a click makes the menu anew.</summary>

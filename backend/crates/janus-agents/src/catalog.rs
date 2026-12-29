@@ -7,9 +7,10 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
 use janus_base::lang::{Lang, says};
+use janus_base::paths::Written;
 use janus_base::problem::install::not_on_windows;
 use janus_base::sys::Os;
-use janus_base::util::which;
+use janus_base::sys::which;
 use serde::Serialize;
 use serde_json::Value;
 use serde_json::json;
@@ -136,8 +137,7 @@ impl Kind {
         });
         if profile.command_var.is_some() {
             let cmd = profile.command;
-            out["commandPath"] =
-                json!({ "cmd": cmd, "placeholder": format!("/path/to/{cmd}"), "detected": which(cmd) });
+            out["commandPath"] = json!({ "cmd": cmd, "placeholder": format!("/path/to/{cmd}"), "detected": which(cmd).map(|at| at.written()) });
         }
         if let Some(note) = self.note {
             out["note"] = json!(note);

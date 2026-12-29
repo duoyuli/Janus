@@ -259,6 +259,19 @@ sys.stdout.buffer.write(open(launcher, 'rb').read() + f'#!\"{sys.executable}\"\\
     std::fs::write(at, program).unwrap();
 }
 
+/// Put a start script that runs `script` in `dir`, as npm puts `npx` there: `name` starts it in a terminal,
+/// whatever its file is called.
+pub fn start_script(dir: &Path, name: &str, script: &Path) {
+    #[cfg(unix)]
+    python_program(&dir.join(name), script);
+    #[cfg(windows)]
+    {
+        std::fs::write(dir.join(name), "#!/bin/sh\n").unwrap();
+        std::fs::write(dir.join(crate::sys::script(name)), format!("@python3 \"{}\" %*\r\n", script.display()))
+            .unwrap();
+    }
+}
+
 /// Whether a program is asked to end and may take its time over it (`process::STOP_GRACE`); on Windows it is
 /// ended at once.
 pub const ASKED_TO_END: bool = cfg!(unix);

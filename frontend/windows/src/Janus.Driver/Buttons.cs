@@ -47,8 +47,8 @@ internal static class Buttons
 
     private static IEnumerable<string> Labels(IEnumerable<DependencyObject> of) => All(of).Select(b => b.Name).Distinct().Order(StringComparer.Ordinal);
 
-    /// <summary>The switches that are on.</summary>
-    public static IEnumerable<string> On(MainWindow window) => All(Everything(window)).Where(b => b.Button is ToggleSwitch { IsOn: true }).Select(b => b.Name);
+    /// <summary>The switches that are on, and the marked line of a menu that is open.</summary>
+    public static IEnumerable<string> On(MainWindow window) => All(Everything(window)).Where(b => b.Button is ToggleSwitch { IsOn: true } or RadioMenuFlyoutItem { IsChecked: true }).Select(b => b.Name);
 
     /// <summary>The words on screen, in the order they are drawn.</summary>
     public static IEnumerable<string> Texts(MainWindow window) => Texts(Everything(window));

@@ -551,6 +551,16 @@ def quota(ctx, c):
     c(drawn(app.picture("quota")) and drawn(app.picture("quota-dark")), "卡片，浅色和深色（quota.png、quota-dark.png）")
     fits(app, c, "额度用完的卡片")
 
+    # Picked again and again, the menu marks the one that is picked.
+    other = "换成哪个 Agent"
+    for name in ("第三个", "备用"):
+        app.do(f"click {other}")
+        app.until(lambda s: name in s["clickable"], "菜单打开了", show=lambda s: s["clickable"])
+        app.do(f"click {name}")
+        app.until(lambda s: f"换成 {name} 接着做" in s["clickable"], f"换成{name}，按钮跟着变")
+        st = app.do(f"click {other}")
+        c([n for n in ("备用", "第三个") if n in st["on"]] == [name], f"再打开菜单，勾在「{name}」上（{st['on']}）")
+        app.do("key escape")
     app.do("click 我处理好了，还用 Claude Code")
     st = app.until(lambda s: stay in s["clickable"], "改成还用原来的，按钮跟着变")
     c(always not in st["clickable"] and swap not in st["clickable"], "不换时没有「以后都这样换」")

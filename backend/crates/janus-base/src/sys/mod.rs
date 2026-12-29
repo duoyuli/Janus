@@ -75,6 +75,18 @@ pub fn script(name: &str) -> String {
     format!("{name}{}", imp::SCRIPT_SUFFIX)
 }
 
+/// What `command` starts, a name on `PATH` or a whole path, as a terminal finds it: on Windows with its ending,
+/// `npx.cmd` for `npx`. As it is when there is none, and starting it says so.
+pub fn found(command: &str) -> PathBuf {
+    imp::found(command)
+}
+
+/// Where the program `name` is on `PATH`, if it is. On Windows a program of its own (`.exe`): not everything
+/// that is given its path starts a batch file.
+pub fn which(name: &str) -> Option<PathBuf> {
+    imp::which(name)
+}
+
 /// npm, as it comes with `node` (a path, or a name on `PATH`). On Windows `npm` is a batch file, which is not
 /// started by its name; the script it runs is, by the Node.js it stands beside.
 pub fn npm(node: &str) -> std::process::Command {

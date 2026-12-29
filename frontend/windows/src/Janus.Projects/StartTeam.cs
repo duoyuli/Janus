@@ -32,7 +32,10 @@ internal sealed partial class StartTeam : View
     /// <summary>Show everyone to pick from, once what was picked before has its place on the page.</summary>
     public void Gather() => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => new Drawing(this).Do(() =>
     {
-        if (add.IsLoaded) AddPeople.Open(store, add, start.Team);
+        if (!add.IsLoaded) return;
+        // Closed, the list gives the focus back to what had it: not to the name it was picked from, which is another button once the team is.
+        add.Focus(FocusState.Programmatic);
+        AddPeople.Open(store, add, start.Team);
     }));
 
     private void Draw()

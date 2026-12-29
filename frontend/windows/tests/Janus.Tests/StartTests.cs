@@ -131,6 +131,12 @@ public sealed class StartTests
         await start.Start();
         Assert.Equal(("没有开始", "磁盘满了"), (root.Problems.Single().Problem.Context, root.Problems.Single().Problem.Title));
         Assert.Equal(("做", false), (start.Text, start.Starting));
+
+        // Started after all, that it did not is no longer said; what else went wrong is.
+        root.Fail(new Problem("别的没做成"));
+        service.Says("/api/start", """{"id":"r","owner":"run"}""");
+        await start.Start();
+        Assert.Equal(("", "别的没做成"), (start.Text, root.Problems.Single().Problem.Title));
     });
 
     [Fact]

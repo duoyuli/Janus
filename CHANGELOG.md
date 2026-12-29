@@ -30,6 +30,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 修复：任务或对话因为 Agent 没登录而失败时，写明去「设置 › Agent」里打开哪个 Agent。以前写的是「负责人」或数字员工的名字，设置里找不到。
 - 修复：还没检查过、没登录的 Agent，在首页、数字员工和队伍的提示里照实写「还没检查过」「还没登录」，以前都写成「还没通过检查」。
 - 修复：英文界面里，句子中间的日期写成小写的 today、yesterday、tomorrow，例如值班的 “wakes tomorrow at 09:00”。
+- 修复：收拾文件夹时有很多文件没能移动，提示里只列前三个和还有几个，不再盖住半个窗口。
 - 修复：删除 Pi 和 Grok 的对话后，不再留下空文件夹和会话文件。
 - 修复：删除对话、任务或项目后，管家不再搜得到你在里面说过的话。以前删掉的还能搜到；更新前已经删掉的，不会补着清理。管家已经写进 Wiki、跟进和简报的内容不变，出处照样能看。
 - 修复：管家读 Agent 的会话文件时，遇到读不出的字节只跳过那一行，以前整个会话都收不到；读很大的会话也不再占用大量内存。
@@ -41,15 +42,20 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：「开始」页写明为什么还不能开始，旁边有按钮直接打开对应的设置。
 - 改进：路径写成 Windows 的完整写法，放不下时省略中间、留着末尾的名字。项目的路径可以从右键菜单或项目操作里复制。
 - 改进：标题栏的三个按钮跟着 Janus 的浅色和深色走，等宽字体的输入框文字上下居中。
+- 修复：用 `npx` 这类命令启动的 MCP 服务器能启动了，包括推荐目录里的 Chrome DevTools、Firecrawl 和 Tavily。以前一添加就写「启动失败」。
 - 修复：写了一半的内容不再丢：对话变成任务时的答复，提议的数字员工里改过的地方，信息源里还没保存的「想收什么」。
 - 修复：正在写答复时，上方的内容出现或消失不再让输入框失去焦点；答复在别处答掉后，接着打的字也不会进到消息框里。
 - 修复：以管理员身份运行时能选文件；没有程序能打开链接时，应用不再退出，会写明原因。
 - 修复：环境变量里有只差大小写的重名时，应用能打开。
-- 修复：设置没存成时，开关回到原来的位置；用量和运行组件没读到时写明原因，可以重试。
+- 修复：设置没存成时，开关回到存着的位置，连着点几次也一样；用量和运行组件没读到时写明原因，可以重试。
 - 修复：一段 JSON 里有几个 MCP 服务器时，切到「表单」后仍能添加。
-- 修复：几个下拉菜单同时在页面上时，每个都标出当前选项；「正在工作」的秒数不再停住。
+- 修复：几个下拉菜单同时在页面上时，每个都标出当前选项，「换 Agent」卡片的菜单也跟着选的变；「正在工作」的秒数不再停住。
 - 修复：窄窗口里管家的侧面板能再打开；「找人」里用输入法选字时，向下键不再跳走。
 - 修复：收拾文件夹时有很多文件被占用，会等到做完并列出没移动的，不再误报没做成。
+- 修复：在收件箱里用键盘答完一条，键盘不再停到下一条的批准按钮上，接着按空格不会误批。
+- 修复：连上服务、再做成了之后，「没有开始」这类提示会自己消失；服务断开时点保存，按钮不再长时间停在「正在保存…」。
+- 修复：标题栏按钮的名字和提示跟着 Janus 的语言，以前英文界面里仍是中文；用 Tab 键时不再多停一次。
+- 修复：没打开管家页时，侧栏也显示你给管家起的名字和待处理的数字。
 - 修复：Artifact 卡片上不再有用不了的「在别的设备上打开」。
 - 修复：复制后马上退出 Janus，刚复制的内容还能粘贴。
 - 安全：打开任务时，不再去查 Agent 提到的网络路径上的文档，以前这会向那台电脑发出登录信息。
@@ -88,6 +94,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Fixed: deleting a chat with Pi or Grok no longer leaves empty folders and session files behind.
 - Fixed: once you delete a chat, task or project, the Steward no longer finds what you said in it. It used to; what was deleted before this update is not cleaned up. What the Steward already wrote in the wiki, follow-ups and briefs stays, and its sources can still be read.
 - Fixed: when an agent's session file has bytes that can't be read, the Steward skips only that line, where it used to miss the whole session. Reading a very large session no longer takes a lot of memory either.
+- Fixed: when many files could not be moved while tidying a folder, the message names the first three and how many more there are, instead of covering half the window.
 - Data upgrade: the data version is now 159. A backup is made before upgrading, as always.
 
 **Windows**
@@ -96,15 +103,20 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: the start page says what keeps work from starting, with a button that opens the right settings.
 - Improved: paths are written in full, as Windows writes them, and are shortened in the middle so that the name at the end stays. Copy a project's path from its right-click menu or the project's actions.
 - Improved: the three title bar buttons follow Janus's light and dark look, and text in monospaced fields sits in the middle.
+- Fixed: MCP servers started by a command such as `npx` now start, the recommended Chrome DevTools, Firecrawl and Tavily among them. They used to fail as soon as they were added.
 - Fixed: half-finished writing is no longer lost: answers when a chat becomes a task, your changes to proposed digital employees, and an unsaved "What to collect" of a source.
 - Fixed: rows that come and go above an answer you are writing no longer take the focus away, and when it is answered elsewhere, what you go on typing no longer lands in the message box.
 - Fixed: you can pick files while running as administrator, and when no program can open a link, the app says so instead of quitting.
 - Fixed: the app opens when two environment variables differ only in case.
-- Fixed: a switch goes back when its setting could not be saved, and usage or runtimes that could not be read say why and can be retried.
+- Fixed: when a setting could not be saved, its switch goes back to what is saved, however often you clicked it, and usage or runtimes that could not be read say why and can be retried.
 - Fixed: JSON with several MCP servers can still be added after you switch to the form.
-- Fixed: with several menus on a page, each marks its current choice, and the seconds of "Working" no longer stop.
+- Fixed: with several menus on a page, each marks its current choice, and so does the menu of the card for changing the agent, and the seconds of "Working" no longer stop.
 - Fixed: the Steward's side panel opens again in a narrow window, and Down no longer jumps away while you choose characters of an input method in the search for people.
 - Fixed: tidying a folder with many files in use waits until it is done and lists what was not moved, instead of saying it failed.
+- Fixed: when you answer an item in the inbox with the keyboard, the keyboard no longer lands on the next item's approve button, where Space would have approved it.
+- Fixed: messages such as "Not started" go away once Janus is reachable and the same thing worked, and a save made while the service is away no longer stays on "Saving…" for long.
+- Fixed: the title bar buttons' names and tips follow Janus's language instead of staying Chinese in the English app, and Tab no longer stops there once too often.
+- Fixed: the sidebar shows the name you gave the Steward and how many things wait before you open its page.
 - Fixed: Artifact cards no longer offer to open on other devices, which did not work.
 - Fixed: what you copied can still be pasted after quitting Janus right away.
 - Security: opening a task no longer looks for documents an agent names on other computers, which sent your sign-in to that computer.

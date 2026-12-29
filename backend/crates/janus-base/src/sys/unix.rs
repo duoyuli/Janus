@@ -3,6 +3,7 @@
 use super::Words;
 use crate::lang::Lang;
 use crate::paths::Written;
+use crate::process::Start;
 use std::fs::{File, Metadata, Permissions};
 use std::io;
 use std::net::{IpAddr, Ipv6Addr};
@@ -33,6 +34,15 @@ pub fn home_vars(home: &Path) -> Vec<(&'static str, PathBuf)> {
 
 pub fn is_systems_own(_: &str, _: &Metadata) -> bool {
     false
+}
+
+pub fn found(command: &str) -> PathBuf {
+    command.into()
+}
+
+pub fn which(name: &str) -> Option<PathBuf> {
+    let out = std::process::Command::new("which").arg(name).start_output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().into())
 }
 
 pub fn npm(_: &str) -> std::process::Command {

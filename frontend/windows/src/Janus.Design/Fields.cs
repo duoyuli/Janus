@@ -200,9 +200,10 @@ public sealed partial class Switch : UserControl
     /// <summary>One whose turn is kept somewhere: it goes back when <paramref name="keep"/> says it was not.</summary>
     public Switch(string label, bool on, Func<bool, Task<bool>> keep) : this(label, on, _ => { })
     {
+        var turning = new Turning(on);
         toggle.Toggled += async (_, _) =>
         {
-            if (!showing && toggle.IsOn is var asked && !await keep(asked)) Show(!asked);
+            if (!showing && await turning.Turn(toggle.IsOn, keep) is { } saved) Show(saved);
         };
     }
 

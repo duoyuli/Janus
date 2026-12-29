@@ -142,6 +142,9 @@ public static class Theme
     /// <summary>Kept, for what tells of a change goes with it.</summary>
     private static ThemeSettings? contrast;
 
+    /// <summary>The colors are others now; told on the thread of the pages.</summary>
+    public static event Action? Changed;
+
     private static void Apply(ElementTheme theme)
     {
         var system = new AccessibilitySettings().HighContrast ? new UISettings() : null;
@@ -155,6 +158,7 @@ public static class Theme
                 Role.OnAccent => system.UIElementColor(UIElementType.HighlightText),
                 _ => system.UIElementColor(UIElementType.WindowText),
             };
+        Changed?.Invoke();
     }
 
     /// <summary>The window's color with <paramref name="share"/> of the highlight: seen, and the window's text still reads on it.</summary>

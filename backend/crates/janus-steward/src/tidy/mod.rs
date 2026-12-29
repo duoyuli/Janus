@@ -93,6 +93,17 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
     ]
 }
 
+/// `whys` as one message has room for: many files held open say the same thing one after another.
+pub(crate) fn few(mut whys: Vec<String>, l: Lang) -> Vec<String> {
+    const SAID: usize = 3;
+    let more = whys.len().saturating_sub(SAID);
+    if more > 0 {
+        whys.truncate(SAID);
+        whys.push(tr!(l, "还有 {more} 项", "and {more} more"));
+    }
+    whys
+}
+
 /// A change as the steward wrote it.
 fn op_of(c: &Value) -> Result<(TidyOp, String)> {
     let f = |k: &str| c[k].as_str().map(str::trim).unwrap_or_default().to_string();
@@ -340,7 +351,7 @@ impl Steward {
             0 => tr!(l, "收拾好了：做了 {n} 项", "Tidied: {n} changes made"),
             m => tr!(l, "做了 {n} 项，跳过 {m} 项", "{n} changes made, {m} left alone"),
         };
-        Ok(json!({ "done": n, "skipped": skipped, "line": line }))
+        Ok(json!({ "done": n, "skipped": few(skipped, l), "line": line }))
     }
 
     /// Set plan `id` aside: nothing in the folder changes.
@@ -359,8 +370,8 @@ impl Steward {
         let _one = self.state.tidying.lock().unwrap();
         let left = ops::undo(Path::new(&t.path), &t.done, self.k.language());
         if !t.done.is_empty() && left.len() == t.done.len() {
-            let why: Vec<&str> = left.iter().map(|(_, w)| w.as_str()).collect();
-            bail!("一项都没能还原：{}", why.join("；"));
+            let why = left.iter().map(|(_, w)| w.clone()).collect();
+            bail!("一项都没能还原：{}", few(why, self.k.language()).join("；"));
         }
         Ok(left)
     }

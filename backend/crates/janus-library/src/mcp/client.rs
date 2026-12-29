@@ -240,7 +240,7 @@ impl Backend {
             McpServer::Stdio { command, args, .. } => {
                 let err = (o.log)()?;
                 let own = set.into_iter().filter(|(k, _)| !janus_agents::sandbox::is_sandbox_var(k));
-                let mut cmd = tokio::process::Command::new(command);
+                let mut cmd = tokio::process::Command::new(janus_base::sys::found(command));
                 let (mut child, family) = cmd
                     .args(args)
                     .env_clear()

@@ -2,7 +2,6 @@
 //! writing a file whole, opening a log to append to, hex digits and the system's random bytes.
 
 use crate::paths::Written;
-use crate::process::Start;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -138,12 +137,6 @@ pub fn split_command(cmd: &str) -> Result<Vec<String>> {
         out.push(cur);
     }
     Ok(out)
-}
-
-/// Where `bin` is on the PATH, if it is.
-pub fn which(bin: &str) -> Option<String> {
-    let out = std::process::Command::new("which").arg(bin).start_output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// The ids of agents, employees and projects: they name folders and files under Janus home, so only

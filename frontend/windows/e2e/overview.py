@@ -2,10 +2,11 @@
 
 import json
 import os
+import time
 
 from app import drawn
 from lib import subtask, wait
-from scenarios import fits, leave, scenario
+from scenarios import fits, leave, scenario, tab_to
 from stewarding import begin, call, set_up, tell
 
 
@@ -73,8 +74,15 @@ def inbox(ctx, c):
     c("测试" in json.dumps(run.wait_event("question.answered", data__key=asked)["data"], ensure_ascii=False), "点选项就回答了，服务端收到「测试」")
     mine = held[0]
     which = mine["sub"].split(" ")[0]
-    app.do(f"inbox-act {mine['key']}:0")
+    # From the keyboard, pressed once more than needed: the next one has the same buttons and is not answered by it.
+    tab_to(app, mine["actions"][0])
+    app.do("key space")
     st = app.until(lambda s: mine["key"] not in keys(s["pending"]), "答过的审批消失")
+    c(st["focused"] not in held[1]["actions"], f"键盘没有停到下一条的按钮上（{st['focused']}）")
+    app.do("key space", "key enter")
+    time.sleep(2)
+    st = app.do()
+    c(st["screen"] == "inbox" and keys(st["pending"]) == keys(served()["pending"]) == [held[1]["key"]], f"多按的空格和回车没有替人答下一条（{keys(st['pending'])}）")
     c(run.wait_event("subtask.succeeded", subtask=which)["data"]["summary"].startswith("picked a"), f"审批的答复到了 Agent（{which}）")
     # And by another client.
     other = "T2" if which == "T1" else "T1"

@@ -352,6 +352,10 @@ def preferences(ctx, c):
         c(drawn(app.picture(f"english-{page}")), f"英文（english-{page}.png）")
         if page == "agents":
             c("Grok can't be installed on Windows" in texts(app.do()), "服务端写的 Grok 的说明也换成英文")
+    st = app.do("open inbox")
+    c({"Back", "Sidebar", "Window Menu"} <= set(st["clickable"]) and not {"返回", "切换导航"} & set(st["clickable"]), "标题栏上的按钮也是英文，不跟 Windows 的语言")
+    stops = [app.do("key tab")["focused"] for _ in range(12)]
+    c(all(stops), f"按 Tab 每一站都看得见，标题栏自己不占一站（{stops}）")
     c(not app.do()["unknown"], "没有不认的命令，执行中没有出错")
 
 

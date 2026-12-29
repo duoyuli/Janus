@@ -39,6 +39,8 @@ internal sealed partial class Sidebar : View
         Watch(Store.Inbox, Draw, nameof(InboxModel.View));
         Watch(stores.Steward, Draw, nameof(StewardStore.Read));
         Watch(Store.Services.Updater, Draw, nameof(Updater.Status));
+        // What the steward is called and how much waits there is said here before its page is opened.
+        if (!stores.Steward.Read.Asked) _ = stores.Steward.Load();
         Watch(Model, Draw, nameof(SidebarModel.Grouping), nameof(SidebarModel.Folded));
     }
 
