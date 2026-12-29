@@ -33,17 +33,18 @@ impl Sessions {
     }
 
     /// `post_message` for what a chat's digital employee tells the main session of a record it
-    /// dispatched: not the person's word (`By::Chat`).
-    pub fn post_from_chat<H: Holder + ?Sized>(&self, h: &H, text: &str) -> Msg {
-        let (id, e) = from_chat_event(text);
+    /// dispatched: not the person's word (`By::Chat`). The record keeps `words` and `name`, the
+    /// employee's; the agent also reads who says them (`from_chat`).
+    pub fn post_from_chat<H: Holder + ?Sized>(&self, h: &H, name: &str, words: &str) -> Msg {
+        let (id, e) = from_chat_event(name, words);
         self.emit(h, e);
-        Msg { id, text: text.to_string(), from: Sender::Janus }
+        Msg { id, text: from_chat(name, words, h.hub().lang), from: Sender::Janus }
     }
 
     /// `post_from_chat` in record `id`, which is not live: its next session takes it with the others
     /// that never reached it.
-    pub fn record_from_chat(&self, id: &str, text: &str) -> Result<()> {
-        self.record(id, from_chat_event(text).1).map(drop)
+    pub fn record_from_chat(&self, id: &str, name: &str, words: &str) -> Result<()> {
+        self.record(id, from_chat_event(name, words).1).map(drop)
     }
 
     /// `post_message` for what came of work the chat `h` dispatched: its agent reads `text`, the
@@ -541,17 +542,32 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
     e
 }
 
-/// What a chat says in a record it dispatched as an event of that record, and its id.
-fn from_chat_event(text: &str) -> (String, Ev) {
-    let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
-    By::Chat.mark(e.data.get_or_insert_default());
+/// What the digital employee `name` of a chat says in a record it dispatched as an event of that
+/// record, and its id.
+fn from_chat_event(name: &str, words: &str) -> (String, Ev) {
+    let (id, mut e) = message_event(Actor::Janus, "lead", "", words, &[]);
+    let data = e.data.get_or_insert_default();
+    By::Chat.mark(data);
+    data["byName"] = json!(name);
     (id, e)
+}
+
+/// `words` of the digital employee `name` of the chat that dispatched a record, as that record's
+/// agent reads them: the person sees who says them beside the words, not in them.
+pub(crate) fn from_chat(name: &str, words: &str, lang: janus_base::lang::Lang) -> String {
+    janus_base::tr!(
+        lang,
+        "（来自接口人「{name}」，不是用户本人）\n{words}",
+        "(From “{name}”, who handed you this work, not the user)\n{words}"
+    )
 }
 
 /// What came of dispatched work as an event of the chat that dispatched it, and its id.
 fn handed_back_event(back: &HandedBack, text: &str) -> (String, Ev) {
     let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
     e.data.get_or_insert_default()["handed"] = json!(back);
+    // The log's own line is the person's to read (`HandedBack`), not what its agent is told.
+    e.text = clip(&format!("「{}」（{}）：{}", back.title, back.who, back.said), 80);
     (id, e)
 }
 

@@ -54,9 +54,12 @@ pub fn recent_exchanges(events: &[Event], speakers: Speakers<'_>, lang: Lang) ->
             EventKind::MemberMessage if !e.text.trim().is_empty() => {
                 Some(format!("{agent}{}", clip(e.text.trim(), 500)))
             }
-            // Janus tells an agent things too (what came of dispatched work): not the person's words.
+            // Janus tells an agent things too (what came of dispatched work), and so does the chat that
+            // dispatched the record: not the person's words.
             EventKind::UserMessage if !e.text.trim().is_empty() => {
-                let who = if e.actor() == Actor::User { user } else { janus };
+                let chat = e.data.as_ref().and_then(|d| d["byName"].as_str());
+                let chat = chat.map(|name| tr!(lang, "接口人「{name}」：", "“{name}”, who handed out the work: "));
+                let who = chat.as_deref().unwrap_or(if e.actor() == Actor::User { user } else { janus });
                 Some(format!("{who}{}", clip(e.text.trim(), 500)))
             }
             _ => None,
@@ -103,7 +106,7 @@ pub fn reached_at(id: &str, later: &[Event]) -> Option<usize> {
 pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
     let taken = taken_back(events);
     let open = open_lead_questions(events);
-    let said = |id: &str| {
+    let said_in = |id: &str| {
         events.iter().find_map(|e| {
             let d = e.data.as_ref()?;
             (e.kind() == EventKind::UserMessage && d["id"] == id).then(|| text_of(d))
@@ -119,12 +122,16 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
         }
         let Some(id) = d["id"].as_str() else { continue };
         if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
-            let taken = d["replaces"].as_str().and_then(said);
+            let taken = d["replaces"].as_str().and_then(said_in);
             let carried = d["questions"].as_array().cloned().unwrap_or_default();
             let questions: Vec<(String, String)> =
                 open.iter().filter(|(key, _)| carried.iter().any(|k| k == key.as_str())).cloned().collect();
+            let said = match d["by"] == crate::action::By::Chat.as_str() {
+                true => crate::messages::from_chat(d["byName"].as_str().unwrap_or_default(), &text_of(&d), lang),
+                false => text_of(&d),
+            };
             let text = crate::messages::as_read(
-                &text_of(&d),
+                &said,
                 taken.as_deref(),
                 &questions,
                 (d["unmerged"] == true).then_some(id),
@@ -238,5 +245,19 @@ mod tests {
         assert!(taken < said && said < asked && text.contains("Q1：选哪个？"), "{text}");
         assert!(text.contains("settle_questions"), "{text}");
         assert!(!text.contains("q2") && !text.contains("q3"), "only those it carried, still open: {text}");
+    }
+
+    /// What the chat that dispatched a record says there is on record as said; its agent reads whose
+    /// words they are, also after a restart and among the recent exchanges.
+    #[test]
+    fn a_chats_words_say_who_they_are_from_to_the_agent_only() {
+        let said = json!({ "id": "m1", "text": "列名也改成中文", "by": "chat", "byName": "接口人" });
+        let mut events = vec![ev(1, "user.message", "janus", "lead", said)];
+        let mut st = HubState::new(());
+        restore_notes(&mut st, &events, Lang::Zh);
+        assert_eq!(st.notes["lead"][0].msg.text, "（来自接口人「接口人」，不是用户本人）\n列名也改成中文");
+        events[0].text = "列名也改成中文".into();
+        events.push(ev(2, "message.delivered", "janus", "lead", json!({ "ids": ["m1"] })));
+        assert_eq!(recent_exchanges(&events, Speakers::You, Lang::Zh), "接口人「接口人」：列名也改成中文");
     }
 }
