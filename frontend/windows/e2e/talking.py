@@ -660,7 +660,7 @@ def chat_copy(ctx, c):
 
 @scenario("pi-failed", beside=True)
 def pi_failed(ctx, c):
-    """Pi 的模型接口报错：对话写明原因和怎么处理，不只写「没有回复」，也不露出密钥"""
+    """Pi 的模型接口报错：对话写明原因和怎么处理，不只写「没有回复」，也不露出密钥；离开再回来原因还在，下一轮成功后只留在那一轮的位置"""
     ctx.serve()
     ctx.hire()
     agent = ctx.api("POST", "/api/setup/agents", {"id": "pi-e2e", "name": "Pi", "kind": "pi", "auth": "apikey", "api": "openai-completions",
@@ -674,6 +674,16 @@ def pi_failed(ctx, c):
     st = app.until(lambda s: any("Pi 没有登录，或凭据失效了" in t for t in s["texts"]), "对话写明 Pi 的凭据失效", show=lambda s: s["texts"])
     app.do("shot pi-failed")
     c(drawn(app.picture("pi-failed")) and not any("sk-stand-in" in t or "没有回复" in t for t in st["texts"]), "写着原因，没有密钥，也没有「没有回复」（pi-failed.png）")
+    # Coming back opens the session again: the notice over the composer and the line at the turn both still say why.
+    told = lambda s: [t for t in s["texts"] if "Pi 没有登录，或凭据失效了" in t]
+    opened = lambda: len(chat.has("member.status", data__note="session_open"))
+    before = opened()
+    app.do("open inbox")
+    st = app.until(lambda s: opened() > before and len(told(s)) == 2 and "上一轮没有成功" in "".join(s["texts"]), "离开再回来，两处都还写着原因", f"open solo:{chat.id}", show=lambda s: s["texts"])
+    app.do("shot pi-failed-again")
+    c(drawn(app.picture("pi-failed-again")), f"会话重新打开了，原因还在（{told(st)}，pi-failed-again.png）")
+    chat.act("message", text="换好了", member="lead")
+    app.until(lambda s: chat.has("member.message") and len(told(s)) == 1 and told(s)[0].startswith("✕"), "下一轮成功后，只有那一轮的位置还写着原因", show=lambda s: s["texts"])
 
 
 @scenario("chat-edits", beside=True)

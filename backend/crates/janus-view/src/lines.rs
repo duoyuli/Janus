@@ -700,6 +700,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 Some(Tone::Amber),
             )
         }
+        // What it means and what to do, as the notice over the composer said while it stood.
+        EventKind::RunFailed => {
+            let (icon, tone) = mark(kind);
+            note(format!("{icon} {}", w.failure(&text(&d["error"]), "").line()), tone)
+        }
         // A request still waiting is answered with its card; once answered it is one line.
         EventKind::ApprovalRequested | EventKind::InputRequested => {
             let key = text(&d["key"]);

@@ -4,9 +4,9 @@ import JanusState
 import JanusWire
 import SwiftUI
 
-/// Over a page's composer, what its state asks the person to know and to do: it failed, Janus paused
+/// Over a page's composer, what its state asks the person to know and to do: it or its last turn failed, Janus paused
 /// it, it stopped short and can go on, an Agent ran out of quota.
-struct Notices: View {
+package struct Notices: View {
     let run: RecordModel
     let st: Served.Record
     @Local private var resumeId = UUID()
@@ -23,15 +23,15 @@ struct Notices: View {
 
     /// Out of quota a chat has failed, and may be waiting for its answer with its session closed: the card says
     /// both what went wrong and how it goes on, so neither of these is said beside it.
-    @MainActor static func failure(_ run: RecordModel, _ st: Served.Record) -> Problem? {
-        run.outOfQuota(st).isEmpty && st.run.status == .failed ? st.run.problem : nil
+    @MainActor package static func failure(_ run: RecordModel, _ st: Served.Record) -> Problem? {
+        run.outOfQuota(st).isEmpty ? st.run.problem : nil
     }
 
     @MainActor static func resumeNote(_ run: RecordModel, _ st: Served.Record) -> String? {
         run.outOfQuota(st).isEmpty ? st.resumeNote : nil
     }
 
-    var body: some View {
+    package var body: some View {
         if let p = Self.failure(run, st) {
             ProblemNote(problem: p, store: run.store)
         }

@@ -212,7 +212,7 @@ package struct LoopSessionView: View {
                 if let loop { Text(LoopText.when(loop)).font(.note).foregroundStyle(Color.faint).padding(.trailing, 8) }
             }
             VStack(spacing: 0) {
-                if st.run.status == .failed, let p = st.run.problem {
+                if let p = st.run.problem {
                     Yielding { ProblemNote(problem: p, store: run.store).padding(14) }
                 }
                 SessionCard(run: run, st: st, title: title, info: st.session(.member("lead")), target: .member("lead"))

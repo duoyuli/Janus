@@ -98,3 +98,26 @@ async fn a_run_that_was_stopped_takes_no_more() {
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Work that failed still reads as broken off after the person looked into its chat, which opens its session
+/// again.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_that_failed_reads_as_broken_off_once_looked_at() {
+    let mut h = harness("dispatch-failed-seen", &[("lead", false), ("m1", false)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    let made = call(&h, &hub, "dispatch", json!({ "goal": "[fail] 改一下", "to": "m1" })).await;
+    let id = made["id"].as_str().unwrap();
+    wait_until(&h.app, id, "it fails", |e| has(e, "run.failed")).await;
+    let row = h.app.k.db.record(id).unwrap().unwrap();
+    h.app.solos.act_on_solo(&row, &action_of(json!({ "type": "open" }))).await.unwrap();
+    wait_until(&h.app, id, "its session opened again", |e| {
+        data_of(e, "member.status").iter().any(|d| d["note"] == "session_open")
+    })
+    .await;
+    let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?session=member:lead&events=1&lang=zh")).await;
+    assert_eq!(status, 200, "{body}");
+    let page: Value = serde_json::from_str(&body).unwrap();
+    let item = &page["page"]["dispatched"]["items"][0];
+    assert_eq!((&item["id"], &item["state"]["text"]), (&json!(id), &json!("中断了")), "{item}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

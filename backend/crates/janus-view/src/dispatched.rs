@@ -219,8 +219,9 @@ fn chat_standing(
     if st.run.status == Some(RecordStatus::Cancelled) || turn.person {
         return stopped(l, left.is_some());
     }
-    // One Janus closed between turns did not break off.
-    if matches!(st.run.status, Some(RecordStatus::Failed | RecordStatus::Interrupted)) && !st.run.parked {
+    // One Janus closed between turns did not break off; one whose last turn failed did, opened again since or not.
+    let broken = matches!(st.run.status, Some(RecordStatus::Failed | RecordStatus::Interrupted)) && !st.run.parked;
+    if broken || !st.run.error.is_empty() {
         return broke_off(st, l);
     }
     let Some(left) = left else {
