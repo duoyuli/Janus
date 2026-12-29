@@ -1,7 +1,8 @@
 //! What a run the steward dispatched does that the person hears of: a question passed to
 //! them, an approval or a form waiting, a delivery, a failure, a stop, a lead with no sign of work,
 //! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what
-//! a chat it started asks, and what it said when a turn ended, until the person takes the chat over; and the same of the other goal runs of every project but
+//! a chat it started asks, and what it said when a turn ended, until the person takes the chat over; what
+//! waits on the person in the work such a chat dispatched; and the same of the other goal runs of every project but
 //! their deliveries and stops, and a Loop's session waiting long for an agent seat. Janus writes each into the
 //! steward's conversation from the events, in words of its own, without the model; a run asked
 //! for from WeChat, and the other runs while WeChat is connected, have them sent there too
@@ -23,7 +24,7 @@ use janus_base::lang::Lang;
 use janus_base::text::{clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_model::json::text;
 use janus_model::json::texts;
 use janus_model::pending::PendingFact;
@@ -74,6 +75,9 @@ pub(super) enum Noted {
     /// A run the steward dispatched to a project still there, or a chat it started there or in
     /// none: all it does that the person hears of.
     Dispatched(Box<Dispatch>),
+    /// Work a chat it started dispatched: what the person has to do about it. How it goes, that chat
+    /// hears and says itself.
+    Below(Box<Dispatch>),
     /// Any other goal run, or a Loop's session, for what `other_writes` names. Its project's
     /// name, and whether it is still there: the steward answers nothing for one removed.
     Other { project: String, there: bool },
@@ -319,13 +323,24 @@ impl Steward {
 
     /// Whose run `row` is, an event of kind `kind` in it, when the person hears of it in the conversation: a run the
     /// steward dispatched to a project still there, or a chat it started there or in
-    /// none; any other goal run, for what `other_writes` names; none for the rest.
-    pub(super) fn noted(&self, kind: TeamMessageKind, row: &janus_kernel::records::RecordRow) -> Result<Option<Noted>> {
+    /// none; what such a chat dispatched, for what waits on the person; any other goal run, for what
+    /// `other_writes` names; none for the rest.
+    pub(super) fn noted(&self, kind: TeamMessageKind, row: &RecordRow) -> Result<Option<Noted>> {
         let d = self.k.db.dispatch_of_run(&row.id)?;
         if let Some(d) = d.map(|d| self.as_it_stands(d, row))
             && self.place_there(&d.to.project)
         {
             return Ok(Some(Noted::Dispatched(Box::new(d))));
+        }
+        if let Some(d) = self.heard_for(row)?
+            && self.place_there(&d.to.project)
+        {
+            let theirs = kind.asks() || (row.kind == RecordKind::Goal && holdup(kind).is_some());
+            return Ok(theirs.then(|| Noted::Below(Box::new(d))));
+        }
+        // What the person's own chat dispatched and still hears of fails to that chat.
+        if kind == TeamMessageKind::Failed && self.k.db.heard_by(row)?.is_some() {
+            return Ok(None);
         }
         // What another run writes is known before its project is looked up.
         if !other_writes(row.kind, kind) {
@@ -484,7 +499,7 @@ impl Steward {
         // Where it is told: where the person asked for the run; another run goes to WeChat
         // whenever WeChat is connected.
         let (to, via) = match &noted {
-            Noted::Dispatched(d) => (self.passed(d, l), d.asked.via()),
+            Noted::Dispatched(d) | Noted::Below(d) => (self.passed(d, l), d.asked.via()),
             Noted::Other { project, .. } => {
                 (PassedTo::Team { project: project.clone() }, if connected { Via::Wechat } else { Via::App })
             }
@@ -579,7 +594,16 @@ impl Steward {
         let mut dispatches: HashMap<String, Dispatch> =
             self.k.db.dispatches_of_runs(&runs)?.into_iter().filter_map(|d| Some((d.run.clone()?, d))).collect();
         let mut about = HashMap::new();
+        let mut about_of = |row: &RecordRow, to: PassedTo, page: &RecordRow| {
+            let shown = About { to: to.words(l), title: row_title(row, l), kind: page.kind, page: page.id.clone() };
+            about.insert(row.id.clone(), shown);
+        };
         for row in self.k.db.records_of(&runs)? {
+            // Work a chat the steward started dispatched is dealt with in that chat.
+            if let Some((d, chat)) = self.started_above(&row)? {
+                about_of(&row, self.passed(&d, l), &chat);
+                continue;
+            }
             let to = match dispatches.remove(&row.id) {
                 Some(d) => self.passed(&self.as_it_stands(d, &row), l),
                 // Another run: its project, as it is named now, or as the run has it once it is gone.
@@ -589,7 +613,7 @@ impl Steward {
                     PassedTo::Team { project }
                 }
             };
-            about.insert(row.id.clone(), About { to: to.words(l), title: row_title(&row, l), kind: row.kind });
+            about_of(&row, to, &row);
         }
         Ok(TeamMessageParts { messages: notes, about })
     }
@@ -623,7 +647,7 @@ impl Steward {
         let words = m.text.split_once('\n').map_or("", |(_, words)| words);
         let delivery = ts[0].wechat.map(|d| crate::view::brief_delivery(d, l));
         if let [t] = ts.as_slice() {
-            let About { to, title, kind } = parts.about.get(&t.run).cloned().unwrap_or_default();
+            let About { to, title, kind, page } = parts.about.get(&t.run).cloned().unwrap_or_default();
             let solo = kind != RecordKind::Goal;
             return json!({
                 "head": format!("◆ {to}"),
@@ -631,8 +655,8 @@ impl Steward {
                 "title": goal_title(&title),
                 "words": words,
                 // The page it opens: a run's, or a chat's or a Loop's.
-                "run": (!solo).then_some(&t.run),
-                "solo": solo.then_some(&t.run),
+                "run": (!solo).then_some(&page),
+                "solo": solo.then_some(&page),
                 "open": open_words(kind, l),
                 // How it went to WeChat, when it was to go there.
                 "delivery": delivery,
@@ -674,11 +698,13 @@ pub(crate) struct TeamMessageParts {
     about: HashMap<String, About>,
 }
 
-/// What a team message's run, chat or Loop session shows: whom it went to, its title, what it is.
+/// What a team message's run, chat or Loop session shows: whom it went to, its title, what it opens.
 #[derive(Clone, Default)]
 struct About {
     to: String,
     title: String,
+    /// The record it opens, and what that is.
+    page: String,
     kind: RecordKind,
 }
 

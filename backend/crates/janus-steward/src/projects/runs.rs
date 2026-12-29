@@ -140,7 +140,10 @@ pub(super) enum Whose {
     /// A chat the steward started, with what it wrote for it: moved on while its project is there,
     /// or it has none.
     StewardChat(Box<Dispatch>),
-    /// A chat the person started: seen, never spoken in.
+    /// A chat which one the steward started dispatched, with what it wrote for that one: what it asks
+    /// is answered here, and anything else is said to the chat that dispatched it.
+    Below(Box<Dispatch>),
+    /// A chat the person started, or one of theirs did: seen, never spoken in.
     PersonChat,
 }
 
@@ -158,7 +161,10 @@ impl Steward {
         let whose = match row.kind {
             RecordKind::Solo(janus_model::record::SoloKind::Chat) => match self.k.db.dispatch_of_run(id)? {
                 Some(d) => Whose::StewardChat(Box::new(self.as_it_stands(d, &row))),
-                None => Whose::PersonChat,
+                None => match self.heard_for(&row)? {
+                    Some(d) => Whose::Below(Box::new(d)),
+                    None => Whose::PersonChat,
+                },
             },
             _ => {
                 let (name, there) = self.project_of_run(&row)?;
@@ -193,7 +199,7 @@ impl Steward {
             Whose::Project { name, there: false } => {
                 bail!(here!("「{}」项目已经不在了：它的任务你只能看，请用户在 Mac 上的 Janus 里处理", name))
             }
-            Whose::StewardChat(d) if !self.place_there(&d.to.project) => bail!(here!(
+            Whose::StewardChat(d) | Whose::Below(d) if !self.place_there(&d.to.project) => bail!(here!(
                 "「{}」项目已经不在了：这个对话你只能看，请用户在 Mac 上的 Janus 里处理",
                 self.project_name(&d.to.project, self.k.language())
             )),
@@ -208,7 +214,7 @@ impl Steward {
     pub(super) fn held_to(&self, h: &Held) -> PassedTo {
         match &h.whose {
             Whose::Project { name, .. } => PassedTo::Team { project: name.clone() },
-            Whose::StewardChat(d) => self.passed(d, self.k.language()),
+            Whose::StewardChat(d) | Whose::Below(d) => self.passed(d, self.k.language()),
             Whose::PersonChat => PassedTo::Chat { with: tr!(self.k.language(), "你", "you") },
         }
     }
@@ -228,6 +234,9 @@ impl Steward {
                 (PassedTo::Team { project: name.clone() }.words(l), off)
             }
             Whose::StewardChat(d) => (self.passed(d, l).words(l), String::new()),
+            Whose::Below(d) => {
+                (tr!(l, "{}派出的对话", "a chat dispatched by {}", self.passed(d, l).words(l)), String::new())
+            }
             Whose::PersonChat => (
                 tr!(l, "用户自己开的对话", "a chat the person started"),
                 tr!(l, "（只能看，不能在里面说话）", " (seen only; not yours to speak in)"),
@@ -260,7 +269,7 @@ impl Steward {
         if let Some(d) = &asks.delivered {
             out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&janus_model::run::merge::delivery_text(d), 1500)));
         }
-        if let Whose::StewardChat(_) = h.whose
+        if let Whose::StewardChat(_) | Whose::Below(_) = h.whose
             && let Some(said) = self.chat_last_words(&row.id, i64::MAX)?
         {
             out.push(tr!(l, "最后说的：{}", "Said last: {}", clip(&said, 1500)));
@@ -292,6 +301,9 @@ impl Steward {
     pub(super) async fn tell_run(self: &Arc<Self>, wake: &Wake, run: &str, text: &str, l: Lang) -> Result<String> {
         let said = answering(wake)?;
         let held = self.acting_on(run)?;
+        if let (Whose::Below(d), Some(chat)) = (&held.whose, held.row.origin.chat_id()) {
+            bail!("这是{}派出去的活：把话转给派它的对话（{chat}），由它转达", self.passed(d, l).words(l));
+        }
         if text.is_empty() {
             bail!("text 要写");
         }
@@ -631,7 +643,7 @@ fn pick_loop(defs: Vec<LoopGlance>, name: &str, project: &str, projects: &[Proje
 /// How stopping run or chat `h` goes: a run is cancelled, a chat's turn interrupted.
 fn held_target(h: &Held) -> DispatchTarget {
     match h.whose {
-        Whose::StewardChat(_) | Whose::PersonChat => DispatchTarget::Chat,
+        Whose::StewardChat(_) | Whose::Below(_) | Whose::PersonChat => DispatchTarget::Chat,
         Whose::Project { .. } => DispatchTarget::Team,
     }
 }

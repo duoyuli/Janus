@@ -56,11 +56,8 @@ impl Solos {
     /// Agent has quota, and the person has not taken the run over.
     fn hears_first(&self, run: &str) -> Result<Option<FirstAsked>> {
         let Some(row) = self.k.db.record(run)? else { return Ok(None) };
-        let Some(chat) = row.origin.chat_id() else { return Ok(None) };
-        let Some(chat) = self.k.db.record(chat)? else { return Ok(None) };
-        let gone = chat.kind != RecordKind::Solo(SoloKind::Chat)
-            || janus_model::solo::ops::resumes_after(SoloKind::Chat, chat.status).is_err();
-        if gone || self.k.db.taken_over(run)? || self.waits_for_quota_of(&chat.id)? {
+        let Some(chat) = self.k.db.heard_by(&row)? else { return Ok(None) };
+        if self.waits_for_quota_of(&chat.id)? {
             return Ok(None);
         }
         let name = lead_name(&chat)?;

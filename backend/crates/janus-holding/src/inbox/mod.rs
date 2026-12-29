@@ -8,7 +8,6 @@ mod ports;
 
 use janus_model::inbox::{Alert, At, InboxEntry, InboxKind, RecordEntries};
 use janus_model::pending::PendingKind;
-use janus_model::solo::ops::resumes_after;
 
 use crate::Holding;
 use crate::inbox::marks::InboxMark;
@@ -215,7 +214,7 @@ impl Holding {
             names.get(&project_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["project"]["name"]))
         };
         let mut read = self.views.inbox_entries(row, project_name, self.live(&row.id), lang)?;
-        if let Some(chat) = self.taken_care_of_by(row)? {
+        if let Some(chat) = self.k.db.heard_by(row)? {
             // The chat hears how it went and goes on with it, so the person is not told twice.
             read.entries.retain(|e| !e.kind.told_to_dispatcher());
             read.reply = None;
@@ -224,18 +223,6 @@ impl Holding {
             }
         }
         Ok(read)
-    }
-
-    /// The chat that dispatched `row` and hears what comes of it: none once the person stopped or
-    /// deleted that chat, or took `row` over.
-    fn taken_care_of_by(&self, row: &RecordRow) -> Result<Option<RecordRow>> {
-        let Some(chat) = row.origin.chat_id().map(|id| self.k.db.record(id)).transpose()?.flatten() else {
-            return Ok(None);
-        };
-        let hears = chat.kind == RecordKind::Solo(SoloKind::Chat)
-            && resumes_after(SoloKind::Chat, chat.status).is_ok()
-            && !self.k.db.taken_over(&row.id)?;
-        Ok(hears.then_some(chat))
     }
 
     /// Forget the marks whose entries are gone (answered elsewhere, a run that moved on), so an
