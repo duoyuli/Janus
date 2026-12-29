@@ -57,10 +57,11 @@ public sealed partial class RecordModel
             await ActOn(work, work.Owner == Owner.Run ? Json.Of(("type", "cancel")) : SessionTarget.Lead.Action("interrupt"));
     }
 
-    /// <summary>The lists show record <paramref name="id"/> differently: this one, or work it handed out, may have changed with no event of its own.</summary>
+    /// <summary>The lists show record <paramref name="id"/> differently: this one may have changed with no event of its own. The service says it of a chat too when work that
+    /// chat handed out did.</summary>
     internal void Heard(string id)
     {
-        if (id == Id || View.Dispatched.Item(id) is not null) News();
+        if (id == Id) News();
         Work?.Heard(id);
     }
 

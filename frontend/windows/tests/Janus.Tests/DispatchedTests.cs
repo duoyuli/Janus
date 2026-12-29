@@ -222,7 +222,7 @@ public sealed class DispatchedTests
         var (hub, root) = await Open(service);
         hub.Open(hub.View.Dispatched.Items[0]);
         service.Says(Chat + "/view", View.Replace("\"seq\":2", "\"seq\":3", StringComparison.Ordinal).Replace("\"id\":\"w1\",\"owner\":\"solo\"", "\"id\":\"w1\",\"owner\":\"run\"", StringComparison.Ordinal));
-        hub.Heard("w1");
+        hub.Heard("hub");
         await Until(() => hub.Work?.Owner == Owner.Run, "the task");
         Assert.Equal(new PanelTab.Work("w1", Owner.Run), hub.Panel.Open);
         root.Close();
@@ -236,7 +236,7 @@ public sealed class DispatchedTests
         var (hub, root) = await Open(service);
         hub.Open(hub.View.Dispatched.Items[0]);
         service.Says(Chat + "/view", """{"seq":3,"live":true,"page":{"dispatched":null}}""");
-        hub.Heard("w1");
+        hub.Heard("hub");
         await Until(() => hub.Work is null, "the panel to close");
         Assert.Null(hub.Panel.Open);
         root.Close();
@@ -244,16 +244,16 @@ public sealed class DispatchedTests
     });
 
     [Fact]
-    public void News_of_the_work_has_the_chat_read_again_and_news_of_others_does_not() => Run(async () =>
+    public void News_of_the_chat_has_it_read_again_and_news_of_others_does_not() => Run(async () =>
     {
         var service = Service();
         var (hub, root) = await Open(service);
         await Task.Delay(100);
         var read = service.Count($"GET {Chat}/view");
-        hub.Heard("someone else");
+        hub.Heard("w2");
         await Task.Delay(500);
         Assert.Equal(read, service.Count($"GET {Chat}/view"));
-        hub.Heard("w2");
+        hub.Heard("hub");
         await Until(() => service.Count($"GET {Chat}/view") > read, "the chat read again");
         root.Close();
         hub.Close();
