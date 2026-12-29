@@ -460,7 +460,7 @@ impl Solos {
 }
 
 wire_enum! {
-    /// A tool a chat has, for what its digital employee may do (`Toolset::Proposer`).
+    /// A tool of a chat whose digital employee proposes digital employees (`ChatMay::propose`).
     pub enum ChatTool {
         ListEmployees = "list_employees",
         ProposeEmployees = "propose_employees",

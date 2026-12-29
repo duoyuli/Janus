@@ -35,10 +35,15 @@ impl Sessions {
     /// `post_message` for what a chat's digital employee tells the main session of a record it
     /// dispatched: not the person's word (`By::Chat`).
     pub fn post_from_chat<H: Holder + ?Sized>(&self, h: &H, text: &str) -> Msg {
-        let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
-        By::Chat.mark(e.data.get_or_insert_default());
+        let (id, e) = from_chat_event(text);
         self.emit(h, e);
         Msg { id, text: text.to_string(), from: Sender::Janus }
+    }
+
+    /// `post_from_chat` in record `id`, which is not live: its next session takes it with the others
+    /// that never reached it.
+    pub fn record_from_chat(&self, id: &str, text: &str) -> Result<()> {
+        self.record(id, from_chat_event(text).1).map(drop)
     }
 
     /// `post_message` for what came of work the chat `h` dispatched: its agent reads `text`, the
@@ -534,6 +539,13 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
         }
     }
     e
+}
+
+/// What a chat says in a record it dispatched as an event of that record, and its id.
+fn from_chat_event(text: &str) -> (String, Ev) {
+    let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
+    By::Chat.mark(e.data.get_or_insert_default());
+    (id, e)
 }
 
 /// What came of dispatched work as an event of the chat that dispatched it, and its id.

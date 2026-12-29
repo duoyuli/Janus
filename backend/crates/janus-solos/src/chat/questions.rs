@@ -4,7 +4,7 @@
 //! (`GoalRuns::question_returned`).
 
 use crate::Solos;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::one_line;
 use janus_base::tr;
@@ -15,6 +15,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
 use janus_model::session::first_asked::{FirstAsked, Returned};
+use janus_session::action::By;
 use janus_session::first_asked::{HeardFirst, Stands};
 use janus_session::history::reached_at;
 use janus_session::{RecordSnapshot, Sender, row_title};
@@ -182,6 +183,34 @@ impl Solos {
             }
             None => self.sessions.record_message(&chat.id, Actor::Janus, "lead", &words),
         }
+    }
+
+    /// Chat `chat`'s answer to question `key` of run `run` (`dispatch` with `question`), and what its agent reads of it.
+    pub(crate) async fn answer_question(
+        &self,
+        chat: &str,
+        run: &str,
+        key: &str,
+        answer: &str,
+        l: Lang,
+    ) -> Result<String> {
+        if answer.trim().is_empty() {
+            bail!(tr!(l, "写上回答", "Say what the answer is"));
+        }
+        Ok(match self.runs.answer_from_chat(chat, run, key, answer.trim()).await? {
+            Stands::Answered { by, .. } if by == By::Chat.as_str() => {
+                tr!(l, "已经答给对方。", "Your answer went to whoever asked.")
+            }
+            Stands::Answered { answer, .. } => {
+                tr!(l, "用户先答了，以他的回答为准：{answer}", "The person answered first, and theirs stands: {answer}")
+            }
+            Stands::Withdrawn => {
+                tr!(l, "对方已经撤回这个问题，不用答了。", "The question was withdrawn; it needs no answer.")
+            }
+            Stands::WithChat | Stands::WithPerson => {
+                bail!(tr!(l, "没有答成，再试一次。", "The answer did not go through; try again."))
+            }
+        })
     }
 }
 

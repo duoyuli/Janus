@@ -14,6 +14,15 @@ pub struct WorkDispatched {
     pub owner: LogOwner,
 }
 
+/// A piece of work the chat that dispatched it stopped (`work.stopped` `data`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkStopped {
+    pub id: String,
+    /// Where that record's log was: an end of what it was told up to there is not told again.
+    pub until: i64,
+}
+
 wire_enum! {
     /// Why a piece of dispatched work comes back to the chat that dispatched it.
     pub enum HandedWhy {

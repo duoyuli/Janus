@@ -22,6 +22,9 @@ impl Solos {
         if !open(&self.k.db.events(&row.id, 0)?).is_empty() {
             return Err(Why::from(SoloWhy::OutOfQuota).into());
         }
+        if self.has_work_out(&row.id)? {
+            return Err(Why::from(SoloWhy::WorkOut).into());
+        }
         let team = self.library.checked_team(team)?;
         self.sessions.startable_members(&team, Lang::of_snapshot(&row.snapshot))?;
         // Nothing opens it while it changes hands: a message sent meanwhile waits for this.

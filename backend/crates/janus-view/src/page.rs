@@ -198,7 +198,7 @@ pub struct EventMark {
 pub fn event_mark(kind: EventKind) -> EventMark {
     let icon = match kind {
         EventKind::RunCreated => "created",
-        EventKind::RunCancelled | EventKind::RunInterrupted => "stop",
+        EventKind::RunCancelled | EventKind::RunInterrupted | EventKind::WorkStopped => "stop",
         EventKind::RunPaused | EventKind::QuotaRanOut => "pause",
         EventKind::RunResumed | EventKind::AttemptStarted | EventKind::QuotaSettled => "start",
         EventKind::SubtaskReady => "next",

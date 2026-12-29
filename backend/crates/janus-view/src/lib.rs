@@ -362,7 +362,7 @@ impl Fold {
             words.pending_fact(o, &self.state);
         }
         let cards = cards::cards(&self.state, &open, words, live, false);
-        cards::dispatched_cards(cards, &self.state, of, &self.diffs, asks)
+        cards::dispatched_cards(cards, &self.state, (of, words), &self.diffs, asks)
     }
 
     /// Only what the inbox reads: what waits on the person and the latest delivery's review,
