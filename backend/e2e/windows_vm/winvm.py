@@ -572,9 +572,17 @@ def start(args):
     if not WORK.exists():
         fail(f"没有副本 {COPY}，先运行 --copy {COPY} new")
     began = time.monotonic()
-    launch(WORK, memory=args.memory, cpus=args.cpus, holder=args.holder)
-    wait_ssh(USER, 180)
-    close_welcome()
+    # 先看，别人开着的不能停。
+    if machine := running():
+        fail(f"已经在运行：{described(machine)}")
+    try:
+        launch(WORK, memory=args.memory, cpus=args.cpus, holder=args.holder)
+        wait_ssh(USER, 180)
+        close_welcome()
+    except BaseException:
+        # 开了机却用不了：没有人会来停它，后面的人一直排队。锁还在手里，停的一定是自己刚开的这台。
+        halt(force=True)
+        raise
     print(f"可以用了，启动用了 {time.monotonic() - began:.1f} 秒")
 
 
