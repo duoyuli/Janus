@@ -154,7 +154,7 @@ fn a_question_another_chat_has_first_says_whose_it_is() {
     let v = view(&log);
     assert!(!ask(&v).you && v.feed.mentions.is_empty());
     assert_eq!(ask(&v).settled, "先交给 小林 回答了，你也可以直接答");
-    log.add(ev("question.answered").actor("user").data(json!({ "key": "d1", "answer": "发布", "by": "chat" })));
+    log.add(ev("question.answered").actor("janus").data(json!({ "key": "d1", "answer": "发布", "by": "chat" })));
     assert_eq!(ask(&view(&log)).settled, "小林 答了：发布");
 }
 

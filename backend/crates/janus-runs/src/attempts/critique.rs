@@ -8,6 +8,7 @@ use janus_model::json::texts;
 use janus_model::run::critique::{Critique, Scope};
 use janus_model::run::issues::{Fixing, Found, Issue, IssueKind};
 use janus_model::tools::janus_echo;
+use janus_session::action::By;
 use std::collections::BTreeMap;
 
 /// The most characters of one thing the person said that go in the prompt.
@@ -75,12 +76,19 @@ impl Runs {
             p.push('\n');
             p.push_str(&janus_model::attachments::lines(&run.goal_images));
         }
-        let said = said(&events, lang);
+        let (said, chats) = said(&events, lang);
         if !said.is_empty() {
             p.push_str(&tr!(
                 lang,
                 "\n\n用户后来说过的话（按时间，后说的为准）：\n{said}",
                 "\n\nWhat the user said since (in order; what came later holds):\n{said}"
+            ));
+        }
+        if !chats.is_empty() {
+            p.push_str(&tr!(
+                lang,
+                "\n\n派出这个任务的 Agent 后来定的（不是用户说的，和用户的话不一致时以用户为准）：\n{chats}",
+                "\n\nWhat the Agent that dispatched this run settled since (not the user's words; where they differ, the user's hold):\n{chats}"
             ));
         }
         p.push_str(&shared_context_section(&run.shared_context, Wins::Goal, lang));
@@ -323,21 +331,28 @@ fn edited_meanwhile(id: &str, files: &[String], lang: Lang) -> Found {
     Found { what, basis, subtask: None, fixing: Fixing::default() }
 }
 
-/// What the person said in the run after its goal: every message to anyone, those taken back left
-/// out, and their answers to questions, in order.
-fn said(events: &[Event], lang: Lang) -> String {
+/// What the person said in the run after its goal, and what the chat that dispatched it did: every message to
+/// anyone, those taken back left out, and the answers to questions, in order.
+fn said(events: &[Event], lang: Lang) -> (String, String) {
     let taken = janus_session::history::taken_back(events);
     let mut asked: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut said = vec![];
+    let (mut persons, mut chats) = (vec![], vec![]);
     for e in events {
         let Some(d) = e.data.as_ref() else { continue };
+        let said = match e.actor() {
+            Actor::User => &mut persons,
+            _ if By::chat_said(d) => &mut chats,
+            // Asked by an agent, or said by the lead or Janus.
+            _ if matches!(e.kind(), EventKind::QuestionAsked | EventKind::QuestionEscalated) => &mut persons,
+            _ => continue,
+        };
         match e.kind() {
             EventKind::QuestionAsked | EventKind::QuestionEscalated => {
                 if let (Some(key), Some(question)) = (d["key"].as_str(), d["question"].as_str()) {
                     asked.insert(key, question);
                 }
             }
-            EventKind::QuestionAnswered if e.actor() == Actor::User => {
+            EventKind::QuestionAnswered => {
                 let question = d["key"].as_str().and_then(|k| asked.get(k)).copied().unwrap_or_default();
                 let (question, answer) = (clip(question, SAID_MAX), clip(d["answer"].as_str().unwrap_or(""), SAID_MAX));
                 let note = match d["note"].as_str().map(str::trim).filter(|n| !n.is_empty()) {
@@ -353,7 +368,7 @@ fn said(events: &[Event], lang: Lang) -> String {
                     "- Asked \"{question}\", answered: {answer}{note}"
                 ));
             }
-            EventKind::UserMessage if e.actor() == Actor::User => {
+            EventKind::UserMessage => {
                 if d["id"].as_str().is_some_and(|id| taken.contains(id)) {
                     continue;
                 }
@@ -369,7 +384,7 @@ fn said(events: &[Event], lang: Lang) -> String {
             _ => {}
         }
     }
-    said.join("\n")
+    (persons.join("\n"), chats.join("\n"))
 }
 
 /// What is on the list about `scope`: the issues to answer for, the known gaps to judge and those

@@ -955,7 +955,7 @@ impl RunState {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["answer"].clone());
                 if let Some(first) = self.inbox.iter().find(|r| r.key == key).and_then(|r| r.heard.clone())
-                    && d["by"] == By::Chat.as_str()
+                    && By::chat_said(d)
                 {
                     self.answered_by.insert(key.clone(), first.name);
                 }
@@ -1247,7 +1247,7 @@ impl RunState {
                 delivered_seq: None,
                 retracted: None,
                 handed: janus_model::dispatch::HandedBack::deserialize(&d["handed"]).ok(),
-                of_chat: d["by"] == By::Chat.as_str(),
+                of_chat: By::chat_said(d),
             });
         } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);

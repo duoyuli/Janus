@@ -385,6 +385,6 @@ fn a_question_someone_else_has_first_waits_for_nobody_here() {
     assert!(en[0].sub.contains("out of quota"), "{}", en[0].sub);
 
     // Answered in either place, it is gone from both.
-    log.add(ev("question.answered").actor("user").data(json!({ "key": "q-lead-1", "answer": "国内", "by": "chat" })));
+    log.add(ev("question.answered").actor("janus").data(json!({ "key": "q-lead-1", "answer": "国内", "by": "chat" })));
     assert!(entries(&log, RecordStatus::Running).is_empty() && log.view().cards.is_empty());
 }

@@ -158,17 +158,12 @@ fn answer_note(lang: Lang, d: &Value) -> String {
     d["note"].as_str().filter(|n| !n.is_empty()).map(|n| tr!(lang, "（补充：{n}）", " (note: {n})")).unwrap_or_default()
 }
 
-/// Whether the Agent of the chat that dispatched the run gave this answer (`By::Chat`), not the person.
-fn from_chat(d: &Value) -> bool {
-    d["by"] == By::Chat.as_str()
-}
-
 /// The person's answer to a question the lead handed them (`question.answered` `data`), as the
 /// message the lead gets when it is off duty and reads no board.
 pub fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
     let answer = d["answer"].as_str().unwrap_or("");
     let note = answer_note(lang, d);
-    if from_chat(d) {
+    if By::chat_said(d) {
         return tr!(
             lang,
             "你问用户的「{question}」，派出这个任务的 Agent 先答了，不是用户说的：{answer}{note}",
@@ -300,7 +295,7 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
         EventKind::QuestionAnswered if e.actor() != Actor::Lead => {
             let answer = d["answer"].as_str().unwrap_or("");
             let note = answer_note(lang, &d);
-            if from_chat(&d) {
+            if By::chat_said(&d) {
                 return Some(tr!(
                     lang,
                     "- [已回答] {it}· 派出这个任务的 Agent 回答了 {name} 的提问：{answer}{note}。你不用再回答。",
@@ -426,7 +421,7 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
         }
         let note = answer_note(lang, d);
         let answer = d["answer"].as_str().unwrap_or("");
-        if from_chat(d) {
+        if By::chat_said(d) {
             return Some(tr!(
                 lang,
                 "- [已回答] 派出这个任务的 Agent 回答了你交出的问题，不是用户说的：{answer}{note}",

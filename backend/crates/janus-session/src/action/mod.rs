@@ -61,6 +61,20 @@ impl By {
         }
     }
 
+    /// Whose event it is: everything read as the person's goes by `Actor::User`, so what a chat's agent
+    /// says is never theirs.
+    pub(crate) fn actor(self) -> Actor {
+        match self {
+            By::Person | By::Steward | By::Page => Actor::User,
+            By::Chat => Actor::Janus,
+        }
+    }
+
+    /// Whether the chat that dispatched the record said it, as the data of its event has it.
+    pub fn chat_said(d: &Value) -> bool {
+        d["by"] == By::Chat.as_str()
+    }
+
     /// Whether the person said it themselves in the conversation, as its event has it.
     pub fn person_said(e: &janus_model::record::log::Event) -> bool {
         e.actor() == Actor::User && e.data.as_ref().is_some_and(|d| d["by"].is_null())

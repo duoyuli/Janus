@@ -14,7 +14,7 @@ use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::Event;
-use janus_model::record::{LogOwner, RecordKind};
+use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -565,6 +565,25 @@ fn januss_own_records_tell_answers_refusals_and_calls_apart() {
             "stopped "
         ]
     );
+}
+
+/// The goal of a run a chat dispatched is that chat's agent's, by name, and so is not the person's.
+#[test]
+fn the_goal_a_chat_gave_is_not_the_persons_word() {
+    let (app, _, _) = reading("own-dispatched");
+    let desk = json!({ "members": [{
+        "id": "lead", "name": "接口人", "duty": "", "agent": "fake", "agentName": "Codex", "lead": true, "model": "",
+        "effort": "", "session": {}, "permission": "", "kind": "codex", "prompt": "", "employeePrompt": "",
+        "resources": [], "employee": "liaison", "employeeVersion": null, "proposeEmployees": false, "canDispatch": true,
+    }] });
+    app.k.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "对账", "/work/site", &desk, 700).unwrap();
+    begin(&app, "g1", RecordKind::Goal, "把对账拆开做");
+    app.k.db.conn().execute("UPDATE runs SET chat_id = 'c1', origin = 'chat' WHERE id = 'g1'", []).unwrap();
+    event(&app, "g1", 1, "janus", "question.answered", json!({ "key": "q1", "answer": "按月", "by": "chat" }));
+    read(&app);
+    let run = kept(&app).into_iter().find(|s| s.key.contains("g1")).unwrap();
+    assert_eq!(entries(&app, run.n), ["replied 把对账拆开做"]);
+    assert_eq!(app.sessions_db(|c| Ok(db::heads(c, run.n)?.remove(0).who)).unwrap().unwrap(), "接口人");
 }
 
 /// A record deleted while a part of it is in hand, its first or a later one: that part is not written.

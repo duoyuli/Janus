@@ -46,7 +46,7 @@ pub(super) struct End {
 
 /// Where in `events` (`READ`) what the chat last said there is.
 pub(super) fn last_told(events: &[Event]) -> Option<usize> {
-    let by_chat = |e: &Event| e.data.as_ref().is_some_and(|d| d["by"] == By::Chat.as_str());
+    let by_chat = |e: &Event| e.data.as_ref().is_some_and(By::chat_said);
     events.iter().rposition(|e| e.kind() == EventKind::UserMessage && e.actor() == Actor::Janus && by_chat(e))
 }
 

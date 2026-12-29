@@ -127,7 +127,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             let carried = d["questions"].as_array().cloned().unwrap_or_default();
             let questions: Vec<(String, String)> =
                 open.iter().filter(|(key, _)| carried.iter().any(|k| k == key.as_str())).cloned().collect();
-            let said = match d["by"] == crate::action::By::Chat.as_str() {
+            let said = match crate::action::By::chat_said(&d) {
                 true => crate::messages::from_chat(d["byName"].as_str().unwrap_or_default(), &text_of(&d), lang),
                 false => text_of(&d),
             };
@@ -141,7 +141,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus if d["handed"].is_object() => Sender::Dispatched,
-                Actor::Janus if d["by"] == By::Chat.as_str() => Sender::Dispatcher,
+                Actor::Janus if By::chat_said(&d) => Sender::Dispatcher,
                 Actor::Janus => Sender::Janus,
                 Actor::User | Actor::Steward | Actor::Member(_) => Sender::User,
             };
