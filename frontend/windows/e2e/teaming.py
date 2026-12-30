@@ -7,7 +7,7 @@ import uuid
 from app import drawn
 from lib import subtask, wait
 from reviewing import readable, reasoned
-from scenarios import fits, leave, scenario
+from scenarios import fits, leave, left_to_person, scenario
 
 PEOPLE = {"lead": ("林舟", "拆任务、管进度"), "han": ("韩松", "写后端代码"), "su": ("苏禾", "写界面")}
 WORK = (("T1", "表结构和导出", "han", {}), ("T2", "记账页面", "su", {}), ("T3", "导入旧账本", "han", {"deps": ["T1"]}))
@@ -325,15 +325,16 @@ def team_asks(ctx, c):
     lead = run.lead()
     text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in WORK[:2]]})
     c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
-    asked = {x: run.wait_event("approval.requested", subtask=x) for x in ("T1", "T2")}
-    text, refused = lead.call("ask_user", {"question": "账本放在哪？", "why": "只有你能定", "options": ["本机", "网盘"], "recommend": "本机"})
+    asked = left_to_person(run, "T1", "T2")
+    text, refused = lead.call("ask", {"question": "账本放在哪？", "options": ["本机", "网盘"], "recommend": "本机"})
     asked["lead"] = run.wait_event("question.escalated", actor="lead")
     keys = {of: e["data"]["key"] for of, e in asked.items()}
     first, second = sorted(("T1", "T2"), key=lambda x: asked[x]["seq"])
 
     def settled(of):
         """What the service writes under the request once it is over."""
-        return next(r["post"].get("settled", "") for r in served(ctx, run.id)["sessions"]["member:lead"]["rows"] if r["kind"] == "post" and r["post"].get("key") == keys[of])
+        of_it = lambda r: next((p["asked"] for p in (r.get("post") or {}, r.get("line") or {}) if (p.get("asked") or {}).get("key") == keys[of]), None)  # noqa: E731
+        return next(a["answer"] for a in map(of_it, served(ctx, run.id)["sessions"]["member:lead"]["rows"]) if a)
 
     def pressed(of, kind):
         return [e for e in run.has(kind) if e["data"]["key"] == keys[of]]
@@ -395,6 +396,76 @@ def team_asks(ctx, c):
     c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
 
 
+# The tools' names and the names of what they take: none of them is for the person to read.
+TOOLS = ("orchestrate", "settle_questions", "board_post", "subtasks", "recommend", "depends_on", "still_open", "{\"", "\": ")
+
+
+@scenario("team-said", beside=True)
+def team_said(ctx, c):
+    """负责人和协作者用协作工具做的事，在对话里都是写好的话：协作者问负责人是一张卡片，写着谁问谁、答了什么，不用你答的没有按钮；带话、不改各是一行，点名字打开那件活；挑错列出找到的问题；合并写着谁合的、改了几个文件、怎么撤回；都和服务端一致，看不到工具名、参数名和 JSON；浅色、深色和窄窗口"""
+    t = team(ctx, {"T1": ["write:notes.md"], "T2": ["ask", "ok"], "C1": ["find:T1 find"], "C2": ["still:I2"], "lead-told": ["decline:I2", "ok"]})
+    run = t.run("做一个账本，能导出")
+    app = ctx.open()
+    app.ready()
+    app.do("appearance light", "size 1200x780", f"open run:{run.id}")
+
+    def drawn_rows(s):
+        """What was done with the tools, as the app has it, by kind."""
+        rows = s["run"]["conversations"]["member:lead"]["rows"] if s["run"] and s["run"]["loaded"] else []
+        return [r["drawn"] for r in rows if r.get("drawn")]
+
+    def shown(s, kind):
+        return [d for d in drawn_rows(s) if kind in d]
+
+    def posts(kind):
+        rows = ctx.api("GET", f"{ctx.at(run.id)}/view?session=member:lead&detail=1&lang=zh")["sessions"]["member:lead"]["rows"]
+        return [r["post"][kind] for r in rows if (r.get("post") or {}).get(kind)]
+
+    def plain(s):
+        """No name of a tool, nor anything of what it was called with, is on screen."""
+        return [x for x in s["texts"] if any(name in x for name in TOOLS)]
+
+    run.lead()
+    run.orchestrate(*(subtask(id_, t.member(who), title=title) for id_, title, who, _ in WORK[:2]))
+    st = app.until(lambda s: shown(s, "asked"), "协作者问负责人", show=drawn_rows)
+    card = shown(st, "asked")[0]
+    c(not card["you"] and "负责人" in card["asked"] and not card["answer"] and card["code"] and any(card["asked"] in x for x in st["texts"]), f"卡片写着谁问谁、第几号，不用你答（{card}）")
+    c(not st["run"]["mentions"] and "回答" not in st["clickable"], "没有要你点的按钮")
+    app.do("shot said-asked")
+    run.answer("T2", "用 SQLite，一个文件")
+    st = app.until(lambda s: shown(s, "asked")[0]["answer"], "负责人答了", show=drawn_rows)
+    card = shown(st, "asked")[0]
+    c("用 SQLite，一个文件" in card["answer"] and any(card["answer"] in x for x in st["texts"]) and card["answer"] == posts("asked")[0]["answer"], f"同一张卡片写上了谁答的、答了什么（{card['answer']}）")
+    run.wait_event("subtask.succeeded", subtask="T2")
+    run.wait_event("subtask.succeeded", subtask="T1")
+    words = "把金额的单位写进说明"
+    text, err = run.lead().call("send", {"to": "T1", "text": words})
+    c(not err, f"负责人给 T1 带话（{text[:60]}）")
+    st = app.until(lambda s: any(words in d["act"] for d in shown(s, "act")) or any(words in x for x in s["texts"]), "带的话写成一行", show=drawn_rows)
+    c("打开 T1" in st["clickable"] and not plain(st), f"点名字能打开 T1，没有工具名和参数名（{shown(st, 'act')}，{plain(st)}）")
+    app.do("shot said-told")
+    app.until(lambda s: s["run"]["panel"] == "subtask:T1", "点名字，旁边打开 T1", "click 打开 T1", show=lambda s: s["run"]["panel"])
+    app.do("page talk")
+    wait(lambda: len(run.has("subtask.succeeded", subtask="T1")) == 2, "T1 又做完了", 60)
+
+    run.finish("## 结论\n账本能用了，能导出。")
+    st = app.until(lambda s: (s["run"]["delivery"] or {}).get("n") == 1, "挑过错，交付了", show=lambda s: s["run"]["delivery"])
+    found = shown(st, "found")
+    c(found and [i["text"] for i in posts("found")[0]["issues"]] == found[0]["issues"], f"挑错的人找到的问题列在卡片上，和服务端一致（{found}）")
+    c(any("I2" in d["act"] and "不改" in d["act"] for d in shown(st, "act")), f"负责人不改的写成一行（{[d['act'] for d in shown(st, 'act')]}）")
+    c(not plain(st), f"还是没有工具名和参数名（{plain(st)}）")
+    app.do("shot said-found")
+
+    run.say("这个先不管，合并吧 [merge]")
+    st = app.until(lambda s: shown(s, "merged"), "合并了", show=drawn_rows)
+    merged, there = shown(st, "merged")[0], posts("brought")[0]
+    c((merged["merged"], merged["undo"]) == (there["title"], there["undo"]) and {there["title"], there["files"], there["undo"]} <= set(st["texts"]), f"合并的卡片写着谁合的、合到哪、改了几个文件、怎么撤回（{there}）")
+    app.do("shot said-merged", "appearance dark", "shot said-merged-dark", "size 720x480", "shot said-merged-narrow", "appearance light", "size 1200x780")
+    c(all(drawn(app.picture(f"said-{x}")) for x in ("asked", "told", "found", "merged", "merged-dark", "merged-narrow")), "提问、带话、挑错、合并，深色和窄窗口（said-asked.png、said-told.png、said-found.png、said-merged.png、said-merged-dark.png、said-merged-narrow.png）")
+    st = app.do()
+    c(not st["unknown"] and not st["problems"], f"没有不认的命令，没有出错（{st['unknown']}{st['problems']}）")
+
+
 @scenario("team-review", beside=True)
 def team_review(ctx, c):
     """任务交付以后在它自己的页面上审阅：对话里是交付卡，「看改动」打开旁边的改动，子任务的「产出」和「产出」一页打开它的改动和文件；留下的提问在卡片上答；对话里也能看改动"""
@@ -419,7 +490,7 @@ def team_review(ctx, c):
     # The team kept is another one now: whoever is on this task is a team of its own.
     kept = next(x for x in ctx.api("GET", "/api/setup?lang=zh")["presets"] if x["id"] == "ledger")
     ctx.api("POST", "/api/setup/presets", {**kept, "seats": [s for s in kept["seats"] if s.get("employee") != t.member("su")]})
-    _, refused = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "只有你能定", "options": ["发", "先不发"]})
+    _, refused = lead.call("ask", {"question": "要不要顺便发版？", "options": ["发", "先不发"]})
     c(not refused, "负责人留下一个提问")
     run.finish("## 结论\n账本能用了，能导出。")
 

@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from app import drawn
 from lib import subtask, wait
-from scenarios import leave, scenario, tab_to
+from scenarios import leave, left_to_person, scenario, tab_to
 
 NOTE = "补充说明，或写别的回答"
 
@@ -20,9 +20,9 @@ def requests(ctx, c):
     run = t.run("需要用户决定的目标")
     lead = run.lead()
     run.orchestrate(*(subtask(f"T{i}", t.member(f"m{i}")) for i in (1, 2, 3)))
-    text, err = lead.call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
-    c(not err, "负责人用 ask_user 把决定交给用户")
-    first, edit = run.wait_event("approval.requested", subtask="T1"), run.wait_event("approval.requested", subtask="T3")
+    text, err = lead.call("ask", {"question": "部署到哪个环境？", "options": ["测试", "生产"], "recommend": "测试"})
+    c(not err, "负责人用 ask 把决定交给用户")
+    first, edit = left_to_person(run, "T1", "T3").values()
     form = run.wait_event("input.requested", subtask="T2")
     asked = run.wait_event("question.escalated", actor="lead")
     keys = {name: e["data"]["key"] for name, e in (("T1", first), ("T2", form), ("T3", edit), ("lead", asked))}
@@ -85,7 +85,7 @@ def requests(ctx, c):
       "表单的内容原样回到 Agent，没填的不带")
 
     # A question in words alone, in English.
-    text, err = lead.call("ask_user", {"question": "版本叫什么？", "why": "只有你能定"})
+    text, err = lead.call("ask", {"question": "版本叫什么？"})
     key = run.wait_event("question.escalated", actor="lead", data__question="版本叫什么？")["data"]["key"]
     st = app.until(lambda s: key in cards(s), "没有选项的提问")
     c(not err and "回答" not in st["clickable"], "没写之前「回答」点不了")
@@ -223,7 +223,7 @@ def settled_elsewhere(ctx, c):
     # What the lead asks is in the conversation too, each where it asked.
     asked = []
     for question in ("部署到哪个环境？", "什么时候发？"):
-        _, err = lead.call("ask_user", {"question": question, "why": "只有你能定", "options": ["甲", "乙"]})
+        _, err = lead.call("ask", {"question": question, "options": ["甲", "乙"]})
         c(not err, f"负责人提问：{question}")
         asked.append(run.wait_event("question.escalated", data__question=question)["data"]["key"])
     app.until(lambda s: written(s, NOTE) == ["", ""], "负责人的两个提问在对话里", show=lambda s: s["fields"])
