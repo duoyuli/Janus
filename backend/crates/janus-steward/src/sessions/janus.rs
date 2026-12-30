@@ -1,7 +1,7 @@
 //! What Janus's own chats and goal runs say, from their logs: the person's messages, answers and
 //! refusals, what the agents said and called, how it was delivered. What Janus told the agents
 //! (`session.prompt`) is none of it. Kept in the sessions' database when the person has that source
-//! (`Of`), and read whole when the steward looks at one (`Whole`).
+//! (`Of`), and read whole when an agent looks at one (`Whole`, `said`).
 
 use super::db::{Head, New, Words, shown};
 use super::entries::{Listing, Telling, whole};
@@ -237,6 +237,16 @@ impl Whole {
         let gone = |e: &Entry| e.kind == EntryKind::Person && taken_back.contains(&e.call);
         let entries = all.into_iter().enumerate().map(head).filter(|(_, new)| !gone(&new.entry)).collect();
         Ok(Whole { agent: of.agent(), entries })
+    }
+
+    /// Who it was with, by name.
+    pub(super) fn agent(&self) -> &str {
+        &self.agent
+    }
+
+    /// Every entry, oldest first, with what heads it.
+    pub(super) fn entries(&self) -> &[(Head, New)] {
+        &self.entries
     }
 
     fn telling<'a>(&'a self, every: bool, clock: &'a Clock, l: Lang) -> Telling<'a> {

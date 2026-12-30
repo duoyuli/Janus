@@ -1,5 +1,5 @@
 //! A session's entries as the steward's agent reads them, wherever they are: kept in the sessions'
-//! database (`lookup`) or straight from Janus's own log (`janus::Whole`). First the outline (what the
+//! database (`lookup`) or straight from Janus's own log (`said`). First the outline (what the
 //! person said, what each turn came to), then all of it, then one entry in full, in parts
 //! (`numbered`).
 
@@ -13,7 +13,7 @@ use janus_base::text::{Clock, clip, one_line};
 use janus_base::tr;
 
 /// How much is shown of an entry in an outline, and of what a failed call came back with.
-const OUTLINE: usize = 800;
+pub(super) const OUTLINE: usize = 800;
 const FAILED: usize = 300;
 
 /// How the entries of one session are written out: whose they are when nobody else is named, and
@@ -154,13 +154,17 @@ impl Telling<'_> {
 
     /// An entry's number, whose it is and when.
     pub(super) fn head(&self, h: &Head, w: &Words) -> String {
+        format!("#{} {}", h.n, self.who(h, &w.tool))
+    }
+
+    /// Whose entry `h` is, a call of `tool`'s or what came back of one said so, and when.
+    pub(super) fn who(&self, h: &Head, tool: &str) -> String {
         let l = self.l;
         let agent = match (h.who.as_str(), self.agent) {
             ("", "") => "Agent",
             ("", agent) => agent,
             (who, _) => who,
         };
-        let tool = w.tool.as_str();
         let what = match h.kind {
             EntryKind::Person => tr!(l, "用户", "The person"),
             EntryKind::Answer => tr!(l, "用户的回答", "The person's answer"),
@@ -181,20 +185,20 @@ impl Telling<'_> {
             "" => String::new(),
             subtask => tr!(l, " · 子任务 {subtask}", " · subtask {subtask}"),
         };
-        let (n, at) = (h.n, self.at(h.at));
-        tr!(l, "#{n} {what}{aside}（{at}）：", "#{n} {what}{aside} ({at}): ")
+        let at = self.at(h.at);
+        tr!(l, "{what}{aside}（{at}）：", "{what}{aside} ({at}): ")
     }
 }
 
 /// What an outline passes over before an entry.
 #[derive(Default)]
-struct Passed {
+pub(super) struct Passed {
     calls: usize,
     failed: usize,
 }
 
 impl Passed {
-    fn words(&self, l: Lang) -> Option<String> {
+    pub(super) fn words(&self, l: Lang) -> Option<String> {
         let (calls, failed) = (self.calls, self.failed);
         (calls + failed > 0).then(|| {
             tr!(l, "  （中间 {calls} 次调用，{failed} 次失败）", "  ({calls} calls in between, {failed} failures)")
@@ -204,7 +208,7 @@ impl Passed {
 
 /// A session's outline, by place: what the person said and did, the plans put to them, and the last
 /// thing said in each turn. What went on in a goal run's subtasks is no part of it.
-fn outline(heads: &[Head]) -> Vec<(usize, Passed)> {
+pub(super) fn outline(heads: &[Head]) -> Vec<(usize, Passed)> {
     let main = |h: &Head| h.aside.is_empty();
     // The last message before the person speaks again, or before the end.
     let mut last = vec![false; heads.len()];
