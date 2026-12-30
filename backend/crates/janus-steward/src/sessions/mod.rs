@@ -20,6 +20,7 @@ mod entries;
 mod files;
 mod janus;
 mod lookup;
+mod said;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -48,6 +49,7 @@ pub(crate) use files::lines;
 pub(crate) use janus::{Whole, with_whom};
 pub(crate) use lookup::Asked;
 pub(crate) use lookup::arguments;
+pub(crate) use said::said;
 
 /// How many of Janus's events one part reads.
 const EVENTS: usize = 300;
