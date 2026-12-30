@@ -3,7 +3,7 @@
 
 use crate::Sessions;
 use crate::action::{By, Said};
-use crate::history::reached_at;
+use crate::history::reached_agent;
 use crate::*;
 use anyhow::{Result, bail};
 use janus_base::lang::Lang;
@@ -15,7 +15,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, Event, ev};
 use janus_model::session::SessionKey;
-use janus_model::session::delivery::Delivery;
+use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::status::*;
 use serde_json::{Value, json};
 
@@ -616,35 +616,104 @@ impl<'a> HandedBy<'a> {
     }
 }
 
-/// Where a restart cut a chat off with what came back of the work it dispatched.
+/// How a chat that a restart cut off goes on by itself with what came back of the work it dispatched. What it
+/// had yet to read goes in as its session opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CameBack {
-    /// It had yet to read of it.
-    Unread,
-    /// It was going over it.
-    Halfway,
+pub struct GoesOn {
+    /// It was going over some of it: it is told to go on with that (`Sessions::post_go_on`).
+    pub halfway: bool,
+    /// It was also doing something else, for the person or at Janus's word to go on: that waits for them.
+    pub leaves: bool,
 }
 
-/// Whether a chat cut off by a restart after `events`, its whole log until then, goes on by itself, and from
-/// where: only with what came back of work it dispatched. What it was doing for the person waits for them.
-pub fn goes_on_with(events: &[Event]) -> Option<CameBack> {
-    let i = events.iter().rposition(|e| e.kind() == EventKind::UserMessage)?;
-    let d = events[i].data.as_ref().filter(|d| d["handed"].is_object())?;
-    if !janus_model::record::quota::open(events).is_empty() {
+/// What a chat was told, to `goes_on_with`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Told {
+    /// What came back of work it dispatched.
+    Back,
+    /// A note of Janus's own, read with whatever comes next.
+    Note,
+    /// What the person or whoever dispatched it says, or Janus's word to go on in its place.
+    Words,
+}
+
+/// Whether a chat cut off by a restart after `events`, its whole log until then, goes on by itself: only when
+/// what came back was the last it was told, and is not through. What it was doing for the person waits for them.
+pub fn goes_on_with(events: &[Event]) -> Option<GoesOn> {
+    // Each message by its id.
+    let mut told: Vec<(&str, Told)> = vec![];
+    // Those the turn under way read, and whether its prompt went in: the next one begins another.
+    let (mut turn, mut prompted): (Vec<(&str, Told)>, bool) = (vec![], false);
+    for (i, e) in events.iter().enumerate() {
+        let d = e.data.as_ref().unwrap_or(&Value::Null);
+        let id = d["id"].as_str().unwrap_or_default();
+        let read: Vec<&str> = match e.kind() {
+            EventKind::UserMessage => {
+                let go_on = d["goOn"] == true;
+                // It stands for what broke off, and is given once.
+                if go_on {
+                    turn.clear();
+                }
+                let words = go_on || e.actor() == Actor::User || HandedBy::of(d).is_some();
+                let of = if d["handed"].is_object() {
+                    Told::Back
+                } else if words {
+                    Told::Words
+                } else {
+                    Told::Note
+                };
+                told.push((id, of));
+                continue;
+            }
+            EventKind::MessageRetracted => {
+                told.retain(|(m, _)| *m != id);
+                turn.retain(|(m, _)| *m != id);
+                continue;
+            }
+            EventKind::MessageRouted => match d["delivery"].as_str().and_then(Delivery::parse) {
+                Some(Delivery::Steer) => {
+                    turn.extend(told.iter().find(|(m, _)| *m == id));
+                    continue;
+                }
+                Some(Delivery::Prompt) => vec![id],
+                _ => continue,
+            },
+            // One steered in was routed so already.
+            EventKind::MessageDelivered if d["applied"] != true => {
+                d["ids"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+            }
+            EventKind::SessionPrompt if PromptChannel::of(d).is_some_and(PromptChannel::opens_turn) => {
+                if prompted {
+                    turn.clear();
+                }
+                prompted = true;
+                continue;
+            }
+            EventKind::MemberStatus if d["status"] == MemberStatus::WaitingForInput.as_str() => vec![],
+            EventKind::SessionInterrupted | EventKind::RunFailed | EventKind::RunCancelled => vec![],
+            // What it went on with after an earlier restart is still not through.
+            EventKind::RunInterrupted => {
+                let goes_on = goes_on_with(&events[..i]).is_some();
+                turn.retain(|(_, of)| *of == Told::Back && goes_on);
+                prompted = false;
+                continue;
+            }
+            _ => continue,
+        };
+        if prompted || read.is_empty() {
+            (turn, prompted) = (vec![], false);
+        }
+        turn.extend(told.iter().filter(|(m, _)| read.contains(m)));
+    }
+    let last = told.iter().rfind(|(_, of)| *of != Told::Note).filter(|(_, of)| *of == Told::Back)?;
+    let unread = !reached_agent(last.0, events);
+    if !(unread || turn.contains(last)) || !janus_model::record::quota::open(events).is_empty() {
         return None;
     }
-    let later = &events[i + 1..];
-    let over = |e: &Event| {
-        e.kind() == EventKind::MemberStatus
-            && e.data.as_ref().is_some_and(|d| {
-                d["status"] == MemberStatus::WaitingForInput.as_str() && d["note"] == StatusNote::TurnOver.as_str()
-            })
-    };
-    match reached_at(d["id"].as_str().unwrap_or_default(), later) {
-        None => Some(CameBack::Unread),
-        Some(at) if later[at..].iter().any(over) => None,
-        Some(_) => Some(CameBack::Halfway),
-    }
+    let reads = |what: Told| turn.iter().any(|(_, of)| *of == what);
+    let halfway = reads(Told::Back);
+    // A note on its own began a turn that nothing else goes on with.
+    Some(GoesOn { halfway, leaves: reads(Told::Words) || (!halfway && reads(Told::Note)) })
 }
 
 /// What came of dispatched work as an event of the chat that dispatched it, and its id.
