@@ -69,7 +69,7 @@ e2e-upgrade *args:
 screenshots *args:
     python3 -I frontend/macos/e2e/screenshots.py {{args}}
 
-# 重录 docs/assets/demo 里 README 的演示视频（GIF）：同一套演示数据走完一个任务，中英文、浅色和深色各一个（--lang en|zh、--out <目录>、--keep）；需要 ImageMagick
+# 重录 docs/assets/demo 里 README 的演示视频（GIF）：同一套演示数据走完一个任务，中英文、浅色和深色各一个（--lang en|zh、--out <目录>、--keep；--vm 在虚拟机里录，本机锁着屏也行）；需要 ImageMagick
 video *args:
     python3 -I frontend/macos/e2e/video.py {{args}}
 

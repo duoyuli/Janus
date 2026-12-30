@@ -4,14 +4,17 @@
 On the screenshots' demonstration data (screenshots.py), the app goes through one run from
 start to finish, as the person would: a goal written on the ledger project's start page and handed to
 its team, the lead's subtasks, the collaborators at work, the critique, the
-lead's question answered on the run page, the delivery, the inbox and the steward. The app
+lead's question answered on the run page, the delivery, the inbox, and the steward, which drafts what
+it is asked for a project's liaison, who has an Agent do it. The app
 pictures its own window at each step, in the dark and the light appearance; ImageMagick puts a
 caption under each picture and joins them, each held as long as it takes to read, into an
 animated GIF per language and appearance, which the README shows (GitHub plays no video kept in
 the repository). Recorded again when a page or a step it shows has changed, its captions with it
 (`CAPTIONS`); watch each one to the end before committing it.
 
-Usage: frontend/macos/e2e/video.py [--lang en|zh ...] [--out DIR] [--keep]
+With `--vm` it is recorded in the tests' virtual machine, as the screenshots are.
+
+Usage: frontend/macos/e2e/video.py [--lang en|zh ...] [--out DIR] [--vm] [--keep]
 """
 
 import argparse
@@ -26,8 +29,9 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from screenshots import BASE, SRGB, TEXTS, Stage, each_language, steward_setup  # noqa: E402
-from lib import ROOT, Failure, say, wait  # noqa: E402
+from screenshots import BASE, SRGB, TEXTS, Stage, each_language, in_machine, steward_setup  # noqa: E402
+import vm  # noqa: E402
+from lib import ROOT, SCRATCH, Failure, say, wait  # noqa: E402
 
 # The GIF's width: the window's pictures are taken at twice this.
 WIDTH = 1280
@@ -49,6 +53,8 @@ CAPTIONS = {
         "delivery": "The delivery gives you the conclusion and what changed",
         "inbox": "What every project needs from you, in one inbox",
         "steward": "The Steward keeps track of what you promised",
+        "handoff": "Tell it what needs doing, and it writes a draft for the project's liaison",
+        "liaison": "The liaison picks who does it, checks the result, then tells you",
         "end": ("One person, a team of agents", "github.com/duoyuli/Janus"),
     },
     "zh": {
@@ -60,6 +66,8 @@ CAPTIONS = {
         "delivery": "交付给你的是结论和改动",
         "inbox": "各个项目等你处理的事，都在收件箱",
         "steward": "管家记得你答应过什么",
+        "handoff": "跟它说一件要做的事，它写好草稿，交给项目的接口人",
+        "liaison": "接口人挑人去做，验收过了再告诉你",
         "end": ("一个人，一支 Agent 团队", "github.com/duoyuli/Janus"),
     },
 }
@@ -98,7 +106,7 @@ def record(s):
     reel = Reel(s)
 
     # The goal, written on the ledger's start page and handed to its team.
-    reel.take("goal", 1.5, "open start:ledger", "start-text ")
+    reel.take("goal", 1.5, "open start:ledger", 'start-who {"preset":"dev"}', "start-text ")
     reel.typing("goal", "start-text", t["goal"], 7, 0.18, 1.6)
     app.do("press command-return")
     run = wait(lambda: next((r["id"] for r in s.api("GET", "/api/records?project=ledger")["records"]
@@ -110,7 +118,7 @@ def record(s):
     for memory in t["memories"]:
         s.lead(run, "remember", memory)
     time.sleep(2)
-    reel.take("plan", 3.5, f"open run:{run}", "page plan")
+    reel.take("plan", 3.0, f"open run:{run}", "page plan")
     say(f"  {s.lang}：plan")
 
     # T1 at work, thinking and planning before its edits; T2 once it has edited and handed in.
@@ -118,7 +126,7 @@ def record(s):
     wait(lambda: s.done(run, "T1"), "T1 完成", 120)
     wait(lambda: s.working(run, "T2"), "T2 改了文件", 120)
     time.sleep(2)
-    reel.take("work", 3.0, "page subtask:T2")
+    reel.take("work", 2.5, "page subtask:T2")
     say(f"  {s.lang}：work")
 
     # The critique of T2 holds at work while it is pictured.
@@ -126,7 +134,7 @@ def record(s):
     wait(lambda: s.working(run, "C1"), "C1 在挑错", 120)
     time.sleep(2)
     reel.take("critique", 3.0, "page subtask:C1")
-    reel.take("critique", 2.5, "page plan")
+    reel.take("critique", 2.0, "page plan")
     s.fake.touch("hold-C1")
     wait(lambda: s.done(run, "C2", "T3"), "T2 改好，T3 完成", 180)
     say(f"  {s.lang}：critique")
@@ -146,21 +154,36 @@ def record(s):
 
     s.deliver(run, "main")
     time.sleep(2)
-    reel.take("delivery", 3.5, f"open run:{run}", "page talk")
-    reel.take("delivery", 3.5, "swipe -360")
+    reel.take("delivery", 3.0, f"open run:{run}", "page talk")
+    reel.take("delivery", 3.0, "swipe -360")
     say(f"  {s.lang}：delivery")
 
-    reel.take("inbox", 3.5, "open inbox")
+    reel.take("inbox", 3.0, "open inbox")
     say(f"  {s.lang}：inbox")
 
-    # The steward: what was said in Claude Code, and asked who is waiting.
+    # The steward: what was said in Claude Code, asked who is waiting; then asked for something to be
+    # done, which it drafts for the liaison there.
     steward_setup(s.api, t, s.lines)
-    said, _, _ = t["steward"]["talk"][0]
-    reel.take("steward", 1.5, "reload", "open steward", "steward-tab today", "steward-draft ")
-    reel.typing("steward", "steward-draft", said, 5, 0.18, 1.0)
+    talk = t["steward"]["talk"]
+    s.api("POST", "/api/steward/messages", {"text": talk[0][0]}, 120)
+    reel.take("steward", 3.5, "reload", "open steward", "steward-tab today", "steward-draft ")
+    said = talk[-1][0]
+    reel.typing("handoff", "steward-draft", said, 4, 0.18, 1.0)
     s.api("POST", "/api/steward/messages", {"text": said}, 120)
-    reel.take("steward", 4.0, "steward-draft ")
+    reel.take("handoff", 3.0, "steward-draft ")
     say(f"  {s.lang}：steward")
+
+    # Sent: the liaison has an Agent do it, looks at what comes back, merges it and says so.
+    draft = s.api("GET", "/api/steward")["projects"]["drafts"][0]["id"]
+    chat = s.api("POST", f"/api/steward/dispatches/{draft}/send", {})["run"]
+    guide = t["steward"]["guide"]
+    wait(lambda: s.said(chat, guide["said"]), "接口人把活派出去", 90)
+    time.sleep(2)
+    reel.take("liaison", 2.0, "reload", f"open solo:{chat}")
+    s.taken_back(chat, "handbook", "guide", guide["title"], guide["report"])
+    time.sleep(2)
+    reel.take("liaison", 3.0)
+    say(f"  {s.lang}：liaison")
     return reel.frames
 
 
@@ -223,8 +246,18 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", action="append", choices=sorted(TEXTS), help="only these languages (repeatable)")
     p.add_argument("--out", default=os.path.join(ROOT, "docs", "assets", "demo"), help="where the GIFs go")
+    p.add_argument("--vm", action="store_true", help="in the tests' virtual machine, not on this Mac's screen")
     p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home, pictures and logs)")
     a = p.parse_args()
+    if vm.GUEST in os.environ:
+        # `in_machine` takes the pictures out as the app drew them, with what they are pictures of.
+        def reel(lang, server_bin, app_bin, node):
+            raw = os.path.join(os.environ[SCRATCH], lang)
+            with Stage(lang, server_bin, app_bin, node, raw) as s:
+                frames = record(s)
+            with open(os.path.join(raw, "frames.json"), "w") as f:
+                json.dump(frames, f)
+        return each_language(a.lang, a.keep, reel)
     if not shutil.which("magick"):
         sys.exit("需要 ImageMagick（brew install imagemagick）：视频用它加字幕、合成 GIF")
     out = os.path.abspath(a.out)
@@ -235,7 +268,17 @@ def main():
         with Stage(lang, server_bin, app_bin, node, raw) as s:
             frames = record(s)
         publish(raw, frames, lang, out)
-    each_language(a.lang, a.keep, do)
+
+    def finish(raw, lang):
+        with open(os.path.join(raw, "frames.json")) as f:
+            publish(raw, json.load(f), lang, out)
+    if a.vm:
+        try:
+            in_machine(os.path.abspath(__file__), a.lang or sorted(TEXTS), finish)
+        except Failure as e:
+            sys.exit(f"\n✗ {e}")
+    else:
+        each_language(a.lang, a.keep, do)
     say(f"\n演示视频在 {out}；提交前完整看一遍")
 
 
