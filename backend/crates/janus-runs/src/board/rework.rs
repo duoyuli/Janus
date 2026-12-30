@@ -278,15 +278,9 @@ impl Runs {
             let question = question.map(|(k, _)| k.clone());
             (t.member.clone(), question, st.sessions.get(&session).map(|s| s.steer.clone()))
         };
-        let mut msg = self.sessions.post_message(
-            run,
-            Sender::Lead,
-            &member,
-            subtask,
-            &tr!(lang, "负责人：{text}", "The lead: {text}"),
-            &[],
-        );
+        let mut msg = self.sessions.post_message(run, Sender::Lead, &member, subtask, text, &[]);
         let Some(tx) = live else {
+            msg.text = tr!(lang, "负责人：{text}", "The lead: {text}");
             self.sessions.route_message(run, &member, subtask, 0, &msg.id, Delivery::Next);
             run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, subtask));
             return Ok(tr!(
