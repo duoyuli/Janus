@@ -31,16 +31,16 @@ flowchart LR
 
 ```sh
 just e2e --packaged --real              # 通过时，最后写出报告在哪
-just e2e-windows run                    # 同一个提交，同上
-just mark-tested <Mac 的 summary.json> <Windows 的 summary.json>
+just mark-tested <Mac 的 summary.json>   # Windows 的报告从 GitHub 取
 ```
 
 - **凭报告打，不能空口打**（[`mark_tested.py`](../../.github/scripts/mark_tested.py)）：报告测的就是检出的提交，测之前和之后工作区都干净，每一步都通过；Mac 的要带 `--packaged` 和 `--real`。提交要先推送到任意分支。
-- **[发版要跑的](20261229-release_scope.md)一个不能少**：打标记时重新算一遍，和报告里真正跑过的比，少了就拒绝，写明缺哪些场景或步骤。跑了全套的当然也算。
-- **CI 也要在这个提交上通过**，验收不重跑它查的东西；[只差文档时可以沿用](20261101-ci_release.md#carried)前面的提交。没跑完、红了或 GitHub 查不到，都不打，也没有跳过的参数。真要绕过，由维护者自己在 GitHub 上打状态。
-- Windows [还过不了的](20261227-windows.md#known_failures)不算没通过，打标记时会逐项列出来，看过再发。
+- **Windows 看 GitHub 上 Acceptance (Windows) 在这个提交上的报告。** GitHub 用不了时，在本机跑 `just e2e-windows run`，把它的 `summary.json` 一起给。
+- **[要跑的](20261229-release_scope.md)步骤和场景一个不能少**：打标记时重新算一遍，和报告里真正跑过的比，少了就拒绝，写明缺哪些。跑了全套的当然也算。
+- **CI 也要在这个提交上通过**，验收不重跑它查的东西。没跑完、红了或 GitHub 查不到，都不打，也没有跳过的参数。真要绕过，由维护者自己在 GitHub 上打状态。
+- **之后只改了文档，不用重测**：CI 和两份验收都[沿用](20261101-ci_release.md#carried)前面真跑过的那个提交，标记里写明是哪一个。
+- Windows [还过不了的](20261227-windows.md#known_failures)、第一次没过而单独重跑才过的，不算没通过，打标记时会列出来，看过再发。
 - 报告在系统的临时目录里，Mac 的过一天会被下一次运行清掉，测完就打。
-- 要哪些系统的报告、各要带什么参数，写在 `mark_tested.py` 的 `SYSTEMS` 里。
 
 <a id="publish"></a>
 ## 重跑和覆盖
