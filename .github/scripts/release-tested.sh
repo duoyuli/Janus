@@ -15,7 +15,7 @@ for i in 1 2 3; do
     case "$now" in
       success*) echo "提交 $sha 测过了：${now#success }"; exit 0 ;;
     esac
-    echo "提交 $sha 没有 janus/tested 标记，不能发布。在维护者的 Mac 上检出它，跑 just e2e --packaged --real 和 just e2e-windows run，都通过后用两份报告打标记（just mark-tested），再重跑这个任务。" >&2
+    echo "提交 $sha 没有 janus/tested 标记，不能发布。在维护者的 Mac 上检出它，跑 just e2e --packaged --real，等 GitHub 上的 Acceptance (Windows) 通过，再用 Mac 的报告打标记（just mark-tested），重跑这个任务。" >&2
     exit 1
   fi
   [ "$i" = 3 ] || sleep 5

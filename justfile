@@ -24,7 +24,7 @@ cc-fix:
 dev:
     cd backend && cargo build && cargo run --bin janus
 
-# 运行后端测试（参数交给 cargo test）：改代码的中途用 --changed 只跑改到的包，或 -p <包> 只跑指定的包；提交前跑不带它们的完整运行，它在这台 Mac 上同一时间只跑一份，别的在排队
+# 运行后端测试（参数交给 cargo test）：改代码的中途用 --changed 只跑改到的包和直接用到它们的包，或 -p <包> 只跑指定的包；不带它们是完整运行，推送后 CI 也会跑，在这台 Mac 上同一时间只跑一份，别的在排队
 test *args:
     python3 -I backend/e2e/cargo_test.py {{args}}
 
@@ -34,13 +34,17 @@ test *args:
 diskio *args:
     @python3 -I "{{justfile_directory()}}/backend/e2e/diskio.py" "$@"
 
-# 开始时写明要跑哪些产品场景、为什么：主流程和高频的每次都跑，其余的改到才跑；--all 全跑，大改动时用。其他参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑用真实 Agent 和模型的场景（发布前、改了 ACP 或适配器时），模型配置在 ~/.config/janus/e2e，只把用到的带进虚拟机
+# 开始时写明要跑哪些产品场景、为什么：主流程和高频的每次都跑，再加高风险的改动要的；--all 全跑，每周一次，大改动也用。其他参数交给产品端到端测试：--packaged 测打包的 Janus.app，--real 加跑用真实 Agent 和模型的场景，验收时两个都带，模型配置在 ~/.config/janus/e2e，只把用到的带进虚拟机
 # --jobs N 是同时跑几样（默认 6，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
-# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试和测试脚本自己的测试，都跑完再汇总；全部 Swift 测试和有页面操作的测试都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
+# Mac 的验收，合进 main 以后、发版之前运行：先把服务和应用各构建一次，再跑 Clippy 和后端测试、应用测试、产品端到端测试、数据升级测试、Artifact 页面测试和只有 Mac 能跑的脚本测试，都跑完再汇总；全部 Swift 测试和有页面操作的测试都在一台虚拟机里跑，桌面上不出现窗口，锁着屏也能跑（先运行一次 just e2e-vm setup）
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
 
-# 列出发版前两个平台各要跑哪些场景、为什么，不启动任何东西：不带提交时看现在的工作区（--all 看全套）
+# 合并前跑这个分支改到的场景：和 origin/main 比，按改到的文件挑，两个平台分开列，跑完写一份记录（--list 只看不跑，--system mac|windows 只跑一边，--since <提交> 换个起点）
+e2e-changed *args:
+    @python3 -I backend/e2e/changed.py {{args}}
+
+# 列出验收时两个平台各要跑哪些场景、为什么，不启动任何东西：不带提交时看现在的工作区（--all 看全套，--json 给程序读）
 e2e-scope *args:
     @python3 -I backend/e2e/release_scope.py {{args}}
 
@@ -52,7 +56,7 @@ e2e-product *args:
 e2e-vm do="setup":
     python3 -I backend/e2e/vm_setup.py {{do}}
 
-# 在本机的 Windows 虚拟机里编译一个提交，跑发版要跑的 Windows 测试，取回报告和截图：setup 准备（一次），run [提交]（--all 场景全跑，也试安装；--only <组[:一项]>、--out <目录>）
+# 在本机的 Windows 虚拟机里编译一个提交，跑验收要跑的 Windows 测试（平时由 GitHub 的 Acceptance (Windows) 跑），取回报告和截图：setup 准备（一次），run [提交]（--all 场景全跑，也试安装；--only <组[:一项]>、--out <目录>）
 [positional-arguments]
 e2e-windows *args:
     @python3 -I backend/e2e/windows_vm/janus_tests.py "$@"
@@ -87,8 +91,12 @@ fmt:
     cd backend && cargo fmt
 
 # 格式和 Clippy 检查，提交前运行
-lint:
-    cd backend && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
+lint: && clippy
+    cd backend && cargo fmt --check
+
+# 只跑 Clippy
+clippy:
+    cd backend && cargo clippy --all-targets --locked -- -D warnings
 
 # 从源码运行 macOS 原生应用（连接已在运行的 Janus，否则启动 JANUS_HOME/bin/janus）
 mac:
@@ -115,7 +123,7 @@ app:
 dmg:
     frontend/macos/scripts/package.sh
 
-# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e --packaged --real 和 just e2e-windows run 各自写出的 summary.json：都要是这个提交的，发版要跑的（just e2e-scope）一个不少，也都通过；GitHub 的 CI 也要在这个提交上整套通过，没排到 Mac 除外。提交要先推送，工作区要干净
+# 给检出的提交打上发布要看的标记 janus/tested，凭 just e2e --packaged --real 写出的 summary.json，和 GitHub 上 Acceptance (Windows) 的报告（也可以给 just e2e-windows run 的）：要跑的（just e2e-scope）一个不少，也都通过；GitHub 的 CI 也要整套通过。之后只改了文档的提交可以沿用。提交要先推送，工作区要干净
 mark-tested *reports:
     python3 -I .github/scripts/mark_tested.py {{reports}}
 

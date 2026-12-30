@@ -64,7 +64,8 @@ def broken(what):
 if args[0] == "api" and len(args) == 2 and (home / "ci").exists():
     said = json.loads((home / "ci").read_text()).get(args[1])
     if said is not None: print(json.dumps(said)); sys.exit()
-    if "/ci.yml/" in args[1] or "/ci-mac.yml/" in args[1] or "?filter=latest" in args[1]: sys.exit("HTTP 502")
+    if args[1].endswith("/zip"): sys.stdout.buffer.write((home / "zip").read_bytes()); sys.exit()
+    if "/ci.yml/" in args[1] or "/windows-acceptance.yml/" in args[1] or "?filter=latest" in args[1]: sys.exit("HTTP 502")
 if args[0] == "api" and "/assets/" in " ".join(args):
     at_ = next(a for a in args if "/assets/" in a)
     if rel is None or not any(a["apiUrl"] == at_ for a in rel["assets"]):
@@ -556,6 +557,8 @@ class Marking(Release):
         # Nothing released before: every scenario is needed, unless a test says otherwise (`after_a_release`).
         self.scope = release_scope.plan(self.sha, repo=self.repo)
         (self.home / "commit").write_text(self.sha)
+        # When this Mac last ran everything is read there.
+        self.env["HOME"] = str(self.tmp)
         self.ci()
 
     def after_a_release(self, *changed):
@@ -571,20 +574,29 @@ class Marking(Release):
         (self.home / "commit").write_text(self.sha)
         self.ci()
 
-    def ci(self, jobs=("success", "success"), listed=True, mac=(("success", "success", "skipped"),), **run):
-        """What GitHub says of ci.yml on the commit, and of each run of ci-mac.yml: how its jobs ended, or how the run did."""
-        def of_mac(at, ended):
-            whole = isinstance(ended, tuple)
-            names = ("Tested before", "Lint, build and test (Mac)", "No Mac was free")
-            return ({"id": at, "status": "completed" if ended else "queued", "conclusion": "success" if whole else ended, "head_sha": self.sha, "event": "push", "head_branch": "ci/next", "html_url": f"https://github.com/o/r/actions/runs/{at}"},
-                    {f"repos/duoyuli/Janus/actions/runs/{at}/jobs?filter=latest&per_page=100": {"total_count": 3, "jobs": [{"name": n, "conclusion": c} for n, c in zip(names, ended)]}} if whole else {})
-        macs = [of_mac(at, ended) for at, ended in enumerate(mac, 20)]
-        of = f"repos/duoyuli/Janus/actions/workflows/ci.yml/runs?head_sha={self.sha}&event=push&per_page=100"
-        one = {"id": 7, "status": "completed", "conclusion": "success", "head_sha": self.sha, "event": "push", "head_branch": "ci/next", "html_url": "https://github.com/o/r/actions/runs/7", **run}
-        (self.home / "ci").write_text(json.dumps({
-            of: {"workflow_runs": [one] if listed else []},
-            of.replace("/ci.yml/", "/ci-mac.yml/"): {"workflow_runs": [said for said, _ in macs]}, **{path: said for _, jobs_ in macs for path, said in jobs_.items()},
-            "repos/duoyuli/Janus/actions/runs/7/jobs?filter=latest&per_page=100": {"total_count": len(jobs), "jobs": [{"name": f"job {n}", "conclusion": said} for n, said in enumerate(jobs)]}}))
+    def ci(self, jobs=("success", "success"), listed=True, tried=None, runs=(), whole=None, **run):
+        """What GitHub says: of ci.yml on the commit, how its jobs ended; of the Windows acceptance there, the report `tried` or none, or how `runs` of it
+        ended; and when all of it last passed. The runs are of the commit `sha`, or of this one."""
+        def of(workflow, sha):
+            return f"repos/duoyuli/Janus/actions/workflows/{workflow}/runs?head_sha={sha}&per_page=100"
+
+        def ran(at, sha, **more):
+            return {"id": at, "status": "completed", "conclusion": "success", "head_sha": sha, "event": "push", "head_branch": "main", "run_started_at": f"2026-01-01T00:00:{at}Z",
+                    "html_url": f"https://github.com/o/r/actions/runs/{at}", **more}
+        on = run.pop("sha", self.sha)
+        said = {of(workflow, sha): {"workflow_runs": []} for workflow in ("ci.yml", "windows-acceptance.yml") for sha in self.git("rev-list", "HEAD").split()}
+        if listed:
+            said[of("ci.yml", on)] = {"workflow_runs": [ran(10, on, **run)]}
+        said["repos/duoyuli/Janus/actions/runs/10/jobs?filter=latest&per_page=100"] = {"total_count": len(jobs), "jobs": [{"name": f"job {n}", "conclusion": one} for n, one in enumerate(jobs)]}
+        if tried:
+            with zipfile.ZipFile(self.home / "zip", "w") as z:
+                z.write(tried, "summary.json")
+            runs = ("success", *runs)
+        said[of("windows-acceptance.yml", on)] = {"workflow_runs": [ran(at, on, conclusion=ended, status="completed" if ended else "in_progress") for at, ended in enumerate(runs, 20)]}
+        for at in range(20, 20 + len(runs)):
+            said[f"repos/duoyuli/Janus/actions/runs/{at}/artifacts?name=acceptance-windows&per_page=100"] = {"artifacts": [{"id": 1, "name": "acceptance-windows", "expired": False}] if tried else []}
+        said["repos/duoyuli/Janus/actions/workflows/windows-acceptance.yml/runs?event=schedule&status=success&per_page=1"] = {"workflow_runs": [{"created_at": whole}] if whole else []}
+        (self.home / "ci").write_text(json.dumps(said))
 
     def git(self, *args):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
@@ -597,7 +609,7 @@ class Marking(Release):
     def report(self, without=(), **changed):
         """As `just e2e` leaves it when it ran what the release needs, but for the scenarios `without`."""
         at = Path(tempfile.mkdtemp(dir=self.tmp)) / "summary.json"
-        at.write_text(json.dumps({"system": "mac", "commit": self.sha, "ran": {"scenarios": [n for n in self.scope.mac if n not in without]}, "args": ["--packaged", "--real"], "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
+        at.write_text(json.dumps({"system": "mac", "commit": self.sha, "ran": {"steps": list(release_scope.MAC_STEPS), "scenarios": [n for n in self.scope.mac if n not in without]}, "args": ["--packaged", "--real"], "command": "just e2e --packaged --real", "seconds": 1, "passed": True,
                                   "steps": [{"name": "数据升级测试", "passed": True}], **changed}))
         return at
 
@@ -631,7 +643,9 @@ class Marking(Release):
             ("不能算数", {"commit": None}),
             ("这份报告测的是", {"commit": "0" * 40}),
             ("不是 just e2e 或 just e2e-windows 的报告", {"ran": None}),
-            ("少跑了发版要跑的，不能算数：场景 about-you、", {"ran": {"scenarios": []}}),
+            ("少跑了验收要跑的，不能算数：场景 about-you、", {"ran": {"steps": list(release_scope.MAC_STEPS), "scenarios": []}}),
+            ("少跑了验收要跑的，不能算数：步骤 upgrade。", {"ran": {"steps": [one for one in release_scope.MAC_STEPS if one != "upgrade"], "scenarios": self.scope.mac}}),
+            ("不是 just e2e 或 just e2e-windows 的报告", {"ran": {"scenarios": self.scope.mac}}),
             ("just e2e 缺 --packaged、--real，", {"args": [], "command": "just e2e"}),
             ("缺 --real，", {"args": ["--packaged"]}),
             ("缺 --packaged，", {"args": ["--real", "--keep"]}),
@@ -651,59 +665,96 @@ class Marking(Release):
         self.refused("先推送", *self.mark(self.report(), self.windows()), cwd=self.repo)
         (self.home / "commit").write_text(self.sha)
         old = self.report(), self.windows()
+        # Not a document: that would go by what was tested before it.
+        (self.repo / "x.py").write_text("x")
         self.commit("two")
         self.refused("这份报告测的是", *self.mark(*old), cwd=self.repo)
         self.assertFalse((self.home / "status").exists())
 
     def test_nor_is_one_that_ci_did_not_pass(self):
         for why, ci in (
-            ("没有整套通过的检查", {"listed": False}),
+            ("自己没有通过：没有跑过", {"listed": False}),
             ("还没跑完", {"status": "in_progress", "conclusion": None}),
             ("没有通过：failure", {"conclusion": "failure"}),
             ("没有通过：cancelled", {"conclusion": "cancelled"}),
             # As on main, where it is left out once it passed on a branch, or only builds.
-            ("没有跑：job 1", {"jobs": ("success", "skipped"), "head_branch": "main"}),
+            ("没有整套通过的检查", {"jobs": ("success", "skipped"), "head_branch": "main"}),
         ):
             with self.subTest(why):
                 self.ci(**ci)
                 self.refused(why, *self.mark(self.report(), self.windows()), cwd=self.repo)
-        not_there = ("success", "skipped", "success")
-        for why, mac in (
-            ("没有整套通过的检查", ()),
-            ("还没跑完", (None,)),
-            ("没有通过：failure", ("failure",)),
-            ("没有通过：timed_out", ("timed_out",)),
-            ("没有通过：cancelled", ("cancelled",)),
-            ("没有跑：Lint, build and test (Mac)", (("success", "skipped", "skipped"),)),
-            # Another run of the same commit had a Mac, and failed there.
-            ("没有通过：failure", (not_there, "failure")),
-        ):
-            with self.subTest(why, mac=mac):
-                self.ci(mac=mac)
-                self.refused("CI 在 Mac 上没有通过，也不是没排到机器", *self.mark(self.report(), self.windows()), cwd=self.repo)
-                self.refused(why, *self.mark(self.report(), self.windows()), cwd=self.repo)
         (self.home / "ci").write_text("{}")
-        self.refused("上的结果，不打标记（OSError：HTTP 502）", *self.mark(self.report(), self.windows()), cwd=self.repo)
+        self.refused("的检查结果，不打标记（OSError：HTTP 502）", *self.mark(self.report(), self.windows()), cwd=self.repo)
         self.assertFalse((self.home / "status").exists())
         # No argument leaves it out.
         self.refused("不是 just e2e 或 just e2e-windows 的报告", *self.mark(self.report(), self.windows(), "--force"), cwd=self.repo)
 
-    def test_one_github_had_no_mac_for_is_and_says_so(self):
-        self.ci(mac=(("success", "skipped", "success"),))
-        self.assertIn("没排到 Mac", self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo))
-        self.assertTrue((self.home / "status").exists())
-        self.ci()
-        self.assertNotIn("没排到", self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo))
+    def test_windows_is_taken_from_github(self):
+        self.ci(tried=self.windows(flaky=["tray"]))
+        said = self.passes(*self.mark(self.report()), cwd=self.repo)
+        self.assertIn("actions/runs/20", said)
+        self.assertIn("1 个场景第一次没通过，单独重跑才通过：tray", said)
+        self.assertEqual((self.home / "status").read_text().splitlines()[0], "success just e2e --packaged --real、just e2e-windows run 通过")
+
+    def test_nor_is_one_whose_acceptance_on_github_does_not_vouch_for_it(self):
+        for why, ci in (
+            ("自己没有通过：没有跑过", {}),
+            ("还没跑完", {"runs": (None,)}),
+            ("没有通过：failure", {"runs": ("failure",)}),
+            # It passed, and failed when it was run again.
+            ("没有通过：failure", {"tried": self.windows(), "runs": ("failure",)}),
+            ("少跑了验收要跑的，不能算数：界面场景 tray。", {"tried": self.windows(without=["tray"])}),
+            ("步骤 start、scenarios、upgrade、agents", {"tried": self.windows(only=["window"])}),
+            # Green, for another commit's sake.
+            ("没有整套通过的检查", {"runs": ("success",)}),
+        ):
+            with self.subTest(why, ci=ci):
+                self.ci(**ci)
+                self.refused(why, *self.mark(self.report()), cwd=self.repo)
+        self.assertFalse((self.home / "status").exists())
+
+    def test_what_was_tested_stands_for_a_commit_that_adds_documents_alone(self):
+        tested, reports = self.sha, (self.report(), self.windows())
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "a.md").write_text("a")
+        self.sha = self.commit("documents")
+        (self.home / "commit").write_text(self.sha)
+        # The commit's own ran too, and left out what passed before.
+        self.ci(jobs=("success", "skipped"))
+        said = json.loads((self.home / "ci").read_text())
+        mine = self.sha
+        self.ci(sha=tested, tried=reports[1])
+        both = json.loads((self.home / "ci").read_text())
+        of = f"repos/duoyuli/Janus/actions/workflows/ci.yml/runs?head_sha={mine}&per_page=100"
+        left = {"id": 90, "status": "completed", "conclusion": "success", "head_sha": mine, "event": "push", "head_branch": "main", "run_started_at": "2026-01-02T00:00:00Z", "html_url": "https://github.com/o/r/actions/runs/90"}
+        both[of] = {"workflow_runs": [left]}
+        both[of.replace("/ci.yml/", "/windows-acceptance.yml/")] = {"workflow_runs": [{**left, "id": 91}]}
+        both["repos/duoyuli/Janus/actions/runs/90/jobs?filter=latest&per_page=100"] = said["repos/duoyuli/Janus/actions/runs/10/jobs?filter=latest&per_page=100"]
+        both["repos/duoyuli/Janus/actions/runs/91/artifacts?name=acceptance-windows&per_page=100"] = {"artifacts": []}
+        (self.home / "ci").write_text(json.dumps(both))
+        for given in (reports[:1], reports):
+            with self.subTest(len(given)):
+                self.assertIn(f"测的是 {tested}，到检出的提交只改了文档，沿用", self.passes(*self.mark(*given), cwd=self.repo))
+                self.assertIn(f"just e2e --packaged --real（{tested[:7]}）", (self.home / "status").read_text())
+        self.assertTrue((self.home / "status").read_text().splitlines()[2].endswith(mine))
+
+    def test_it_says_when_everything_last_ran_too_long_ago_and_marks_all_the_same(self):
+        self.assertIn("⚠ Mac 没有全套通过的记录", self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo))
+        with mock.patch.dict(os.environ, HOME=str(self.tmp)):
+            release_scope.note_whole(self.sha)
+        self.ci(whole="2026-01-01T00:00:00Z")
+        said = self.passes(*self.mark(self.report(), self.windows()), cwd=self.repo)
+        self.assertNotIn("⚠ Mac", said)
+        self.assertRegex(said, "⚠ Windows 上次全套是 [0-9]+ 天前")
 
     def test_nor_is_one_the_windows_tests_do_not_vouch_for(self):
         without = self.windows()
         without.write_text(json.dumps({k: v for k, v in json.loads(without.read_text()).items() if k != "known"}))
         for why, *reports in (
-            ("还缺 windows", self.report()),
             ("还缺 mac", self.windows()),
             ("不能算数", self.report(), self.windows(commit=None)),
             ("这份报告测的是", self.report(), self.windows(commit="0" * 40)),
-            ("just e2e-windows run --only window 少跑了发版要跑的，不能算数：步骤 start、scenarios、upgrade、agents、pack、install；场景 about-you、", self.report(), self.windows(only=["window"])),
+            ("just e2e-windows run --only window 少跑了验收要跑的，不能算数：步骤 start、scenarios、upgrade、agents、pack、install；场景 about-you、", self.report(), self.windows(only=["window"])),
             ("没有全部通过：不开界面的场景", self.report(), self.windows(failed="scenarios")),
             ("没有全部通过", self.report(), self.windows(failed="service")),
             ("不是 just e2e 或 just e2e-windows 的报告", self.report(), without),
@@ -713,17 +764,17 @@ class Marking(Release):
         self.assertFalse((self.home / "status").exists())
 
     def test_one_short_of_what_a_release_needs_is_not_and_is_told_which(self):
-        self.after_a_release("backend/crates/janus-steward/src/wechat/mod.rs", "frontend/windows/scripts/package.py")
+        self.after_a_release("backend/crates/janus-model/src/worktrees/mod.rs", "backend/crates/janus-session/src/hub.rs", "frontend/windows/scripts/package.py")
         self.assertNotIn("usage", self.scope.mac)
         for why, *reports in (
             # One of the list, and one for what changed; on each side, and of each kind.
-            ("少跑了发版要跑的，不能算数：场景 goal-codex。", self.report(without=["goal-codex"]), self.windows()),
-            ("少跑了发版要跑的，不能算数：场景 wechat。", self.report(without=["wechat"]), self.windows()),
-            ("少跑了发版要跑的，不能算数：场景 real。", self.report(without=["real"]), self.windows()),
-            ("少跑了发版要跑的，不能算数：场景 wechat。", self.report(), self.windows(without=["wechat"])),
-            ("少跑了发版要跑的，不能算数：界面场景 tray。", self.report(), self.windows(without=["tray"])),
-            ("少跑了发版要跑的，不能算数：步骤 pack、install。", self.report(), self.windows(only=[one for one in self.scope.windows() if one != "install"])),
-            ("少跑了发版要跑的，不能算数：步骤 agents。", self.report(), self.windows(only=[one for one in self.scope.windows() if one != "agents"])),
+            ("少跑了验收要跑的，不能算数：场景 goal-codex。", self.report(without=["goal-codex"]), self.windows()),
+            ("少跑了验收要跑的，不能算数：场景 host-env。", self.report(without=["host-env"]), self.windows()),
+            ("少跑了验收要跑的，不能算数：场景 real-hub-claude。", self.report(without=["real-hub-claude"]), self.windows()),
+            ("少跑了验收要跑的，不能算数：场景 host-env。", self.report(), self.windows(without=["host-env"])),
+            ("少跑了验收要跑的，不能算数：界面场景 tray。", self.report(), self.windows(without=["tray"])),
+            ("少跑了验收要跑的，不能算数：步骤 pack、install。", self.report(), self.windows(only=[one for one in self.scope.windows() if one != "install"])),
+            ("少跑了验收要跑的，不能算数：步骤 agents。", self.report(), self.windows(only=[one for one in self.scope.windows() if one != "agents"])),
         ):
             with self.subTest(why):
                 self.refused(why, *self.mark(*reports), cwd=self.repo)

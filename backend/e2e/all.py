@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 # @project-doc docs/operations/20261031-testing.md#running_tests
-"""`just e2e`: the checks a big change and a release need, side by side. Of the product's scenarios it runs those a release needs
-(release_scope.py), which it says first, and all of them with `--all`; every other step runs whole.
+"""`just e2e`: the acceptance of a commit on the Mac, its steps side by side. Of the product's scenarios it runs those release_scope.py names, which it
+says first, and all of them with `--all`; every other step runs whole. What GitHub's CI checked and is the same on every system is not checked again:
+the format, and the tests of the scripts but for those only a Mac runs.
 
 Everything is built first, once: the service and the app with its tests, side by side. The steps get what was built and build nothing
 themselves, so none waits on another's lock on a build directory.
 
 The steps share nothing but the machine, so they run side by side, up to `--jobs` of them at
-once (lib.jobs), the longest first: the Mac app's end-to-end test, the static checks and the
+once (lib.jobs), the longest first: the Mac app's end-to-end test, Clippy and the
 orchestrator's tests (one cargo step: they share a build directory), the test of published
 Artifact pages in Chrome, the data upgrade test, the app's tests, each through its own `just` recipe,
-and the tests of these scripts themselves.
+and the tests of the scripts that only a Mac runs.
 The product test runs that many scenarios at once too.
 The app's tests and the ones with a user interface run in one virtual machine (vm.py), started here beside the builds. Everything runs at a lower priority
 (lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
 as it ends, with its time, the end of the log of any that failed, and the product test's summary,
-and leaves in `summary.json` there the times, which commit was tested and which scenarios ran, which `just mark-tested` goes by. Other arguments go to the product test;
+and leaves in `summary.json` there the times, which commit was tested and which steps and scenarios ran, which `just mark-tested` goes by. Other arguments go to the product test;
 with an `--only` among them it runs those scenarios alone.
 
 Usage: just e2e [--all] [--jobs N] [product test arguments …]
@@ -45,8 +46,8 @@ def for_a_release(args, summary):
     """What a run that passed, on a commit, is told at its end."""
     without = lacking("mac", args)
     if without:
-        return f"这次没带 {'、'.join(without)}，不能凭它打测过的标记；要用这个提交发版，运行 just e2e --packaged --real 和 just e2e-windows run"
-    return f"要用这个提交发版，就给它打上测过的标记，要连 just e2e-windows run 的报告一起：just mark-tested {summary} <Windows 的 summary.json>"
+        return f"这次没带 {'、'.join(without)}，不能凭它打测过的标记；要用这个提交发版，运行 just e2e --packaged --real"
+    return f"要用这个提交发版，等 GitHub 上的 CI 和 Acceptance (Windows) 也通过，就给它打上测过的标记：just mark-tested {summary}"
 
 
 def main():
@@ -61,6 +62,8 @@ def main():
     if not any(arg.startswith("--only") for arg in args):
         scope = release_scope.plan(clean_commit(), a.all)
         print(release_scope.told(scope, "mac") + ("" if "--real" in args else "\n没带 --real，其中用真实 Agent 和模型的（real*）这次不跑"), flush=True)
+        if late := release_scope.overdue("Mac", release_scope.last_whole(), release_scope.MAC_WHOLE):
+            print(late, flush=True)
     elif a.all:
         raise Failure("--all 和 --only 只能选一个")
     # Its steps run under this lock: they find it held and do not queue.
@@ -104,13 +107,14 @@ def verify(args, scope, everything, n_jobs, machine):
 
     # The longest first: with fewer slots than steps the others queue behind it, in this order.
     steps = [
-        ("产品端到端测试", " ".join(["just", "e2e-product", *args, *(f"--only {name}" for name in (scope.mac if scope and not scope.whole else ()))])),
-        ("格式、静态检查和后端测试", "just lint && just test"),
-        ("Artifact 页面测试", "just e2e-browser"),
-        ("数据升级测试", "just e2e-upgrade"),
-        ("应用测试", "just test-mac"),
-        ("测试脚本自己的测试", "python3 -I backend/e2e/script_tests.py"),
+        ("product", "产品端到端测试", " ".join(["just", "e2e-product", *args, *(f"--only {name}" for name in (scope.mac if scope and not scope.whole else ()))])),
+        ("backend", "Clippy 和后端测试", "just clippy && just test"),
+        ("browser", "Artifact 页面测试", "just e2e-browser"),
+        ("upgrade", "数据升级测试", "just e2e-upgrade"),
+        ("app-tests", "应用测试", "just test-mac"),
+        ("scripts", "只有 Mac 能跑的脚本测试", "python3 -I backend/e2e/script_tests.py --mac"),
     ]
+    assert tuple(id_ for id_, _, _ in steps) == release_scope.MAC_STEPS
     print(f"运行 {len(steps)} 步，同时最多 {min(n_jobs, len(steps))} 步（--jobs {n_jobs}），日志在 {logs}", flush=True)
     results, scenarios, lock, t2 = {}, [], threading.Lock(), time.time()
     # Built above: no step builds the service or the app again (a packaged build,
@@ -128,10 +132,10 @@ def verify(args, scope, everything, n_jobs, machine):
             print(f"{'✓' if code == 0 else '✗'} {name}（{time.time() - start:.0f} 秒）", flush=True)
 
     with concurrent.futures.ThreadPoolExecutor(min(n_jobs, len(steps))) as pool:
-        for n, (name, cmd) in enumerate(steps, 1):
+        for n, (_, name, cmd) in enumerate(steps, 1):
             pool.submit(step, n, name, cmd)
 
-    for name, _ in steps:
+    for _, name, _ in steps:
         code, _, log = results[name]
         with open(log) as f:
             lines = f.read().splitlines()
@@ -145,22 +149,24 @@ def verify(args, scope, everything, n_jobs, machine):
             print(f"\n== {name}\n" + "\n".join(tail))
         elif code != 0:
             print(f"\n== {name}没通过，日志最后 40 行（{log}）：\n" + "\n".join(lines[-40:]))
-    failed = [name for name, _ in steps if results[name][0] != 0]
+    failed = [name for _, name, _ in steps if results[name][0] != 0]
     total = time.time() - t0
     # Something changed while it ran: no commit is what was tested.
     commit = commit if commit == clean_commit() else None
     summary = os.path.join(logs, "summary.json")
     asked = (["--all"] if everything else []) + args
     with open(summary, "w") as f:
-        json.dump({"system": "mac", "commit": commit, "ran": {"scenarios": scenarios}, "args": asked, "command": " ".join(["just e2e"] + asked), "seconds": round(total, 1), "passed": not failed,
+        json.dump({"system": "mac", "commit": commit, "ran": {"steps": [id_ for id_, _, _ in steps], "scenarios": scenarios}, "args": asked, "command": " ".join(["just e2e"] + asked), "seconds": round(total, 1), "passed": not failed,
                    "build": {"seconds": round(build_seconds, 1)},
                    "steps": [{"name": name, "command": cmd, "seconds": round(results[name][1], 1), "passed": results[name][0] == 0}
-                             for name, cmd in steps]}, f, ensure_ascii=False, indent=1)
+                             for _, name, cmd in steps]}, f, ensure_ascii=False, indent=1)
     print(f"\n端到端验证：{len(steps) - len(failed)}/{len(steps)} 步通过，用时 {total:.0f} 秒"
           f"（构建 {build_seconds:.0f} 秒，各步 {time.time() - t2:.0f} 秒）"
           + (f"；没通过：{'、'.join(failed)}" if failed else ""))
     if commit and not failed and scope:
         print(for_a_release(args, summary))
+        if everything and not lacking("mac", args):
+            release_scope.note_whole(commit)
     sys.exit(1 if failed else 0)
 
 
