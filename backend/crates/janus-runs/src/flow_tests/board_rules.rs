@@ -61,10 +61,6 @@ async fn collaborator_input_has_limits() {
     assert!(err && text.contains("8000"), "{text}");
     let (text, err) = tool(&h.runs, &run, "T1", "board_post", json!({ "text": "长".repeat(8000) })).await;
     assert!(!err, "{text}");
-    let subtasks: Vec<Value> = (0..9).map(|i| json!({ "title": format!("部分 {i}") })).collect();
-    let split = json!({ "text": "要拆吗", "split": { "reason": "太大", "subtasks": subtasks } });
-    let (text, err) = tool(&h.runs, &run, "T1", "ask", split).await;
-    assert!(err && text.contains('8'), "{text}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -98,12 +94,12 @@ async fn a_question_cannot_replace_a_result_handed_in_the_same_turn() {
     let h = harness("submit-ask", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let (text, err) = tool(&h.runs, &run, "T1", "ask", json!({ "text": "用哪个名字？" })).await;
+    let (text, err) = tool(&h.runs, &run, "T1", "ask", json!({ "question": "用哪个名字？" })).await;
     assert!(!err, "{text}");
     let result = json!({ "summary": "做完了" });
     let (text, err) = tool(&h.runs, &run, "T1", "submit", result).await;
     assert!(!err && text.contains("之前的提问不再转给负责人"), "{text}");
-    let (text, err) = tool(&h.runs, &run, "T1", "ask", json!({ "text": "还是想问一下" })).await;
+    let (text, err) = tool(&h.runs, &run, "T1", "ask", json!({ "question": "还是想问一下" })).await;
     assert!(err && text.contains("已经交了结果"), "{text}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
@@ -119,8 +115,8 @@ async fn a_question_cannot_replace_a_result_handed_in_the_same_turn() {
 async fn a_reply_for_a_subtask_waits_for_that_subtask() {
     let h = harness("note-subtask", &[("lead", false), ("m1", true), ("m2", true)], json!({ "T1": ["hold:go"] }));
     let run = start(&h, json!([subtask("T1", "m2", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T2", "text": "用 alpha 命名" })).await;
-    assert!(!err && text.contains("下一次开始工作"), "{text}");
+    let (text, err) = tool(&h.runs, &run, "lead", "send", json!({ "to": "T2", "text": "用 alpha 命名" })).await;
+    assert!(!err && text.contains("开始做它时收到"), "{text}");
     let (text, err) =
         tool(&h.runs, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T3", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
@@ -177,8 +173,7 @@ async fn an_attempt_that_keeps_asking_goes_to_the_lead() {
             e.iter().filter(|e| e.kind.as_str() == "question.asked" && e.subtask.as_deref() == Some("T1")).count() == i
         })
         .await;
-        let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "alpha" })).await;
-        assert!(!err, "{text}");
+        answer_question(&h.runs, &run, "T1", "alpha").await;
     }
     wait_until(&h.runs, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
     let evs = events(&h.runs, &run);
@@ -243,7 +238,7 @@ async fn a_cancel_during_the_retry_pause_holds() {
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[尝试失败] T1"), "the lead reads the failure during the pause: {board}");
     assert!(board.contains("自动重试，不用处理"), "and that Janus retries it by itself: {board}");
-    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "换个做法" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": "T1", "reason": "换个做法" })).await;
     assert!(!err, "{text}");
     tokio::time::sleep(Duration::from_millis(3500)).await;
     let evs = events(&h.runs, &run);
@@ -387,11 +382,16 @@ async fn the_leads_retry_wins_over_a_pending_automatic_one() {
     act(&h, &run, json!({ "type": "pause" }));
     std::fs::write(h.dir.join("fake/g1"), "").unwrap();
     wait_until(&h.runs, &run, "the automatic retry", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "换个做法" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": "T1", "reason": "换个做法" })).await;
     assert!(!err, "{text}");
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new", "note": "按新的思路做" }))
-            .await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "按新的思路做" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     act(&h, &run, json!({ "type": "resume" }));
     wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
@@ -499,7 +499,7 @@ async fn an_unknown_field_refuses_the_orchestration() {
     let fields = "`id`、`title`、`description`、`member`、`deps`、`accept`、`owns`、`critique`、`continues`";
     assert!(err, "{text}");
     for want in [
-        "- 整份编排：不认识的字段 `note`，可用的字段：`subtasks`\n",
+        "- 整份编排：不认识的字段 `note`，可用的字段：`subtasks`、`redo`\n",
         &format!("- 子任务 T2：不认识的字段 `dependsOn`，可用的字段：{fields}\n"),
         "- 子任务 T2：缺少 accept\n",
         &format!("- 第 3 个子任务：不认识的字段 `after`，可用的字段：{fields}\n"),
@@ -507,10 +507,12 @@ async fn an_unknown_field_refuses_the_orchestration() {
         assert!(text.contains(want), "{want}: {text}");
     }
     let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({ "tasks": [] })).await;
-    assert!(err && text.contains("不认识的字段 `tasks`") && text.contains("subtasks 必须是非空数组"), "{text}");
+    assert!(err && text.contains("不认识的字段 `tasks`"), "{text}");
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({})).await;
+    assert!(err && text.contains("subtasks") && text.contains("redo"), "{text}");
     let evs = events(&h.runs, &run);
     assert_eq!(count(&evs, "orchestration.accepted"), 1, "only the one that started the run");
-    assert_eq!(count(&evs, "orchestration.rejected"), 2);
+    assert_eq!(count(&evs, "orchestration.rejected"), 3);
     assert_eq!(h.runs.run(&run).unwrap().hub.st.lock().unwrap().subtasks.len(), 1, "nothing went on the board");
     assert!(evs.iter().all(|e| e.subtask.as_deref().is_none_or(|t| t == "T0")), "no subtask of it started");
 

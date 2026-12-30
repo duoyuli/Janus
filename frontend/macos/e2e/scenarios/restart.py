@@ -26,7 +26,7 @@ def restart(ctx, c):
         # Delivered with a decision left to the person: it waits across the restart.
         q = ctx.team("restart-asked", members=("m1",))
         asked = q.run("交付时留了个问题的目标")
-        text, err = asked.lead().call("ask_user", {"question": "要不要顺便发版？", "why": "发版要你的账号", "options": ["发", "不发"]})
+        text, err = asked.lead().call("ask", {"question": "要不要顺便发版？", "options": ["发", "不发"]})
         c(not err, f"负责人交出一个决定，没等回答就交付（{text}）")
         left = asked.wait_event("question.escalated", actor="lead")["data"]["key"]
         asked.finish("先交付，发不发版等你定")
@@ -134,7 +134,7 @@ def restart(ctx, c):
         c(broke == ["retry"] and not run.has("subtask.failed"), f"被重启打断的那次不算次数：T2 恢复后又断了一次，照样自动重试（{broke}）")
         c(not [e for e in run.has("attempt.started") if e.get("subtask") == "T1"][1:], "已完成的 T1 不重跑")
         lead = run.lead()
-        detail, _ = lead.call("board", {"subtask": "T1"})
+        detail, _ = lead.call("status", {"id": "T1"})
         c("a.txt" in detail, "重启后 T1 改过的文件（痕迹）仍在")
         run.finish("重启后也完成了")
         c(run.status() == "delivered", "恢复的 Run 交付")

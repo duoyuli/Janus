@@ -63,7 +63,7 @@ pub struct Msg {
 }
 
 wire_enum! {
-    /// Who a message to an agent is from: the person, the lead (its `reply`), or Janus (a notice
+    /// Who a message to an agent is from: the person, the lead (its `send`), or Janus (a notice
     /// or a prompt of its own, or what came of work the session dispatched). It is the message's `actor`, and heads the note it becomes.
     pub enum Sender {
         User = "user",

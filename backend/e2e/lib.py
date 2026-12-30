@@ -872,8 +872,20 @@ class RunH:
                 on(board)
             if until(board):
                 return board
-        seen = sorted({line for line in board.splitlines() if line.startswith("[")})
+        seen = sorted({line for line in board.splitlines() if line.startswith("- [")})
         raise Failure(f"看板上等不到期望的内容，读到的消息：{' | '.join(seen)[-1500:]}")
+
+    def answer(self, subtask, text):
+        """The lead answers what `subtask` asked, by the number its state gives it: what comes back."""
+        lead = self.lead()
+        state, err = lead.call("status", {})
+        n = next((re.search(r"#\d+", line) for line in state.splitlines() if re.match(rf"- {subtask}\b", line)), None)
+        if err or not n:
+            raise Failure(f"{subtask} 没有在等回答：{state}")
+        text, err = lead.call("send", {"to": n[0], "text": text})
+        if err:
+            raise Failure(f"没有答成 {subtask} 的提问：{text}")
+        return text
 
     def say(self, text):
         """What the person says to the lead in the conversation, once it has answered: the message's id."""

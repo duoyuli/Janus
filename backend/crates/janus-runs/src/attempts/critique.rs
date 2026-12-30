@@ -28,14 +28,14 @@ pub fn critic_rules(lang: Lang) -> String {
 - 问题是没达到目标、验收标准或用户说过的话，或者做错、做坏了的地方。每一条都要有依据，让别人照着能看到它；拿不出依据的不算。
 - 做的人自己写明的缺口会原样告诉用户，不是错误。只有现在补得上、不补又会影响结论或用户的要求的，才要求补。
 - 不要改、新建或删除工作目录里的文件，也不要提交。运行时要写文件的，写到工作目录之外的临时目录。
-- 检查完用 janus.report_issues 交，没有发现问题也要交，然后结束这一轮。",
+- 检查完用 report_issues 交，没有发现问题也要交，然后结束这一轮。",
         "On the Janus team you find fault with work others did. You only check it; you do not change it.
 
 - Look at the work itself, and run it when you need to. You are not told what whoever did it, or the lead, says of it. You are given the commands and output Janus recorded: a record, not a conclusion.
 - An issue is where the work falls short of the goal, the acceptance criteria or what the user said, or is wrong or broken. Each needs a basis that lets others see it for themselves; without one it does not count.
 - A gap whoever did the work reported is told to the user as it is; it is not an error. Ask for it to be closed only when that can be done now and leaving it would affect the conclusion or what the user asked for.
 - Do not change, create or delete files in the working directory, and do not commit. What writes files when you run it goes in a temporary directory outside it.
-- When you are done, hand in with janus.report_issues, also when you found nothing, then end your turn.",
+- When you are done, hand in with report_issues, also when you found nothing, then end your turn.",
     )
     .to_string()
 }
@@ -103,8 +103,8 @@ impl Runs {
             ));
         }
         p.push_str(lang.pick(
-            "\n\n检查完用 janus.report_issues 交，没有发现问题也要交，然后结束这一轮。",
-            "\n\nWhen you are done, hand in with janus.report_issues, also when you found nothing, then end your turn.",
+            "\n\n检查完用 report_issues 交，没有发现问题也要交，然后结束这一轮。",
+            "\n\nWhen you are done, hand in with report_issues, also when you found nothing, then end your turn.",
         ));
         Ok(p)
     }
@@ -397,7 +397,7 @@ fn issues_section(run: &Run, scope: Scope<'_>) -> String {
         .open_in(scope)
         .filter(|i| i.wrong())
         .map(|i| {
-            let line = i.line(lang);
+            let line = i.told(lang);
             // Without the lead's reason: it would settle the question for whoever critiques.
             match i.declined.is_some() {
                 true => tr!(lang, "{line}\n  这条没有改。", "{line}\n  This one was not changed."),
@@ -453,7 +453,7 @@ fn issues_section(run: &Run, scope: Scope<'_>) -> String {
 
 /// A known gap as whoever judges it reads it: with whose work it is about.
 fn gap_line(i: &Issue, lang: Lang) -> String {
-    let line = i.line(lang);
+    let line = i.told(lang);
     match &i.subtask {
         Some(s) => tr!(lang, "{line}（{s}）", "{line} ({s})"),
         None => line,

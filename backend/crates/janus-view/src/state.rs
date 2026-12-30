@@ -19,7 +19,6 @@ use janus_model::run::status::SubtaskStatus;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::message::{MsgView, Retraction};
 use janus_model::session::status::StatusNote;
-use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
 use janus_model::worktrees::Placed;
 use janus_session::action::By;
@@ -476,7 +475,7 @@ impl MemberView {
     /// What it is doing in `lang`: Janus's own words in the reader's language, an agent's as it
     /// wrote them.
     pub fn note_in(&self, lang: Lang) -> String {
-        self.said.as_ref().map_or_else(|| self.error.clone(), |e| janus_model::record::said::said(e, lang))
+        self.said.as_ref().map_or_else(|| self.error.clone(), |e| super::acts::in_a_word(e, lang))
     }
 }
 
@@ -500,9 +499,7 @@ pub struct Request {
     /// answer it too, and is asked once it comes back to them (`question.returned`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first: Option<FirstAsked>,
-    /// Who heard it first, also once it came back to the person.
     #[serde(skip)]
-    pub heard: Option<FirstAsked>,
     /// A session's turn: the key of the conversation it waits in (`subtask:T1`, `member:lead`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
@@ -602,13 +599,6 @@ pub struct RunState {
     pub critiques: Critiques,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
-    /// Who answered instead of the person, by the question's key: the chat that heard it first.
-    #[serde(skip)]
-    pub answered_by: BTreeMap<String, String>,
-    /// Why each of the lead's questions withdrawn while the run went on left, by its key
-    /// (`decision.withdrawn`'s `data.reason`).
-    #[serde(skip)]
-    pub withdrawn: BTreeMap<String, Withdrawal>,
     pub msgs: Vec<MsgView>,
     /// Every delivery, oldest first; the last is the one under review.
     pub deliveries: Vec<DeliveryView>,
@@ -830,9 +820,6 @@ impl RunState {
             EventKind::GoalStatus => self.member("lead").say(e),
             EventKind::DecisionWithdrawn => {
                 let key = text(&d["key"]);
-                if let Some(why) = d["reason"].as_str().and_then(Withdrawal::parse) {
-                    self.withdrawn.insert(key.clone(), why);
-                }
                 self.drop_key(&key);
                 if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id))
                     && t.status.waits_on_person()
@@ -961,7 +948,6 @@ impl RunState {
             EventKind::QuestionAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["answer"].clone());
-                self.answered_first(&key, d);
                 self.drop_key(&key);
                 if let Some(id) = t.as_deref() {
                     let x = self.subtask_mut(id).expect("subtask");
@@ -993,7 +979,6 @@ impl RunState {
                 let key = text(&d["key"]);
                 let granted = e.kind() == EventKind::ApprovalGranted;
                 self.answers.insert(key.clone(), json!(if granted { "granted" } else { "denied" }));
-                self.answered_first(&key, d);
                 self.drop_key(&key);
                 if let Some(x) = t.as_deref().and_then(|id| self.subtask_mut(id))
                     && x.status == SubtaskShown::WaitingForApproval
@@ -1214,7 +1199,6 @@ impl RunState {
                     member: None,
                     d: json!({}),
                     first: None,
-                    heard: None,
                     session: Some(sessions::subtask_key(id)),
                 });
             }
@@ -1306,17 +1290,8 @@ impl RunState {
             member: None,
             d: asked,
             first: FirstAsked::of(d),
-            heard: FirstAsked::of(d),
             session: None,
         });
-    }
-
-    /// Request `key` was settled with `d`: by whoever heard it before the person, when they did.
-    fn answered_first(&mut self, key: &str, d: &Value) {
-        let heard = self.inbox.iter().find(|r| r.key == key).and_then(|r| r.heard.clone());
-        if let Some(first) = heard.filter(|_| By::agent_said(d)) {
-            self.answered_by.insert(key.to_string(), first.name);
-        }
     }
 
     /// An agent asking for an approval, or the person to answer.
@@ -1334,7 +1309,6 @@ impl RunState {
             member: Some(e.actor.clone()),
             d: d.clone(),
             first: FirstAsked::of(d),
-            heard: FirstAsked::of(d),
             session: None,
         });
         let a = self.member(&e.actor);

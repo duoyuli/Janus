@@ -108,6 +108,12 @@ def call(tool, args):
     return f"call {tool} {json.dumps(args, ensure_ascii=False)}"
 
 
+def call_unnamed(tool, args):
+    """`call` with each # written escaped: the stand-in reads the call out of the person's message, which then
+    names no request itself."""
+    return call(tool, args).replace("#", "\\u0023")
+
+
 def same_view(ctx, what, pick, *lines, want=None, show=None):
     """The app's state once the part `pick` takes of its steward page is the server's view, and what
     `want` waits for, reading it after `lines`. Without an app (`--no-app`) it is the server's view

@@ -113,12 +113,8 @@ pub fn act_on(app: &impl GoalServing, run: &str, a: Value) {
 
 /// Wait until the lead of goal run `run` is between turns.
 pub async fn lead_idle(app: &impl GoalServing, run: &str) {
-    for _ in 0..100 {
-        if app.goal_runs().run(run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let idle = || app.goal_runs().run(run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn());
+    assert!(settle(app, Duration::from_secs(60), idle).await, "the lead of {run} is still in its turn");
 }
 
 /// A run of one subtask, done and delivered.

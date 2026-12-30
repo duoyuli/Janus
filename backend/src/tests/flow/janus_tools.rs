@@ -292,12 +292,12 @@ fn the_board_speaks_the_runs_language() {
         data: Some(json!({ "question": "Which name?", "options": ["a", "b"] })),
     };
     let entry = board_entry(&run, &asked).unwrap();
-    assert_eq!(entry, "- [Question] T1 \"Parser\" · 成员1 waits for your answer: Which name? (options: a / b)");
+    assert_eq!(entry, "- [Question] T1 \"Parser\" · 成员1 waits for your answer:\n  > Which name?\n  > Options: a / b");
     run.hub.lang = Lang::Zh;
     assert!(
         board_entry(&run, &asked)
             .unwrap()
-            .starts_with("- [提问] T1「Parser」· 成员1 等你回答：Which name?（选项：a / b）")
+            .starts_with("- [提问] T1「Parser」· 成员1 等你回答：\n  > Which name?\n  > 选项：a / b")
     );
     // The person's answer on the card reaches the lead with the note they added to the option.
     let answered = janus_model::record::log::Event {

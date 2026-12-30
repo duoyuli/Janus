@@ -1560,3 +1560,90 @@ pub fn drafts_go_to_the_liaison(tx: &Transaction) -> Result<usize> {
     }
     Ok(changed)
 }
+
+/// Data version 169: what the steward found of the background is part of the goal it writes, said to be
+/// a guess, and no longer kept apart (`context`).
+pub fn background_goes_in_the_goal(tx: &Transaction) -> Result<usize> {
+    let apart: bool = tx.query_row(
+        "SELECT COUNT(*) > 0 FROM pragma_table_info('steward_dispatches') WHERE name = 'context'",
+        [],
+        |r| r.get(0),
+    )?;
+    if !apart {
+        return Ok(0);
+    }
+    let changed = tx.execute(
+        "UPDATE steward_dispatches SET goal = goal || char(10) || char(10) || '背景（推测）：' || char(10) || trim(context)
+         WHERE trim(context) != ''",
+        [],
+    )?;
+    super::drop_columns(tx, "steward_dispatches", &["context"])?;
+    Ok(changed)
+}
+
+/// Data version 169: the activity rows that name who a piece of work is with tell 接口人 of a project
+/// (`liaison`), a team in one (`team`, by name; empty where nothing says) and a chat, with the project it
+/// is in (`project`, null for a temporary one) apart; and one stopped keeps why, which none was. By what
+/// the steward dispatched as that run or chat, or as the chat that dispatched it.
+pub fn activity_says_who_does_it(tx: &Transaction) -> Result<usize> {
+    let employees = super::projects::configs(tx, "employee")?;
+    let desk = employees.iter().find(|(_, e)| e["seed"]["id"] == "liaison").map_or("liaison", |(id, _)| id.as_str());
+    let desk = serde_json::json!({ "employee": desk });
+    let projects = super::projects::configs(tx, "project")?;
+    let rows: Vec<(String, String, String)> = tx
+        .prepare(
+            "SELECT id, kind, data FROM steward_activity
+             WHERE kind IN ('drafted', 'dispatched', 'relayed', 'answered', 'stopped', 'retried') AND json_valid(data)",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, kind, was) in rows {
+        let mut data: serde_json::Value = serde_json::from_str(&was)?;
+        let run = data["run"].as_str().unwrap_or_default().to_string();
+        let dispatch = data["dispatch"].as_str().unwrap_or_default().to_string();
+        let Some(o) = data.as_object_mut() else { continue };
+        match o.get("to").and_then(|to| to.as_str()) {
+            Some("team") if !o.contains_key("team") => {
+                let team: Option<String> = tx
+                    .query_row(
+                        "SELECT CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.team.name') END
+                         FROM runs WHERE id = ?1",
+                        [&run],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .flatten();
+                o.insert("team".into(), team.unwrap_or_default().into());
+            }
+            Some("chat") if !o.contains_key("project") => {
+                let sent: Option<(String, String)> = tx
+                    .query_row(
+                        "SELECT project, who FROM steward_dispatches
+                         WHERE id = ?1 OR (?2 != '' AND run_id IN (?2, (SELECT chat_id FROM solos WHERE id = ?2)))
+                         ORDER BY id = ?1 DESC, run_id = ?2 DESC LIMIT 1",
+                        [&dispatch, &run],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                let (project, who) = sent.unwrap_or_default();
+                let named = projects.iter().find(|(id, _)| *id == project).and_then(|(_, p)| p["name"].as_str());
+                let project = Some(named.unwrap_or(&project)).filter(|p| !p.is_empty());
+                o.insert("project".into(), project.into());
+                if project.is_some() && serde_json::from_str::<serde_json::Value>(&who).is_ok_and(|w| w == desk) {
+                    o.insert("to".into(), "liaison".into());
+                    o.remove("with");
+                }
+            }
+            _ => {}
+        }
+        if kind == "stopped" && !o.contains_key("reason") {
+            o.insert("reason".into(), serde_json::Value::Null);
+        }
+        let now = data.to_string();
+        if serde_json::from_str::<serde_json::Value>(&was)? != data {
+            changed += tx.execute("UPDATE steward_activity SET data = ?2 WHERE id = ?1", [&id, &now])?;
+        }
+    }
+    Ok(changed)
+}

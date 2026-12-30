@@ -1,7 +1,7 @@
 //! A record too long to show at once, read in parts by an agent: its entries carry numbers that go
 //! up, a call lists the latest that fit, those after a number (`after`), or one in full (`entry`), and
 //! each part says what it leaves out and how to read on. One way for every such record, so an agent
-//! that can read one can read the next: a subtask's activity (`board`), the steward's conversation.
+//! that can read one can read the next: a subtask's activity (`status`), the steward's conversation.
 //! What the entries are, how each is written and who may read them is the caller's.
 
 use crate::lang::Lang;

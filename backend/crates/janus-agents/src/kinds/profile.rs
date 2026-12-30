@@ -102,8 +102,8 @@ pub struct Profile {
     pub launch_opening: Option<LaunchOpening>,
     /// What its sessions list Janus's own server as, by the record they are of; `None` where that is
     /// `janus`. For a kind that asks before a tool by one name made of its server's and its own: another
-    /// server's tool could come to the same name as one of Janus's (`janus_ask` and `user`, `janus` and
-    /// `ask_user`), so the server gets a name no other can begin with.
+    /// server's tool could come to the same name as one of Janus's (`janus_settle` and
+    /// `questions`, `janus` and `settle_questions`), so the server gets a name no other can begin with.
     pub own_server: Option<fn(&str) -> String>,
     /// The runtime runs `/goal` only in a workspace it trusts, recorded in its own config, so
     /// Janus records the trust in the agent's isolated config first.
@@ -304,7 +304,7 @@ pub struct Goal {
 /// How a kind's lead waits for its board between subtasks: no turn of its own until something
 /// happens. Only a lead's process gets what this needs; its collaborators and chats start as before.
 pub struct BoardWait {
-    /// The longest one `janus.wait` call holds, within what the agent lets an MCP call last.
+    /// The longest one `wait` call holds, within what the agent lets an MCP call last.
     pub limit_secs: u64,
     /// Variables only a lead's process starts with: what lets an MCP call last `limit_secs`.
     pub env: &'static [(&'static str, &'static str)],

@@ -8,7 +8,7 @@ pub mod session;
 use crate::Runs;
 use crate::attempts::critique::{Ended, critic_rules};
 use crate::attempts::session::*;
-use crate::board::member::{Handed, HandedIn, Question};
+use crate::board::member::{Handed, HandedIn};
 use crate::orchestrator::prompts::*;
 use crate::orchestrator::run_state::NoResult;
 use crate::orchestrator::*;
@@ -24,6 +24,7 @@ use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
+use janus_model::quote::{quoted, quoted_under};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -39,7 +40,9 @@ use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::delivery::PromptChannel;
+use janus_model::tools::common::AskArgs;
 use janus_session::Ask;
+use janus_session::Awaited;
 use janus_session::Cancelled;
 use janus_session::Control;
 use janus_session::Ctx;
@@ -49,7 +52,9 @@ use janus_session::Member;
 use janus_session::Note;
 use janus_session::Owner;
 use janus_session::PromptSession;
+use janus_session::Sender;
 use janus_session::Steer;
+use janus_session::action::By;
 use janus_session::converse::SystemPart;
 use janus_session::converse::member_spec;
 use janus_session::converse::standing_instructions;
@@ -277,7 +282,7 @@ impl Runs {
     }
 
     /// Whether attempt `n` of `id` was a retry Janus started itself after the attempt before it
-    /// broke off (not the lead's `retry`, not after a restart cut it off), and its agent did
+    /// broke off (not the lead's `redo` or `send`, not after a restart cut it off), and its agent did
     /// nothing in it: spoke, thought, planned, called a tool or handed in a result
     /// (`EventKind::is_agent_progress`).
     /// Read from the log, so a restart in between changes nothing.
@@ -659,7 +664,8 @@ impl Runs {
         let mut next = prompt;
         let mut round = 0;
         let mut asked = 0;
-        let mut total_pauses = 0;
+        // The question it waits with, kept through what it is told meanwhile that is no answer.
+        let mut open: Option<Asked> = None;
         // A turn that ends without handing anything in is reminded once.
         let mut reminded = false;
         loop {
@@ -690,20 +696,28 @@ impl Runs {
             }
             // What the session handed in with its tools this turn: the result, a question for
             // the lead, or nothing yet (reminded once).
-            let q = match self.take_handed(run, id, attempt_id) {
+            let handed = self.take_handed(run, id, attempt_id);
+            // What it hands in now, a result or another question, takes the place of what it asked.
+            if handed.is_some()
+                && let Some(before) = open.take()
+            {
+                self.sessions.withdraw(run, &before.key, id, n, "没有等回答就接着做了，撤回这个提问");
+            }
+            let q = match handed {
+                None if open.is_some() => None,
                 Some(Handed::Result { result, .. }) => return Ok(Ending::Submitted(result)),
                 Some(Handed::Critique { report, .. }) => return Ok(Ending::Critiqued { report, skipped: false }),
-                Some(Handed::Question { question, split, .. }) => (question, split),
+                Some(Handed::Question { question, .. }) => Some(question),
                 None if !reminded => {
                     reminded = true;
                     let prompt = match critique {
                         true => lang.pick(
-                            "这一轮结束了，但你还没有交检查结论。用 janus.report_issues 交，没有发现问题也要交，然后结束这一轮。",
-                            "Your turn ended, but you have not handed in what you found. Hand it in with janus.report_issues, also when you found nothing, then end your turn.",
+                            "这一轮结束了，但你还没有交检查结论。用 report_issues 交，没有发现问题也要交，然后结束这一轮。",
+                            "Your turn ended, but you have not handed in what you found. Hand it in with report_issues, also when you found nothing, then end your turn.",
                         ),
                         false => lang.pick(
-                            "这一轮结束了，但你还没有交结果。做完了就用 janus.submit 交结果；需要负责人决定就用 janus.ask 提问。然后结束这一轮。",
-                            "Your turn ended, but you have not handed in a result. If you are done, hand it in with janus.submit; if you need the lead's decision, ask with janus.ask. Then end your turn.",
+                            "这一轮结束了，但你还没有交结果。做完了就用 submit 交结果；需要负责人决定就用 ask 提问。然后结束这一轮。",
+                            "Your turn ended, but you have not handed in a result. If you are done, hand it in with submit; if you need the lead's decision, ask with ask. Then end your turn.",
                         ),
                     }
                     .to_string();
@@ -712,28 +726,30 @@ impl Runs {
                     continue;
                 }
                 None if critique => {
-                    return Err(NoResult(format!("{member} 没有用 janus.report_issues 交检查结论")).into());
+                    return Err(NoResult(format!("{member} 没有用 report_issues 交检查结论")).into());
                 }
-                None => return Err(NoResult(format!("{member} 没有用 janus.submit 交结果")).into()),
+                None => return Err(NoResult(format!("{member} 没有用 submit 交结果")).into()),
             };
-            let (q, split) = q;
-            total_pauses += 1;
-            if !split {
+            if let Some(q) = q {
                 asked += 1;
+                if asked > 4 {
+                    return Err(NoResult(format!("这次尝试已经提问 {asked} 次，还没有交结果")).into());
+                }
+                open = Some(self.put_question(run, ctx, format!("q-{id}-{n}-{round}"), &q)?);
             }
-            if asked > 4 || total_pauses > 8 {
-                return Err(NoResult(format!(
-                    "这次尝试已经提问 {asked} 次（停下等回答 {total_pauses} 次），还没有交结果"
-                ))
-                .into());
+            let waits = open.as_mut().expect("asked, or still waiting");
+            match self.await_answer(run, session, ctl, ctx, waits).await? {
+                Heard::Answer(prompt) => {
+                    open = None;
+                    next = prompt;
+                }
+                Heard::Told(text) => next = Some(text),
             }
-            let key = format!("q-{id}-{n}-{round}");
-            next = self.ask_lead(run, session, ctl, ctx, &key, &q).await?;
         }
     }
 
-    /// The turn that started at `started` ended in `err`. A result `janus.submit` took during it,
-    /// or what `janus.report_issues` did, stays handed in (the model API turned the closing request away, the agent process died):
+    /// The turn that started at `started` ended in `err`. A result `submit` took during it,
+    /// or what `report_issues` did, stays handed in (the model API turned the closing request away, the agent process died):
     /// it was taken as it came in, and only the closing words were left. Not one from an earlier
     /// turn: the agent was still at work on it. The session says so; a cancel still ends the attempt.
     fn broke_off(
@@ -794,29 +810,19 @@ impl Runs {
         Ok(())
     }
 
-    /// Put the collaborator's question `q` on the board under `key` and wait for its answer, from
-    /// the lead or from the person on its card, or for what the person does in the session
-    /// meanwhile, whichever comes first. Returns the next prompt, if any.
-    async fn ask_lead(
-        &self,
-        run: &Run,
-        session: &PromptSession<'_>,
-        ctl: &mut Control,
-        ctx: &Ctx<'_>,
-        key: &str,
-        q: &Question,
-    ) -> Result<Option<String>> {
-        let (id, n, member, lang) =
-            (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.hub.lang);
-        let answer = self.sessions.wait_for(run, key, ctx.owner(), Ask::Question)?;
+    /// Put the collaborator's question `q` on the board under `key`, for the lead to answer, or the person.
+    fn put_question(&self, run: &Run, ctx: &Ctx<'_>, key: String, q: &AskArgs) -> Result<Asked> {
+        let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let answer = self.sessions.wait_for(run, &key, ctx.owner(), Ask::Question)?;
         self.sessions.emit(
             run,
-            ev(EventKind::QuestionAsked, Actor::of(member), clip(&q.text, 60))
+            ev(EventKind::QuestionAsked, Actor::of(ctx.member), clip(&q.question, 60))
                 .subtask(id)
                 .attempt(n)
                 .to(Actor::Lead)
                 .data(json!({
-                    "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
+                    "key": key, "question": q.question, "options": q.options, "recommend": q.recommend,
+                    "blocking": true
                 })),
         );
         // The lead answers questions on the board (it reads them with `wait` or has them
@@ -825,24 +831,67 @@ impl Runs {
         if !on_duty {
             self.escalate_open_questions(run);
         }
+        Ok(Asked { key, answer })
+    }
+
+    /// The answer to question `key`, as the collaborator reads it: from the lead or whoever dispatched the run in
+    /// their own words, from the person as theirs.
+    fn answer_words(&self, run: &Run, key: &str, answer: &str, note: &str) -> String {
+        let lang = run.hub.lang;
+        let events = self.k.db.events_of(&run.hub.id, EventKind::QuestionAnswered, 0);
+        let events = janus_base::config::logged(events, "reading who answered a question").unwrap_or_default();
+        let said = events.iter().rfind(|e| e.data.as_ref().is_some_and(|d| d["key"] == key));
+        let agent = |e: &Event| e.data.as_ref().is_some_and(By::agent_said);
+        let (who, theirs) = match said {
+            Some(e) if e.actor() == Actor::Lead => {
+                (lang.pick("负责人回答了你的问题", "The lead answered your question"), false)
+            }
+            Some(e) if agent(e) => (
+                lang.pick(
+                    "派出这个任务的 Agent 回答了你的问题",
+                    "The Agent that dispatched this run answered your question",
+                ),
+                false,
+            ),
+            _ => (lang.pick("用户回答了你的问题", "The user answered your question"), true),
+        };
+        let mut words = answer.to_string();
+        if !note.is_empty() {
+            words.push_str(&tr!(lang, "\n补充说明：{note}", "\nNote: {note}"));
+        }
+        let colon = lang.pick("：", ":");
+        let words = if theirs { words } else { quoted(&words) };
+        tr!(
+            lang,
+            "{who}{colon}\n{words}\n请据此继续完成子任务。",
+            "{who}{colon}\n{words}\nGo on with the subtask accordingly."
+        )
+    }
+
+    /// Wait for the answer to the question that is `open`, from the lead or from the person on its card, or for what
+    /// reaches the session meanwhile, whichever comes first. What the person writes there answers it; what the lead or
+    /// Janus says does not, and the question stays open.
+    async fn await_answer(
+        &self,
+        run: &Run,
+        session: &PromptSession<'_>,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+        open: &mut Asked,
+    ) -> Result<Heard> {
+        let (id, n, member) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member);
+        let Asked { key, answer } = open;
+        let key = key.as_str();
         // The question card and the session both reach the same agent; whichever you use first wins.
         let _held = run.hub.held(&ctx.session(), n);
-        tokio::pin!(answer);
         loop {
             tokio::select! {
-                answer = &mut answer => {
+                answer = &mut *answer => {
                     let (answer, note) = match answer? {
                         Decision::Answer { answer, note } => (answer, note),
                         other => bail!("提问收到的不是回答：{other:?}"),
                     };
-                    let note = if note.is_empty() { String::new() } else {
-                        tr!(lang, "\n补充说明：{note}", "\nNote: {note}")
-                    };
-                    return Ok(Some(tr!(
-                        lang,
-                        "你的问题已得到回答：{answer}{note}\n请据此继续完成子任务。",
-                        "Your question has been answered: {answer}{note}\nGo on with the subtask accordingly."
-                    )));
+                    return Ok(Heard::Answer(Some(self.answer_words(run, key, &answer, &note))));
                 }
                 cmd = ctl.rx.recv() => {
                     // Taking back a message the agent already read leaves the question open, and so
@@ -858,6 +907,10 @@ impl Runs {
                         }
                         // Nothing to hand back, nothing idle to close; a goal is only the lead's.
                         Some(Steer::HandBack | Steer::Park(_) | Steer::Goal(_)) => continue,
+                        Some(Steer::Message(m) | Steer::Redirect(m)) if m.from != Sender::User => {
+                            self.sessions.route_message(run, member, id, n, &m.id, Delivery::Prompt);
+                            return Ok(Heard::Told(m.text));
+                        }
                         _ => {}
                     }
                     run.hub.st.lock().unwrap().pending.remove(key);
@@ -883,7 +936,7 @@ impl Runs {
                     };
                     // `via`: the person answered by writing in the session, not on the question's card.
                     self.sessions.emit(run, ev(EventKind::QuestionAnswered, Actor::User, format!("在会话中回答：{}", clip(&reply, 40))).subtask(id).to(Actor::of(member)).data(json!({ "key": key, "answer": reply, "via": "session" })));
-                    return Ok(next);
+                    return Ok(Heard::Answer(next));
                 }
             }
         }
@@ -891,14 +944,18 @@ impl Runs {
 
     /// Record the result the session handed in, as it was handed in.
     fn result_submitted(&self, run: &Run, ctx: &Ctx<'_>, attempt_id: &str, result: &HandedIn) {
-        let HandedIn { summary, unresolved, .. } = result;
+        let HandedIn { summary, unresolved, unchanged } = result;
         let unresolved: Vec<Value> = unresolved.iter().map(|f| json!({ "what": f.what, "basis": f.basis })).collect();
+        let mut data = json!({ "attemptId": attempt_id, "summary": summary, "unresolved": unresolved });
+        if !unchanged.is_empty() {
+            data["unchanged"] = json!(unchanged);
+        }
         self.sessions.emit(
             run,
             ev(EventKind::ResultSubmitted, Actor::of(ctx.member), format!("交结果：{}", clip(summary, 60)))
                 .subtask(ctx.subtask.unwrap_or_default())
                 .attempt(ctx.attempt.unwrap_or(0))
-                .data(json!({ "attemptId": attempt_id, "summary": summary, "unresolved": unresolved })),
+                .data(data),
         );
     }
 
@@ -1046,6 +1103,20 @@ impl Runs {
     }
 }
 
+/// A question a collaborator waits with, and what brings its answer.
+struct Asked {
+    key: String,
+    answer: Awaited,
+}
+
+/// What reached a collaborator that waits for an answer.
+enum Heard {
+    /// The answer, as its next prompt; none when it carries on without one.
+    Answer(Option<String>),
+    /// Something else, which its next turn is about: the question is still open.
+    Told(String),
+}
+
 /// Settle subtask `id` as done with what `with` puts in it, in the same step as checking that attempt
 /// `attempt_id` still owns it, so a cancel or retry by the lead in between is not overwritten.
 /// Returns whether it did.
@@ -1066,11 +1137,11 @@ fn upstream_entry(run: &Run, st: &RunState, u: &Subtask, lang: Lang) -> (String,
     let amended = if u.amendments.is_empty() {
         String::new()
     } else {
-        let amendments = u.amendments.join(lang.pick("；", "; "));
+        let amendments = quoted_under(&u.amendments.join("\n"), lang);
         tr!(
             lang,
-            "\n  负责人修订了这个结论，以修订为准：{amendments}",
-            "\n  The lead amended this result; the amendment holds: {amendments}"
+            "\n  负责人修订了这个结论，以修订为准{amendments}",
+            "\n  The lead amended this result; the amendment holds{amendments}"
         )
     };
     // Where to look, not only what it said: the files it changed, and which of them
@@ -1097,10 +1168,11 @@ fn upstream_entry(run: &Run, st: &RunState, u: &Subtask, lang: Lang) -> (String,
     );
     let (uid, title, member, status) = (&u.def.id, &u.def.title, &u.member, u.status());
     let outputs = if files.is_empty() { lang.pick("无", "none").into() } else { files.join(lang.pick("，", ", ")) };
+    let said = quoted_under(&summary, lang);
     let line = tr!(
         lang,
-        "- {uid} {title}（{member}，状态 {status}）：{summary}{amended}{traces}\n  输出：{outputs}",
-        "- {uid} {title} ({member}, status {status}): {summary}{amended}{traces}\n  Outputs: {outputs}"
+        "- {uid} {title}（{member}，状态 {status}）{said}{amended}{traces}\n  输出：{outputs}",
+        "- {uid} {title} ({member}, status {status}){said}{amended}{traces}\n  Outputs: {outputs}"
     );
     let handoff = json!({
         "from": u.def.id, "fromMember": u.member, "status": u.status(), "summary": summary, "outputs": names,

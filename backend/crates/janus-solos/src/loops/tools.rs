@@ -54,7 +54,7 @@ impl Solos {
         }
         Some(match tool {
             Some(CommonTool::Ask) => common::read(args, l).and_then(|ask| {
-                self.sessions.ask(&**solo, &ask, "", None)?;
+                self.sessions.ask(&**solo, &ask, None)?;
                 Ok(tr!(
                     l,
                     "问题进了用户的收件箱。结束这一轮，回答会叫醒你。",

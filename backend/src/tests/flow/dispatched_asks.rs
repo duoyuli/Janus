@@ -87,8 +87,8 @@ async fn team(h: &Harness, desk: &str) -> String {
 
 /// The lead asks the person `question`: its key.
 async fn ask(h: &Harness, run: &str, question: &str) -> String {
-    let args = json!({ "question": question, "why": "要定", "options": ["A", "B"] });
-    let (text, err) = tool(&h.app, run, "lead", "ask_user", args).await;
+    let args = json!({ "question": question, "options": ["A", "B"] });
+    let (text, err) = tool(&h.app, run, "lead", "ask", args).await;
     assert!(!err, "{text}");
     let asked = data_of(&events(&h.app, run), "question.escalated").pop().unwrap();
     asked["key"].as_str().unwrap().to_string()
@@ -420,15 +420,15 @@ async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
 
     let work = work(&h, &desk).await;
     let asked = wait_note(&h.app, TeamMessageKind::Approval).await;
-    assert!(asked.text.starts_with("和 接口人 的对话 · 等你审批 #"), "{}", asked.text);
+    assert!(asked.text.starts_with("「笔记」项目的接口人 · 等你审批 #"), "{}", asked.text);
     assert!(asked.via == Via::Wechat && h.app.k.db.outbox(&asked.id).unwrap().is_some());
     let n = h.app.k.db.team_message(&asked.id).unwrap().unwrap().n;
-    let refused = say(&h.app, &format!("快点\ncall tell_run {}", json!({ "run": work, "text": "快点" }))).await;
-    assert!(refused.contains(&format!("把话转给派它的对话（{desk}）")), "{refused}");
-    let reply = json!({ "n": n, "choice": "A", "answer": "写短一点" });
-    let unnamed = say(&h.app, &format!("现在怎样\ncall answer_run {reply}")).await;
+    let refused = say(&h.app, &format!("快点\ncall send {}", json!({ "to": work, "text": "快点" }))).await;
+    assert!(refused.contains(&format!("把话说给派它的对话（to 写 {desk}）")), "{refused}");
+    let reply = json!({ "to": format!("#{n}"), "text": "选 A，写短一点" });
+    let unnamed = say(&h.app, &format!("现在怎样\n{}", super::steward::answers_unnamed(n, "选 A，写短一点"))).await;
     assert!(unnamed.contains("没有点到") && !has(&events(&h.app, &work), "approval.granted"), "{unnamed}");
-    say(&h.app, &format!("#{n} 选 A，写短一点\ncall answer_run {reply}")).await;
+    say(&h.app, &format!("#{n} 选 A，写短一点\ncall send {reply}")).await;
     wait_until(&h.app, &work, "the approval granted", |e| has(e, "approval.granted")).await;
     let row = h.app.k.db.record(&work).unwrap().unwrap();
     assert!(h.app.k.db.heard_by(&row).unwrap().is_some(), "the steward's words are not the person taking it over");
@@ -437,9 +437,9 @@ async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
     ask(&h, &run, "先做哪个？").await;
     wait_returned(&h.app, &run, "unanswered").await;
     let question = wait_note(&h.app, TeamMessageKind::Question).await;
-    assert!(question.text.starts_with("和 接口人 的对话 · 提问 #"), "{}", question.text);
+    assert!(question.text.starts_with("「笔记」项目的接口人 · 提问 #"), "{}", question.text);
     let n = h.app.k.db.team_message(&question.id).unwrap().unwrap().n;
-    say(&h.app, &format!("#{n} 选 B\ncall answer_run {}", json!({ "n": n, "choice": "B" }))).await;
+    say(&h.app, &format!("#{n} 选 B\ncall send {}", json!({ "to": format!("#{n}"), "text": "选 B" }))).await;
     wait_until(&h.app, &run, "the answer", |e| has(e, "question.answered")).await;
 
     let mine = json!({ "type": "message", "member": "lead", "text": "我来说" });

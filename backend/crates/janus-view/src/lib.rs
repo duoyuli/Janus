@@ -14,8 +14,10 @@
 //! person said last through `janus_session::SaidSource`; where goal runs and Solos meet puts a
 //! record's page together from it.
 
+mod acts;
 pub mod api;
 mod aside;
+mod asked;
 pub use aside::{commands_in, last_from_person, retractable, session_controls};
 mod audit;
 mod board;
@@ -26,11 +28,13 @@ pub mod docs;
 pub mod feed;
 mod files;
 mod folds;
+mod handed;
 pub use folds::Views;
 pub mod inbox;
 mod issues;
 pub mod lines;
 mod links;
+pub mod outcome;
 mod page;
 mod pages;
 pub use pages::Pages;
@@ -90,6 +94,8 @@ pub struct Fold {
     consolidated: Option<Value>,
     /// The events the group's posts are made from.
     feed: feed::FeedFold,
+    /// Every question, approval and form, as its card says it.
+    asked: asked::AskedFold,
     /// Who worked when.
     timeline: timeline::TimelineFold,
     /// The usage ledger, kept up to date with the events (`/usage`).
@@ -125,6 +131,7 @@ impl Fold {
         self.docs.apply(e, d);
         self.traces.apply(e, d);
         self.feed.apply(e);
+        self.asked.apply(e);
         self.timeline.apply(&self.state, e, d);
         if e.kind() == EventKind::MemoryConsolidated {
             self.consolidated = Some(d.clone());
@@ -225,9 +232,13 @@ impl Fold {
             words.name("lead")
         };
         let only = layout.session.as_deref();
+        // The group: the lead's conversation with the posts everyone should see in their place.
+        let posts = self.feed.posts(&self.state, &self.asked, review.as_ref(), words);
+        let news: Vec<i64> = posts.iter().filter(|p| p.is_news()).map(|p| p.seq).collect();
         let drawn = sessions::Drawn {
             events: &self.shown,
             counts: &counts,
+            news: &news,
             lang: words.lang,
             detail,
             reports: words.reports,
@@ -235,8 +246,6 @@ impl Fold {
             only,
         };
         let mut sessions = sessions::sessions(&self.state, live, replaying, &drawn);
-        // The group: the lead's conversation with the posts everyone should see in their place.
-        let posts = self.feed.posts(&self.state, review.as_ref(), words);
         let lead_key = sessions::member_key("lead");
         let lead_shown = only.is_none_or(|k| k == lead_key);
         if let Some(lead) = sessions.get_mut(&lead_key).filter(|_| lead_shown) {
@@ -284,10 +293,18 @@ impl Fold {
             .map(|o| words.paused_problem(&o.data));
         let clock = janus_base::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
         let timeline = self.timeline.view(&self.state, words, &timeline::At { live, replaying, now: clock.now });
+        // What stands by itself in some conversation, not among a turn's calls.
+        let own = sessions.values().flat_map(|s| &s.rows).filter_map(|r| match r {
+            turns::Row::Item { seq, .. } => Some(*seq),
+            _ => None,
+        });
+        let own: HashSet<i64> = own.collect();
         let lines = lines::lines(&lines::Ctx {
             st: &self.state,
             words,
             events: &self.shown,
+            asked: &self.asked,
+            own: &own,
             clock,
             only: in_view.as_ref().or(keep.as_ref()),
         });
@@ -347,6 +364,11 @@ impl Fold {
     /// for its own session, every one's without.
     pub fn page(&self, view: &RecordView, words: &Words, only: Option<&str>) -> page::Page {
         page::page(&self.state, &self.traces, view, words, only)
+    }
+
+    /// Request `key` of this record as its card, for the page of the chat that dispatched it.
+    fn asked_elsewhere(&self, key: &str, words: &Words) -> Option<janus_model::shown::Asked> {
+        self.asked.of_key(key, &self.state, words)
     }
 
     /// The cards of what the run waits on the person for, for the page of the chat that dispatched it

@@ -4,7 +4,9 @@
 //! one (version 69 dropped those there were).
 
 use crate::wiki::store::Author;
-use janus_base::wire_enum;
+use janus_base::lang::Lang;
+use janus_base::{tr, wire_enum};
+use janus_model::shown::Destination;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -184,22 +186,68 @@ pub struct SourceCount {
     pub count: usize,
 }
 
-/// Who a dispatch went to, by name as it was then: a project, for its
-/// team, or a chat with an employee or an Agent (`to`).
+/// Who a dispatch went to and where, by name as it was then (`to`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "to", rename_all = "lowercase")]
 pub enum PassedTo {
-    Team { project: String },
-    Chat { with: String },
+    /// The liaison of a project, who has others do it.
+    Liaison { project: String },
+    /// A team in a project.
+    Team { project: String, team: String },
+    /// A chat with an Agent, or with a digital employee a follow-up was passed to; in no project it is a
+    /// temporary one.
+    Chat { with: String, project: Option<String> },
 }
 
 impl PassedTo {
-    /// Who it went to, in words: 「「X」项目」, 「和 X 的对话」.
-    pub fn words(&self, l: janus_base::lang::Lang) -> String {
-        use janus_base::tr;
+    /// Whom it is with, as a sentence names them: 「Site 的接口人」, 「和 Codex 的临时对话」.
+    pub fn words(&self, l: Lang) -> String {
         match self {
-            PassedTo::Team { project } => tr!(l, "「{project}」项目", "the {project} project"),
-            PassedTo::Chat { with } => tr!(l, "和 {with} 的对话", "the chat with {with}"),
+            PassedTo::Liaison { project } => {
+                tr!(l, "「{project}」项目的接口人", "the liaison of the {project} project")
+            }
+            PassedTo::Team { project, team } if team.is_empty() => {
+                tr!(l, "「{project}」项目", "the {project} project")
+            }
+            PassedTo::Team { project, team } => {
+                tr!(l, "「{project}」项目的团队「{team}」", "the team {team} in the {project} project")
+            }
+            PassedTo::Chat { with, project: Some(project) } => {
+                tr!(l, "「{project}」项目里和 {with} 的对话", "the chat with {with} in the {project} project")
+            }
+            PassedTo::Chat { with, project: None } => {
+                tr!(l, "和 {with} 的临时对话", "the temporary chat with {with}")
+            }
+        }
+    }
+
+    /// Where it goes, told apart at a glance: to the liaison, straight to whom the person named, or to
+    /// a temporary chat.
+    pub fn goes(&self, l: Lang) -> String {
+        let to = match self {
+            PassedTo::Liaison { project } => Destination::Liaison { project },
+            PassedTo::Team { project, team } => Destination::Named { project, who: team, team: true },
+            PassedTo::Chat { with, project: Some(project) } => Destination::Named { project, who: with, team: false },
+            PassedTo::Chat { with, project: None } => Destination::Temporary { who: with },
+        };
+        to.text(l)
+    }
+
+    /// The same for the model, after the id: where it is done, then who does it and what they are.
+    pub fn place(&self, l: Lang) -> String {
+        match self {
+            PassedTo::Liaison { project } => {
+                tr!(l, "在项目 {project}，交给接口人", "in the project {project}, to its liaison")
+            }
+            PassedTo::Team { project, team } => {
+                tr!(l, "在项目 {project}，交给团队 {team}", "in the project {project}, to the team {team}")
+            }
+            PassedTo::Chat { with, project: Some(project) } => {
+                tr!(l, "在项目 {project}，直接交给 {with}", "in the project {project}, straight to {with}")
+            }
+            PassedTo::Chat { with, project: None } => {
+                tr!(l, "临时对话，交给 {with}", "a temporary chat, to {with}")
+            }
         }
     }
 }
@@ -264,6 +312,8 @@ pub struct StoppedLog {
     pub run: String,
     #[serde(flatten)]
     pub to: PassedTo,
+    /// Why, when the steward said.
+    pub reason: Option<String>,
 }
 
 /// The steward had a team's run that failed or stopped half way go on from where it was, as the
@@ -533,19 +583,19 @@ mod tests {
                 ActivityData::Dispatched(DispatchedLog {
                     from: DispatchedFrom::FollowUp("t1".into()),
                     run: "r".into(),
-                    to: PassedTo::Team { project: "T".into() },
+                    to: PassedTo::Team { project: "T".into(), team: "Crew".into() },
                     goal: "g".into(),
                 }),
-                r#"{"by":"m1","followUp":"t1","goal":"g","project":"T","run":"r","to":"team"}"#,
+                r#"{"by":"m1","followUp":"t1","goal":"g","project":"T","run":"r","team":"Crew","to":"team"}"#,
             ),
             (
                 ActivityData::Dispatched(DispatchedLog {
                     from: DispatchedFrom::Dispatch("d1".into()),
                     run: "r2".into(),
-                    to: PassedTo::Chat { with: "Claude Code".into() },
+                    to: PassedTo::Chat { with: "Claude Code".into(), project: None },
                     goal: "g".into(),
                 }),
-                r#"{"by":"m1","dispatch":"d1","goal":"g","run":"r2","to":"chat","with":"Claude Code"}"#,
+                r#"{"by":"m1","dispatch":"d1","goal":"g","project":null,"run":"r2","to":"chat","with":"Claude Code"}"#,
             ),
             (
                 ActivityData::Brief(BriefLog {
@@ -562,13 +612,17 @@ mod tests {
             assert_eq!(parsed(data.kind(), json).unwrap(), (Some("m1".into()), data));
         }
         let gone = Activity::new(
-            ActivityData::Stopped(StoppedLog { run: "r".into(), to: PassedTo::Team { project: "T".into() } }),
+            ActivityData::Stopped(StoppedLog {
+                run: "r".into(),
+                to: PassedTo::Liaison { project: "T".into() },
+                reason: Some("w".into()),
+            }),
             None,
             0,
         );
         assert_eq!(
             serde_json::from_str::<Value>(&gone.stored().unwrap()).unwrap(),
-            serde_json::json!({ "run": "r", "to": "team", "project": "T" })
+            serde_json::json!({ "run": "r", "to": "liaison", "project": "T", "reason": "w" })
         );
     }
 

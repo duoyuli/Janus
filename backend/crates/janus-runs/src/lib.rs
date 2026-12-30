@@ -74,7 +74,7 @@ pub struct Runs {
     asking: OnceLock<Weak<dyn HearsFirst>>,
     /// One pass over the results that wait to be merged at a time (`merge_waiting`), with what the last
     /// one found of those left uncommitted.
-    merging: tokio::sync::Mutex<std::collections::HashMap<String, orchestrator::committed_later::Looked>>,
+    merging: tokio::sync::Mutex<orchestrator::committed_later::LastLook>,
     /// The `Arc` it lives in, for work a status change starts in the background (the next queued
     /// run, a run's driver).
     pub me: Weak<Runs>,

@@ -69,7 +69,7 @@ impl Runs {
     }
 
     /// The lead reads the board and can answer on it.
-    fn lead_decides(&self, run: &Run) -> bool {
+    pub(crate) fn lead_decides(&self, run: &Run) -> bool {
         let st = run.hub.st.lock().unwrap();
         run.lead_on_duty(&st) && !run.lead_out_of_quota(&st)
     }

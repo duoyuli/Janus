@@ -6,10 +6,12 @@
 //! said about it, the back and forth between its collaborator and the lead included. Written here
 //! for every client.
 
+use super::asked::AskedFold;
+use super::outcome::{Found, Submitted};
 use super::review::Review;
 use super::turns::{Gap, Row, SUMMARY_CHARS};
 use super::words::Words;
-use super::{RunState, list, text, texts, truthy, visible_text};
+use super::{RunState, SubtaskShown, list, text, texts, truthy, visible_text};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::clip;
@@ -18,7 +20,9 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
-use janus_model::run::issues::{Issue, IssueKind};
+use janus_model::run::issues::IssueKind;
+use janus_model::session::withdrawal::Withdrawal;
+use janus_model::shown::{self, Act, Asked, Body, Brought, Labelled, Span};
 use janus_session::watch::StallReason;
 use serde::Serialize;
 use serde_json::Value;
@@ -52,6 +56,8 @@ janus_base::wire_enum! {
         Message = "message",
         /// Something that waits on the person (`key`): a question passed on, an approval, a form.
         Ask = "ask",
+        /// A result brought to a branch (`brought`).
+        Merged = "merged",
         /// A delivery (`n`).
         Delivery = "delivery",
     }
@@ -62,7 +68,14 @@ janus_base::wire_enum! {
 pub struct PostSubtask {
     pub id: String,
     /// 「负责 ledger/api.py · 依赖 T1」 or 「挑 T2 的错 · 第 1 轮」.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub scope: String,
+    /// How one that was done before is done again: 「接着原来的会话」「新开会话 · 换给 Ada」.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub again: String,
+    /// Among so many that this one waits behind 「还有 N 个」.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub folded: bool,
 }
 
 /// One post.
@@ -88,7 +101,7 @@ pub struct Post {
     /// What it says: the agent's own words, or Janus's line.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// A result in one line, its Markdown marks taken out: how it opens. Empty when it says nothing
+    /// A result handed in, in one line, its Markdown marks taken out: how it opens. Empty when it says nothing
     /// beyond its title.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub brief: String,
@@ -101,9 +114,23 @@ pub struct Post {
     /// The decision an ask is (`RequestCard::key`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub key: String,
-    /// How an ask was settled, once it is no longer open: 「你回答：…」「已批准」.
+    /// Something done to work that is there already: the whole of the post, as one line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub act: Option<Act>,
+    /// What a question or an ask is, and what became of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Asked>,
+    /// A result handed in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub submitted: Option<Submitted>,
+    /// What a critique found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub found: Option<Found>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brought: Option<Brought>,
+    /// How far a dispatch's subtasks are: 「做完 2/5」.
     #[serde(skip_serializing_if = "String::is_empty")]
-    pub settled: String,
+    pub progress: String,
     /// A delivery's number, from 1.
     #[serde(skip_serializing_if = "is_zero")]
     pub n: usize,
@@ -111,6 +138,20 @@ pub struct Post {
     pub you: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tone: Option<Tone>,
+}
+
+impl Post {
+    /// It tells a lead that waits something it did not do itself.
+    pub(super) fn is_news(&self) -> bool {
+        use PostKind as K;
+        !matches!(self.by, Actor::Lead | Actor::User)
+            && matches!(self.kind, K::Result | K::Failed | K::Conflict | K::Stuck | K::Note | K::Question | K::Ask)
+    }
+
+    fn act(&mut self, act: Act) {
+        self.tone = act.tone;
+        self.act = Some(act);
+    }
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -153,6 +194,11 @@ const KINDS: &[EventKind] = &[
     EventKind::QuestionEscalated,
     EventKind::ApprovalRequested,
     EventKind::InputRequested,
+    EventKind::ApprovalGranted,
+    EventKind::ApprovalDenied,
+    EventKind::DecisionWithdrawn,
+    EventKind::ResultSubmitted,
+    EventKind::RunMerged,
     EventKind::RunDelivered,
 ];
 
@@ -171,47 +217,183 @@ impl FeedFold {
     }
 
     /// Every post at this point, oldest first.
-    pub(super) fn posts(&self, st: &RunState, review: Option<&Review>, w: &Words) -> Vec<Post> {
-        let mut out = vec![];
-        // The handoffs a subtask's next attempt starts with, by subtask.
-        let mut handed: HashMap<String, Vec<String>> = HashMap::new();
+    pub(super) fn posts(&self, st: &RunState, asked: &AskedFold, review: Option<&Review>, w: &Words) -> Vec<Post> {
+        let mut out: Vec<Post> = vec![];
+        let mut so_far = SoFar::default();
         let delivered = st.deliveries.len();
+        // Where the post of each call that gave out work stands.
+        let mut calls: HashMap<String, usize> = HashMap::new();
         for e in &self.events {
             let d = e.data.as_ref().unwrap_or(&Value::Null);
-            if e.kind() == EventKind::ContextHandoff {
-                let from = text(&d["from"]);
-                if let Some(t) = &e.subtask
-                    && !from.is_empty()
-                {
-                    handed.entry(t.clone()).or_default().push(from);
+            let id = || e.subtask.clone().unwrap_or_default();
+            match e.kind() {
+                EventKind::ContextHandoff => {
+                    let from = text(&d["from"]);
+                    if !id().is_empty() && !from.is_empty() {
+                        so_far.handed.entry(id()).or_default().push(from);
+                    }
+                    continue;
+                }
+                EventKind::ResultSubmitted => {
+                    so_far.submitted.insert(id(), Submitted::of(e, d, w));
+                    continue;
+                }
+                _ => {}
+            }
+            let Some(mut p) = post(e, d, st, asked, &mut so_far, w) else { continue };
+            p.you = match p.kind {
+                PostKind::Ask => st.waiting().any(|r| r.key == p.key && !r.key.is_empty()),
+                PostKind::Delivery => p.n == delivered && review.is_some_and(|r| r.merge_waits),
+                _ => false,
+            };
+            if let Some(s) = &p.submitted {
+                p.brief = brief(&s.text);
+            }
+            // What one call gave out, new or again, is one card in the group.
+            let call = text(&d["call"]);
+            let again = matches!(e.kind(), EventKind::SubtaskReopened).then(|| again(d, w));
+            if !call.is_empty() && (again.is_some() || p.kind == PostKind::Dispatch) {
+                let subtasks = match again {
+                    Some(again) => {
+                        p.group = false;
+                        vec![PostSubtask { id: id(), scope: String::new(), again, folded: false }]
+                    }
+                    None => std::mem::take(&mut p.subtasks),
+                };
+                let at = *calls.entry(call).or_insert(out.len());
+                if at == out.len() {
+                    let whole =
+                        Post { kind: PostKind::Dispatch, by: Actor::Lead, subtask: None, act: None, ..p.clone() };
+                    out.push(Post { group: true, tone: None, ..whole });
+                }
+                out[at].subtasks.extend(subtasks);
+                if p.kind != PostKind::Dispatch {
+                    out.push(p);
+                } else if out[at].lines.is_empty() {
+                    out[at].lines = p.lines;
                 }
                 continue;
             }
-            if let Some(mut p) = post(e, d, st, &mut handed, w) {
-                p.you = match p.kind {
-                    PostKind::Ask => st.waiting().any(|r| r.key == p.key && !r.key.is_empty()),
-                    PostKind::Delivery => p.n == delivered && review.is_some_and(|r| r.merge_waits),
-                    _ => false,
-                };
-                if p.kind == PostKind::Result {
-                    p.brief = brief(&p.text);
-                }
-                if p.kind == PostKind::Ask && !p.you {
-                    let first = st.inbox.iter().find(|r| r.key == p.key).and_then(|r| r.first.as_ref());
-                    p.settled = match first {
-                        Some(first) => super::words::first_has_it(&first.name, w.lang),
-                        None => settled(st, &p.key, e.kind(), w),
-                    };
-                }
-                out.push(p);
-            }
+            out.push(p);
         }
-        out
+        for p in out.iter_mut().filter(|p| p.kind == PostKind::Dispatch) {
+            dispatched(p, st, w.lang);
+        }
+        joined(out, &so_far.at_once, w)
     }
 }
 
+/// What the posts before it say that one needs.
+#[derive(Default)]
+struct SoFar {
+    /// The handoffs a subtask's next attempt starts with, by subtask.
+    handed: HashMap<String, Vec<String>>,
+    /// The result each subtask last handed in.
+    submitted: HashMap<String, Submitted>,
+    /// The conclusion each subtask stands at.
+    concluded: HashMap<String, String>,
+    /// What the lead does to several in one go, by the post's seq.
+    at_once: HashMap<i64, AtOnce>,
+}
+
+/// Something the lead does to one or to several in one go, an event each.
+#[derive(PartialEq)]
+enum AtOnce {
+    Cancelled { why: String },
+    TookBack,
+}
+
+/// How a subtask is done again (`subtask.reopened`): in which session, and by whom when that changes.
+fn again(d: &Value, w: &Words) -> String {
+    let l = w.lang;
+    let session = match d["session"].as_str() {
+        Some("continue") => l.pick("接着原来的会话", "Same session"),
+        Some(_) => l.pick("新开会话", "New session"),
+        None => "",
+    };
+    let who = match d["reason"].as_str().and_then(ReopenReason::parse) {
+        Some(ReopenReason::Reassigned) => tr!(l, "换给 {}", "Now {}", w.name(&text(&d["member"]))),
+        _ => String::new(),
+    };
+    [session.to_string(), who].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
+}
+
+/// How many subtasks a card shows before the rest wait behind a line, and how many it then shows.
+const MANY: usize = 8;
+const FIRST: usize = 6;
+
+/// The title of dispatch `p`, how far it is, and which of its subtasks wait behind a line: never one that
+/// failed or waits for the person.
+fn dispatched(p: &mut Post, st: &RunState, l: Lang) {
+    let new = p.subtasks.iter().filter(|t| t.again.is_empty()).count();
+    let again = p.subtasks.len() - new;
+    if p.title.is_empty() {
+        p.title = match (new, again) {
+            (_, 0) => tr!(l, "派了 {new} 件事", "Dispatched {new}"),
+            (0, _) => tr!(l, "重做 {again} 件事", "Has {again} done again"),
+            _ => tr!(l, "派了 {new} 件事，重做 {again} 件", "Dispatched {new}, {again} done again"),
+        };
+    }
+    let status = |id: &str| st.subtask(id).map(|t| t.status);
+    let all = p.subtasks.len();
+    if all > 1 {
+        let done = p.subtasks.iter().filter(|t| status(&t.id) == Some(SubtaskShown::Succeeded)).count();
+        p.progress = tr!(l, "做完 {done}/{all}", "{done} of {all} done");
+    }
+    if all > MANY {
+        for t in &mut p.subtasks[FIRST..] {
+            let waits = st.waiting().any(|r| r.subtask.as_deref() == Some(t.id.as_str()));
+            t.folded = !waits && !matches!(status(&t.id), Some(SubtaskShown::Failed | SubtaskShown::Blocked));
+        }
+    }
+}
+
+/// `posts` with what the lead did in one go to several as one line in the group: subtasks cancelled for
+/// one reason, questions taken back. Each cancelled one keeps its own line in its topic.
+fn joined(posts: Vec<Post>, at_once: &HashMap<i64, AtOnce>, w: &Words) -> Vec<Post> {
+    let mut out: Vec<Post> = vec![];
+    let mut posts = posts.into_iter().peekable();
+    while let Some(mut first) = posts.next() {
+        let Some(what) = at_once.get(&first.seq) else {
+            out.push(first);
+            continue;
+        };
+        let mut more = vec![];
+        while let Some(p) = posts.next_if(|p| at_once.get(&p.seq) == Some(what)) {
+            more.push(p);
+        }
+        match what {
+            _ if more.is_empty() => {}
+            AtOnce::TookBack => {
+                first.act(Act::settled(more.len() + 1, w.lang));
+                more.clear();
+            }
+            AtOnce::Cancelled { why } => {
+                let all = std::iter::once(&first).chain(&more).filter_map(|p| p.subtask.clone()).collect();
+                let mut whole = Post { subtask: None, ..first.clone() };
+                whole.act(cancelled(all, why, w));
+                out.push(whole);
+                first.group = false;
+                more.iter_mut().for_each(|p| p.group = false);
+            }
+        }
+        out.push(first);
+        out.append(&mut more);
+    }
+    out
+}
+
+/// Subtasks `ids` cancelled, with why.
+fn cancelled(ids: Vec<String>, why: &str, w: &Words) -> Act {
+    let l = w.lang;
+    let mut spans = vec![Span::plain(l.pick("取消 ", "Cancelled "))];
+    spans.extend(shown::listed(ids.iter().map(|id| Span::subtask(id)).collect(), l));
+    let why = if why.is_empty() { l.pick("没有写原因", "no reason given") } else { why };
+    Act::new("xmark.circle", spans).saying(why, l)
+}
+
 /// The post one event makes, if any.
-fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<String>>, w: &Words) -> Option<Post> {
+fn post(e: &Event, d: &Value, st: &RunState, asked: &AskedFold, so_far: &mut SoFar, w: &Words) -> Option<Post> {
     let l = w.lang;
     let subtask = e.subtask.clone().filter(|t| st.subtask(t).is_some());
     let name = |id: &str| w.name(id);
@@ -229,7 +411,12 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         lines: vec![],
         subtasks: vec![],
         key: String::new(),
-        settled: String::new(),
+        act: None,
+        asked: None,
+        submitted: None,
+        found: None,
+        brought: None,
+        progress: String::new(),
         n: 0,
         you: false,
         tone: None,
@@ -244,14 +431,12 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 .iter()
                 .map(|x| {
                     let tid = text(&x["id"]);
-                    PostSubtask { scope: scope(st, &tid, w), id: tid }
+                    PostSubtask { scope: scope(st, &tid, w), id: tid, again: String::new(), folded: false }
                 })
                 .collect();
-            let n = p.subtasks.len();
-            p.title = match e.kind() {
-                EventKind::CritiqueOpened => l.pick("安排挑错", "Asks for a critique").into(),
-                _ => tr!(l, "派了 {n} 件事", "Dispatched {n}"),
-            };
+            if e.kind() == EventKind::CritiqueOpened {
+                p.title = l.pick("安排挑错", "Asks for a critique").into();
+            }
             let changed = texts(&d["changed"]);
             if !changed.is_empty() {
                 let changed = changed.join(w.and());
@@ -265,7 +450,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.group = true;
             let who = name(&t.member);
             let n = e.attempt.unwrap_or(1);
-            let from = handed.remove(&id).unwrap_or_default();
+            let from = so_far.handed.remove(&id).unwrap_or_default();
             p.text = match n > 1 {
                 true => tr!(l, "{who} 第 {n} 次做 {id}", "{who} starts attempt {n} at {id}"),
                 false => tr!(l, "{who} 开始 {id}", "{who} starts {id}"),
@@ -287,30 +472,9 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.kind = PostKind::Result;
             p.by = Actor::of(&st.subtask(&id)?.member);
             p.group = true;
-            let of = |c: &Option<String>| c.as_deref() == Some(id.as_str());
-            let found: Vec<&Issue> = st.critiques.issues.all().iter().filter(|i| of(&i.critique)).collect();
-            let gone: Vec<&str> =
-                st.critiques.issues.all().iter().filter(|i| of(&i.resolved)).map(|i| i.id.as_str()).collect();
-            let wants = |i: &&Issue| i.required.as_ref().is_some_and(|r| r.critique == id);
-            let close: Vec<&Issue> = st.critiques.issues.all().iter().filter(wants).collect();
-            let (n, gaps) = (found.len(), close.len());
-            (p.title, p.tone) = match n {
-                _ if n > 0 && gaps > 0 => (
-                    tr!(l, "挑出 {n} 个问题，{gaps} 个已知缺口要补上", "Issues found: {n} · Gaps to close: {gaps}"),
-                    Some(Tone::Amber),
-                ),
-                _ if gaps > 0 => (tr!(l, "{gaps} 个已知缺口要补上", "Gaps to close: {gaps}"), Some(Tone::Amber)),
-                _ if n > 0 => (tr!(l, "挑出 {n} 个问题", "Issues found: {n}"), Some(Tone::Amber)),
-                _ if d["skipped"] == true => {
-                    (l.pick("你提前结束了挑错", "You ended the critique early").into(), Some(Tone::Amber))
-                }
-                _ => (l.pick("没有发现新问题", "Found nothing new").into(), Some(Tone::Green)),
-            };
-            p.text = found.iter().chain(&close).map(|i| i.line(l)).collect::<Vec<_>>().join("\n");
-            if !gone.is_empty() {
-                let gone = gone.join(w.and());
-                p.lines.push(tr!(l, "确认已经解决：{gone}", "Confirmed resolved: {gone}"));
-            }
+            let found = Found::of(st, &id, d["skipped"] == true, w);
+            p.tone = Some(found.tone);
+            p.found = Some(found);
         }
         EventKind::SubtaskSucceeded => {
             let t = st.subtask(&id)?;
@@ -324,8 +488,12 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 (p.title, p.tone) = (title.into(), Some(Tone::Green));
                 return Some(p);
             }
-            p.text = text(&d["summary"]);
-            (p.title, p.tone) = (l.pick("交了结果", "Handed in").into(), Some(Tone::Green));
+            let handed_in = so_far.submitted.remove(&id).unwrap_or_else(|| Submitted::of(e, d, w));
+            // What the subtask came to is the event's.
+            let text = text(&d["summary"]);
+            so_far.concluded.insert(id.clone(), text.clone());
+            p.submitted = Some(Submitted { text, ..handed_in });
+            p.tone = Some(Tone::Green);
             for g in texts(&d["traceGaps"]) {
                 p.lines.push(tr!(l, "对不上：{g}", "Mismatch: {g}"));
             }
@@ -357,13 +525,16 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 p.by = Actor::Lead;
                 p.group = true;
                 p.tone = Some(Tone::Amber);
-                p.title = if reason == Some(ReopenReason::Reassigned) {
-                    tr!(l, "把 {id} 交给 {}", "Give {id} to {}", w.name(&text(&d["member"])))
-                } else {
-                    tr!(l, "返工 {id}", "Rework {id}")
-                };
-                p.text =
+                let said =
                     [text(&d["note"]), text(&d["description"])].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
+                let line = match reason {
+                    Some(ReopenReason::Reassigned) => {
+                        let to = w.name(&text(&d["member"]));
+                        tr!(l, "把「{{}}」交给 {to}", "Gave “{{}}” to {to}")
+                    }
+                    _ => l.pick("返工「{}」", "Rework of “{}”").into(),
+                };
+                p.act(Act::new("arrow.counterclockwise", shown::fill(&line, &[Span::subtask(&id)])).saying(&said, l));
             } else {
                 p.kind = PostKind::Start;
                 p.by = Actor::Janus;
@@ -383,23 +554,24 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 return None;
             }
             p.group = true;
-            (p.title, p.tone) = match d["kind"].as_str().and_then(IssueKind::parse) {
-                Some(IssueKind::Gap) => (l.pick("写明了一个缺口", "States a gap").into(), None),
-                Some(IssueKind::Fault) | None => {
-                    (l.pick("报告了一个问题", "Reports an issue").into(), Some(Tone::Amber))
-                }
-            };
             p.subtask = d["subtask"].as_str().filter(|t| st.subtask(t).is_some()).map(str::to_owned);
-            p.text = issue_lines(st, &[text(&d["id"])], l);
+            let issue = text(&d["id"]);
+            let line = match d["kind"].as_str().and_then(IssueKind::parse) {
+                Some(IssueKind::Gap) => l.pick("写明一个缺口「{}」", "Stated the gap “{}”"),
+                Some(IssueKind::Fault) | None => l.pick("报告了问题「{}」", "Reported the issue “{}”"),
+            };
+            let said =
+                st.critiques.issues.get(&issue).map(|i| tr!(l, "{}\n\n依据：{}", "{}\n\nBasis: {}", i.what, i.basis));
+            let act = Act::new("exclamationmark.bubble", shown::fill(line, &[Span::issue(&issue)]));
+            p.act(act.saying(&said.unwrap_or_default(), l));
         }
         EventKind::IssueDeclined => {
             p.kind = PostKind::Lead;
             p.group = true;
             let issue = text(&d["id"]);
-            p.title = tr!(l, "{issue} 不改", "Leaves {issue} as it is");
             p.subtask =
                 st.critiques.issues.get(&issue).and_then(|i| i.subtask.clone()).filter(|t| st.subtask(t).is_some());
-            p.text = text(&d["reason"]);
+            p.act(Act::declined(Span::issue(&issue), &text(&d["reason"]), l));
         }
         // Those that went back to a subtask are said there (`subtask.reopened`).
         EventKind::IssueSentBack => {
@@ -418,20 +590,27 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.kind = PostKind::Lead;
             p.by = if e.actor() == Actor::Lead { Actor::Lead } else { Actor::Janus };
             p.group = true;
-            let reason = text(&d["reason"]);
-            p.text = if reason.is_empty() {
-                tr!(l, "取消了 {id}", "Cancelled {id}")
-            } else {
-                tr!(l, "取消了 {id}：{reason}", "Cancelled {id}: {reason}")
-            };
+            let why = text(&d["reason"]);
+            p.act(cancelled(vec![id], &why, w));
+            so_far.at_once.insert(e.seq, AtOnce::Cancelled { why });
         }
         EventKind::ResultAmended => {
             subtask.as_ref()?;
             p.kind = PostKind::Lead;
             p.by = Actor::Lead;
             p.group = true;
-            p.title = tr!(l, "修订了 {id} 的结论", "Revised {id}'s conclusion");
-            p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
+            let now = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
+            let line = l.pick("改了「{}」的结论", "Revised the conclusion of “{}”");
+            let act = Act::new("pencil", shown::fill(line, &[Span::subtask(&id)])).saying(&now, l);
+            p.act(match so_far.concluded.insert(id, now.clone()) {
+                Some(was) => act.body(Body::Change {
+                    parts: vec![
+                        Labelled { label: l.pick("原来", "Before").into(), text: was },
+                        Labelled { label: l.pick("改成", "Now").into(), text: now },
+                    ],
+                }),
+                None => act,
+            });
         }
         EventKind::SubtaskConflict => {
             subtask.as_ref()?;
@@ -491,16 +670,16 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::BoardPosted => {
             subtask.as_ref()?;
-            p.kind = PostKind::Note;
-            p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-            p.title = janus_model::run::event_data::BoardPostKind::of(d).label(l).into();
+            p.act(super::acts::posted(&if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() }, l));
         }
+        // Passed on, the card of who has it now says all of it.
+        EventKind::QuestionAsked if asked.escalated(e.seq) => return None,
         EventKind::QuestionAsked => {
             subtask.as_ref()?;
             p.kind = PostKind::Question;
-            p.title = l.pick("提问", "Question").into();
-            p.text = text(&d["question"]);
-            p.lines = texts(&d["options"]);
+            p.group = true;
+            p.key = text(&d["key"]);
+            p.asked = asked.at(e.seq, st, w);
         }
         EventKind::SubtaskSplitRequested => {
             subtask.as_ref()?;
@@ -509,15 +688,23 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.title = tr!(l, "提议拆成 {n} 件", "Proposes splitting into {n}");
             p.text = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
         }
-        EventKind::QuestionAnswered => {
-            subtask.as_ref()?;
+        // The card of what was asked says who settled it; what the lead answers is its own doing too.
+        EventKind::QuestionAnswered | EventKind::ApprovalGranted | EventKind::ApprovalDenied => {
+            subtask.as_ref().filter(|_| e.actor() == Actor::Lead)?;
             p.kind = PostKind::Message;
-            p.title = match st.answered_by.get(&text(&d["key"])) {
-                Some(name) => tr!(l, "{name} 的回答", "Answer from {name}"),
-                None => l.pick("回答", "Answer").into(),
-            };
-            p.text = text(&d["answer"]);
-            p.lines = [text(&d["note"])].into_iter().filter(|s| !s.is_empty()).collect();
+            p.group = true;
+            let (said, note) = asked.chosen(&text(&d["key"]), l)?;
+            let said = if note.is_empty() { said } else { format!("{said}\n\n{note}") };
+            let approval = e.kind() != EventKind::QuestionAnswered;
+            p.act(Act::answered(Span::subtask(&id), approval, &said, l));
+        }
+        EventKind::DecisionWithdrawn => {
+            d["reason"].as_str().and_then(Withdrawal::parse)?;
+            p.kind = PostKind::Lead;
+            p.by = Actor::Lead;
+            p.group = true;
+            p.act(Act::settled(1, l));
+            so_far.at_once.insert(e.seq, AtOnce::TookBack);
         }
         // A message to a collaborator with its own id: the person's or the lead's, once; Janus's
         // notices to it stay in its conversation.
@@ -527,10 +714,14 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 return None;
             }
             p.kind = PostKind::Message;
-            p.group = e.actor() == Actor::User;
-            p.text = visible_text(&d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone()));
+            p.group = true;
+            let said = visible_text(&d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone()));
             if st.msgs.iter().any(|m| d["id"] == m.id.as_str() && m.retracted.is_some()) {
                 p.lines = vec![l.pick("已撤回", "Taken back").into()];
+            }
+            match e.actor() {
+                Actor::Lead => p.act(Act::told(Span::subtask(&id), &said, l)),
+                _ => p.text = said,
             }
         }
         EventKind::QuestionEscalated => {
@@ -538,14 +729,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.by = Actor::Lead;
             p.group = true;
             p.key = text(&d["key"]);
-            p.text = match subtask.as_deref().and_then(|t| st.subtask(t)).and_then(|t| t.question.as_ref()) {
-                Some(q) if d["question"].is_null() => q.question.clone(),
-                _ => text(&d["question"]),
-            };
-            let reason = text(&d["reason"]);
-            if !reason.is_empty() {
-                p.lines.push(reason);
-            }
+            p.asked = asked.at(e.seq, st, w);
         }
         EventKind::ApprovalRequested | EventKind::InputRequested => {
             // The lead's own requests are in its conversation already.
@@ -553,17 +737,14 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.kind = PostKind::Ask;
             p.group = true;
             p.key = text(&d["key"]);
-            p.title = if e.kind() == EventKind::ApprovalRequested {
-                l.pick("等你审批", "Needs approval")
-            } else {
-                l.pick("等你输入", "Needs input")
-            }
-            .into();
-            p.text = if e.kind() == EventKind::ApprovalRequested {
-                janus_model::pending::Approval::of(d).title(l)
-            } else {
-                text(&d["message"])
-            };
+            p.asked = asked.at(e.seq, st, w);
+        }
+        EventKind::RunMerged => {
+            p.kind = PostKind::Merged;
+            p.subtask = None;
+            p.group = true;
+            p.brought = Some(super::outcome::brought(e, d, vec![], w)?);
+            p.tone = Some(Tone::Green);
         }
         EventKind::RunDelivered => {
             p.kind = PostKind::Delivery;
@@ -612,7 +793,7 @@ fn scope(st: &RunState, id: &str, w: &Words) -> String {
 fn stalled(who: &str, d: &Value, w: &Words) -> String {
     let l = w.lang;
     if d["reason"].as_str().and_then(StallReason::parse) == Some(StallReason::Loop) {
-        let tool = text(&d["tool"]);
+        let tool = super::acts::known_as(&text(&d["tool"]), l);
         let n = d["repeats"].as_i64().unwrap_or(0);
         tr!(
             l,
@@ -622,36 +803,6 @@ fn stalled(who: &str, d: &Value, w: &Words) -> String {
     } else {
         let mins = d["idleMs"].as_i64().unwrap_or(0) / 60_000;
         tr!(l, "{who} {mins} 分钟没有动静，可能卡住了", "{who} has been quiet for {mins} min and may be stuck")
-    }
-}
-
-/// How an ask no longer open was settled.
-fn settled(st: &RunState, key: &str, kind: EventKind, w: &Words) -> String {
-    let l = w.lang;
-    match st.answers.get(key) {
-        Some(Value::String(s)) if kind == EventKind::ApprovalRequested => {
-            let granted = s == "granted";
-            match st.answered_by.get(key) {
-                Some(name) if granted => tr!(l, "{name} 批准了", "Approved by {name}"),
-                Some(name) => tr!(l, "{name} 拒绝了", "Denied by {name}"),
-                None => if granted { l.pick("已批准", "Approved") } else { l.pick("已拒绝", "Denied") }.into(),
-            }
-        }
-        Some(_) if kind == EventKind::InputRequested => l.pick("已回复", "Answered").into(),
-        Some(v) => {
-            let a = match v {
-                Value::String(s) => s.clone(),
-                v => v.to_string(),
-            };
-            match st.answered_by.get(key) {
-                Some(name) => tr!(l, "{name} 答了：{}", "{name} answered: {}", clip(&a, 200)),
-                None => tr!(l, "回答：{}", "Answered: {}", clip(&a, 200)),
-            }
-        }
-        None => match st.withdrawn.get(key) {
-            Some(why) => why.settled(l).into(),
-            None => l.pick("已撤回", "Withdrawn").into(),
-        },
     }
 }
 
@@ -710,15 +861,14 @@ fn brief(said: &str) -> String {
     clip(&janus_base::text::plain(words), SUMMARY_CHARS)
 }
 
-/// In the summary, a result or what a critique found in the lead's conversation shows as one line
+/// In the summary, a result in the lead's conversation shows as one line
 /// (`Post::brief`) when there is more to it; the rest waits until the person opens it.
 pub(super) fn summarize_results(rows: &mut [Row]) {
     for r in rows {
         let Row::Post { post, open, .. } = r else { continue };
-        if post.kind != PostKind::Result {
-            continue;
-        }
-        if janus_base::text::excerpt(&post.text, SUMMARY_CHARS).is_some() || !post.lines.is_empty() {
+        let Some(s) = &post.submitted else { continue };
+        let more = !s.gaps.is_empty() || !s.unchanged.is_empty() || !post.lines.is_empty();
+        if more || janus_base::text::excerpt(&s.text, SUMMARY_CHARS).is_some() {
             *open = Some(false);
         }
     }

@@ -191,13 +191,17 @@ impl Runs {
         }))
     }
 
-    /// `run` is about to give a session a prompt (`Direct::turn_begins`).
+    /// `run` is about to give a session a prompt (`Direct::turn_begins`, `merged_before_turn`).
     pub(super) fn turn_begins(&self, run: &Run) -> Before {
-        let (Some(_), Some(run), Some(runs)) = (&run.direct, self.run(&run.hub.id), self.me.upgrade()) else {
+        if !run.commits() {
+            return Box::pin(std::future::ready(()));
+        }
+        let (Some(run), Some(runs)) = (self.run(&run.hub.id), self.me.upgrade()) else {
             return Box::pin(std::future::ready(()));
         };
         Box::pin(async move {
             let begins = tokio::task::spawn_blocking(move || {
+                runs.merged_before_turn(&run);
                 let Some(direct) = &run.direct else { return };
                 let id = run.hub.id.as_str();
                 let kept = runs.k.db.max_seq(id).and_then(|after| match direct.turn_begins(after) {
@@ -243,6 +247,12 @@ impl Run {
     pub(super) fn in_hand(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         st.main.in_turn() || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
+    }
+
+    /// It is delivered, and no subtask of a round after that runs.
+    pub(super) fn delivered_and_idle(&self) -> bool {
+        let st = self.hub.st.lock().unwrap();
+        st.status == RecordStatus::Delivered && !st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
     }
 
     /// Whether its result is commits Janus puts on a branch: made in a copy and merged, or in the

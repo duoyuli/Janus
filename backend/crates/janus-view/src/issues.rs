@@ -7,7 +7,7 @@ use janus_base::tr;
 use janus_model::run::issues::{Issue, IssueKind, Required, Standing};
 use serde::Serialize;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct IssueView {
     pub id: String,
     /// In the words of whoever found it.

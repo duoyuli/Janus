@@ -679,6 +679,8 @@ pub struct StewardPorts {
     pub views: Arc<dyn janus_ports::RecordViews>,
     /// What a consolidation kept of the person's corrections.
     pub memory: Arc<dyn janus_ports::ProjectMemory>,
+    /// The work it handed out and what records ask, as cards of its conversation.
+    pub shown: Arc<dyn janus_ports::WorkShown>,
 }
 
 /// The steward: what it is doing (`StewardState`), its clock and outside services

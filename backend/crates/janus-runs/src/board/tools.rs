@@ -11,25 +11,23 @@ use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::MAX_ATTEMPTS;
 use janus_model::run::subtasks::SubtaskDef;
-use janus_model::tools::{act_hints, ask_user_schema, read_hints, settle_questions_definition};
+use janus_model::tools::common::CommonTool;
+use janus_model::tools::{act_hints, read_hints, settle_questions_definition};
 use serde_json::Value;
 use serde_json::json;
 
 wire_enum! {
-    /// A tool on the lead's board. `board` and `wait` stay two: `wait` takes the messages it returns
-    /// as read and may hold the turn, which a glance at the board must not do. `reply`, `retry`,
-    /// `amend` and `cancel` lead to different things and need different arguments.
+    /// A tool of the lead's. Those it shares with other roles are `CommonTool`'s. `status` and `wait` stay
+    /// two: `wait` takes the messages it returns as read and may hold the turn, which a look must not do.
     pub enum LeadTool {
-        Board = "board",
         Orchestrate = "orchestrate",
+        Send = "send",
+        Status = "status",
+        Stop = "stop",
+        Ask = "ask",
         Wait = "wait",
-        Reply = "reply",
-        Retry = "retry",
         Amend = "amend",
-        Cancel = "cancel",
         Issues = "issues",
-        Merge = "merge",
-        AskUser = "ask_user",
         SettleQuestions = "settle_questions",
     }
 }
@@ -38,24 +36,16 @@ impl LeadTool {
     /// What the `janus` server's `instructions` say of the lead's tools, one line each.
     pub const LINES: &[(&str, &str)] = &[
         (
-            "orchestrate：把一组子任务派给协作者，写明执行者、依赖、验收标准，可选负责的文件、先挑错再往下做和续接会话。",
-            "orchestrate: hand a set of subtasks to collaborators, with assignee, dependencies, and acceptance criteria, and optionally owned files, a critique before what depends on it starts, and a continued session.",
+            "orchestrate：把一组子任务派给协作者；要换人、换验收标准或新开会话重做时，写在 redo 里。",
+            "orchestrate: hand a set of subtasks to collaborators; to redo one with someone else, other criteria or a new session, list it in redo.",
         ),
+        CommonTool::Send.line(),
+        CommonTool::Status.line(),
+        CommonTool::Stop.line(),
+        CommonTool::Ask.line(),
         (
             "wait：读看板，等子任务完成或有需要你处理的消息。",
             "wait: read the board, waiting for a subtask to finish or for a message that needs you.",
-        ),
-        (
-            "board：看团队和所有子任务的状态；传 subtask 看一个子任务的全部信息，也能看它是怎样做的。",
-            "board: see the team and every subtask's status; with subtask, everything about one subtask, and how it is being done.",
-        ),
-        (
-            "reply：回答协作者的提问，或给正在执行的子任务补充指示。",
-            "reply: answer a collaborator's question, or add instructions to a running subtask.",
-        ),
-        (
-            "retry、cancel：让结束的子任务返工，或把子任务交给别人；取消不再需要的子任务。",
-            "retry, cancel: send an ended subtask back for rework, or give one to someone else; cancel a subtask no longer needed.",
         ),
         (
             "amend：修订已完成子任务的结论，让下游用修订后的。",
@@ -66,11 +56,6 @@ impl LeadTool {
             "issues: see the list of issues; add ones you found yourself, or say why one stays as it is.",
         ),
         (
-            "merge：用户在对话里要求合并时，让 Janus 把交付的结果合并进分支。",
-            "merge: when the user asks for the merge in the conversation, have Janus merge the delivered result into the branch.",
-        ),
-        ("ask_user：把只有用户能做的决定交给用户。", "ask_user: hand a decision only the user can make to the user."),
-        (
             "settle_questions：用户在对话里答了你交出的问题时，撤回答到的那几个。",
             "settle_questions: withdraw the questions you handed the user that they answered in the conversation.",
         ),
@@ -80,23 +65,42 @@ impl LeadTool {
     /// description carries how the tool is used and its limits, `attempts` being how many subtasks
     /// a run works on at once (`max_concurrent_attempts`) and `wait` how the lead's agent waits for
     /// the board: no collaboration text explains the tools.
-    // @project-doc docs/domains/20261223-runs.md#tools
     pub fn definition(self, lang: Lang, attempts: usize, wait: &BoardWait) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
-            LeadTool::Board => json!({
-                "description": t(
-                    "查看共享看板。不传 subtask：协作者（名字和职责）和所有子任务的当前状态。传 subtask：这个子任务的全部信息：描述、验收标准、用量、结果、问题、你的修订、改过的文件、输出、看板上的进展和问答，以及它的上游和下游子任务。看一个子任务是怎样做的，再传 activity: true：最近的发言、工具调用（失败的会标出来）和思考，每条带编号；传 after 只看某个编号之后的；传 entry 看某一条的全文。怀疑方向偏了、很久没有动静，或者要用到别人做到一半的发现时才查，不要反复查来等它做完。思考是草稿，不代表已经决定。",
-                    "See the shared board. Without subtask: the collaborators (names and duties) and the current status of every subtask. With subtask: everything the board holds on that subtask: its description, acceptance criteria, usage, its result, the issues in it, your revisions, files changed, outputs, progress and questions on the board, and its upstream and downstream subtasks. To see how a subtask is being done, add activity: true: what its assignee said lately, the tools it called (failed ones marked) and what it thought, each with a number; after shows only what came after a number; entry shows one in full. Look when you suspect it is going the wrong way, when it has been quiet for long, or when you need something found midway; do not check again and again to wait for it to finish. Thoughts are drafts, not decisions."
+            LeadTool::Send => CommonTool::Send.definition(
+                (
+                    "你派出的活就是子任务，写它的 id（T1）：正在做的马上收到；没开始的，开始时带给它；已经结束的重新开工，回到它原来的会话里返工，或从断掉的地方接着做，重新给满尝试次数，被它阻塞的和因它取消的随之继续。看板上带编号的提问和审批，写编号回答。",
+                    "The work you hand out is subtasks; give the id (T1). One at work gets it at once; one that has not started gets it when it starts; one that has ended starts again, in its own session, to redo its work or go on from where it broke off, with a full set of attempts, and what was blocked on it or cancelled because of it goes on too. A question or an approval on the board is answered by its number.",
                 ),
-                "inputSchema": board_schema(lang),
-                "annotations": read_hints()
-            }),
+                lang,
+            ),
+            LeadTool::Status => CommonTool::Status.definition(
+                (
+                    "不写 id 是协作者名单和所有子任务的状态。写子任务的 id，是它的描述、结果、问题、改过的文件和最近的过程。怀疑方向偏了、很久没有动静，或者要用到别人做到一半的发现时才看；等它做完用 wait，不要反复看。思考是草稿，不代表已经决定。",
+                    "Without id, the collaborators and where every subtask stands. With a subtask's id, its description, result, issues, the files it changed and what was done lately. Look when you suspect it is going the wrong way, when it has been quiet for long, or when you need something found midway; to wait for it to finish use wait, not this again and again. Thoughts are drafts, not decisions.",
+                ),
+                lang,
+            ),
+            LeadTool::Stop => CommonTool::Stop.definition(
+                (
+                    "停的是不再需要的子任务，依赖它的一起取消；已经完成的不受影响。取消的不再算没做完，原因和它一起列在交付里给用户看，所以写上。之后又要做，用 send。",
+                    "What you stop is a subtask no longer needed; those that depend on it are cancelled with it, and finished ones are not affected. What is cancelled no longer counts as left undone, and the reason is listed with it in the delivery for the user, so give one. If it is needed after all, use send.",
+                ),
+                lang,
+            ),
+            LeadTool::Ask => CommonTool::Ask.definition(
+                (
+                    "不等回答：它之后出现在 wait 里，这之前接着做不受影响的部分。交付时还没回答的，随交付列给用户，之后的回答作为消息发给你。",
+                    "It does not wait: the answer comes with wait later, and until then you go on with what does not depend on it. One still unanswered at delivery is listed with it for the user, and the answer reaches you later as a message.",
+                ),
+                lang,
+            ),
             LeadTool::Orchestrate => json!({
                 "description": tr!(
                     lang,
-                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务。一个任务同时最多进行 {attempts} 个子任务，依赖已满足的子任务超出上限或执行者正忙时排队，按看板顺序开始，挑错的排在最前。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
-                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time. The run has at most {attempts} subtasks in progress at once: a subtask whose dependencies are met queues while that many are in progress or its assignee is busy. They start in board order, critiques ahead of the rest. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
+                    "派出一批子任务（subtasks），或让已有的子任务重做（redo），可以一起交。Janus 先校验整份：执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠；不通过时返回全部错误，什么都不执行。通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的同时执行，同一个协作者一次做一个。一个任务同时最多进行 {attempts} 个子任务，超出上限或执行者正忙时排队，按看板顺序开始，挑错的排在最前。可以多次提交，后面的可以依赖前面的。一次写得太长会被截断、整份作废：子任务多或描述长时分几次提交。",
+                    "Hand out a set of subtasks (subtasks), have existing ones redone (redo), or both in one call. Janus checks the whole call first: assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files; if anything fails, every error comes back and nothing starts. Otherwise it goes on the shared board and runs by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one at a time. The run has at most {attempts} subtasks in progress at once; beyond that, or while the assignee is busy, they queue and start in board order, critiques ahead of the rest. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
                 ),
                 "inputSchema": orchestration_schema(lang),
                 "annotations": act_hints()
@@ -105,52 +109,6 @@ impl LeadTool {
                 "description": wait_description(lang, wait),
                 "inputSchema": { "type": "object", "properties": { "timeout_sec": { "type": "integer", "minimum": 1, "maximum": wait.limit_secs } } },
                 "annotations": read_hints()
-            }),
-            LeadTool::Reply => json!({
-                "description": t(
-                    "回答协作者的提问或审批，或给某个子任务补充指示。subtask 写子任务的 id；看板上写着编号的提问和审批，写它的编号（例如 #4），就是回答那一个。回答审批时，text 开头写选哪一项，例如「允许」，后面可以接着写补充。执行中的子任务立即收到：能插话时插入当前这一轮，否则打断这一轮后发送；还没开始的，在它开始工作时带给它；已经结束的返回错误。",
-                    "Answer a collaborator's question or approval, or give a subtask more instructions. `subtask` is the subtask's id; for a question or an approval that has a number on the board, its number (#4, say) answers that one. For an approval, begin text with the option you pick (Allow, say); more may follow. A running subtask gets it at once: steered into the current turn where the agent allows, otherwise the turn is interrupted and the message sent; a subtask that has not started gets it when it starts; one that has ended returns an error."
-                ),
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["subtask", "text"],
-                    "properties": { "subtask": { "type": "string" }, "text": { "type": "string" } }
-                },
-                "annotations": act_hints()
-            }),
-            LeadTool::Retry => json!({
-                "description": t(
-                    "让一个已经结束的子任务再做一次，重新给满尝试次数：失败或已取消的，或者已完成但需要返工的。每次都要选会话：continue 回到这个子任务原来的会话，上下文都在；new 新开一个会话。被它阻塞的子任务在它成功后自动继续，因它被取消的子任务一并恢复。带上 member 把它交给另一个协作者：原来的人做不了，或者已经离开队伍；没开始的也可以换人，正在执行的先取消。",
-                    "Run an ended subtask again with a full set of attempts: one that failed or was cancelled, or a finished one that needs rework. Choose the session each time: continue goes back into the subtask's own session with all its context; new opens a fresh one. Subtasks blocked on it continue once it succeeds, and those cancelled because of it come back. With member, it goes to another collaborator, because the one it had cannot do it or left the team; one that has not started can change hands too, one that is running has to be cancelled first."
-                ),
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["subtask", "session"],
-                    "properties": {
-                        "subtask": { "type": "string" },
-                        "session": { "type": "string", "enum": ["continue", "new"], "description": t(
-                            "continue：接着原来的会话做（按意见修改、补漏、接着没做完的）；new：新开一个会话（方向要换、上下文已经乱了、原来的进程出错）。原会话上下文超过 75% 时 continue 会被拒绝，改用 new 并在 note 里写清这一轮要知道的上下文；Agent 不支持加载或加载失败时 continue 改为新开会话，看板上这次「开始」会说明",
-                            "continue: carry on in the original session (revise per the findings, fill gaps, finish what was left); new: a fresh session (a different direction, a muddled context, a broken process). continue is refused when the original session's context is over 75%: use new and put what this round needs to know in note. When the agent cannot load the session, or loading fails, continue opens a new session and the board's \"Started\" entry says so"
-                        ) },
-                        "member": { "type": "string", "description": t(
-                            "交给哪个协作者（id）；不填还由原来的人做。换人时 session 必须是 new，他看不到原来的会话，要知道的写进 note",
-                            "The collaborator (id) to give it to; left out, whoever had it does it again. Someone else needs session new and does not see the earlier session: put what they need to know in note"
-                        ) },
-                        "note": { "type": "string", "description": t(
-                            "你对这一轮的补充：判断、取舍、范围上的决定",
-                            "Your additions for this round: judgments, trade-offs, decisions on scope"
-                        ) },
-                        "description": { "type": "string", "description": t(
-                            "新的完整描述；不填则沿用原来的",
-                            "A new complete description; left out, the current one stays"
-                        ) },
-                        "accept": { "type": "array", "items": { "type": "string" }, "description": t(
-                            "新的验收标准；不填则沿用",
-                            "New acceptance criteria; left out, the current ones stay"
-                        ) }
-                    }
-                },
-                "annotations": act_hints()
             }),
             LeadTool::Amend => json!({
                 "description": t(
@@ -166,21 +124,6 @@ impl LeadTool {
                             "修订后的结论，以及和原结论的区别",
                             "The revised conclusion, and how it differs from the original"
                         ) }
-                    }
-                },
-                "annotations": act_hints()
-            }),
-            LeadTool::Cancel => json!({
-                "description": t(
-                    "取消不再需要的子任务：还没开始的不再开始，执行中的被停止，依赖它们的子任务一并取消；已完成的，和因为挑错同它们一起发回去改的，不受影响。写明理由取消的不再算没做完，理由会和它一起列在交付里给用户看。",
-                    "Cancel subtasks no longer needed: those not started will not start, running ones are stopped, and subtasks that depend on them are cancelled too; finished ones, and those a critique sent back together with them, are not affected. What you cancel no longer counts as left undone; your reason is listed with it in the delivery for the user."
-                ),
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["subtasks", "reason"],
-                    "properties": {
-                        "subtasks": { "type": "array", "items": { "type": "string" } },
-                        "reason": { "type": "string", "description": t("为什么不做了，用户会看到", "Why it is not done; the user sees it") }
                     }
                 },
                 "annotations": act_hints()
@@ -204,35 +147,6 @@ impl LeadTool {
                         } }
                     }
                 },
-                "annotations": act_hints()
-            }),
-            LeadTool::Merge => json!({
-                "description": t(
-                    "让 Janus 把已经交付的结果合并进分支。只在用户看过交付之后，自己在对话里明确要求合并（或放到某个新分支）时用；拿不准用户是不是这个意思，先问。没有没解决的问题时 Janus 交付时已经自动合并，不用再调用。合并之后，当时列出的问题算用户接受了。用户还要求推送的，合并之后再推；没有说就不推。有冲突时返回要你处理的事，处理完这一轮结束，Janus 再次交付并合并。",
-                    "Have Janus merge the delivered result into the branch. Only when the user, after seeing the delivery, clearly asked in the conversation for the merge (or for the result on some new branch); when you are not sure that is what they mean, ask first. A delivery with nothing unresolved is merged by Janus by itself and needs no call. Once merged, the issues listed at that point count as accepted by the user. If they asked for a push too, push after the merge; if they did not, do not push. On a conflict it returns what you are to resolve; after that turn Janus delivers again and merges."
-                ),
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["message"],
-                    "properties": {
-                        "message": { "type": "string", "description": t(
-                            "依据的是用户的哪一句话：那条消息的编号，或用户回答的那个问题的编号。Janus 核对它是用户本人在最近一次交付之后说的；管家转告的、页面上的评论、其他人的消息都不算",
-                            "Which words of the user it goes by: the id of that message, or of the question they answered. Janus checks that the user said it themselves after the last delivery; what the steward passed on, comments on a page and anyone else's messages do not count"
-                        ) },
-                        "branch": { "type": "string", "description": t(
-                            "用户要求放到某个新分支时写它的名字，之后的交付也放到那里；不填就合并进这次交付说明里写的分支，结果已经在那里的，合并回任务开始时的分支",
-                            "The new branch the user asked for, by name; later deliveries go there too. Left out, the result goes to the branch the delivery names or, when it is there already, to the branch the run started on"
-                        ) }
-                    }
-                },
-                "annotations": act_hints()
-            }),
-            LeadTool::AskUser => json!({
-                "description": t(
-                    "把一个只有用户能做的决定交给用户。不会等待：用户的回答出现在 janus.wait 里，在那之前继续做不依赖这个决定的工作。交付时还没回答的问题随交付列给用户，之后的回答作为消息发给你。",
-                    "Hand the user one decision only they can make. It does not wait: the answer arrives in janus.wait, and meanwhile you carry on with work that does not depend on it. Questions still unanswered at delivery are listed with it, and later answers are sent to you as messages."
-                ),
-                "inputSchema": ask_user_schema(lang),
                 "annotations": act_hints()
             }),
             LeadTool::SettleQuestions => settle_questions_definition(lang),
@@ -282,15 +196,15 @@ fn with_fixing(mut schema: Value, lang: Lang) -> Value {
 
 /// What `orchestrate` takes: `tools/list` says it, and `validate_orchestration` refuses any field it
 /// does not name.
-fn orchestration_schema(lang: Lang) -> Value {
+pub(super) fn orchestration_schema(lang: Lang) -> Value {
     let t = |zh, en| lang.pick(zh, en);
     json!({
         "type": "object",
-        "required": ["subtasks"], "additionalProperties": false,
+        "additionalProperties": false,
         "properties": {
             "subtasks": {
                 "type": "array",
-                "minItems": 1,
+                "description": t("新的子任务", "New subtasks"),
                 "items": {
                     "type": "object",
                     "required": ["id", "title", "description", "member", "accept"], "additionalProperties": false,
@@ -327,6 +241,40 @@ fn orchestration_schema(lang: Lang) -> Value {
                         ) }
                     }
                 }
+            },
+            "redo": {
+                "type": "array",
+                "description": t(
+                    "让已有的子任务再做一次，重新给满尝试次数。只有上下文快用满、要换人、要换验收标准或推倒重来时才用；会话断了、做到一半失败的，和照原来的要求补漏、修改的，用 send 接着做",
+                    "Existing subtasks to do again, each with a full set of attempts. Only when its context is nearly full, someone else is to do it, its criteria change or it has to start over; when its session broke off or it failed halfway, or it is to fill a gap or make a change within what was asked, have it go on with send"
+                ),
+                "items": {
+                    "type": "object",
+                    "required": ["id", "session", "note"], "additionalProperties": false,
+                    "properties": {
+                        "id": { "type": "string", "description": t("子任务 id", "The subtask's id") },
+                        "session": { "type": "string", "enum": SessionChoice::ALL.iter().map(|c| c.as_str()).collect::<Vec<_>>(), "description": t(
+                            "continue：回到它原来的会话，上下文都在，上下文用过 75% 时不能选；new：新开会话，之前的都不记得。换人只能选 new",
+                            "continue: back into its own session with all its context, not when that is over 75% used; new: a fresh session that remembers nothing. Someone else needs new"
+                        ) },
+                        "note": { "type": "string", "description": t(
+                            "这一轮要做什么、为什么重做；新开会话时，写清要知道的上下文",
+                            "What this round is to do and why it is redone; for a new session, the context it needs"
+                        ) },
+                        "member": { "type": "string", "description": t(
+                            "换给哪个协作者（id）；不填还由原来的人做。没开始的也能换，正在做的先用 stop 停下",
+                            "The collaborator (id) it goes to instead; left out, whoever had it does it again. One that has not started can change hands too; one at work has to be stopped first with stop"
+                        ) },
+                        "accept": { "type": "array", "items": { "type": "string" }, "description": t(
+                            "新的验收标准；不填沿用原来的",
+                            "New acceptance criteria; left out, the current ones stay"
+                        ) },
+                        "description": { "type": "string", "description": t(
+                            "新的完整描述；不填沿用原来的",
+                            "A new complete description; left out, the current one stays"
+                        ) }
+                    }
+                }
             }
         }
     })
@@ -334,7 +282,7 @@ fn orchestration_schema(lang: Lang) -> Value {
 
 /// The fields of `given` that `schema` does not name, as an error on `label` saying which there are.
 /// Passed over, a dependency under another name would start its subtask at once.
-fn unknown_fields(given: &Value, schema: &Value, label: &str, lang: Lang) -> Option<String> {
+pub(super) fn unknown_fields(given: &Value, schema: &Value, label: &str, lang: Lang) -> Option<String> {
     let known = schema["properties"].as_object()?;
     let quoted = |names: Vec<&String>| names.iter().map(|k| format!("`{k}`")).collect::<Vec<_>>().join(lang.list_sep());
     let extra: Vec<&String> = given.as_object()?.keys().filter(|k| !known.contains_key(*k)).collect();
@@ -349,36 +297,13 @@ fn unknown_fields(given: &Value, schema: &Value, label: &str, lang: Lang) -> Opt
     ))
 }
 
-/// What `board` takes, from the lead and from a collaborator alike (`Runs::board_subtask`).
-fn board_schema(lang: Lang) -> Value {
-    let t = |zh, en| lang.pick(zh, en);
-    json!({
-        "type": "object",
-        "properties": {
-            "subtask": { "type": "string", "description": t("子任务的 id", "The subtask's id") },
-            "activity": { "type": "boolean", "description": t(
-                "true：看 subtask 最近的过程",
-                "true: the latest activity of subtask"
-            ) },
-            "after": { "type": "integer", "minimum": 0, "description": t(
-                "只看 subtask 的过程里这个编号之后的，从早到晚；0 是从头看",
-                "Only the activity of subtask after this number, oldest first; 0 reads from the start"
-            ) },
-            "entry": { "type": "integer", "minimum": 1, "description": t(
-                "看 subtask 的过程里这一条的全文：发言、思考，或工具的参数和输出。传了它就不看 activity 和 after",
-                "One entry of subtask's activity in full: what was said or thought, or a tool's input and output. With it, activity and after are ignored"
-            ) }
-        }
-    })
-}
-
 /// What `wait` does: how long a call holds, at most what the lead's agent allows.
 fn wait_description(lang: Lang, wait: &BoardWait) -> String {
     let max = wait.limit_secs;
     tr!(
         lang,
-        "从共享看板取回发给你的新消息：子任务开始、完成（结果、没解决的问题、输出）、失败，协作者写回的进展、备注和拆分提议，协作者的提问和用户的回答。有子任务完成、需要你处理的消息或发给你的消息时立即返回，连同之前攒下的开始、进展等消息；否则最多等 timeout_sec 秒（默认也是最大值 {max}），超时返回攒下的消息和运行中子任务的实时进展。Janus 已经推送进你会话的看板消息算作读过，不会再出现在这里。",
-        "Fetch the new board messages for you: subtasks started, finished (its result, what it left unresolved, outputs) or failed, progress, notes and split proposals from collaborators, their questions and the user's answers. Returns as soon as a subtask finishes, something needs you or a message for you arrives, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds ({max} by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
+        "从共享看板取回发给你的新消息：子任务开始、完成（结果、没解决的问题、输出）、失败，协作者写回的进展和备注，协作者的提问、审批和用户的回答。有子任务完成、需要你处理的消息或发给你的消息时立即返回，连同之前攒下的开始、进展等消息；否则最多等 timeout_sec 秒（默认也是最大值 {max}），超时返回攒下的消息和运行中子任务的实时进展。Janus 已经推送进你会话的看板消息算作读过，不会再出现在这里。",
+        "Fetch the new board messages for you: subtasks started, finished (its result, what it left unresolved, outputs) or failed, progress and notes from collaborators, their questions and approvals and the user's answers. Returns as soon as a subtask finishes, something needs you or a message for you arrives, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds ({max} by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
     )
 }
 
@@ -401,16 +326,15 @@ pub fn no_subtask(lang: Lang, subtask: &str) -> String {
 /// flood the database or the lead's context (AT-17). The tools' schemas state them too.
 pub const POST_MAX_CHARS: usize = 8000;
 pub const SUMMARY_MAX_CHARS: usize = 2000;
-pub const SPLIT_MAX_SUBTASKS: usize = 8;
 
 wire_enum! {
-    /// A tool a collaborator has on the board. `board_post` and `ask` stay two: after one it goes on
+    /// A tool of a collaborator's. `board_post` and `ask` stay two: after one it goes on
     /// working, the other waits for the lead. What it waited for, written as progress, went unanswered.
     pub enum MemberTool {
-        BoardPost = "board_post",
-        Board = "board",
         Submit = "submit",
         Ask = "ask",
+        Status = "status",
+        BoardPost = "board_post",
     }
 }
 
@@ -418,17 +342,11 @@ impl MemberTool {
     /// What the `janus` server's `instructions` say of a collaborator's tools, one line each.
     pub const LINES: &[(&str, &str)] = &[
         ("submit：交子任务的结果。", "submit: hand in your subtask's result."),
-        (
-            "ask：向负责人提问；子任务远超预期时，附上拆分提议。",
-            "ask: ask the lead a question; when the subtask is far bigger than expected, add a split proposal.",
-        ),
+        CommonTool::Ask.line(),
+        CommonTool::Status.line(),
         (
             "board_post：在看板上写进展或备注，写完照常继续。",
             "board_post: post progress or a note on the board; it does not stop you.",
-        ),
-        (
-            "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的结果和它是怎样做的。",
-            "board: see the other subtasks' status, owned and changed files, and any subtask's result and how it is being done.",
         ),
     ];
 
@@ -438,32 +356,20 @@ impl MemberTool {
     pub fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
-            MemberTool::BoardPost => json!({
-                "description": t(
-                    "执行子任务期间，把进展或需要负责人注意的事写到共享看板，随负责人下一次查看看板送达，不单独叫它。需要负责人做决定才能继续时，用 janus.ask 提问，不要写在这里等。",
-                    "While working on your subtask, write progress or anything the lead should notice to the shared board; it reaches the lead the next time it reads the board, without calling it. When you need the lead's decision to go on, ask with janus.ask instead of waiting here."
+            MemberTool::Ask => CommonTool::Ask.definition(
+                (
+                    "问的是负责人：要超出你权限的决定才能继续时用。问完就结束这一轮，回答作为下一条消息送来。子任务比预期大得多、该拆开或调整分工时也用它，把怎么拆、已经做完哪些写进 question。",
+                    "You ask the lead, when you need a decision beyond your authority to go on. End your turn after asking; the answer comes as your next message. Use it too when your subtask is far bigger than expected and should be split or its boundaries moved: put how to split it, and what is done already, in question.",
                 ),
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["text"],
-                    "properties": {
-                        "kind": { "type": "string", "enum": BoardPostKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>(), "description": t("默认 progress", "Defaults to progress") },
-                        "text": { "type": "string", "maxLength": POST_MAX_CHARS, "description": t(
-                            "写结论和负责人要知道的事；长内容写进文件，在这里给出路径",
-                            "Conclusions and what the lead needs to know; put long content in a file and give its path here"
-                        ) }
-                    }
-                },
-                "annotations": read_hints()
-            }),
-            MemberTool::Board => json!({
-                "description": t(
-                    "查看共享看板。不传 subtask：其他子任务的状态、负责的文件、和你的关系（你的上游、依赖你、和你改了同一批文件）、正在执行的子任务改过的文件、完成后又被别人改过的文件，以及最近写回看板的内容。传 subtask：这个子任务的完整描述、结果、问题和负责人的修订。看一个子任务是怎样做的，再传 activity: true：最近的发言、工具调用（失败的会标出来）和思考，每条带编号；传 after 只看某个编号之后的；传 entry 看某一条的全文。怀疑方向偏了、很久没有动静，或者要用到别人做到一半的发现时才查，不要反复查来等它做完。思考是草稿，不代表已经决定。",
-                    "See the shared board. Without subtask: the other subtasks' status, owned files, how they relate to yours (your upstream, depends on you, changed the same files), files running subtasks changed, files changed by others after a subtask finished, and what was recently written to the board. With subtask: that subtask's full description, result, issues and the lead's revisions. To see how a subtask is being done, add activity: true: what its assignee said lately, the tools it called (failed ones marked) and what it thought, each with a number; after shows only what came after a number; entry shows one in full. Look when you suspect it is going the wrong way, when it has been quiet for long, or when you need something found midway; do not check again and again to wait for it to finish. Thoughts are drafts, not decisions."
+                lang,
+            ),
+            MemberTool::Status => CommonTool::Status.definition(
+                (
+                    "不写 id 是其他子任务的状态、负责和改过的文件、和你的关系，以及最近写回看板的内容。写一个子任务的 id，是它的描述、结果、问题和最近的过程。要用到别人的结论或做到一半的发现时才看，不要反复看来等它做完。思考是草稿，不代表已经决定。",
+                    "Without id, the other subtasks: where they stand, the files they own and changed, how they relate to yours, and what was lately written to the board. With a subtask's id, its description, result, issues and what was done lately. Look when you need someone's conclusion or something found midway, not again and again to wait for it to finish. Thoughts are drafts, not decisions.",
                 ),
-                "inputSchema": board_schema(lang),
-                "annotations": read_hints()
-            }),
+                lang,
+            ),
             MemberTool::Submit => json!({
                 "description": t(
                     "交子任务的结果。同一轮里再交会替换上一份。",
@@ -489,50 +395,23 @@ impl MemberTool {
                 },
                 "annotations": act_hints()
             }),
-            MemberTool::Ask => json!({
+            MemberTool::BoardPost => json!({
                 "description": t(
-                    "向负责人提问：需要超出你权限的决定才能继续时用。问题在这一轮结束时转给负责人。子任务规模远超预期、需要拆成多个子任务或调整负责边界时，附上 split 拆分提议：负责人立即收到，由它决定是否调整编排。",
-                    "Ask the lead a question when you need a decision beyond your authority to go on. The question goes to the lead when your turn ends. When your subtask turns out far larger than expected and should be split into several or have its ownership boundaries changed, add a split proposal: the lead gets it at once and decides whether to change the orchestration."
+                    "执行子任务期间，把进展或需要负责人注意的事写到共享看板，随负责人下一次查看看板送达，不单独叫它。需要负责人做决定才能继续时，用 ask 提问，不要写在这里等。",
+                    "While working on your subtask, write progress or anything the lead should notice to the shared board; it reaches the lead the next time it reads the board, without calling it. When you need the lead's decision to go on, use ask instead of waiting here."
                 ),
                 "inputSchema": {
                     "type": "object",
                     "required": ["text"],
                     "properties": {
-                        "text": { "type": "string", "description": t("问题", "The question") },
-                        "options": { "type": "array", "items": { "type": "string" }, "description": t("可选的答案", "Possible answers") },
-                        "recommend": { "type": "string", "description": t("你建议的选项", "The option you recommend") },
-                        "split": {
-                            "type": "object",
-                            "description": t("拆分提议（可选）", "A split proposal (optional)"),
-                            "required": ["reason", "subtasks"],
-                            "properties": {
-                                "reason": { "type": "string", "description": t(
-                                    "为什么需要拆分或调整边界",
-                                    "Why a split or a boundary change is needed"
-                                ) },
-                                "completed": { "type": "string", "description": t(
-                                    "当前已经完成、可保留的前置部分（可选）",
-                                    "The part already done that can be kept (optional)"
-                                ) },
-                                "subtasks": {
-                                    "type": "array",
-                                    "minItems": 1,
-                                    "maxItems": SPLIT_MAX_SUBTASKS,
-                                    "items": {
-                                        "type": "object",
-                                        "required": ["title"],
-                                        "properties": {
-                                            "title": { "type": "string" },
-                                            "owns": { "type": "array", "items": { "type": "string" } },
-                                            "accept": { "type": "array", "items": { "type": "string" } }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        "kind": { "type": "string", "enum": BoardPostKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>(), "description": t("默认 progress", "Defaults to progress") },
+                        "text": { "type": "string", "maxLength": POST_MAX_CHARS, "description": t(
+                            "写结论和负责人要知道的事；长内容写进文件，在这里给出路径",
+                            "Conclusions and what the lead needs to know; put long content in a file and give its path here"
+                        ) }
                     }
                 },
-                "annotations": act_hints()
+                "annotations": read_hints()
             }),
         };
         d["name"] = json!(self.as_str());
@@ -623,8 +502,8 @@ pub fn not_collaborator(label: &str, member: &str, members: &[String], lang: Lan
     )
 }
 
-/// Check an orchestration the lead submitted, against the run's members and the subtasks already on the
-/// board. Every problem is reported at once, so one round of fixes is enough.
+/// Check the new subtasks of an orchestration the lead submitted, against the run's members and the
+/// subtasks already on the board, as they are once what it has redone is open again. Every problem is reported at once, so one round of fixes is enough.
 pub fn validate_orchestration(
     run: &Run,
     board: &[(SubtaskDef, SubtaskStatus)],
@@ -635,9 +514,13 @@ pub fn validate_orchestration(
     let whole = lang.pick("整份编排", "The orchestration");
     let mut errors: Vec<String> = unknown_fields(args, &schema, whole, lang).into_iter().collect();
     let existing: Vec<String> = board.iter().map(|(d, _)| d.id.clone()).collect();
-    let Some(items) = args["subtasks"].as_array().filter(|a| !a.is_empty()) else {
-        errors.push(tr!(lang, "subtasks 必须是非空数组", "subtasks must be a non-empty array"));
-        return Err(errors);
+    let items = match &args["subtasks"] {
+        Value::Null => &[][..],
+        Value::Array(items) => items,
+        _ => {
+            errors.push(tr!(lang, "subtasks 要写成数组", "subtasks must be an array"));
+            return Err(errors);
+        }
     };
     let members = collaborators(run);
     let mut ids: Vec<String> = vec![];

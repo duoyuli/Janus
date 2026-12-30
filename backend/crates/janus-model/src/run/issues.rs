@@ -4,6 +4,7 @@
 //! resolved: that it was changed is on record, and that nobody confirmed it (`Issue::reworked`).
 
 use crate::json::texts;
+use crate::quote::quoted_under;
 use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::run::critique::Scope;
@@ -153,9 +154,19 @@ impl Issue {
         }
     }
 
+    /// `line` for another agent than the one that found it: what that one wrote is `quoted_under` its id.
+    pub fn told(&self, lang: Lang) -> String {
+        let Issue { id, what, basis, .. } = self;
+        let mut words = tr!(lang, "{what}\n依据：{basis}", "{what}\nBasis: {basis}");
+        if let Some(Required { how, .. }) = &self.required {
+            words.push_str(&tr!(lang, "\n怎样算改好：{how}", "\nFixed when: {how}"));
+        }
+        format!("- {id}{}", quoted_under(&words, lang))
+    }
+
     /// The same for the lead, with that it was changed when it was.
     pub fn line_for_lead(&self, lang: Lang) -> String {
-        let line = self.line(lang);
+        let line = self.told(lang);
         match self.standing() {
             Standing::Reworked => format!("{line}\n  {}", Issue::reworked_words(lang)),
             Standing::Resolved | Standing::Accepted | Standing::Known | Standing::Declined | Standing::Open => line,

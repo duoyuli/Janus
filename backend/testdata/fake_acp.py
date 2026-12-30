@@ -82,7 +82,8 @@ session/new fails once ("Authentication required"; the file is removed).
 A prompt that is not a subtask's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
 With "[stay]" in it the turn goes on after that (logged "stays"); "[quiet <file>]" writes that file with no edit reported, as a command would.
-One that names "[merge]" has Janus merge the result by that very message, in the turn it asks in (logged "merge taken|refused"), and says what came of it.
+One that names "[merge]" has the lead bring the result to the branch checked out in the person's folder with git (`merge_with_git`: "[merge:<how>]" with
+a merge commit, squashed, or on a new branch), logged "merge taken|refused", and it says what came of it.
 A chat with one digital employee (a session in a `/chats/` or, in a copy of its project, a `/copies/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
 FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stop:<reason>]" ends the turn with that stopReason; "[fail]" answers the prompt with a JSON-RPC error, as OpenCode does when its model is down; "[notice]" first sends a warning notice; "[play:<name>]" first sends the updates acp_updates.json keeps under that name, as a real agent sent them (`play`); "[stream]" writes the reply in 40
@@ -303,15 +304,15 @@ def publish_artifact(sid):
 
 
 def hand_in(sid, body):
-    """Hand in what the turn came to the way an agent does: a question with janus.ask, otherwise the
-    result with janus.submit (logged "submit <subtask> taken|refused"); the reply says it in a line."""
+    """Hand in what the turn came to the way an agent does: a question with ask, otherwise the
+    result with submit (logged "submit <subtask> taken|refused"); the reply says it in a line."""
     body = dict(body)
     question = body.pop("question", None)
     subtask = SUBTASKS.get(sid, "unknown")
     if question:
         tool(sid, "ask", question)
         log(f"ask {subtask}")
-        say(sid, body.get("summary") or question.get("text", ""))
+        say(sid, body.get("summary") or question["question"])
         return
     _, err = tool(sid, "submit", body)
     log(f"submit {subtask} {'refused' if err else 'taken'}")
@@ -871,6 +872,34 @@ def commit(message):
     subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", "commit", "-q", "-m", message], check=True)
 
 
+def merge_with_git(how):
+    """What a lead does once the person asks for the merge: the copy it works in catches up with the branch checked out in
+    the person's folder and goes there `how`: "ff-only", "no-ff", "squash", or on the new branch it names. What git says, and
+    whether it refused."""
+    import subprocess
+    home = os.path.dirname(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True,
+                                          text=True, check=True).stdout.strip())
+
+    def git(*args, at=None):
+        r = subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", *args], cwd=at, capture_output=True, text=True)
+        return (r.stdout + r.stderr).strip(), r.returncode != 0
+
+    if git("status", "--porcelain")[0]:
+        commit("result")
+    if how not in ("ff-only", "no-ff", "squash"):
+        said, err = git("branch", how, "HEAD")
+        return said or f"放在了新分支 {how}", err
+    said, err = git("rebase", git("branch", "--show-current", at=home)[0])
+    if err:
+        git("rebase", "--abort")
+        return said, True
+    result = git("rev-parse", "HEAD")[0]
+    said, err = git("merge", *([f"--{how}"] if how != "no-ff" else ["--no-ff", "-m", "merge result"]), result, at=home)
+    if how == "squash" and not err:
+        said, err = git("commit", "-q", "-m", "squashed", at=home)
+    return said or "合并好了", err
+
+
 def content_turn(sid, subtask, d):
     """One turn on `subtask` as its entry `d` of content.json describes (see the module comment)."""
     def upd(u):
@@ -1194,10 +1223,9 @@ def prompt(msg):
             commit("follow-up")
         say(sid, f"已写 {w.group(1)}")
         return {"stopReason": "end_turn"}
-    asked = re.search(r"\[merge\].*(?:message 填|merge with message) (\w+)", text, re.S)
-    if asked:
-        # The person asks for the merge: the lead goes by the message Janus names in the same prompt.
-        came, err = tool(sid, "merge", {"message": asked.group(1)})
+    asked = re.search(r"\[merge(?::([^\]]+))?\]", text)
+    if asked and not subtask_of(text) and not critique_of(text):
+        came, err = merge_with_git(asked.group(1) or "ff-only")
         log(f"merge {'refused' if err else 'taken'}")
         say(sid, came)
         return {"stopReason": "end_turn"}
@@ -1240,7 +1268,7 @@ def prompt(msg):
         if answered(text) is not None:
             hand_in(sid, result(summary=f"{subtask} 按回答完成"))
             return {"stopReason": "end_turn", "usage": tokens(2500)}
-        hand_in(sid, result(summary="需要确认", question={"text": "用哪个名字？", "options": ["alpha", "beta"]}))
+        hand_in(sid, result(summary="需要确认", question={"question": "用哪个名字？", "options": ["alpha", "beta"]}))
         return {"stopReason": "end_turn", "usage": tokens(1000)}
     if outcome in ("records", "records-crash"):
         write_records(sid)
@@ -1511,8 +1539,8 @@ def prompt(msg):
         call("test", "cargo test -p pay")
         upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-test", "status": "failed", "rawOutput": "".join(
             f"test case_{i} ... ok\n" for i in range(1000)) + "test pay::refund ... FAILED\n", "_meta": {"terminal_exit": {"exit_code": 101}}})
-        call("board", "mcp.janus.board", rawInput={"server": "janus", "tool": "board", "arguments": {"subtask": subtask}})
-        upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-board", "status": "completed", "rawOutput": f"{subtask} 自己说做得很好"})
+        call("status", "mcp.janus.status", rawInput={"server": "janus", "tool": "status", "arguments": {"id": subtask}})
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "midway-status", "status": "completed", "rawOutput": f"{subtask} 自己说做得很好"})
         text("agent_message_chunk", f"{subtask} 的发现：" + "长" * 5000 + "发现说完了。")
         call("build", "cargo build")
         kind, gate = outcome.split(":")
@@ -1569,7 +1597,7 @@ def prompt(msg):
         hand_in(sid, result([{"what": "导出的表头没做", **basis}], summary=f"{subtask} 没有全部做到"))
         return {"stopReason": "end_turn"}
     if outcome == "ask":
-        hand_in(sid, result(summary="需要确认", question={"text": "用哪个名字？", "options": ["alpha", "beta"], "recommend": "alpha"}))
+        hand_in(sid, result(summary="需要确认", question={"question": "用哪个名字？", "options": ["alpha", "beta"], "recommend": "alpha"}))
         return {"stopReason": "end_turn"}
     if outcome == "ok" and answered(text) is not None:
         answer = answered(text)
@@ -1600,8 +1628,8 @@ def critique_of(text):
 
 def answered(text):
     """The answer in a prompt telling the agent its question was answered, in either language; None otherwise."""
-    m = re.search(r"你的问题已得到回答：(.*)|Your question has been answered: (.*)", text)
-    return (m.group(1) if m.group(1) is not None else m.group(2)) if m else None
+    m = re.search(r"回答了你的问题：\n(.*)|answered your question:\n(.*)", text)
+    return (m.group(1) if m.group(1) is not None else m.group(2)).removeprefix("> ") if m else None
 
 
 def remember_janus(sid, params):

@@ -57,14 +57,12 @@ async fn rework_goes_back_into_the_original_session() {
     let h = harness("collab-rework", &[("lead", false), ("m1", true)], json!({ "T1": ["ok", "ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({ "accept": ["parse 接口完整"] }))])).await;
     wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
-    for session in [json!({}), json!({ "session": "keep" })] {
-        let mut args = json!({ "subtask": "T1" });
-        args.as_object_mut().unwrap().extend(session.as_object().unwrap().clone());
-        let (text, err) = tool(&h.runs, &run, "lead", "retry", args).await;
-        assert!(err && text.contains("session 必填"), "{text}");
+    for one in [json!({ "id": "T1" }), json!({ "id": "T1", "session": "keep" })] {
+        let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({ "redo": [one] })).await;
+        assert!(err && text.contains("session"), "{text}");
     }
-    let args = json!({ "subtask": "T1", "session": "continue", "note": "空输入按 ParseError 处理" });
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", args).await;
+    let one = json!({ "id": "T1", "session": "continue", "note": "空输入按 ParseError 处理" });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({ "redo": [one] })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1 done again", |e| {
         e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2
@@ -110,7 +108,14 @@ async fn a_rework_names_the_subtasks_built_on_the_old_result() {
     })
     .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "continue" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "continue", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     assert!(text.contains("T3 正在基于 T1 的旧结果执行"), "{text}");
     assert!(text.contains("T2 已经基于 T1 的旧结果完成"), "{text}");
@@ -143,13 +148,21 @@ async fn continuing_a_subtask_that_never_had_a_session_says_so() {
     let h = harness("collab-no-session", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "T2": ["ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T2", "T1"], "reason": "先停下" })).await;
-    assert!(!err, "{text}");
+    for id in ["T2", "T1"] {
+        let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": id, "reason": "先停下" })).await;
+        assert!(!err, "{text}");
+    }
     wait_until(&h.runs, &run, "T1 stopped", |e| subtask_event(e, "subtask.skipped_by_decision", "T1")).await;
     assert!(!subtask_event(&events(&h.runs, &run), "attempt.started", "T2"), "T2 never started");
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T2", "session": "continue" })).await;
-    assert!(!err && text.contains("T2 之前没有开过会话，会在新会话中重新执行"), "{text}");
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T2", "session": "continue", "note": "再做一次" }] }),
+    )
+    .await;
+    assert!(!err && text.contains("它之前没有开过会话，所以在新会话里开始"), "{text}");
     wait_until(&h.runs, &run, "T2 done", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     let started = events(&h.runs, &run)
         .into_iter()
@@ -189,12 +202,26 @@ async fn a_retry_that_would_share_owned_files_with_open_work_is_refused() {
     .await;
     assert!(!err, "a finished subtask's files are free: {text}");
     wait_until(&h.runs, &run, "U1 at work", |e| subtask_event(e, "attempt.started", "U1")).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(err && text.contains("U1") && text.contains("src/a.rs"), "{text}");
     assert!(!subtask_event(&events(&h.runs, &run), "subtask.reopened", "T1"));
     release(&h, "u1-go", "");
     wait_until(&h.runs, &run, "U1 done", |e| subtask_event(e, "subtask.succeeded", "U1")).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     h.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -218,8 +245,14 @@ async fn a_retry_whose_session_never_opened_starts_as_the_lead_asked() {
     };
     let old = started(&events(&h.runs, &run))[0]["session"].as_str().unwrap().to_string();
     std::fs::write(h.dir.join("fake/new-fail"), "").unwrap();
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new", "note": "改用方案B" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "改用方案B" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1 done again", |e| {
         e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2

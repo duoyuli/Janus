@@ -524,7 +524,7 @@ pub enum AttemptKind {
     Work,
     /// Finding fault with the work (`run::critique`).
     Critique,
-    /// The work again: a retry after a failure, or the lead sending it back (`janus.retry`).
+    /// The work again: a retry after a failure, or the lead sending it back.
     Rework,
 }
 
@@ -783,7 +783,7 @@ struct AttemptBuild {
     started_ms: i64,
     ended_ms: Option<i64>,
     last_ms: i64,
-    /// The lead sent the subtask back with `janus.retry`.
+    /// The lead sent the subtask back.
     sent_back: bool,
     /// It went back into a session a restart broke off: the same work as the attempt before it.
     restarted: bool,

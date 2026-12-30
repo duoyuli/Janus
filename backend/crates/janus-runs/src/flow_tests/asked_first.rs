@@ -38,9 +38,7 @@ fn chat(h: &Harness) -> Arc<Chat> {
 }
 
 async fn ask(h: &Harness, run: &str, question: &str) -> String {
-    let (text, err) =
-        tool(&h.runs, run, "lead", "ask_user", json!({ "question": question, "why": "要定", "options": ["A", "B"] }))
-            .await;
+    let (text, err) = tool(&h.runs, run, "lead", "ask", json!({ "question": question, "options": ["A", "B"] })).await;
     assert!(!err && text.contains("小林") && !text.contains("已交给用户"), "{text}");
     let evs = events(&h.runs, run);
     let asked = evs.iter().rfind(|e| e.kind.as_str() == "question.escalated").unwrap().data.clone().unwrap();
@@ -146,7 +144,7 @@ async fn approval(h: &Harness) -> (String, String, String) {
 }
 
 async fn reply(h: &Harness, run: &str, to: &str, text: &str) -> (String, bool) {
-    tool(&h.runs, run, "lead", "reply", json!({ "subtask": to, "text": text })).await
+    tool(&h.runs, run, "lead", "send", json!({ "to": to, "text": text })).await
 }
 
 /// Why each request of `run` came to the person.

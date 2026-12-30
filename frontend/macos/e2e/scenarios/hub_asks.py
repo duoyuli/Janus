@@ -7,7 +7,7 @@ import re
 from app import drawn
 from lib import git_repo, wait
 from scenarios import scenario
-from scenarios.steward import ask, call, same_view
+from scenarios.steward import ask, call, call_unnamed, same_view
 from stand_in_steward import stand_in_sidecar
 
 
@@ -63,7 +63,7 @@ def hub_asks(ctx, c):
         lead = run.lead()
 
         def lead_asks(question):
-            text, err = lead.call("ask_user", {"question": question, "why": "只有你能定", "options": ["按月", "按周"]})
+            text, err = lead.call("ask", {"question": question, "options": ["按月", "按周"]})
             c(not err, f"负责人提问：{question}（{text[:30]}）")
             key = run.wait_event("question.escalated", data__question=question)["data"]["key"]
             return key, number_in(chat, question)
@@ -150,7 +150,7 @@ def hub_asks(ctx, c):
         chat.act("cancel")
         t.fake.wait_call("lead resumed ")
         lead = run.lead()
-        text, err = lead.call("ask_user", {"question": "要不要归档？", "why": "只有你能定"})
+        text, err = lead.call("ask", {"question": "要不要归档？"})
         c(not err, "接口人停了以后，负责人再提问")
         asked = wait(lambda: [e for e in pending(ctx, run) if "要不要归档" in json.dumps(e, ensure_ascii=False)], "直接问用户", 30)[0]
         c(not asked.get("at"), "接口人停了：问题直接问用户，点开是任务自己的页")
@@ -180,11 +180,11 @@ def hub_steward(ctx, c):
         # The chat's own reply took a number before it.
         n = int(parts["src"].rsplit("#", 1)[1])
         c(parts["src"].startswith("等你审批 #") and parts["title"] == "写说明" and parts["solo"] == chat.id, f"写着编号和哪件活，打开的是接口人的对话（{text.splitlines()[0]}）")
-        refused = said(ask(ctx, "现在怎样", call("answer_run", {"n": n, "choice": "A"})))
+        refused = said(ask(ctx, "现在怎样", call_unnamed("send", {"to": f"#{n}", "text": "选 A"})))
         c(f"没有点到 #{n}" in refused and not work.has("approval.granted"), f"用户没点到编号，管家替他批准被拒（{refused[:40]}）")
-        refused = said(ask(ctx, "让他快点", call("tell_run", {"run": work.id, "text": "快点"})))
-        c(f"把话转给派它的对话（{chat.id}）" in refused, "管家不越过接口人给那件活带话")
-        ask(ctx, f"#{n} 选 A", call("answer_run", {"n": n, "choice": "A"}))
+        refused = said(ask(ctx, "让他快点", call("send", {"to": work.id, "text": "快点"})))
+        c(f"把话说给派它的对话（to 写 {chat.id}）" in refused, "管家不越过接口人给那件活带话")
+        ask(ctx, f"#{n} 选 A", call("send", {"to": f"#{n}", "text": "选 A"}))
         work.wait_event("approval.granted")
         c(True, "点到编号以后，批准发到那件活")
 

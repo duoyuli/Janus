@@ -122,9 +122,7 @@ mod spelling_tests {
     #[test]
     fn the_tools_the_view_reads_are_spelled_as_their_sets_spell_them() {
         let pairs = [
-            (JanusTool::Board, LeadTool::Board.as_str()),
             (JanusTool::Wait, LeadTool::Wait.as_str()),
-            (JanusTool::Reply, LeadTool::Reply.as_str()),
             (JanusTool::Orchestrate, LeadTool::Orchestrate.as_str()),
             (JanusTool::PublishArtifact, ArtifactTool::PublishArtifact.as_str()),
             (JanusTool::ReadArtifact, ArtifactTool::ReadArtifact.as_str()),
@@ -132,7 +130,7 @@ mod spelling_tests {
         for (tool, name) in pairs {
             assert_eq!(CalledTool::of(&CalledTool::janus_name(name)), CalledTool::Janus(Some(tool)), "{name}");
         }
-        assert_eq!(CalledTool::of("janus.retry"), CalledTool::Janus(None));
+        assert_eq!(CalledTool::of("janus.amend"), CalledTool::Janus(None));
         assert_eq!(CalledTool::of("execute"), CalledTool::Agent);
     }
 }

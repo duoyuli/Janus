@@ -2,7 +2,8 @@
 //! them. Each run on a git repository works in its own worktree under `<Janus home>/work/goals`, so runs
 //! on one repository do not write over each other. The worktree starts from the person's `HEAD`,
 //! detached, and each delivery brings the run's result back (`bring_back`, called by
-//! `orchestrator/merge.rs`; for a delivery that did not, once the person asks for it): one commit, after any
+//! `orchestrator/merge.rs`; what a delivery held back, the lead brings with git once the person asks, and
+//! `found_on` finds it there): one commit, after any
 //! the run made itself, fast-forwarded onto the branch the person was on (or the run's own new
 //! branch). Janus never leaves a half-done merge in the person's checkout and never loses their
 //! uncommitted changes: changes that merge cleanly with the result are set aside and put back on
@@ -24,9 +25,11 @@ use std::sync::MutexGuard;
 
 mod copy;
 mod direct;
+mod found;
 mod place;
 pub use copy::{CARRIED, Carried, Left, brought_in, commit_uncommitted, left, tip_of};
 pub use direct::{Committed, NotCommitted, commit_all, named};
+pub use found::{OnBranch, branches_with, came, found_on, go_on_from, just_made};
 pub use place::{PlaceWhy, Placed, StartedBy, judge};
 
 /// Taken around every write to worktrees and the repositories they belong to (adding, rebuilding,

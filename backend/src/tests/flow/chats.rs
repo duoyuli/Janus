@@ -110,7 +110,7 @@ async fn a_chat_agent_cannot_reach_a_board() {
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["publish_artifact", "read_artifact"]);
-    for other in ["orchestrate", "board", "recall", "propose_employees"] {
+    for other in ["orchestrate", "status", "recall", "propose_employees"] {
         let (text, err) = c.call(other, json!({ "subtasks": [] })).await;
         assert!(err && text.contains("没有这个工具"), "{other}: {text}");
     }

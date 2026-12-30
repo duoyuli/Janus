@@ -243,7 +243,7 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
     .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
 
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "改用方案 B" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "send", json!({ "to": "T1", "text": "改用方案 B" })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1 after the reply", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.runs, &run);
@@ -260,7 +260,7 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
         })
     })
     .await;
-    let (_, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T2", "text": "先停一下" })).await;
+    let (_, err) = tool(&h.runs, &run, "lead", "send", json!({ "to": "T2", "text": "先停一下" })).await;
     assert!(!err);
     tokio::time::sleep(Duration::from_millis(800)).await;
     let evs = events(&h.runs, &run);

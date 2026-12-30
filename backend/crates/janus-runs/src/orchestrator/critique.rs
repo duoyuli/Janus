@@ -9,6 +9,7 @@ use crate::crew::as_goal;
 use janus_agents::kinds::{AgentKind, NativeWait};
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
+use janus_model::quote::quoted_under;
 use janus_model::run::critique::{Critique, Critiques, Scope, Step, Summary};
 use janus_model::run::issues::{Issue, IssueKind};
 use janus_model::run::subtasks::{MAX_ATTEMPTS, owns_clashes, upstream_of};
@@ -601,18 +602,18 @@ impl Runs {
             Undone::Failed => tr!(lang, "- {id}「{name}」：失败了", "- {id} \"{name}\": failed"),
             Undone::Nobody => tr!(
                 lang,
-                "- {id}「{name}」：没有人做，用 janus.retry 带上 member 另派，或者取消",
-                "- {id} \"{name}\": nobody does it; give it to someone with janus.retry and member, or cancel it"
+                "- {id}「{name}」：没有人做，用 orchestrate 的 redo 写明 member 另派，或者用 stop 取消",
+                "- {id} \"{name}\": nobody does it; give it to someone with redo of orchestrate, naming member, or cancel it with stop"
             ),
             Undone::Waits { target } => tr!(
                 lang,
-                "- {id}「{name}」：没有开始，在等 {target} 的问题解决，或者你用 janus.issues 写明不改",
-                "- {id} \"{name}\": not started; it waits for {target}'s issues to be resolved, or for you to say with janus.issues why they stay"
+                "- {id}「{name}」：没有开始，在等 {target} 的问题解决，或者你用 issues 写明不改",
+                "- {id} \"{name}\": not started; it waits for {target}'s issues to be resolved, or for you to say with issues why they stay"
             ),
             Undone::Follows { issue, by } => tr!(
                 lang,
-                "- {id}「{name}」：{by} 已经改好 {issue}，它的成果也受影响，还没有跟着改；用 janus.retry 安排，note 里写明 {by} 改了什么",
-                "- {id} \"{name}\": {by} has fixed {issue}, which affects its work too, and it has not followed yet; have it done with janus.retry, saying in note what {by} changed"
+                "- {id}「{name}」：{by} 已经改好 {issue}，它的成果也受影响，还没有跟着改；用 send 让它跟着改，写明 {by} 改了什么",
+                "- {id} \"{name}\": {by} has fixed {issue}, which affects its work too, and it has not followed yet; have it done with send, saying what {by} changed"
             ),
         };
         let lines = left.iter().map(line).collect::<Vec<_>>().join("\n");
@@ -762,10 +763,10 @@ impl Run {
             .filter_map(|id| critiques.issues.get(id))
             .map(|i| match &i.subtask {
                 Some(s) => {
-                    let line = i.line(self.hub.lang);
-                    tr!(self.hub.lang, "{line}（{s}）", "{line} ({s})")
+                    let line = i.told(self.hub.lang);
+                    tr!(self.hub.lang, "{line}\n  （在 {s} 里）", "{line}\n  (in {s})")
                 }
-                None => i.line(self.hub.lang),
+                None => i.told(self.hub.lang),
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -806,11 +807,11 @@ impl Run {
             let line = self.issue_text(&[issue]);
             let st = self.hub.st.lock().unwrap();
             let result = st.subtasks.iter().find(|t| t.def.id == by).and_then(|t| t.result.clone());
-            let result = clip(&result.unwrap_or_default(), 1200);
+            let result = quoted_under(&clip(&result.unwrap_or_default(), 1200), lang);
             lines.push(tr!(
                 lang,
-                "{line}\n  这条由 {by} 改，已经改完；你只把自己的成果里受影响的地方跟着改对。{by} 交的结果：{result}",
-                "{line}\n  {by} fixed this one; only bring what it affects in your own work in line. What {by} handed in: {result}"
+                "{line}\n  这条由 {by} 改，已经改完；你只把自己的成果里受影响的地方跟着改对。{by} 交的结果{result}",
+                "{line}\n  {by} fixed this one; only bring what it affects in your own work in line. What {by} handed in{result}"
             ));
         }
         lines.join("\n")
@@ -878,8 +879,8 @@ impl Run {
         let issues = (!ids.is_empty()).then(|| self.issue_text(&ids))?;
         Some(tr!(
             lang,
-            "{critique} 要求改的这些问题没有能直接发回的执行者，由你处理：\n{issues}\n你自己做的部分自己改，别人做的用 janus.retry 交给人改；不该改的用 janus.issues 写明为什么。",
-            "Nobody could be sent these issues {critique} wants fixed, so they are yours to deal with:\n{issues}\nFix what you did yourself, and hand what others did to someone with janus.retry; for one that should stay, say why with janus.issues."
+            "{critique} 要求改的这些问题没有能直接发回的执行者，由你处理：\n{issues}\n你自己做的部分自己改，别人做的用 send 让人改；不该改的用 issues 写明为什么。",
+            "Nobody could be sent these issues {critique} wants fixed, so they are yours to deal with:\n{issues}\nFix what you did yourself, and have others fix what they did with send; for one that should stay, say why with issues."
         ))
     }
 }

@@ -366,6 +366,7 @@ fn drafts_not_gone_are_for_the_liaison_or_an_agent() {
     let path = temp_path("drafts-to-liaison");
     drop(crate::testkit::open_db(&path).unwrap());
     let mut conn = Connection::open(&path).unwrap();
+    crate::testkit::background_apart(&conn);
     let config = |kind: &str, id: &str, data: Value| {
         let sql = "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)";
         conn.execute(sql, [kind, id, &data.to_string()]).unwrap();
@@ -404,4 +405,95 @@ fn drafts_not_gone_are_for_the_liaison_or_an_agent() {
         assert_eq!(&serde_json::from_str::<Value>(&now).unwrap(), *to, "{id}");
     }
     assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "again");
+}
+
+/// Version 169: the background the steward found goes into the goal, and what it did names 接口人, the
+/// team, or the project a chat is in; again, nothing changes.
+#[test]
+fn what_the_steward_handed_off_says_who_does_it() {
+    let path = temp_path("steward-who-does-it");
+    drop(crate::testkit::open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    crate::testkit::background_apart(&conn);
+    conn.execute_batch(
+        r#"DELETE FROM configs WHERE kind = 'employee';
+           INSERT INTO configs (kind, id, data, updated_at) VALUES
+             ('employee', 'e-9', '{"name":"小林","seed":{"id":"liaison"}}', 0),
+             ('project', 'site', '{"name":"Site"}', 0);
+           INSERT INTO steward_dispatches (id, said, via, said_at, words, goal, context, state, run_id, project, who, created_at) VALUES
+             ('d1', 'u', 'app', 1, '', '修白屏', ' 上周改过登录 ', 'dispatched', 'r-desk', 'site', '{"employee":"e-9"}', 1),
+             ('d2', 'u', 'app', 1, '', '查定价', '', 'dispatched', 'r-temp', '', '{"agent":"cx"}', 1),
+             ('d3', 'u', 'app', 1, '', '写文档', '', 'dispatched', 'r-old', 'site', '{"employee":"ada"}', 1),
+             ('d4', 'u', 'app', 1, '', '发版', '', 'draft', NULL, 'gone', '{"employee":"e-9"}', 1);
+           INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin, chat_id)
+             VALUES ('r-below', 'chat', 't', '/w', '{}', 'running', 1, 'chat', 'r-desk');
+           INSERT INTO runs (id, goal, workdir, snapshot, status, created_at)
+             VALUES ('r-team', 'g', '/w', '{"team":{"name":"产品研发队"}}', 'running', 1);"#,
+    )
+    .unwrap();
+    let rows = [
+        (
+            "dispatched",
+            r#"{"dispatch":"d1","run":"r-desk","to":"chat","with":"小林"}"#,
+            json!({ "to": "liaison", "project": "Site" }),
+        ),
+        ("relayed", r#"{"run":"r-below","to":"chat","with":"小林"}"#, json!({ "to": "liaison", "project": "Site" })),
+        (
+            "dispatched",
+            r#"{"dispatch":"d2","run":"r-temp","to":"chat","with":"Codex"}"#,
+            json!({ "to": "chat", "with": "Codex", "project": null }),
+        ),
+        (
+            "answered",
+            r#"{"run":"r-old","to":"chat","with":"Ada"}"#,
+            json!({ "to": "chat", "with": "Ada", "project": "Site" }),
+        ),
+        ("drafted", r#"{"dispatch":"d4","to":"chat","with":"小林"}"#, json!({ "to": "liaison", "project": "gone" })),
+        (
+            "relayed",
+            r#"{"run":"r-lost","to":"chat","with":"Bob"}"#,
+            json!({ "to": "chat", "with": "Bob", "project": null }),
+        ),
+        (
+            "stopped",
+            r#"{"run":"r-team","to":"team","project":"Site"}"#,
+            json!({ "to": "team", "project": "Site", "team": "产品研发队", "reason": null }),
+        ),
+        (
+            "retried",
+            r#"{"run":"r-lost","to":"team","project":"Site"}"#,
+            json!({ "to": "team", "project": "Site", "team": "" }),
+        ),
+        ("brief", r#"{"id":"m1"}"#, json!({ "id": "m1" })),
+    ];
+    for (i, (kind, data, _)) in rows.iter().enumerate() {
+        let sql = "INSERT INTO steward_activity (id, kind, data, at) VALUES (?1, ?2, ?3, 1)";
+        conn.execute(sql, rusqlite::params![format!("a{i}"), kind, data]).unwrap();
+    }
+    let (goal, who) = (
+        Step::Custom(steps::steward::background_goes_in_the_goal),
+        Step::Custom(steps::steward::activity_says_who_does_it),
+    );
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, &goal, &given(None)).unwrap(), 1, "the one with any");
+    assert_eq!(apply(&tx, &who, &given(None)).unwrap(), 8);
+    let goal_of = |id: &str| -> String {
+        tx.query_row("SELECT goal FROM steward_dispatches WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(goal_of("d1"), "修白屏\n\n背景（推测）：\n上周改过登录");
+    assert_eq!(goal_of("d2"), "查定价");
+    for (i, (kind, was, to)) in rows.iter().enumerate() {
+        let now: String =
+            tx.query_row("SELECT data FROM steward_activity WHERE id = ?1", [format!("a{i}")], |r| r.get(0)).unwrap();
+        let mut now: Value = serde_json::from_str(&now).unwrap();
+        // The rest of the row is as it was.
+        for of in ["dispatch", "run"] {
+            assert_eq!(now[of], serde_json::from_str::<Value>(was).unwrap()[of]);
+            now.as_object_mut().unwrap().remove(of);
+        }
+        assert_eq!(&now, to, "{kind} {was}");
+    }
+    for step in [goal, who] {
+        assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "again");
+    }
 }

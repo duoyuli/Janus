@@ -31,15 +31,6 @@ impl Withdrawal {
         }
     }
 
-    /// What the question's post says in `l` once it was withdrawn so.
-    pub fn settled(self, l: Lang) -> &'static str {
-        match self {
-            Withdrawal::Replied => {
-                l.pick("已撤回：你在对话里回复了负责人", "Withdrawn: you replied to the lead in the conversation")
-            }
-        }
-    }
-
     /// `decision.withdrawn` for the lead's question `key`, by the lead that withdrew it.
     pub fn event(self, key: &str) -> Ev {
         ev(EventKind::DecisionWithdrawn, Actor::Lead, self.text(Lang::Zh))

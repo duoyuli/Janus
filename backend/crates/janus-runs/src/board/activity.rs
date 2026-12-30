@@ -1,30 +1,32 @@
-//! How a subtask is being done, for whoever asks the board (`board` with `activity`, `after` or
-//! `entry`): what its assignee said, thought and called, read from the run's events and bounded in
+//! What `status` shows, and how a subtask is being done: what its assignee said, thought and called, read from the run's events and bounded in
 //! length, and one entry of it in full. Facts only: what they mean is the reader's to judge.
 
 use crate::Runs;
-use crate::board::entries::titled;
 use crate::board::tools::no_subtask;
+use crate::lead::member_lines;
 use crate::orchestrator::*;
 use janus_base::lang::Lang;
-use janus_base::numbered::{self, Asked, Record};
+use janus_base::numbered;
 use janus_base::text::{clip, duration, one_line, span, tail};
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
+use janus_model::quote::quoted;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::status::SubtaskStatus;
+use janus_model::tools::common::{StatusArgs, read};
 use janus_model::tools::{CallEnd, janus_echo};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-/// A subtask's activity, as its parts name it.
-const ACTIVITY: Record = Record {
-    what: ("过程", "activity"),
-    latest: ("传 activity: true、不传 after", "give activity: true without after"),
-};
+/// How many characters of entries `status` lists with a subtask's state, and before and after one it opens.
+const OUTLINE: usize = 8000;
+const BEFORE: usize = 6000;
+const AFTER: usize = 3000;
+/// The most entries of one listing.
+const ENTRIES: usize = 80;
 /// How much of the latest thought a listing shows, and of an earlier one.
 const THOUGHT: usize = 1000;
 const THOUGHT_LINE: usize = 80;
@@ -48,87 +50,58 @@ const KINDS: [EventKind; 9] = [
     EventKind::MessageRetracted,
 ];
 
-/// What a call of `board` asks to see of a subtask.
-#[derive(Debug, PartialEq)]
-enum Shown {
-    Overview,
-    /// The latest activity, or what came after an entry.
-    Activity {
-        after: Option<i64>,
-    },
-    Entry(i64),
-}
-
-impl Shown {
-    /// `activity: false` beside `after: 0` says that both were only filled in (`Record::asked`).
-    fn of(args: &Value, lang: Lang) -> Result<Shown, String> {
-        let activity = match &args["activity"] {
-            Value::Null => None,
-            Value::String(s) => Some(s.trim().eq_ignore_ascii_case("true")),
-            v => Some(*v == true),
-        };
-        let Asked { after, entry } = ACTIVITY.asked(args, activity == Some(false), lang)?;
-        Ok(match entry {
-            Some(n) => Shown::Entry(n),
-            None if after.is_some() || activity == Some(true) => Shown::Activity { after },
-            None => Shown::Overview,
-        })
-    }
-}
-
 impl Runs {
-    /// What `board` answers about the subtask `args` names, to the lead and to a collaborator
-    /// alike; `None` when they name none.
-    pub fn board_subtask(&self, run: &Run, args: &Value) -> Option<Result<String, String>> {
-        let lang = run.hub.lang;
-        let shown = match Shown::of(args, lang) {
-            Ok(shown) => shown,
-            Err(wrong) => return Some(Err(wrong)),
-        };
-        let Some(subtask) = args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) else {
-            return (shown != Shown::Overview).then(|| {
-                Err(tr!(
-                    lang,
-                    "看过程要写明是哪个子任务：同时传 subtask",
-                    "Say whose activity you want: give subtask as well"
-                ))
-            });
-        };
-        Some(match shown {
-            Shown::Overview => self.subtask_detail(run, subtask),
-            shown => self.subtask_activity(run, subtask, &shown),
-        })
-    }
-
-    /// The activity of `subtask`, or one entry of it. Not of a critique: it judges on its own, and
-    /// what it found is on the board once it hands it in.
+    /// What `status` answers the lead (`me` none) and the collaborator on subtask `me`: without `id` the team, all
+    /// subtasks and where the result is; with it that subtask, what came of it and how it is being done; with `entry`
+    /// one entry of that in full, and those around it. It only looks: what `wait` has for the lead stays there.
     // @project-doc docs/domains/20261223-runs.md#tools
-    fn subtask_activity(&self, run: &Run, subtask: &str, shown: &Shown) -> Result<String, String> {
+    pub fn board_status(&self, run: &Run, me: Option<&str>, args: &Value) -> Result<String, String> {
         let lang = run.hub.lang;
-        let (head, running) = {
-            let st = run.hub.st.lock().unwrap();
-            let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
-                return Err(no_subtask(lang, subtask));
-            };
-            if t.def.critique.is_some() {
+        let StatusArgs { id, entry } = read(args, lang)?;
+        // Some models fill in every argument: what is empty asks for nothing.
+        let id = id.as_deref().map(str::trim).filter(|id| !id.is_empty());
+        let entry = entry.filter(|n| *n != 0);
+        let Some(id) = id else {
+            if entry.is_some() {
                 return Err(tr!(
                     lang,
-                    "{subtask} 是挑错，它的过程不给别人看。它发现的问题，只传 subtask 就能看到。",
-                    "{subtask} is a critique, whose activity is not shown to others. Give subtask alone to see the issues it found."
+                    "entry 要和 id 一起写：写明是哪个子任务的",
+                    "entry goes with id: say whose conversation it is in"
                 ));
             }
-            (
-                format!("{} · {}", titled(lang, subtask, &t.def.title), run.stands(t)),
-                t.status() == SubtaskStatus::Running,
-            )
+            let subtasks = self.board_subtasks(run, me)?;
+            if me.is_some() {
+                return Ok(subtasks);
+            }
+            let team = member_lines(run);
+            let mut said = tr!(lang, "协作者：\n{team}\n\n{subtasks}", "Collaborators:\n{team}\n\n{subtasks}");
+            if let Some(result) = self.where_result_is(run) {
+                said.push_str(&tr!(lang, "\n\n结果：\n{result}", "\n\nThe result:\n{result}"));
+            }
+            return Ok(said);
         };
+        let (critique, running) = {
+            let st = run.hub.st.lock().unwrap();
+            let Some(t) = st.subtasks.iter().find(|t| t.def.id == id) else { return Err(no_subtask(lang, id)) };
+            (t.def.critique.is_some(), t.status() == SubtaskStatus::Running)
+        };
+        // A critique judges on its own; what it found is on the board once it hands it in.
+        if critique {
+            return match entry {
+                None => self.subtask_detail(run, id),
+                Some(_) => Err(tr!(
+                    lang,
+                    "{id} 是挑错，它的过程不给别人看。它发现的问题，只写 id 就能看到。",
+                    "{id} is a critique, whose conversation is not shown to others. Give id alone to see the issues it found."
+                )),
+            };
+        }
         let events = self.k.db.events_of_kinds(&run.hub.id, &KINDS).map_err(|e| format!("{e:#}"))?;
-        let entries = entries(&events, subtask, running);
-        let page = Page { subtask, entries: &entries, name: &|m| run.hub.member_name(m), now: now_ms(), lang };
-        match shown {
-            Shown::Entry(n) => page.entry(*n),
-            Shown::Activity { after } => Ok(format!("{head}\n{}", page.list(*after))),
-            Shown::Overview => self.subtask_detail(run, subtask),
+        let entries = entries(&events, id, running);
+        let page = Page { subtask: id, entries: &entries, name: &|m| run.hub.member_name(m), now: now_ms(), lang };
+        match entry {
+            Some(n) => page.entry(n),
+            None => Ok(format!("{}\n\n{}", self.subtask_detail(run, id)?, page.outline())),
         }
     }
 }
@@ -208,7 +181,7 @@ fn entries<'a>(events: &'a [Event], subtask: &str, running: bool) -> Vec<Entry<'
     out
 }
 
-/// A subtask's activity as one call of `board` answers it.
+/// A subtask's activity as one call of `status` answers it.
 struct Page<'a> {
     subtask: &'a str,
     entries: &'a [Entry<'a>],
@@ -219,36 +192,65 @@ struct Page<'a> {
 }
 
 impl Page<'_> {
-    /// The latest entries, or those after `after` from the earliest on: what does not fit is
-    /// counted, and says how to read it.
-    fn list(&self, after: Option<i64>) -> String {
+    /// The latest entries: what does not fit is counted, and says how to read it.
+    fn outline(&self) -> String {
         let lang = self.lang;
-        let Some(last) = self.entries.last() else {
+        if self.entries.is_empty() {
             return tr!(
                 lang,
                 "还没有过程：没有发言，也没有工具调用。",
                 "No activity yet: nothing said, no tool called."
             );
-        };
-        let thought = self.entries.iter().rfind(|x| x.e.kind() == EventKind::MemberThought).map(|x| x.e.seq);
-        let numbers: Vec<i64> = self.entries.iter().map(|x| x.e.seq).collect();
-        let block = |i: usize, left| self.block(&self.entries[i], thought == Some(numbers[i]), left);
-        let Some(part) = ACTIVITY.part(&numbers, after, block, lang) else {
-            return ACTIVITY.nothing_newer(last.e.seq, &self.ago(last), lang);
-        };
-        let from = numbers[part.shown.start];
-        let mut out = vec![part.head];
-        out.extend(after.is_none().then(|| self.last_words(from)).flatten());
+        }
+        let mut shown = self.fitting((0..self.entries.len()).rev(), OUTLINE);
+        shown.reverse();
+        let (n, all) = (shown.len(), self.entries.len());
+        let mut out = vec![match all - n {
+            0 => tr!(lang, "过程，共 {n} 条：", "What went on, {n} entries:"),
+            rest => tr!(
+                lang,
+                "最近的过程，{n} 条，更早还有 {rest} 条：",
+                "What went on lately, {n} entries; {rest} earlier ones are not listed:"
+            ),
+        }];
+        out.extend(shown.first().and_then(|(i, _)| self.last_words(self.entries[*i].e.seq)));
+        out.extend(self.under_attempts(shown));
+        out.push(
+            lang.pick(
+                "看某一条的全文和前后的过程，把它的编号写进 entry，和 id 一起写；写更早的编号就往前翻。",
+                "For one entry in full and what is around it, give its number as entry, together with id; an earlier number reads further back.",
+            )
+            .into(),
+        );
+        out.join("\n")
+    }
+
+    /// The entries at `places` in turn, each written, until one does not fit in `room` characters.
+    fn fitting(&self, places: impl Iterator<Item = usize>, room: usize) -> Vec<(usize, String)> {
+        let thought = self.entries.iter().rposition(|x| x.e.kind() == EventKind::MemberThought);
+        let mut left = room;
+        let mut out = vec![];
+        for i in places.take(ENTRIES) {
+            let Some(b) = self.block(&self.entries[i], thought == Some(i), left) else { break };
+            left = left.saturating_sub(b.chars().count());
+            out.push((i, b));
+        }
+        out
+    }
+
+    /// Entries in order, each attempt's under a line that says whose it was.
+    fn under_attempts(&self, shown: Vec<(usize, String)>) -> Vec<String> {
         let mut attempt = 0;
-        for (x, block) in self.entries[part.shown].iter().zip(part.blocks) {
+        let mut out = vec![];
+        for (i, block) in shown {
+            let x = &self.entries[i];
             if x.attempt != attempt {
                 attempt = x.attempt;
                 out.push(format!("— {} —", self.attempt(x)));
             }
             out.push(block);
         }
-        out.push(part.foot);
-        out.join("\n")
+        out
     }
 
     /// Where the latest message and thought are when they came before `from`, the first entry
@@ -259,7 +261,7 @@ impl Page<'_> {
         let at: Vec<String> = [EventKind::MemberMessage, EventKind::MemberThought]
             .into_iter()
             .filter_map(before)
-            .map(|x| format!("{} #{}", self.what(x), x.e.seq))
+            .map(|x| format!("{} {}", self.what(x), x.e.seq))
             .collect();
         let at = (!at.is_empty()).then(|| at.join(lang.list_sep()))?;
         Some(tr!(lang, "最近的发言或思考在更前面：{at}", "What it last said or thought came earlier: {at}"))
@@ -270,34 +272,35 @@ impl Page<'_> {
     fn block(&self, x: &Entry<'_>, latest: bool, left: usize) -> Option<String> {
         let lang = self.lang;
         let (n, what, ago) = (x.e.seq, self.what(x), self.ago(x));
-        let head = tr!(lang, "#{n} {what}（{ago}）：", "#{n} {what} ({ago}): ");
+        let head = tr!(lang, "{n} {what}（{ago}）：", "{n} {what} ({ago}): ");
         let text = said(x.e);
-        let line = match x.e.kind() {
+        let block = match x.e.kind() {
             EventKind::MemberMessage => {
-                return numbered::long(&head, text, str::to_owned, left, n, lang);
+                return numbered::long(head.trim_end(), text, quoted, left, n, lang);
             }
-            EventKind::MemberThought if latest => clip(text, THOUGHT),
-            EventKind::MemberThought => one_line(text, THOUGHT_LINE),
-            EventKind::UserMessage => one_line(text, TOLD_LINE),
-            _ => one_line(&called(x.e), CALL_LINE),
+            EventKind::MemberThought if latest => format!("{}\n{}", head.trim_end(), quoted(&clip(text, THOUGHT))),
+            EventKind::MemberThought => format!("{}\n{}", head.trim_end(), quoted(&one_line(text, THOUGHT_LINE))),
+            EventKind::UserMessage if by_user(x.e) => format!("{head}{}", one_line(text, TOLD_LINE)),
+            EventKind::UserMessage => format!("{}\n{}", head.trim_end(), quoted(&one_line(text, TOLD_LINE))),
+            _ => format!("{head}{}", one_line(&called(x.e), CALL_LINE)),
         };
-        let block = format!("{head}{line}");
         (block.chars().count() <= left).then_some(block)
     }
 
-    /// Entry `n` in full. A number of anything else, another subtask's or another kind of event,
+    /// Entry `n` in full, with those before and after it. A number of anything else, another subtask's or another kind of event,
     /// is as unknown as one that does not exist.
     fn entry(&self, n: i64) -> Result<String, String> {
         let (lang, subtask) = (self.lang, self.subtask);
-        let Some(x) = self.entries.iter().find(|x| x.e.seq == n || x.began == Some(n)) else {
+        let Some(at) = self.entries.iter().position(|x| x.e.seq == n || x.began == Some(n)) else {
             return Err(tr!(
                 lang,
-                "{subtask} 的过程里没有 #{n}。先传 subtask 和 activity: true 看有哪些编号。",
-                "{subtask}'s activity has no #{n}. Give subtask and activity: true first to see the numbers."
+                "{subtask} 的过程里没有第 {n} 条。先只写 id 看有哪些编号。",
+                "{subtask} has no entry {n}. Give id alone first to see the numbers."
             ));
         };
+        let x = &self.entries[at];
         let (n, what, ago) = (x.e.seq, self.what(x), self.ago(x));
-        let mut head = format!("{subtask} · #{n} {what} · {ago}");
+        let mut head = format!("{subtask} · {n} {what} · {ago}");
         if x.attempt > 0 {
             head.push_str(&format!(" · {}", self.attempt(x)));
         }
@@ -305,7 +308,31 @@ impl Page<'_> {
         if matches!(x.e.kind(), EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted) {
             out.extend(self.call(x));
         } else {
-            out.push(numbered::full(said(x.e), str::to_owned, lang));
+            let lay = if by_user(x.e) { str::to_owned } else { quoted };
+            out.push(numbered::full(said(x.e), lay, lang));
+        }
+        let mut before = self.fitting((0..at).rev(), BEFORE);
+        before.reverse();
+        let after = self.fitting(at + 1..self.entries.len(), AFTER);
+        if !before.is_empty() {
+            let head = match at - before.len() {
+                0 => tr!(lang, "\n在它之前：", "\nBefore it:"),
+                rest => {
+                    tr!(lang, "\n在它之前（更早还有 {rest} 条）：", "\nBefore it ({rest} earlier ones are not listed):")
+                }
+            };
+            out.push(head);
+            out.extend(self.under_attempts(before));
+        }
+        if !after.is_empty() {
+            let head = match self.entries.len() - at - 1 - after.len() {
+                0 => tr!(lang, "\n在它之后：", "\nAfter it:"),
+                rest => {
+                    tr!(lang, "\n在它之后（后面还有 {rest} 条）：", "\nAfter it ({rest} later ones are not listed):")
+                }
+            };
+            out.push(head);
+            out.extend(self.under_attempts(after));
         }
         Ok(out.join("\n"))
     }
@@ -324,7 +351,7 @@ impl Page<'_> {
             args => serde_json::to_string_pretty(args).unwrap_or_default(),
         });
         let whole = d["full"]["inputChars"].as_u64().map_or_else(|| input.chars().count(), |n| n as usize);
-        let shown = clip(&input, INPUT);
+        let shown = quoted(&clip(&input, INPUT));
         out.push(tr!(lang, "参数：\n{shown}", "Input:\n{shown}"));
         if whole > INPUT {
             out.push(tr!(
@@ -352,7 +379,7 @@ impl Page<'_> {
         // everything else, marked where it was cut.
         let at_end = full.is_some();
         let cut_on_record = !at_end && output.ends_with('…');
-        let shown = if at_end { tail(output, OUTPUT) } else { clip(output, OUTPUT) };
+        let shown = quoted(&if at_end { tail(output, OUTPUT) } else { clip(output, OUTPUT) });
         out.push(tr!(lang, "输出：\n{shown}", "Output:\n{shown}"));
         if whole > OUTPUT || cut_on_record {
             let part = match (at_end, cut_on_record) {
@@ -388,7 +415,7 @@ impl Page<'_> {
         let ends = match (x.e.kind(), d["status"].as_str().and_then(CallEnd::parse), exit) {
             (EventKind::MemberMessage, ..) => return lang.pick("发言", "Said").into(),
             (EventKind::MemberThought, ..) => return lang.pick("思考", "Thought").into(),
-            (EventKind::UserMessage, ..) if x.e.actor() == Actor::User => {
+            (EventKind::UserMessage, ..) if by_user(x.e) => {
                 return lang.pick("用户对它说", "The user told it").into();
             }
             (EventKind::UserMessage, ..) => return lang.pick("收到的话", "Was told").into(),
@@ -413,6 +440,11 @@ impl Page<'_> {
         let ago = span((self.now - x.e.ts).max(0), self.lang);
         tr!(self.lang, "{ago}前", "{ago} ago")
     }
+}
+
+/// Whether the person wrote it.
+fn by_user(e: &Event) -> bool {
+    e.kind() == EventKind::UserMessage && e.actor() == Actor::User
 }
 
 /// What a message or thought says, whole.
@@ -472,8 +504,8 @@ mod tests {
         f(&Page { subtask: "T1", entries: &entries, name: &name, now: log.last_ts(), lang: Lang::En })
     }
 
-    fn list(log: &Log, after: Option<i64>) -> String {
-        on(log, true, |p| p.list(after))
+    fn list(log: &Log) -> String {
+        on(log, true, |p| p.outline())
     }
 
     fn entry(log: &Log, n: i64) -> Result<String, String> {
@@ -482,7 +514,7 @@ mod tests {
 
     /// The numbers of the entries a listing shows.
     fn numbers(list: &str) -> Vec<i64> {
-        list.lines().filter_map(|l| l.strip_prefix('#')?.split(' ').next()?.parse().ok()).collect()
+        list.lines().filter_map(|l| l.split_once(' ')?.0.parse().ok()).collect()
     }
 
     fn log(events: impl IntoIterator<Item = E>) -> Log {
@@ -504,18 +536,18 @@ mod tests {
             call("c", json!({ "exit": 1, "mcp": { "server": "github", "tool": "get_issue", "via": "router" } })),
             running("d"),
         ]);
-        let text = list(&log, None);
+        let text = list(&log);
         assert_eq!(
             text,
-            "The whole activity, 6 entries:\n— Attempt 1 · M1 —\n#2 Thought (5 s ago): maybe\nanother way\n\
-             #3 Said (4 s ago): \nAll tests pass.\n\n- one\n- two\n\
-             #4 Tool [failed, exit code 101] (3 s ago): execute cargo test\n\
-             #5 Tool (2 s ago): edit a.rs b.rs\n\
-             #6 Tool [exit code 1] (1 s ago): github.get_issue cargo test\n\
-             #7 Tool [still running] (0 s ago): execute cargo build\n\
-             For one entry in full give entry, such as entry: 2; for only what is new later, after: 7."
+            "What went on, 6 entries:\n— Attempt 1 · M1 —\n2 Thought (5 s ago):\n> maybe\n> another way\n\
+             3 Said (4 s ago):\n> All tests pass.\n>\n> - one\n> - two\n\
+             4 Tool [failed, exit code 101] (3 s ago): execute cargo test\n\
+             5 Tool (2 s ago): edit a.rs b.rs\n\
+             6 Tool [exit code 1] (1 s ago): github.get_issue cargo test\n\
+             7 Tool [still running] (0 s ago): execute cargo build\n\
+             For one entry in full and what is around it, give its number as entry, together with id; an earlier number reads further back."
         );
-        assert!(on(&log, false, |p| p.list(None)).contains("#7 Tool [never came back]"), "nobody is at work any more");
+        assert!(on(&log, false, |p| p.outline()).contains("7 Tool [never came back]"), "nobody is at work any more");
     }
 
     /// Only the latest thought is shown at length; the ones before it are a line each.
@@ -523,10 +555,10 @@ mod tests {
     fn an_earlier_thought_is_one_line() {
         let long = "word ".repeat(400);
         let log = log([of("member.thought", json!({ "text": long })), of("member.thought", json!({ "text": long }))]);
-        let text = list(&log, None);
-        let sizes: Vec<usize> = text.lines().filter(|l| l.starts_with('#')).map(|l| l.chars().count()).collect();
+        let text = list(&log);
+        let sizes: Vec<usize> = text.lines().filter(|l| l.starts_with('>')).map(|l| l.chars().count()).collect();
         assert!(sizes[0] < 120 && (1000..1100).contains(&sizes[1]), "{sizes:?}");
-        assert!(entry(&log, 1).unwrap().ends_with(long.trim()), "both are there in full");
+        assert!(entry(&log, 1).unwrap().contains(long.trim()), "both are there in full");
     }
 
     /// A call that came back takes its start's place, and is found by either number; its id may be
@@ -536,10 +568,10 @@ mod tests {
         let janus = |kind: &str| {
             of(
                 kind,
-                json!({ "callId": "1", "tool": "janus.board", "args": { "subtask": "T2" }, "output": "…", "status": "completed" }),
+                json!({ "callId": "1", "tool": "janus.status", "args": { "id": "T2" }, "output": "…", "status": "completed" }),
             )
         };
-        let echo = json!({ "server": "janus", "tool": "board" });
+        let echo = json!({ "server": "janus", "tool": "status" });
         let log = log([
             running("1"),
             janus("tool.started"),
@@ -549,8 +581,8 @@ mod tests {
             janus("tool.started"),
             janus("tool.completed"),
         ]);
-        assert_eq!(numbers(&list(&log, None)), [4, 5, 7]);
-        assert_eq!(entry(&log, 1), entry(&log, 5), "asked for by the number it had while it ran");
+        assert_eq!(numbers(&list(&log)), [4, 5, 7]);
+        assert_eq!(entry(&log, 1).unwrap(), entry(&log, 5).unwrap(), "asked for by the number it had while it ran");
         assert!(entry(&log, 3).is_err(), "the agent's report of a call Janus has on record");
     }
 
@@ -558,15 +590,15 @@ mod tests {
     /// record is left out all the same, not shown as one that never came back.
     #[test]
     fn an_agents_report_named_late_leaves_nothing_running() {
-        let echo = json!({ "server": "janus", "tool": "board" });
-        let done = of("tool.completed", json!({ "callId": "1", "tool": "janus.board", "status": "completed" }));
+        let echo = json!({ "server": "janus", "tool": "status" });
+        let done = of("tool.completed", json!({ "callId": "1", "tool": "janus.status", "status": "completed" }));
         let mut log = log([running("x"), done, call("x", json!({ "mcp": echo }))]);
         for at_work in [true, false] {
-            assert_eq!(numbers(&on(&log, at_work, |p| p.list(None))), [2]);
+            assert_eq!(numbers(&on(&log, at_work, |p| p.outline())), [2]);
         }
         assert!(entry(&log, 1).is_err());
         log.add(running("y"));
-        assert_eq!(numbers(&list(&log, None)), [2, 4], "a call of its own still shows");
+        assert_eq!(numbers(&list(&log)), [2, 4], "a call of its own still shows");
     }
 
     /// Each attempt is told from the others, also for what is recorded without one.
@@ -577,21 +609,24 @@ mod tests {
         let mut second = said("second");
         second.0.attempt = Some(2);
         let log = log([started(1, "m1"), said("first"), running("a"), started(2, "m2"), second, by_janus]);
-        let text = list(&log, None);
-        let heads: Vec<&str> =
-            text.lines().filter(|l| l.starts_with(['—', '#'])).map(|l| l.split(" (").next().unwrap()).collect();
+        let text = list(&log);
+        let heads: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with('—') || !numbers(l).is_empty())
+            .map(|l| l.split(" (").next().unwrap())
+            .collect();
         assert_eq!(
             heads,
             [
                 "— Attempt 1 · M1 —",
-                "#2 Said",
-                "#3 Tool [never came back]",
+                "2 Said",
+                "3 Tool [never came back]",
                 "— Attempt 2 · M2 —",
-                "#5 Said",
-                "#6 Tool [failed]"
+                "5 Said",
+                "6 Tool [failed]"
             ]
         );
-        assert!(entry(&log, 6).unwrap().starts_with("T1 · #6 Tool [failed] · 0 s ago · Attempt 2 · M2"));
+        assert!(entry(&log, 6).unwrap().starts_with("T1 · 6 Tool [failed] · 0 s ago · Attempt 2 · M2"));
     }
 
     /// What the assignee was told is there, from whom, unless it was taken back; one sent to the
@@ -609,41 +644,42 @@ mod tests {
             ev("message.routed").subtask("T2").data(json!({ "id": "elsewhere", "delivery": "steer" })),
             ev("message.retracted").data(json!({ "id": "taken back" })),
         ]);
-        let text = list(&log, None);
+        let text = list(&log);
         assert!(
-            text.contains("#1 The user told it (6 s ago): use blue\n#4 Was told (3 s ago): The lead: go on"),
+            text.contains("1 The user told it (6 s ago): use blue\n4 Was told (3 s ago):\n> The lead: go on"),
             "{text}"
         );
         assert_eq!(numbers(&text), [1, 4]);
     }
 
-    /// Hundreds of entries come as the latest that fit, with how many came before; reading on from
-    /// the start by the numbers given reaches every one of them once.
+    /// Hundreds of entries come as the latest that fit, with how many came before; opening the first one listed
+    /// each time reads all the way back.
     #[test]
     fn a_long_activity_is_bounded_and_read_in_parts() {
         let long = "长".repeat(3000);
         let log = log((0..400)
             .map(|i| if i % 9 == 0 { said(&long) } else { call(&i.to_string(), json!({ "input": "x".repeat(240) })) }));
-        let within = |text: &str| assert!(text.chars().count() < LISTED + 600, "{}", text.chars().count());
-        let latest = list(&log, None);
+        let within = |text: &str| assert!(text.chars().count() < LISTED + 3000, "{}", text.chars().count());
+        let latest = list(&log);
         within(&latest);
         let shown = numbers(&latest);
         assert_eq!(shown.last(), Some(&400));
         assert!(latest.contains(&format!("; {} earlier ones are not listed", 400 - shown.len())), "{latest}");
 
-        let (mut after, mut seen) = (0, vec![]);
-        while after < 400 {
-            let part = list(&log, Some(after));
+        let mut at = shown[0];
+        let mut seen = shown.len();
+        while at > 1 {
+            let part = entry(&log, at).unwrap();
             within(&part);
-            let shown = numbers(&part);
-            let rest = 400 - seen.len() - shown.len();
-            assert!(rest == 0 || part.contains(&format!("; {rest} later ones are not listed")), "{part}");
-            after = *shown.last().unwrap();
-            seen.extend(shown);
+            let before: Vec<i64> = numbers(&part).into_iter().filter(|n| *n < at).collect();
+            assert!(before.windows(2).all(|w| w[1] == w[0] + 1) && before.last() == Some(&(at - 1)), "{part}");
+            assert!(numbers(&part).contains(&(at + 1)), "and what came next: {part}");
+            let rest = before[0] - 1;
+            assert!(rest == 0 || part.contains(&format!("({rest} earlier ones are not listed)")), "{part}");
+            seen += before.len();
+            at = before[0];
         }
-        assert_eq!(seen, (1..=400).collect::<Vec<i64>>());
-        assert_eq!(list(&log, Some(400)), "Nothing newer; the latest entry is #400 (0 s ago).");
-        assert_eq!(numbers(&list(&log, Some(398))), [399, 400], "only what is new");
+        assert_eq!(seen, 400);
     }
 
     /// A row of calls long enough to leave out what was last said and thought says where they are.
@@ -651,24 +687,19 @@ mod tests {
     fn a_row_of_calls_says_where_the_last_words_are() {
         let words = [said("the plan"), of("member.thought", json!({ "text": "hm" }))];
         let mut log = log(words.into_iter().chain((0..200).map(|i| call(&i.to_string(), json!({})))));
-        let text = list(&log, None);
-        assert_eq!(
-            text.lines().nth(1),
-            Some("What it last said or thought came earlier: Said #1, Thought #2"),
-            "{text}"
-        );
-        assert!(!list(&log, Some(0)).contains("came earlier"));
+        let text = list(&log);
+        assert_eq!(text.lines().nth(1), Some("What it last said or thought came earlier: Said 1, Thought 2"), "{text}");
         log.add(said("done"));
-        assert_eq!(list(&log, None).lines().nth(1), Some("What it last said or thought came earlier: Thought #2"));
+        assert_eq!(list(&log).lines().nth(1), Some("What it last said or thought came earlier: Thought 2"));
     }
 
     /// The longest thing an agent said comes whole; one longer than a listing holds is cut and says so.
     #[test]
     fn a_long_message_is_whole_or_says_it_is_cut() {
-        let whole = "话".repeat(8600);
-        assert!(list(&log([said(&whole)]), None).contains(&whole));
+        let whole = "话".repeat(7000);
+        assert!(list(&log([said(&whole)])).contains(&whole));
         let huge = log([said("before"), said(&"话".repeat(20_000))]);
-        let text = list(&huge, None);
+        let text = list(&huge);
         assert!(text.contains("(20000 characters, cut here; entry: 2 has the rest)"), "{text}");
         assert_eq!(numbers(&text), [2]);
         let text = entry(&huge, 2).unwrap();
@@ -692,13 +723,13 @@ mod tests {
             ),
         ]);
         let text = entry(&log, 1).unwrap();
-        assert!(text.contains("Took: 2 sec\nInput:\nthe whole command\nChanged: a.rs\nOutput:\nxxx"), "{text}");
+        assert!(text.contains("Took: 2 sec\nInput:\n> the whole command\nChanged: a.rs\nOutput:\n> xxx"), "{text}");
         assert!(text.contains("THE END\n(Output of 52311 characters; these are the last 8000. For more, look at the files in the working directory.)"));
-        assert!(text.chars().count() < OUTPUT + 500);
+        assert!(text.chars().count() < OUTPUT + 800);
         assert!(entry(&log, 2).unwrap().contains("(The output was long; only its start is on record."));
-        assert!(entry(&log, 3).unwrap().ends_with("No output."));
+        assert!(entry(&log, 3).unwrap().contains("No output."));
         let text = entry(&log, 4).unwrap();
-        assert!(text.contains("\"query\": \"ports\"") && text.ends_with("Output:\n7878"), "{text}");
+        assert!(text.contains("\"query\": \"ports\"") && text.contains("Output:\n> 7878"), "{text}");
     }
 
     /// A number that is no entry of this subtask's activity is refused in the same words, whatever
@@ -712,44 +743,11 @@ mod tests {
             ev("member.message").actor("lead").data(json!({ "text": "the lead's" })),
             of("session.usage", json!({})),
         ]);
-        assert!(entry(&log, 2).unwrap().ends_with("mine"));
+        assert!(entry(&log, 2).unwrap().ends_with("> mine"));
         for n in [0, 1, 3, 4, 5, 99] {
             let refused = entry(&log, n).unwrap_err();
-            assert!(refused.starts_with(&format!("T1's activity has no #{n}.")), "{refused}");
+            assert!(refused.starts_with(&format!("T1 has no entry {n}.")), "{refused}");
         }
-        assert_eq!(numbers(&list(&log, None)), [2]);
-    }
-
-    #[test]
-    fn what_the_arguments_ask_for() {
-        let of = |args: Value| Shown::of(&args, Lang::En);
-        let activity = |after| Ok(Shown::Activity { after });
-        assert_eq!(of(json!({})), Ok(Shown::Overview));
-        assert_eq!(of(json!({ "activity": false, "after": null })), Ok(Shown::Overview));
-        assert_eq!(of(json!({ "activity": true })), activity(None));
-        assert_eq!(of(json!({ "after": 0 })), activity(Some(0)));
-        assert_eq!(of(json!({ "after": 3, "entry": "#7" })), Ok(Shown::Entry(7)));
-        assert_eq!(of(json!({ "activity": true, "after": 0 })), activity(Some(0)));
-        for yes in ["true", " True "] {
-            assert_eq!(of(json!({ "activity": yes })), activity(None));
-        }
-        // Some models fill in every optional argument: what they left empty asks for nothing.
-        for (no, zero, empty) in [
-            (json!(false), json!(0), json!(0)),
-            (json!("false"), json!("0"), json!("")),
-            (json!(""), json!(""), json!("0")),
-        ] {
-            assert_eq!(of(json!({ "activity": no, "after": zero, "entry": empty })), Ok(Shown::Overview));
-        }
-        assert_eq!(of(json!({ "after": 0, "entry": 0 })), Ok(Shown::Overview));
-        assert_eq!(of(json!({ "activity": false, "after": 0 })), Ok(Shown::Overview));
-        assert_eq!(of(json!({ "activity": true, "after": 0, "entry": 0 })), activity(None));
-        assert_eq!(of(json!({ "activity": false, "after": 5, "entry": 0 })), activity(Some(5)));
-        assert_eq!(of(json!({ "activity": false, "after": 0, "entry": 7 })), Ok(Shown::Entry(7)));
-        for wrong in
-            [json!({ "after": -1 }), json!({ "entry": "last" }), json!({ "entry": 1.5 }), json!({ "after": [1] })]
-        {
-            assert!(of(wrong.clone()).unwrap_err().contains("takes an entry's number"), "{wrong}");
-        }
+        assert_eq!(numbers(&list(&log)), [2]);
     }
 }

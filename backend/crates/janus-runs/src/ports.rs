@@ -3,6 +3,7 @@
 //! to the lead of a run it dispatched; and as holding asks them (`janus_ports::Holds`).
 
 use crate::Runs;
+use crate::orchestrator::actions::never_started;
 use crate::store::merge_backs::MergeBacksDb;
 use anyhow::{Context, Result};
 use janus_kernel::records::RecordRow;
@@ -76,6 +77,12 @@ impl GoalRuns for Runs {
     ) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let runs = self.me.upgrade().context("Janus is stopping")?;
+            // One that waits for its turn reads this as it starts; one that could not start does so now.
+            let row = self.k.db.record(run_id)?.with_context(|| format!("没有任务 {run_id}"))?;
+            if never_started(&row) && matches!(row.status, RecordStatus::Queued | RecordStatus::Failed) {
+                self.sessions.record_from_dispatcher(run_id, from, words)?;
+                return if row.status == RecordStatus::Failed { runs.start_again(run_id) } else { Ok(()) };
+            }
             let run = runs.resume_run_by(run_id, Asker::Schedule).await?;
             let m = self.sessions.post_from_dispatcher(&*run, from, words);
             self.sessions.send_steer(&*run, SendTo::LEAD, Steer::Message(m))
@@ -85,7 +92,7 @@ impl GoalRuns for Runs {
     fn stop<'a>(&'a self, run_id: &'a str) -> Boxed<'a, Result<()>> {
         Box::pin(async move {
             let runs = self.me.upgrade().context("Janus is stopping")?;
-            runs.act_on_run(run_id, &RecordAction::Cancel).await.map_err(|refused| match refused {
+            runs.stop_for_agent(run_id).await.map_err(|refused| match refused {
                 Refused::NotFound => anyhow::anyhow!("没有任务 {run_id}"),
                 Refused::Conflict(why) | Refused::Invalid(why) => why,
             })

@@ -4,7 +4,7 @@ waiting long on the queue is told as a fact, in the conversation and the inbox."
 
 from lib import wait
 from scenarios import scenario
-from scenarios.steward import ask, call, same_view, shot
+from scenarios.steward import ask, call, call_unnamed, same_view, shot
 from stand_in_steward import stand_in_sidecar
 
 
@@ -39,19 +39,19 @@ def run(ctx, c):
     # The person's own run asks: written into the conversation, answered there.
     r = t.run("把登录页的报错改清楚")
     lead = r.lead()
-    text, err = lead.call("ask_user", {"question": "报错写中文还是英文？", "why": "看用户的习惯", "options": ["中文", "英文"]})
-    c(not err, "用户自己提的任务，负责人用 ask_user 提问")
+    text, err = lead.call("ask", {"question": "报错写中文还是英文？", "options": ["中文", "英文"]})
+    c(not err, "用户自己提的任务，负责人用 ask 提问")
     notes = lambda a: [(m["text"], m["parts"]) for m in a["messages"] if m["kind"] == "team"]
     st = same_view(ctx, "应用的对话里有这个任务的提问", notes, *talk, want=bool)
     text, parts = notes(st["steward"])[0]
     c(parts["src"] == "提问 #1" and parts["run"] == r.id and "报错写中文还是英文？" in text and "回复时带上 #1" in text,
       f"不是管家派出的任务，提问也写成「提问 #1」的团队消息，回复时带上 #1（{text[-40:]}）")
-    seen = said(ask(ctx, "现在有什么要我处理", call("overview", {})))
+    seen = said(ask(ctx, "现在有什么要我处理", call("status", {})))
     c(r.id in seen and "把登录页的报错改清楚" in seen and "#1" in seen, f"管家的概况列出这个任务和它等着的提问（{seen[:60]}）")
     # The person's words must name #1: asking how things stand answers nothing.
-    how = said(ask(ctx, "现在怎样", call("answer_run", {"n": 1, "choice": "A"})))
+    how = said(ask(ctx, "现在怎样", call_unnamed("send", {"to": "#1", "text": "选 A"})))
     c("没有点到 #1" in how and not r.has("question.answered"), f"用户没点到 #1，管家替用户回答被拒绝（{how[:50]}）")
-    ask(ctx, "#1 中文", call("answer_run", {"n": 1, "answer": "中文"}))
+    ask(ctx, "#1 中文", call("send", {"to": "#1", "text": "中文"}))
     answered = r.wait_event("question.answered")
     c("中文" in str(answered.get("data")), "用户的回答经管家转给负责人")
 
@@ -61,7 +61,7 @@ def run(ctx, c):
     text, err = t.fake.board(made["solo"], "lead").call("ask", {"question": "要不要关掉旧的 issue？"})
     c(not err, f"值班用 ask 提问（{text[:40]}）")
     line = lambda seen, id: next((l for l in seen.splitlines() if f"- {id} · " in l), "")
-    looped = line(said(ask(ctx, "现在怎样", call("overview", {}))), made["solo"])
+    looped = line(said(ask(ctx, "现在怎样", call("status", {}))), made["solo"])
     c("（值班的会话：管家只看，不推进）" in looped,
       f"概况里值班的会话写「管家只看，不推进」（{looped[:80]}）")
     ctx.api("DELETE", f"/api/loops/{made['id']}")

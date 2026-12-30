@@ -124,8 +124,8 @@ async fn a_published_page_is_critiqued() {
 async fn a_critique_sees_the_work_and_the_record_never_what_its_makers_say() {
     let h = harness("critique-sees", THREE, json!({ "T1": ["interface"], "T2": ["rich"], "C1": ["find:T1"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({ "accept": ["parse 接口完整"] }))])).await;
-    let asks = json!({ "question": "用哪种颜色？", "why": "目标没写", "options": ["红", "蓝"] });
-    let (text, err) = tool(&h.runs, &run, "lead", "ask_user", asks).await;
+    let asks = json!({ "question": "用哪种颜色？", "options": ["红", "蓝"] });
+    let (text, err) = tool(&h.runs, &run, "lead", "ask", asks).await;
     assert!(!err, "{text}");
     let key = data_of(&events(&h.runs, &run), "question.escalated")[0]["key"].clone();
     act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "", "answer": "蓝", "note": "深一点" }));
@@ -166,11 +166,11 @@ async fn a_critique_sees_the_work_and_the_record_never_what_its_makers_say() {
     assert!(layer.contains("只检查，不改"), "{layer}");
     // What the executor says is missing is not wrong: the round judges whether it is to be closed, once.
     let (_, gaps) = p.split_once("做的人自己写明的缺口").expect("the gaps apart");
-    assert!(gaps.contains("- I1：空字符串边界还没测") && !p.contains("还没解决的问题"), "{p}");
+    assert!(gaps.contains("- I1：\n  > 空字符串边界还没测") && !p.contains("还没解决的问题"), "{p}");
     // The next round is told what the last one found.
     let p = prompt(&evs, "C2", 1);
     let (wrong, left) = p.split_once("之前看过、照原样留着的缺口").expect("not to be judged again");
-    assert!(wrong.contains("还没解决的问题") && wrong.contains("- I2：C1 发现的第 1 个问题"), "{p}");
+    assert!(wrong.contains("还没解决的问题") && wrong.contains("- I2：\n  > C1 发现的第 1 个问题"), "{p}");
     assert!(left.contains("- I1：") && !p.contains("只把要补的写进 gaps"), "{p}");
     // The first looks for everything; the second checks that it is fixed and what fixing it changed.
     let first = prompt(&evs, "C1", 1);
@@ -810,7 +810,14 @@ async fn a_critique_of_an_old_result_does_not_stand_for_the_new_one() {
     )
     .await;
     wait_until(&h.runs, &run, "C1 at work", |e| subtask_event(e, "attempt.started", "C1")).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "continue" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "continue", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     release(&h, "c1-go", "");
     wait_until(&h.runs, &run, "C1 done", |e| subtask_event(e, "subtask.succeeded", "C1")).await;
@@ -888,8 +895,7 @@ async fn a_question_left_while_the_lead_was_held_reaches_it() {
         act(&h, &run, json!({ "type": "finish", "member": "lead" }));
         wait_until(&h.runs, &run, "the question in the lead's turn", |e| followups(e, "[提问]") == 1).await;
         assert!(!has(&events(&h.runs, &run), "question.escalated"), "the lead's to answer");
-        let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "按 A" })).await;
-        assert!(!err, "{text}");
+        answer_question(&h.runs, &run, "T1", "按 A").await;
         wait_delivered(&h.runs, &run).await;
         over(&h, &run);
     }
@@ -1107,9 +1113,14 @@ async fn what_was_found_in_an_older_result_is_checked_in_the_new_one() {
     )
     .await;
     wait_logged(&h, "C1 hold:c1-go find").await;
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "continue", "note": "改用别的写法" }))
-            .await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "continue", "note": "改用别的写法" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1 again", |e| {
         e.iter().filter(|e| e.kind == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2

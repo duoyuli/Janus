@@ -74,9 +74,14 @@ async fn goal_mode_resumes_the_leads_own_session() {
         .find_map(|e| (e.actor == "lead").then(|| e.data.as_ref()?["session"].as_str().map(str::to_owned)).flatten())
         .unwrap();
     // The lead sends T1 back, and the person leaves it a message while it works.
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new", "note": "按新要求再做一遍" }))
-            .await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "按新要求再做一遍" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1 again", |e| {
         e.iter()
@@ -102,7 +107,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     assert!(resumed.starts_with(&format!("lead resumed {lead_sid} ")), "{resumed}");
     for told in [
         "T1 (m1): 第一步",
-        "你用 janus.retry 把它发回返工（session=new）；你的说明：按新要求再做一遍",
+        "你把它发回返工（session=new）；你的说明：按新要求再做一遍",
         "Janus 停下时它正在工作，会打开自己原来的会话接着做",
         "之前一次尝试的结果：T1 完成",
         "用户补充的信息",
@@ -189,8 +194,7 @@ async fn board_events_are_pushed_into_a_steerable_lead() {
     })
     .await;
 
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "alpha" })).await;
-    assert!(!err, "{text}");
+    answer_question(&h.runs, &run, "T1", "alpha").await;
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
@@ -533,8 +537,7 @@ async fn a_reopened_lead_reads_what_came_in_while_it_was_away() {
     assert!(resumed.contains("下一次 wait"), "{resumed}");
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[提问]") && board.contains("T1"), "the question waits for the lead: {board}");
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "用方案A" })).await;
-    assert!(!err, "{text}");
+    answer_question(&h.runs, &run, "T1", "用方案A").await;
     wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;

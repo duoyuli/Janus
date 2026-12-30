@@ -9,10 +9,12 @@ use crate::cards::{Of, RequestCard};
 use crate::dispatched::Dispatcher;
 use crate::sessions::member_key;
 use crate::store::ViewsDb;
+use crate::words::Given;
 use crate::{Drawn, Fold, Layout, RecordView, Views, Words, resources, suggest};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
+use janus_kernel::records::numbers::NumbersDb;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::Library;
 use janus_library::employee::looks::Looks;
@@ -20,7 +22,8 @@ use janus_model::employee::fixed::Fixed;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::ops;
-use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
+use janus_model::shown::{self, Asked, Span};
 use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_ports::{Records, SoloStarts};
 use janus_session::{RecordSnapshot, Sessions, row_title};
@@ -75,7 +78,9 @@ impl Pages {
         words.sent_by = from.as_ref().map(|f| f.sent_by.clone());
         words.dispatches = row.dispatches();
         words.reports = from.is_some() && !self.k.db.taken_over(id)?;
-        // Who the rows of the work it dispatched show, before they are written.
+        words.id = id.to_string();
+        words.numbers = self.k.db.numbers_in(id)?.into_iter().map(|(n, r)| ((r.record_id, r.key), n)).collect();
+        // What its lines name of the work it dispatched, before they are written.
         let given = match &of_loop {
             Some(l) => self.k.db.dispatched_by(&l.id, 0, LOOP_SHOWS)?,
             None if row.dispatches() => self.k.db.dispatched_by_chat(id)?,
@@ -83,8 +88,17 @@ impl Pages {
         };
         if !given.is_empty() {
             let looks = self.library.looks()?;
-            let people = |r: &RecordRow| (r.id.clone(), self.library.people_of(&r.snapshot, &looks));
-            words.dispatched = given.iter().map(people).collect();
+            for r in &given {
+                let at = self.views.current(&r.id, |f| f.state.deliveries.first().map(|d| d.ts))?;
+                let given = Given {
+                    title: row_title(r, lang),
+                    owner: r.kind.owner(),
+                    people: self.library.people_of(&r.snapshot, &looks),
+                    delivered: at.filter(|_| r.kind.owner() == LogOwner::Run),
+                };
+                words.dispatched.insert(r.id.clone(), given);
+            }
+            words.asked = self.asked_of(&given, &words)?;
         }
         let work = row.kind.copy_dir(&self.k.cfg.layout, id);
         let mut show = |f: &Fold, replaying: bool| -> Result<RecordView> {
@@ -110,7 +124,7 @@ impl Pages {
             let turn = view.state.lead_turn();
             let by = Dispatcher { name: words.name(Actor::Lead.as_str()), in_turn: live && !turn.idle };
             view.page.dispatched = Some(self.dispatched(&given, &by, lang)?);
-            let cards = self.cards_of(&given, lang)?;
+            let cards = self.cards_of(&given, &words)?;
             if let Some(lead) = view.sessions.get_mut(&member_key("lead")) {
                 lead.requests.extend(cards.iter().map(|c| Waiting { key: c.key.clone(), row: None }));
             }
@@ -119,9 +133,43 @@ impl Pages {
         Ok(Some(view))
     }
 
+    /// The words of `row` on page `page`: its requests go by the numbers they have there.
+    fn elsewhere(&self, row: &RecordRow, page: &Words) -> Words {
+        let mut words = Words::of(page.lang, &row.snapshot, self.k.time_zone());
+        words.id = row.id.clone();
+        words.numbers = page.numbers.clone();
+        words
+    }
+
+    /// Every request of the work a chat dispatched, `rows`, that has a number on the chat's page `words`
+    /// is of, as its card there.
+    pub(crate) fn asked_of(&self, rows: &[RecordRow], words: &Words) -> Result<HashMap<(String, String), Asked>> {
+        let mut out = HashMap::new();
+        for row in rows {
+            let numbered: Vec<&(String, String)> = words.numbers.keys().filter(|(id, _)| *id == row.id).collect();
+            if numbered.is_empty() {
+                continue;
+            }
+            let theirs = self.elsewhere(row, words);
+            let from = shown::fill(
+                words.lang.pick("来自「{}」", "From “{}”"),
+                &[Span::record(&row_title(row, words.lang), &row.id, row.kind.owner())],
+            );
+            let asked = self.views.current(&row.id, |f| {
+                numbered
+                    .into_iter()
+                    .filter_map(|r| Some((r.clone(), f.asked_elsewhere(&r.1, &theirs)?)))
+                    .collect::<Vec<_>>()
+            })?;
+            out.extend(asked.into_iter().map(|(r, asked)| (r, Asked { from: from.clone(), ..asked })));
+        }
+        Ok(out)
+    }
+
     /// What the work a chat dispatched, `rows`, waits on the person for, as cards of the chat's own page.
     /// Work the person took over still asks here: taking it over answers nothing.
-    fn cards_of(&self, rows: &[RecordRow], lang: Lang) -> Result<Vec<RequestCard>> {
+    pub(crate) fn cards_of(&self, rows: &[RecordRow], page: &Words) -> Result<Vec<RequestCard>> {
+        let lang = page.lang;
         let looks = self.library.looks()?;
         let mut out = vec![];
         for row in rows {
@@ -145,7 +193,7 @@ impl Pages {
                     [&m["employee"], &m["agent"]].into_iter().find_map(|v| v.as_str().filter(|v| !v.is_empty()))?;
                 of.people.iter().find(|f| f.id == id).cloned()
             };
-            let words = Words::of(lang, &row.snapshot, self.k.time_zone());
+            let words = self.elsewhere(row, page);
             out.extend(self.views.current(&row.id, |f| f.cards_elsewhere(live, &words, &of, asks))?);
         }
         Ok(out)
