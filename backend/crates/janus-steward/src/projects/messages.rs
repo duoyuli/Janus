@@ -797,6 +797,7 @@ struct About {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_session::messages::GoesOn;
 
     fn event(kind: EventKind, data: Value) -> Event {
         let mut e = janus_model::record::log::ev(kind, janus_model::record::Actor::Janus, "")
@@ -970,6 +971,28 @@ mod tests {
             let on = goes_on_with(before);
             let shown = on.map_or("", |on| if on.halfway { "on+" } else { "on" });
             assert_eq!((shown, waits_on(&log, restart)), (goes_on, told), "{words}");
+        }
+    }
+
+    /// A chat kept for long was cut off hundreds of times: what each restart left is worked out from where the one
+    /// before stood, not from the start of its log again, or this would not end.
+    #[test]
+    fn hundreds_of_restarts_are_read_in_one_pass() {
+        let often = |words: &dyn Fn(usize) -> String| (0..500).map(words).collect::<Vec<_>>().join(" ");
+        let answered = often(&|i| format!("user:u{i} read:u{i} over restart"));
+        let unread = format!("back:a {}", often(&|_| "restart".into()));
+        let halfway = format!("back:a {}", often(&|_| "restart read:a".into()));
+        for (words, goes_on) in [
+            (answered.clone(), None),
+            (format!("{answered} user:a read:a back:b"), Some(GoesOn { halfway: false, leaves: true })),
+            (format!("{answered} back:a read:a"), Some(GoesOn { halfway: true, leaves: false })),
+            (unread, Some(GoesOn { halfway: false, leaves: false })),
+            (halfway, Some(GoesOn { halfway: true, leaves: false })),
+        ] {
+            let log = log(&format!("{words} restart"));
+            let (restart, before) = log.split_last().unwrap();
+            assert_eq!(goes_on_with(before), goes_on);
+            assert_eq!(waits_on(&log, restart), goes_on.is_some_and(|on| on.leaves));
         }
     }
 

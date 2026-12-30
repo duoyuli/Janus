@@ -3,7 +3,6 @@
 
 use crate::Sessions;
 use crate::action::{By, Said};
-use crate::history::reached_agent;
 use crate::*;
 use anyhow::{Result, bail};
 use janus_base::lang::Lang;
@@ -14,10 +13,12 @@ use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, Event, ev};
+use janus_model::record::quota::{self, RanOut};
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::status::*;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 impl Sessions {
     /// Record a message the moment it is sent, before any session has picked it up.
@@ -626,7 +627,15 @@ pub struct GoesOn {
     pub leaves: bool,
 }
 
-/// What a chat was told, to `goes_on_with`.
+/// Whether a chat cut off by a restart after `events`, its whole log until then, goes on by itself: only when
+/// what came back was the last it was told, and is not through. What it was doing for the person waits for them.
+pub fn goes_on_with(events: &[Event]) -> Option<GoesOn> {
+    let mut heard = Heard::default();
+    events.iter().for_each(|e| heard.follow(e));
+    heard.goes_on()
+}
+
+/// What a message to a chat is, to `Heard`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Told {
     /// What came back of work it dispatched.
@@ -637,83 +646,134 @@ enum Told {
     Words,
 }
 
-/// Whether a chat cut off by a restart after `events`, its whole log until then, goes on by itself: only when
-/// what came back was the last it was told, and is not through. What it was doing for the person waits for them.
-pub fn goes_on_with(events: &[Event]) -> Option<GoesOn> {
-    // Each message by its id.
-    let mut told: Vec<(&str, Told)> = vec![];
-    // Those the turn under way read, and whether its prompt went in: the next one begins another.
-    let (mut turn, mut prompted): (Vec<(&str, Told)>, bool) = (vec![], false);
-    for (i, e) in events.iter().enumerate() {
+/// A message to a chat, and whether it reached its agent (`history::reached_agent`).
+struct Message {
+    of: Told,
+    joined: bool,
+    delivered: bool,
+}
+
+/// What a chat was told and has yet to get through, as its log leaves it (`goes_on_with`).
+#[derive(Default)]
+struct Heard<'a> {
+    /// Every message not taken back, by its id.
+    told: HashMap<&'a str, Message>,
+    /// Those of `told` that are no notes, the last one last.
+    asked: Vec<&'a str>,
+    /// Those of `told` that the turn under way read.
+    turn: Vec<&'a str>,
+    /// Its prompt went in: the next one begins another turn.
+    prompted: bool,
+    quota: Vec<RanOut>,
+}
+
+impl<'a> Heard<'a> {
+    fn follow(&mut self, e: &'a Event) {
+        quota::follow(&mut self.quota, e);
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         let id = d["id"].as_str().unwrap_or_default();
-        let read: Vec<&str> = match e.kind() {
+        match e.kind() {
             EventKind::UserMessage => {
                 let go_on = d["goOn"] == true;
                 // It stands for what broke off, and is given once.
                 if go_on {
-                    turn.clear();
+                    self.turn.clear();
                 }
-                let words = go_on || e.actor() == Actor::User || HandedBy::of(d).is_some();
                 let of = if d["handed"].is_object() {
                     Told::Back
-                } else if words {
+                } else if go_on || e.actor() == Actor::User || HandedBy::of(d).is_some() {
                     Told::Words
                 } else {
                     Told::Note
                 };
-                told.push((id, of));
-                continue;
+                self.told.insert(id, Message { of, joined: false, delivered: false });
+                if of != Told::Note {
+                    self.asked.push(id);
+                }
             }
             EventKind::MessageRetracted => {
-                told.retain(|(m, _)| *m != id);
-                turn.retain(|(m, _)| *m != id);
-                continue;
-            }
-            EventKind::MessageRouted => match d["delivery"].as_str().and_then(Delivery::parse) {
-                Some(Delivery::Steer) => {
-                    turn.extend(told.iter().find(|(m, _)| *m == id));
-                    continue;
+                self.told.remove(id);
+                self.turn.retain(|m| *m != id);
+                while self.asked.last().is_some_and(|m| !self.told.contains_key(m)) {
+                    self.asked.pop();
                 }
-                Some(Delivery::Prompt) => vec![id],
-                _ => continue,
-            },
-            // One steered in was routed so already.
-            EventKind::MessageDelivered if d["applied"] != true => {
-                d["ids"].as_array().into_iter().flatten().filter_map(Value::as_str).collect()
+            }
+            EventKind::MessageRouted => {
+                let delivery = d["delivery"].as_str().and_then(Delivery::parse);
+                if let Some(m) = self.told.get_mut(id) {
+                    m.joined = delivery.is_some_and(Delivery::reached_turn);
+                }
+                match delivery {
+                    Some(Delivery::Steer) => self.read(id),
+                    Some(Delivery::Prompt) => {
+                        self.next_turn();
+                        self.read(id);
+                    }
+                    _ => {}
+                }
+            }
+            EventKind::MessageDelivered => {
+                // One steered in was routed so already.
+                let begins = d["applied"] != true;
+                if begins {
+                    self.next_turn();
+                }
+                for id in d["ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    if let Some(m) = self.told.get_mut(id) {
+                        m.delivered = true;
+                    }
+                    if begins {
+                        self.read(id);
+                    }
+                }
             }
             EventKind::SessionPrompt if PromptChannel::of(d).is_some_and(PromptChannel::opens_turn) => {
-                if prompted {
-                    turn.clear();
-                }
-                prompted = true;
-                continue;
+                self.next_turn();
+                self.prompted = true;
             }
-            EventKind::MemberStatus if d["status"] == MemberStatus::WaitingForInput.as_str() => vec![],
-            EventKind::SessionInterrupted | EventKind::RunFailed | EventKind::RunCancelled => vec![],
-            // What it went on with after an earlier restart is still not through.
+            EventKind::MemberStatus if d["status"] == MemberStatus::WaitingForInput.as_str() => self.over(),
+            EventKind::SessionInterrupted | EventKind::RunFailed | EventKind::RunCancelled => self.over(),
+            // What it goes on with is still not through.
             EventKind::RunInterrupted => {
-                let goes_on = goes_on_with(&events[..i]).is_some();
-                turn.retain(|(_, of)| *of == Told::Back && goes_on);
-                prompted = false;
-                continue;
+                let goes_on = self.goes_on().is_some();
+                self.turn.retain(|m| goes_on && self.told[m].of == Told::Back);
+                self.prompted = false;
             }
-            _ => continue,
-        };
-        if prompted || read.is_empty() {
-            (turn, prompted) = (vec![], false);
+            _ => {}
         }
-        turn.extend(told.iter().filter(|(m, _)| read.contains(m)));
     }
-    let last = told.iter().rfind(|(_, of)| *of != Told::Note).filter(|(_, of)| *of == Told::Back)?;
-    let unread = !reached_agent(last.0, events);
-    if !(unread || turn.contains(last)) || !janus_model::record::quota::open(events).is_empty() {
-        return None;
+
+    fn read(&mut self, id: &'a str) {
+        if self.told.contains_key(id) {
+            self.turn.push(id);
+        }
     }
-    let reads = |what: Told| turn.iter().any(|(_, of)| *of == what);
-    let halfway = reads(Told::Back);
-    // A note on its own began a turn that nothing else goes on with.
-    Some(GoesOn { halfway, leaves: reads(Told::Words) || (!halfway && reads(Told::Note)) })
+
+    /// Something that begins a turn: the one whose prompt went in is over.
+    fn next_turn(&mut self) {
+        if self.prompted {
+            self.over();
+        }
+    }
+
+    fn over(&mut self) {
+        self.turn.clear();
+        self.prompted = false;
+    }
+
+    /// How it goes on by itself, should a restart cut it off here.
+    fn goes_on(&self) -> Option<GoesOn> {
+        let last = self.asked.last()?;
+        let m = self.told.get(last).filter(|m| m.of == Told::Back)?;
+        let through = (m.joined || m.delivered) && !self.turn.contains(last);
+        if through || !self.quota.is_empty() {
+            return None;
+        }
+        let reads = |what: Told| self.turn.iter().any(|m| self.told[m].of == what);
+        let halfway = reads(Told::Back);
+        // A note on its own began a turn that nothing else goes on with.
+        Some(GoesOn { halfway, leaves: reads(Told::Words) || (!halfway && reads(Told::Note)) })
+    }
 }
 
 /// What came of dispatched work as an event of the chat that dispatched it, and its id.
