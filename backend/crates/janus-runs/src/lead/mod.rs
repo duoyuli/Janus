@@ -51,7 +51,9 @@ use janus_session::converse::previous_system;
 use janus_session::converse::standing_instructions;
 use janus_session::converse::system_layer;
 use janus_session::history::Speakers;
+use janus_session::history::TURNS;
 use janus_session::history::recent_exchanges;
+use janus_session::history::unanswered;
 use janus_session::mcp::random_token;
 use janus_session::messages::HandingBack;
 use janus_session::messages::Peeked;
@@ -265,8 +267,7 @@ impl Runs {
                 LeadPhase::Failed(error) if !first && st.lead.answering() => st.lead.give_up(error.clone()),
                 _ => {
                     // The turn it was in, or what it was told and has not read, unless they stopped it.
-                    let unread = st.notes.get("lead").is_some_and(|n| !n.is_empty());
-                    unanswered = !st.cancelled() && (st.lead.cut_off() || unread);
+                    unanswered = !st.cancelled() && (st.lead.cut_off() || self.lead_unanswered(r));
                     st.lead.gone();
                 }
             }
@@ -285,6 +286,12 @@ impl Runs {
             self.conversation_broke_off(r, agent, error, unanswered);
         }
         self.forget_once_idle(r).await;
+    }
+
+    /// Whether anybody waits for the lead of `run` to answer (`history::unanswered`).
+    fn lead_unanswered(&self, run: &Run) -> bool {
+        let events = self.k.db.events_of_kinds(&run.hub.id, &TURNS);
+        janus_base::config::logged(events, "reading what the lead was told").is_some_and(|e| unanswered(&e))
     }
 
     /// The run was stopped with its lead's session: a conversation of it is over too.
