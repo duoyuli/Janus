@@ -1040,7 +1040,7 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::runs::requests_take_numbers)],
     },
     Migration {
-        version: 170,
+        version: 169,
         name: "管家点名派活，不经过接口人：派活 steward_dispatches 去掉 context，管家补充的背景接在目标后面、写明是推测；操作记录里起草、派出、转达、代答、停止和继续（drafted、dispatched、relayed、answered、stopped、retried）写明是交给接口人（to: liaison）、哪支团队（team），还是在哪个项目里和谁的对话（project，临时对话为空），停止的再记下为什么（reason，以前都没有记）",
         steps: &[
             Step::Custom(steps::steward::background_goes_in_the_goal),

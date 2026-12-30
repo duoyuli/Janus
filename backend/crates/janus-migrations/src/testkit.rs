@@ -140,7 +140,7 @@ pub fn before_projects(conn: &Connection) {
     }
 }
 
-/// What the steward found of the background, in a column of its own, as version 170 found it.
+/// What the steward found of the background, in a column of its own, as version 169 found it.
 pub fn background_apart(conn: &Connection) {
     for table in ["steward_dispatches", "steward_delegations", "assistant_delegations"] {
         let apart: Option<bool> =
@@ -185,7 +185,7 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
-    if version < 170 {
+    if version < 169 {
         background_apart(conn);
     }
     if version < 167 {
