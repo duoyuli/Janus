@@ -21,7 +21,7 @@ public sealed class NewProject : Observable
     public NewProject(AppStore root)
     {
         this.root = root;
-        Who = root.Setup?.DefaultWho;
+        Default();
         _ = Look();
     }
 
@@ -34,6 +34,9 @@ public sealed class NewProject : Observable
     public string Name { get; set => Fill(ref field, value); } = "";
     /// <summary>The Agent its work goes to by default.</summary>
     public One? Who { get; set => Fill(ref field, value); }
+    /// <summary>The server's default goes to it, once there is one; whoever is there already stays.</summary>
+    public void Default() => Who ??= root.Setup?.DefaultWho;
+
     /// <summary>What is at the folder named; null while that is not known.</summary>
     public FolderFacts? Found { get; private set => Set(ref field, value); }
 

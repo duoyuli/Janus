@@ -13,6 +13,7 @@ public sealed partial class NewProjectForm : SheetFrame
     private readonly AppStore store;
     private readonly NewProject made;
     private readonly KeyedPanel fields = new() { Spacing = 16 };
+    private readonly AgentField agent;
     private readonly TextBlock found = Parts.Text("", Face.Note, Theme.Dim, wrap: true);
 
     public NewProjectForm(AppStore store) : this(store, new(store)) { }
@@ -22,8 +23,11 @@ public sealed partial class NewProjectForm : SheetFrame
         (this.store, this.made) = (store, made);
         var from = new Segmented<NewProject.Source>(L.Text("从哪里来"), [(NewProject.Source.Folder, L.Text("已有的文件夹")), (NewProject.Source.Git, L.Text("克隆 Git 仓库")), (NewProject.Source.Empty, L.Text("新建空文件夹"))],
             made.From, to => made.From = to);
-        Form = Parts.Column(16, from, fields, Parts.FormField(L.Text("默认交给谁"), new AgentField(store, L.Text("默认交给谁"), made.Who, to => made.Who = to), L.Text("每次开始前都能换。")));
+        agent = new(store, L.Text("默认交给谁"), made.Who, to => made.Who = to);
+        Form = Parts.Column(16, from, fields, Parts.FormField(L.Text("默认交给谁"), agent, L.Text("每次开始前都能换。")));
         Watch(made, Draw);
+        // An Agent may pass its check while this is open.
+        Watch(store, made.Default, nameof(AppStore.Setup));
     }
 
     private void Draw()
@@ -32,6 +36,7 @@ public sealed partial class NewProjectForm : SheetFrame
         fields.Show([new($"{made.From}", null, () => Fields(made.From))]);
         (found.Text, found.Foreground) = (made.Found is { } f && (!f.Exists || made.From == NewProject.Source.Folder) ? f.Text : "", made.Found is { Exists: false } ? Theme.You : Theme.Dim);
         found.Visibility = found.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        agent.Agent = made.Who;
         Primary = made.From == NewProject.Source.Git ? L.Text("开始克隆") : L.Text("创建");
         Blocked = made.Missing;
         Dirty = made.Path.Length + made.Url.Length + made.Name.Length > 0;
