@@ -44,6 +44,12 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
+/// The tools the steward has as it answers the person, as its model reads them in `l`.
+pub fn tools(l: Lang) -> Vec<Value> {
+    let all = crate::agent::tools::definitions(l, crate::agent::work::Job::Reply, true, true);
+    all.as_array().cloned().unwrap_or_default()
+}
+
 /// What is wrong with a stored object of `kind`, as far as the steward and the parts below know its
 /// shape: the steward's settings and sources read back as their structs, the rest as the library
 /// checks them.

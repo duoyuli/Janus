@@ -1,6 +1,9 @@
 //! Which `janus` tools a session has (`Tools`): what its holder gives it and the server lists,
 //! explains and lets it call. The tools themselves are in their own modules (the board, a Loop's,
-//! a chat's, the project memory's, the artifacts); this names the sets and what they share.
+//! a chat's, the project memory's, the artifacts); this names the sets and what they share. The tools
+//! several roles hold are in `common`.
+
+pub mod common;
 
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
@@ -8,19 +11,44 @@ use serde_json::{Value, json};
 
 wire_enum! {
     /// The `janus` tools whose recorded calls the view reads for what they mean: the lead waiting
-    /// on or coordinating its collaborators, the board read, the artifacts, work dispatched to others.
-    /// Each is spelled as its own set names it (`LeadTool`, `ArtifactTool`, `WorkTool`), which their
-    /// tests hold to.
+    /// on or coordinating its collaborators, how things stand looked at, the artifacts, work dispatched to
+    /// others. Each is spelled as its own set names it (`CommonTool`, `LeadTool`, `ArtifactTool`), which
+    /// their tests hold to; those of an earlier Janus are here for the calls on record.
     pub enum JanusTool {
-        Board = "board",
         Wait = "wait",
-        Reply = "reply",
         Orchestrate = "orchestrate",
         PublishArtifact = "publish_artifact",
         ReadArtifact = "read_artifact",
         Dispatch = "dispatch",
-        Dispatched = "dispatched",
+        Send = "send",
+        Status = "status",
         Stop = "stop",
+        Ask = "ask",
+        /// `status` of a goal run's lead and its collaborators, before.
+        Board = "board",
+        /// `status` of a chat that dispatches work, before.
+        Dispatched = "dispatched",
+        /// `send` of a goal run's lead, before.
+        Reply = "reply",
+        /// `ask` of a lead and of a Loop, before.
+        AskUser = "ask_user",
+    }
+}
+
+impl JanusTool {
+    /// It only looks at how things stand.
+    pub fn looks(self) -> bool {
+        matches!(self, JanusTool::Status | JanusTool::Board | JanusTool::Dispatched)
+    }
+
+    /// It says something to one already at work.
+    pub fn sends(self) -> bool {
+        matches!(self, JanusTool::Send | JanusTool::Reply)
+    }
+
+    /// It asks whoever gave the work.
+    pub fn asks(self) -> bool {
+        matches!(self, JanusTool::Ask | JanusTool::AskUser)
     }
 }
 
@@ -56,6 +84,14 @@ impl CalledTool {
 
     pub fn is(self, tool: JanusTool) -> bool {
         self == CalledTool::Janus(Some(tool))
+    }
+
+    /// The `janus` tool it is, when it is one Janus tells apart.
+    pub fn janus(self) -> Option<JanusTool> {
+        match self {
+            CalledTool::Janus(tool) => tool,
+            CalledTool::Agent => None,
+        }
     }
 }
 
@@ -204,5 +240,29 @@ janus_base::wire_enum! {
         Failed = "failed",
         /// Stopped with its turn before it came back.
         Cancelled = "cancelled",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::common::CommonTool;
+    use super::*;
+
+    /// A call is read for what it does whichever Janus recorded it: today's names, and those of before.
+    #[test]
+    fn calls_are_known_by_their_names_of_today_and_of_before() {
+        for tool in CommonTool::ALL {
+            let called = CalledTool::of(&CalledTool::janus_name(tool.as_str()));
+            assert_eq!(called.janus().map(JanusTool::as_str), Some(tool.as_str()));
+        }
+        let of = |name: &str| CalledTool::of(&CalledTool::janus_name(name)).janus().unwrap();
+        assert!(["status", "board", "dispatched"].into_iter().all(|n| of(n).looks()));
+        assert!(["send", "reply"].into_iter().all(|n| of(n).sends()));
+        assert!(["ask", "ask_user"].into_iter().all(|n| of(n).asks()));
+        let others = [JanusTool::Dispatch, JanusTool::Stop, JanusTool::Wait, JanusTool::Orchestrate];
+        assert!(others.into_iter().all(|t| !t.looks() && !t.sends() && !t.asks()));
+        // One Janus does not tell apart, and an agent's own tool of the same name.
+        assert_eq!(CalledTool::of("janus.merge"), CalledTool::Janus(None));
+        assert_eq!(CalledTool::of("status").janus(), None);
     }
 }

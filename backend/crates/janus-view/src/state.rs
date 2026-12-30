@@ -895,8 +895,9 @@ impl RunState {
                 a.say(e);
             }
             EventKind::ToolCompleted => {
-                let called = CalledTool::of(&text(&d["tool"]));
-                if [JanusTool::Wait, JanusTool::Reply, JanusTool::Orchestrate].into_iter().any(|t| called.is(t)) {
+                let coordinates = |t: JanusTool| t.sends() || matches!(t, JanusTool::Wait | JanusTool::Orchestrate);
+                let called = CalledTool::of(&text(&d["tool"])).janus();
+                if self.run.kind == RecordKind::Goal && called.is_some_and(coordinates) {
                     let lead = e.actor() == Actor::Lead;
                     let a = self.member(&e.actor);
                     a.phase = if lead { MemberStatus::Coordinating } else { MemberStatus::Thinking };

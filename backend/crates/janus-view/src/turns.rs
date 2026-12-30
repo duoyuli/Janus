@@ -241,7 +241,7 @@ impl Stats {
                 CalledTool::Janus(Some(JanusTool::PublishArtifact)) => s.published += 1,
                 CalledTool::Janus(Some(JanusTool::ReadArtifact)) => s.other += 1,
                 CalledTool::Janus(Some(JanusTool::Dispatch)) => s.dispatched += 1,
-                CalledTool::Janus(Some(JanusTool::Dispatched)) => s.looked += 1,
+                CalledTool::Janus(Some(JanusTool::Dispatched | JanusTool::Status)) => s.looked += 1,
                 CalledTool::Janus(Some(JanusTool::Stop)) => s.stopped += 1,
                 CalledTool::Janus(_) => s.board += 1,
                 CalledTool::Agent => match tool.as_str() {
@@ -643,7 +643,7 @@ fn summarize_replies(rows: &mut [Row], evs: &[&Event]) {
 }
 
 /// A finished turn that only waited on the collaborators: Janus woke it or it went on by itself (no
-/// message from the person opened it), it only called `janus.wait` and `janus.board`, said nothing
+/// message from the person opened it), it only waited and looked at how things stand, said nothing
 /// and asked nothing. A lead between dispatching and the results does many of these.
 fn waits_only(t: &Turn<'_>) -> bool {
     if t.opener.is_some_and(|o| o.kind() != EventKind::SessionPrompt) {
@@ -655,7 +655,7 @@ fn waits_only(t: &Turn<'_>) -> bool {
             Role::Tool => {
                 waited = true;
                 let called = CalledTool::of(&text(&data(e)["tool"]));
-                called.is(JanusTool::Wait) || called.is(JanusTool::Board)
+                called.is(JanusTool::Wait) || called.janus().is_some_and(JanusTool::looks)
             }
             Role::Injected => true,
             Role::Opener => e.kind() == EventKind::SessionPrompt,

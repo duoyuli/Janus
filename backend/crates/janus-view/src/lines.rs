@@ -1236,10 +1236,11 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
         let tag = if c.st.run.kind == RecordKind::Solo(SoloKind::Loop) {
             l.pick("值班", "Loop")
-        } else if [JanusTool::Dispatch, JanusTool::Dispatched, JanusTool::Stop]
-            .into_iter()
-            .any(|t| CalledTool::of(&name).is(t))
-        {
+        } else if CalledTool::of(&name).janus().is_some_and(|t| {
+            // A lead's `send`, `status` and `stop` are about its own board.
+            let common = matches!(t, JanusTool::Send | JanusTool::Status | JanusTool::Stop);
+            matches!(t, JanusTool::Dispatch | JanusTool::Dispatched) || common && c.st.run.kind != RecordKind::Goal
+        }) {
             l.pick("派活", "Dispatch")
         } else {
             l.pick("看板", "Board")
