@@ -287,8 +287,13 @@ async fn an_approval_the_chat_leaves_is_the_persons_wherever_they_answer_it() {
     let said = format!("{first:?} {second:?}");
     assert_eq!(said.matches("已经在别处回答了").count(), 1, "{said}");
     assert!(inbox(&h).pending.is_empty() && page(&h, &desk).await["cards"].as_array().unwrap().is_empty());
-    let told =
-        |e: &[Event]| data_of(e, "user.message").iter().any(|d| d["text"].to_string().contains("用户已经直接决定了"));
+    // As the card has it, not in the agent's own words (`Allow once`).
+    let told = |e: &[Event]| {
+        let said = |d: &Value| {
+            ["允许一次", "拒绝"].iter().any(|o| d["text"].to_string().contains(&format!("用户已经直接决定了：{o}")))
+        };
+        data_of(e, "user.message").iter().any(said)
+    };
     wait_until(&h.app, &desk, "the chat told", told).await;
     told_out_of_sight(&h, &desk).await;
     let _ = std::fs::remove_dir_all(&h.dir);

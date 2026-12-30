@@ -316,13 +316,7 @@ impl Fact {
     fn chosen(&self, l: Lang) -> String {
         let Some(End::Settled { kind, d, .. }) = &self.end else { return String::new() };
         match kind {
-            EventKind::ApprovalGranted | EventKind::ApprovalDenied => {
-                let picked = text(&d["option"]);
-                permission::offered(&self.d["options"], l)
-                    .into_iter()
-                    .find(|o| !picked.is_empty() && o.id == picked)
-                    .map_or_else(|| text(&d["label"]), |o| o.label)
-            }
+            EventKind::ApprovalGranted | EventKind::ApprovalDenied => permission::decided_on(&self.d["options"], d, l),
             _ => d["answer"].as_str().map_or_else(|| d["answer"].to_string(), str::to_owned),
         }
     }
