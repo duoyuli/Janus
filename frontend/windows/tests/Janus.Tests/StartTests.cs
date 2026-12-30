@@ -173,10 +173,10 @@ public sealed class StartTests
         Assert.Equal(Json.Of(("git", Json.Of(("url", "https://example.com/a.git"), ("into", home)))), bodies[1]["from"]);
         Assert.Equal(Json.Of(("new", Json.Of(("name", "笔记"), ("into", home)))), bodies[2]["from"]);
 
-        service.Says("/api/setup/projects", """{"message":"选一下默认交给谁"}""", HttpStatusCode.BadRequest);
+        service.Says("/api/setup/projects", """{"message":"选一下默认交给哪个 Agent"}""", HttpStatusCode.BadRequest);
         root.Show(new NewProjectSheet());
         await made.Save();
-        Assert.Equal(("选一下默认交给谁", "new-project", "new-project"), (Assert.Single(root.Problems).Problem.Title, root.Problems[0].Sheet, root.Sheet?.Id));
+        Assert.Equal(("选一下默认交给哪个 Agent", "new-project", "new-project"), (Assert.Single(root.Problems).Problem.Title, root.Problems[0].Sheet, root.Sheet?.Id));
         made.Who = made.Who;
         Assert.Single(root.Problems);
         made.Who = null;

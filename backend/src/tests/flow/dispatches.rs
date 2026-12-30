@@ -42,7 +42,7 @@ async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Value {
 /// session open, and its page and the start page say so. Anyone else's chat there takes others.
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_is_brought_into_a_chat_with_the_liaison() {
-    let mut h = harness("dispatch-crew", &[("lead", true), ("m1", true)], json!({}));
+    let mut h = harness("dispatch-crew", &[("lead", true), ("m1", true), ("m2", true)], json!({}));
     let hub = hub_chat(&mut h).await;
     let c =
         NewChat { who: One::Employee("m1".into()), project: "ws".into(), text: "你好".into(), ..NewChat::default() };
@@ -65,18 +65,24 @@ async fn nobody_is_brought_into_a_chat_with_the_liaison() {
     assert_eq!((others("lead").await, others("m1").await), (json!(false), json!(true)));
     assert!(may(&hub).await.to_string().contains("不能拉人进来"), "{}", may(&hub).await);
 
-    let team = json!({ "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] });
-    let bring_in = async |id: &str| {
+    let bring_in = async |id: &str, lead: &str| {
+        let team = json!({ "lead": { "employee": lead }, "seats": [{ "employee": lead }, { "employee": "m1" }] });
         post(&h.app, &format!("/api/solos/{id}/actions"), json!({ "type": "crew", "team": team })).await
     };
-    let (status, said) = bring_in(&hub).await;
+    let (status, said) = bring_in(&hub, "lead").await;
     assert!(status == 400 && said.to_string().contains("不能拉人进来"), "{status} {said}");
     assert!(h.app.solos.solo(&hub).is_some(), "still open");
     let row = h.app.k.db.record(&hub).unwrap().unwrap();
     assert_eq!(row.kind, RecordKind::Solo(janus_model::record::SoloKind::Chat));
     assert!(call(&h, &hub, "dispatched", json!({})).await["work"].is_array(), "it still hands work out");
 
-    let (status, said) = bring_in(&other).await;
+    // Nor is it brought into someone else's chat, which others can join.
+    let (status, said) = bring_in(&other, "lead").await;
+    assert!(status == 400 && said.to_string().contains("「lead」在「对话」分组里"), "{status} {said}");
+    let mut m2 = h.app.k.db.get_config(ConfigKind::Employee, "m2").unwrap().unwrap();
+    m2["lead"] = json!(true);
+    h.app.k.db.put_config(ConfigKind::Employee, "m2", &m2, 0).unwrap();
+    let (status, said) = bring_in(&other, "m2").await;
     assert_eq!(status, 200, "{said}");
     assert_eq!(h.app.k.db.record(&other).unwrap().unwrap().kind, RecordKind::Goal);
     let _ = std::fs::remove_dir_all(&h.dir);
