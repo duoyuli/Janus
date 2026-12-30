@@ -12,8 +12,8 @@ AGENT, AGENT_NAME = "claude-e2e", "Claude Code"
 
 
 def give(board, goal, title, who):
-    """The scripted agent of the chat hands `goal` out to `who`, an Agent or a team, by id or name; the id of the record it became."""
-    return handed_out(board, to=who, title=title, goal=goal)
+    """The scripted agent of the chat hands `goal` out under `title`, its first line, to `who`, an Agent or a team, by id or name; the id of the record it became."""
+    return handed_out(board, to=who, goal=f"{title}\n\n{goal}")
 
 
 def work(ctx, hub, lang="zh"):
@@ -153,7 +153,7 @@ def may_dispatch(ctx, c):
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
     chat = ctx.api("POST", "/api/start", {"who": {"employee": "zhou"}, "project": project, "text": "你来派"})["id"]
     wait(lambda: ctx.run(chat).has("member.message"), "小周回复了", 60)
-    said, refused = ctx.fake.board(chat, "lead").call("dispatch", {"to": AGENT, "title": "x", "goal": "x"})
+    said, refused = ctx.fake.board(chat, "lead").call("dispatch", {"to": AGENT, "goal": "x"})
     c(refused and "没有这个工具" in said, f"小周没有派活的工具（{said}）")
     c(not app.do()["unknown"], "没有不认的命令")
     leave(app)

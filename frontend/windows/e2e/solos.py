@@ -60,7 +60,8 @@ def loops(ctx, c):
     app.until(lambda s: s["loops"][0]["label"] == "干活中" and "干活中" in texts(s), "页面写着干活中")
     handed_out(t.fake.board(made["solo"], "lead"), goal="修复对账时的四舍五入", to=t.preset["id"])
     t.fake.touch("loop-go")
-    wait(lambda: ctx.api("GET", log)[0]["state"] == "dispatched", "这一次看完", 60)
+    # What it handed out ends soon, which wakes the Loop again: that wake may be the newest by now.
+    wait(lambda: any(w["state"] == "dispatched" for w in ctx.api("GET", log)), "这一次看完", 60)
     st = app.until(lambda s: (s["loopLog"] or {}).get("wakes") == ctx.api("GET", log) and "修复对账时的四舍五入" in texts(s), "记录里有派出的活")
     app.do("appearance light", "shot loops-light", "size 1024x768", "shot loops-small", "appearance dark", "shot loops-dark", "appearance light", "size 1440x900", "shot loops-wide",
            "size 1100x720")
