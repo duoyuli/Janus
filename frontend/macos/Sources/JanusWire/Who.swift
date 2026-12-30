@@ -165,8 +165,6 @@ package struct Preset: Hashable, Identifiable {
     /// How many are in it and who leads, in words.
     package let line: String
     package let problems: [Fix]
-    /// The projects whose work goes to it by default, by name.
-    package let usedBy: [String]
     /// What deleting it does, for the confirmation.
     package let deleteNote: String
 
@@ -176,7 +174,6 @@ package struct Preset: Hashable, Identifiable {
         crew = Crew(lead: One(j["lead"]), seats: j["seats"].array.compactMap(Seat.init))
         line = j["line"].str
         problems = j["problems"].array.map(Fix.init)
-        usedBy = j["usedBy"].strings
         deleteNote = j["deleteNote"].str
     }
 }

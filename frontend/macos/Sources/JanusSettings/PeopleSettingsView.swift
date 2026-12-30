@@ -360,13 +360,8 @@ private struct PresetList: View {
                 }
             }
         } trail: {
-            HStack(spacing: 14) {
-                if !p.usedBy.isEmpty {
-                    Text(L.text("\(p.usedBy.joined(separator: L.text("、"))) 默认用它")).font(.note).foregroundStyle(Color.faint).lineLimit(2)
-                }
-                Button(L.text("用它开始")) { store.startsWork?.prepare(.preset(p.id), in: nil) }.buttonStyle(.line).controlSize(.small)
-            }
-            .padding(.trailing, RowMenu.width - 2)
+            Button(L.text("用它开始")) { store.startsWork?.prepare(.preset(p.id), in: nil) }.buttonStyle(.line).controlSize(.small)
+                .padding(.trailing, RowMenu.width - 2)
         }
         .rowMenu(L.text("\(p.name) 的更多操作")) { PresetMenu(store: store, preset: p) }
     }
