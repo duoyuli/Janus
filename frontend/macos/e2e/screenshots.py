@@ -2,14 +2,17 @@
 """The screenshots in docs/assets/screenshots.
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
-and in Chinese, and pictures six pages of the app in the light and the dark appearance: the start
-page, a project, a task while its team works, the same one delivered, the inbox, and the steward.
+and in Chinese, and pictures seven pages of the app in the light and the dark appearance: the start
+page, a project, a task while its team works, the same one delivered, the inbox, the steward, and a
+chat with the liaison that has handed three pieces of work out.
 The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
 The pictures are converted to sRGB and reduced to 256 colours with ImageMagick. Taken again when
 a page they show has changed; look at each one before committing it (`--out` leaves the checkout alone).
+The screen stays unlocked and the app in front meanwhile: a window behind another has grey buttons and no cursor.
+With `--vm` they are taken in the tests' virtual machine instead, so this Mac may be locked or in use.
 
-Usage: frontend/macos/e2e/screenshots.py [--lang en|zh ...] [--out DIR] [--keep]
+Usage: frontend/macos/e2e/screenshots.py [--lang en|zh ...] [--out DIR] [--vm] [--keep]
 """
 
 import argparse
@@ -18,6 +21,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 # Imports from e2e/ must not leave __pycache__ in the checkout (AGENTS.md rule 9).
@@ -26,8 +30,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from app import App  # noqa: E402
-from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, run, say, stand_in_runtimes, wait  # noqa: E402
+from app import APP_BUILT, App, app_files  # noqa: E402
+import vm  # noqa: E402
+from lib import ROOT, SCRATCH, SERVER_BUILT, Fake, Failure, Registry, Server, free_addr, git_repo, http, run, say, server_files, stand_in_runtimes, wait  # noqa: E402
 from product import build  # noqa: E402
 from stand_in_steward import stand_in_sidecar  # noqa: E402
 
@@ -35,7 +40,7 @@ from stand_in_steward import stand_in_sidecar  # noqa: E402
 BASE = "/tmp/demo"
 MARK = os.path.join(BASE, ".janus-screenshots")
 SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
-PAGES = ("start", "project", "session", "delivery", "inbox", "steward")
+PAGES = ("start", "project", "session", "delivery", "inbox", "steward", "liaison")
 
 EXPORT_PY = '''"""Invoices as CSV rows."""
 import csv
@@ -111,11 +116,32 @@ def test_export_cap(client, many_invoices):
 '''
 DOCS_OLD = "# API\n\n## GET /invoices\n\nLists invoices issued between `start` and `end`.\n"
 DOCS_NEW = DOCS_OLD + "\n## GET /invoices/export\n\nStreams the invoices issued between `start` and `end` as CSV. Returns `422` above 10,000 invoices.\n"
+PAGING_OLD = '''"""The invoice list, a page at a time."""
+
+
+def page(invoices, number, size=50):
+    """Page `number` of `invoices`, newest first."""
+    ordered = sorted(invoices, key=lambda i: i.issued, reverse=True)
+    return ordered[(number - 1) * size:number * size]
+'''
+PAGING_NEW = PAGING_OLD.replace("key=lambda i: i.issued,", "key=lambda i: (i.issued, i.number),")
+TEST_PAGING_PY = '''from datetime import date
+
+from ledger.paging import page
+from tests.factories import invoice
+
+
+def test_pages_neither_repeat_nor_skip():
+    same_day = [invoice(number=n, issued=date(2026, 11, 30)) for n in range(500)]
+    seen = [i.number for n in range(1, 11) for i in page(same_day, n)]
+    assert sorted(seen) == list(range(500))
+'''
 LEDGER_FILES = {
     "README.md": "# ledger\n\nInvoices and tax for the back office.\n",
     "ledger/__init__.py": "",
     "ledger/api.py": API_OLD,
     "ledger/models.py": "def invoices_between(start, end):\n    return []\n\n\ndef count_between(start, end):\n    return 0\n",
+    "ledger/paging.py": PAGING_OLD,
     "docs/api.md": DOCS_OLD,
     "CHANGELOG.md": "# Changelog\n\n## Unreleased\n",
     "tests/test_api.py": TEST_API_OLD,
@@ -127,10 +153,12 @@ FILES = {
     "T3": {"docs/api.md": DOCS_NEW, "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n- `GET /invoices/export` streams invoices as CSV.\n"},
     "H1": {"docs/onboarding.md": "# Onboarding\n\nStart with the [handbook](https://example.com/handbook).\n"},
     "S1": {"config/flags.yaml": "checkout_v2:\n  rollout: 5\n"},
+    "M1": {"ledger/rates.py": '"""Exchange rates by day."""\n'},
+    "M2": {"ledger/invoices.py": '"""Invoices in the customer\'s currency."""\n'},
 }
-TOKENS = {"T1": 38400, "T2": 52100, "T3": 41700, "C1": 29300, "C2": 11200, "C3": 24600, "H1": 12800, "H2": 9400, "S1": 17600}
-CONTEXT = {"T1": 41000, "T2": 58000, "T3": 36000, "C1": 47000, "C2": 21000, "C3": 39000, "H1": 22000, "H2": 19000, "S1": 26000}
-COST = {"T1": 0.21, "T2": 0.29, "T3": 0.23, "C1": 0.16, "C2": 0.06, "C3": 0.13, "H1": 0.07, "H2": 0.05, "S1": 0.1}
+TOKENS = {"T1": 38400, "T2": 52100, "T3": 41700, "C1": 29300, "C2": 11200, "C3": 24600, "H1": 12800, "H2": 9400, "S1": 17600, "M1": 21300, "M2": 26800}
+CONTEXT = {"T1": 41000, "T2": 58000, "T3": 36000, "C1": 47000, "C2": 21000, "C3": 39000, "H1": 22000, "H2": 19000, "S1": 26000, "M1": 28000, "M2": 34000}
+COST = {"T1": 0.21, "T2": 0.29, "T3": 0.23, "C1": 0.16, "C2": 0.06, "C3": 0.13, "H1": 0.07, "H2": 0.05, "S1": 0.1, "M1": 0.12, "M2": 0.15}
 SECONDS = {"T1": 34, "T2": 46, "T3": 26, "C1": 30}
 
 TEXTS = {
@@ -218,6 +246,36 @@ TEXTS = {
         "hand_results": {
             "H1": {"summary": "Fixed 6 broken links in docs/onboarding.md."},
             "H2": {"summary": "All 23 links resolve."},
+        },
+        # A chat with the liaison: what the person says, the three pieces of work it hands out (to Claude
+        # Code, to Codex and to the team), and what it says once the first came back and is merged.
+        "liaison": {
+            "duty": "Hears what you want, hands it to an Agent or a team, and checks the result before telling you",
+            "ask": ("Three things to get done for invoices\n1. Page 2 of the invoice list repeats rows from page 1\n"
+                    "2. Customer search should forgive typos\n3. Invoices in more than one currency, from January"),
+            "thought": "The first two touch different files, so they can go out at once. Currencies reach the data, the API and the tax totals: that is a team's work.",
+            "look": ("rg -n 'sorted|page' ledger", "ledger/paging.py:6: ordered = sorted(invoices, key=lambda i: i.issued, reverse=True)"),
+            "said": "All three are out: one Agent each for the first two, the team for currencies. I'll check what comes back.",
+            "paging": {"title": "Stop repeated rows between pages",
+                       "goal": "Page 2 of the invoice list repeats rows from page 1. page() in ledger/paging.py sorts by date alone, so invoices of one day have no fixed order. Done when paging through 500 invoices of one day shows each exactly once.",
+                       "thought": "Sorting by date alone leaves ties. The invoice number is unique, so it settles them.",
+                       "say": "Fixed. Invoices are now sorted by date and then by number, so their order no longer changes between pages.\n\nThe new test pages through 500 invoices of one day and sees each once. All 43 tests pass."},
+            "search": {"title": "Forgive typos in customer search",
+                       "goal": "Customer search only finds exact matches. Let it find a customer when a letter or two is wrong, without slowing the list down.",
+                       "thought": "Compare the names letter by letter, but only once an exact match finds nobody."},
+            "currency": {"title": "Invoices in several currencies",
+                         "goal": "Issue invoices in the customer's currency: amounts, tax totals and the API",
+                         "rates": "Added `ledger/rates.py`: the rate of any day, or of the last one before it.",
+                         "subtasks": [
+                             {"id": "M1", "title": "Exchange rates by day", "member": "qiu-bojun-1", "owns": ["ledger/rates.py"],
+                              "description": "Store the rate of each day.", "accept": ["A day without a rate uses the last one before it"]},
+                             {"id": "M2", "title": "Amounts in the invoice's currency", "member": "qiu-bojun-1", "deps": ["M1"], "owns": ["ledger/invoices.py"],
+                              "description": "Keep the currency with every amount.", "accept": ["Tax totals round in the invoice's currency"]}]},
+            "check": {"thought": "Its own test passes. Try the real list as well before merging.",
+                      "commands": [("uv run pytest -q", "43 passed in 3.4s"), ("git merge --ff-only", "Fast-forward")]},
+            "report": ("**The repeated rows are gone, and the fix is merged.** Invoices of the same day had no fixed order, so they moved between pages. "
+                       "I paged through 500 invoices of one day myself: each shows exactly once, and all 43 tests pass.\n\n"
+                       "Customer search and currencies are still under way."),
         },
         # The steward: a Downloads folder it reads, what the person said in Claude
         # Code, and three exchanges. `files` are the folder's; `said` the person's session lines.
@@ -321,6 +379,34 @@ TEXTS = {
             "H1": {"summary": "修好了 docs/onboarding.md 里的 6 个失效链接。"},
             "H2": {"summary": "23 个链接都能打开。"},
         },
+        "liaison": {
+            "duty": "",
+            "ask": ("发票这周要做三件事\n1. 发票列表翻到第 2 页，会重复出现第 1 页的几行\n"
+                    "2. 搜客户时，名字打错一两个字也要能找到\n3. 一月起要给海外客户开票，发票得支持多种货币"),
+            "thought": "前两件改的文件不同，可以同时派。多币种要动数据、接口和税额，是团队的活。",
+            "look": ("rg -n 'sorted|page' ledger", "ledger/paging.py:6: ordered = sorted(invoices, key=lambda i: i.issued, reverse=True)"),
+            "said": "三件都派出去了。前两件互不相干，各交给一个 Agent；多币种要一起改数据、接口和税额，整件交给团队。做完我先核对，再告诉你。",
+            "paging": {"title": "修复翻页时重复的行",
+                       "goal": "发票列表翻到第 2 页，会重复出现第 1 页的几行。ledger/paging.py 的 page() 只按日期排序，同一天的发票没有固定顺序。做完的标准：同一天的 500 张发票从头翻到尾，每张正好出现一次。",
+                       "thought": "只按日期排，同一天的分不出先后。发票号是唯一的，用它来定。",
+                       "say": "修好了。发票现在先按日期、再按发票号排，翻页时顺序不会再变。\n\n新加的测试把同一天的 500 张发票从头翻到尾，每张只出现一次。43 个测试全部通过。"},
+            "search": {"title": "搜客户时容忍错字",
+                       "goal": "现在搜客户要一字不差才能找到。让它在错一两个字时也能找到，列表不能因此变慢。",
+                       "thought": "先找一字不差的，找不到再逐字比对，列表就不会变慢。"},
+            "currency": {"title": "发票支持多种货币",
+                         "goal": "按客户的货币开发票：金额、税额合计和接口都要支持",
+                         "rates": "新增 `ledger/rates.py`：取某一天的汇率，没有就用之前最近一天的。",
+                         "subtasks": [
+                             {"id": "M1", "title": "每天的汇率", "member": "qiu-bojun-1", "owns": ["ledger/rates.py"],
+                              "description": "存下每天的汇率。", "accept": ["某天没有汇率时，用之前最近一天的"]},
+                             {"id": "M2", "title": "金额带上发票的货币", "member": "qiu-bojun-1", "deps": ["M1"], "owns": ["ledger/invoices.py"],
+                              "description": "每个金额都带着货币。", "accept": ["税额合计按发票的货币舍入"]}]},
+            "check": {"thought": "它自己的测试过了。合并前我再拿真实的列表试一遍。",
+                      "commands": [("uv run pytest -q", "43 passed in 3.4s"), ("git merge --ff-only", "Fast-forward")]},
+            "report": ("**翻页重复修好了，已经合并。** 同一天的发票原来没有固定顺序，翻页时会错位。"
+                       "我自己把同一天的 500 张发票从头翻到尾，每张正好出现一次；43 个测试全部通过。\n\n"
+                       "搜客户和多币种还在做，做完我再告诉你。"),
+        },
         "steward": {
             "folder": "下载",
             "files": {"第三季度营收报表.xlsx": "", "合作合同草稿-星河.docx": "", "发票-2026-11.pdf": "",
@@ -365,13 +451,34 @@ def content(t):
     critiques["C1"]["hold"] = "hold-C1"
     # The storefront's subtask asks before it pushes, and waits for the answer.
     subtasks["S1"] = {"files": FILES["S1"], "permission": "git push origin checkout-v2-flag", "tokens": TOKENS["S1"], "context": CONTEXT["S1"], "cost": COST["S1"]}
+    a = t["liaison"]
+    paging, search, check = a["paging"], a["search"], a["check"]
+    subtasks["M1"] = {"summary": a["currency"]["rates"], "files": FILES["M1"], "tokens": TOKENS["M1"], "context": CONTEXT["M1"], "cost": COST["M1"]}
+    # Not over while the picture is taken.
+    subtasks["M2"] = {"files": FILES["M2"], "commands": [{"title": "uv run pytest -q"}], "hold": "hold-M2", "tokens": TOKENS["M2"], "context": CONTEXT["M2"], "cost": COST["M2"]}
+
+    def out(work, to):
+        return ["dispatch", {"to": to, "title": a[work]["title"], "goal": a[work]["goal"]}]
+    ran = [{"title": c, "output": o} for c, o in check["commands"]]
+    chats = [
+        # What came back names the work by its title, and the report on it follows once the stage has merged it.
+        {"when": f"“{paging['title']}”" if t["language"] == "en" else f"「{paging['title']}」", "thought": check["thought"], "commands": ran, "hold": "merged", "say": a["report"], "context": 31000, "seconds": 8},
+        {"when": a["ask"], "thought": a["thought"], "commands": [{"title": a["look"][0], "output": a["look"][1]}],
+         "calls": [out("paging", "claude"), out("search", "codex"), out("currency", "dev")], "say": a["said"], "context": 24000, "seconds": 6},
+        {"when": paging["goal"], "thought": paging["thought"], "files": {"ledger/paging.py": PAGING_NEW, "tests/test_paging.py": TEST_PAGING_PY},
+         "commands": [{"title": "uv run pytest -q", "output": "43 passed in 3.4s"}], "commit": paging["title"], "say": paging["say"], "context": 19000, "hold": "go-paging", "seconds": 16},
+        {"when": search["goal"], "thought": search["thought"], "files": {"ledger/customers.py": '"""Finding customers by name."""\n'},
+         "commands": [{"title": "uv run pytest -q tests/test_customers.py"}], "hold": "hold-search", "say": search["title"], "context": 17000},
+    ]
     return {
+        "chats": chats,
         "subtasks": subtasks,
         "critiques": {t["goal"]: critiques},
         "goals": {
             t["old_goal"]: {"key": "old", "report": t["old_report"], "tokens": 14200, "cost": 0.08},
             t["goal"]: {"key": "main", "report": t["report"], "tokens": 23800, "cost": 0.14, "context": 37000},
             t["hand_goal"]: {"key": "hand", "report": t["hand_report"], "tokens": 8600, "cost": 0.05},
+            a["currency"]["goal"]: {"key": "currency", "report": "", "tokens": 12000, "cost": 0.07},
         },
         "loops": {prompt.splitlines()[0]: reply for _, prompt, _, reply in t["loops"]},
         "loop_title": "Loop",
@@ -528,6 +635,39 @@ class Stage:
             if i == 0:
                 self.lead(made["solo"], "dispatch", {"goal": self.t["dispatch"], "key": "github:acme/ledger#415", "source_url": "https://github.com/acme/ledger/issues/415"})
 
+    def liaison(self):
+        """A chat with the liaison in the ledger: three pieces of work handed out, one checked and
+        merged, two under way. Its id, and the merged piece's."""
+        a = self.t["liaison"]
+        who = next(e for e in self.api("GET", "/api/setup")["employees"] if e["id"] == "liaison")
+        self.api("POST", "/api/setup/employees", dict(who, agent="claude", duty=a["duty"] or who["duty"]))
+        chat = self.api("POST", "/api/start", {"text": a["ask"], "project": "ledger", "who": {"employee": "liaison"}})["id"]
+
+        def work(title):
+            page = self.api("GET", f"/api/solos/{chat}/view?lang={self.lang}")["page"]
+            return next((i for i in (page["dispatched"] or {"items": []})["items"] if i["title"] == title), None)
+
+        def said(text):
+            return any(e["type"] == "member.message" and text in e["data"].get("text", "") for e in self.api("GET", f"/api/solos/{chat}")["events"])
+        wait(lambda: work(a["currency"]["title"]), "三件活都派出去", 90)
+        team = work(a["currency"]["title"])["id"]
+        self.fake.wait_call("goal " + a["currency"]["goal"], 90)
+        self.lead(team, "orchestrate", {"subtasks": a["currency"]["subtasks"]})
+        wait(lambda: self.working(team, "M2"), "团队在做第二个子任务", 120)
+        wait(lambda: said(a["said"]), "接口人说派出去了", 60)
+        done = work(a["paging"]["title"])["id"]
+        self.fake.touch("go-paging")
+        # As the liaison does once it has looked: forward to the copy's commit.
+        board = self.fake.board(chat, "lead")
+
+        def committed():
+            now = json.loads(board.call("dispatched", {"id": done})[0])
+            return now["copy"]["commit"] if now["state"] == "done" and now["copy"]["onTopOfBranch"] and not now["copy"]["notCommitted"] else None
+        run(["git", "-C", os.path.join(BASE, "ledger"), "merge", "-q", "--ff-only", wait(committed, "第一件做完并提交", 60)])
+        self.fake.touch("merged")
+        wait(lambda: said(a["report"]), "接口人汇报第一件", 60)
+        return chat, done
+
     def open_app(self):
         """The app on this home, as the person sees it: an ordinary window, with the translucent
         fills a test's quiet, transparent window cannot give (QuietWindows)."""
@@ -596,9 +736,19 @@ def stage(lang, server_bin, app_bin, node, raw):
             s.api("POST", "/api/steward/messages", {"text": said}, 120)
         shoot("steward", "open steward", "steward-tab today")
 
+        # Taller, as the delivery is: from what the person said to the report. Its work is listed in the
+        # sidebar too, and the finished piece is open beside it.
+        chat, done = s.liaison()
+        app.do("size 1280x930", "reload", f"open solo:{chat}", f"sidebar under {chat}", f"page work:{done}")
+        # Its scroll bar shows for a moment after the page took its size.
+        time.sleep(3)
+        s.picture(f"liaison-{lang}")
+        say(f"  {lang}：liaison")
+
 
 def publish(raw, out, lang):
     """The pictures of `lang` in `raw`, converted to sRGB and made small, into `out`."""
+    behind = []
     for page in PAGES:
         for look in ("light", "dark"):
             name = f"{page}-{lang}-{look}.png"
@@ -607,11 +757,17 @@ def publish(raw, out, lang):
             size = subprocess.run(["magick", "identify", "-format", "%w", os.path.join(raw, name)], capture_output=True, text=True).stdout.strip()
             if not size.isdigit() or int(size) < 1000:
                 raise Failure(f"{name} 只有 {size or '?'} 像素宽，窗口没有截下来；重跑 just screenshots")
+            # The close button is red only in the window in front.
+            red, green = map(float, subprocess.run(["magick", os.path.join(raw, name), "-format", "%[fx:p{31,28}.r] %[fx:p{31,28}.g]", "info:"], capture_output=True, text=True).stdout.split())
+            if red - green < 0.3:
+                behind.append(name)
             cmd = ["magick", os.path.join(raw, name), "-profile", SRGB]
             cmd += ["-strip", "-dither", "None", "-colors", "256"]
             done = subprocess.run(cmd + ["-define", "png:compression-level=9", os.path.join(out, name)], capture_output=True, text=True)
             if done.returncode != 0:
                 raise Failure(f"magick 处理 {name} 失败：{done.stderr.strip()[-400:]}")
+    if behind:
+        say(f"! 这些图里窗口不在最前，标题栏的按钮是灰的；屏幕解锁后别动电脑，重拍一遍：{'、'.join(behind)}")
 
 
 def each_language(langs, keep, do):
@@ -629,12 +785,32 @@ def each_language(langs, keep, do):
             shutil.rmtree(BASE, ignore_errors=True)
 
 
+def in_machine(langs, out):
+    """The pictures taken in the virtual machine, by this script on what is built here, and converted here."""
+    with vm.machine() as machine, tempfile.TemporaryDirectory(prefix="janus-shots-") as tmp:
+        server_bin, app_bin, _ = build(False)
+        machine.push("screenshots", {**server_files(server_bin), **app_files(app_bin)})
+        env = {SERVER_BUILT: vm.guest_dir("screenshots", "bin", "janus"), APP_BUILT: vm.guest_dir("screenshots", "app", "Janus")}
+        chosen = [x for lang in langs for x in ("--lang", lang)]
+        code = machine.run_test("screenshots", [f"{vm.CLT}/usr/bin/python3", "-I", "frontend/macos/e2e/screenshots.py", *chosen], env, tmp)
+        if code:
+            raise Failure(f"虚拟机里没有拍完（{code}）")
+        for lang in langs:
+            publish(os.path.join(tmp, lang), out, lang)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", action="append", choices=sorted(TEXTS), help="only these languages (repeatable)")
     p.add_argument("--out", default=os.path.join(ROOT, "docs", "assets", "screenshots"), help="where the pictures go")
+    p.add_argument("--vm", action="store_true", help="in the tests' virtual machine, not on this Mac's screen")
     p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home, projects and logs)")
     a = p.parse_args()
+    if vm.GUEST in os.environ:
+        # `in_machine` takes the pictures out as the app drew them.
+        def shoot(lang, server_bin, app_bin, node):
+            stage(lang, server_bin, app_bin, node, os.path.join(os.environ[SCRATCH], lang))
+        return each_language(a.lang, a.keep, shoot)
     if not shutil.which("magick"):
         sys.exit("需要 ImageMagick（brew install imagemagick）：截图用它转成 sRGB 并压缩")
     out = os.path.abspath(a.out)
@@ -644,7 +820,13 @@ def main():
         raw = os.path.join(BASE, "shots")
         stage(lang, server_bin, app_bin, node, raw)
         publish(raw, out, lang)
-    each_language(a.lang, a.keep, do)
+    if a.vm:
+        try:
+            in_machine(a.lang or sorted(TEXTS), out)
+        except Failure as e:
+            sys.exit(f"\n✗ {e}")
+    else:
+        each_language(a.lang, a.keep, do)
     say(f"\n截图在 {out}；提交前逐张看一遍")
 
 

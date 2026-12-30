@@ -122,7 +122,9 @@ demonstration data this way): the outcome "content" works on its subtask as `sub
 `context` and `cost` for a usage snapshot, `permission` to ask for first, `hold` naming a file in FAKE_DIR to wait for,
 `seconds` at work, then a result from `summary` and `unresolved` (`what`, `basis`), with `tokens` as the turn's usage; a critique's entry is `critiques.<the run's goal>.<its id>`, empty when there is none, and it hands in its `found`, `gaps` and `still` instead); a lead whose goal starts with a
 key of `goals` works until FAKE_DIR/go-<key> exists and ends with that goal's `report`, `tokens` and `cost`; a Loop titles
-its session `loop_title` and answers a wake with `loops.<first line of its prompt>`, else `loop_default`.
+its session `loop_title` and answers a wake with `loops.<first line of its prompt>`, else `loop_default`; a prompt that holds the
+`when` of one of `chats` is a chat's, worked on as a subtask's is, except that it makes the `calls` of Janus's tools ([name, arguments]),
+commits its files under the message `commit`, and ends by saying `say` instead of handing in a result.
 A session's subtask and the issues it is to answer for are kept in FAKE_DIR (`session-<id>.json`), so a session loaded after a restart
 continues its subtask. Session setup (session/new `mcpServers`, set_config_option) and the image blocks of each
 prompt are appended to calls.log; it declares HTTP MCP support and image input. Counters live in FAKE_DIR so the
@@ -139,6 +141,7 @@ Started to sign in to an account it is fake_login.py.
 """
 
 import fcntl
+import itertools
 import json
 import os
 import re
@@ -261,7 +264,8 @@ def tool(sid, name, args):
         return "no janus server", True
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     headers.update({h["name"]: h["value"] for h in server.get("headers", [])})
-    payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+    # Janus tells the calls of a session apart by their id, as agents number them.
+    payload = {"jsonrpc": "2.0", "id": next(CALLS), "method": "tools/call", "params": {"name": name, "arguments": args}}
     req = urllib.request.Request(server["url"], data=json.dumps(payload).encode(), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=60) as r:
         out = json.loads(r.read() or b"{}")
@@ -269,6 +273,7 @@ def tool(sid, name, args):
     return "".join(c.get("text", "") for c in res.get("content", [])), bool(res.get("isError"))
 
 
+CALLS = itertools.count(1)
 ARTIFACTS = {}
 
 
@@ -859,6 +864,13 @@ def operate_computer(sid, how):
         "content": [{"type": "content", "content": {"type": "text", "text": said}}]}}})
 
 
+def commit(message):
+    """Everything changed in the working directory as one commit, as an agent working in a copy leaves it."""
+    import subprocess
+    subprocess.run(["git", "add", "-A"], check=True)
+    subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", "commit", "-q", "-m", message], check=True)
+
+
 def content_turn(sid, subtask, d):
     """One turn on `subtask` as its entry `d` of content.json describes (see the module comment)."""
     def upd(u):
@@ -912,6 +924,15 @@ def content_turn(sid, subtask, d):
         upd({"sessionUpdate": "tool_call_update", "toolCallId": f"run-{subtask}-{len(commands) - 1}", "status": "completed",
              "rawOutput": commands[-1].get("output", "")})
     show_plan(len(plan))
+    for name, args in d.get("calls") or []:
+        said, refused = tool(sid, name, args)
+        if refused:
+            raise RuntimeError(f"{name} refused: {said}")
+    if d.get("commit"):
+        commit(d["commit"])
+    if d.get("say"):
+        say(sid, d["say"])
+        return {"stopReason": "end_turn", "usage": tokens(d.get("tokens", 1500))}
     if sid in CRITICS:
         report_issues(sid, d.get("found", []), d.get("still", []), d.get("gaps", []))
         return {"stopReason": "end_turn", "usage": tokens(d.get("tokens", 1500))}
@@ -977,6 +998,9 @@ def prompt(msg):
         remember(sid, "lead")
         say(sid, "我来分工：先查清楚，再一起改。")
         return {"stopReason": "end_turn"}
+    given = next((c for c in content().get("chats") or [] if c["when"] in text), None)
+    if given:
+        return content_turn(sid, given["when"], given)
     if sid in CHATS and text.startswith(("（Janus 送来的", "(Sent by Janus")):
         # What came of work it dispatched quotes a reply, whose marks were for the agent that did the work.
         say(sid, "回复：" + text)
@@ -1167,9 +1191,7 @@ def prompt(msg):
         edit(sid, w.group(1), "follow-up")
         if "[commit]" in text:
             # Asked to commit: the agent commits in its own checkout (a worktree's detached HEAD).
-            import subprocess
-            subprocess.run(["git", "add", "-A"], check=True)
-            subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", "commit", "-q", "-m", "follow-up"], check=True)
+            commit("follow-up")
         say(sid, f"已写 {w.group(1)}")
         return {"stopReason": "end_turn"}
     asked = re.search(r"\[merge\].*(?:message 填|merge with message) (\w+)", text, re.S)

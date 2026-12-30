@@ -65,7 +65,7 @@ e2e-windows *args:
 e2e-upgrade *args:
     python3 -I backend/e2e/upgrade.py {{args}}
 
-# 重拍 docs/assets/screenshots 里的界面截图：演示数据，中英文、浅色和深色各一套（--lang en|zh、--out <目录>、--keep）；需要 ImageMagick
+# 重拍 docs/assets/screenshots 里的界面截图：演示数据，中英文、浅色和深色各一套（--lang en|zh、--out <目录>、--keep；--vm 在虚拟机里拍，本机锁着屏也行）；需要 ImageMagick
 screenshots *args:
     python3 -I frontend/macos/e2e/screenshots.py {{args}}
 
