@@ -4,6 +4,24 @@ Janus 在 2026 年 12 月发布的版本里已经从 [CHANGELOG.md](../../CHANGE
 
 The versions Janus released in December 2026 that have moved out of [CHANGELOG.md](../../CHANGELOG.md), newest first. See there for the format and the latest versions.
 
+## 2026.12.25.2
+
+- 新增：管家能查这次对话里以前的原话了。对话很长时，较早的部分只留一份摘要，细节可能没写进去；现在你问起早先说过、定过的事，它会先去找原话，连同前后几轮一起看，不再只凭摘要回答。清空对话之前的内容查不到。
+- 改进：管家的对话摘要把几种情况分开写：已经定下的、否决了的、只是讨论过的、等你回答的。随口一提的事不容易再被当成已经决定。
+- 改进：和管家聊得很长时，它会趁你停下来的时候提前整理较早的对话，你等它整理的次数更少。整理途中你发来消息，它会放下整理，马上回答。
+- 改进：和管家聊得久时，重复发给模型的内容能用上模型服务的缓存，长对话更省用量。能省多少取决于你用的模型服务。
+- 改进：改了管家的接口、模型、密钥或思考级别后，除了正在回答的那一轮，对话不再发给原来的服务。
+- 安全：邮件、网页等外来的文字里如果仿写了 Janus 给管家的状态标记，发给模型前会改成引文，不容易再让管家误以为草稿已经派出、事情已经做完。
+- 数据升级：数据版本升到 153，管家对话里的每条消息有了固定的编号。升级前照常自动备份。
+
+- New: the Steward can look up what was said earlier in your conversation, word for word. In a long conversation only a summary is kept of the older part, and details may be missing from it. When you ask about something said or settled earlier, it now finds the words themselves, with the turns around them, instead of going by the summary alone. Nothing from before the conversation was last cleared is found.
+- Improved: the Steward's summary of a conversation keeps apart what is settled, what was turned down, what was only talked about and what waits for your answer, so something mentioned in passing is less likely to be taken for a decision.
+- Improved: in a very long conversation, the Steward tidies up the older part while you pause, so you wait for it less often. If you write meanwhile, it leaves the tidying and answers at once.
+- Improved: in a long conversation, what is sent to the model again can now come from the model service's cache, which uses less of your quota. How much less depends on the service.
+- Improved: once you change the Steward's endpoint, model, key or thinking level, the conversation is no longer sent to the service used before, apart from an answer already under way.
+- Security: when text from outside, such as an email or a web page, imitates the mark Janus uses to tell the Steward how things stand, it is turned into a quotation before it reaches the model. The Steward is less likely to believe that a draft was sent or a matter is done when it is not.
+- Data upgrade: the data version is now 153, and each message in the Steward's conversation has a number that never changes. A backup is made before upgrading, as always.
+
 ## 2026.12.25.1
 
 - 改进：Agent 的回复、管家的简报、交付报告和文档更好读了。你的话和 Agent 的回复用同一种字体和字号，行距更宽；标题紧跟它下面的内容，和上一段拉开；一行文字不再太长，表格、代码和图片仍然用满宽度。正在写的回复和写完后的排版一致，写完那一刻不会跳。
