@@ -331,8 +331,15 @@ def left_to_person(run, *subtasks):
     """The approvals `subtasks` asked for, by subtask, once they are the person's: the lead has each first, and leaves it to them as it reads its board on without an answer."""
     asked = {s: run.wait_event("approval.requested", subtask=s) for s in subtasks}
 
+    lead = run.lead()
+
     def left():
-        run.lead().call("wait", {"timeout_sec": 1})
+        # It reads them, is at something else, and reads on. Only a call its agent reports counts as one: the scripted one's are made for it from here.
+        lead.call("wait", {"timeout_sec": 1})
+        if not any(os.path.exists(os.path.join(run.fake.dir, f"lead-call{x}")) for x in ("", "-end")):
+            run.fake.touch("lead-call-end")
+            run.fake.touch("lead-call", json.dumps({"kind": "read", "title": "Read README.md", "rawInput": {"path": "README.md"}}))
+        lead.call("wait", {"timeout_sec": 1})
         return {e["data"]["key"] for e in asked.values()} <= {e["data"]["key"] for e in run.has("question.returned")}
     wait(left, f"负责人没答，{'、'.join(subtasks)} 的审批交给用户", 60)
     return asked

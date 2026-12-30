@@ -484,8 +484,8 @@ def steward_asks(ctx, c):
     for words, tool, args in (("让它写明升级了什么", "send", {"to": work["id"], "text": "写明升级了什么"}), ("先别做了", "stop", {"id": work["id"], "reason": "先不做了"})):
         had = len(messages(app.do()))
         tell(app, words, call(tool, args))
-        st = app.until(lambda s: len(messages(s)) > had + 1 and not s["stewardWorking"], f"{words}：管家回答了")
-        act = next((a for a in messages(st)[-1].get("acts") or []), None)
+        st = app.until(lambda s: "reply" in [m["kind"] for m in messages(s)[had:]] and any(words in m["text"] for m in messages(s)[had:]) and not s["stewardWorking"], f"{words}：管家回答了")
+        act = next((a for m in reversed(messages(st)) if m["kind"] == "reply" for a in m.get("acts") or []), None)
         c(act and f"打开 {work['title']}" in st["clickable"] and act["said"] in st["texts"], f"写成一行：{act and ''.join(x['text'] for x in act['spans'])}（{act and act['said']}）")
     app.do("shot steward-acts", "size 1024x768", "shot steward-acts-small", "size 1280x800")
     c(all(drawn(app.picture(p)) for p in ("steward-asked", "steward-asked-dark", "steward-acts", "steward-acts-small")), "等你批准的卡片，浅色和深色；一行话和小窗口（steward-asked.png、steward-asked-dark.png、steward-acts.png、steward-acts-small.png）")
