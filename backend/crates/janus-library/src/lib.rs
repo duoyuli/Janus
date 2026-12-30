@@ -32,6 +32,7 @@ pub mod shape;
 pub mod skill;
 mod sources;
 pub mod store;
+mod takes_work;
 pub mod testkit;
 pub mod view;
 

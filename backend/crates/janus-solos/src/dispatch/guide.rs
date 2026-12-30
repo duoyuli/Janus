@@ -51,31 +51,8 @@ Do not push or publish unless the user asks."
             "默认派给一个 Agent，互不相干的几件分别派。一个 Agent 做不下来的大活（几部分互相依赖、要几个人分工对齐、要有人专门挑错）整件派给团队，由团队去拆，不要自己拆开逐件派。用户点名团队或某个 Agent 时照办，管家转来的也算。\n可以派给：",
             "By default work goes to one Agent, and pieces that have nothing to do with each other go out separately. Big work one Agent cannot manage (parts that depend on each other, several people who have to agree, someone whose job is to find faults) goes to a team as a whole: the team splits it, you do not hand it out part by part. When the user names a team or an Agent, themselves or through their steward, it goes there.\nWho there is:",
         );
-        said.push_str(&format!("\n\n{to}\n{}", self.roster(l)));
+        said.push_str(&format!("\n\n{to}\n{}", self.library.roster(l)));
         said
-    }
-
-    /// Who work can go to, one a line with the id: the Agents that can work now, and the teams.
-    pub(super) fn roster(&self, l: Lang) -> String {
-        let read = |what| format!("reading who work can be dispatched to: {what}");
-        let agents = janus_base::config::logged(self.agents.agents(), &read("Agents")).unwrap_or_default();
-        let mut lines = vec![];
-        for a in agents.iter().filter(|a| a.ready()) {
-            // It still takes work, which waits for the person then.
-            let out = a.agent.out_of_quota_at.map(|_| l.pick("，额度用完了", ", out of quota")).unwrap_or_default();
-            lines.push(tr!(l, "- {}（{}）：Agent{out}", "- {} ({}): an Agent{out}", a.agent.name, a.agent.id));
-        }
-        if lines.is_empty() {
-            let none = l.pick(
-                "- 现在没有能用的 Agent：告诉用户到设置的「Agent」里接入一个，或检查已有的",
-                "- No Agent can work now: tell the user to add one, or check those there are, under Agents in Settings",
-            );
-            lines.push(none.into());
-        }
-        for p in janus_base::config::logged(self.library.presets(), &read("teams")).into_iter().flatten() {
-            lines.push(tr!(l, "- {}（{}）：团队", "- {} ({}): a team", p.name, p.id));
-        }
-        lines.join("\n")
     }
 
     /// What whoever works in `copy` for the chat that dispatched `solo` is told of it; `None` for a chat no

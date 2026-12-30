@@ -289,6 +289,10 @@ impl janus_ports::SoloStarts for Nothing {
         bail!("no chats in this test")
     }
 
+    fn folder_taken(&self, _: &str, _: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
+
     fn loops(&self) -> Result<Vec<LoopGlance>> {
         Ok(vec![])
     }
