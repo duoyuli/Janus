@@ -1,5 +1,6 @@
 import JanusBase
 import JanusDesign
+import JanusSession
 import JanusState
 import JanusWire
 import SwiftUI
@@ -54,6 +55,7 @@ package struct StewardConversation: View {
                         DraftCard(store: store, steward: steward, draft: d, sought: steward.stewardPanels.draftSought == d["id"].str)
                             .id("draft-" + d["id"].str)
                     }
+                    ForEach(steward.stewardPanels.declined, id: \.id) { DeclinedDraft(steward: steward, id: $0.id, title: $0.title) }
                     ForEach(routines, id: \.["n"].int) { RoutineProposal(steward: steward, proposal: $0) }
                     if view["working"].string != nil {
                         HStack(spacing: 8) {
@@ -166,7 +168,7 @@ private struct StewardMessage: View {
     var body: some View {
         switch StewardMessageKind.of(message) {
         case .summary: SummaryRow(message: message)
-        case .team where !message["parts"].isNull: NewsCard(store: store, message: message).help(message["at"].str)
+        case .team where !message["parts"].isNull: NewsCard(store: store, steward: steward, message: message).help(message["at"].str)
         case .routine: RoutineDraftCard(steward: steward, message: message)
         case .brief, .due, .trouble, .upgrade: notice
         case .user: mine
@@ -213,6 +215,7 @@ private struct StewardMessage: View {
             .help(message["at"].str)
             images
             if !message["text"].str.isEmpty { MarkdownText(text: message["text"].str) }
+            work
             let kept = message["kept"].array, looked = message["looked"].array, pages = message["pages"]["pages"].array
             if !kept.isEmpty {
                 FlowLayout(spacing: 6) { ForEach(kept, id: \.["id"].str, content: noted) }
@@ -243,15 +246,18 @@ private struct StewardMessage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Something the steward did while answering, to take back where it stands: a run or a chat it
-    /// sent out, to open too.
+    /// What it did with the work it hands out, as in any conversation: a line for what was done to a piece
+    /// there already, a card for each piece handed out.
+    @ViewBuilder private var work: some View {
+        ForEach(Array(message["acts"].array.enumerated()), id: \.offset) { _, a in ActLine(act: Shown.Act(a), doors: steward.doors) }
+        ForEach(message["dispatched"].array.compactMap(DispatchedItem.init)) { DispatchedCard(item: $0, doors: steward.doors) }
+    }
+
+    /// Something the steward did while answering, to take back where it stands.
     private func noted(_ k: JSON) -> some View {
         let undone = k["undone"].truthy
         return HStack(spacing: 8) {
             Text(verbatim: "\(k["label"].str) · \(k["text"].str)").strikethrough(undone).lineLimit(2)
-            if let open = k["open"].string {
-                Button(open) { store.openHandedOff(k) }.buttonStyle(.textLink).foregroundStyle(Color.ink)
-            }
             if undone {
                 Text(k["undo"]["done"].str)
             } else if k["canUndo"].truthy {
@@ -300,13 +306,14 @@ private struct DeliveryLine: View {
 
 /// What a run or a chat the steward passes on asked, delivered or said, written by Janus: what it is
 /// about over the card, a way to it, and its words. Several caught up at once in one message have no
-/// one title, nor one page to open.
+/// one title, nor one page to open. What it asks is a card of its own, which says all of one asked alone.
 private struct NewsCard: View {
     let store: AppStore
+    let steward: StewardStore
     let message: JSON
 
     var body: some View {
-        let parts = message["parts"]
+        let parts = message["parts"], asked = message["asked"].array.map(Shown.Asked.init)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(parts["head"].str).fixedSize()
@@ -315,16 +322,21 @@ private struct NewsCard: View {
                 }
             }
             .font(.note).foregroundStyle(Color.faint)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(parts["src"].str).font(.strong)
-                if !parts["words"].str.isEmpty {
-                    Text(parts["words"].str).selectable().fixedSize(horizontal: false, vertical: true)
+            if asked.isEmpty || !parts["words"].str.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(parts["src"].str).font(.strong)
+                    if !parts["words"].str.isEmpty {
+                        Text(parts["words"].str).selectable().fixedSize(horizontal: false, vertical: true)
+                    }
+                    DeliveryLine(delivery: parts["delivery"])
                 }
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+            } else {
                 DeliveryLine(delivery: parts["delivery"])
             }
-            .padding(.horizontal, 16).padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.up, in: RoundedRectangle(cornerRadius: Radius.pane))
+            ForEach(Array(asked.enumerated()), id: \.offset) { _, a in StewardAsked(store: store, steward: steward, asked: a) }
         }
     }
 }

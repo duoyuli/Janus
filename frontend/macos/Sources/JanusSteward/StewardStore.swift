@@ -171,6 +171,7 @@ package final class StewardStore {
     /// Say `text` to the steward with `images`; whether it answered.
     func askSteward(_ text: String, images: [PastedImage] = []) async -> Bool {
         let body: JSON = ["text": JSON(text), "images": .array(images.map(\.json))]
+        stewardPanels.declined = []
         return await root.mutate(.post, "/api/steward/messages", body, timeout: Self.wakeTimeout, failed: L.text("管家没回上"), then: loadSteward) != nil
     }
 
@@ -302,6 +303,30 @@ package final class StewardStore {
         return view.flatMap { Who($0["followUps"]["temporaryWho"]) }
     }
 
+    /// Whether what `choice` says goes to 接口人, who comes with the project.
+    func toLiaison(_ choice: DraftChoice) -> Bool { choice.project != nil && choice.who != nil && choice.who == liaison }
+
+    /// Draft `d` in `project` instead (nil: a temporary chat). 接口人 there takes what was for 接口人; whom the
+    /// person named is asked for again, since they were named for where it was.
+    package func moveDraft(_ d: JSON, to project: String?) {
+        let was = DraftChoice(d)
+        changeDraft(d) {
+            guard $0.project != project else { return }
+            $0.project = project
+            $0.who = project == was.project ? was.who : was.who == liaison ? whoIn(project, was: was.who) : nil
+        }
+    }
+
+    /// Under where draft `d` goes: what happens there, as the server says it of the draft as written, or what
+    /// the person has to put right first (`waits`).
+    func draftNote(_ d: JSON) -> (text: String, waits: Bool)? {
+        let to = draftChoice(d), was = DraftChoice(d)
+        if to.who == nil, to.project != was.project { return (L.text("换了地方，重新选一下交给谁。"), true) }
+        if toLiaison(to) || to.who == nil && to.project != nil, let liaisonProblem { return (liaisonProblem, true) }
+        guard to.who == was.who, to.project == nil || was.project != nil, let how = d["how"].string, !how.isEmpty else { return nil }
+        return (how, false)
+    }
+
     /// Send draft `id` as it stands, with only what the person changed.
     package func dispatchStewardDraft(_ id: String) async {
         guard let d = view?["projects"]["drafts"].array.first(where: { $0["id"].str == id }) else { return }
@@ -309,8 +334,7 @@ package final class StewardStore {
         var body: JSON = [:]
         if to.goal != was.goal { body["goal"] = JSON(to.goal) }
         if to.project != was.project { body["project"] = JSON(to.project ?? "") }
-        // In a project the server says who.
-        if to.project == nil, to.who != was.who, let who = to.who { body["who"] = who.json }
+        if to.who != was.who || to.project != was.project, let who = to.who { body["who"] = who.json }
         if await root.mutate(.post, "/api/steward/dispatches/\(API.q(id))/send", body, failed: L.text("没派出"), then: loadSteward) != nil {
             stewardPanels.drafts[id] = nil
             root.show(L.text("已交给 \(to.who.map(root.name) ?? d["whoName"].str)"))
@@ -318,7 +342,17 @@ package final class StewardStore {
     }
 
     package func declineStewardDraft(_ id: String) async {
-        await root.mutate(.post, "/api/steward/dispatches/\(API.q(id))/decline", failed: L.text("没存上"), then: loadSteward)
+        let title = view?["projects"]["drafts"].array.first { $0["id"].str == id }?["title"].str ?? ""
+        if await root.mutate(.post, "/api/steward/dispatches/\(API.q(id))/decline", failed: L.text("没存上"), then: loadSteward) != nil {
+            stewardPanels.declined.append((id: id, title: title))
+        }
+    }
+
+    /// Draft `id`, which the person had let go, waits for their go again.
+    package func reopenStewardDraft(_ id: String) async {
+        if await root.mutate(.post, "/api/steward/dispatches/\(API.q(id))/reopen", failed: L.text("没存上"), then: loadSteward) != nil {
+            stewardPanels.declined.removeAll { $0.id == id }
+        }
     }
 
     /// Undo one thing the steward did; what could not come back (a tidied file the Trash keeps)
@@ -358,6 +392,7 @@ package final class StewardStore {
 
     /// Clear the conversation; what the steward kept from it stays. The button asks first.
     package func clearStewardMessages() async {
+        stewardPanels.declined = []
         await root.mutate(.delete, "/api/steward/messages", failed: L.text("没清空"), then: loadSteward)
     }
 
@@ -509,6 +544,11 @@ extension StewardStore: StreamListener {
     package func readAll() async {
         if read.asked { await loadSteward() }
     }
+
+    /// The work it shows moved on, or what one asked was answered.
+    package func listsRead() async {
+        if root.screen == .steward, showsWork { await loadSteward() }
+    }
 }
 
 /// The form connecting the wiki to a Git repository: the address typed, whether its test runs,
@@ -554,6 +594,8 @@ package final class StewardPanels {
     var drafts: [String: DraftChoice] = [:]
     /// The drafts whose goal is being edited, by id.
     package var goalsOpen: Set<String> = []
+    /// The drafts just let go, which the conversation offers back until the person goes on to something else.
+    package internal(set) var declined: [(id: String, title: String)] = []
     /// The draft to bring into view in the conversation, cleared once it is.
     package var draftSought: String?
     /// Counts up when something was put into the box for the person to finish: the box takes the
