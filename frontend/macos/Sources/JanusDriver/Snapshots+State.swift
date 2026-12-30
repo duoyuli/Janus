@@ -123,13 +123,13 @@ extension Snapshots {
             "agentEditorEnv": agents.agentEditorEnv.map(JSON.init) ?? .null,
             // The run or chat whose title is being edited in place in a list (`RenameField`).
             "renaming": JSON(store.renaming?.id),
-            // The start page as shown: where and who, what is written, what the server said of it,
+            // The start page as shown: where and who, what is written, what the server said of it (nothing until it is about what is picked now),
             // and why 「开始」 is off.
-            "start": ["project": JSON(start.project?.id), "who": start.who?.json ?? .null, "whoName": JSON(start.draft?.whoName), "team": start.team?.json ?? .null,
+            "start": ["project": JSON(start.project?.id), "who": start.who?.json ?? .null, "whoName": JSON(start.current?.whoName), "team": start.team?.json ?? .null,
                       "text": JSON(start.text), "images": JSON.array(start.images.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
-                      "controls": JSON.array((start.draft?.controls ?? []).map { JSON($0.label) }), "place": JSON(start.draft?.place?.line), "takesOthers": start.draft.map { JSON($0.takesOthers) } ?? .null, "carry": JSON(start.carry),
-                      "uncommitted": JSON(start.draft?.uncommitted?.line), "warnings": JSON((start.draft?.warnings ?? [])), "problems": JSON.array((start.draft?.problems ?? []).map { JSON($0.text) }),
-                      "quota": JSON.array((start.draft?.quota ?? []).map { q in ["agent": JSON(q.agent), "instead": JSON(q.instead), "line": JSON(q.line), "swapped": JSON(start.draft?.swap[q.agent])] }),
+                      "controls": JSON.array((start.current?.controls ?? []).map { JSON($0.label) }), "place": JSON(start.current?.place?.line), "takesOthers": start.current.map { JSON($0.takesOthers) } ?? .null, "carry": JSON(start.carry),
+                      "uncommitted": JSON(start.current?.uncommitted?.line), "warnings": JSON((start.current?.warnings ?? [])), "problems": JSON.array((start.current?.problems ?? []).map { JSON($0.text) }),
+                      "quota": JSON.array((start.current?.quota ?? []).map { q in ["agent": JSON(q.agent), "instead": JSON(q.instead), "line": JSON(q.line), "swapped": JSON(start.current?.swap[q.agent])] }),
                       "hindrance": JSON(start.hindrance)],
             // Every project's Loops as the app shows them: what each is doing and how it reads.
             "loops": JSON.array(loops.loops.map {
@@ -629,7 +629,7 @@ extension Snapshots {
     private func drawn(_ d: Post.Drawn?) -> JSON {
         switch d {
         case .act(let a)?: ["act": JSON(a.line)]
-        case .asked(let a)?: ["asked": JSON(a.line), "code": JSON(a.code), "state": JSON(a.state.0), "answer": JSON(a.answer), "you": .bool(a.you)]
+        case .asked(let a)?: ["asked": JSON(a.line), "text": JSON(a.text), "code": JSON(a.code), "state": JSON(a.state.0), "answer": JSON(a.answer), "you": .bool(a.you)]
         case .submitted(let s)?: ["submitted": JSON(s.title), "text": JSON(s.text)]
         case .found(let f)?: ["found": JSON(f.title), "issues": JSON.array(f.issues.map { JSON($0.text) })]
         case .brought(let b)?: ["merged": JSON(b.title), "undo": JSON(b.undo)]

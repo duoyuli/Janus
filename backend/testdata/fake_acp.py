@@ -1033,11 +1033,10 @@ def prompt(msg):
     given = next((c for c in content().get("chats") or [] if c["when"] in text), None)
     if given:
         return content_turn(sid, given["when"], given)
-    if sid in CHATS and text.startswith(("（Janus 送来的", "(Sent by Janus")):
-        # What came of work it dispatched quotes a reply, whose marks were for the agent that did the work.
-        say(sid, "回复：" + text)
-        return {"stopReason": "end_turn"}
     if sid in CHATS:
+        # What came of work it dispatched quotes a reply, whose marks were for the agent that did the work. It may
+        # wait for a turn to end and then come in one prompt after something else.
+        whole, text = text, re.split(r"^(?:（Janus 送来的|\(Sent by Janus)", text, maxsplit=1, flags=re.M)[0]
         if "[slow]" in text and wait_cancel(600):
             return {"stopReason": "cancelled"}
         if "[hold]" in text:
@@ -1102,7 +1101,7 @@ def prompt(msg):
         if "[fail]" in text:
             # As OpenCode answers when its model is down: the prompt itself errors.
             raise RuntimeError(MODEL_DOWN)
-        say(sid, "回复：" + text)
+        say(sid, "回复：" + whole)
         stop = re.search(r"\[stop:(\w+)\]", text)
         return {"stopReason": stop.group(1) if stop else "end_turn"}
     if is_goal_check(text):

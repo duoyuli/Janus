@@ -200,9 +200,9 @@ def replied_in_conversation(ctx, c, t, run, lead):
             return len(questions(s)) == 1 and group["waiting"] == ctx.api("GET", "/api/inbox?lang=zh")["projectCounts"].get(ws)
         ctx.app.until(agrees, "应用：收件箱、侧栏的项目数字里只剩一个问题", "open inbox", timeout=30)
         c(True, "应用：负责人撤回后，收件箱和项目数字里只剩没答到的问题")
-        settled = "已撤回：你在对话里回复了负责人"
-        ctx.ui(c, run.id, lambda r, s: [p["settled"] for p in r["posts"] if p["kind"] == "ask" and p["text"] in asked] == [settled, ""],
-               f"团队动态里答到的问题写着「{settled}」，另一个照常等回答", pages=("talk",))
+        cards = [(asked[0], "已撤回", why), (asked[1], "等你回答", "")]
+        ctx.ui(c, run.id, lambda r, s: [(d["text"], d["state"], d["answer"]) for p in r["posts"] if p["kind"] == "ask" for d in [p["drawn"]] if d["text"] in asked] == cards,
+               f"对话里答到的问题的卡片写着「已撤回」和「{why}」，另一个照常等回答", pages=("talk",))
     run.act("answer", key=keys[1], subtask="", answer="B")
     wait(lambda: not questions(ctx.api("GET", "/api/inbox?lang=zh")), "没答到的那个照常在卡片上回答", 30)
     c(True, "没答到的问题照常在卡片上回答")

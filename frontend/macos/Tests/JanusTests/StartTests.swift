@@ -167,8 +167,9 @@ struct StartTests {
         start.pick(.preset("dev"))
         start.text = "加个除法"
         start.take(["team": true, "uncommitted": ["files": ["a.md"], "line": "带上 1 个没提交的改动", "canCarry": true], "swap": ["b": "a"]], of: start.body)
-        #expect(start.draft?.uncommitted?.files == ["a.md"])
+        #expect(start.draft?.uncommitted?.files == ["a.md"] && start.current != nil)
         start.pick(.one(.agent("b")))
+        #expect(start.draft != nil && start.current == nil, "still shown, and about the team")
         await start.start()
         let sent = try #require(server.started)
         #expect(sent["who"] == ["agent": "b"] && sent["carry"].isNull && sent["swap"] == [:], "\(sent)")
