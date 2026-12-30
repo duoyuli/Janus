@@ -1,29 +1,33 @@
 """What a project keeps going by itself: its Loops, and its memory."""
 
 from app import drawn
-from lib import wait
+from lib import handed_out, wait
+from liaison import put
 from overview import texts
 from scenarios import fits, leave, scenario
 
 
 @scenario("loops")
 def loops(ctx, c):
-    """值班：写时间表时由服务端核对；新建、修改、暂停、继续、现在看一次、删除都到服务端；一天的时间线和每次开工的记录与服务端一致，派出的活点得开；深浅色、英文、小窗口"""
+    """值班：写时间表时由服务端核对；新建、修改、暂停、继续、现在看一次、删除都到服务端；一天的时间线和每次开工的记录与服务端一致，派出的活点得开；谁来值班、交给谁不用选；接口人用不了时写明值班都停了，恢复后照常；深浅色、英文、小窗口"""
     ctx.serve()
     t = ctx.team("ledger", lead="claude", members=("m1",))
+
+    t.liaison()
 
     def served():
         return ctx.api("GET", "/api/loops?lang=zh")["loops"]
 
     app = ctx.open()
     app.ready()
-    st = app.until(lambda s: "让一个人按时间来看一眼，有事再派出去。" in texts(s), "还没有值班", "open loops:ledger")
+    st = app.until(lambda s: "接口人按时间来看一眼，有事再派出去。" in texts(s), "还没有值班", "open loops:ledger")
     c(st["screen"] == "loops:ledger" and "新建值班" in st["clickable"], "没有值班时说它是做什么的，能新建")
     app.do("appearance light", "shot loops-empty")
 
     # A new one, its schedule checked by the server as it is written.
     st = app.do("click 新建值班", "shot loop-new")
     c(st["sheet"] == "loop:new" and "创建并马上看一次" not in st["clickable"] and "只创建" not in st["clickable"], "什么都没写时不能创建")
+    c(not {"谁来值班", "发现要改的，交给", "只告诉我"} & {*st["texts"], *st["clickable"]}, "不用选谁来值班、交给谁：都是接口人")
     app.do("fill 名字 看对账", "fill 看什么，遇到什么情况怎么办 看看有没有对不上的账", "click 什么时候", "shot-screen loop-when", "click 自定义", "fill cron 表达式 0 9 * *")
     _, why = ctx.api_error("GET", "/api/loops/schedule?cron=0+9+*+*&lang=zh")
     st = app.until(lambda s: "5 段" in texts(s), "写错的时间说明原因")
@@ -31,10 +35,10 @@ def loops(ctx, c):
     app.do("shot loop-wrong", "fill cron 表达式 0 9 * * 1-5")
     comes = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5&lang=zh")["upcoming"]
     st = app.until(lambda s: comes and set(comes) <= set(s["texts"]) and "只创建" in s["clickable"], "写对了，接下来几次是服务端算的")
-    app.do("shot loop-right", "size 1024x768", "shot loop-new-small", "size 1100x720", "click 只告诉我", "click 只创建")
+    app.do("shot loop-right", "size 1024x768", "shot loop-new-small", "size 1100x720", "click 只创建")
     st = app.until(lambda s: s["sheet"] is None and len(s["loops"]) == 1, "新建后关上表单")
     made = served()[0]
-    c((made["name"], made["prompt"], made["schedule"], made["to"]) == ("看对账", "看看有没有对不上的账", {"cron": "0 9 * * 1-5"}, None), "写的都到了服务端")
+    c((made["name"], made["prompt"], made["schedule"]) == ("看对账", "看看有没有对不上的账", {"cron": "0 9 * * 1-5"}), "写的都到了服务端")
     shown = texts(st)
     c(st["screen"] == "loops:ledger" and "看对账" in shown and made["scheduleText"] in shown and "还没看过。" in shown, "页面是这条值班，只创建时没有看过")
 
@@ -45,20 +49,16 @@ def loops(ctx, c):
     st = app.until(lambda s: s["loopLog"] == {"loop": made["id"], "wakes": ctx.api("GET", log)} and said in texts(s), "记录里多了这一次，和服务端一致")
     c(True, f"记录写着它说了什么（{said}）")
 
-    # Changed: what it finds goes to the team.
+    # Changed.
     st = app.do("click 修改")
     c(st["sheet"] == f"loop:{made['id']}" and "保存" in st["clickable"] and "只创建" not in st["clickable"], "修改用同一张表单")
-    app.do("fill 名字 看每天的账", "fill 看什么，遇到什么情况怎么办 看看今天的账 [hold]", "click 另选人或团队", "click 发现要改的，交给", "shot-frame loop-who", f"click {t.preset['name']}", "click 保存")
+    app.do("fill 名字 看每天的账", "fill 看什么，遇到什么情况怎么办 看看今天的账 [hold]", "shot loop-edit", "click 保存")
     app.until(lambda s: s["sheet"] is None and "看每天的账" in texts(s), "改完关上，页面换成新的")
     now = served()[0]
-    c((now["name"], now["to"], now["schedule"]) == ("看每天的账", {"preset": t.preset["id"]}, made["schedule"]), "改的到了服务端，没改的不动")
-    # Whom it hands things to is what its session was told: the next look is in a new one.
-    before = t.fake.board(made["solo"], "lead").url
+    c((now["name"], now["prompt"], now["schedule"]) == ("看每天的账", "看看今天的账 [hold]", made["schedule"]), "改的到了服务端，没改的不动")
     app.do("click 现在看一次")
-    wait(lambda: t.fake.board(made["solo"], "lead").url != before, "换了会话再看一次", 60)
     app.until(lambda s: s["loops"][0]["label"] == "干活中" and "干活中" in texts(s), "页面写着干活中")
-    text, err = t.fake.board(made["solo"], "lead").call("dispatch", {"goal": "修复对账时的四舍五入", "key": "ledger#7"})
-    c(not err, f"值班派出一个任务（{text[:40]}）")
+    handed_out(t.fake.board(made["solo"], "lead"), goal="修复对账时的四舍五入", to=t.preset["id"])
     t.fake.touch("loop-go")
     wait(lambda: ctx.api("GET", log)[0]["state"] == "dispatched", "这一次看完", 60)
     st = app.until(lambda s: (s["loopLog"] or {}).get("wakes") == ctx.api("GET", log) and "修复对账时的四舍五入" in texts(s), "记录里有派出的活")
@@ -76,6 +76,17 @@ def loops(ctx, c):
     app.do("shot loops-paused", "click 继续")
     app.until(lambda s: "暂停" in s["clickable"], "继续后按时间来")
     c(served()[0]["state"] == "active", "继续也记在服务端")
+
+    # 接口人 on no Agent: no Loop of any project works, and the page says so and why.
+    put(ctx, agent="")
+    st = app.until(lambda s: s["loopsStopped"], "接口人用不了，值班都停了", show=lambda s: s["loopsStopped"])
+    stopped = served()[0]["stopped"]
+    c(stopped["title"] in st["texts"] and "现在看一次" not in st["clickable"] and not served()[0]["canWake"], f"写明值班都停了、为什么，叫不醒（{stopped['title']}：{stopped['fix']}）")
+    app.do("shot loops-stopped")
+    fits(app, c, "值班都停了的页面")
+    t.liaison()
+    st = app.until(lambda s: not s["loopsStopped"] and "现在看一次" in s["clickable"], "接口人又能用了，值班照常")
+    c(drawn(app.picture("loops-stopped")), "接口人用不了时的值班页（loops-stopped.png）")
 
     app.do("answer no", "click 删除…")
     st = app.do()

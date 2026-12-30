@@ -1,8 +1,8 @@
 """A question of dispatched work on its way to the person: the chat that dispatched it has it first."""
 
-import json
 import os
 
+import lib
 from app import drawn
 from lib import git_repo, wait
 from scenarios import leave, scenario, tab_to
@@ -21,9 +21,7 @@ def handed_out(ctx, c):
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": t.lead_agent["id"]}, "readCommits": False})["id"]
     chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": project, "text": "把对账理一理"})["id"])
     wait(lambda: chat.has("member.message"), "接口人回复", 60)
-    text, err = t.fake.board(chat.id, "lead").call("dispatch", {"to": t.preset["id"], "title": "对账", "goal": "把对账拆开做"})
-    c(not err, f"接口人把活派给团队（{text[:60]}）")
-    run = ctx.run(json.loads(text)["id"])
+    run = ctx.run(lib.handed_out(t.fake.board(chat.id, "lead"), to=t.preset["id"], title="对账", goal="把对账拆开做"))
     run.fake = t.fake
     return chat, run
 
@@ -37,7 +35,7 @@ def dispatch_asks(ctx, c):
     app.do("appearance light", "open inbox")
 
     question = "[hold] 旧账要不要一起对？"
-    text, err = run.lead().call("ask_user", {"question": question, "why": "只有你能定", "options": ["一起对", "只对新的"]})
+    text, err = run.lead().call("ask", {"question": question, "options": ["一起对", "只对新的"]})
     c(not err, f"负责人提问（{text[:40]}）")
     key = run.wait_event("question.escalated")["data"]["key"]
     wait(lambda: [e for e in chat.has("user.message") if question in e["data"].get("text", "")], "问题送进接口人的对话", 30)
@@ -65,7 +63,7 @@ def dispatch_asks_settled(ctx, c):
     chat, run = handed_out(ctx, c)
     asked = []
     for question in ("旧账要不要一起对？", "对到哪个月？"):
-        _, err = run.lead().call("ask_user", {"question": question, "why": "只有你能定", "options": ["甲", "乙"]})
+        _, err = run.lead().call("ask", {"question": question, "options": ["甲", "乙"]})
         c(not err, f"负责人提问：{question}")
         asked.append(run.wait_event("question.escalated", data__question=question)["data"]["key"])
         run.wait_event("question.returned", data__key=asked[-1])

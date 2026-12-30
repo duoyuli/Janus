@@ -6,7 +6,7 @@ import time
 
 from app import drawn
 from lib import subtask, wait
-from scenarios import fits, leave, scenario, tab_to
+from scenarios import fits, leave, left_to_person, scenario, tab_to
 from stewarding import begin, call, set_up, tell
 
 
@@ -32,13 +32,17 @@ def inbox(ctx, c):
     run = t.run("把旧的构建清掉")
     lead = run.lead()
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
-    text, err = lead.call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
+    text, err = lead.call("ask", {"question": "部署到哪个环境？", "options": ["测试", "生产"], "recommend": "测试"})
     c(not err, "负责人把决定交给用户")
-    first, second = (run.wait_event("approval.requested", subtask=s)["data"]["key"] for s in ("T1", "T2"))
     asked = run.wait_event("question.escalated", actor="lead")["data"]["key"]
 
     def served():
         return ctx.api("GET", "/api/inbox?lang=zh")
+
+    for s in ("T1", "T2"):
+        run.wait_event("approval.requested", subtask=s)
+    c(len(served()["pending"]) == 1, "协作者的审批先给负责人，收件箱里只有负责人问的")
+    first, second = (e["data"]["key"] for e in left_to_person(run, "T1", "T2").values())
 
     # Another project's, which nobody has to answer: its lead is only at work.
     busy = ctx.team("books", lead="claude").run("整理旧账本")
@@ -129,10 +133,11 @@ def project(ctx, c):
     text, err = lead.call("remember", {"kind": "howto", "basis": "checked", "title": "怎么跑测试", "hook": "先装依赖再跑测试", "body": "先装依赖。"})
     c(not err, "记下一条项目记忆")
     waiting.orchestrate(subtask("T1", t.member("m1")))
-    waiting.wait_event("approval.requested", subtask="T1")
+    left_to_person(waiting, "T1")
     who = {"employee": ctx.employee}
     done = ctx.api("POST", "/api/start", {"project": "ledger", "who": who, "text": "查一下上个月的差额"})["id"]
-    ctx.api("POST", "/api/projects/ledger/loops", {"prompt": "看看有没有对不上的账", "schedule": {"cron": "0 9 * * *"}, "by": who, "to": {"preset": t.preset["id"]}})
+    t.liaison()
+    ctx.api("POST", "/api/projects/ledger/loops", {"prompt": "看看有没有对不上的账", "schedule": {"cron": "0 9 * * *"}})
     # Its status stays "running" once answered, for its session stays open.
     ctx.run(done).wait_event("member.status", data__status="waiting_for_input")
 
@@ -228,7 +233,7 @@ def project(ctx, c):
 
 @scenario("steward-direct", beside=True)
 def steward_direct(ctx, c):
-    """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家直接交给接口人，不留草稿，关掉后又先起草"""
+    """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家直接交给接口人，不留草稿，回答下面是那件活的卡片，点开就是那个对话；关掉后又先起草"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
@@ -258,6 +263,14 @@ def steward_direct(ctx, c):
     wait(lambda: len(chats()) == 1, "管家直接开了工", 60)
     with_ = [m["employee"] for m in ctx.api("GET", f"/api/solos/{chats()[0]['id']}")["run"]["snapshot"]["members"]]
     c(not server.view()["projects"]["drafts"] and with_ == ["liaison"], f"打开后直接交给接口人，不留草稿（{with_}）")
+    given = lambda s: s["steward"]["messages"][-1].get("dispatched") or []  # noqa: E731
+    st = app.until(lambda s: given(s) and not s["stewardWorking"], "回答下面有那件活")
+    work = given(st)[0]
+    c({"整理旧账", work["state"]["text"]} <= set(st["texts"]) and any(t.startswith(work["to"]) for t in st["texts"]) and f"打开 {work['title']}" in st["clickable"],
+      f"卡片写着是什么、交给谁、现在怎样（{work['to']}，{work['state']['text']}）")
+    app.do("shot steward-given")
+    c(drawn(app.picture("steward-given")), "回答下面派出的活（steward-given.png）")
+    app.until(lambda s: s["screen"] == f"solo:{chats()[0]['id']}", "点「打开」就是那个对话", f"click 打开 {work['title']}")
     app.until(lambda s: name in s["on"] and not s["stewardWorking"], "回到项目页", "open project:ledger")
     app.do("answer no", f"click {name}")
     app.until(lambda s: name not in s["on"] and direct() is False, "关掉不问，马上生效")

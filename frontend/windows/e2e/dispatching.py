@@ -1,10 +1,8 @@
 """A chat whose digital employee hands work out: what it handed out, what of it waits on the person, and what comes back."""
 
-import json
-
 import host_windows
 from app import drawn
-from lib import git_repo, wait
+from lib import git_repo, handed_out, wait
 from scenarios import fits, leave, scenario, served
 from talking import lead
 
@@ -15,10 +13,7 @@ AGENT, AGENT_NAME = "claude-e2e", "Claude Code"
 
 def give(board, goal, title, who):
     """The scripted agent of the chat hands `goal` out to `who`, an Agent or a team, by id or name; the id of the record it became."""
-    said, refused = board.call("dispatch", {"to": who, "title": title, "goal": goal})
-    if refused:
-        raise AssertionError(f"派活被拒绝：{said}")
-    return json.loads(said)["id"]
+    return handed_out(board, to=who, title=title, goal=goal)
 
 
 def work(ctx, hub, lang="zh"):

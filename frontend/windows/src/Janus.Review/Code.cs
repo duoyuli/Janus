@@ -13,18 +13,17 @@ public static class Code
     {
         var words = Words(text);
         words.Margin = new(10);
-        return new()
-        {
-            Background = Theme.Pane, CornerRadius = Radius.Control, MaxHeight = tallest,
-            Child = double.IsPositiveInfinity(tallest) ? words : new ScrollViewer { Content = words, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-        };
+        return new() { Background = Theme.Pane, CornerRadius = Radius.Control, MaxHeight = tallest, Child = Within(words, tallest) };
     }
 
-    public static Border Diff(CallDiff diff, string folder)
+    private static UIElement Within(UIElement what, double tallest) => double.IsPositiveInfinity(tallest) ? what : new ScrollViewer { Content = what, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+
+    /// <summary>One taller than <paramref name="tallest"/> scrolls in its place.</summary>
+    public static Border Diff(CallDiff diff, string folder, double tallest = double.PositiveInfinity)
     {
         var path = Words(diff.In(folder));
         (path.Foreground, path.Margin) = (Theme.Dim, new(10, 5, 10, 5));
-        return Lines(diff, path);
+        return new() { CornerRadius = Radius.Control, MaxHeight = tallest, Child = Within(Lines(diff, path), tallest) };
     }
 
     /// <summary>An edit's lines, under <paramref name="path"/> when it is not said above them.</summary>

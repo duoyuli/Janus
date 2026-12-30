@@ -4,7 +4,7 @@ from accessible import contrast_theme
 from app import drawn
 from lib import subtask
 from reviewing import readable, reasoned
-from scenarios import scenario, tab_to
+from scenarios import left_to_person, scenario, tab_to
 from teaming import served, team
 
 
@@ -18,7 +18,7 @@ def at_work(ctx, c):
     work = (("T1", "表结构和导出", "han", {}), ("T2", "记账页面", "su", {"owns": ["notes.md"]}))
     text, refused = lead.call("orchestrate", {"subtasks": [subtask(id_, t.member(who), **more, title=title) for id_, title, who, more in work]})
     c(not refused, f"负责人派了两件活（{text[:60] if refused else '已接受'}）")
-    asked = run.wait_event("approval.requested", subtask="T1")["data"]["key"]
+    asked = left_to_person(run, "T1")["T1"]["data"]["key"]
     run.wait_event("subtask.succeeded", subtask="T2")
     return app, run, asked
 

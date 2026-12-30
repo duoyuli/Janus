@@ -4,7 +4,7 @@ using static Janus.Tests.OneThread;
 
 namespace Janus.Tests;
 
-/// <summary>What stands beside a project's records: who watches it, what is remembered of it.</summary>
+/// <summary>What stands beside a project's records: what watches it, what is remembered of it.</summary>
 public sealed class ProjectAsideTests
 {
     [Fact]
@@ -12,12 +12,12 @@ public sealed class ProjectAsideTests
     {
         var service = new FakeService();
         service.Says("/api/loops", """
-            {"loops":[{"id":"l1","project":"site","title":"看报错","byPerson":{"id":"zhou","name":"小周"},"whenText":"每小时，今天 05:00 开工"},
+            {"loops":[{"id":"l1","project":"site","title":"看报错","whenText":"每小时，今天 05:00 开工"},
                       {"id":"l2","project":"ledger","whenText":"每天，已暂停","pill":{"text":"已暂停"}}]}
             """);
         var loops = new LoopsStore(service.Store());
         await loops.ReadAll();
-        Assert.Equal(("看报错", "小周", "每小时，今天 05:00 开工"), loops.Of("site").Select(l => (l.Title, l.Person.Name, l.When)).Single());
+        Assert.Equal(("看报错", "每小时，今天 05:00 开工"), loops.Of("site").Select(l => (l.Title, l.When)).Single());
         Assert.Equal("每天，已暂停", loops.Of("ledger").Single().When);
         await loops.Heard(new StreamNotice.Run("r1"));
         Assert.Equal(1, service.Count("GET /api/loops"));

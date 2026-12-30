@@ -19,12 +19,18 @@ public sealed class Dispatched(Json j) : Served(j), IElsewhere
     public Many<Person> People { get; } = [.. j["people"].Array.Select(Person.Of)];
     /// <summary>Who that is in a word: the one who does it, or the team by its name.</summary>
     public string Who { get; } = j["who"].String ?? j["people"][0]["name"].Str;
+    /// <summary>That and how it went to them, where the card says it: 「派给 Codex」.</summary>
+    public string To { get; } = j["to"].Str;
+    /// <summary>Where it works: in the folder itself, or in a copy.</summary>
+    public string Place { get; } = j["place"].Str;
     public Pill State { get; } = Pill.Of(j["state"]);
     /// <summary>What it is at, or what it waits for.</summary>
     public string Detail { get; } = j["detail"].Str;
     /// <summary>It waits on the person.</summary>
     public bool Waiting { get; } = j["waiting"].Truthy;
     public bool CanStop { get; } = j["canStop"].Truthy;
+    /// <summary>All there is to say under its title.</summary>
+    public string About => string.Join(" · ", new[] { To, Place, Detail }.Where(s => s.Length > 0));
 }
 
 /// <summary>What a chat handed out: in a line, and each of it, what waits on the person first.</summary>

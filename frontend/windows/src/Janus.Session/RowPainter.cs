@@ -25,10 +25,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     /// <summary>What the person opened inside a row: a call, a thought, the rest of a list. A row drawn again keeps it.</summary>
     private readonly HashSet<string> opened = [];
 
-    private RecordView View => run.View;
+    private readonly ShownViews shown = new(run, beside);
 
-    /// <summary>The card of a request in the conversation.</summary>
-    private AskCard? Asked(Piece piece) => View.Card(piece.Event.Seq);
+    private RecordView View => run.View;
 
     /// <summary>The space the server puts above a row, in pixels.</summary>
     public static double Space(Gap gap) => gap switch
@@ -50,10 +49,10 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         {
             Row.Head head => (Whose(head), head.Running ? talk.Session.Quiet : null, Live(head.Step)),
             Row.Activity activity => new Many<Json>([.. activity.Calls.Select(Live)]),
-            Row.Post post => PostView.Drawn(run, post.News),
+            Row.Post post => PostView.Drawn(run, post.News, talk),
             Row.Item { Piece.Line: Line.Dispatched given } => View.Dispatched.Item(given.Id),
-            Row.Item { Piece.Line: Line.HandedBack back } => View.Dispatched.Item(back.Id) is not null,
-            Row.Item { Piece.Line: Line.Request { Open: true } } item => (run.Live, Asked(item.Piece)),
+            Row.Item { Piece.Line: Line.HandedBack back } => (View.Dispatched.Item(back.Id) is not null, back.Asks is { } asked ? AskedView.Drawn(run, talk, asked) : null),
+            Row.Item { Piece.Line: Line.Asked(var asked) } => AskedView.Drawn(run, talk, asked),
             Row.Item { Piece.Line: Line.Proposal } => run.Root.StartsWork?.Recruits(run.Id),
             _ => null,
         };
@@ -76,7 +75,7 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         Row.Activity activity => Activity(activity),
         Row.Text text => Words(text.Id, text.Words, text.Reply ? Theme.Ink : Theme.Dim, text.Whole),
         Row.Edits edits => Edits(edits),
-        Row.Post post => PostView.Of(run, post.News, effects, beside, named: named, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
+        Row.Post post => PostView.Of(run, post.News, effects, beside, shown, talk, named: named, whole: post.Whole, turn: post.Whole is { } all ? () => run.Set(talk, post.Id, !all) : null),
         _ => new Border(),
     };
 
@@ -150,6 +149,16 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         return list;
     }
 
+    /// <summary>A call of one of Janus's own tools, which the line says whole.</summary>
+    private static Grid Board(Line.Tool tool)
+    {
+        var ink = tool.State == Line.Tool.States.Failed || tool.Asks.Length > 0 ? Theme.You : Theme.Faint;
+        var words = Parts.Text(string.Join(" · ", new[] { tool.What, tool.Asks.Length > 0 ? tool.Asks : tool.Badge?.Text, tool.More }.Where(s => !string.IsNullOrEmpty(s))), Face.Note, ink, wrap: true);
+        var mark = Marks.Of(tool.Icon, ink);
+        (mark.Margin, mark.VerticalAlignment, mark.MinHeight) = (new(Inset - 1, 0, 0, 0), VerticalAlignment.Top, 20);
+        return Parts.Row(6, 1, mark, words);
+    }
+
     private StackPanel Tool(Piece call, Line.Tool recorded)
     {
         var live = Live(call);
@@ -161,14 +170,14 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
             var ink = failed ? Theme.You : tool.Runs ? Theme.Ink : Theme.Dim;
             var ended = tool.Asks.Length > 0 ? Parts.Text(tool.Asks, Face.Note, Theme.You)
                 : tool.Badge is { } badge ? Parts.Text(badge.Text, Face.Note, badge.Tone == Tone.Red ? Theme.You : Theme.Faint) : null;
-            var line = Parts.Line(6, tool.Board || tool.Verb.Length == 0 ? null : Parts.Text(tool.Verb, Face.Note, failed ? Theme.You : Theme.Faint), Narrow(Parts.Text(tool.What, tool.Mono ? Face.MonoText : Face.Note, ink)), ended,
+            var line = Parts.Line(6, tool.Verb.Length == 0 ? null : Parts.Text(tool.Verb, Face.Note, failed ? Theme.You : Theme.Faint), Narrow(Parts.Text(tool.What, tool.Mono ? Face.MonoText : Face.Note, ink)), ended,
                 tool.More.Length == 0 ? null : Parts.Text(tool.More, Face.Note, Theme.Faint));
-            return tool.Board ? line : Told(line, live["input"].Str is { Length: > 0 } typed ? typed : data["input"].Truthy ? data["input"].Str : call.Event.Text);
+            return Told(line, live["input"].Str is { Length: > 0 } typed ? typed : data["input"].Truthy ? data["input"].Str : call.Event.Text);
         }
         var fold = Fold($"call {call.Event.Seq}", Words, tool.Words, () =>
         {
             // A long call only once it is opened: its output runs to many kilobytes.
-            var input = tool.Board ? Pretty(data["args"].IsNull ? data["input"] : data["args"]) : live["input"].Str is { Length: > 0 } typed ? typed
+            var input = live["input"].Str is { Length: > 0 } typed ? typed
                 : data["full"]["input"].String ?? (data["input"].Truthy ? data["input"].Str : call.Event.Text);
             var output = live["output"].String ?? data["full"]["output"].String ?? data["output"].Str;
             return Parts.Column(4, [new CodeBox(effects, output.Length == 0 ? input : $"{input}\n\n→ {output}"), .. tool.Cut.Select(c => Parts.Text(c, Face.Fine, Theme.Faint, wrap: true)),
@@ -206,8 +215,6 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
         };
     }
 
-    private static string Pretty(Json j) => System.Text.Encoding.UTF8.GetString(j.Utf8(pretty: true));
-
     /// <summary>So that what stands after it stays in view.</summary>
     private static TextBlock Narrow(TextBlock text)
     {
@@ -216,6 +223,9 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
     }
 
     // MARK: One event
+
+    /// <summary>Whose conversation this is.</summary>
+    private Person Own => run.With(talk.Target).Person;
 
     private FrameworkElement Piece(Piece piece)
     {
@@ -239,15 +249,16 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 return Fold($"prompt {e.Seq}", $"{label} · {hint}", () => new CodeBox(effects, data["prompt"].Str));
             case Line.Bubbles(var items):
                 return Parts.Column(8, [.. items.Select(b => SaidBubble.Of(run, b))]);
-            case Line.Result(var title, var unresolved):
-                return Parts.Column(6, [Fold($"result {e.Seq}", title, () => Markdown(data["summary"].Str, Theme.Ink)), .. unresolved.Select(u => Note(u, null))]);
-            // Over the composer it is answered; where there is none to write in, right here.
-            case Line.Request(_, true, _, _, var docked) when run.Live:
-                return Note(docked, Tone.Amber);
-            case Line.Request(_, true, _, _, _) when Asked(piece) is { } card:
-                return new RequestCard(run.Asks, card, diffs: View.Diffs(card));
-            case Line.Request(_, _, var text, var tone, _):
-                return Note(text, tone);
+            case Line.Act(var act):
+                return shown.Act($"act {e.Seq}", act);
+            case Line.Asked(var asked):
+                return AskedView.Of(run, talk, asked, run.Who(asked.By), shown);
+            case Line.Submitted(var submitted):
+                return shown.Submitted(submitted, Own);
+            case Line.Found(var found):
+                return shown.Found(found, Own);
+            case Line.Merged(var brought):
+                return shown.Brought(brought);
             case Line.Thought(var label):
                 return Fold($"thought {e.Seq}", label, () =>
                 {
@@ -255,6 +266,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                     (thought.FontStyle, thought.IsTextSelectionEnabled) = (Windows.UI.Text.FontStyle.Italic, true);
                     return thought;
                 });
+            case Line.Tool { Board: true } tool:
+                return Board(tool);
             case Line.Tool tool:
                 return Tool(piece, tool);
             case Line.Proposal proposal:
@@ -263,6 +276,8 @@ internal sealed class RowPainter(RecordModel run, Conversation talk, ISystemEffe
                 return new ArtifactCard(run, page);
             case Line.Dispatched given when View.Dispatched.Item(given.Id) is { } item:
                 return DispatchedCard.Of(run, item);
+            case Line.HandedBack { Asks: { } asked } back:
+                return AskedView.Of(run, talk, asked, back.People is [var first, ..] ? first : run.Who(asked.By), shown);
             case Line.HandedBack back:
                 return HandedBack(e.Seq, back);
             default:

@@ -56,6 +56,15 @@ public sealed partial class AppStore
         return false;
     }
 
+    /// <summary>Stop <paramref name="work"/>, once the person said so. <paramref name="handed"/> handed it out and hears of it.</summary>
+    /// <param name="act">Sends the action to it.</param>
+    internal async Task Stop(Dispatched work, string handed, Func<Json, Task> act)
+    {
+        var said = work.Owner == Owner.Run ? L.Text("所有会话都会结束，已有改动保留。停了就不能再继续。") : L.Text($"改到一半的内容留着，{handed}会知道它停了。");
+        if (await Services.Effects.Ask(new(L.Text($"停下「{work.Title}」？"), said, L.Text("停止"))))
+            await act(work.Owner == Owner.Run ? Json.Of(("type", "cancel")) : SessionTarget.Lead.Action("interrupt"));
+    }
+
     public Task Delete(RecordRow record) => Delete(record.Id, record.Owner, record.Title, record.ProjectName, record.Undeletable);
 
     /// <summary>Delete record <paramref name="id"/> with everything Janus kept for it, once the person agrees; one the server says cannot go now says why instead

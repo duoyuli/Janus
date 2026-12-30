@@ -136,8 +136,8 @@ public sealed partial class ProjectPage : View
         Many<Loop> loops = [.. stores.Loops.Of(id)];
         var memories = stores.Memory.Of(id)?.All ?? [];
         aside.Show([
-            new("loops", loops, () => Part(Lines.Title(L.Text("值班"), action: Parts.Symbol(Icon.Plus, L.Text("新建值班"), () => Store.Show(new LoopSheet(id)))), loops.Count == 0 ? Quiet(L.Text("让一个人按时间来看一眼，有事再派出去。")) : null,
-                loops.Select(l => Lines.Line(new Avatar(Store, l.Person, 24), Lines.Two(l.Title, l.When), label: l.Title, click: () => stores.Loops.Open(l))))),
+            new("loops", loops, () => Part(Lines.Title(L.Text("值班"), action: Parts.Symbol(Icon.Plus, L.Text("新建值班"), () => Store.Show(new LoopSheet(id)))), loops.Count == 0 ? Quiet(L.Text("接口人按时间来看一眼，有事再派出去。")) : null,
+                loops.Select(l => Lines.Line(null, Lines.Two(l.Title, l.When), label: l.Title, click: () => stores.Loops.Open(l))))),
             new("memory", memories, () => Part(
                 Lines.Title(L.Text("项目记忆"), action: Parts.Link(memories.Count == 0 ? L.Text("打开") : L.Text($"全部 {memories.Count} 条"), () => Store.Open(new Screen.Memory(id)))),
                 memories.Count == 0 ? Quiet(L.Text("在这里做事时记下来的事实、决定和坑。谁来做，要用时都查得到。")) : null,

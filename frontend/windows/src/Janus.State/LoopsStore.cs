@@ -22,6 +22,9 @@ public sealed class LoopsStore(AppStore root) : Observable, IStreamListener
     /// <summary>In the order the server lists them: what needs the person first.</summary>
     public Many<Loop> All { get; private set => Set(ref field, value); } = [];
 
+    /// <summary>Why none of them works now: 接口人, who takes them all, cannot. Null while they can.</summary>
+    public Problem? Stopped { get; private set => Set(ref field, value); }
+
     /// <summary>The Loop its project's page shows under the timeline, by id: the first stands in when it is not the project's.</summary>
     public string? Picked { get; set => Set(ref field, value); }
 
@@ -34,7 +37,7 @@ public sealed class LoopsStore(AppStore root) : Observable, IStreamListener
     public IEnumerable<Loop> Of(string project) => All.Where(l => l.Project == project);
     public Loop? Shown(string project) => Of(project).FirstOrDefault(l => l.Id == Picked) ?? Of(project).FirstOrDefault();
 
-    public Task Load() => root.Read("loops", "/api/loops", L.Text("读取值班失败"), j => All = [.. j["loops"].Array.Select(l => new Loop(l))]);
+    public Task Load() => root.Read("loops", "/api/loops", L.Text("读取值班失败"), j => (All, Stopped) = ([.. j["loops"].Array.Select(l => new Loop(l))], Problem.Of(j["stopped"])));
 
     /// <summary>Go to a Loop's project's page, on it.</summary>
     public void Open(Loop loop)

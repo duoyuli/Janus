@@ -8,14 +8,14 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.People;
 
-/// <summary>A first choice of its own in a list of people, such as 「只告诉我」: nobody.</summary>
+/// <summary>A first choice of its own in a list of people, such as 「跟着项目默认的 Agent」: nobody.</summary>
 public sealed record Nobody(string Title, string Detail);
 
 /// <summary>Who a piece of work goes to, picked in a popover: a preset, a team put together on the spot where that is offered, or one person.</summary>
 public static class WhoPicker
 {
     /// <summary>Open the list under <paramref name="under"/>. It closes once someone is picked.</summary>
-    /// <param name="teams">Teams are offered: not where only one person will do (a loose chat, who watches).</param>
+    /// <param name="teams">Teams are offered: not where only one person will do (a loose chat).</param>
     /// <param name="pick">Given null for <paramref name="none"/>.</param>
     /// <param name="gather">Starts a team put together for this once; null where that is not offered.</param>
     public static void Open(AppStore store, FrameworkElement under, Who? who, bool teams, Action<Who?> pick, Action? gather = null, Nobody? none = null)
@@ -23,6 +23,31 @@ public static class WhoPicker
         // The team's own list opens once this one is gone: closing gives the focus back to what it was opened from, and would take it from the other.
         var gathers = false;
         Popover.Open(under, 340, close => List(store, who, teams, pick, gather is null ? null : () => gathers = true, none, close), closed: () => { if (gathers) gather?.Invoke(); });
+    }
+
+    /// <summary>The Agents, after the teams kept where <paramref name="teams"/>: whom a piece of work can be given to by name.</summary>
+    public static void OpenNamed(AppStore store, FrameworkElement under, Who? who, bool teams, Action<Who> pick) => Popover.Open(under, 340, close =>
+    {
+        void Take(Who to)
+        {
+            close();
+            pick(to);
+        }
+        var column = Parts.Column(0);
+        if (teams && store.Setup?.Presets is { Count: > 0 } presets)
+        {
+            column.Children.Add(PickList.Section(L.Text("团队")));
+            foreach (var preset in presets) column.Children.Add(Team(store, preset, who, Take));
+            column.Children.Add(PickList.Divider());
+        }
+        column.Children.Add(new AgentList(store, new(store, one => who == new Who.Single(one)), one => Take(new Who.Single(one))));
+        return column;
+    });
+
+    private static Button Team(AppStore store, Preset preset, Who? who, Action<Who> pick)
+    {
+        var to = new Who.Preset(preset.Id);
+        return PickList.Row(preset.Name, preset.Line, who == to, enabled: true, new Avatars(store, store.People(to), 20, 3), () => pick(to));
     }
 
     private static StackPanel List(AppStore store, Who? who, bool teams, Action<Who?> pick, Action? gather, Nobody? none, Action close)
@@ -42,11 +67,7 @@ public static class WhoPicker
         if (teams)
         {
             Add(PickList.Section(L.Text("团队")));
-            foreach (var preset in store.Setup?.Presets ?? [])
-            {
-                var to = new Who.Preset(preset.Id);
-                Add(PickList.Row(preset.Name, preset.Line, who == to, enabled: true, new Avatars(store, store.People(to), 20, 3), Then(() => pick(to))));
-            }
+            foreach (var preset in store.Setup?.Presets ?? []) Add(Team(store, preset, who, to => Then(() => pick(to))()));
             if (gather is not null)
                 Add(PickList.Row(L.Text("临时拉一支队伍"), L.Text("现在挑人，只用这一次，也能存成预设"), who is Who.Team, enabled: true, PeopleList.Lead(Icon.Plus), () =>
                 {
@@ -158,7 +179,7 @@ internal sealed partial class AgentList : View
     private readonly Action<One> pick;
     private readonly KeyedPanel list = new();
 
-    private AgentList(AppStore store, PeopleSearch search, Action<One> pick)
+    public AgentList(AppStore store, PeopleSearch search, Action<One> pick)
     {
         (this.store, this.search, this.pick) = (store, search, pick);
         Content = list;

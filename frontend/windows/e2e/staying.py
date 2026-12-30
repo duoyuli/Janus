@@ -8,7 +8,7 @@ import time
 import host_windows
 from app import drawn
 from lib import subtask, wait
-from scenarios import leave, names, runs, scenario
+from scenarios import leave, left_to_person, names, runs, scenario
 
 
 def lines(state):
@@ -72,7 +72,7 @@ def tray(ctx, c):
     run = t.run("把旧的构建清掉")
     run.lead()
     run.orchestrate(subtask("T1", t.member("m1")))
-    run.wait_event("approval.requested", subtask="T1")
+    left_to_person(run, "T1")
     st = app.until(lambda s: s["notices"], "发出通知")
     alerts = ctx.api("GET", "/api/inbox?lang=zh")["alerts"]
     c(st["notices"] == [{"title": a["title"], "text": a["body"]} for a in alerts], f"窗口收起时有事等着就发通知，文字是服务端写的（{st['notices']}）")

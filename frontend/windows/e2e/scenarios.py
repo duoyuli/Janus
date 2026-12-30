@@ -54,10 +54,10 @@ class Ctx(lib.Ctx):
         self.api("POST", "/api/agents/claude-e2e/check")
         wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
 
-    def liaison(self):
-        """接口人 on the scripted agent, so that it can take the projects' work."""
+    def liaison(self, agent="claude-e2e"):
+        """接口人 on the scripted agent, so that it can take the projects' work; or on none."""
         now = next(e for e in self.api("GET", "/api/setup")["employees"] if e["id"] == "liaison")
-        self.api("POST", "/api/setup/employees", {k: v for k, v in now.items() if k != "seedUpdates"} | {"agent": "claude-e2e"})
+        self.api("POST", "/api/setup/employees", {k: v for k, v in now.items() if k != "seedUpdates"} | {"agent": agent})
 
     def project(self, id_, folder, name=None):
         return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"agent": "claude-e2e"}})
@@ -325,6 +325,24 @@ def tab_to(app, name, key="tab"):
             return st
         went.append(st["focused"])
     raise lib.Failure(f"按 {key} 到不了「{name}」，经过 {went}")
+
+
+def left_to_person(run, *subtasks):
+    """The approvals `subtasks` asked for, by subtask, once they are the person's: the lead has each first, and leaves it to them as it reads its board on without an answer."""
+    asked = {s: run.wait_event("approval.requested", subtask=s) for s in subtasks}
+
+    lead = run.lead()
+
+    def left():
+        # It reads them, is at something else, and reads on. Only a call its agent reports counts as one: the scripted one's are made for it from here.
+        lead.call("wait", {"timeout_sec": 1})
+        if not any(os.path.exists(os.path.join(run.fake.dir, f"lead-call{x}")) for x in ("", "-end")):
+            run.fake.touch("lead-call-end")
+            run.fake.touch("lead-call", json.dumps({"kind": "read", "title": "Read README.md", "rawInput": {"path": "README.md"}}))
+        lead.call("wait", {"timeout_sec": 1})
+        return {e["data"]["key"] for e in asked.values()} <= {e["data"]["key"] for e in run.has("question.returned")}
+    wait(left, f"负责人没答，{'、'.join(subtasks)} 的审批交给用户", 60)
+    return asked
 
 
 def served(ctx, kind):

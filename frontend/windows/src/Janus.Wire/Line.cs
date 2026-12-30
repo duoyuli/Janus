@@ -15,9 +15,13 @@ public abstract record Line
     public sealed record Prompt(string Label, string Hint) : Line;
     /// <summary>What was said to the agent: by the person, unless it says by whom.</summary>
     public sealed record Bubbles(Many<Bubble> Items) : Line;
-    public sealed record Result(string Title, Many<string> Unresolved) : Line;
-    /// <summary>Something the person was asked. <paramref name="Docked"/> says it while its card is over the composer.</summary>
-    public sealed record Request(string Key, bool Open, string Text, Tone? Tone, string Docked) : Line;
+    /// <summary>What it did with one of Janus's tools, in a line.</summary>
+    public sealed record Act(Shown.Act What) : Line;
+    /// <summary>A question, an approval or a form, and how it was answered.</summary>
+    public sealed record Asked(Shown.Asked What) : Line;
+    public sealed record Submitted(Shown.Submitted What) : Line;
+    public sealed record Found(Shown.Found What) : Line;
+    public sealed record Merged(Shown.Brought What) : Line;
     /// <summary>A thought folded to how long the agent thought.</summary>
     public sealed record Thought(string Label) : Line;
     /// <summary>Digital employees the chat proposed, and what became of them. <paramref name="Number"/> is the proposal's: saving or declining names it.</summary>
@@ -47,13 +51,16 @@ public abstract record Line
     public sealed record Dispatched(string Id) : Line;
     /// <summary>What such work came to. The agent reads it; the person can.</summary>
     /// <param name="Brief">What it says folded.</param>
-    public sealed record HandedBack(string Id, Many<Person> People, string Who, string Title, string Brief, string Text) : Line;
+    /// <param name="Asks">What it asks, when that is what came of it: shown in place of <paramref name="Brief"/>.</param>
+    public sealed record HandedBack(string Id, Many<Person> People, string Who, string Title, string Brief, string Text, Shown.Asked? Asks) : Line;
     public sealed record Tool(Json Said) : Line
     {
         public enum States { Done, Waiting, Running, Failed, Cancelled }
 
-        /// <summary>One of Janus's own tools, which <see cref="What"/> says whole.</summary>
+        /// <summary>One of Janus's own tools, which <see cref="What"/> says whole: there is nothing to open.</summary>
         public bool Board { get; } = Said["board"].Truthy;
+        /// <summary>Its symbol, by the server's name for it (`Marks`); only one of Janus's own has one.</summary>
+        public string Icon { get; } = Said["icon"].Str;
         public string Verb { get; } = Said["verb"].Str;
         public string What { get; } = Said["what"].Str;
         public bool Mono { get; } = Said["mono"].Truthy;
@@ -94,14 +101,17 @@ public abstract record Line
             "note" => new Note(j["text"].Str, tone),
             "prompt" => new Prompt(j["label"].Str, j["hint"].Str),
             "bubbles" => new Bubbles([.. j["items"].Array.Select(b => new Bubble(b["text"].Str, [.. b["images"].Strings], b["via"].Str, HandedBy.Of(b["by"])))]),
-            "result" => new Result(j["title"].Str, [.. j["unresolved"].Strings]),
-            "request" => new Request(j["key"].Str, j["open"].Truthy, j["text"].Str, tone, j["docked"].Str),
+            "act" => new Act(Shown.Act.Of(j)),
+            "asked" => new Asked(new(j)),
+            "submitted" => new Submitted(Shown.Submitted.Of(j)!),
+            "found" => new Found(Shown.Found.Of(j)!),
+            "merged" => new Merged(Shown.Brought.Of(j)!),
             "thought" => new Thought(j["label"].Str),
             "tool" => new Tool(j),
             "proposal" => Proposal.Read(j),
             "artifact" => new Artifact(new(j)),
             "dispatched" => new Dispatched(j["id"].Str),
-            "handedBack" => new HandedBack(j["id"].Str, [.. j["people"].Array.Select(Person.Of)], j["who"].Str, j["title"].Str, j["line"].Str, j["text"].Str),
+            "handedBack" => new HandedBack(j["id"].Str, [.. j["people"].Array.Select(Person.Of)], j["who"].Str, j["title"].Str, j["line"].Str, j["text"].Str, Shown.Asked.Read(j["asked"])),
             _ => null,
         };
     }

@@ -94,7 +94,7 @@ def delivery(ctx, c):
     run.orchestrate(subtask("T1", left.member("m1")), subtask("T2", left.member("m2")))
     run.wait_event("subtask.succeeded", subtask="T2")
     run.read_board(lambda b: "[失败] T1" in b and "[完成] T2" in b, timeout=90)
-    _, err = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "只有你能定", "options": ["发", "先不发"]})
+    _, err = lead.call("ask", {"question": "要不要顺便发版？", "options": ["发", "先不发"]})
     c(not err, "负责人留下一个提问")
     run.finish("## 结论\n能做的都做了。")
     app.do(f"part delivery run:{run.id} member:lead", "appearance light")

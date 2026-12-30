@@ -83,5 +83,5 @@ public sealed partial class Snapshots
         ("listed", Strings(stores.Memory.Filter.Listed(m).Select(x => x.Id))), ("takenOut", Strings(m.TakenOut.Select(x => x.Id))), ("running", m.Running), ("last", m.Last?.Solo), ("canStart", m.CanStart));
 
     private static Json Loops(AppStores stores) =>
-        Json.List(stores.Loops.All.Select(l => Json.Of(("id", l.Id), ("project", l.Project), ("title", l.Title), ("label", l.Pill.Text), ("when", l.When), ("to", l.Gives), ("asked", l.Asked))));
+        Json.List(stores.Loops.All.Select(l => Json.Of(("id", l.Id), ("project", l.Project), ("title", l.Title), ("label", l.Pill.Text), ("when", l.When))));
 }

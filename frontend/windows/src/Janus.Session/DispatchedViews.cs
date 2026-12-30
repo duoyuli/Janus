@@ -1,6 +1,7 @@
 using Janus.Base;
 using Janus.Design;
 using Janus.People;
+using Janus.Review;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
@@ -50,32 +51,5 @@ internal sealed partial class DispatchedStrip : View
         what.HorizontalAlignment = HorizontalAlignment.Left;
         return SubtaskLine.Across(Parts.Row(8, 1, new Avatars(run.Root, item.People, 20, 3), what, DispatchedCard.State(item)),
             $"{item.Title} · {item.Who} · {item.State.Text}", () => run.Open(item));
-    }
-}
-
-/// <summary>Work the agent handed out, where it did so in the conversation: what it is, who does it and how it stands now.</summary>
-internal static class DispatchedCard
-{
-    public static Border Of(RecordModel run, Dispatched item)
-    {
-        var about = Parts.Text(string.Join(" · ", new[] { item.Who, item.Detail }.Where(s => s.Length > 0)), Face.Note, Theme.Dim);
-        var ways = Parts.Line(4, Act(L.Text("打开"), () => run.Open(item)), item.CanStop ? Act(L.Text("停止"), () => _ = run.Stop(item)) : null);
-        // The words of the last end under how it stands.
-        ways.Margin = new(0, 0, -4, 0);
-        var face = new Avatars(run.Root, item.People, 28, 3) { VerticalAlignment = VerticalAlignment.Top };
-        // Several cards have the same buttons: each says whose it is.
-        Button Act(string words, Action act) => Parts.Named(Parts.Link(words, act), $"{words} {item.Title}");
-        return Parts.Named(new Border
-        {
-            Child = Parts.Row(10, 1, face, Parts.Column(2, Parts.Row(10, 0, Parts.Text(item.Title, Face.Strong), State(item)), Parts.Row(10, 0, about, ways))),
-            Background = Theme.Up, BorderBrush = Theme.Edge, BorderThickness = new(1), CornerRadius = Radius.Pane, Padding = new(14, 11, 14, 9),
-        }, item.Title);
-    }
-
-    /// <summary>How it stands: what waits on the person stands out.</summary>
-    public static TextBlock State(Dispatched item)
-    {
-        Brush ink = item.Waiting || item.State.Tone == Tone.Red ? Theme.You : Theme.Faint;
-        return Parts.Text(item.State.Text, item.Waiting ? Face.NoteStrong : Face.Note, ink);
     }
 }

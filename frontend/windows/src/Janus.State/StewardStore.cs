@@ -13,7 +13,7 @@ public sealed record StewardTried(bool Ok, string Text);
 /// The steward: everything its page and its settings show comes in one view the server writes, read when one of them first shows and again when the global stream says the steward changed.
 /// Every action is one request, after which the view is read again at once.
 /// </summary>
-public sealed partial class StewardStore(AppStore root) : Observable, IStreamListener
+public sealed partial class StewardStore(AppStore root) : Observable, IStreamListener, IDoors
 {
     /// <summary>The steward may be at one answer for five minutes; the request waits for it.</summary>
     private static readonly TimeSpan Answer = TimeSpan.FromSeconds(330);
@@ -68,7 +68,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
 
     // MARK: Reading
 
-    public Task Load() => Root.Load("steward", Brief is { } brief ? $"/api/steward?brief={Api.Q(brief)}" : "/api/steward", L.Text("读取管家失败"), () => Read, r => Read = r, j => new StewardView(j));
+    public Task Load() => Root.Load("steward", Brief is { } brief ? $"/api/steward?brief={Api.Q(brief)}" : "/api/steward", L.Text("读取管家失败"), () => Read, Took, j => new StewardView(j));
 
     /// <summary>Whether 接口人 can take work, and the Agent of a temporary chat, come from the digital employees and the Agents.</summary>
     public Task Heard(StreamNotice notice) =>
@@ -91,7 +91,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     {
         if (Empty || View is not { Talkable: true }) return;
         var (text, images) = (Draft, Images);
-        (Draft, Images) = ("", []);
+        (Draft, Images, Declined) = ("", [], []);
         var body = Json.Of(("text", text.Trim()), ("images", Json.List(images.Select(i => i.Json))));
         if (await Change(api => api.Post("/api/steward/messages", body, Answer), L.Text("管家没回上")) is null && Empty) (Draft, Images) = (text, images);
     }
@@ -99,8 +99,8 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     /// <summary>Clear the conversation; what the steward wrote down stays.</summary>
     public async Task Clear()
     {
-        if (await Root.Services.Effects.Ask(new(L.Text("清空和管家的对话？"), L.Text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进、简报和例行都留着。"), L.Text("清空"))))
-            await Change(api => api.Delete("/api/steward/messages"), L.Text("没清空"));
+        if (await Root.Services.Effects.Ask(new(L.Text("清空和管家的对话？"), L.Text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进、简报和例行都留着。"), L.Text("清空"))) && await Change(api => api.Delete("/api/steward/messages"), L.Text("没清空")) is not null)
+            Declined = [];
     }
 
     /// <summary>Undo one thing it did; what could not come back is said.</summary>
@@ -114,6 +114,14 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
     public void Open(HandedOff to) => Open(to.Id, to.Owner);
 
     public void Open(string record, Owner owner) => Root.Open(new Screen.Record(record, owner));
+
+    /// <summary>What a line of the conversation names: only other records have a page from here.</summary>
+    public void Go(Shown.Place to)
+    {
+        if (to is IElsewhere other) Open(other.Id, other.Owner);
+    }
+
+    public Task Stop(Dispatched work) => Root.Stop(work, Name, body => Root.ActOn(work, body, Load));
 
     /// <summary>A picture of a message; null when it cannot be read.</summary>
     public async Task<byte[]?> Picture(string url)
@@ -160,6 +168,7 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
             L.Text("模型设置、密钥、信息源、收进来的内容、存下的会话、个人 Wiki、跟进、例行、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), L.Text("全部删除")))) return;
         if (await Change(api => api.Delete("/api/steward"), L.Text("没删掉")) is null) return;
         (Tab, Full, Tried, Draft, Images, Changes, Writing) = (StewardTab.Today, false, null, "", [], Changes.Clear(), Writing.Clear());
+        Declined = [];
         (Unfolded, Aside, Planned, LeftOut, Brief) = ([], [], [], LeftOut.Clear(), null);
         wants.Clear();
         (OpenRoutines, Histories) = ([], Histories.Clear());

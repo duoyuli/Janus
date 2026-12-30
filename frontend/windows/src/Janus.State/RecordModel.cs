@@ -4,7 +4,7 @@ using Janus.Wire;
 namespace Janus.State;
 
 /// <summary>A task or a chat that is open: what the server works out of it, read again as its stream says it moved on, and what the person does in it.</summary>
-public sealed partial class RecordModel : Observable, IRecord
+public sealed partial class RecordModel : Observable, IRecord, IDoors
 {
     private readonly AppStore root;
     private readonly CancellationTokenSource closed = new();

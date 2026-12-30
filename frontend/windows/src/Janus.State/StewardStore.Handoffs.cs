@@ -51,6 +51,47 @@ public sealed partial class StewardStore
     public Who? WhoIn(string? project, Who? was) =>
         project is not null ? View?.Handoffs.Liaison ?? was : was is Who.Single && was != View?.Handoffs.Liaison ? was : View?.FollowUps.TemporaryWho;
 
+    /// <summary>Whether <paramref name="to"/> goes to 接口人, who comes with the project.</summary>
+    public bool ToLiaison(Handoff to) => to is { Project: not null, Who: { } who } && who == View?.Handoffs.Liaison;
+
+    /// <summary>Put <paramref name="draft"/> into <paramref name="project"/>, null for a temporary chat. What was for 接口人 is for the one there; whom the person named, they named for
+    /// where it was, and pick again.</summary>
+    public void Move(StewardDraft draft, string? project)
+    {
+        var (to, was) = (Choice(draft), draft.Written);
+        if (to.Project == project) return;
+        Choose(draft, to with { Project = project, Who = project == was.Project ? was.Who : was.Who is { } who && who == View?.Handoffs.Liaison ? WhoIn(project, who) : null });
+    }
+
+    /// <summary>Who does <paramref name="draft"/> as it stands, in words; null while the person has yet to pick.</summary>
+    public string? Doer(StewardDraft draft)
+    {
+        var to = Choice(draft);
+        return to.Who is { } who ? Root.Name(who) : to.Project == draft.Written.Project && draft.WhoName.Length > 0 ? draft.WhoName : null;
+    }
+
+    /// <summary>That work goes to <paramref name="who"/> in <paramref name="place"/>, as <paramref name="to"/> says.</summary>
+    public string Goes(Handoff to, string place, string who) => to.Project is null ? L.Text($"和 {who} 的 {place}") : ToLiaison(to) ? L.Text($"交给 {place} 的 {who}") : L.Text($"在 {place} 里交给 {who}");
+
+    /// <summary>Where <paramref name="draft"/> goes and to whom as it stands: in the server's words, but for what the person changed.</summary>
+    public string Goes(StewardDraft draft)
+    {
+        var (to, was) = (Choice(draft), draft.Written);
+        if ((to.Project, to.Who) == (was.Project, was.Who)) return draft.To;
+        var place = Place(to.Project, draft.ProjectName);
+        return Doer(draft) is { } who ? Goes(to, place, who) : L.Text($"{place}，{L.Text("还没选交给谁")}");
+    }
+
+    /// <summary>What to say under where <paramref name="draft"/> goes: what the person has to put right first (<c>Waits</c>), or what happens there, which the server says of it as
+    /// written. Null for nothing.</summary>
+    public (string Text, bool Waits)? Note(StewardDraft draft)
+    {
+        var (to, was) = (Choice(draft), draft.Written);
+        if (Doer(draft) is null) return (L.Text("换了地方，重新选一下交给谁。"), true);
+        if ((ToLiaison(to) || to is { Who: null, Project: not null }) && View?.Handoffs.LiaisonProblem is { } problem) return (problem, true);
+        return to.Who == was.Who && to.Project is null == was.Project is null && draft.How.Length > 0 ? (draft.How, false) : null;
+    }
+
     /// <summary>Send a draft as it stands, with only what the person changed.</summary>
     public async Task Dispatch(StewardDraft draft)
     {
@@ -58,8 +99,8 @@ public sealed partial class StewardStore
         List<(string, Json)> body = [];
         if (to.Goal != was.Goal) body.Add(("goal", to.Goal));
         if (to.Project != was.Project) body.Add(("project", to.Project ?? ""));
-        // In a project the server says who.
-        if (to.Project is null && to.Who != was.Who && to.Who is { } who) body.Add(("who", who.Json));
+        // Who goes along to another place: the server would keep to whom the draft was for.
+        if ((to.Who != was.Who || to.Project != was.Project) && to.Who is { } who) body.Add(("who", who.Json));
         if (await Change(api => api.Post($"/api/steward/dispatches/{Api.Q(draft.Id)}/send", Json.Of([.. body])), L.Text("没派出")) is null) return;
         Left(draft.Id);
         Root.Show(L.Text($"已交给 {(to.Who is { } went ? Root.Name(went) : draft.WhoName)}"));
@@ -67,7 +108,18 @@ public sealed partial class StewardStore
 
     public async Task Decline(StewardDraft draft)
     {
-        if (await Change(api => api.Post($"/api/steward/dispatches/{Api.Q(draft.Id)}/decline", Json.Of()), L.Text("没存上")) is not null) Left(draft.Id);
+        if (await Change(api => api.Post($"/api/steward/dispatches/{Api.Q(draft.Id)}/decline", Json.Of()), L.Text("没存上")) is null) return;
+        Left(draft.Id);
+        Declined = [.. Declined, (draft.Id, draft.Title)];
+    }
+
+    /// <summary>The drafts just let go, by id with their titles: the conversation offers them back until the person says something else.</summary>
+    public Many<(string Id, string Title)> Declined { get; private set => Set(ref field, value); } = [];
+
+    /// <summary>A draft let go waits for the person's go again.</summary>
+    public async Task Reopen(string draft)
+    {
+        if (await Change(api => api.Post($"/api/steward/dispatches/{Api.Q(draft)}/reopen", Json.Of()), L.Text("没存上")) is not null) Declined = [.. Declined.Where(d => d.Id != draft)];
     }
 
     private void Left(string draft) => (Changes, Writing) = (Changes.Remove(draft), Writing.Remove(draft));

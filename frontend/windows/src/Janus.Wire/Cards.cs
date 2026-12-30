@@ -24,6 +24,8 @@ public sealed class AskCard(Json j) : Served(j)
     public Kinds Kind { get; } = j["kind"].Named(Kinds.Session);
     /// <summary>What it is answered by; empty for a session's turn.</summary>
     public string Key { get; } = j["key"].Str;
+    /// <summary>What it is answered by in words: `#4`; empty in an old record.</summary>
+    public string Code { get; } = j["code"].Str;
     /// <summary>The event it came with: its diffs in the view go by it.</summary>
     public int Seq { get; } = j["seq"].Int ?? 0;
     public double At { get; } = j["ts"].Double ?? 0;

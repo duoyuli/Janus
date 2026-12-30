@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Solos;
 
-/// <summary>A project's Loops: the day of each as a line of the timeline, and under it the one picked: what it watches, who does, when, who gets what it finds, what can be
+/// <summary>A project's Loops: the day of each as a line of the timeline, and under it the one picked: what it watches, when, what can be
 /// done to it, and what it did.</summary>
 public sealed partial class LoopsPage : View
 {
@@ -47,10 +47,10 @@ public sealed partial class LoopsPage : View
         var title = new Keyed("title", null, () => Parts.Heading(Parts.Text(L.Text("值班"), Face.Display)));
         if (Loops.Shown(id) is not { } shown)
         {
-            page.Show([title, new("none", null, () => Gap(8, Parts.Text(L.Text("让一个人按时间来看一眼，有事再派出去。"), color: Theme.Dim, wrap: true)))]);
+            page.Show([title, new("none", null, () => Gap(8, Parts.Text(L.Text("接口人按时间来看一眼，有事再派出去。"), color: Theme.Dim, wrap: true)))]);
             return;
         }
-        page.Show([title, new("days", (all, shown.Id), () => Gap(18, new LoopDays(Store, all, shown.Id, l => Loops.Picked = l.Id))),
+        page.Show([title, .. Loops.Stopped is { } stopped ? new[] { new Keyed("stopped", stopped, () => Gap(14, ProblemView.Note(stopped, Store))) } : [], new("days", (all, shown.Id), () => Gap(18, new LoopDays(all, shown.Id, l => Loops.Picked = l.Id))),
             new("legend", Legend(all), () => Gap(4, Parts.Text(Legend(all), Face.Note, Theme.Faint, wrap: true))), new("columns", null, () => columns)]);
         detail.Show([new("loop", shown, () => Detail(shown))]);
         log.Show(Record(shown));
@@ -72,9 +72,7 @@ public sealed partial class LoopsPage : View
     {
         var prompt = Parts.Text(loop.Prompt, wrap: true);
         (prompt.IsTextSelectionEnabled, prompt.Margin) = (true, new(0, 6, 0, 0));
-        var facts = Parts.Facts(
-            (L.Text("谁来值班"), Who([loop.Person], loop.ByName)), (L.Text("什么时候"), Parts.Text(loop.When, wrap: true)),
-            (L.Text("发现要改的"), Who(loop.To is { } to ? Store.People(to) : [], loop.Gives)), (L.Text("另外"), loop.Asked is { } asked ? Parts.Text(asked, wrap: true) : null));
+        var facts = Parts.Facts((L.Text("什么时候"), Parts.Text(loop.When, wrap: true)));
         facts.Margin = new(0, 14, 0, 14);
         var look = Parts.Primary(L.Text("现在看一次"), () => _ = Loops.Wake(loop));
         look.IsEnabled = loop.CanWake;
@@ -93,8 +91,6 @@ public sealed partial class LoopsPage : View
         return Parts.Column(0, Lines.Title(loop.Title, action: Parts.Tag(loop.Pill.Text, loop.Pill.Tone)), prompt, facts,
             loop.WatchesFiles ? null : new Border { Child = Parts.Text(L.Text("这里不是 Git 仓库，它改了什么 Janus 看不出来，也没法提醒你。"), color: Theme.Dim, wrap: true), Margin = new(0, 0, 0, 12) }, can);
     }
-
-    private Grid Who(IReadOnlyList<Person> people, string words) => Parts.Row(8, 1, people.Count == 0 ? null : new Avatars(Store, people, 20), Parts.Text(words, wrap: true));
 
     /// <summary>What the Loop picked did, wake by wake, each opening what it handed out.</summary>
     private IEnumerable<Keyed> Record(Loop loop)

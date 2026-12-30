@@ -21,6 +21,7 @@ public sealed partial class SubtaskPane : View
     private readonly string id;
     private readonly Conversation talk;
     private readonly Beside beside;
+    private readonly ShownViews shapes;
     private readonly KeyedPanel head = new() { Spacing = 10, Padding = new(16, 14, 16, 10) }, words = new() { Spacing = 10 };
     private readonly Border shows = new();
     private readonly ScrollViewer read;
@@ -37,6 +38,7 @@ public sealed partial class SubtaskPane : View
         talk = run.Talk(new(SessionTarget.Kind.Subtask, id));
         read = PanelTabs.Scroll(words);
         beside = new Documents(run.Root, windows).Links(run, this);
+        shapes = new(run, beside);
         var page = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() }, Children = { head, shows } };
         Grid.SetRow(shows, 1);
         Content = page;
@@ -121,7 +123,7 @@ public sealed partial class SubtaskPane : View
     {
         var (posts, trace) = (team.Course(id), talk.Trace);
         if (posts.Count == 0 && trace.Count == 0) yield return new("none", null, () => Bits.Quiet(L.Text("还没有发生什么。")));
-        foreach (var post in posts) yield return new($"post {post.Seq}", (post, PostView.Drawn(run, post)), () => PostView.Of(run, post, services.Effects, beside, within: true));
+        foreach (var post in posts) yield return new($"post {post.Seq}", (post, PostView.Drawn(run, post)), () => PostView.Of(run, post, services.Effects, beside, shapes, within: true));
         if (trace.Count > 0)
             yield return new("trace", (trace.Count, traced, shown), () => Parts.Fold(() => Parts.Text(L.Text($"执行轨迹 {trace.Count} 条"), Face.Note, Theme.Dim), L.Text($"执行轨迹 {trace.Count} 条"), traced, open => traced = open,
                 () => TraceList.Of(trace, services.Effects, shown, more =>
@@ -145,13 +147,7 @@ public sealed partial class SubtaskPane : View
                     t.Problem is { } problem ? ProblemView.Note(problem, run.Root) : null));
         if (task.Summary.Length > 0) yield return Markdown("summary", task.Summary);
         if (issues.Count > 0) yield return new("issues title", null, () => Bits.Title(L.Text("问题")));
-        foreach (var issue in issues)
-            yield return new($"issue {issue.Id}", issue, () =>
-            {
-                var number = Bits.Id(issue.Id);
-                number.VerticalAlignment = VerticalAlignment.Top;
-                return Parts.Row(8, 1, number, Parts.Column(2, Bits.Read(issue.Text, Face.Text, Theme.Ink), issue.Detail.Length == 0 ? null : Bits.Read(issue.Detail)), Bits.Standing(issue.Pill.Text, issue.Pill.Tone));
-            });
+        foreach (var issue in issues) yield return new($"issue {issue.Id}", issue, () => shapes.Issue(issue, listed: true));
         if (task.Outputs.Count > 0)
         {
             yield return new("made title", null, () => Bits.Title(L.Text("产出")));

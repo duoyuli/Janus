@@ -49,7 +49,7 @@ internal sealed partial class StewardTalk : View
         (under.MaxWidth, under.Padding) = (Wide + 48, new(8, 6, 8, 14));
         Grid.SetRow(under, 1);
         Content = new Grid { RowDefinitions = { new(), new() { Height = GridLength.Auto } }, Children = { scroll, under } };
-        Watch(store, Draw, nameof(StewardStore.Read));
+        Watch(store, Draw, nameof(StewardStore.Read), nameof(StewardStore.Declined));
         Watch(store, DrawDraft, nameof(StewardStore.Draft), nameof(StewardStore.Images), nameof(StewardStore.Read));
         Watch(store, () =>
         {
@@ -93,13 +93,24 @@ internal sealed partial class StewardTalk : View
         foreach (var m in view.Messages)
         {
             if (m.Day != day) yield return new("day " + m.Id, day = m.Day, () => Across(m.Day));
-            yield return new(m.Id, (m, view.Name), () => paint.Of(m));
+            foreach (var row in paint.Rows(m, view)) yield return row;
         }
         foreach (var d in view.Handoffs.Drafts) yield return new("draft " + d.Id, null, () => new DraftCard(store, d));
+        foreach (var (id, title) in store.Declined) yield return new("declined " + id, title, () => Declined(id, title));
         foreach (var p in view.Routines.Proposals) yield return RoutineParts.Proposal(store, p);
         if (view.Working is { } work)
             yield return new("working", work, () => Parts.Line(8, StewardParts.Face(), Parts.Ticking(() => work.Line(Format.NowMs()), Face.Note, Theme.Dim), new ProgressRing { Width = 14, Height = 14, MinWidth = 0, MinHeight = 0 }));
         else if (view.Failure is { } failure) yield return new("failure", failure, () => ProblemView.Note(failure, store.Root));
+    }
+
+    /// <summary>A draft the person let go, where it was: it can still be asked for.</summary>
+    private Grid Declined(string id, string title)
+    {
+        Button again = null!;
+        again = Parts.Link(L.Text("还是要做"), () => _ = StewardParts.Once(again, () => store.Reopen(id)));
+        var line = Parts.Row(4, 0, Parts.Text($"{L.Text($"没有派出「{title}」")} ·", Face.Note, Theme.Faint), again);
+        line.HorizontalAlignment = HorizontalAlignment.Left;
+        return line;
     }
 
     private StackPanel NoSources()
