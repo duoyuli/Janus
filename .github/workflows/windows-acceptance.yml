@@ -130,15 +130,15 @@ jobs:
         run: python backend/e2e/windows/acceptance.py run
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: "piece-${{ matrix.machine.name }}", path: out/piece.json, retention-days: 7, overwrite: true }
+        with: { name: "piece-${{ matrix.machine.name }}", path: "${{ runner.temp }}/out/piece.json", retention-days: 7, overwrite: true }
       # The pictures, and what failed; they hold only what the tests made up.
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: report-${{ matrix.machine.name }}
           path: |
-            out/window
-            out/scenarios/report
+            ${{ runner.temp }}/out/window
+            ${{ runner.temp }}/out/scenarios/report
           if-no-files-found: ignore
           retention-days: 7
           overwrite: true
@@ -162,7 +162,7 @@ jobs:
         run: python backend/e2e/windows/acceptance.py run
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: piece-pack, path: out/piece.json, retention-days: 7, overwrite: true }
+        with: { name: piece-pack, path: "${{ runner.temp }}/out/piece.json", retention-days: 7, overwrite: true }
       - uses: actions/upload-artifact@v7
         with:
           name: packages
@@ -192,10 +192,10 @@ jobs:
         run: python backend/e2e/windows/acceptance.py run
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: piece-install, path: out/piece.json, retention-days: 7, overwrite: true }
+        with: { name: piece-install, path: "${{ runner.temp }}/out/piece.json", retention-days: 7, overwrite: true }
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: report-install, path: "out/install-*", retention-days: 7, overwrite: true }
+        with: { name: report-install, path: "${{ runner.temp }}/out/install-*", retention-days: 7, overwrite: true }
 
   report:
     name: The report of it all

@@ -3,7 +3,7 @@
 each with a desktop of its own, and one report of it all.
 
     acceptance.py plan      whether it ran before, else who runs what (needs GH_TOKEN)
-    acceptance.py run       what $MACHINE says, on that machine; leaves out/piece.json beside the reports and pictures
+    acceptance.py run       what $MACHINE says, on that machine; leaves $RUNNER_TEMP/out/piece.json beside the reports and pictures
     acceptance.py report    of the pieces in pieces/, held against $NEEDS: summary.json, which marks a commit as tested
 
 What is run is not written here or in the workflow. A piece that did not come is a failure.
@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -27,7 +28,9 @@ import installing  # noqa: E402
 import release_scope  # noqa: E402
 import reports  # noqa: E402
 
-PY, DEBUG, OUT, DIST = sys.executable, ROOT / "backend" / "target" / "debug", ROOT / "out", ROOT / "dist"
+PY, DEBUG, DIST = sys.executable, ROOT / "backend" / "target" / "debug", ROOT / "dist"
+# Not in the repository: the scenarios work beside their report, and some in a folder that is to be in none.
+OUT = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "out")
 # How many scenarios a machine takes: some five minutes of those with windows, which mostly run one by one, and of the others, which run side by side.
 EACH = {"window": 9, "scenarios": 27}
 TITLES = {"start": "启动服务，核对别的账户读不到数据", "scenarios": "不开界面的场景", "upgrade": "旧版本数据的升级", "window": "界面场景", "agents": "真实 Agent 接替身模型",
