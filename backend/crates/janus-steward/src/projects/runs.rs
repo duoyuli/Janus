@@ -518,18 +518,20 @@ impl Steward {
         })
     }
 
-    /// Stop team run `row`, or what it does since its delivery. Delivered or ended, whether it is at work only
-    /// its service knows, so one that is not is told of here once that turned it down.
-    async fn stop_run(&self, row: &RecordRow, l: Lang) -> Result<()> {
+    /// Stop team run `id`, or what it does since its delivery. Delivered or ended, whether it is at work only its
+    /// service knows, so one that is not is told of here once that turned it down, as it stands by then: it may have
+    /// delivered, or failed to start, while it was being stopped.
+    async fn stop_run(&self, id: &str, l: Lang) -> Result<()> {
         use RecordStatus::*;
-        match self.ports.runs.stop(&row.id).await {
-            Err(_) if !matches!(row.status, Queued | Starting | Running | Interrupted) => bail!(tr!(
+        let Err(why) = self.ports.runs.stop(id).await else { return Ok(()) };
+        match self.k.db.record(id)? {
+            Some(row) if !matches!(row.status, Queued | Starting | Running | Interrupted) => bail!(tr!(
                 l,
                 "这个任务{}，现在没有在做，没有可停的",
                 "This run {} and is not at work now: there is nothing to stop",
-                self.state_line(row, l)
+                self.state_line(&row, l)
             )),
-            done => done,
+            _ => Err(why),
         }
     }
 
@@ -558,7 +560,7 @@ impl Steward {
         let team = held.row.kind == RecordKind::Goal;
         let still_out = if team { vec![] } else { self.ports.solos.still_out(&run)? };
         match team {
-            true => self.stop_run(&held.row, l).await?,
+            true => self.stop_run(&run, l).await?,
             false => self.stop_turn(&held.row, l).await?,
         }
         // Stopped, a run is over, unless it goes back to what it had delivered.

@@ -9,6 +9,9 @@ use janus_model::run::event_data::PauseReason;
 use janus_session::SendTo;
 use janus_session::action::{By, Reply, Said, SessionTarget};
 
+/// How long stopping a run waits for its setup, which may copy a large repository.
+const SETUP_WAIT: Duration = Duration::from_secs(60);
+
 impl Runs {
     /// Bringing the result back stopped on something that takes judgement: the lead deals with it
     /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
@@ -153,12 +156,27 @@ impl Runs {
     }
 
     /// Stop what run `run_id` does for the Agent that dispatched it or keeps an eye on it: the whole run, or, once it
-    /// was delivered, the round it is in, whose earlier result stands.
+    /// was delivered, the round it is in, whose earlier result stands. One being set up is stopped once it is: told to
+    /// try again, the Agent would leave it to start all the same.
     pub(crate) async fn stop_for_agent(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
+        self.until_set_up(run_id).await?;
         match self.goes_on_delivered(run_id) {
             true => Ok(self.stop_round(run_id).await?),
             false => self.act_on_run(run_id, &RecordAction::Cancel).await,
         }
+    }
+
+    /// Wait while run `run_id`, off the queue, is being set up: the service then holds it, or it could not start. A
+    /// setup that takes longer than `SETUP_WAIT` is not waited for.
+    async fn until_set_up(&self, run_id: &str) -> Result<()> {
+        let by = std::time::Instant::now() + SETUP_WAIT;
+        while self.run(run_id).is_none()
+            && self.k.db.record(run_id)?.is_some_and(|row| row.status == RecordStatus::Starting)
+            && std::time::Instant::now() < by
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        Ok(())
     }
 
     /// Run `run_id` is live after a delivery: stopping it stops the round since.

@@ -220,6 +220,53 @@ async fn a_team_stopped_at_rework_keeps_what_it_delivered() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A team told to stop while its run is still being set up stops as soon as it is, and never gets to its goal. When it
+/// failed to start meanwhile there is nothing to stop, and the steward hears how it stands now, not how it stood.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_stopped_while_it_is_set_up_does_not_go_on() {
+    let h = notes("steward-named-setup");
+    let starting = async |h: &Harness| {
+        let to = json!({ "project": "笔记", "to": "ws-team", "goal": "改页脚 [slow]" });
+        ask(h, "让团队改页脚", "dispatch", to).await;
+        let run = last(h);
+        wait_status(&h.app, &run, "starting").await;
+        run
+    };
+    let status = |run: &str| h.app.k.db.record(run).unwrap().unwrap().status;
+    // Setup waits for its turn to write in the project's folder, which a thread has until told to let go.
+    let hold = || {
+        let writes = h.app.runs.worktree_writes.clone();
+        let ((taken, has_it), (let_go, told)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+        std::thread::spawn(move || {
+            let _writing = writes.take();
+            taken.send(()).unwrap();
+            let _ = told.recv();
+        });
+        has_it.recv().unwrap();
+        let_go
+    };
+    let writing = hold();
+    let run = starting(&h).await;
+    let (said, ()) = tokio::join!(ask(&h, "停掉", "stop", json!({ "id": run })), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(status(&run), RecordStatus::Starting);
+        drop(writing);
+    });
+    assert!(said.contains("已停止。任务结束了"), "{said}");
+    assert_eq!(status(&run), RecordStatus::Cancelled);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(status(&run) == RecordStatus::Cancelled && !has(&events(&h.app, &run), "run.delivered"));
+
+    let _writing = hold();
+    let run = starting(&h).await;
+    let (said, ()) = tokio::join!(ask(&h, "停掉", "stop", json!({ "id": run })), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        h.app.k.db.set_run_status(&run, RecordStatus::Failed).unwrap();
+    });
+    assert!(said.contains("现在没有在做，没有可停的") && !said.contains("正在开始"), "{said}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The session of a Loop in the project, asleep.
 async fn asleep_loop(h: &Harness) -> String {
     let input = json!({ "prompt": "看看", "schedule": { "cron": "0 3 * * *" }, "wakeNow": false });
