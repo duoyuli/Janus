@@ -213,8 +213,8 @@ body {
   padding: 8px 17px;
   border-radius: 8px;
   background: var(--message-background);
-  font-size: 16.5px;
-  line-height: 22px;
+  font-size: 16px;
+  line-height: 21px;
 }
 
 .message.sent {
@@ -236,10 +236,6 @@ body {
 
 .message p:first-child {
   text-wrap: pretty;
-}
-
-.message p + p {
-  margin-top: 3px;
 }
 
 .composer {
