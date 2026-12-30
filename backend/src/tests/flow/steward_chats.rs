@@ -505,6 +505,98 @@ async fn a_restart_in_the_middle_of_a_chats_turn_is_written_back() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Why the turns of the chats it started broke off, as the conversation has it: `n` messages, none following.
+async fn wait_broke(app: &App, n: usize) -> String {
+    let broke = || -> Vec<String> {
+        let kind = |m: &janus_steward::store::Message| app.k.db.team_message(&m.id).unwrap().unwrap().kind;
+        let all = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team);
+        all.filter(|m| matches!(kind(m), TeamMessageKind::Failed | TeamMessageKind::OutOfQuota))
+            .map(|m| m.text)
+            .collect()
+    };
+    settle(app, Duration::from_secs(20), || broke().len() >= n).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let all = broke();
+    assert_eq!(all.len(), n, "{all:?}");
+    all[n - 1].clone()
+}
+
+/// A turn that breaks off in what the steward handed to an Agent is told once, with why and what to do: say more,
+/// put its sign-in right first, or wait for its quota. Said more, it goes on. On a stand-in it goes on by itself, and
+/// a chat the person took over is theirs: nothing is told of either.
+#[tokio::test(flavor = "multi_thread")]
+async fn why_a_chats_turn_broke_off_is_written_back_once() {
+    use janus_session::testkit::flow::{account, quota_out};
+    let h = super::steward_named::notes("steward-chat-broke-off");
+    account(&h, "other", "claude");
+    let send = |id: &str, text: &str| {
+        let line = format!("{text}\ncall send {}", json!({ "to": id, "text": text }));
+        let app = h.app.clone();
+        async move { say(&app, &line).await }
+    };
+    let away =
+        |text: &str| assert!(!text.contains("任务页") && !text.contains("值班页") && !text.contains("回到"), "{text}");
+    let signed_out = h.dir.join("fake/signed-out-fake");
+
+    // In the project and in none, its Agent failing at the first turn.
+    say(&h.app, &format!("call dispatch {}", json!({ "project": "笔记", "to": "Fake", "goal": "理一理 [fail]" })))
+        .await;
+    let text = wait_broke(&h.app, 1).await;
+    assert!(text.contains("Model is unavailable") && text.contains("再发一条消息会重新打开会话"), "{text}");
+    away(&text);
+    let named = super::steward_named::last(&h);
+    say(&h.app, &format!("call dispatch {}", json!({ "to": "Fake", "goal": "查白屏 [fail]" }))).await;
+    say(&h.app, "派1").await;
+    wait_broke(&h.app, 2).await;
+    let loose = super::steward_named::last(&h);
+    assert_ne!(named, loose);
+    assert!(replies(&h.app).is_empty(), "a turn that failed did not end: {:?}", replies(&h.app));
+    send(&named, "接着做").await;
+    wait_replies(&h.app, 1).await;
+
+    // Its sign-in expired: that comes first.
+    std::fs::write(&signed_out, "").unwrap();
+    send(&named, "再查查").await;
+    let text = wait_broke(&h.app, 3).await;
+    assert!(text.contains("Fake 没有登录，或凭据失效了") && text.contains("重新登录"), "{text}");
+    assert!(text.contains("处理好以后再说一句，它就接着做"), "{text}");
+    away(&text);
+    std::fs::remove_file(&signed_out).unwrap();
+    send(&named, "登录好了").await;
+    wait_replies(&h.app, 2).await;
+
+    // Out of quota: one message, not a failure beside it.
+    quota_out(&h, "fake", true);
+    send(&named, "还有别的吗").await;
+    let text = wait_broke(&h.app, 4).await;
+    assert!(
+        text.contains(" · 额度用完了 · ")
+            && text.contains("Fake 的额度用完了")
+            && text.contains("额度恢复后再说一句，它就接着做"),
+        "{text}"
+    );
+    away(&text);
+    quota_out(&h, "fake", false);
+    send(&named, "额度有了").await;
+    wait_replies(&h.app, 3).await;
+
+    // On a stand-in it goes on by itself.
+    h.app.agents.stand_in("fake", "other").unwrap();
+    quota_out(&h, "fake", true);
+    send(&named, "换一个也行").await;
+    wait_replies(&h.app, 4).await;
+    wait_broke(&h.app, 4).await;
+    quota_out(&h, "fake", false);
+
+    // Written once, also when the logs are looked over again; the other the person took over.
+    h.app.steward.catch_up_team_messages(0).unwrap();
+    let mine = json!({ "type": "message", "member": "lead", "text": "我自己来 [fail]" });
+    h.app.holding.request_action(&loose, &req(mine)).await.unwrap();
+    wait_until(&h.app, &loose, "it fails for the person", |e| data_of(e, "run.failed").len() == 2).await;
+    wait_broke(&h.app, 4).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Janus stops at once and starts again, the steward's conversation listening.
 async fn restarted(h: &mut Harness) {
     stop(&h.app).await;
