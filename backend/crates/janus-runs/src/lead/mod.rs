@@ -51,9 +51,8 @@ use janus_session::converse::previous_system;
 use janus_session::converse::standing_instructions;
 use janus_session::converse::system_layer;
 use janus_session::history::Speakers;
-use janus_session::history::TURNS;
 use janus_session::history::recent_exchanges;
-use janus_session::history::unanswered;
+use janus_session::history::{TURNS, left_in_a_turn};
 use janus_session::mcp::random_token;
 use janus_session::messages::HandingBack;
 use janus_session::messages::Peeked;
@@ -219,7 +218,7 @@ impl Runs {
             LeadNext::Pause => {
                 format!("负责人重新打开会话后没有任何进展又断了：{short}。任务暂停，你点「继续」后它回到原来的会话")
             }
-            LeadNext::Quota => format!("负责人用的 Agent 额度用完了：{short}。处理好以后它接着推进目标"),
+            LeadNext::Quota => format!("负责人用的 Agent 额度用完了：{short}。处理好以后它接着做"),
             LeadNext::Stop => format!("负责人的会话异常结束：{short}"),
             LeadNext::Person => RecordFailure::SessionEnded.text(Lang::Zh, error),
         };
@@ -288,10 +287,10 @@ impl Runs {
         self.forget_once_idle(r).await;
     }
 
-    /// Whether anybody waits for the lead of `run` to answer (`history::unanswered`).
+    /// Whether anybody waits for the lead of `run` to answer (`left_in_a_turn`).
     fn lead_unanswered(&self, run: &Run) -> bool {
         let events = self.k.db.events_of_kinds(&run.hub.id, &TURNS);
-        janus_base::config::logged(events, "reading what the lead was told").is_some_and(|e| unanswered(&e))
+        janus_base::config::logged(events, "reading what the lead was told").is_some_and(|e| left_in_a_turn(&e))
     }
 
     /// The run was stopped with its lead's session: a conversation of it is over too.

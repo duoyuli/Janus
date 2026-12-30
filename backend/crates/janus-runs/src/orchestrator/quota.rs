@@ -68,9 +68,10 @@ impl Runs {
         }
     }
 
-    /// The lead's conversation after delivery, on Agent `agent`, broke off with `error`. Out of
-    /// quota, that waits for the person like in a goal; with a stand-in it goes on by itself. For any other
-    /// reason they are told when something they said came to nothing with it (`unanswered`).
+    /// The lead's conversation after delivery, on Agent `agent`, broke off with `error`. Out of quota, that waits
+    /// for the person like in a goal, one wait though every turn that ran out is on record; with a stand-in it goes
+    /// on by itself. For any other reason they are told when something they said came to nothing with it
+    /// (`unanswered`).
     pub fn conversation_broke_off(&self, run: &Run, agent: &str, error: &str, unanswered: bool) {
         self.sessions.agents.broke_off(agent, error);
         if !janus_base::problem::agent::out_of_quota(error) {
@@ -82,6 +83,9 @@ impl Runs {
         let id = run.hub.id.as_str();
         let wait = self.sessions.stop_record_for_quota(&self.registry, id, agent, error);
         let wait = janus_base::config::logged(wait, "recording that a lead's Agent is out of quota").flatten();
+        if wait.is_some() {
+            self.say_lead_failed(run, LeadNext::Quota, error, None);
+        }
         let settled = self.sessions.out_of_quota(&self.registry, id, agent, wait.as_ref());
         self.k.tell(Happened::Relisted(id));
         if settled && let Some(runs) = self.me.upgrade() {

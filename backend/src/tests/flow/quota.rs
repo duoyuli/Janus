@@ -204,3 +204,48 @@ async fn something_starts_on_another_agent_than_the_one_out_of_quota() {
     assert_eq!(h.app.library.employee("m1").unwrap().agent, "fake", "the digital employee stays as it is");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The steward's conversation says that an Agent it handed something to goes on once its quota is back and somebody
+/// says more: a restart in that turn is told, one while it still waits is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_once_the_quota_is_back_is_told_the_steward() {
+    use super::steward::{say, with_steward};
+    use janus_steward::store::projects::TeamMessageKind;
+    use janus_steward::store::{MessageKind, StewardDb};
+    use janus_steward::testkit::TestStewardDb;
+    let mut h = super::steward_named::notes("quota-steward-restart");
+    let told = |h: &Harness, kind: TeamMessageKind| {
+        let all = h.app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team);
+        all.filter(|m| h.app.k.db.team_message(&m.id).unwrap().is_some_and(|t| t.kind == kind)).count()
+    };
+    let restarted = async |h: &mut Harness| {
+        stop(&h.app).await;
+        h.app = served_app(&h.dir, |_| {});
+        h.app.recover().unwrap();
+        with_steward(h);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    };
+    let send = async |h: &Harness, id: &str, text: &str| {
+        say(&h.app, &format!("{text}\ncall send {}", json!({ "to": id, "text": text }))).await
+    };
+    quota_out(&h, "fake", true);
+    say(&h.app, &format!("call dispatch {}", json!({ "project": "笔记", "to": "Fake", "goal": "理一理" }))).await;
+    let id = super::steward_named::last(&h);
+    eventually("it ran out", || told(&h, TeamMessageKind::OutOfQuota) == 1).await;
+    send(&h, &id, "好了吗").await;
+    eventually("it ran out again", || told(&h, TeamMessageKind::OutOfQuota) == 2).await;
+    restarted(&mut h).await;
+    assert_eq!(told(&h, TeamMessageKind::Failed), 0, "it waits for the quota");
+
+    quota_out(&h, "fake", false);
+    let begun = |h: &Harness| data_of(&events(&h.app, &id), "session.prompt").len();
+    let before = begun(&h);
+    send(&h, &id, "额度有了，接着理 [slow]").await;
+    wait_until(&h.app, &id, "at work", |_| begun(&h) > before).await;
+    for _ in 0..2 {
+        restarted(&mut h).await;
+        assert_eq!(told(&h, TeamMessageKind::Failed), 1);
+    }
+    assert!(!has(&events(&h.app, &id), "quota.settled"), "the wait was open all along");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

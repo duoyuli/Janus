@@ -230,14 +230,14 @@ pub fn held_when_stopped(events: &[Event], whose: impl Fn(&Event) -> bool) -> bo
         })
 }
 
-/// The events `unanswered` and `left_in_a_turn` read.
-pub const TURNS: [EventKind; 14] = [
+/// The events `left_in_a_turn` reads.
+pub const TURNS: [EventKind; 13] = [
     EventKind::UserMessage,
+    EventKind::MessageRouted,
     EventKind::MessageRetracted,
     EventKind::SessionPrompt,
     EventKind::SessionInterrupted,
     EventKind::MemberStatus,
-    EventKind::RunCrewChanged,
     EventKind::RunDelivered,
     EventKind::RunRoundStopped,
     EventKind::RunCancelled,
@@ -245,15 +245,15 @@ pub const TURNS: [EventKind; 14] = [
     EventKind::RunInterrupted,
     EventKind::LeadFailed,
     EventKind::QuotaRanOut,
-    EventKind::QuotaSettled,
 ];
 
-/// Whether `events` (`TURNS`) of a run or a chat end in a turn of its lead's, or with something said to it that has
-/// yet to begin one and was not taken back. A note of Janus's own waits for the next turn and begins none, but the
-/// one to go on with what broke off (`post_go_on`), which stands for what was said then.
-pub fn unanswered(events: &[Event]) -> bool {
+/// Whether `events` (`TURNS`) of a run or a chat end in a turn of its lead's, or with something that is to begin
+/// one: whoever said it waits, and with the session or Janus gone nothing comes of it. What only informs the lead
+/// begins no turn (`leave_note`). Every way a turn ends is on record, so one that ran out of quota, again or for the
+/// first time, is not left in, and one begun since is.
+pub fn left_in_a_turn(events: &[Event]) -> bool {
     let mut in_turn = false;
-    let mut said: Vec<&str> = vec![];
+    let mut said: HashSet<&str> = HashSet::new();
     for e in events {
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         let id = d["id"].as_str().unwrap_or_default();
@@ -263,20 +263,28 @@ pub fn unanswered(events: &[Event]) -> bool {
             | EventKind::RunCancelled
             | EventKind::RunFailed
             | EventKind::RunInterrupted
-            | EventKind::LeadFailed
-            | EventKind::QuotaRanOut => true,
+            | EventKind::LeadFailed => true,
+            // Another member's quota leaves the lead at work.
+            EventKind::QuotaRanOut => d["members"].as_array().is_some_and(|m| m.iter().any(|m| m == "lead")),
             _ if !e.in_lead_session() => false,
             // Stopped by the person, who has it now.
             EventKind::SessionInterrupted => true,
             EventKind::MemberStatus => d["status"] == MemberStatus::WaitingForInput.as_str(),
-            EventKind::UserMessage => {
-                if e.actor() == Actor::User || HandedBy::of(d).is_some() || d["goOn"] == true {
-                    said.push(id);
+            // What a person or an agent says is for the lead to answer, before any session has it too; what Janus
+            // says is when it goes in as a turn (below).
+            EventKind::UserMessage if e.actor() == Actor::User || HandedBy::of(d).is_some() => {
+                said.insert(id);
+                false
+            }
+            EventKind::MessageRouted => {
+                let next = d["delivery"] == Delivery::Next.as_str();
+                if !next || d["turn"] == true {
+                    said.insert(id);
                 }
                 false
             }
             EventKind::MessageRetracted => {
-                said.retain(|s| *s != id);
+                said.remove(id);
                 false
             }
             EventKind::SessionPrompt => {
@@ -291,12 +299,6 @@ pub fn unanswered(events: &[Event]) -> bool {
         }
     }
     in_turn || !said.is_empty()
-}
-
-/// Whether Janus stopping where `events` (`TURNS`) end cut off what its lead was `unanswered` on. Out of quota, it
-/// did not: that waits to be settled, as is on record, however often the lead ran out again since.
-pub fn left_in_a_turn(events: &[Event]) -> bool {
-    unanswered(events) && janus_model::record::quota::open(events).is_empty()
 }
 
 #[cfg(test)]
@@ -381,41 +383,213 @@ mod tests {
         );
     }
 
-    /// Who waits on the lead: whoever said something it has not answered, not taken back, and not a note of
-    /// Janus's own. A turn an open quota wait stopped was not cut off.
-    #[test]
-    fn what_was_said_and_not_taken_back_waits_for_an_answer() {
-        let said = |id: &str, by: Value| {
-            let mut data = json!({ "id": id, "text": "x" });
-            data.as_object_mut().unwrap().extend(by.as_object().unwrap().clone());
-            ("user.message", if by == json!({}) { "user" } else { "janus" }, data)
-        };
-        let person = |id: &str| said(id, json!({}));
-        let taken = |id: &str| ("message.retracted", "user", json!({ "id": id, "read": false }));
-        let prompt = || ("session.prompt", "janus", json!({ "channel": "followup" }));
-        let over = || ("member.status", "lead", json!({ "status": "waiting_for_input", "note": "turn_over" }));
-        let out = || {
-            let wait = json!({ "key": "q", "agent": "a", "agentName": "A", "members": ["lead"], "names": ["负责人"], "error": "usage limit", "at": 1 });
-            ("quota.ran_out", "janus", wait)
-        };
-        let settled = || ("quota.settled", "user", json!({ "key": "q" }));
-        for (log, waits, cut) in [
-            (vec![person("a")], true, true),
-            (vec![said("a", json!({ "by": "chat", "byName": "接口人" }))], true, true),
-            (vec![said("a", json!({ "goOn": true }))], true, true),
-            (vec![said("a", json!({ "by": null }))], false, false),
-            (vec![person("a"), prompt(), over(), said("b", json!({ "by": null }))], false, false),
-            (vec![person("a"), taken("a")], false, false),
-            (vec![person("a"), person("b"), taken("b")], true, true),
-            (vec![person("a"), prompt(), person("b"), taken("b")], true, true),
-            (vec![person("a"), prompt(), out()], false, false),
-            (vec![person("a"), prompt(), out(), person("b"), prompt()], true, false),
-            (vec![person("a"), prompt(), out(), settled(), person("b"), prompt()], true, true),
-        ] {
-            let kinds: Vec<_> = log.iter().map(|(kind, _, d)| format!("{kind} {}", d["id"])).collect();
-            let events: Vec<_> =
-                log.into_iter().enumerate().map(|(i, (kind, by, d))| ev(i + 1, kind, by, "lead", d)).collect();
-            assert_eq!((unanswered(&events), left_in_a_turn(&events)), (waits, cut), "{kinds:?}");
+    /// Whose words, or what, the lead is told.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Who {
+        Person,
+        /// The chat or the Loop that dispatched it; the steward's words are the person's.
+        Dispatcher,
+        /// The person's answer to a question the lead left with its delivery.
+        Answer,
+        /// Its result does not go in, and the lead is to deal with it.
+        Blocked,
+        /// To go on with what ran out of quota.
+        GoOn,
+        /// Its team or where its result goes changed: to know, not to do anything about.
+        Notice,
+    }
+
+    /// How far that got.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum At {
+        /// Its session is not open yet.
+        Unopened,
+        /// Behind the turn going on.
+        Queued,
+        Working,
+        Answered,
+        TakenBack,
+    }
+
+    /// What ended it there.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Cut {
+        Exit,
+        NotOpened,
+        Restart,
+        OutOfQuota,
+        /// The person stopped it.
+        Stopped,
+    }
+
+    /// How the lead's Agent stood when it was told.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Quota {
+        Fine,
+        /// It ran out, and the wait is open: saying more is trying again.
+        Waiting,
+        /// So it did, and it ran out again.
+        OutAgain,
+        Settled,
+    }
+
+    /// Whether whoever waits is told that the turn came to nothing.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Is {
+        Told,
+        Not,
+        /// It does not come to that.
+        Never,
+    }
+
+    type Row = (&'static [Who], &'static [At], &'static [Cut], &'static [Quota], Is, &'static str);
+
+    /// Every combination, by the first row it matches (an empty column is any), with why.
+    #[rustfmt::skip]
+    const CUT_OFF: [Row; 12] = {
+        use {At::*, Cut::*, Is::*, Quota::*, Who::*};
+        [
+            (&[GoOn], &[], &[], &[Waiting, OutAgain], Never, "it is said once the wait is settled"),
+            (&[], &[Queued, Working, Answered], &[NotOpened], &[], Never, "its session is open"),
+            (&[], &[Answered], &[OutOfQuota, Stopped], &[], Never, "no turn is left to run out or to stop"),
+            (&[Notice], &[Working], &[], &[], Never, "it begins no turn"),
+            (&[], &[], &[OutOfQuota], &[], Not, "that it ran out is told instead, however often"),
+            (&[], &[], &[Stopped], &[], Not, "the person knows"),
+            (&[], &[Answered], &[], &[], Not, "it was answered"),
+            (&[], &[TakenBack], &[], &[], Not, "nobody asks for it any more"),
+            (&[Notice], &[Unopened], &[], &[], Not, "it keeps till the next turn"),
+            (&[], &[Unopened], &[Exit, NotOpened, Restart], &[], Told, "it was to begin a turn"),
+            (&[], &[Queued], &[Exit, Restart], &[], Told, "a turn was going on, and it was to begin the next"),
+            (&[], &[Working], &[Exit, Restart], &[], Told, "a turn was going on, whether the wait for its quota is open or not"),
+        ]
+    };
+
+    type Logged = (&'static str, &'static str, Value);
+
+    fn prompt() -> Logged {
+        ("session.prompt", "janus", json!({ "channel": "followup" }))
+    }
+
+    fn over() -> Logged {
+        ("member.status", "lead", json!({ "status": "waiting_for_input", "note": "turn_over" }))
+    }
+
+    fn routed(id: &str, delivery: Delivery) -> Logged {
+        ("message.routed", "janus", json!({ "id": id, "delivery": delivery.as_str() }))
+    }
+
+    /// Its Agent runs out of quota: the wait is one, the turn that ran out is said each time.
+    fn out(again: bool) -> Vec<Logged> {
+        let failed = ("lead.failed", "janus", json!({ "error": "usage limit", "next": "quota" }));
+        let wait = ("quota.ran_out", "janus", json!({ "key": "q", "agent": "a", "members": ["lead"] }));
+        if again { vec![failed] } else { vec![wait, failed] }
+    }
+
+    fn since(quota: Quota) -> Vec<Logged> {
+        let person = || ("user.message", "user", json!({ "id": "before" }));
+        let mut log = vec![person(), prompt(), over()];
+        if quota != Quota::Fine {
+            log.extend([person(), prompt()].into_iter().chain(out(false)));
         }
+        if quota == Quota::OutAgain {
+            log.extend([person(), prompt()].into_iter().chain(out(true)));
+        }
+        if quota == Quota::Settled {
+            log.push(("quota.settled", "user", json!({ "key": "q" })));
+        }
+        log
+    }
+
+    /// The log up to where it was cut off, and with how, where a session or Janus that is gone has to say it.
+    fn log_of(who: Who, at: At, cut: Cut, quota: Quota) -> Vec<Logged> {
+        let mut log = since(quota);
+        if at == At::Queued {
+            log.extend([
+                ("user.message", "user", json!({ "id": "first" })),
+                routed("first", Delivery::Prompt),
+                prompt(),
+            ]);
+        }
+        let (by, data) = match who {
+            Who::Person => ("user", json!({ "id": "m" })),
+            Who::Dispatcher => ("janus", json!({ "id": "m", "by": "chat", "byName": "接口人" })),
+            Who::Answer | Who::Blocked | Who::GoOn | Who::Notice => ("janus", json!({ "id": "m" })),
+        };
+        log.push(("user.message", by, data));
+        let left = match who {
+            Who::Notice => routed("m", Delivery::Next),
+            _ => ("message.routed", "janus", crate::messages::opens_with_event("m").data.unwrap()),
+        };
+        match at {
+            At::Unopened => log.push(left),
+            At::TakenBack => log.extend([left, ("message.retracted", "user", json!({ "id": "m", "read": false }))]),
+            At::Queued => log.push(routed("m", Delivery::Queued)),
+            At::Working => log.extend([routed("m", Delivery::Prompt), prompt()]),
+            At::Answered => log.extend([routed("m", Delivery::Prompt), prompt(), over()]),
+        }
+        match cut {
+            Cut::Exit | Cut::NotOpened | Cut::Restart => {}
+            Cut::OutOfQuota => log.extend(out(matches!(quota, Quota::Waiting | Quota::OutAgain))),
+            Cut::Stopped => log.extend([("session.interrupted", "user", json!({ "finish": false })), over()]),
+        }
+        log
+    }
+
+    fn logged(log: Vec<Logged>) -> Vec<Event> {
+        let numbered = log.into_iter().enumerate();
+        numbered
+            .map(|(i, (kind, by, d))| ev(i + 1, kind, by, "lead", d))
+            .filter(|e| TURNS.contains(&e.kind()))
+            .collect()
+    }
+
+    /// Whoever waits for the lead is told when nothing comes of it, whoever said what, wherever that was cut off
+    /// and by what, and whatever its quota had been.
+    #[test]
+    fn every_way_a_turn_is_cut_off_is_told_or_not() {
+        use {At::*, Cut::*, Quota::*, Who::*};
+        let mut used = [0; CUT_OFF.len()];
+        for who in [Person, Dispatcher, Answer, Blocked, GoOn, Notice] {
+            for at in [Unopened, Queued, Working, Answered, TakenBack] {
+                for cut in [Exit, NotOpened, Restart, OutOfQuota, Stopped] {
+                    for quota in [Fine, Waiting, OutAgain, Settled] {
+                        let row = CUT_OFF.iter().position(|(w, a, c, q, ..)| {
+                            (w.is_empty() || w.contains(&who))
+                                && (a.is_empty() || a.contains(&at))
+                                && (c.is_empty() || c.contains(&cut))
+                                && (q.is_empty() || q.contains(&quota))
+                        });
+                        let row = row.unwrap_or_else(|| panic!("no row for {who:?} {at:?} {cut:?} {quota:?}"));
+                        used[row] += 1;
+                        let (.., is, why) = CUT_OFF[row];
+                        if is != Is::Never {
+                            let left = left_in_a_turn(&logged(log_of(who, at, cut, quota)));
+                            assert_eq!(left, is == Is::Told, "{who:?} {at:?} {cut:?} {quota:?}: {why}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(used.iter().all(|n| *n > 0), "a row for nothing: {used:?}");
+        assert_eq!(used.iter().sum::<i32>(), 600);
+        for quota in [Fine, Waiting, OutAgain, Settled] {
+            assert!(!left_in_a_turn(&logged(since(quota))), "nobody said anything since: {quota:?}");
+        }
+    }
+
+    /// What several say, and what others do, in the same turn.
+    #[test]
+    fn one_word_taken_back_or_a_collaborators_end_leaves_the_turn() {
+        let person = |id: &str| ("user.message", "user", json!({ "id": id }));
+        let taken = |id: &str| ("message.retracted", "user", json!({ "id": id, "read": false }));
+        let other =
+            |members: Value| ("quota.ran_out", "janus", json!({ "key": "q", "agent": "b", "members": members }));
+        // Said in a record that is not live: on record before any session is to take it.
+        assert!(left_in_a_turn(&logged(vec![person("a")])));
+        assert!(!left_in_a_turn(&logged(vec![person("a"), taken("a")])));
+        assert!(left_in_a_turn(&logged(vec![person("a"), person("b"), taken("b")])));
+        assert!(left_in_a_turn(&logged(vec![person("a"), prompt(), person("b"), taken("b")])));
+        assert!(left_in_a_turn(&logged(vec![person("a"), prompt(), other(json!(["m1"]))])));
+        assert!(!left_in_a_turn(&logged(vec![person("a"), prompt(), other(json!(["m1", "lead"]))])));
     }
 }

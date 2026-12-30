@@ -53,8 +53,12 @@ impl Sessions {
                 (None, _, _) => bail!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default()),
             }
         };
-        if let Some((member, id)) = left {
-            self.route_message(run, member, "", 0, &id, Delivery::Next);
+        match left {
+            Some((_, id)) if to == SendTo::LEAD => {
+                self.emit(run, crate::messages::opens_with_event(&id));
+            }
+            Some((member, id)) => self.route_message(run, member, "", 0, &id, Delivery::Next),
+            None => {}
         }
         Ok(())
     }

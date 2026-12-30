@@ -401,7 +401,7 @@ impl Sessions {
         let notes = unread.into_iter().map(|m| Note::new(m, ""));
         h.hub().st.lock().unwrap().notes.entry("lead".into()).or_default().splice(0..0, notes);
         for id in ids {
-            self.route_message(h, "lead", "", 0, &id, Delivery::Next);
+            self.emit(h, crate::messages::opens_with_event(&id));
         }
     }
 

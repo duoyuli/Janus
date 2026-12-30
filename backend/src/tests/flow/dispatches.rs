@@ -6,6 +6,8 @@ use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::chat::NewChat;
 use janus_model::record::RecordKind;
 use janus_model::who::One;
+use janus_session::messages::HandedBy;
+use janus_session::testkit::flow::quota_out;
 
 /// A chat with 「lead」, who is 接口人, in project 「ws」, its first turn over.
 async fn hub_chat(h: &mut Harness) -> String {
@@ -233,6 +235,31 @@ async fn a_restart_in_a_turn_after_the_delivery_tells_the_chat() {
     call(&h, &hub, "send", json!({ "to": run, "text": "接着做" })).await;
     wait_until(&h.app, &hub, "what came of it", |_| heard(&h, &hub, &run).len() == 3).await;
     assert_eq!(heard(&h, &hub, &run)[2]["handed"]["why"], "done");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A team out of quota after its delivery is told the chat that asked, each time it asks for more, with the wait
+/// for the quota open all along.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_still_out_of_quota_tells_the_chat_that_asks_for_more() {
+    let mut h = harness("dispatch-quota", &[("lead", false), ("m1", false)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    let run = hand_out(&h, &hub, "crew", "导出\n把导出做完").await;
+    wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
+    lead_idle(&h.app, &run).await;
+    // The chat stays on its own, which has some.
+    quota_out(&h, "fake", true);
+    let ports: Arc<dyn janus_ports::GoalRuns> = h.app.runs.clone();
+    for n in 2..=3 {
+        ports.tell_from_dispatcher(&run, HandedBy::Chat("接口人"), "再补一个测试").await.unwrap();
+        wait_until(&h.app, &hub, "that it ran out", |_| heard(&h, &hub, &run).len() == n).await;
+        let last = heard(&h, &hub, &run).remove(n - 1);
+        assert_eq!(last["handed"]["why"], "out_of_quota", "{last}");
+        eventually("its session closed", || h.app.runs.run(&run).is_none()).await;
+    }
+    assert_eq!(data_of(&events(&h.app, &run), "quota.ran_out").len(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
