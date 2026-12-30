@@ -79,31 +79,36 @@ impl Steward {
         let Some(e) = self.library.liaison(l)? else {
             bail!(tr!(
                 l,
-                "接口人已经删除，项目里的事没有人接：请用户在 Janus 里自己打开项目，直接和 Agent 或团队开始",
-                "The liaison was deleted, so nobody takes work in a project: the person can open the project in Janus and start with an Agent or a team themselves"
+                "接口人已经删除，项目里的事没有人接：在 Janus 里打开项目，可以直接和 Agent 或团队开始",
+                "The liaison was deleted, so nobody takes work in a project: open the project in Janus to start with an Agent or a team directly"
             ));
         };
-        let name = &e.name;
+        // Named only once the person calls it something else.
+        let title = tr!(l, "接口人", "Liaison");
+        let desk = match e.name == title {
+            true => tr!(l, "接口人", "The liaison"),
+            false => tr!(l, "接口人「{}」", "The liaison “{}”", e.name),
+        };
         if e.archived() {
             bail!(tr!(
                 l,
-                "接口人「{name}」已归档，不能接项目里的事：请用户到「数字员工」页把它恢复",
-                "The liaison “{name}” is archived and takes no work in projects: the person can bring it back on the Digital Employees page"
+                "{desk}已归档，不能接项目里的事：请到「数字员工」页把它恢复",
+                "{desk} is archived and takes no work in projects: bring it back on the Digital Employees page"
             ));
         }
         if e.agent.is_empty() {
             bail!(tr!(
                 l,
-                "接口人「{name}」还没有绑定 Agent，不能接项目里的事：请用户到「数字员工」页给它选一个",
-                "The liaison “{name}” has no Agent yet and takes no work in projects: the person can pick one for it on the Digital Employees page"
+                "{desk}还没有绑定 Agent，不能接项目里的事：请到「数字员工」页给它选一个",
+                "{desk} has no Agent yet and takes no work in projects: pick one for it on the Digital Employees page"
             ));
         }
         if let Err(why) = self.sessions.spec_for(&e.agent) {
             let agent = self.who_name(&Who::Agent(e.agent.clone()), l);
             bail!(tr!(
                 l,
-                "接口人「{name}」用的 Agent「{agent}」现在用不了（{why:#}）：请用户到「设置 › Agent」里处理，或到「数字员工」页给它换一个",
-                "The Agent “{agent}” of the liaison “{name}” cannot run now ({why:#}): the person can put it right in Settings › Agent, or pick another on the Digital Employees page"
+                "{desk}用的 Agent「{agent}」现在用不了（{why:#}）：请到「设置 › Agent」里处理，或到「数字员工」页给它换一个",
+                "{desk} runs on the Agent “{agent}”, which cannot run now ({why:#}): put it right in Settings › Agent, or pick another on the Digital Employees page"
             ));
         }
         Ok(e)
@@ -210,7 +215,7 @@ mod tests {
             app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, 2).unwrap();
         };
         put("archivedAt", Value::Null);
-        refused("还没有绑定 Agent，不能接项目里的事：请用户到「数字员工」页");
+        refused("接口人还没有绑定 Agent，不能接项目里的事：请到「数字员工」页");
         put("agent", json!("gone"));
         refused("现在用不了");
         put("agent", json!("codex-1"));
@@ -227,7 +232,7 @@ mod tests {
         let mut desk = app.k.db.get_config(ConfigKind::Employee, "liaison").unwrap().unwrap();
         desk["archivedAt"] = json!(5);
         app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, 3).unwrap();
-        refused("「小林」已归档，不能接项目里的事：请用户到「数字员工」页把它恢复");
+        refused("「小林」已归档，不能接项目里的事：请到「数字员工」页把它恢复");
         app.k.db.conn().execute("DELETE FROM configs WHERE id = 'liaison'", []).unwrap();
         refused("接口人已经删除");
     }
