@@ -1478,3 +1478,60 @@ fn runs_from_before_say_where_they_work() {
     let kept: String = conn.query_row("SELECT snapshot FROM runs WHERE id = 'copy'", [], |r| r.get(0)).unwrap();
     assert_eq!(kept, snapshot);
 }
+
+/// Version 167: what was asked before is numbered in the order it was asked, in the record it is of and
+/// in the chat that heard it first; one asked twice over (a collaborator's question passed on) keeps one
+/// number, a chat that is gone gets none, and running it again changes nothing.
+#[test]
+fn requests_from_before_take_numbers_in_order() {
+    let path = temp_path("request-numbers");
+    drop(open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    rewind(&conn, 166);
+    conn.execute_batch(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('run', 'g', '/w', '{}', 'running', 0);
+         INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES ('chat', 'chat', '', '/w', '{}', 'running', 0);",
+    )
+    .unwrap();
+    let first = |chat: &str, key: &str| json!({ "key": key, "firstAsked": { "chat": chat, "name": "接口人" } });
+    let events = [
+        ("run", 1, 10, "question.asked", json!({ "key": "T1#1" })),
+        ("run", 2, 20, "approval.requested", json!({ "key": "req-1" })),
+        ("run", 3, 30, "question.escalated", first("chat", "T1#1")),
+        ("run", 4, 40, "question.escalated", first("gone", "q-2")),
+        ("run", 5, 50, "tool.call", json!({ "key": "no request" })),
+        ("run", 6, 60, "input.requested", json!({ "key": "" })),
+        ("chat", 1, 25, "approval.requested", json!({ "key": "req-9" })),
+    ];
+    for (record, seq, ts, kind, data) in &events {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES (?1, ?2, ?3, ?4, 'lead', '', ?5, 'run')",
+            rusqlite::params![record, seq, ts, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open_db(&path).unwrap();
+    conn = Connection::open(&path).unwrap();
+    let numbers = |conn: &Connection| -> Vec<(String, i64, String, String)> {
+        conn.prepare("SELECT place, n, record_id, key FROM request_numbers ORDER BY place, n")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
+    let row = |place: &str, n, record: &str, key: &str| (place.to_string(), n, record.to_string(), key.to_string());
+    let want = vec![
+        row("chat", 1, "chat", "req-9"),
+        row("chat", 2, "run", "T1#1"),
+        row("run", 1, "run", "T1#1"),
+        row("run", 2, "run", "req-1"),
+        row("run", 3, "run", "q-2"),
+    ];
+    assert_eq!(numbers(&conn), want);
+    let tx = conn.transaction().unwrap();
+    assert_eq!(crate::steps::runs::requests_take_numbers(&tx).unwrap(), 0);
+    tx.commit().unwrap();
+    assert_eq!(numbers(&conn), want);
+}

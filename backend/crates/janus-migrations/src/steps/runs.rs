@@ -1194,3 +1194,36 @@ pub fn turns_keep_how_they_found_the_folder(tx: &Transaction) -> Result<usize> {
     super::add_columns(tx, "runs", &[("folder_found", "TEXT")])?;
     Ok(0)
 }
+
+/// Data version 167: every question, approval and form has a number in the record it is of, and in the
+/// chat that heard it first (`firstAsked`), from 1 and never given twice (`request_numbers`). Those from
+/// before are numbered in the order they were asked; what is numbered already keeps its number, so it
+/// can run again.
+pub fn requests_take_numbers(tx: &Transaction) -> Result<usize> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS request_numbers (
+           place TEXT NOT NULL, n INTEGER NOT NULL, record_id TEXT NOT NULL, key TEXT NOT NULL,
+           PRIMARY KEY (place, n), UNIQUE (place, record_id, key));",
+    )?;
+    let asked: Vec<(String, Option<String>, String)> = tx
+        .prepare(
+            "SELECT record_id, data ->> '$.firstAsked.chat', data ->> '$.key' FROM events
+             WHERE type IN ('question.asked', 'question.escalated', 'approval.requested', 'input.requested')
+               AND json_valid(data) AND COALESCE(data ->> '$.key', '') != ''
+             ORDER BY ts, record_id, seq",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut numbered = 0;
+    for (record, chat, key) in asked {
+        for place in std::iter::once(record.as_str()).chain(chat.as_deref()) {
+            numbered += tx.execute(
+                "INSERT OR IGNORE INTO request_numbers (place, n, record_id, key)
+                 SELECT ?1, (SELECT COALESCE(MAX(n), 0) + 1 FROM request_numbers WHERE place = ?1), ?2, ?3
+                 WHERE EXISTS (SELECT 1 FROM runs WHERE id = ?1 UNION ALL SELECT 1 FROM solos WHERE id = ?1)",
+                params![place, record, key],
+            )?;
+        }
+    }
+    Ok(numbered)
+}

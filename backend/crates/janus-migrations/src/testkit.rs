@@ -174,6 +174,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 167 {
+        conn.execute_batch("DROP TABLE IF EXISTS request_numbers;").unwrap();
+    }
     if version < 164 {
         before_fixed_abilities(conn);
     }

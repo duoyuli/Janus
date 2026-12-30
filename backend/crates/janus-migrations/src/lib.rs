@@ -1034,6 +1034,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::steward::drafts_go_to_the_liaison),
         ],
     },
+    Migration {
+        version: 167,
+        name: "提问、审批和表单在收到它的对话里各有一个编号 #N：新表 request_numbers 记下在哪个对话（place）、第几号（n）、是哪条记录（record_id）的哪一个（key）；以前的按提出的先后补上编号，管家自己的编号不变",
+        steps: &[Step::Custom(steps::runs::requests_take_numbers)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

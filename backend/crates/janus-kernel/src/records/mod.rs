@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub mod chats;
+pub mod numbers;
 pub mod solos;
 
 /// Where the records a list asks for were made.
@@ -74,7 +75,25 @@ pub struct RecordsPage {
 /// Write one event through `conn` (a connection, or a transaction in progress), as the next in
 /// its run's log: the seq is given here, in the same statement, and comes back. `e.seq` is not
 /// read. One place numbers every run's events, so no two writers can take the same seq.
+/// What it asks takes its number at the same time (`numbers`).
 pub fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
+    let asks = numbers::asked_in(e);
+    if asks.is_empty() {
+        return append(conn, e);
+    }
+    // On record with its number or not at all, also when the caller has no transaction of its own.
+    let own = conn.is_autocommit().then(|| conn.unchecked_transaction()).transpose()?;
+    let seq = append(conn, e)?;
+    for (place, key) in asks {
+        numbers::give_number(conn, place, &e.record_id, key)?;
+    }
+    if let Some(tx) = own {
+        tx.commit()?;
+    }
+    Ok(seq)
+}
+
+fn append(conn: &Connection, e: &Event) -> Result<i64> {
     Ok(conn.query_row(
         "INSERT INTO events (record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner)
          VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE record_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
@@ -940,6 +959,7 @@ impl RecordsDb for Db {
             tx.execute(&format!("DELETE FROM {table} WHERE record_id = ?1"), params![id])?;
         }
         tx.execute("DELETE FROM inbox_marks WHERE run = ?1", params![id])?;
+        numbers::forget_place(&tx, id)?;
         match owner {
             LogOwner::Run => {
                 for table in ["attempts", "outputs"] {

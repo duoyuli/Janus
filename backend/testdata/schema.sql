@@ -199,6 +199,9 @@ CREATE TABLE steward_routine_runs (
                    id TEXT PRIMARY KEY, routine INTEGER NOT NULL, slot INTEGER, at INTEGER NOT NULL,
                    made_up INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, words TEXT NOT NULL DEFAULT '',
                    until INTEGER);
+CREATE TABLE request_numbers (
+           place TEXT NOT NULL, n INTEGER NOT NULL, record_id TEXT NOT NULL, key TEXT NOT NULL,
+           PRIMARY KEY (place, n), UNIQUE (place, record_id, key));
 CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL;
 CREATE INDEX memory_revisions_memory ON memory_revisions (memory_id, seq);
 CREATE INDEX memory_revisions_changed_in ON memory_revisions (changed_in);
@@ -237,5 +240,5 @@ INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 166;
+PRAGMA user_version = 167;
 COMMIT;

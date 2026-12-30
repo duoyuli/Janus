@@ -1,5 +1,6 @@
 //! What a session gives the rest of Janus that is only data: how its delivery is told
-//! (`delivery`), who hears a run's question before the person (`first_asked`), how a goal settles (`goal_settle`), a message the person sent it (`message`), the
+//! (`delivery`), who hears a run's question before the person (`first_asked`), how a goal settles
+//! (`goal_settle`), a message the person sent it (`message`), what a question is called (`number`), the
 //! statuses of its parts (`status`), why a question it asked was withdrawn (`withdrawal`), a live
 //! frame of its output (`Live`), 「关于你」 as it starts with it (`AboutYou`), and whose session
 //! something belongs to (`SessionKey`).
@@ -8,6 +9,7 @@ pub mod delivery;
 pub mod first_asked;
 pub mod goal_settle;
 pub mod message;
+pub mod number;
 pub mod permission;
 pub mod status;
 pub mod withdrawal;
