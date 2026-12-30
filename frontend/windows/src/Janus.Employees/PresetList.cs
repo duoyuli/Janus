@@ -34,14 +34,8 @@ internal sealed partial class PresetList : View
         var open = Parts.Bare(line, p.Name, () => root.Show(PresetSheet.Of(p)));
         open.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        TextBlock? used = null;
-        if (p.UsedBy.Count > 0)
-        {
-            used = Parts.Text(L.Text($"{string.Join(L.Text("、"), p.UsedBy)} 默认用它"), Face.Note, Theme.Faint, wrap: true);
-            (used.MaxWidth, used.MaxLines, used.TextTrimming) = (170, 2, TextTrimming.CharacterEllipsis);
-        }
         var start = root.StartsWork is { } starts ? Parts.Plain(L.Text("用它开始"), () => starts.Prepare(new Who.Preset(p.Id), null)) : null;
-        var row = Menus.Row(Parts.Row(12, 0, open, used, start), L.Text($"{p.Name} 的更多操作"), () => Menu(p));
+        var row = Menus.Row(Parts.Row(12, 0, open, start), L.Text($"{p.Name} 的更多操作"), () => Menu(p));
 
         var problems = Parts.Column(4);
         problems.Margin = new(160, 0, 0, p.Problems.Count > 0 ? 12 : 0);

@@ -66,16 +66,16 @@ public sealed class StartStore(AppStore root, RecordStore records) : Observable,
     public Project? Project => place.Loose ? null : place.ProjectId is { } set ? root.Project(set) : loose ? null
         : (project is { } last ? root.Project(last) : null) ?? (root.Setup?.Projects is [var first, ..] ? first : null);
 
-    /// <summary>Who it goes to: who was picked while they are still there, else the project's own; a loose chat's, whoever the last was with.</summary>
+    /// <summary>Who it goes to: who was picked while they are still there, else the project's Agent; a loose chat's, whoever the last was with.</summary>
     public Who? Who
     {
         get
         {
-            if (Project is { } project) return picked is { } who && There(who) ? who : project.Who;
+            if (Project is { } project) return picked is { } who && There(who) ? who : Who.Alone(project.Who);
             if (picked is Who.Single one && There(one)) return one;
             var last = defaults.String(LastChat)?.Split(':', 2) is [var kind, var id] ? new Who.Single(new(kind == "agent" ? One.Kind.Agent : One.Kind.Employee, id)) : null;
             return last is not null && There(last) && (last.One.What == One.Kind.Agent || root.Employee(last.One.Id)?.Unavailable is null) ? last
-                : root.Setup?.TemporaryWho is { } first ? new Who.Single(first) : null;
+                : Who.Alone(root.Setup?.DefaultWho);
         }
     }
 

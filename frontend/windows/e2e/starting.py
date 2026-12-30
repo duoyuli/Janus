@@ -1,5 +1,7 @@
 """The start page: a team put together for this once, and what is in the way."""
 
+import json
+
 from app import drawn
 from lib import wait
 from scenarios import fits, leave, scenario
@@ -29,12 +31,13 @@ def start_team(ctx, c):
     # An Agent nobody checked, and someone on it.
     ctx.api("POST", "/api/setup/agents", {"id": "unchecked", "name": "没检查过的", "kind": "claude", "auth": "apikey", "envText": "export ANTHROPIC_AUTH_TOKEN=e2e-token"})
     ctx.api("POST", "/api/setup/employees", {"id": "ledger-new", "name": "新来的", "duty": "写文档", "agent": "unchecked"})
-    project = next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == "ledger")
-    ctx.api("POST", "/api/setup/projects", {**project, "who": HAN})
     app = ctx.open()
     app.ready()
     app.do("appearance light", "size 1100x720", "open start:ledger")
-    st = app.until(lambda s: s["start"]["who"] == HAN and "拉人一起做" in s["clickable"], "默认交给韩松", show=lambda s: s["start"])
+    usual = next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == "ledger")["who"]
+    app.until(lambda s: "agent" in usual and s["start"]["who"] == usual, "没换人时交给项目的 Agent", show=lambda s: s["start"])
+    app.do(f"start-who {json.dumps(HAN)}")
+    st = app.until(lambda s: s["start"]["who"] == HAN and "拉人一起做" in s["clickable"], "这一次换成韩松", show=lambda s: s["start"])
     c("韩松 一个人做，你们直接对话。" in st["texts"] and "移除韩松" not in st["clickable"], "一个人做时写明是对话，旁边能拉人")
     st = app.do(f"type {GOAL}")
     c(st["start"]["text"] == GOAL and st["start"]["hindrance"] is None, "写下目标")
@@ -89,10 +92,10 @@ def start_team(ctx, c):
     ctx.run(run).act("cancel")
 
     app.do("open start:ledger")
-    st = app.until(lambda s: s["start"]["who"] == HAN and "拉人一起做" in s["clickable"], "回到开始页，人选回到项目默认的")
+    st = app.until(lambda s: s["start"]["who"] == usual and "拉人一起做" in s["clickable"], "回到开始页，人选回到项目的 Agent")
     c(st["start"]["text"] == "", "写的话发出去了，框里空了")
 
-    app.do("click 谁来做：韩松", "click 账本小组")
+    app.do(f"click {next(b for b in st['clickable'] if b.startswith('谁来做：'))}", "click 账本小组")
     st = app.do("click 移除苏禾")
     c("账本小组，这次改过" in st["texts"] and {"更新预设", "另存为新预设", "还原"} <= set(st["clickable"]), "从预设里去掉一个人，写着这次改过")
     st = app.do("click 还原")
@@ -109,7 +112,7 @@ def start_team(ctx, c):
     kept = next((p["id"] for p in ctx.api("GET", "/api/setup")["presets"] if p["name"] == "对账小队"), None)
     c(kept and st["start"]["who"] == {"preset": kept}, "服务端有了这个预设，这次就交给它")
 
-    # What is in the way: who cannot work is not in the list to pick from, but a project or a preset may have them.
+    # What is in the way: who cannot work is not in the list to pick from, but a preset may have them.
     app.do("start-text 写一页说明", 'start-who {"employee":"ledger-new"}')
     app.until(lambda s: "去检查" in s["clickable"], "写着 Agent 没通过检查，旁边有按钮", show=lambda s: s["start"])
     app.do("shot start-problem", "click 去检查")

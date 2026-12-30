@@ -150,7 +150,10 @@ def project(ctx, c):
     c(shown.index("等你") < shown.index("把旧的构建清掉", shown.index("等你")) < shown.index("其他") and "金额都用分存。" in shown, "等你的排在前面，旁边有值班、记忆和共享资料")
     served = ctx.api("GET", "/api/loops?lang=zh")["loops"][0]
     c(any(served["scheduleText"] in x for x in shown), f"值班的时间是服务端写的（{served['scheduleText']}）")
-    c(any(x.startswith("在 ledger 里做点什么，默认交给 ") for x in shown), "快捷框写着默认交给谁")
+    usual = saved()["who"]["agent"]
+    agents = {a["id"]: a["name"] for a in (t.lead_agent, t.member_agent)}
+    other = next(a for a in agents if a != usual)
+    c(f"在 ledger 里做点什么，默认交给 {agents[usual]}" in shown, "快捷框写着默认的 Agent")
     app.do("appearance light", "shot project-light", "size 1024x768", "shot project-small", "appearance dark", "shot project-dark", "size 1100x720", "appearance light", "size 1440x900", "shot project-wide", "size 1100x720")
     c(width(app.picture("project-wide")) >= 1440, "宽窗口真有那么宽")
     c(all(drawn(app.picture(f"project-{x}")) for x in ("light", "small", "dark", "wide")), "浅色、1024×768、深色，宽窗口里两栏（project-light/small/dark/wide.png）")
@@ -161,10 +164,22 @@ def project(ctx, c):
     c({"项目设置…", "项目记忆", "在文件资源管理器中显示", "复制路径", "删除项目…"} <= set(st["clickable"]), "「项目操作」里的五项")
     st = app.do("click 项目设置…")
     c(st["sheet"] == "project:ledger" and "删除项目…" in st["clickable"], "项目设置打开了")
-    app.do("shot project-settings", "fill 名字 总账", "click 整理记忆时读提交记录", "click 保存")
+    c("跟着项目默认的 Agent" in st["texts"] and "团队时是负责人" not in st["texts"], "没指定谁来整理时，写着跟着项目默认的 Agent")
+    app.do("shot project-settings", "appearance dark", "shot project-settings-dark", "appearance light")
+    ctx.api("POST", f"/api/agents/{other}/check")
+    wait(lambda: next(a for a in ctx.api("GET", "/api/setup")["agents"] if a["id"] == other)["phase"] == "ok", "另一个 Agent 检查通过", 90)
+    shown = set(st["texts"] + st["clickable"])
+    app.do("reload", "click 默认交给谁")
+    st = app.until(lambda s: agents[other] in s["clickable"], "列出能选的 Agent", show=lambda s: s["clickable"])
+    names = {x["name"] for of in ("employees", "presets") for x in ctx.api("GET", "/api/setup?lang=zh")[of]}
+    more = set(st["texts"] + st["clickable"]) - shown
+    c(not more & (names | {"团队", "Agent", "数字员工", "管理团队预设", "没有合适的人？找招聘顾问"}) and "找人" not in [f["name"] for f in st["fields"]], f"只有 Agent，没有团队、数字员工、招聘顾问和分组标题（{sorted(more)}）")
+    app.do("shot-frame project-agents", f"click {agents[other]}")
+    c(all(drawn(app.picture(p)) for p in ("project-settings", "project-settings-dark", "project-agents")), "项目设置（浅色、深色）和 Agent 列表（project-settings.png、project-settings-dark.png、project-agents.png）")
+    app.do("fill 名字 总账", "click 整理记忆时读提交记录", "click 保存")
     st = app.until(lambda s: s["sheet"] is None and "总账" in texts(s), "保存后关上，页面换成新名字")
     now = saved()
-    c((now["name"], now["readCommits"], now["sharedContext"], now["who"]) == ("总账", True, "金额都用分存。", {"preset": t.preset["id"]}), "改的到了服务端，没改的不动")
+    c((now["name"], now["readCommits"], now["sharedContext"], now["who"]) == ("总账", True, "金额都用分存。", {"agent": other}), "改的到了服务端，没改的不动")
     st = app.until(lambda s: "这个文件夹不存在" in texts(s) or "保存" not in s["clickable"], "不存在的文件夹不能保存", "project ledger", r"fill 文件夹 C:\gone\at-all")
     c("保存" not in st["clickable"], "文件夹不存在时「保存」不能点")
     app.do("shot project-no-folder", "answer no", "click 取消")

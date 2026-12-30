@@ -36,7 +36,7 @@ def dispatch(ctx, c):
     ctx.api("POST", "/api/setup/employees", {**served(ctx, "employees")["liaison"], "agent": "claude-e2e"})
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     folder = git_repo(ctx.path("work", "chats", "账本"), {"README.md": "ledger\n"})
-    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
     hub = ctx.api("POST", "/api/start", {"who": {"employee": "liaison"}, "project": project, "text": "把发票合计和依赖都弄好"})["id"]
     chat = ctx.run(hub)
     wait(lambda: any("把发票合计" in e["data"].get("text", "") for e in chat.has("member.message")), "接口人回复了", 60)
@@ -155,7 +155,7 @@ def may_dispatch(ctx, c):
     ctx.api("POST", "/api/setup/employees", served(ctx, "employees")["zhou"] | dict.fromkeys(gone, True))
     c(not gone & set(served(ctx, "employees")["zhou"]), "设置接口不认这两个字段")
     folder = git_repo(ctx.path("work", "chats", "账本"), {"README.md": "ledger\n"})
-    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": "zhou"}})["id"]
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
     chat = ctx.api("POST", "/api/start", {"who": {"employee": "zhou"}, "project": project, "text": "你来派"})["id"]
     wait(lambda: ctx.run(chat).has("member.message"), "小周回复了", 60)
     said, refused = ctx.fake.board(chat, "lead").call("dispatch", {"to": AGENT, "title": "x", "goal": "x"})

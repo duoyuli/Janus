@@ -43,15 +43,16 @@ public sealed class LoopTests
     [Fact]
     public void Who_gets_what_it_finds_is_nobody_the_watcher_or_someone_picked()
     {
-        var zhou = new One(One.Kind.Employee, "zhou");
-        var site = new Project(Json.Parse("""{"id":"site","who":{"employee":"zhou"}}"""));
-        var fresh = LoopDraft.New(site, null);
-        Assert.Equal((zhou, LoopDraft.Finds.Own, "先写看什么"), (fresh.By, fresh.To, fresh.Missing));
-        Assert.Equal("zhou", fresh.Body["to"]["employee"].Str);
+        var codex = new One(One.Kind.Agent, "codex");
+        var site = new Project(Json.Parse("""{"id":"site","who":{"agent":"codex"}}"""));
+        var fresh = LoopDraft.New(site);
+        Assert.Equal((codex, LoopDraft.Finds.Own, "先写看什么"), (fresh.By, fresh.To, fresh.Missing));
+        Assert.Equal("codex", fresh.Body["to"]["agent"].Str);
         Assert.True((fresh with { To = LoopDraft.Finds.Told }).Body["to"].IsNull);
-        // A team's lead watches, and the team gets it.
-        var team = LoopDraft.New(new(Json.Parse("""{"id":"site","who":{"preset":"p"}}""")), zhou) with { Prompt = "看" };
-        Assert.Equal((zhou, LoopDraft.Finds.Other, null), (team.By, team.To, team.Missing));
+        Assert.Equal((null, LoopDraft.Finds.Told), (LoopDraft.New(null).By, LoopDraft.New(null).To));
+        // A team gets it.
+        var team = fresh with { Prompt = "看", To = LoopDraft.Finds.Other, Other = new Who.Preset("p") };
+        Assert.Equal((codex, LoopDraft.Finds.Other, null), (team.By, team.To, team.Missing));
         Assert.Equal("p", team.Body["to"]["preset"].Str);
         Assert.Equal("先选交给谁", (team with { Other = null }).Missing);
         Assert.Equal("先选谁来值班", (team with { By = null }).Missing);

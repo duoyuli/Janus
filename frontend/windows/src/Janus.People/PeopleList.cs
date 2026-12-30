@@ -68,7 +68,11 @@ public sealed partial class PeopleList : View
             yield return new("nobody", nobody, () => new Border { Child = Parts.Text(nobody, color: Theme.Faint, wrap: true), Padding = new(9) });
     }
 
-    private Keyed Row(PeopleSearch.Row row) => new(Key(row), row, () => PickList.Row(row.Person.Name, row.Detail, row.On, row.Enabled, new Avatar(store, row.Person, 24), () => pick(row.Who)));
+    private Keyed Row(PeopleSearch.Row row) => new(Key(row), row, () => Row(store, row, pick));
+
+    /// <summary>One to pick: their face, their name and what they do.</summary>
+    internal static Button Row(AppStore store, PeopleSearch.Row row, Action<One> pick) =>
+        PickList.Row(row.Person.Name, row.Detail, row.On, row.Enabled, new Avatar(store, row.Person, 24), () => pick(row.Who));
 
     /// <summary>A symbol where the others have a face.</summary>
     internal static Grid Lead(Icon icon) => new() { Width = 24, Children = { Parts.Symbol(icon) } };

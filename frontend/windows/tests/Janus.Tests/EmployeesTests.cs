@@ -15,7 +15,7 @@ public sealed class EmployeesTests
     private static string Setup(string lin = Lin, string rest = $"{Han},{Old}") => $$"""
         {"agents":[{"id":"off","phase":"failed"},{"id":"claude","name":"Claude Code","phase":"ok","options":{} }],"employees":[{{lin}},{{rest}}],
          "employeeGroups":[{"group":"研发","employees":["lin"]},{"group":"","employees":["han"]}],
-         "presets":[{"id":"duo","name":"两人组","lead":{"employee":"lin"},"seats":[{"employee":"lin"},{"employee":"han"}],"deleteNote":"两个项目会改用别人。","usedBy":["账本"]} ] }
+         "presets":[{"id":"duo","name":"两人组","lead":{"employee":"lin"},"seats":[{"employee":"lin"},{"employee":"han"}],"deleteNote":"两个项目会改用别人。"} ] }
         """;
 
     private static void With(Func<AppStore, EmployeesStore, FakeService, Task> test) => Run(async () =>

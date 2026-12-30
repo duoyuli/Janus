@@ -342,7 +342,7 @@ def steward_handoffs(ctx, c):
     app.until(lambda s: {"账本", "临时对话"} <= set(s["clickable"]), "列出能放的地方")  # The sidebar has a 账本 too, the list alone 临时对话.
     app.do("click 账本")
     st = app.until(lambda s: "在哪里：账本" in s["clickable"], "改成在账本里做")
-    c(said(st, "账本，小周") and drafts(st)[0]["project"] == "", "「今天」跟着写新的地方，服务端的草稿没动")
+    c(said(st, "账本，Claude Code") and drafts(st)[0]["project"] == "", "「今天」跟着写新的地方，人换成项目的 Agent，服务端的草稿没动")
     app.do("click 派出")
     st = app.until(lambda s: not drafts(s) and s["steward"]["projects"]["dispatched"], "派出了")
     chat = chats()[0]["id"]

@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Projects;
 
-/// <summary>A new project: a folder of this computer, a repository cloned into one, or an empty one made for it, and who its work goes to unless said otherwise.</summary>
+/// <summary>A new project: a folder of this computer, a repository cloned into one, or an empty one made for it, and the Agent its work goes to unless said otherwise.</summary>
 public sealed partial class NewProjectForm : SheetFrame
 {
     private readonly AppStore store;
@@ -22,7 +22,7 @@ public sealed partial class NewProjectForm : SheetFrame
         (this.store, this.made) = (store, made);
         var from = new Segmented<NewProject.Source>(L.Text("从哪里来"), [(NewProject.Source.Folder, L.Text("已有的文件夹")), (NewProject.Source.Git, L.Text("克隆 Git 仓库")), (NewProject.Source.Empty, L.Text("新建空文件夹"))],
             made.From, to => made.From = to);
-        Form = Parts.Column(16, from, fields, Parts.FormField(L.Text("默认交给谁"), new WhoField(store, L.Text("默认交给谁"), made.Who, to => made.Who = to), L.Text("每次开始前都能换。")));
+        Form = Parts.Column(16, from, fields, Parts.FormField(L.Text("默认交给谁"), new AgentField(store, L.Text("默认交给谁"), made.Who, to => made.Who = to), L.Text("每次开始前都能换。")));
         Watch(made, Draw);
     }
 

@@ -24,10 +24,10 @@ public sealed partial class ProjectSettings : SheetFrame
         Form = Parts.Column(18,
             Parts.FormField(L.Text("名字"), new TextField(L.Text("名字"), project.Name, text => Put(() => draft.Name = text))),
             Parts.FormField(L.Text("文件夹"), folder, L.Text("换了以后，值班和新的事都在新文件夹里做。")),
-            Parts.FormField(L.Text("默认交给谁"), new WhoField(store, L.Text("默认交给谁"), draft.Who, who => Put(() => draft.Who = who))),
+            Parts.FormField(L.Text("默认交给谁"), new AgentField(store, L.Text("默认交给谁"), draft.Who, who => Put(() => draft.Who = who))),
             Parts.FormField(L.Text("共享资料"), context, L.Text($"在这里做事的每个人开工时都会读到。最多 {store.SharedContextLimit} 字。")),
             Parts.FormField(L.Text("谁来整理项目记忆"), new WhoField(store, L.Text("谁来整理项目记忆"), draft.Keeper, who => Put(() => draft.Keeper = who),
-                teams: false, none: new(L.Text("跟着默认交给的人"), L.Text("团队时是负责人")))),
+                teams: false, none: new(L.Text("跟着项目默认的 Agent"), ""))),
             Parts.Column(0,
                 Turned(L.Text("带上「关于你」"), L.Text("你做事的方式和偏好，来自管家的 Wiki"), draft.AboutYou, on => draft.AboutYou = on),
                 Turned(L.Text("整理记忆时读提交记录"), L.Text("把仓库里新的提交也读一遍，记下值得留的"), draft.ReadCommits, on => draft.ReadCommits = on)));

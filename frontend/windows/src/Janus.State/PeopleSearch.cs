@@ -17,6 +17,9 @@ public sealed class PeopleSearch(AppStore root, Func<One, bool> picked, bool lea
     /// <summary>What shows of the list. <paramref name="Rest"/>: how many digital employees are not shown.</summary>
     public sealed record Found(Many<Row> Agents, string EmployeesTitle, Many<Row> Employees, int Rest, string? Nobody);
 
+    /// <summary>What a list says that has nobody to pick from.</summary>
+    public static string NoAgent => L.Text("还没有能选的人，先在设置里接入一个 Agent。");
+
     public string Query { get; set => Set(ref field, value); } = "";
 
     /// <summary>The rest was asked for.</summary>
@@ -37,7 +40,7 @@ public sealed class PeopleSearch(AppStore root, Func<One, bool> picked, bool lea
             var (agents, employees) = (Match(Agents), Match(Employees));
             var shown = All || words.Length > 0 ? employees.Count : Math.Min(First, employees.Count);
             return new([.. agents.Select(Of)], employees.Count > First && words.Length == 0 ? L.Text("常用的数字员工") : L.Text("数字员工"), [.. employees.Take(shown).Select(Of)], employees.Count - shown,
-                agents.Count + employees.Count > 0 ? null : words.Length == 0 ? L.Text("还没有能选的人，先在设置里接入一个 Agent。") : L.Text("没有这样的人。"));
+                agents.Count + employees.Count > 0 ? null : words.Length == 0 ? NoAgent : L.Text("没有这样的人。"));
         }
     }
 

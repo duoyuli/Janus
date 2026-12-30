@@ -44,15 +44,15 @@ def first_path(ctx, c):
     st = app.until(lambda s: any("选一下默认交给谁" in t for t in s["texts"]), "面板里写着为什么没建成")
     c(st["sheet"] == "new-project" and not st["sidebar"]["projects"], "没选交给谁就不能建，原因写在面板里，填好的还在")
     ctx.checked()
-    # Not among the six most at work: found by name.
-    app.do("click 默认交给谁", "fill 找人 小周")
-    app.until(lambda s: "小周" in s["clickable"], "列出能选的人")
+    app.do("click 默认交给谁")
+    st = app.until(lambda s: "Claude Code" in s["clickable"], "列出能选的 Agent")
+    c(not {"小周", "老友", "招聘顾问"} & set(st["texts"]) and not {"团队", "Agent", "数字员工"} & set(st["texts"]) and not {"管理团队预设", "没有合适的人？找招聘顾问"} & set(st["clickable"]) and "找人" not in [f["name"] for f in st["fields"]], "只有 Agent，没有团队、数字员工、招聘顾问和分组标题")
     app.do("shot-frame who")
-    c(drawn(app.picture("who")), "选人（who.png）")
+    c(drawn(app.picture("who")), "选 Agent（who.png）")
     app.do("appearance dark", "shot-frame who-dark", "appearance light")
-    c(drawn(app.picture("who-dark")), "选人，深色（who-dark.png）")
-    app.do("click 小周")
-    st = app.until(lambda s: s["sheet"] == "new-project" and "小周" in s["texts"], "选了小周")
+    c(drawn(app.picture("who-dark")), "选 Agent，深色（who-dark.png）")
+    app.do("click Claude Code")
+    st = app.until(lambda s: s["sheet"] == "new-project" and "Claude Code" in s["texts"], "选了 Claude Code")
     c(not any("选一下默认交给谁" in t for t in st["texts"]), "选了以后，没建成的原因不再留着")
     app.do("shot-frame new-project")
     app.do("click 创建")
@@ -60,6 +60,7 @@ def first_path(ctx, c):
     made = st["projects"][0]
     c(os.path.realpath(made["path"]) == folder and st["screen"] == f"start:{made['id']}" and st["start"]["project"] == made["id"],
       f"从界面建了项目，接着就在它里面开始（{made['name']}，{st['screen']}）")
+    c(made["who"] == {"agent": "claude-e2e"} and st["start"]["who"] == made["who"], f"没换人时交给项目的 Agent（{st['start']['who']}）")
 
     st = app.until(lambda s: any(b.startswith("谁来做：") for b in s["clickable"]), "可以选谁来做")
     app.do(f"click {next(b for b in st['clickable'] if b.startswith('谁来做：'))}", "fill 找人 小周", "click 小周")
@@ -160,7 +161,7 @@ def writing(ctx, c):
     open(os.path.join(ctx.fake.dir, "commands"), "w").close()
     # @ lists what git knows of, so the chat is in a project; in a folder called `chats`, where the scripted agent answers as in a chat.
     folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
-    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
     talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "你好", "project": project})["id"]
     app = ctx.open()
     app.ready()
@@ -387,7 +388,7 @@ def bring_in(ctx, c):
     ctx.api("POST", "/api/setup/employees", {"id": "li", "name": "小李", "duty": "核对", "agent": "claude-e2e", "lead": True})
     ctx.api("POST", "/api/setup/employees", {"id": "wang", "name": "小王", "duty": "归档", "agent": "claude-e2e"})
     # In a folder called `chats`, where the scripted agent answers as in a chat.
-    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": git_repo(os.path.join(ctx.path("chats"), "账本")), "who": {"employee": ctx.employee}})["id"]
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": git_repo(os.path.join(ctx.path("chats"), "账本")), "who": {"agent": "claude-e2e"}})["id"]
     loose = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "随便聊聊"})["id"]
     talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "税额差一分", "project": project})["id"]
     app = ctx.open()
@@ -474,7 +475,7 @@ def hiring(ctx, c):
 
     app = ctx.open()
     app.ready()
-    app.do("appearance light", f"open start:{project}", "start-text 开一家网店")
+    app.do("appearance light", f"open start:{project}", 'start-who {"employee": "%s"}' % ctx.employee, "start-text 开一家网店")
     st = app.until(lambda s: any(b.startswith("谁来做：") for b in s["clickable"]), "可以选谁来做")
     app.do(f"click {next(b for b in st['clickable'] if b.startswith('谁来做：'))}", "click 没有合适的人？找招聘顾问")
     st = app.until(lambda s: (s.get("run") or {}).get("chat") and "开一家网店" in lead(s).get("draft", ""), "和招聘顾问的对话打开，开始页写的事在输入框里", show=lead)
@@ -610,12 +611,12 @@ def chat_copy(ctx, c):
     with open(os.path.join(folder, "pay.ts"), "w", encoding="utf-8", newline="\n") as f:
         f.write("const tax = 2\n")
     who = {"employee": ctx.employee}
-    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": who})["id"]
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
     app = ctx.open()
     app.ready()
     place = ctx.api("POST", "/api/start/draft?lang=zh", {"project": project, "who": who})
     said = (place["place"]["line"], place["uncommitted"]["line"])
-    st = app.until(lambda s: set(said) <= set(s["texts"]), "开始页写着在副本里改，没提交的也带上", "appearance light", "size 1100x720", f"open start:{project}", show=lambda s: s["start"])
+    st = app.until(lambda s: set(said) <= set(s["texts"]), "开始页写着在副本里改，没提交的也带上", "appearance light", "size 1100x720", f"open start:{project}", 'start-who {"employee": "%s"}' % ctx.employee, show=lambda s: s["start"])
     c(said == ("在副本里改，因为有 1 个文件没提交", "这 1 个文件也带上"), f"为什么、带上什么（{said}）")
     app.do("shot chat-copy-start")
 
@@ -696,7 +697,7 @@ def chat_edits(ctx, c):
     ctx.hire()
     ctx.checked()
     folder = git_repo(os.path.join(ctx.path("chats"), "账本"))
-    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
+    project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
     talk = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "project": project, "text": "记一笔 [change 账目.md,b.txt,c.txt,d.txt,e.txt]"})["id"]
     app = ctx.open()
     app.ready()

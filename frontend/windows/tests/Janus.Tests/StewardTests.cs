@@ -276,7 +276,7 @@ public sealed class StewardTests
         var (service, store) = await Opened(Handing);
         service.Says("/api/setup", """
             {"agents":[{"id":"a1","name":"Claude"}],"employees":[{"id":"e1","name":"小周"}],"presets":[{"id":"crew","name":"首页组"}],
-             "projects":[{"id":"site","name":"官网","path":"/site","who":{"preset":"crew"}},{"id":"notes","name":"笔记","path":"/notes","who":{"employee":"e1"}}]}
+             "projects":[{"id":"site","name":"官网","path":"/site","who":{"agent":"a1"}},{"id":"notes","name":"笔记","path":"/notes"}]}
             """);
         await store.Root.LoadSetup();
         return (service, store);
@@ -348,7 +348,7 @@ public sealed class StewardTests
     public void Who_does_it_follows_the_project_and_a_temporary_chat_is_with_one_person() => Run(async () =>
     {
         var (_, store) = await HandingOff();
-        Assert.Equal([Crew, Zhou, Zhou, Claude, Claude], [store.WhoIn("site", Zhou), store.WhoIn("notes", Crew), store.WhoIn(null, Zhou), store.WhoIn(null, Crew), store.WhoIn(null, null)]);
+        Assert.Equal([Claude, Crew, Zhou, Claude, Claude], [store.WhoIn("site", Zhou), store.WhoIn("notes", Crew), store.WhoIn(null, Zhou), store.WhoIn(null, Crew), store.WhoIn(null, null)]);
         Assert.Equal(("临时对话", "官网", "旧项目"), (store.Place(null), store.Place("site"), store.Place("gone", "旧项目")));
     });
 

@@ -43,7 +43,7 @@ class Ctx(lib.Ctx):
         stand_in(self.home)
 
     def hire(self):
-        """小周, a digital employee on the scripted agent (`fake`): someone the projects' work goes to."""
+        """小周, a digital employee on the scripted agent (`fake`): someone to give work to. The projects' work goes to that agent itself."""
         self.fake = Fake(self.path("fake"))
         agent = self.api("POST", "/api/setup/agents", {"id": "claude-e2e", "name": "Claude Code", "kind": "claude", "auth": "apikey",
                                                        "envText": f"FAKE_DIR={self.fake.dir}\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"})
@@ -55,7 +55,7 @@ class Ctx(lib.Ctx):
         wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
 
     def project(self, id_, folder, name=None):
-        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"employee": self.employee}})
+        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"agent": "claude-e2e"}})
 
     def serve(self, **env):
         """The service, started by the test: the app finds it running. `env` is for the first start and those after it."""

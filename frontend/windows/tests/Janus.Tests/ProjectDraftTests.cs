@@ -10,7 +10,7 @@ public sealed class ProjectDraftTests
     private static async Task<(FakeService, AppStore, ProjectDraft)> Opened(string context = "")
     {
         var service = new FakeService();
-        service.Says("/api/setup", $$"""{"limits":{"sharedContext":5},"projects":[{"id":"w1","name":"账本","path":"C:\\ledger","who":{"employee":"zhou"},"sharedContext":"{{context}}","aboutYou":true}]}""");
+        service.Says("/api/setup", $$"""{"limits":{"sharedContext":5},"projects":[{"id":"w1","name":"账本","path":"C:\\ledger","who":{"agent":"codex"},"sharedContext":"{{context}}","aboutYou":true}]}""");
         service.Says("/api/setup/projects", """{"id":"w1"}""");
         var store = service.Store();
         await store.LoadSetup();
@@ -25,13 +25,15 @@ public sealed class ProjectDraftTests
         draft.Name = "新账本";
         draft.Keeper = new Who.Single(new(One.Kind.Agent, "claude"));
         draft.ReadCommits = true;
+        draft.Who = new(One.Kind.Agent, "pi");
         Assert.True(draft.Dirty);
         Assert.True(await draft.Save());
         var body = Assert.Single(service.Sent).Body;
-        Assert.Equal(("新账本", @"C:\ledger", "zhou", "claude", true, true),
-            (body["name"].Str, body["path"].Str, body["who"]["employee"].Str, body["keeper"]["agent"].Str, body["readCommits"].Truthy, body["aboutYou"].Truthy));
+        Assert.Equal(("新账本", @"C:\ledger", "pi", "claude", true, true),
+            (body["name"].Str, body["path"].Str, body["who"]["agent"].Str, body["keeper"]["agent"].Str, body["readCommits"].Truthy, body["aboutYou"].Truthy));
         draft.Name = "账本";
         draft.Keeper = null;
+        draft.Who = new(One.Kind.Agent, "codex");
         draft.ReadCommits = false;
         Assert.False(draft.Dirty);
     });

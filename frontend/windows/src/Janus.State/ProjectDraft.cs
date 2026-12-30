@@ -9,8 +9,9 @@ public sealed class ProjectDraft(AppStore store, Project project)
     public Project Project => project;
     public string Name { get; set; } = project.Name;
     public string Path { get; set; } = project.Path;
-    public Who? Who { get; set; } = project.Who;
-    public Who? Keeper { get; set; } = project.Keeper is { } one ? new Who.Single(one) : null;
+    /// <summary>The Agent its work goes to by default.</summary>
+    public One? Who { get; set; } = project.Who;
+    public Who? Keeper { get; set; } = Wire.Who.Alone(project.Keeper);
     public string SharedContext { get; set; } = project.SharedContext;
     public bool AboutYou { get; set; } = project.AboutYou;
     public bool ReadCommits { get; set; } = project.ReadCommits;

@@ -9,6 +9,9 @@ public sealed record One(One.Kind What, string Id)
 
     public static One? Of(Json j) => j["employee"].String is { } employee ? new(Kind.Employee, employee) : j["agent"].String is { } agent ? new(Kind.Agent, agent) : null;
 
+    /// <summary>The Agent itself <paramref name="j"/> names; null for anything else.</summary>
+    public static One? AgentOf(Json j) => j["agent"].String is { } agent ? new(Kind.Agent, agent) : null;
+
     public Json Json => Json.Of((What == Kind.Employee ? "employee" : "agent", Id));
 }
 
@@ -22,6 +25,9 @@ public abstract record Who
 
     public static Who? Of(Json j) => One.Of(j) is { } one ? new Single(one) : j["preset"].String is { } preset ? new Preset(preset)
         : j["team"].IsNull ? null : new Team(Crew.Of(j["team"]));
+
+    /// <summary><paramref name="one"/> alone; null for nobody.</summary>
+    public static Who? Alone(One? one) => one is null ? null : new Single(one);
 
     public Json Json => this switch
     {
@@ -75,15 +81,16 @@ public sealed class Employee(Json j) : Served(j)
     public Many<string> Presets { get; } = [.. j["presets"].Array.Select(p => p["id"].Str)];
 }
 
-/// <summary>A folder, who its work goes to by default, and what everyone working in it is given
+/// <summary>A folder, the Agent its work goes to by default, and what everyone working in it is given
 /// (`backend/crates/janus-library/src/project.rs`).</summary>
 public sealed class Project(Json j) : Served(j)
 {
     public string Id { get; } = j["id"].Str;
     public string Name { get; } = j["name"].Str;
     public string Path { get; } = j["path"].Str;
-    public Who? Who { get; } = Who.Of(j["who"]);
-    /// <summary>Who that is, in words.</summary>
+    /// <summary>The Agent its work goes to where nobody else is picked; null while none was chosen.</summary>
+    public One? Who { get; } = One.AgentOf(j["who"]);
+    /// <summary>What it is called.</summary>
     public string WhoName { get; } = j["whoName"].Str;
     /// <summary>What everyone working in it is given to read first.</summary>
     public string SharedContext { get; } = j["sharedContext"].Str;
@@ -117,8 +124,6 @@ public sealed class Preset(Json j) : Served(j)
     public Crew Crew { get; } = Crew.Of(j);
     /// <summary>What keeps it from working, with what fixes each.</summary>
     public Many<Fix> Problems { get; } = [.. j["problems"].Array.Select(Fix.Of)];
-    /// <summary>The projects whose work goes to it by default, by name.</summary>
-    public Many<string> UsedBy { get; } = [.. j["usedBy"].Strings];
     /// <summary>What deleting it does.</summary>
     public string DeleteNote { get; } = j["deleteNote"].Str;
 }
@@ -151,10 +156,8 @@ public sealed class Setup(Json j) : Served(j)
     public Many<Preset> Presets { get; } = [.. j["presets"].Array.Select(p => new Preset(p))];
     /// <summary>How long a project's shared context may be, in characters.</summary>
     public int SharedContextLimit { get; } = j["limits"]["sharedContext"].Int ?? int.MaxValue;
-    /// <summary>Who a temporary chat goes to where nothing says otherwise; null while no Agent can work.</summary>
-    public One? TemporaryWho { get; } = One.Of(j["defaultWho"]["temporary"]);
-    /// <summary>Who a new project starts with.</summary>
-    public Who? NewProjectWho { get; } = Who.Of(j["defaultWho"]["project"]);
+    /// <summary>The Agent a new project starts with and a temporary chat goes to where nothing says otherwise; null while no Agent can work.</summary>
+    public One? DefaultWho { get; } = One.AgentOf(j["defaultWho"]);
     /// <summary>Who can lead a team, in the order they take over one that has no lead.</summary>
     public Many<One> Leads { get; } = [.. j["leads"].Array.Select(One.Of).OfType<One>()];
     /// <summary>How many of one person may work at once.</summary>
