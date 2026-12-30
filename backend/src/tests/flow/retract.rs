@@ -298,3 +298,24 @@ async fn taking_back_a_steered_message_stops_a_subtask_for_the_person() {
     assert!(stop.text.contains("接管"), "{}", stop.text);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Janus restarts before a delivered run's lead reads what the person said and took back: nobody waits for an
+/// answer. Something else they said and left standing still does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_does_not_answer_for_a_message_taken_back() {
+    let mut h = harness("retract-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = delivered_run(&h).await;
+    lead_idle(&h.app, &run).await;
+    for (says, told) in [(&["合并吧"][..], 0), (&["改一下标题", "再补一段"][..], 1)] {
+        stop(&h.app).await;
+        h.app = served_app(&h.dir, |_| {});
+        for text in says {
+            h.app.sessions.record_message(&run, Actor::User, "lead", text).unwrap();
+        }
+        let last = sent(&events(&h.app, &run), says.last().unwrap());
+        assert!(matches!(retract(&h, &run, json!({ "member": "lead" }), &last).await, Ok(ActionReply::Done)));
+        h.app.recover().unwrap();
+        assert_eq!(count(&events(&h.app, &run), "lead.failed"), told, "{says:?}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

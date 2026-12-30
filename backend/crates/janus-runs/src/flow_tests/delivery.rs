@@ -173,6 +173,18 @@ async fn a_turn_that_breaks_off_after_a_delivery_tells_the_person() {
     wait_gone(&h, &run).await;
     assert_eq!(broken(&h, &run).len(), 2, "nobody waited on it");
 
+    // Nor with a note of Janus's own left for its next turn.
+    let turns = |e: &[Event]| data_of(e, "member.status").iter().filter(|d| d["note"] == "turn_over").count();
+    let before = turns(&events(&h.runs, &run));
+    tell_lead(&h, &run, "好的").await;
+    wait_until(&h.runs, &run, "that turn over", |e| turns(e) > before).await;
+    let noted = count(&events(&h.runs, &run), "user.message");
+    request_action(&h.runs, &run, &req(json!({ "type": "mergeTarget", "branch": "dev" }))).await.ok().unwrap();
+    assert_eq!(count(&events(&h.runs, &run), "user.message"), noted + 1);
+    kill_lead(&h, &run).await;
+    wait_gone(&h, &run).await;
+    assert_eq!(broken(&h, &run).len(), 2, "a note keeps nobody waiting");
+
     // The session does not open, neither the one there was nor a new one: the message went nowhere.
     std::fs::write(h.dir.join("fake/fail-load"), "").unwrap();
     std::fs::write(h.dir.join("fake/new-fail-lead"), "").unwrap();

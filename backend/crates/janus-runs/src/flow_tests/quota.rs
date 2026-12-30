@@ -195,6 +195,41 @@ async fn the_lead_out_of_quota_stops_the_run_until_it_is_dealt_with() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Out of quota after the delivery, and told more all the same: it runs out again, and a restart then says
+/// nothing of a turn cut off, what stopped it being on record. Once that is settled, it does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_leaves_a_lead_out_of_quota_after_the_delivery_as_it_is() {
+    let mut h = team("quota-after-restart", json!({}));
+    account(&h, "third", "claude");
+    let run = delivered_run(&h).await;
+    lead_idle(&h.runs, &run).await;
+    quota_out(&h, "fake", true);
+    let prompts = |h: &Harness| count(&events(&h.runs, &run), "session.prompt");
+    for text in ["合并吧", "好了吗"] {
+        let before = prompts(&h);
+        let more = req(json!({ "type": "message", "member": "lead", "text": text }));
+        request_action(&h.runs, &run, &more).await.ok().unwrap();
+        wait_until(&h.runs, &run, "the turn that runs out", |_| prompts(&h) > before).await;
+        assert!(settle(&h.runs, Duration::from_secs(20), || h.runs.run(&run).is_none()).await);
+    }
+    restarted(&mut h).await;
+    let evs = events(&h.runs, &run);
+    assert_eq!((count(&evs, "quota.ran_out"), count(&evs, "lead.failed")), (1, 0));
+
+    answer(&h, &run, json!({ "to": "third" })).await.unwrap();
+    wait_until(&h.runs, &run, "the lead back", |e| {
+        let settled = e.iter().position(|e| e.kind == "quota.settled");
+        settled.is_some_and(|i| e[i..].iter().any(|e| e.kind == "member.message"))
+    })
+    .await;
+    lead_idle(&h.runs, &run).await;
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再补一段 [stay]" }));
+    wait_logged(&h, "stays").await;
+    restarted(&mut h).await;
+    assert_eq!(count(&events(&h.runs, &run), "lead.failed"), 1);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// With a stand-in set nobody is asked; one that cannot take over is as good as none.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stand_in_takes_over_without_asking() {
