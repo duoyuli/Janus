@@ -1,13 +1,15 @@
 //! What the steward's page shows of the records it dealt with, over HTTP as the apps read it: the work it
-//! handed out and what a record asks as cards that say how they stand now, and what else it did as lines.
+//! handed out and what a record asks as cards that say how they stand now, what else it did as lines, and a
+//! draft with where it goes, put back after the person said no.
 
-use super::steward::{lead_ready, say, wait_note};
+use super::steward::{lead_ready, say, wait_note, with_liaison, with_steward};
 use super::steward_named::{ask, last, notes, turn_over};
 use super::*;
 use janus_kernel::records::RecordOrigin;
 use janus_model::chat::NewChat;
 use janus_model::who::One;
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
+use janus_steward::testkit::typed;
 
 async fn page(h: &Harness) -> Value {
     let (status, body) = get(&h.app, "/api/steward?lang=zh").await;
@@ -139,5 +141,59 @@ async fn what_a_record_asks_is_a_card_that_answers_it() {
     assert_eq!(deleted.status(), 200);
     let note = newest(&h, "team").await;
     assert!(note["asked"].is_null() && note["parts"]["words"].as_str().unwrap().contains("再用哪个？"), "{note}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A draft says where it goes and what that means. One the person said no to can be put back as it was,
+/// while it could still go and its message has not gone there since; nobody without the token puts it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_draft_not_wanted_is_put_back() {
+    let h = harness("steward-shown-draft", &[("lead", false)], json!({}));
+    with_steward(&h);
+    with_liaison(&h);
+    let goal = |to: Value| {
+        let mut args = json!({ "project": "ws", "goal": "修白屏" });
+        args["to"] = to;
+        format!("call dispatch {args}")
+    };
+    say(&h.app, &format!("{}\n{}", goal(Value::Null), goal(json!("ws-team")))).await;
+    let drafts = page(&h).await["projects"]["drafts"].clone();
+    let says = |d: &Value| (d["to"].as_str().unwrap().to_string(), d["how"].as_str().unwrap().to_string());
+    let (to, how) = says(&drafts[0]);
+    assert_eq!((to.as_str(), how.as_str()), ("交给 ws 的接口人", "它先弄清背景，再决定派给谁，做完由它核对。"));
+    let (to, how) = says(&drafts[1]);
+    assert_eq!((to.as_str(), how.as_str()), ("在 ws 里交给团队「ws」", "你点了名，所以不经过接口人，结果由你自己看。"));
+
+    let id = drafts[0]["id"].as_str().unwrap().to_string();
+    let at = |what: &str| format!("/api/steward/dispatches/{id}/{what}");
+    let (status, refused) = post(&h.app, &at("reopen"), json!({})).await;
+    assert!(status >= 400 && refused.to_string().contains("不用放回来"), "it waits already: {refused}");
+    post_ok(&h, &at("decline"), json!({})).await;
+    assert_eq!(page(&h).await["projects"]["drafts"].as_array().unwrap().len(), 1);
+    let bare = reqwest::Client::new().post(format!("http://{}{}", h.app.k.cfg.addr, at("reopen")));
+    assert_eq!(bare.json(&json!({})).send().await.unwrap().status(), 401);
+    post_ok(&h, &at("reopen"), json!({})).await;
+    assert_eq!(page(&h).await["projects"]["drafts"], drafts, "as it was");
+
+    // Declined again and too old, it stays so; so does one whose message went there since, and one sent.
+    post_ok(&h, &at("decline"), json!({})).await;
+    let created = |ms: i64| {
+        let db = h.app.k.db.conn();
+        db.execute("UPDATE steward_dispatches SET created_at = created_at + ?1 WHERE id = ?2", (ms, &id)).unwrap();
+    };
+    created(-25 * 3_600_000);
+    let (status, old) = post(&h.app, &at("reopen"), json!({})).await;
+    assert!(status >= 400 && old.to_string().contains("已经过期"), "{old}");
+    created(25 * 3_600_000);
+    let mut twin = h.app.k.db.dispatch(&id).unwrap().unwrap();
+    (twin.id, twin.state) = ("d-twin".into(), janus_steward::store::projects::DispatchState::Draft);
+    h.app.k.db.put_dispatch(&twin).unwrap();
+    let (status, twice) = post(&h.app, &at("reopen"), json!({})).await;
+    assert!(status >= 400 && twice.to_string().contains("后来已经交给过它"), "{twice}");
+    h.app.steward.decline_steward_draft("d-twin").unwrap();
+    post_ok(&h, &at("reopen"), json!({})).await;
+    h.app.steward.send_steward_draft(&id, typed(json!({}))).unwrap();
+    let (status, sent) = post(&h.app, &at("reopen"), json!({})).await;
+    assert!(status >= 400 && sent.to_string().contains("不用放回来"), "{sent}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

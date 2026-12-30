@@ -278,6 +278,9 @@ pub trait StewardProjectsDb {
     /// Draft `d` does not go: whether it was still waiting.
     fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool>;
 
+    /// Draft `id`, which was not to go, waits again: whether it was.
+    fn undecline_draft(&self, id: &str) -> Result<bool>;
+
     /// The steward puts one more message into the chat dispatch `id` became (`-1`: one it meant
     /// to that did not go).
     fn add_chat_send(&self, id: &str, n: i64) -> Result<()>;
@@ -453,6 +456,14 @@ impl StewardProjectsDb for Db {
         let n = self.conn().execute(
             "UPDATE steward_dispatches SET state = ?3, decided_at = ?2 WHERE id = ?1 AND state = ?4",
             params![d.id, at, DispatchState::Declined.as_str(), DispatchState::Draft.as_str()],
+        )?;
+        Ok(n > 0)
+    }
+
+    fn undecline_draft(&self, id: &str) -> Result<bool> {
+        let n = self.conn().execute(
+            "UPDATE steward_dispatches SET state = ?2, decided_at = NULL WHERE id = ?1 AND state = ?3",
+            params![id, DispatchState::Draft.as_str(), DispatchState::Declined.as_str()],
         )?;
         Ok(n > 0)
     }

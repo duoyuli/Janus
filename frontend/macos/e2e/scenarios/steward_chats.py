@@ -108,6 +108,9 @@ def run(ctx, c):
       f"管家只能写项目的名字，写文件夹的路径被拒；项目里的事交给接口人（{d[0]['projectName']} · {d[0]['to']}）")
     press(ctx, f"steward-decline-draft {d[0]['id']}", "POST", f"/api/steward/dispatches/{d[0]['id']}/decline")
     same_view(ctx, "应用里不派这份草稿", drafts, want=lambda x: x == [])
+    ctx.api("POST", f"/api/steward/dispatches/{d[0]['id']}/reopen")
+    c([x["id"] for x in drafts(server())] == [d[0]["id"]], "点「还是要做」，草稿照原样放回来")
+    ctx.api("POST", f"/api/steward/dispatches/{d[0]['id']}/decline")
     c([r["id"] for r in chats()] == [chat], "在应用里不派：草稿在应用和服务端都没了，没有开新的对话")
 
     # A follow-up passed on from its page to a digital employee: the goal Janus wrote is read

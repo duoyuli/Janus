@@ -442,6 +442,30 @@ impl Steward {
         Ok(json!({ "ok": true }))
     }
 
+    /// The person wants draft `id` after all, which they had said not to send: it waits for their go again,
+    /// as it was and under its number, while it could still go had they said nothing.
+    pub fn reopen_steward_draft(&self, id: &str) -> Result<Value> {
+        let _one = self.state.dispatching.lock().unwrap();
+        let d = self.k.db.dispatch(id)?.context("没有这个草稿")?;
+        if d.state != DispatchState::Declined {
+            bail!("这个草稿不是不派的，不用放回来");
+        }
+        let open = Dispatch { state: DispatchState::Draft, ..d };
+        if !self.draft_open(&open, now_ms()) {
+            bail!("{}", self.draft_gone(&open, self.k.language())?);
+        }
+        if let Some(said) = open.asked.said()
+            && self.k.db.dispatch_for(&said.id, &open.to)?.is_some()
+        {
+            bail!("这条消息后来已经交给过它，不能再放回这一份");
+        }
+        if !self.k.db.undecline_draft(id)? {
+            bail!("这个草稿已经处理过了");
+        }
+        self.steward_changed();
+        Ok(json!({ "ok": true }))
+    }
+
     /// Drafts left going, by a Janus that stopped while sending them or could not write down how
     /// it went: dispatched when their run or chat is there, waiting for the person's go when it is
     /// not, one that was to go without it too.

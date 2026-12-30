@@ -37,7 +37,7 @@ flowchart LR
 - **点名派出的活归管家管**：结果送回管家，补要求、返工、停下和合并由它转达。接口人看得到这件活和它的状态，数据取 [`RecordsDb::handed_out_in`](../../backend/crates/janus-kernel/src/records/mod.rs)。
 - **管家只说要什么**，不定做法、拆分和规模。交出去之前先看这个项目里相关的活，写进背景；给同一件事补充要求，说给已经开着的那个对话，不另开。
 - **只有回答用户一句话的那一轮能派活和推进**，写简报的一轮和后台都不行。一句话可以派给点到的几个，在一个项目里同一个对象只派一次。文件夹不是 Git 仓库时一次只做一件（[`Steward::room_for`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。
-- **先写成草稿，等用户派出**（[`Steward::dispatch`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。用户在应用里点，或在对话里回「派N」「不派N」；只说「好」时，要只有一份草稿等着、是为他上一句话写的，而且管家没有另外问什么，才算答应（[`draft_meant`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。Janus 在唤醒模型之前认出这些话，模型没有确认草稿的工具。草稿一天后作废，用户派出前能改目标、项目和交给谁。换了项目时，原来交给接口人的跟着变，点了名的要用户重新选。
+- **先写成草稿，等用户派出**（[`Steward::dispatch`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。用户在应用里点，或在对话里回「派N」「不派N」；只说「好」时，要只有一份草稿等着、是为他上一句话写的，而且管家没有另外问什么，才算答应（[`draft_meant`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。Janus 在唤醒模型之前认出这些话，模型没有确认草稿的工具。草稿一天后作废，用户派出前能改目标、项目和交给谁；说了不派，作废之前还能放回来，除非那条消息后来已经交给过同一个对象。换了项目时，原来交给接口人的跟着变，点了名的要用户重新选。
 - **目标里的原话由 Janus 抄写**，和管家写的诉求、它查到的背景分开标明，冲突时以原话为准（[`goal_text`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。
 - **不会开两次**：先记下将要用的编号再开，中途退出时按编号查有没有开成（[`Steward::settle_sending_drafts`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。
 

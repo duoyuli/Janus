@@ -47,6 +47,7 @@ pub fn routes() -> Router<Arc<Steward>> {
         .route("/api/steward/activity/{id}/undo", post(undo))
         .route("/api/steward/dispatches/{id}/send", post(send_dispatch))
         .route("/api/steward/dispatches/{id}/decline", post(decline_dispatch))
+        .route("/api/steward/dispatches/{id}/reopen", post(reopen_dispatch))
         .route("/api/steward/wiki/page", get(wiki_page).put(save_page).delete(delete_page))
         .route("/api/steward/wiki/page/restore", post(restore_page))
         .route("/api/steward/wiki/remote", post(connect_remote).delete(disconnect_remote))
@@ -215,6 +216,10 @@ async fn send_dispatch(
 
 async fn decline_dispatch(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.decline_steward_draft(&id)?)
+}
+
+async fn reopen_dispatch(State(app): State<Arc<Steward>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.reopen_steward_draft(&id)?)
 }
 
 /// A page of the wiki, by its path; to open one, any of its names does (a follow-up has its title).
