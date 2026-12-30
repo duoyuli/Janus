@@ -92,7 +92,7 @@ fn write(conn: &Connection, rows: &[(&str, Value)]) {
             // As the service writes it: the fields in the type's own order.
             "steward_dispatches" => conn.execute(
                 "INSERT INTO steward_dispatches (id, said, via, said_at, words, goal, context, state, created_at, who)
-                 VALUES ('d', 'm', 'app', 0, '', '', '', 'draft', 0, ?1)",
+                 VALUES ('d', 'm', 'app', 0, '', '', '', 'dispatched', 0, ?1)",
                 [dispatch_text(v)],
             ),
             "employee_tidy" => conn.execute(

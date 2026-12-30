@@ -1,6 +1,6 @@
 # 管家的跟进与转交
 
-管家记下用户要跟进的事，并把用户交代的事转交出去：在哪个项目做、交给谁，由用户说的话决定。交给一个人（数字员工或 Agent）是一个对话，交给团队是项目里的一个任务。它自己不动手，动静由 Janus 写回管家的对话。
+管家记下用户要跟进的事，并把用户交代的事转交出去：项目里的事交给那里的接口人，不属于项目的交给一个 Agent，都是开一个对话。它自己不动手，动静由 Janus 写回管家的对话。
 
 项目、对话和任务的模型见[决策：项目、数字员工和对话](../decisions/20261223-projects_and_employees.md)。为什么这样转交见[决策：管家把事转交出去](../decisions/20261223-steward_handoff.md)，边界见[安全边界：管家](../operations/20261206-security_steward.md)。
 
@@ -8,10 +8,11 @@
 flowchart LR
   用户 -->|说一句话| 管家
   管家 -->|写草稿| 草稿
-  草稿 -->|用户派出| 任务或对话
-  管家 -.->|项目设成直接开工| 任务或对话
-  用户 -->|从跟进页交出| 任务或对话
-  任务或对话 -->|Janus 按模板写回| 管家的对话
+  草稿 -->|用户派出| 对话["和接口人的对话，或和 Agent 的临时对话"]
+  管家 -.->|项目设成直接开工| 对话
+  对话 -->|接口人派出| 做事的["Agent 或团队"]
+  用户 -->|从跟进页交出，可选任何人| 做事的
+  对话 & 做事的 -->|Janus 按模板写回| 管家的对话
 ```
 
 <a id="follow_ups"></a>
@@ -22,16 +23,18 @@ flowchart LR
 - **管家维护它们是真的**：做完了、不再需要的关掉，内容变了的改，都要写依据，都能撤销。交出去还没结束的不能改。
 - **用户处理过的就此了结**：完成、撤销、删除之后不再提醒，管家也不再记同一句话。删掉的在库里留一行，就是为了不再记。
 - 用户和管家同时处理一条时，后到的不覆盖先到的。
-- 用户在跟进页上交出去：选项目和谁来做，先看过、可以改目标。这是用户自己的操作，不看管家的设置。**一条只交一次**，那个任务或对话停止、失败或删掉之后才能再交（[`Steward::send_follow_up`](../../backend/crates/janus-steward/src/follow_ups.rs)）。
+- 用户在跟进页上交出去：选项目和谁来做，先看过、可以改目标。这是用户自己的操作，不看管家的设置，可以交给任何人，选了项目时默认是接口人。**一条只交一次**，那个任务或对话停止、失败或删掉之后才能再交（[`Steward::send_follow_up`](../../backend/crates/janus-steward/src/follow_ups.rs)）。
 
 <a id="teams"></a>
 ## 派活
 
 - **管家看得到所有项目**，包括它们的任务、值班和对话，状态取收件箱和列表已经算好的结果（[`projects/overview.rs`](../../backend/crates/janus-steward/src/projects/overview.rs)）。问一个项目时，接口人的对话连同它派出的活、其他任务和单人对话一起给，各带最后的结论（[`projects/one_project.rs`](../../backend/crates/janus-steward/src/projects/one_project.rs)）。概况末尾还有 [Janus 自身的状况](20261202-steward.md#health)。
 - **任何一个任务或对话都能看进去**，不管是谁开的：先给骨架，再按编号展开（[`projects/status.rs`](../../backend/crates/janus-steward/src/projects/status.rs)）。直接读事件日志，和「Agent 会话」信息源无关，只给前台，见[边界](../operations/20261206-security_steward.md#steward_reads)。
+- **项目里只交给接口人，临时对话只交给一个 Agent**（[`Steward::goes_to`](../../backend/crates/janus-steward/src/projects/who.rs)）。模型选了别人会被拒绝，用户点名的写进目标，由接口人照办。接口人按身份认，改名不影响；用不了时说明原因和去哪里处理，不换别人。
+- **管家只说要什么**，不定做法、拆分和规模。交出去之前先看这个项目里相关的活，写进背景；给同一件事补充要求，说给已经开着的那个对话，不另开。
 - **只有回答用户一句话的那一轮能派活和推进**，写简报的一轮和后台都不行。同一句话在一个项目里只派一次。
-- **先写成草稿，等用户派出**（[`Steward::dispatch`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。用户在应用里点，或在对话里回「派N」「不派N」；只说「好」时，要只有一份草稿等着、是为他上一句话写的，而且管家没有另外问什么，才算答应（[`draft_meant`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。Janus 在唤醒模型之前认出这些话，模型没有确认草稿的工具。草稿一天后作废，用户派出前能改目标、项目和人。
-- **目标里的原话由 Janus 抄写**，和管家写的目标、它推测的背景分开标明，冲突时以原话为准（[`goal_text`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。
+- **先写成草稿，等用户派出**（[`Steward::dispatch`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。用户在应用里点，或在对话里回「派N」「不派N」；只说「好」时，要只有一份草稿等着、是为他上一句话写的，而且管家没有另外问什么，才算答应（[`draft_meant`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。Janus 在唤醒模型之前认出这些话，模型没有确认草稿的工具。草稿一天后作废，用户派出前能改目标和项目，临时对话还能换 Agent；挪进、挪出项目时，交给谁跟着变。
+- **目标里的原话由 Janus 抄写**，和管家写的诉求、它查到的背景分开标明，冲突时以原话为准（[`goal_text`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。
 - **不会开两次**：先记下将要用的编号再开，中途退出时按编号查有没有开成（[`Steward::settle_sending_drafts`](../../backend/crates/janus-steward/src/projects/drafts.rs)）。
 
 <a id="auto_dispatch"></a>
@@ -50,8 +53,8 @@ flowchart LR
 ### 对话
 
 - 在项目里直接在项目的文件夹做，不写项目就在自己的新目录里做。管家只能指项目，不能写文件夹的路径。
-- 没点名时交给项目默认的，临时对话用用户上次对话的 Agent 和设置。
+- 临时对话没点名时，用用户上次对话的 Agent 和设置。
 - 每答完一轮，把 Agent 最后说的话写回管家的对话，不判断做没做完。它等审批、等输入时也写回，带 #N。
-- **接口人**也是这样交：要做什么还没说清时，管家选它，由它在项目里弄清楚再派出去。它派出的活里要用户处理的审批、表单和转回的问题，也写回管家的对话，回复发到提出请求的那条记录；要补充要求时，话转给接口人，不越过它。进展和失败由接口人自己说（[`Steward::heard_for`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
+- **接口人**派出的活里要用户处理的审批、表单和转回的问题，也写回管家的对话，回复发到提出请求的那条记录；要补充要求时，话转给接口人，不越过它。进展和失败由接口人自己说（[`Steward::heard_for`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
 - **用户自己在里面说了话就算接手**，之后不再写回（[`Steward::chat_taken_over`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
 - 开对话不能撤销，Agent 在用户文件夹里做的事收不回来。

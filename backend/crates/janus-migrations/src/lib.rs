@@ -1028,8 +1028,11 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 166,
-        name: "管家能读任务和对话里的内容：升级前同意过管家的用户，记下还没有告诉他（chatsUntold），读之前在管家的对话里说一次",
-        steps: &[Step::Custom(steps::steward::who_agreed_is_told_chats_are_read)],
+        name: "管家能读任务和对话里的内容：升级前同意过管家的用户，记下还没有告诉他（chatsUntold），读之前在管家的对话里说一次；管家在项目里只把事交给接口人，还没派出的草稿跟着改：项目里的交给接口人，临时对话里不是 Agent 的交给那位数字员工用的 Agent",
+        steps: &[
+            Step::Custom(steps::steward::who_agreed_is_told_chats_are_read),
+            Step::Custom(steps::steward::drafts_go_to_the_liaison),
+        ],
     },
 ];
 

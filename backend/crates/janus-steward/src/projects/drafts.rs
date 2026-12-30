@@ -1,7 +1,7 @@
 //! Drafts: the goal the steward writes waits for the person's go, given in the app or in their own
-//! words (「派3」), which Janus reads before the model wakes; sent, it goes as a goal run of its
-//! project, or as the first message of a chat, with the person's words as they were; or it is
-//! declined or runs out. In a project whose work the person lets go without asking
+//! words (「派3」), which Janus reads before the model wakes; sent, it goes as the first message of a
+//! chat, with 接口人 in a project and with an Agent in none (`Steward::goes_to`), with the person's
+//! words as they were; or it is declined or runs out. In a project whose work the person lets go without asking
 //! (`Settings::auto_dispatch`) it goes at once, and waits as a draft only when it could not start.
 
 use super::*;
@@ -85,16 +85,16 @@ pub(super) fn quoted(words: &str, via: Via, at: i64, c: &Clock, l: Lang) -> Stri
     tr!(l, "（{via}，{at}）「{words}」", "({via}, {at}) \"{words}\"")
 }
 
-/// The goal a team's lead or a chat's agent reads: what the steward wrote, the person's words
-/// as Janus copied them, and the background the steward added, each said for what it is. A
-/// follow-up's is the goal the person read and sent, as it is.
+/// What a chat the steward starts opens with: what the steward wrote, the person's words as Janus
+/// copied them, and the background the steward added, each said for what it is. A follow-up's is
+/// the goal the person read and sent, as it is.
 pub(super) fn goal_text(d: &Dispatch, c: &Clock, l: Lang) -> String {
     let Some(said) = d.asked.said() else { return d.goal.trim().to_string() };
     let words = quoted(&said.words, said.via, said.at, c, l);
     let mut t = tr!(
         l,
-        "{}\n\n用户的原话，经管家转来；和下面的背景冲突时以原话为准：\n{words}",
-        "{}\n\nThe person's own words, passed on by their steward; where the background below disagrees, these win:\n{words}",
+        "{}\n\n（以上是用户的管家写的诉求，只说要什么；怎么做、怎么拆、做多大由你判断。）\n\n用户的原话，经管家转来；和上面的诉求、下面的背景冲突时以原话为准：\n{words}",
+        "{}\n\n(The person's steward wrote the ask above. It says only what is wanted; how to do it, how to split it and how big to make it is yours to judge.)\n\nThe person's own words, passed on by their steward; where the ask above or the background below disagrees, these win:\n{words}",
         d.goal.trim()
     );
     if !d.context.trim().is_empty() {
@@ -109,8 +109,8 @@ pub(super) fn goal_text(d: &Dispatch, c: &Clock, l: Lang) -> String {
 }
 
 /// A draft the person dispatches (`POST /api/steward/dispatches/{id}/send`): the goal as they
-/// edited it, the project it is done in (its id; empty for a temporary chat) and who does it; none
-/// of each to send it as written.
+/// edited it, the project it is done in (its id; empty for a temporary chat) and, for a temporary
+/// chat, the Agent it is with; none of each to send it as written.
 #[derive(serde::Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct DraftSend {
@@ -119,9 +119,8 @@ pub struct DraftSend {
     pub who: Option<Who>,
 }
 
-/// What the steward asks to hand off (`dispatch`): in a project (empty for a temporary chat), to
-/// someone (empty for the Agent the project's work goes to, or the one the person chatted with last),
-/// each by name or id.
+/// What the steward asks to hand off (`dispatch`): in a project, by name or id, or in none, a
+/// temporary chat; there `who` may name its Agent (empty for the one the person chatted with last).
 pub(super) struct DispatchAsk {
     pub(super) project: String,
     pub(super) who: String,
@@ -155,13 +154,19 @@ impl Steward {
             "" => None,
             name => Some(self.project_named(name)?),
         };
-        // Who it goes to is kept in the draft: a default changed meanwhile does not change it.
-        let who = match (ask.who.as_str(), &project) {
-            ("", Some(p)) => self.can_work(&p.who.clone().into())?,
-            ("", None) => self.default_agent()?.into(),
-            (name, _) => self.who_named(name)?,
+        if let (Some(p), false) = (&project, ask.who.is_empty()) {
+            bail!(
+                "项目里的事只交给接口人，由接口人决定派给谁：在「{}」里做就不要写 who。用户点名了谁来做，写进 goal，接口人会照办",
+                p.name
+            );
+        }
+        let asked = match ask.who.as_str() {
+            "" => None,
+            name => Some(self.agent_named(name)?),
         };
-        let to = fitting(DispatchTo { project: project.map(|p| p.id).unwrap_or_default(), who })?;
+        let project = project.map(|p| p.id).unwrap_or_default();
+        // Who it goes to is kept in the draft: a default changed meanwhile does not change it.
+        let to = DispatchTo { who: self.goes_to(&project, asked)?, project };
         let (goal, context) = (ask.goal.as_str(), ask.context.as_str());
         if goal.is_empty() {
             bail!("goal 要写");
@@ -173,19 +178,8 @@ impl Steward {
         // One a Janus that stopped left going is settled before it is told of: this message may be
         // answered again after a restart.
         self.k.db.settle_sending_drafts(now - DRAFT_LIFE)?;
-        if let Some(d) = self.k.db.dispatch_for(&said.id, &to)? {
-            let again = match to.target() {
-                DispatchTarget::Team => {
-                    tr!(
-                        l,
-                        "这条消息已经在这个项目里交给过团队了。",
-                        "This message went to a team in this project already. "
-                    )
-                }
-                DispatchTarget::Chat => {
-                    tr!(l, "这条消息已经在这里交给过一个对话了。", "This message went to a chat here already. ")
-                }
-            };
+        if let Some(d) = self.k.db.dispatch_for(&said.id, &to.project)? {
+            let again = tr!(l, "这条消息已经在这里交给过一个对话了。", "This message went to a chat here already. ");
             return Ok(format!("{again}{}", self.dispatch_line(&d, l)?));
         }
         let mut d = Dispatch {
@@ -208,7 +202,7 @@ impl Steward {
             d.state = DispatchState::Sending;
             d.run = Some(run.clone());
             d.decided_at = Some(now);
-            d.chat_sends = i64::from(d.to.target() == DispatchTarget::Chat);
+            d.chat_sends = 1;
             self.k.db.put_dispatch(&d)?;
             let gone = self.start_claimed(&d, &run, wake.by.clone());
             // Read again: started or not is what is kept, not what the start answered.
@@ -253,7 +247,7 @@ impl Steward {
         })
     }
 
-    /// Start `d`, kept as going, as run or chat `run`, and log it under message `by`. One that
+    /// Start `d`, kept as going, as chat `run`, and log it under message `by`. One that
     /// fails to start waits for the person's go and is not tried again: mostly no agent can be used
     /// or the folder is gone, which another try would not change.
     fn start_claimed(self: &Arc<Self>, d: &Dispatch, run: &str, by: Option<String>) -> Result<()> {
@@ -261,11 +255,7 @@ impl Steward {
             Some(m) => self.k.db.message(&m.id)?,
             None => None,
         };
-        let started = match d.to.target() {
-            DispatchTarget::Team => self.enqueue_dispatch(d, run, said.as_ref()),
-            DispatchTarget::Chat => self.start_dispatch_chat(d, run, said.as_ref()),
-        };
-        if let Err(e) = started {
+        if let Err(e) = self.start_dispatch_chat(d, run, said.as_ref()) {
             janus_base::config::logged(self.k.db.reopen_draft(&d.id, now_ms() - DRAFT_LIFE), "draft not reopened");
             return Err(e);
         }
@@ -277,25 +267,6 @@ impl Steward {
             goal: goal_title(&d.goal),
         };
         log_by(self, ActivityData::Dispatched(dispatched), by)
-    }
-
-    /// Put the goal of `d` on its project's queue as run `run`, with the pictures of the person's
-    /// message `said` (none once the conversation was cleared).
-    pub(super) fn enqueue_dispatch(&self, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
-        let Some(asked) = d.asked.said() else { bail!("跟进不经草稿派出") };
-        let key = format!("steward:{}", asked.id);
-        if self.k.db.dispatched(&d.to.project, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
-            bail!("这条消息已经在这个项目里交给过团队了");
-        }
-        let goal = NewGoal {
-            project: d.to.project.clone(),
-            who: d.to.who.clone(),
-            goal: goal_text(d, &self.k.clock(), self.k.language()),
-            images: said.map(|m| self.steward_images_of(m)).unwrap_or_default(),
-            origin: Origin::Steward { key },
-            ..NewGoal::default()
-        };
-        self.ports.runs.enqueue_now(run, goal)
     }
 
     /// What became of `d`, for the model to tell the person.
@@ -323,14 +294,9 @@ impl Steward {
             }
             (DispatchState::Draft, _, Some(code)) => {
                 let who = self.who_name(&d.to.who, l);
-                let what = match (d.to.target(), d.to.project.as_str()) {
-                    (DispatchTarget::Team, _) => {
-                        tr!(l, "已起草给{to}的目标，由「{who}」做", "A goal for {to} is drafted, for the team {who}")
-                    }
-                    (DispatchTarget::Chat, "") => {
-                        tr!(l, "已起草：和 {who} 开一个临时对话", "Drafted: a temporary chat with {who}")
-                    }
-                    (DispatchTarget::Chat, project) => {
+                let what = match d.to.project.as_str() {
+                    "" => tr!(l, "已起草：和 {who} 开一个临时对话", "Drafted: a temporary chat with {who}"),
+                    project => {
                         let project = self.project_name(project, l);
                         tr!(
                             l,
@@ -412,16 +378,18 @@ impl Steward {
             }
             d.goal = g.to_string();
         }
-        // The person may pick any project of theirs, and anyone: they send it themselves.
+        // The person may pick any project of theirs: they send it themselves.
         if let Some(project) = edit.project.as_deref().map(str::trim) {
             d.to.project = match project {
                 "" => String::new(),
                 id => self.library.find_project(id)?.context("没有这个项目")?.id,
             };
         }
-        d.to.who = self.can_work(edit.who.as_ref().unwrap_or(&d.to.who))?;
-        d.to = fitting(d.to)?;
-        // Claimed under the id its run or chat will have, before it is started: one that fails
+        // Moved in or out of a project, it goes to whom work goes to there; an Agent it was written
+        // for stays with it in no project.
+        let written = matches!(d.to.who, Who::Agent(_)).then_some(&d.to.who).filter(|_| d.to.project.is_empty());
+        d.to.who = self.goes_to(&d.to.project, edit.who.as_ref().or(written).cloned())?;
+        // Claimed under the id its chat will have, before it is started: one that fails
         // to start waits again, and one that started is never started twice, even when what
         // follows is not written down (`settle_sending_drafts` finds it by that id).
         let run = new_id("r");

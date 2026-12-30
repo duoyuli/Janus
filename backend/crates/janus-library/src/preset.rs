@@ -15,7 +15,6 @@ use janus_base::tr;
 use janus_base::util::{check_id, new_id, now_ms};
 use janus_kernel::records::chats::ChatsDb;
 use janus_kernel::records::give_waiting_runs_in;
-use janus_kernel::told::Happened;
 use janus_model::who::{JustAgent, MAX_CLONES, One, Seat, Team, Who};
 use janus_store::{ConfigKind, Db, Setting};
 use serde::{Deserialize, Serialize};
@@ -110,7 +109,7 @@ impl Library {
     /// together, in the same write: nothing names a preset that is gone. The runs it did keep its name.
     pub fn delete_preset(&self, id: &str) -> Result<()> {
         let was = Who::Preset(id.to_string());
-        let people = {
+        {
             // A save under way does not put the preset back where it was.
             let _one_at_a_time = self.placing();
             let mut conn = self.k.db.conn();
@@ -125,10 +124,8 @@ impl Library {
             give_waiting_runs_in(&tx, &was, &people)?;
             Db::delete_config_in(&tx, ConfigKind::Preset, id)?;
             tx.commit()?;
-            people
-        };
+        }
         let _ = self.k.changes.send(janus_kernel::Change::Projects);
-        self.k.tell(Happened::PresetGone { was: &was, people: &people });
         Ok(())
     }
 

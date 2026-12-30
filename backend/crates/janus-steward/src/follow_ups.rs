@@ -82,8 +82,8 @@ fn settled_words(f: &FollowUp, l: Lang) -> String {
 
 /// A follow-up the person passes on with `goal`, the one they were shown, maybe edited
 /// (`POST /api/steward/follow-ups/{id}/send`): in project `project` (its id; empty for a temporary
-/// chat), to `who`, a team as a goal run or one person as a chat; to the Agent the project's work goes to
-/// by default when it says none.
+/// chat), to `who`, a team as a goal run or one person as a chat: anyone, as the person sends it
+/// themselves; when it says none, whom the steward's own work goes to there (`Steward::goes_to`).
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FollowUpSend {
@@ -130,8 +130,8 @@ impl Steward {
         crate::agent::tools::log(self, wake, ActivityData::FollowUp(FollowUpLog { follow_up: f.id, text: f.text }))?;
         Ok(tr!(
             l,
-            "已记进跟进：用户能看到，可以一键交给团队、数字员工或 Agent，也能撤回。",
-            "Noted as a follow-up: the person sees it, may pass it to a team, a digital employee or an Agent in one step, or take it back."
+            "已记进跟进：用户能看到，可以一键交出去，也能撤回。",
+            "Noted as a follow-up: the person sees it, may pass it on in one step, or take it back."
         ))
     }
 
@@ -491,15 +491,12 @@ impl Steward {
             "" => None,
             id => Some(self.library.find_project(id)?.context("没有这个项目")?),
         };
-        let who = match (ask.who, &project) {
-            (Some(who), _) => who,
-            (None, Some(p)) => p.who.clone().into(),
-            (None, None) => self.default_agent()?.into(),
+        let project = project.map(|p| p.id).unwrap_or_default();
+        let who = match ask.who {
+            Some(who) => self.can_work(&who)?,
+            None => self.goes_to(&project, None)?,
         };
-        let to = crate::projects::fitting(DispatchTo {
-            project: project.map(|p| p.id).unwrap_or_default(),
-            who: self.can_work(&who)?,
-        })?;
+        let to = crate::projects::fitting(DispatchTo { project, who })?;
         let (run, to) = match to.target() {
             DispatchTarget::Team => self.follow_up_to_team(&f, to, goal)?,
             DispatchTarget::Chat => self.follow_up_to_chat(&f, to, goal)?,
@@ -751,7 +748,7 @@ impl Steward {
             ),
             "open": open,
             "settled": settled,
-            // None while no Agent can run.
+            // Who a temporary chat is with unless the person picks another: none while no Agent can run.
             "temporaryWho": self.default_agent().ok(),
         }))
     }

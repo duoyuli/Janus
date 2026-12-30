@@ -12,11 +12,11 @@
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | handoffs | `overview`, `list_projects`, `list_people`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, who can do work, where one run or chat stands; in the conversation, what was said in one (`projects::status`) and one project at a glance |
+//! | handoffs | `overview`, `list_projects`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, where one run or chat stands; in the conversation, what was said in one (`projects::status`) and one project at a glance |
 //! | routines | `propose_routine` | approved first | propose what the person asks from now on, or a change of it; it holds once they agree, never by the model (`routines`) |
 //! | routines | `set_routine` | done then reported | pause, resume or delete a routine, or do it once now, as the person said this turn; all but the last can be undone |
 //! | routines | `write_draft`, `nothing_to_draft` | read | a routine's wake hands in its draft, which goes into the conversation and nowhere else, or says there was nothing to write |
-//! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a project's team or a chat, which goes once they say so; at once in a project they let it (`projects`) |
+//! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a chat with 接口人 in a project, or with an Agent in none, which goes once they say so; at once in a project they let it (`projects`) |
 //! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a project's run or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
@@ -109,7 +109,6 @@ wire_enum! {
         UpdateFollowUp = "update_follow_up",
         CloseFollowUp = "close_follow_up",
         ListProjects = "list_projects",
-        ListPeople = "list_people",
         RunStatus = "run_status",
         Dispatch = "dispatch",
         TellRun = "tell_run",
@@ -149,7 +148,7 @@ impl Tool {
             AddFollowUp => Purpose::FollowUp,
             UpdateFollowUp | CloseFollowUp => Purpose::Keep,
             Overview | ListProjects | RunStatus => Purpose::Standing,
-            ListPeople | Dispatch | TellRun | AnswerRun | StopRun | RetryRun | WakeLoop => Purpose::Project,
+            Dispatch | TellRun | AnswerRun | StopRun | RetryRun | WakeLoop => Purpose::Project,
             ProposeRoutine | SetRoutine => Purpose::Routine,
             WriteDraft | NothingToDraft => Purpose::Draft,
             SourceTools | UseSource => Purpose::Look,

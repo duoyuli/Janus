@@ -9,7 +9,7 @@ impl Steward {
     /// The steward's handoffs page: how handing off goes (and what it sends where), each project
     /// with its switch for work that goes without asking, and the runs it dispatched and the chats
     /// it started this week; with the goals waiting for the person's go (shown over the conversation), each with its
-    /// project and who does it, as the person may change them.
+    /// project and who it goes to; and whom work in a project goes to, for one the person moves there.
     pub(crate) fn projects_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = self
             .library
@@ -26,12 +26,7 @@ impl Steward {
                 json!({
                     "id": d.id,
                     "code": code,
-                    "target": d.to.target(),
                     "to": self.passed(d, l).words(l),
-                    "sheetTitle": match d.to.target() {
-                        DispatchTarget::Team => tr!(l, "派给{}", "Dispatch to {}", self.passed(d, l).words(l)),
-                        DispatchTarget::Chat => tr!(l, "开始对话", "Start a chat"),
-                    },
                     // Empty for a temporary chat, whose name says so.
                     "project": d.to.project,
                     "projectName": self.project_name(&d.to.project, l),
@@ -79,15 +74,15 @@ impl Steward {
                     "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，管家才会把事转交出去；写简报和归纳时都不会。",
                     "On the Mac or in WeChat, say what you want done as you always do. The steward hands work off only when answering you; never while writing a brief or organizing."
                 )),
-                step(tr!(l, "管家选项目、选谁来做、写目标", "It picks a project and who does it, and writes the goal"), tr!(
+                step(tr!(l, "管家选项目、写诉求", "It picks a project and writes what you want"), tr!(
                     l,
-                    "要多人分工、做完要交付的，交给一个团队；一个人就能做完的，和一名数字员工或一个 Agent 开对话。不需要项目文件夹的，开一个临时对话。Janus 把你的原话原样附在目标里，以原话为准。",
-                    "Work to be split up and delivered goes to a team; work one person can finish goes to a chat with a digital employee or an agent. Work that needs no project's folder goes to a temporary chat. Janus attaches your own words as they are, and they win."
+                    "项目里的事都交给接口人：由它弄清背景，再派给 Agent 或团队，你点名谁做它会照办。不需要项目文件夹的，开一个临时对话，交给一个 Agent。Janus 把你的原话原样附上，以原话为准。",
+                    "Work in a project always goes to the liaison, who finds out the background and has an Agent or a team do it; name who should and it does as you say. Work that needs no project's folder goes to a temporary chat with one Agent. Janus attaches your own words as they are, and they win."
                 )),
                 step(tr!(l, "先写成草稿，等你确认", "Drafted first, for your go"), tr!(
                     l,
-                    "目标写成草稿列在对话末尾，可以改目标、项目和谁来做；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。项目页上打开了「让管家直接开工」的项目，马上开始，不停在草稿。",
-                    "The goal is a draft at the end of the conversation: you may edit it, its project and who does it. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it. In a project whose page has \"Let the steward start work directly\" on, it starts right away, with no draft."
+                    "目标写成草稿列在对话末尾，可以改目标和项目，临时对话还能换 Agent；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。项目页上打开了「让管家直接开工」的项目，马上开始，不停在草稿。",
+                    "The goal is a draft at the end of the conversation: you may edit it and its project, and for a temporary chat its Agent. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it. In a project whose page has \"Let the steward start work directly\" on, it starts right away, with no draft."
                 )),
                 step(tr!(l, "做完了，消息回到对话", "It works, and you hear back"), tr!(
                     l,
@@ -103,19 +98,31 @@ impl Steward {
             "rows": rows,
             "note": tr!(
                 l,
-                "管家看得到每个项目的名字、文件夹名、共享资料的开头、值班和任务（目标、看板、等你处理的事和交付），数字员工的名字和职责、团队预设里有谁；你问起时，它还能读这些任务和对话里的内容，不管是谁开的，包括 Agent 的回答和工具记录，密钥不遮。它查看时这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给做事的 Agent 的模型。",
-                "The steward sees each project's name, folder name, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), your digital employees' names and duties, and who is in each team preset; when you ask, it can also read what is in those runs and chats, whoever started them, agents' answers and tool records included, keys not masked. These go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the agents that do it.",
+                "管家看得到每个项目的名字、文件夹名、共享资料的开头、值班和任务（目标、看板、等你处理的事和交付），以及各 Agent 的名字；你问起时，它还能读这些任务和对话里的内容，不管是谁开的，包括 Agent 的回答和工具记录，密钥不遮。它查看时这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给做事的 Agent 的模型。",
+                "The steward sees each project's name, folder name, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), and your Agents' names; when you ask, it can also read what is in those runs and chats, whoever started them, agents' answers and tool records included, keys not masked. These go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the agents that do it.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
             "drafts": drafts,
             // What a draft or a follow-up done in no project is called where a project is picked.
             "temporary": self.project_name("", l),
+            "liaison": self.liaison_view(l)?,
             "dispatched": dispatched,
             "dispatchedNote": tr!(
                 l,
                 "最近 {DISPATCHED_DAYS} 天管家派出的任务和开始的对话，新的在前",
                 "Runs the steward dispatched and chats it started in the last {DISPATCHED_DAYS} days, newest first"
             ),
+        }))
+    }
+
+    /// Whom work in a project goes to: 接口人, by what the person calls it, with why it can take none
+    /// now; null once deleted, but for that.
+    fn liaison_view(&self, l: Lang) -> Result<Value> {
+        let there = self.library.liaison(l)?;
+        Ok(json!({
+            "who": there.as_ref().map(|e| Who::Employee(e.id.clone())),
+            "name": there.map_or_else(|| tr!(l, "接口人", "the liaison"), |e| e.name),
+            "problem": self.liaison_ready().err().map(|e| format!("{e:#}")),
         }))
     }
 }

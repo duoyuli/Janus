@@ -370,37 +370,10 @@ fn events_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
 /// nobody else. Done already, nothing is left to do.
 pub fn work_goes_to_an_agent(tx: &Transaction) -> Result<usize> {
     let mut changed = waiting_runs_name_their_team(tx)?;
-    let agents = configs(tx, "agent")?;
-    let (employees, presets) = (configs(tx, "employee")?, configs(tx, "preset")?);
-    let there = |id: &str| agents.iter().any(|(a, _)| a == id);
-    let of_one = |one: &Value| match one["employee"].as_str() {
-        Some(id) => employees.iter().find(|(e, _)| e == id).map(|(_, e)| e["agent"].clone()),
-        None => Some(one["agent"].clone()),
-    };
-    let of = |who: &Value| -> Option<String> {
-        let agent = match who["preset"].as_str() {
-            Some(id) => presets.iter().find(|(p, _)| p == id).and_then(|(_, p)| of_one(&p["lead"])),
-            None if who["team"].is_object() => of_one(&who["team"]["lead"]),
-            None => of_one(who),
-        };
-        agent?.as_str().filter(|id| there(id)).map(str::to_string)
-    };
-    let last: Option<String> = tx
-        .query_row(
-            "SELECT CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.members[0].agent') END FROM solos
-             WHERE kind = 'chat' AND origin = 'user' ORDER BY created_at DESC, id DESC LIMIT 1",
-            [],
-            |r| r.get(0),
-        )
-        .optional()?
-        .flatten();
-    let instead = last
-        .filter(|id| there(id))
-        .or_else(|| agents.iter().find(|(_, a)| a["status"] == "ok").or(agents.first()).map(|(id, _)| id.clone()))
-        .unwrap_or_default();
+    let agents = Agents::read(tx)?;
     let keep = |project: &mut Map<String, Value>| {
         let was = project.get("who").cloned().unwrap_or_default();
-        let who = json!({ "agent": of(&was).unwrap_or_else(|| instead.clone()) });
+        let who = json!({ "agent": agents.of(&was) });
         project.insert("who".into(), who.clone());
         who != was
     };
@@ -409,6 +382,50 @@ pub fn work_goes_to_an_agent(tx: &Transaction) -> Result<usize> {
         c.get_mut("project").and_then(Value::as_object_mut).is_some_and(&keep)
     })?;
     Ok(changed)
+}
+
+/// The Agents there are, and which one whoever work was given to runs on.
+pub(super) struct Agents {
+    ids: Vec<String>,
+    employees: Vec<(String, Value)>,
+    presets: Vec<(String, Value)>,
+    /// The one the person chatted with last, else one that passed its check, else any; empty with none.
+    instead: String,
+}
+
+impl Agents {
+    pub(super) fn read(tx: &Transaction) -> Result<Agents> {
+        let agents = configs(tx, "agent")?;
+        let last: Option<String> = tx
+            .query_row(
+                "SELECT CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.members[0].agent') END FROM solos
+                 WHERE kind = 'chat' AND origin = 'user' ORDER BY created_at DESC, id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        let ok = agents.iter().find(|(_, a)| a["status"] == "ok").or(agents.first()).map(|(id, _)| id.clone());
+        let ids: Vec<String> = agents.into_iter().map(|(id, _)| id).collect();
+        let instead = last.filter(|id| ids.contains(id)).or(ok).unwrap_or_default();
+        Ok(Agents { ids, employees: configs(tx, "employee")?, presets: configs(tx, "preset")?, instead })
+    }
+
+    /// The Agent `who` is, or runs on, a team's being its lead's; `instead` where that one or whoever
+    /// ran on it is gone.
+    pub(super) fn of(&self, who: &Value) -> String {
+        let of_one = |one: &Value| match one["employee"].as_str() {
+            Some(id) => self.employees.iter().find(|(e, _)| e == id).map(|(_, e)| e["agent"].clone()),
+            None => Some(one["agent"].clone()),
+        };
+        let agent = match who["preset"].as_str() {
+            Some(id) => self.presets.iter().find(|(p, _)| p == id).and_then(|(_, p)| of_one(&p["lead"])),
+            None if who["team"].is_object() => of_one(&who["team"]["lead"]),
+            None => of_one(who),
+        };
+        let there = agent.as_ref().and_then(Value::as_str).filter(|id| self.ids.iter().any(|a| a == id));
+        there.unwrap_or(&self.instead).to_string()
+    }
 }
 
 /// Goal runs with no members yet that say nothing of who they are for take their project's team, as
@@ -433,7 +450,7 @@ fn waiting_runs_name_their_team(tx: &Transaction) -> Result<usize> {
 
 /// The setup objects of `kind`, by id, those first that were made first; one that does not read is
 /// nobody.
-fn configs(tx: &Transaction, kind: &str) -> Result<Vec<(String, Value)>> {
+pub(super) fn configs(tx: &Transaction, kind: &str) -> Result<Vec<(String, Value)>> {
     let rows: Vec<(String, String)> = tx
         .prepare("SELECT id, data FROM configs WHERE kind = ?1 ORDER BY rowid")?
         .query_map([kind], |r| Ok((r.get(0)?, r.get(1)?)))?

@@ -28,11 +28,7 @@ async fn desk(h: &Harness) -> String {
 
 /// 接口人, and the project they work in.
 fn liaison(h: &Harness) {
-    let desk = janus_library::testkit::test_employee(
-        "liaison",
-        json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") }),
-    );
-    h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
+    super::steward::with_liaison(h);
     // The scripted agent chats in a folder under a `chats` one.
     let folder = h.dir.join("chats").join("notes");
     std::fs::create_dir_all(&folder).unwrap();
@@ -298,9 +294,7 @@ async fn the_steward_hands_work_to_who_dispatches_and_hears_what_it_needs() {
     liaison(&h);
     with_steward(&h);
     janus_steward::testkit::link_wechat(&h.app.steward);
-    let people = say(&h.app, "call list_people {}").await;
-    assert!(people.contains("接口人（liaison，可以派活）") && people.contains("m1（m1）"), "{people}");
-    let to = json!({ "project": "notes", "who": "接口人", "goal": "把说明理一理" });
+    let to = json!({ "project": "notes", "goal": "把说明理一理" });
     let drafted = say(&h.app, &format!("说明太乱了\ncall dispatch {to}")).await;
     assert!(drafted.contains("草稿 1"), "drafted unless the project says otherwise: {drafted}");
     say(&h.app, "派1").await;

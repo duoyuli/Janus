@@ -356,3 +356,52 @@ fn who_agreed_is_told_that_chats_are_read() {
         assert!(!untold(&tx), "{case}");
     }
 }
+
+/// What the steward wrote and has not gone: in a project it is for 接口人, whatever it is called and
+/// whoever it was for; in none for the Agent whoever it was for runs on, the one the person chatted
+/// with last where that is gone. One Janus stopped while sending counts, unless its run or chat is
+/// there. What went, or was dropped, stays; again, nothing changes.
+#[test]
+fn drafts_not_gone_are_for_the_liaison_or_an_agent() {
+    let path = temp_path("drafts-to-liaison");
+    drop(crate::testkit::open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    let config = |kind: &str, id: &str, data: Value| {
+        let sql = "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)";
+        conn.execute(sql, [kind, id, &data.to_string()]).unwrap();
+    };
+    config("agent", "cx", json!({ "status": "failed" }));
+    config("agent", "cc", json!({ "status": "ok" }));
+    config("employee", "ada", json!({ "name": "Ada", "agent": "cx" }));
+    config("employee", "e-9", json!({ "name": "小林", "agent": "cx", "seed": { "id": "liaison" } }));
+    let started = "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin)
+                   VALUES ('r-there', 'chat', 't', '/w', '{}', 'running', 1, 'steward')";
+    conn.execute(started, []).unwrap();
+    let (agent, ada, team) = (json!({ "agent": "cx" }), json!({ "employee": "ada" }), json!({ "preset": "p" }));
+    let desk = json!({ "employee": "e-9" });
+    let rows = [
+        ("team", "draft", "site", None, &team, &desk),
+        ("agent", "draft", "site", None, &agent, &desk),
+        ("one", "draft", "site", None, &ada, &desk),
+        ("temporary", "draft", "", None, &ada, &agent),
+        ("gone", "draft", "", None, &json!({ "employee": "nobody" }), &json!({ "agent": "cc" })),
+        ("kept", "draft", "", None, &agent, &agent),
+        ("stopped", "sending", "site", Some("r-none"), &ada, &desk),
+        ("started", "sending", "site", Some("r-there"), &ada, &ada),
+        ("went", "dispatched", "site", Some("r-1"), &team, &team),
+        ("dropped", "declined", "site", None, &team, &team),
+    ];
+    for (id, state, project, run, who, _) in &rows {
+        let sql = "INSERT INTO steward_dispatches (id, said, via, said_at, words, goal, context, state, run_id, project, who, created_at)
+                   VALUES (?1, 'u', 'app', 1, '', 'g', '', ?2, ?3, ?4, ?5, 1)";
+        conn.execute(sql, rusqlite::params![id, state, run, project, who.to_string()]).unwrap();
+    }
+    let step = Step::Custom(steps::steward::drafts_go_to_the_liaison);
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 6);
+    for (id, .., to) in &rows {
+        let now: String = tx.query_row("SELECT who FROM steward_dispatches WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        assert_eq!(&serde_json::from_str::<Value>(&now).unwrap(), *to, "{id}");
+    }
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "again");
+}

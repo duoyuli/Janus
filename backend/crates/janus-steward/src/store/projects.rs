@@ -247,9 +247,9 @@ pub trait StewardProjectsDb {
     /// The goal that became run `run`, when the steward passed it on.
     fn dispatch_of_run(&self, run: &str) -> Result<Option<Dispatch>>;
 
-    /// What the steward wrote from message `said` for the same project as `to` and of its kind,
-    /// drafted or sent: a message goes to a project's team once, and to one chat there.
-    fn dispatch_for(&self, said: &str, to: &DispatchTo) -> Result<Option<Dispatch>>;
+    /// What the steward wrote from message `said` for `project` (empty for a temporary chat),
+    /// drafted or sent: a message is handed off once in each.
+    fn dispatch_for(&self, said: &str, project: &str) -> Result<Option<Dispatch>>;
 
     /// Every goal written since `since`, oldest first.
     fn dispatches(&self, since: i64) -> Result<Vec<Dispatch>>;
@@ -276,9 +276,6 @@ pub trait StewardProjectsDb {
     /// it went): dispatched when its run or chat is there, so it is never started twice; waiting
     /// for the person's go when it is not (`reopen_draft`). Only while no draft is being sent.
     fn settle_sending_drafts(&self, since: i64) -> Result<()>;
-
-    /// The drafts for preset `was`, deleted, are for `people` now: whether there was any.
-    fn give_drafts(&self, was: &Who, people: &Who) -> Result<bool>;
 
     /// Draft `d` does not go: whether it was still waiting.
     fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool>;
@@ -373,15 +370,15 @@ impl StewardProjectsDb for Db {
         Ok(conn.query_row(&format!("{DISPATCH} WHERE run_id = ?1"), params![run], dispatch_of).optional()?)
     }
 
-    fn dispatch_for(&self, said: &str, to: &DispatchTo) -> Result<Option<Dispatch>> {
+    fn dispatch_for(&self, said: &str, project: &str) -> Result<Option<Dispatch>> {
         let there: Vec<Dispatch> = self.rows(
             &format!(
                 "{DISPATCH} WHERE said = ?1 AND project = ?2 AND state != ?3 AND source = ?4 ORDER BY created_at, id"
             ),
-            params![said, to.project, DispatchState::Declined.as_str(), DispatchSource::Message.as_str()],
+            params![said, project, DispatchState::Declined.as_str(), DispatchSource::Message.as_str()],
             dispatch_of,
         )?;
-        Ok(there.into_iter().find(|d| d.to.target() == to.target()))
+        Ok(there.into_iter().next())
     }
 
     fn dispatches(&self, since: i64) -> Result<Vec<Dispatch>> {
@@ -417,14 +414,6 @@ impl StewardProjectsDb for Db {
                 DispatchState::Draft.as_str(),
                 run
             ],
-        )?;
-        Ok(n > 0)
-    }
-
-    fn give_drafts(&self, was: &Who, people: &Who) -> Result<bool> {
-        let n = self.conn().execute(
-            "UPDATE steward_dispatches SET who = ?2 WHERE who = ?1 AND state = ?3",
-            params![serde_json::to_string(was)?, serde_json::to_string(people)?, DispatchState::Draft.as_str()],
         )?;
         Ok(n > 0)
     }

@@ -93,6 +93,11 @@ impl Library {
         let at_work = self.employees_at_work(lang)?;
         Ok(at_work.into_iter().find(|e| e.fixed() == Some(Fixed::Recruiter) && !e.agent.is_empty()))
     }
+
+    /// 接口人 as `lang` calls it, archived or not, with an Agent or none; `None` once deleted.
+    pub fn liaison(&self, lang: Lang) -> Result<Option<Employee>> {
+        Ok(self.everyone(lang)?.into_iter().find(|e| e.fixed() == Some(Fixed::Liaison)))
+    }
 }
 
 /// The way straight into a new chat with 接口人 in a project (`liaison` of `GET /api/setup`): who

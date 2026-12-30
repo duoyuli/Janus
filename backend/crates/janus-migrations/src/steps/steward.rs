@@ -1530,3 +1530,33 @@ pub fn who_agreed_is_told_chats_are_read(tx: &Transaction) -> Result<usize> {
         true
     })
 }
+
+/// The steward hands work in a project only to 接口人, and in none only to an Agent: what it wrote
+/// before and has not gone goes by that. A draft for a project is for 接口人, whoever it was for; one
+/// for a temporary chat with a digital employee is for the Agent that one runs on (`Agents::of`). So
+/// is one Janus stopped while sending, unless its run or chat is there. What went, or was dropped, is
+/// as it was.
+pub fn drafts_go_to_the_liaison(tx: &Transaction) -> Result<usize> {
+    let employees = super::projects::configs(tx, "employee")?;
+    let desk = employees.iter().find(|(_, e)| e["seed"]["id"] == "liaison").map_or("liaison", |(id, _)| id.as_str());
+    let agents = super::projects::Agents::read(tx)?;
+    let waiting: Vec<(String, String, String)> = tx
+        .prepare(
+            "SELECT id, project, who FROM steward_dispatches WHERE state = 'draft' OR (state = 'sending'
+             AND NOT EXISTS (SELECT 1 FROM runs WHERE id = run_id) AND NOT EXISTS (SELECT 1 FROM solos WHERE id = run_id))",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, project, was) in waiting {
+        let who: serde_json::Value = serde_json::from_str(&was).unwrap_or_default();
+        let to = match project.as_str() {
+            "" => serde_json::json!({ "agent": agents.of(&who) }),
+            _ => serde_json::json!({ "employee": desk }),
+        };
+        if to != who {
+            changed += tx.execute("UPDATE steward_dispatches SET who = ?2 WHERE id = ?1", [&id, &to.to_string()])?;
+        }
+    }
+    Ok(changed)
+}

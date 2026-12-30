@@ -48,8 +48,8 @@ Do not push or publish unless the user asks."
             }
         });
         let to = l.pick(
-            "默认派给一个 Agent，互不相干的几件分别派。一个 Agent 做不下来的大活（几部分互相依赖、要几个人分工对齐、要有人专门挑错）整件派给团队，由团队去拆，不要自己拆开逐件派。用户点名团队时照办。\n可以派给：",
-            "By default work goes to one Agent, and pieces that have nothing to do with each other go out separately. Big work one Agent cannot manage (parts that depend on each other, several people who have to agree, someone whose job is to find faults) goes to a team as a whole: the team splits it, you do not hand it out part by part. When the user names a team, it goes there.\nWho there is:",
+            "默认派给一个 Agent，互不相干的几件分别派。一个 Agent 做不下来的大活（几部分互相依赖、要几个人分工对齐、要有人专门挑错）整件派给团队，由团队去拆，不要自己拆开逐件派。用户点名团队或某个 Agent 时照办，管家转来的也算。\n可以派给：",
+            "By default work goes to one Agent, and pieces that have nothing to do with each other go out separately. Big work one Agent cannot manage (parts that depend on each other, several people who have to agree, someone whose job is to find faults) goes to a team as a whole: the team splits it, you do not hand it out part by part. When the user names a team or an Agent, themselves or through their steward, it goes there.\nWho there is:",
         );
         said.push_str(&format!("\n\n{to}\n{}", self.roster(l)));
         said
