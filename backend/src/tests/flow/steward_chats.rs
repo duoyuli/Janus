@@ -632,6 +632,11 @@ async fn a_restart_the_liaison_goes_on_after_is_no_failure() {
     restarted(&mut h).await;
     h.app.solos.follow_dispatched();
     wait_until(&h.app, &desk, "it goes on by itself", |_| prompts(&h.app) > had).await;
+    let evs = events(&h.app, &desk);
+    for (kind, field) in [("user.message", "text"), ("session.prompt", "prompt")] {
+        let told = data_of(&evs, kind).pop().unwrap()[field].as_str().unwrap().to_string();
+        assert!(told.contains("因为 Janus 重启了") && !told.contains("额度"), "{told}");
+    }
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(broke(&h.app).is_empty(), "{:?}", broke(&h.app));
 
