@@ -92,6 +92,10 @@ def unfinished(ctx, c):
     after = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
     c(after["capsule"]["tone"] != "amber" and not after["review"]["mergeWaits"] and len(run.has("run.delivered")) == 1,
       f"服务端：不再是橙色，也没有再交付一次（{after['capsule']}）")
+    talk = ctx.api("GET", f"{ctx.at(run.id)}/view?session=member:lead&detail=1&lang=zh")["sessions"]["member:lead"]["rows"]
+    came = [x["post"]["brought"] for x in talk if (x.get("post") or {}).get("brought")]
+    c(len(came) == 1 and "负责人" in came[0]["title"] and branch in came[0]["title"] and came[0]["files"] == "改了 1 个文件"
+      and came[0].get("undo", "").startswith("git revert "), f"服务端：群聊里有一张合并的卡片，写明谁合的、改了几个文件、怎样撤回（{came}）")
     ctx.ui(c, run.id, lambda r, s: r["capsule"] == after["capsule"]["text"]
            and not r["review"]["mergeWaits"] and r["git"]["to"] == after["page"]["git"]["to"],
            "交付卡片不再等合并，右栏写结果已合并到哪个分支", pages=("page talk",))
