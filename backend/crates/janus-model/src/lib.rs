@@ -4,7 +4,7 @@
 //! (`session`); the tools a session has on the `janus` server (`tools`); a chat's records (`chat`) and the work it hands out
 //! (`dispatch`);
 //! a digital employee's file (`employee`); what holds a record's work up until someone acts and
-//! what a record asks of the person (`pending`), an inbox entry (`inbox`), and JSON fields read the
+//! what a record asks of the person (`pending`), how one agent's words are put to another (`quote`), an inbox entry (`inbox`), and JSON fields read the
 //! way the events carry them (`json`); image attachments (`attachments`); worktrees on the
 //! person's repository (`worktrees`); a Loop's schedule (`schedule`); and the seats agents take
 //! (`seats`). It stands on `janus-base` alone.
@@ -18,6 +18,7 @@ pub mod json;
 pub mod loops;
 pub mod memory;
 pub mod pending;
+pub mod quote;
 pub mod record;
 pub mod run;
 pub mod schedule;
