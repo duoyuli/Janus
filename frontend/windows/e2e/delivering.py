@@ -129,7 +129,7 @@ def in_folder(ctx, c):
         return t.draft()["place"]["line"]
 
     before = line()
-    st = app.until(lambda s: s["start"]["place"] == before, "开始页写着在哪改", "appearance light", "size 1100x720", "open start:in-folder", show=lambda s: s["start"])
+    st = app.until(lambda s: s["start"]["place"] == before, "开始页写着在哪改", "appearance light", "size 1100x720", "open start:in-folder", 'start-who {"preset": "in-folder"}', show=lambda s: s["start"])
     c(before.startswith("直接改这个文件夹") and before in st["texts"], f"没有没提交的内容：直接改（{before}）")
     app.do("shot start-in-folder")
     first = t.run("第一件事")
