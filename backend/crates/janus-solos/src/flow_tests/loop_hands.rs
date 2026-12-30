@@ -7,10 +7,13 @@ use crate::loops::LoopInput;
 use crate::testkit::{cron, loop_input, make_liaison, new_loop, wake_prompts};
 use janus_base::lang::Lang;
 use janus_base::sys::RealPath;
+use janus_base::testkit::git;
 use janus_kernel::Change;
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_model::chat::NewChat;
 use janus_model::loops::WakeReason;
+use janus_model::record::Actor;
+use janus_model::record::log::ev;
 use janus_model::record::status::RunOrigin;
 use janus_model::who::One;
 use janus_ports::SoloStarts;
@@ -208,6 +211,43 @@ async fn a_loop_hands_work_out_and_hears_what_came_of_it() {
     assert!(h.solos.k.db.record(&chat).unwrap().is_some());
     act(&h, &chat, json!({ "type": "message", "member": "lead", "text": "继续" }));
     wait_until(&h.solos, &chat, "it goes on", |e| replied(e, "继续")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What a Loop handed out is told in its session once it is on its branch: an Agent's as brought there by the
+/// Loop, a team's as the run has it. Someone else's run is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_has_in_its_log_what_was_merged() {
+    let h = watching("loops-merged");
+    let (id, solo) = slept_loop(&h, json!({ "prompt": "看看 CI" })).await;
+    let chat = hand_out(&h, &solo, "fake", "修好 lint").await;
+    wait_until(&h.solos, &solo, "the reply's wake", |e| count(e, "loop.slept") == 2).await;
+    turn_over(&h, &solo).await;
+    let copy = h.solos.k.cfg.layout.chat_copy(&chat);
+    std::fs::write(copy.join("lint.txt"), "好了\n").unwrap();
+    git(&copy, &["add", "-A"]);
+    git(&copy, &["commit", "-qm", "lint"]);
+    h.solos.tell_left(&chat).unwrap();
+    git(&h.dir.join("chats/repo"), &["merge", "-q", "--ff-only", &git(&copy, &["rev-parse", "HEAD"])]);
+    let in_turn = |on: bool| h.solos.solo(&solo).unwrap().hub.st.lock().unwrap().main.set_in_turn(on);
+    in_turn(true);
+    h.solos.tell_left(&chat).unwrap();
+    in_turn(false);
+    let told = data_of(&events(&h.solos, &solo), "work.merged");
+    assert_eq!((&told[0]["id"], &told[0]["by"], &told[0]["files"]), (&json!(chat), &json!("loop"), &json!(1)));
+
+    let there = json!({ "branch": "main", "result": "abc", "by": "lead", "files": 3, "repo": "/x", "commit": "abc" });
+    for (run, by) in [("r1", id.as_str()), ("r2", "gone")] {
+        let put = "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id)
+             VALUES (?1, 'g', '/w', '{}', 'delivered', 0, 'loop', ?2)";
+        h.solos.k.db.conn().execute(put, [run, by]).unwrap();
+        let e = ev(EventKind::RunMerged, Actor::Lead, "").data(there.clone());
+        h.solos.sessions.note(&h.solos.registry, run, e).unwrap();
+    }
+    wait_until(&h.solos, &solo, "told of the team's", |e| count(e, "work.merged") == 2).await;
+    let told = data_of(&events(&h.solos, &solo), "work.merged").pop().unwrap();
+    let want = json!({ "id": "r1", "branch": "main", "result": "abc", "by": "lead", "files": 3, "mergeCommit": false });
+    assert_eq!(told, want, "what the run has, and nothing of where it worked");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

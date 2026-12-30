@@ -116,7 +116,7 @@ def chat_copies(ctx, c):
 
 @scenario("hub-work", own=True, budget=150)
 def hub_work(ctx, c):
-    """接口人派活，仓库里发生什么：派给数字员工、没写交给谁都被拒绝，说明能派给谁；派给 Agent 的两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉接口人一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除接口人的对话，派出去的活和副本还在"""
+    """接口人派活，仓库里发生什么：派给数字员工、没写交给谁都被拒绝，说明能派给谁；派给 Agent 的两件活同时做，各在各的副本里，用户的文件夹和没提交的内容不变；做完各送回一次，标明不是用户说的；核对后只做快进合并；两件改了同一处时，后合的发回给原来的人跟上再合；合并后对话里每件有一张卡片；派出去的人没有派活的工具，直接调用被拒绝；服务重启时正在做的那件，重启后告诉接口人一次；用户自己去说了话就算接手，之后不再送回；不是 Git 仓库的文件夹一次只派一件；删除接口人的对话，派出去的活和副本还在"""
     with ctx.private("hub-work") as ctx:
         t = ctx.team("hub-work", members=("worker",))
         desk, worker, agent = t.liaison(), t.member("worker"), t.agent()
@@ -199,6 +199,12 @@ def hub_work(ctx, c):
         commit(second, "合计\n税率\n")
         c(merge(second) and read_file(f"{repo}/total.ts") == "合计\n税率\n" and read_file(f"{repo}/草稿.md") == "写到一半\n",
           "跟上以后合进去，两边的改动都在，用户没提交的内容也在")
+        wait(lambda: ctx.api("GET", "/api/sidebar?lang=zh") and len(chat.has("work.merged")) == 2, "对话里记下两件都合并了", 30)
+        lines = ctx.api("GET", f"/api/solos/{chat.id}/view?lang=zh")["lines"].values()
+        cards = [l for l in lines if l["kind"] == "merged"]
+        c([(l["work"][0]["open"]["id"], l["files"]) for l in cards] == [(first, "改了 1 个文件"), (second, "改了 1 个文件")]
+          and all("main" in l["title"] and l["undo"].startswith("git revert ") for l in cards),
+          f"没有工具说合并了，Janus 从 Git 看出来：每件一张卡片，写着合到哪个分支、怎么撤回（{[(l['title'], l.get('undo')) for l in cards]}）")
 
         cut = hand(chat, "[slow] 做很久")
         wait(lambda: ctx.run(cut).has("session.prompt"), "第三件开始做", 60)

@@ -350,6 +350,83 @@ async fn two_pieces_of_work_are_done_checked_and_merged() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The result of `id` as the log of `place` has it on the branch, each time.
+fn merged(h: &Harness, place: &str, id: &str) -> Vec<Value> {
+    data_of(&events(&h.solos, place), "work.merged").into_iter().filter(|d| d["id"] == id).collect()
+}
+
+/// A result that got to its branch in a turn of whoever handed it out was brought there by them; one that was
+/// there before is nobody's by name. Each is told once, what comes after it again, and one thrown away never.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_on_its_branch_is_told_where_it_was_handed_out() {
+    let h = dispatching("dispatch-merged");
+    let hub = chat_with(&h, "lead").await;
+    let say = |text: &str| act(&h, &hub, json!({ "type": "message", "member": "lead", "text": text }));
+    let done = |id: &str, name: &str| {
+        let at = commit(&copy_of(&h, id), name, "好了\n");
+        h.solos.tell_left(id).unwrap();
+        at
+    };
+    let mut ids = vec![];
+    for goal in ["甲", "乙", "丙"] {
+        let id = handed(&h, &hub, goal).await;
+        heard_is(&h, &hub, &id, &["done"]).await;
+        ids.push(id);
+    }
+    let (a, b, c) = (&ids[0], &ids[1], &ids[2]);
+    rested(&h, &hub).await;
+
+    // The person merged it themselves, between turns.
+    let first = done(a, "a.txt");
+    git(&h.repo, &["merge", "-q", "--ff-only", &first]);
+    say("看看");
+    wait_until(&h.solos, &hub, "the reply", |e| replied(e, "看看")).await;
+    let told = merged(&h, &hub, a);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(
+        (&told[0]["branch"], &told[0]["result"], &told[0]["files"], &told[0]["commits"], &told[0]["by"]),
+        (&json!("main"), &json!(first), &json!(1), &json!(1), &Value::Null),
+    );
+    assert_eq!(left_in(&h, a), Some(0));
+
+    // More of it, by a squash, before a turn; and the second in that turn, caught up in its copy first.
+    let more = done(a, "more.txt");
+    git(&h.repo, &["merge", "-q", "--squash", &more]);
+    git(&h.repo, &["commit", "-qm", "squashed"]);
+    let squashed = git(&h.repo, &["rev-parse", "HEAD"]);
+    git(&copy_of(&h, b), &["rebase", "-q", "main"]);
+    let second = done(b, "b.txt");
+    rested(&h, &hub).await;
+    say("[hold] 合并吧");
+    wait_until(&h.solos, &hub, "told of what was there", |_| merged(&h, &hub, a).len() == 2).await;
+    let told = merged(&h, &hub, a);
+    assert_eq!((&told[1]["onto"], &told[1]["files"], &told[1]["by"]), (&json!(first), &json!(1), &Value::Null));
+    git(&h.repo, &["merge", "-q", "--ff-only", &second]);
+    release(&h, "chat-go", "");
+    wait_until(&h.solos, &hub, "told of the merge", |_| !merged(&h, &hub, b).is_empty()).await;
+    let told = merged(&h, &hub, b);
+    assert_eq!(
+        (&told[0]["result"], &told[0]["onto"], &told[0]["by"]),
+        (&json!(second), &json!(squashed), &json!("chat"))
+    );
+    // Thrown away, and nothing on any branch.
+    done(c, "c.txt");
+    git(&copy_of(&h, c), &["reset", "-q", "--hard", "HEAD~1"]);
+    h.solos.tell_left(c).unwrap();
+    for text in ["再看看", "还有吗"] {
+        say(text);
+        wait_until(&h.solos, &hub, "the reply", |e| replied(e, text)).await;
+        rested(&h, &hub).await;
+    }
+    assert_eq!([a, b, c].map(|id| merged(&h, &hub, id).len()), [2, 1, 0]);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// How many files the copy of `id` was last said to have that its branch does not.
+fn left_in(h: &Harness, id: &str) -> Option<i64> {
+    data_of(&events(&h.solos, id), "chat.changes").last()?["files"].as_i64()
+}
+
 /// What the person has not committed is set apart as a commit no branch of theirs has, told to whoever does
 /// the work; one command brings all of it into the copy, and nothing of the person's folder changes.
 #[tokio::test(flavor = "multi_thread")]

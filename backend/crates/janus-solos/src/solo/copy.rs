@@ -6,6 +6,7 @@
 
 use super::Solo;
 use crate::Solos;
+use crate::dispatch::Look;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
@@ -257,6 +258,10 @@ impl Solos {
 
     /// `look_at_copy`, here and now.
     pub(crate) fn tell_left(&self, id: &str) -> Result<()> {
+        self.tell_left_at(id, Look::AnyTime)
+    }
+
+    fn tell_left_at(&self, id: &str, look: Look) -> Result<()> {
         let mut told_at = self.copies.hold();
         // It may have been deleted, or become a goal run, since this was asked.
         let Some(row) = self.k.db.record(id)?.filter(|r| r.kind == RecordKind::Solo(SoloKind::Chat)) else {
@@ -293,7 +298,10 @@ impl Solos {
         let text = now.words(Lang::Zh).unwrap_or_else(|| "副本里的改动都合进去了".into());
         self.sessions.note(&self.registry, id, ev(EventKind::ChatChanges, Actor::Janus, text).data(json!(now)))?;
         self.k.tell(Happened::Relisted(id));
-        Ok(())
+        match now.files {
+            0 => self.chat_merged(&row, &copy, look),
+            _ => Ok(()),
+        }
     }
 
     /// The lists are read: whether a branch moved since a chat's copy was last compared with it (the person
@@ -308,19 +316,32 @@ impl Solos {
             *looked = Some(Instant::now());
         }
         let Some(solos) = self.me.upgrade() else { return };
-        tokio::task::spawn_blocking(move || {
-            let told_at = solos.copies.hold().clone();
-            let mut tips: HashMap<(PathBuf, Option<String>), String> = HashMap::new();
-            for (id, (copy, at)) in told_at {
-                let branch = (copy.snap.repo.clone(), copy.snap.branch.clone());
-                let tip = tips.entry(branch).or_insert_with(|| copy.tip());
-                // The end of a turn looks for itself.
-                let in_turn = solos.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.in_turn());
-                if *tip != at && !in_turn {
-                    janus_base::config::logged(solos.tell_left(&id), "looking at what a chat's copy has");
-                }
+        tokio::task::spawn_blocking(move || solos.look_at_moved(Look::AnyTime, |_| true));
+    }
+
+    /// Look again at the copies of the work handed out in session `place`, those whose branch moved, as a turn
+    /// there begins or is over.
+    pub(super) fn look_at_work_of(&self, place: &str, look: Look) {
+        let of_place = |id: &str| {
+            let row = self.k.db.record(id).ok().flatten();
+            row.and_then(|r| self.place_of(&r).ok().flatten()).is_some_and(|p| p == place)
+        };
+        self.look_at_moved(look, of_place);
+    }
+
+    /// Look again at the copies that had something left, of the chats `which` takes, whose branch moved since.
+    fn look_at_moved(&self, look: Look, which: impl Fn(&str) -> bool) {
+        let told_at = self.copies.hold().clone();
+        let mut tips: HashMap<(PathBuf, Option<String>), String> = HashMap::new();
+        for (id, (copy, at)) in told_at.into_iter().filter(|(id, _)| which(id)) {
+            let branch = (copy.snap.repo.clone(), copy.snap.branch.clone());
+            let tip = tips.entry(branch).or_insert_with(|| copy.tip());
+            // The end of a turn looks for itself.
+            let in_turn = self.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.in_turn());
+            if *tip != at && !in_turn {
+                janus_base::config::logged(self.tell_left_at(&id, look), "looking at what a chat's copy has");
             }
-        });
+        }
     }
 
     /// After a restart: every copy of a chat's that git cannot read is repaired, and one whose chat is not
@@ -405,6 +426,11 @@ impl Solo {
     pub(crate) fn works_in(&self, top: &Path) -> bool {
         let dir = &self.hub.workdir;
         self.in_persons_folder() && (dir.starts_with(top) || dir.real_path().is_ok_and(|d| d.starts_with(top)))
+    }
+
+    /// Whether it hands work out: a chat with the liaison, or a Loop.
+    pub(super) fn hands_out(&self) -> bool {
+        self.dispatches || self.kind == SoloKind::Loop
     }
 
     pub(super) fn in_persons_folder(&self) -> bool {

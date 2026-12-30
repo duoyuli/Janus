@@ -407,11 +407,7 @@ impl Solos {
 
     /// Whether whoever handed `row` out stopped it last, not the person.
     fn stopped_by_dispatcher(&self, row: &RecordRow) -> Result<bool> {
-        let place = match row.origin.loop_id() {
-            Some(id) => self.k.db.get::<LoopDef>(id)?.map(|def| def.solo),
-            None => row.origin.chat_id().map(str::to_owned),
-        };
-        let Some(place) = place else { return Ok(false) };
+        let Some(place) = self.place_of(row)? else { return Ok(false) };
         let events = self.k.db.events_of_kinds(&row.id, &READ)?;
         let asked = super::ends::last_told(&events).map_or(0, |i| events[i].seq);
         let stops = self.k.db.events_of_kinds(&place, &[EventKind::WorkStopped])?;

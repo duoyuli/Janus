@@ -6,6 +6,7 @@ use super::copy::ChatCopy;
 use super::in_project::moved_note;
 use super::{CLOSING, Solo, SoloKind, SoloRecord};
 use crate::Solos;
+use crate::dispatch::Look;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -261,6 +262,11 @@ impl Conversant for Solo {
     fn turn_streamed(&self) {
         if let Some(solos) = self.solos().filter(|_| self.copy.is_some()) {
             solos.look_at_copy(&self.hub.id);
+        }
+        // What it handed out may be on its branch now, by its doing.
+        if let Some(solos) = self.solos().filter(|_| self.hands_out()) {
+            let place = self.hub.id.clone();
+            tokio::task::spawn_blocking(move || solos.look_at_work_of(&place, Look::AfterTurn));
         }
     }
 

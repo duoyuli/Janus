@@ -1,11 +1,13 @@
 //! What the liaison hands out, in a chat with the person or as a Loop that wakes on its schedule: others
 //! do the work, an Agent in a chat of its own (`work`), a team as a goal run; no digital employee does.
 //! What comes of each (`ends`) comes back by itself (`watch`): to a chat as a message that says it is not
-//! the person's (`told`), to a Loop as a wake (`crate::loops`).
+//! the person's (`told`), to a Loop as a wake (`crate::loops`). What of it got to its branch is in its log
+//! (`merged`).
 
 mod ends;
 mod guide;
 mod liaison;
+mod merged;
 mod status;
 mod told;
 pub mod tools;
@@ -13,6 +15,7 @@ mod watch;
 mod work;
 
 pub(crate) use guide::{approvals, merging, one_at_a_time, repository};
+pub(crate) use merged::Look;
 pub(crate) use watch::came_back;
 
 use crate::Solos;

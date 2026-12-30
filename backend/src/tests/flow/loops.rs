@@ -204,6 +204,23 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     let summary = delivered.data.unwrap()["summary"].as_str().unwrap().trim().to_string();
     assert!(prompt.contains(summary.lines().next().unwrap()), "{summary}: {prompt}");
 
+    // Its page is a chat's: the work as it stands, and where the result went, which the run says.
+    let there = json!({ "branch": "main", "result": "a1b2c3d4", "by": "janus", "files": 2, "commits": 1 });
+    let there = ev(EventKind::RunMerged, Actor::Janus, "").data(there);
+    h.app.sessions.note(&h.app.runs.registry, &a, there).unwrap();
+    wait_until(&h.app, &run, "told of the merge", |e| has(e, "work.merged")).await;
+    let (status, body) = get(&h.app, &format!("/api/solos/{run}/view?lang=zh")).await;
+    assert_eq!(status, 200, "{body}");
+    let page: Value = serde_json::from_str(&body).unwrap();
+    let items = page["page"]["dispatched"]["items"].as_array().unwrap();
+    assert!([&a, &b].iter().all(|id| items.iter().any(|i| i["id"] == id.as_str())), "{items:?}");
+    let lines: Vec<&Value> = page["lines"].as_object().unwrap().values().collect();
+    let of = |kind: &str| lines.iter().filter(|l| l["kind"] == kind).copied().collect::<Vec<_>>();
+    assert_eq!(of("dispatched").len(), 2, "{lines:?}");
+    let merged = of("merged");
+    assert_eq!((merged.len(), &merged[0]["title"]), (1, &json!("Janus 合并到了 main")), "{merged:?}");
+    assert_eq!((&merged[0]["work"][0]["text"], &merged[0]["work"][0]["open"]["id"]), (&json!("处理甲"), &json!(a)));
+
     // Paused: the end is noted but does not wake it; the next wake tells it.
     h.app.solos.pause_loop(&id, true).await.unwrap();
     let c = hand_out(&h, &run, WS_TEAM, "处理丙").await;
