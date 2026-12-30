@@ -7,10 +7,10 @@ other full run on this machine (`lib.TEST_LOCK`, its own lock: see there why not
 A narrowed run (`narrowed`) is a part of the tests
 and does not wait.
 
-`--changed` tests only the packages the work touched (`plan`): the files changed in the working
-tree and the index against HEAD, new files, and the files the branch's commits changed since it
-left origin/main. A file no single package owns (the workspace's manifest and lock, the test data
-every package reads) makes it the full run; before a commit the full run is still the one to do.
+`--changed` tests the packages the work touched and those that use them directly (`plan`): the files
+changed in the working tree and the index against HEAD, new files, and the files the branch's commits
+changed since it left origin/main. A file no single package owns (the workspace's manifest and lock,
+the test data every package reads) makes it the full run, and so does a package most others use.
 
 Usage: just test [--changed] [cargo test arguments …]
 """
@@ -78,10 +78,11 @@ def narrowed(args):
     return by_name or (packages and not whole)
 
 
-def plan(files, packages):
+def plan(files, packages, uses):
     """What `--changed` runs for the changed `files` (paths from the repository's root): `("none",
-    None)` when no file is an input of `cargo test`, `("packages", names)` when each one belongs to a
-    package, else `("full", reason)`. `packages` maps each package's name to its directory from the
+    None)` when no file is an input of `cargo test`, `("packages", changed, users)` when each one belongs
+    to a package, else `("full", reason)`. `uses` are the packages each package names among its
+    dependencies: who uses a changed one is tested with it. `packages` maps each package's name to its directory from the
     repository's root (`backend` for the composition root `janus`, whose own code is `backend/src/`)."""
     own = {}
     for name, folder in packages.items():
@@ -100,7 +101,11 @@ def plan(files, packages):
         return "full", f"{strays[0]}{more}不属于某一个包，每个包的测试都可能受影响"
     if not picked:
         return "none", None
-    return "packages", sorted(picked)
+    users = {name for name, used in uses.items() if picked & set(used)} - picked
+    # That many build and run as long as all, and are to wait for another full run as all do.
+    if len(picked | users) * 2 > len(packages):
+        return "full", f"{'、'.join(sorted(picked))} 连同直接用到它的包超过一半"
+    return "packages", sorted(picked), sorted(users)
 
 
 def _git(*args):
@@ -121,13 +126,16 @@ def changed_files():
 
 
 def workspace_packages():
-    """Each package of the workspace by name, with its directory from the repository's root, as its
-    manifest says (`cargo metadata`), not guessed from the directory's name."""
+    """Each package of the workspace by name, with its directory from the repository's root, and with
+    the packages it depends on, as its manifest says (`cargo metadata`), not guessed from the
+    directory's name."""
     meta = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1", "--locked"], cwd=BACKEND,
                           capture_output=True, text=True, check=True)
     root = os.path.realpath(ROOT)
-    return {p["name"]: os.path.relpath(os.path.dirname(os.path.realpath(p["manifest_path"])), root)
-            for p in json.loads(meta.stdout)["packages"]}
+    found = json.loads(meta.stdout)["packages"]
+    names = {p["name"] for p in found}
+    return ({p["name"]: os.path.relpath(os.path.dirname(os.path.realpath(p["manifest_path"])), root) for p in found},
+            {p["name"]: sorted({d["name"] for d in p["dependencies"]} & names) for p in found})
 
 
 def _cut(args):
@@ -140,15 +148,15 @@ def changed_args(args):
     cut = _cut(args)
     if any(a in ("--workspace", "--all") or _option(a, VALUE_OPTIONS)[0] in ("-p", "--package") for a in args[:cut]):
         sys.exit("--changed 自己选包，不和 -p、--workspace 一起用")
-    what, detail = plan(changed_files(), workspace_packages())
+    what, detail, *users = plan(changed_files(), *workspace_packages())
     if what == "none":
         say("没有改到后端的包，不跑测试")
         return None
     if what == "full":
         say(f"退回完整的后端测试：{detail}")
         return args
-    say(f"只跑改到的包的测试：{'、'.join(detail)}")
-    picks = [arg for name in detail for arg in ("-p", name)]
+    say(f"跑改到的包的测试：{'、'.join(detail)}" + (f"；和直接用到它们的包：{'、'.join(users[0])}" if users[0] else ""))
+    picks = [arg for name in detail + users[0] for arg in ("-p", name)]
     return args[:cut] + picks + args[cut:]
 
 

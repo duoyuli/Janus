@@ -14,7 +14,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cargo_test import narrowed, plan  # noqa: E402
 
 PACKAGES = {"janus": "backend", "janus-runs": "backend/crates/janus-runs",
-            "janus-holding": "backend/crates/janus-holding", "janus-code-mode": "backend/crates/code-mode"}
+            "janus-holding": "backend/crates/janus-holding", "janus-code-mode": "backend/crates/code-mode",
+            **{f"janus-{n}": f"backend/crates/janus-{n}" for n in ("base", "view", "store", "steward", "setup")}}
+USES = {"janus": ["janus-runs", "janus-view"], "janus-runs": ["janus-base"], "janus-holding": ["janus-base", "janus-store"], "janus-view": ["janus-base"],
+        "janus-store": ["janus-base"], "janus-steward": ["janus-base"], "janus-setup": [], "janus-code-mode": [], "janus-base": []}
 
 
 class Narrowed(unittest.TestCase):
@@ -42,33 +45,41 @@ class Narrowed(unittest.TestCase):
 class Plan(unittest.TestCase):
     def test_files_of_packages(self):
         self.assertEqual(plan(["backend/crates/janus-runs/src/lib.rs", "backend/crates/janus-runs/Cargo.toml",
-                               "backend/crates/janus-holding/src/a.rs"], PACKAGES),
-                         ("packages", ["janus-holding", "janus-runs"]))
+                               "backend/crates/janus-holding/src/a.rs"], PACKAGES, USES),
+                         ("packages", ["janus-holding", "janus-runs"], ["janus"]))
 
     def test_the_name_comes_from_the_manifest(self):
-        self.assertEqual(plan(["backend/crates/code-mode/src/main.rs"], PACKAGES), ("packages", ["janus-code-mode"]))
+        self.assertEqual(plan(["backend/crates/code-mode/src/main.rs"], PACKAGES, USES), ("packages", ["janus-code-mode"], []))
 
     def test_the_composition_root(self):
-        self.assertEqual(plan(["backend/src/start.rs", "backend/src/tests/flow/mod.rs"], PACKAGES),
-                         ("packages", ["janus"]))
+        self.assertEqual(plan(["backend/src/start.rs", "backend/src/tests/flow/mod.rs"], PACKAGES, USES),
+                         ("packages", ["janus"], []))
 
     def test_shared_inputs_run_everything(self):
         for path in ("backend/Cargo.toml", "backend/Cargo.lock", "backend/testdata/fake_acp.py",
                      "backend/rust-toolchain.toml", "backend/crates/janus-gone/src/lib.rs"):
-            what, reason = plan(["backend/crates/janus-runs/src/lib.rs", path], PACKAGES)
+            what, reason = plan(["backend/crates/janus-runs/src/lib.rs", path], PACKAGES, USES)
             self.assertEqual(what, "full", path)
             self.assertIn(path, reason)
 
+    def test_who_uses_a_changed_package_directly_is_tested_with_it(self):
+        self.assertEqual(plan(["backend/crates/janus-store/src/lib.rs"], PACKAGES, USES), ("packages", ["janus-store"], ["janus-holding"]))
+        # Not who uses only those.
+        self.assertEqual(plan(["backend/crates/janus-view/src/lib.rs"], PACKAGES, USES), ("packages", ["janus-view"], ["janus"]))
+
+    def test_one_that_most_use_runs_everything(self):
+        self.assertEqual(plan(["backend/crates/janus-base/src/lib.rs"], PACKAGES, USES), ("full", "janus-base 连同直接用到它的包超过一半"))
+
     def test_the_reason_counts_the_files(self):
-        self.assertEqual(plan(["backend/Cargo.toml", "backend/Cargo.lock"], PACKAGES),
+        self.assertEqual(plan(["backend/Cargo.toml", "backend/Cargo.lock"], PACKAGES, USES),
                          ("full", "backend/Cargo.toml 等 2 个文件不属于某一个包，每个包的测试都可能受影响"))
 
     def test_nothing_of_the_backend(self):
         for files in ([], ["docs/index.md", "frontend/macos/Package.swift"], ["backend/e2e/lib.py"]):
-            self.assertEqual(plan(files, PACKAGES), ("none", None), files)
+            self.assertEqual(plan(files, PACKAGES, USES), ("none", None), files)
 
     def test_a_prefix_is_not_a_package(self):
-        self.assertEqual(plan(["backend/crates/janus-runs-extra/src/lib.rs"], PACKAGES)[0], "full")
+        self.assertEqual(plan(["backend/crates/janus-runs-extra/src/lib.rs"], PACKAGES, USES)[0], "full")
 
 
 if __name__ == "__main__":
