@@ -58,9 +58,11 @@ def loops(ctx, c):
     c((now["name"], now["prompt"], now["schedule"]) == ("看每天的账", "看看今天的账 [hold]", made["schedule"]), "改的到了服务端，没改的不动")
     app.do("click 现在看一次")
     app.until(lambda s: s["loops"][0]["label"] == "干活中" and "干活中" in texts(s), "页面写着干活中")
+    # At work a moment before the wake is on record, and what is handed out counts from then on.
+    wait(lambda: ctx.api("GET", log)[0]["state"] == "awake", "开工记下了")
     handed_out(t.fake.board(made["solo"], "lead"), goal="修复对账时的四舍五入", to=t.preset["id"])
     t.fake.touch("loop-go")
-    # What it handed out ends soon, which wakes the Loop again: that wake may be the newest by now.
+    # What it handed out may end soon, which wakes the Loop again: that wake would be the newest.
     wait(lambda: any(w["state"] == "dispatched" for w in ctx.api("GET", log)), "这一次看完", 60)
     st = app.until(lambda s: (s["loopLog"] or {}).get("wakes") == ctx.api("GET", log) and "修复对账时的四舍五入" in texts(s), "记录里有派出的活")
     app.do("appearance light", "shot loops-light", "size 1024x768", "shot loops-small", "appearance dark", "shot loops-dark", "appearance light", "size 1440x900", "shot loops-wide",

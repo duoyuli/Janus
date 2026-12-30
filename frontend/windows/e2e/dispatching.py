@@ -95,8 +95,10 @@ def dispatch(ctx, c):
     wait(lambda: not work(ctx, hub)["修正合计"]["canStop"], "答「是」，那件活停下", 30)
 
     back = lambda s: [r for r in lead(s)["rows"] if r["kind"] == "handedBack"]  # noqa: E731
-    st = app.until(lambda s: any(r["work"] == up for r in back(s)), "升级依赖交回来，是一行", show=lambda s: lead(s)["rows"][-6:])
-    row = next(r for r in back(st) if r["work"] == up)
+    st = app.until(lambda s: any(r["work"] == up and not r["drawn"] for r in back(s)), "升级依赖交回来，是一行", show=lambda s: lead(s)["rows"][-6:])
+    row = next(r for r in back(st) if r["work"] == up and not r["drawn"])
+    asked = [r["drawn"] for r in back(st) if r["work"] == up and r["drawn"]]
+    c(len(asked) == 1 and asked[0]["answer"].startswith("你") and not asked[0]["you"], f"问过的审批是一张卡片，写着用户怎么答的（{asked}）")
     st = app.do("shot dispatch-back", f"click {row['line']}", "shot dispatch-back-open")
     c(f"{AGENT_NAME}：升级依赖" in st["texts"] and row["line"] not in st["texts"] and "打开这件活" in st["clickable"], f"收成一行，点开写着是哪件活、看全文，也能打开那件活（{row['line']}，dispatch-back.png、dispatch-back-open.png）")
     c(not any(row["text"] == b["text"] for b in lead(st)["bubbles"]), "交回的结果不画成用户说的话")

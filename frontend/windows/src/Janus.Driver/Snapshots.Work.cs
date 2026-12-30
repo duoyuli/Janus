@@ -207,7 +207,7 @@ public sealed partial class Snapshots
     {
         Row.Section s => Json.Of(("kind", "section"), ("type", s.Opening.Event.Type)),
         Row.Item { Piece: { Line: Line.Dispatched d, Event.Seq: var seq } } => Json.Of(("kind", "dispatched"), ("seq", seq), ("work", d.Id)),
-        Row.Item { Piece: { Line: Line.HandedBack h, Event.Seq: var seq } } => Json.Of(("kind", "handedBack"), ("seq", seq), ("work", h.Id), ("line", h.Brief), ("text", h.Text)),
+        Row.Item { Piece: { Line: Line.HandedBack h, Event.Seq: var seq } } => Json.Of(("kind", "handedBack"), ("seq", seq), ("work", h.Id), ("line", h.Brief), ("text", h.Text), ("drawn", Drawn(null, h.Asks, null, null, null))),
         Row.Item i => Json.Of(("kind", "item"), ("type", i.Piece.Event.Type), ("seq", i.Piece.Event.Seq), ("drawn", i.Piece.Line switch
         {
             Line.Act(var act) => Drawn(act, null, null, null, null),
