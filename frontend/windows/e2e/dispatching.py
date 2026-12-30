@@ -101,7 +101,7 @@ def dispatch(ctx, c):
     c(len(asked) == 1 and asked[0]["answer"].startswith("你") and not asked[0]["you"], f"问过的审批是一张卡片，写着用户怎么答的（{asked}）")
     st = app.do("shot dispatch-back", f"click {row['line']}", "shot dispatch-back-open")
     c(f"{AGENT_NAME}：升级依赖" in st["texts"] and row["line"] not in st["texts"] and "打开这件活" in st["clickable"], f"收成一行，点开写着是哪件活、看全文，也能打开那件活（{row['line']}，dispatch-back.png、dispatch-back-open.png）")
-    c(not any(row["text"] == b["text"] for b in lead(st)["bubbles"]), "交回的结果不画成用户说的话")
+    c([b["text"] for b in lead(st)["bubbles"]] == ["把发票合计和依赖都弄好"], f"气泡只有用户自己说的：交回的结果、Janus 告诉它用户怎么答的都不是（{[b['text'][:40] for b in lead(st)['bubbles']]}）")
 
     rows = {r["id"]: r for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] for r in p["records"]}
     c(hub in rows and not {fix, up} & set(rows) and {fix, up} == {r["id"] for r in rows[hub]["under"]["records"]}, "派出的活不单独列在项目下，收在接口人下面")
