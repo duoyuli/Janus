@@ -62,8 +62,8 @@ async fn goal_mode_orchestrates_through_the_board() {
         .await
         .unwrap()
         .unwrap();
-    // The board's eleven, the project memory's two (`forget` is a consolidation's) and the artifacts' two.
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 15);
+    // The board's nine, the project memory's two (`forget` is a consolidation's) and the artifacts' two.
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 13);
     // The server's instructions name the lead's tools, one line each; how each is used is in its
     // own description.
     let init = h
@@ -88,7 +88,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         .unwrap();
     let names: Vec<&str> =
         member["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-    assert_eq!(names, ["board_post", "board", "submit", "ask", "recall", "remember"], "no artifacts");
+    assert_eq!(names, ["submit", "ask", "status", "board_post", "recall", "remember"], "no artifacts");
     // Posting progress is a collaborator's: the lead has no subtask to post for.
     let (text, err) = tool(&h.app, &run, "lead", "board_post", json!({ "text": "x" })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
@@ -206,8 +206,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         board.push_str(&text);
         board.push('\n');
         if !answered && board.contains("[提问] T2") {
-            let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T2", "text": "alpha" })).await;
-            assert!(!err && text.contains("已回答"), "{text}");
+            answer_question(&h, &run, "T2", "alpha").await;
             answered = true;
         }
         if board.contains("[完成] T2") {
@@ -284,7 +283,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
         .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
         .unwrap();
     assert!(brief.contains("这是一个新会话"), "{brief}");
-    assert!(brief.contains("- T1 (m1): 第一步 · 已完成：T1 完成"), "{brief}");
+    assert!(brief.contains("- T1 (m1): 第一步 · 已完成：\n  > T1 完成"), "{brief}");
     assert!(brief.contains("你和用户最近的对话"), "{brief}");
     assert!(evs[restart..].iter().any(|e| e.kind.as_str() == "member.status" && e.text.contains("新开会话")));
     // An app update waits for it: its lead is at work.

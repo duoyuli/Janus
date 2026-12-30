@@ -4,7 +4,6 @@
 use super::*;
 use crate::store::activity::{PassedTo, RanEnd, RanLog};
 use crate::store::routines::RoutineState;
-use janus_model::record::RecordKind;
 
 /// What activity row `e` says it did. Whether it can be undone now is `Steward::undo_blocked`.
 pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
@@ -42,13 +41,13 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
         },
         // The brief's title needs the clock: `log_page` writes this row.
         ActivityData::Brief(_) => String::new(),
-        ActivityData::Dispatched(d) => tr!(l, "交给{}：{}", "Dispatched to {}: {}", d.to.words(l), d.goal),
+        ActivityData::Dispatched(d) => tr!(l, "{}：{}", "{}: {}", d.to.goes(l), d.goal),
         ActivityData::Drafted(d) => tr!(
             l,
-            "起草了草稿 {}，交给{}：{}，等你确认",
-            "Drafted draft {} for {}: {}, for your go",
+            "起草了草稿 {}（{}）：{}，等你确认",
+            "Wrote draft {} ({}): {}, for your go",
             d.code,
-            d.to.words(l),
+            d.to.goes(l),
             d.goal
         ),
         ActivityData::RoutineChanged(r) => {
@@ -66,15 +65,26 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
         ActivityData::Answered(a) => {
             tr!(l, "替你回复了{}的 #{}：{}", "Replied to {} #{} for you: {}", a.to.words(l), a.n, a.answer)
         }
-        ActivityData::Stopped(s) => match &s.to {
-            PassedTo::Team { .. } => tr!(l, "停止了{}的任务", "Stopped the run of {}", s.to.words(l)),
-            PassedTo::Chat { .. } => tr!(l, "停下了{}的这一轮", "Stopped the turn of {}", s.to.words(l)),
-        },
+        ActivityData::Stopped(s) => {
+            let whose = s.to.words(l);
+            let what = match &s.to {
+                PassedTo::Team { .. } => tr!(l, "停止了{whose}的任务", "Stopped the run of {whose}"),
+                PassedTo::Liaison { .. } | PassedTo::Chat { .. } => {
+                    tr!(l, "停下了{whose}的这一轮", "Stopped the turn of {whose}")
+                }
+            };
+            match &s.reason {
+                Some(why) => tr!(l, "{what}：{why}", "{what}: {why}"),
+                None => what,
+            }
+        }
         ActivityData::Retried(r) => match &r.to {
             PassedTo::Team { .. } => {
                 tr!(l, "让{}的任务从中断处继续", "Had the run of {} go on from where it stopped", r.to.words(l))
             }
-            PassedTo::Chat { .. } => tr!(l, "让{}从中断处继续", "Had {} go on from where it stopped", r.to.words(l)),
+            PassedTo::Liaison { .. } | PassedTo::Chat { .. } => {
+                tr!(l, "让{}从中断处继续", "Had {} go on from where it stopped", r.to.words(l))
+            }
         },
         ActivityData::LoopWoken(w) => {
             tr!(l, "让「{}」项目的值班「{}」现在醒来", "Woke the {} project's Loop \"{}\" now", w.project, w.name)
@@ -216,14 +226,9 @@ fn undo_words(kind: ActivityKind, l: Lang) -> Value {
 }
 
 /// What one wake kept, as a reply shows it under its text: each change of the wiki, each
-/// follow-up, to undo where it can be (`can_undo`); each run or chat it sent out, to open while it
-/// is there (`kind_of`: what record it is by now).
-pub(super) fn kept(
-    entries: &[&Activity],
-    can_undo: impl Fn(&Activity) -> bool,
-    kind_of: impl Fn(&str) -> Option<RecordKind>,
-    l: Lang,
-) -> Vec<Value> {
+/// follow-up, to undo where it can be (`can_undo`). What it did to records has cards and lines of its own
+/// (`handed`).
+pub(super) fn kept(entries: &[&Activity], can_undo: impl Fn(&Activity) -> bool, l: Lang) -> Vec<Value> {
     // Commands are many and cannot be undone: one chip says what they all did, where the first was.
     let ran: Vec<&RanLog> = entries
         .iter()
@@ -239,6 +244,12 @@ pub(super) fn kept(
         .filter_map(|(i, e)| {
             let label = kind_label(e.kind(), l)?;
             let (text, detail) = match &e.data {
+                ActivityData::Dispatched(_)
+                | ActivityData::Relayed(_)
+                | ActivityData::Answered(_)
+                | ActivityData::Stopped(_)
+                | ActivityData::Retried(_)
+                | ActivityData::LoopWoken(_) => return None,
                 ActivityData::Ran(_) if Some(i) != first_ran => return None,
                 ActivityData::Ran(_) => ran_chip(&ran, l),
                 ActivityData::Wiki(w) => {
@@ -250,23 +261,11 @@ pub(super) fn kept(
                 ActivityData::FollowUpClosed(c) => (tr!(l, "关掉：{}", "Closed: {}", c.text), None),
                 _ => (activity_line(e, l), None),
             };
-            let sent = match &e.data {
-                ActivityData::Dispatched(d) => kind_of(&d.run).map(|kind| (&d.run, kind)),
-                _ => None,
-            };
-            let (run, solo) = match sent {
-                Some((run, RecordKind::Goal)) => (Some(run), None),
-                Some((solo, RecordKind::Solo(_))) => (None, Some(solo)),
-                None => (None, None),
-            };
             Some(json!({
                 "id": e.id,
                 "label": label,
                 "text": text,
                 "detail": detail,
-                "run": run,
-                "solo": solo,
-                "open": sent.map(|(_, kind)| crate::projects::messages::open_words(kind, l)),
                 "canUndo": can_undo(e),
                 "undone": e.undone_at.is_some(),
                 "undo": undo_words(e.kind(), l),

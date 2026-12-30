@@ -10,24 +10,26 @@ from scenarios import listed, scenario
 
 @scenario("decisions", budget=45)
 def decisions(ctx, c):
-    """审批、表单、负责人 ask_user 和负责人留下的提问都到用户，在应用收件箱里就地处理"""
+    """表单和负责人的提问 到用户，在应用收件箱里就地处理；协作者的审批和提问先给负责人，它没处理就结束时转给用户"""
     t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "ok"]})
     run = t.run("需要用户决定的目标")
     lead = run.lead()
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
-    text, err = lead.call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
-    c(not err, "负责人用 ask_user 把决定交给用户")
+    text, err = lead.call("ask", {"question": "部署到哪个环境？", "options": ["测试", "生产"], "recommend": "测试"})
+    c(not err, "负责人用 ask 把决定交给用户")
     approval = run.wait_event("approval.requested", subtask="T1")
     form = run.wait_event("input.requested", subtask="T2")
     asked = run.wait_event("question.escalated", actor="lead")
     c(len(approval["data"]["options"]) == 3, "审批请求带着 Agent 的三个选项")
     c(form["data"]["schema"]["properties"]["name"]["type"] == "string", "表单请求带着 JSON Schema")
     c(run.status() == "running", "等待用户时 Run 仍在执行")
+    # The lead has T1's approval first: it is the person's once the lead leaves it, below.
+    c([e["kind"] for e in ctx.api("GET", "/api/inbox")["pending"] if e["run"] == run.id and e["kind"] == "approval"] == [], "审批先给负责人，用户的收件箱里没有")
 
     if ctx.app:
-        # T1's approval and T2's form keep the run waiting on the person, and the scripted agents
+        # T2's form and the lead's question keep the run waiting on the person, and the scripted agents
         # write no events meanwhile: a card that only counted events would stand still here. This
-        # runs before the inbox state below is captured, so the approval click is not delayed.
+        # runs before the inbox state below is captured, so the answers are not delayed.
         # The run's record comes before its view and ledger: the first reading is taken once the
         # page shows it live and running with its elapsed time, which only those bring.
         opened = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == run.id and s["run"]["live"] and s["run"]["status"] == "running"
@@ -41,7 +43,7 @@ def decisions(ctx, c):
         a, b = first.get("elapsedMs"), second.get("elapsedMs")
         c(a is not None and b is not None and b - a >= 2000, f"应用：没有新事件时，任务标题下的耗时仍按秒推进（{a} → {b} ms）")
         c(drawn(ctx.app.picture(f"{run.id}-elapsed")), f"应用：任务页画出来了（{run.id}-elapsed.png）")
-        st = ctx.app.until(lambda s: len([e for e in s["pending"] if e["run"] == run.id]) >= 3, "收件箱列出三个等用户处理的事项",
+        st = ctx.app.until(lambda s: len([e for e in s["pending"] if e["run"] == run.id]) >= 2, "收件箱列出两个等用户处理的事项",
                            "open inbox", timeout=60)
         mine = [e for e in st["pending"] if e["run"] == run.id]
         c(True, f"应用：收件箱有 {len(mine)} 个事项：{[e['kind'] for e in mine]}")
@@ -74,26 +76,13 @@ def decisions(ctx, c):
           f"应用：在项目页改名后，侧栏和任务页都是「{title}」，目标不变，负责人没有收到消息")
         ctx.app.do("open inbox", "shot inbox")
         blocking = [e for e in mine if not e["canWait"]]
-        c(len(blocking) >= 2, "会卡住 Agent 的审批和表单不能推迟")
+        c(len(blocking) >= 1, "会卡住 Agent 的表单不能推迟")
         # Another client snoozing one anyway: the mark is taken and has no effect, it stays in pending.
         ctx.api("POST", "/api/inbox/marks", {"key": blocking[0]["key"], "snoozedUntil": int(time.time() * 1000) + 3_600_000})
         served = ctx.api("GET", "/api/inbox")
         st = ctx.app.until(lambda s: blocking[0]["key"] in [e["key"] for e in s["pending"]], "推迟不了的事项仍在待处理")
         c(blocking[0]["key"] in [e["key"] for e in served["pending"]] and blocking[0]["key"] not in [e["key"] for e in served["later"] + st["later"]],
           f"不能推迟的事项（{blocking[0]['kind']}）被别的客户端推迟也仍在待处理，服务端和应用都没有把它放进稍后")
-        # Approve in the app, through the same code as a click on the inbox's quick answer. The
-        # parallel scenarios deliver meanwhile and reorder the inbox, so the entry goes by its key.
-        fresh = ctx.app.do("open inbox")
-        e = next((e for e in fresh["pending"] if e["run"] == run.id and e["kind"] == "approval"), None)
-        if e is None:
-            raise Failure(f"收件箱里找不到这个 Run 的审批事项：{[e['kind'] for e in fresh['pending'] if e['run'] == run.id]}")
-        served = next(x for x in ctx.api("GET", "/api/inbox")["pending"] if x["key"] == e["key"])
-        c(e["actions"] and e["actions"] == [a["label"] for a in served["actions"]], f"应用：审批的就地按钮和服务端一致（{e['actions']}）")
-        approve_docked(ctx, c, run, approval["data"]["key"])
-    else:
-        run.act("approve", key=approval["data"]["key"], subtask="T1", allow=True, option="a1", label="Allow once")
-    summary = run.wait_event("subtask.succeeded", subtask="T1")["data"]["summary"]
-    c(summary.startswith("picked a"), f"Agent 收到所选的审批项（{summary}）")
 
     fk, ak = form["data"]["key"], asked["data"]["key"]
     if ctx.app:
@@ -107,20 +96,36 @@ def decisions(ctx, c):
     if not ctx.app:
         run.act("answer", key=ak, subtask="", answer="测试")
     board = run.read_board(lambda b: "[用户决定]" in b)
-    c("测试" in board.split("[用户决定]", 1)[1], "用户对 ask_user 的回答以「用户决定」回到负责人")
+    c("测试" in board.split("[用户决定]", 1)[1], "用户对 ask 的回答以「用户决定」回到负责人")
 
     # A question the lead leaves behind goes to the person, and the run still finishes.
     run.orchestrate(subtask("T3", t.member("m3")))
     run.wait_event("question.asked", subtask="T3")
     waiting_on(ctx, c, run, "等负责人回答", "协作者的提问在负责人那里")
     # A question the lead hands over and then delivers without: it stays with the delivery.
-    text, err = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "发版要用户的账号"})
+    text, err = lead.call("ask", {"question": "要不要顺便发版？"})
     c(not err, "负责人又交出一个问题，没等回答就交付")
     unanswered = run.wait_event("question.escalated", actor="lead", data__question="要不要顺便发版？")["data"]["key"]
     t.fake.finish_lead("先交付，T3 的问题请用户回答")
     q = run.wait_event("question.escalated", subtask="T3")
     c(q, "负责人结束后，协作者的提问转给用户")
     waiting_on(ctx, c, run, "等你回答", "提问转给用户以后")
+    # Left by the lead too, T1's approval is the person's now.
+    run.wait_event("question.returned", subtask="T1")
+    if ctx.app:
+        # Approve in the app, through the same code as a click on the inbox's quick answer. The
+        # parallel scenarios deliver meanwhile and reorder the inbox, so the entry goes by its key.
+        fresh = ctx.app.do("open inbox")
+        e = next((e for e in fresh["pending"] if e["run"] == run.id and e["kind"] == "approval"), None)
+        if e is None:
+            raise Failure(f"收件箱里找不到这个 Run 的审批事项：{[e['kind'] for e in fresh['pending'] if e['run'] == run.id]}")
+        served = next(x for x in ctx.api("GET", "/api/inbox")["pending"] if x["key"] == e["key"])
+        c(e["actions"] and e["actions"] == [a["label"] for a in served["actions"]], f"应用：审批的就地按钮和服务端一致（{e['actions']}）")
+        approve_docked(ctx, c, run, approval["data"]["key"])
+    else:
+        run.act("approve", key=approval["data"]["key"], subtask="T1", allow=True, option="a1", label="Allow once")
+    summary = run.wait_event("subtask.succeeded", subtask="T1")["data"]["summary"]
+    c(summary.startswith("picked a"), f"Agent 收到所选的审批项（{summary}）")
     # Answered in words, none of its options picked: in the app as the person types it.
     if ctx.app:
         answer_in_words(ctx, c, run, q["data"]["key"])
@@ -159,7 +164,7 @@ def replied_in_conversation(ctx, c, t, run, lead):
     counts and its post says why; the other stays on its card, not asked again."""
     asked = ["先上哪个渠道？", "要不要发公告？"]
     for q in asked:
-        text, err = lead.call("ask_user", {"question": q, "why": "只有你能定", "options": ["A", "B"], "recommend": "A"})
+        text, err = lead.call("ask", {"question": q, "options": ["A", "B"], "recommend": "A"})
         c(not err, f"交付后负责人又交出一个问题：{q}（{text}）")
     keys = [run.wait_event("question.escalated", actor="lead", data__question=q)["data"]["key"] for q in asked]
     reply, why = "渠道先上 A", "你在对话里回复了负责人，这个问题不再等你回答"

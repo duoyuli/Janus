@@ -66,16 +66,16 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
 
     // The board's overview shows who the members are, not what they spent; a subtask's detail carries the
     // numbers and answers when usage is missing.
-    let (text, err) = tool(&h.app, &run, "lead", "board", json!({})).await;
+    let (text, err) = tool(&h.app, &run, "lead", "status", json!({})).await;
     assert!(!err && !text.contains("tokens") && !text.contains("用量"), "{text}");
-    let (text, err) = tool(&h.app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "status", json!({ "id": "T1" })).await;
     assert!(
         !err && text.contains("2,000 tokens")
             && text.contains("0.25 USD")
             && text.contains("最近一次会话的上下文 61,000 / 200,000"),
         "{text}"
     );
-    let (text, err) = tool(&h.app, &run, "lead", "board", json!({ "subtask": "T2" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "status", json!({ "id": "T2" })).await;
     assert!(!err && text.contains("未上报") && !text.contains("0 tokens"), "{text}");
 
     finish_lead(&h);

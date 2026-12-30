@@ -9,6 +9,7 @@ use janus_base::text::{clip, compact};
 use janus_base::tr;
 use janus_kernel::records::numbers::NumbersDb;
 use janus_model::pending::Approval;
+use janus_model::quote::quoted_under;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -24,7 +25,7 @@ use janus_session::action::By;
 use janus_session::watch::StallReason;
 use serde_json::Value;
 
-/// Events that wake an active `janus.wait` call to look at the board again, so the lead never
+/// Events that wake an active `wait` call to look at the board again, so the lead never
 /// polls in a sleep loop: those that end it (`ends_board_wait`), and a subtask dropped by a cancel
 /// or a critique that ended, which may leave nothing open on the board.
 pub fn wakes_board_wait(e: &Event) -> bool {
@@ -65,7 +66,7 @@ pub fn calls_lead(e: &Event) -> bool {
         && matches!(e.kind(), EventKind::MessageRouted | EventKind::SessionTakenOver)
 }
 
-/// Board events that end an active `janus.wait` at once: what the lead has to act on
+/// Board events that end an active `wait` at once: what the lead has to act on
 /// (`needs_lead`), a finished subtask (what comes next may depend on it) and the Run being
 /// cancelled. Entries that only inform (a start, progress, a note, a failed attempt
 /// that is retried, a wait on the person, the lead's own answer or cancel) are handed over with
@@ -175,10 +176,11 @@ pub fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
     let answer = d["answer"].as_str().unwrap_or("");
     let note = answer_note(lang, d);
     if By::agent_said(d) {
+        let said = quoted_under(&format!("{answer}{note}"), lang);
         return tr!(
             lang,
-            "你问用户的「{question}」，派出这个任务的 Agent 先答了，不是用户说的：{answer}{note}",
-            "The Agent that dispatched this run answered the question you handed over, \"{question}\"; these are not the user's words: {answer}{note}"
+            "你问的「{question}」，派出这个任务的 Agent 回答了，不是用户说的{said}",
+            "The Agent that dispatched this run answered the question you asked, \"{question}\"; these are not the user's words{said}"
         );
     }
     tr!(
@@ -218,8 +220,8 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 let from = d["continuation"]["from"].as_str().unwrap_or(subtask);
                 line.push_str(&tr!(
                     lang,
-                    "\n  没能回到 {from} 原来的会话（{why}），新会话不记得之前的工作；它需要的上下文用 janus.reply 补给它。",
-                    "\n  It could not go back into {from}'s session ({why}); the new session remembers nothing of the earlier work. Give it the context it needs with janus.reply."
+                    "\n  没能回到 {from} 原来的会话（{why}），新会话不记得之前的工作；它需要的上下文用 send 补给它。",
+                    "\n  It could not go back into {from}'s session ({why}); the new session remembers nothing of the earlier work. Give it the context it needs with send."
                 ));
             }
             line
@@ -307,10 +309,11 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
             let answer = d["answer"].as_str().unwrap_or("");
             let note = answer_note(lang, &d);
             if By::agent_said(&d) {
+                let said = quoted_under(&format!("{answer}{note}"), lang);
                 return Some(tr!(
                     lang,
-                    "- [已回答] {it}· 派出这个任务的 Agent 回答了 {name} 的提问：{answer}{note}。你不用再回答。",
-                    "- [Answered] {it} · The Agent that dispatched this run answered {name}'s question: {answer}{note}. You need not answer it."
+                    "- [已回答] {it}· 派出这个任务的 Agent 回答了 {name} 的提问，你不用再回答{said}",
+                    "- [Answered] {it} · The Agent that dispatched this run answered {name}'s question, so you need not{said}"
                 ));
             }
             tr!(
@@ -322,7 +325,8 @@ pub fn board_entry(run: &Run, e: &Event) -> Option<String> {
         EventKind::BoardPosted => {
             let label = BoardPostKind::of(&d).label(lang);
             let text = d["text"].as_str().unwrap_or(&e.text);
-            tr!(lang, "- [{label}] {it}· {name}：{text}", "- [{label}] {it} · {name}: {text}")
+            let text = quoted_under(text, lang);
+            tr!(lang, "- [{label}] {it}· {name}{text}", "- [{label}] {it} · {name}{text}")
         }
         EventKind::SubtaskSplitRequested => split_entry(lang, e, &d, &it, &name),
         EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name, &numbered(run, &d)),
@@ -413,11 +417,11 @@ fn critique_entry(run: &Run, d: &Value, subtask: &str, it: &str, name: &str) -> 
     let critiques = run.critiques.lock().unwrap();
     let issues = critiques.issues.all();
     let found: Vec<String> =
-        issues.iter().filter(|i| i.critique.as_deref() == Some(subtask)).map(|i| i.line(lang)).collect();
+        issues.iter().filter(|i| i.critique.as_deref() == Some(subtask)).map(|i| i.told(lang)).collect();
     let gone: Vec<&str> =
         issues.iter().filter(|i| i.resolved.as_deref() == Some(subtask)).map(|i| i.id.as_str()).collect();
     let required = |i: &&Issue| i.required.as_ref().is_some_and(|r| r.critique == subtask);
-    let close: Vec<String> = issues.iter().filter(required).map(|i| i.line(lang)).collect();
+    let close: Vec<String> = issues.iter().filter(required).map(|i| i.told(lang)).collect();
     let mut entry = match found.len() {
         0 => tr!(lang, "- [挑错] {it}· {name}：没有发现新问题", "- [Critique] {it} · {name}: found nothing new"),
         n => {
@@ -449,7 +453,7 @@ fn critique_entry(run: &Run, d: &Value, subtask: &str, it: &str, name: &str) -> 
 /// and library calls after it handed out subtasks.
 fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let lang = run.hub.lang;
-    // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
+    // The person's answer to a decision the lead handed them (`ask`): addressed to the lead,
     // about no subtask.
     if e.kind() == EventKind::QuestionAnswered && e.subtask.is_none() && e.to() == Some(Actor::Lead) {
         if d["asMessage"] == true {
@@ -458,10 +462,11 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
         let note = answer_note(lang, d);
         let answer = d["answer"].as_str().unwrap_or("");
         if By::agent_said(d) {
+            let said = quoted_under(&format!("{answer}{note}"), lang);
             return Some(tr!(
                 lang,
-                "- [已回答] 派出这个任务的 Agent 回答了你交出的问题，不是用户说的：{answer}{note}",
-                "- [Answered] The Agent that dispatched this run answered the question you handed over; these are not the user's words: {answer}{note}"
+                "- [已回答] 派出这个任务的 Agent 回答了你问的问题，不是用户说的{said}",
+                "- [Answered] The Agent that dispatched this run answered the question you asked; these are not the user's words{said}"
             ));
         }
         return Some(tr!(
@@ -519,7 +524,8 @@ fn succeeded_entry(run: &Run, e: &Event, d: &Value, subtask: &str, it: &str, nam
     };
     let texts = |k: &str| -> Vec<&str> { d[k].as_array().into_iter().flatten().filter_map(Value::as_str).collect() };
     let summary = d["summary"].as_str().unwrap_or_default();
-    let mut msg = tr!(lang, "- [完成] {it}· {name}：{summary}", "- [Done] {it} · {name}: {summary}");
+    let summary = quoted_under(summary, lang);
+    let mut msg = tr!(lang, "- [完成] {it}· {name}{summary}", "- [Done] {it} · {name}{summary}");
     if let Some(ms) = d["durationMs"].as_i64() {
         // The tokens the session carries into a follow-up, and their share of the window.
         let context = match (d["contextUsed"].as_i64(), d["contextSize"].as_i64(), d["contextRatio"].as_f64()) {
@@ -560,7 +566,8 @@ fn succeeded_entry(run: &Run, e: &Event, d: &Value, subtask: &str, it: &str, nam
     Some(msg)
 }
 
-/// A collaborator asking for its subtask to be split, with the subtasks it proposes.
+/// A collaborator asking for its subtask to be split, with the subtasks it proposes, as older runs have it;
+/// it is a question now.
 fn split_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String {
     let sep = lang.list_sep();
     let items: Vec<String> = d["subtasks"]
@@ -583,15 +590,16 @@ fn split_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String
         .as_str()
         .filter(|s| !s.is_empty())
         .map(|s| {
-            let s = clip(s, INLINE_ITEM);
-            tr!(lang, "\n  已完成部分：{s}", "\n  Done so far: {s}")
+            let s = quoted_under(&clip(s, INLINE_ITEM), lang);
+            tr!(lang, "\n  已完成部分{s}", "\n  Done so far{s}")
         })
         .unwrap_or_default();
-    let (reason, items) = (clip(d["reason"].as_str().unwrap_or(&e.text), INLINE_ITEM), items.join(lang.item_sep()));
+    let reason = quoted_under(&clip(d["reason"].as_str().unwrap_or(&e.text), INLINE_ITEM), lang);
+    let items = quoted_under(&items.join("\n"), lang);
     tr!(
         lang,
-        "- [请求拆分] {it}· {name}：{reason}{completed}\n  建议拆出：{items}",
-        "- [Split requested] {it} · {name}: {reason}{completed}\n  Proposed subtasks: {items}"
+        "- [请求拆分] {it}· {name}{reason}{completed}\n  建议拆出{items}",
+        "- [Split requested] {it} · {name}{reason}{completed}\n  Proposed subtasks{items}"
     )
 }
 
@@ -606,7 +614,7 @@ fn numbered(run: &Run, d: &Value) -> String {
 /// A collaborator's approval that waits for the lead: what it wants to do, and what may be answered.
 fn approval_entry(lang: Lang, d: &Value, it: &str, name: &str, n: &str) -> String {
     let approval = Approval::of(d);
-    let asks = approval.as_read(d, lang).replace('\n', "\n  ");
+    let asks = quoted_under(&approval.as_read(d, lang), lang);
     let options: Vec<String> = permission::offered(&d["options"], lang)
         .into_iter()
         .filter(|o| !o.disabled(approval.hidden))
@@ -615,8 +623,8 @@ fn approval_entry(lang: Lang, d: &Value, it: &str, name: &str, n: &str) -> Strin
     let options = options.join(" / ");
     tr!(
         lang,
-        "- [审批] {it}· {name} 等你决定{n}：{asks}\n  选项：{options}。用 janus.reply 回答，subtask 写它的编号，text 开头写选哪一项。你定不了就不答，会转给用户。",
-        "- [Approval] {it} · {name} waits for you to decide{n}: {asks}\n  Options: {options}. Answer with janus.reply: its number as subtask, and text that begins with the option you pick. Leave it if you cannot decide; it goes to the user."
+        "- [审批] {it}· {name} 等你决定{n}{asks}\n  选项：{options}。用 send 回答：to 写它的编号，text 开头写选哪一项。你定不了就不答，会转给用户。",
+        "- [Approval] {it} · {name} waits for you to decide{n}{asks}\n  Options: {options}. Answer with send: its number in to, and text that begins with the option you pick. Leave it if you cannot decide; it goes to the user."
     )
 }
 
@@ -626,20 +634,18 @@ fn question_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str, n: &st
         .as_array()
         .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
-    let question = d["question"].as_str().unwrap_or(&e.text);
-    let options = if options.is_empty() {
-        String::new()
-    } else {
+    let mut question = d["question"].as_str().unwrap_or(&e.text).to_string();
+    if !options.is_empty() {
         let options = options.join(" / ");
-        tr!(lang, "（选项：{options}）", " (options: {options})")
-    };
-    let options = match d["recommend"].as_str() {
-        Some(r) => options + &tr!(lang, "，建议：{r}", "; recommends: {r}"),
-        None => options,
-    };
+        question.push_str(&tr!(lang, "\n选项：{options}", "\nOptions: {options}"));
+    }
+    if let Some(r) = d["recommend"].as_str() {
+        question.push_str(&tr!(lang, "\n建议：{r}", "\nRecommends: {r}"));
+    }
+    let question = quoted_under(&question, lang);
     tr!(
         lang,
-        "- [提问] {it}· {name} 等你回答{n}：{question}{options}",
-        "- [Question] {it} · {name} waits for your answer{n}: {question}{options}"
+        "- [提问] {it}· {name} 等你回答{n}{question}",
+        "- [Question] {it} · {name} waits for your answer{n}{question}"
     )
 }

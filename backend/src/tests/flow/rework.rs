@@ -32,7 +32,7 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
     assert!(board.contains("没能回到 T1 原来的会话（上下文已经超过 75%）"), "{board}");
 
     // A new subtask continuing T1's session, now known to be 80% full: refused when it is
-    // submitted, as retry refuses it, not quietly started in a new session.
+    // submitted, as doing it over there is, not quietly started in a new session.
     let (text, err) = tool(
         &h.app,
         &run,
@@ -46,8 +46,11 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
 
     // Back into T1's own session, 80% full: refused on the spot, so the lead writes what a new
     // session needs to know instead of believing the old context is there.
-    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "continue" })).await;
-    assert!(err && text.contains("上下文已用了 80%") && text.contains("session=\"new\""), "{text}");
+    let (text, err) = tool(&h.app, &run, "lead", "send", json!({ "to": "T1", "text": "再补一节" })).await;
+    assert!(err && text.contains("上下文已用了 80%") && text.contains("redo"), "{text}");
+    let redo = json!({ "redo": [{ "id": "T1", "session": "continue", "note": "再补一节" }] });
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", redo).await;
+    assert!(err && text.contains("上下文已用了 80%") && text.contains("new"), "{text}");
     assert!(subtask_event(&events(&h.app, &run), "subtask.succeeded", "T1"));
     assert!(
         !events(&h.app, &run)
@@ -55,18 +58,18 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
             .any(|e| e.kind.as_str() == "subtask.reopened" && e.subtask.as_deref() == Some("T1"))
     );
 
-    // Disable `loadSession` and ask `retry` for `session: "continue"`: falls back cleanly to `session/new`.
+    // Disable `loadSession` and redo it with `session: "continue"`: falls back cleanly to `session/new`.
     std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
     let (_, err) = tool(
         &h.app,
         &run,
         "lead",
-        "retry",
-        json!({ "subtask": "T2", "description": "换个做法", "session": "continue" }),
+        "orchestrate",
+        json!({ "redo": [{ "id": "T2", "session": "continue", "note": "换个做法" }] }),
     )
     .await;
     assert!(!err);
-    wait_until(&h.app, &run, "T2 succeeded on retry", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    wait_until(&h.app, &run, "T2 succeeded when done over", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     let t2_a3 = events(&h.app, &run)
         .into_iter()
         .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T2") && e.attempt == Some(3))

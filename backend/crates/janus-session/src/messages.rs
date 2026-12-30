@@ -2,11 +2,12 @@
 //! queueing.
 
 use crate::Sessions;
-use crate::action::By;
+use crate::action::{By, Said};
 use crate::*;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use janus_base::text::clip;
 use janus_model::dispatch::HandedBack;
+use janus_model::quote::quoted;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
@@ -110,17 +111,29 @@ impl Sessions {
                 d["replaces"] = json!(taken);
             }
             with.by.mark(d);
-            if with.unmerged {
-                d["unmerged"] = json!(true);
-            }
             if !with.questions.is_empty() {
                 d["questions"] = json!(with.questions.iter().map(|q| &q.key).collect::<Vec<_>>());
             }
         }
         self.emit(h, e);
-        let unmerged = with.unmerged.then_some(id.as_str());
-        let text = as_read(text, with.taken.map(|(_, said)| said), with.questions, unmerged, h.hub().lang);
+        let text = as_read(text, with.taken.map(|(_, said)| said), with.questions, h.hub().lang);
         Msg { id, text, from: Sender::User }
+    }
+
+    /// `message` to the lead of record `id`, which never had a session and keeps its files in `dirs`: its first one takes
+    /// it with the others that never reached it.
+    pub fn record_from_person(&self, id: &str, dirs: &janus_base::layout::RecordDirs, m: Said<'_>) -> Result<()> {
+        let said = janus_base::text::message(m.text);
+        if said.is_empty() && m.images.is_empty() {
+            bail!("消息不能为空");
+        }
+        let images = janus_model::attachments::save(dirs, m.images)?;
+        let text = janus_model::attachments::with_lines(&said, &images);
+        let (_, mut e) = message_event(m.by.actor(), "lead", "", &text, &images);
+        if let Some(data) = &mut e.data {
+            m.by.mark(data);
+        }
+        self.record(id, e).map(drop)
     }
 
     /// How a sent message went in.
@@ -698,34 +711,19 @@ pub(crate) struct ReadWith<'a> {
     /// The questions the agent handed the person that are still open (`Sessions::open_questions`).
     pub questions: &'a [OpenQuestion],
     pub by: By,
-    /// The run's result is on no branch (`Said::unmerged`).
-    pub unmerged: bool,
 }
 
 /// The person's message `text` as its agent reads it: after the one they took back that the agent
 /// had read (`taken`), it goes by this one instead (`after_retract`); the questions the agent
-/// handed them that are still open (`questions`) follow it (`open_questions`), and so does which
-/// message it is while the run's result is on no branch (`unmerged`, its id), for `merge`.
+/// handed them that are still open (`questions`) follow it (`open_questions`).
 pub(crate) fn as_read(
     text: &str,
     taken: Option<&str>,
     questions: &[OpenQuestion],
-    unmerged: Option<&str>,
     lang: janus_base::lang::Lang,
 ) -> String {
     let before = taken.map(|t| after_retract(t, lang)).unwrap_or_default();
-    let merge = unmerged.map(|id| goes_by(id, lang)).unwrap_or_default();
-    format!("{before}{text}{}{merge}", open_questions(questions, lang))
-}
-
-/// What the lead reads after the person's word `id` (a message, or an answer by its question's
-/// key) while the run's result is on no branch: how it merges when they ask for that.
-pub fn goes_by(id: &str, lang: janus_base::lang::Lang) -> String {
-    janus_base::tr!(
-        lang,
-        "\n\n（交付的结果还没放进分支。这句话明确要求合并时才用 merge，message 填 {id}。）",
-        "\n\n(The delivered result is not on the branch yet. Only if these words clearly ask for the merge, use merge with message {id}.)"
-    )
+    format!("{before}{text}{}", open_questions(questions, lang))
 }
 
 /// What goes before the person's next message to an agent that read the one they took back
@@ -750,8 +748,8 @@ fn open_questions(questions: &[OpenQuestion], lang: janus_base::lang::Lang) -> S
     let list: String = questions.iter().map(|q| format!("\n- {}{sep}{}", q.named, clip(&q.asks, 200))).collect();
     janus_base::tr!(
         lang,
-        "\n\n（你用 ask_user 交给用户、还在等回答的问题：{list}\n这条消息答到的，用 settle_questions 按编号撤回。）",
-        "\n\n(Questions you handed the user with ask_user that still wait for an answer:{list}\nWithdraw those this message answers with settle_questions, by number.)"
+        "\n\n（你交给用户、还在等回答的问题：{list}\n这条消息答到的，用 settle_questions 按编号撤回。）",
+        "\n\n(Questions you handed the user that still wait for an answer:{list}\nWithdraw those this message answers with settle_questions, by number.)"
     )
 }
 
@@ -779,7 +777,9 @@ pub struct Peeked {
 fn notes_text(notes: &[Msg], lang: janus_base::lang::Lang) -> String {
     let mut p = String::new();
     for &from in Sender::ALL {
-        let lines: Vec<String> = notes.iter().filter(|n| n.from == from).map(|n| format!("- {}", n.text)).collect();
+        // The lead's own words, marked as another agent's.
+        let line = |n: &Msg| if from == Sender::Lead { quoted(&n.text) } else { format!("- {}", n.text) };
+        let lines: Vec<String> = notes.iter().filter(|n| n.from == from).map(line).collect();
         if lines.is_empty() {
             continue;
         }

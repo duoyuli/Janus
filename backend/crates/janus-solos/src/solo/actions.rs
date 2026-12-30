@@ -41,7 +41,7 @@ impl Solos {
                 Ok(())
             }
             RecordAction::Message { text, images, to, by } => {
-                let said = Said { text, images, by: *by, unmerged: false };
+                let said = Said { text, images, by: *by };
                 self.sessions.message(&**solo, said, to, &to.member, |text| {
                     self.title_by_first_message(solo, text)?;
                     Ok(false)

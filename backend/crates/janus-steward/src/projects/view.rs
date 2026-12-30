@@ -3,7 +3,31 @@
 //! drafts waiting for that go.
 
 use super::*;
+use crate::store::activity::PassedTo;
 use janus_base::here;
+
+/// What going to `to` means for the person, under a draft.
+fn how(to: &PassedTo, l: Lang) -> String {
+    match to {
+        PassedTo::Liaison { .. } => tr!(
+            l,
+            "它先弄清背景，再决定派给谁，做完由它核对。",
+            "It finds out the background, decides who does it, and checks the result."
+        ),
+        PassedTo::Team { .. } | PassedTo::Chat { project: Some(_), .. } => tr!(
+            l,
+            "你点了名，所以不经过接口人，结果由你自己看。",
+            "You named who does it, so it skips the liaison, and the result is yours to judge."
+        ),
+        PassedTo::Chat { project: None, .. } => {
+            tr!(
+                l,
+                "不属于任何项目，在一个新的空文件夹里做。",
+                "It belongs to no project, and works in a new empty folder."
+            )
+        }
+    }
+}
 
 impl Steward {
     /// The steward's handoffs page: how handing off goes (and what it sends where), each project
@@ -23,10 +47,12 @@ impl Steward {
             .iter()
             .map(|d| {
                 let code = d.code.unwrap_or_default();
+                let to = self.passed(d, l);
                 json!({
                     "id": d.id,
                     "code": code,
-                    "to": self.passed(d, l).words(l),
+                    "to": to.goes(l),
+                    "how": how(&to, l),
                     // Empty for a temporary chat, whose name says so.
                     "project": d.to.project,
                     "projectName": self.project_name(&d.to.project, l),
@@ -34,7 +60,6 @@ impl Steward {
                     "whoName": self.who_name(&d.to.who, l),
                     "title": goal_title(&d.goal),
                     "goal": d.goal,
-                    "context": d.context,
                     "words": d.asked.said().map(|m| quoted(&m.words, m.via, m.at, c, l)),
                     "at": c.date_time(d.created_at, l),
                     "hint": match d.asked.via() {
@@ -54,7 +79,7 @@ impl Steward {
                 json!({
                     "run": (!chat).then_some(&row.id),
                     "solo": chat.then_some(&row.id),
-                    "to": self.passed(d, l).words(l),
+                    "to": self.passed(d, l).goes(l),
                     "title": row_title(row, l),
                     "state": pill.text,
                     "tone": pill.tone,
@@ -76,13 +101,13 @@ impl Steward {
                 )),
                 step(tr!(l, "管家选项目、写诉求", "It picks a project and writes what you want"), tr!(
                     l,
-                    "项目里的事都交给接口人：由它弄清背景，再派给 Agent 或团队，你点名谁做它会照办。不需要项目文件夹的，开一个临时对话，交给一个 Agent。Janus 把你的原话原样附上，以原话为准。",
-                    "Work in a project always goes to the liaison, who finds out the background and has an Agent or a team do it; name who should and it does as you say. Work that needs no project's folder goes to a temporary chat with one Agent. Janus attaches your own words as they are, and they win."
+                    "你没说谁来做，项目里的事就交给接口人：由它弄清背景，再派给 Agent 或团队，做完由它核对。你点名了 Agent 或团队，管家就直接交给它，结果由你自己看。不需要项目文件夹的，开一个临时对话，交给一个 Agent。Janus 把你的原话原样附上，以原话为准。",
+                    "When you do not say who does it, work in a project goes to the liaison, who finds out the background, has an Agent or a team do it and checks the result. Name an Agent or a team and the steward hands it straight to them, and the result is yours to judge. Work that needs no project's folder goes to a temporary chat with one Agent. Janus attaches your own words as they are, and they win."
                 )),
                 step(tr!(l, "先写成草稿，等你确认", "Drafted first, for your go"), tr!(
                     l,
-                    "目标写成草稿列在对话末尾，可以改目标和项目，临时对话还能换 Agent；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。项目页上打开了「让管家直接开工」的项目，马上开始，不停在草稿。",
-                    "The goal is a draft at the end of the conversation: you may edit it and its project, and for a temporary chat its Agent. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it. In a project whose page has \"Let the steward start work directly\" on, it starts right away, with no draft."
+                    "目标写成草稿列在对话末尾，可以改目标、项目和交给谁；你点「派出」或回复「派N」才转交，不想转就点「不用了」或回复「不派N」。项目页上打开了「让管家直接开工」的项目，马上开始，不停在草稿。",
+                    "The goal is a draft at the end of the conversation: you may edit it, its project and whom it goes to. It is handed off once you click Dispatch or reply \"dispatch N\". Click No Thanks, or reply \"skip N\", to drop it. In a project whose page has \"Let the steward start work directly\" on, it starts right away, with no draft."
                 )),
                 step(tr!(l, "做完了，消息回到对话", "It works, and you hear back"), tr!(
                     l,

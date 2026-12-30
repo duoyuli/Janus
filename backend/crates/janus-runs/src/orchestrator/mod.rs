@@ -8,7 +8,7 @@
 //! is the lead's conversation after delivery, `parking` says when a lead's session may close,
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
 //! results, `changes` keeps what the work changed, `critique` has it looked at before it is delivered,
-//! `in_folder` is a run in the person's folder itself, `merge` brings a worktree's result back, `merge_asked` when the person asks for it,
+//! `in_folder` is a run in the person's folder itself, `merge` brings a worktree's result back, `merged_with_git` finds one the lead or the person brought there,
 //! `actions` applies what the person does to a run, `asked_first` lets the chat that dispatched it answer first, `crew` changes its team, and `recovery` resumes runs and recovers them
 //! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
 //! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is the package `janus-holding`.
@@ -58,7 +58,7 @@ mod in_folder;
 mod issues_page;
 mod lifecycle;
 pub mod merge;
-pub mod merge_asked;
+pub mod merged_with_git;
 pub mod recovery;
 pub mod run_state;
 use merge::DeliveryMerge;

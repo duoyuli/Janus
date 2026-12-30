@@ -20,6 +20,7 @@ mod entries;
 mod files;
 mod janus;
 mod lookup;
+mod said;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -43,11 +44,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-pub(crate) use entries::{Listing, told};
 pub(crate) use files::lines;
-pub(crate) use janus::{Whole, with_whom};
+pub(crate) use janus::with_whom;
 pub(crate) use lookup::Asked;
 pub(crate) use lookup::arguments;
+pub(crate) use said::said;
 
 /// How many of Janus's events one part reads.
 const EVENTS: usize = 300;

@@ -52,12 +52,12 @@ pub struct Watch {
     pub human: bool,
     /// Questions, approvals and forms of this attempt waiting on a person (`Held` guards).
     pub waits: u32,
-    /// Current phase and latest tool title, shown in `janus.wait` live pulse on timeout.
+    /// Current phase and latest tool title, shown in `wait` live pulse on timeout.
     pub phase: MemberStatus,
     pub last_tool: String,
     /// Recent finished tool calls, for loop detection.
     pub calls: CallLoop,
-    /// A goal's lead was told by `janus.wait` to wait in its own way (`NativeWait`) and has done
+    /// A goal's lead was told by `wait` to wait in its own way (`NativeWait`) and has done
     /// nothing since: its silence is the wait's, and the board wakes it. A Codex runtime that
     /// does not report `sleep` shows nothing else of it.
     pub told_to_wait: bool,

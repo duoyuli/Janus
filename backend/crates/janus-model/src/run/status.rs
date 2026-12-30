@@ -25,7 +25,7 @@ wire_enum! {
         Succeeded = "succeeded",
         Failed = "failed",
         Cancelled = "cancelled",
-        /// The lead dropped the subtask with `cancel`.
+        /// The lead dropped the subtask with `stop`.
         SkippedByDecision = "skipped_by_decision",
     }
 }

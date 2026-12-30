@@ -18,6 +18,7 @@ use janus_base::numbered::{self, Asked, LISTED, Record};
 use janus_base::search;
 use janus_base::text::{Clock, one_line};
 use janus_base::tr;
+use janus_model::quote::quoted;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
 
@@ -132,7 +133,15 @@ impl Page<'_> {
     }
 
     fn block(&self, i: usize, text: &str) -> String {
-        format!("{}\n{}", self.head(i), set_in(text))
+        format!("{}\n{}", self.head(i), self.laid(i, text))
+    }
+
+    /// `text` of entry `i` under its head: a run's words quoted, as the model got them.
+    fn laid(&self, i: usize, text: &str) -> String {
+        match self.said[i].1.kind {
+            MessageKind::Team => quoted(text),
+            _ => set_in(text),
+        }
     }
 
     fn cut(&self, i: usize, whole: usize) -> String {
@@ -147,7 +156,8 @@ impl Page<'_> {
         let Some((newest, last)) = self.said.last() else {
             return tr!(l, "对话里还没有更早的消息。", "Nothing was said earlier in this conversation.");
         };
-        let block = |i: usize, left| numbered::long(&self.head(i), &self.words(i), set_in, left, numbers[i], l);
+        let block =
+            |i: usize, left| numbered::long(&self.head(i), &self.words(i), |t| self.laid(i, t), left, numbers[i], l);
         let Some(part) = SAID.part(&numbers, after, block, l) else {
             return SAID.nothing_newer(*newest, &self.at(last), l);
         };
@@ -170,7 +180,7 @@ impl Page<'_> {
         let text = self.words(i);
         let whole = text.chars().count();
         let Some(words) = words.filter(|_| whole > LISTED) else {
-            let mut out = format!("{}\n{}", self.head(i), numbered::full(&text, set_in, l));
+            let mut out = format!("{}\n{}", self.head(i), numbered::full(&text, |t| self.laid(i, t), l));
             if whole > LISTED {
                 out.push_str(&tr!(
                     l,

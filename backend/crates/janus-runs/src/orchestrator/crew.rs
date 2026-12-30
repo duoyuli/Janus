@@ -18,7 +18,7 @@ use janus_session::SendTo;
 
 impl Run {
     /// Subtask `t` has not ended and whoever was to do it left the team: nobody starts it until
-    /// the lead gives it to someone (`retry` with `member`) or cancels it.
+    /// the lead gives it to someone (`redo` with `member`) or stops it.
     pub fn unassigned(&self, t: &Subtask) -> bool {
         !t.status().terminal() && self.hub.member(&t.member).is_none()
     }
@@ -162,8 +162,8 @@ fn note_for_lead(joined: &[Member], left: &[Member], open: &[(String, String)], 
         let lines = lines.collect::<Vec<_>>().join("\n");
         p.push_str(&tr!(
             lang,
-            "\n\n这些子任务没有人做了，已经停下，等你另派：\n{lines}\n用 janus.retry 带上 member 交给现在的协作者，不需要了就用 janus.cancel 取消。",
-            "\n\nNobody does these subtasks now; they are stopped until you hand them on:\n{lines}\nGive each to someone in the team with janus.retry and member, or cancel it with janus.cancel."
+            "\n\n这些子任务没有人做了，已经停下，等你另派：\n{lines}\n用 orchestrate 的 redo 写明 member，交给现在的协作者；不需要了就用 stop 取消。",
+            "\n\nNobody does these subtasks now; they are stopped until you hand them on:\n{lines}\nGive each to someone in the team with redo of orchestrate, naming member, or cancel it with stop."
         ));
     }
     if !joined.is_empty() {

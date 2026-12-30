@@ -29,9 +29,9 @@ def goal_codex(ctx, c):
     c(("你是 Janus 团队的负责人" in brief or "You are the lead of the Janus team" in brief) and "janus.orchestrate" not in brief,
       "负责人说明在系统层注入，先于 /goal；说明里不列工具，工具由看板服务器的 instructions 列出")
     c("[Image 1]" in brief and re.search(r"[/\\]attachments[/\\]", brief), "随目标粘贴的图片以路径写进负责人说明")
-    c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "issues", "merge", "ask_user",
-                       "settle_questions", "recall", "remember", "publish_artifact", "read_artifact"],
-      "负责人有 11 个看板工具（含写明哪些问题不改的 issues、撤回已答问题的 settle_questions、按用户的要求合并的 merge）、项目记忆的读写和 Artifacts 的 2 个工具")
+    c(lead.tools() == ["orchestrate", "send", "status", "stop", "ask", "wait", "amend", "issues", "settle_questions",
+                       "recall", "remember", "publish_artifact", "read_artifact"],
+      "负责人有 9 个协作工具（含写明哪些问题不改的 issues、撤回已答问题的 settle_questions）、项目记忆的读写和 Artifacts 的 2 个工具")
 
     # Validation first: every problem at once, and nothing starts.
     text, err = lead.call("orchestrate", {"subtasks": [
@@ -49,7 +49,7 @@ def goal_codex(ctx, c):
 
     # Each session's board URL is bound to its owner.
     t1 = t.fake.board(run.id, "T1")
-    c(t1.tools() == ["board_post", "board", "submit", "ask", "recall", "remember"],
+    c(t1.tools() == ["submit", "ask", "status", "board_post", "recall", "remember"],
       "协作者只有自己的 4 个工具（含交结果的 submit 和提问的 ask）和项目记忆的读写，没有 Artifacts 的工具")
     text, err = t1.call("board_post", {"kind": "progress", "text": "笔记写了一半"})
     c(not err, "协作者写回进展")
@@ -65,14 +65,13 @@ def goal_codex(ctx, c):
     answered = []
     def answer(board):
         if not answered and "[提问] T2" in board:
-            text, err = lead.call("reply", {"subtask": "T2", "text": "alpha"})
-            answered.append(not err and "已回答" in text)
+            answered.append("已回答" in run.answer("T2", "alpha"))
     board = run.read_board(lambda b: "[完成] T2" in b, on=answer)
     c(answered == [True], "负责人在看板上回答协作者的提问")
     c("[进展] T1" in board and "[完成] T1" in board and "按回答 alpha 完成" in board, "回答回到 T2 的会话，T2 按回答完成")
     c(not run.has("question.escalated"), "协作者的提问先到负责人，不打扰用户")
-    detail, err = lead.call("board", {"subtask": "T1"})
-    c(not err and "notes.md" in detail, "janus.board 传 subtask 列出 T1 改过的文件")
+    detail, err = lead.call("status", {"id": "T1"})
+    c(not err and "notes.md" in detail, "janus.status 传 id 列出 T1 改过的文件")
 
     delivered = run.finish("目标已完成：笔记写好了")
     c("笔记写好了" in delivered["data"]["summary"], "交付摘要来自负责人的最后回复")
@@ -161,7 +160,7 @@ def goal_claude(ctx, c):
     c(True, "插话被读到后记为送达")
     text, _ = lead.call("wait", {"timeout_sec": 1})
     c("[提问] T1" not in text, "推送过的消息不再由 wait 返回")
-    lead.call("reply", {"subtask": "T1", "text": "beta"})
+    run.answer("T1", "beta")
     run.wait_event("subtask.succeeded", subtask="T1")
     run.finish("页面修好了")
     c(run.status() == "delivered", "第一个目标交付")
@@ -173,7 +172,7 @@ def goal_claude(ctx, c):
     run.orchestrate(subtask("T2", m1))
     t.fake.wait_call("[提问] T2", 30)
     c(not run.has("question.escalated"), "交付后负责人推进新目标时，协作者的提问推送给负责人，不转给用户")
-    lead.call("reply", {"subtask": "T2", "text": "alpha"})
+    run.answer("T2", "alpha")
     run.wait_event("subtask.succeeded", subtask="T2")
     run.act("message", text="页脚参考这张图", member="lead", images=[{"data": PNG, "name": "页脚.png", "mimeType": "image/png"}])
     t.fake.wait_call("steer 页脚参考这张图")
@@ -239,7 +238,7 @@ def usage(ctx, c):
     lead = run.lead()
     def answer(board):
         if "[提问] T3" in board and not run.has("question.answered", subtask="T3"):
-            lead.call("reply", {"subtask": "T3", "text": "alpha"})
+            run.answer("T3", "alpha")
     run.read_board(lambda b: all(f"[完成] {x}" in b for x in ("T1", "T2", "T3")), on=answer)
     run.finish("用量都记下了")
     ledger = ctx.api("GET", f"{ctx.at(run.id)}/usage")

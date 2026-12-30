@@ -10,8 +10,7 @@ use serde_json::Value;
 
 /// The tools that still go by one of these names and are not the common one yet, by role. Take a line
 /// out as its role changes over; one that no longer holds fails the test.
-const NOT_YET: &[(&str, &str)] =
-    &[("steward", "dispatch"), ("liaison", "dispatch"), ("liaison", "stop"), ("loop", "dispatch"), ("member", "ask")];
+const NOT_YET: &[(&str, &str)] = &[("liaison", "dispatch"), ("liaison", "stop"), ("loop", "dispatch")];
 
 /// Every role's tools, as `tools/list` has them.
 fn roles(lang: Lang) -> Vec<(&'static str, Vec<Value>)> {

@@ -12,6 +12,7 @@ use janus_base::text::{first_line, joined_zh, plain};
 use janus_base::tr;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::Face;
+use janus_library::employee::looks::Looks;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
@@ -87,16 +88,19 @@ enum At {
 }
 
 /// What the state of a record says of it, before it is put in words.
-struct Standing {
+#[derive(Clone, Debug)]
+pub(super) struct Standing {
     at: At,
     state: Pill,
     detail: String,
     can_stop: bool,
+    /// `Item::place`.
+    place: String,
 }
 
 impl Standing {
     fn new(at: At, text: impl Into<String>, tone: Tone, detail: String) -> Standing {
-        Standing { at, state: Pill { text: text.into(), tone }, detail, can_stop: false }
+        Standing { at, state: Pill { text: text.into(), tone }, detail, can_stop: false, place: String::new() }
     }
 }
 
@@ -113,22 +117,9 @@ impl Pages {
         let looks = self.library.looks()?;
         let mut items = vec![];
         for row in rows {
-            let s = self.standing(row, by, lang)?;
             let who = self.library.who_does(row, lang)?;
-            items.push(Item {
-                id: row.id.clone(),
-                owner: row.kind.owner(),
-                title: row_title(row, lang),
-                to: Destination::Here { who: &who, team: row.kind.owner() == LogOwner::Run }.text(lang),
-                place: self.views.current(&row.id, |f| in_folder(f, lang))?,
-                who,
-                people: self.library.people_of(&row.snapshot, &looks),
-                state: s.state,
-                detail: s.detail,
-                waiting: s.at == At::Waiting,
-                can_stop: s.can_stop,
-                at: s.at,
-            });
+            let to = Destination::Here { who: &who, team: row.kind.owner() == LogOwner::Run }.text(lang);
+            items.push(self.item(row, self.standing(row, by, lang)?, (who, to), &looks, lang));
         }
         items.sort_by_key(|i| i.at);
         let count = |at| items.iter().filter(|i| i.at == at).count();
@@ -141,6 +132,31 @@ impl Pages {
             waiting,
             items,
         })
+    }
+
+    /// `row` as its card, how it stands being `s`; `(who, to)`: who does it, and where it went in words.
+    pub(super) fn item(
+        &self,
+        row: &RecordRow,
+        s: Standing,
+        (who, to): (String, String),
+        looks: &Looks,
+        lang: Lang,
+    ) -> Item {
+        Item {
+            id: row.id.clone(),
+            owner: row.kind.owner(),
+            title: row_title(row, lang),
+            who,
+            to,
+            place: s.place,
+            people: self.library.people_of(&row.snapshot, looks),
+            state: s.state,
+            detail: s.detail,
+            waiting: s.at == At::Waiting,
+            can_stop: s.can_stop,
+            at: s.at,
+        }
     }
 
     /// The chat that dispatched `row`, while there is one.
@@ -163,7 +179,12 @@ impl Pages {
     }
 
     /// How `row`, dispatched by `by`, stands now.
-    fn standing(&self, row: &RecordRow, by: &Dispatcher, l: Lang) -> Result<Standing> {
+    pub(super) fn standing(&self, row: &RecordRow, by: &Dispatcher, l: Lang) -> Result<Standing> {
+        let place = self.views.current(&row.id, |f| in_folder(f, l))?;
+        Ok(Standing { place, ..self.stands(row, by, l)? })
+    }
+
+    fn stands(&self, row: &RecordRow, by: &Dispatcher, l: Lang) -> Result<Standing> {
         let live = self.records.live(&row.id);
         let asks = self.views.asks_of(row, live, l)?;
         if let Some(asked) = asks.pending.iter().find(|p| p.you) {
@@ -221,6 +242,25 @@ fn stopped(l: Lang, half_done: bool) -> Standing {
         Tone::Gray,
         if half_done { kept.into() } else { String::new() },
     )
+}
+
+impl Standing {
+    /// How a chat that hands work out stands with `below`, what it handed out, once its own turn is over: it
+    /// waits when one of them waits for the person, and is at work while any goes on.
+    pub(super) fn over(self, below: &[Standing], l: Lang) -> Standing {
+        if self.at != At::Finished {
+            return self;
+        }
+        if let Some(waits) = below.iter().find(|s| s.at == At::Waiting) {
+            return Standing { can_stop: false, place: self.place, ..waits.clone() };
+        }
+        let n = below.iter().filter(|s| s.at == At::Running).count();
+        if n == 0 {
+            return self;
+        }
+        let detail = tr!(l, "派出的 {n} 件在做", "{n} it handed out in progress");
+        Standing { place: self.place, ..Standing::new(At::Running, l.pick("干活中", "Working"), Tone::Blue, detail) }
+    }
 }
 
 /// Whether whoever leads it is in a turn, or about to begin one.

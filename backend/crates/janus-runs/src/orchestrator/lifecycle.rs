@@ -345,10 +345,8 @@ impl Runs {
                 | DeliveryMerge::Uncommitted { .. }
                 | DeliveryMerge::Held(_) => false,
             };
-            let mut asked = None;
             if let DeliveryMerge::Merged { text, data, .. } | DeliveryMerge::Committed { text, data, .. } = &merge {
                 self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));
-                asked = janus_model::run::merge::Asked::of(data);
             }
             let note = match (&run.worktree, &run.direct) {
                 (Some(w), _) => self.delivery_note(&run.hub.id, w, &merge, again),
@@ -360,11 +358,7 @@ impl Runs {
                 DeliveryMerge::HandBack(hand) if !again => Some(hand),
                 _ => None,
             };
-            let mut said = json!({ "state": state, "note": note });
-            if let Some(asked) = asked {
-                said["asked"] = json!(asked.text);
-            }
-            (said, hand_back)
+            (json!({ "state": state, "note": note }), hand_back)
         });
         // What the next round's changes are told from.
         let outcome = if merge.is_some() { self.files_print(run) } else { files };
@@ -385,7 +379,10 @@ impl Runs {
                 let of =
                     |e: &&Event| e.kind() == EventKind::SubtaskSkippedByDecision && e.subtask.as_deref() == Some(id);
                 let reason = events.iter().rfind(of)?.data.as_ref()?["reason"].as_str()?;
-                (!reason.is_empty()).then(|| reason.to_string())
+                Some(match reason.is_empty() {
+                    true => run.hub.lang.pick("没有写原因", "no reason was given").to_string(),
+                    false => reason.to_string(),
+                })
             };
             let not_done: Vec<NotDone> = subtasks
                 .iter()

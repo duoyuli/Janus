@@ -186,9 +186,23 @@ pub(super) async fn post_ok(h: &Harness, path: &str, body: Value) -> Value {
     said
 }
 
-/// The id of what the person last told the lead: what the lead's `merge` goes by.
-pub(super) fn said(h: &Harness, run: &str) -> String {
-    let theirs = |e: &Event| e.kind.as_str() == "user.message" && e.actor == "user";
-    let last = events(&h.app, run).into_iter().rfind(theirs).and_then(|e| e.data).unwrap();
-    last["id"].as_str().unwrap().to_string()
+/// The person says `text` to the lead, whose turn does as it says in brackets and is over.
+pub(super) async fn ask_lead(h: &Harness, run: &str, text: &str) {
+    let turns = || events(&h.app, run).iter().filter(|e| e.kind.as_str() == "session.prompt").count();
+    let before = turns();
+    act(h, run, json!({ "type": "message", "member": "lead", "text": text }));
+    assert!(settle(&h.app, Duration::from_secs(60), || turns() > before).await, "{text}");
+    lead_idle(&h.app, run).await;
+}
+
+/// The lead answers what `subtask` last asked, by its number.
+pub(super) async fn answer_question(h: &Harness, run: &str, subtask: &str, text: &str) {
+    let asked = events(&h.app, run)
+        .into_iter()
+        .rfind(|e| e.kind.as_str() == "question.asked" && e.subtask.as_deref() == Some(subtask))
+        .and_then(|e| e.data)
+        .unwrap();
+    let to = h.app.sessions.named(run, asked["key"].as_str().unwrap());
+    let (said, err) = tool(&h.app, run, "lead", "send", json!({ "to": to, "text": text })).await;
+    assert!(!err && to.starts_with('#') && said.contains("已"), "{to}: {said}");
 }

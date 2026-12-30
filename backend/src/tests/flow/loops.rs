@@ -347,8 +347,8 @@ async fn a_loop_answers_what_its_work_asks_before_the_person() {
     let project = h.app.solos.loop_def(&id).unwrap().project;
     let run = h.app.k.db.dispatched(&project, RunOrigin::Loop, "t").unwrap().unwrap().id;
     super::steward::lead_ready(&h.app, &run).await;
-    let asks = json!({ "question": "先修哪个？", "why": "要定", "options": ["A", "B"] });
-    let (text, err) = tool(&h.app, &run, "lead", "ask_user", asks).await;
+    let asks = json!({ "question": "先修哪个？", "options": ["A", "B"] });
+    let (text, err) = tool(&h.app, &run, "lead", "ask", asks).await;
     assert!(!err, "{text}");
     let question = numbered(&h, &solo, &run, "question.escalated");
     assert!(question != named && waits(&h, &run) == 0, "each has its own number");

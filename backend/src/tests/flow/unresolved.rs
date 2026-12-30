@@ -70,13 +70,9 @@ async fn unfinished_work_stays_off_the_branch_until_asked_for() {
     assert_eq!(evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count(), 1, "not delivered again");
     assert!(!has(&evs, "run.merged") && head(&h.repo) == tip && !h.repo.join("notes.md").exists());
 
-    // Asked for, it is brought back.
+    // Asked for, the lead brings it back with git.
     lead_idle(&h.app, &run).await;
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "就这样合并吧" }));
-    let asked = said(&h, &run);
-    lead_idle(&h.app, &run).await;
-    let (text, err) = tool(&h.app, &run, "lead", "merge", json!({ "message": asked })).await;
-    assert!(!err && text.contains("已合并到"), "{text}");
+    ask_lead(&h, &run, "就这样合并吧 [merge]").await;
     assert_eq!(status(&h.app, &run), "delivered");
     // What a Loop or the memory reads of the run says where the result is now.
     let told = janus_ports::GoalRuns::last_delivery_text(&*h.app.runs, &run).unwrap();
@@ -86,10 +82,8 @@ async fn unfinished_work_stays_off_the_branch_until_asked_for() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A result held off the branch goes on a new branch when the person asks for one: it is made at
-/// the result and recorded as a merge-back, the delivery says where the result is and nothing of
-/// the person's moves. What cannot be done is refused with nothing recorded. Asked for again
-/// without a branch, the result goes back to the one the run started on.
+/// A result held off the branch goes on a new branch when the person asks for one: the page, the text a Loop reads and the
+/// lists agree on where it is, and nothing of the person's moves. Asked for on theirs afterwards, it goes back there.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_held_result_goes_on_a_new_branch_when_the_person_asks() {
     let h = harness(
@@ -100,83 +94,28 @@ async fn a_held_result_goes_on_a_new_branch_when_the_person_asks() {
     let run = held(&h).await;
     let (tip, branch) = (head(&h.repo), git_branch(&h.repo));
     std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
-    let own = format!("janus/{run}");
-    let view = || h.app.pages.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
-
-    sh(&h.repo, &["branch", "theirs"]);
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先放到新分支" }));
-    let asked = said(&h, &run);
-    lead_idle(&h.app, &run).await;
-    let put = async |b: &str| tool(&h.app, &run, "lead", "merge", json!({ "message": asked, "branch": b })).await;
-    for name in ["theirs", "a..b", "theirs/x"] {
-        let (text, err) = put(name).await;
-        assert!(err, "{name:?} is refused: {text}");
-    }
-    let evs = events(&h.app, &run);
-    assert!(!["run.merged", "run.merge_asked", "run.merge_target"].iter().any(|k| has(&evs, k)), "nothing recorded");
-    assert_eq!(git_out(&h.repo, &["rev-parse", "theirs"]).trim(), tip);
-
-    let (text, err) = put(&own).await;
-    assert!(!err && text.contains(&own), "{text}");
+    ask_lead(&h, &run, "先放到新分支 [merge:aside]").await;
     let evs = events(&h.app, &run);
     let merged = evs.iter().find(|e| e.kind.as_str() == "run.merged").unwrap();
     let d = merged.data.clone().unwrap();
-    assert_eq!((merged.actor.as_str(), &d["branch"]), ("lead", &json!(own)));
-    assert_eq!(d["result"], json!(git_out(&h.repo, &["rev-parse", &own]).trim()));
-    assert_eq!(git_out(&h.repo, &["show", &format!("{own}:notes.md")]), "T1\n", "the result is there");
-    assert_eq!((head(&h.repo), git_branch(&h.repo)), (tip.clone(), branch.clone()), "theirs is as it was");
+    assert_eq!((merged.actor.as_str(), &d["branch"]), ("lead", &json!("aside")));
+    assert_eq!(d["result"], json!(git_out(&h.repo, &["rev-parse", "aside"]).trim()));
+    assert_eq!(git_out(&h.repo, &["show", "aside:notes.md"]), "T1\n", "the result is there");
+    assert_eq!((head(&h.repo), git_branch(&h.repo)), (tip, branch), "theirs is as it was");
     assert!(!h.repo.join("notes.md").exists() && h.repo.join("draft.md").exists());
-    // The page, the text a Loop reads and the lists agree on where it is.
-    let v = view();
+
+    let v = h.app.pages.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     let review = v.review.unwrap();
-    assert!(!review.held && !review.merge_waits && review.unfinished.any() && review.asked.contains("先放到新分支"));
+    assert!(!review.held && !review.merge_waits && review.unfinished.any());
     let git = v.page.git.unwrap();
-    assert!(git.to.starts_with(&format!("结果在新分支 {own}")), "{}", git.to);
-    assert_eq!(git.look.unwrap().command, format!("git switch {own}"));
+    assert!(git.to.starts_with("结果在新分支 aside"), "{}", git.to);
+    assert_eq!(git.look.unwrap().command, "git switch aside");
     let told = janus_ports::GoalRuns::last_delivery_text(&*h.app.runs, &run).unwrap();
-    assert!(told.contains(&format!("git switch {own}")) && !told.contains("还没合并进"), "{told}");
+    assert!(told.contains("git switch aside") && !told.contains("还没合并进"), "{told}");
 
-    // The person has it go back where it started.
-    std::fs::remove_file(h.repo.join("draft.md")).unwrap();
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "合并回原来的分支" }));
-    let asked = said(&h, &run);
-    lead_idle(&h.app, &run).await;
-    let (text, err) = tool(&h.app, &run, "lead", "merge", json!({ "message": asked })).await;
-    assert!(!err, "{text}");
+    ask_lead(&h, &run, "合并回原来的分支 [merge]").await;
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n", "on their branch");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// What putting the result on a branch would change of the person's is left alone: a branch the
-/// run made earlier that they checked out since, and work of the run's own left halfway.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_checked_out_branch_is_not_moved_under_the_person() {
-    let h = harness(
-        "unresolved-put-out",
-        &[("lead", false), ("m1", true)],
-        json!({ "T1": ["write:notes.md"], "T2": ["fail", "work-fail"] }),
-    );
-    let run = held(&h).await;
-    let copy = cwd_of(&h, &run);
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "放到新分支" }));
-    let asked = said(&h, &run);
-    lead_idle(&h.app, &run).await;
-    let put = async |b: &str| tool(&h.app, &run, "lead", "merge", json!({ "message": asked, "branch": b })).await;
-    let own = format!("janus/{run}");
-    sh(&h.repo, &["switch", "-q", "-c", &own]);
-    let (text, err) = put(&own).await;
-    assert!(err && text.contains("检出在"), "{text}");
-    assert!(!h.repo.join("notes.md").exists() && !has(&events(&h.app, &run), "run.merged"));
-    let merge_head = git_out(&copy, &["rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"]);
-    std::fs::write(merge_head.trim(), format!("{}\n", head(&h.repo))).unwrap();
-    let (text, _) = put("aside").await;
-    assert!(text.contains("没做完的合并"), "{text}");
-    assert!(!has(&events(&h.app, &run), "run.merged"));
-    std::fs::remove_file(merge_head.trim()).unwrap();
-    let (text, err) = put("aside").await;
-    assert!(!err, "{text}");
-    assert_eq!(git_out(&h.repo, &["show", "aside:notes.md"]), "T1\n");
-    assert_eq!(status(&h.app, &run), "delivered");
+    assert!(h.repo.join("draft.md").exists(), "what they have not committed stays");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -205,7 +144,14 @@ async fn a_held_run_at_work_again_can_be_stopped() {
     wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
-    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T2", "session": "new" })).await;
+    let (text, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T2", "session": "new", "note": "再试一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_status(&h.app, &run, "running").await;
     let r = h.app.runs.run(&run).unwrap();

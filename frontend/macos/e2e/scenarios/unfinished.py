@@ -1,7 +1,7 @@
 """What a delivery leaves unfinished (docs/domains/20261206-run_workdir.md#workdir_merge):
 the lead is told once before delivery what its round left failed, the delivery says so in its pill
 and its inbox entry, and its result stays off the person's branch until they ask for it in the
-conversation (docs/domains/20261206-run_workdir.md#workdir_merge_asked); reminders that need no work, such as a
+conversation (docs/domains/20261206-run_workdir.md#workdir_found); reminders that need no work, such as a
 critique done on the same kind of Agent, don't, and that delivery is merged at once."""
 
 import os
@@ -21,7 +21,7 @@ REPORT = "## 结论\n能做的都做了。\n\n## 风险\nT1 没做成"
 
 @scenario("unfinished")
 def unfinished(ctx, c):
-    """交付前核对和交付提醒的轻重：这一轮有失败的子任务时交付前告诉负责人一次再交付，状态胶囊、收件箱这一条和任务列表这一行都变橙色「已交付 · 有没完成的」，收件箱写明几个失败；结果先不放进用户的分支；负责人拿不出用户的话时 Janus 拒绝合并，用户在对话里说了合并才合并，卡片写明依据哪句话；看过任务页后交付从收件箱消失；只有「挑错的和做的是同一种 Agent」这类提醒时照常「已交付」，交付时就合并"""
+    """交付前核对和交付提醒的轻重：这一轮有失败的子任务时交付前告诉负责人一次再交付，状态胶囊、收件箱这一条和任务列表这一行都变橙色「已交付 · 有没完成的」，收件箱写明几个失败；结果先不放进用户的分支；用户在对话里说了合并，负责人用 git 合进分支，Janus 认出来，卡片不再等合并；看过任务页后交付从收件箱消失；只有「挑错的和做的是同一种 Agent」这类提醒时照常「已交付」，交付时就合并"""
     t = ctx.team("unfinished", members=("m1", "m2"), script={"T1": ["fail", "work-fail"], "T2": ["write:notes.md"]})
     start = _head(t.repo)
     branch = subprocess.run(["git", "-C", t.repo, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
@@ -83,27 +83,22 @@ def unfinished(ctx, c):
           and drawn(ctx.app.picture(f"{run.id}-mention")),
           f"应用：T2 开着时点「@你」，和负责人的对话跳到结果还没合并的那次交付（{mention['jump']}，{run.id}-mention.png）")
 
-    # The lead cannot merge on its own: Janus wants the person's words since the delivery.
-    text, err = run.lead().call("merge", {"message": "看起来可以合并"})
-    c(err and "没有合并" in text and "还没有说过话" in text and not run.has("run.merge_asked") and _head(t.repo) == start,
-      f"负责人拿不出用户的话时 Janus 拒绝合并，写明原因（{text}）")
-    early = run.has("user.message", to="lead")[0]["data"]["id"]
-    text, err = run.lead().call("merge", {"message": early})
-    c(err and "没有合并" in text and _head(t.repo) == start, f"Janus 自己发给负责人的消息不能当依据（{text.splitlines()[0]}）")
-    said = run.say("T1 不用管了，合并吧")
-    text, err = run.lead().call("merge", {"message": said})
+    run.say("T1 不用管了，合并吧 [merge]")
     merged = run.has("run.merged")[-1]
-    c(not err and f"已合并到分支 {branch}" in text and read_file(f"{t.repo}/notes.md") == "T2\n" and _head(t.repo) != start,
-      f"用户在对话里说了合并，负责人交给 Janus 合并：notes.md 进了用户的目录（{text}）")
-    c(merged["data"]["asked"] == {"message": said, "text": "T1 不用管了，合并吧"} and "依据：「T1 不用管了，合并吧」" in merged["text"],
-      f"合并的事件和审计记下依据的消息和原话（{merged['text']}）")
+    c(read_file(f"{t.repo}/notes.md") == "T2\n" and _head(t.repo) != start,
+      f"用户在对话里说了合并，负责人用 git 合进 {branch}：notes.md 进了用户的目录")
+    c((merged["data"]["by"], merged["data"]["branch"], merged["data"]["result"], merged["data"]["files"]) == ("lead", branch, _head(t.repo), 1),
+      f"Janus 认出结果已经在分支里，记下是负责人合的、哪个提交、改了几个文件（{merged['data']}）")
     after = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
-    c(after["capsule"]["tone"] != "amber" and not after["review"]["mergeWaits"] and after["review"]["asked"] == "依据你说的：「T1 不用管了，合并吧」"
-      and len(run.has("run.delivered")) == 1,
-      f"服务端：卡片写明依据哪句话合并的，不再是橙色，也没有再交付一次（{after['capsule']}，{after['review']['asked']}）")
-    ctx.ui(c, run.id, lambda r, s: r["capsule"] == after["capsule"]["text"] and r["review"]["asked"] == after["review"]["asked"]
+    c(after["capsule"]["tone"] != "amber" and not after["review"]["mergeWaits"] and len(run.has("run.delivered")) == 1,
+      f"服务端：不再是橙色，也没有再交付一次（{after['capsule']}）")
+    talk = ctx.api("GET", f"{ctx.at(run.id)}/view?session=member:lead&detail=1&lang=zh")["sessions"]["member:lead"]["rows"]
+    came = [x["post"]["brought"] for x in talk if (x.get("post") or {}).get("brought")]
+    c(len(came) == 1 and "负责人" in came[0]["title"] and branch in came[0]["title"] and came[0]["files"] == "改了 1 个文件"
+      and came[0].get("undo", "").startswith("git revert "), f"服务端：群聊里有一张合并的卡片，写明谁合的、改了几个文件、怎样撤回（{came}）")
+    ctx.ui(c, run.id, lambda r, s: r["capsule"] == after["capsule"]["text"]
            and not r["review"]["mergeWaits"] and r["git"]["to"] == after["page"]["git"]["to"],
-           "交付卡片合并结果下面写着「依据你说的：…」，右栏写结果已合并到哪个分支", pages=("page talk",))
+           "交付卡片不再等合并，右栏写结果已合并到哪个分支", pages=("page talk",))
 
     # Only light reminders: whoever critiqued the change runs on the same kind of Agent as whoever
     # made it. Nothing failed, so the lead isn't told and the delivery reads as usual.

@@ -36,8 +36,7 @@ async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its
     };
     let (mine, theirs) = (key_of("api"), key_of("api-1"));
 
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "api", "text": "用 A 方案" })).await;
-    assert!(!err, "{text}");
+    answer_question(&h.runs, &run, "api", "用 A 方案").await;
     wait_until(&h.runs, &run, "api succeeds", succeeded("api")).await;
     let evs = events(&h.runs, &run);
     let answered: Vec<String> = evs
@@ -53,8 +52,7 @@ async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its
     );
     assert!(h.runs.run(&run).unwrap().hub.st.lock().unwrap().pending.contains_key(&theirs));
 
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "api-1", "text": "用 B 方案" })).await;
-    assert!(!err, "{text}");
+    answer_question(&h.runs, &run, "api-1", "用 B 方案").await;
     wait_until(&h.runs, &run, "api-1 succeeds", succeeded("api-1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;

@@ -83,11 +83,10 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
     assert!(board.contains("连续 4 轮重复同一组调用"), "{board}");
     assert!(board.contains("[冲突] T3") && board.contains("你改了它负责或正在改的"), "{board}");
 
-    let (detail, _) = tool(&h.app, &run, "lead", "board", json!({ "subtask": "T3" })).await;
+    let (detail, _) = tool(&h.app, &run, "lead", "status", json!({ "id": "T3" })).await;
     assert!(detail.contains("负责人改了这个子任务的文件：owned.rs"), "{detail}");
 
-    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T3", "text": "alpha" })).await;
-    assert!(!err);
+    answer_question(&h, &run, "T3", "alpha").await;
     wait_until(&h.app, &run, "T3 and T5 done", |e| {
         subtask_event(e, "subtask.succeeded", "T3") && subtask_event(e, "subtask.succeeded", "T5")
     })
@@ -253,8 +252,7 @@ async fn the_timeline_shows_who_worked_and_who_waited() {
 
     let (_, err) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(!err);
-    let (_, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "alpha" })).await;
-    assert!(!err);
+    answer_question(&h, &run, "T1", "alpha").await;
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

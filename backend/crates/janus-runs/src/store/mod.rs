@@ -136,6 +136,10 @@ pub trait RunsDb {
     /// uncommitted (`merge.state` `blocked` or `held`, as the last thing said of them).
     fn uncommitted_runs(&self) -> Result<Vec<LeftThere>>;
 
+    /// Delivered goal runs whose result is in their copy and not on its branch, for whatever reason but waiting
+    /// for the folder, as the last thing said of the merge.
+    fn held_in_copies(&self) -> Result<Vec<String>>;
+
     fn unfinished_runs(&self) -> Result<Vec<String>>;
 
     fn start_attempt(&self, run_id: &str, subtask: &str, n: i64, member: &str, agent: &str, now: i64) -> Result<()>;
@@ -168,7 +172,7 @@ pub struct LeftThere {
 /// whose every event it would read.
 fn merges_left<T>(
     db: &Db,
-    states: [MergeState; 2],
+    states: &[MergeState],
     (which, columns): (&str, &str),
     row: fn(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
 ) -> Result<Vec<T>> {
@@ -178,16 +182,17 @@ fn merges_left<T>(
         EventKind::RunMergeAsked,
         EventKind::RunMergeHandedBack,
     ]);
+    let states = states.iter().map(|s| format!("'{}'", s.as_str())).collect::<Vec<_>>().join(", ");
     db.rows(
         &format!(
             "SELECT {columns} FROM events d INDEXED BY events_type_ts CROSS JOIN runs r ON r.id = d.record_id
              WHERE r.status = ?1 AND d.type IN ({kinds}) AND {which}
-               AND json_extract(d.data, '$.merge.state') IN (?2, ?3)
+               AND json_extract(d.data, '$.merge.state') IN ({states})
                AND NOT EXISTS (SELECT 1 FROM events e WHERE e.record_id = d.record_id AND e.seq > d.seq
                                AND e.type IN ({kinds}))
              ORDER BY d.ts"
         ),
-        [RecordStatus::Delivered.as_str(), states[0].as_str(), states[1].as_str()],
+        [RecordStatus::Delivered.as_str()],
         row,
     )
 }
@@ -355,17 +360,23 @@ impl RunsDb for Db {
     }
 
     fn merges_waiting(&self) -> Result<Vec<String>> {
-        merges_left(self, [MergeState::Waiting, MergeState::Waiting], ("TRUE", "r.id"), |r| r.get(0))
+        merges_left(self, &[MergeState::Waiting], ("TRUE", "r.id"), |r| r.get(0))
     }
 
     fn uncommitted_runs(&self) -> Result<Vec<LeftThere>> {
         let direct = "json_extract(r.snapshot, '$.direct.repo') IS NOT NULL";
         let columns = "r.id, (SELECT MAX(seq) FROM events WHERE record_id = r.id),
              json_extract(r.snapshot, '$.direct.repo'), json_extract(r.snapshot, '$.direct.branch')";
-        merges_left(self, [MergeState::Blocked, MergeState::Held], (direct, columns), |r| {
+        merges_left(self, &[MergeState::Blocked, MergeState::Held], (direct, columns), |r| {
             let direct = DirectSnap { repo: PathBuf::from(r.get::<_, String>(2)?), branch: r.get(3)? };
             Ok(LeftThere { id: r.get(0)?, last: r.get(1)?, direct })
         })
+    }
+
+    fn held_in_copies(&self) -> Result<Vec<String>> {
+        let states = [MergeState::Held, MergeState::Blocked, MergeState::Conflict, MergeState::Resolving];
+        let in_copy = "json_extract(r.snapshot, '$.worktree.repo') IS NOT NULL";
+        merges_left(self, &states, (in_copy, "r.id"), |r| r.get(0))
     }
 
     fn unfinished_runs(&self) -> Result<Vec<String>> {

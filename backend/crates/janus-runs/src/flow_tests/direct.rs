@@ -235,7 +235,9 @@ async fn whoever_wrote_it_what_a_turn_cut_off_left_is_committed() {
             assert_eq!(data_of(&events(&h.runs, &run), "run.delivered").len(), 1, "nothing is left to deliver");
         } else {
             request_action(&h.runs, &run, &person(next)).await.ok().unwrap();
-            deliveries(&h, &run, 2).await;
+            // The lead's own commit is not delivered once more.
+            wait_until(&h.runs, &run, "committed", |e| data_of(e, "run.merged").len() == 2).await;
+            lead_idle(&h.runs, &run).await;
             assert_eq!(committed(&h), ["half.txt", "lead.md"]);
         }
         assert_eq!((commits(&h), status_of(&h)), (before + 1, String::new()));
@@ -512,15 +514,15 @@ async fn work_with_an_open_issue_is_committed_when_the_person_asks() {
     let d = last(&h, &run, "run.delivered");
     assert_eq!((merge_of(&d).0.as_str(), commits(&h)), ("held", before), "{d}");
     assert_eq!(status_of(&h), "?? notes.md\n");
-    let (text, err) = tool(&h.runs, &run, "lead", "merge", json!({ "message": "nobody" })).await;
-    assert!(err && commits(&h) == before, "not without the person's words: {text}");
+    let (state, _) = tool(&h.runs, &run, "lead", "status", json!({})).await;
+    assert!(state.contains("还没提交到分支") && state.contains("还有 1 个文件没提交"), "{state}");
 
-    act_on(&h.runs, &run, json!({ "type": "message", "member": "lead", "text": "就这样提交" }));
-    let id = last(&h, &run, "user.message")["id"].clone();
-    let (text, err) = tool(&h.runs, &run, "lead", "merge", json!({ "message": id })).await;
-    assert!(!err, "{text}");
-    assert_eq!((commits(&h), committed(&h)), (before + 1, vec!["notes.md".to_string()]));
-    assert_eq!(last(&h, &run, "run.merged")["acceptedIssues"], json!(["I1"]));
+    request_action(&h.runs, &run, &person("就这样提交 [quiet more.md] [write lead.md] [commit]")).await.ok().unwrap();
+    wait_until(&h.runs, &run, "on record", |e| has(e, "run.merged")).await;
+    lead_idle(&h.runs, &run).await;
+    assert_eq!((commits(&h), status_of(&h)), (before + 1, String::new()));
+    let merged = last(&h, &run, "run.merged");
+    assert_eq!((&merged["acceptedIssues"], &merged["by"]), (&json!(["I1"]), &json!("lead")), "{merged}");
 }
 
 /// What a critique in the folder finds is sent back and committed with the rest, once.

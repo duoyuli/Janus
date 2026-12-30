@@ -1,5 +1,5 @@
-//! What the board shows a session about its subtasks: one subtask in full (`board` with `subtask`),
-//! and a collaborator's view of the others (`board`). How one is being done is in `activity`.
+//! What the board shows a session about its subtasks: what `status` lists of them all, and one
+//! in full. How one is being done is in `activity`.
 
 use crate::Runs;
 use crate::board::entries::*;
@@ -10,12 +10,16 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
+use janus_model::quote::quoted_under;
+use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::critique::Critiques;
 use janus_model::run::event_data::BoardPostKind;
 use janus_model::run::issues::{Issue, Standing};
 use janus_model::run::status::SubtaskStatus;
+use janus_model::session::SessionKey;
+use janus_session::action::By;
 use serde_json::json;
 
 impl Runs {
@@ -83,18 +87,19 @@ impl Runs {
             out.push(tr!(lang, "下游：{down}", "Downstream: {down}"));
         }
         if let Some(r) = &t.result {
-            out.push(tr!(lang, "结果：{r}", "Result: {r}"));
+            let r = quoted_under(r, lang);
+            out.push(tr!(lang, "结果{r}", "Result{r}"));
         }
         {
             let critiques = run.critiques.lock().unwrap();
             out.extend(issue_lines(&critiques, subtask, lang));
         }
         if !t.amendments.is_empty() {
-            let amendments = t.amendments.join(lang.item_sep());
+            let amendments = quoted_under(&t.amendments.join("\n"), lang);
             out.push(tr!(
                 lang,
-                "负责人的修订（以此为准）：{amendments}",
-                "The lead's revisions (these stand): {amendments}"
+                "负责人的修订（以此为准）{amendments}",
+                "The lead's revisions (these stand){amendments}"
             ));
         }
         if let Some(e) = events
@@ -155,26 +160,40 @@ impl Runs {
         Ok(out.join("\n"))
     }
 
-    /// A collaborator's view of the rest of the board: the other subtasks, how they relate to its
-    /// own (upstream, downstream, the same files) and what they wrote back lately.
-    pub fn board_peers(&self, run: &Run, me: &str) -> std::result::Result<String, String> {
+    /// The subtasks on the board and what was written to it lately: for the lead (`me` none) all of them, with who
+    /// waits for its answer; for a collaborator the others, and how they relate to its own (upstream,
+    /// downstream, the same files).
+    pub fn board_subtasks(&self, run: &Run, me: Option<&str>) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let sep = lang.list_sep();
         let events = self.k.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         let st = run.hub.st.lock().unwrap();
         let deps: Vec<String> =
-            st.subtasks.iter().find(|t| t.def.id == me).map(|t| t.def.deps.clone()).unwrap_or_default();
-        let my_files = st.traces.files(me);
+            st.subtasks.iter().find(|t| Some(t.def.id.as_str()) == me).map(|t| t.def.deps.clone()).unwrap_or_default();
+        let my_files = me.map(|me| st.traces.files(me)).unwrap_or_default();
+        let asks = |t: &Subtask| {
+            let session = SessionKey::subtask(&t.def.id);
+            let mut keys: Vec<String> =
+                st.pending.iter().filter(|(_, p)| p.owner.session == session).map(|(k, _)| k.clone()).collect();
+            keys.sort();
+            keys.iter().map(|k| self.sessions.named(&run.hub.id, k)).collect::<Vec<_>>().join(sep)
+        };
         let lines: Vec<String> = st
             .subtasks
             .iter()
-            .filter(|t| t.def.id != me)
+            .filter(|t| Some(t.def.id.as_str()) != me)
             .map(|t| {
                 let mut tags = vec![];
                 if deps.contains(&t.def.id) {
                     tags.push(lang.pick("你的上游", "your upstream").to_string());
                 }
-                if t.def.deps.iter().any(|d| d == me) {
+                if me.is_none() {
+                    let asks = asks(t);
+                    if !asks.is_empty() {
+                        tags.push(tr!(lang, "{asks} 还没有回答", "{asks} not answered yet"));
+                    }
+                }
+                if t.def.deps.iter().any(|d| Some(d.as_str()) == me) {
                     tags.push(lang.pick("依赖你", "depends on you").to_string());
                 }
                 let theirs = st.traces.files(&t.def.id);
@@ -209,13 +228,13 @@ impl Runs {
             .collect();
         let posts: Vec<String> = events
             .iter()
-            .filter(|e| e.kind() == EventKind::BoardPosted && e.subtask.as_deref() != Some(me))
+            .filter(|e| e.kind() == EventKind::BoardPosted && (me.is_none() || e.subtask.as_deref() != me))
             .rev()
             .take(5)
             .map(|e| {
                 let subtask = e.subtask.as_deref().unwrap_or("?");
                 let text = clip(e.data.as_ref().and_then(|d| d["text"].as_str()).unwrap_or(&e.text), INLINE_ITEM);
-                tr!(lang, "- {subtask}：{text}", "- {subtask}: {text}")
+                format!("- {subtask}{}", quoted_under(&text, lang))
             })
             .collect();
         let lines = if lines.is_empty() { lang.pick("（没有）", "(none)").into() } else { lines.join("\n") };
@@ -225,7 +244,12 @@ impl Runs {
             let posts = posts.join("\n");
             tr!(lang, "\n\n最近写回看板的内容：\n{posts}", "\n\nRecently written to the board:\n{posts}")
         };
-        Ok(tr!(lang, "看板上的其他子任务：\n{lines}{posts}", "Other subtasks on the board:\n{lines}{posts}"))
+        Ok(match me {
+            Some(_) => {
+                tr!(lang, "看板上的其他子任务：\n{lines}{posts}", "Other subtasks on the board:\n{lines}{posts}")
+            }
+            None => tr!(lang, "看板上的子任务：\n{lines}{posts}", "Subtasks on the board:\n{lines}{posts}"),
+        })
     }
 }
 
@@ -239,7 +263,8 @@ fn issue_lines(critiques: &Critiques, subtask: &str, lang: Lang) -> Option<Strin
         .filter(about)
         .map(|i| {
             let (id, stands, what, basis) = (&i.id, stands(i, lang), &i.what, &i.basis);
-            tr!(lang, "- {id}（{stands}）：{what}\n  依据：{basis}", "- {id} ({stands}): {what}\n  Basis: {basis}")
+            let said = quoted_under(&tr!(lang, "{what}\n依据：{basis}", "{what}\nBasis: {basis}"), lang);
+            tr!(lang, "- {id}（{stands}）{said}", "- {id} ({stands}){said}")
         })
         .collect();
     let lines = (!lines.is_empty()).then(|| lines.join("\n"))?;
@@ -278,15 +303,20 @@ fn talk_line(e: &Event, subtask: &str, lang: Lang) -> Option<String> {
     match e.kind() {
         EventKind::BoardPosted => {
             let (label, text) = (BoardPostKind::of(&d).label(lang), d["text"].as_str().unwrap_or(&e.text));
-            Some(format!("- [{label}] {text}"))
+            Some(format!("- [{label}]{}", quoted_under(text, lang)))
         }
         EventKind::QuestionAsked => {
             let q = d["question"].as_str().unwrap_or(&e.text);
-            Some(tr!(lang, "- [提问] {q}", "- [Question] {q}"))
+            let q = quoted_under(q, lang);
+            Some(tr!(lang, "- [提问]{q}", "- [Question]{q}"))
         }
         EventKind::QuestionAnswered => {
             let a = d["answer"].as_str().unwrap_or(&e.text);
-            Some(tr!(lang, "- [回答] {a}", "- [Answer] {a}"))
+            if e.actor() == Actor::User && !By::agent_said(&d) {
+                return Some(tr!(lang, "- [用户的回答] {a}", "- [The user's answer] {a}"));
+            }
+            let a = quoted_under(a, lang);
+            Some(tr!(lang, "- [回答]{a}", "- [Answer]{a}"))
         }
         EventKind::SubtaskConflict if d["byLead"] == true => Some(tr!(
             lang,
@@ -311,10 +341,11 @@ fn talk_line(e: &Event, subtask: &str, lang: Lang) -> Option<String> {
         EventKind::SubtaskSplitRequested => {
             let reason = d["reason"].as_str().unwrap_or(&e.text);
             let n = d["subtasks"].as_array().map(Vec::len).unwrap_or(0);
+            let reason = quoted_under(reason, lang);
             Some(tr!(
                 lang,
-                "- [请求拆分] {reason}（建议 {n} 个子任务）",
-                "- [Split requested] {reason} ({n} subtasks proposed)"
+                "- [请求拆分，建议 {n} 个子任务]{reason}",
+                "- [Split requested, {n} subtasks proposed]{reason}"
             ))
         }
         _ => None,
@@ -350,14 +381,14 @@ mod tests {
         let paths = json!(["a.rs", "b.rs"]);
         assert_eq!(
             line(event("question.asked", "T1", json!({ "question": "Why?" }))).as_deref(),
-            Some("- [Question] Why?")
+            Some("- [Question]:\n  > Why?")
         );
         assert_eq!(
             line(event("question.answered", "T1", json!({ "answer": "Because" }))).as_deref(),
-            Some("- [Answer] Because")
+            Some("- [Answer]:\n  > Because")
         );
         let split = event("subtask.split_requested", "T1", json!({ "reason": "Too big", "subtasks": [{}, {}] }));
-        assert_eq!(line(split).as_deref(), Some("- [Split requested] Too big (2 subtasks proposed)"));
+        assert_eq!(line(split).as_deref(), Some("- [Split requested, 2 subtasks proposed]:\n  > Too big"));
         let by_lead = event("subtask.conflict", "T1", json!({ "byLead": true, "paths": paths }));
         assert_eq!(line(by_lead).as_deref(), Some("- [Conflict] The lead changed this subtask's files: a.rs, b.rs"));
         let same_time = event("subtask.conflict", "T1", json!({ "other": "T2", "paths": paths }));
@@ -386,9 +417,9 @@ mod tests {
         let critiques = Critiques::of(&log.events);
         assert_eq!(
             issue_lines(&critiques, "T1", Lang::En).unwrap(),
-            "Issues:\n- I1 (resolved): I1 is wrong\n  Basis: run it\n- I2 (unresolved, stays as it is): I2 is wrong\n  Basis: run it"
+            "Issues:\n- I1 (resolved):\n  > I1 is wrong\n  > Basis: run it\n- I2 (unresolved, stays as it is):\n  > I2 is wrong\n  > Basis: run it"
         );
-        assert_eq!(issue_lines(&critiques, "C1", Lang::En).unwrap().lines().count(), 7);
+        assert_eq!(issue_lines(&critiques, "C1", Lang::En).unwrap().lines().count(), 10);
         assert_eq!(issue_lines(&critiques, "T3", Lang::En), None);
     }
 }
