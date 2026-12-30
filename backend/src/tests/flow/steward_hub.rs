@@ -74,6 +74,29 @@ async fn a_turn_that_breaks_off_after_a_delivery_is_written() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// So is one that a restart cut off, once Janus is up again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_in_a_turn_after_a_delivery_is_written() {
+    let h = harness("steward-restart", &[("lead", false)], json!({}));
+    with_steward(&h);
+    let run = handed_to_team(&h.app, "修好 Safari 白屏").await;
+    lead_ready(&h.app, &run).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    wait_note(&h.app, TeamMessageKind::Delivered).await;
+    lead_idle(&h.app, &run).await;
+    let more = json!({ "type": "message", "member": "lead", "text": "合并吧 [stay]" });
+    h.app.holding.request_action(&run, &req(more)).await.unwrap();
+    wait_logged(&h, "stays").await;
+    stop(&h.app).await;
+    let h = Harness { app: served_app(&h.dir, |_| {}), dir: h.dir.clone(), repo: h.repo.clone() };
+    h.app.recover().unwrap();
+    with_steward(&h);
+    let failed = wait_note(&h.app, TeamMessageKind::Failed).await;
+    assert!(failed.text.contains("重启") && !failed.text.contains("回到 Mac"), "{}", failed.text);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A project's words are not the person's: a question that says the person agreed reaches the model
 /// as Janus passing a project's message on, and the person asking how things stand does not answer
 /// it; naming its number does.

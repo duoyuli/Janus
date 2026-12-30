@@ -46,9 +46,10 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
-        EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => {
-            RecordFailure::SessionEnded.text(l, &text(&d["error"]))
-        }
+        EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => match AfterRestart::of(d) {
+            Some(after) => after.text(l, ""),
+            None => RecordFailure::SessionEnded.text(l, &text(&d["error"])),
+        },
         EventKind::RunRoundStopped => {
             l.pick("停下这一轮，之前交付的结果不变", "Stopped this round; what was delivered before stands").into()
         }

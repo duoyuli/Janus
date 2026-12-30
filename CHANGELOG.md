@@ -18,6 +18,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 改进：任务失败或中断后，说一句话就能接着做。
 - 修复：管家或值班派出的团队任务，交付后又在返工时，在任务页点「停止」现在能停下这一轮，之前交付的结果保留。
 - 修复：Agent 要批准时给出两个都叫「始终允许」的选项，现在标明各自是哪一个。用文字回答对得上不止一个时，不会替你选，会请你说清楚。
+- 修复：任务交付后你接着跟负责人说话，这一轮出错或被 Janus 重启打断时，现在写明原因，再说一句就接着做。派活的接口人、值班和管家也会收到，不会一直等着。
 - 数据版本升到 169。升级前照常自动备份。
 
 **Mac and Windows**
@@ -32,6 +33,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Improved: after a task fails or is interrupted, one message gets it going again.
 - Fixed: when a team task handed out by the steward or a Loop is being redone after delivery, Stop on the task's page now stops that round. What was delivered before is kept.
 - Fixed: when an agent asks for approval with two options both called "Always allow", each now says which one it is. If an answer you type fits more than one, Janus doesn't pick for you; it asks which you mean.
+- Fixed: when you keep talking to the lead after a task is delivered and that turn fails, or a Janus restart cuts it off, the task now says why, and one more message gets it going again. The liaison, Loop or steward that handed out the work hears of it too, instead of waiting for good.
 - The data version is now 169. A backup is made before the upgrade, as always.
 
 ## 2026.12.30

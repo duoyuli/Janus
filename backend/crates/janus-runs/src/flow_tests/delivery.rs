@@ -192,6 +192,55 @@ async fn a_turn_that_breaks_off_after_a_delivery_tells_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Janus restarts in the middle of a turn after the delivery: the person hears of it as of one that broke off,
+/// once however often it restarts, and their next message goes on in the session there was. With nobody waiting
+/// on the lead, its turn over or stopped by the person, a restart says nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_cut_off_by_a_restart_after_a_delivery_tells_the_person() {
+    let mut h = harness("deliver-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = delivered_run(&h).await;
+    lead_idle(&h.runs, &run).await;
+    restarted(&mut h).await;
+    assert_eq!(broken(&h, &run), [], "it was idle");
+    let session = |e: &[Event]| janus_session::converse::last_lead_session(e);
+    let before = session(&events(&h.runs, &run));
+
+    tell_lead(&h, &run, "合并吧 [write half.md] [stay]").await;
+    wait_logged(&h, "stays").await;
+    for _ in 0..2 {
+        restarted(&mut h).await;
+        let told = broken(&h, &run);
+        assert!(matches!(told.as_slice(), [(said, next)] if said.contains("重启") && next == "person"), "{told:?}");
+        assert_eq!((status(&h.runs, &run).as_str(), deliveries(&h, &run)), ("delivered", 1), "it stands");
+    }
+
+    tell_lead(&h, &run, "接着做 [write rest.md]").await;
+    wait_until(&h.runs, &run, "a second delivery", |e| count(e, "run.delivered") == 2).await;
+    assert_eq!(session(&events(&h.runs, &run)), before);
+    assert!(h.repo.join("half.md").exists() && h.repo.join("rest.md").exists());
+    lead_idle(&h.runs, &run).await;
+    restarted(&mut h).await;
+    assert_eq!(broken(&h, &run).len(), 1, "that turn got through");
+
+    // Cut off before its session opened: what was said still waits for an answer.
+    h.runs.sessions.record_message(&run, Actor::User, "lead", "还在吗").unwrap();
+    restarted(&mut h).await;
+    assert_eq!(broken(&h, &run).len(), 2);
+
+    // The person stopped the turn themselves.
+    tell_lead(&h, &run, "再看看 [stay]").await;
+    let stays = || h.calls().lines().filter(|l| *l == "stays").count() == 2;
+    assert!(settle(&h.runs, Duration::from_secs(60), stays).await);
+    act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
+    wait_until(&h.runs, &run, "the person holds the lead", |e| {
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.text.contains("人工接管中"))
+    })
+    .await;
+    restarted(&mut h).await;
+    assert_eq!(broken(&h, &run).len(), 2);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Interrupting the lead after a delivery hands it to the person, in a reopened conversation as in
 /// the first session: what the cut-off turn changed is not delivered (and merged) until the person
 /// says the turn's work stands as it is.

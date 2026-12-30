@@ -76,6 +76,14 @@ pub(super) fn served_runs(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Runs>
     runs
 }
 
+/// Janus stops at once and starts again, up to what it recovers before it listens.
+pub(super) async fn restarted(h: &mut Harness) {
+    stop_runs(&h.runs).await;
+    h.runs = served_runs(&h.dir, |_| {});
+    h.runs.recover().unwrap();
+    h.runs.sessions.recover().unwrap();
+}
+
 /// The person's action `a` on live run `run`.
 pub(super) fn act(h: &Harness, run: &str, a: Value) {
     h.runs.action(&h.runs.run(run).unwrap(), &action_of(a)).unwrap()

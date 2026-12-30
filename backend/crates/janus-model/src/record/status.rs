@@ -155,7 +155,8 @@ impl RecordFailure {
 }
 
 wire_enum! {
-    /// What a restart leaves an unfinished run to (`run.interrupted`'s `data.after`).
+    /// What a restart leaves an unfinished run to (`run.interrupted`'s `data.after`), and a turn after its
+    /// delivery (`lead.failed`'s, always `Person`).
     pub enum AfterRestart {
         /// A goal: it continues by itself once the service listens.
         GoesOn = "goes_on",
@@ -174,7 +175,8 @@ wire_enum! {
 }
 
 impl AfterRestart {
-    /// What a `run.interrupted` event's data says the restart left the run to.
+    /// What a `run.interrupted` or `lead.failed` event's data says a restart left the run to; none for a
+    /// session that failed by itself.
     pub fn of(d: &serde_json::Value) -> Option<AfterRestart> {
         d["after"].as_str().and_then(AfterRestart::parse)
     }

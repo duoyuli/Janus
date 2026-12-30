@@ -325,6 +325,18 @@ fn a_turn_that_broke_off_after_the_delivery_says_why() {
     ask(&mut log, "b");
     log.add(waits("turn_over"));
     assert!(said(&log).is_none() && shows(&log, failed), "a turn got through; the failed one still says why");
+
+    // A restart cut one off: that is all there is to say, no Agent failed.
+    ask(&mut log, "c");
+    log.add(ev("lead.failed").data(json!({ "next": "person", "after": "person" })));
+    let cut = log.events.last().unwrap().seq;
+    let why = said(&log).expect("why it has no reply");
+    assert!(why.title.contains("重启") && why.fix.contains("再发一条消息"), "{why:?}");
+    assert_eq!((why.context.as_deref(), why.actions.len()), (Some("上一轮没有成功"), 0));
+    assert!(shows(&log, cut) && log.state().run.status == Some(RecordStatus::Delivered));
+    ask(&mut log, "d");
+    log.add(waits("turn_over"));
+    assert!(said(&log).is_none());
 }
 
 /// A stopped chat takes no message, from the moment it is stopped: still in memory while its agent
