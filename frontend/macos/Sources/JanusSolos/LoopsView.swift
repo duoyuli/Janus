@@ -7,7 +7,7 @@ import JanusWire
 import SwiftUI
 
 /// A project's Loops: the day of each as a line of the timeline, and under it the one picked: what it
-/// watches, who does, when, who gets what it finds, what can be done to it, and what it did.
+/// watches, when, what can be done to it, and what it did.
 package struct LoopsView: View {
     let store: AppStore
     let loops: LoopsStore
@@ -30,6 +30,8 @@ package struct LoopsView: View {
             }
             ScrollPage {
                 Text(L.text("值班")).font(.display).accessibilityAddTraits(.isHeader)
+                // 接口人 does them all: without them, none of these looks.
+                if !list.isEmpty, let stopped = loops.stopped { ProblemNote(problem: stopped, store: store).padding(.top, 14) }
                 if let shown {
                     LoopDays(loops: list, picked: shown["id"].str) { loops.picked = $0["id"].str }.padding(.top, 18)
                     Text(legend(list)).font(.note).foregroundStyle(Color.faint).padding(.top, 4)
@@ -49,7 +51,7 @@ package struct LoopsView: View {
     }
 
     /// What a Loop is, where there is none yet.
-    static var what: String { L.text("让一个人按时间来看一眼，有事再派出去。") }
+    static var what: String { L.text("接口人按时间来看一眼，有事再派出去。") }
 
     /// How to read the timeline; what stands for one that failed only when there is one.
     private func legend(_ list: [JSON]) -> String {
@@ -69,11 +71,9 @@ private struct LoopDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             BlockTitle(loop["title"].str) { Pill(loop["pill"]["text"].str, loop["pill"].tone(.gray)) }
             Text(loop["prompt"].str).fixedSize(horizontal: false, vertical: true).selectable().padding(.top, 6)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 9) {
-                fact(L.text("谁来值班"), faces: [Person(loop["byPerson"], by: One(loop["by"]))], loop["byName"].str)
-                fact(L.text("什么时候"), LoopText.when(loop))
-                fact(L.text("发现要改的"), faces: Who(loop["to"]).map(store.people) ?? [], LoopText.to(loop))
-                if let asked = LoopText.asked(loop) { fact(L.text("另外"), asked) }
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Text(L.text("什么时候")).foregroundStyle(Color.faint).fixedSize()
+                Text(LoopText.when(loop)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 14)
             if loop["status"]["watchesFiles"] == .bool(false) {
@@ -96,17 +96,6 @@ private struct LoopDetail: View {
                 Button(L.text("删除…")) { Task { await loops.deleteLoop(loop) } }
             }
             .buttonStyle(.line)
-        }
-    }
-
-    private func fact(_ name: String, faces: [Person] = [], _ value: String) -> some View {
-        GridRow {
-            Text(name).foregroundStyle(Color.faint)
-            HStack(spacing: 8) {
-                // The faces stand on the words' line without making the row taller for it.
-                if !faces.isEmpty { Faces(faces, size: 20).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 5 } }
-                Text(value).fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }
@@ -155,8 +144,7 @@ private struct LoopRecord: View {
     private func open(_ d: JSON) { store.open(.record(d["id"].str, Owner(d["owner"].str))) }
 }
 
-/// The Loops of a project, a part of its page: each with who watches and when, opening its Loops page
-/// on it.
+/// The Loops of a project, a part of its page: each with when it looks, opening its Loops page on it.
 package struct ProjectLoops: View {
     let store: AppStore
     let loops: LoopsStore
@@ -179,11 +167,7 @@ package struct ProjectLoops: View {
                 Text(LoopsView.what).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(list, id: \.self) { l in
-                Line(action: { loops.open(l) }) {
-                    Face(Person(l["byPerson"], by: One(l["by"])), size: 24)
-                } content: {
-                    TwoLines(l["title"].str, LoopText.when(l))
-                }
+                Line(action: { loops.open(l) }) { TwoLines(l["title"].str, LoopText.when(l)) }
             }
         }
     }

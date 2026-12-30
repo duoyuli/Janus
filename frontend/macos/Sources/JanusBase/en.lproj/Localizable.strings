@@ -182,7 +182,6 @@
 "回到最新的消息，之后的新消息会继续显示在底部" = "Jump to the latest message and follow new messages";
 "回放位置" = "Replay Position";
 "回放到这里" = "Replay to Here";
-"回答 %@ 的提问" = "Answered %@’s question";
 "团队" = "Team";
 "图片 %@" = "Image %@";
 "在 %@ 没有找到 %@ 的配置。" = "Could not find settings for %2$@ at %1$@.";
@@ -1109,6 +1108,7 @@
 "改这一页的 Markdown" = "Edit this page’s Markdown";
 "更早" = "Earlier";
 "更早的简报" = "Earlier briefs";
+"最近没有。对它说一件要做的事，它写好要什么，交给接口人，或你点名的 Agent、团队。" = "Nothing lately. Tell it something to get done: it writes what you want and hands it to the liaison, or to the Agent or team you name.";
 "最近没有。对它说一件要做的事，它写好要什么，交给项目的接口人，或开一个临时对话。" = "Nothing lately. Tell it something to get done: it writes what you want and hands it to the project's liaison, or starts a temporary chat.";
 "有什么在等我处理？" = "What is waiting on me?";
 "来自%@" = "From %@";
@@ -1128,6 +1128,14 @@
 "管家补充" = "Steward’s note";
 "管家靠它们分清你说的、你答应的和别人对你说的。连接的账号自动加上；工作邮箱、常用的称呼可以自己加。" = "The steward uses these to tell what you said and promised from what others said to you. Connected accounts are added by themselves; add a work address or a name you go by yourself.";
 "草稿 #%@" = "Draft #%@";
+"草稿 %@" = "Draft %@";
+"交给 %@ 的 %@" = "To %2$@ in %1$@";
+"在 %@ 里交给 %@" = "In %1$@, to %2$@";
+"和 %@ 的 %@" = "A %2$@ with %1$@";
+"换了地方，重新选一下交给谁。" = "It goes somewhere else now. Pick who does it again.";
+"没有派出「%@」" = "Not dispatched: “%@”";
+"还是要做" = "Do It After All";
+"还没选交给谁" = "nobody picked yet";
 "要一个接口地址、模型名和密钥。它不用你的 Claude 或 Codex 账号。" = "It needs an endpoint, a model name and a key. It does not use your Claude or Codex account.";
 "要做的事" = "What needs doing";
 "让模型回一句话，看设置对不对、有多快。" = "Has the model say one line, to see that the settings work and how fast it is.";
@@ -1695,6 +1703,7 @@
 /* Loops and project memory (JanusSolos) */
 "读取值班的记录失败" = "Couldn't Read the Loop's Log";
 "让一个人按时间来看一眼，有事再派出去。" = "Have someone look in on a schedule, and hand out work only when there is some.";
+"接口人按时间来看一眼，有事再派出去。" = "The liaison looks in on a schedule, and hands out work only when there is some.";
 "值班的一天" = "The Loops' Day";
 "前后 12 小时。竖线是现在，空心方块是看过没事，实心是派出了活，圆圈是还没到。" = "Twelve hours each way. The line is now, a hollow square is a look that found nothing, a solid one handed out work, a circle is still to come.";
 "%@橙色的那次没看成。" = "%@ The orange one failed.";
@@ -1711,13 +1720,18 @@
 "时间表、它的会话和记录一起删掉，找不回来；派出去的事都留着。" = "Its schedule, session and log are deleted for good. The work it handed out stays.";
 "修改值班" = "Edit Loop";
 "在 %@ 里按时间看一眼。按约定它自己不改文件，要改的事派出去。" = "Looks at %@ on a schedule. By agreement it doesn't change files itself; what needs changing is handed out.";
+"在 %@ 里，接口人按时间来看一眼。它自己不改文件，要改的事派出去。" = "The liaison looks in on %@ on a schedule. It doesn't change files itself; what needs changing is handed out.";
 "%@这里不是 Git 仓库，它真改了什么 Janus 看不出来。" = "%@ This isn't a Git repository, so Janus couldn't see it if it did.";
 "比如：看 CI。不写就用下面的第一行" = "Such as: Watch CI. Left empty, the first line below is used";
 "看什么，遇到什么情况怎么办" = "What to look at, and what to do about it";
 "每次都照这段话看。写清楚看哪里、什么情况派出去、什么情况问你。" = "It follows this every time. Say where to look, what to hand out, and what to ask you.";
+"每次都照这段话看。写清楚看哪里、什么情况派出去、什么情况问你、什么情况只告诉你。" = "It follows this every time. Say where to look, what to hand out, what to ask you, and what to just tell you.";
 "用 gh 看 <owner/repo> 新开和有更新的 issue。能复现的 bug 和范围清楚的需求派出去做，key 用 github:<owner/repo>#<编号>；只是提问的，直接在 issue 下回答；需求不清楚的问我。" = "Use gh to look at new and updated issues in <owner/repo>. Hand out reproducible bugs and well-scoped requests, with the key github:<owner/repo>#<number>; answer plain questions right in the issue; ask me when a request is unclear.";
 "看 <owner/repo> 主分支最近的 CI。有失败就找出原因：能修的派出去修，key 用 ci:<运行编号>；偶发的先记下来，连续出现再派。" = "Look at the latest CI runs on the main branch of <owner/repo>. When something fails, find out why: hand out what can be fixed, with the key ci:<run number>; note flaky failures and hand them out once they repeat.";
 "看项目的依赖有没有新版本。补丁版本直接派出去升级；大版本先读更新说明，有破坏性改动的问我。key 用 dep:<包名>@<版本>。" = "Check the project's dependencies for new versions. Hand out patch upgrades right away; for major versions read the release notes first and ask me about breaking changes. Use the key dep:<package>@<version>.";
+"用 gh 看 <owner/repo> 新开和有更新的 issue。能复现的 bug 和范围清楚的需求派出去做；只是提问的，直接在 issue 下回答；需求不清楚的问我。" = "Use gh to look at new and updated issues in <owner/repo>. Hand out reproducible bugs and well-scoped requests; answer plain questions right in the issue; ask me when a request is unclear.";
+"看 <owner/repo> 主分支最近的 CI。有失败就找出原因：能修的派出去修；偶发的先记下来，连续出现再派。" = "Look at the latest CI runs on the main branch of <owner/repo>. When something fails, find out why: hand out what can be fixed; note flaky failures and hand them out once they repeat.";
+"看项目的依赖有没有新版本。补丁版本直接派出去升级；大版本先读更新说明，有破坏性改动的问我。" = "Check the project's dependencies for new versions. Hand out patch upgrades right away; for major versions read the release notes first and ask me about breaking changes.";
 "什么时候" = "When";
 "每几分钟" = "Every few minutes";
 "每几小时" = "Every few hours";
@@ -1726,7 +1740,8 @@
 "cron 表达式" = "Cron Expression";
 "正在核对时间" = "Checking the schedule";
 "你点「现在看一次」或和它说话时才看。它也能自己约一次。" = "It looks only when you click “Look Now” or talk to it. It can also set itself a time.";
-"按 %@ 的时间，在设置 › 通用里改。上次没看完就顺延；Mac 睡着错过的，醒来补一次。它也能自己另约时间。" = "Times are in %@, changed in Settings › General. A look waits for the one before to finish; one missed while the Mac slept is made up once when it wakes. It can also set itself another time.";
+"你点「现在看一次」或和它说话时才看。" = "It looks only when you click “Look Now” or talk to it.";
+"按 %@ 的时间，在设置 › 通用里改。上次没看完就顺延；Mac 睡着错过的，醒来补一次。" = "Times are in %@, changed in Settings › General. A look waits for the one before to finish; one missed while the Mac slept is made up once when it wakes.";
 "按 %@ 的时间，在设置 › 通用里改。上次没看完就顺延；电脑睡着错过的，醒来补一次。它也能自己另约时间。" = "Times are in %@, changed in Settings › General. A look waits for the one before to finish; one missed while the computer slept is made up once when it wakes. It can also set itself another time.";
 "谁来值班" = "Who Watches";
 "换了人以后，下次开工是一个新的会话，会带上之前的对话。" = "After a change of person, the next look is a new session that carries over the conversation so far.";
@@ -1993,6 +2008,9 @@
 "直接改 %@" = "Works in %@ itself";
 "看哪一部分的改动" = "Which changes to show";
 "看改动" = "Changes";
+"可选：%@" = "Options: %@";
+"%@（建议）" = "%@ (suggested)";
+"在输入框上方回答" = "Answer above the message box";
 "%lld 个文件还在副本里" = "Files still in the copy: %lld";
 "它改的 %lld 个" = "What it changed: %lld";
 "它改的" = "What it changed";

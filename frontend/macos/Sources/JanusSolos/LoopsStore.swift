@@ -13,7 +13,21 @@ package final class LoopsStore {
 
     /// Every project's Loops with what each is doing now (`GET /api/loops`), read again when the
     /// global stream says one changed.
-    package var loops: [JSON] = []
+    package var loops: [JSON] { read.loops }
+    /// Why no Loop works now: 接口人, who does them all, cannot.
+    package var stopped: Problem? { read.stopped }
+    package var read = Read()
+
+    /// The server's answer, whole.
+    package struct Read: Equatable {
+        package var loops: [JSON]
+        package var stopped: Problem?
+
+        package init(loops: [JSON] = [], stopped: Problem? = nil) {
+            self.loops = loops
+            self.stopped = stopped
+        }
+    }
     /// The Loop a project's Loops page shows under the timeline, by id: set before opening the page
     /// from another. The first one stands in when it is not the project's.
     package var picked: String?
@@ -43,8 +57,7 @@ package final class LoopsStore {
         api = root.api
     }
 
-    /// Open the form for a new Loop in project `project`: whoever is in charge there watches every
-    /// morning and hands what it finds to whom the project's work goes to, until the person says otherwise.
+    /// Open the form for a new Loop in project `project`.
     package func newLoop(in project: String) {
         editingLoop = ["id": "", "project": JSON(project)]
     }
@@ -53,7 +66,7 @@ package final class LoopsStore {
     /// whenever the global stream names one: a change of what it is doing can move it in that
     /// order, and a Loop gone from the server goes here too.
     package func loadLoops() async {
-        await root.refresh(self, \.loops, "/api/loops", context: L.text("读取值班失败")) { $0["loops"].array }
+        await root.refresh(self, \.read, "/api/loops", context: L.text("读取值班失败")) { Read(loops: $0["loops"].array, stopped: Problem($0["stopped"])) }
     }
 
     package func loops(of project: String) -> [JSON] { loops.filter { $0["project"].str == project } }
@@ -156,10 +169,4 @@ enum WakeState: String, CaseIterable {
 package enum LoopText {
     /// When it looks, and when it does next, or what it is doing instead: 「每小时，今天 05:00 开工」, 「每小时，已暂停」.
     package static func when(_ l: JSON) -> String { l["whenText"].str }
-
-    /// The time it asked for itself (`next_wake`) and why, when that is what wakes it next.
-    package static func asked(_ l: JSON) -> String? { l["asked"]["text"].string }
-
-    /// Who gets what it finds, in words: only the person, whoever watches, or 「交给 …」.
-    package static func to(_ l: JSON) -> String { l["toText"].str }
 }

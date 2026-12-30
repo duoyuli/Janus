@@ -84,6 +84,10 @@ struct RepliesTests {
         #expect(desk.page.dispatched?.line == "" && desk.page.note == "只看不改，要改的派出去" && item?.state.0 == "还没合并")
         #expect(desk.lines.values.contains { if case .dispatched(let id) = $0 { id == item?.id } else { false } })
         #expect(desk.lines.values.contains { if case .handedBack(let b) = $0 { b.id == item?.id && b.who == "Fake" && b.line == "Fake 交回给接口人：改好了。" && b.text.hasSuffix("测试都过了。") } else { false } })
+        // What it did to that work, what it brought to a branch, and the request it left to the person.
+        #expect(desk.lines.values.contains { if case .act(let a) = $0 { a.said == "表头也要" && a.spans.contains { $0.open == .record(id: item?.id ?? "", owner: .solo) } } else { false } })
+        #expect(desk.lines.values.contains { if case .merged(let b) = $0 { b.title == "接口人合并到了 main" && b.files == "改了 2 个文件" && b.undo.hasPrefix("git revert ") } else { false } })
+        #expect(desk.lines.values.contains { if case .handedBack(let b) = $0, let asked = b.asked { asked.you && asked.code == "#1" && card.map(asked.asks) == true } else { false } }, "answered with its card")
 
         let work = Served.Record(replies["chatDispatched"])
         #expect(work.page.from?.id == replies["rowDispatching"]["id"].string && work.page.from?.title == "对账的两个问题" && work.page.dispatched == nil)

@@ -25,8 +25,8 @@ package struct SessionScroll: View {
     let quiet: SessionQuiet?
     /// The space round the conversation.
     let inset: EdgeInsets
-    /// Waiting requests are answered above the composer, not in the conversation.
-    let docked: Bool
+    /// The waiting requests answered above the composer, not in the conversation, by key.
+    let docked: [String]
     /// A row to bring into view, once per new value.
     var jump: RecordModel.Jump?
     /// The person opened or folded a turn or a group of calls (row id, open).
@@ -252,10 +252,11 @@ package struct SessionScroll: View {
         return turn.member == p.by
     }
 
-    /// An update that shows as one line: someone started, or a result not opened.
+    /// An update that shows as one line: someone started, a line of its own, or a result not opened.
     static func brief(_ r: Served.Session.Row) -> Bool {
         guard case .post(_, let p, let folded, _) = r else { return false }
-        return p.kind == .start || p.kind == .result && folded?.open == false
+        if case .act = p.drawn { return true }
+        return p.kind == .start || folded?.open == false
     }
 
     /// The space the server puts above a row (turns and sections stand apart, the blocks of one
@@ -286,7 +287,7 @@ package struct SessionScroll: View {
             TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
         case .edits(_, let files, _): EditsCard(run: run, files: files, diffs: st.diffs, workdir: workdir)
         case .post(_, let p, let folded, _):
-            PostRow(run: run, st: st, post: p, named: named, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
+            PostRow(run: run, st: st, post: p, named: named, docked: docked, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
         }
     }
 

@@ -109,6 +109,7 @@ package enum EventKind: String {
     case chatChanges = "chat.changes"
     case workDispatched = "work.dispatched"
     case workStopped = "work.stopped"
+    case workMerged = "work.merged"
     case sessionParked = "session.parked"
     case sessionRetrying = "session.retrying"
     case sessionInterrupted = "session.interrupted"

@@ -8,52 +8,30 @@ import Testing
 
 /// The Loop form: what a new one starts with, how a Loop reads into it, and what saving sends.
 struct LoopDraftTests {
-    private let project = Project(["id": "p1", "name": "ledger", "who": ["agent": "claude"]])
-
-    @Test func aNewLoopStartsWithWhoTheProjectsWorkGoesTo() {
-        let new = LoopDraft(["id": "", "project": "p1"], project: project)
-        #expect(new.by == .agent("claude") && new.finds == .own && new.to == .one(.agent("claude")), "the project's Agent watches, and does what it finds")
-        let ofNobody = LoopDraft(["id": ""], project: Project(["id": "p3"]))
-        #expect(ofNobody.by == nil && ofNobody.finds == .told && ofNobody.to == nil)
+    @Test func aNewLoopStartsEmptyAndLooksEveryMorning() {
+        let new = LoopDraft(["id": "", "project": "p1"])
+        #expect(new.name.isEmpty && new.prompt.isEmpty)
         #expect(new.when.often == .daily && new.when.schedule?.cron == "0 9 * * *")
     }
 
-    /// The server refuses a Loop that leaves `to` out, so that none quietly stops handing work out.
-    @Test func savingAlwaysSaysWhoGetsWhatItFinds() {
-        var draft = LoopDraft(["id": ""], project: project)
-        draft.prompt = "看 CI"
-        #expect(draft.body["to"] == ["agent": "claude"] && draft.body["by"] == ["agent": "claude"])
-        draft.finds = .other
-        draft.other = .preset("dev")
-        #expect(draft.body["to"] == ["preset": "dev"])
-        draft.finds = .told
-        guard case .object(let sent) = draft.body else { Issue.record("not an object"); return }
-        #expect(sent["to"] == .null, "only the person is said, not left out")
-        draft.finds = .other
-        #expect(draft.to == .preset("dev"), "looking at another choice keeps the one picked")
-    }
-
     @Test func aLoopReadsIntoItsFormAndBack() {
-        let loop: JSON = ["id": "l1", "name": "看 CI", "prompt": "看主分支", "by": ["agent": "claude"], "to": ["agent": "claude"],
+        let loop: JSON = ["id": "l1", "name": "看 CI", "prompt": "看主分支",
                           "schedule": ["cron": "5 20 * * 0"], "scheduleShape": ["kind": "weekly", "day": 0, "hour": 20, "minute": 5]]
-        let draft = LoopDraft(loop, project: project)
-        #expect(draft.finds == .own && draft.when.often == .weekly && draft.when.weekday == 0)
-        for key in ["name", "prompt", "by", "to", "schedule"] { #expect(draft.body[key] == loop[key], "\(key) goes back as it came") }
-        #expect(LoopDraft(["id": "l2", "schedule": .null], project: project).when.schedule == nil, "one that looks only when called")
+        let draft = LoopDraft(loop)
+        #expect(draft.when.often == .weekly && draft.when.weekday == 0)
+        // 接口人 does every Loop: who does it is nothing to send, and the server refuses fields it does not know.
+        #expect(draft.body == ["name": "看 CI", "prompt": "看主分支", "schedule": ["cron": "5 20 * * 0"]])
+        #expect(LoopDraft(["id": "l2", "schedule": .null]).when.schedule == nil, "one that looks only when called")
         // An expression of no common shape is kept as it was written.
-        let odd = LoopDraft(["id": "l3", "schedule": ["cron": "0 9,17 * * *"], "scheduleShape": ["kind": "cron", "cron": "0 9,17 * * *"]], project: project)
+        let odd = LoopDraft(["id": "l3", "schedule": ["cron": "0 9,17 * * *"], "scheduleShape": ["kind": "cron", "cron": "0 9,17 * * *"]])
         #expect(odd.when.often == .cron && odd.when.schedule?.cron == "0 9,17 * * *")
     }
 
     @Test func itSaysWhatIsStillToFillIn() {
-        var draft = LoopDraft(["id": ""], project: nil)
+        var draft = LoopDraft(["id": ""])
         #expect(draft.missing != nil, "what to look at")
         draft.prompt = "看 CI"
-        #expect(draft.missing != nil, "who watches")
-        draft.by = .agent("claude")
         #expect(draft.missing == nil)
-        draft.finds = .other
-        #expect(draft.missing != nil, "who it goes to")
     }
 }
 
@@ -62,7 +40,7 @@ struct LoopDraftTests {
 struct LoopsPageTests {
     @Test func theLoopPickedIsShownWhileItIsTheProjects() {
         let loops = AppStores.forTests().loops
-        loops.loops = [["id": "a", "project": "p1"], ["id": "b", "project": "p1", "solo": "s1"], ["id": "c", "project": "p2"]]
+        loops.read = .init(loops: [["id": "a", "project": "p1"], ["id": "b", "project": "p1", "solo": "s1"], ["id": "c", "project": "p2"]])
         #expect(loops.shown(in: "p1")?["id"].str == "a", "the first, with none picked")
         loops.picked = "b"
         #expect(loops.shown(in: "p1")?["id"].str == "b")
@@ -76,5 +54,15 @@ struct LoopsPageTests {
         #expect(LoopsStore.Log(loop: "a", limit: 2, wakes: [wake, wake]).more)
         #expect(!LoopsStore.Log(loop: "a", limit: 2, wakes: [wake]).more)
         #expect(!LoopsStore.Log(loop: "a", limit: LoopsStore.Log.most, wakes: Array(repeating: wake, count: LoopsStore.Log.most)).more, "the server gives no more")
+    }
+}
+
+/// 接口人 out of reach stops every Loop: it is said once, where the Loops are.
+@MainActor struct StoppedLoopsTests {
+    @Test func theLoopsSayWhyTheyStopped() {
+        let stores = AppStores.forTests()
+        #expect(stores.loops.stopped == nil)
+        stores.loops.read = .init(loops: [["id": "l1"]], stopped: Problem(["title": "接口人用不了，值班都停了", "owner": "user"]))
+        #expect(stores.loops.stopped?.title == "接口人用不了，值班都停了" && stores.loops.loops.count == 1)
     }
 }

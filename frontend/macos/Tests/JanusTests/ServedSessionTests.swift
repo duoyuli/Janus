@@ -52,7 +52,7 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     let events = (1...6).map { Event(["seq": .number(Double($0)), "ts": .number(Double($0) * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": "x"]]) }
     let post: JSON = ["seq": 2, "ts": 2000, "kind": "dispatch", "by": "lead", "group": true, "title": "派了 2 件事",
                       "subtasks": [["id": "T1", "scope": ""], ["id": "T2", "scope": "依赖 T1"]], "you": false]
-    let ask: JSON = ["seq": 5, "ts": 5000, "kind": "ask", "by": "lead", "subtask": "T2", "group": true, "key": "q1", "text": "上限多少？", "you": true]
+    let ask: JSON = ["seq": 5, "ts": 5000, "kind": "ask", "by": "lead", "subtask": "T2", "group": true, "asked": ["key": "q1", "code": "#4", "by": "lead", "line": "负责人问你", "text": "上限多少？", "you": true], "you": true]
     let rows: JSON = [
         ["kind": "head", "id": -9, "turn": 1, "member": "lead", "running": false, "open": false, "start": 0, "end": 0, "stats": "", "summary": "工作了 1 分", "gap": "none"],
         ["kind": "post", "id": -20, "post": post, "gap": "round"],
@@ -64,7 +64,8 @@ private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     guard case .post(let id, let p, _, _) = shown[1] else { Issue.record("no post"); return }
     #expect(id == -20 && p.subtasks.map(\.id) == ["T1", "T2"] && p.subtasks[1].scope == "依赖 T1" && p.group)
     let feed = Feed(["topics": ["T2": [ask]], "mentions": [-44]])
-    #expect(feed.topics["T2"]?.first?.key == "q1" && feed.topics["T2"]?.first?.you == true)
+    guard case .asked(let asked)? = feed.topics["T2"]?.first?.drawn else { Issue.record("the question"); return }
+    #expect(asked.key == "q1" && asked.code == "#4" && asked.you && feed.topics["T2"]?.first?.you == true)
     #expect(feed.mentions == [-44])
 }
 

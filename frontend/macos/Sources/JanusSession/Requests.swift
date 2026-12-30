@@ -50,6 +50,7 @@ struct AskShell<Content: View, Controls: View>: View {
             HStack(spacing: 8) {
                 Speaker(who: card.of?.by.map(RecordModel.Who.init(person:)) ?? run.who(card.member))
                 Text(card.pill.0).font(.note).foregroundStyle(Color.you)
+                if !card.code.isEmpty { Text(verbatim: card.code).font(.mono).foregroundStyle(Color.faint).fixedSize() }
                 Spacer(minLength: 8)
                 EventTime(run: run, ts: card.ts, seq: card.of == nil ? card.seq : nil)
             }

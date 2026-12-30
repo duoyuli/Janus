@@ -320,12 +320,15 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
             c.kind = CardKind::Decision;
             c.pill.text = l.pick("等你拍板", "Your Call").into();
             c.member = "lead".into();
-            let q = text(&d["question"]);
-            c.title = tr!(l, "负责人等你拍板：{q}", "The lead needs your call: {q}");
             let why = text(&d["reason"]);
-            if !why.is_empty() {
-                c.reason = tr!(l, "为什么要你决定：{why}", "Why your decision is needed: {why}");
-            }
+            let whole = text(&d["question"]);
+            let (q, below) = super::asked::asks_and_why(&whole, &why);
+            c.title = tr!(l, "负责人等你拍板：{q}", "The lead needs your call: {q}");
+            c.reason = if why.is_empty() {
+                below.into()
+            } else {
+                tr!(l, "为什么要你决定：{why}", "Why your decision is needed: {why}")
+            };
             c.options = texts(&d["options"]);
             c.recommend = text(&d["recommend"]);
             c.facts.push(whence("lead"));

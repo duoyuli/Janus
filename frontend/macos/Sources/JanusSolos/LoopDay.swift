@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The day of a project's Loops, one above another: twelve hours back and twelve ahead, the present a
 /// line down the middle. A wake that found nothing is a hollow square, one that handed something out
-/// a solid one in the watcher's color, one to come a ring. Picking a row shows that Loop under it.
+/// a solid one, one to come a ring. Picking a row shows that Loop under it.
 struct LoopDays: View {
     let loops: [JSON]
     let picked: String?
@@ -31,16 +31,13 @@ struct LoopDays: View {
     }
 
     private func row(_ l: JSON, now: Double) -> some View {
-        let on = l["id"].str == picked, person = Person(l["byPerson"], by: One(l["by"]))
+        let on = l["id"].str == picked
         return Button { pick(l) } label: {
             HStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Face(person, size: 20)
-                    Text(l["title"].str).font(.note).lineLimit(1)
-                }
-                .padding(.trailing, 10)
-                .frame(width: Self.names, alignment: .leading)
-                LoopLane(day: l["day"], now: now, color: person.hue.color)
+                Text(l["title"].str).font(.note).lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .frame(width: Self.names, alignment: .leading)
+                LoopLane(day: l["day"], now: now)
                     .opacity(LoopState.of(l) == .paused ? 0.35 : 1)
             }
             .frame(height: Self.row)
@@ -84,7 +81,6 @@ struct LoopDays: View {
 private struct LoopLane: View {
     let day: JSON
     let now: Double
-    let color: Color
 
     /// The room at each end for a mark that stands right on it.
     private static let room: CGFloat = 5
@@ -103,11 +99,11 @@ private struct LoopLane: View {
             let box = { (at: Double) in CGRect(x: x(at) - side / 2, y: middle - 4.5, width: side, height: 9) }
             for wake in past where wake.at > now - LoopDays.half {
                 let mark = RoundedRectangle(cornerRadius: min(2.5, side / 2)).path(in: box(wake.at))
-                context.fill(mark, with: .color(wake.state == .dispatched ? color : .pane))
+                context.fill(mark, with: .color(wake.state == .dispatched ? .dim : .pane))
                 switch wake.state {
                 case .dispatched: break
                 case .quiet: context.stroke(mark.inset(by: side), with: .color(.faint), lineWidth: 1.5)
-                case .awake: context.stroke(mark.inset(by: side), with: .color(color), lineWidth: 1.5)
+                case .awake: context.stroke(mark.inset(by: side), with: .color(.dim), lineWidth: 1.5)
                 case .failed: context.stroke(mark.inset(by: side), with: .color(.you), lineWidth: 1.5)
                 }
             }
@@ -130,12 +126,5 @@ extension Path {
             .scaledBy(x: (r.width - 1.5) / r.width, y: (r.height - 1.5) / r.height)
             .translatedBy(x: -r.midX, y: -r.midY)
         return applying(scale)
-    }
-}
-
-extension Person {
-    /// Who watches, from the server's `byPerson`, which leaves out the id a face is drawn from.
-    init(_ json: JSON, by one: One?) {
-        self.init(id: one?.id ?? "", name: json["name"].str, hue: Hue(json["hue"]), picture: json["avatar"].truthy, agentKind: json["agentKind"].string)
     }
 }

@@ -13,6 +13,7 @@ use janus_base::tr;
 use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
+use janus_model::pending::{PendingFact, PendingKind};
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
@@ -189,7 +190,7 @@ impl Pages {
         let asks = self.views.asks_of(row, live, l)?;
         if let Some(asked) = asks.pending.iter().find(|p| p.you) {
             let can_stop = live && (row.status.is_active() || self.views.current(&row.id, |f| goes_on(&f.state))?);
-            let s = Standing::new(At::Waiting, asked.label.clone(), Tone::Amber, asked.title.clone());
+            let s = Standing::new(At::Waiting, asked.label.clone(), Tone::Amber, waits_for(asked));
             return Ok(Standing { can_stop, ..s });
         }
         let taken_over = self.k.db.taken_over(&row.id)?;
@@ -217,6 +218,17 @@ impl Pages {
             }
         })
     }
+}
+
+/// What is asked, in a line: whose it is and that it waits are on the card already.
+fn waits_for(asked: &PendingFact) -> String {
+    let said = match asked.kind {
+        PendingKind::Approval | PendingKind::Input => &asked.text,
+        PendingKind::Question if !asked.question.is_empty() => &asked.question,
+        PendingKind::Question => &asked.text,
+        _ => &asked.title,
+    };
+    first_line(&plain(if said.is_empty() { &asked.title } else { said }))
 }
 
 /// 「直接改这个文件夹」, for one that does (`Placed::in_copy`).
@@ -367,5 +379,27 @@ fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang) -> Standin
                 Some(_) => Standing::new(At::Resting, l.pick("还没合并", "Not merged"), Tone::Gray, said),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_says_what_waits_for_the_person_not_that_it_does() {
+        let asked =
+            |kind, title: &str| PendingFact { title: title.into(), ..PendingFact::new("k".into(), kind, None, true) };
+        let approval = asked(PendingKind::Approval, "「Codex」等你拍板").says("git push origin docs");
+        assert_eq!(waits_for(&approval), "git push origin docs");
+        let leads = PendingFact {
+            question: "先上哪个地区？\n两个地区的税率不同。".into(),
+            ..asked(PendingKind::Question, "负责人等你拍板：先上哪个地区？")
+        };
+        assert_eq!(waits_for(&leads), "先上哪个地区？");
+        assert_eq!(
+            waits_for(&asked(PendingKind::Session, "「Codex」这一轮结束，等你回话")),
+            "「Codex」这一轮结束，等你回话"
+        );
     }
 }

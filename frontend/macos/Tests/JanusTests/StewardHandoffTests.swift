@@ -40,6 +40,48 @@ import Testing
         #expect(steward.stewardPanels.drafts.isEmpty)
     }
 
+    /// A draft for 接口人 keeps to 接口人 in another project and to an Agent outside every project; whom the
+    /// person named was named for one place, so another place asks again.
+    @Test func aDraftMovedAsksAgainWhoDoesIt() {
+        projects()
+        steward.read = .loaded(["projects": ["liaison": ["who": ["employee": "liaison"]]], "followUps": ["temporaryWho": ["agent": "codex"]]])
+        steward.moveDraft(draft, to: "notes")
+        #expect(steward.draftChoice(draft).who == .one(.employee("liaison")) && steward.toLiaison(steward.draftChoice(draft)))
+        steward.moveDraft(draft, to: nil)
+        #expect(steward.draftChoice(draft).who == .one(.agent("codex")) && !steward.toLiaison(steward.draftChoice(draft)))
+        steward.moveDraft(draft, to: "ledger")
+        #expect(steward.stewardPanels.drafts.isEmpty, "back where it was")
+
+        let named: JSON = ["id": "d2", "goal": "Filter the list", "project": "ledger", "who": ["agent": "codex"], "how": "直接在你的文件夹里改"]
+        #expect(steward.draftNote(named)?.text == "直接在你的文件夹里改" && steward.draftNote(named)?.waits == false)
+        steward.moveDraft(named, to: "notes")
+        #expect(steward.draftChoice(named).who == nil && steward.draftNote(named)?.waits == true)
+        steward.changeDraft(named) { $0.who = .preset("dev") }
+        #expect(steward.draftNote(named) == nil, "what happens there was said of whom the steward named")
+        steward.moveDraft(named, to: "ledger")
+        #expect(steward.draftChoice(named).who == .one(.agent("codex")))
+    }
+
+    /// A question is answered with the card of that request of that work, though another work's has the same
+    /// key; one answered has none.
+    @Test func whatWorkAsksIsAnsweredWithItsOwnCard() {
+        let card = { (id: String) -> JSON in ["key": JSON("\(id)/q1"), "kind": "question", "of": ["id": JSON(id), "owner": "solo", "title": JSON(id)]] }
+        let ask = { (id: String, you: Bool) -> Shown.Asked in
+            Shown.Asked(["key": "q1", "code": "#4", "you": .bool(you), "from": [["text": "来自「"], ["text": JSON(id), "open": ["kind": "record", "id": JSON(id), "owner": "solo"]]]])
+        }
+        #expect(!steward.showsWork)
+        steward.read = .loaded(["cards": [card("w1"), card("w2")], "messages": [["id": "m1", "kind": "team", "asked": [["key": "q1"]]]]])
+        #expect(steward.card(of: ask("w2", true))?.key == "w2/q1" && steward.card(of: ask("w3", true)) == nil)
+        #expect(steward.card(of: ask("w1", false)) == nil && steward.showsWork)
+    }
+
+    /// With 接口人 deleted, a draft for it says so in its place.
+    @Test func aDraftForALiaisonThatIsGoneSaysSo() {
+        projects()
+        steward.read = .loaded(["projects": ["liaison": ["who": ["employee": "liaison"], "problem": "接口人的 Agent 停用了"]]])
+        #expect(steward.draftNote(draft)?.text == "接口人的 Agent 停用了" && steward.draftNote(draft)?.waits == true)
+    }
+
     /// In a project a piece of work goes to 接口人, whoever it was with; moved out of every project it
     /// is with an Agent again, and a follow-up stays with the one person the person picked, never with a
     /// team. With 接口人 deleted, nobody takes its place.

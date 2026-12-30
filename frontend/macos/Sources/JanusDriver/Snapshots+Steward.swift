@@ -124,9 +124,9 @@ extension Snapshots {
         // Handing work off as the panel and the drafts' rows do: a project's switch for work that goes
         // without asking, as its page turns it once confirmed (`steward-auto-dispatch <project>
         // on|off`), a draft brought into view (`steward-draft-show <id>`),
-        // changed (`steward-draft-edit <id> <JSON: goal, project (empty for a temporary chat), who (of a
-        // temporary chat)>`),
-        // sent as it stands (`steward-dispatch-draft <id>`), let go (`steward-decline-draft <id>`).
+        // changed (`steward-draft-edit <id> <JSON: goal, project (empty for a temporary chat), who>`),
+        // sent as it stands (`steward-dispatch-draft <id>`), let go (`steward-decline-draft <id>`) and
+        // taken up again (`steward-reopen-draft <id>`).
         case "steward-auto-dispatch":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await steward.setAutoDispatch(p[0], p[1] == "on") }
@@ -135,16 +135,14 @@ extension Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             guard p.count == 2, let to = try? JSON.parse(Data(p[1].utf8)),
                   let d = steward.view?["projects"]["drafts"].array.first(where: { $0["id"].str == p[0] }) else { break }
+            if let project = to["project"].string { steward.moveDraft(d, to: project.isEmpty ? nil : project) }
             steward.changeDraft(d) { c in
                 if let goal = to["goal"].string { c.goal = goal }
-                if let project = to["project"].string {
-                    c.project = project.isEmpty ? nil : project
-                    c.who = steward.whoIn(c.project, was: c.who)
-                }
-                if c.project == nil, let who = Who(to["who"]) { c.who = who }
+                if let who = Who(to["who"]) { c.who = who }
             }
         case "steward-dispatch-draft": await steward.dispatchStewardDraft(arg)
         case "steward-decline-draft": await steward.declineStewardDraft(arg)
+        case "steward-reopen-draft": await steward.reopenStewardDraft(arg)
         // A folder's tidying as its card and the plan's sheet do: how often (`steward-tidy <source>
         // off|daily|weekly`), look now (`steward-tidy-now <source>`), a plan opened to its changes
         // (`steward-plan <id>`, empty to close them all), run but for the changes at the given indexes (`steward-run-plan

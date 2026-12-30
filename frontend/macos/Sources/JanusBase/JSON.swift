@@ -109,9 +109,6 @@ package enum JSON: Hashable {
         default: return true
         }
     }
-
-    /// `self || other` in JavaScript terms.
-    package func or(_ other: JSON) -> JSON { truthy ? self : other }
 }
 
 extension JSON: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, ExpressibleByBooleanLiteral, ExpressibleByArrayLiteral, ExpressibleByDictionaryLiteral, ExpressibleByNilLiteral, ExpressibleByFloatLiteral {
