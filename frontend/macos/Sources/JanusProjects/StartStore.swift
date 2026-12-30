@@ -43,6 +43,8 @@ package final class StartStore: StartsWork {
     package private(set) var draft: StartDraft?
     /// What it was said of (`body`): what is picked since is not in it yet.
     private var drafted: JSON?
+    /// `draft`, once it is about what is picked now; nil while the page still shows what was said before.
+    package var current: StartDraft? { drafted == body ? draft : nil }
     package private(set) var starting = false
     /// The chat with 招聘顾问 opened from this page, and the page as it was left.
     struct Recruiting {
@@ -179,7 +181,7 @@ package final class StartStore: StartsWork {
             guard who != nil, hindrance == nil else { return }
         }
         var body = body
-        let draft = drafted == body ? draft : nil
+        let draft = current
         body["text"] = JSON(text)
         body["images"] = .array(images.map(\.json))
         if let u = draft?.uncommitted, u.canCarry { body["carry"] = JSON(carry) }

@@ -33,9 +33,19 @@ def review(ctx, c):
     if st:
         view = ctx.api("GET", f"{ctx.at(run.id)}/view")
 
+        def card(p):
+            # The posts of this run have no line and no question among them.
+            if s := p.get("submitted"):
+                return {"submitted": s["title"], "text": s["text"]}
+            if f := p.get("found"):
+                return {"found": f["title"], "issues": [i["text"] for i in f.get("issues", [])]}
+            if b := p.get("brought"):
+                return {"merged": b["title"], "undo": b.get("undo", "")}
+            return None
+
         def post(p):
             return {"seq": p["seq"], "kind": p["kind"], "by": p["by"], "subtask": p.get("subtask"), "title": p.get("title", ""),
-                    "text": p.get("text", ""), "brief": p.get("brief", ""), "you": p["you"], "settled": p.get("settled", "")}
+                    "text": p.get("text", ""), "brief": p.get("brief", ""), "you": p["you"], "drawn": card(p), "progress": p.get("progress", "")}
         served = [post(r["post"]) for r in view["sessions"]["member:lead"]["rows"] if r["kind"] == "post"]
         kinds = [p["kind"] for p in served]
         c(st["run"]["posts"] == served and kinds[:2] == ["dispatch", "start"] and "result" in kinds
