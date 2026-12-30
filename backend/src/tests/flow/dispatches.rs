@@ -166,6 +166,41 @@ async fn a_team_delivers_to_the_chat_that_dispatched_it_and_goes_on_when_told_mo
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A turn of a team's after its delivery breaks off: the chat that asked for it is told once, with why, its card
+/// says so, and telling it more goes on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_that_breaks_off_after_its_delivery_tells_the_chat() {
+    let mut h = harness("dispatch-broken", &[("lead", false), ("m1", false)], json!({}));
+    let hub = hub_chat(&mut h).await;
+    let run = hand_out(&h, &hub, "crew", "导出\n把导出做完").await;
+    let shown = async || {
+        let (_, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
+        serde_json::from_str::<Value>(&body).unwrap()["page"]["dispatched"]["items"][0]["state"]["text"].clone()
+    };
+    wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
+    lead_idle(&h.app, &run).await;
+
+    call(&h, &hub, "send", json!({ "to": run, "text": "合并吧 [fail]" })).await;
+    wait_until(&h.app, &hub, "that it broke off", |_| heard(&h, &hub, &run).len() == 2).await;
+    let told_it = heard(&h, &hub, &run).remove(1);
+    assert_eq!(told_it["handed"]["why"], "failed");
+    assert!(told_it["text"].as_str().unwrap().contains("Model is unavailable"), "{told_it}");
+    eventually("its session closed", || h.app.runs.run(&run).is_none()).await;
+    assert_eq!(shown().await, "中断了");
+    assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered);
+
+    finish_lead(&h);
+    call(&h, &hub, "send", json!({ "to": run, "text": "接着做" })).await;
+    wait_until(&h.app, &hub, "what came of it", |_| heard(&h, &hub, &run).len() == 3).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let whys: Vec<_> = heard(&h, &hub, &run).iter().map(|d| d["handed"]["why"].clone()).collect();
+    assert_eq!(whys, ["done", "failed", "done"], "told once each");
+    assert_ne!(shown().await, "中断了");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A run the chat stops is over and nothing comes back of it; one the person stops is told as their
 /// decision, and neither takes more.
 #[tokio::test(flavor = "multi_thread")]

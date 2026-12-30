@@ -10,6 +10,30 @@ fn deliveries(h: &Harness, run: &str) -> usize {
     events(&h.runs, run).iter().filter(|e| e.kind.as_str() == "run.delivered").count()
 }
 
+/// The lead's agent exits by itself.
+async fn kill_lead(h: &Harness, run: &str) {
+    let r = h.runs.run(run).unwrap();
+    let conn = r.hub.st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
+    conn.kill().await;
+}
+
+/// `run` left memory: nothing listens in it any more.
+async fn wait_gone(h: &Harness, run: &str) {
+    assert!(settle(&h.runs, Duration::from_secs(10), || h.runs.run(run).is_none()).await, "{run} is still there");
+}
+
+/// What the person hears of the lead's turns that came to nothing, as each would be told.
+fn broken(h: &Harness, run: &str) -> Vec<(String, Value)> {
+    let failed = events(&h.runs, run).into_iter().filter(|e| e.kind.as_str() == "lead.failed");
+    failed.map(|e| (janus_model::record::said::said(&e, Lang::Zh), e.data.unwrap()["next"].clone())).collect()
+}
+
+/// The person tells the lead `text`, whether the run is in memory or not.
+async fn tell_lead(h: &Harness, run: &str, text: &str) {
+    let body = json!({ "type": "message", "member": "lead", "text": text });
+    assert!(matches!(request_action(&h.runs, run, &req(body)).await, Ok(janus_session::action::ActionReply::Done)));
+}
+
 /// After a delivery the person asks the lead for more: the files it writes are delivered again,
 /// which brings them back to the person's branch instead of leaving them in the worktree (FL-03).
 /// A question that changes nothing leaves the delivery as it was.
@@ -118,6 +142,56 @@ async fn work_after_delivery_outside_git_is_delivered_again() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A turn after the delivery breaks off: the person hears why and that their next message goes on, what was
+/// delivered stands, and that message does go on, in the session there was. Said once, however often it breaks
+/// off for each; an agent that exits with nobody waiting on it says nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_breaks_off_after_a_delivery_tells_the_person() {
+    let h = harness("deliver-broken", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = delivered_run(&h).await;
+    let session = |e: &[Event]| janus_session::converse::last_lead_session(e);
+    let before = session(&events(&h.runs, &run));
+    for n in 1..=2 {
+        tell_lead(&h, &run, "合并吧 [fail] [write half.md]").await;
+        wait_until(&h.runs, &run, "why it broke off", |e| count(e, "lead.failed") == n).await;
+        wait_gone(&h, &run).await;
+        let (said, next) = broken(&h, &run).pop().unwrap();
+        assert!(said.contains("Model is unavailable") && said.contains("再发一条消息会重新打开会话"), "{said}");
+        assert_eq!(next, "person");
+        assert_eq!((status(&h.runs, &run).as_str(), deliveries(&h, &run)), ("delivered", 1), "it stands");
+        assert!(!h.repo.join("half.md").exists());
+    }
+
+    // The next message goes on: the same session, and what the turn cut off had written comes with it.
+    tell_lead(&h, &run, "接着做 [write rest.md]").await;
+    wait_until(&h.runs, &run, "a second delivery", |e| count(e, "run.delivered") == 2).await;
+    assert_eq!(session(&events(&h.runs, &run)), before);
+    assert!(h.repo.join("half.md").exists() && h.repo.join("rest.md").exists());
+    lead_idle(&h.runs, &run).await;
+
+    kill_lead(&h, &run).await;
+    wait_gone(&h, &run).await;
+    assert_eq!(broken(&h, &run).len(), 2, "nobody waited on it");
+
+    // The session does not open, neither the one there was nor a new one: the message went nowhere.
+    std::fs::write(h.dir.join("fake/fail-load"), "").unwrap();
+    std::fs::write(h.dir.join("fake/new-fail-lead"), "").unwrap();
+    tell_lead(&h, &run, "还在吗").await;
+    wait_until(&h.runs, &run, "why it did not open", |e| count(e, "lead.failed") == 3).await;
+    wait_gone(&h, &run).await;
+    // Opened anew by the next one, which brings both.
+    tell_lead(&h, &run, "人呢").await;
+    wait_until(&h.runs, &run, "the reply", |e| {
+        let asked =
+            e.iter().rfind(|x| x.kind.as_str() == "session.prompt").map(|x| x.data.as_ref().unwrap().to_string());
+        asked.is_some_and(|p| p.contains("还在吗") && p.contains("人呢"))
+    })
+    .await;
+    lead_idle(&h.runs, &run).await;
+    assert_eq!((broken(&h, &run).len(), status(&h.runs, &run).as_str()), (3, "delivered"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Interrupting the lead after a delivery hands it to the person, in a reopened conversation as in
 /// the first session: what the cut-off turn changed is not delivered (and merged) until the person
 /// says the turn's work stands as it is.
@@ -126,25 +200,8 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
     let h = harness("deliver-held", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"], "unknown": ["slow"] }));
     let run = delivered_run(&h).await;
     // The lead's agent exits: the next message reopens the run as a conversation.
-    let conn = h
-        .runs
-        .run(&run)
-        .unwrap()
-        .hub
-        .st
-        .lock()
-        .unwrap()
-        .sessions
-        .get(&SessionKey::Lead)
-        .map(|s| s.conn.clone())
-        .unwrap();
-    conn.kill().await;
-    for _ in 0..100 {
-        if h.runs.run(&run).is_none() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    kill_lead(&h, &run).await;
+    wait_gone(&h, &run).await;
     let body = json!({ "type": "message", "member": "lead", "text": "再检查一遍" });
     assert!(matches!(request_action(&h.runs, &run, &req(body)).await, Ok(janus_session::action::ActionReply::Done)));
     wait_until(&h.runs, &run, "the slow turn", |e| {
@@ -267,19 +324,7 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T2's question", |e| subtask_event(e, "question.asked", "T2")).await;
     assert!(!subtask_event(&events(&h.runs, &run), "question.escalated", "T2"), "the lead is on the board");
-    let conn = h
-        .runs
-        .run(&run)
-        .unwrap()
-        .hub
-        .st
-        .lock()
-        .unwrap()
-        .sessions
-        .get(&SessionKey::Lead)
-        .map(|s| s.conn.clone())
-        .unwrap();
-    conn.kill().await;
+    kill_lead(&h, &run).await;
     wait_until(&h.runs, &run, "the question handed to the person", |e| subtask_event(e, "question.escalated", "T2"))
         .await;
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();

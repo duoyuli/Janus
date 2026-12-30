@@ -10,6 +10,7 @@ use crate::record::events::EventKind;
 use crate::record::log::Event;
 use crate::record::quota::{Moved, RanOut, Settled};
 use crate::record::status::{AfterRestart, RecordFailure};
+use crate::run::event_data::LeadNext;
 use crate::run::issues::IssueKind;
 use crate::session::first_asked::Returned;
 use crate::session::goal_settle::GoalState;
@@ -23,8 +24,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
-/// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
-/// restart interrupted, a run or a chat the person renamed, an Agent out of quota, a Loop's session
+/// than kept in the log: a request to approve or to fill in, an attempt, a run or a turn after its delivery
+/// that failed or a restart interrupted, a run or a chat the person renamed, an Agent out of quota, a Loop's session
 /// changed, a call of the `janus` server, a session closed between turns, what Janus says of a
 /// session, an Agent that tries a failed model request again, a round of critique, what it found and what became of it. Any other event says its own
 /// text.
@@ -45,6 +46,9 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
+        EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => {
+            RecordFailure::SessionEnded.text(l, &text(&d["error"]))
+        }
         EventKind::RunRoundStopped => {
             l.pick("停下这一轮，之前交付的结果不变", "Stopped this round; what was delivered before stands").into()
         }

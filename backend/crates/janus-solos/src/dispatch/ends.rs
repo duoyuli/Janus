@@ -9,6 +9,7 @@ use janus_model::record::log::Event;
 use janus_model::record::quota::RanOut;
 use janus_model::record::status::{AfterRestart, RecordFailure};
 use janus_model::record::{Actor, RecordKind};
+use janus_model::run::event_data::LeadNext;
 use janus_model::run::merge::delivery_text;
 use janus_model::session::status::{MemberStatus, StatusNote};
 use janus_session::history::reached_at;
@@ -17,7 +18,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 /// The events an end is read off (`end_of`).
-pub(super) const READ: [EventKind; 15] = [
+pub(super) const READ: [EventKind; 16] = [
     EventKind::UserMessage,
     EventKind::MessageRouted,
     EventKind::MessageDelivered,
@@ -26,6 +27,7 @@ pub(super) const READ: [EventKind; 15] = [
     EventKind::SessionInterrupted,
     EventKind::RunDelivered,
     EventKind::RunFailed,
+    EventKind::LeadFailed,
     EventKind::RunCancelled,
     EventKind::RunRoundStopped,
     EventKind::RunInterrupted,
@@ -121,6 +123,10 @@ pub(super) fn end_of(events: &[Event], kind: RecordKind, l: Lang) -> Option<End>
                 end = ended(HandedWhy::OutOfQuota, text("error"));
             }
             EventKind::RunFailed => end = ended(HandedWhy::Failed, RecordFailure::of(d).text(l, &text("error"))),
+            // In a goal still pursued, it goes back to it or the run fails.
+            EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Person) => {
+                end = ended(HandedWhy::Failed, RecordFailure::SessionEnded.text(l, &text("error")));
+            }
             EventKind::QuotaRanOut if end.as_ref().is_none_or(|x| x.why != HandedWhy::OutOfQuota) => {
                 let out = RanOut::deserialize(d).map(|o| o.text(l)).unwrap_or_default();
                 end = ended(HandedWhy::OutOfQuota, out);
@@ -230,6 +236,22 @@ mod tests {
         assert_eq!(end(asked().collect(), RecordKind::Goal), None);
         let answered = asked().chain([over()]).collect();
         assert_eq!(end(answered, RecordKind::Goal), Some((HandedWhy::Done, 7, "测试在 CI 里".into())));
+    }
+
+    /// A turn after the delivery that breaks off ends it, until it is told more; a goal still pursued goes on
+    /// or fails as a run.
+    #[test]
+    fn a_turn_that_breaks_off_after_the_delivery_is_an_end() {
+        let broke =
+            |next: LeadNext| ev(EventKind::LeadFailed, Actor::Janus, "").data(json!({ "error": "断了", "next": next }));
+        assert_eq!(end(vec![reply("拆好了"), broke(LeadNext::Reopen)], RecordKind::Goal), None);
+        let delivered = ev(EventKind::RunDelivered, Actor::Janus, "").data(json!({ "headline": "做好了" }));
+        let cut = || vec![told("a"), read("a"), reply("在合并"), broke(LeadNext::Person)];
+        let done: Vec<_> = [delivered].into_iter().chain(cut()).collect();
+        let (why, until, said) = end(done, RecordKind::Goal).unwrap();
+        assert_eq!((why, until), (HandedWhy::Failed, 5));
+        assert!(said.contains("断了") && said.contains("再发一条消息"), "{said}");
+        assert_eq!(end(cut().into_iter().chain([told("b")]).collect(), RecordKind::Goal), None);
     }
 
     /// With its report left to a critique, a turn of the lead's in between is no end, whoever it answers; the

@@ -78,10 +78,10 @@ With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that ar
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
 session that is not a lead's waits in session/new (a session still opening, logged "open held"); with a `new-fail` file such a
-session/new fails once ("Authentication required"; the file is removed).
+session/new fails once ("Authentication required"; the file is removed), a lead's with `new-fail-lead`.
 A prompt that is not a subtask's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
-With "[stay]" in it the turn goes on after that (logged "stays"); "[quiet <file>]" writes that file with no edit reported, as a command would.
+With "[stay]" in it the turn goes on after that (logged "stays"), with "[fail]" it breaks off as a chat's does (below); "[quiet <file>]" writes that file with no edit reported, as a command would.
 One that names "[merge]" has the lead bring the result to the branch checked out in the person's folder with git (`merge_with_git`: "[merge:<how>]" with
 a merge commit, squashed, or on a new branch), logged "merge taken|refused", and it says what came of it.
 A chat with one digital employee (a session in a `/chats/` or, in a copy of its project, a `/copies/` directory) logs "chat session <cwd>" and answers every
@@ -578,6 +578,7 @@ def ask_client(method, params):
 
 
 LIMIT = "Internal error: You've hit your usage limit. Try again later."
+MODEL_DOWN = "Internal error: Upstream request failed: Model is unavailable."
 EXPIRED = "API Error: 401 authentication_error: OAuth token has expired"
 
 
@@ -1100,7 +1101,7 @@ def prompt(msg):
             pi_notice(sid, "warning", {"retrying": {"step": "1/3", "reason": PI_ERRORS["busy"]}})
         if "[fail]" in text:
             # As OpenCode answers when its model is down: the prompt itself errors.
-            raise RuntimeError("Internal error: Upstream request failed: Model is unavailable.")
+            raise RuntimeError(MODEL_DOWN)
         say(sid, "回复：" + text)
         stop = re.search(r"\[stop:(\w+)\]", text)
         return {"stopReason": stop.group(1) if stop else "end_turn"}
@@ -1216,6 +1217,10 @@ def prompt(msg):
             edit(sid, w.group(1), "follow-up")
         log("stays")
         return {"stopReason": "cancelled" if wait_cancel(600) else "end_turn"}
+    if "[fail]" in text and not subtask_of(text) and not critique_of(text):
+        if w:
+            edit(sid, w.group(1), "follow-up")
+        raise RuntimeError(MODEL_DOWN)
     if w and not subtask_of(text) and not critique_of(text):
         # A follow-up asking for a file: written in the session's directory, the turn ends.
         # Reported like any edit, so Janus knows of it without Git too.
@@ -1850,18 +1855,20 @@ for line in STDIN:
                 res["_meta"] = {"steering": {"supported": True}}
         elif method == "session/new":
             msg["params"] = as_kind(msg["params"])
-            if not lead_session(msg["params"]):
+            if lead_session(msg["params"]):
+                failing = os.path.join(DIR, "new-fail-lead")
+            else:
+                failing = os.path.join(DIR, "new-fail")
                 # A collaborator's session still opening, while a test acts on it.
                 import time
                 if os.path.exists(os.path.join(DIR, "open-hold")):
                     log("open held")
                 while os.path.exists(os.path.join(DIR, "open-hold")):
                     time.sleep(0.05)
-                # As an agent whose credentials ran out: the session does not open, once.
-                failing = os.path.join(DIR, "new-fail")
-                if os.path.exists(failing):
-                    os.remove(failing)
-                    raise RuntimeError("Authentication required")
+            # As an agent whose credentials ran out: the session does not open, once.
+            if os.path.exists(failing):
+                os.remove(failing)
+                raise RuntimeError("Authentication required")
             chat = log_collaboration(msg["params"])
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
             # Not its pid: Windows soon gives that to another agent, which then took this one's session for its own.

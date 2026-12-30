@@ -483,6 +483,8 @@ pub struct LeadState {
     /// undone, what a critique came to); the turn that answers ends it (`ready`). Memory only: what
     /// it was told comes from its events, so a restart does not tell it again.
     answering: bool,
+    /// Its session ended in the middle of a turn, and none has opened since.
+    cut_off: bool,
     session: LeadSession,
 }
 
@@ -601,8 +603,19 @@ impl LeadState {
         self.answering
     }
 
+    /// Its session ended in the middle of a turn.
+    pub fn turn_cut_off(&mut self) {
+        self.cut_off = true;
+    }
+
+    /// Whether what it was last asked came to nothing, its session having ended in that turn.
+    pub fn cut_off(&self) -> bool {
+        self.cut_off
+    }
+
     /// Its session opened, and what ends it is followed.
     pub fn followed(&mut self) {
+        self.cut_off = false;
         self.session = LeadSession::Followed;
     }
 

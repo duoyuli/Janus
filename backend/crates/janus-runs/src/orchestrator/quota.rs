@@ -4,6 +4,7 @@
 
 use super::*;
 use janus_model::record::quota::RanOut;
+use janus_model::run::event_data::LeadNext;
 use janus_session::SendTo;
 use janus_session::quota::{Answer, go_on_words};
 
@@ -68,10 +69,14 @@ impl Runs {
     }
 
     /// The lead's conversation after delivery, on Agent `agent`, broke off with `error`. Out of
-    /// quota, that waits for the person like in a goal; with a stand-in it goes on by itself.
-    pub fn conversation_broke_off(&self, run: &Run, agent: &str, error: &str) {
+    /// quota, that waits for the person like in a goal; with a stand-in it goes on by itself. For any other
+    /// reason they are told when something they said came to nothing with it (`unanswered`).
+    pub fn conversation_broke_off(&self, run: &Run, agent: &str, error: &str, unanswered: bool) {
         self.sessions.agents.broke_off(agent, error);
         if !janus_base::problem::agent::out_of_quota(error) {
+            if unanswered {
+                self.say_lead_failed(run, LeadNext::Person, error, None);
+            }
             return;
         }
         let id = run.hub.id.as_str();

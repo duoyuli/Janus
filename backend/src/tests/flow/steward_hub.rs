@@ -2,7 +2,7 @@
 //! is written into its conversation and answered there; while WeChat is connected they go there too. It has a failed run go on and a Loop
 //! wake now, as the person says. The steward is the stand-in sidecar (testdata/fake_pi.py).
 
-use super::steward::{answers_unnamed, lead_ready, say, wait_note, with_steward};
+use super::steward::{answers_unnamed, handed_to_team, lead_ready, say, wait_note, with_steward};
 use super::*;
 use janus_base::lang::Lang;
 use janus_steward::store::MessageKind;
@@ -53,6 +53,24 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     wait_delivered(&h.app, &run).await;
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert_eq!(notes(&h.app), 1, "{:?}", h.app.k.db.messages(0).unwrap());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A turn after the delivery breaks off: written, whoever dispatched the run, with what goes on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_breaks_off_after_a_delivery_is_written() {
+    let h = harness("steward-broken", &[("lead", false)], json!({}));
+    with_steward(&h);
+    let run = handed_to_team(&h.app, "修好 Safari 白屏").await;
+    lead_ready(&h.app, &run).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    wait_note(&h.app, TeamMessageKind::Delivered).await;
+    let more = json!({ "type": "message", "member": "lead", "text": "合并吧 [fail]" });
+    h.app.holding.request_action(&run, &req(more)).await.unwrap();
+    let failed = wait_note(&h.app, TeamMessageKind::Failed).await;
+    assert!(failed.text.contains("Model is unavailable"), "{}", failed.text);
+    assert!(failed.text.contains("再发一条消息会重新打开会话") && !failed.text.contains("回到 Mac"), "{}", failed.text);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
