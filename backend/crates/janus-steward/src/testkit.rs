@@ -15,6 +15,7 @@ use janus_base::lang::Lang;
 use janus_base::layout::Layout;
 use janus_base::paths::Written;
 use janus_base::pill::{Pill, Tone};
+use janus_base::problem::Problem;
 use janus_kernel::Config;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
@@ -319,6 +320,10 @@ impl janus_ports::SoloStarts for Nothing {
     }
 
     fn loop_of(&self, _: &str) -> Option<LoopGlance> {
+        None
+    }
+
+    fn loops_stopped(&self, _: Lang) -> Option<Problem> {
         None
     }
 }

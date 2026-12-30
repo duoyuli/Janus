@@ -219,7 +219,8 @@ struct ComposerArea: View {
         let m = info.mode
         let words = m.enabled && !m.tone.needsPerson && !note.isEmpty ? note : m.state
         // The field says it already once the session is over.
-        Text(verbatim: words == m.placeholder ? "" : words).font(.note).foregroundStyle(m.tone.needsPerson ? Color.you : .faint).lineLimit(1)
+        let said = words == m.placeholder ? "" : words
+        Text(verbatim: said).font(.note).foregroundStyle(m.tone.needsPerson ? Color.you : .faint).lineLimit(1).help(said)
     }
 
     /// 「‹ 2 / 3 ›」 over the requests waiting above the composer.

@@ -52,6 +52,8 @@ pub struct Words {
     pub title: String,
     /// A Loop's session: the Loop's name as it is now (`LoopDef::title`), while the Loop exists.
     pub loop_title: Option<String>,
+    /// A Loop's session: why the Loop has stopped, in one line, while it has (`SoloStarts::loops_stopped`).
+    pub loop_stopped: Option<String>,
     /// How those who wait for an Agent's quota can go on, by the wait's key (`Views::quota_choices`):
     /// the Agents as they are now, not as the log left them.
     pub quota: HashMap<String, QuotaNow>,
@@ -136,6 +138,7 @@ impl Words {
             members,
             title: String::new(),
             loop_title: None,
+            loop_stopped: None,
             quota: HashMap::new(),
             dispatches: false,
             dispatched: HashMap::new(),
@@ -366,7 +369,7 @@ impl Words {
             let context = match st.run.kind {
                 RecordKind::Goal => None,
                 RecordKind::Solo(_) if !failed => Some(self.lang.pick("上一轮没有成功", "The Last Turn Failed")),
-                RecordKind::Solo(SoloKind::Loop) => {
+                RecordKind::Solo(SoloKind::Loop) if self.loop_stopped.is_none() => {
                     Some(self.lang.pick("会话已结束，下次开工时再接上", "Session ended; it picks up at the next wake"))
                 }
                 RecordKind::Solo(_) => Some(self.lang.pick("会话已结束", "Session Ended")),

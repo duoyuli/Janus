@@ -243,6 +243,7 @@ impl Fold {
             detail,
             reports: words.reports,
             name: &name,
+            stopped: words.loop_stopped.as_deref(),
             only,
         };
         let mut sessions = sessions::sessions(&self.state, live, replaying, &drawn);

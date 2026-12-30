@@ -150,6 +150,8 @@ public sealed class RecordView(Json j) : Served(j)
     public bool Live { get; } = j["live"].Truthy;
     public string Title { get; } = j["title"].Str;
     public bool Chat { get; } = j["run"]["kind"].Str == "chat";
+    /// <summary>It is a Loop's own session.</summary>
+    public bool Loop { get; } = j["run"]["kind"].Str == "loop";
     /// <summary>It is what the person asked for (`Goal`): not a chat, nor what a Loop or the project's memory began.</summary>
     public bool Task { get; } = j["run"]["kind"].Str == "goal";
     /// <summary>What it came to as a consolidation of a project's memory; null for any other.</summary>

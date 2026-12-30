@@ -70,6 +70,10 @@ impl Pages {
         words.title = row_title(&row, lang);
         let of_loop = (row.kind == RecordKind::Solo(SoloKind::Loop)).then(|| self.loops.loop_of(id)).flatten();
         words.loop_title = of_loop.as_ref().map(|l| l.title.clone());
+        // One at work or paused by the person says that instead, as on the Loops' page.
+        if of_loop.as_ref().is_some_and(|l| l.stopped && !l.awake && !l.paused) {
+            words.loop_stopped = self.loops.loops_stopped(lang).map(|p| p.line());
+        }
         words.look(&row.snapshot, self.looks(&row.snapshot)?);
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.records.live(id);

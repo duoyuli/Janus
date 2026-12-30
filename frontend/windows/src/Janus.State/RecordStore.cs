@@ -88,10 +88,11 @@ public sealed class RecordStore : Base.Observable, IStreamListener
         finally { seeing = false; }
     }
 
-    /// <summary>The lists show it differently: it may have changed with no event of its own.</summary>
+    /// <summary>The lists show it differently: it may have changed with no event of its own. Whether a Loop works hangs on 接口人 and its Agent, and its session says so.</summary>
     Task IStreamListener.Heard(StreamNotice notice)
     {
         if (notice is StreamNotice.Run { Id: var id }) kept?.Heard(id);
+        else if (notice is StreamNotice.Thing(StreamNotice.Things.Employees) or StreamNotice.Agent && kept is { View.Loop: true } loop) loop.News();
         return Task.CompletedTask;
     }
 
