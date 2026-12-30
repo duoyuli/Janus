@@ -23,7 +23,6 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::seats::Asker;
 use janus_session::messages::{CameBack, goes_on_with};
-use janus_session::quota::go_on_words;
 use janus_session::{SendTo, Steer, row_title};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -195,11 +194,19 @@ impl Solos {
             Some(CameBack::Unread) => solos.resume_solo_by(&row.id, Asker::Schedule).await.map(drop),
             Some(CameBack::Halfway) => {
                 let solo = solos.resume_solo_by(&row.id, Asker::Schedule).await?;
-                let m = self.sessions.post_go_on(&*solo, go_on_words(solo.hub.lang));
+                let m = self.sessions.post_go_on(&*solo, restarted_words(solo.hub.lang));
                 self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Message(m))
             }
         }
     }
+}
+
+/// What Janus tells a chat that a restart cut off going over what came back.
+fn restarted_words(l: Lang) -> &'static str {
+    l.pick(
+        "[Janus] 你上一轮没做完就停了，因为 Janus 重启了；现在接着做。从停下的地方继续处理送回来的结果，不要重做已经完成的部分。",
+        "[Janus] Your last turn stopped before it was done, because Janus restarted; go on now. Continue with what came back from where you stopped; do not redo finished parts.",
+    )
 }
 
 /// Look at every piece of dispatched work once, since its events were not followed until now; `restarted`:

@@ -66,7 +66,7 @@ impl Sessions {
     }
 
     /// `post_message` for what tells a main session to go on with a turn that broke off
-    /// (`quota::go_on_words`): `data.goOn`, since it asks nothing new of its agent.
+    /// (out of quota, or at a restart): `data.goOn`, since it asks nothing new of its agent.
     pub fn post_go_on<H: Holder + ?Sized>(&self, h: &H, text: &str) -> Msg {
         let (id, mut e) = message_event(Actor::Janus, "lead", "", text, &[]);
         if let Some(data) = &mut e.data {
