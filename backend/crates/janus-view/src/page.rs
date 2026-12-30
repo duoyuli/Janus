@@ -206,9 +206,11 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::RunResumed | EventKind::AttemptStarted | EventKind::QuotaSettled => "start",
         EventKind::SubtaskReady => "next",
         EventKind::SubtaskAssigned | EventKind::CritiqueOpened => "assign",
-        EventKind::AttemptFailed | EventKind::ApprovalDenied | EventKind::SubtaskFailed | EventKind::RunFailed => {
-            "fail"
-        }
+        EventKind::AttemptFailed
+        | EventKind::ApprovalDenied
+        | EventKind::SubtaskFailed
+        | EventKind::LeadFailed
+        | EventKind::RunFailed => "fail",
         EventKind::SubtaskRetryScheduled | EventKind::RunRecovered | EventKind::SessionHandedBack => "retry",
         EventKind::SubtaskReopened | EventKind::IssueSentBack => "reopen",
         EventKind::ResultSubmitted => "submit",
@@ -281,6 +283,7 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::ApprovalDenied
         | EventKind::RunCancelled
         | EventKind::SubtaskFailed
+        | EventKind::LeadFailed
         | EventKind::RunFailed
         | EventKind::RunInterrupted => Some(Tone::Red),
         EventKind::MemberStatus

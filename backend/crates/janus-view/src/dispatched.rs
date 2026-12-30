@@ -366,6 +366,8 @@ fn goal_standing(row: &RecordRow, st: &RunState, live: bool, l: Lang) -> Standin
             Tone::Gray,
             l.pick("之前交付的结果不变", "What it had delivered stands").into(),
         ),
+        // What it was told after its delivery came to nothing.
+        _ if !st.run.error.is_empty() => broke_off(st, l),
         _ => {
             let Some(r) = st.result() else {
                 return Standing::new(At::Finished, l.pick("做完了", "Done"), Tone::Green, String::new());

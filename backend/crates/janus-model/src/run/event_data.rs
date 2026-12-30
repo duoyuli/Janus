@@ -17,6 +17,16 @@ wire_enum! {
         /// Its Agent is out of quota: it goes back once the person says who goes on
         /// (`quota.ran_out`).
         Quota = "quota",
+        /// A turn after the delivery broke off, or its session did not open for one: what was delivered
+        /// stands, and the person's next message opens the session again.
+        Person = "person",
+    }
+}
+
+impl LeadNext {
+    /// What a `lead.failed` event's data says follows.
+    pub fn of(d: &serde_json::Value) -> Option<LeadNext> {
+        d["next"].as_str().and_then(LeadNext::parse)
     }
 }
 

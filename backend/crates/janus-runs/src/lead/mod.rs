@@ -23,7 +23,7 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::log::ev;
-use janus_model::record::status::RecordStatus;
+use janus_model::record::status::{RecordFailure, RecordStatus};
 use janus_model::run::event_data::LeadNext;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::SessionKey;
@@ -178,7 +178,7 @@ impl Runs {
                     }
                     streak.reset();
                 }
-                Some(LeadNext::Stop) => return self.lead_left(r, &agent, outcome).await,
+                Some(LeadNext::Stop | LeadNext::Person) => return self.lead_left(r, &agent, outcome).await,
                 None => {
                     if outcome.is_ok() || !self.lead_needed_later(r).await {
                         return self.lead_left(r, &agent, outcome).await;
@@ -204,7 +204,7 @@ impl Runs {
 
     /// Put on record that the lead's session broke off with `error`, having done `work` since it was last
     /// opened again, and what follows.
-    fn say_lead_failed(&self, run: &Run, next: LeadNext, error: &str, work: Option<LeadWork>) {
+    pub(crate) fn say_lead_failed(&self, run: &Run, next: LeadNext, error: &str, work: Option<LeadWork>) {
         let short = clip(error, 120);
         let text = match next {
             LeadNext::Reopen => format!(
@@ -219,6 +219,7 @@ impl Runs {
             }
             LeadNext::Quota => format!("负责人用的 Agent 额度用完了：{short}。处理好以后它接着推进目标"),
             LeadNext::Stop => format!("负责人的会话异常结束：{short}"),
+            LeadNext::Person => RecordFailure::SessionEnded.text(Lang::Zh, error),
         };
         self.sessions
             .emit(run, ev(EventKind::LeadFailed, Actor::Janus, text).data(json!({ "error": error, "next": next })));
@@ -255,15 +256,21 @@ impl Runs {
         };
         // The lead sets this when its first goal completes, while the session stays open for
         // conversation. Do not replace the delivered summary with a later chat reply.
-        let first = {
+        let (first, unanswered) = {
             let mut st = r.hub.st.lock().unwrap();
             let first = st.lead.end_goal(done.clone());
+            let mut unanswered = false;
             match &done {
                 // The round needs it and it cannot go back: the run fails, for the person to continue.
                 LeadPhase::Failed(error) if !first && st.lead.answering() => st.lead.give_up(error.clone()),
-                _ => st.lead.gone(),
+                _ => {
+                    // The turn it was in, or what it was told and has not read, unless they stopped it.
+                    let unread = st.notes.get("lead").is_some_and(|n| !n.is_empty());
+                    unanswered = !st.cancelled() && (st.lead.cut_off() || unread);
+                    st.lead.gone();
+                }
             }
-            first
+            (first, unanswered)
         };
         r.lead_nudge.notify_one();
         r.wake.notify_one();
@@ -275,7 +282,7 @@ impl Runs {
         // this run any more, so it leaves memory once no driver is left, and the next
         // message reopens it as a conversation (`resume_run`) with what waited for it.
         if let LeadPhase::Failed(error) = &done {
-            self.conversation_broke_off(r, agent, error);
+            self.conversation_broke_off(r, agent, error, unanswered);
         }
         self.forget_once_idle(r).await;
     }

@@ -33,6 +33,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::run::event_data::LeadNext;
 use janus_model::session::first_asked::{FirstAsked, Returned};
 use janus_model::session::status::StatusNote;
 use janus_session::row_title;
@@ -50,6 +51,7 @@ const RUN_KINDS: &[EventKind] = &[
     EventKind::InputRequested,
     EventKind::RunDelivered,
     EventKind::RunFailed,
+    EventKind::LeadFailed,
     EventKind::RunCancelled,
     EventKind::LeadStalled,
     EventKind::RunQueueWaited,
@@ -139,6 +141,10 @@ fn message_kind(e: &Event) -> Option<TeamMessageKind> {
         EventKind::InputRequested => TeamMessageKind::Input,
         EventKind::RunDelivered => TeamMessageKind::Delivered,
         EventKind::RunFailed => TeamMessageKind::Failed,
+        // A turn after the delivery; before it, the lead goes back to its goal or the run fails.
+        EventKind::LeadFailed if e.data.as_ref().and_then(LeadNext::of) == Some(LeadNext::Person) => {
+            TeamMessageKind::Failed
+        }
         EventKind::RunCancelled => TeamMessageKind::Stopped,
         EventKind::MemberStatus if turn_ended(e) => TeamMessageKind::Replied,
         // A wait over, or a lead moving again, is not told: its entry just goes.
@@ -459,6 +465,10 @@ impl Steward {
                 }
                 lines.push(here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac."));
                 lines.join("\n")
+            }
+            // The words say what goes on: a message to it, which need not be from the Mac.
+            TeamMessageKind::Failed if e.kind() == EventKind::LeadFailed => {
+                one_line(&janus_model::record::said::said(e, l), 400)
             }
             TeamMessageKind::Failed => {
                 here!(

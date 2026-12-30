@@ -16,6 +16,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::run::event_data::LeadNext;
 use janus_model::session::delivery::PromptChannel;
 use serde::Serialize;
 use serde_json::Value;
@@ -95,6 +96,17 @@ const LEAD_MARKS: &[EventKind] = &[
     EventKind::QuotaSettled,
 ];
 
+/// Whether `e` belongs in the lead's conversation as Janus's own: `LEAD_MARKS`, and why a turn of the lead's
+/// after its delivery has no reply. How its goal broke off before that is on the run's list.
+fn lead_mark(e: &Event, d: &Value) -> bool {
+    LEAD_MARKS.contains(&e.kind()) || broke_off_after_delivery(e, d)
+}
+
+/// Whether `e` says that a turn of the lead's after its delivery broke off (`LeadNext::Person`).
+pub(super) fn broke_off_after_delivery(e: &Event, d: &Value) -> bool {
+    e.kind() == EventKind::LeadFailed && LeadNext::of(d) == Some(LeadNext::Person)
+}
+
 /// The key of a subtask's conversation, `subtask:<id>`, and of a member's, `member:<id>`: subtask ids and
 /// agent ids are separate names (a subtask may be called `lead`).
 pub fn subtask_key(subtask: &str) -> String {
@@ -119,7 +131,7 @@ pub(super) struct SessionFold {
 /// Whether some conversation shows `e`: the events a conversation's rows are made of.
 pub(super) fn in_conversation(e: &Event, d: &Value) -> bool {
     let kind = e.kind();
-    SHOWN.contains(&kind) || (kind == EventKind::MemberStatus && turn_over(d)) || LEAD_MARKS.contains(&kind)
+    SHOWN.contains(&kind) || (kind == EventKind::MemberStatus && turn_over(d)) || lead_mark(e, d)
 }
 
 impl SessionFold {
@@ -148,7 +160,7 @@ impl SessionFold {
         if shown {
             actors.extend([Some(e.actor()), e.to()].into_iter().flatten());
         }
-        if LEAD_MARKS.contains(&kind) {
+        if lead_mark(e, d) {
             actors.push(Actor::Lead);
         }
         let mut members: Vec<&str> = actors.iter().filter_map(Actor::member).filter(|a| !a.is_empty()).collect();

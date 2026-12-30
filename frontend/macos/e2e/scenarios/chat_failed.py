@@ -1,4 +1,5 @@
-"""A chat whose agent errors on the prompt, as OpenCode does when its model is down."""
+"""A chat whose agent errors on the prompt, as OpenCode does when its model is down, and a team's lead whose agent
+does after its delivery."""
 
 from app import drawn
 from lib import wait
@@ -7,10 +8,48 @@ from scenarios import openings, scenario, why_failed
 
 @scenario("chat-failed", own=True)
 def chat_failed(ctx, c):
-    """对话里 Agent 一收到消息就报错（OpenCode 的模型不可用时就是这样）：对话页写着服务端给的原因，页面不被这张卡片撑出窗口，标题和输入框都还在窗口里；离开再回来、重启服务之后，原因和怎么处理都还在；下一轮成功后，上方的卡片收起，那一轮的位置仍写着原因"""
+    """对话里 Agent 一收到消息就报错（OpenCode 的模型不可用时就是这样）：对话页写着服务端给的原因，页面不被这张卡片撑出窗口，标题和输入框都还在窗口里；离开再回来、重启服务之后，原因和怎么处理都还在；下一轮成功后，上方的卡片收起，那一轮的位置仍写着原因。团队交付以后，用户接着说的一轮这样出错时也一样：任务还是已交付，写着原因，重启服务后还在，再说一句负责人回到原来的会话接着做"""
     # A server of its own: this scenario restarts it.
     with ctx.private("chat-failed") as ctx:
+        after_delivery(ctx, c)
         failed(ctx, c)
+
+
+def after_delivery(ctx, c):
+    t = ctx.team("teamfail", members=("m1",))
+    run = t.run("写一份说明")
+    run.lead()
+    run.finish("做好了")
+    path = f"{ctx.at(run.id)}/view?session=member:lead&detail=1&lang=zh"
+
+    def told():
+        """What the server says of it: the notice, the lines where turns failed, and the run's status."""
+        view = ctx.api("GET", path)
+        lines = [x.get("text", "") for x in view["lines"].values() if x.get("text", "").startswith("✕ ")]
+        return view["run"].get("problem") or {}, lines, view["run"]["status"]
+
+    run.act("message", member="lead", text="[fail] 合并吧")
+    failed = run.wait_event("lead.failed", data__next="person")
+    problem, lines, status = told()
+    c("Model is unavailable" in problem.get("title", "") and problem["context"] == "上一轮没有成功" and len(lines) == 1 and problem["title"] in lines[0]
+      and status == "delivered" and len(run.has("run.delivered")) == 1,
+      f"服务端：交付后的一轮出错，写明原因和「上一轮没有成功」，任务还是已交付（{problem}，{lines}，{status}）")
+    if ctx.app:
+        ctx.app.until(lambda s: s["run"]["id"] == run.id and s["run"]["loaded"] and s["run"]["status"] == "delivered"
+                      and why_failed(s) == (s["run"]["problem"], lines) and s["run"]["problem"]["title"] == problem["title"],
+                      "应用：任务页写着这一轮为什么没有成功", f"open {ctx.owner(run.id)}:{run.id}", "page talk", "shot team-failed")
+        c(drawn(ctx.app.picture("team-failed")), "应用：任务页上方的卡片和那一轮的位置都写着原因，和服务端一致（team-failed.png）")
+    ctx.server.stop()
+    ctx.server.start()
+    if ctx.app:
+        ctx.app.ready()
+    c(told() == (problem, lines, status), "重启服务后原因还在，任务还是已交付")
+    session = lambda: [e["data"]["session"] for e in run.has("member.status", actor="lead") if e["data"].get("session")]  # noqa: E731
+    before = session()
+    run.act("message", member="lead", text="现在好了吗 [write note.md]")
+    wait(lambda: len(run.has("run.delivered")) == 2, "再说一句，负责人接着做完并再交付")
+    c(session()[-1] == before[-1] and len(session()) > len(before) and told() == ({}, lines, "delivered") and len(run.has("lead.failed")) == 1
+      and failed["data"]["error"], f"再说一句，负责人回到原来的会话接着做，提示收起，那一轮的位置仍写着原因（{told()}）")
 
 
 def failed(ctx, c):

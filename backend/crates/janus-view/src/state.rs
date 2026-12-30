@@ -160,6 +160,7 @@ impl SessionTurn {
             }
             EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Next) => SessionTurn { opening: true, ..self },
             EventKind::MessageDelivered => self.with_idle(false),
+            EventKind::LeadFailed if sessions::broke_off_after_delivery(e, d) => self.with_idle(true),
             _ => self,
         }
     }
@@ -843,6 +844,7 @@ impl RunState {
                     EventKind::RunCancelled => RecordStatus::Cancelled,
                     _ => RecordStatus::Delivered,
                 });
+                self.run.error.clear();
                 self.inbox.clear();
                 for x in &mut self.subtasks {
                     x.session = None;
@@ -1010,6 +1012,8 @@ impl RunState {
                 self.run.move_to(RecordStatus::Failed);
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
+            // What it delivered stands, and why the turn after it came to nothing with it.
+            EventKind::LeadFailed if sessions::broke_off_after_delivery(e, d) => self.run.error = text(&d["error"]),
             // The person dealt with it, or a stand-in took over: the quota is no reason any more.
             EventKind::QuotaSettled if self.run.kind.solo().is_some() => self.run.error.clear(),
             EventKind::RunInterrupted => self.on_interrupted(e, d),
@@ -1187,9 +1191,11 @@ impl RunState {
         if single && !d["session"].is_null() {
             self.run.move_to(RecordStatus::Running);
         }
-        // A turn that ended in its own time got through; a session that opened and waits has yet to try.
+        // A turn that ended in its own time got through; a session that opened and waits has yet to try. In a
+        // goal, a turn of the lead's after its delivery.
+        let converses = single || (e.in_lead_session() && self.run.status == Some(RecordStatus::Delivered));
         let opened = StatusNote::parse(&text(&d["note"])) == Some(StatusNote::SessionOpen);
-        if single && turn_over(d) && !opened {
+        if converses && turn_over(d) && !opened {
             self.run.error.clear();
         }
         // A chat (or a Loop) waiting for the next message is its normal state, not
@@ -1455,6 +1461,8 @@ impl RunState {
         let since = self.deliveries.last().map_or(0, |r| r.seq);
         self.deliveries.push(DeliveryView { d: d.clone(), seq: e.seq, ts: e.ts, n: self.deliveries.len() + 1, since });
         self.run.move_to(RecordStatus::Delivered);
+        // Whatever failed before it is dealt with.
+        self.run.error.clear();
         let a = self.member("lead");
         a.phase = MemberStatus::Idle;
         a.hush();

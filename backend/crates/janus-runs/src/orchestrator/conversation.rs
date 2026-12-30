@@ -212,9 +212,11 @@ impl Conversant for Run {
         runs.lead_off_turn(self);
     }
 
-    /// A round that goes on waits for it to come back to what it was in the middle of.
+    /// A round that goes on waits for it to come back to what it was in the middle of; with none, whoever
+    /// asked for the turn is told (`Runs::lead_left`).
     fn cut_off(&self) {
         let mut st = self.hub.st.lock().unwrap();
+        st.lead.turn_cut_off();
         if st.lead.phase().ended() && self.hub.driving.active() {
             st.lead.told();
         }

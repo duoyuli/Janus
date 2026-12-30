@@ -214,7 +214,7 @@ impl BoardFold {
                     p.add(PauseCause { member, subtask: subtask.clone(), error: text(&d["error"]) });
                 }
             }
-            EventKind::LeadFailed if d["next"].as_str().and_then(LeadNext::parse) == Some(LeadNext::Pause) => {
+            EventKind::LeadFailed if LeadNext::of(d) == Some(LeadNext::Pause) => {
                 if let Some(p) = &mut self.janus_pause {
                     p.add(PauseCause { member: "lead".into(), subtask: String::new(), error: text(&d["error"]) });
                 }

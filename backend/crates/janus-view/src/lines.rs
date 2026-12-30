@@ -6,6 +6,7 @@
 use super::acts::{self, Purpose};
 use super::asked::AskedFold;
 use super::outcome::{self, Found, Submitted};
+use super::sessions::broke_off_after_delivery;
 use super::state::Published;
 use super::words::Words;
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
@@ -407,7 +408,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::IssueResolved => "✓",
         K::IssueSentBack => "↺",
         K::IssueReworked | K::IssueRequired => "✎",
-        K::RunFailed => "✕",
+        K::RunFailed | K::LeadFailed => "✕",
         K::RunInterrupted => "■",
         K::MemberStatus => "·",
         K::ToolCall | K::ToolStarted => "⌘",
@@ -696,7 +697,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             )
         }
         // What it means and what to do, as the notice over the composer said while it stood.
-        EventKind::RunFailed => {
+        _ if kind == EventKind::RunFailed || broke_off_after_delivery(e, d) => {
             let (icon, tone) = mark(kind);
             note(format!("{icon} {}", w.failure(&text(&d["error"]), "").line()), tone)
         }

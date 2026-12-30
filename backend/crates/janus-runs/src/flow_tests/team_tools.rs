@@ -312,6 +312,10 @@ async fn stopping_on_the_page_stops_the_round_of_whatever_was_dispatched() {
         let stopped = h.runs.act_on_run(&run, &RecordAction::Cancel).await;
         assert_eq!(stopped.is_ok(), stops, "{name}: {:?}", stopped.err());
         assert_eq!(has(&events(&h.runs, &run), "run.round_stopped"), stops, "{name}");
+        if stops {
+            assert!(settle(&h.runs, Duration::from_secs(10), || h.runs.run(&run).is_none()).await, "{name}");
+        }
+        assert!(!has(&events(&h.runs, &run), "lead.failed"), "{name}: stopped, it did not break off");
         assert_eq!(h.runs.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered, "{name}");
         let _ = std::fs::remove_dir_all(&h.dir);
     }

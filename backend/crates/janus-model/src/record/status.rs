@@ -120,7 +120,8 @@ wire_enum! {
         NotStarted = "not_started",
         /// The lead's goal stopped on an error.
         Failed = "failed",
-        /// A conversation's session ended (a chat, a Loop's session): the next message reopens it.
+        /// A conversation's session ended (a chat, a Loop's session): the next message reopens it. A team's
+        /// lead's after its delivery reads the same, the run staying delivered (`LeadNext::Person`).
         SessionEnded = "session_ended",
     }
 }

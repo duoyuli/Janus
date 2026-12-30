@@ -359,13 +359,16 @@ impl Words {
         use janus_model::record::status::RecordStatus;
         let failed = st.run.status == Some(RecordStatus::Failed);
         // One person's session is opened again just by looking at it: why its last turn failed stays until a turn
-        // gets through (`RunState::on_member_status`).
-        let open = matches!(st.run.kind, RecordKind::Solo(_)) && st.run.status != Some(RecordStatus::Cancelled);
+        // gets through (`RunState::on_member_status`), as for a turn of the lead's after its delivery.
+        let open = match st.run.kind {
+            RecordKind::Goal => st.run.status == Some(RecordStatus::Delivered),
+            RecordKind::Solo(_) => st.run.status != Some(RecordStatus::Cancelled),
+        };
         if (failed || open) && !st.run.error.is_empty() {
             // One person's session ends with it: what they write next, or the Loop's next wake, opens it again.
             let context = match st.run.kind {
+                _ if !failed => Some(self.lang.pick("上一轮没有成功", "The Last Turn Failed")),
                 RecordKind::Goal => None,
-                RecordKind::Solo(_) if !failed => Some(self.lang.pick("上一轮没有成功", "The Last Turn Failed")),
                 RecordKind::Solo(SoloKind::Loop) => {
                     Some(self.lang.pick("会话已结束，下次开工时再接上", "Session ended; it picks up at the next wake"))
                 }

@@ -264,6 +264,50 @@ fn why_a_turn_failed_outlives_the_session() {
     assert!(!rows.iter().any(|r| matches!(r, crate::turns::Row::Item { seq, .. } if *seq == failed)), "{rows:?}");
 }
 
+/// Why a turn of the lead's after its delivery came to nothing: over the composer until a turn gets through,
+/// as in a chat, and where the turn was for good. The run stays delivered. What failed before the delivery
+/// was dealt with, and how the goal's own session broke off is not in the conversation.
+#[test]
+fn a_turn_that_broke_off_after_the_delivery_says_why() {
+    let said = |log: &Log| log.view_in(Lang::Zh, true, &json!({})).state.run.problem;
+    let broke = |log: &mut Log, next: &str| {
+        let data = json!({ "error": "Upstream request failed: Model is unavailable.", "next": next });
+        log.add(ev("lead.failed").data(data));
+        log.events.last().unwrap().seq
+    };
+    let shows = |log: &Log, seq: i64| {
+        let rows = session(log, "member:lead", false, false).rows;
+        rows.iter().any(|r| matches!(r, crate::turns::Row::Item { seq: s, .. } if *s == seq))
+    };
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "goal": "目标", "workdir": "/tmp/x" })));
+    let early = broke(&mut log, "stop");
+    log.add(ev("run.failed").data(json!({ "error": "claude 退出了" })));
+    log.add(ev("run.recovered").data(json!({ "status": "running" })));
+    log.add(ev("run.delivered").data(json!({ "summary": "做好了" })));
+    assert!(said(&log).is_none() && !shows(&log, early), "it was dealt with");
+
+    let ask = |log: &mut Log, id: &str| {
+        log.add(ev("user.message").actor("user").to("lead").data(json!({ "id": id, "text": "合并吧" })));
+        log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": "prompt" })));
+    };
+    ask(&mut log, "a");
+    let failed = broke(&mut log, "person");
+    let why = said(&log).expect("why it has no reply");
+    assert_eq!(why.context.as_deref(), Some("上一轮没有成功"));
+    assert_eq!(log.state().run.status, Some(RecordStatus::Delivered));
+    let lead = session(&log, "member:lead", false, false);
+    assert!(shows(&log, failed) && lead.idle && lead.mode.enabled, "the next message goes on");
+
+    let waits =
+        |note: &str| ev("member.status").actor("lead").data(json!({ "status": "waiting_for_input", "note": note }));
+    log.add(waits("session_open"));
+    assert!(said(&log).is_some(), "opened again, nothing got through yet");
+    ask(&mut log, "b");
+    log.add(waits("turn_over"));
+    assert!(said(&log).is_none() && shows(&log, failed), "a turn got through; the failed one still says why");
+}
+
 /// A stopped chat takes no message, from the moment it is stopped: still in memory while its agent
 /// exits, and after; a closed one reopens on the next message.
 #[test]
