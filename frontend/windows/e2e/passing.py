@@ -21,7 +21,7 @@ def handed_out(ctx, c):
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": t.lead_agent["id"]}, "readCommits": False})["id"]
     chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": desk}, "project": project, "text": "把对账理一理"})["id"])
     wait(lambda: chat.has("member.message"), "接口人回复", 60)
-    run = ctx.run(lib.handed_out(t.fake.board(chat.id, "lead"), to=t.preset["id"], title="对账", goal="把对账拆开做"))
+    run = ctx.run(lib.handed_out(t.fake.board(chat.id, "lead"), to=t.preset["id"], goal="对账\n\n把对账拆开做"))
     run.fake = t.fake
     return chat, run
 

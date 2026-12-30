@@ -381,6 +381,8 @@ fn a_waiting_request_has_its_card() {
         }
         other => panic!("{other:?}"),
     }
+    let served = serde_json::to_string(&v.lines[&5]).unwrap();
+    assert!(served.contains(r#""kind":"asked""#) && served.matches(r#""kind":"#).count() == 1, "{served}");
     let c = v.cards.iter().find(|c| c.key == "a-1").expect("its card");
     assert_eq!(c.kind, CardKind::Approval);
     assert_eq!(c.title, "「researcher」等你拍板：写 a.rs");

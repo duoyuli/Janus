@@ -295,6 +295,8 @@ janus_base::wire_enum! {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Asked {
+    /// Not served: a line says what it is by `kind` too, and its words tell which this is.
+    #[serde(skip)]
     pub kind: AskedKind,
     /// The request it is (`RequestCard::key`): while `you`, that card has what the person answers with.
     pub key: String,
