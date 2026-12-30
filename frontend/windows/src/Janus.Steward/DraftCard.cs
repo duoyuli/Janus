@@ -8,8 +8,8 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.Steward;
 
-/// <summary>A goal the steward drafted, waiting in the conversation for the person's go: what it is, a sentence that says where and who (each changed in place), and the person's own words, which go
-/// with it as they are.</summary>
+/// <summary>A goal the steward drafted, waiting in the conversation for the person's go: what it is, a sentence that says where (changed in place) and who, and the person's own words, which go with it as
+/// they are. In a project it is for 接口人, in none for an Agent the person can change.</summary>
 internal sealed partial class DraftCard : View
 {
     private readonly StewardStore store;
@@ -49,6 +49,7 @@ internal sealed partial class DraftCard : View
             // The field stays while it is written in.
             writing ? new("writing", null, () => new TextField(L.Text("要做的事"), to.Goal, Write, lines: 72)) : new("goal", (to.Goal, draft.Title), () => Goal(draft, to.Goal)),
             new("sentence", (places, to.Project, to.Who, place, who), () => Sentence(draft, to, place, who)),
+            .. to.Project is not null && store.View?.Handoffs.LiaisonProblem is { } problem ? new[] { new Keyed("problem", problem, () => Parts.Text(problem, Face.Note, Theme.You, wrap: true)) } : [],
             new("words", (draft.Words, draft.Context), () => Parts.Facts((L.Text("你的原话"), Said(draft.Words)), (L.Text("管家补充"), Said(draft.Context)))),
         ]);
         var says = !string.IsNullOrWhiteSpace(to.Goal);
@@ -73,7 +74,8 @@ internal sealed partial class DraftCard : View
         var (where, person) = (WorkSentence.Where, WorkSentence.Person);
         var line = to.Project is not null ? L.Text($"在 {where} 里，交给 {person}") : L.Text($"开一个 {where}，和 {person} 聊");
         return WorkSentence.Of(line, Face.Section, () => WorkSentence.Place(place, Face.Section, Places(draft, to)),
-            () => WorkSentence.Doer(store.Root, who, Face.Section, to.Who, teams: to.Project is not null, one => store.Choose(draft, store.Choice(draft) with { Who = one })));
+            () => to.Project is not null ? WorkSentence.Settled(who, Face.Section)
+                : WorkSentence.Agent(store.Root, who, Face.Section, (to.Who as Who.Single)?.One, one => store.Choose(draft, store.Choice(draft) with { Who = new Who.Single(one) })));
     }
 
     /// <summary>Every project, those the steward may not start work in too: here the person decides.</summary>

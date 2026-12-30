@@ -124,7 +124,8 @@ extension Snapshots {
         // Handing work off as the panel and the drafts' rows do: a project's switch for work that goes
         // without asking, as its page turns it once confirmed (`steward-auto-dispatch <project>
         // on|off`), a draft brought into view (`steward-draft-show <id>`),
-        // changed (`steward-draft-edit <id> <JSON: goal, project (empty for a temporary chat), who>`),
+        // changed (`steward-draft-edit <id> <JSON: goal, project (empty for a temporary chat), who (of a
+        // temporary chat)>`),
         // sent as it stands (`steward-dispatch-draft <id>`), let go (`steward-decline-draft <id>`).
         case "steward-auto-dispatch":
             let p = arg.split(separator: " ").map(String.init)
@@ -140,7 +141,7 @@ extension Snapshots {
                     c.project = project.isEmpty ? nil : project
                     c.who = steward.whoIn(c.project, was: c.who)
                 }
-                if let who = Who(to["who"]) { c.who = who }
+                if c.project == nil, let who = Who(to["who"]) { c.who = who }
             }
         case "steward-dispatch-draft": await steward.dispatchStewardDraft(arg)
         case "steward-decline-draft": await steward.declineStewardDraft(arg)

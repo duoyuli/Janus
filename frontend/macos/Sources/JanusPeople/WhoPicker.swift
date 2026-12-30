@@ -120,13 +120,29 @@ package struct AgentField: View {
         // Who is chosen, for a scenario to read: nothing else says what a form holds before it is saved.
         .probedButton("\(label)：\(person?.name ?? "")", id: chosen) { open.toggle() }
         .picker(isPresented: $open, width: 330) {
-            ForEach(store.everyAgent, id: \.self) { one in
-                OneRow(store: store, one: one, on: one.id == agent) {
-                    agent = one.id
-                    open = false
-                }
+            AgentList(store: store, agent: agent) {
+                agent = $0
+                open = false
             }
-            if store.everyAgent.isEmpty { EmptyNote(L.text("还没有能选的人，先在设置里接入一个 Agent。")).padding(9) }
         }
+    }
+}
+
+/// The Agents alone, to pick one from: for a project's work, or a chat the steward drafts in none.
+package struct AgentList: View {
+    let store: AppStore
+    let agent: String?
+    let pick: (String) -> Void
+    package init(store: AppStore, agent: String?, pick: @escaping (String) -> Void) {
+        self.store = store
+        self.agent = agent
+        self.pick = pick
+    }
+
+    package var body: some View {
+        ForEach(store.everyAgent, id: \.self) { one in
+            OneRow(store: store, one: one, on: one.id == agent) { pick(one.id) }
+        }
+        if store.everyAgent.isEmpty { EmptyNote(L.text("还没有能选的人，先在设置里接入一个 Agent。")).padding(9) }
     }
 }

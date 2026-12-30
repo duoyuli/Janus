@@ -46,10 +46,10 @@ public sealed partial class StewardStore
     /// <summary>Where a piece of work is done, in words; <paramref name="known"/> is what the server called the project, for one that is not there.</summary>
     public string Place(string? project, string known = "") => project is null ? View?.Handoffs.Temporary ?? "" : Root.Project(project)?.Name ?? known;
 
-    /// <summary>Who does a piece of work once it moves to <paramref name="project"/>: the project's Agent; in a temporary chat, which one person alone can have, whoever it was when that is
-    /// one, else the one the server names.</summary>
+    /// <summary>Who does a piece of work once it moves to <paramref name="project"/>: 接口人; in a temporary chat, which one person alone can have, whoever it was when that is one other
+    /// than 接口人, else the one the server names.</summary>
     public Who? WhoIn(string? project, Who? was) =>
-        project is not null ? Who.Alone(Root.Project(project)?.Who) ?? was : was is Who.Single ? was : View?.FollowUps.TemporaryWho;
+        project is not null ? View?.Handoffs.Liaison ?? was : was is Who.Single && was != View?.Handoffs.Liaison ? was : View?.FollowUps.TemporaryWho;
 
     /// <summary>Send a draft as it stands, with only what the person changed.</summary>
     public async Task Dispatch(StewardDraft draft)
@@ -58,7 +58,8 @@ public sealed partial class StewardStore
         List<(string, Json)> body = [];
         if (to.Goal != was.Goal) body.Add(("goal", to.Goal));
         if (to.Project != was.Project) body.Add(("project", to.Project ?? ""));
-        if (to.Who != was.Who && to.Who is { } who) body.Add(("who", who.Json));
+        // In a project the server says who.
+        if (to.Project is null && to.Who != was.Who && to.Who is { } who) body.Add(("who", who.Json));
         if (await Change(api => api.Post($"/api/steward/dispatches/{Api.Q(draft.Id)}/send", Json.Of([.. body])), L.Text("没派出")) is null) return;
         Left(draft.Id);
         Root.Show(L.Text($"已交给 {(to.Who is { } went ? Root.Name(went) : draft.WhoName)}"));
@@ -77,7 +78,7 @@ public sealed partial class StewardStore
 
     public Task Drop(FollowUp followUp) => Change(api => api.Delete($"/api/steward/follow-ups/{Api.Q(followUp.Id)}"), L.Text("没删掉"));
 
-    /// <summary>Open a follow-up to pass on: to whom Janus suggests, else to whoever its project's work goes to.</summary>
+    /// <summary>Open a follow-up to pass on: to whom Janus suggests, else to 接口人 in its project.</summary>
     public void PassOn(FollowUp followUp)
     {
         var to = followUp.Suggested;

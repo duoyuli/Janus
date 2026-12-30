@@ -2,8 +2,8 @@
 """The demonstration's recording in frontend/macos/Sources/JanusState/Tour.
 
 On the screenshots' demonstration data (screenshots.py), with the scripted agent doing the work,
-the steward notes a promise made in Claude Code as a follow-up for the ledger project; it goes to
-its team, the lead breaks it down, the collaborators work and one looks for what is wrong with it, the lead asks one question, the
+the steward notes a promise made in Claude Code as a follow-up for the ledger project; the person
+passes it to a team, the lead breaks it down, the collaborators work and one looks for what is wrong with it, the lead asks one question, the
 team delivers and the delivery, once seen, leaves the inbox. At each of these moments the app reads every page the
 demonstration shows, and keeps what the server answered (`tour-mark`, `tour-seal`); the recording,
 `tour-<lang>.json`, is what the app plays back when someone watches the demonstration, with no
@@ -119,7 +119,7 @@ def record(s, out):
     app.do("reload")
     frame(app, "start", *AROUND)
 
-    # The follow-up goes to the team as the person sends it from its sheet.
+    # The person picks the team in the follow-up's sheet; unpicked it would go to 接口人, who takes the delivery too.
     run = s.api("POST", f"/api/steward/follow-ups/{row['id']}/send", {"goal": row["goal"], "project": PROJECT, "who": {"preset": "dev"}})["run"]
     s.lead(run, "orchestrate", {"subtasks": t["subtasks"]})
     for memory in t["memories"]:

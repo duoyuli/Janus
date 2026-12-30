@@ -30,11 +30,25 @@ public static class WorkSentence
     /// <param name="gather">What starts a team put together for this once, asked as the list opens; null where that is not offered.</param>
     public static DropDownButton Doer(AppStore store, string name, Face face, Who? who, bool teams, Action<Who> pick, Func<Action?>? gather = null)
     {
-        var token = Token(name, L.Text($"谁来做：{name}"), face, []);
+        var token = Token(name, Doing(name), face, []);
         token.Flyout = null;
         token.Click += (_, _) => WhoPicker.Open(store, token, who, teams, to => { if (to is not null) pick(to); }, gather?.Invoke());
         return token;
     }
+
+    /// <summary>Who does it, and the Agents alone to pick from.</summary>
+    public static DropDownButton Agent(AppStore store, string name, Face face, One? agent, Action<One> pick)
+    {
+        var token = Token(name, Doing(name), face, []);
+        token.Flyout = null;
+        token.Click += (_, _) => AgentList.Open(store, token, one => one == agent, pick);
+        return token;
+    }
+
+    /// <summary>Who does it, where that is not the person's to pick.</summary>
+    public static TextBlock Settled(string name, Face face) => Parts.Named(Parts.Text(name, face), Doing(name));
+
+    private static string Doing(string name) => L.Text($"谁来做：{name}");
 
     private static DropDownButton Token(string name, string label, Face face, IEnumerable<MenuFlyoutItemBase> menu)
     {

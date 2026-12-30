@@ -287,12 +287,18 @@ package final class StewardStore {
         stewardPanels.drafts[d["id"].str] = c == DraftChoice(d) ? nil : c
     }
 
+    /// 接口人, whom work in a project goes to (`projects.liaison`): nil once deleted.
+    package var liaison: Who? { view.flatMap { Who($0["projects"]["liaison"]["who"]) } }
+
+    /// Why 接口人 can take no work now and where that is put right, in the server's words.
+    package var liaisonProblem: String? { view?["projects"]["liaison"]["problem"].string }
+
     /// Who does a piece of work once it moves to `project` (nil: a temporary chat, which only one
-    /// person can do): the Agent the project's work goes to; in a chat whoever it was, when one person,
+    /// person can do): 接口人 in a project; in a chat whoever it was, when one person other than 接口人,
     /// else the Agent the person last chatted with.
     package func whoIn(_ project: String?, was who: Who?) -> Who? {
-        if let project { return root.project(project)?.agent.map { .one(.agent($0)) } ?? who }
-        if let who, who.one != nil { return who }
+        if project != nil { return liaison ?? who }
+        if let who, who.one != nil, who != liaison { return who }
         return view.flatMap { Who($0["followUps"]["temporaryWho"]) }
     }
 
@@ -303,7 +309,8 @@ package final class StewardStore {
         var body: JSON = [:]
         if to.goal != was.goal { body["goal"] = JSON(to.goal) }
         if to.project != was.project { body["project"] = JSON(to.project ?? "") }
-        if to.who != was.who, let who = to.who { body["who"] = who.json }
+        // In a project the server says who.
+        if to.project == nil, to.who != was.who, let who = to.who { body["who"] = who.json }
         if await root.mutate(.post, "/api/steward/dispatches/\(API.q(id))/send", body, failed: L.text("没派出"), then: loadSteward) != nil {
             stewardPanels.drafts[id] = nil
             root.show(L.text("已交给 \(to.who.map(root.name) ?? d["whoName"].str)"))
@@ -372,11 +379,13 @@ package final class StewardStore {
     }
 
     /// Open follow-up `row` (a row of `followUps.open` or `brief.send`) to pass on: in the project it
-    /// is about, to whom Janus suggests, else to whoever that project's work goes to.
+    /// is about, to whom Janus suggests, else to 接口人 there; the demonstration's, to whom it went when it
+    /// was recorded.
     package func prepareFollowUpSend(_ row: JSON) {
         let project = row["project"]["id"].string
         let suggested = row["suggest"]["employee"].string.map { Who.one(.employee($0)) }
-        stewardSend = FollowUpSend(id: row["id"].str, project: project, who: suggested ?? whoIn(project, was: nil), goal: row["goal"].str)
+        let recorded = root.tourStage.flatMap { $0.followUp == row["id"].str ? $0.doer : nil }
+        stewardSend = FollowUpSend(id: row["id"].str, project: project, who: recorded ?? suggested ?? whoIn(project, was: nil), goal: row["goal"].str)
     }
 
     /// Send the follow-up opened by `prepareFollowUpSend` as it stands; its sheet closes once the
@@ -490,7 +499,11 @@ package final class StewardStore {
 
 extension StewardStore: StreamListener {
     package func heard(_ notice: StreamNotice) async {
-        if notice == .steward, read.asked { await loadSteward() }
+        switch notice {
+        // Whether 接口人 can take work, and the Agent of a temporary chat, come from the other two.
+        case .steward, .employees, .agent: await readAll()
+        default: break
+        }
     }
 
     package func readAll() async {

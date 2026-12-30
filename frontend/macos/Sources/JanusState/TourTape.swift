@@ -46,6 +46,11 @@ package struct TourTape {
         }
     }
 
+    /// Whom the follow-up went to: who the run it became is of.
+    var doer: Who? {
+        frames.indices.lazy.compactMap { answer("/api/runs/\(run)?events=0", at: $0) }.first.flatMap { Who($0["run"]["snapshot"]["who"]) }
+    }
+
     package func frame(_ name: String) -> Int? { frames.firstIndex { $0.name == name } }
 
     /// What path `path` answered at frame `at`: as last read at or before it, or else as first read

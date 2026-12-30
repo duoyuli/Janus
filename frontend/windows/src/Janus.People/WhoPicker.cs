@@ -115,17 +115,16 @@ public sealed partial class AgentField : View
     private readonly string label;
     private readonly DropDownButton button = new() { Padding = new(10, 5, 10, 6), MinHeight = 34, CornerRadius = Radius.Field };
     /// <summary>The list, while it is open.</summary>
-    private Agents? open;
+    private AgentList? open;
 
     public AgentField(AppStore store, string label, One? agent, Action<One> picked)
     {
         (this.store, this.label, Agent) = (store, label, agent);
-        button.Click += (_, _) => Popover.Open(button, 340, close => open = new Agents(store, new(store, one => one == Agent), one =>
+        button.Click += (_, _) => AgentList.Open(store, button, one => one == Agent, one =>
         {
             Agent = one;
             picked(one);
-            close();
-        }), closed: () => open = null);
+        }, opened: list => open = list, closed: () => open = null);
         Content = button;
         Watch(store, Draw, nameof(AppStore.Setup));
     }
@@ -149,27 +148,41 @@ public sealed partial class AgentField : View
         var person = Agent is { } one ? store.Person(one) : null;
         WhoField.Say(button, label, person is null ? null : new Avatar(store, person, 20), person?.Name ?? L.Text("选一个"));
     }
+}
 
-    /// <summary>The list, which follows what becomes of them while it is open: one just checked can be picked at once.</summary>
-    private sealed partial class Agents : View
+/// <summary>The Agents alone, to pick one from. The list follows what becomes of them while it is open: one just checked can be picked at once.</summary>
+internal sealed partial class AgentList : View
+{
+    private readonly AppStore store;
+    private readonly PeopleSearch search;
+    private readonly Action<One> pick;
+    private readonly KeyedPanel list = new();
+
+    private AgentList(AppStore store, PeopleSearch search, Action<One> pick)
     {
-        private readonly AppStore store;
-        private readonly PeopleSearch search;
-        private readonly Action<One> pick;
-        private readonly KeyedPanel list = new();
+        (this.store, this.search, this.pick) = (store, search, pick);
+        Content = list;
+        Watch(store, Draw, nameof(AppStore.Setup));
+    }
 
-        public Agents(AppStore store, PeopleSearch search, Action<One> pick)
+    /// <summary>Open the list under <paramref name="under"/>. It closes once one is picked.</summary>
+    /// <param name="on">Whether this one is the one picked now.</param>
+    public static void Open(AppStore store, FrameworkElement under, Func<One, bool> on, Action<One> pick, Action<AgentList>? opened = null, Action? closed = null) =>
+        Popover.Open(under, 340, close =>
         {
-            (this.store, this.search, this.pick) = (store, search, pick);
-            Content = list;
-            Watch(store, Draw, nameof(AppStore.Setup));
-        }
+            var list = new AgentList(store, new(store, on), one =>
+            {
+                pick(one);
+                close();
+            });
+            opened?.Invoke(list);
+            return list;
+        }, closed: closed);
 
-        public void Draw()
-        {
-            var rows = search.Now.Agents;
-            list.Show(rows.Count > 0 ? rows.Select(row => new Keyed(row.Who.Id, row, () => PeopleList.Row(store, row, pick)))
-                : [new Keyed("nobody", null, () => new Border { Child = Parts.Text(PeopleSearch.NoAgent, color: Theme.Faint, wrap: true), Padding = new(9) })]);
-        }
+    public void Draw()
+    {
+        var rows = search.Now.Agents;
+        list.Show(rows.Count > 0 ? rows.Select(row => new Keyed(row.Who.Id, row, () => PeopleList.Row(store, row, pick)))
+            : [new Keyed("nobody", null, () => new Border { Child = Parts.Text(PeopleSearch.NoAgent, color: Theme.Faint, wrap: true), Padding = new(9) })]);
     }
 }

@@ -36,7 +36,7 @@ struct StewardToday: View {
         }
         .padding(.top, 26).padding(.bottom, 6)
         .help(projects["dispatchedNote"].str)
-        if dispatched.isEmpty { quiet(L.text("最近没有。对它说一件要做的事，它写好目标，交给合适的人。")) }
+        if dispatched.isEmpty { quiet(L.text("最近没有。对它说一件要做的事，它写好要什么，交给项目的接口人，或开一个临时对话。")) }
         ForEach(Array(dispatched.enumerated()), id: \.offset) { _, r in
             Line { store.openHandedOff(r) } content: {
                 TwoLines(r["title"].str, "\(r["to"].str) · \(r["via"].str) · \(r["at"].str)")

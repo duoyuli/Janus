@@ -62,8 +62,8 @@ package struct TourStep: Equatable {
                      title: L.text("管家记得你答应过什么"),
                      text: L.text("你在 Claude Code 里答应过别人一件事。管家读到了，记成一条跟进，到期会提醒你，还看出这件事该交给哪个项目。")),
             TourStep(id: .send, chapter: .steward, frame: "start", target: .followUpSend, action: .sendFollowUp,
-                     title: L.text("一键交给团队"),
-                     text: L.text("管家已经把它写成了目标。点「交给…」，看一眼目标和交给谁，再点「派出」。")),
+                     title: L.text("你点头，团队开工"),
+                     text: L.text("管家已经把它写成了目标。这件事要几个人分工，演示里替你选好了一支团队；你不选，就交给项目的接口人，由它安排。点「交给…」看一眼，再点「派出」。")),
             TourStep(id: .plan, chapter: .team, frame: "planned", target: .subtasks, action: nil,
                      title: L.text("负责人拆解目标"),
                      text: L.text("团队的负责人接下目标，拆成子任务，每个都写明验收标准，再派给合适的数字员工。")),
@@ -97,12 +97,15 @@ package struct TourStep: Equatable {
 package final class TourStage {
     @ObservationIgnored package let followUp: String
     @ObservationIgnored package let run: String
+    /// Whom the person who recorded it picked for the follow-up: its sheet opens with them.
+    @ObservationIgnored package let doer: Who?
     /// Where each target is on screen, in the window (SwiftUI's global space), as its view tells it.
     private var spots: [TourTarget: (rect: CGRect, by: UUID)] = [:]
 
     package init(_ tape: TourTape) {
         followUp = tape.followUp
         run = tape.run
+        doer = tape.doer
     }
 
     /// View `by` is at `rect`, or (nil) is gone or out of sight; one view's going does not take

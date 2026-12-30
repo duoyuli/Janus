@@ -70,7 +70,9 @@ public sealed partial class StewardStore(AppStore root) : Observable, IStreamLis
 
     public Task Load() => Root.Load("steward", Brief is { } brief ? $"/api/steward?brief={Api.Q(brief)}" : "/api/steward", L.Text("读取管家失败"), () => Read, r => Read = r, j => new StewardView(j));
 
-    public Task Heard(StreamNotice notice) => notice is StreamNotice.Thing(StreamNotice.Things.Steward) ? ReadAll() : Task.CompletedTask;
+    /// <summary>Whether 接口人 can take work, and the Agent of a temporary chat, come from the digital employees and the Agents.</summary>
+    public Task Heard(StreamNotice notice) =>
+        notice is StreamNotice.Agent or StreamNotice.Thing(StreamNotice.Things.Steward or StreamNotice.Things.Employees) ? ReadAll() : Task.CompletedTask;
 
     /// <summary>A connection under way moved on too, when the browser came back from signing in; so did what the opened routines did.</summary>
     public Task ReadAll() => Task.WhenAll(Read.Asked ? Load() : Task.CompletedTask, Connecting?.Reload() ?? Task.CompletedTask, ReadHistories());

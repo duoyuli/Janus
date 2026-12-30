@@ -6,11 +6,12 @@ import JanusWire
 import SwiftUI
 
 // Handing work off: a goal the steward drafted, to send from the conversation, and a follow-up
-// passed on from its row. Both say what is to be done, in which project and who does it, and either
-// can be changed before it goes.
+// passed on from its row. Both say what is to be done, in which project and who does it. A draft in a
+// project is for its 接口人 and in none for an Agent, as the server has it; a follow-up, which the
+// person sends themselves, goes to anyone.
 
 /// A goal the steward drafted, waiting in the conversation for the person's go: what it is, a
-/// sentence that says where and who (each changed in place), and the person's own words, which go
+/// sentence that says where (changed in place) and who, and the person's own words, which go
 /// with it as they are.
 struct DraftCard: View {
     let store: AppStore
@@ -36,6 +37,9 @@ struct DraftCard: View {
                 goal(choice.goal)
             }
             sentence(choice).font(.heading.weight(.regular)).padding(.vertical, 2)
+            if choice.project != nil, let problem = steward.liaisonProblem {
+                Text(problem).font(.note).foregroundStyle(Color.you).selectable().fixedSize(horizontal: false, vertical: true)
+            }
             Labelled(rows: [(L.text("你的原话"), draft["words"].str), (L.text("管家补充"), draft["context"].str)].filter { !$0.1.isEmpty })
             HStack(spacing: 8) {
                 Button(L.text("派出")) { $busy.run { await steward.dispatchStewardDraft(id) } }.buttonStyle(.primary).disabled(empty)
@@ -85,12 +89,19 @@ struct DraftCard: View {
                                 }
                             }
                         }
+                case person where choice.project != nil:
+                    HStack(spacing: 6) {
+                        Faces(choice.who.map(store.people) ?? [], size: 18, most: 4)
+                        Text(who).fontWeight(.semibold).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L.text("谁来做：\(who)"))
                 case person:
                     NameToken(name: who, label: L.text("谁来做：\(who)")) { picking = true } lead: { Faces(choice.who.map(store.people) ?? [], size: 18, most: 4) }
                         .picker(isPresented: $picking, width: 330) {
-                            WhoList(store: store, who: choice.who, teams: choice.project != nil) { w in
+                            AgentList(store: store, agent: choice.who?.one?.id) { a in
                                 picking = false
-                                steward.changeDraft(draft) { $0.who = w }
+                                steward.changeDraft(draft) { $0.who = .one(.agent(a)) }
                             }
                         }
                 default: Text(piece)

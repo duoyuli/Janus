@@ -1109,7 +1109,7 @@
 "改这一页的 Markdown" = "Edit this page’s Markdown";
 "更早" = "Earlier";
 "更早的简报" = "Earlier briefs";
-"最近没有。对它说一件要做的事，它写好目标，交给合适的人。" = "Nothing lately. Tell it something to get done: it writes the goal and hands it to the right people.";
+"最近没有。对它说一件要做的事，它写好要什么，交给项目的接口人，或开一个临时对话。" = "Nothing lately. Tell it something to get done: it writes what you want and hands it to the project's liaison, or starts a temporary chat.";
 "有什么在等我处理？" = "What is waiting on me?";
 "来自%@" = "From %@";
 "模型名" = "Model name";
@@ -1483,8 +1483,8 @@
 "两分钟看懂 Janus" = "Janus in two minutes";
 "用一份演示数据走一遍：你随口答应的一件事，怎样变成一支 Agent 团队做完、挑过错再交回来的结果。演示不连模型、不花 token，也不碰你的任何东西，随时可以退出。" = "Walk through demo data: how something you promised in passing becomes a result an agent team finished and critiqued before handing back. The demo connects to no model, spends no tokens and touches nothing of yours. Leave at any time.";
 "管家记得你答应过什么" = "The steward remembers what you promised";
-"一键交给团队" = "Hand it to a team";
-"管家已经把它写成了目标。点「交给…」，看一眼目标和交给谁，再点「派出」。" = "The steward has already written it up as a goal. Click “Pass On…”, look over the goal and who takes it, then click “Dispatch”.";
+"你点头，团队开工" = "You say go, a team starts";
+"管家已经把它写成了目标。这件事要几个人分工，演示里替你选好了一支团队；你不选，就交给项目的接口人，由它安排。点「交给…」看一眼，再点「派出」。" = "The steward has already written it up as a goal. It takes several people, so the demo has picked a team for you; unless you pick, it goes to the project's liaison, who arranges it. Click “Pass On…”, look it over, then click “Dispatch”.";
 "负责人拆解目标" = "The lead breaks the goal down";
 "团队的负责人接下目标，拆成子任务，每个都写明验收标准，再派给合适的数字员工。" = "The team's lead takes the goal, splits it into subtasks, each with its acceptance criteria, and assigns them to the right digital employees.";
 "数字员工各自动手" = "Digital employees get to work";
