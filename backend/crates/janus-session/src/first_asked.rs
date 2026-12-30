@@ -131,7 +131,7 @@ impl Sessions {
             K::ApprovalDenied,
             K::DecisionWithdrawn,
         ];
-        Ok(heard_first(&self.k.db.events_of_kinds(run, &kinds)?, key))
+        Ok(heard_first(&self.k.db.events_of_kinds(run, &kinds)?, key, self.k.language()))
     }
 
     /// The requests `chat` (a chat, or a Loop's session) has now, of any work it dispatched; everyone's
@@ -190,7 +190,7 @@ impl Sessions {
     }
 }
 
-fn heard_first(events: &[Event], key: &str) -> Option<HeardFirst> {
+fn heard_first(events: &[Event], key: &str, l: Lang) -> Option<HeardFirst> {
     use EventKind as K;
     let mine = |e: &&Event| e.data.as_ref().is_some_and(|d| d["key"] == key);
     let asks = |e: &&Event| matches!(e.kind(), K::QuestionEscalated | K::ApprovalRequested);
@@ -201,14 +201,15 @@ fn heard_first(events: &[Event], key: &str) -> Option<HeardFirst> {
     let own = events.iter().filter(mine).find(|e| e.kind() == K::QuestionAsked);
     let words = own.and_then(|e| e.data.as_ref()).filter(|_| d["question"].is_null()).unwrap_or(d);
     let stands = events.iter().filter(mine).filter(|e| e.seq > asked.seq).fold(Stands::WithFirst, |stands, e| {
+        let options = &d["options"];
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         match e.kind() {
             _ if !stands.open() => stands,
             K::QuestionReturned => Stands::WithPerson,
             K::QuestionAnswered => Stands::Answered { answer: text(&d["answer"]), by: text(&d["by"]) },
             K::ApprovalGranted | K::ApprovalDenied => {
-                let label = d["label"].as_str().map_or_else(|| e.text.clone(), str::to_owned);
-                Stands::Answered { answer: label, by: text(&d["by"]) }
+                let picked = Some(permission::decided_on(options, d, l)).filter(|label| !label.is_empty());
+                Stands::Answered { answer: picked.unwrap_or_else(|| e.text.clone()), by: text(&d["by"]) }
             }
             K::DecisionWithdrawn => Stands::Withdrawn,
             _ => stands,
@@ -246,7 +247,7 @@ mod tests {
         let options = json!([always("auto", "use auto mode"), always("edits", "auto-accept edits")]);
         let mut log = Log::default();
         log.add(ev("approval.requested").data(json!({ "key": "a1", "options": options, "firstAsked": first })));
-        let q = heard_first(&log.events, "a1").unwrap();
+        let q = heard_first(&log.events, "a1", Lang::Zh).unwrap();
         let both = ["始终允许（use auto mode）", "始终允许（auto-accept edits）"];
         assert_eq!(q.choices(Lang::Zh), both);
         let refused = q.answered_with("始终允许，去做吧", By::Chat, Lang::Zh).unwrap_err().to_string();
@@ -256,5 +257,25 @@ mod tests {
             let RecordAction::Session(SessionAction::Approve { option, .. }) = picked else { panic!("{picked:?}") };
             assert_eq!(option.as_deref(), Some("edits"), "{said}");
         }
+    }
+
+    /// What an approval was answered with is the option as its card has it, whatever the agent named it.
+    #[test]
+    fn an_answered_approval_is_read_as_its_card_has_it() {
+        let first = FirstAsked { chat: Some("c1".into()), name: "接口人".into() };
+        let options = json!([{ "optionId": "once", "name": "Allow once", "kind": "allow_once" }]);
+        let answered = |decided: serde_json::Value, l: Lang| {
+            let mut log = Log::default();
+            log.add(ev("approval.requested").data(json!({ "key": "a1", "options": options, "firstAsked": first })));
+            log.add(ev("approval.granted").text("批准执行这一次").data(decided));
+            match heard_first(&log.events, "a1", l).unwrap().stands {
+                Stands::Answered { answer, .. } => answer,
+                other => panic!("{other:?}"),
+            }
+        };
+        let picked = json!({ "key": "a1", "option": "once", "label": "Allow once" });
+        assert_eq!(answered(picked.clone(), Lang::Zh), "允许一次");
+        assert_eq!(answered(picked, Lang::En), "Allow Once");
+        assert_eq!(answered(json!({ "key": "a1" }), Lang::Zh), "批准执行这一次", "no option named");
     }
 }

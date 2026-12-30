@@ -145,6 +145,9 @@ async fn a_loop_wakes_hands_out_a_run_and_sleeps() {
     let view = h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap();
     assert_eq!(view["status"]["nextWakeAt"], before);
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2);
+    // Of all it was told, only that is drawn as said by the person: a wake's prompt is not.
+    let said = bubbles(&h, &run).await;
+    assert!(!said.is_empty() && said.iter().all(|t| t == "[me] 你好"), "{said:?}");
     assert_eq!(
         view["status"]["dispatched"]["starting"].as_i64().or(view["status"]["dispatched"]["running"].as_i64()),
         Some(1)

@@ -396,7 +396,7 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
     let mut out: Vec<(i64, Pending)> = st
         .msgs
         .iter()
-        .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none())
+        .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none() && !st.left_out(m))
         .filter(|m| in_session(st, m, subtask, member))
         .filter_map(|m| {
             let (label, tone) = label(m.delivery)?;

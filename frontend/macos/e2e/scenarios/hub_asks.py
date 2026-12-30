@@ -110,6 +110,11 @@ def hub_asks(ctx, c):
         got, err = send(t, chat, named, "允许一次")
         granted = work.wait_event("approval.granted")
         c(not err and granted["data"]["by"] == "chat" and "接口人" in granted["text"] and not work.has("question.returned"), f"接口人批准了，记录里写着是它（{granted['text']}）")
+        # What Janus told it of the person's answer went in with that turn, and is not drawn as said by them.
+        seen = ctx.api("GET", f"{ctx.at(chat.id)}/view?lang=zh")
+        drawn_lines = [seen["lines"][str(r["seq"])] for r in seen["sessions"]["member:lead"]["rows"] if str(r.get("seq")) in seen["lines"]]
+        said = [b["text"] for line in drawn_lines if line["kind"] == "bubbles" for b in line["items"]]
+        c(said == ["把对账理一理", "[hold] 等一下"], f"对话里只有用户自己说的话画成气泡（{said}）")
         t.fake.touch("chat-go")
         # Heard before Janus stops: in one turn with the person's words, its `[ask-diff]` would have the
         # stand-in ask again.

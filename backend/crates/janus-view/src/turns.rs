@@ -120,9 +120,12 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
             let all: Vec<Conflict> = conflicts.iter().filter_map(|x| Conflict::of(x)).collect();
             Conflict::of(e).is_none_or(|c| !c.covered(&all))
         }
-        EventKind::MessageRouted => {
-            msg(&text(&d["id"])).is_some() && ["steer", "prompt"].contains(&text(&d["delivery"]).as_str())
-        }
+        // One left out still opens its turn (`untold`).
+        EventKind::MessageRouted => msg(&text(&d["id"])).is_some_and(|m| match text(&d["delivery"]).as_str() {
+            "steer" => !st.left_out(m),
+            "prompt" => true,
+            _ => false,
+        }),
         // A steered message is shown where it was inserted; applying it only updates that bubble.
         EventKind::MessageDelivered => {
             if !present(&d["ids"]) {
@@ -132,6 +135,20 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         }
         _ => true,
     }
+}
+
+/// Whether `e`, which opens a turn, brought its agent nothing but what the conversation leaves out
+/// (`RunState::left_out`): the turn stands with no row over it.
+fn untold(e: &Event, st: &RunState) -> bool {
+    let d = data(e);
+    let ids = match e.kind() {
+        EventKind::MessageRouted => vec![text(&d["id"])],
+        EventKind::MessageDelivered => super::texts(&d["ids"]),
+        _ => return false,
+    };
+    let left_out =
+        |id: &String| st.msgs.iter().any(|m| m.id == *id && (m.delivery == Delivery::Steer || st.left_out(m)));
+    !ids.is_empty() && ids.iter().all(left_out)
 }
 
 /// A tool call the conversation leaves out: an agent's echo of Janus's own board tools (Codex
@@ -782,7 +799,7 @@ fn item(e: &Event, turn: Option<i64>, fold: bool) -> Row {
 }
 
 fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_>) {
-    if let Some(opener) = t.opener {
+    if let Some(opener) = t.opener.filter(|e| !untold(e, o.st)) {
         rows.push(item(opener, Some(t.id), false));
     }
     // Janus's prompt carrying the opening message sits with it, above the agent's line.

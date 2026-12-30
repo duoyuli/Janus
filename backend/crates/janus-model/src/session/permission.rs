@@ -124,6 +124,14 @@ pub fn offered(options: &Value, l: Lang) -> Vec<PermissionOption> {
     options
 }
 
+/// The option `decided` (an approval's `approval.granted` or `approval.denied`) picked of `options`, as it is
+/// listed; the words on record when it names none of them.
+pub fn decided_on(options: &Value, decided: &Value, l: Lang) -> String {
+    let id = text(&decided["option"]);
+    let picked = offered(options, l).into_iter().find(|o| !id.is_empty() && o.id == id);
+    picked.map_or_else(|| text(&decided["label"]), |o| o.label)
+}
+
 /// Two options of one kind may do quite different things (Claude Code offers two that allow for good):
 /// those labelled the same get the agent's own name for each, and its id where the names are the same too.
 fn tell_apart(options: &mut [PermissionOption], l: Lang) {

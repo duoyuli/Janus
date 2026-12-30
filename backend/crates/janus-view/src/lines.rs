@@ -657,6 +657,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         EventKind::SubtaskConflict => conflict_line(c, e, d),
         EventKind::UserMessage => {
+            if st.msgs.iter().any(|m| d["id"] == m.id.as_str() && st.left_out(m)) {
+                return None;
+            }
             let via = match super::delivery_of(d) {
                 Some(Delivery::Steer) => l.pick("插话 · 已插进这一轮", "Steered into this turn"),
                 Some(Delivery::Queued) => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
@@ -963,7 +966,7 @@ fn conflict_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
 fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let st = c.st;
-    let m = st.msgs.iter().find(|m| m.id == text(&d["id"]))?;
+    let m = st.msgs.iter().find(|m| m.id == text(&d["id"])).filter(|m| !st.left_out(m))?;
     if let Some(back) = &m.handed {
         return Some(handed_line(c.words, back));
     }
@@ -1027,10 +1030,10 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     if let Some(back) = st.msgs.iter().filter(|m| ids.contains(&m.id)).find_map(|m| m.handed.as_ref()) {
         return Some(handed_line(c.words, back));
     }
-    let items = ids
+    let items: Vec<Bubble> = ids
         .iter()
         .filter_map(|id| st.msgs.iter().find(|m| &m.id == id))
-        .filter(|m| m.delivery != Delivery::Steer)
+        .filter(|m| m.delivery != Delivery::Steer && !st.left_out(m))
         .map(|m| {
             let by = if m.by == Actor::Lead { l.pick("负责人 · ", "Lead · ") } else { "" };
             let how = match m.delivery {
@@ -1044,7 +1047,7 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             said_by(b, m, c.words)
         })
         .collect();
-    Some(Line::Bubbles { items })
+    (!items.is_empty()).then_some(Line::Bubbles { items })
 }
 
 /// A Loop's wake: when it started and why.
