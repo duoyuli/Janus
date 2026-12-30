@@ -1,9 +1,10 @@
 //! What a run the steward dispatched does that the person hears of: a question passed to
 //! them, an approval or a form waiting, a delivery, a failure, a stop, a lead with no sign of work,
 //! a long wait on the queue or for an agent seat, Janus pausing the run, an Agent out of quota; what
-//! a chat it started asks, what it said when a turn ended, and that a restart cut a turn off, until the
+//! a chat it started asks, what it said when a turn ended, and why one broke off, until the
 //! person takes the chat over; what waits on the person in the work such a chat dispatched; and
-//! the same of the other goal runs of every project but their deliveries and stops, and a Loop's session waiting long for an agent seat. Janus writes each into the
+//! the same of the other goal runs of every project but their deliveries and stops, and a Loop's
+//! session waiting long for an agent seat. Janus writes each into the
 //! steward's conversation from the events, in words of its own, without the model; a run asked
 //! for from WeChat, and the other runs while WeChat is connected, have them sent there too
 //! (`wechat::brief`). Each event is noted once, and numbered, so the person can answer a
@@ -21,6 +22,8 @@ use crate::store::{Message, MessageKind, Via};
 use anyhow::Result;
 use janus_base::here;
 use janus_base::lang::Lang;
+use janus_base::problem::Owner;
+use janus_base::problem::agent::{Who, failed, out_of_quota};
 use janus_base::text::{clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
@@ -32,6 +35,7 @@ use janus_model::pending::PendingKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
+use janus_model::record::status::RecordFailure;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
 use janus_model::session::first_asked::{FirstAsked, Returned};
@@ -146,7 +150,7 @@ fn message_kind(e: &Event) -> Option<TeamMessageKind> {
         EventKind::LeadFailed if e.data.as_ref().and_then(LeadNext::of) == Some(LeadNext::Person) => {
             TeamMessageKind::Failed
         }
-        // Of a chat alone, and only in the middle of a turn (`team_message_of_event`).
+        // Of a chat alone (`team_message_of_event`), and only in the middle of a turn (`waits_on`).
         EventKind::RunInterrupted => TeamMessageKind::Failed,
         EventKind::RunCancelled => TeamMessageKind::Stopped,
         EventKind::MemberStatus if turn_ended(e) => TeamMessageKind::Replied,
@@ -377,8 +381,9 @@ impl Steward {
     /// the steward is set up: of a run it dispatched to a project still there, what the
     /// person hears of; of any other goal run, what it asks,
     /// its failure and what holds it up, and of a Loop's session a long wait for a seat; an ask
-    /// or a holdup only while it lasts. Of a chat it started, a turn ending or cut off
-    /// by a restart and what it asks, until the person takes the chat over. None for anything else, and for an event noted already.
+    /// or a holdup only while it lasts. Of a chat it started, a turn ending or broken off and
+    /// what it asks, until the person takes the chat over. None for anything else, and for an
+    /// event noted already.
     fn team_message_of_event(&self, e: &Event, n: i64) -> Result<Option<Note>> {
         let Some(kind) = message_kind(e) else { return Ok(None) };
         // Written once: an event seen again (caught up, or twice on the stream) costs one read.
@@ -393,15 +398,16 @@ impl Steward {
         let Some(noted) = self.noted(kind, &row)? else { return Ok(None) };
         let chat = matches!(&noted, Noted::Dispatched(d) if d.to.target() == DispatchTarget::Chat);
         // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
-        // of a chat, what it said, what it asks and that a restart cut it off, while the steward
+        // of a chat, what it said, what it asks and why a turn broke off, while the steward
         // still holds it.
         let of_chat = matches!(e.kind(), EventKind::MemberStatus | EventKind::RunInterrupted);
-        if (chat && !of_chat && !kind.asks()) || (!chat && of_chat) {
+        let broke_off = matches!(e.kind(), EventKind::RunInterrupted | EventKind::RunFailed | EventKind::QuotaRanOut);
+        if (chat && !of_chat && !broke_off && !kind.asks()) || (!chat && of_chat) {
             return Ok(None);
         }
         if let Noted::Dispatched(d) = &noted
             && chat
-            && self.chat_taken_over(d, &e.record_id)?
+            && (self.chat_taken_over(d, &e.record_id)? || (broke_off && !self.waits_on(e)?))
         {
             return Ok(None);
         }
@@ -470,19 +476,12 @@ impl Steward {
                 lines.push(here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac."));
                 lines.join("\n")
             }
-            // Its session was open; only a turn cut off leaves anybody waiting.
-            TeamMessageKind::Failed if e.kind() == EventKind::RunInterrupted => {
-                let mut before = self.k.db.events_of_kinds(&e.record_id, &TURNS)?;
-                before.retain(|b| b.seq < e.seq);
-                if !left_in_a_turn(&before) {
-                    return Ok(None);
-                }
-                tr!(
-                    l,
-                    "Janus 重启了，这一轮没做完。再说一句，它就接着做。",
-                    "Janus restarted before this turn was over. Say something more and it goes on."
-                )
-            }
+            TeamMessageKind::Failed if e.kind() == EventKind::RunInterrupted => tr!(
+                l,
+                "Janus 重启了，这一轮没做完。再说一句，它就接着做。",
+                "Janus restarted before this turn was over. Say something more and it goes on."
+            ),
+            TeamMessageKind::Failed if chat => self.chat_failure(&row, &data, l)?,
             // The words say what goes on: a message to it, which need not be from the Mac.
             TeamMessageKind::Failed if e.kind() == EventKind::LeadFailed => {
                 one_line(&janus_model::record::said::said(e, l), 400)
@@ -512,6 +511,11 @@ impl Steward {
                     lines.push(o.text.clone());
                 }
                 lines.push(match row.kind {
+                    _ if chat => here!(
+                        l,
+                        "额度恢复后再说一句，它就接着做；要换一个 Agent，在 Mac 上的对话里选。",
+                        "Once the quota is back, say something more and it goes on; to use another Agent, pick one in the chat on the Mac."
+                    ),
                     RecordKind::Goal => {
                         here!(l, "详情在 Mac 上的任务页。", "Details are on the run's page on the Mac.")
                     }
@@ -540,6 +544,37 @@ impl Steward {
         let head = format!("{} · {} · {}", to.words(l), kind_words(kind, n, l), row_title(&row, l));
         let team = TeamMessage { message: String::new(), run: row.id.clone(), seq: e.seq, kind, n, key, wechat: None };
         Ok(Some(Note { head, body, team, via }))
+    }
+
+    /// Whether event `e` of a chat, which broke off, leaves its turn undone: a session that closed
+    /// with nothing going on keeps nobody waiting. Out of quota, the failure and what it waits for
+    /// are one, told by the latter; without a failure before it, it went on on the stand-in Agent.
+    fn waits_on(&self, e: &Event) -> Result<bool> {
+        let mut before = self.k.db.events_of_kinds(&e.record_id, &TURNS)?;
+        before.retain(|b| b.seq < e.seq);
+        Ok(match e.kind() {
+            EventKind::QuotaRanOut => before.last().is_some_and(|b| b.kind() == EventKind::RunFailed),
+            EventKind::RunFailed if e.data.as_ref().is_some_and(|d| out_of_quota(&text(&d["error"]))) => false,
+            _ => left_in_a_turn(&before),
+        })
+    }
+
+    /// Why chat `row`'s turn broke off (`run.failed`'s data `d`) and what to do: what the person has
+    /// to put right first, when it is known to be that; else saying something more is enough.
+    fn chat_failure(&self, row: &RecordRow, d: &Value, l: Lang) -> Result<String> {
+        let error = text(&d["error"]);
+        let agent = text(&row.snapshot["members"][0]["agent"]);
+        let agent = self.agents.agents()?.into_iter().find(|a| a.agent.id == agent).map(|a| a.agent.name);
+        let who = Who { name: agent.as_deref().unwrap_or("Agent"), agent: None };
+        Ok(match failed(&error, who, l) {
+            Some(p) if p.owner == Owner::User => tr!(
+                l,
+                "{}\n处理好以后再说一句，它就接着做。",
+                "{}\nOnce that is done, say something more and it goes on.",
+                p.line()
+            ),
+            _ => RecordFailure::of(d).text(l, one_line(&error, 300).trim_end_matches(['.', '。'])),
+        })
     }
 
     /// Keep team messages `notes` in the steward's conversation: one as a message of its own,

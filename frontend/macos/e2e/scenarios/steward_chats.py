@@ -4,6 +4,7 @@ what each turn said written back into the conversation until the person speaks i
 stand-in sidecar and agent."""
 
 import json
+import os
 import time
 
 import system
@@ -14,9 +15,9 @@ from scenarios.steward import ask, call, press, same_view, shot
 from stand_in_steward import stand_in_sidecar
 
 
-@scenario("steward_chats", own=True, budget=75)
+@scenario("steward_chats", own=True, budget=90)
 def steward_chats(ctx, c):
-    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；应用显示的每一块都和服务端的视图一致"""
+    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；对话的 Agent 登录失效、额度用完时各写一条，写明先怎么处理，处理好再说一句就接着做；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -198,3 +199,18 @@ def run(ctx, c):
     back = wait(lambda: [m for m in server()["messages"] if m["kind"] == "team" and m["parts"]["solo"] == cut and m not in told], "回复写回来", 60)
     c(len(back) == 1 and "回复：" in back[0]["text"] and "接着查首屏" in back[0]["text"], "跟管家再说一句，那个对话就接着做，回复写回管家的对话")
     same_view(ctx, "应用的对话里也写着被重启打断", restarted, *page(""), want=bool)
+
+    # Its Agent signed out, then out of quota: one line each, with what to do first. Done, it goes on.
+    of_cut = lambda a: [m for m in a["messages"] if m["kind"] == "team" and m["parts"]["solo"] == cut]
+    for flag, says, todo in (("signed-out-fake", "没有登录，或凭据失效了", "处理好以后再说一句"), ("quota-fake", "的额度用完了", "额度恢复后再说一句")):
+        had = len(of_cut(server()))
+        t.fake.touch(flag)
+        ask(ctx, "再查查", call("send", {"to": cut, "text": "再查查"}))
+        wait(lambda: len(of_cut(server())) > had, "管家的对话写明为什么没做完", 60)
+        time.sleep(1)
+        why = [m["text"] for m in of_cut(server())[had:]]
+        c(len(why) == 1 and says in why[0] and todo in why[0] and "任务页" not in why[0], f"只写一条，写明原因和怎么接着做（{why}）")
+        os.remove(os.path.join(t.fake.dir, flag))
+        ask(ctx, "好了", call("send", {"to": cut, "text": "好了，接着查"}))
+        wait(lambda: "回复：" in of_cut(server())[-1]["text"], "处理好以后再说一句就接着做", 60)
+    same_view(ctx, "应用的对话里也写着这两条", lambda a: [m["text"] for m in of_cut(a)], *page(""), want=bool)
