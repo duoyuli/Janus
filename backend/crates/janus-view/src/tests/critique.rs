@@ -65,11 +65,15 @@ fn a_round_reads_as_who_looks_what_they_found_and_where_it_went() {
     })));
     let v = log.view();
     let p = posts(&v);
-    let last: Vec<(&str, &str)> = p[p.len() - 3..].iter().map(|p| (p.title.as_str(), p.text.as_str())).collect();
+    let found = p[p.len() - 3].found.as_ref().unwrap();
+    assert_eq!((found.title.as_str(), found.tone), ("挑出 2 个问题", Tone::Amber));
+    let issues: Vec<_> = found.issues.iter().map(|i| (i.id.as_str(), i.text.as_str(), i.pill.text.as_str())).collect();
+    assert_eq!(issues, [("I1", "漏了一处", "没解决"), ("I2", "目标没写全", "没解决")], "with where each stands");
+    assert!(found.issues[0].detail.starts_with("依据：grep"), "{}", found.issues[0].detail);
+    let last: Vec<(&str, &str)> = p[p.len() - 2..].iter().map(|p| (p.title.as_str(), p.text.as_str())).collect();
     assert_eq!(
         last,
         [
-            ("挑出 2 个问题", "- I1：漏了一处\n  依据：grep\n- I2：目标没写全\n  依据：grep"),
             ("把 C1 要求改的发回 T1", "- I1：漏了一处\n  依据：grep"),
             ("交给负责人处理的问题", "- I2：目标没写全\n  依据：grep"),
         ],
@@ -97,7 +101,7 @@ fn an_issue_shows_beside_the_work_and_the_critique_with_where_it_stands() {
     assert!(first[0].1 == "已解决" && first[0].2.ends_with(" · implementer 发现"), "{first:?}");
     assert_eq!(second.iter().map(|i| i.1.as_str()).collect::<Vec<_>>(), ["已解决", "负责人不改"]);
     assert!(second[1].0 == "I2" && second[1].2.ends_with("负责人不改：用户说过不用"), "{second:?}");
-    assert_eq!(posts(&v).last().map(|p| (p.title.as_str(), p.text.as_str())), Some(("I2 不改", "用户说过不用")));
+    assert_eq!(posts(&v).last().map(|p| act_of(p)).as_deref(), Some("I2 不改：用户说过不用"));
     let handed_in = v.audit.iter().find(|r| r.text.starts_with("标记完成前")).unwrap();
     assert_eq!(handed_in.note, "1 次完成", "a critique hands in issues, not a result");
 }
@@ -161,16 +165,17 @@ fn a_gap_reads_as_who_stated_it_and_why_it_is_to_be_closed() {
     let kept = json!({ "summary": "列好了", "issues": [], "unchanged": ["I1"], "kept": true });
     log.add(ev("subtask.succeeded").subtask("T1").data(kept));
     let v = log.view();
-    let titles: Vec<(&str, Option<Tone>)> = posts(&v).iter().map(|p| (p.title.as_str(), p.tone)).collect();
+    let titles: Vec<(String, Option<Tone>)> = posts(&v).iter().map(|p| (heading(p), p.tone)).collect();
     assert_eq!(
         titles[titles.len() - 5..],
         [
-            ("写明了一个缺口", None),
-            ("写明了一个缺口", None),
+            ("写明一个缺口 I1：没查到披露日期", None),
+            ("写明一个缺口 I2：没查到披露日期", None),
             ("1 个已知缺口要补上", Some(Tone::Amber)),
             ("把 C1 要求改的发回 T1", Some(Tone::Amber)),
             ("没有要改的了，保留原来的结果", Some(Tone::Green)),
         ]
+        .map(|(title, tone)| (title.to_string(), tone))
     );
     assert_eq!(v.state.subtask("T1").unwrap().status, SubtaskShown::Succeeded);
     let page = fold(&log.events).page(&v, &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC), None);
@@ -206,7 +211,7 @@ fn a_record_from_before_two_rounds_still_reads() {
     log.add(ev("critique.stalled").to("lead").text("连续两轮没有减少").data(stalled));
     let v = log.view();
     assert_eq!(said(&log, "critique.stalled"), "连续两轮没有减少");
-    assert_eq!(posts(&v).last().unwrap().title, "挑出 2 个问题");
+    assert_eq!(heading(posts(&v).last().unwrap()), "挑出 2 个问题");
 }
 
 /// What builds on a subtask waits for its critique too, and does not read as queued meanwhile.

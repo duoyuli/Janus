@@ -199,6 +199,8 @@ wire_enum! {
         WorkDispatched = "work.dispatched",
         /// It stopped a piece of that work (`WorkStopped`), so its end is no news to it.
         WorkStopped = "work.stopped",
+        /// What that work changed is on the branch it was to go to (`WorkMerged`).
+        WorkMerged = "work.merged",
         // Pages an agent published for the person (`publish_artifact`)
         ArtifactPublished = "artifact.published",
     }
@@ -244,6 +246,7 @@ impl EventKind {
                 | ApprovalDenied
                 | QuotaSettled
                 | RunMerged
+                | WorkMerged
                 | RunMergeAsked
                 | RunMergeTarget
                 | RunRenamed

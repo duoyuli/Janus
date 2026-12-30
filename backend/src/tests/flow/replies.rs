@@ -6,7 +6,7 @@ use super::*;
 use janus_base::paths::Written;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::chat::NewChat;
-use janus_model::dispatch::{HandedBack, HandedWhy, WorkDispatched};
+use janus_model::dispatch::{HandedBack, HandedWhy, Merged, MergedBy, WorkDispatched, WorkMerged};
 use janus_model::who::One;
 use janus_session::{SendTo, Steer};
 use std::collections::BTreeSet;
@@ -148,6 +148,21 @@ async fn dispatching(h: &Harness) -> Dispatching {
     let back = sessions.post_handed_back(&*solo(&desk), &back, "Fake 交回来了");
     sessions.send_steer(&*solo(&desk), SendTo::LEAD, Steer::Message(back)).unwrap();
     wait_until(&h.app, &desk, "the reply to it", |e| rests_after(e, 2)).await;
+    // What it did about that work: a word to it, and its result brought to the branch.
+    let told = json!({ "callId": "told", "tool": "janus.send", "status": "completed",
+                       "args": { "to": work, "text": "表头也要\n\n旧文件不用改。" } });
+    sessions.emit(&*solo(&desk), ev(EventKind::ToolCompleted, Actor::Lead, "").data(told));
+    let there = Merged {
+        branch: "main".into(),
+        result: "a1b2c3d4".into(),
+        files: Some(2),
+        commits: Some(1),
+        by: Some(MergedBy::Chat),
+        why: "测试都过了".into(),
+        ..Merged::default()
+    };
+    let merged = json!(WorkMerged { id: work.clone(), there });
+    sessions.emit(&*solo(&desk), ev(EventKind::WorkMerged, Actor::Lead, "").data(merged));
     // Another piece waits for the person: they answer it on the chat's page or on its own.
     let asks = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let asks = h.app.solos.start_chat(asks, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();

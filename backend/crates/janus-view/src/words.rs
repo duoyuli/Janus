@@ -16,13 +16,15 @@ use janus_library::employee::Face;
 use janus_library::employee::looks::Looks;
 use janus_model::employee::hue::Hue;
 use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction, QuotaChoice};
-use janus_model::record::{RecordKind, SoloKind};
+use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_model::run::critique::Critique;
 use janus_model::run::issues::Issue;
 use janus_model::run::unfinished::words_for_gaps;
 use janus_model::session::first_asked::Returned;
+use janus_model::session::number;
 use janus_model::session::permission;
 use janus_model::session::status::MemberStatus;
+use janus_model::shown::Asked;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -56,14 +58,31 @@ pub struct Words {
     /// Its digital employee dispatches what needs changing and changes nothing itself
     /// (`RecordRow::dispatches`).
     pub dispatches: bool,
-    /// Who works on each record this chat dispatched, by its id.
-    pub dispatched: HashMap<String, Vec<Face>>,
+    /// Each record this chat dispatched, by its id.
+    pub dispatched: HashMap<String, Given>,
+    /// The record whose page it is.
+    pub id: String,
+    /// The number each request has on this page (`NumbersDb`), by the record that asks and its key.
+    pub numbers: HashMap<(String, String), i64>,
+    /// The requests of the records it dispatched, by the same.
+    pub asked: HashMap<(String, String), Asked>,
     /// For a record another chat dispatched: that it did, over what it said here.
     pub sent_by: Option<SentBy>,
     /// A chat another one dispatched, which hears what comes of it until the person writes here.
     pub reports: bool,
     /// The time zone the reader's times are written in (`Kernel::time_zone`).
     pub zone: jiff::tz::TimeZone,
+}
+
+/// A record a chat dispatched, as the chat's lines name it.
+#[derive(Clone, Debug)]
+pub struct Given {
+    pub title: String,
+    pub owner: LogOwner,
+    /// Who works on it.
+    pub people: Vec<Face>,
+    /// When it first delivered, for a team's.
+    pub delivered: Option<i64>,
 }
 
 /// An Agent out of quota as things are now: the Agents its members can go on on, the one to suggest,
@@ -120,6 +139,9 @@ impl Words {
             quota: HashMap::new(),
             dispatches: false,
             dispatched: HashMap::new(),
+            id: String::new(),
+            numbers: HashMap::new(),
+            asked: HashMap::new(),
             sent_by: None,
             reports: false,
             zone,
@@ -169,6 +191,16 @@ impl Words {
     /// The Agent a member runs on, by name; empty for anyone else.
     pub fn agent_name(&self, id: &str) -> String {
         self.agent_names.get(id).cloned().unwrap_or_default()
+    }
+
+    /// What request `key` of this record is called here: 「#4」; empty when it has no number.
+    pub(super) fn number(&self, key: &str) -> String {
+        self.numbers.get(&(self.id.clone(), key.to_string())).map(|n| number::named(*n)).unwrap_or_default()
+    }
+
+    /// The request that is number `n` here: the record that asks, and its key.
+    pub(super) fn numbered(&self, n: i64) -> Option<(String, String)> {
+        self.numbers.iter().find(|(_, x)| **x == n).map(|(r, _)| r.clone())
     }
 
     /// The list separator: 「、」 or ", ".
@@ -581,7 +613,8 @@ impl Words {
                 let d = &o.data;
                 if d["reason"].as_str().and_then(StallReason::parse) == Some(StallReason::Loop) {
                     o.title = l.pick("负责人在重复同样的调用", "The lead keeps making the same calls").into();
-                    let (tool, n) = (clip(&text(&d["tool"]), 80), d["repeats"].as_i64().unwrap_or(0));
+                    let (tool, n) =
+                        (clip(&super::acts::known_as(&text(&d["tool"]), l), 80), d["repeats"].as_i64().unwrap_or(0));
                     o.text = tr!(l, "{tool}，连续 {n} 次", "{tool}, {n} times in a row");
                 } else {
                     o.title = match d["idleMs"].as_i64() {

@@ -3,6 +3,9 @@
 //! request, a tool call's verb and what it worked on. The rows (`turns`) say where an event goes;
 //! this says what it reads, so no client words an event itself.
 
+use super::acts::{self, Purpose};
+use super::asked::AskedFold;
+use super::outcome::{self, Found, Submitted};
 use super::state::Published;
 use super::words::Words;
 use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
@@ -23,12 +26,13 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::message::MsgView;
-use janus_model::tools::{CalledTool, JanusTool};
+use janus_model::shown::{Act, Asked, Brought, Span};
+use janus_model::tools::CalledTool;
 use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_session::acp::updates::StopReason;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// One event as its conversation shows it. A reply has none: it is the agent's own text.
@@ -69,22 +73,17 @@ pub enum Line {
     Bubbles {
         items: Vec<Bubble>,
     },
-    /// A submitted result: its title, and what it says is not resolved, a line each.
-    Result {
-        title: String,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        unresolved: Vec<String>,
-    },
-    /// An approval or a form: answered with its card while `open`, else one line (`text`);
-    /// `docked` is the line while its card sits above the composer.
-    Request {
-        key: String,
-        open: bool,
-        text: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        tone: Option<Tone>,
-        docked: String,
-    },
+    /// Something done to work, a question or an issue that is there already.
+    Act(Act),
+    /// A question, an approval or a form: who asks whom, and what became of it. While it waits for the
+    /// person (`Asked::you`), the request's own card answers it.
+    Asked(Asked),
+    /// A result handed in.
+    Submitted(Submitted),
+    /// What a critique found.
+    Found(Found),
+    /// Work brought to a branch.
+    Merged(Brought),
     Tool(ToolLine),
     /// The agent's thinking, folded to how long it thought (`想了 12 秒`); the thinking itself is
     /// its own text.
@@ -120,6 +119,9 @@ pub enum Line {
         title: String,
         line: String,
         text: String,
+        /// What it asks before it goes on, whose card says all of it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        asked: Option<Asked>,
     },
 }
 
@@ -202,10 +204,9 @@ pub struct SentBy {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolLine {
-    /// One of Janus's own tools (`janus.*`): `tag` names whose (the board's, a Loop's).
+    /// One of Janus's own tools: the line is all there is to read of it, what went in and came back
+    /// being the agent's.
     pub board: bool,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub tag: String,
     /// What it does, `正在运行` while it runs, and what it worked on.
     pub verb: String,
     pub what: String,
@@ -396,7 +397,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::ApprovalGranted => "✓",
         K::ApprovalDenied => "✕",
         K::RunDelivered => "★",
-        K::RunMerged => "✓",
+        K::RunMerged | K::WorkMerged => "✓",
         K::SubtaskFailed => "✕",
         K::SubtaskBlocked => "⊘",
         K::SubtaskUnblocked => "↺",
@@ -437,10 +438,13 @@ pub(super) struct Ctx<'a> {
     pub words: &'a Words,
     /// The run's events in its conversations, by seq.
     pub events: &'a HashMap<i64, Event>,
+    pub asked: &'a AskedFold,
+    /// The seqs of those that stand by themselves, not among a turn's calls.
+    pub own: &'a HashSet<i64>,
     /// Now, in the reader's zone, for 「今天 …」.
     pub clock: Clock,
     /// Only these events get a line (the session the client shows); all without.
-    pub only: Option<&'a std::collections::HashSet<i64>>,
+    pub only: Option<&'a HashSet<i64>>,
 }
 
 /// Every event of the run's conversations in one line, by seq.
@@ -610,25 +614,10 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             };
             note(format!("⚠ {said}"), Some(Tone::Amber))
         }
-        // Goal mode: a collaborator asks the lead, which answers on the board.
-        EventKind::QuestionAsked => {
-            let q = if d["question"].is_string() { text(&d["question"]) } else { e.text.clone() };
-            let options = texts(&d["options"]);
-            let options = if options.is_empty() {
-                String::new()
-            } else {
-                let o = options.join(" / ");
-                tr!(l, "（{o}）", " ({o})")
-            };
-            note(
-                tr!(
-                    l,
-                    "? 问负责人：{q}{options} · 负责人会回答，不需要你处理",
-                    "? Question for the lead: {q}{options} · The lead will answer"
-                ),
-                Some(Tone::Amber),
-            )
-        }
+        EventKind::QuestionAsked
+        | EventKind::QuestionEscalated
+        | EventKind::ApprovalRequested
+        | EventKind::InputRequested => c.asked.at(e.seq, st, w).map(Line::Asked),
         // The lead edited files after handing out subtasks: it only manages from then on.
         EventKind::LeadEdited => {
             let paths = texts(&d["paths"]).join(and);
@@ -659,13 +648,12 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 None,
             )
         }
-        EventKind::BoardPosted => {
-            let m = match janus_model::run::event_data::BoardPostKind::of(d) {
-                janus_model::run::event_data::BoardPostKind::Note => "·",
-                janus_model::run::event_data::BoardPostKind::Progress => "↗",
-            };
-            let t = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
-            note(tr!(l, "{m} 协作者写回看板：{t}", "{m} Collaborator posted to the board: {t}"), None)
+        EventKind::BoardPosted => Some(Line::Act(acts::posted(&text(&d["text"]), l))),
+        EventKind::ResultSubmitted => Some(Line::Submitted(Submitted::of(e, d, w))),
+        EventKind::WorkMerged => {
+            let id = text(&d["id"]);
+            let work = w.dispatched.get(&id).map(|g| Span::record(&g.title, &id, g.owner));
+            outcome::brought(e, d, work.into_iter().collect(), w).map(Line::Merged)
         }
         EventKind::SubtaskConflict => conflict_line(c, e, d),
         EventKind::UserMessage => {
@@ -689,7 +677,6 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         EventKind::WorkDispatched => Some(Line::Dispatched { id: text(&d["id"]) }),
         EventKind::EmployeesProposed => Some(proposal(e, d, st, w)),
         EventKind::ArtifactPublished => Some(Line::Artifact(artifact(&Published::of(e, d), st, l))),
-        EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
         EventKind::MemberStatus => {
             let said = w.lead_said(e, st);
@@ -710,23 +697,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let (icon, tone) = mark(kind);
             note(format!("{icon} {}", w.failure(&text(&d["error"]), "").line()), tone)
         }
-        // A request still waiting is answered with its card; once answered it is one line.
-        EventKind::ApprovalRequested | EventKind::InputRequested => {
-            let key = text(&d["key"]);
-            let (icon, tone) = mark(kind);
-            let who = w.name(&e.actor);
-            let said = janus_model::record::said::said(e, l);
-            Some(Line::Request {
-                open: st.inbox.iter().any(|r| r.key == key),
-                key,
-                text: tr!(l, "{icon} {who}：{said}", "{icon} {who}: {said}"),
-                tone,
-                docked: tr!(
-                    l,
-                    "{icon} {who}：{said} · 等你处理，在输入框上方",
-                    "{icon} {who}: {said} · Waiting for you, above the message box"
-                ),
-            })
+        EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted if Purpose::of_call(e).is_some() => {
+            acts::line(e, st, w, c.own.contains(&e.seq)).or_else(|| Some(Line::Tool(tool(c, e, d))))
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => Some(Line::Tool(tool(c, e, d))),
         // A library skill the agent read, among its calls.
@@ -893,8 +865,8 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             RecordKind::Solo(SoloKind::Loop) => (
                 tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
                 l.pick(
-                    "值班守则：不亲自改文件，要改的交给定好的人或团队，没定就只告诉你，拿不准才问你；附带共享资料。",
-                    "Loop rules: never edits files itself, hands what needs changing to whom you set, or only tells you when nobody is, asks you only when unsure; plus shared context.",
+                    "值班守则：不亲自改文件，要做的事派给 Agent 或团队，做完由它核对，拿不准才问你；附带共享资料。",
+                    "Loop rules: never edits files itself, hands what needs doing to an Agent or a team and checks it, asks you only when unsure; plus shared context.",
                 ),
             ),
             RecordKind::Solo(SoloKind::Consolidation) => (
@@ -1033,13 +1005,16 @@ fn handed_line(w: &Words, back: &HandedBack) -> Line {
         HandedWhy::Failed => tr!(l, "「{title}」中断了：{said}", "“{title}” broke off: {said}"),
         HandedWhy::OutOfQuota => tr!(l, "「{title}」的额度用完了", "“{title}” is out of quota"),
     };
+    let given = w.dispatched.get(&back.id);
+    let asked = back.key.as_ref().and_then(|key| w.asked.get(&(back.id.clone(), key.clone())));
     Line::HandedBack {
         id: back.id.clone(),
-        people: w.dispatched.get(&back.id).cloned().unwrap_or_default(),
+        people: given.map(|g| g.people.clone()).unwrap_or_default(),
         who: who.clone(),
         title: title.clone(),
         line,
         text: back.said.clone(),
+        asked: asked.filter(|_| back.why == HandedWhy::Asked).cloned(),
     }
 }
 
@@ -1070,27 +1045,6 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         })
         .collect();
     Some(Line::Bubbles { items })
-}
-
-/// A result handed in, with what it says is not resolved.
-fn result_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
-    let l = c.words.lang;
-    let summary = if d["summary"].is_string() { text(&d["summary"]) } else { e.text.clone() };
-    Some(Line::Result {
-        title: tr!(l, "⇪ 提交结果：{summary}", "⇪ Result submitted: {summary}"),
-        unresolved: unresolved_lines(d, l),
-    })
-}
-
-/// What a submitted result `d` says is missing from it, each with what it rests on.
-pub(super) fn unresolved_lines(d: &Value, l: janus_base::lang::Lang) -> Vec<String> {
-    list(&d["unresolved"])
-        .iter()
-        .map(|u| {
-            let (what, basis) = (text(&u["what"]), text(&u["basis"]));
-            tr!(l, "缺口：{what}（依据：{basis}）", "Gap: {what} (basis: {basis})")
-        })
-        .collect()
 }
 
 /// A Loop's wake: when it started and why.
@@ -1232,32 +1186,20 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         (Some(t), true) => super::sessions::subtask_key(t),
         (None, true) => super::sessions::member_key(&e.actor),
     };
-    if let Some(call) = CalledTool::janus_call(&name) {
-        let (what, said) = janus_label(c.words, call, &d["args"], &output);
-        let tag = if c.st.run.kind == RecordKind::Solo(SoloKind::Loop) {
-            l.pick("值班", "Loop")
-        } else if CalledTool::of(&name).janus().is_some_and(|t| {
-            // A lead's `send`, `status` and `stop` are about its own board.
-            let common = matches!(t, JanusTool::Send | JanusTool::Status | JanusTool::Stop);
-            matches!(t, JanusTool::Dispatch | JanusTool::Dispatched) || common && c.st.run.kind != RecordKind::Goal
-        }) {
-            l.pick("派活", "Dispatch")
-        } else {
-            l.pick("看板", "Board")
-        };
+    if CalledTool::janus_call(&name).is_some() {
+        let (what, icon) = acts::label(e, running, c.st, c.words);
         return ToolLine {
             board: true,
-            tag: tag.into(),
             verb: String::new(),
             what,
             mono: false,
             state,
             badge,
-            summary: if running || said.is_empty() { String::new() } else { format!("→ {}", clip(&said, 160)) },
+            summary: String::new(),
             files,
             asks,
-            cut,
-            icon: "",
+            cut: vec![],
+            icon,
             took,
             about: String::new(),
             open,
@@ -1273,7 +1215,6 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     };
     ToolLine {
         board: false,
-        tag: String::new(),
         verb,
         what,
         mono,
@@ -1318,89 +1259,6 @@ fn cut(full: &Value, l: Lang) -> Vec<String> {
         out.push(tr!(l, "输出只保留了最后 {n} 字，共 {m} 字", "Output: only the last {n} of {m} characters are kept"));
     }
     out
-}
-
-/// One of Janus's own calls as what it did, and what came back first.
-fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) {
-    let l = w.lang;
-    let and = w.and();
-    let first = out.split('\n').next().unwrap_or("").to_string();
-    let t = |k: &str| text(&a[k]);
-    // What a call about dispatched work gives back is for the agent; why it was refused is in words.
-    let refused = if first.starts_with('{') { String::new() } else { first.clone() };
-    match call {
-        "orchestrate" => {
-            let semi = l.pick("；", " · ");
-            let subtasks = list(&a["subtasks"])
-                .iter()
-                .map(|x| format!("{} {} → {}", text(&x["id"]), text(&x["title"]), w.name(&text(&x["member"]))))
-                .collect::<Vec<_>>()
-                .join(semi);
-            (tr!(l, "派出子任务：{subtasks}", "Dispatched subtasks: {subtasks}"), first)
-        }
-        "dispatch" => {
-            let title = if t("title").is_empty() { t("goal") } else { t("title") };
-            let title = janus_base::text::first_line(&title);
-            let what = match t("id").is_empty() {
-                true => tr!(l, "派出「{title}」", "Dispatched “{title}”"),
-                false => tr!(l, "接着说：{title}", "Added: {title}"),
-            };
-            (what, refused)
-        }
-        "dispatched" => (l.pick("看派出的活做到哪了", "Checked on the dispatched work").into(), refused),
-        "stop" => (l.pick("停下一件派出的活", "Stopped a piece of dispatched work").into(), refused),
-        "wait" => (l.pick("等待看板上的进展", "Wait for board activity").into(), first),
-        "reply" => {
-            let (subtask, said) = (t("subtask"), t("text"));
-            (tr!(l, "回复 {subtask}：{said}", "Reply to {subtask}: {said}"), first)
-        }
-        "retry" => {
-            let subtask = t("subtask");
-            let ins =
-                if truthy(&a["description"]) { l.pick("（改了描述）", " (description changed)") } else { "" };
-            let acc = if truthy(&a["accept"]) {
-                l.pick("（改了验收标准）", " (acceptance criteria changed)")
-            } else {
-                ""
-            };
-            (tr!(l, "重新执行 {subtask}{ins}{acc}", "Retry {subtask}{ins}{acc}"), first)
-        }
-        "amend" => {
-            let (subtask, said) = (t("subtask"), t("text"));
-            (tr!(l, "修订 {subtask}：{said}", "Amend {subtask}: {said}"), first)
-        }
-        "cancel" => {
-            let subtasks = texts(&a["subtasks"]).join(and);
-            let reason = t("reason");
-            let why = if reason.is_empty() { String::new() } else { tr!(l, "：{reason}", ": {reason}") };
-            (tr!(l, "取消 {subtasks}{why}", "Cancel {subtasks}{why}"), first)
-        }
-        "ask_user" => {
-            let q = t("question");
-            (tr!(l, "等你拍板：{q}", "Your call: {q}"), first)
-        }
-        "settle_questions" => {
-            let n = list(&a["keys"]).len();
-            (
-                tr!(l, "撤回你在对话里答了的 {n} 个问题", "Withdraw {n} questions you answered in the conversation"),
-                first,
-            )
-        }
-        "board" => {
-            let subtask = t("subtask");
-            let what = if subtask.is_empty() {
-                l.pick("查看团队和子任务状态", "View team and subtask status").to_string()
-            } else {
-                tr!(l, "查看 {subtask} 的全部信息", "View everything about {subtask}")
-            };
-            (what, String::new())
-        }
-        "board_post" => {
-            let said = t("text");
-            (tr!(l, "写回看板：{said}", "Post to the board: {said}"), String::new())
-        }
-        _ => (format!("janus.{call}"), first),
-    }
 }
 
 /// The card of a published version, in the conversation (`Line::Artifact`) and in the delivery that
@@ -1489,7 +1347,6 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use std::collections::BTreeMap;
 
     /// Kinds the page draws with one icon read with one glyph in a line, in that icon's colour.
@@ -1513,50 +1370,5 @@ mod tests {
         assert_eq!(glyphs["done"].keys().next(), Some(&"✓"));
         assert_eq!(glyphs["dot"].keys().next(), Some(&"·"));
         assert_eq!(mark(EventKind::SubtaskUnblocked).0, "↺", "a subtask let go reads as reopened");
-    }
-
-    /// The lead's Janus calls read as what the lead did, members by name; the first line of the
-    /// reply goes beside it, except for reading or writing the board. An unknown call keeps its name.
-    #[test]
-    fn a_lead_call_reads_as_what_it_did() {
-        let config = json!({ "members": [{ "id": "m1", "name": "Ada" }] });
-        let zh = Words::of(Lang::Zh, &config, jiff::tz::TimeZone::UTC);
-        let en = Words::of(Lang::En, &config, jiff::tz::TimeZone::UTC);
-        let out = "done\nmore";
-        let said = |w: &Words, call: &str, args: Value| janus_label(w, call, &args, out);
-        let dispatch = json!({ "subtasks": [
-            { "id": "T1", "title": "Build", "member": "m1" },
-            { "id": "T2", "title": "Test", "member": "m2" },
-        ] });
-        assert_eq!(said(&zh, "orchestrate", dispatch.clone()).0, "派出子任务：T1 Build → Ada；T2 Test → m2");
-        assert_eq!(said(&en, "orchestrate", dispatch).0, "Dispatched subtasks: T1 Build → Ada · T2 Test → m2");
-        let given = json!({ "goal": "改 CSV 导出\n带上表头" });
-        assert_eq!(said(&zh, "dispatch", given.clone()).0, "派出「改 CSV 导出」");
-        assert_eq!(
-            said(&en, "dispatch", given),
-            ("Dispatched “改 CSV 导出”".into(), "done".into()),
-            "why it was refused"
-        );
-        assert_eq!(said(&zh, "dispatch", json!({ "id": "c1", "goal": "列名也改" })).0, "接着说：列名也改");
-        let answer = |call| janus_label(&zh, call, &json!({ "id": "c1" }), r#"{"id":"c1"}"#);
-        assert_eq!(answer("dispatched"), ("看派出的活做到哪了".into(), String::new()));
-        assert_eq!(answer("stop"), ("停下一件派出的活".into(), String::new()));
-        assert_eq!(said(&en, "wait", json!({})), ("Wait for board activity".into(), "done".into()));
-        assert_eq!(said(&en, "reply", json!({ "subtask": "T1", "text": "ok" })).0, "Reply to T1: ok");
-        assert_eq!(said(&en, "retry", json!({ "subtask": "T1" })).0, "Retry T1");
-        assert_eq!(
-            said(&en, "retry", json!({ "subtask": "T1", "description": "x", "accept": ["y"] })).0,
-            "Retry T1 (description changed) (acceptance criteria changed)"
-        );
-        assert_eq!(said(&zh, "retry", json!({ "subtask": "T1", "accept": ["y"] })).0, "重新执行 T1（改了验收标准）");
-        assert_eq!(said(&en, "amend", json!({ "subtask": "T2", "text": "fix" })).0, "Amend T2: fix");
-        assert_eq!(said(&zh, "cancel", json!({ "subtasks": ["T1", "T2"] })).0, "取消 T1、T2");
-        assert_eq!(said(&en, "cancel", json!({ "subtasks": ["T1"], "reason": "moot" })).0, "Cancel T1: moot");
-        assert_eq!(said(&en, "ask_user", json!({ "question": "Ship?" })).0, "Your call: Ship?");
-        assert_eq!(said(&zh, "settle_questions", json!({ "keys": ["q1", "q2"] })).0, "撤回你在对话里答了的 2 个问题");
-        assert_eq!(said(&en, "board", json!({})), ("View team and subtask status".into(), String::new()));
-        assert_eq!(said(&zh, "board", json!({ "subtask": "T1" })).0, "查看 T1 的全部信息");
-        assert_eq!(said(&en, "board_post", json!({ "text": "hi" })), ("Post to the board: hi".into(), String::new()));
-        assert_eq!(said(&en, "other", json!({})), ("janus.other".into(), "done".into()));
     }
 }

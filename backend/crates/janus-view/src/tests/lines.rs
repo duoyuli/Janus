@@ -75,7 +75,7 @@ fn tool_calls_read_as_a_verb_and_their_object() {
         "tool": "read", "input": "/tmp/x/src/lib.rs", "output": "```\nfn main() {}\n```", "callId": "c1",
     })));
     log.add(ev("tool.call").actor("lead").data(json!({
-        "tool": "janus.orchestrate", "args": { "subtasks": [{ "id": "T3", "title": "写测试", "member": "tester" }] }, "output": "已派出",
+        "tool": "janus.status", "args": {}, "output": "{\"subtasks\":[]}",
     })));
     let v = log.view();
     match &v.lines[&5] {
@@ -87,9 +87,8 @@ fn tool_calls_read_as_a_verb_and_their_object() {
     }
     match &v.lines[&6] {
         Line::Tool(t) => {
-            assert!(t.board && t.tag == "看板");
-            assert_eq!(t.what, "派出子任务：T3 写测试 → tester");
-            assert_eq!(t.summary, "→ 已派出");
+            assert!(t.board && t.summary.is_empty(), "what came back is the agent's");
+            assert_eq!((t.what.as_str(), t.icon), ("看进展", "eye"));
         }
         other => panic!("{other:?}"),
     }
@@ -372,11 +371,13 @@ fn a_waiting_request_has_its_card() {
     })));
     let v = log.view();
     match &v.lines[&5] {
-        Line::Request { key, open, text, docked, .. } => {
-            assert_eq!(key, "a-1");
-            assert!(open);
-            assert_eq!(text, "⚑ researcher：请求批准：写 a.rs");
-            assert!(docked.ends_with("· 等你处理，在输入框上方"), "{docked}");
+        Line::Asked(a) => {
+            assert_eq!((a.key.as_str(), a.you, a.line.as_str()), ("a-1", true, "researcher 请你审批"));
+            assert!(a.options.is_empty(), "the card it is answered with has them: {:?}", a.options);
+            assert_eq!(
+                (a.text.as_str(), a.command.as_str(), a.state.text.as_str()),
+                ("写 a.rs", "touch a.rs", "等你审批")
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -396,7 +397,7 @@ fn a_waiting_request_has_its_card() {
     assert_eq!(c.facts[1].1, "This digital employee's permission mode leaves this step to you");
     assert!(c.impact.starts_with("The Agent waits for your choice"), "{}", c.impact);
     match &en.lines[&5] {
-        Line::Request { text, .. } => assert_eq!(text, "⚑ researcher: Asks for approval: 写 a.rs"),
+        Line::Asked(a) => assert_eq!(a.line, "researcher asks you for approval"),
         other => panic!("{other:?}"),
     }
 }
@@ -520,7 +521,9 @@ fn failures_and_forms_are_worded_in_the_readers_language() {
     let en = log.view_in(Lang::En, true, &json!({}));
     assert_eq!(note_of(&en, 5), "✕ Janus: T1: attempt 1 failed");
     match &en.lines[&6] {
-        Line::Request { text, .. } => assert_eq!(text, "✎ researcher: Asks for input: 账号"),
+        Line::Asked(a) => {
+            assert_eq!((a.line.as_str(), a.text.as_str()), ("researcher asks you to fill in a form", "账号"))
+        }
         other => panic!("{other:?}"),
     }
 }
