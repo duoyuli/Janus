@@ -114,16 +114,18 @@ public sealed partial class AgentField : View
     private readonly AppStore store;
     private readonly string label;
     private readonly DropDownButton button = new() { Padding = new(10, 5, 10, 6), MinHeight = 34, CornerRadius = Radius.Field };
+    /// <summary>The list, while it is open.</summary>
+    private Agents? open;
 
     public AgentField(AppStore store, string label, One? agent, Action<One> picked)
     {
         (this.store, this.label, Agent) = (store, label, agent);
-        button.Click += (_, _) => Popover.Open(button, 340, close => new Agents(store, new(store, one => one == Agent), one =>
+        button.Click += (_, _) => Popover.Open(button, 340, close => open = new Agents(store, new(store, one => one == Agent), one =>
         {
             Agent = one;
             picked(one);
             close();
-        }));
+        }), closed: () => open = null);
         Content = button;
         Watch(store, Draw, nameof(AppStore.Setup));
     }
@@ -137,6 +139,8 @@ public sealed partial class AgentField : View
             if (field == value) return;
             field = value;
             if (IsLoaded) Draw();
+            // It may have come by itself, with the list open.
+            open?.Draw();
         }
     }
 
@@ -149,16 +153,23 @@ public sealed partial class AgentField : View
     /// <summary>The list, which follows what becomes of them while it is open: one just checked can be picked at once.</summary>
     private sealed partial class Agents : View
     {
+        private readonly AppStore store;
+        private readonly PeopleSearch search;
+        private readonly Action<One> pick;
+        private readonly KeyedPanel list = new();
+
         public Agents(AppStore store, PeopleSearch search, Action<One> pick)
         {
-            var list = new KeyedPanel();
+            (this.store, this.search, this.pick) = (store, search, pick);
             Content = list;
-            Watch(store, () =>
-            {
-                var rows = search.Now.Agents;
-                list.Show(rows.Count > 0 ? rows.Select(row => new Keyed(row.Who.Id, row, () => PeopleList.Row(store, row, pick)))
-                    : [new Keyed("nobody", null, () => new Border { Child = Parts.Text(PeopleSearch.NoAgent, color: Theme.Faint, wrap: true), Padding = new(9) })]);
-            }, nameof(AppStore.Setup));
+            Watch(store, Draw, nameof(AppStore.Setup));
+        }
+
+        public void Draw()
+        {
+            var rows = search.Now.Agents;
+            list.Show(rows.Count > 0 ? rows.Select(row => new Keyed(row.Who.Id, row, () => PeopleList.Row(store, row, pick)))
+                : [new Keyed("nobody", null, () => new Border { Child = Parts.Text(PeopleSearch.NoAgent, color: Theme.Faint, wrap: true), Padding = new(9) })]);
         }
     }
 }
