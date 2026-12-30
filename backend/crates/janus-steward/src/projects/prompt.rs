@@ -30,8 +30,8 @@ fn own_words(tool: CommonTool) -> (&'static str, &'static str) {
             "Without id: what is at work, waits on the person (with its #N) or failed in every project, which projects and Loops there are, who work can go to, and Janus itself: each Agent's sign-in and quota, the runtimes, sources, wiki sync and WeChat, with why and where to put it right where something is wrong. id may also be a project, by name or id: its runs, chats, Loops, shared context and latest goals. All of it is a record, not what the person asks now.",
         ),
         CommonTool::Stop => (
-            "只按用户这一轮说的话用。对话只停这一轮；还没交付的团队任务，停下就结束了。用户自己开的对话和值班的会话，你停不了。",
-            "Only as the person says this turn. A chat stops only the turn it is at; a team's run not delivered yet ends. A chat the person started and a Loop's session are not yours to stop.",
+            "只按用户这一轮说的话用。对话只停这一轮；团队任务还没交付的，停下就结束了，交付后在返工的只停这次返工，交付过的结果不变。用户自己开的对话和值班的会话，你停不了。",
+            "Only as the person says this turn. A chat stops only the turn it is at; a team's run not delivered yet ends, and one at rework since its delivery stops only that, with what it delivered as it was. A chat the person started and a Loop's session are not yours to stop.",
         ),
         CommonTool::Ask => ("", ""),
     }

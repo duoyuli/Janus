@@ -80,7 +80,11 @@ impl Steward {
                     Some(r) => r.kind.owner() == LogOwner::Run,
                     None => matches!(&s.to, PassedTo::Team { team, .. } if !team.is_empty()),
                 };
-                let then = if team { AfterStop::Over } else { AfterStop::GoesOn };
+                let then = match team {
+                    true if s.rework => AfterStop::Delivered,
+                    true => AfterStop::Over,
+                    false => AfterStop::GoesOn,
+                };
                 let left = match row.filter(|_| !team) {
                     Some(r) => self.ports.shown.left_going(r, e.at, l)?,
                     None => vec![],

@@ -16,9 +16,9 @@ from stand_in_steward import stand_in_sidecar
 LIAISON = {"employee": "liaison"}
 
 
-@scenario("steward_teams", own=True, budget=120)
+@scenario("steward_teams", own=True, budget=150)
 def steward_teams(ctx, c):
-    """管家把项目里的事交出去：管家页的「今天」写明怎样交活；用户点名团队或 Agent 时草稿写着直接交给它，点名数字员工被拒；没点名就交给接口人，草稿写着交给接口人，改成临时对话就换成 Agent，改回项目又是接口人；接口人没选 Agent 时，草稿上写着原因、派不出去，也起草不了新的；用户回复「派N」后开一个和接口人的对话，第一条里管家写的诉求、用户的原话和背景分开写，侧栏标着来自管家；接口人把活派给团队，负责人的提问、协作者的批准请求写进管家的对话，用户回答后转到那个任务，做完以后接口人说的话也写回来；草稿能在应用里改过目标再派出，再回「派N」说它已经派出，「不派」不派；跟进默认交给接口人，用户可以改成团队，只派一次；打开「让管家直接开工」后马上交给接口人，同一句话只交一次，回答下面能打开那个对话，点名团队就直接开团队任务，管家照用户的话停下它；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
+    """管家把项目里的事交出去：管家页的「今天」写明怎样交活；用户点名团队或 Agent 时草稿写着直接交给它，点名数字员工被拒；没点名就交给接口人，草稿写着交给接口人，改成临时对话就换成 Agent，改回项目又是接口人；接口人没选 Agent 时，草稿上写着原因、派不出去，也起草不了新的；用户回复「派N」后开一个和接口人的对话，第一条里管家写的诉求、用户的原话和背景分开写，侧栏标着来自管家；接口人把活派给团队，负责人的提问、协作者的批准请求写进管家的对话，用户回答后转到那个任务，做完以后接口人说的话也写回来；草稿能在应用里改过目标再派出，再回「派N」说它已经派出，「不派」不派；跟进默认交给接口人，用户可以改成团队，只派一次；打开「让管家直接开工」后马上交给接口人，同一句话只交一次，回答下面能打开那个对话，点名团队就直接开团队任务，管家照用户的话停下它，交付后在返工的只停这次返工；关掉后又先起草；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -246,6 +246,23 @@ def run(ctx, c):
     act = next(m["acts"][0] for m in server()["messages"] if m["id"] == reply["id"])
     c("任务结束了" in stopped and act["said"] == "先不做了" and act["tail"] == "不能再接着做" and act["spans"][1]["open"]["id"] == team_run,
       f"管家照用户的话停下它，回答下面有一行写着停了哪件、为什么、不能再接着做（{act['tail']}）")
+
+    # One that delivered and is at it again stops only that, once, and what it delivered stands.
+    had = {x["id"] for x in runs()}
+    ask(ctx, "让产品研发队改页脚，直接做", call("dispatch", {"project": ws, "goal": "改页脚", "to": t.preset["name"]}))
+    again = ctx.run(next(x["id"] for x in runs() if x["id"] not in had))
+    wait(lambda: again.status() == "delivered", "页脚交付", 60)
+    prompts = len(again.has("session.prompt"))
+    ask(ctx, "页脚再看看", call("send", {"to": again.id, "text": "[slow] 页脚再看看"}))
+    wait(lambda: len(again.has("session.prompt")) > prompts, "交付后又在返工", 60)
+    halt = call("stop", {"id": again.id, "reason": "先这样"})
+    reply = ask(ctx, "返工停掉", halt)
+    act = next(m["acts"][0] for m in server()["messages"] if m["id"] == reply["id"])
+    c(again.status() == "delivered" and again.has("run.round_stopped") and not again.has("run.cancelled")
+      and "交付过的结果不变" in said(reply) and act["tail"] == "交付过的结果不变",
+      f"交付后在返工的只停这次返工，任务和交付过的结果都在（{said(reply)}）")
+    twice = said(ask(ctx, "再停一次", halt))
+    c("没有在做" in twice and again.status() == "delivered", f"没有在做时再停，说清楚没有可停的（{twice}）")
     goal = {"project": ws, "goal": "页头加一个搜索框"}
     reply = ask(ctx, "页头加个搜索框，直接做", call("dispatch", goal), call("dispatch", goal))
     new = [x["id"] for x in chats() if x["id"] not in before]

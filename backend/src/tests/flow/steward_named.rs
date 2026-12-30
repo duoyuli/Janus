@@ -3,7 +3,8 @@
 //! on; and what the steward leaves to others: the person's chats, Loops' sessions, and what a chat with
 //! 接口人 handed out. The steward is the stand-in sidecar (testdata/fake_pi.py).
 
-use super::steward::{answers_unnamed, lead_ready, say, wait_note, with_liaison, with_steward};
+use super::steward::{answers_unnamed, handed_to_team, lead_ready, say, wait_note, with_liaison, with_steward};
+use super::steward_shown::{line, newest};
 use super::*;
 use janus_base::sys::RealPath;
 use janus_kernel::records::{RecordOrigin, RecordsDb};
@@ -178,6 +179,43 @@ async fn a_run_that_never_started_starts_again() {
     lead_ready(&h.app, &run).await;
     let kinds: Vec<ActivityKind> = h.app.k.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
     assert!(kinds.contains(&ActivityKind::Retried), "{kinds:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A team that delivered goes on when told more; stopped then, only what it did since stops, and its run
+/// and what it delivered stand. Nothing at work, there is nothing to stop; delivered, sending it out is not undone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_stopped_at_rework_keeps_what_it_delivered() {
+    let h = harness("steward-named-rework", &[("lead", false)], json!({}));
+    with_steward(&h);
+    let run = handed_to_team(&h.app, "修好白屏").await;
+    lead_ready(&h.app, &run).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    lead_idle(&h.app, &run).await;
+    let stop = json!({ "id": run, "reason": "先这样" });
+    let idle = ask(&h, "停掉", "stop", stop.clone()).await;
+    assert!(idle.contains("这个任务已交付，现在没有在做"), "{idle}");
+
+    ask(&h, "再看看 [stay]", "send", json!({ "to": run, "text": "再看看 [stay]" })).await;
+    wait_logged(&h, "stays").await;
+    let log = h.app.k.db.activity(50).unwrap();
+    let out = log.iter().find(|a| a.kind() == ActivityKind::Dispatched).unwrap();
+    let kept = h.app.steward.undo_steward(&out.id).await.unwrap_err().to_string();
+    assert!(kept.contains("不能再停止"), "{kept}");
+
+    let stopped = ask(&h, "停掉", "stop", stop.clone()).await;
+    assert!(stopped.contains("已停下这次返工，交付过的结果不变，之后用 send 接着做"), "{stopped}");
+    let evs = events(&h.app, &run);
+    assert!(has(&evs, "run.round_stopped") && !has(&evs, "run.cancelled"));
+    assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered);
+    let act = newest(&h, "reply").await["acts"][0].clone();
+    let twice = ask(&h, "停掉", "stop", stop).await;
+    assert!(twice.contains("现在没有在做"), "{twice}");
+    assert_eq!((line(&act).as_str(), &act["tail"]), ("停下「修好白屏」的返工：先这样", &json!("交付过的结果不变")));
+    let log = h.app.k.db.activity(50).unwrap();
+    let did = log.iter().filter(|a| matches!(&a.data, ActivityData::Stopped(s) if s.rework)).count();
+    assert_eq!(did, 1, "only the one that stopped something is on record");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

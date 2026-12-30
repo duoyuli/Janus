@@ -457,7 +457,7 @@ fn what_the_steward_handed_off_says_who_does_it() {
         (
             "stopped",
             r#"{"run":"r-team","to":"team","project":"Site"}"#,
-            json!({ "to": "team", "project": "Site", "team": "产品研发队", "reason": null }),
+            json!({ "to": "team", "project": "Site", "team": "产品研发队", "reason": null, "rework": false }),
         ),
         (
             "retried",

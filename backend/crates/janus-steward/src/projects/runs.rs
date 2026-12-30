@@ -489,70 +489,88 @@ impl Steward {
         Ok(out)
     }
 
-    /// Why run `row` cannot be stopped: it delivered or ended; or why chat `row` has no turn to
-    /// stop. None while it can.
-    pub(crate) fn stop_blocked(&self, to: DispatchTarget, row: &RecordRow) -> Option<String> {
+    /// Why sending team run `row` out cannot be taken back: it delivered or ended. None while it can.
+    pub(crate) fn recall_blocked(&self, row: &RecordRow) -> Result<Option<String>> {
         use RecordStatus::*;
         let l = self.k.language();
-        match to {
-            DispatchTarget::Team => (!matches!(row.status, Queued | Starting | Running | Interrupted)).then(|| {
-                tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", self.state_line(row, l))
-            }),
-            DispatchTarget::Chat => (!matches!(row.status, Starting | Running)).then(|| {
-                tr!(
-                    l,
-                    "这个对话{}，没有在做的一轮可以停下",
-                    "This chat {}, with no turn to stop",
-                    self.state_line(row, l)
-                )
-            }),
+        Ok(match row.status {
+            Queued | Starting | Running | Interrupted => {
+                self.k.db.last_delivery(&row.id)?.map(|_| {
+                    tr!(l, "这个任务交付过，不能再撤销", "This run delivered before, and cannot be taken back")
+                })
+            }
+            _ => Some(tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", self.state_line(row, l))),
+        })
+    }
+
+    /// Stop team run `row`, or what it does since its delivery. Delivered or ended, whether it is at work only
+    /// its service knows, so one that is not is told of here once that turned it down.
+    async fn stop_run(&self, row: &RecordRow, l: Lang) -> Result<()> {
+        use RecordStatus::*;
+        match self.ports.runs.stop(&row.id).await {
+            Err(_) if !matches!(row.status, Queued | Starting | Running | Interrupted) => bail!(tr!(
+                l,
+                "这个任务{}，现在没有在做，没有可停的",
+                "This run {} and is not at work now: there is nothing to stop",
+                self.state_line(row, l)
+            )),
+            done => done,
         }
     }
 
-    /// Stop run `row`, while it has not delivered; or the turn chat `row` is at.
-    pub(crate) async fn stop_run_or_turn(self: &Arc<Self>, to: DispatchTarget, row: &RecordRow) -> Result<()> {
-        if let Some(why) = self.stop_blocked(to, row) {
-            bail!(why);
+    /// Stop the turn chat `row` is at.
+    async fn stop_turn(&self, row: &RecordRow, l: Lang) -> Result<()> {
+        if !matches!(row.status, RecordStatus::Starting | RecordStatus::Running) {
+            bail!(tr!(
+                l,
+                "这个对话{}，没有在做的一轮可以停下",
+                "This chat {}, with no turn to stop",
+                self.state_line(row, l)
+            ));
         }
-        let action = match to {
-            DispatchTarget::Team => RecordAction::Cancel,
-            DispatchTarget::Chat => RecordAction::Session(SessionAction::Interrupt(SessionTarget {
-                member: "lead".into(),
-                subtask: String::new(),
-            })),
-        };
+        let to = SessionTarget { member: "lead".into(), subtask: String::new() };
+        let action = RecordAction::Session(SessionAction::Interrupt(to));
         let req = ActionRequest { command_id: None, expected_sequence: None, action };
         self.ports.records.request_action(&row.id, &req).await.map(drop).map_err(refused)
     }
 
-    /// Stop run `ask.id`, or the turn of a chat, as the person asked this turn, with why; and say whether it
-    /// can go on, and what it handed out that does not stop with it.
+    /// Stop run `ask.id`, what it does since its delivery, or the turn of a chat, as the person asked this turn,
+    /// with why; and say whether it can go on, and what it handed out that does not stop with it.
     pub(super) async fn stop(self: &Arc<Self>, wake: &Wake, ask: &StopArgs, l: Lang) -> Result<String> {
         answering(wake)?;
         let held = self.acting_on(&ask.id)?;
-        let target = held_target(&held);
         let run = held.row.id.clone();
-        let still_out = match target {
-            DispatchTarget::Chat => self.ports.solos.still_out(&run)?,
-            DispatchTarget::Team => vec![],
-        };
-        self.stop_run_or_turn(target, &held.row).await?;
+        let team = held.row.kind == RecordKind::Goal;
+        let still_out = if team { vec![] } else { self.ports.solos.still_out(&run)? };
+        match team {
+            true => self.stop_run(&held.row, l).await?,
+            false => self.stop_turn(&held.row, l).await?,
+        }
+        // Stopped, a run is over, unless it goes back to what it had delivered.
+        let rework = team && self.k.db.record(&run)?.is_some_and(|r| r.status == RecordStatus::Delivered);
         let reason = ask.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(|r| clip(r, 300));
-        log(self, wake, ActivityData::Stopped(StoppedLog { run, to: self.held_to(&held), reason }))?;
-        let mut done = match (target, &held.whose) {
-            (DispatchTarget::Team, _) => {
-                tr!(l, "已停止。任务结束了，不能再接着做。", "Stopped. The run has ended and cannot go on.")
-            }
-            (DispatchTarget::Chat, Whose::Below(_)) => {
-                tr!(
+        log(self, wake, ActivityData::Stopped(StoppedLog { run, to: self.held_to(&held), reason, rework }))?;
+        let below = self.started_above(&held.row)?.is_some();
+        let stopped = match (team, rework) {
+            (true, false) => {
+                return Ok(tr!(
                     l,
-                    "已停下这一轮。要接着做，跟派它的对话说。",
-                    "Stopped its turn. For it to go on, tell the chat that handed it out."
-                )
+                    "已停止。任务结束了，不能再接着做。",
+                    "Stopped. The run has ended and cannot go on."
+                ));
             }
-            (DispatchTarget::Chat, _) => {
-                tr!(l, "已停下这一轮，之后用 send 接着做。", "Stopped its turn; send has it go on later.")
+            (true, true) => {
+                tr!(l, "已停下这次返工，交付过的结果不变", "Stopped this rework, and what it had delivered stands")
             }
+            (false, _) => tr!(l, "已停下这一轮", "Stopped its turn"),
+        };
+        let mut done = match below {
+            true => tr!(
+                l,
+                "{stopped}。要接着做，跟派它的对话说。",
+                "{stopped}. For it to go on, tell the chat that handed it out."
+            ),
+            false => tr!(l, "{stopped}，之后用 send 接着做。", "{stopped}; send has it go on later."),
         };
         if !still_out.is_empty() {
             done.push_str(&tr!(
@@ -596,14 +614,6 @@ impl Steward {
             }
         }
         Ok(out)
-    }
-}
-
-/// How stopping run or chat `h` goes: a run is cancelled, a chat's turn interrupted.
-fn held_target(h: &Held) -> DispatchTarget {
-    match h.whose {
-        Whose::StewardChat(_) | Whose::Below(_) | Whose::PersonChat => DispatchTarget::Chat,
-        Whose::Project { .. } => DispatchTarget::Team,
     }
 }
 
