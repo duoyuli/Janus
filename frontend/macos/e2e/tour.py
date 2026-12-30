@@ -10,13 +10,16 @@ demonstration shows, and keeps what the server answered (`tour-mark`, `tour-seal
 server and no model. Recorded again whenever what the server sends the app changes shape: the
 app's tests check the recordings still read (TourTests).
 
-Usage: frontend/macos/e2e/tour.py [--lang en|zh ...] [--out DIR] [--keep]
+With `--vm` it is recorded in the tests' virtual machine, as the screenshots are.
+
+Usage: frontend/macos/e2e/tour.py [--lang en|zh ...] [--out DIR] [--vm] [--keep]
 """
 
 import argparse
 import copy
 import json
 import os
+import shutil
 import sys
 import time
 
@@ -24,8 +27,9 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from screenshots import BASE, TEXTS, Stage, each_language, steward_setup  # noqa: E402
-from lib import ROOT, Failure, say, wait  # noqa: E402
+from screenshots import BASE, TEXTS, Stage, each_language, in_machine, steward_setup  # noqa: E402
+import vm  # noqa: E402
+from lib import ROOT, SCRATCH, SERVER_BUILT, Failure, say, wait  # noqa: E402
 
 PROJECT = "ledger"
 # The server's program in an installed app.
@@ -104,7 +108,7 @@ def anywhere(path):
     """The recording ships with the app: this machine's paths in it become those of an installed one."""
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    text = text.replace(os.path.join(ROOT, "backend", "target", "debug", "janus"), INSTALLED)
+    text = text.replace(os.environ.get(SERVER_BUILT) or os.path.join(ROOT, "backend", "target", "debug", "janus"), INSTALLED)
     if ROOT in text:
         raise Failure(f"录像里还有这台电脑上的路径：{ROOT}")
     with open(path, "w", encoding="utf-8") as f:
@@ -183,15 +187,31 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", action="append", choices=sorted(TEXTS), help="only these languages (repeatable)")
     p.add_argument("--out", default=os.path.join(ROOT, "frontend", "macos", "Sources", "JanusState", "Tour"), help="where the recordings go")
+    p.add_argument("--vm", action="store_true", help="in the tests' virtual machine, not on this Mac's screen")
     p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home and logs)")
     a = p.parse_args()
+    if vm.GUEST in os.environ:
+        # `in_machine` takes the recordings out.
+        def tape(lang, server_bin, app_bin, node):
+            raw = os.path.join(os.environ[SCRATCH], lang)
+            os.makedirs(raw, exist_ok=True)
+            with Stage(lang, server_bin, app_bin, node, os.path.join(BASE, "shots")) as s:
+                record(s, raw)
+        return each_language(a.lang, a.keep, tape)
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
 
     def do(lang, server_bin, app_bin, node):
         with Stage(lang, server_bin, app_bin, node, os.path.join(BASE, "shots")) as s:
             record(s, out)
-    each_language(a.lang, a.keep, do)
+    if a.vm:
+        try:
+            in_machine(os.path.abspath(__file__), a.lang or sorted(TEXTS),
+                       lambda raw, lang: shutil.copyfile(os.path.join(raw, f"tour-{lang}.json"), os.path.join(out, f"tour-{lang}.json")))
+        except Failure as e:
+            sys.exit(f"\n✗ {e}")
+    else:
+        each_language(a.lang, a.keep, do)
     say(f"\n演示的录像在 {out}；提交前在应用里完整看一遍（帮助 › 观看演示）")
 
 

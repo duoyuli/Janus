@@ -944,6 +944,7 @@ def content_turn(sid, subtask, d):
                         {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]})
     if d.get("hold"):
         gate = os.path.join(DIR, d["hold"])
+        log("held at " + d["hold"])
         while not os.path.exists(gate):
             if wait_cancel(0.2):
                 return {"stopReason": "cancelled"}

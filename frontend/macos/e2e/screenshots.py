@@ -689,6 +689,8 @@ class Stage:
         # It commits before it says it is done.
         wait(lambda: self.said(done, work["say"]), "派出的活做完并提交", 60)
         copy = self.api("GET", f"/api/solos/{done}/view?lang={self.lang}")["run"]["workdir"]
+        # Before its turn began it would be somebody else's merge.
+        self.fake.wait_call("held at merged-" + key, 60)
         made = run(["git", "-C", copy, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         run(["git", "-C", os.path.join(BASE, project), "merge", "-q", "--ff-only", made])
         self.fake.touch("merged-" + key)
