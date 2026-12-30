@@ -35,8 +35,8 @@ import app as driven  # noqa: E402
 
 
 class Beside(unittest.TestCase):
-    def run_all(self, kinds, body):
-        """What happened, in order, as `body` runs for each of `kinds` (name: how it is marked), three at once."""
+    def run_all(self, kinds, body, *asked, look=lambda out: None):
+        """What happened, in order, as `body` runs for each of `kinds` (name: how it is marked), three at once. `look` is given the report's folder at the end."""
         seen, lock = [], threading.Lock()
 
         def note(*what):
@@ -68,8 +68,9 @@ class Beside(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.multiple(product, SCENARIOS=chosen, scratch=lambda _: tmp, build_server=lambda: "", build_app=lambda: ""), \
                 mock.patch.multiple(scenarios, App=App, stand_in=lambda _: None), \
-                mock.patch.object(sys, "argv", ["product.py", "--beside", "3", "--out", os.path.join(tmp, "out")]):
+                mock.patch.object(sys, "argv", ["product.py", "--beside", "3", "--out", os.path.join(tmp, "out"), *asked]):
             code = product.main()
+            look(Path(tmp, "out"))
         return code, seen
 
     def test_no_window_opens_once_one_of_the_group_goes_on(self):
@@ -108,6 +109,40 @@ class Beside(unittest.TestCase):
             ctx.open()
 
         self.assertEqual(self.run_all({"a": ["menus"]}, body)[0], 1)
+
+
+class Again(unittest.TestCase):
+    run_all = Beside.run_all
+
+    def again(self, fails, *asked):
+        """`fails`: how often each of three scenarios fails before it passes. Returns the exit code, how often each ran, and the files of the report."""
+        ran, found = dict.fromkeys(fails, 0), {}
+
+        def body(name, ctx, note):
+            ran[name] += 1
+            ctx.open()
+            if ran[name] <= fails[name]:
+                raise scenarios.lib.Failure(f"第 {ran[name]} 次坏了")
+
+        def look(out):
+            found.update({at.relative_to(out).as_posix(): at.read_text(encoding="utf-8") for at in out.rglob("*.*") if at.suffix in (".json", ".md")})
+        code, _ = self.run_all({name: ["beside"] for name in fails}, body, *asked, look=look)
+        return code, ran, found
+
+    def test_one_that_failed_runs_once_more_and_is_told_apart(self):
+        code, ran, found = self.again({"a": 0, "b": 1}, "--again")
+        self.assertEqual((code, ran), (0, {"a": 1, "b": 2}))
+        self.assertEqual(json.loads(found["flaky.json"]), {"b": ["第 1 次坏了"]})
+        self.assertEqual({s["name"]: s["passed"] for s in json.loads(found["report.json"])["scenarios"]}, {"a": True, "b": True})
+        self.assertIn("偶发，第一次没过、单独再跑才过：b：第 1 次坏了", found["report.md"])
+
+    def test_one_that_fails_twice_failed(self):
+        code, ran, found = self.again({"a": 9, "b": 0}, "--again")
+        self.assertEqual((code, ran, json.loads(found["flaky.json"])), (1, {"a": 2, "b": 1}, {}))
+
+    def test_nothing_runs_again_unasked(self):
+        code, ran, found = self.again({"a": 1})
+        self.assertEqual((code, ran, "flaky.json" in found), (1, {"a": 1}, False))
 
 
 class Missed(unittest.TestCase):

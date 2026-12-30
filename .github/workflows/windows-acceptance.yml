@@ -1,0 +1,219 @@
+# Whether Janus works on Windows: the app and the service, built from this commit and started, driven as a person does, with stand-in agents, and the
+# real ones on a stand-in model. A release needs it to have passed on its commit. It runs once a commit is on main, every week with all there is, and
+# by hand on any branch; pull requests run nothing. What it runs is what release_scope.py says a release needs, shared out by
+# backend/e2e/windows/acceptance.py, so none of it is written here. A scenario with a window that failed is run once more by itself.
+#
+#   before ─ app, service ─ try (each machine its share) ─ report
+#         └ pack ─ install (when what installs changed) ─┘
+#
+# It reads the repository and is given no secret: what needs a real model is tried on the maintainer's Mac. The packages are signed with keys made
+# for the run. The report of it all is the artifact acceptance-windows, by which `just mark-tested` goes.
+# @project-doc docs/operations/20261227-windows.md#acceptance
+# @project-doc docs/operations/20261213-security_sources.md#hosted_runner
+name: Acceptance (Windows)
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 18 * * 6"
+  workflow_dispatch:
+    inputs:
+      whole:
+        description: "All scenarios, and installing, whatever changed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# As in ci.yml: every run on main goes on to its end.
+concurrency:
+  group: acceptance-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  PYTHONUTF8: "1"
+
+jobs:
+  before:
+    name: What to run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.plan.outputs.tested }}
+      machines: ${{ steps.plan.outputs.machines }}
+      install: ${{ steps.plan.outputs.install }}
+      needs: ${{ steps.plan.outputs.needs }}
+      whole: ${{ steps.plan.outputs.whole }}
+      began: ${{ steps.plan.outputs.began }}
+    steps:
+      # With the tags: what changed is told from the last stable release on.
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHOLE: ${{ inputs.whole }}
+        run: python3 -I backend/e2e/windows/acceptance.py plan
+
+  app:
+    name: Build the app
+    needs: before
+    if: needs.before.outputs.tested != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: dotnet publish src/Janus -c Release -o bin/app
+        working-directory: frontend/windows
+      - uses: actions/upload-artifact@v7
+        with: { name: app, path: frontend/windows/bin/app, compression-level: 1, retention-days: 7, overwrite: true }
+
+  service:
+    name: Build the service
+    needs: before
+    if: needs.before.outputs.tested != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      # The one that ci.yml keeps on main, by the same key and paths.
+      - name: What the crates compiled to before
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            backend/target/debug
+          key: windows-crates-${{ hashFiles('backend/rust-toolchain.toml', 'backend/Cargo.lock', 'backend/Cargo.toml') }}
+      - run: cargo build --locked --bins
+        working-directory: backend
+      - uses: actions/upload-artifact@v7
+        with: { name: service, path: "backend/target/debug/*.exe", compression-level: 1, retention-days: 7, overwrite: true }
+
+  try:
+    name: ${{ matrix.machine.name }}
+    needs: [before, app, service]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(needs.before.outputs.machines) }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        if: startsWith(matrix.machine.name, 'window')
+        with: { name: app, path: frontend/windows/bin/app }
+      - uses: actions/download-artifact@v8
+        with: { name: service, path: backend/target/debug }
+      - name: Try it
+        env:
+          MACHINE: ${{ toJSON(matrix.machine) }}
+        run: python backend/e2e/windows/acceptance.py run
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: "piece-${{ matrix.machine.name }}", path: out/piece.json, retention-days: 7, overwrite: true }
+      # The pictures, and what failed; they hold only what the tests made up.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report-${{ matrix.machine.name }}
+          path: |
+            out/window
+            out/scenarios/report
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+  pack:
+    name: Pack
+    needs: before
+    if: needs.before.outputs.install == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Rust (backend/rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+        working-directory: backend
+      - name: Pack
+        env:
+          MACHINE: '{"name": "pack", "steps": ["pack"], "only": []}'
+        run: python backend/e2e/windows/acceptance.py run
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: piece-pack, path: out/piece.json, retention-days: 7, overwrite: true }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            dist/trial
+            dist/official
+            dist/next
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  # On a machine that built nothing: the programs find only what they brought.
+  install:
+    name: Install, open, update, uninstall
+    needs: pack
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: dist }
+      - name: Install, open, update, uninstall
+        env:
+          MACHINE: '{"name": "install", "steps": ["install"], "only": []}'
+        run: python backend/e2e/windows/acceptance.py run
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: piece-install, path: out/piece.json, retention-days: 7, overwrite: true }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: report-install, path: "out/install-*", retention-days: 7, overwrite: true }
+
+  report:
+    name: The report of it all
+    needs: [before, app, service, try, pack, install]
+    if: ${{ !cancelled() && needs.before.result == 'success' && needs.before.outputs.tested != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v8
+        with: { pattern: "piece-*", path: pieces }
+      - name: Put it together
+        env:
+          NEEDS: ${{ needs.before.outputs.needs }}
+          WHOLE: ${{ needs.before.outputs.whole }}
+          BEGAN: ${{ needs.before.outputs.began }}
+        run: python3 -I backend/e2e/windows/acceptance.py report
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: acceptance-windows, path: summary.json, retention-days: 30, overwrite: true }

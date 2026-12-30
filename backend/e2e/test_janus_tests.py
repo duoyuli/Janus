@@ -22,6 +22,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "window
 
 import janus_tests as t  # noqa: E402
 import release_scope  # noqa: E402
+import reports  # noqa: E402
 
 
 def quiet(_):
@@ -33,6 +34,9 @@ class Steps(unittest.TestCase):
         self.assertEqual({s.group for s in t.steps() if s.group}, {"scenarios", "window", "install", "agents"})
         self.assertEqual({s.group for s in t.steps(t.GROUPS) if s.group}, set(t.GROUPS))
         self.assertEqual([s.name for s in t.steps(["backend"])], ["service", "backend"])
+        # The programs of the tests take minutes to build, and only they use them.
+        for only, built in ((["backend"], True), (["window"], False), ((), False)):
+            self.assertEqual(any("--build" in argv for argv, _ in t.steps(only)[0].commands), built)
         self.assertIn("start", [s.name for s in t.steps()], "whether another account reads the data is asked nowhere else")
         self.assertEqual([s.name for s in t.steps(["app"])], ["app", "app-tests"])
         self.assertEqual([s.name for s in t.steps(["window:a", "window:b"])], ["service", "app", "window"])
@@ -132,7 +136,7 @@ class Report(unittest.TestCase):
             for at, name in (("scenarios/report", "restart"), ("window", "service")):
                 (out / "report" / at).mkdir(parents=True)
                 (out / "report" / at / "report.json").write_text(json.dumps({"scenarios": [{"name": name}]}))
-            t.write_json(commit, argparse.Namespace(only=list(only), all=False), todo, came, 100, list(known), out)
+            t.write_run(commit, argparse.Namespace(only=list(only), all=False), todo, came, 100, list(known), out)
             return fine, (out / "summary.md").read_text(), json.loads((out / "summary.json").read_text())
 
     def test_it_is_what_marks_a_commit_as_tested(self):
@@ -152,6 +156,18 @@ class Report(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             todo = t.steps(["window"])
             self.assertEqual(t.what_ran(todo, {"service": (1, 1.0), "app": (0, 1.0), "window": None}, Path(tmp)), {"steps": ["service", "app"], "scenarios": [], "window": []})
+
+    def test_what_passed_only_by_itself_is_told(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, todo = Path(tmp), t.steps(["window"])
+            came = {s.name: (0, 1.0) for s in todo}
+            (out / "report/window").mkdir(parents=True)
+            (out / "report/window/flaky.json").write_text('{"tray": ["图标不在"]}', encoding="utf-8")
+            self.assertTrue(t.summary("c", todo, came, 1, [], out))
+            t.write_run("c", argparse.Namespace(only=[], all=False), todo, came, 1, [], out)
+            said = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual((said["passed"], said["flaky"]), (True, ["tray"]))
+            self.assertIn("偶发，第一次没过、单独再跑才过：tray：图标不在", (out / "summary.md").read_text(encoding="utf-8"))
 
     def test_a_failure_shows_in_both(self):
         fine, text, said = self.report(code=3)
@@ -173,7 +189,7 @@ class Report(unittest.TestCase):
             self.assertEqual(commit, "abc")
             return mock.Mock(stdout=lists[os.path.basename(path)])
         with mock.patch.object(subprocess, "run", show):
-            self.assertEqual(t.known("abc"), [{"name": "a::b", "why": "w"}, {"name": "s", "why": "v", "checks": ["check"]}])
+            self.assertEqual(reports.known("abc"), [{"name": "a::b", "why": "w"}, {"name": "s", "why": "v", "checks": ["check"]}])
 
 
 class Machine(unittest.TestCase):
@@ -201,10 +217,11 @@ class Whole(unittest.TestCase):
             (Path(tmp) / t.COPY).mkdir()
             (Path(tmp) / t.COPY / "saved").touch()
             out = Path(tmp) / "out"
-            for name, value in (("machine", lambda *_: contextlib.nullcontext()), ("put_checkout", mock.Mock()), ("put_packing", mock.Mock()), ("put_npm_cache", mock.Mock()), ("keep_npm_cache", mock.Mock()), ("collect", mock.Mock()), ("known", lambda _: []),
+            for name, value in (("machine", lambda *_: contextlib.nullcontext()), ("put_checkout", mock.Mock()), ("put_packing", mock.Mock()), ("put_npm_cache", mock.Mock()), ("keep_npm_cache", mock.Mock()), ("collect", mock.Mock()), 
                                 ("run_all", lambda todo: {s.name: (0, 1.0) for s in todo})):
                 patched.enter_context(mock.patch.object(t, name, value))
             patched.enter_context(mock.patch.object(t.winvm, "COPIES", Path(tmp)))
+            patched.enter_context(mock.patch.object(reports, "known", return_value=[]))
             patched.enter_context(mock.patch.object(t.release_scope, "plan", return_value=scope))
             patched.enter_context(mock.patch.object(t.lib, "clean_commit", mock.Mock(side_effect=seen)))
             patched.enter_context(mock.patch.object(t.subprocess, "run", return_value=found))
