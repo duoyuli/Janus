@@ -74,6 +74,38 @@ extension AppStore {
     }
 }
 
+/// Who may join a team, as the list that adds people shows them for the words searched for.
+package struct TeamChoices: Equatable {
+    /// One group of digital employees, those found in it.
+    package struct Group: Equatable, Identifiable {
+        /// Its name; empty for those in no group.
+        package let id: String
+        package let title: String
+        package let people: [One]
+        /// Everyone in a named group is here, so that they can be picked together.
+        package let whole: Bool
+    }
+
+    package let agents: [One]
+    package let groups: [Group]
+    package var isEmpty: Bool { agents.isEmpty && groups.isEmpty }
+}
+
+extension AppStore {
+    /// The Agents, then the digital employees by group, whom `words` find: a group's name finds all of it.
+    package func teamChoices(_ words: String = "") -> TeamChoices {
+        let words = words.trimmingCharacters(in: .whitespaces)
+        let groups = teamGroups.compactMap { g -> TeamChoices.Group? in
+            let everyone = g.employees.map { One.employee($0.id) }
+            let named = !g.group.isEmpty && g.title.localizedCaseInsensitiveContains(words)
+            let people = words.isEmpty || named ? everyone : everyone.filter { found($0, by: words) }
+            guard !people.isEmpty else { return nil }
+            return .init(id: g.group, title: g.title, people: people, whole: !g.group.isEmpty && people.count == everyone.count)
+        }
+        return TeamChoices(agents: everyAgent.filter { words.isEmpty || found($0, by: words) }, groups: groups)
+    }
+}
+
 /// Changes to a team as it is put together. Whoever leads is kept while they are in it and can;
 /// otherwise the first of those the server says can (`leads`) takes it over.
 extension AppStore {
@@ -81,6 +113,27 @@ extension AppStore {
     package func toggled(_ one: One, in crew: Crew) -> Crew {
         var crew = crew
         if crew.has(one) { crew.seats.removeAll { $0.who == one } } else { crew.seats.append(Seat(who: one)) }
+        return settled(crew)
+    }
+
+    /// Whether everyone of `people` who can work now is in `crew`; not when none of them can.
+    package func all(_ people: [One], in crew: Crew) -> Bool {
+        let able = people.filter { unavailable($0) == nil }
+        return !able.isEmpty && able.allSatisfy(crew.has)
+    }
+
+    /// `crew` with all of `people` who can work now added, or all of them taken out when they are in
+    /// already. Someone always stays: the lead where they must (`leadStays`), or when the team was only
+    /// these people. Whoever was in it keeps their clones, their job and the lead.
+    package func toggled(all people: [One], in crew: Crew, leadStays: Bool = false) -> Crew {
+        var crew = crew
+        if all(people, in: crew) {
+            let onlyThem = crew.seats.allSatisfy { people.contains($0.who) }
+            let stays = leadStays || onlyThem ? crew.lead ?? (onlyThem ? crew.seats.first?.who : nil) : nil
+            crew.seats.removeAll { people.contains($0.who) && $0.who != stays }
+        } else {
+            crew.seats += people.filter { !crew.has($0) && unavailable($0) == nil }.map { Seat(who: $0) }
+        }
         return settled(crew)
     }
 

@@ -1599,6 +1599,9 @@
 "找人：名字或职责" = "Find by name or duty";
 "常用的数字员工" = "Digital Employees You Use";
 "其余 %lld 位" = "%lld More";
+"取消全选" = "Deselect All";
+"全选 %@" = "Select All in %@";
+"取消全选 %@" = "Deselect All in %@";
 "还没有能选的人，先在设置里接入一个 Agent。" = "No one to choose yet. Connect an agent in Settings first.";
 "没有这样的人。" = "No one matches.";
 "已删除的 Agent" = "Deleted agent";

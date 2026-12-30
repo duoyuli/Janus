@@ -17,6 +17,14 @@ extension AppStore {
         servedEmployeeGroups.map { g in (g["group"].str, g["employees"].strings.compactMap { employee($0) }) }
     }
 
+    /// The groups whose people may join a team, by the name the server gives each: not the one that
+    /// always stays (`fixed`), whose people each talk with the person alone.
+    package var teamGroups: [(group: String, title: String, employees: [Employee])] {
+        servedEmployeeGroups.filter { !$0["fixed"].truthy }.map { g in
+            (g["group"].str, g["title"].str, g["employees"].strings.compactMap { employee($0) })
+        }
+    }
+
     /// Whether `group` is the one that comes first and keeps its name, as the server says.
     package func isFixed(group: String) -> Bool { servedEmployeeGroups.contains { $0["group"].str == group && $0["fixed"].truthy } }
 
