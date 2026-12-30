@@ -61,7 +61,7 @@ public sealed partial class ReleaseTests
         Assert.Contains($"    if: {Tag}\n", jobs["mac-publish"], StringComparison.Ordinal);
     }
 
-    /// <summary>The others only read; what queues a release again may start it.</summary>
+    /// <summary>The others only read.</summary>
     [Fact]
     public void Only_what_publishes_may_write()
     {
@@ -71,7 +71,6 @@ public sealed partial class ReleaseTests
             Assert.Contains("\npermissions:\n  contents: read\n", text[..text.IndexOf("\njobs:\n", StringComparison.Ordinal)], StringComparison.Ordinal);
         });
         Assert.Equal([
-            "no-mac.yml retry actions: write",
             "release-windows.yml windows-publish contents: write",
             "release.yml mac-publish contents: write",
         ], (from job in Jobs() from Match write in Write().Matches(job.Text) select $"{job.Workflow} {job.Job} {write.Value.Trim()}").Order(StringComparer.Ordinal));

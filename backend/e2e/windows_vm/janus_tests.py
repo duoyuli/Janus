@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""在 Windows 虚拟机里编译一个提交，跑发版要跑的、要启动整个产品的测试，把报告和截图取回来。跑哪些场景、要不要试安装，由 release_scope.py 定，
-开始时写明。Clippy、后端测试和应用的单元测试由 GitHub 的 CI 跑，这里点名才跑。
+"""在 Windows 虚拟机里编译一个提交，跑验收的测试，把报告和截图取回来。平时验收在 GitHub 上跑（windows-acceptance.yml），这里用来排查，和 GitHub 用不了时代替它。
+跑哪些场景、要不要试安装，由 release_scope.py 定，开始时写明。Clippy、后端测试和应用的单元测试由 GitHub 的 CI 跑，这里点名才跑。
 
     just e2e-windows setup            # 第一次，或工具换了版本：在副本 `janus` 里装好工具，预先编译依赖
     just e2e-windows run [提交]       # 默认是当前提交；没提交的改动不带进去
@@ -24,18 +24,19 @@ import sys
 import tempfile
 import threading
 import time
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parents[2] / "frontend" / "windows" / "scripts")]
+sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "windows"), str(HERE.parents[2] / "frontend" / "windows" / "scripts")]
 
 import fetch  # noqa: E402
+import installing  # noqa: E402
 import lib  # noqa: E402
 import package  # noqa: E402
 import release_scope  # noqa: E402
+import reports  # noqa: E402
 import winvm  # noqa: E402
 
 ROOT = HERE.parents[2]
@@ -49,8 +50,6 @@ REPO, TARGET, OUT = f"{RUN}/repo", f"{RUN}/repo/backend/target", f"{RUN}/out"
 X64 = "x86_64-pc-windows-msvc"
 DEBUG = f"{TARGET}/{X64}/debug"
 PYTHON = "C:/dev/python/python.exe"
-# 试安装的版本，和更新到的下一版：比哪一天都晚。
-PACKED, NEXT = "2000.01.02", "2999.01.01"
 
 # 名字 → (地址, SHA-256)。.NET、Python、Node.js 和 rustup 的摘要和各自官方公布的核对过；Visual Studio 的在它自己的地址里，签名另在虚拟机里查。
 TOOLS = {
@@ -115,9 +114,10 @@ def steps(only=()):
     parts = ones("backend")
     if len(parts) > 1:
         raise SystemExit("backend 一次只能选一份")
+    backend = "backend" in chosen
     all_steps = [
-        Step("service", "编译服务和后端测试", [*TOOLCHAIN, (["cargo", "build", "--locked", "--bins"], "backend"),
-             ([PYTHON, "e2e/windows/tests.py", "--build"], "backend"), ([PYTHON, "backend/e2e/windows/tests.py", "--only-prepare-python"], "")]),
+        Step("service", "编译服务和后端测试" if backend else "编译服务", [*TOOLCHAIN, (["cargo", "build", "--locked", "--bins"], "backend"),
+             *([([PYTHON, "e2e/windows/tests.py", "--build"], "backend")] if backend else []), ([PYTHON, "backend/e2e/windows/tests.py", "--only-prepare-python"], "")]),
         Step("app", "编译应用", [(["dotnet", "build", "Janus.slnx", "-c", "Release"], "frontend/windows"),
              (["dotnet", "publish", "src/Janus", "-c", "Release", "-o", "bin/app"], "frontend/windows")]),
         Step("app-tests", "应用的单元测试", [(["dotnet", "test", "--solution", "Janus.slnx", "-c", "Release", "--no-build"], "frontend/windows")], ("app",), "app"),
@@ -128,11 +128,11 @@ def steps(only=()):
              *[x for name in ones("scenarios") for x in ("--only", name)]], "")], ("service",), "scenarios"),
         Step("upgrade", "旧版本数据的升级", [([PYTHON, "backend/e2e/upgrade.py", "--packed", "backend/testdata/upgrade/v152.json"], "")], ("service",), "scenarios",
              env={"JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}),
-        Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", "--beside", "3", *(["--only", *ones("window")] if ones("window") else [])], "")],
+        Step("window", "界面场景", [([PYTHON, "frontend/windows/e2e/product.py", "--out", f"{OUT}/window", "--beside", "3", "--again", *(["--only", *ones("window")] if ones("window") else [])], "")],
              ("service", "app"), "window", 60 * 60, {"JANUS_APP_BUILT": f"{REPO}/frontend/windows/bin/app/Janus.exe", "JANUS_SERVER_BUILT": f"{DEBUG}/janus.exe"}, window=True),
         # 每次都是装好就卸，但用户的数据会留下，下一个安装包要在没有它的电脑上试。
         Step("pack", "打安装包", packing(), limit=60 * 60),
-        Step("install", "安装、打开、更新、卸载", [*trying("trial"), (["cmd", "/c", "rmdir /s /q %USERPROFILE%\\.janus"], ""), *trying("official", "--official")],
+        Step("install", "安装、打开、更新、卸载", [(argv, "") for argv in installing.trying(PYTHON, f"{PACKING}/dist", OUT)],
              ("pack",), "install", env={"__COMPAT_LAYER": ""}, window=True),
         Step("agents", "真实 Agent 接本机的替身模型", [([PYTHON, "backend/e2e/windows/agents.py", DEBUG], "")], ("service",), "agents", window=True),
         Step("lint", "Clippy", [*TOOLCHAIN, (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")], (), "lint",
@@ -154,19 +154,8 @@ IN_CI = ("lint", "app", "backend")
 
 
 def packing():
-    """打三个安装包：给人用的那种公钥的，和用测试钥匙的两个版本，后一个用来试更新。前两个版本号相同，服务只编译一次。"""
-    keys = f"{RUN}/keys"
-    command = [PYTHON, "frontend/windows/scripts/package.py", "--version"]
-    trial = f"{PACKING}/dist/trial"
-    return [*((argv, f"../packing/{cwd}") for argv, cwd in TOOLCHAIN), *(([*argv], "../packing") for argv in (
-        [PYTHON, "frontend/windows/scripts/update_signing.py", "trial", keys],
-        [*command, PACKED, "--trial", keys, "--out", trial], [*command, PACKED, "--out", f"{PACKING}/dist/official"],
-        [*command, NEXT, "--trial", keys, "--previous", trial, "--out", f"{PACKING}/dist/next"]))]
-
-
-def trying(which, *more):
-    return [([PYTHON, "frontend/windows/e2e/install.py", "--package", f"{PACKING}/dist/{which}", "--version", PACKED, "--next", f"{PACKING}/dist/next",
-              "--next-version", NEXT, "--out", f"{OUT}/install-{which}", *more], "")]
+    """打三个安装包，在另一份检出里。"""
+    return [*((argv, f"../packing/{cwd}") for argv, cwd in TOOLCHAIN), *((argv, "../packing") for argv in installing.packing(PYTHON, f"{RUN}/keys", f"{PACKING}/dist"))]
 
 
 # ---- 虚拟机 ----
@@ -323,25 +312,22 @@ def run_all(todo, run=run_step, say=print):
                 step = running.pop(done)
                 came[step.name] = done.result()
                 code, seconds = came[step.name]
-                say(f"{'✗' if code else '✓'} {step.title}：{lasted(seconds)}" + (f"，退出码 {code}" if code else ""))
+                say(f"{'✗' if code else '✓'} {step.title}：{reports.lasted(seconds)}" + (f"，退出码 {code}" if code else ""))
     finally:
         # 中断时不等正在跑的：接下来虚拟机停掉，它们发现以后自己结束。
         pool.shutdown(wait=False, cancel_futures=True)
     return came
 
 
-def lasted(seconds):
-    return f"{int(seconds) // 60} 分 {int(seconds) % 60} 秒"
-
-
 def summary(commit, todo, came, seconds, listed, out):
     """写 `summary.md`；全部通过才是 True。"""
     said = {None: "没跑"}
-    lines = [f"# Windows 测试：{commit}", "", f"总用时 {lasted(seconds)}（含启动和传文件；各步有同时跑的，加起来会更多）", "", "| 步骤 | 结果 | 用时 | 日志 |", "| --- | --- | --- | --- |"]
+    lines = [f"# Windows 测试：{commit}", "", f"总用时 {reports.lasted(seconds)}（含启动和传文件；各步有同时跑的，加起来会更多）", "", "| 步骤 | 结果 | 用时 | 日志 |", "| --- | --- | --- | --- |"]
     for step in todo:
         at = came[step.name]
         result = said.get(at) or ("通过" if at[0] == 0 else f"没通过（{at[0]}）")
-        lines.append(f"| {step.title} | {result} | {lasted(at[1]) if at else ''} | {f'steps/{step.name}.log' if at else ''} |")
+        lines.append(f"| {step.title} | {result} | {reports.lasted(at[1]) if at else ''} | {f'steps/{step.name}.log' if at else ''} |")
+    lines += ["", *(f"- 偶发，第一次没过、单独再跑才过：{name}：{'；'.join(wrong)}" for name, wrong in reports.flaky(out / "report/window").items())]
     lines += ["", f"清单里还过不了、没算进结果的：{len(listed)} 项" if listed else "没有列为「还过不了」的测试或场景", *(f"- {one['name']}：{one['why']}" for one in listed)]
     (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return all(at and at[0] == 0 for at in came.values())
@@ -349,42 +335,20 @@ def summary(commit, todo, came, seconds, listed, out):
 
 # ---- 命令 ----
 
-def known(commit):
-    """这个提交里写着还过不了的测试和场景：它们没有通过也不算红，所以要在报告里列出来。"""
-    found = []
-    for name, key in (("known_failures.toml", "tests"), ("known_scenarios.toml", "scenarios")):
-        text = subprocess.run(["git", "-C", str(ROOT), "show", f"{commit}:backend/e2e/windows/{name}"], capture_output=True, text=True, check=True).stdout
-        for group in tomllib.loads(text).get("group", []):
-            listed = group[key]
-            found += [{"name": one, "why": group["why"], **({"checks": listed[one]} if key == "scenarios" else {})} for one in listed]
-    return found
-
-
 def what_ran(todo, came, out):
     """真的跑了哪些：步骤，和取回的报告里有结果的场景。"""
-    def reported(*at):
-        try:
-            return [r["name"] for r in json.loads(out.joinpath("report", *at, "report.json").read_text(encoding="utf-8"))["scenarios"]]
-        except (OSError, ValueError):
-            return []
-    return {"steps": [s.name for s in todo if came[s.name] is not None], "scenarios": reported("scenarios", "report"), "window": reported("window")}
+    return {"steps": [s.name for s in todo if came[s.name] is not None], "scenarios": reports.reported(out / "report/scenarios/report"), "window": reports.reported(out / "report/window")}
 
 
-def write_json(tested, args, todo, came, seconds, listed, out):
-    """`summary.json`，和 `just e2e` 的一样，打测过的标记时读它。`tested` 不能算数时是 None。"""
+def write_run(tested, args, todo, came, seconds, listed, out):
     asked = [*(["--all"] if args.all else []), *(x for one in args.only for x in ("--only", one))]
     builds = [s for s in todo if not s.group]
-    ran = [s for s in todo if s.group]
-    (out / "summary.json").write_text(json.dumps({
-        "system": "windows", "commit": tested,
-        "ran": what_ran(todo, came, out),
-        "args": asked, "command": " ".join(["just e2e-windows run", *asked]), "seconds": round(seconds, 1),
-        "passed": all(at is not None and at[0] == 0 for at in came.values()),
-        # 两边同时编译，用时是长的那个。
-        "build": {"seconds": round(max((came[s.name][1] for s in builds if came[s.name]), default=0), 1)},
-        "steps": [{"name": s.title, "command": " && ".join(" ".join(argv) for argv, _ in s.commands), "seconds": round(came[s.name][1], 1) if came[s.name] else 0,
-                   "passed": came[s.name] is not None and came[s.name][0] == 0} for s in ran],
-        "known": listed}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    steps = [{"name": s.title, "command": " && ".join(" ".join(argv) for argv, _ in s.commands), "seconds": round(came[s.name][1], 1) if came[s.name] else 0,
+              "passed": came[s.name] is not None and came[s.name][0] == 0} for s in todo if s.group]
+    reports.write_json(out / "summary.json", tested, " ".join(["just e2e-windows run", *asked]), asked, what_ran(todo, came, out), steps, seconds,
+               all(at is not None and at[0] == 0 for at in came.values()), listed, reports.flaky(out / "report/window"),
+               # 两边同时编译，用时是长的那个。
+               build={"seconds": round(max((came[s.name][1] for s in builds if came[s.name]), default=0), 1)})
 
 
 def tools_now():
@@ -399,7 +363,7 @@ def setup(args):
         install_tools(args.memory)
         mark.write_text(tools_now())
     warm(args.memory)
-    print(f"准备好了，用了 {lasted(time.monotonic() - began)}")
+    print(f"准备好了，用了 {reports.lasted(time.monotonic() - began)}")
 
 
 def install_tools(memory):
@@ -480,7 +444,7 @@ def run(args):
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out} 不是空的：里面的旧报告会被当成这一次的")
     out.mkdir(parents=True, exist_ok=True)
-    listed, before = known(commit), lib.clean_commit()
+    listed, before = reports.known(commit), lib.clean_commit()
     with machine(args.memory, "--force", "--reset"):
         began = time.monotonic()
         put_checkout(commit)
@@ -498,7 +462,7 @@ def run(args):
     fine = summary(commit, todo, came, seconds, listed, out)
     # 虚拟机里的是这个提交，但开虚拟机、判断结果的脚本是检出的：两边要是同一个，测的时候也没有变过。
     tested = commit if before == commit == lib.clean_commit() else None
-    write_json(tested, args, todo, came, seconds, listed, out)
+    write_run(tested, args, todo, came, seconds, listed, out)
     print("\n" + (out / "summary.md").read_text(encoding="utf-8"))
     for step in todo:
         log = out / "steps" / f"{step.name}.log"

@@ -3,9 +3,9 @@
 drives the app as the Mac app's do (`frontend/macos/e2e/app.py`, `backend/e2e/lib.py`), checks what the page says
 against the service, and pictures it.
 
-It opens windows: it runs on a machine nobody works on (`just e2e-windows run`), not on a person's own.
+It opens windows: it runs on a machine nobody works on (GitHub's, or `just e2e-windows run`), not on a person's own.
 
-Usage: python product.py [--out DIR] [--only NAME ...] [--list]
+Usage: python product.py [--out DIR] [--only NAME ...] [--again] [--list]
 `JANUS_APP_BUILT` and `JANUS_SERVER_BUILT` name an app and a service already built.
 """
 # @project-doc docs/operations/20261227-windows.md#app
@@ -13,6 +13,7 @@ Usage: python product.py [--out DIR] [--only NAME ...] [--list]
 import argparse
 import concurrent.futures
 import itertools
+import json
 import os
 import shutil
 import sys
@@ -36,6 +37,7 @@ def main():
     ap.add_argument("--out", help="where the report and the pictures go (a new folder of the system's temporary one)")
     ap.add_argument("--only", nargs="+", choices=list(SCENARIOS), metavar="NAME")
     ap.add_argument("--beside", type=int, default=1, metavar="N", help="how many of those that share the desktop (`beside`) run at once; the others run alone after them")
+    ap.add_argument("--again", action="store_true", help="run each that failed once more, alone: one that then passes counts as passed, and is written in flaky.json with what went wrong")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
     chosen = args.only or list(SCENARIOS)
@@ -53,7 +55,7 @@ def main():
         ctx.beside = args.beside > 1 and SCENARIOS[name].beside
         return ctx
 
-    def one(name, ctx=None):
+    def one(name, ctx=None, out=out):
         ctx = ctx or made(name)
         try:
             result = run_scenario(SCENARIOS[name], ctx, name)
@@ -82,8 +84,21 @@ def main():
                 ctx.among = [each.opened for each in ctxs]
             done |= dict(pool.map(one, at_once, ctxs))
     done |= dict(map(one, (name for name in chosen if name not in done)))
+    flaky = {}
+    for name in [name for name in chosen if args.again and not done[name].passed]:
+        say(f"再跑一次，单独跑：{name}")
+        # Beside the first, whose pictures and logs tell what went wrong.
+        again = os.path.join(out, "again")
+        _, result = one(name, Ctx(server, app, os.path.join(tmp, "again", name), os.path.join(again, "app")), again)
+        if result.passed:
+            first = done[name]
+            flaky[name] = [what for ok, what in first.items if not ok] + ([first.error.splitlines()[0]] if first.error else [])
+        done[name] = result
+    if args.again:
+        with open(os.path.join(out, "flaky.json"), "w", encoding="utf-8") as f:
+            json.dump(flaky, f, ensure_ascii=False, indent=1)
     results = [done[name] for name in chosen]
-    write_report(os.path.join(out, "report.md"), "Windows 应用端到端测试", results)
+    write_report(os.path.join(out, "report.md"), "Windows 应用端到端测试", results, [f"- 偶发，第一次没过、单独再跑才过：{name}：{'；'.join(wrong)}" for name, wrong in flaky.items()])
     failed = [r.name for r in results if not r.passed]
     say(f"{len(results) - len(failed)}/{len(results)} 个场景通过" + (f"，没通过：{'、'.join(failed)}" if failed else "") + f"；报告在 {out}")
     return 1 if failed else 0

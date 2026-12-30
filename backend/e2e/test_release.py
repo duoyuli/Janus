@@ -622,7 +622,7 @@ class Marking(Release):
             if any(s.name == step for s in todo):
                 (out / "report" / at).mkdir(parents=True)
                 (out / "report" / at / "report.json").write_text(json.dumps({"scenarios": [{"name": n} for n in names if n not in without]}))
-        janus_tests.write_json(changed.pop("commit", self.sha), argparse.Namespace(only=list(only), all=False), todo, came, 100, list(known), out)
+        janus_tests.write_run(changed.pop("commit", self.sha), argparse.Namespace(only=list(only), all=False), todo, came, 100, list(known), out)
         at = out / "summary.json"
         at.write_text(json.dumps({**json.loads(at.read_text(encoding="utf-8")), **changed}))
         return at

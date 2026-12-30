@@ -36,7 +36,8 @@ import package as packing  # noqa: E402
 import publish_release  # noqa: E402
 import update_signing  # noqa: E402
 import winvm  # noqa: E402
-from janus_tests import PYTHON, REPO, Step, lasted  # noqa: E402
+from janus_tests import PYTHON, REPO, Step  # noqa: E402
+from reports import lasted  # noqa: E402
 
 SECRET = "github-client-secret"
 WAIT_FOR_MAC = 180
