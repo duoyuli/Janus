@@ -124,7 +124,7 @@ impl Runs {
     /// (`DispatchQueue::hold`) until the caller takes its own turn at the slots.
     fn queue_goal(&self, id: &str, new: NewGoal, hold: bool) -> Result<()> {
         let project = self.library.project(&new.project)?;
-        let who = self.library.checked_who(&new.who.unwrap_or_else(|| project.who.clone()))?;
+        let who = self.library.checked_who(&new.who)?;
         let workdir = self.project_dir(&project)?;
         let lang = self.k.language();
         let mut members = self.sessions.startable_members(&self.team_of(&who)?, lang)?;
@@ -373,7 +373,8 @@ impl Runs {
         let row = self.k.db.record(id)?.context("任务不存在")?;
         let queued = RecordSnapshot::of(&row.snapshot)?;
         let project = self.library.project(queued.project_id().unwrap_or_default())?;
-        let team = self.team_of(queued.who.as_ref().unwrap_or(&project.who))?;
+        let who = queued.who.as_ref().context("没有记下这个任务交给哪个团队，请选好团队重新发起")?;
+        let team = self.team_of(who)?;
         let (workdir, mut members) =
             (self.project_dir(&project)?, self.sessions.startable_members(&team, queued.language)?);
         if let (Some(lead), Some(picks)) = (members.first_mut(), queued.lead_picks) {

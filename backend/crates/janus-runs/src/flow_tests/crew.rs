@@ -10,12 +10,12 @@ fn people(lead: &str, others: &[&str]) -> Value {
     json!({ "lead": { "employee": lead }, "seats": seats })
 }
 
-/// The lead, `m1`, `m2` and `m3` are there; the project's team is the lead and `team`.
+/// The lead, `m1`, `m2` and `m3` are there; project `ws`'s team is the lead and `team`.
 fn crew(name: &str, team: &[&str], script: Value) -> Harness {
     let h = harness(name, &[("lead", false), ("m1", true), ("m2", true), ("m3", true)], script);
-    let mut project = h.runs.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
-    project["who"] = json!({ "team": people("lead", team) });
-    h.runs.k.db.put_config(ConfigKind::Project, "ws", &project, now_ms()).unwrap();
+    let mut preset = people("lead", team);
+    (preset["id"], preset["name"]) = (json!(WS_TEAM), json!("ws"));
+    h.runs.k.db.put_config(ConfigKind::Preset, WS_TEAM, &preset, now_ms()).unwrap();
     h
 }
 
@@ -225,7 +225,9 @@ async fn a_queued_run_changes_its_whole_team() {
     assert_eq!(status(&runs, &second), "queued");
     let refused = change(&runs, &second, people("m3", &["m2"])).await.unwrap_err();
     assert!(refused.contains("可以担任负责人"), "{refused}");
-    assert!(change(&runs, &second, people("lead", &["m1"])).await.unwrap_err().contains("队伍没有变"));
+    let mut same = people("lead", &["m1"]);
+    same["preset"] = json!(WS_TEAM);
+    assert!(change(&runs, &second, same).await.unwrap_err().contains("队伍没有变"));
     change(&runs, &second, people("m2", &["m3"])).await.unwrap();
     let evs = events(&runs, &second);
     let changed = &data_of(&evs, "run.crew_changed")[0];
@@ -258,7 +260,7 @@ async fn a_queued_run_of_a_deleted_preset_starts_with_its_people() {
     let preset = json!({ "name": "研发", "lead": { "employee": "lead" }, "seats": seats });
     let preset = runs.library.save_preset(&janus_base::testkit::input(preset)).unwrap();
     let first = new_run(&runs, "占着位置").await;
-    let who = Some(Who::Preset(preset.id.clone()));
+    let who = Who::Preset(preset.id.clone());
     let project = runs.library.projects().unwrap()[0].id.clone();
     let second = runs.enqueue(NewGoal { goal: "发布".into(), project, who, ..NewGoal::default() }).await.unwrap();
     runs.library.delete_preset(&preset.id).unwrap();

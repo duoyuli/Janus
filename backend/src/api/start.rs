@@ -69,7 +69,7 @@ pub(crate) struct Started {
 pub(crate) struct Draft {
     #[serde(default)]
     pub project: String,
-    /// Left out for who the project's work goes to, or whom a temporary chat is with by default.
+    /// Left out for the Agent the project's work goes to, or a temporary chat's by default.
     #[serde(default)]
     pub who: Option<Who>,
     #[serde(default)]
@@ -167,7 +167,7 @@ impl App {
         }
         let goal = NewGoal {
             project: s.project,
-            who: Some(s.who),
+            who: s.who,
             goal: s.text,
             images: s.images,
             token_reference: s.token_reference,
@@ -186,8 +186,8 @@ impl App {
         };
         let who = match (d.who, &project) {
             (Some(who), _) => Some(who),
-            (None, Some(p)) => Some(p.who.clone()),
-            (None, None) => self.library.temporary_who()?.map(Who::from),
+            (None, Some(p)) => Some(p.who.clone().into()),
+            (None, None) => self.library.default_agent()?.map(Who::from),
         };
         let team = who.as_ref().is_some_and(|w| w.one().is_none());
         // Someone deleted since is said in the problems.

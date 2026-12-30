@@ -444,7 +444,7 @@ impl Solos {
         if !worth_consolidating(self.k.db.memories(project_id)?.len(), runs.len(), || outside.total) {
             return Err(anyhow!("还没有项目记忆，上次整理以来也没有交付的任务和仓库的新提交，没有可整理的").into());
         }
-        let employee = self.library.person(&self.library.keeper(&project)?)?;
+        let employee = self.library.person(&project.kept_by())?;
         // The lead's agent, model, Skills and MCP do the consolidation, but not the employee's own
         // instructions: they say how it does its work, and consolidating is not that work.
         let member = janus_session::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
@@ -710,8 +710,8 @@ When you finish: send a message whose first line says what you changed (how many
 impl Memories {
     /// What consolidation `run` kept of the person's corrections, for the follow-up Janus notes
     /// from it: the preferences and ways of working (`howto`) it wrote or rewrote, as it left them,
-    /// and what the person said (`said_in`, theirs only) in the runs it was told of, with the project's
-    /// digital employees. None unless it was delivered, is not undone, its project is still there, and
+    /// and what the person said (`said_in`, theirs only) in the runs it was told of, with the
+    /// digital employees who worked in those. None unless it was delivered, is not undone, its project is still there, and
     /// it wrote or rewrote such a memory.
     pub fn consolidation_corrections(&self, run: &str) -> Result<Option<Corrections>> {
         let delivered = self.k.db.record(run)?.is_some_and(|r| {
@@ -739,6 +739,8 @@ impl Memories {
         }
         let told: Vec<String> =
             self.created_data(run).and_then(|d| serde_json::from_value(d["told"].clone()).ok()).unwrap_or_default();
+        let lang = self.k.run_lang(run);
+        let employees = self.employees_in(&told, lang)?;
         let runs = told
             .into_iter()
             .filter_map(|id| {
@@ -747,17 +749,28 @@ impl Memories {
                 (!said.is_empty()).then_some(CorrectedIn { id, goal, said })
             })
             .collect();
-        let lang = self.k.run_lang(run);
-        let employees = self
-            .library
-            .crew(&project.who)?
-            .people()
-            .iter()
-            .filter_map(janus_model::who::One::employee)
-            .enumerate()
-            .filter_map(|(k, id)| self.library.employee_in(id, lang).ok().map(|e| (e.name, k == 0)))
-            .collect();
         Ok(Some(Corrections { project: project.name, memories, runs, employees }))
+    }
+
+    /// The digital employees who worked in `runs` and are still there, by name, each once, and
+    /// whether they led one; the leads first.
+    fn employees_in(&self, runs: &[String], l: Lang) -> Result<Vec<(String, bool)>> {
+        let mut found: Vec<(String, bool)> = vec![];
+        for id in runs {
+            let Some(row) = self.k.db.record(id)? else { continue };
+            for m in janus_session::RecordSnapshot::of(&row.snapshot)?.members.unwrap_or_default() {
+                match found.iter_mut().find(|(id, _)| *id == m.employee) {
+                    Some((_, lead)) => *lead |= m.lead,
+                    None if m.employee.is_empty() => {}
+                    None => found.push((m.employee, m.lead)),
+                }
+            }
+        }
+        found.sort_by_key(|(_, lead)| !lead);
+        Ok(found
+            .into_iter()
+            .filter_map(|(id, lead)| Some((self.library.employee_in(&id, l).ok()?.name, lead)))
+            .collect())
     }
 
     /// A consolidation run, or why it is not one.

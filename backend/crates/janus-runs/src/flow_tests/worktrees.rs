@@ -421,7 +421,13 @@ async fn a_run_can_bring_the_persons_changes() {
 
     let carried = h
         .runs
-        .enqueue(NewGoal { goal: "带上改动".into(), project: "ws".into(), carry: true, ..Default::default() })
+        .enqueue(NewGoal {
+            goal: "带上改动".into(),
+            project: "ws".into(),
+            who: ws_team(),
+            carry: true,
+            ..Default::default()
+        })
         .await
         .unwrap();
     wait_until(&h.runs, &carried, "created", |e| has(e, "run.created")).await;
@@ -456,6 +462,7 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
         let bad = NewGoal {
             goal: "带一张坏图".into(),
             project: "ws".into(),
+            who: ws_team(),
             images: vec![json!({ "data": "not base64!", "name": "x.png" })],
             ..Default::default()
         };

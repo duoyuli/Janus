@@ -18,7 +18,9 @@ use janus_kernel::http::HasKernel;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
 use janus_model::record::log::Event;
+use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
+use janus_model::who::Who;
 use janus_store::ConfigKind;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -98,7 +100,8 @@ pub fn scene(name: &str, script: Value) -> (PathBuf, PathBuf) {
 }
 
 /// The scripted agent (through the stand-in Claude Code runtime) and project `ws` in `repo` of
-/// `members`: (employee id, writable), the first one leads; a lead alone gets a `mate`, so it is a team.
+/// team `WS_TEAM` of `members`: (employee id, writable), the first one leads; a lead alone gets a
+/// `mate`, so it is a team.
 pub fn cast(app: &impl HasKernel, dir: &Path, repo: &Path, members: &[(&str, bool)]) {
     let db = &app.kernel().db;
     let alone = [members[0], ("mate", false)];
@@ -119,18 +122,33 @@ pub fn cast(app: &impl HasKernel, dir: &Path, repo: &Path, members: &[(&str, boo
         db.put_config(ConfigKind::Employee, id, &employee, now_ms()).unwrap();
     }
     let ms: Vec<Value> = members.iter().map(|(id, _)| json!({ "employee": id })).collect();
+    let team = json!({ "id": WS_TEAM, "name": "ws", "lead": { "employee": members[0].0 }, "seats": ms });
+    db.put_config(ConfigKind::Preset, WS_TEAM, &team, now_ms()).unwrap();
     db.put_config(
         ConfigKind::Project,
         "ws",
         &json!({
-            "id": "ws", "name": "ws", "path": repo.real_path().unwrap(), 
-            "who": { "team": { "lead": { "employee": members[0].0 }, "seats": ms } }, "sharedContext": "", "aboutYou": true,
+            "id": "ws", "name": "ws", "path": repo.real_path().unwrap(), "who": { "agent": "fake" },
+            "sharedContext": "", "aboutYou": true,
             // Off here, so a consolidation is told the runs only; `memory_commits` turns it on.
             "readCommits": false
         }),
         now_ms(),
     )
     .unwrap();
+}
+
+/// The team preset `cast` makes of its members.
+pub const WS_TEAM: &str = "ws-team";
+
+/// It, as who work goes to.
+pub fn ws_team() -> Who {
+    Who::Preset(WS_TEAM.into())
+}
+
+/// `goal` for that team in project `ws`, as the person gives one.
+pub fn ws_goal(goal: &str) -> NewGoal {
+    NewGoal { goal: goal.into(), project: "ws".into(), who: ws_team(), ..NewGoal::default() }
 }
 
 /// A free local port to serve on, and its address, which the MCP URLs handed to agents name.

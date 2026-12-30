@@ -9,7 +9,7 @@ use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::session::SessionKey;
 use janus_session::testkit::flow::{
-    Serving, Stage, action_of, has, release, settle, status, stop_hub, tool, wait_status, wait_until,
+    Serving, Stage, action_of, has, release, settle, status, stop_hub, tool, wait_status, wait_until, ws_goal,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -49,7 +49,7 @@ pub async fn wait_delivered(app: &impl HasKernel, run: &str) {
 /// subtasks ask for theirs: the orchestration waits for that, not just for the lead's token.
 pub async fn start(h: &impl Stage<App: GoalServing>, subtasks: Value) -> String {
     let runs = h.app().goal_runs();
-    let new = janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+    let new = ws_goal("测试");
     let run = runs.enqueue(new).await.unwrap();
     plan(h, &run, subtasks).await;
     run
@@ -90,7 +90,7 @@ pub fn subtask_event(evs: &[Event], kind: &str, subtask: &str) -> bool {
 
 /// The goal run `goal` in project `ws`, made as the person makes one.
 pub async fn new_run(app: &impl GoalServing, goal: &str) -> String {
-    let new = janus_model::run::origin::NewGoal { goal: goal.into(), project: "ws".into(), ..Default::default() };
+    let new = ws_goal(goal);
     app.goal_runs().enqueue(new).await.unwrap()
 }
 

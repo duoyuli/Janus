@@ -21,8 +21,8 @@ async fn hub_chat(h: &mut Harness) -> String {
     lead["seed"] = janus_library::testkit::seed("liaison");
     db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
     h.app.solos.follow_dispatched();
-    // The project's team, saved as one: work is dispatched to a team by its name.
-    let mut crew = project["who"]["team"].clone();
+    // A team by another name than the project's: work is dispatched to a team by its name.
+    let mut crew = db.get_config(ConfigKind::Preset, WS_TEAM).unwrap().unwrap();
     (crew["id"], crew["name"]) = (json!("crew"), json!("小队"));
     db.put_config(ConfigKind::Preset, "crew", &crew, now_ms()).unwrap();
     let who = One::Employee("lead".into());

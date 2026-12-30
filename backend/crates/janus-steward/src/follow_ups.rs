@@ -82,7 +82,7 @@ fn settled_words(f: &FollowUp, l: Lang) -> String {
 
 /// A follow-up the person passes on with `goal`, the one they were shown, maybe edited
 /// (`POST /api/steward/follow-ups/{id}/send`): in project `project` (its id; empty for a temporary
-/// chat), to `who`, a team as a goal run or one person as a chat; to who the project's work goes to
+/// chat), to `who`, a team as a goal run or one person as a chat; to the Agent the project's work goes to
 /// by default when it says none.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -493,8 +493,8 @@ impl Steward {
         };
         let who = match (ask.who, &project) {
             (Some(who), _) => who,
-            (None, Some(p)) => p.who.clone(),
-            (None, None) => self.temporary_who()?.into(),
+            (None, Some(p)) => p.who.clone().into(),
+            (None, None) => self.default_agent()?.into(),
         };
         let to = crate::projects::fitting(DispatchTo {
             project: project.map(|p| p.id).unwrap_or_default(),
@@ -536,7 +536,7 @@ impl Steward {
         let project = self.project_name(&to.project, self.k.language());
         let goal = NewGoal {
             project: to.project,
-            who: Some(to.who),
+            who: to.who,
             goal: goal.to_string(),
             origin: Origin::Steward { key },
             ..NewGoal::default()
@@ -752,7 +752,7 @@ impl Steward {
             "open": open,
             "settled": settled,
             // None while no Agent can run.
-            "temporaryWho": self.temporary_who().ok(),
+            "temporaryWho": self.default_agent().ok(),
         }))
     }
 

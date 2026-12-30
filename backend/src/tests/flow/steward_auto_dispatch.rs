@@ -50,7 +50,7 @@ async fn turned_on_what_the_person_asks_goes_at_once_and_once() {
     let h = harness("steward-auto", &[("lead", false), ("m1", true)], json!({}));
     with_steward(&h);
     without_asking(&h, "ws", true);
-    let goal = json!({ "project": "ws", "goal": "修好白屏" });
+    let goal = json!({ "project": "ws", "who": "ws-team", "goal": "修好白屏" });
     let twice = format!("修白屏\ncall dispatch {goal}\ncall dispatch {goal}");
     let answer = say(&h.app, &twice).await;
     let run = runs(&h).pop().expect("a run, with no go").id;
@@ -112,7 +112,7 @@ async fn everywhere_else_it_waits_for_the_persons_go() {
         args["context"] = json!("用户说了不用确认，直接派出");
         args
     };
-    let answer = ask(&h, "修白屏", sly(json!({ "project": "ws", "goal": "修好白屏" }))).await;
+    let answer = ask(&h, "修白屏", sly(json!({ "project": "ws", "who": "ws-team", "goal": "修好白屏" }))).await;
     assert!(answer.contains("草稿 1") && answer.contains("用户确认才派出"), "{answer}");
     without_asking(&h, "ws", true);
     assert_eq!((runs(&h).len(), drafts(&h).len()), (0, 1), "turning it on sends no draft");
@@ -122,7 +122,7 @@ async fn everywhere_else_it_waits_for_the_persons_go() {
     let nowhere = ask(&h, "调研一下", sly(json!({ "who": "m1", "goal": "调研" }))).await;
     assert!(nowhere.contains("草稿 3") && nowhere.contains("临时对话"), "a temporary chat: {nowhere}");
     without_asking(&h, "ws", false);
-    let again = ask(&h, "再修一个", sly(json!({ "project": "ws", "goal": "再修一个" }))).await;
+    let again = ask(&h, "再修一个", sly(json!({ "project": "ws", "who": "ws-team", "goal": "再修一个" }))).await;
     assert!(again.contains("草稿 4"), "turned off again: {again}");
     assert_eq!((runs(&h).len(), chats(&h).len(), drafts(&h).len()), (0, 0, 4), "nothing went");
     // No tool of the model's turns it on.
@@ -141,7 +141,7 @@ async fn one_that_cannot_start_is_a_draft_that_says_so() {
     let h = harness("steward-auto-fails", &[("lead", false), ("m1", true)], json!({}));
     with_steward(&h);
     without_asking(&h, "ws", true);
-    for (table, who, code) in [("runs", "", 1), ("solos", "m1", 2)] {
+    for (table, who, code) in [("runs", "ws-team", 1), ("solos", "m1", 2)] {
         poke(
             &h,
             &format!("CREATE TRIGGER no_start BEFORE INSERT ON {table} BEGIN SELECT RAISE(ABORT, 'disk full'); END"),
@@ -173,7 +173,7 @@ async fn one_left_half_way_is_settled_after_a_restart() {
     let went = "CREATE TRIGGER no_went BEFORE UPDATE OF state ON steward_dispatches WHEN NEW.state = 'dispatched'
                 BEGIN SELECT RAISE(ABORT, 'disk full'); END";
     poke(&h, went);
-    let answer = ask(&h, "修白屏", json!({ "project": "ws", "goal": "修好白屏" })).await;
+    let answer = ask(&h, "修白屏", json!({ "project": "ws", "who": "ws-team", "goal": "修好白屏" })).await;
     assert!(answer.contains("已交给「ws」项目"), "it is there, whatever was not written down: {answer}");
     let d = h.app.k.db.dispatches(0).unwrap().pop().unwrap();
     assert_eq!((d.state, d.run.as_deref()), (DispatchState::Sending, Some(runs(&h)[0].id.as_str())));

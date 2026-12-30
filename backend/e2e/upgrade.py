@@ -67,6 +67,8 @@ QUIET = {"JANUS_STEWARD_TICK_MS": "86400000", "JANUS_RUNTIME_CHECK_AFTER_MS": "8
 STEWARD_KEY = "sk-e2e-not-a-key"
 # The data version from which a release keeps whole sessions itself, and says so.
 WHOLE_SESSIONS = 159
+# The data version from which a project's work goes to an Agent by default, never to a team or an employee.
+AGENT_WORK = 165
 # The data version from which a release works in the folder itself when it is clean; before, always in a copy.
 IN_FOLDER = 160
 # A snooze still on whenever the test runs (2100-01-01).
@@ -427,11 +429,11 @@ def check_teams(before, was, setup, ws):
     got = stored("presets", ("id", "name", "lead", "seats"))
     check(got == presets, f"每个团队成为一个团队预设，名字、负责人、成员和分身数不变：{sorted(got)}" + ("" if got == presets else f"\n{got}\n{presets}"))
     # About you (data version 102) and reading the commits (117) were on unless turned off.
-    want = {"id": one["id"], "name": "e2e", "path": one["path"], "who": {"preset": f"p-{one['id']}"}, "sharedContext": "共享资料\n\n二队的共享资料",
+    want = {"id": one["id"], "name": "e2e", "path": one["path"], "who": {"agent": "claude"}, "sharedContext": "共享资料\n\n二队的共享资料",
             "aboutYou": True, "readCommits": True}
     project = stored("projects", want).get(one["id"])
     check(project == want and two["id"] not in {p["id"] for p in setup["projects"]},
-          f"同一个文件夹的两个团队合成一个项目，用上次用的那个团队的 id，默认交给它的预设，共享资料接在一起：{project}")
+          f"同一个文件夹的两个团队合成一个项目，用上次用的那个团队的 id，默认交给 Agent，共享资料接在一起：{project}")
     check([p["id"] for p in setup["projects"] if os.path.realpath(p["path"]) == os.path.realpath(ws)] == [one["id"]], "这个文件夹只有一个项目")
 
 
@@ -519,8 +521,8 @@ def check_old_settings(home, seeded, lead, project, folder):
               f"旧版本开的对话升级后是临时对话，和 {lead} 对话")
     if "folderChat" in seeded:
         there = [p for p in api("GET", "/api/setup")["projects"] if os.path.realpath(p["path"]) == os.path.realpath(folder)]
-        check([(p["name"], p["who"]) for p in there] == [(os.path.basename(folder), {"employee": lead})],
-              f"开过对话的文件夹成为项目，用文件夹的名字，默认交给对话里的人（{[(p['name'], p['who']) for p in there]}）")
+        check([(p["name"], p["who"]) for p in there] == [(os.path.basename(folder), {"agent": "claude"})],
+              f"开过对话的文件夹成为项目，用文件夹的名字，默认交给 Agent（{[(p['name'], p['who']) for p in there]}）")
         listed = {p["id"]: [r["id"] for r in p["records"]] for p in api("GET", "/api/sidebar")["projects"]}
         check(bool(there) and listed.get(there[0]["id"]) == [seeded["folderChat"]], "文件夹里的对话在侧栏列在这个项目下")
     if "loop" in seeded:
@@ -558,7 +560,7 @@ def check_told_of_sessions(home):
     check(told() == said, "再收一遍不重复说")
 
 
-def write_projects(ws, fake):
+def write_projects(ws, fake, old_version):
     """Data of a release that has projects, written through its API the way the app writes it: an
     agent, an edited default digital employee and one of the person's own, two presets, a project
     (closed to the steward where the release has that switch, else dispatched to without asking), a
@@ -573,7 +575,7 @@ def write_projects(ws, fake):
     lead = {"employee": "zhang-yiming"}
     api("POST", "/api/setup/presets", {"id": "p-e2e", "name": "e2e", "lead": lead, "seats": [lead, {"employee": "lei-jun"}, {"employee": release_id("product-manager", employees)}, {"employee": "tester", "clones": 2}]})
     api("POST", "/api/setup/presets", {"id": "p-agents", "name": "直接用 Agent", "lead": {"agent": "claude"}, "seats": [{"agent": "claude"}, {"employee": "tester"}]})
-    api("POST", "/api/setup/projects", {"id": "e2e", "name": "e2e", "path": ws, "who": {"preset": "p-e2e"}, "sharedContext": "共享资料", "readCommits": False})
+    api("POST", "/api/setup/projects", {"id": "e2e", "name": "e2e", "path": ws, "who": {"preset": "p-e2e"} if old_version < AGENT_WORK else {"agent": "claude"}, "sharedContext": "共享资料", "readCommits": False})
     for place in ({"project": "e2e"}, {}):
         api("POST", "/api/start", dict({"who": {"employee": "tester"}}, **place))
     closed = tried("关掉管家在这个项目里做事", "PUT", "/api/steward/settings", {"projects": {"e2e": False}}) is not None
@@ -604,12 +606,17 @@ def projects_kept():
     }
 
 
-def renamed_since(wrote):
-    """What a release wrote, its default digital employees by the ids they have after upgrading."""
+def renamed_since(wrote, old_version):
+    """What a release wrote, its default digital employees by the ids they have after upgrading, and
+    its projects' work with the Agent there is."""
     text = json.dumps(wrote, ensure_ascii=False)
     for then in {**RENAMED, **PEOPLE}:
         text = text.replace(f'"employee": "{then}"', f'"employee": "{current_id(then)}"')
-    return json.loads(text)
+    now = json.loads(text)
+    if old_version < AGENT_WORK:
+        for project in now["项目"].values():
+            project["who"] = {"agent": "claude"}
+    return now
 
 
 def check_defaults(current_seeds):
@@ -636,7 +643,7 @@ def check_projects_upgrade(tag, home, new_bin, old_version, latest, wrote, stewa
         check_upgraded(meta, home, old_version, latest)
         kept = projects_kept()
         check_defaults(current_seeds)
-        for what, was in renamed_since(wrote).items():
+        for what, was in renamed_since(wrote, old_version).items():
             check(kept[what] == was, f"{what}升级后不变" + ("" if kept[what] == was else f"：\n{was}\n{kept[what]}"))
         check_steward_projects(home, **steward)
         if old_version < WHOLE_SESSIONS:
@@ -721,7 +728,7 @@ def pack(tag, tmp, path):
     old.start()
     try:
         stand_in_runtimes(home, sys.executable)
-        wrote, steward = write_projects(ws, fake)
+        wrote, steward = write_projects(ws, fake, db_version(home))
     finally:
         old.stop()
     # The real path first: on macOS the other is a part of it.
@@ -866,7 +873,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         projects = "projects" in api("GET", "/api/setup")
         if projects:
             stand_in_runtimes(home, sys.executable)
-            wrote, steward = write_projects(ws, fake)
+            wrote, steward = write_projects(ws, fake, db_version(home))
         else:
             conn, custom, tester, ids = write_old_data(ws, fake)
         before = api("GET", "/api/setup")

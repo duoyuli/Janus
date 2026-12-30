@@ -5,8 +5,6 @@
 //! the work in `critique.rs`.
 
 use super::*;
-use janus_base::sys::RealPath;
-use janus_model::who::Who;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wait_wakes_immediately_on_board_event_and_reports_live_pulse_on_timeout() {
@@ -144,21 +142,18 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
         json!({ "T1": ["busy-tool"], "T2": ["busy-tool"], "T3": ["ok"] }),
         |c| c.runs.max_concurrent_attempts = 2,
     );
-    let ws = h
+    let team = h
         .runs
         .library
-        .save_project(&janus_base::testkit::input(json!({
-            "id": "ws",
-            "name": "ws",
-            "path": h.repo.real_path().unwrap(),
-            "who": { "team": { "lead": { "employee": "lead" }, "seats": [
+        .save_preset(&janus_base::testkit::input(json!({
+            "id": WS_TEAM, "name": "ws", "lead": { "employee": "lead" }, "seats": [
                 { "employee": "lead" },
                 { "employee": "dev", "clones": 2 },
                 { "employee": "qa", "clones": 1 }
-            ] } }
+            ]
         })))
         .unwrap();
-    assert!(matches!(&ws.who, Who::Team(t) if t.seats[1].clones == 2));
+    assert_eq!(team.seats[1].clones, 2);
 
     let run = start(
         &h,
@@ -261,8 +256,7 @@ async fn the_lead_only_manages_once_it_delegates() {
         &[("lead", false), ("m1", true)],
         json!({ "T1": ["fail", "work-fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
     );
-    let run =
-        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.runs.enqueue(ws_goal("测试")).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;

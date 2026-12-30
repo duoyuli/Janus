@@ -125,6 +125,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         .enqueue(NewGoal {
             goal: "受控预算".into(),
             project: "ws".into(),
+            who: ws_team(),
             token_reference: Some(1_000),
             ..Default::default()
         })

@@ -137,8 +137,8 @@ impl Library {
         CloneRow { id: c.project.id, name: c.project.name, path: c.project.path, url: c.url, state, line, why }
     }
 
-    /// The projects, with those the clones going on become: whom one is given to has to stay until it
-    /// is made.
+    /// The projects, with those the clones going on become: whoever one needs has to stay until it is
+    /// made.
     pub(crate) fn projects_and_to_come(&self) -> Result<Vec<Project>> {
         let mut projects = self.projects()?;
         projects.extend(going_in(&self.k.db.conn())?.into_iter().map(|c| c.project));
@@ -242,8 +242,8 @@ impl Library {
         Ok(())
     }
 
-    /// Put the project of clone `id` in the clone's place, in one write: as it is stored now, whom it
-    /// is given to having maybe changed since it started (`accept_in`).
+    /// Put the project of clone `id` in the clone's place, in one write: as it is stored now, who
+    /// keeps its memory having maybe changed since it started (`accept_in`).
     fn turn_into_project(&self, id: &str) -> Result<()> {
         let mut conn = self.k.db.conn();
         let tx = conn.transaction()?;
@@ -336,7 +336,7 @@ pub(crate) mod tests {
     }
 
     fn ask(app: &Arc<Library>, url: &str, more: Value) -> Result<CloneRow> {
-        let mut input = json!({ "from": { "git": { "url": url, "into": "~/code" } }, "who": { "employee": "dev" } });
+        let mut input = json!({ "from": { "git": { "url": url, "into": "~/code" } }, "who": { "agent": "codex-1" } });
         input.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
         app.clone_project(&janus_base::testkit::input(input), Lang::Zh)
     }
@@ -373,7 +373,7 @@ pub(crate) mod tests {
         let url = repo(&app);
         let row = ask(&app, &url, json!({ "sharedContext": "用 pnpm" })).unwrap();
         assert_eq!((row.name.as_str(), row.state, row.line), ("calc", CloneState::Cloning, "正在克隆"));
-        assert!(app.used_by(&One::Employee("dev".into())).unwrap().is_some(), "whom it is given to stays");
+        assert!(app.used_by(&One::Agent("codex-1".into())).unwrap().is_some(), "the Agent it is given to stays");
         until("the project", || app.find_project(&row.id).unwrap().is_some()).await;
         until("the clone's end", || app.clone_rows(Lang::Zh).unwrap().is_empty()).await;
         let project = app.project(&row.id).unwrap();
@@ -402,7 +402,7 @@ pub(crate) mod tests {
         let err = |url: &str, more: Value| ask(&app, url, more).unwrap_err().to_string();
         assert!(err("https://host/full.git", json!({})).contains("已经有文件了"));
         assert!(err("https://host/.git", json!({})).contains("名字"));
-        assert!(ask(&app, "https://host/x.git", json!({ "who": { "employee": "nobody" } })).is_err());
+        assert!(ask(&app, "https://host/x.git", json!({ "who": { "agent": "nobody" } })).is_err());
         assert!(app.clones().unwrap().is_empty());
         assert_eq!(names(&code), ["full"]);
         assert_eq!(std::fs::read_to_string(code.join("full/a.txt")).unwrap(), "mine");
@@ -421,7 +421,7 @@ pub(crate) mod tests {
         until("the failure", || failed(&first.id).is_some()).await;
         assert!(failed(&first.id).unwrap().why.is_some_and(|w| w.contains("/nowhere/calc")));
         assert!(names(&code).is_empty() && app.projects().unwrap().is_empty());
-        assert!(app.used_by(&One::Employee("dev".into())).unwrap().is_none());
+        assert!(app.used_by(&One::Agent("codex-1".into())).unwrap().is_none());
         let second = ask(&app, "file:///nowhere/calc.git", json!({})).unwrap();
         until("the second failure", || failed(&second.id).is_some()).await;
         assert!(failed(&first.id).is_none(), "the new one takes its place");

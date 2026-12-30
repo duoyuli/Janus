@@ -133,9 +133,7 @@ async fn runs_created_together_get_distinct_ids() {
     let made: Vec<_> = (0..8)
         .map(|i| {
             let runs = h.runs.clone();
-            tokio::spawn(async move {
-                runs.enqueue(NewGoal { goal: format!("目标 {i}"), project: "ws".into(), ..Default::default() }).await
-            })
+            tokio::spawn(async move { runs.enqueue(ws_goal(&format!("目标 {i}"))).await })
         })
         .collect();
     let mut ids = std::collections::HashSet::new();
@@ -174,8 +172,7 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run =
-        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.runs.enqueue(ws_goal("测试")).await.unwrap();
     h.runs
         .k
         .db

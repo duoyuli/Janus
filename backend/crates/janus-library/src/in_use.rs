@@ -33,12 +33,8 @@ impl Library {
                 let label = tr!(l, "修改预设「{}」", "Edit “{}”", p.name);
                 uses.push(Use { said, to: Some((label, Place::Preset, &p.id)) });
             }
-            for p in to_come.iter().filter(|p| p.has(&one)) {
-                let said = if p.keeper.as_ref() == Some(&one) {
-                    tr!(l, "项目「{}」的记忆由它整理", "it keeps the memory of the project “{}”", p.name)
-                } else {
-                    tr!(l, "项目「{}」默认交给它", "the project “{}” goes to it by default", p.name)
-                };
+            for p in to_come.iter().filter(|p| p.keeper.as_ref() == Some(&one)) {
+                let said = tr!(l, "项目「{}」的记忆由它整理", "it keeps the memory of the project “{}”", p.name);
                 let label = tr!(l, "项目「{}」的设置", "Settings of “{}”", p.name);
                 let made = projects.iter().any(|made| made.id == p.id);
                 uses.push(Use { said, to: made.then_some((label, Place::Project, &*p.id)) });
@@ -101,7 +97,7 @@ mod tests {
         let seats = json!([{ "employee": "pm" }, { "employee": "dev" }]);
         let preset = json!({ "name": "研发", "lead": { "employee": "pm" }, "seats": seats });
         let preset = app.save_preset(&input(preset)).unwrap();
-        let site = json!({ "name": "官网", "path": dir.written(), "who": { "employee": "dev" } });
+        let site = json!({ "name": "官网", "path": dir.written(), "who": { "agent": "codex-1" }, "keeper": { "employee": "dev" } });
         let site = app.save_project(&input(site)).unwrap();
         let def: LoopDef = serde_json::from_value(json!({
             "id": "l", "project": site.id, "name": "看 CI", "by": { "employee": "dev" }, "prompt": "p",
@@ -113,7 +109,7 @@ mod tests {
         let said = why("dev", Lang::Zh).unwrap();
         assert_eq!(said.title, "「dev」还在用，删不了");
         for part in
-            ["团队预设「研发」里有它", "项目「官网」默认交给它", "项目「官网」的值班「看 CI」由它看着", "换成别人"]
+            ["团队预设「研发」里有它", "项目「官网」的记忆由它整理", "项目「官网」的值班「看 CI」由它看着", "换成别人"]
         {
             assert!(said.fix.contains(part), "{part}: {}", said.fix);
         }
@@ -125,11 +121,11 @@ mod tests {
 
         // A project being cloned keeps them too, with nowhere to go to yet.
         let coming =
-            Project { id: "c".into(), name: "克隆中".into(), who: One::Employee("spare".into()).into(), ..site };
+            Project { id: "c".into(), name: "克隆中".into(), keeper: Some(One::Employee("spare".into())), ..site };
         let coming = ProjectClone { project: coming, url: "https://h/x.git".into(), started_at: 1, failure: None };
         app.k.db.put(&coming, now_ms()).unwrap();
         let said = why("spare", Lang::Zh).unwrap();
-        assert!(said.fix.contains("项目「克隆中」默认交给它") && said.actions.is_empty(), "{said:?}");
+        assert!(said.fix.contains("项目「克隆中」的记忆由它整理") && said.actions.is_empty(), "{said:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

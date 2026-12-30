@@ -163,8 +163,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         .await
         .unwrap();
 
-    let run =
-        h.runs.enqueue(NewGoal { goal: "带上 MCP".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.runs.enqueue(ws_goal("带上 MCP")).await.unwrap();
     let mut line = String::new();
     for _ in 0..100 {
         if let Some(l) = h.calls().lines().find(|l| l.starts_with("mcp ")) {

@@ -108,6 +108,20 @@ fn write(conn: &Connection, rows: &[(&str, Value)]) {
     }
 }
 
+/// What was written, as this version keeps it: a project's work goes to an Agent, the one of the person's last chat.
+fn upgraded(rows: Vec<(&str, Value)>) -> Vec<Value> {
+    let agent = json!({ "agent": "claude" });
+    let kept = |(at, mut v): (&str, Value)| {
+        match at {
+            "project" => v["who"] = agent.clone(),
+            "project_clone" => v["project"]["who"] = agent.clone(),
+            _ => {}
+        }
+        v
+    };
+    rows.into_iter().map(kept).collect()
+}
+
 fn dispatch_text(who: &Value) -> String {
     serde_json::to_string(&serde_json::from_value::<janus_model::who::Who>(who.clone()).unwrap()).unwrap()
 }
@@ -156,7 +170,7 @@ fn zhang_xiaolong_becomes_ma_huateng() {
         (&json!("shipped"), &json!("shipped")),
         "still the one it was given"
     );
-    let expected: Vec<Value> = everywhere(NOW, "马化腾").into_iter().map(|(_, v)| v).collect();
+    let expected = upgraded(everywhere(NOW, "马化腾"));
     for (was, now) in expected.iter().zip(read(&conn)) {
         assert_eq!(*was, now);
     }
@@ -223,7 +237,7 @@ fn a_taken_id_leaves_the_product_manager_where_it_was() {
         let conn = Connection::open(&path).unwrap();
         assert_eq!(config(&conn, "employee", THEN)["name"], "张小龙", "{mine}");
         assert_eq!(there(&conn, NOW), mine == NOW);
-        let expected: Vec<Value> = everywhere(THEN, "张小龙").into_iter().map(|(_, v)| v).collect();
+        let expected = upgraded(everywhere(THEN, "张小龙"));
         assert_eq!(read(&conn), expected, "{mine}");
         assert!(home_of(&path).join("data/employees").join(THEN).join("avatar.png").exists());
         assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());

@@ -295,7 +295,7 @@ async fn what_a_stopped_round_left_is_committed_by_the_next() {
 #[tokio::test(flavor = "multi_thread")]
 async fn who_comes_second_gets_a_copy_and_waits_to_be_merged() {
     let h = clean("direct-two", json!({ "T1": ["sh:first.md,t1-go"], "T2": ["sh:second.md"], "T3": ["ok"] }));
-    let new = |goal: &str| NewGoal { goal: goal.into(), project: "ws".into(), ..Default::default() };
+    let new = |goal: &str| ws_goal(goal);
     let (a, b) = tokio::join!(h.runs.enqueue(new("甲")), h.runs.enqueue(new("乙")));
     let (a, b) = (a.unwrap(), b.unwrap());
     for run in [&a, &b] {
@@ -359,8 +359,7 @@ async fn a_run_starts_from_what_was_committed_while_it_waited() {
             }
         });
         holding.recv().unwrap();
-        let new =
-            janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+        let new = ws_goal("测试");
         let (runs, here) = (h.runs.clone(), tokio::runtime::Handle::current());
         // Off the runtime's workers: one that waits for a lock may hold up its timers.
         let enqueued = tokio::task::spawn_blocking(move || here.block_on(runs.enqueue(new)).unwrap());

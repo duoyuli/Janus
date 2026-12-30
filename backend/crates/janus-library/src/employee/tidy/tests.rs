@@ -4,6 +4,7 @@ use crate::employee::history::store::EmployeeHistoryDb;
 use crate::testkit::{library, people};
 use janus_base::paths::Written;
 use janus_base::testkit::input;
+use janus_model::who::JustAgent;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,10 +36,9 @@ fn everything(app: &Library) -> Value {
     ])
 }
 
-/// Accepting a merge puts one person in place of the other wherever they were: presets, a project's
-/// default, its team put together and who keeps its memory, a Loop's watcher and who gets what it
-/// finds; two places in one team become one with
-/// their clones together. The one merged away is archived with their history, the other's new duty
+/// Accepting a merge puts one person in place of the other wherever they were: presets, who keeps
+/// a project's memory, a Loop's watcher and who gets what it finds; two places in one team become
+/// one with their clones together. The one merged away is archived with their history, the other's new duty
 /// is a version of theirs.
 #[test]
 fn an_accepted_merge_takes_over_every_place() {
@@ -52,11 +52,11 @@ fn an_accepted_merge_takes_over_every_place() {
     let both = preset(&app, "研发", "pm", seats);
     let other = preset(&app, "评审", "pm", json!([{ "employee": "pm" }, { "employee": "qa" }]));
     let save = |v: Value| app.save_project(&input(v)).unwrap();
-    let one = save(json!({ "name": "官网", "path": folder("a"), "who": { "employee": "web" } }));
+    let one = save(
+        json!({ "name": "官网", "path": folder("a"), "who": { "agent": "codex-1" }, "keeper": { "employee": "web" } }),
+    );
     let team =
         json!({ "team": { "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }, { "employee": "web" }] } });
-    let ad_hoc =
-        save(json!({ "name": "后台", "path": folder("b"), "who": team.clone(), "keeper": { "employee": "web" } }));
 
     let def: LoopDef = serde_json::from_value(json!({
         "id": "l", "project": one.id, "name": "看 CI", "by": { "employee": "web" }, "prompt": "看 CI", "schedule": null,
@@ -87,10 +87,7 @@ fn an_accepted_merge_takes_over_every_place() {
         "one seat, 5 + 6 clones cut to the most there can be"
     );
     assert_eq!(app.preset(&other.id).unwrap().seats, other.seats, "a preset without them is as it was");
-    assert_eq!(app.project(&one.id).unwrap().who, Who::Employee("dev".into()));
-    let ad_hoc = app.project(&ad_hoc.id).unwrap();
-    assert_eq!(ad_hoc.keeper, Some(One::Employee("dev".into())));
-    assert!(matches!(&ad_hoc.who, Who::Team(t) if t.has(&One::Employee("dev".into())) && t.seats.len() == 2));
+    assert_eq!(app.project(&one.id).unwrap().keeper, Some(One::Employee("dev".into())));
     let l = app.loop_defs().unwrap().remove(0);
     assert_eq!(l.by, One::Employee("dev".into()));
     assert!(matches!(&l.to, Some(Who::Team(t)) if t.has(&One::Employee("dev".into())) && t.seats.len() == 2));
@@ -108,8 +105,8 @@ fn an_accepted_merge_takes_over_every_place() {
     assert!(app.tidy(Lang::Zh).unwrap().suggestions.is_empty(), "decided");
 }
 
-/// A project still being cloned keeps whom it is given to from being archived, and a merge puts the
-/// other there: what comes of the clone is given to them.
+/// A project still being cloned keeps who is to keep its memory from being archived, and a merge puts
+/// the other there: what comes of the clone has them.
 #[test]
 fn a_merge_reaches_a_project_being_cloned() {
     let (app, dir) = app("cloning");
@@ -117,7 +114,8 @@ fn a_merge_reaches_a_project_being_cloned() {
         id: "w1".into(),
         name: "官网".into(),
         path: dir.join("site").written(),
-        who: Who::Employee("web".into()),
+        who: JustAgent { agent: "codex-1".into() },
+        keeper: Some(One::Employee("web".into())),
         ..Default::default()
     };
     let clone = ProjectClone { project, url: "https://h/site".into(), started_at: 1, failure: None };
@@ -129,7 +127,7 @@ fn a_merge_reaches_a_project_being_cloned() {
     assert!(app.employee("web").unwrap().archived() && app.projects().unwrap().is_empty());
     // The clone ends with what it began with in hand.
     crate::clone::tests::ended_well(&app, clone);
-    assert_eq!(app.project("w1").unwrap().who, Who::Employee("dev".into()));
+    assert_eq!(app.project("w1").unwrap().keeper, Some(One::Employee("dev".into())));
 }
 
 /// A lead merged into someone who may lead hands the team over, as one seat with one clone; into

@@ -17,12 +17,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["write:notes.md"], "T2": ["ask", "ok"] }),
     );
-    let run = h
-        .app
-        .runs
-        .enqueue(NewGoal { goal: "写一份笔记".into(), project: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run = h.app.runs.enqueue(ws_goal("写一份笔记")).await.unwrap();
     let calls = h.dir.join("fake/calls.log");
     for _ in 0..100 {
         if h.calls().contains("goal 写一份笔记") {
@@ -253,12 +248,7 @@ async fn goal_mode_orchestrates_through_the_board() {
 #[tokio::test(flavor = "multi_thread")]
 async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     let h = harness("goal-resume-new", &[("lead", false), ("m1", true)], json!({}));
-    let run = h
-        .app
-        .runs
-        .enqueue(NewGoal { goal: "两步完成".into(), project: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let run = h.app.runs.enqueue(ws_goal("两步完成")).await.unwrap();
     let calls = h.dir.join("fake/calls.log");
     let lead_started = |n: usize| {
         let calls = calls.clone();
@@ -324,8 +314,7 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
         c.runs.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
-    let run =
-        h.app.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.app.runs.enqueue(ws_goal("测试")).await.unwrap();
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
     let evs = events(&h.app, &run);
     let next: Vec<String> = evs

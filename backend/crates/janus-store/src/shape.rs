@@ -33,7 +33,7 @@ pub const SHAPES: &[Shape] = &[
     Shape {
         kind: ConfigKind::Project,
         required: &["id", "name", "path", "who", "sharedContext", "aboutYou", "readCommits"],
-        // Who consolidates its memory; none is whoever its work goes to by default.
+        // Who consolidates its memory; none is the Agent its work goes to by default.
         optional: &["keeper"],
     },
     Shape { kind: ConfigKind::Preset, required: &["id", "name", "lead", "seats"], optional: &[] },

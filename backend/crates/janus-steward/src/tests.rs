@@ -1316,7 +1316,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     // Handing work off and moving a run on need the person's message this turn: the brief's ask is
     // not one, whatever the run, with a project whose work goes without asking too, and nothing is
     // done or logged.
-    let who = janus_model::who::Who::Agent("codex-1".into());
+    let who = janus_model::who::JustAgent { agent: "codex-1".into() };
     let ws = janus_library::project::Project { id: "ws".into(), name: "ws".into(), who, ..Default::default() };
     app.k.db.put(&ws, 0).unwrap();
     app.save_steward_settings(typed(json!({ "autoDispatch": { "ws": true } }))).unwrap();

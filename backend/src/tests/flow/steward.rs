@@ -34,7 +34,15 @@ pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
 }
 
 fn dispatch(goal: &str) -> String {
-    format!("call dispatch {}", json!({ "project": "ws", "goal": goal, "context": "用户上周提过这个" }))
+    format!(
+        "call dispatch {}",
+        json!({ "project": "ws", "who": "ws-team", "goal": goal, "context": "用户上周提过这个" })
+    )
+}
+
+/// `goal` for the project's team, as the person sends a follow-up there.
+fn to_team<T: serde::de::DeserializeOwned>(goal: &str) -> T {
+    typed(json!({ "project": "ws", "who": { "preset": "ws-team" }, "goal": goal }))
 }
 
 /// The steward drafts `goal` for the project on the person's `words`, and they send it by its
@@ -350,8 +358,7 @@ async fn it_sees_every_project_and_moves_its_runs_on() {
             .unwrap()
     };
     // A run the person started: seen in the overview and on its own.
-    let theirs =
-        h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
+    let theirs = h.app.runs.enqueue(ws_goal("人自己提的")).await;
     let theirs = theirs.unwrap();
     lead_ready(&h.app, &theirs).await;
     let seen = say(&h.app, "call overview {}").await;
@@ -406,19 +413,19 @@ async fn a_follow_up_goes_to_its_project_in_one_step() {
     let goal = f["goal"].as_str().unwrap();
     assert!(goal.starts_with("周五前把报价单发给王总\n\n截止：") && goal.contains("管家"), "{goal}");
     let id = f["id"].as_str().unwrap();
-    assert!(h.app.steward.send_follow_up(id, typed(json!({ "project": "ws", "goal": " " }))).is_err(), "an empty goal");
+    assert!(h.app.steward.send_follow_up(id, to_team(" ")).is_err(), "an empty goal");
     assert!(
         h.app.steward.send_follow_up(id, typed(json!({ "project": "nope", "goal": goal }))).is_err(),
         "no such project"
     );
 
-    let sent = h.app.steward.send_follow_up(id, typed(json!({ "project": "ws", "goal": "把报价单发给王总" }))).unwrap();
+    let sent = h.app.steward.send_follow_up(id, to_team("把报价单发给王总")).unwrap();
     let run = sent["run"].as_str().unwrap();
     let row = h.app.k.db.record(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
     assert_eq!(row.origin, janus_model::record::status::RunOrigin::Steward);
     assert_eq!(row.origin.dispatch_key(), Some(format!("follow-up:{id}").as_str()));
-    assert!(h.app.steward.send_follow_up(id, typed(json!({ "project": "ws", "goal": "再来" }))).is_err(), "once");
+    assert!(h.app.steward.send_follow_up(id, to_team("再来")).is_err(), "once");
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let f = &view["followUps"]["open"][0];
     assert_eq!(f["sent"]["run"], run, "{f}");
@@ -452,8 +459,7 @@ async fn a_follow_up_goes_to_its_project_in_one_step() {
     assert_eq!(h.app.k.db.record(run).unwrap().unwrap().status, RecordStatus::Cancelled);
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["open"][0]["sendable"], true, "{view}");
-    let again =
-        h.app.steward.send_follow_up(id, typed(json!({ "project": "ws", "goal": "把报价单发给王总" }))).unwrap();
+    let again = h.app.steward.send_follow_up(id, to_team("把报价单发给王总")).unwrap();
     let again = again["run"].as_str().unwrap();
     assert_ne!(again, run);
     let row = h.app.k.db.record(again).unwrap().unwrap();
@@ -468,7 +474,7 @@ async fn a_follow_up_goes_to_its_project_in_one_step() {
         say(&h.app, &noted(text, "ws")).await;
         let other = h.app.k.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == text).unwrap();
         h.app.steward.mark_follow_up(&other.id, Some(state)).unwrap();
-        assert!(h.app.steward.send_follow_up(&other.id, typed(json!({ "project": "ws", "goal": text }))).is_err());
+        assert!(h.app.steward.send_follow_up(&other.id, to_team(text)).is_err());
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -484,7 +490,7 @@ async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
     say(&h.app, &format!("call add_follow_up {add}")).await;
     let id = h.app.k.db.follow_ups(0).unwrap()[0].id.clone();
     let runs = |app: &App| app.k.db.records(RecordKind::Goal).unwrap().len();
-    let send = || h.app.steward.send_follow_up(&id, typed(json!({ "project": "ws", "goal": "把报价单发给王总" })));
+    let send = || h.app.steward.send_follow_up(&id, to_team("把报价单发给王总"));
 
     h.app
         .k
@@ -522,8 +528,7 @@ async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_paused_across_a_restart_is_in_the_overview() {
     let h = harness("steward-overview-paused", &[("lead", false)], json!({}));
-    let paused =
-        h.app.runs.enqueue(NewGoal { goal: "先停一停".into(), project: "ws".into(), ..Default::default() }).await;
+    let paused = h.app.runs.enqueue(ws_goal("先停一停")).await;
     let paused = paused.unwrap();
     lead_ready(&h.app, &paused).await;
     act(&h, &paused, json!({ "type": "pause" }));

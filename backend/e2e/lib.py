@@ -761,13 +761,13 @@ class Ctx:
         preset = self.api("POST", "/api/setup/presets", {
             "id": name, "name": name, "lead": lead_seat, "seats": [lead_seat] + [{"employee": r} for r in employees.values()]})
         project = self.api("POST", "/api/setup/projects", {
-            "id": name, "name": name, "path": repo, "who": {"preset": preset["id"]}, "sharedContext": shared_context,
+            "id": name, "name": name, "path": repo, "who": {"agent": lead_agent["id"]}, "sharedContext": shared_context,
             "readCommits": read_commits})
         return Team(self, name, fake, repo, project, preset, employees, lead_agent, member_agent)
 
 
 class Team:
-    """A project whose work goes to a preset of its own, both called `name`."""
+    """A project and the team preset its work is given to, both called `name`."""
 
     def __init__(self, ctx, name, fake, repo, project, preset, employees, lead_agent, member_agent):
         self.ctx, self.name, self.fake, self.repo, self.project, self.preset = ctx, name, fake, repo, project, preset

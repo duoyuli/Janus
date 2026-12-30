@@ -44,7 +44,7 @@ Agent 自带的记忆不用：它按工作目录分开存，而每个任务的�
 
 整理是一个人的一个会话，只做一轮：合并同一主题的、改正被推翻的、补上漏记的、删掉过时的（[`Solos::consolidation_collaboration`](../../backend/crates/janus-solos/src/memory/consolidation.rs)）。它也是一种 Solo，一个项目同时只有一次。
 
-- **由谁做**：用户指定的人，没指定时是项目默认交给的那个人或那支团队的负责人（[`Library::keeper`](../../backend/crates/janus-library/src/project.rs)）。用他的 Agent 和资源，不带他的指令：指令说的是他自己的活。
+- **由谁做**：用户指定的人，没指定时是项目默认的 Agent（[`Project::kept_by`](../../backend/crates/janus-library/src/project.rs)）。指定的是数字员工时，用他的 Agent 和资源，不带他的指令：指令说的是他自己的活。
 - **在自己的空目录里**，只有记忆的工具，所以不会改项目的文件。
 - **告诉它什么**：全部记忆的索引；上次以来交付的任务，每个的目标、交付，和过程中用户说的话、返工、挑出的问题；[仓库的提交](#consolidation_commits)；用户删掉的标题，免得又写回来。
 - **什么时候开始**（[`Solos::consolidation_due`](../../backend/crates/janus-solos/src/memory/consolidation.rs)）：上次以来交付了 5 个任务，而且离最近一次整理（做没做成都算）满一天。自动开始的在 [Janus 自己做的事的池子](20261222-on_its_own.md#pool)里排队；用户点的马上开始。

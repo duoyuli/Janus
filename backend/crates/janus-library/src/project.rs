@@ -1,9 +1,8 @@
 //! Projects: a folder, and what goes with the folder whoever works in it: its shared context, who
-//! consolidates its memory, and who its work goes to by default. What is done in one is above it
+//! consolidates its memory, and the Agent its work goes to by default. What is done in one is above it
 //! (goal runs in `janus-runs`; chats, Loops and the project memory in `janus-solos`).
 
 use crate::Library;
-use crate::preset::Crew;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
@@ -16,14 +15,14 @@ use janus_base::util::expand_home;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
 use janus_kernel::told::Happened;
-use janus_model::who::{One, Who};
+use janus_model::who::{JustAgent, One, Who};
 use janus_store::ConfigKind;
 use janus_store::Setting;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// A project, as stored (`configs` kind `project`): a folder, the shared context every session in
-/// it reads, and who its work goes to by default. Its memories and Loops name it by id.
+/// it reads, and the Agent its work goes to by default. Its memories and Loops name it by id.
 // @project-doc docs/domains/20261031-agents_and_employees.md#projects
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -32,8 +31,9 @@ pub struct Project {
     pub name: String,
     /// The folder, resolved; no other project has it.
     pub path: String,
-    /// Who gets what is started in it, unless the person picks someone else.
-    pub who: Who,
+    /// The Agent that gets what is started in it, unless the person picks someone else then: a digital
+    /// employee or a team is picked for one piece of work, never kept here.
+    pub who: JustAgent,
     /// The shared context (`shared_context_section`).
     pub shared_context: String,
     /// Whether its sessions get 「关于你」 (`Sessions::about_you`), unless the person turned it off for
@@ -42,18 +42,20 @@ pub struct Project {
     /// Whether its consolidations read the commits of its folder's git repository
     /// (`memory::commits`); a git project with no memories yet starts its first one from them.
     pub read_commits: bool,
-    /// Who consolidates its memory; `None` for whoever its work goes to (`Library::keeper`).
+    /// Who consolidates its memory; `None` for the Agent its work goes to (`kept_by`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keeper: Option<One>,
 }
 
 impl Project {
-    /// Whether its work goes to `one`, alone or in a team put together, or `one` consolidates its
-    /// memory. Someone in the preset it uses is the preset's.
+    /// Whether its work goes to `one`, or `one` consolidates its memory.
     pub fn has(&self, one: &One) -> bool {
-        self.who.one().as_ref() == Some(one)
-            || self.keeper.as_ref() == Some(one)
-            || matches!(&self.who, Who::Team(t) if t.has(one))
+        One::from(self.who.clone()) == *one || self.keeper.as_ref() == Some(one)
+    }
+
+    /// Who consolidates its memory: whom the person picked, else the Agent its work goes to.
+    pub fn kept_by(&self) -> One {
+        self.keeper.clone().unwrap_or_else(|| self.who.clone().into())
     }
 }
 
@@ -74,11 +76,12 @@ pub struct ProjectInput {
     pub path: Option<String>,
     /// Where a new project's folder comes from, when it is not one that is there (`path`).
     pub from: Option<ProjectFrom>,
+    /// An Agent; anyone else is refused in words (`Library::checked_default`).
     pub who: Option<Who>,
     pub shared_context: Option<String>,
     pub about_you: Option<bool>,
     pub read_commits: Option<bool>,
-    /// `null` goes back to whoever its work goes to (`Library::keeper`).
+    /// `null` goes back to the Agent its work goes to (`Project::kept_by`).
     #[serde(deserialize_with = "janus_base::wire::said")]
     pub keeper: Option<Option<One>>,
 }
@@ -162,21 +165,13 @@ impl Library {
         }
     }
 
-    /// Who consolidates `project`'s memory: whom the person picked, else the one person its work
-    /// goes to, or the lead of that team.
-    pub fn keeper(&self, project: &Project) -> Result<One> {
-        if let Some(one) = &project.keeper {
-            return Ok(one.clone());
-        }
-        self.in_charge(project)
-    }
-
-    /// Who is in charge of what `project` is given by default: the one person, or the lead of the team.
-    pub fn in_charge(&self, project: &Project) -> Result<One> {
-        Ok(match self.crew(&project.who)? {
-            Crew::One(one) => one,
-            Crew::Team(team) => team.lead,
-        })
+    /// `who` as a project keeps it by default: an Agent that is there.
+    fn checked_default(&self, who: &Who) -> Result<JustAgent> {
+        let Who::Agent(agent) = who else {
+            bail!("项目只能默认交给一个 Agent，不能是数字员工或团队：要交给他们，每次开始前再选");
+        };
+        self.person(&One::Agent(agent.clone()))?;
+        Ok(JustAgent { agent: agent.clone() })
     }
 
     /// Save a project, new or changed. One cloned is saved when its clone is done
@@ -258,8 +253,8 @@ impl Library {
             project.name = janus_model::chat::project_name(std::path::Path::new(&project.path));
         }
         match &input.who {
-            Some(who) => project.who = self.checked_who(who)?,
-            None if made => bail!("选一下默认交给谁"),
+            Some(who) => project.who = self.checked_default(who)?,
+            None if made => bail!("选一下默认交给哪个 Agent"),
             None => {}
         }
         if let Some(text) = &input.shared_context {
@@ -337,8 +332,8 @@ mod project_tests {
         let err = |path: &str| {
             app.save_project(&janus_base::testkit::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
         };
-        // The folder is found there; what stops this project is that its work goes to no one yet.
-        assert!(err("~/proj").contains("默认交给谁"), "{}", err("~/proj"));
+        // The folder is found there; what stops this project is that it has no Agent yet.
+        assert!(err("~/proj").contains("默认交给哪个 Agent"), "{}", err("~/proj"));
         let missing = err("~/elsewhere");
         assert!(
             missing.contains(&format!("目录不存在：{}", app.k.cfg.host_home.join("elsewhere").display())),
@@ -346,8 +341,8 @@ mod project_tests {
         );
     }
 
-    /// An employee a project's work goes to stays until the person gives it to someone else; then it
-    /// can go. Saving and deleting the project tell the app.
+    /// An employee who keeps a project's memory stays until the person has someone else do it; then
+    /// it can go. Saving and deleting the project tell the app.
     #[tokio::test]
     async fn an_employee_a_project_has_is_not_deleted() {
         let dir = janus_base::testkit::scratch::dir("project-keeps-employee");
@@ -360,7 +355,7 @@ mod project_tests {
         };
         let project = app
             .save_project(&janus_base::testkit::input(json!({
-                "name": "W", "path": dir.written(), "who": { "employee": "dev" }
+                "name": "W", "path": dir.written(), "who": { "agent": "codex-1" }, "keeper": { "employee": "dev" }
             })))
             .unwrap();
         assert!(projects_heard(&mut heard), "a saved project reaches the app");
@@ -374,39 +369,67 @@ mod project_tests {
     }
 
     /// A project keeps what an edit leaves out; a folder is one project's; its memory is kept by whom
-    /// the person picked, else by whoever is in charge of what it is given.
+    /// the person picked, else by the Agent its work goes to.
     #[test]
     fn an_edit_changes_what_it_names_and_a_folder_is_one_projects() {
         let dir = janus_base::testkit::scratch::dir("project-edit");
         let app = test_app(&dir);
-        crate::testkit::people(&app, &[("lead", true), ("dev", false)]);
+        crate::testkit::people(&app, &[("dev", false)]);
         let save = |v| app.save_project(&janus_base::testkit::input(v));
-        let made =
-            save(json!({ "path": dir.written(), "who": { "employee": "dev" }, "sharedContext": " 用 pnpm " })).unwrap();
+        let made = save(json!({ "path": dir.written(), "who": { "agent": "codex-1" }, "sharedContext": " 用 pnpm " }))
+            .unwrap();
         assert_eq!(made.name, dir.file_name().unwrap().to_string_lossy(), "named after its folder");
         assert!(made.about_you && made.read_commits && made.shared_context == "用 pnpm");
-        assert_eq!(app.keeper(&made).unwrap(), One::Employee("dev".into()));
+        assert_eq!(made.kept_by(), One::Agent("codex-1".into()));
         let edited = save(json!({ "id": made.id, "name": "官网", "readCommits": false })).unwrap();
         assert_eq!((edited.name.as_str(), &edited.path, &edited.who), ("官网", &made.path, &made.who));
         assert!(!edited.read_commits && edited.shared_context == "用 pnpm");
-        let team = json!({ "team": { "lead": { "employee": "lead" }, "seats": [{ "employee": "dev" }, { "employee": "lead" }] } });
-        let by_team = save(json!({ "id": made.id, "who": team })).unwrap();
-        assert_eq!(app.keeper(&by_team).unwrap(), One::Employee("lead".into()), "a team's lead");
-        let kept = save(json!({ "id": made.id, "keeper": { "agent": "codex-1" } })).unwrap();
-        assert_eq!(app.keeper(&kept).unwrap(), One::Agent("codex-1".into()));
+        let kept = save(json!({ "id": made.id, "keeper": { "employee": "dev" } })).unwrap();
+        assert_eq!(kept.kept_by(), One::Employee("dev".into()));
         let renamed = save(json!({ "id": made.id, "name": "官网" })).unwrap();
         assert_eq!(renamed.keeper, kept.keeper, "left out, it stays");
         assert!(save(json!({ "id": made.id, "keeper": { "employee": "nobody" } })).is_err());
         let back = save(json!({ "id": made.id, "keeper": null })).unwrap();
-        assert_eq!(
-            (back.keeper.clone(), app.keeper(&back).unwrap()),
-            (None, One::Employee("lead".into())),
-            "the default"
-        );
+        assert_eq!((&back.keeper, back.kept_by()), (&None, One::Agent("codex-1".into())), "the default");
         let err = save(json!({ "name": "again", "path": dir.written(), "who": { "agent": "codex-1" } }));
         assert!(err.unwrap_err().to_string().contains("已经是项目「官网」"));
         let long = "字".repeat(SHARED_CONTEXT_LIMIT + 1);
         assert!(save(json!({ "id": made.id, "sharedContext": long })).is_err());
+    }
+
+    /// A project's work goes to an Agent by default and to nobody else: a digital employee, a preset
+    /// and a team put together are refused with why, for a new project, one there is and one to be
+    /// cloned, and so is an Agent there is not. Nothing is made or changed.
+    #[tokio::test]
+    async fn only_an_agent_is_a_projects_default() {
+        let dir = janus_base::testkit::scratch::dir("project-default-agent");
+        let app = test_app(&dir);
+        crate::testkit::people(&app, &[("pm", true), ("dev", false)]);
+        let input = |v| janus_base::testkit::input::<ProjectInput>(v);
+        let seats = json!([{ "employee": "pm" }, { "employee": "dev" }]);
+        let preset = json!({ "name": "队", "lead": { "employee": "pm" }, "seats": seats });
+        let preset = app.save_preset(&janus_base::testkit::input(preset)).unwrap();
+        let made = app.save_project(&input(json!({ "path": dir.written(), "who": { "agent": "codex-1" } }))).unwrap();
+        let new = json!({ "new": { "name": "x", "into": dir.written() } });
+        let git = json!({ "git": { "url": "https://h/x.git", "into": dir.written() } });
+        for (who, why) in [
+            (json!({ "employee": "dev" }), "不能是数字员工或团队"),
+            (json!({ "preset": preset.id }), "不能是数字员工或团队"),
+            (json!({ "team": { "lead": { "employee": "pm" }, "seats": seats } }), "不能是数字员工或团队"),
+            (json!({ "agent": "gone" }), "gone"),
+        ] {
+            for (said, did) in [
+                ("changed", app.save_project(&input(json!({ "id": made.id, "who": who }))).map(drop)),
+                ("new", app.save_project(&input(json!({ "from": new, "who": who }))).map(drop)),
+                ("cloned", app.clone_project(&input(json!({ "from": git, "who": who })), Lang::Zh).map(drop)),
+            ] {
+                let err = did.unwrap_err().to_string();
+                assert!(err.contains(why), "{said} {who}: {err}");
+            }
+        }
+        assert_eq!(app.projects().unwrap().len(), 1);
+        assert_eq!(app.project(&made.id).unwrap().who, JustAgent { agent: "codex-1".into() });
+        assert!(app.clone_rows(Lang::Zh).unwrap().is_empty() && !dir.join("x").exists());
     }
 
     /// A new project can have a new empty folder. A name that is no folder's, a folder with files in
@@ -420,7 +443,7 @@ mod project_tests {
         let code = app.k.cfg.host_home.join("code");
         std::fs::create_dir_all(&code).unwrap();
         let code = code.real_path().unwrap();
-        let who = json!({ "employee": "dev" });
+        let who = json!({ "agent": "codex-1" });
         let save = |v| app.save_project(&janus_base::testkit::input(v));
         let new = |name: &str| save(json!({ "from": { "new": { "name": name, "into": "~/code" } }, "who": who }));
         let err = |made: Result<Project>| made.unwrap_err().to_string();
@@ -442,7 +465,7 @@ mod project_tests {
         }
         let nowhere = json!({ "from": { "new": { "name": "x", "into": "~/nowhere" } }, "who": who });
         assert!(err(save(nowhere)).contains("目录不存在"));
-        let nobody = json!({ "from": { "new": { "name": "x", "into": "~/code" } }, "who": { "employee": "nobody" } });
+        let nobody = json!({ "from": { "new": { "name": "x", "into": "~/code" } }, "who": { "agent": "nobody" } });
         assert!(save(nobody).is_err() && !code.join("x").exists(), "refused, it leaves no folder");
         let both = json!({ "path": "~/code", "from": { "new": { "name": "x", "into": "~/code" } }, "who": who });
         assert!(err(save(both)).contains("只能写一个"));

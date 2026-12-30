@@ -263,12 +263,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_project() {
     // `lead-go` appears: left in place, the next run would deliver at once and could no longer be
     // stopped.
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
-    let cancelled = h
-        .app
-        .runs
-        .enqueue(NewGoal { goal: "试试另一条路".into(), project: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
+    let cancelled = h.app.runs.enqueue(ws_goal("试试另一条路")).await.unwrap();
     let (said, err) = tool(&h.app, &cancelled, "lead", "remember", remember("被取消的结论")).await;
     assert!(!err, "{said}");
     act(&h, &cancelled, json!({ "type": "cancel" }));

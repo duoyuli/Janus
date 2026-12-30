@@ -62,7 +62,8 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     // Version 17 renames the default roles it names, version 82 a collaborator's `slots` to
     // `clones`, version 85 its `brief` to `sharedContext`, version 86 each member's `role` to
     // `employee`, version 88 its kind to `team`, version 102 adds `aboutYou` and version 117
-    // `readCommits`; version 132 makes its folder a project and its members a preset.
+    // `readCommits`; version 132 makes its folder a project and its members a preset, and version 165
+    // gives its work to the Agent its lead runs on.
     let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
     for (i, m) in expected["members"].as_array_mut().unwrap().iter_mut().enumerate() {
         let m = m.as_object_mut().unwrap();
@@ -78,7 +79,7 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     assert_eq!(
         config(&conn, "project", id),
         json!({
-            "id": id, "name": expected["name"], "path": expected["path"], "who": { "preset": preset },
+            "id": id, "name": expected["name"], "path": expected["path"], "who": { "agent": "claude" },
             "sharedContext": expected["brief"], "aboutYou": true, "readCommits": true,
         })
     );

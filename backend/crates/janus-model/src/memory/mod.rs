@@ -107,7 +107,8 @@ pub struct Corrections {
     pub memories: Vec<Memory>,
     /// The runs it was told of in which the person said something, the latest first.
     pub runs: Vec<CorrectedIn>,
-    /// The project's digital employees by name, and whether each leads it; the lead first.
+    /// The digital employees who worked in the runs it was told of, by name, and whether each led
+    /// one; the leads first.
     pub employees: Vec<(String, bool)>,
 }
 

@@ -218,8 +218,7 @@ async fn work_goes_to_an_agent_or_a_team_and_to_no_employee() {
     let team = json!({ "id": "p1", "name": "小队", "lead": { "employee": "lead" }, "seats": [{ "employee": "lead" }, { "employee": "m1" }] });
     db.put_config(ConfigKind::Preset, "p1", &team, now_ms()).unwrap();
     let hub = chat_with(&h, "lead").await;
-    let there =
-        "- Fake（fake）：Agent\n- 没额度的（empty）：Agent，额度用完了\n- m2（same）：Agent\n- 小队（p1）：团队";
+    let there = "- Fake（fake）：Agent\n- 没额度的（empty）：Agent，额度用完了\n- m2（same）：Agent\n- 小队（p1）：团队\n- ws（ws-team）：团队";
     let guide = {
         let solo = h.solos.solo(&hub).unwrap();
         h.solos.kinds.of(SoloKind::Chat).collaboration(&h.solos, &solo)

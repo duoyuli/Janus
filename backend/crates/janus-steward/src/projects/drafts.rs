@@ -120,7 +120,7 @@ pub struct DraftSend {
 }
 
 /// What the steward asks to hand off (`dispatch`): in a project (empty for a temporary chat), to
-/// someone (empty for who the project's work goes to, or the Agent the person chatted with last),
+/// someone (empty for the Agent the project's work goes to, or the one the person chatted with last),
 /// each by name or id.
 pub(super) struct DispatchAsk {
     pub(super) project: String,
@@ -157,8 +157,8 @@ impl Steward {
         };
         // Who it goes to is kept in the draft: a default changed meanwhile does not change it.
         let who = match (ask.who.as_str(), &project) {
-            ("", Some(p)) => self.can_work(&p.who)?,
-            ("", None) => self.temporary_who()?.into(),
+            ("", Some(p)) => self.can_work(&p.who.clone().into())?,
+            ("", None) => self.default_agent()?.into(),
             (name, _) => self.who_named(name)?,
         };
         let to = fitting(DispatchTo { project: project.map(|p| p.id).unwrap_or_default(), who })?;
@@ -289,7 +289,7 @@ impl Steward {
         }
         let goal = NewGoal {
             project: d.to.project.clone(),
-            who: Some(d.to.who.clone()),
+            who: d.to.who.clone(),
             goal: goal_text(d, &self.k.clock(), self.k.language()),
             images: said.map(|m| self.steward_images_of(m)).unwrap_or_default(),
             origin: Origin::Steward { key },

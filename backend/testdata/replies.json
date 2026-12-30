@@ -129,29 +129,34 @@
         "modelLine": "默认模型",
         "usage": {
           "runs30": 1,
-          "lastUsedAt": 1798565742370,
+          "lastUsedAt": 1798593829622,
           "idle": false,
           "last": "今天用过",
           "line": "最近 30 天 1 件活，今天用过"
         },
         "inUse": {
           "title": "「lead」还在用，删不了",
-          "fix": "项目「ws」默认交给它。先在这些地方换成别人，或者把它移出去，再来删除。",
+          "fix": "团队预设「ws」里有它。先在这些地方换成别人，或者把它移出去，再来删除。",
           "actions": [
             {
-              "label": "项目「ws」的设置",
+              "label": "修改预设「ws」",
               "to": {
                 "kind": "open",
-                "place": "project",
-                "item": "ws"
+                "place": "preset",
+                "item": "ws-team"
               }
             }
           ],
           "owner": "user",
           "detail": ""
         },
-        "presets": [],
-        "spare": true,
+        "presets": [
+          {
+            "id": "ws-team",
+            "name": "ws"
+          }
+        ],
+        "spare": false,
         "archived": false
       },
       {
@@ -176,29 +181,34 @@
         "modelLine": "默认模型",
         "usage": {
           "runs30": 1,
-          "lastUsedAt": 1798565742463,
+          "lastUsedAt": 1798593829712,
           "idle": false,
           "last": "今天用过",
           "line": "最近 30 天 1 件活，今天用过"
         },
         "inUse": {
           "title": "「m1」还在用，删不了",
-          "fix": "项目「ws」默认交给它。先在这些地方换成别人，或者把它移出去，再来删除。",
+          "fix": "团队预设「ws」里有它。先在这些地方换成别人，或者把它移出去，再来删除。",
           "actions": [
             {
-              "label": "项目「ws」的设置",
+              "label": "修改预设「ws」",
               "to": {
                 "kind": "open",
-                "place": "project",
-                "item": "ws"
+                "place": "preset",
+                "item": "ws-team"
               }
             }
           ],
           "owner": "user",
           "detail": ""
         },
-        "presets": [],
-        "spare": true,
+        "presets": [
+          {
+            "id": "ws-team",
+            "name": "ws"
+          }
+        ],
+        "spare": false,
         "archived": false
       },
       {
@@ -228,7 +238,7 @@
         "modelLine": "默认模型",
         "usage": {
           "runs30": 1,
-          "lastUsedAt": 1798565743740,
+          "lastUsedAt": 1798593830947,
           "idle": false,
           "last": "今天用过",
           "line": "最近 30 天 1 件活，今天用过"
@@ -245,24 +255,12 @@
         "name": "ws",
         "path": "/work/repo",
         "who": {
-          "team": {
-            "lead": {
-              "employee": "lead"
-            },
-            "seats": [
-              {
-                "employee": "lead"
-              },
-              {
-                "employee": "m1"
-              }
-            ]
-          }
+          "agent": "fake"
         },
         "sharedContext": "",
         "aboutYou": true,
         "readCommits": false,
-        "whoName": "临时队伍",
+        "whoName": "Fake",
         "problems": [],
         "sharedContextStatus": "还没写",
         "aboutYouStatus": "带上"
@@ -283,7 +281,26 @@
         "aboutYouStatus": "带上"
       }
     ],
-    "presets": [],
+    "presets": [
+      {
+        "id": "ws-team",
+        "name": "ws",
+        "lead": {
+          "employee": "lead"
+        },
+        "seats": [
+          {
+            "employee": "lead"
+          },
+          {
+            "employee": "m1"
+          }
+        ],
+        "line": "2 个人 · 负责人：lead",
+        "problems": [],
+        "deleteNote": "做过的事不受影响。"
+      }
+    ],
     "liaison": {
       "employee": "liaison",
       "line": "说要什么，它派人做并核对",
@@ -313,12 +330,7 @@
       "sharedContext": 8000
     },
     "defaultWho": {
-      "temporary": {
-        "agent": "fake"
-      },
-      "project": {
-        "agent": "fake"
-      }
+      "agent": "fake"
     },
     "byAgent": {
       "command": "/work/janus guide",
@@ -348,7 +360,7 @@
               }
             },
             "status": "running",
-            "createdAt": 1798565733531,
+            "createdAt": 1798593821099,
             "kind": "chat",
             "origin": "user",
             "queuePosition": null,
@@ -399,27 +411,15 @@
                 "path": "/work/repo"
               },
               "who": {
-                "team": {
-                  "lead": {
-                    "employee": "lead"
-                  },
-                  "seats": [
-                    {
-                      "employee": "lead"
-                    },
-                    {
-                      "employee": "m1"
-                    }
-                  ]
-                }
+                "preset": "ws-team"
               },
               "team": {
-                "name": "",
+                "name": "ws",
                 "changed": false
               }
             },
             "status": "delivered",
-            "createdAt": 1798565742218,
+            "createdAt": 1798593829466,
             "kind": "goal",
             "origin": "user",
             "queuePosition": null,
@@ -477,27 +477,15 @@
                 "path": "/work/repo"
               },
               "who": {
-                "team": {
-                  "lead": {
-                    "employee": "lead"
-                  },
-                  "seats": [
-                    {
-                      "employee": "lead"
-                    },
-                    {
-                      "employee": "m1"
-                    }
-                  ]
-                }
+                "preset": "ws-team"
               },
               "team": {
-                "name": "",
+                "name": "ws",
                 "changed": false
               }
             },
             "status": "delivered",
-            "createdAt": 1798565742218,
+            "createdAt": 1798593829466,
             "kind": "goal",
             "origin": "user",
             "queuePosition": null,
@@ -544,7 +532,7 @@
               }
             },
             "status": "running",
-            "createdAt": 1798565733531,
+            "createdAt": 1798593821099,
             "kind": "chat",
             "origin": "user",
             "queuePosition": null,
@@ -622,9 +610,9 @@
     }
   },
   "rowInCopy": {
-    "id": "rmy8zlt3s",
+    "id": "rmy9gbtcm",
     "goal": "改一下 [write agent.md]",
-    "workdir": "/work/work/copies/rmy8zlt3s",
+    "workdir": "/work/work/copies/rmy9gbtcm",
     "snapshot": {
       "project": {
         "id": "ws",
@@ -633,7 +621,7 @@
       }
     },
     "status": "running",
-    "createdAt": 1798565743199,
+    "createdAt": 1798593830421,
     "kind": "chat",
     "origin": "user",
     "queuePosition": null,
@@ -653,7 +641,7 @@
       "tone": "blue"
     },
     "waiting": 0,
-    "time": "11:35",
+    "time": "19:23",
     "delete": {
       "ok": true
     },
@@ -669,12 +657,12 @@
   "inbox": {
     "pending": [
       {
-        "key": "rmy8zltof/o9approval",
-        "run": "rmy8zltof",
+        "key": "rmy9gbtwn/o9approval",
+        "run": "rmy9gbtwn",
         "runKind": "chat",
         "owner": "solo",
         "at": {
-          "id": "rmy8zlteb",
+          "id": "rmy9gbtmp",
           "owner": "solo"
         },
         "goal": "写说明",
@@ -686,7 +674,7 @@
         "title": "「Fake」等你拍板",
         "text": "Write team.md",
         "sub": "",
-        "ts": 1798565743833,
+        "ts": 1798593831040,
         "canWait": false,
         "tone": "red",
         "actions": [
@@ -697,7 +685,7 @@
             "kind": "allow_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565743833",
+              "key": "req-lead-0-1798593831040",
               "subtask": "",
               "member": "lead",
               "allow": true,
@@ -713,7 +701,7 @@
             "kind": "reject_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565743833",
+              "key": "req-lead-0-1798593831040",
               "subtask": "",
               "member": "lead",
               "allow": false,
@@ -737,7 +725,7 @@
         "title": "已交付",
         "text": "目标已完成",
         "sub": "没有没解决的问题",
-        "ts": 1798565742994,
+        "ts": 1798593830225,
         "canWait": true,
         "tone": "green",
         "actions": []
@@ -756,7 +744,7 @@
         "title": "「Fake」等你拍板",
         "text": "Write team.md",
         "sub": "",
-        "ts": 1798565742210,
+        "ts": 1798593829458,
         "canWait": false,
         "tone": "red",
         "actions": [
@@ -767,7 +755,7 @@
             "kind": "allow_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565742210",
+              "key": "req-lead-0-1798593829458",
               "subtask": "",
               "member": "lead",
               "allow": true,
@@ -783,7 +771,7 @@
             "kind": "reject_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565742210",
+              "key": "req-lead-0-1798593829458",
               "subtask": "",
               "member": "lead",
               "allow": false,
@@ -811,13 +799,13 @@
       ],
       "ws": [
         {
-          "run": "rmy8zltof",
+          "run": "rmy9gbtwn",
           "owner": "solo",
           "title": "写说明",
           "label": "等你审批",
           "tone": "red",
           "entries": [
-            "rmy8zltof/o9approval"
+            "rmy9gbtwn/o9approval"
           ]
         },
         {
@@ -874,7 +862,7 @@
           }
         ]
       },
-      "rmy8zltof": {
+      "rmy9gbtwn": {
         "count": 1,
         "label": {
           "text": "1 件待处理",
@@ -893,8 +881,8 @@
     },
     "alerts": [
       {
-        "key": "rmy8zltof/o9approval",
-        "run": "rmy8zlteb",
+        "key": "rmy9gbtwn/o9approval",
+        "run": "rmy9gbtmp",
         "owner": "solo",
         "title": "「Fake」等你拍板",
         "body": "写说明 · Write team.md"
@@ -914,15 +902,15 @@
         "body": "记一笔 [notice] [write todo.md] · Write team.md"
       },
       {
-        "key": "rmy8zlteb/reply-19",
-        "run": "rmy8zlteb",
+        "key": "rmy9gbtmp/reply-19",
+        "run": "rmy9gbtmp",
         "owner": "solo",
         "title": "接口人 回复了",
         "body": "对账的两个问题 · unknown 完成"
       },
       {
-        "key": "rmy8zlt3s/reply-10",
-        "run": "rmy8zlt3s",
+        "key": "rmy9gbtcm/reply-10",
+        "run": "rmy9gbtcm",
         "owner": "solo",
         "title": "Fake 回复了",
         "body": "改一下 [write agent.md] · 回复：改一下 [write agent.md]"
@@ -1111,7 +1099,7 @@
         }
       },
       "status": "running",
-      "createdAt": 1798565733531,
+      "createdAt": 1798593821099,
       "kind": "chat",
       "origin": "user",
       "queuePosition": null,
@@ -1130,8 +1118,8 @@
       "goal": "",
       "goalNow": null,
       "images": [],
-      "start": 1798565733531,
-      "now": 1798565733568,
+      "start": 1798593821099,
+      "now": 1798593821135,
       "paused": false,
       "workdir": "/work/chats/notes",
       "repo": "",
@@ -1159,7 +1147,7 @@
           "tone": "amber"
         },
         "line": "这一轮已结束，等待你的消息",
-        "beat": 1798565733568
+        "beat": 1798593821135
       }
     ],
     "inbox": [],
@@ -1167,7 +1155,7 @@
     "answers": {},
     "msgs": [
       {
-        "id": "mmy8zllss",
+        "id": "mmy9gbmb0",
         "text": "记一笔 [notice] [write todo.md]",
         "by": "user",
         "to": "lead",
@@ -1184,14 +1172,14 @@
     "deliveries": [],
     "leadReply": {
       "seq": 11,
-      "ts": 1798565733567,
+      "ts": 1798593821134,
       "text": "回复：记一笔 [notice] [write todo.md]"
     },
     "seq": 12,
     "lines": {
       "1": {
         "kind": "divider",
-        "text": "对话 · Fake · 今天 11:35",
+        "text": "对话 · Fake · 今天 19:23",
         "sub": "在 /work/chats/notes 里直接改，不另建副本 · 删对话不影响这个文件夹"
       },
       "7": {
@@ -1302,7 +1290,7 @@
         "pending": [],
         "requests": [],
         "retract": {
-          "id": "mmy8zllss",
+          "id": "mmy9gbmb0",
           "text": "记一笔 [notice] [write todo.md]",
           "images": []
         },
@@ -1329,8 +1317,8 @@
             "member": "lead",
             "running": false,
             "open": false,
-            "start": 1798565733566,
-            "end": 1798565733568,
+            "start": 1798593821133,
+            "end": 1798593821135,
             "stats": "改 1 个文件",
             "summary": "工作了 不到 1 秒 · 改 1 个文件",
             "step": null,
@@ -1501,7 +1489,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 1,
-        "ts": 1798565733531,
+        "ts": 1798593821099,
         "type": "run.created",
         "actor": "user",
         "text": "和 Fake 开始对话",
@@ -1526,13 +1514,13 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 7,
-        "ts": 1798565733566,
+        "ts": 1798593821133,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zllss",
+          "id": "mmy9gbmb0",
           "delivery": "prompt"
         }
       },
@@ -1540,7 +1528,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 9,
-        "ts": 1798565733567,
+        "ts": 1798593821134,
         "type": "session.notice",
         "actor": "lead",
         "text": "MCP server unavailable",
@@ -1554,7 +1542,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 11,
-        "ts": 1798565733567,
+        "ts": 1798593821134,
         "type": "member.message",
         "actor": "lead",
         "text": "回复：记一笔 [notice] [write todo.md]",
@@ -1566,7 +1554,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 12,
-        "ts": 1798565733568,
+        "ts": 1798593821135,
         "type": "member.status",
         "actor": "lead",
         "text": "这一轮已结束，等待你的消息",
@@ -1583,8 +1571,8 @@
       "goal": "",
       "goalNow": null,
       "images": [],
-      "start": 1798565733531,
-      "now": 1798565742210,
+      "start": 1798593821099,
+      "now": 1798593829458,
       "paused": false,
       "workdir": "/work/chats/notes",
       "repo": "",
@@ -1612,19 +1600,19 @@
           "tone": "amber"
         },
         "line": "1 件待处理，其他子任务照常推进",
-        "beat": 1798565742210
+        "beat": 1798593829458
       }
     ],
     "inbox": [
       {
         "kind": "approval",
-        "key": "req-lead-0-1798565742210",
+        "key": "req-lead-0-1798593829458",
         "seq": 21,
-        "ts": 1798565742210,
+        "ts": 1798593829458,
         "subtask": null,
         "member": "lead",
         "d": {
-          "key": "req-lead-0-1798565742210",
+          "key": "req-lead-0-1798593829458",
           "member": "lead",
           "command": "Write team.md",
           "title": "Write team.md",
@@ -1659,7 +1647,7 @@
     "answers": {},
     "msgs": [
       {
-        "id": "mmy8zllss",
+        "id": "mmy9gbmb0",
         "text": "记一笔 [notice] [write todo.md]",
         "by": "user",
         "to": "lead",
@@ -1673,7 +1661,7 @@
         "retracted": null
       },
       {
-        "id": "mmy8zlltz",
+        "id": "mmy9gbmc5",
         "text": "写长一点 [stream]",
         "by": "user",
         "to": "lead",
@@ -1687,7 +1675,7 @@
         "retracted": null
       },
       {
-        "id": "mmy8zlsht",
+        "id": "mmy9gbsr4",
         "text": "写一份说明 [ask-diff]",
         "by": "user",
         "to": "lead",
@@ -1704,14 +1692,14 @@
     "deliveries": [],
     "leadReply": {
       "seq": 16,
-      "ts": 1798565742208,
+      "ts": 1798593829455,
       "text": "第 1 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 2 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 3 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 4 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 5 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 6 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 7 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 8 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 9 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 10 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 11 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 12 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 13 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 14 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 15 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 16 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 17 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 18 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 19 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 20 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 21 行：一边写一边出现在会话里，视图跟着往下走。…"
     },
     "seq": 21,
     "lines": {
       "1": {
         "kind": "divider",
-        "text": "对话 · Fake · 今天 11:35",
+        "text": "对话 · Fake · 今天 19:23",
         "sub": "在 /work/chats/notes 里直接改，不另建副本 · 删对话不影响这个文件夹"
       },
       "7": {
@@ -1767,7 +1755,7 @@
       },
       "21": {
         "kind": "request",
-        "key": "req-lead-0-1798565742210",
+        "key": "req-lead-0-1798593829458",
         "open": true,
         "text": "⚑ Fake：请求批准：Write team.md",
         "tone": "amber",
@@ -1777,9 +1765,9 @@
     "cards": [
       {
         "kind": "approval",
-        "key": "req-lead-0-1798565742210",
+        "key": "req-lead-0-1798593829458",
         "seq": 21,
-        "ts": 1798565742210,
+        "ts": 1798593829458,
         "pill": {
           "text": "审批",
           "tone": "red"
@@ -1804,7 +1792,7 @@
             "kind": "allow_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565742210",
+              "key": "req-lead-0-1798593829458",
               "subtask": "",
               "member": "lead",
               "allow": true,
@@ -1820,7 +1808,7 @@
             "kind": "reject_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565742210",
+              "key": "req-lead-0-1798593829458",
               "subtask": "",
               "member": "lead",
               "allow": false,
@@ -1839,7 +1827,7 @@
           "key": "o21approval",
           "kind": "approval",
           "seq": 21,
-          "ts": 1798565742210,
+          "ts": 1798593829458,
           "you": true,
           "title": "「Fake」等你拍板",
           "sub": "",
@@ -1852,7 +1840,7 @@
               "kind": "allow_once",
               "body": {
                 "type": "approve",
-                "key": "req-lead-0-1798565742210",
+                "key": "req-lead-0-1798593829458",
                 "subtask": "",
                 "member": "lead",
                 "allow": true,
@@ -1868,7 +1856,7 @@
               "kind": "reject_once",
               "body": {
                 "type": "approve",
-                "key": "req-lead-0-1798565742210",
+                "key": "req-lead-0-1798593829458",
                 "subtask": "",
                 "member": "lead",
                 "allow": false,
@@ -1883,7 +1871,7 @@
           ],
           "who": "lead",
           "text": "Write team.md",
-          "decision": "req-lead-0-1798565742210",
+          "decision": "req-lead-0-1798593829458",
           "options": [
             {
               "optionId": "a1",
@@ -1994,12 +1982,12 @@
         "pending": [],
         "requests": [
           {
-            "key": "req-lead-0-1798565742210",
+            "key": "req-lead-0-1798593829458",
             "row": 21
           }
         ],
         "retract": {
-          "id": "mmy8zlsht",
+          "id": "mmy9gbsr4",
           "text": "写一份说明 [ask-diff]",
           "images": []
         },
@@ -2026,8 +2014,8 @@
             "member": "lead",
             "running": false,
             "open": false,
-            "start": 1798565733566,
-            "end": 1798565733568,
+            "start": 1798593821133,
+            "end": 1798593821135,
             "stats": "改 1 个文件",
             "summary": "工作了 不到 1 秒 · 改 1 个文件",
             "step": null,
@@ -2087,10 +2075,10 @@
             "member": "lead",
             "running": false,
             "open": null,
-            "start": 1798565733575,
-            "end": 1798565742208,
+            "start": 1798593821141,
+            "end": 1798593829456,
             "stats": "",
-            "summary": "工作了 9 秒",
+            "summary": "工作了 8 秒",
             "step": null,
             "gap": "block"
           },
@@ -2128,8 +2116,8 @@
             "member": "lead",
             "running": true,
             "open": null,
-            "start": 1798565742209,
-            "end": 1798565742210,
+            "start": 1798593829456,
+            "end": 1798593829458,
             "stats": "",
             "summary": "",
             "step": null,
@@ -3480,7 +3468,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 1,
-        "ts": 1798565733531,
+        "ts": 1798593821099,
         "type": "run.created",
         "actor": "user",
         "text": "和 Fake 开始对话",
@@ -3505,13 +3493,13 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 7,
-        "ts": 1798565733566,
+        "ts": 1798593821133,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zllss",
+          "id": "mmy9gbmb0",
           "delivery": "prompt"
         }
       },
@@ -3519,7 +3507,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 9,
-        "ts": 1798565733567,
+        "ts": 1798593821134,
         "type": "session.notice",
         "actor": "lead",
         "text": "MCP server unavailable",
@@ -3533,7 +3521,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 11,
-        "ts": 1798565733567,
+        "ts": 1798593821134,
         "type": "member.message",
         "actor": "lead",
         "text": "回复：记一笔 [notice] [write todo.md]",
@@ -3545,7 +3533,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 12,
-        "ts": 1798565733568,
+        "ts": 1798593821135,
         "type": "member.status",
         "actor": "lead",
         "text": "这一轮已结束，等待你的消息",
@@ -3558,13 +3546,13 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 14,
-        "ts": 1798565733575,
+        "ts": 1798593821141,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zlltz",
+          "id": "mmy9gbmc5",
           "delivery": "prompt"
         }
       },
@@ -3572,7 +3560,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 16,
-        "ts": 1798565742208,
+        "ts": 1798593829455,
         "type": "member.message",
         "actor": "lead",
         "text": "第 1 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 2 行：一边写一边出现在会话里，视图跟着往下走。\n\n第 3 行：一边写一边出现在会话里，视图跟着往下…",
@@ -3584,7 +3572,7 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 17,
-        "ts": 1798565742208,
+        "ts": 1798593829456,
         "type": "member.status",
         "actor": "lead",
         "text": "这一轮已结束，等待你的消息",
@@ -3597,13 +3585,13 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 19,
-        "ts": 1798565742209,
+        "ts": 1798593829456,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zlsht",
+          "id": "mmy9gbsr4",
           "delivery": "prompt"
         }
       },
@@ -3611,12 +3599,12 @@
         "recordId": "chat",
         "owner": "solo",
         "seq": 21,
-        "ts": 1798565742210,
+        "ts": 1798593829458,
         "type": "approval.requested",
         "actor": "lead",
         "text": "请求批准：Write team.md",
         "data": {
-          "key": "req-lead-0-1798565742210",
+          "key": "req-lead-0-1798593829458",
           "member": "lead",
           "command": "Write team.md",
           "title": "Write team.md",
@@ -3654,18 +3642,18 @@
       "goal": "",
       "goalNow": null,
       "images": [],
-      "start": 1798565743199,
-      "now": 1798565743373,
+      "start": 1798593830421,
+      "now": 1798593830587,
       "paused": false,
-      "workdir": "/work/work/copies/rmy8zlt3s",
+      "workdir": "/work/work/copies/rmy9gbtcm",
       "repo": "/work/repo",
       "branch": "main",
       "merged": false,
       "target": "",
-      "ownBranch": "janus/rmy8zlt3s",
+      "ownBranch": "janus/rmy9gbtcm",
       "carried": 1,
       "git": false,
-      "baseRef": "a5603bf1862489a455dd9168c80940766013b110",
+      "baseRef": "d61e1de549635d409c0e60e35a9f8b96c767378a",
       "error": "",
       "kind": "chat"
     },
@@ -3683,7 +3671,7 @@
           "tone": "amber"
         },
         "line": "这一轮已结束，等待你的消息",
-        "beat": 1798565743233
+        "beat": 1798593830456
       }
     ],
     "inbox": [],
@@ -3691,7 +3679,7 @@
       {
         "name": "run-d75ae3e54b84.diff",
         "kind": "run_changes",
-        "path": "/work/data/chats/rmy8zlt3s/changes/run-d75ae3e54b84.diff",
+        "path": "/work/data/chats/rmy9gbtcm/changes/run-d75ae3e54b84.diff",
         "desc": "",
         "hash": "d75ae3e54b84",
         "bytes": null,
@@ -3704,7 +3692,7 @@
     "answers": {},
     "msgs": [
       {
-        "id": "mmy8zlt9b",
+        "id": "mmy9gbthy",
         "text": "改一下 [write agent.md]",
         "by": "user",
         "to": "lead",
@@ -3721,14 +3709,14 @@
     "deliveries": [],
     "leadReply": {
       "seq": 10,
-      "ts": 1798565743232,
+      "ts": 1798593830455,
       "text": "回复：改一下 [write agent.md]"
     },
     "seq": 12,
     "lines": {
       "1": {
         "kind": "divider",
-        "text": "对话 · Fake · 今天 11:35",
+        "text": "对话 · Fake · 今天 19:23",
         "sub": "从 main 切出副本，带上了 1 个没提交的文件"
       },
       "7": {
@@ -3813,7 +3801,7 @@
         "notes": {
           "1": {
             "note": "",
-            "git": "Git 仓库 /work/repo · 分支 main · 提交 a5603bf1"
+            "git": "Git 仓库 /work/repo · 分支 main · 提交 d61e1de5"
           }
         },
         "mode": {
@@ -3833,7 +3821,7 @@
         "pending": [],
         "requests": [],
         "retract": {
-          "id": "mmy8zlt9b",
+          "id": "mmy9gbthy",
           "text": "改一下 [write agent.md]",
           "images": []
         },
@@ -3860,8 +3848,8 @@
             "member": "lead",
             "running": false,
             "open": false,
-            "start": 1798565743230,
-            "end": 1798565743233,
+            "start": 1798593830454,
+            "end": 1798593830456,
             "stats": "改 1 个文件",
             "summary": "工作了 不到 1 秒 · 改 1 个文件",
             "step": null,
@@ -3997,7 +3985,7 @@
           {
             "name": "run-d75ae3e54b84.diff",
             "kind": "run_changes",
-            "path": "/work/data/chats/rmy8zlt3s/changes/run-d75ae3e54b84.diff",
+            "path": "/work/data/chats/rmy9gbtcm/changes/run-d75ae3e54b84.diff",
             "desc": "",
             "hash": "d75ae3e54b84",
             "bytes": null,
@@ -4011,12 +3999,12 @@
         "delivered": [],
         "written": [
           {
-            "path": "/work/work/copies/rmy8zlt3s/agent.md",
+            "path": "/work/work/copies/rmy9gbtcm/agent.md",
             "source": "written",
             "seq": 10,
             "label": "agent.md",
             "name": "agent.md",
-            "dir": "/work/work/copies/rmy8zlt3s"
+            "dir": "/work/work/copies/rmy9gbtcm"
           }
         ]
       },
@@ -4029,7 +4017,7 @@
           "diff": {
             "name": "run-d75ae3e54b84.diff",
             "kind": "run_changes",
-            "path": "/work/data/chats/rmy8zlt3s/changes/run-d75ae3e54b84.diff",
+            "path": "/work/data/chats/rmy9gbtcm/changes/run-d75ae3e54b84.diff",
             "desc": "",
             "hash": "d75ae3e54b84",
             "bytes": null,
@@ -4051,16 +4039,16 @@
     },
     "events": [
       {
-        "recordId": "rmy8zlt3s",
+        "recordId": "rmy9gbtcm",
         "owner": "solo",
         "seq": 1,
-        "ts": 1798565743199,
+        "ts": 1798593830421,
         "type": "run.created",
         "actor": "user",
         "text": "和 Fake 开始对话",
         "data": {
           "kind": "chat",
-          "workdir": "/work/work/copies/rmy8zlt3s",
+          "workdir": "/work/work/copies/rmy9gbtcm",
           "git": false,
           "agent": {
             "id": "fake",
@@ -4074,7 +4062,7 @@
             ],
             "leftOut": []
           },
-          "baseRef": "a5603bf1862489a455dd9168c80940766013b110",
+          "baseRef": "d61e1de549635d409c0e60e35a9f8b96c767378a",
           "place": {
             "why": "uncommitted",
             "files": 1
@@ -4086,24 +4074,24 @@
         }
       },
       {
-        "recordId": "rmy8zlt3s",
+        "recordId": "rmy9gbtcm",
         "owner": "solo",
         "seq": 7,
-        "ts": 1798565743230,
+        "ts": 1798593830454,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zlt9b",
+          "id": "mmy9gbthy",
           "delivery": "prompt"
         }
       },
       {
-        "recordId": "rmy8zlt3s",
+        "recordId": "rmy9gbtcm",
         "owner": "solo",
         "seq": 10,
-        "ts": 1798565743232,
+        "ts": 1798593830455,
         "type": "member.message",
         "actor": "lead",
         "text": "回复：改一下 [write agent.md]",
@@ -4112,10 +4100,10 @@
         }
       },
       {
-        "recordId": "rmy8zlt3s",
+        "recordId": "rmy9gbtcm",
         "owner": "solo",
         "seq": 11,
-        "ts": 1798565743233,
+        "ts": 1798593830456,
         "type": "member.status",
         "actor": "lead",
         "text": "这一轮已结束，等待你的消息",
@@ -4132,8 +4120,8 @@
       "goal": "测试",
       "goalNow": null,
       "images": [],
-      "start": 1798565742370,
-      "now": 1798565742994,
+      "start": 1798593829622,
+      "now": 1798593830225,
       "paused": false,
       "workdir": "/work/work/goals/goal",
       "repo": "/work/repo",
@@ -4143,7 +4131,7 @@
       "ownBranch": "janus/goal",
       "carried": 0,
       "git": true,
-      "baseRef": "a5603bf1862489a455dd9168c80940766013b110",
+      "baseRef": "d61e1de549635d409c0e60e35a9f8b96c767378a",
       "error": "",
       "kind": "goal"
     },
@@ -4165,15 +4153,15 @@
         "attempts": [
           {
             "n": 1,
-            "session": "s-bc6b6b5d7b96",
-            "start": 1798565742463,
+            "session": "s-11735f2a494f",
+            "start": 1798593829712,
             "status": "succeeded",
             "pill": {
               "text": "成功",
               "tone": "green"
             },
             "seq": 14,
-            "end": 1798565742540
+            "end": 1798593829779
           }
         ],
         "progress": 100.0,
@@ -4266,14 +4254,14 @@
           }
         },
         "seq": 25,
-        "ts": 1798565742994,
+        "ts": 1798593830225,
         "n": 1,
         "since": 0
       }
     ],
     "leadReply": {
       "seq": 23,
-      "ts": 1798565742630,
+      "ts": 1798593829884,
       "text": "目标已完成"
     },
     "seq": 25,
@@ -4281,7 +4269,7 @@
       "3": {
         "kind": "divider",
         "text": "目标 · 测试",
-        "git": "Git 仓库 /work/repo · 分支 main · 提交 a5603bf1"
+        "git": "Git 仓库 /work/repo · 分支 main · 提交 d61e1de5"
       },
       "9": {
         "kind": "prompt",
@@ -4373,7 +4361,7 @@
         "notes": {
           "3": {
             "note": "",
-            "git": "Git 仓库 /work/repo · 分支 main · 提交 a5603bf1"
+            "git": "Git 仓库 /work/repo · 分支 main · 提交 d61e1de5"
           }
         },
         "mode": {
@@ -4406,7 +4394,7 @@
             "id": -68,
             "post": {
               "seq": 8,
-              "ts": 1798565742420,
+              "ts": 1798593829673,
               "kind": "dispatch",
               "by": "lead",
               "group": true,
@@ -4436,8 +4424,8 @@
             "member": "lead",
             "running": false,
             "open": false,
-            "start": 1798565742421,
-            "end": 1798565742679,
+            "start": 1798593829673,
+            "end": 1798593829927,
             "stats": "用看板 1 次",
             "summary": "工作了 不到 1 秒 · 用看板 1 次",
             "step": null,
@@ -4460,7 +4448,7 @@
             "id": -116,
             "post": {
               "seq": 14,
-              "ts": 1798565742463,
+              "ts": 1798593829712,
               "kind": "start",
               "by": "m1",
               "subtask": "T1",
@@ -4475,7 +4463,7 @@
             "id": -180,
             "post": {
               "seq": 22,
-              "ts": 1798565742540,
+              "ts": 1798593829779,
               "kind": "result",
               "by": "m1",
               "subtask": "T1",
@@ -4512,7 +4500,7 @@
             "id": -204,
             "post": {
               "seq": 25,
-              "ts": 1798565742994,
+              "ts": 1798593830225,
               "kind": "delivery",
               "by": "lead",
               "group": true,
@@ -4716,7 +4704,7 @@
             },
             {
               "label": "会话",
-              "value": "s-bc6b6b5d7b96"
+              "value": "s-11735f2a494f"
             },
             {
               "label": "工作目录",
@@ -4727,7 +4715,7 @@
         }
       },
       "git": {
-        "from": "在副本里改，因为有 1 个文件没提交；从分支 main 的 a5603bf1 切出",
+        "from": "在副本里改，因为有 1 个文件没提交；从分支 main 的 d61e1de5 切出",
         "to": "交付时合并回 main",
         "look": null,
         "targets": [
@@ -4755,13 +4743,13 @@
       "from": null
     },
     "timeline": {
-      "from": 1798565742370,
-      "to": 1798565743370,
+      "from": 1798593829622,
+      "to": 1798593830622,
       "now": null,
       "line": "2 个人一共做了 不到 1 秒",
       "ticks": [
         {
-          "at": 1798565742370,
+          "at": 1798593829622,
           "label": "00:00"
         }
       ],
@@ -4781,8 +4769,8 @@
               "subtask": null,
               "attempt": null,
               "title": "收尾",
-              "startedAt": 1798565742420,
-              "endedAt": 1798565742679,
+              "startedAt": 1798593829672,
+              "endedAt": 1798593829927,
               "state": "done",
               "pill": {
                 "text": "做完",
@@ -4805,8 +4793,8 @@
               "subtask": "T1",
               "attempt": 1,
               "title": "T1",
-              "startedAt": 1798565742463,
-              "endedAt": 1798565742540,
+              "startedAt": 1798593829712,
+              "endedAt": 1798593829779,
               "state": "done",
               "pill": {
                 "text": "做完",
@@ -4822,7 +4810,7 @@
         "T1": [
           {
             "seq": 14,
-            "ts": 1798565742463,
+            "ts": 1798593829712,
             "kind": "start",
             "by": "m1",
             "subtask": "T1",
@@ -4832,7 +4820,7 @@
           },
           {
             "seq": 22,
-            "ts": 1798565742540,
+            "ts": 1798593829779,
             "kind": "result",
             "by": "m1",
             "subtask": "T1",
@@ -4852,7 +4840,7 @@
         "recordId": "goal",
         "owner": "run",
         "seq": 3,
-        "ts": 1798565742370,
+        "ts": 1798593829622,
         "type": "run.created",
         "actor": "user",
         "text": "创建目标：测试",
@@ -4860,7 +4848,7 @@
           "goal": "测试",
           "workdir": "/work/work/goals/goal",
           "git": true,
-          "baseRef": "a5603bf1862489a455dd9168c80940766013b110",
+          "baseRef": "d61e1de549635d409c0e60e35a9f8b96c767378a",
           "images": [],
           "outcome": "git:c12d7c0ed49ad9c7aa938743ba6fdee54b6b7fe1",
           "worktree": {
@@ -4879,14 +4867,14 @@
         "recordId": "goal",
         "owner": "run",
         "seq": 9,
-        "ts": 1798565742421,
+        "ts": 1798593829673,
         "type": "session.prompt",
         "actor": "janus",
         "to": "lead",
         "text": "向负责人发送目标提示",
         "data": {
           "channel": "goal",
-          "session": "s-837d5dff44a5",
+          "session": "s-1d4b4a610831",
           "prompt": "/goal 测试"
         }
       },
@@ -4894,7 +4882,7 @@
         "recordId": "goal",
         "owner": "run",
         "seq": 23,
-        "ts": 1798565742630,
+        "ts": 1798593829884,
         "type": "member.message",
         "actor": "lead",
         "text": "目标已完成",
@@ -4906,7 +4894,7 @@
         "recordId": "goal",
         "owner": "run",
         "seq": 24,
-        "ts": 1798565742679,
+        "ts": 1798593829927,
         "type": "member.status",
         "actor": "lead",
         "text": "目标已完成，可以继续对话或设置新的目标",
@@ -4923,8 +4911,8 @@
       "goal": "",
       "goalNow": null,
       "images": [],
-      "start": 1798565743411,
-      "now": 1798565743743,
+      "start": 1798593830625,
+      "now": 1798593830950,
       "paused": false,
       "workdir": "/work/repo",
       "repo": "",
@@ -4952,7 +4940,7 @@
           "tone": "amber"
         },
         "line": "这一轮已结束，等待你的消息",
-        "beat": 1798565743743
+        "beat": 1798593830950
       }
     ],
     "inbox": [],
@@ -4960,7 +4948,7 @@
     "answers": {},
     "msgs": [
       {
-        "id": "mmy8zltf7",
+        "id": "mmy9gbtnm",
         "text": "对账的两个问题",
         "by": "user",
         "to": "lead",
@@ -4974,7 +4962,7 @@
         "retracted": null
       },
       {
-        "id": "mmy8zltoc",
+        "id": "mmy9gbtwj",
         "text": "Fake 交回来了",
         "by": "janus",
         "to": "lead",
@@ -4987,7 +4975,7 @@
         "deliveredSeq": null,
         "retracted": null,
         "handed": {
-          "id": "rmy8zltio",
+          "id": "rmy9gbtr1",
           "title": "改 CSV 导出",
           "who": "Fake",
           "why": "done",
@@ -4999,14 +4987,14 @@
     "deliveries": [],
     "leadReply": {
       "seq": 19,
-      "ts": 1798565743742,
+      "ts": 1798593830950,
       "text": "unknown 完成"
     },
     "seq": 20,
     "lines": {
       "1": {
         "kind": "divider",
-        "text": "对话 · 接口人 · 今天 11:35",
+        "text": "对话 · 接口人 · 今天 19:23",
         "sub": "在 /work/repo 里看，不改；要改的派出去 · 删对话不影响这个文件夹"
       },
       "7": {
@@ -5028,11 +5016,11 @@
       },
       "13": {
         "kind": "dispatched",
-        "id": "rmy8zltio"
+        "id": "rmy9gbtr1"
       },
       "15": {
         "kind": "handedBack",
-        "id": "rmy8zltio",
+        "id": "rmy9gbtr1",
         "people": [
           {
             "id": "fake",
@@ -5056,9 +5044,9 @@
     "cards": [
       {
         "kind": "approval",
-        "key": "rmy8zltof/req-lead-0-1798565743833",
+        "key": "rmy9gbtwn/req-lead-0-1798593831040",
         "seq": 9,
-        "ts": 1798565743833,
+        "ts": 1798593831040,
         "pill": {
           "text": "审批",
           "tone": "red"
@@ -5079,7 +5067,7 @@
             "kind": "allow_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565743833",
+              "key": "req-lead-0-1798593831040",
               "subtask": "",
               "member": "lead",
               "allow": true,
@@ -5095,7 +5083,7 @@
             "kind": "reject_once",
             "body": {
               "type": "approve",
-              "key": "req-lead-0-1798565743833",
+              "key": "req-lead-0-1798593831040",
               "subtask": "",
               "member": "lead",
               "allow": false,
@@ -5107,7 +5095,7 @@
         "impact": "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。",
         "answerable": true,
         "of": {
-          "id": "rmy8zltof",
+          "id": "rmy9gbtwn",
           "owner": "solo",
           "title": "写说明",
           "people": [
@@ -5126,11 +5114,11 @@
             "avatar": "",
             "agentKind": "claude"
           },
-          "folder": "/work/work/copies/rmy8zltof"
+          "folder": "/work/work/copies/rmy9gbtwn"
         },
         "diffs": [
           {
-            "path": "/work/work/copies/rmy8zltof/team.md",
+            "path": "/work/work/copies/rmy9gbtwn/team.md",
             "added": 300,
             "removed": 0,
             "lines": [
@@ -6430,11 +6418,11 @@
         "pending": [],
         "requests": [
           {
-            "key": "rmy8zltof/req-lead-0-1798565743833"
+            "key": "rmy9gbtwn/req-lead-0-1798593831040"
           }
         ],
         "retract": {
-          "id": "mmy8zltf7",
+          "id": "mmy9gbtnm",
           "text": "对账的两个问题",
           "images": []
         },
@@ -6461,8 +6449,8 @@
             "member": "lead",
             "running": false,
             "open": false,
-            "start": 1798565743473,
-            "end": 1798565743596,
+            "start": 1798593830689,
+            "end": 1798593830805,
             "stats": "用看板 1 次",
             "summary": "工作了 不到 1 秒 · 用看板 1 次",
             "step": null,
@@ -6522,8 +6510,8 @@
             "member": "lead",
             "running": false,
             "open": false,
-            "start": 1798565743740,
-            "end": 1798565743743,
+            "start": 1798593830947,
+            "end": 1798593830950,
             "stats": "用看板 1 次",
             "summary": "工作了 不到 1 秒 · 用看板 1 次",
             "step": null,
@@ -6672,7 +6660,7 @@
         "waiting": 1,
         "items": [
           {
-            "id": "rmy8zltof",
+            "id": "rmy9gbtwn",
             "owner": "solo",
             "title": "写说明",
             "who": "Fake",
@@ -6694,7 +6682,7 @@
             "canStop": true
           },
           {
-            "id": "rmy8zltio",
+            "id": "rmy9gbtr1",
             "owner": "solo",
             "title": "改 CSV 导出",
             "who": "Fake",
@@ -6726,10 +6714,10 @@
     },
     "events": [
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 1,
-        "ts": 1798565743411,
+        "ts": 1798593830625,
         "type": "run.created",
         "actor": "user",
         "text": "和 接口人 开始对话",
@@ -6751,24 +6739,24 @@
         }
       },
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 7,
-        "ts": 1798565743473,
+        "ts": 1798593830689,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zltf7",
+          "id": "mmy9gbtnm",
           "delivery": "prompt"
         }
       },
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 11,
-        "ts": 1798565743535,
+        "ts": 1798593830748,
         "type": "member.message",
         "actor": "lead",
         "text": "unknown 完成",
@@ -6777,10 +6765,10 @@
         }
       },
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 12,
-        "ts": 1798565743536,
+        "ts": 1798593830749,
         "type": "member.status",
         "actor": "lead",
         "text": "这一轮已结束，等待你的消息",
@@ -6790,37 +6778,37 @@
         }
       },
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 13,
-        "ts": 1798565743596,
+        "ts": 1798593830805,
         "type": "work.dispatched",
         "actor": "lead",
         "text": "",
         "data": {
-          "id": "rmy8zltio",
+          "id": "rmy9gbtr1",
           "owner": "solo"
         }
       },
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 15,
-        "ts": 1798565743740,
+        "ts": 1798593830947,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zltoc",
+          "id": "mmy9gbtwj",
           "delivery": "prompt"
         }
       },
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 19,
-        "ts": 1798565743742,
+        "ts": 1798593830950,
         "type": "member.message",
         "actor": "lead",
         "text": "unknown 完成",
@@ -6829,10 +6817,10 @@
         }
       },
       {
-        "recordId": "rmy8zlteb",
+        "recordId": "rmy9gbtmp",
         "owner": "solo",
         "seq": 20,
-        "ts": 1798565743743,
+        "ts": 1798593830950,
         "type": "member.status",
         "actor": "lead",
         "text": "这一轮已结束，等待你的消息",
@@ -6849,18 +6837,18 @@
       "goal": "",
       "goalNow": null,
       "images": [],
-      "start": 1798565743596,
-      "now": 1798565743740,
+      "start": 1798593830805,
+      "now": 1798593830947,
       "paused": false,
-      "workdir": "/work/work/copies/rmy8zltio",
+      "workdir": "/work/work/copies/rmy9gbtr1",
       "repo": "/work/repo",
       "branch": "main",
       "merged": false,
       "target": "",
-      "ownBranch": "janus/rmy8zltio",
+      "ownBranch": "janus/rmy9gbtr1",
       "carried": 0,
       "git": false,
-      "baseRef": "a5603bf1862489a455dd9168c80940766013b110",
+      "baseRef": "d61e1de549635d409c0e60e35a9f8b96c767378a",
       "error": "",
       "kind": "chat"
     },
@@ -6878,7 +6866,7 @@
           "tone": "amber"
         },
         "line": "这一轮已结束，等待你的消息",
-        "beat": 1798565743630
+        "beat": 1798593830839
       }
     ],
     "inbox": [],
@@ -6886,7 +6874,7 @@
       {
         "name": "run-bc4650cc62c1.diff",
         "kind": "run_changes",
-        "path": "/work/data/chats/rmy8zltio/changes/run-bc4650cc62c1.diff",
+        "path": "/work/data/chats/rmy9gbtr1/changes/run-bc4650cc62c1.diff",
         "desc": "",
         "hash": "bc4650cc62c1",
         "bytes": null,
@@ -6899,7 +6887,7 @@
     "answers": {},
     "msgs": [
       {
-        "id": "mmy8zltkc",
+        "id": "mmy9gbtsl",
         "text": "改 CSV 导出 [write export.md]",
         "by": "janus",
         "to": "lead",
@@ -6916,14 +6904,14 @@
     "deliveries": [],
     "leadReply": {
       "seq": 10,
-      "ts": 1798565743629,
+      "ts": 1798593830839,
       "text": "回复：（来自接口人「接口人」，不是用户本人）\n改 CSV 导出 [write export.md]"
     },
     "seq": 12,
     "lines": {
       "1": {
         "kind": "divider",
-        "text": "对话 · Fake · 今天 11:35",
+        "text": "对话 · Fake · 今天 19:23",
         "sub": "从 main 切出副本，没带你没提交的内容"
       },
       "7": {
@@ -7018,7 +7006,7 @@
         "notes": {
           "1": {
             "note": "",
-            "git": "Git 仓库 /work/repo · 分支 main · 提交 a5603bf1"
+            "git": "Git 仓库 /work/repo · 分支 main · 提交 d61e1de5"
           }
         },
         "mode": {
@@ -7061,8 +7049,8 @@
             "member": "lead",
             "running": false,
             "open": false,
-            "start": 1798565743628,
-            "end": 1798565743630,
+            "start": 1798593830837,
+            "end": 1798593830839,
             "stats": "改 1 个文件",
             "summary": "工作了 不到 1 秒 · 改 1 个文件",
             "step": null,
@@ -7198,7 +7186,7 @@
           {
             "name": "run-bc4650cc62c1.diff",
             "kind": "run_changes",
-            "path": "/work/data/chats/rmy8zltio/changes/run-bc4650cc62c1.diff",
+            "path": "/work/data/chats/rmy9gbtr1/changes/run-bc4650cc62c1.diff",
             "desc": "",
             "hash": "bc4650cc62c1",
             "bytes": null,
@@ -7212,12 +7200,12 @@
         "delivered": [],
         "written": [
           {
-            "path": "/work/work/copies/rmy8zltio/export.md",
+            "path": "/work/work/copies/rmy9gbtr1/export.md",
             "source": "written",
             "seq": 10,
             "label": "export.md",
             "name": "export.md",
-            "dir": "/work/work/copies/rmy8zltio"
+            "dir": "/work/work/copies/rmy9gbtr1"
           }
         ]
       },
@@ -7230,7 +7218,7 @@
           "diff": {
             "name": "run-bc4650cc62c1.diff",
             "kind": "run_changes",
-            "path": "/work/data/chats/rmy8zltio/changes/run-bc4650cc62c1.diff",
+            "path": "/work/data/chats/rmy9gbtr1/changes/run-bc4650cc62c1.diff",
             "desc": "",
             "hash": "bc4650cc62c1",
             "bytes": null,
@@ -7244,7 +7232,7 @@
       "note": null,
       "dispatched": null,
       "from": {
-        "id": "rmy8zlteb",
+        "id": "rmy9gbtmp",
         "owner": "solo",
         "title": "对账的两个问题",
         "who": "接口人",
@@ -7266,16 +7254,16 @@
     },
     "events": [
       {
-        "recordId": "rmy8zltio",
+        "recordId": "rmy9gbtr1",
         "owner": "solo",
         "seq": 1,
-        "ts": 1798565743596,
+        "ts": 1798593830805,
         "type": "run.created",
         "actor": "user",
         "text": "接口人派给 Fake 一件事",
         "data": {
           "kind": "chat",
-          "workdir": "/work/work/copies/rmy8zltio",
+          "workdir": "/work/work/copies/rmy9gbtr1",
           "git": false,
           "agent": {
             "id": "fake",
@@ -7287,7 +7275,7 @@
             "carried": [],
             "leftOut": []
           },
-          "baseRef": "a5603bf1862489a455dd9168c80940766013b110",
+          "baseRef": "d61e1de549635d409c0e60e35a9f8b96c767378a",
           "place": {
             "why": "dispatched"
           },
@@ -7298,24 +7286,24 @@
         }
       },
       {
-        "recordId": "rmy8zltio",
+        "recordId": "rmy9gbtr1",
         "owner": "solo",
         "seq": 7,
-        "ts": 1798565743628,
+        "ts": 1798593830837,
         "type": "message.routed",
         "actor": "janus",
         "to": "lead",
         "text": "作为新的一轮发送",
         "data": {
-          "id": "mmy8zltkc",
+          "id": "mmy9gbtsl",
           "delivery": "prompt"
         }
       },
       {
-        "recordId": "rmy8zltio",
+        "recordId": "rmy9gbtr1",
         "owner": "solo",
         "seq": 10,
-        "ts": 1798565743629,
+        "ts": 1798593830839,
         "type": "member.message",
         "actor": "lead",
         "text": "回复：（来自接口人「接口人」，不是用户本人）\n改 CSV 导出 [write export.md]",
@@ -7324,10 +7312,10 @@
         }
       },
       {
-        "recordId": "rmy8zltio",
+        "recordId": "rmy9gbtr1",
         "owner": "solo",
         "seq": 11,
-        "ts": 1798565743630,
+        "ts": 1798593830839,
         "type": "member.status",
         "actor": "lead",
         "text": "这一轮已结束，等待你的消息",
@@ -7339,7 +7327,7 @@
     ]
   },
   "rowDispatching": {
-    "id": "rmy8zlteb",
+    "id": "rmy9gbtmp",
     "goal": "对账的两个问题",
     "workdir": "/work/repo",
     "snapshot": {
@@ -7350,7 +7338,7 @@
       }
     },
     "status": "running",
-    "createdAt": 1798565743411,
+    "createdAt": 1798593830625,
     "kind": "chat",
     "origin": "user",
     "queuePosition": null,
@@ -7369,7 +7357,7 @@
       "tone": "blue"
     },
     "waiting": 0,
-    "time": "11:35",
+    "time": "19:23",
     "delete": {
       "ok": true
     },
@@ -7382,9 +7370,9 @@
       "label": "等你审批",
       "records": [
         {
-          "id": "rmy8zltof",
+          "id": "rmy9gbtwn",
           "goal": "写说明",
-          "workdir": "/work/work/copies/rmy8zltof",
+          "workdir": "/work/work/copies/rmy9gbtwn",
           "snapshot": {
             "project": {
               "id": "ws",
@@ -7393,10 +7381,10 @@
             }
           },
           "status": "running",
-          "createdAt": 1798565743798,
+          "createdAt": 1798593831006,
           "kind": "chat",
           "origin": "chat",
-          "chatId": "rmy8zlteb",
+          "chatId": "rmy9gbtmp",
           "queuePosition": null,
           "owner": "solo",
           "title": "写说明",
@@ -7425,9 +7413,9 @@
           "under": null
         },
         {
-          "id": "rmy8zltio",
+          "id": "rmy9gbtr1",
           "goal": "改 CSV 导出",
-          "workdir": "/work/work/copies/rmy8zltio",
+          "workdir": "/work/work/copies/rmy9gbtr1",
           "snapshot": {
             "project": {
               "id": "ws",
@@ -7436,10 +7424,10 @@
             }
           },
           "status": "running",
-          "createdAt": 1798565743596,
+          "createdAt": 1798593830805,
           "kind": "chat",
           "origin": "chat",
-          "chatId": "rmy8zlteb",
+          "chatId": "rmy9gbtmp",
           "queuePosition": null,
           "owner": "solo",
           "title": "改 CSV 导出",
@@ -7457,7 +7445,7 @@
             "tone": "blue"
           },
           "waiting": 0,
-          "time": "11:35",
+          "time": "19:23",
           "delete": {
             "ok": true
           },

@@ -171,6 +171,16 @@ async fn a_stopped_run_lets_its_agent_go() {
     let refused = format!("{:#}", h.app.holding.delete_agent("fake").unwrap_err());
     assert!(refused.contains("团队预设「队」里还有它"), "{refused}");
     h.app.library.delete_preset(&preset.id).unwrap();
+    // And so does the project whose work goes to it.
+    let refused = format!("{:#}", h.app.holding.delete_agent("fake").unwrap_err());
+    assert!(refused.contains("项目「ws」还在用它"), "{refused}");
+    let db = &h.app.k.db;
+    let mut other = db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    other["id"] = json!("other");
+    db.put_config(ConfigKind::Agent, "other", &other, 0).unwrap();
+    let mut project = db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
+    project["who"] = json!({ "agent": "other" });
+    db.put_config(ConfigKind::Project, "ws", &project, 0).unwrap();
     h.app.holding.delete_agent("fake").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -164,7 +164,7 @@ def try_agent(ctx, kind, name, mode=None, projects=None):
         if mode:
             employee["session"] = {"mode": mode}
         ctx.api("POST", "/api/setup/employees", employee)
-        ctx.api("POST", "/api/setup/projects", {"id": f"p-{name}", "name": name, "path": repo, "who": {"employee": f"e-{name}"}, "readCommits": False})
+        ctx.api("POST", "/api/setup/projects", {"id": f"p-{name}", "name": name, "path": repo, "who": {"agent": agent["id"]}, "readCommits": False})
         chat = ctx.run(ctx.api("POST", "/api/start", {"who": {"employee": f"e-{name}"}, "project": f"p-{name}", "text": "hello"})["id"])
         try:
             wait(lambda: any(DONE in str(e["data"].get("text")) for e in chat.has("member.message")), f"{name} 的回复", 150)

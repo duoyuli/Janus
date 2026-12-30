@@ -207,7 +207,7 @@ fn workspaces_become_teams() {
     let mut conn = Connection::open(&path).unwrap();
 
     let project = config(&conn, "project", "w");
-    assert_eq!((&project["name"], &project["who"]), (&json!("W"), &json!({ "preset": "p-w" })));
+    assert_eq!((&project["name"], &project["who"]), (&json!("W"), &json!({ "agent": "" })));
     assert_eq!(config(&conn, "loop", "l")["project"], "w");
     assert!(config(&conn, "loop", "l").get("workspace").is_none());
     let run = |conn: &Connection, id: &str| -> Value {

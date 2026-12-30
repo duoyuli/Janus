@@ -438,14 +438,6 @@ fn merged(m: &Merge, employees: &[Employee], places: Places, cannot_lead: Option
         }
         Ok(after)
     };
-    // Who does the work someone who leaves did, in the place they did it.
-    let handed = |who: &Who, place: &dyn Fn() -> String| -> Result<Option<Who>> {
-        Ok(match who {
-            Who::Team(team) if team.seats.iter().any(|s| leaves(&s.who)) => Some(Who::Team(team_of(team, place())?)),
-            who if who.one().is_some_and(|w| leaves(&w)) => Some(one.clone().into()),
-            _ => None,
-        })
-    };
     let mut changed_presets = vec![];
     for mut p in places.presets {
         if !p.seats.iter().any(|s| leaves(&s.who)) {
@@ -457,14 +449,8 @@ fn merged(m: &Merge, employees: &[Employee], places: Places, cannot_lead: Option
     }
     let mut changed_projects = vec![];
     for mut p in places.projects {
-        let mut changed = false;
-        if let Some(who) = handed(&p.who, &|| format!("项目「{}」的队伍", p.name))? {
-            (p.who, changed) = (who, true);
-        }
         if p.keeper.as_ref().is_some_and(leaves) {
-            (p.keeper, changed) = (Some(one.clone()), true);
-        }
-        if changed {
+            p.keeper = Some(one.clone());
             changed_projects.push(p);
         }
     }
@@ -475,8 +461,11 @@ fn merged(m: &Merge, employees: &[Employee], places: Places, cannot_lead: Option
             (l.by, changed) = (one.clone(), true);
         }
         let to = match &l.to {
-            Some(to) => handed(to, &|| format!("值班「{}」交给的队伍", l.title()))?,
-            None => None,
+            Some(Who::Team(team)) if team.seats.iter().any(|s| leaves(&s.who)) => {
+                Some(Who::Team(team_of(team, format!("值班「{}」交给的队伍", l.title()))?))
+            }
+            Some(to) if to.one().is_some_and(|w| leaves(&w)) => Some(one.clone().into()),
+            _ => None,
         };
         if to.is_some() {
             (l.to, changed) = (to, true);

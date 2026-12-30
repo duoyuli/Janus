@@ -100,7 +100,7 @@ async fn the_page_is_told_what_starting_would_do() {
         .library
         .save_project(&ProjectInput {
             path: Some(dir.written()),
-            who: Some(serde_json::from_value(one.clone()).unwrap()),
+            who: Some(janus_model::who::Who::Agent("fake".into())),
             ..ProjectInput::default()
         })
         .unwrap();
@@ -109,8 +109,9 @@ async fn the_page_is_told_what_starting_would_do() {
     assert!(d["place"]["line"].as_str().unwrap().contains("不是 Git 仓库") && d["place"]["branch"].is_null(), "{d}");
     assert!(d["warnings"][0].as_str().unwrap().contains("还开着对话「你好」"), "{d}");
 
-    // Nobody named: the project's own, or whom the person last chatted with.
-    assert_eq!(draft(json!({ "project": project.id })).await["who"], one);
+    // Nobody named: the project's Agent, or the one the person last chatted with.
+    let d = draft(json!({ "project": project.id })).await;
+    assert_eq!((&d["who"], &d["team"]), (&json!({ "agent": "fake" }), &json!(false)));
     let d = draft(json!({})).await;
     assert_eq!((&d["who"], &d["place"]), (&json!({ "agent": "fake" }), &Value::Null));
 

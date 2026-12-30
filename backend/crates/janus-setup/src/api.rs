@@ -27,10 +27,7 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
     let projects = library
         .projects()?
         .into_iter()
-        .map(|project| {
-            let people = library.crew(&project.who).map(|c| c.people()).unwrap_or_default();
-            Ok(ProjectWho { name: library.who_name(&project.who, lang)?, people, project })
-        })
+        .map(|project| Ok(ProjectWho { name: library.who_name(&project.who.clone().into(), lang)?, project }))
         .collect::<anyhow::Result<_>>()?;
     let (usages, in_use) = (library.employee_usages(lang)?, library.employees_in_use(lang)?);
     let mut view = crate::view::setup(
@@ -42,7 +39,7 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
         library.preset_delete_notes(lang)?,
         lang,
     );
-    view["defaultWho"] = json!({ "temporary": library.temporary_who()?, "project": library.new_project_who()? });
+    view["defaultWho"] = json!(library.default_agent()?);
     view["byAgent"] = crate::view::status::by_agent(lang);
     reply(view)
 }

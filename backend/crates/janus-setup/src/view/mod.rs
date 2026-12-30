@@ -15,7 +15,7 @@ use janus_library::employee::usage::Usage;
 use janus_library::employee::{Employee, EmployeeView};
 use janus_library::preset::Preset;
 use janus_library::project::Project;
-use janus_model::who::{One, Who};
+use janus_model::who::One;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -503,17 +503,15 @@ struct SimilarEmployee<'a> {
     line: String,
 }
 
-/// A project with who its work goes to by default, looked up (`Library::crew`, `who_name`): the
-/// people, the lead first, none when the preset is gone.
+/// A project with what the Agent its work goes to is called (`Library::who_name`).
 pub struct ProjectWho {
     pub project: Project,
     pub name: String,
-    pub people: Vec<One>,
 }
 
 /// Everything the setup screens need in one answer (`GET /api/setup`): each employee with why it
 /// cannot run, how much it is used and what keeps it from being deleted (`use_of`), those most at
-/// work lately first, each project and team preset with what keeps its people from working, and the
+/// work lately first, each project and team preset with what keeps its Agent or its people from working, and the
 /// employee groups, none of which has anyone archived, and the way into a chat with 接口人
 /// (`liaison`), null when it is not there.
 pub fn setup(
@@ -565,7 +563,7 @@ pub fn setup(
         .iter()
         .map(|p| SetupProject {
             who_name: &p.name,
-            problems: readiness::problems(&p.people, &employees, &agents, lang),
+            problems: readiness::problems(&[p.project.who.clone().into()], &employees, &agents, lang),
             shared_context_status: readiness::shared_context_status(&p.project, lang),
             about_you_status: readiness::about_you_status(&p.project, lang),
             project: &p.project,
@@ -579,11 +577,6 @@ pub fn setup(
             SetupPreset {
                 line: readiness::team_line(&team, &employees, &agents, lang),
                 problems: readiness::problems(&people, &employees, &agents, lang),
-                used_by: projects
-                    .iter()
-                    .filter(|p| p.project.who == Who::Preset(preset.id.clone()))
-                    .map(|p| p.project.name.as_str())
-                    .collect(),
                 delete_note: preset_delete_note(&preset.id),
                 preset,
             }
@@ -651,8 +644,8 @@ struct Named<'a> {
     name: &'a str,
 }
 
-/// A project as `GET /api/setup` lists it: the record, what its default is called, what keeps those
-/// people from working and its lines.
+/// A project as `GET /api/setup` lists it: the record, what the Agent its work goes to is called,
+/// what keeps that from working and its lines.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetupProject<'a> {
@@ -665,7 +658,7 @@ struct SetupProject<'a> {
 }
 
 /// A team preset as `GET /api/setup` lists it: the record, its people in a line, what keeps them
-/// from working, the projects it is the default of, and what deleting it does, for the confirmation.
+/// from working, and what deleting it does, for the confirmation.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetupPreset<'a> {
@@ -673,7 +666,6 @@ struct SetupPreset<'a> {
     preset: &'a Preset,
     line: String,
     problems: Vec<readiness::Problem>,
-    used_by: Vec<&'a str>,
     delete_note: String,
 }
 

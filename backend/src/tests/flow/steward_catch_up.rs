@@ -40,8 +40,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     janus_steward::testkit::set_up(&h.app.steward, json!({}));
     let before = now_ms();
     h.app.k.db.set_team_events_read_to(before).unwrap();
-    let run =
-        h.app.runs.enqueue(NewGoal { goal: "人自己提的".into(), project: "ws".into(), ..Default::default() }).await;
+    let run = h.app.runs.enqueue(ws_goal("人自己提的")).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
     for q in ["用 A 还是 B？", "要不要发版？"] {
@@ -102,8 +101,7 @@ async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let h = harness("steward-lagged", &[("lead", false)], json!({}));
     janus_steward::testkit::stand_in_sidecar(&h.app.steward);
     janus_steward::testkit::set_up(&h.app.steward, json!({}));
-    let run =
-        h.app.runs.enqueue(NewGoal { goal: "落后时补上".into(), project: "ws".into(), ..Default::default() }).await;
+    let run = h.app.runs.enqueue(ws_goal("落后时补上")).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
     let (text, err) =

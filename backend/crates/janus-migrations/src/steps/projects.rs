@@ -1,14 +1,15 @@
 //! Data version 132: a team was a folder and its people at once; now the folder is a project and
 //! the people are a preset any project may use. Everything that named a team by id names the
-//! project; the steward's own tables are in `projects_steward`.
+//! project; the steward's own tables are in `projects_steward`. Data version 165: a project's work
+//! goes to an Agent by default, to nobody else.
 
 use super::super::left_alone;
 use super::projects_steward::{self, Moved};
 use super::rename_column;
 use anyhow::Result;
-use rusqlite::{Transaction, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// One of the old teams, with when a goal last began in it.
 struct Team {
@@ -359,4 +360,83 @@ fn events_name_their_project(tx: &Transaction, moved: &Moved) -> Result<usize> {
         )?;
     }
     Ok(changed)
+}
+
+/// A project, one still being cloned too, keeps an Agent as who its work goes to: the one itself,
+/// the one a digital employee runs on, the one the lead of a team runs on. Where that one or whoever
+/// ran on it is gone, it is the Agent the person chatted with last, else one that passed its check,
+/// else any; with no Agent at all, one by no id, which the app says to change. A goal run not set up
+/// yet that named nobody was for its project's team, and names that first: the upgrade gives it to
+/// nobody else. Done already, nothing is left to do.
+pub fn work_goes_to_an_agent(tx: &Transaction) -> Result<usize> {
+    let mut changed = waiting_runs_name_their_team(tx)?;
+    let agents = configs(tx, "agent")?;
+    let (employees, presets) = (configs(tx, "employee")?, configs(tx, "preset")?);
+    let there = |id: &str| agents.iter().any(|(a, _)| a == id);
+    let of_one = |one: &Value| match one["employee"].as_str() {
+        Some(id) => employees.iter().find(|(e, _)| e == id).map(|(_, e)| e["agent"].clone()),
+        None => Some(one["agent"].clone()),
+    };
+    let of = |who: &Value| -> Option<String> {
+        let agent = match who["preset"].as_str() {
+            Some(id) => presets.iter().find(|(p, _)| p == id).and_then(|(_, p)| of_one(&p["lead"])),
+            None if who["team"].is_object() => of_one(&who["team"]["lead"]),
+            None => of_one(who),
+        };
+        agent?.as_str().filter(|id| there(id)).map(str::to_string)
+    };
+    let last: Option<String> = tx
+        .query_row(
+            "SELECT CASE WHEN json_valid(snapshot) THEN json_extract(snapshot, '$.members[0].agent') END FROM solos
+             WHERE kind = 'chat' AND origin = 'user' ORDER BY created_at DESC, id DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let instead = last
+        .filter(|id| there(id))
+        .or_else(|| agents.iter().find(|(_, a)| a["status"] == "ok").or(agents.first()).map(|(id, _)| id.clone()))
+        .unwrap_or_default();
+    let keep = |project: &mut Map<String, Value>| {
+        let was = project.get("who").cloned().unwrap_or_default();
+        let who = json!({ "agent": of(&was).unwrap_or_else(|| instead.clone()) });
+        project.insert("who".into(), who.clone());
+        who != was
+    };
+    changed += super::super::edit_configs(tx, "project", |_, p| keep(p))?;
+    changed += super::super::edit_configs(tx, "project_clone", |_, c| {
+        c.get_mut("project").and_then(Value::as_object_mut).is_some_and(&keep)
+    })?;
+    Ok(changed)
+}
+
+/// Goal runs with no members yet that say nothing of who they are for take their project's team, as
+/// starting one did. One of a project whose work went to one person never started, and still says so
+/// when it is.
+fn waiting_runs_name_their_team(tx: &Transaction) -> Result<usize> {
+    let teams: HashMap<String, Value> = configs(tx, "project")?
+        .into_iter()
+        .map(|(id, p)| (id, p["who"].clone()))
+        .filter(|(_, who)| who["preset"].is_string() || who["team"].is_object())
+        .collect();
+    edit_snapshots(tx, "runs", |_, _, s| {
+        if s.contains_key("members") || s.get("who").is_some_and(|who| !who.is_null()) {
+            return false;
+        }
+        let project = s.get("project").and_then(|p| p["id"].as_str());
+        let Some(team) = project.and_then(|id| teams.get(id)) else { return false };
+        s.insert("who".into(), team.clone());
+        true
+    })
+}
+
+/// The setup objects of `kind`, by id, those first that were made first; one that does not read is
+/// nobody.
+fn configs(tx: &Transaction, kind: &str) -> Result<Vec<(String, Value)>> {
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, data FROM configs WHERE kind = ?1 ORDER BY rowid")?
+        .query_map([kind], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows.into_iter().map(|(id, data)| (id, serde_json::from_str(&data).unwrap_or_default())).collect())
 }

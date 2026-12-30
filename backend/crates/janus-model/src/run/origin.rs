@@ -12,8 +12,9 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default)]
 pub struct NewGoal {
     pub project: String,
-    /// The team that works on it; `None` for the one the project's work goes to by default.
-    pub who: Option<Who>,
+    /// The team that works on it. Whoever starts it says which: a project's default is an Agent, whose
+    /// work is a chat.
+    pub who: Who,
     pub goal: String,
     /// Images that go with it: `[{data (base64), name}]`, see `attachments`.
     pub images: Vec<Value>,

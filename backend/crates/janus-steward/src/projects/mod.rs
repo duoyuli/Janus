@@ -53,7 +53,7 @@ use janus_model::record::goal_title;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::origin::{NewGoal, Origin};
 use janus_model::run::status::MergeState;
-use janus_model::who::{One, Team, Who};
+use janus_model::who::{JustAgent, Team, Who};
 use janus_session::InputAction;
 use janus_session::action::{ActionRequest, By, RecordAction, Refused, SessionAction, SessionTarget};
 use janus_session::row_title;
@@ -99,8 +99,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::ListProjects,
             tr!(
                 l,
-                "列出用户的所有项目：名字、文件夹、派活要不要用户确认、活默认交给谁、共享资料的开头、值班，以及最近的目标和提出的日期。goals 写每个项目看几个目标，不写是 5 个。",
-                "List all the person's projects: name, folder, whether work handed off there waits for the person's go, who its work goes to by default, the start of its shared context, Loops, and latest goals with the day each was asked. `goals` is how many of them to list for each project, 5 when left out."
+                "列出用户的所有项目：名字、文件夹、派活要不要用户确认、默认交给哪个 Agent、共享资料的开头、值班，以及最近的目标和提出的日期。goals 写每个项目看几个目标，不写是 5 个。",
+                "List all the person's projects: name, folder, whether work handed off there waits for the person's go, the Agent its work goes to by default, the start of its shared context, Loops, and latest goals with the day each was asked. `goals` is how many of them to list for each project, 5 when left out."
             ),
             json!({ "goals": { "type": "integer" } }),
             &[],
@@ -129,12 +129,12 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::Dispatch,
             tr!(
                 l,
-                "把用户这条消息要做的事交出去：project 写在哪个项目里做，不写就是临时对话，在新的空目录里做；who 写谁来做（list_people 里的名字或 id），不写就交给项目默认的那位或那个团队，临时对话用用户上次对话用的 Agent。who 是团队预设时是团队任务，是一名数字员工或一个 Agent 时是和它的对话；临时对话只能给一个人。goal 写要达成什么，第一行是标题；context 只写对方用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息在一个项目里，团队任务和对话各只交一次。结果会说是起草了、等用户确认，还是已经派出：由用户在项目页上设的决定，你不要去改。",
-                "Hand off what the person asks in this message: `project` is where it is done (none for a temporary chat, in a new empty directory); `who` does it (a name or id from list_people; none for who the project's work goes to by default, or, in a temporary chat, the Agent the person last chatted with). A team preset makes it a team's run, a digital employee or an Agent a chat with them; a temporary chat takes one person only. `goal` says what is to be achieved, its first line the title; `context` only what they need for it and do not know (may be empty). Janus adds the person's own words; do not copy them. In one project a message makes one run and one chat at most. The result says whether it is a draft waiting for the person's go or went already: the person sets which on the project's page; do not change it."
+                "把用户这条消息要做的事交出去：project 写在哪个项目里做，不写就是临时对话，在新的空目录里做；who 写谁来做（list_people 里的名字或 id），不写就是和一个 Agent 的对话：项目里是项目默认的那个，临时对话是用户上次对话用的；要团队做，who 必须写团队预设。who 是团队预设时是团队任务，是一名数字员工或一个 Agent 时是和它的对话；临时对话只能给一个人。goal 写要达成什么，第一行是标题；context 只写对方用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息在一个项目里，团队任务和对话各只交一次。结果会说是起草了、等用户确认，还是已经派出：由用户在项目页上设的决定，你不要去改。",
+                "Hand off what the person asks in this message: `project` is where it is done (none for a temporary chat, in a new empty directory); `who` does it (a name or id from list_people; none for a chat with one Agent: the project's default one, or, in a temporary chat, the one the person last chatted with; for a team, `who` has to name the team preset). A team preset makes it a team's run, a digital employee or an Agent a chat with them; a temporary chat takes one person only. `goal` says what is to be achieved, its first line the title; `context` only what they need for it and do not know (may be empty). Janus adds the person's own words; do not copy them. In one project a message makes one run and one chat at most. The result says whether it is a draft waiting for the person's go or went already: the person sets which on the project's page; do not change it."
             ),
             json!({
                 "project": { "type": "string", "description": tr!(l, "项目的名字或 id；临时对话不写", "The project's name or id; none for a temporary chat") },
-                "who": { "type": "string", "description": tr!(l, "数字员工、Agent 或团队预设的名字或 id；不写用默认的", "A digital employee, an Agent or a team preset, by name or id; none for the default") },
+                "who": { "type": "string", "description": tr!(l, "数字员工、Agent 或团队预设的名字或 id；不写用默认的 Agent", "A digital employee, an Agent or a team preset, by name or id; none for the default Agent") },
                 "goal": { "type": "string" },
                 "context": { "type": "string" },
             }),
@@ -280,8 +280,8 @@ impl Steward {
         }
     }
 
-    /// Every project of the person's: its folder, whether work goes there without the person's go, who its
-    /// work goes to, its shared context, Loops and latest `goals`, each with the day it was asked.
+    /// Every project of the person's: its folder, whether work goes there without the person's go, the
+    /// Agent its work goes to, its shared context, Loops and latest `goals`, each with the day it was asked.
     fn list_projects(&self, s: &Settings, goals: usize, l: Lang) -> Result<String> {
         let projects = self.library.projects()?;
         if projects.is_empty() {
@@ -296,10 +296,7 @@ impl Steward {
                 true => tr!(l, "派活直接派出", "work goes at once"),
                 false => tr!(l, "派活先起草，等用户确认", "work is drafted for the person's go"),
             };
-            let who = match DispatchTarget::of(&p.who) {
-                DispatchTarget::Team => tr!(l, "{}（团队）", "{} (a team)", self.who_name(&p.who, l)),
-                DispatchTarget::Chat => self.who_name(&p.who, l),
-            };
+            let who = self.who_name(&p.who.clone().into(), l);
             let its_loops: Vec<String> = loops
                 .iter()
                 .filter(|d| d.project == p.id)
@@ -425,7 +422,7 @@ impl Steward {
             l,
             "把事交出去：先定在哪个项目做，再定谁来做。都用 dispatch。平时它只起草，用户确认了才派出；用户在项目页上打开了「让管家直接开工」的项目，它直接派出，马上开始。\n\
              - 项目是用户的一个文件夹（详情和值班用 list_projects 查）：\n{}\n\
-             - 谁来做（用 list_people 查）：目标大、要拆开做和验证交付的，交给一个团队预设，是团队任务；一个人就能做完的，交给一名数字员工或一个 Agent，是对话；要做什么还没说清，或者一句话里有好几件事的，有标着「可以派活」的数字员工就交给他：他在项目里弄清楚，再派给 Agent 或团队做，要问用户的会回到这里。不写 who 就交给项目默认的，用户点名了谁就写谁。\n\
+             - 谁来做（用 list_people 查）：目标大、要拆开做和验证交付的，交给一个团队预设，是团队任务；一个人就能做完的，交给一名数字员工或一个 Agent，是对话；要做什么还没说清，或者一句话里有好几件事的，有标着「可以派活」的数字员工就交给他：他在项目里弄清楚，再派给 Agent 或团队做，要问用户的会回到这里。要团队或数字员工做，who 必须写出来：不写只会和项目默认的那个 Agent 开对话。用户点名了谁就写谁。\n\
              - 不需要用户文件夹的事（调研、写文档、写脚本处理数据），不写 project，开一个临时对话，在新的空目录里做，只能给一个人。\n\
              - goal 写清要达成什么，context 只写对方用得上、它又不知道的背景；用户的原话由 Janus 附上。\n\
              - 拿不准在哪个项目做、交给谁就先问用户，不要猜。你不能新建或修改项目和团队预设；草稿的项目和谁来做，用户都可以改。\n\
@@ -439,7 +436,7 @@ impl Steward {
              - 没合并的交付，要用户自己在 Mac 上那个任务的对话里说合并，你转告的不算，你也没有这个工具：用户让你合并时告诉他去那里说。",
             "Handing work off: first which project it is done in, then who does it. Both with dispatch. Normally it only drafts, and the draft goes once the person says so; in a project whose page has \"Let the steward start work directly\" on, it sends at once and work starts.\n\
              - A project is one of the person's folders (details and Loops with list_projects):\n{}\n\
-             - Who does it (list_people): a big goal, to be split up, checked and delivered, goes to a team preset and is a team's run; what one person can finish goes to a digital employee or an Agent and is a chat; something not clear yet, or several things at once, goes to a digital employee who may dispatch work, if there is one: they find out in the project what is meant and have others do it, and what they must ask the person comes back here. With no `who` it goes to who the project's work goes to by default; name whom the person named.\n\
+             - Who does it (list_people): a big goal, to be split up, checked and delivered, goes to a team preset and is a team's run; what one person can finish goes to a digital employee or an Agent and is a chat; something not clear yet, or several things at once, goes to a digital employee who may dispatch work, if there is one: they find out in the project what is meant and have others do it, and what they must ask the person comes back here. For a team or a digital employee, `who` has to say so: with none it is only a chat with the project's default Agent. Name whom the person named.\n\
              - Work that needs none of the person's folders (research, a document, a script for some data): no `project`, a temporary chat in a new empty directory, with one person only.\n\
              - `goal` says what is to be achieved, `context` only background they need and do not know; Janus adds the person's own words.\n\
              - When unsure which project it belongs in or who it goes to, ask the person; never guess. You cannot create or change projects or team presets; the person may change a draft's project and who does it.\n\
@@ -719,8 +716,8 @@ mod tests {
         assert!(app.k.db.messages(0).is_err());
     }
 
-    /// An app with an Agent and two employees, and `project(name, context, who)` to make a project
-    /// in a folder of its own.
+    /// An app with an Agent and two employees, and `project(name, context)` to make a project in a
+    /// folder of its own.
     fn peopled(name: &str) -> (std::path::PathBuf, std::sync::Arc<crate::Steward>) {
         let dir = janus_base::testkit::scratch::dir(name);
         let app = crate::testkit::steward(&dir);
@@ -733,22 +730,22 @@ mod tests {
         (dir, app)
     }
 
-    fn project(app: &crate::Steward, dir: &std::path::Path, name: &str, context: &str, who: Value) -> Project {
+    fn project(app: &crate::Steward, dir: &std::path::Path, name: &str, context: &str) -> Project {
         let folder = dir.join(name.to_lowercase());
         std::fs::create_dir_all(&folder).unwrap();
+        let who = json!({ "agent": "codex-1" });
         let body = json!({ "name": name, "path": folder.written(), "who": who, "sharedContext": context });
         app.library.save_project(&janus_base::testkit::input(body)).unwrap()
     }
 
     /// The steward sees every project, each with its folder, whether work goes there without the
-    /// person's go, who its work goes to, its shared context, its Loops and its goals. A project
+    /// person's go, the Agent its work goes to, its shared context, its Loops and its goals. A project
     /// made waits for their go until they turn that off for it; one that is gone is not kept.
     #[test]
     fn the_steward_lists_every_project_and_how_work_goes_there() {
         let (dir, app) = peopled("steward-list-projects");
-        let team = json!({ "team": { "lead": { "employee": "ada" }, "seats": [{ "employee": "ada" }, { "employee": "bob" }] } });
-        let seen = project(&app, &dir, "Site", "Deploy on Fridays", team);
-        let quick = project(&app, &dir, "Quick", "", json!({ "employee": "bob" }));
+        let seen = project(&app, &dir, "Site", "Deploy on Fridays");
+        let quick = project(&app, &dir, "Quick", "");
         let on = |id: &str| app.steward_settings().unwrap().auto_dispatches(id);
         assert!(!on(&seen.id) && !on(&quick.id), "a project made waits for the person's go");
         assert!(!on(""), "a temporary chat has no switch");
@@ -766,9 +763,9 @@ mod tests {
         assert_eq!(
             listed,
             format!(
-                "Site ({}) · folder site · work is drafted for the person's go\nWork goes to: One-off team (a team)\n\
+                "Site ({}) · folder site · work is drafted for the person's go\nWork goes to: codex-1\n\
                  Shared context: Deploy on Fridays\nLoops:\n  (none)\nLatest goals:\n  (none)\n\n\
-                 Quick ({}) · folder quick · work goes at once\nWork goes to: Bob\n\
+                 Quick ({}) · folder quick · work goes at once\nWork goes to: codex-1\n\
                  Shared context: (none)\nLoops:\n  (none)\nLatest goals:\n  (none)",
                 seen.id, quick.id
             )
@@ -781,15 +778,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Where a goal goes: to who the project's work goes to unless someone is named, by id or name;
-    /// no project is a temporary chat, with one person only. A name nobody
+    /// Where a goal goes: to a chat with the Agent the project's work goes to unless someone is named,
+    /// by id or name; no project is a temporary chat, with one person only. A name nobody
     /// or more than one goes by is refused.
     #[test]
     fn a_goal_goes_to_a_project_and_to_someone() {
         let (dir, app) = peopled("steward-dispatch-to");
         let preset = json!({ "id": "", "name": "Crew", "lead": { "employee": "ada" }, "seats": [{ "employee": "ada" }, { "employee": "bob" }] });
         let preset = app.library.save_preset(&janus_base::testkit::input(preset)).unwrap();
-        let site = project(&app, &dir, "Site", "", json!({ "preset": preset.id }));
+        let site = project(&app, &dir, "Site", "");
         let to = |d: &str| app.k.db.dispatch(d).unwrap().unwrap().to;
         crate::testkit::set_up(&app, json!({}));
         let ask = |said: &str, project: &str, who: &str| {
@@ -803,13 +800,16 @@ mod tests {
             app.dispatch(&wake, &ask, Lang::En)
         };
         let newest = || app.k.db.drafts().unwrap().pop().unwrap().id;
-        assert!(ask("u1", "Site", "").unwrap().contains("for the team Crew"));
+        assert!(ask("u0", "Site", "").unwrap().contains("a chat with codex-1 in the Site project"));
+        assert_eq!(to(&newest()), DispatchTo { project: site.id.clone(), who: Who::Agent("codex-1".into()) });
+        let alone = newest();
+        assert!(ask("u1", "Site", "Crew").unwrap().contains("for the team Crew"));
         assert_eq!(to(&newest()), DispatchTo { project: site.id.clone(), who: Who::Preset(preset.id.clone()) });
         // One person makes it a chat, which the same message may make beside the run; not twice.
         assert!(ask("u1", &site.id, "Bob").unwrap().contains("a chat with Bob in the Site project"));
         assert_eq!(to(&newest()), DispatchTo { project: site.id.clone(), who: Who::Employee("bob".into()) });
         assert!(ask("u1", "Site", "Ada").unwrap().contains("went to a chat here already"));
-        assert_eq!(app.k.db.drafts().unwrap().len(), 2);
+        assert_eq!(app.k.db.drafts().unwrap().len(), 3);
         assert!(ask("u1", "", "ada").unwrap().contains("a temporary chat with Ada"));
         assert_eq!(to(&newest()), DispatchTo { project: String::new(), who: Who::Employee("ada".into()) });
 
@@ -821,7 +821,7 @@ mod tests {
         app.library.save_employee(&janus_base::testkit::input(twin)).unwrap();
         assert!(refused("Site", "Bob").contains("写 id（"));
         // The preset gone, its draft is for the same people.
-        let first = app.k.db.drafts().unwrap()[0].id.clone();
+        let first = app.k.db.drafts().unwrap().into_iter().map(|d| d.id).find(|id| *id != alone).unwrap();
         app.library.delete_preset(&preset.id).unwrap();
         assert_eq!(to(&first).who, Who::Team(janus_model::who::Team { preset: None, ..preset.team() }));
         // The project gone, what it wrote there waits no more; the temporary chat's draft still does.
@@ -836,7 +836,7 @@ mod tests {
     #[test]
     fn the_person_may_change_where_a_draft_goes() {
         let (dir, app) = peopled("steward-draft-edit");
-        let site = project(&app, &dir, "Site", "", json!({ "employee": "ada" }));
+        let site = project(&app, &dir, "Site", "");
         let team = json!({ "team": { "lead": { "employee": "ada" }, "seats": [{ "employee": "ada" }, { "employee": "bob" }] } });
         crate::testkit::set_up(&app, json!({}));
         let to = DispatchTo { project: String::new(), who: Who::Employee("bob".into()) };
@@ -871,7 +871,7 @@ mod tests {
         use janus_kernel::testkit::TestRecords;
         use janus_model::record::{RecordKind, SoloKind};
         let (dir, app) = peopled("steward-project-off");
-        let site = project(&app, &dir, "Site", "", json!({ "employee": "ada" }));
+        let site = project(&app, &dir, "Site", "");
         let of = json!({ "project": { "id": site.id, "name": "Site", "path": site.path } });
         app.k.db.insert_record("r-goal", RecordKind::Goal, "ship", &site.path, &of, 1).unwrap();
         for (id, project) in [("r-chat", site.id.as_str()), ("r-temp", ""), ("r-mine", "-")] {
@@ -905,7 +905,7 @@ mod tests {
         use janus_kernel::testkit::TestRecords;
         use janus_model::record::{RecordKind, SoloKind};
         let (dir, app) = peopled("steward-chat-moved");
-        let site = project(&app, &dir, "Site", "", json!({ "employee": "ada" }));
+        let site = project(&app, &dir, "Site", "");
         let of = json!({ "project": { "id": site.id, "name": "Site", "path": site.path } });
         for (id, kind) in [("r-put", RecordKind::Solo(SoloKind::Chat)), ("r-team", RecordKind::Goal)] {
             app.k.db.insert_record(id, kind, "look", &site.path, &of, 1).unwrap();
@@ -948,7 +948,7 @@ mod tests {
         use janus_model::record::log::Event;
         use janus_model::testkit::{Log, ev};
         let (dir, app) = peopled("steward-delivered-listed");
-        let site = project(&app, &dir, "Site", "", json!({ "employee": "ada" }));
+        let site = project(&app, &dir, "Site", "");
         let of = json!({ "project": { "id": site.id, "name": "Site", "path": site.path } });
         let days = |n: i64| now_ms() - n * super::DAY - 1_000;
         for (id, at, merge) in [("r-old", days(2), "merged"), ("r-held", days(2), "held"), ("r-new", days(0), "merged")]
@@ -968,14 +968,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A follow-up the person passes on goes where they say, and to who that project's work goes to when they name no one; a team needs a project. One
-    /// that cannot start is as it was.
+    /// A follow-up the person passes on goes where they say, and to a chat with that project's
+    /// Agent when they name no one; a team needs a project. One that cannot start is as it was.
     #[test]
     fn a_follow_up_goes_where_the_person_says() {
         use crate::store::wiki::{FollowUp, NotedBy, Standing, WikiDb};
         let (dir, app) = peopled("steward-follow-up-to");
         let team = json!({ "team": { "lead": { "employee": "ada" }, "seats": [{ "employee": "ada" }, { "employee": "bob" }] } });
-        let site = project(&app, &dir, "Site", "", team.clone());
+        let site = project(&app, &dir, "Site", "");
         let f = FollowUp {
             id: "t1".into(),
             text: "ship".into(),
@@ -991,8 +991,8 @@ mod tests {
         let send = |ask: Value| app.send_follow_up("t1", crate::testkit::typed(ask)).unwrap_err().to_string();
         assert!(send(json!({ "goal": "ship", "who": team })).contains("交给团队要选一个项目"));
         assert!(send(json!({ "goal": "ship", "project": "nope" })).contains("没有这个项目"));
-        // The project's own team: it reaches the queue, which takes none in this test.
-        assert!(send(json!({ "goal": "ship", "project": site.id })).contains("no goal runs"));
+        // A team named reaches the queue, which takes none in this test.
+        assert!(send(json!({ "goal": "ship", "project": site.id, "who": team })).contains("no goal runs"));
         assert_eq!(app.k.db.follow_up("t1").unwrap().unwrap(), f, "as it was");
         let _ = std::fs::remove_dir_all(&dir);
     }

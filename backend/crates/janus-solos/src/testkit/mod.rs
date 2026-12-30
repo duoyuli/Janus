@@ -26,7 +26,7 @@ use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_ports::Boxed;
 use janus_session::SessionsConfig;
-use janus_session::testkit::flow::action_of;
+use janus_session::testkit::flow::{WS_TEAM, action_of, ws_team};
 use janus_store::{ConfigKind, Db};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -231,12 +231,11 @@ pub fn cron(expr: &str) -> Value {
     json!({ "cron": expr })
 }
 
-/// `fields` over a Loop watched by whoever is in charge of project `ws`, which gets what it finds,
-/// as the app sends it.
+/// `fields` over a Loop of project `ws` watched by the lead of its team (`flow::ws_team`), which gets
+/// what it finds, as the app sends it.
 pub fn loop_input(solos: &Solos, fields: Value) -> LoopInput {
-    let project = solos.library.project("ws").unwrap();
-    let by = solos.library.in_charge(&project).unwrap();
-    let mut input = json!({ "by": by, "to": project.who });
+    let lead = solos.library.preset(WS_TEAM).unwrap().lead;
+    let mut input = json!({ "by": lead, "to": ws_team() });
     input.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
     janus_base::testkit::input(input)
 }

@@ -71,9 +71,9 @@ impl Steward {
         Ok(who)
     }
 
-    /// Who a temporary chat is with unless someone is named (`Library::temporary_who`).
-    pub(crate) fn temporary_who(&self) -> Result<One> {
-        self.library.temporary_who()?.context("还没有能用的 Agent：请用户先在设置里添加一个")
+    /// The Agent a temporary chat is with unless someone is named (`Library::default_agent`).
+    pub(crate) fn default_agent(&self) -> Result<JustAgent> {
+        self.library.default_agent()?.context("还没有能用的 Agent：请用户先在设置里添加一个")
     }
 
     /// Whether project `project` (its id) is still there, or it is none: a temporary chat's place.

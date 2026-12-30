@@ -1,6 +1,6 @@
 //! Who does a piece of work: one person, or several as a team. One person is a digital employee or
 //! an Agent itself, with no employee's instructions; a team is a lead and the others, each a `Seat`,
-//! named as a preset or put together for the occasion. A project keeps who its work goes to by
+//! named as a preset or put together for the occasion. A project keeps the Agent its work goes to by
 //! default, whoever starts something says who does it, and a Loop says who watches and who gets
 //! what it finds: all in these words.
 
@@ -43,6 +43,25 @@ pub fn duty(written: &str, employee: bool, lang: Lang) -> &str {
         "" if employee => lang.pick("未填写", "Unspecified"),
         "" => lang.pick("通用，各类工作都能承担", "general-purpose, can take on any kind of work"),
         written => written,
+    }
+}
+
+/// An Agent itself, where nobody else may stand: `{"agent": id}`, as `One` and `Who` write one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JustAgent {
+    pub agent: String,
+}
+
+impl From<JustAgent> for One {
+    fn from(just: JustAgent) -> One {
+        One::Agent(just.agent)
+    }
+}
+
+impl From<JustAgent> for Who {
+    fn from(just: JustAgent) -> Who {
+        Who::Agent(just.agent)
     }
 }
 

@@ -8,7 +8,7 @@ flowchart LR
   数字员工 --> 一个人
   Agent -->|直接用| 一个人
   一个人 -->|几个人加一名负责人| 团队
-  项目["项目：文件夹、共享资料、默认交给谁"] -->|交给一个人| 对话
+  项目["项目：文件夹、共享资料、默认交给哪个 Agent"] -->|交给一个人| 对话
   项目 -->|交给团队| 任务
   一个人 -.-> 项目
   团队 -.-> 项目
@@ -101,7 +101,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 <a id="projects"></a>
 ## 项目
 
-[`Project`](../../backend/crates/janus-library/src/project.rs) 就是一个文件夹，连同跟着它走的东西：默认交给谁、共享资料、谁整理记忆。值班和[项目记忆](20261123-project_memory.md)按项目 id 各存各的。一个文件夹只有一个项目。
+[`Project`](../../backend/crates/janus-library/src/project.rs) 就是一个文件夹，连同跟着它走的东西：默认交给哪个 Agent、共享资料、谁整理记忆。默认的只能是一个 Agent，数字员工和团队每次开始前再选：漏选时，一件小事不会落到一整支队伍手里。任务没有默认的团队，建任务时必须写明交给谁。值班和[项目记忆](20261123-project_memory.md)按项目 id 各存各的。一个文件夹只有一个项目。
 
 <a id="project_from"></a>
 ### 文件夹从哪来
@@ -126,7 +126,7 @@ Janus 没有自己的权限模型：能选什么由 Agent 在会话里声明（�
 [`Who`](../../backend/crates/janus-model/src/who.rs) 有四种：数字员工、Agent 本身、团队预设、临时队伍。前两种是一个人，开始后是[对话](20261120-chats.md)；后两种是团队，开始后是[任务](20261223-runs.md)。
 
 - 团队要有一名能当负责人的人，外加至少一个别人；同一个人只占一个席位，想同时开几个会话就加分身。
-- 预设只有人，哪个项目都能用，用的时候按当时保存的展开。删预设总能删：用着它的项目、值班和排队的任务，在同一次写入里改成直接记下那几个人（[`Library::delete_preset`](../../backend/crates/janus-library/src/preset.rs)）。
+- 预设只有人，哪个项目都能用，用的时候按当时保存的展开。删预设总能删：用着它的值班和排队的任务，在同一次写入里改成直接记下那几个人（[`Library::delete_preset`](../../backend/crates/janus-library/src/preset.rs)）。
 - Agent 本身没有指令，模型和权限用默认的，负责什么写在席位上。
 
 <a id="member_snapshot"></a>

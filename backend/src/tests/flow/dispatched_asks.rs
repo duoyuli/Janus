@@ -55,7 +55,7 @@ async fn work(h: &Harness, desk: &str) -> String {
 /// A goal the chat dispatched to the project's team, its lead at work.
 async fn team(h: &Harness, desk: &str) -> String {
     let origin = Origin::Chat { id: desk.to_string() };
-    let goal = NewGoal { goal: "改导出".into(), project: "ws".into(), origin, ..Default::default() };
+    let goal = NewGoal { goal: "改导出".into(), project: "ws".into(), who: ws_team(), origin, ..Default::default() };
     let run = h.app.runs.enqueue(goal).await.unwrap();
     lead_ready(&h.app, &run).await;
     run

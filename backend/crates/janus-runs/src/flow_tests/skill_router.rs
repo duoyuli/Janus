@@ -91,7 +91,7 @@ async fn a_skill_changed_while_the_worktree_is_made_does_not_stop_the_run() {
         wait.recv().unwrap();
     });
     holding.recv().unwrap();
-    let new = janus_model::run::origin::NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+    let new = ws_goal("测试");
     // It answers once the run left the queue, which waits for its worktree.
     let runs = h.runs.clone();
     // Off the runtime's workers: one that waits for a lock may hold up its timers.

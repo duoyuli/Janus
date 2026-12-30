@@ -243,7 +243,7 @@ async fn quitting_asks_only_about_the_consolidation_the_person_started() {
     assert_eq!(asked_about(&h.app, &first).await, Value::Null);
 
     // A goal at work beside it.
-    let goal = NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() };
+    let goal = ws_goal("测试");
     let run = h.app.runs.enqueue(goal).await.unwrap();
     assert_eq!(asked_about(&h.app, &run).await, "work");
     release(&h, "lead-go", "做完了");

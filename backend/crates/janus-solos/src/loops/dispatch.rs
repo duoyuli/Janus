@@ -85,7 +85,7 @@ impl Solos {
     async fn queue_dispatched_run(&self, def: &LoopDef, team: &Who, handed: &Handed<'_>, lang: Lang) -> Result<String> {
         let Handed { key, goal, source } = *handed;
         let origin = Origin::Loop { id: def.id.clone(), key: key.to_string(), source: source.map(str::to_owned) };
-        let who = Some(team.clone());
+        let who = team.clone();
         let order = NewGoal { project: def.project.clone(), who, goal: goal.into(), origin, ..Default::default() };
         let id = self.runs.enqueue(order).await?;
         let status = self.k.db.record(&id)?.map(|r| r.status.as_str()).unwrap_or_default();

@@ -121,7 +121,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             ConfigKind::Project,
             back::<janus_library::project::Project>,
             vec![json!({
-                "id": "w", "name": "n", "path": "/p", "who": { "preset": "p" }, "sharedContext": "", "aboutYou": true,
+                "id": "w", "name": "n", "path": "/p", "who": { "agent": "a" }, "sharedContext": "", "aboutYou": true,
                 "readCommits": true, "keeper": { "agent": "a" },
             })],
         ),
@@ -130,7 +130,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<janus_library::clone::ProjectClone>,
             vec![json!({
                 "project": {
-                    "id": "w", "name": "n", "path": "/p", "who": { "preset": "p" }, "sharedContext": "", "aboutYou": true,
+                    "id": "w", "name": "n", "path": "/p", "who": { "agent": "a" }, "sharedContext": "", "aboutYou": true,
                     "readCommits": true, "keeper": { "agent": "a" },
                 },
                 "url": "https://h/n.git", "startedAt": 1, "failure": { "said": "w" },

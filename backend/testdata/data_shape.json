@@ -1,5 +1,5 @@
 {
-  "dataVersion": 164,
+  "dataVersion": 165,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -272,7 +272,7 @@
       "readCommits",
       "sharedContext",
       "who",
-      "who.preset"
+      "who.agent"
     ],
     "project_clone": [
       "failure",
@@ -287,7 +287,7 @@
       "project.readCommits",
       "project.sharedContext",
       "project.who",
-      "project.who.preset",
+      "project.who.agent",
       "startedAt",
       "url"
     ],

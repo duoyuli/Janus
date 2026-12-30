@@ -129,14 +129,7 @@ impl Solos {
             None => {
                 let origin = Origin::Chat { id: solo.hub.id.clone() };
                 let carry = order.uncommitted;
-                let goal = NewGoal {
-                    project: project.id,
-                    who: Some(who),
-                    goal: goal.into(),
-                    carry,
-                    origin,
-                    ..NewGoal::default()
-                };
+                let goal = NewGoal { project: project.id, who, goal: goal.into(), carry, origin, ..NewGoal::default() };
                 let id = self.runs.enqueue(goal).await?;
                 if !order.title.trim().is_empty() {
                     // The run is there by now, whatever it is called.

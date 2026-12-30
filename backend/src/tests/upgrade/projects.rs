@@ -78,10 +78,11 @@ fn teams_of_one_folder_are_one_project_and_a_preset_each() {
     drop(conn);
     open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
+    // Its work went to the preset of its team until version 165; there is no Agent here.
     assert_eq!(
         config(&conn, "project", "b"),
         json!({
-            "id": "b", "name": "B", "path": "/w", "who": { "preset": "p-b" }, "sharedContext": "乙的资料\n\n甲的资料",
+            "id": "b", "name": "B", "path": "/w", "who": { "agent": "" }, "sharedContext": "乙的资料\n\n甲的资料",
             "aboutYou": false, "readCommits": true,
         })
     );
@@ -191,6 +192,7 @@ fn a_started_mcp_call_names_its_server() {
 fn a_folder_the_person_chatted_in_becomes_a_project() {
     let (path, conn) = at_131("projects-chats");
     put(&conn, "team", "a", 0, team("a", "/w", "", true));
+    put(&conn, "agent", "c1", 0, janus_agents::testkit::test_agent("c1", "claude", json!({})));
     let chat = |dir: &str, employee: &str| {
         let member = json!({
             "id": "lead", "name": "开发", "duty": "", "agent": "c1", "agentName": "C", "lead": true, "color": "",
@@ -232,5 +234,109 @@ fn a_folder_the_person_chatted_in_becomes_a_project() {
         json!({ "kind": "chat", "workdir": "/notes", "project": { "id": "w-c3", "name": "notes" } })
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(home_of(&path));
+}
+
+/// Version 165: a project's work goes to an Agent, whoever it went to before. One that went to an
+/// Agent keeps it; an employee's, a preset's and a team's go to the Agent that employee or the lead
+/// runs on, a clone's too; where someone on the way is gone it is the Agent last chatted with. A
+/// run that waits and named nobody keeps the team its project had, one that named another keeps that.
+#[test]
+fn a_projects_work_goes_to_an_agent() {
+    use janus_model::who::{JustAgent, Who};
+    let path = temp_path("projects-agent");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 164);
+    let put = |kind: &str, id: &str, data: Value| {
+        let sql = "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, 0)";
+        conn.execute(sql, params![kind, id, data.to_string()]).unwrap();
+    };
+    for (id, status) in [("first", "error"), ("fine", "ok"), ("codex", "ok"), ("claude", "ok")] {
+        put("agent", id, janus_agents::testkit::test_agent(id, "codex", json!({ "status": status })));
+    }
+    for (id, agent) in [("pm", "claude"), ("dev", "codex"), ("unbound", ""), ("stale", "gone")] {
+        put("employee", id, janus_library::testkit::test_employee(id, json!({ "agent": agent })));
+    }
+    let seats = json!([{ "employee": "dev" }, { "employee": "pm" }]);
+    put("preset", "p", json!({ "id": "p", "name": "研发", "lead": { "employee": "pm" }, "seats": seats }));
+    let led_by = |lead: Value| json!({ "team": { "lead": lead, "seats": [lead, { "employee": "dev" }] } });
+    let was = [
+        ("agent", json!({ "agent": "codex" }), "codex"),
+        ("employee", json!({ "employee": "dev" }), "codex"),
+        ("preset", json!({ "preset": "p" }), "claude"),
+        ("team", led_by(json!({ "employee": "pm" })), "claude"),
+        ("team-agent", led_by(json!({ "agent": "codex" })), "codex"),
+        ("no-agent", json!({ "agent": "gone" }), "fine"),
+        ("no-employee", json!({ "employee": "gone" }), "fine"),
+        ("no-preset", json!({ "preset": "gone" }), "fine"),
+        ("no-lead", led_by(json!({ "employee": "gone" })), "fine"),
+        ("unbound", json!({ "employee": "unbound" }), "fine"),
+        ("stale", json!({ "employee": "stale" }), "fine"),
+    ];
+    let project = |id: &str, who: &Value| {
+        json!({
+            "id": id, "name": id, "path": format!("/{id}"), "who": who, "sharedContext": "", "aboutYou": true,
+            "readCommits": true,
+        })
+    };
+    for (id, who, _) in &was {
+        put("project", id, project(id, who));
+        let clone = json!({ "project": project(id, who), "url": "https://h/x.git", "startedAt": 1, "failure": null });
+        put("project_clone", id, clone);
+    }
+    let run = |id: &str, status: &str, snapshot: Value| {
+        let sql =
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, 'g', '/w', ?2, ?3, 0)";
+        conn.execute(sql, params![id, snapshot.to_string(), status]).unwrap();
+    };
+    let of = |project: &str| json!({ "project": { "id": project, "name": project } });
+    let with = |mut v: Value, key: &str, value: Value| {
+        v[key] = value;
+        v
+    };
+    run("r-preset", "queued", of("preset"));
+    run("r-team", "failed", of("team"));
+    run("r-named", "queued", with(of("preset"), "who", json!({ "preset": "other" })));
+    run("r-one", "queued", of("employee"));
+    run("r-begun", "running", with(of("preset"), "members", json!([])));
+    drop(conn);
+
+    let (db, _) = open_db(&path).unwrap();
+    for (id, _, agent) in &was {
+        let now = JustAgent { agent: agent.to_string() };
+        assert_eq!(db.get::<janus_library::project::Project>(id).unwrap().unwrap().who, now, "{id}");
+        let clone = db.get::<janus_library::clone::ProjectClone>(id).unwrap().unwrap();
+        assert_eq!(clone.project.who, now, "{id} being cloned");
+    }
+    let conn = Connection::open(&path).unwrap();
+    let who = |id: &str| -> Option<Who> {
+        let snapshot: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+        janus_session::RecordSnapshot::of(&serde_json::from_str(&snapshot).unwrap()).unwrap().who
+    };
+    assert_eq!(who("r-preset"), Some(Who::Preset("p".into())), "the team it waited for");
+    assert_eq!(json!(who("r-team")), was[3].1);
+    assert_eq!(who("r-named"), Some(Who::Preset("other".into())));
+    assert_eq!((who("r-one"), who("r-begun")), (None, None));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+
+    // The one the person chatted with last comes before the first that works.
+    conn.execute(
+        "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at)
+         VALUES ('c', 'chat', '', '/w', '{\"members\":[{\"agent\":\"codex\"}]}', 'idle', 5)",
+        [],
+    )
+    .unwrap();
+    let ask = |who: &Value| {
+        let sql = "UPDATE configs SET data = ?1 WHERE kind = 'project' AND id = 'agent'";
+        conn.execute(sql, [project("agent", who).to_string()]).unwrap();
+        rewind(&conn, 164);
+        drop(open_db(&path).unwrap());
+        config(&conn, "project", "agent")["who"].clone()
+    };
+    assert_eq!(ask(&json!({ "employee": "gone" })), json!({ "agent": "codex" }));
+    // With no Agent at all Janus still starts, and the project is there to be given one.
+    conn.execute("DELETE FROM configs WHERE kind = 'agent'", []).unwrap();
+    assert_eq!(ask(&json!({ "employee": "dev" })), json!({ "agent": "" }));
     let _ = std::fs::remove_dir_all(home_of(&path));
 }

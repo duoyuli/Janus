@@ -263,8 +263,7 @@ async fn lead_resolves_failed_subtasks() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["fail", "work-fail", "ok"], "T2": ["ok"], "T3": ["slow", "ok"], "T4": ["ok"] }),
     );
-    let run =
-        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.runs.enqueue(ws_goal("测试")).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
@@ -492,8 +491,7 @@ async fn retry_revives_a_failed_subtask_and_its_dependent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_keeps_running_status() {
     let h = harness("pause", &[("lead", false), ("m1", false)], json!({}));
-    let run =
-        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.runs.enqueue(ws_goal("测试")).await.unwrap();
     for _ in 0..100 {
         if h.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;

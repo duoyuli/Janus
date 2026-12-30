@@ -440,8 +440,7 @@ async fn a_message_left_for_a_held_retry_goes_in_on_hand_back() {
 async fn a_message_while_the_lead_starts_goes_in() {
     let h = harness("lead-starting-note", &[("lead", false)], json!({}));
     std::fs::write(h.dir.join("fake/start-hold"), "").unwrap();
-    let run =
-        h.runs.enqueue(NewGoal { goal: "测试".into(), project: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.runs.enqueue(ws_goal("测试")).await.unwrap();
     wait_logged(&h, "start held").await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "启动时发的话" }));
     let evs = events(&h.runs, &run);
@@ -763,6 +762,7 @@ async fn pasted_images_reach_the_agent() {
         .enqueue(NewGoal {
             goal: "照着图改".into(),
             project: "ws".into(),
+            who: ws_team(),
             images: vec![json!({ "data": png, "name": "设计稿.png" })],
             ..Default::default()
         })

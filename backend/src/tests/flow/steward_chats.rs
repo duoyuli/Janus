@@ -119,21 +119,20 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The project `other`, in a folder of its own beside `ws`, whose work goes to `m1`.
+/// The project `other`, in a folder of its own beside `ws`.
 pub(super) fn other_project(h: &Harness) -> PathBuf {
     let path = h.dir.join("elsewhere");
     std::fs::create_dir_all(&path).unwrap();
     let path = path.real_path().unwrap();
     let mut project = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
     (project["id"], project["name"], project["path"]) = (json!("other"), json!("别处"), json!(path));
-    project["who"] = json!({ "employee": "m1" });
     h.app.k.db.put_config(ConfigKind::Project, "other", &project, now_ms()).unwrap();
     path
 }
 
-/// The steward drafts in any project, or in none: with whom it names, else whom the
-/// project's work goes to, else (in none) the Agent the person chatted with last. A team needs a
-/// project.
+/// The steward drafts in any project, or in none: with whom it names, else the
+/// project's Agent, else (in none) the one the person chatted with last, a chat either way. A team
+/// is named, and needs a project.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_names_a_project_or_a_temporary_chat() {
     let h = harness("steward-place", &[("lead", false), ("m1", true)], json!({}));
@@ -164,8 +163,8 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
             "ws",
             json!({ "preset": "p1" }),
         ),
-        // One it was never told of, to whom its work goes.
-        (json!({ "project": "别处" }), "在「别处」项目里和 m1 开一个对话", "other", json!({ "employee": "m1" })),
+        // One it was never told of, for the Agent its work goes to.
+        (json!({ "project": "别处" }), "在「别处」项目里和 Fake 开一个对话", "other", json!({ "agent": "fake" })),
         (json!({}), "和 Fake 开一个临时对话", "", json!({ "agent": "fake" })),
     ] {
         let answer = ask(place).await;
@@ -185,7 +184,7 @@ async fn a_draft_goes_where_and_to_whom_the_person_picks() {
     let h = harness("steward-pick", &[("lead", false), ("m1", true)], json!({}));
     with_steward(&h);
     let elsewhere = other_project(&h);
-    let ask = json!({ "project": "ws", "goal": "修好白屏" });
+    let ask = json!({ "project": "ws", "who": "ws-team", "goal": "修好白屏" });
     for _ in 0..3 {
         say(&h.app, &format!("修白屏\ncall dispatch {ask}")).await;
     }
