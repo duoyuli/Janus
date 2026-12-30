@@ -287,18 +287,21 @@ package enum MDDoc {
             if acc.hasSuffix("  ") { return rtrim(acc) + "\n" + l }
             if acc.hasSuffix("\\") { return String(acc.dropLast()) + "\n" + l }
             let a = rtrim(acc)
-            if let x = a.last, let y = l.first, isCJK(x), isCJK(y) { return a + l }
+            if let x = a.last, let y = l.first, x.isCJK, y.isCJK { return a + l }
             return a + " " + l
         })
-    }
-
-    private static func isCJK(_ c: Character) -> Bool {
-        guard let v = c.unicodeScalars.first?.value else { return false }
-        return (0x2E80...0x9FFF).contains(v) || (0xF900...0xFAFF).contains(v) || (0xFF00...0xFFEF).contains(v) || (0x3000...0x303F).contains(v)
     }
 
     private static func groups(_ s: String, _ re: NSRegularExpression) -> [String]? {
         guard let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) else { return nil }
         return (1..<m.numberOfRanges).map { i in Range(m.range(at: i), in: s).map { String(s[$0]) } ?? "" }
+    }
+}
+
+extension Character {
+    /// Chinese, Japanese or Korean, punctuation included: no space goes between two.
+    package var isCJK: Bool {
+        guard let v = unicodeScalars.first?.value else { return false }
+        return (0x2E80...0x9FFF).contains(v) || (0xF900...0xFAFF).contains(v) || (0xFF00...0xFFEF).contains(v) || (0x3000...0x303F).contains(v)
     }
 }

@@ -78,10 +78,10 @@ struct DraftCard: View {
     private func sentence(_ choice: DraftChoice) -> some View {
         let liaison = steward.toLiaison(choice)
         let who = choice.who.map(store.name) ?? (choice.project == draft["project"].string ? draft["whoName"].str : L.text("选一个"))
-        let place = choice.project.map { store.project($0)?.name ?? draft["projectName"].str } ?? steward.view?["projects"]["temporary"].str ?? ""
+        let place = steward.draftPlace(draft)
         // The names' places in the sentence, which differ by language.
         let project = "\u{FFFC}", person = "\u{FFFD}"
-        let line = choice.project == nil ? L.text("和 \(person) 的 \(project)") : liaison ? L.text("交给 \(project) 的 \(person)") : L.text("在 \(project) 里交给 \(person)")
+        let line = steward.sentence(choice, place: project, who: person)
         return FlowLayout(spacing: 6, lines: 6) {
             ForEach(Array(pieces(line).enumerated()), id: \.offset) { _, piece in
                 switch piece {
