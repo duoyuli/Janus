@@ -1,7 +1,7 @@
 //! Drafts: the goal the steward writes waits for the person's go, given in the app or in their own
-//! words (「派3」), which Janus reads before the model wakes; sent, it goes as the first message of a
-//! chat, with 接口人 in a project and with an Agent in none (`Steward::goes_to`), with the person's
-//! words as they were; or it is declined or runs out. In a project whose work the person lets go without asking
+//! words (「派3」), which Janus reads before the model wakes; sent, it goes with the person's words as they
+//! were to whom `Steward::goes_to` says: as the first message of a chat with 接口人 or an Agent, or as a
+//! goal of a team's; or it is declined or runs out. In a project whose work the person lets go without asking
 //! (`Settings::auto_dispatch`) it goes at once, and waits as a draft only when it could not start.
 
 use super::*;
@@ -85,47 +85,28 @@ pub(super) fn quoted(words: &str, via: Via, at: i64, c: &Clock, l: Lang) -> Stri
     tr!(l, "（{via}，{at}）「{words}」", "({via}, {at}) \"{words}\"")
 }
 
-/// What a chat the steward starts opens with: what the steward wrote, the person's words as Janus
-/// copied them, and the background the steward added, each said for what it is. A follow-up's is
-/// the goal the person read and sent, as it is.
+/// What whoever does it reads first: what the steward wrote and the person's words as Janus copied
+/// them, each said for what it is. A follow-up's is the goal the person read and sent, as it is.
 pub(super) fn goal_text(d: &Dispatch, c: &Clock, l: Lang) -> String {
     let Some(said) = d.asked.said() else { return d.goal.trim().to_string() };
     let words = quoted(&said.words, said.via, said.at, c, l);
-    let mut t = tr!(
+    tr!(
         l,
-        "{}\n\n（以上是用户的管家写的诉求，只说要什么；怎么做、怎么拆、做多大由你判断。）\n\n用户的原话，经管家转来；和上面的诉求、下面的背景冲突时以原话为准：\n{words}",
-        "{}\n\n(The person's steward wrote the ask above. It says only what is wanted; how to do it, how to split it and how big to make it is yours to judge.)\n\nThe person's own words, passed on by their steward; where the ask above or the background below disagrees, these win:\n{words}",
+        "{}\n\n（以上是用户的管家写的，只说要什么；其中的背景是它的推测，可能不准，拿不准的问用户。怎么做、怎么拆、做多大由你判断。）\n\n用户的原话，经管家转来；和上面写的冲突时以原话为准：\n{words}",
+        "{}\n\n(The person's steward wrote the above. It says only what is wanted; any background in it is its guess, maybe wrong: ask the person when unsure. How to do it, how to split it and how big to make it is yours to judge.)\n\nThe person's own words, passed on by their steward; where the above disagrees, these win:\n{words}",
         d.goal.trim()
-    );
-    if !d.context.trim().is_empty() {
-        t.push_str(&tr!(
-            l,
-            "\n\n管家补充的背景（来自它的 Wiki 和读到的内容，是推测，可能不准；拿不准的问用户）：\n{}",
-            "\n\nBackground the steward added (from its wiki and what it read: its guess, maybe wrong; ask the person when unsure):\n{}",
-            d.context.trim()
-        ));
-    }
-    t
+    )
 }
 
 /// A draft the person dispatches (`POST /api/steward/dispatches/{id}/send`): the goal as they
-/// edited it, the project it is done in (its id; empty for a temporary chat) and, for a temporary
-/// chat, the Agent it is with; none of each to send it as written.
+/// edited it, the project it is done in (its id; empty for a temporary chat) and who does it; none of
+/// each to send it as written. Moved to another project, one for an Agent or a team needs `who` said again.
 #[derive(serde::Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct DraftSend {
     pub goal: Option<String>,
     pub project: Option<String>,
     pub who: Option<Who>,
-}
-
-/// What the steward asks to hand off (`dispatch`): in a project, by name or id, or in none, a
-/// temporary chat; there `who` may name its Agent (empty for the one the person chatted with last).
-pub(super) struct DispatchAsk {
-    pub(super) project: String,
-    pub(super) who: String,
-    pub(super) goal: String,
-    pub(super) context: String,
 }
 
 /// `to`, unless it is a team with no project to work in.
@@ -141,7 +122,7 @@ impl Steward {
     /// go, or at once in a project whose work goes without it. Which of the two is read here from
     /// the person's settings, never from what the model says.
     // @project-doc docs/domains/20261206-steward_projects.md#auto_dispatch
-    pub(super) fn dispatch(self: &Arc<Self>, wake: &Wake, ask: &DispatchAsk, l: Lang) -> Result<String> {
+    pub(super) fn dispatch(self: &Arc<Self>, wake: &Wake, ask: &DispatchArgs, l: Lang) -> Result<String> {
         let _one = self.state.dispatching.lock().unwrap();
         let said = answering(wake)?;
         // As the settings are now: one turned off, or the consent withdrawn, since the call began
@@ -150,36 +131,31 @@ impl Steward {
         if !self.steward_ready(&s) {
             bail!("管家的同意已经撤回");
         }
-        let project = match ask.project.as_str() {
-            "" => None,
-            name => Some(self.project_named(name)?),
-        };
-        if let (Some(p), false) = (&project, ask.who.is_empty()) {
-            bail!(
-                "项目里的事只交给接口人，由接口人决定派给谁：在「{}」里做就不要写 who。用户点名了谁来做，写进 goal，接口人会照办",
-                p.name
-            );
+        fn given(s: &Option<String>) -> Option<&str> {
+            s.as_deref().map(str::trim).filter(|s| !s.is_empty())
         }
-        let asked = match ask.who.as_str() {
-            "" => None,
-            name => Some(self.agent_named(name)?),
-        };
-        let project = project.map(|p| p.id).unwrap_or_default();
-        // Who it goes to is kept in the draft: a default changed meanwhile does not change it.
-        let to = DispatchTo { who: self.goes_to(&project, asked)?, project };
-        let (goal, context) = (ask.goal.as_str(), ask.context.as_str());
+        let goal = ask.goal.trim();
         if goal.is_empty() {
             bail!("goal 要写");
         }
-        if goal.chars().count() > GOAL_MAX || context.chars().count() > CONTEXT_MAX {
-            bail!("goal 最多 {GOAL_MAX} 字，context 最多 {CONTEXT_MAX} 字：只写用得上的");
+        if goal.chars().count() > GOAL_MAX {
+            bail!("goal 最多 {GOAL_MAX} 字：只写用得上的");
         }
+        let project = given(&ask.project).map(|name| self.project_named(name)).transpose()?;
+        let project = project.map(|p| p.id).unwrap_or_default();
+        let asked = given(&ask.to).map(|named| self.library.who_for_work(named, l)).transpose()?;
+        // Who it goes to is kept in the draft: a default changed meanwhile does not change it.
+        let to = DispatchTo { who: self.goes_to(&project, asked)?, project };
         let now = now_ms();
         // One a Janus that stopped left going is settled before it is told of: this message may be
         // answered again after a restart.
         self.k.db.settle_sending_drafts(now - DRAFT_LIFE)?;
-        if let Some(d) = self.k.db.dispatch_for(&said.id, &to.project)? {
-            let again = tr!(l, "这条消息已经在这里交给过一个对话了。", "This message went to a chat here already. ");
+        if let Some(d) = self.k.db.dispatch_for(&said.id, &to)? {
+            let again = tr!(
+                l,
+                "这条消息已经交给过它，没有再派：",
+                "This message went there already, and is not handed out again: "
+            );
             return Ok(format!("{again}{}", self.dispatch_line(&d, l)?));
         }
         let mut d = Dispatch {
@@ -187,7 +163,6 @@ impl Steward {
             asked: Asked::Message(Said { id: said.id.clone(), via: said.via, at: said.at, words: said.text.clone() }),
             to,
             goal: goal.to_string(),
-            context: context.to_string(),
             state: DispatchState::Draft,
             code: None,
             run: None,
@@ -202,7 +177,7 @@ impl Steward {
             d.state = DispatchState::Sending;
             d.run = Some(run.clone());
             d.decided_at = Some(now);
-            d.chat_sends = 1;
+            d.chat_sends = i64::from(d.to.target() == DispatchTarget::Chat);
             self.k.db.put_dispatch(&d)?;
             let gone = self.start_claimed(&d, &run, wake.by.clone());
             // Read again: started or not is what is kept, not what the start answered.
@@ -216,8 +191,8 @@ impl Steward {
                     let line = self.dispatch_line(&d, l)?;
                     return Ok(tr!(
                         l,
-                        "用户让你在这个项目里直接开工：已经派出，不是草稿。{line}告诉用户派了什么、交给谁、在「今天」的「交出去的」里能打开它，要停就跟你说。",
-                        "The person lets you start work directly in this project: it went, and is no draft. {line} Tell the person what went and to whom, that it opens from \"Handed off\" in Today, and that they can tell you to stop it."
+                        "已经派出，不是草稿：用户让你在这个项目里直接开工。{line}告诉用户派了什么、交给谁，要停就跟你说。",
+                        "It went, and is no draft: the person lets you start work directly in this project. {line} Tell the person what went and to whom, and that they can tell you to stop it."
                     ));
                 }
             }
@@ -247,7 +222,7 @@ impl Steward {
         })
     }
 
-    /// Start `d`, kept as going, as chat `run`, and log it under message `by`. One that
+    /// Start `d`, kept as going, as chat or goal run `run`, and log it under message `by`. One that
     /// fails to start waits for the person's go and is not tried again: mostly no agent can be used
     /// or the folder is gone, which another try would not change.
     fn start_claimed(self: &Arc<Self>, d: &Dispatch, run: &str, by: Option<String>) -> Result<()> {
@@ -255,7 +230,11 @@ impl Steward {
             Some(m) => self.k.db.message(&m.id)?,
             None => None,
         };
-        if let Err(e) = self.start_dispatch_chat(d, run, said.as_ref()) {
+        let started = self.room_for(d, run).and_then(|()| match d.to.target() {
+            DispatchTarget::Chat => self.start_dispatch_chat(d, run, said.as_ref()),
+            DispatchTarget::Team => self.queue_dispatch(d, run, said.as_ref()),
+        });
+        if let Err(e) = started {
             janus_base::config::logged(self.k.db.reopen_draft(&d.id, now_ms() - DRAFT_LIFE), "draft not reopened");
             return Err(e);
         }
@@ -269,9 +248,36 @@ impl Steward {
         log_by(self, ActivityData::Dispatched(dispatched), by)
     }
 
-    /// What became of `d`, for the model to tell the person.
+    /// Whether what `d` hands an Agent or a team may start as `but`, or go on as it: outside a Git
+    /// repository one piece at a time is done in the folder. The liaison changes nothing itself.
+    pub(super) fn room_for(&self, d: &Dispatch, but: &str) -> Result<()> {
+        if d.to.project.is_empty() || self.is_liaison(&d.to.who)? {
+            return Ok(());
+        }
+        match self.ports.solos.folder_taken(&d.to.project, but)? {
+            Some(taken) => bail!("这个项目的文件夹不是 Git 仓库，一次只能做一件：{taken}还在做，等它做完或停下再派"),
+            None => Ok(()),
+        }
+    }
+
+    /// Put `d` on its project's queue as goal run `run`, for the team it is for, with the pictures of the
+    /// person's message `said`.
+    fn queue_dispatch(&self, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
+        let goal = NewGoal {
+            project: d.to.project.clone(),
+            who: d.to.who.clone(),
+            goal: goal_text(d, &self.k.clock(), self.k.language()),
+            images: said.map(|m| self.steward_images_of(m)).unwrap_or_default(),
+            origin: Origin::Steward { key: d.id.clone() },
+            ..NewGoal::default()
+        };
+        self.ports.runs.enqueue_now(run, goal)
+    }
+
+    /// What became of `d`, for the model to tell the person: its id, and where it went.
     pub(super) fn dispatch_line(&self, d: &Dispatch, l: Lang) -> Result<String> {
-        let to = self.passed(d, l).words(l);
+        let to = self.passed(d, l);
+        let place = to.place(l);
         let back = match d.asked.via() {
             Via::Wechat => tr!(l, "对话和微信", "the conversation and WeChat"),
             Via::App => tr!(l, "对话", "the conversation"),
@@ -279,39 +285,27 @@ impl Steward {
         Ok(match (d.state, &d.run, d.code) {
             (DispatchState::Sending | DispatchState::Dispatched, Some(run), _) => {
                 let state = self.k.db.record(run)?.map(|r| self.state_line(&r, l)).unwrap_or_default();
-                match d.to.target() {
+                let went = tr!(l, "{run}，{place}，{state}。", "{run}, {place}, {state}.");
+                let next = match d.to.target() {
                     DispatchTarget::Team => tr!(
                         l,
-                        "已交给{to}（任务 {run}），{state}。它提问、交付或失败时，Janus 会写进{back}，不用你再告诉用户怎么跟进。",
-                        "Passed to {to} (run {run}), {state}. When it asks, delivers or fails, Janus writes it into {back}; no need to tell the person how to follow it."
+                        "它提问、交付或失败时，Janus 会写进{back}，不用你告诉用户怎么跟进。",
+                        " When it asks, delivers or fails, Janus writes it into {back}; no need to tell the person how to follow it."
                     ),
                     DispatchTarget::Chat => tr!(
                         l,
-                        "已开了{to}（{run}），{state}。它每答完一轮，Janus 会把它最后说的写进{back}，不用你再告诉用户怎么跟进；用户在对话里自己说了话就不再写。",
-                        "Started {to} ({run}), {state}. Each time it finishes a turn, Janus writes what it said last into {back}; no need to tell the person how to follow it. Once the person speaks in the chat, it writes no more."
+                        "它每答完一轮，Janus 会把它最后说的写进{back}，不用你告诉用户怎么跟进；用户在那个对话里自己说了话就不再写。",
+                        " Each time it finishes a turn, Janus writes what it said last into {back}; no need to tell the person how to follow it. Once the person speaks in that chat, it writes no more."
                     ),
-                }
-            }
-            (DispatchState::Draft, _, Some(code)) => {
-                let who = self.who_name(&d.to.who, l);
-                let what = match d.to.project.as_str() {
-                    "" => tr!(l, "已起草：和 {who} 开一个临时对话", "Drafted: a temporary chat with {who}"),
-                    project => {
-                        let project = self.project_name(project, l);
-                        tr!(
-                            l,
-                            "已起草：在「{project}」项目里和 {who} 开一个对话",
-                            "Drafted: a chat with {who} in the {project} project"
-                        )
-                    }
                 };
-                tr!(
-                    l,
-                    "{what}（草稿 {code}），用户确认才派出。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
-                    "{what} (draft {code}); it goes once the person says so. Tell the person: press Dispatch in the app, or reply \"dispatch {code}\"; do not say it went. Ask nothing in this answer (not even whether to dispatch it): when the answer has a question mark, a bare \"ok\" does not dispatch it, \"dispatch {code}\" does."
-                )
+                format!("{went}{next}")
             }
-            _ => tr!(l, "用户说过这件事不交给{to}。", "The person said this does not go to {to}."),
+            (DispatchState::Draft, _, Some(code)) => tr!(
+                l,
+                "已起草，草稿 {code}，{place}；用户确认才派出。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
+                "Drafted: draft {code}, {place}; it goes once the person says so. Tell the person: press Dispatch in the app, or reply \"dispatch {code}\"; do not say it went. Ask nothing in this answer (not even whether to dispatch it): when the answer has a question mark, a bare \"ok\" does not dispatch it, \"dispatch {code}\" does."
+            ),
+            _ => tr!(l, "用户说过这件事不派了（{place}）。", "The person said this does not go ({place})."),
         })
     }
 
@@ -320,17 +314,14 @@ impl Steward {
         d.state == DispatchState::Draft && now - d.created_at < DRAFT_LIFE && self.place_there(&d.to.project)
     }
 
-    /// Where draft `d` went as run or chat `run`, and how that stands: 「交给「X」项目（任务 r），排队中。」.
+    /// Where draft `d` went as run or chat `run`, and how that stands: 「交给 X 的接口人，进行中。」.
     pub(super) fn went_to(&self, d: &Dispatch, run: &str, l: Lang) -> Result<String> {
-        let to = self.passed(d, l).words(l);
+        let to = self.passed(d, l).goes(l);
         let state = match self.k.db.record(run)? {
             Some(r) => self.state_line(&r, l),
             None => tr!(l, "已经删了", "deleted since"),
         };
-        Ok(match d.to.target() {
-            DispatchTarget::Team => tr!(l, "交给{to}（任务 {run}），{state}。", "to {to} (run {run}), {state}."),
-            DispatchTarget::Chat => tr!(l, "开了{to}（{run}），{state}。", "as {to} ({run}), {state}."),
-        })
+        Ok(tr!(l, "{to}，{state}。", "{to}, {state}."))
     }
 
     /// Why draft `d`, which the person named, no longer waits: sent (where to), not sent, its
@@ -379,16 +370,24 @@ impl Steward {
             d.goal = g.to_string();
         }
         // The person may pick any project of theirs: they send it themselves.
-        if let Some(project) = edit.project.as_deref().map(str::trim) {
-            d.to.project = match project {
-                "" => String::new(),
-                id => self.library.find_project(id)?.context("没有这个项目")?.id,
-            };
-        }
-        // Moved in or out of a project, it goes to whom work goes to there; an Agent it was written
-        // for stays with it in no project.
-        let written = matches!(d.to.who, Who::Agent(_)).then_some(&d.to.who).filter(|_| d.to.project.is_empty());
-        d.to.who = self.goes_to(&d.to.project, edit.who.as_ref().or(written).cloned())?;
+        let was = std::mem::take(&mut d.to.project);
+        d.to.project = match edit.project.as_deref().map(str::trim) {
+            None => was.clone(),
+            Some("") => String::new(),
+            Some(id) => self.library.find_project(id)?.context("没有这个项目")?.id,
+        };
+        // Whom it was for holds where it was written; elsewhere the person says who again, and work for the
+        // liaison is for whoever takes work on there.
+        let liaison = self.is_liaison(&d.to.who)?;
+        let who = match &edit.who {
+            Some(who) => Some(who.clone()),
+            None if liaison => None,
+            None if d.to.project == was => Some(d.to.who.clone()),
+            None => {
+                bail!("草稿换了项目，原来是交给{}的：请选在这里交给谁", self.who_name(&d.to.who, self.k.language()))
+            }
+        };
+        d.to.who = self.goes_to(&d.to.project, who)?;
         // Claimed under the id its chat will have, before it is started: one that fails
         // to start waits again, and one that started is never started twice, even when what
         // follows is not written down (`settle_sending_drafts` finds it by that id).

@@ -88,8 +88,7 @@ CREATE TABLE "steward_wechat" (
 CREATE TABLE "steward_wechat_seen" (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE "steward_dispatches" (
                      id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
-                     words TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL,
-                     state TEXT NOT NULL, code INTEGER, run_id TEXT,
+                     words TEXT NOT NULL, goal TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run_id TEXT,
                      created_at INTEGER NOT NULL, decided_at INTEGER, project TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', chat_sends INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'message', follow_up TEXT NOT NULL DEFAULT '');
 CREATE TABLE "steward_follow_ups" (
                  id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, closed_at INTEGER, created_at INTEGER NOT NULL,
@@ -240,5 +239,5 @@ INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 DELETE FROM sqlite_sequence;
 INSERT INTO sqlite_sequence VALUES('steward_messages',0);
-PRAGMA user_version = 167;
+PRAGMA user_version = 170;
 COMMIT;

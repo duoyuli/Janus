@@ -55,34 +55,32 @@ fn chats(app: &App) -> Vec<janus_kernel::records::RecordRow> {
 async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let h = harness("steward-chat", &[("lead", false), ("m1", true)], json!({}));
     with_steward(&h);
-    let ask = json!({ "goal": "调研 Safari 白屏的成因", "who": "fake", "context": "用户上周提过这个" });
+    let ask = json!({ "goal": "调研 Safari 白屏的成因", "to": "fake" });
     let answer = say(&h.app, &format!("查查白屏\ncall dispatch {ask}")).await;
-    assert!(answer.contains("和 Fake 开一个临时对话") && answer.contains("草稿 1"), "{answer}");
+    assert!(answer.contains("已起草，草稿 1，临时对话，交给 Fake"), "{answer}");
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let draft = &view["projects"]["drafts"][0];
-    assert_eq!(draft["to"], "和 Fake 的对话");
+    assert_eq!(draft["to"], "和 Fake 的临时对话");
     assert_eq!((&draft["who"], &draft["whoName"]), (&json!({ "agent": "fake" }), &json!("Fake")));
     assert_eq!((&draft["project"], &draft["projectName"]), (&json!(""), &json!("临时对话")), "in no project");
     assert!(chats(&h.app).is_empty(), "nothing starts before the person says so");
 
     let went = say(&h.app, "派1").await;
-    assert!(went.starts_with("已派出草稿 1：开了和 Fake 的对话"), "{went}");
+    assert!(went.starts_with("已派出草稿 1：和 Fake 的临时对话"), "{went}");
     let chat = chats(&h.app).into_iter().next().expect("a chat started");
     assert_eq!(chat.origin, RunOrigin::Steward, "the list marks it the steward's");
     let id = chat.id.clone();
     wait_until(&h.app, &id, "the chat's first reply", |e| replied(e, "调研 Safari 白屏的成因")).await;
     let first = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
-    // What the steward wrote, the person's words as Janus copied them, and the background, each said
-    // for what it is, in that order.
+    // What the steward wrote, then the person's words as Janus copied them, each said for what it is.
     let data = first.data.unwrap();
     let text = data["text"].as_str().unwrap();
     let parts = [
         "调研 Safari 白屏的成因",
-        "以上是用户的管家写的诉求",
-        "用户的原话，经管家转来",
+        "以上是用户的管家写的",
+        "其中的背景是它的推测",
+        "用户的原话，经管家转来；和上面写的冲突时以原话为准",
         "「查查白屏",
-        "管家补充的背景",
-        "用户上周提过这个",
     ];
     let mut rest = text;
     for part in parts {
@@ -91,7 +89,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     assert!(text.starts_with(parts[0]), "{text}");
 
     let noted = wait_replies(&h.app, 1).await;
-    assert!(noted[0].text.starts_with("和 Fake 的对话 · 回复 · "), "{}", noted[0].text);
+    assert!(noted[0].text.starts_with("和 Fake 的临时对话 · 回复 · "), "{}", noted[0].text);
     assert!(
         noted[0].text.contains("回复：") && noted[0].text.contains(&janus_base::here!("全文在 Mac 上的对话里")),
         "{}",
@@ -105,19 +103,19 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     assert_eq!(view["projects"]["dispatched"][0]["solo"], id.as_str());
 
     // Its words go into the chat, and are not the person taking it over.
-    let tell = json!({ "run": id, "text": "顺便看看 iOS 上的情况" });
-    let told = say(&h.app, &format!("还有 iOS\ncall tell_run {tell}")).await;
-    assert!(told.starts_with("已转给和 Fake 的对话"), "{told}");
+    let tell = json!({ "to": id, "text": "顺便看看 iOS 上的情况" });
+    let told = say(&h.app, &format!("还有 iOS\ncall send {tell}")).await;
+    assert!(told.starts_with("已转给和 Fake 的临时对话"), "{told}");
     wait_replies(&h.app, 2).await;
-    let status = say(&h.app, &format!("call run_status {}", json!({ "run": id }))).await;
-    assert!(status.contains("这是骨架") && status.contains("顺便看看 iOS") && !status.contains("接手"), "{status}");
+    let status = say(&h.app, &format!("call status {}", json!({ "id": id }))).await;
+    assert!(status.contains("对话骨架") && status.contains("顺便看看 iOS") && !status.contains("接手"), "{status}");
 
     // The person speaks in the chat: theirs from now on.
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "我自己来" }));
     wait_until(&h.app, &id, "the person's turn", |e| replied(e, "我自己来")).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(replies(&h.app).len(), 2, "nothing comes back once the person took it over");
-    let status = say(&h.app, &format!("call run_status {}", json!({ "run": id }))).await;
+    let status = say(&h.app, &format!("call status {}", json!({ "id": id }))).await;
     assert!(status.contains("用户已经在对话里接手"), "{status}");
 
     // Sending it is not undone: the chat is the person's to close.
@@ -145,9 +143,9 @@ pub(super) fn other_project(h: &Harness) -> PathBuf {
     path
 }
 
-/// The steward drafts in any project, or in none: a chat with 接口人 there, and with the Agent it
-/// names or the one the person chatted with last in none. A team, a digital employee or an Agent
-/// named in a project, and anyone but an Agent named in none, is refused with what to do.
+/// The steward drafts in any project, or in none: with nobody named for 接口人 there, and in none for
+/// the Agent the person chatted with last; else for the Agent or the team named. A digital employee
+/// named, or a team in no project, is refused with what to do.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_names_a_project_or_a_temporary_chat() {
     let h = harness("steward-place", &[("lead", false), ("m1", true)], json!({}));
@@ -163,26 +161,31 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
         say(&h.app, &format!("整理日志\ncall dispatch {args}")).await
     };
     let folder = ask(json!({ "project": h.dir.join("elsewhere") })).await;
-    let named = format!("没有叫「{}」的项目：用 list_projects 看有哪些", h.dir.join("elsewhere").display());
+    let named = format!("没有叫「{}」的项目：不写 id 调用 status，看有哪些", h.dir.join("elsewhere").display());
     assert!(folder.contains(&named), "{folder}");
-    for who in ["修理队", "m1", "Fake", "接口人"] {
-        let refused = ask(json!({ "project": "ws", "who": who })).await;
-        assert!(refused.contains("项目里的事只交给接口人") && refused.contains("写进 goal"), "{who}: {refused}");
+    for place in
+        [json!({ "project": "ws", "to": "m1" }), json!({ "project": "ws", "to": "接口人" }), json!({ "to": "m1" })]
+    {
+        let refused = ask(place.clone()).await;
+        assert!(
+            refused.contains("- Fake（fake）：Agent") && refused.contains("- 修理队（p1）：团队"),
+            "{place}: {refused}"
+        );
     }
-    for who in ["修理队", "m1", "接口人"] {
-        let refused = ask(json!({ "who": who })).await;
-        assert!(refused.contains("临时对话只能交给一个 Agent"), "{who}: {refused}");
-    }
+    let refused = ask(json!({ "to": "修理队" })).await;
+    assert!(refused.contains("团队要在项目里做，请写项目"), "{refused}");
     assert!(h.app.k.db.drafts().unwrap().is_empty(), "nothing drafted");
-    let projects = say(&h.app, "call list_projects {}").await;
-    assert!(projects.contains("临时对话可以交给的 Agent：\n  - Fake（fake）"), "{projects}");
+    let all = say(&h.app, "call status {}").await;
+    assert!(all.contains("- Fake（fake）：Agent") && all.contains("- 别处（other）"), "{all}");
 
     let desk = json!({ "employee": "liaison" });
     for (place, drafted, project, who) in [
-        (json!({ "project": "ws" }), "在「ws」项目里和 接口人 开一个对话", "ws", &desk),
-        (json!({ "project": "别处" }), "在「别处」项目里和 接口人 开一个对话", "other", &desk),
-        (json!({}), "和 Fake 开一个临时对话", "", &json!({ "agent": "fake" })),
-        (json!({ "who": "Fake" }), "和 Fake 开一个临时对话", "", &json!({ "agent": "fake" })),
+        (json!({ "project": "ws" }), "在项目 ws，交给接口人", "ws", &desk),
+        (json!({ "project": "别处" }), "在项目 别处，交给接口人", "other", &desk),
+        (json!({ "project": "ws", "to": "Fake" }), "在项目 ws，直接交给 Fake", "ws", &json!({ "agent": "fake" })),
+        (json!({ "project": "ws", "to": "修理队" }), "在项目 ws，交给团队 修理队", "ws", &json!({ "preset": "p1" })),
+        (json!({}), "临时对话，交给 Fake", "", &json!({ "agent": "fake" })),
+        (json!({ "to": "Fake" }), "临时对话，交给 Fake", "", &json!({ "agent": "fake" })),
     ] {
         let answer = ask(place).await;
         assert!(answer.contains(drafted), "{answer}");
@@ -193,8 +196,7 @@ async fn a_draft_names_a_project_or_a_temporary_chat() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// On a draft the person picks the project (any of theirs, or none), which says who it goes to; in
-/// none they pick the Agent. A pick that is not one of these is refused, and the draft waits as it
+/// On a draft the person picks the project (any of theirs, or none) and who it goes to. A pick that is not one of these is refused, and the draft waits as it
 /// was written. The person's words are passed on to 接口人 there by what it is, whatever it is called
 /// since, and after they took it over.
 #[tokio::test(flavor = "multi_thread")]
@@ -214,11 +216,9 @@ async fn a_draft_goes_where_the_person_picks() {
     let member = |row: &janus_kernel::records::RecordRow| row.snapshot["members"][0]["name"].clone();
 
     for (edit, why) in [
-        (json!({ "who": { "preset": "ws-team" } }), "只交给接口人"),
-        (json!({ "who": { "employee": "m1" } }), "只交给接口人"),
-        (json!({ "project": "other", "who": { "agent": "fake" } }), "只交给接口人"),
-        (json!({ "project": "", "who": { "employee": "m1" } }), "临时对话只能交给一个 Agent"),
-        (json!({ "project": "", "who": { "preset": "ws-team" } }), "临时对话只能交给一个 Agent"),
+        (json!({ "who": { "employee": "m1" } }), "只能交给 Agent 或团队"),
+        (json!({ "project": "", "who": { "employee": "m1" } }), "只能交给 Agent 或团队"),
+        (json!({ "project": "", "who": { "preset": "ws-team" } }), "团队要在项目里做"),
         (json!({ "project": elsewhere }), "没有这个项目"),
     ] {
         let refused = send(0, edit).unwrap_err().to_string();
@@ -235,20 +235,20 @@ async fn a_draft_goes_where_the_person_picks() {
     assert_eq!((member(&row), &row.snapshot["project"]["id"]), (json!("接口人"), &json!("other")));
     // The steward passes the person's words on to it there, and once it has another name; a new piece
     // of work goes to it by that name.
-    let tell = json!({ "run": chat, "text": "快一点" });
-    let told = say(&h.app, &format!("快一点\ncall tell_run {tell}")).await;
-    assert!(told.starts_with("已转给和 接口人 的对话"), "{told}");
+    let tell = json!({ "to": chat, "text": "快一点" });
+    let told = say(&h.app, &format!("快一点\ncall send {tell}")).await;
+    assert!(told.starts_with("已转给「别处」项目的接口人"), "{told}");
     let mut desk = h.app.k.db.get_config(ConfigKind::Employee, "liaison").unwrap().unwrap();
     desk["name"] = json!("小林");
     h.app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, now_ms()).unwrap();
-    let told = say(&h.app, &format!("再快一点\ncall tell_run {tell}")).await;
-    assert!(told.starts_with("已转给和 小林 的对话"), "{told}");
+    let told = say(&h.app, &format!("再快一点\ncall send {tell}")).await;
+    assert!(told.starts_with("已转给「别处」项目的接口人"), "{told}");
     // The person took it over: more to it is still said there.
     act(&h, chat.as_str().unwrap(), json!({ "type": "message", "member": "lead", "text": "我来说" }));
-    let told = say(&h.app, &format!("还有一点\ncall tell_run {tell}")).await;
-    assert!(told.starts_with("已转给和 小林 的对话"), "{told}");
+    let told = say(&h.app, &format!("还有一点\ncall send {tell}")).await;
+    assert!(told.starts_with("已转给「别处」项目的接口人"), "{told}");
     let again = say(&h.app, &format!("另一件\ncall dispatch {ask}")).await;
-    assert!(again.contains("和 小林 开一个对话"), "{again}");
+    assert!(again.contains("在项目 ws，交给接口人"), "{again}");
 
     // In none: a temporary chat with an Agent, in a directory of its own.
     let chat = send(1, json!({ "project": "" })).unwrap()["run"].clone();
@@ -258,7 +258,7 @@ async fn a_draft_goes_where_the_person_picks() {
     assert!(row.workdir != project.path && row.workdir != elsewhere.to_str().unwrap(), "{}", row.workdir);
     assert_eq!(member(&row), "Fake");
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-    assert_eq!(view["projects"]["dispatched"][0]["to"], "和 Fake 的对话", "{}", view["projects"]["dispatched"]);
+    assert_eq!(view["projects"]["dispatched"][0]["to"], "和 Fake 的临时对话", "{}", view["projects"]["dispatched"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -347,12 +347,12 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     assert_eq!(chats(&h.app).len(), 1, "once");
 
     let noted = wait_replies(&h.app, 1).await;
-    assert!(noted[0].text.starts_with("和 m1 的对话 · 回复 · "), "{}", noted[0].text);
+    assert!(noted[0].text.starts_with("和 m1 的临时对话 · 回复 · "), "{}", noted[0].text);
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let f = &view["followUps"]["open"][0];
     assert_eq!(
         (&f["sent"]["solo"], &f["sent"]["to"], &f["sent"]["open"]),
-        (&json!(chat), &json!("和 m1 的对话"), &json!("看对话"))
+        (&json!(chat), &json!("和 m1 的临时对话"), &json!("看对话"))
     );
     assert!(f["sent"]["run"].is_null() && !f["sent"]["line"].as_str().unwrap().is_empty(), "{f}");
     assert_eq!(f["sendable"], false);
@@ -364,7 +364,10 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
         _ => None,
     });
     let went = went.expect("logged");
-    assert_eq!((went.from, went.to), (DispatchedFrom::FollowUp(id.clone()), PassedTo::Chat { with: "m1".into() }));
+    assert_eq!(
+        (went.from, went.to),
+        (DispatchedFrom::FollowUp(id.clone()), PassedTo::Chat { with: "m1".into(), project: None })
+    );
 
     // The chat deleted, it goes again: to the Agent itself, in the project the person picked.
     h.app.holding.delete_record(&chat).await.unwrap();
@@ -376,7 +379,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     let copy = h.app.k.cfg.layout.chat_copy(&again).real_path().unwrap();
     assert_eq!((Path::new(&row.workdir), row.snapshot["worktree"]["carried"].is_object()), (copy.as_path(), true));
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-    assert_eq!(view["followUps"]["open"][0]["sent"]["to"], "和 Fake 的对话");
+    assert_eq!(view["followUps"]["open"][0]["sent"]["to"], "「ws」项目里和 Fake 的对话");
 
     // Done, it does not go.
     h.app.steward.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();
@@ -432,17 +435,17 @@ async fn an_approval_of_its_chat_is_decided_by_number() {
     let id = chats(&h.app).into_iter().next().expect("a chat started").id;
     wait_until(&h.app, &id, "the approval", |e| has(e, "approval.requested")).await;
     let asked = super::steward::wait_note(&h.app, TeamMessageKind::Approval).await;
-    assert!(asked.text.starts_with("和 Fake 的对话 · 等你审批 #1"), "{}", asked.text);
+    assert!(asked.text.starts_with("和 Fake 的临时对话 · 等你审批 #1"), "{}", asked.text);
 
-    let refused = say(&h.app, &format!("现在怎样\ncall answer_run {}", json!({ "n": 1, "choice": "A" }))).await;
+    let refused = say(&h.app, &format!("现在怎样\n{}", super::steward::answers_unnamed(1, "选 A"))).await;
     assert!(refused.contains("没有点到 #1"), "{refused}");
     assert!(!has(&events(&h.app, &id), "approval.granted"));
 
-    let reply = json!({ "n": 1, "choice": "A", "answer": "写短一点" });
-    let done = say(&h.app, &format!("#1 选 A，写短一点\ncall answer_run {reply}")).await;
-    assert!(done.contains("已把 #1 的回复转给和 Fake 的对话"), "{done}");
+    let reply = json!({ "to": "#1", "text": "选 A，写短一点" });
+    let done = say(&h.app, &format!("#1 选 A，写短一点\ncall send {reply}")).await;
+    assert!(done.contains("已把 #1 的回答转给和 Fake 的临时对话"), "{done}");
     wait_until(&h.app, &id, "the approval granted", |e| has(e, "approval.granted")).await;
-    let status = say(&h.app, &format!("call run_status {}", json!({ "run": id }))).await;
+    let status = say(&h.app, &format!("call status {}", json!({ "id": id }))).await;
     assert!(!status.contains("接手"), "{status}");
     h.app.steward.catch_up_team_messages(0).unwrap();
     let approvals = h.app.k.db.messages(0).unwrap().into_iter().filter(|m| m.text.contains("等你审批 #")).count();

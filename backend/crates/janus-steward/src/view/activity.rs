@@ -42,13 +42,13 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
         },
         // The brief's title needs the clock: `log_page` writes this row.
         ActivityData::Brief(_) => String::new(),
-        ActivityData::Dispatched(d) => tr!(l, "交给{}：{}", "Dispatched to {}: {}", d.to.words(l), d.goal),
+        ActivityData::Dispatched(d) => tr!(l, "{}：{}", "{}: {}", d.to.goes(l), d.goal),
         ActivityData::Drafted(d) => tr!(
             l,
-            "起草了草稿 {}，交给{}：{}，等你确认",
-            "Drafted draft {} for {}: {}, for your go",
+            "起草了草稿 {}（{}）：{}，等你确认",
+            "Wrote draft {} ({}): {}, for your go",
             d.code,
-            d.to.words(l),
+            d.to.goes(l),
             d.goal
         ),
         ActivityData::RoutineChanged(r) => {
@@ -66,15 +66,26 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
         ActivityData::Answered(a) => {
             tr!(l, "替你回复了{}的 #{}：{}", "Replied to {} #{} for you: {}", a.to.words(l), a.n, a.answer)
         }
-        ActivityData::Stopped(s) => match &s.to {
-            PassedTo::Team { .. } => tr!(l, "停止了{}的任务", "Stopped the run of {}", s.to.words(l)),
-            PassedTo::Chat { .. } => tr!(l, "停下了{}的这一轮", "Stopped the turn of {}", s.to.words(l)),
-        },
+        ActivityData::Stopped(s) => {
+            let whose = s.to.words(l);
+            let what = match &s.to {
+                PassedTo::Team { .. } => tr!(l, "停止了{whose}的任务", "Stopped the run of {whose}"),
+                PassedTo::Liaison { .. } | PassedTo::Chat { .. } => {
+                    tr!(l, "停下了{whose}的这一轮", "Stopped the turn of {whose}")
+                }
+            };
+            match &s.reason {
+                Some(why) => tr!(l, "{what}：{why}", "{what}: {why}"),
+                None => what,
+            }
+        }
         ActivityData::Retried(r) => match &r.to {
             PassedTo::Team { .. } => {
                 tr!(l, "让{}的任务从中断处继续", "Had the run of {} go on from where it stopped", r.to.words(l))
             }
-            PassedTo::Chat { .. } => tr!(l, "让{}从中断处继续", "Had {} go on from where it stopped", r.to.words(l)),
+            PassedTo::Liaison { .. } | PassedTo::Chat { .. } => {
+                tr!(l, "让{}从中断处继续", "Had {} go on from where it stopped", r.to.words(l))
+            }
         },
         ActivityData::LoopWoken(w) => {
             tr!(l, "让「{}」项目的值班「{}」现在醒来", "Woke the {} project's Loop \"{}\" now", w.project, w.name)

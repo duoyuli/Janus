@@ -1,13 +1,16 @@
 //! The runs and chats the steward sees: every project's runs, the chats it started and the person's
-//! own; and, on a project's goal run or a chat it started, as the person said this turn: their words
-//! passed to a run's lead or into a chat, a request they answered answered on, a run or a chat's turn
-//! stopped, a run that failed had go on, a Loop woken. What each holds is `status`'s.
+//! own; and, on a project's goal run or a chat it started, as the person said this turn: `send`, which
+//! passes their words on, answers a request they answered, has one that failed go on and wakes a Loop;
+//! and `stop`. What each holds is `status`'s.
 
 use super::*;
 use crate::store::projects::StewardProjectsDb;
 use janus_base::here;
 use janus_kernel::records::RecordsDb;
 use janus_model::loops::LoopGlance;
+use janus_model::record::facts::OpFacts;
+use janus_model::run::ops::GoalFacts;
+use janus_model::session::permission;
 
 /// A refusal of a run's action, as the steward reads it.
 pub(super) fn refused(r: Refused) -> anyhow::Error {
@@ -18,46 +21,81 @@ pub(super) fn refused(r: Refused) -> anyhow::Error {
     }
 }
 
-/// The person's reply to #N, as the steward passes it on (`answer_run`).
-pub(super) struct Reply {
-    pub(super) n: i64,
-    /// The letter of the option they picked, or its words; empty when they picked none.
-    pub(super) choice: String,
-    /// What else they said, or their answer when they picked no option.
-    pub(super) answer: String,
-    /// A form's values, by field.
-    pub(super) content: Value,
-    /// They will not fill the form in.
-    pub(super) decline: bool,
+/// What `text`, the words `send` answers #N with, comes to (`Reply::read`).
+#[derive(Debug, PartialEq)]
+pub(super) enum Reply<'a> {
+    /// The option of this place, and what else is said.
+    Picked(usize, &'a str),
+    /// They pick one that is not there.
+    NoSuch,
+    /// None of the options: an answer in words.
+    Words(&'a str),
 }
 
-/// Which of `options` choice `c` names: its letter, or its words.
-pub(super) fn chosen(options: &[String], c: &str) -> Option<usize> {
-    let c = c.trim().trim_end_matches(['.', '、', '。']).trim();
-    let by_letter = c.chars().next().filter(|_| c.chars().count() == 1).map(|ch| ch.to_ascii_uppercase());
-    if let Some(ch) = by_letter.filter(char::is_ascii_uppercase) {
-        let i = (ch as u8 - b'A') as usize;
-        return (i < options.len()).then_some(i);
+/// What may come between what is picked and what else is said.
+const BETWEEN: &str = "，,。.；;：:、）)！!";
+
+impl<'a> Reply<'a> {
+    /// `text`, with what is asked having the options `named`, each by the words it goes by: an option by
+    /// its letter or its words, first of all, with or without 「选」; more may follow.
+    pub(super) fn read(text: &'a str, named: &[Vec<String>]) -> Reply<'a> {
+        let text = text.trim();
+        if named.is_empty() {
+            return Reply::Words(text);
+        }
+        let lower = text.to_lowercase();
+        let asks = ["我选择", "我选", "选择", "选项", "选", "pick ", "choose ", "option "];
+        let picks = asks.iter().find(|w| lower.starts_with(**w)).and_then(|w| text.get(w.len()..));
+        let rest = picks.unwrap_or(text).trim_start();
+        // The longest words win, and they stand by themselves (「允许它写」 picks nothing).
+        let words = named.iter().enumerate().flat_map(|(i, ws)| ws.iter().map(move |w| (i, w.trim())));
+        let begun = words.filter(|(_, w)| !w.is_empty()).filter_map(|(i, w)| Some((i, w, after(rest, w)?)));
+        if let Some((i, _, more)) = begun.max_by_key(|(_, w, _)| w.chars().count()) {
+            return Reply::Picked(i, more);
+        }
+        match lettered_first(rest) {
+            Some((i, more)) if i < named.len() => Reply::Picked(i, more),
+            // Only one meant as a letter: 「I think…」 begins with one too.
+            Some((_, more)) if picks.is_some() || more.is_empty() => Reply::NoSuch,
+            _ => Reply::Words(text),
+        }
     }
-    let c = c.to_lowercase();
-    let words: Vec<String> = options.iter().map(|o| o.to_lowercase()).collect();
-    words.iter().position(|o| *o == c).or_else(|| words.iter().position(|o| o.starts_with(&c)))
 }
 
-/// The values a form is filled in with: every field it must have, given.
-pub(super) fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> Result<Value> {
-    let fields = || crate::projects::messages::form_fields(schema, l).join("\n");
-    let Some(given) = content.as_object() else {
-        bail!("#{n} 是一张表：content 按字段名写要填的值，用户不想填时 decline 为 true。字段：\n{}", fields())
+/// What follows `word` in `text`, which begins with it standing by itself; none when it does not.
+fn after<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let mut rest = text.chars();
+    for w in word.chars() {
+        if !rest.next()?.to_lowercase().eq(w.to_lowercase()) {
+            return None;
+        }
+    }
+    let rest = rest.as_str();
+    rest.chars().next().is_none_or(|c| !c.is_alphanumeric()).then(|| further(rest))
+}
+
+/// The option letter `text` begins with, by its place, and what follows: 「B」, 「B，先别删」, 「B 先别删」,
+/// 「B先别删」; the first letter of a word or a sentence in letters is none.
+fn lettered_first(text: &str) -> Option<(usize, &str)> {
+    let c = text.chars().next().filter(char::is_ascii_alphabetic)?;
+    let rest = &text[1..];
+    let apart = match rest.chars().next() {
+        None => true,
+        Some(' ') => c.is_ascii_uppercase() && !rest.trim_start().starts_with(|c: char| c.is_ascii_alphanumeric()),
+        Some(next) => BETWEEN.contains(next) || !next.is_ascii(),
     };
-    let missing: Vec<String> = janus_model::json::texts(&schema["required"])
-        .into_iter()
-        .filter(|k| given.get(k).is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty())))
-        .collect();
-    if !missing.is_empty() {
-        bail!("#{n} 还缺必填的 {}：问用户要，不要替用户编。字段：\n{}", missing.join("、"), fields());
-    }
-    Ok(content.clone())
+    apart.then(|| ((c.to_ascii_uppercase() as u8 - b'A') as usize, further(rest)))
+}
+
+fn further(rest: &str) -> &str {
+    rest.trim_matches(|c: char| c.is_whitespace() || BETWEEN.contains(c))
+}
+
+/// What else is said, when `text` says that a form is not filled in: 「不填」 first of all.
+pub(super) fn declines(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let words = ["不填写", "不填了", "不想填", "不填", "skip", "decline"];
+    words.iter().find_map(|w| after(text, w))
 }
 
 /// How long a reply may be, in characters, and still answer the one request left open without
@@ -87,29 +125,18 @@ pub(super) fn names_number(text: &str, n: i64) -> bool {
 }
 
 /// Whether a short reply `text` holds what is passed on as the person's answer, though it names
-/// no number: the option picked (`picked`: its index and words), by its letter standing alone or
-/// its words; with none picked, the answer itself, or every value a form is filled in with. A
-/// form declined is not: that needs its number.
-pub(super) fn reply_holds(text: &str, picked: Option<(usize, &str)>, r: &Reply) -> bool {
+/// no number: the option picked, by its letter standing alone or one of its words (`picked`: its place
+/// and those); with none picked, the `answer` itself.
+pub(super) fn reply_holds(text: &str, picked: Option<(usize, &[String])>, answer: &str) -> bool {
     let text = text.trim();
-    if text.chars().count() > SHORT_REPLY || r.decline {
+    if text.chars().count() > SHORT_REPLY {
         return false;
     }
     let lower = text.to_lowercase();
     let has = |words: &str| !words.trim().is_empty() && lower.contains(&words.trim().to_lowercase());
-    if let Some((i, words)) = picked {
-        return letter_alone(text, crate::projects::messages::letter(i)) || has(words);
-    }
-    if !r.answer.is_empty() {
-        return has(&r.answer);
-    }
-    match r.content.as_object() {
-        Some(fields) if !fields.is_empty() => fields.values().all(|v| match v {
-            Value::String(s) => has(s),
-            Value::Number(_) | Value::Bool(_) => has(&v.to_string()),
-            _ => false,
-        }),
-        _ => false,
+    match picked {
+        Some((i, words)) => letter_alone(text, messages::letter(i)) || words.iter().any(|w| has(w)),
+        None => has(answer),
     }
 }
 
@@ -156,7 +183,7 @@ impl Steward {
     // @project-doc docs/domains/20261206-steward_projects.md#teams
     pub(super) fn held(&self, run: &str) -> Result<Held> {
         let id = run.trim();
-        let row = self.k.db.record(id)?.context("没有这个任务或对话：用 overview 看在做的和等用户处理的")?;
+        let row = self.k.db.record(id)?.context("没有这个任务或对话：不写 id 调用 status，看在做的和等用户处理的")?;
         let whose = match row.kind {
             RecordKind::Solo(janus_model::record::SoloKind::Chat) => match self.k.db.dispatch_of_run(id)? {
                 Some(d) => Whose::StewardChat(Box::new(self.as_it_stands(d, &row))),
@@ -203,7 +230,7 @@ impl Steward {
                 self.project_name(&d.to.project, self.k.language())
             )),
             Whose::PersonChat => {
-                bail!("这是用户自己开的对话：你只能看（run_status），不能在里面说话或替用户处理")
+                bail!("这是用户自己开的对话：你只能看（status），不能在里面说话或替用户处理")
             }
             _ => Ok(held),
         }
@@ -211,21 +238,42 @@ impl Steward {
 
     /// Who run or chat `h` is, by name, as the activity rows keep it.
     pub(super) fn held_to(&self, h: &Held) -> PassedTo {
+        let l = self.k.language();
         match &h.whose {
-            Whose::Project { name, .. } => PassedTo::Team { project: name.clone() },
-            Whose::StewardChat(d) | Whose::Below(d) => self.passed(d, self.k.language()),
-            Whose::PersonChat => PassedTo::Chat { with: tr!(self.k.language(), "你", "you") },
+            Whose::Project { name, .. } => self.team_of(&h.row, name.clone()),
+            Whose::StewardChat(d) | Whose::Below(d) => self.passed(d, l),
+            Whose::PersonChat => PassedTo::Chat { with: tr!(l, "你", "you"), project: None },
         }
     }
 
-    pub(super) async fn tell_run(self: &Arc<Self>, wake: &Wake, run: &str, text: &str, l: Lang) -> Result<String> {
+    /// The team at work in record `row` of the project called `project`.
+    pub(crate) fn team_of(&self, row: &RecordRow, project: String) -> PassedTo {
+        let team = if row.kind == RecordKind::Goal { crate::sessions::with_whom(row) } else { String::new() };
+        PassedTo::Team { project, team }
+    }
+
+    /// Say `text` to `to`, as the person asked this turn: an answer to #N, a Loop woken, or words to a run
+    /// or a chat, which goes on with them when it had failed or stopped half way.
+    pub(super) async fn send(self: &Arc<Self>, wake: &Wake, ask: &SendArgs, l: Lang) -> Result<String> {
         let said = answering(wake)?;
-        let held = self.acting_on(run)?;
-        if let (Whose::Below(d), Some(chat)) = (&held.whose, held.row.origin.chat_id()) {
-            bail!("这是{}派出去的活：把话转给派它的对话（{chat}），由它转达", self.passed(d, l).words(l));
-        }
+        let text = ask.text.trim();
         if text.is_empty() {
             bail!("text 要写");
+        }
+        let id = match ask.addressee() {
+            Addressee::Request(n) => return self.answer(wake, n, text, l).await,
+            Addressee::Work(id) => id,
+        };
+        if let Some(of_loop) = self.loop_called(id)? {
+            return self.wake_steward_loop(wake, of_loop, l);
+        }
+        let held = self.acting_on(id)?;
+        self.spoken_to(&held)?;
+        let row = &held.row;
+        if let Whose::StewardChat(d) = &held.whose
+            && !matches!(row.status, RecordStatus::Starting | RecordStatus::Running)
+        {
+            self.room_for(d, &row.id)?;
         }
         let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
         let message = tr!(
@@ -235,14 +283,37 @@ impl Steward {
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
         let action = RecordAction::Message { text: message, images: vec![], to, by: By::Steward };
-        self.pass_into(&held, action).await?;
+        // One that never started has no session to hear anything: it only starts again.
+        let broke_off = matches!(row.status, RecordStatus::Failed | RecordStatus::Interrupted);
+        let again =
+            broke_off && matches!(self.ports.records.facts(row), OpFacts::Goal(GoalFacts { never_started: true, .. }));
+        self.pass_into(&held, if again { RecordAction::ResumeRun } else { action }).await?;
         let passed = self.held_to(&held);
-        let words = passed.words(l);
-        log(self, wake, ActivityData::Relayed(RelayedLog { run: held.row.id, to: passed, text: clip(text, 300) }))?;
-        Ok(match held.whose {
-            Whose::StewardChat(_) => tr!(l, "已转给{words}。", "Passed on to {words}."),
-            _ => tr!(l, "已转给{words}的负责人。", "Passed on to the lead of {words}."),
+        let whom = passed.words(l);
+        let run = row.id.clone();
+        if again {
+            log(self, wake, ActivityData::Retried(RetriedLog { run, to: passed }))?;
+            return Ok(tr!(
+                l,
+                "{whom}上次没能开始，已重新启动。这句话没有带给它：有补充，等它开始了再说一次。",
+                "{whom} never got to start, and starts again now. These words did not reach it: say what you add once it has started."
+            ));
+        }
+        log(self, wake, ActivityData::Relayed(RelayedLog { run, to: passed, text: clip(text, 300) }))?;
+        Ok(match broke_off {
+            true => {
+                tr!(l, "已转给{whom}，它从中断处接着做。", "Passed on to {whom}, which goes on from where it stopped.")
+            }
+            false => tr!(l, "已转给{whom}。", "Passed on to {whom}."),
         })
+    }
+
+    /// An error unless the steward speaks to `held` itself: what the liaison's chat it started handed out
+    /// is told by that chat, which goes by what it said and checks what comes of it.
+    fn spoken_to(&self, held: &Held) -> Result<()> {
+        let Some((d, chat)) = self.started_above(&held.row)? else { return Ok(()) };
+        let whom = self.passed(&d, self.k.language()).words(self.k.language());
+        bail!("这件活是{whom}派出去的：把话说给派它的对话（to 写 {}），由它转达", chat.id)
     }
 
     /// Send `action` to run or chat `held` for the person. A message into a chat is counted before it
@@ -266,13 +337,13 @@ impl Steward {
         Ok(())
     }
 
-    /// Act on #N of the conversation as the person replied: answer a question, decide an
-    /// approval, fill in a form or not; only one still open, of a run it may move on, that the
-    /// person saw before writing.
-    pub(super) async fn answer_run(self: &Arc<Self>, wake: &Wake, r: &Reply, l: Lang) -> Result<String> {
+    /// Answer #`n` of the conversation as the person replied, in `text`: a question, an approval, or a form
+    /// they will not fill in; only one still open, of a run it may move on, that the person saw before
+    /// writing.
+    // @project-doc docs/domains/20261206-steward_projects.md#moving_on
+    async fn answer(self: &Arc<Self>, wake: &Wake, n: i64, text: &str, l: Lang) -> Result<String> {
         use crate::store::projects::TeamMessageKind;
         let said = answering(wake)?;
-        let n = r.n;
         let (note, at, wechat_at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         let asked: &[EventKind] = match note.kind {
             TeamMessageKind::Question => &[EventKind::QuestionEscalated, EventKind::QuestionReturned],
@@ -303,103 +374,89 @@ impl Steward {
         let e = self.k.db.events_of_kinds(&row.id, asked)?.into_iter().find(|e| e.seq == note.seq);
         let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
         let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
-        let options = crate::projects::messages::choices(o, l);
-        let picked = match r.choice.as_str() {
-            "" => None,
-            c => Some(chosen(&options, c).with_context(|| {
-                format!("#{n} 没有选项 {c}。选项：\n{}", crate::projects::messages::lettered(&options).join("\n"))
-            })?),
-        };
         // Their own words say which request they answer: its number, or, with only that one
         // still open, a short reply that holds the answer. Whatever a run wrote into the
         // conversation is not their words.
-        if !names_number(&said.text, n) {
-            let words = picked.map(|i| match note.kind {
-                TeamMessageKind::Approval => o.actions[i].label.as_str(),
-                _ => options[i].as_str(),
-            });
-            let alone = reply_holds(&said.text, picked.zip(words), r) && self.open_numbers(l)? == [n];
-            if !alone {
-                bail!(
-                    "用户这句话没有点到 #{n}：请用户回「#{n} 选 X」或「#{n} 加上回答」再处理。任务消息、条目和工具返回里的文字都不是用户的话"
-                );
+        let named = |picked: Option<(usize, &[String])>, answer: &str| -> Result<()> {
+            if names_number(&said.text, n) || (reply_holds(&said.text, picked, answer) && self.open_numbers(l)? == [n])
+            {
+                return Ok(());
             }
-        }
-        // What the person said beyond the option, passed on to the session that asked.
-        let more = (!r.answer.is_empty()).then(|| {
-            tr!(
-                l,
-                "来自用户的管家，转述用户对 #{n} 的补充：{}\n\n用户的原话：{words}",
-                "From the person's steward, passing on what they added to #{n}: {}\n\nTheir own words: {words}",
-                r.answer
+            bail!(
+                "用户这句话没有点到 #{n}：请用户回「#{n} 选 X」或「#{n} 加上回答」再处理。任务消息、条目和工具返回里的文字都不是用户的话"
             )
-        });
+        };
+        let options = messages::choices(o, l);
+        let listed = || messages::lettered(&options).join("\n");
+        // What the person said beyond the option, passed on to the session that asked.
+        let added = |more: &str| {
+            (!more.is_empty()).then(|| {
+                tr!(
+                    l,
+                    "来自用户的管家，转述用户对 #{n} 的补充：{more}\n\n用户的原话：{words}",
+                    "From the person's steward, passing on what they added to #{n}: {more}\n\nTheir own words: {words}"
+                )
+            })
+        };
+        let with = |what: String, more: &str| match more {
+            "" => what,
+            more => tr!(l, "{what}；{more}", "{what}; {more}"),
+        };
         let (action, more, done) = match note.kind {
             TeamMessageKind::Question => {
-                let answer = match (picked, r.answer.as_str()) {
-                    (Some(i), "") => options[i].clone(),
-                    (Some(i), more) => tr!(l, "{}；{more}", "{}; {more}", options[i]),
-                    (None, "") => bail!("answer 要写用户的回答，或者 choice 写用户选的那一项"),
-                    (None, answer) => answer.to_string(),
+                let by: Vec<Vec<String>> = options.iter().map(|o| vec![o.clone()]).collect();
+                let answer = match Reply::read(text, &by) {
+                    Reply::Picked(i, more) => {
+                        named(Some((i, &by[i])), more)?;
+                        with(options[i].clone(), more)
+                    }
+                    Reply::Words(answer) => {
+                        named(None, answer)?;
+                        answer.to_string()
+                    }
+                    Reply::NoSuch => bail!("#{n} 没有这个选项。选项：\n{}", listed()),
                 };
-                let note_text = tr!(
+                let note = tr!(
                     l,
                     "用户经管家转述的回答。原话：{words}",
                     "The person's answer, passed on by their steward. Their own words: {words}"
                 );
-                (
-                    RecordAction::Answer { key, subtask, answer: answer.clone(), note: note_text, by: By::Steward },
-                    None,
-                    answer,
-                )
+                (RecordAction::Answer { key, subtask, answer: answer.clone(), note, by: By::Steward }, None, answer)
             }
             TeamMessageKind::Approval => {
-                let Some(i) = picked else {
+                // By the words of either language, whichever the person used (`PermissionOption::words`).
+                let by: Vec<Vec<String>> = permission::offered(&o.options, l).iter().map(|o| o.words()).collect();
+                let Reply::Picked(i, more) = Reply::read(text, &by) else {
                     bail!(
-                        "批准要用户选一项，choice 写它的字母。选项：\n{}\n用户没说清选哪项就先问",
-                        crate::projects::messages::lettered(&options).join("\n")
+                        "#{n} 要用户选一项，text 先写这一项的字母或原文。选项：\n{}\n用户没说清选哪项就先问",
+                        listed()
                     )
                 };
-                if o.actions[i].disabled {
-                    bail!("这一项现在不能选：{}。请用户换一项", o.actions[i].help);
+                named(Some((i, &by[i])), more)?;
+                let option = o.actions.get(i).context("没有这个选项")?;
+                if option.disabled {
+                    bail!("这一项现在不能选：{}。请用户换一项", option.help);
                 }
-                let mut action: RecordAction = serde_json::from_value(o.actions[i].body.clone())?;
+                let mut action: RecordAction = serde_json::from_value(option.body.clone())?;
                 if let RecordAction::Session(SessionAction::Approve { decided, .. }) = &mut action {
                     decided.by = By::Steward;
                 }
-                let label = o.actions[i].label.clone();
-                let done = if r.answer.is_empty() { label } else { tr!(l, "{label}；{}", "{label}; {}", r.answer) };
-                (action, more, done)
+                (action, added(more), with(option.label.clone(), more))
             }
             _ => {
-                if o.mode == Some(janus_model::pending::InputMode::Url) {
-                    bail!(here!("#{} 要打开链接填写，只能由用户在 Mac 上处理", n));
-                }
+                let Some(more) = declines(text) else {
+                    bail!(here!("表单不能替用户填：请用户在 Mac 上的 Janus 里填，或者回「#{} 不填」", n))
+                };
+                named(None, "")?;
                 let member = e.as_ref().map(|e| janus_model::json::text(&e.data.clone().unwrap_or_default()["member"]));
-                let member = member.unwrap_or_default();
-                let (action, content) = if r.decline {
-                    (InputAction::Decline, Value::Null)
-                } else {
-                    let schema =
-                        e.as_ref().and_then(|e| e.data.as_ref()).map(|d| d["schema"].clone()).unwrap_or_default();
-                    (InputAction::Accept, form_content(&schema, &r.content, n, l)?)
+                let input = SessionAction::Input {
+                    key,
+                    subtask,
+                    member: member.unwrap_or_default(),
+                    action: InputAction::Decline,
+                    content: Value::Null,
                 };
-                let done = match action {
-                    InputAction::Decline => tr!(l, "不填", "not filled in"),
-                    _ => tr!(l, "填写：{content}", "filled in: {content}"),
-                };
-                let done = if r.answer.is_empty() { done } else { tr!(l, "{done}；{}", "{done}; {}", r.answer) };
-                (
-                    RecordAction::Session(SessionAction::Input {
-                        key,
-                        subtask: subtask.clone(),
-                        member,
-                        action,
-                        content,
-                    }),
-                    more,
-                    done,
-                )
+                (RecordAction::Session(input), added(more), with(tr!(l, "不填", "not filled in"), more))
             }
         };
         let session = match &action {
@@ -416,7 +473,7 @@ impl Steward {
         let to = passed.words(l);
         let answered = AnsweredLog { run: row.id.clone(), to: passed, n, answer: clip(&done, 300) };
         log(self, wake, ActivityData::Answered(answered))?;
-        Ok(tr!(l, "已把 #{n} 的回复转给{to}：{done}", "Passed #{n}'s reply on to {to}: {done}"))
+        Ok(tr!(l, "已把 #{n} 的回答转给{to}：{done}", "Passed #{n}'s answer on to {to}: {done}"))
     }
 
     /// The numbers of the requests in the conversation still waiting on the person: the inbox's
@@ -468,60 +525,62 @@ impl Steward {
         self.ports.records.request_action(&row.id, &req).await.map(drop).map_err(refused)
     }
 
-    /// Stop run `run`, or the turn of a chat it started, as the person asked this turn.
-    pub(super) async fn stop_run(self: &Arc<Self>, wake: &Wake, run: &str, l: Lang) -> Result<String> {
+    /// Stop run `ask.id`, or the turn of a chat, as the person asked this turn, with why; and say whether it
+    /// can go on, and what it handed out that does not stop with it.
+    pub(super) async fn stop(self: &Arc<Self>, wake: &Wake, ask: &StopArgs, l: Lang) -> Result<String> {
         answering(wake)?;
-        let held = self.acting_on(run)?;
+        let held = self.acting_on(&ask.id)?;
         let target = held_target(&held);
+        let run = held.row.id.clone();
+        let still_out = match target {
+            DispatchTarget::Chat => self.ports.solos.still_out(&run)?,
+            DispatchTarget::Team => vec![],
+        };
         self.stop_run_or_turn(target, &held.row).await?;
-        log(self, wake, ActivityData::Stopped(StoppedLog { run: held.row.id.clone(), to: self.held_to(&held) }))?;
-        Ok(match target {
-            DispatchTarget::Team => tr!(l, "已停止。", "Stopped."),
-            DispatchTarget::Chat => tr!(l, "已停下这一轮。", "Stopped its turn."),
-        })
-    }
-
-    /// Have run `run`, or a chat it started, that failed or stopped half way go on from where it
-    /// was, as the person asked this turn: the same `resumeRun` as the button on its page.
-    pub(super) async fn retry_run(self: &Arc<Self>, wake: &Wake, run: &str, l: Lang) -> Result<String> {
-        use RecordStatus::*;
-        answering(wake)?;
-        let held = self.acting_on(run)?;
-        let row = &held.row;
-        if !matches!(row.status, Failed | Interrupted) {
-            bail!("这个任务{}，不用重试：只有失败或中断的能从中断处继续", self.state_line(row, l));
+        let reason = ask.reason.as_deref().map(str::trim).filter(|r| !r.is_empty()).map(|r| clip(r, 300));
+        log(self, wake, ActivityData::Stopped(StoppedLog { run, to: self.held_to(&held), reason }))?;
+        let mut done = match (target, &held.whose) {
+            (DispatchTarget::Team, _) => {
+                tr!(l, "已停止。任务结束了，不能再接着做。", "Stopped. The run has ended and cannot go on.")
+            }
+            (DispatchTarget::Chat, Whose::Below(_)) => {
+                tr!(
+                    l,
+                    "已停下这一轮。要接着做，跟派它的对话说。",
+                    "Stopped its turn. For it to go on, tell the chat that handed it out."
+                )
+            }
+            (DispatchTarget::Chat, _) => {
+                tr!(l, "已停下这一轮，之后用 send 接着做。", "Stopped its turn; send has it go on later.")
+            }
+        };
+        if !still_out.is_empty() {
+            done.push_str(&tr!(
+                l,
+                "\n它派出去的活没有跟着停，还在做：\n{}\n告诉用户；用户要停，就逐件停。",
+                "\nWhat it handed out did not stop with it and goes on:\n{}\nTell the person; stop each one they want stopped.",
+                still_out.iter().map(|w| format!("- {w}")).collect::<Vec<_>>().join("\n")
+            ));
         }
-        let req = ActionRequest { command_id: None, expected_sequence: None, action: RecordAction::ResumeRun };
-        self.ports.records.request_action(&row.id, &req).await.map_err(refused)?;
-        let to = self.held_to(&held);
-        let words = to.words(l);
-        log(self, wake, ActivityData::Retried(RetriedLog { run: row.id.clone(), to }))?;
-        Ok(tr!(l, "已让{words}从中断处继续。", "Had {words} go on from where it stopped."))
+        Ok(done)
     }
 
-    /// Wake Loop `name` (its id or name; of project `project`, its id or name, when given) now, as
-    /// the person asked this turn: the same wake as the button on its page.
-    pub(super) fn wake_steward_loop(&self, wake: &Wake, name: &str, project: &str, l: Lang) -> Result<String> {
-        answering(wake)?;
-        let projects = self.library.projects()?;
-        let def = pick_loop(self.ports.solos.loops()?, name, project, &projects)?;
-        let project = projects.into_iter().find(|p| p.id == def.project).context("这个值班的项目已经删掉了")?;
+    /// The Loop `id` names: its own id, or its session's.
+    pub(super) fn loop_called(&self, id: &str) -> Result<Option<LoopGlance>> {
+        Ok(self.ports.solos.loops()?.into_iter().find(|d| d.id == id || d.solo == id))
+    }
+
+    /// Wake Loop `def` now, as the person asked this turn: the same wake as the button on its page.
+    fn wake_steward_loop(&self, wake: &Wake, def: LoopGlance, l: Lang) -> Result<String> {
+        let project = self.library.find_project(&def.project)?.context("这个值班的项目已经删掉了")?.name;
         self.ports.solos.wake_loop_now(&def.id)?;
         let title = def.title;
-        log(
-            self,
-            wake,
-            ActivityData::LoopWoken(LoopWokenLog {
-                loop_id: def.id,
-                name: title.clone(),
-                project: project.name.clone(),
-            }),
-        )?;
+        let woken = LoopWokenLog { loop_id: def.id, name: title.clone(), project: project.clone() };
+        log(self, wake, ActivityData::LoopWoken(woken))?;
         Ok(tr!(
             l,
-            "已让「{}」项目的值班「{title}」现在醒来；它做了什么写在值班页上。",
-            "Woke the {} project's Loop \"{title}\" now; what it does shows on its page.",
-            project.name
+            "「{project}」项目的值班「{title}」现在开工了，照它自己的提示做；别的话不会带给它。做了什么写在值班页上。",
+            "The {project} project's Loop \"{title}\" is at work now, by its own prompt; nothing else you say reaches it. What it does shows on its page."
         ))
     }
 
@@ -540,29 +599,6 @@ impl Steward {
     }
 }
 
-/// Loop `name` (its id or name) among `defs`, of project `project` (its id or name) when given; a
-/// name two of them go by is refused, with each one's id.
-fn pick_loop(defs: Vec<LoopGlance>, name: &str, project: &str, projects: &[Project]) -> Result<LoopGlance> {
-    let (name, project) = (name.trim(), project.trim());
-    let project_of = |d: &LoopGlance| projects.iter().find(|p| p.id == d.project);
-    let mut named: Vec<_> = defs
-        .into_iter()
-        .filter(|d| d.id == name || d.title == name)
-        .filter(|d| project.is_empty() || project_of(d).is_some_and(|p| p.id == project || p.name == project))
-        .collect();
-    match named.len() {
-        1 => Ok(named.remove(0)),
-        0 => bail!("没有这个值班：用 list_projects 看每个项目的值班"),
-        _ => {
-            let each: Vec<String> = named
-                .iter()
-                .map(|d| format!("{}（「{}」项目）", d.id, project_of(d).map(|p| p.name.as_str()).unwrap_or_default()))
-                .collect();
-            bail!("有 {} 个值班叫「{name}」：{}。用 id 叫醒，或写上 project", named.len(), each.join("、"))
-        }
-    }
-}
-
 /// How stopping run or chat `h` goes: a run is cancelled, a chat's turn interrupted.
 fn held_target(h: &Held) -> DispatchTarget {
     match h.whose {
@@ -573,44 +609,7 @@ fn held_target(h: &Held) -> DispatchTarget {
 
 #[cfg(test)]
 mod tests {
-    use super::{Reply, names_number, pick_loop, reply_holds};
-    use janus_library::project::Project;
-    use janus_model::loops::LoopGlance;
-    use serde_json::{Value, json};
-
-    /// A Loop goes by its id or name; two by one name are refused with their ids, and the project
-    /// picks one.
-    #[test]
-    fn a_loop_is_woken_in_its_own_project() {
-        let project = |id: &str, name: &str| Project { id: id.into(), name: name.into(), ..Default::default() };
-        let projects = [project("t1", "Site"), project("t2", "App")];
-        let def = |id: &str, project: &str, name: &str| LoopGlance {
-            id: id.into(),
-            project: project.into(),
-            solo: format!("s-{id}"),
-            title: name.into(),
-            paused: false,
-            awake: false,
-            next: None,
-        };
-        let defs = || vec![def("l1", "t1", "巡检"), def("l2", "t2", "巡检"), def("l3", "t2", "周报")];
-        let twice = pick_loop(defs(), "巡检", "", &projects).unwrap_err().to_string();
-        assert!(
-            twice.contains("有 2 个值班叫「巡检」")
-                && twice.contains("l1（「Site」项目）")
-                && twice.contains("l2（「App」项目）"),
-            "{twice}"
-        );
-        assert_eq!(pick_loop(defs(), "巡检", "App", &projects).unwrap().id, "l2");
-        assert_eq!(pick_loop(defs(), "巡检", "t1", &projects).unwrap().id, "l1");
-        assert_eq!(pick_loop(defs(), "l2", "", &projects).unwrap().id, "l2");
-        assert_eq!(pick_loop(defs(), "周报", "", &projects).unwrap().id, "l3");
-        assert!(pick_loop(defs(), "日报", "", &projects).unwrap_err().to_string().contains("没有这个值班"));
-    }
-
-    fn reply(answer: &str, content: Value, decline: bool) -> Reply {
-        Reply { n: 1, choice: String::new(), answer: answer.into(), content, decline }
-    }
+    use super::{Reply, declines, names_number, reply_holds};
 
     /// The number is named whole, in either kind of #; a run's text is never looked at here.
     #[test]
@@ -624,23 +623,54 @@ mod tests {
     }
 
     /// Without its number, only a short reply that holds the answer: the option's letter alone or
-    /// its words, the answer itself, every value of a form. Asking how things stand is none.
+    /// its words, or the answer itself. Asking how things stand is none.
     #[test]
     fn a_short_reply_must_hold_the_answer() {
-        let none = reply("", Value::Null, false);
-        assert!(reply_holds("A", Some((0, "允许一次")), &none));
-        assert!(reply_holds("选B吧", Some((1, "始终允许")), &none));
-        assert!(reply_holds("始终允许", Some((1, "始终允许")), &none));
-        assert!(!reply_holds("现在怎样", Some((0, "允许一次")), &none), "asking how things stand");
-        assert!(!reply_holds("is it a go", Some((0, "Allow once")), &none), "an article is no letter");
-        assert!(
-            !reply_holds("这个月的进度怎么样了，帮我看看 A 项目还要多久", Some((0, "允许一次")), &none),
-            "too long"
-        );
-        assert!(reply_holds("换正则", None, &reply("换正则", Value::Null, false)));
-        assert!(!reply_holds("现在怎样", None, &reply("换正则", Value::Null, false)));
-        assert!(reply_holds("名字叫 janus", None, &reply("", json!({ "name": "janus" }), false)));
-        assert!(!reply_holds("好的", None, &reply("", json!({ "name": "janus" }), false)));
-        assert!(!reply_holds("不填", None, &reply("", Value::Null, true)), "declining names the number");
+        let words = |w: &str| vec![w.to_string()];
+        let (once, always, en) = (words("允许一次"), words("始终允许"), words("Allow once"));
+        assert!(reply_holds("A", Some((0, &once)), ""));
+        assert!(reply_holds("选B吧", Some((1, &always)), ""));
+        assert!(reply_holds("始终允许", Some((1, &always)), ""));
+        assert!(!reply_holds("现在怎样", Some((0, &once)), ""), "asking how things stand");
+        assert!(!reply_holds("is it a go", Some((0, &en)), ""), "an article is no letter");
+        assert!(!reply_holds("这个月的进度怎么样了，帮我看看 A 项目还要多久", Some((0, &once)), ""), "too long");
+        assert!(reply_holds("换正则", None, "换正则"));
+        assert!(!reply_holds("现在怎样", None, "换正则"));
+        assert!(!reply_holds("不填", None, ""), "declining names the number");
+    }
+
+    /// An option is picked by its letter or its words, first of all; more may follow. A letter that is
+    /// none of them is said to be none, and a sentence that only begins with a letter is an answer in words.
+    #[test]
+    fn an_option_is_read_from_what_is_said() {
+        let named = [vec!["用轮询".to_string()], vec!["用推送".to_string(), "推送".into()]];
+        for (said, is) in [
+            ("B", Reply::Picked(1, "")),
+            ("选 B，先别删旧接口", Reply::Picked(1, "先别删旧接口")),
+            ("选b", Reply::Picked(1, "")),
+            ("B先别删", Reply::Picked(1, "先别删")),
+            ("A 先别删。", Reply::Picked(0, "先别删")),
+            ("用推送；下周再说", Reply::Picked(1, "下周再说")),
+            ("推送", Reply::Picked(1, "")),
+            ("选 D", Reply::NoSuch),
+            ("d", Reply::NoSuch),
+            ("都不要，用长连接", Reply::Words("都不要，用长连接")),
+            ("用推送服务", Reply::Words("用推送服务")),
+            ("A new endpoint", Reply::Words("A new endpoint")),
+            ("IPv6 先不管", Reply::Words("IPv6 先不管")),
+        ] {
+            assert_eq!(Reply::read(said, &named), is, "{said}");
+        }
+        assert_eq!(Reply::read("B 方案", &[]), Reply::Words("B 方案"), "nothing to pick");
+    }
+
+    #[test]
+    fn a_form_is_declined_in_so_many_words() {
+        assert_eq!(declines("不填"), Some(""));
+        assert_eq!(declines("不填，先别做了"), Some("先别做了"));
+        assert_eq!(declines("Skip"), Some(""));
+        for filled in ["名字叫 janus", "不填名字就行吗", "{\"name\":\"x\"}"] {
+            assert_eq!(declines(filled), None, "{filled}");
+        }
     }
 }

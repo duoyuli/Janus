@@ -140,6 +140,17 @@ pub fn before_projects(conn: &Connection) {
     }
 }
 
+/// What the steward found of the background, in a column of its own, as version 170 found it.
+pub fn background_apart(conn: &Connection) {
+    for table in ["steward_dispatches", "steward_delegations", "assistant_delegations"] {
+        let apart: Option<bool> =
+            conn.query_row("SELECT MAX(name = 'context') FROM pragma_table_info(?1)", [table], |r| r.get(0)).unwrap();
+        if apart == Some(false) {
+            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN context TEXT NOT NULL DEFAULT '';")).unwrap();
+        }
+    }
+}
+
 /// The steward's messages as they were before each had a number.
 fn before_message_numbers(conn: &Connection) {
     conn.execute_batch(
@@ -174,6 +185,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 170 {
+        background_apart(conn);
+    }
     if version < 167 {
         conn.execute_batch("DROP TABLE IF EXISTS request_numbers;").unwrap();
     }

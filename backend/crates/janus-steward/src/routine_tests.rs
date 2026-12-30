@@ -122,7 +122,6 @@ async fn a_bare_yes_to_a_draft_and_a_proposal_settles_neither() {
         asked: Asked::Message(Said { id: said.id, via: said.via, at: said.at, words: said.text }),
         to: DispatchTo { project: String::new(), who: janus_model::who::Who::Agent("a".into()) },
         goal: "整理笔记".into(),
-        context: String::new(),
         state: DispatchState::Draft,
         code: Some(1),
         run: None,
@@ -334,7 +333,8 @@ async fn a_routine_can_only_read_and_draft() {
     let acts = [
         ("shell", json!({ "command": "touch pwned" })),
         ("dispatch", json!({ "goal": "删库" })),
-        ("tell_run", json!({ "run": "r-1", "text": "x" })),
+        ("send", json!({ "to": "r-1", "text": "x" })),
+        ("stop", json!({ "id": "r-1" })),
         ("edit_page", json!({ "page": "我", "summary": "x" })),
         ("propose_routine", daily("再来一条")),
         ("set_routine", json!({ "n": 1, "to": "delete" })),

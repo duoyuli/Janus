@@ -12,12 +12,12 @@
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | handoffs | `overview`, `list_projects`, `run_status` | read | what is at work and waits on the person across every project and chat, every project with its Loops, where one run or chat stands; in the conversation, what was said in one (`projects::status`) and one project at a glance |
+//! | handoffs | `status` | read | what is at work and waits on the person across every project and chat, which projects there are, one of them at a glance, or where one run or chat stands; in the conversation, what was said in it too (`projects::status`) |
 //! | routines | `propose_routine` | approved first | propose what the person asks from now on, or a change of it; it holds once they agree, never by the model (`routines`) |
 //! | routines | `set_routine` | done then reported | pause, resume or delete a routine, or do it once now, as the person said this turn; all but the last can be undone |
 //! | routines | `write_draft`, `nothing_to_draft` | read | a routine's wake hands in its draft, which goes into the conversation and nowhere else, or says there was nothing to write |
-//! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a chat with 接口人 in a project, or with an Agent in none, which goes once they say so; at once in a project they let it (`projects`) |
-//! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a project's run or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
+//! | handoffs | `dispatch` | approved first, or done then reported | draft the person's ask for a project's 接口人, for the Agent or the team they named, or for an Agent in no project, which goes once they say so; at once in a project they let it (`projects`) |
+//! | handoffs | `send`, `stop` | done then reported | on a project's run or a chat it started, as the person said this turn: pass their words on, or their reply to a question or an approval, have a failed one go on, wake a Loop now; or stop it |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |
@@ -27,7 +27,7 @@
 //!
 //! Only the library's and the shell's tools can send, publish, delete for good or pay: what the
 //! library's MCP tools do is up to the servers the person added, and the shell can do what the
-//! person can in a terminal. None of the others does, nor has a run's result merged or runs a plan; a run's approval or form goes only as the person's own reply says (`answer_run`),
+//! person can in a terminal. None of the others does, nor has a run's result merged or runs a plan; a run's approval goes only as the person's own reply says (`send`),
 //! never on the steward's judgment. The conversation's agent has one set of tools whatever it
 //! answers, which changes only with what the person allows; each background wake gets what its
 //! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
@@ -108,15 +108,11 @@ wire_enum! {
         AddFollowUp = "add_follow_up",
         UpdateFollowUp = "update_follow_up",
         CloseFollowUp = "close_follow_up",
-        ListProjects = "list_projects",
-        RunStatus = "run_status",
+        /// These four are tools several roles hold (`janus_model::tools::common`).
         Dispatch = "dispatch",
-        TellRun = "tell_run",
-        AnswerRun = "answer_run",
-        StopRun = "stop_run",
-        Overview = "overview",
-        RetryRun = "retry_run",
-        WakeLoop = "wake_loop",
+        Send = "send",
+        Status = "status",
+        Stop = "stop",
         ProposeRoutine = "propose_routine",
         SetRoutine = "set_routine",
         WriteDraft = "write_draft",
@@ -147,8 +143,8 @@ impl Tool {
             SkipPage => Purpose::Skip,
             AddFollowUp => Purpose::FollowUp,
             UpdateFollowUp | CloseFollowUp => Purpose::Keep,
-            Overview | ListProjects | RunStatus => Purpose::Standing,
-            Dispatch | TellRun | AnswerRun | StopRun | RetryRun | WakeLoop => Purpose::Project,
+            Status => Purpose::Standing,
+            Dispatch | Send | Stop => Purpose::Project,
             ProposeRoutine | SetRoutine => Purpose::Routine,
             WriteDraft | NothingToDraft => Purpose::Draft,
             SourceTools | UseSource => Purpose::Look,
@@ -175,7 +171,7 @@ impl ToolName for Tool {
 /// connectors' only when an account has a tool turned on (`looks`), the folders' only when the
 /// person lets it tidy one (`folders`).
 pub fn definitions(l: Lang, job: Job, looks: bool, folders: bool) -> Value {
-    let all = all_definitions(l, job.may_use(Purpose::Conversation));
+    let all = all_definitions(l);
     let mine = all.as_array().into_iter().flatten().filter(|t| {
         Tool::parse(t["name"].as_str().unwrap_or_default())
             .map(Tool::purpose)
@@ -193,7 +189,7 @@ pub(crate) fn tool(name: impl ToolName, description: String, properties: Value, 
     })
 }
 
-fn all_definitions(l: Lang, whole: bool) -> Value {
+fn all_definitions(l: Lang) -> Value {
     let refs = json!({ "type": "array", "items": { "type": "object", "properties": {
         "item": { "type": "string" }, "quote": { "type": "string" },
     }, "required": ["item", "quote"] } });
@@ -327,7 +323,7 @@ fn all_definitions(l: Lang, whole: bool) -> Value {
     ]);
     if let Some(all) = all.as_array_mut() {
         all.push(crate::agent::earlier::definition(l));
-        all.extend(projects::definitions(l, whole));
+        all.extend(projects::definitions(l));
         all.extend(crate::routines::definitions(l));
         all.extend(crate::connectors::lookup::definitions(l));
         all.extend(crate::tidy::definitions(l));
@@ -662,7 +658,7 @@ mod tests {
     /// `Tool`, once, and each `Tool` is given (the library's are given as the library has them).
     #[test]
     fn every_tool_given_is_registered_and_every_registered_one_given() {
-        let all = all_definitions(Lang::Zh, true);
+        let all = all_definitions(Lang::Zh);
         let mut given: Vec<&str> = all.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
         let shell = crate::agent::shell::shell_definition(Lang::Zh);
         given.push(shell["name"].as_str().unwrap());

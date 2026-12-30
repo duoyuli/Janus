@@ -33,6 +33,13 @@ pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
     app.k.db.messages(0).unwrap().into_iter().find(|m| m.id == id).expect("the answer is kept").text
 }
 
+/// `send` answering #`n` with `text`, called with no `#n` in the person's message: the stand-in reads the
+/// call out of that message, so its number is written escaped.
+pub(super) fn answers_unnamed(n: i64, text: &str) -> String {
+    format!("call send {}", json!({ "to": format!("#{n}"), "text": text }))
+        .replace(&format!("\"#{n}\""), &format!("\"\\u0023{n}\""))
+}
+
 /// 接口人 of `h`'s app, on the scripted agent.
 pub(super) fn with_liaison(h: &Harness) {
     let desk = json!({ "name": "接口人", "agent": "fake", "seed": janus_library::testkit::seed("liaison") });
@@ -41,7 +48,7 @@ pub(super) fn with_liaison(h: &Harness) {
 }
 
 fn dispatch(goal: &str) -> String {
-    format!("call dispatch {}", json!({ "project": "ws", "goal": goal, "context": "用户上周提过这个" }))
+    format!("call dispatch {}", json!({ "project": "ws", "goal": goal }))
 }
 
 /// `goal` for the project's team, as the person sends a follow-up there.
@@ -49,30 +56,14 @@ fn to_team<T: serde::de::DeserializeOwned>(goal: &str) -> T {
     typed(json!({ "project": "ws", "who": { "preset": "ws-team" }, "goal": goal }))
 }
 
-/// `goal` as the steward handed it to the project's team while it still did, before work in a project
-/// went to 接口人 alone: the run, there to be seen, moved on and heard from as ever.
+/// `goal` as the person has the project's team do it: named, it goes straight there, once they say so.
 async fn handed_to_team(app: &Arc<App>, goal: &str) -> String {
-    use janus_model::run::origin::{NewGoal, Origin};
-    use janus_steward::store::projects::{Asked, Dispatch, DispatchState, DispatchTo, Said};
-    let origin = Origin::Steward { key: "steward:u-then".into() };
-    let new = NewGoal { goal: goal.into(), project: "ws".into(), who: ws_team(), origin, ..Default::default() };
-    let run = app.runs.enqueue(new).await.unwrap();
-    let said = Said { id: "u-then".into(), via: janus_steward::store::Via::App, at: 1, words: goal.into() };
-    let dispatch = Dispatch {
-        id: "d-then".into(),
-        asked: Asked::Message(said),
-        to: DispatchTo { project: "ws".into(), who: ws_team() },
-        goal: goal.into(),
-        context: String::new(),
-        state: DispatchState::Dispatched,
-        code: Some(1),
-        run: Some(run.clone()),
-        created_at: now_ms(),
-        decided_at: Some(now_ms()),
-        chat_sends: 0,
-    };
-    app.k.db.put_dispatch(&dispatch).unwrap();
-    run
+    let ask = json!({ "project": "ws", "to": "ws-team", "goal": goal });
+    let drafted = say(app, &format!("让团队做：{goal}\ncall dispatch {ask}")).await;
+    let code = app.k.db.drafts().unwrap().pop().unwrap_or_else(|| panic!("no draft: {drafted}")).code.unwrap();
+    let sent = say(app, &format!("派{code}")).await;
+    assert!(sent.starts_with(&format!("已派出草稿 {code}")), "{sent}");
+    app.k.db.dispatches(0).unwrap().pop().unwrap().run.unwrap()
 }
 
 /// The chat dispatched to the project for the person's latest message.
@@ -121,7 +112,7 @@ async fn what_a_team_it_handed_to_asks_and_delivers_comes_back() {
             .await;
     assert!(!err, "{text}");
     let asked = wait_note(&h.app, TeamMessageKind::Question).await;
-    assert!(asked.text.starts_with("「ws」项目 · 提问 #1"), "{}", asked.text);
+    assert!(asked.text.starts_with("「ws」项目的团队「ws」 · 提问 #1"), "{}", asked.text);
     assert!(asked.text.contains("换正则还是加 polyfill？"), "{}", asked.text);
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == asked.id.as_str()).unwrap();
@@ -129,8 +120,8 @@ async fn what_a_team_it_handed_to_asks_and_delivers_comes_back() {
     assert_eq!(card["parts"]["src"], "提问 #1");
 
     // The person answers in the conversation; the steward passes it on with their words.
-    let answer = say(&h.app, &format!("#1 换正则\ncall answer_run {}", json!({ "n": 1, "answer": "换正则" }))).await;
-    assert!(answer.contains("已把 #1 的回复转给「ws」项目：换正则"), "{answer}");
+    let answer = say(&h.app, &format!("#1 换正则\ncall send {}", json!({ "to": "#1", "text": "换正则" }))).await;
+    assert!(answer.contains("已把 #1 的回答转给「ws」项目的团队「ws」：换正则"), "{answer}");
     let answered = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.answered").unwrap();
     let d = answered.data.unwrap();
     assert_eq!(d["answer"], "换正则");
@@ -138,13 +129,13 @@ async fn what_a_team_it_handed_to_asks_and_delivers_comes_back() {
     // On record as passed on, not said by the person there: no merge can go by it.
     assert_eq!(d["by"], "steward");
     let again =
-        say(&h.app, &format!("#1 加 polyfill\ncall answer_run {}", json!({ "n": 1, "answer": "加 polyfill" }))).await;
+        say(&h.app, &format!("#1 加 polyfill\ncall send {}", json!({ "to": "#1", "text": "加 polyfill" }))).await;
     assert!(again.contains("已经有人处理过了"), "a question is answered once: {again}");
 
     // Its next answer knows where the run stands without a tool.
     say(&h.app, "那个修得怎样了").await;
     let prompt = std::fs::read_to_string(h.app.k.cfg.layout.steward_tmp().join("start.json")).unwrap();
-    assert!(prompt.contains(&format!("- {run} · 「ws」项目 · 修好 Safari 白屏")), "{prompt}");
+    assert!(prompt.contains(&format!("- {run} · 「ws」项目的团队「ws」 · 修好 Safari 白屏")), "{prompt}");
 
     // The delivery comes back the same way.
     finish_lead(&h);
@@ -160,9 +151,8 @@ async fn what_a_team_it_handed_to_asks_and_delivers_comes_back() {
 }
 
 /// The person replies to an approval or a form in their own words, and the steward acts on it:
-/// the option they picked, with what else they said passed to the session that asked; a form
-/// filled in from what they said. Not with no option picked, nor with a field it must have
-/// missing.
+/// the option they picked, with what else they said passed to the session that asked; a form declined.
+/// Not with no option picked, nor is a form filled in.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_person_approves_and_fills_in_by_replying() {
     let h = harness(
@@ -176,11 +166,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
     let subtasks = json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))]);
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
-    let reply = |n: i64, args: Value| {
-        let mut args = args;
-        args["n"] = json!(n);
-        format!("#{n}\ncall answer_run {args}")
-    };
+    let reply = |n: i64, text: &str| format!("#{n}\ncall send {}", json!({ "to": format!("#{n}"), "text": text }));
     let said = |subtask: &'static str, what: &'static str| {
         move |e: &[Event]| {
             e.iter()
@@ -188,7 +174,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
         }
     };
 
-    // The form lists its fields; what it must have is asked for, not made up.
+    // The form lists its fields. It is never filled in for the person, only declined as they say.
     let form = wait_note(&h.app, TeamMessageKind::Input).await;
     let n = h.app.k.db.team_message(&form.id).unwrap().unwrap().n;
     assert!(
@@ -196,12 +182,15 @@ async fn the_person_approves_and_fills_in_by_replying() {
         "{}",
         form.text
     );
-    assert!(!form.text.contains(&janus_base::here!("只能在 Mac 上")), "{}", form.text);
-    let missing = say(&h.app, &reply(n, json!({ "content": {} }))).await;
-    assert!(missing.contains("还缺必填的 name"), "{missing}");
-    let filled = say(&h.app, &format!("名字叫 janus\n{}", reply(n, json!({ "content": { "name": "janus" } })))).await;
-    assert!(filled.contains(&format!("已把 #{n} 的回复转给「ws」项目：填写")), "{filled}");
-    wait_until(&h.app, &run, "T1 filled in", said("T1", "accept janus")).await;
+    assert!(form.text.contains(&janus_base::here!("在 Mac 上的 Janus 里填写")), "{}", form.text);
+    let filled = say(&h.app, &format!("名字叫 janus\n{}", reply(n, "名字叫 janus"))).await;
+    assert!(filled.contains("表单不能替用户填") && filled.contains(&format!("「#{n} 不填」")), "{filled}");
+    assert!(!has(&events(&h.app, &run), "input.answered"), "nothing filled in for them");
+    let bare = say(&h.app, &format!("不填\n{}", answers_unnamed(n, "不填"))).await;
+    assert!(bare.contains(&format!("没有点到 #{n}")), "{bare}");
+    let declined = say(&h.app, &reply(n, "不填")).await;
+    assert!(declined.contains(&format!("已把 #{n} 的回答转给")) && declined.contains("：不填"), "{declined}");
+    wait_until(&h.app, &run, "T1 declined", |e| has(e, "input.answered")).await;
 
     // The lead has the approval first; once it left it, its options are listed by letter, to answer in
     // words.
@@ -224,40 +213,34 @@ async fn the_person_approves_and_fills_in_by_replying() {
     {
         assert!(asked.text.contains(line), "{line}: {}", asked.text);
     }
-    let unsure = say(&h.app, &reply(n, json!({ "answer": "可以吧" }))).await;
-    assert!(
-        unsure.contains("批准要用户选一项") && unsure.contains("A. 允许一次"),
-        "an approval needs an option: {unsure}"
-    );
-    let wrong = say(&h.app, &reply(n, json!({ "choice": "Z" }))).await;
-    assert!(wrong.contains("没有选项 Z"), "{wrong}");
+    let unsure = say(&h.app, &reply(n, "看着办吧")).await;
+    assert!(unsure.contains("要用户选一项") && unsure.contains("A. 允许一次"), "an approval needs an option: {unsure}");
+    let wrong = say(&h.app, &reply(n, "选 Z")).await;
+    assert!(wrong.contains("C. 拒绝") && !has(&events(&h.app, &run), "approval.granted"), "{wrong}");
 
     // Asking how things stand approves nothing, whatever the model makes of it: the number is
     // not named, and the reply holds no option.
-    let how = say(&h.app, &format!("现在怎样\ncall answer_run {}", json!({ "n": n, "choice": "B" }))).await;
+    let how = say(&h.app, &format!("现在怎样\n{}", answers_unnamed(n, "选 B"))).await;
     assert!(how.contains(&format!("没有点到 #{n}")), "{how}");
     assert!(!has(&events(&h.app, &run), "approval.granted"));
 
     // Picked by its words, with something more for the agent that asked.
-    let approved = say(
-        &h.app,
-        &format!("始终允许，别删 src\n{}", reply(n, json!({ "choice": "始终允许", "answer": "别删 src" }))),
-    )
-    .await;
-    assert!(approved.contains(&format!("已把 #{n} 的回复转给「ws」项目：始终允许；别删 src")), "{approved}");
+    let approved = say(&h.app, &format!("始终允许，别删 src\n{}", reply(n, "始终允许，别删 src"))).await;
+    assert!(approved.contains(&format!("已把 #{n} 的回答转给")) && approved.contains("；别删 src"), "{approved}");
     wait_until(&h.app, &run, "T2 approved", said("T2", "picked a2")).await;
     let evs = events(&h.app, &run);
     let more = evs.iter().find(|e| e.kind.as_str() == "user.message" && e.text.contains("别删 src")).unwrap();
     assert_eq!(more.subtask.as_deref(), Some("T2"), "to the session that asked");
     assert!(more.text.contains("用户的原话") && more.text.contains("「始终允许，别删 src"), "{}", more.text);
-    let again = say(&h.app, &reply(n, json!({ "choice": "A" }))).await;
+    let again = say(&h.app, &reply(n, "选 A")).await;
     assert!(again.contains("已经有人处理过了"), "decided once: {again}");
     let log = h.app.k.db.activity(20).unwrap();
     assert_eq!(log.iter().filter(|e| e.kind() == janus_steward::store::activity::ActivityKind::Answered).count(), 2);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// One message goes to a project once: drafted twice, the steward is told of the first draft.
+/// One message goes to the same one in a project once: drafted twice, the steward is told of the first
+/// draft; to someone else there it goes too.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_goes_to_a_project_once() {
     let h = harness("steward-once", &[("lead", false)], json!({}));
@@ -265,8 +248,12 @@ async fn a_message_goes_to_a_project_once() {
     with_liaison(&h);
     let twice = format!("{}\n{}", dispatch("修 A"), dispatch("修 A 的另一种写法"));
     let answer = say(&h.app, &twice).await;
-    assert!(answer.contains("这条消息已经在这里交给过一个对话了"), "{answer}");
+    assert!(answer.contains("这条消息已经交给过它，没有再派"), "{answer}");
     assert_eq!(h.app.k.db.drafts().unwrap().len(), 1);
+    let named = |to: &str| format!("call dispatch {}", json!({ "project": "ws", "to": to, "goal": "修 A" }));
+    let answer = say(&h.app, &format!("{}\n{}\n{}", named("Fake"), named("ws-team"), named("Fake"))).await;
+    assert_eq!(answer.matches("没有再派").count(), 1, "{answer}");
+    assert_eq!(h.app.k.db.drafts().unwrap().len(), 3);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -302,7 +289,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     );
     // A draft goes once; named again, the person hears where it went.
     let gone = say(&h.app, "派1").await;
-    assert!(gone.starts_with(&format!("草稿 1 已经派出了：开了和 接口人 的对话（{run}）")), "{gone}");
+    assert!(gone.starts_with("草稿 1 已经派出了：交给 ws 的接口人，"), "{gone}");
     assert!(say(&h.app, "派9").await.contains("没有编号 9 的草稿"));
 
     // Declined, a draft does not go, whoever had read it before. Its number is not the sent one's.
@@ -352,10 +339,10 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     say(&h.app, &dispatch("整理发布说明")).await;
     assert!(start()["now"].as_str().unwrap().contains("没有等用户确认的草稿"), "{}", start()["now"]);
     let d = h.app.k.db.drafts().unwrap().pop().unwrap();
-    let run = h.app.steward.send_steward_draft(&d.id, typed(json!({}))).unwrap()["run"].as_str().unwrap().to_string();
+    h.app.steward.send_steward_draft(&d.id, typed(json!({}))).unwrap();
     let note = h.app.k.db.messages(0).unwrap().pop().unwrap();
     assert_eq!(note.kind, MessageKind::Reply);
-    assert!(note.text.starts_with(&format!("草稿 1 已在应用里派出：开了和 接口人 的对话（{run}）")), "{}", note.text);
+    assert!(note.text.starts_with("草稿 1 已在应用里派出：交给 ws 的接口人，"), "{}", note.text);
     // The line carries what was done, to be undone from there.
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == note.id.as_str()).unwrap();
@@ -383,33 +370,33 @@ async fn it_sees_every_project_and_moves_its_runs_on() {
     let theirs = h.app.runs.enqueue(ws_goal("人自己提的")).await;
     let theirs = theirs.unwrap();
     lead_ready(&h.app, &theirs).await;
-    let seen = say(&h.app, "call overview {}").await;
+    let seen = say(&h.app, "call status {}").await;
     assert!(seen.contains(&theirs) && seen.contains("人自己提的") && !seen.contains("只能看"), "{seen}");
     let tools = start()["tools"].to_string();
-    assert!(tools.contains("\"dispatch\"") && tools.contains("\"overview\""), "{tools}");
+    assert!(tools.contains("\"dispatch\"") && tools.contains("\"status\""), "{tools}");
     assert!(!start()["now"].to_string().contains("只能看）"), "{}", start()["now"]);
-    let one = say(&h.app, &format!("call run_status {}", json!({ "run": theirs }))).await;
-    assert!(one.contains("「ws」项目 · 人自己提的") && !one.contains("只能看"), "{one}");
+    let one = say(&h.app, &format!("call status {}", json!({ "id": theirs }))).await;
+    assert!(one.contains("「ws」项目的团队「ws」 · 人自己提的") && !one.contains("只能看"), "{one}");
     assert!(one.contains("目标：人自己提的") && one.contains("看板："), "{one}");
     assert!(h.app.k.db.activity(50).unwrap().is_empty(), "looking does nothing");
 
     // Moved on as the person says, whoever started it.
-    let told = say(&h.app, &format!("加上暗色\ncall tell_run {}", json!({ "run": theirs, "text": "加上暗色" }))).await;
-    assert!(told.contains("已转给「ws」项目的负责人"), "{told}");
+    let told = say(&h.app, &format!("加上暗色\ncall send {}", json!({ "to": theirs, "text": "加上暗色" }))).await;
+    assert!(told.contains("已转给「ws」项目的团队「ws」"), "{told}");
     let passed = events(&h.app, &theirs).into_iter().find(|e| e.text.contains("来自用户的管家")).unwrap();
     assert!(passed.text.contains("用户的原话") && passed.text.contains("「加上暗色"), "{}", passed.text);
     assert_eq!(passed.data.unwrap()["by"], "steward");
-    let not_failed = say(&h.app, &format!("call retry_run {}", json!({ "run": theirs }))).await;
-    assert!(not_failed.contains("不用重试"), "{not_failed}");
-    let stopped = say(&h.app, &format!("停掉\ncall stop_run {}", json!({ "run": theirs }))).await;
-    assert!(stopped.contains("已停止"), "{stopped}");
+    let stop = json!({ "id": theirs, "reason": "先不做了" });
+    let stopped = say(&h.app, &format!("停掉\ncall stop {stop}")).await;
+    assert!(stopped.contains("任务结束了，不能再接着做"), "{stopped}");
     wait_until(&h.app, &theirs, "stopped", |e| e.iter().any(|e| e.kind.as_str() == "run.cancelled")).await;
     use janus_steward::store::activity::ActivityKind;
     let kinds: Vec<ActivityKind> = h.app.k.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
     assert!(kinds.contains(&ActivityKind::Relayed) && kinds.contains(&ActivityKind::Stopped), "{kinds:?}");
 
-    // The person's own chats are seen, never spoken in.
-    assert!(say(&h.app, "call answer_run {\"n\": 9, \"answer\": \"A\"}").await.contains("对话里没有 #9"));
+    let log = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["messages"].to_string();
+    assert!(log.contains("的任务：先不做了"), "why it was stopped is on record: {log}");
+    assert!(say(&h.app, "call send {\"to\": \"#9\", \"text\": \"A\"}").await.contains("对话里没有 #9"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -558,7 +545,7 @@ async fn a_run_paused_across_a_restart_is_in_the_overview() {
     let h = Harness { app: served_app(&h.dir, |_| {}), dir: h.dir.clone(), repo: h.repo.clone() };
     h.app.recover().unwrap();
     with_steward(&h);
-    let seen = say(&h.app, "call overview {}").await;
+    let seen = say(&h.app, "call status {}").await;
     let line = seen.lines().find(|l| l.contains(&paused)).unwrap_or_else(|| panic!("{seen}"));
     assert!(line.contains("先停一停") && line.contains("已暂停"), "{line}");
     assert!(seen.find(&paused) < seen.find("在做的对话"), "among the runs at work: {seen}");

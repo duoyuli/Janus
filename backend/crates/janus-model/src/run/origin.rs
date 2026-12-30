@@ -35,8 +35,8 @@ pub enum Origin {
     User,
     /// A Loop's `dispatch`: which Loop, its key for what the run is about, where that came from.
     Loop { id: String, key: String, source: Option<String> },
-    /// The steward, dispatching what the person asked of it: its key names the person's message,
-    /// so one message is one run a project.
+    /// The steward, dispatching what the person asked of it: its key names what it dispatched, its draft
+    /// or the follow-up, so that is one run.
     Steward { key: String },
     /// A chat's `dispatch`: which chat, whose digital employee hands work out for the person.
     Chat { id: String },

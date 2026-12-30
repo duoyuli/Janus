@@ -1,17 +1,16 @@
-//! One run or chat as the steward looks at it (`run_status`), whoever started it: where it stands, what
-//! it dispatched, and what was said in it, read straight from Janus's log (`sessions::Whole`): the
-//! outline first, then on from a number, then one entry in full. What was said goes to the
-//! conversation's agent only; a background wake gets where it stands and the last words.
+//! What the steward sees with `status`: with no id how everything stands (`overview`), with a project's how
+//! that one does (`one_project`), and with a run's or a chat's, whoever started it, that one: where it
+//! stands, what it dispatched, and what was said in it, read straight from Janus's log
+//! (`sessions::said`): the outline first, then one entry in full with those around it. What was said goes
+//! to the conversation's agent only; a background wake gets where it stands and the last words. What
+//! an agent wrote is quoted (`quote`), so that none of it reads as the person's.
 
 use super::runs::{Held, Whose};
 use super::*;
 use crate::agent::tools::Purpose;
-use crate::sessions::{self, Listing, Whole};
-use janus_base::numbered::{self, Record};
+use crate::sessions;
 use janus_base::text::one_line;
 
-/// What is in a run or a chat, as its parts name it.
-const RECORD: Record = Record { what: ("记录", "record"), latest: ("只传 run", "give run alone") };
 /// How much of a goal, how many of a board's subtasks and how much of what each handed in it shows.
 const GOAL_SHOWN: usize = 600;
 const BOARD_SHOWN: usize = 20;
@@ -21,41 +20,9 @@ const DISPATCHED_SHOWN: usize = 20;
 /// How much it shows of what was said last, and of a delivery.
 const LAST_SHOWN: usize = 1500;
 
-/// What a call asks to read of a run or a chat.
-struct Asked {
-    part: numbered::Asked,
-    every: bool,
-    words: Option<String>,
-}
-
-impl Asked {
-    fn of(args: &Value, l: Lang) -> Result<Asked> {
-        let every = args["every"] == true || args["every"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("true"));
-        let words = args["words"].as_str().map(str::trim).filter(|w| !w.is_empty()).map(str::to_string);
-        let part = RECORD.asked(args, words.is_some(), l).map_err(|wrong| anyhow!(wrong))?;
-        Ok(Asked { part, every, words })
-    }
-
-    /// It asks for more than where it stands.
-    fn reads(&self) -> bool {
-        self.every || self.part.after.is_some() || self.part.entry.is_some()
-    }
-}
-
-/// The arguments `run_status` takes to read what is in one, for the conversation's agent.
-pub(super) fn arguments(l: Lang) -> Value {
-    json!({
-        "after": { "type": "integer", "minimum": 0, "description": tr!(
-            l, "接着往后看：只列这个编号之后的，0 是从头看", "Read on: only the entries after this number; 0 reads from the start") },
-        "entry": { "type": "integer", "minimum": 1, "description": tr!(
-            l, "看这一条的全文", "One entry in full, by its number") },
-        "every": { "type": "boolean", "description": tr!(
-            l,
-            "true 是不只看骨架：调用、失败、思考和任务里各人做的也逐条列",
-            "true for every entry, not only the outline: calls, failures, thoughts and what each person of a run did") },
-        "words": { "type": "string", "description": tr!(
-            l, "和 entry 一起传：很长的一条，列出提到它的那一段", "With entry, for a very long one: the part that mentions them") },
-    })
+/// What an agent wrote, set under the line it is of.
+pub(super) fn under(words: &str, indent: &str) -> String {
+    quote::quoted(words).lines().map(|line| format!("\n{indent}{line}")).collect()
 }
 
 impl Steward {
@@ -71,25 +38,52 @@ impl Steward {
         Ok(s.consented_at.is_some() && !s.chats_untold)
     }
 
+    /// What `ask` looks at, as `wake` may see it.
+    pub(super) fn status(&self, wake: &Wake, ask: &StatusArgs, l: Lang) -> Result<String> {
+        let id = ask.id.as_deref().map(str::trim).unwrap_or_default();
+        let only_of_one = || {
+            tr!(
+                l,
+                "entry 是一个任务或对话里的条目：把它的编号写进 id",
+                "entry is of one run or chat: give that one's id in id"
+            )
+        };
+        if id.is_empty() {
+            return if ask.entry.is_some() { bail!(only_of_one()) } else { self.overview(l) };
+        }
+        if self.k.db.record(id)?.is_some() {
+            return self.run_status(wake, &self.held(id)?, ask.entry, l);
+        }
+        if let Some(def) = self.loop_called(id)? {
+            return self.run_status(wake, &self.held(&def.solo)?, ask.entry, l);
+        }
+        match ask.entry {
+            Some(_) => bail!(only_of_one()),
+            None => self.project_overview(wake, &self.project_named(id)?, l),
+        }
+    }
+
     /// Where run or chat `h` stands: its state; of a goal run its goal and board; what it dispatched;
-    /// what waits on the person and the latest delivery; and what was said in it, the part `args` asks
-    /// for. A background wake gets the last words, and of a chat the person started nothing else.
-    pub(super) fn run_status(&self, wake: &Wake, h: &Held, args: &Value, l: Lang) -> Result<String> {
+    /// what waits on the person and the latest delivery; and the outline of what was said in it, or
+    /// `entry` of it. A background wake gets the last words, and of a chat the person started nothing
+    /// else.
+    fn run_status(&self, wake: &Wake, h: &Held, entry: Option<i64>, l: Lang) -> Result<String> {
         let row = &h.row;
         let whole = self.may_read_chats(wake)?;
-        let asked = Asked::of(args, l)?;
-        if asked.reads() && !whole {
+        if entry.is_some() && !whole {
             bail!(tr!(
                 l,
                 "里面的内容只有在和用户的对话里才能看：这里只有状态和最后说的话",
                 "What is in it is read only in the conversation with the person: here there is its state and last words"
             ));
         }
+        let c = self.k.clock();
         let mut out = vec![self.status_head(h, l)?];
-        if asked.reads() {
-            out.push(self.said_in(row, &asked, l)?);
+        if entry.is_some() {
+            out.push(sessions::said(&self.k.db, row, entry, &c, l)?);
             return Ok(out.join("\n"));
         }
+        out.push(quote::quoted_note(l).into());
         if row.kind == RecordKind::Goal {
             out.extend(self.goal_lines(row, whole, l)?);
         }
@@ -101,19 +95,21 @@ impl Steward {
             false => Default::default(),
         };
         for o in &asks.pending {
-            out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
+            let text = under(&clip(&o.text, 300), "");
+            out.push(tr!(l, "等用户处理：{}{text}", "Waits on the person: {}{text}", o.title));
             out.extend(messages::lettered(&messages::choices(o, l)).into_iter().map(|c| format!("  {c}")));
         }
         if let Some(d) = &asks.delivered {
-            let said = janus_model::run::merge::delivery_text(d);
-            out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&said, LAST_SHOWN)));
+            let said = under(&clip(&janus_model::run::merge::delivery_text(d), LAST_SHOWN), "");
+            out.push(tr!(l, "交付：{said}", "Delivered:{said}"));
         }
         if whole {
-            out.push(self.said_in(row, &asked, l)?);
+            out.push(sessions::said(&self.k.db, row, None, &c, l)?);
         } else if row.kind != RecordKind::Goal
             && let Some(said) = self.chat_last_words(&row.id, i64::MAX)?
         {
-            out.push(tr!(l, "最后说的：{}", "Said last: {}", clip(&said, LAST_SHOWN)));
+            let said = under(&clip(&said, LAST_SHOWN), "");
+            out.push(tr!(l, "最后说的：{said}", "Said last:{said}"));
         }
         Ok(out.join("\n"))
     }
@@ -127,7 +123,7 @@ impl Steward {
                     true => String::new(),
                     false => tr!(l, "（只能看，不能替用户处理）", " (seen only; not yours to act on)"),
                 };
-                (PassedTo::Team { project: name.clone() }.words(l), off)
+                (self.team_of(row, name.clone()).words(l), off)
             }
             Whose::StewardChat(d) => (self.passed(d, l).words(l), String::new()),
             Whose::Below(d) => {
@@ -152,7 +148,13 @@ impl Steward {
     /// said last.
     fn goal_lines(&self, row: &RecordRow, whole: bool, l: Lang) -> Result<Vec<String>> {
         let Some(glance) = self.ports.views.goal_glance(&row.id, l)? else { return Ok(vec![]) };
-        let mut out = vec![tr!(l, "目标：{}", "Goal: {}", clip(glance.goal.trim(), GOAL_SHOWN))];
+        let goal = clip(glance.goal.trim(), GOAL_SHOWN);
+        // The person's own words when they dispatched it.
+        let goal = match row.origin.chat_id().is_some() || row.origin.loop_id().is_some() {
+            true => under(&goal, ""),
+            false => goal,
+        };
+        let mut out = vec![tr!(l, "目标：{goal}", "Goal: {goal}")];
         let tasks = &glance.subtasks;
         if tasks.is_empty() {
             out.push(tr!(l, "看板：还没有子任务", "Board: no subtasks yet"));
@@ -162,7 +164,8 @@ impl Steward {
                 let line = format!("  - {} · {}", t.title, t.state);
                 match (whole, one_line(&t.result, RESULT_SHOWN)) {
                     (true, said) if !said.is_empty() => {
-                        tr!(l, "{line} · {} 的结果：{said}", "{line} · {}'s result: {said}", t.who)
+                        let said = under(&said, "    ");
+                        tr!(l, "{line} · {} 的结果：{said}", "{line} · {}'s result:{said}", t.who)
                     }
                     (true, _) if !t.who.is_empty() => format!("{line} · {}", t.who),
                     _ => line,
@@ -173,7 +176,8 @@ impl Steward {
             }
         }
         if let Some(said) = glance.lead_said.as_ref().filter(|_| !whole) {
-            out.push(tr!(l, "负责人最近说的：{}", "What the lead said last: {}", clip(said.trim(), 800)));
+            let said = under(&clip(said.trim(), 800), "");
+            out.push(tr!(l, "负责人最近说的：{said}", "What the lead said last:{said}"));
         }
         Ok(out)
     }
@@ -187,8 +191,8 @@ impl Steward {
         }
         let mut out = vec![tr!(
             l,
-            "它派出去的活（{} 件，用 run_status 接着看）：",
-            "The work it dispatched ({}; look into each with run_status):",
+            "它派出去的活（{} 件，用编号接着看）：",
+            "The work it dispatched ({}; look into each by its id):",
             all.len()
         )];
         let left = all.len().saturating_sub(DISPATCHED_SHOWN);
@@ -208,25 +212,5 @@ impl Steward {
         };
         let with = if with.is_empty() { kind } else { format!("{kind}（{with}）") };
         format!("{} · {with} · {} · {}", row.id, title(row, l), self.state_line(row, l))
-    }
-
-    /// What was said in run or chat `row`: the part `asked` asks for.
-    fn said_in(&self, row: &RecordRow, asked: &Asked, l: Lang) -> Result<String> {
-        let whole = Whole::of(&self.k.db, row)?;
-        let c = self.k.clock();
-        if let Some(n) = asked.part.entry {
-            let entry = whole.entry(n, asked.words.as_deref(), &c, l).with_context(|| {
-                tr!(
-                    l,
-                    "里面没有 #{n}：只传 run 看有哪些编号",
-                    "There is no #{n} in it: give run alone to see the numbers"
-                )
-            })?;
-            return Ok(format!("{}\n{entry}", sessions::told(l)));
-        }
-        Ok(match whole.listed(&RECORD, asked.every, asked.part.after, &c, l)? {
-            Listing::Nothing(why) => why,
-            Listing::Part(lines) => format!("{}\n{}", sessions::told(l), lines.join("\n")),
-        })
     }
 }

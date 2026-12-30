@@ -6,7 +6,7 @@
 //! What it may do is what the conversation may do: only the person who scanned is listened to;
 //! the steward's own proposals are approved, and its work undone or changed, only by the app's
 //! requests; a run's approval or form goes only as the person's own reply says
-//! (`answer_run`). Everything sent, the answers and what goes unasked (`brief`), goes within
+//! (`send`). Everything sent, the answers and what goes unasked (`brief`), goes within
 //! WeChat's 24 hours. The bot token is a secret file (`Layout::steward_wechat`); it, the context
 //! tokens and the confirmation number never go into the database's rows the view reads, a log or a
 //! route's answer.

@@ -1,0 +1,189 @@
+//! Whom the person names gets the work itself, not through 接口人: an Agent as a chat in the project,
+//! a team as a goal. What comes of it is brought to the steward, which adds to it, stops it and has it go
+//! on; and what the steward leaves to others: the person's chats, Loops' sessions, and what a chat with
+//! 接口人 handed out. The steward is the stand-in sidecar (testdata/fake_pi.py).
+
+use super::steward::{answers_unnamed, lead_ready, say, wait_note, with_liaison, with_steward};
+use super::*;
+use janus_base::sys::RealPath;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
+use janus_model::chat::NewChat;
+use janus_model::who::One;
+use janus_steward::store::StewardDb;
+use janus_steward::store::activity::{ActivityData, ActivityKind};
+use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
+use janus_steward::testkit::typed;
+
+/// The project 笔记, whose folder is no Git repository and where the scripted agent chats, with a 接口人
+/// and the steward; what is dispatched there goes at once.
+fn notes(name: &str) -> Harness {
+    let h = harness_with(name, &[("lead", false)], json!({}), |c| c.runs.max_running_runs = 1);
+    with_liaison(&h);
+    let folder = h.dir.join("chats").join("notes");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut notes = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
+    (notes["id"], notes["name"], notes["path"]) = (json!("notes"), json!("笔记"), json!(folder.real_path().unwrap()));
+    h.app.k.db.put_config(ConfigKind::Project, "notes", &notes, now_ms()).unwrap();
+    with_steward(&h);
+    h.app.steward.save_steward_settings(typed(json!({ "autoDispatch": { "notes": true } }))).unwrap();
+    h
+}
+
+/// `words`, and the call the stand-in makes of them.
+async fn ask(h: &Harness, words: &str, name: &str, args: Value) -> String {
+    say(&h.app, &format!("{words}\ncall {name} {args}")).await
+}
+
+/// What the steward dispatched last, as a run or a chat.
+fn last(h: &Harness) -> String {
+    h.app.k.db.dispatches(0).unwrap().pop().unwrap().run.unwrap()
+}
+
+/// Named, an Agent works in the project itself, with no 接口人 in between, and what it says comes to the
+/// steward. More goes to it by its id; stopped, only its turn ends, and more has it go on. Another piece
+/// for the same folder, no Git repository, waits for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
+    let h = notes("steward-named-agent");
+    let to = json!({ "project": "笔记", "to": "Fake", "goal": "理一理说明 [slow]" });
+    let went = ask(&h, "让 Fake 理一理说明", "dispatch", to).await;
+    let id = last(&h);
+    assert!(went.contains(&format!("{id}，在项目 笔记，直接交给 Fake")), "{went}");
+    let members = h.app.k.db.record(&id).unwrap().unwrap().snapshot["members"].to_string();
+    assert!(!members.contains("liaison"), "{members}");
+    wait_until(&h.app, &id, "at work", |e| has(e, "message.delivered") || has(e, "member.status")).await;
+
+    let other = json!({ "project": "笔记", "to": "Fake", "goal": "改页脚" });
+    let taken = ask(&h, "再让 Fake 改页脚", "dispatch", other).await;
+    assert!(taken.contains("不是 Git 仓库，一次只能做一件"), "{taken}");
+    assert_eq!(h.app.k.db.drafts().unwrap().len(), 1, "kept as a draft: {taken}");
+
+    let stopped = ask(&h, "先停一下", "stop", json!({ "id": id, "reason": "先想想" })).await;
+    assert!(stopped.contains("已停下这一轮，之后用 send 接着做"), "{stopped}");
+    wait_until(&h.app, &id, "stopped", |e| has(e, "member.interrupted") || turn_over(e)).await;
+    let more = ask(&h, "接着做，短一点", "send", json!({ "to": id, "text": "接着做，短一点" })).await;
+    assert!(more.contains("已转给「笔记」项目里和 Fake 的对话"), "{more}");
+    wait_until(&h.app, &id, "it goes on", |e| replied(e, "来自用户的管家，转述用户的话：接着做，短一点")).await;
+    let back = wait_note(&h.app, TeamMessageKind::Replied).await;
+    assert!(back.text.starts_with("「笔记」项目里和 Fake 的对话 · 回复"), "{}", back.text);
+    let log = h.app.k.db.activity(50).unwrap();
+    let why = log.iter().find_map(|a| match &a.data {
+        ActivityData::Stopped(s) => s.reason.clone(),
+        _ => None,
+    });
+    assert_eq!(why.as_deref(), Some("先想想"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+fn turn_over(e: &[Event]) -> bool {
+    data_of(e, "member.status").iter().any(|d| d["note"] == "turn_over")
+}
+
+/// One message goes to several it names, to each once.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_message_goes_once_to_each_it_names() {
+    let h = notes("steward-named-twice");
+    h.app.steward.save_steward_settings(typed(json!({ "autoDispatch": { "ws": true } }))).unwrap();
+    let call = |to: Value| {
+        let mut args = json!({ "project": "ws", "goal": "改首页" });
+        if !to.is_null() {
+            args["to"] = to;
+        }
+        format!("call dispatch {args}")
+    };
+    let words = [call(json!("ws-team")), call(Value::Null), call(json!("ws-team"))];
+    let said = say(&h.app, &format!("让团队改首页，接口人也看看\n{}", words.join("\n"))).await;
+    assert!(said.contains("这条消息已经交给过它，没有再派"), "{said}");
+    let to: Vec<String> =
+        h.app.k.db.dispatches(0).unwrap().iter().map(|d| serde_json::to_string(&d.to.who).unwrap()).collect();
+    assert_eq!(to, [r#"{"preset":"ws-team"}"#, r#"{"employee":"liaison"}"#], "{said}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What only others may do is refused, saying where to go: speaking in a chat of the person's, stopping a
+/// Loop's session, and speaking to what 接口人 handed out, which is stopped directly. Stopping 接口人's
+/// chat says what it leaves at work.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_not_its_to_move_on_is_refused() {
+    let h = notes("steward-named-refused");
+    let begin = json!({ "project": "notes", "who": { "agent": "fake" }, "text": "你好" });
+    let mine = post_ok(&h, "/api/start?lang=zh", begin).await["id"].as_str().unwrap().to_string();
+    wait_until(&h.app, &mine, "the reply", |e| replied(e, "你好")).await;
+    for (tool, args) in [("send", json!({ "to": mine, "text": "快点" })), ("stop", json!({ "id": mine }))] {
+        let refused = ask(&h, "让他快点", tool, args).await;
+        assert!(refused.contains("这是用户自己开的对话"), "{tool}: {refused}");
+    }
+    assert_eq!(count(&events(&h.app, &mine), "user.message"), 1);
+
+    ask(&h, "说明太乱了，理一理", "dispatch", json!({ "project": "笔记", "goal": "理一理说明 [slow]" })).await;
+    let desk = last(&h);
+    let out = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
+    let out = h.app.solos.start_chat(out, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
+    let solo = h.app.solos.solo(&out).unwrap();
+    let said = h.app.sessions.post_from_chat(&*solo, "接口人", "改说明 [slow]");
+    h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
+    for id in [&desk, &out] {
+        wait_until(&h.app, id, "at work", |e| has(e, "session.prompt") && !turn_over(e)).await;
+    }
+    let stopped = ask(&h, "接口人先停", "stop", json!({ "id": desk })).await;
+    assert!(stopped.contains("它派出去的活没有跟着停，还在做") && stopped.contains(&out), "{stopped}");
+    // What it left at work is stopped by its own id, and goes on through whoever handed it out.
+    let refused = ask(&h, "让它快点", "send", json!({ "to": out, "text": "快点" })).await;
+    assert!(refused.contains(&format!("把话说给派它的对话（to 写 {desk}）")), "{refused}");
+    let stopped = ask(&h, "那个也停", "stop", json!({ "id": out })).await;
+    assert!(stopped.contains("已停下这一轮。要接着做，跟派它的对话说"), "{stopped}");
+
+    let session = asleep_loop(&h).await;
+    let refused = ask(&h, "值班也停", "stop", json!({ "id": session })).await;
+    assert!(refused.contains("值班或整理的会话：你只能看"), "{refused}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// #N the person had not seen as they wrote is not answered, though they name it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_number_they_had_not_seen_is_not_answered() {
+    let h = notes("steward-named-unseen");
+    let run = h.app.runs.enqueue(ws_goal("人自己提的")).await.unwrap();
+    lead_ready(&h.app, &run).await;
+    let args = json!({ "question": "用 A 还是 B？", "why": "你定", "options": ["A", "B"] });
+    let (text, err) = tool(&h.app, &run, "lead", "ask_user", args).await;
+    assert!(!err, "{text}");
+    let asked = wait_note(&h.app, TeamMessageKind::Question).await;
+    let put = |at: i64| h.app.k.db.conn().execute("UPDATE steward_messages SET at = ?1 WHERE id = ?2", (at, &asked.id));
+    put(now_ms() + 60_000).unwrap();
+    let refused = say(&h.app, &format!("#1 选 B\n{}", answers_unnamed(1, "选 B"))).await;
+    assert!(refused.contains("还没看到 #1") && !has(&events(&h.app, &run), "question.answered"), "{refused}");
+    put(asked.at).unwrap();
+    let done = say(&h.app, &format!("#1 选 B\n{}", answers_unnamed(1, "选 B"))).await;
+    assert!(done.contains("已把 #1 的回答转给"), "{done}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A run that never got to start starts again when told to go on, and the steward learns the words did
+/// not reach it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_never_started_starts_again() {
+    let h = notes("steward-named-restart");
+    // It waits for the one seat, and its folder is gone by the time it has it.
+    let first = h.app.runs.enqueue(ws_goal("占着名额")).await.unwrap();
+    lead_ready(&h.app, &first).await;
+    let run = h.app.runs.enqueue(ws_goal("测试")).await.unwrap();
+    let gone = h.dir.join("away");
+    std::fs::rename(&h.repo, &gone).unwrap();
+    act(&h, &first, json!({ "type": "cancel" }));
+    wait_status(&h.app, &run, "failed").await;
+    std::fs::rename(&gone, &h.repo).unwrap();
+    let again = ask(&h, "接着做", "send", json!({ "to": run, "text": "接着做" })).await;
+    assert!(again.contains("已重新启动。这句话没有带给它"), "{again}");
+    lead_ready(&h.app, &run).await;
+    let kinds: Vec<ActivityKind> = h.app.k.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
+    assert!(kinds.contains(&ActivityKind::Retried), "{kinds:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The session of a Loop in the project, asleep.
+async fn asleep_loop(h: &Harness) -> String {
+    let input = json!({ "prompt": "看看", "schedule": { "cron": "0 3 * * *" }, "wakeNow": false });
+    let input = janus_solos::testkit::loop_input(&h.app.solos, input);
+    h.app.solos.create_loop("ws", input).await.unwrap()["solo"].as_str().unwrap().to_string()
+}

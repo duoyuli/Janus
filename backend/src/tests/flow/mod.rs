@@ -83,6 +83,7 @@ mod steward_catch_up;
 mod steward_chats;
 mod steward_health;
 mod steward_hub;
+mod steward_named;
 mod subtasks;
 mod system;
 mod unresolved;

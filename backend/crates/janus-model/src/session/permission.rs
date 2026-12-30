@@ -79,7 +79,7 @@ impl PermissionOption {
 
     /// What it goes by in words: its label in either language, the agent's own, and the plain words
     /// for allowing or refusing this once.
-    fn words(&self) -> Vec<String> {
+    pub fn words(&self) -> Vec<String> {
         let mut words = vec![self.label.clone(), self.name.clone()];
         words.extend(self.kind.iter().flat_map(|k| [Lang::Zh, Lang::En].map(|l| k.word(l).to_string())));
         let plain: &[&str] = match self.kind {

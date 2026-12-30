@@ -38,7 +38,7 @@ async fn a_sign_in_refused_in_a_chat_is_told_once_until_it_answers() {
     h.app.steward.steward_tick().await.unwrap();
     let said = told(&h.app);
     assert!(said.len() == 1 && said[0].contains(&title), "in the settings' own words, once: {said:?}");
-    let seen = ask_steward(&h.app, "call overview {}").await;
+    let seen = ask_steward(&h.app, "call status {}").await;
     let janus = seen.split_once("Janus 自身").map(|(_, part)| part).unwrap_or_default();
     assert!(janus.contains("登录失效") && janus.contains(&title), "{seen}");
 

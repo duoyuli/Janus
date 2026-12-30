@@ -1,75 +1,52 @@
-//! Where a piece of work is done and who does it: 接口人 in a project, an Agent in none; a project
-//! and an Agent as the steward names them, by id or name; and what each is called.
+//! Where a piece of work is done and who does it: in a project its liaison, or the Agent or the team
+//! the person named; in none an Agent. A project as the steward names it, by id or name; and what each is
+//! called.
 
 use super::*;
 
-/// The only one of `named` (things called `what`, each with its id), or an error saying there is
-/// none, or which there are.
-fn only<T>(mut named: Vec<(String, T)>, what: &str, name: &str, look: &str) -> Result<T> {
-    match named.len() {
-        1 => Ok(named.remove(0).1),
-        0 => bail!("没有叫「{name}」的{what}：用 {look} 看有哪些"),
-        n => {
-            let ids: Vec<String> = named.into_iter().map(|(id, _)| id).collect();
-            bail!("有 {n} 个{what}叫「{name}」：写 id（{}）", ids.join("、"))
-        }
-    }
-}
-
 impl Steward {
-    /// The project the model calls `name`: its id, or its name.
+    /// The project the model calls `name`: its id, or its name; an error saying there is none, or which
+    /// there are.
     pub(crate) fn project_named(&self, name: &str) -> Result<Project> {
         let name = name.trim();
         let mut projects = self.library.projects()?;
         if let Some(i) = projects.iter().position(|p| p.id == name) {
             return Ok(projects.swap_remove(i));
         }
-        let named = projects.into_iter().filter(|p| p.name == name).map(|p| (p.id.clone(), p)).collect();
-        only(named, "项目", name, "list_projects")
-    }
-
-    /// The Agent the model calls `name`, by id or name, for a temporary chat; anyone else is refused
-    /// with where their work goes instead.
-    pub(super) fn agent_named(&self, name: &str) -> Result<Who> {
-        let name = name.trim();
-        let mut agents = self.k.db.list::<Agent>()?;
-        if let Some(i) = agents.iter().position(|a| a.id == name) {
-            return Ok(Who::Agent(agents.swap_remove(i).id));
+        projects.retain(|p| p.name == name);
+        match projects.len() {
+            1 => Ok(projects.remove(0)),
+            0 => bail!("没有叫「{name}」的项目：不写 id 调用 status，看有哪些"),
+            n => {
+                let ids: Vec<String> = projects.into_iter().map(|p| p.id).collect();
+                bail!("有 {n} 个项目叫「{name}」：写编号（{}）", ids.join("、"))
+            }
         }
-        agents.retain(|a| a.name == name);
-        if agents.is_empty() && self.calls_another(name)? {
-            bail!(
-                "「{name}」是数字员工或团队：临时对话只能交给一个 Agent（list_projects 末尾列着）。要由「{name}」来做，就写明 project，把用户点名的写进 goal，由那里的接口人安排"
-            );
-        }
-        only(agents.into_iter().map(|a| (a.id.clone(), Who::Agent(a.id))).collect(), " Agent", name, "list_projects")
     }
 
-    /// Whether `name` is a digital employee's, by any of its names, or a team preset's.
-    fn calls_another(&self, name: &str) -> Result<bool> {
-        let l = self.k.language();
-        let one = |e: &Employee| e.id == name || e.name == name || self.library.other_name(e, l) == Some(name);
-        Ok(self.library.everyone(l)?.iter().any(one)
-            || self.library.presets()?.iter().any(|p| p.id == name || p.name == name))
-    }
-
-    /// Whom work the steward hands off goes to: in project `project` always 接口人, who has the
-    /// background to tell how big it is and who should do it; in none an Agent, the one `asked` or the
-    /// default. Anyone else asked for is refused.
+    /// Whom work the steward hands off goes to: whoever was `asked` for, an Agent or a team; else in
+    /// project `project` its liaison, who has the background to tell how big it is and who should do it,
+    /// and in none the default Agent. A team works in a project only.
     // @project-doc docs/decisions/20261223-steward_handoff.md#to_whom
     pub(crate) fn goes_to(&self, project: &str, asked: Option<Who>) -> Result<Who> {
-        if !project.is_empty() {
-            let liaison = Who::Employee(self.liaison_ready()?.id);
-            if asked.is_some_and(|who| who != liaison) {
-                bail!("项目里的事只交给接口人，由接口人决定派给谁：想让谁来做，写进目标里");
-            }
-            return Ok(liaison);
+        let Some(who) = asked else {
+            return match project {
+                "" => Ok(self.default_agent()?.into()),
+                _ => Ok(Who::Employee(self.liaison_ready()?.id)),
+            };
+        };
+        match &who {
+            Who::Agent(_) => self.can_work(&who),
+            Who::Preset(_) | Who::Team(_) if project.is_empty() => bail!("团队要在项目里做，请写项目"),
+            Who::Preset(_) | Who::Team(_) => self.can_work(&who),
+            Who::Employee(id) if !project.is_empty() && self.liaison_ready()?.id == *id => Ok(who),
+            Who::Employee(_) => bail!("只能交给 Agent 或团队；项目里不指定，就交给接口人"),
         }
-        match asked {
-            None => Ok(self.default_agent()?.into()),
-            Some(who @ Who::Agent(_)) => self.can_work(&who),
-            Some(_) => bail!("临时对话只能交给一个 Agent：要数字员工或团队来做，选一个项目，交给接口人安排"),
-        }
+    }
+
+    /// Whether `who` is the liaison, whatever the person calls it.
+    pub(super) fn is_liaison(&self, who: &Who) -> Result<bool> {
+        Ok(self.library.liaison(self.k.language())?.is_some_and(|e| *who == Who::Employee(e.id)))
     }
 
     /// 接口人, when a chat with it can start now; else why not and where the person puts it right.
@@ -157,9 +134,13 @@ impl Steward {
 
     /// Who dispatch `d` went or goes to, by name, as the activity rows keep it.
     pub(crate) fn passed(&self, d: &Dispatch, l: Lang) -> PassedTo {
-        match d.to.target() {
-            DispatchTarget::Team => PassedTo::Team { project: self.project_name(&d.to.project, l) },
-            DispatchTarget::Chat => PassedTo::Chat { with: self.who_name(&d.to.who, l) },
+        let who = self.who_name(&d.to.who, l);
+        let project = (!d.to.project.is_empty()).then(|| self.project_name(&d.to.project, l));
+        let liaison = janus_base::config::logged(self.is_liaison(&d.to.who), "reading the liaison").unwrap_or(false);
+        match (project, d.to.target()) {
+            (Some(project), _) if liaison => PassedTo::Liaison { project },
+            (project, DispatchTarget::Chat) => PassedTo::Chat { with: who, project },
+            (project, DispatchTarget::Team) => PassedTo::Team { project: project.unwrap_or_default(), team: who },
         }
     }
 
@@ -180,24 +161,7 @@ mod tests {
     use crate::testkit::steward;
     use janus_library::testkit::people;
 
-    /// The Agent of a temporary chat is named by id or name; a digital employee, by any of its
-    /// names, and a team are refused with where their work goes, and a name nobody goes by with where
-    /// to look.
-    #[test]
-    fn only_an_agent_is_named_for_a_temporary_chat() {
-        let app = steward(&janus_base::testkit::scratch::dir("steward-agent-named"));
-        people(&app.library, &[("ada", false)]);
-        app.library.sync_seeds().unwrap();
-        assert_eq!(app.agent_named(" codex-1 ").unwrap(), Who::Agent("codex-1".into()));
-        for named in ["ada", "雷军", "Junzi", "lei-jun"] {
-            let refused = app.agent_named(named).unwrap_err().to_string();
-            assert!(refused.contains("临时对话只能交给一个 Agent") && refused.contains("接口人"), "{refused}");
-        }
-        let nobody = app.agent_named("nobody").unwrap_err().to_string();
-        assert!(nobody.contains("没有叫「nobody」的 Agent"), "{nobody}");
-    }
-
-    /// Work in a project goes to 接口人 whatever the person calls it. When it can take none, the
+    /// Work in a project nobody is named for goes to 接口人 whatever the person calls it. When it can take none, the
     /// refusal says why and where to put it right, and nobody else gets the work.
     #[test]
     fn work_in_a_project_goes_to_the_liaison_or_nobody() {
@@ -224,11 +188,17 @@ mod tests {
         app.library.save_employee(&janus_base::testkit::input(renamed)).unwrap();
         let liaison = Who::Employee("liaison".into());
         assert_eq!(app.goes_to("site", None).unwrap(), liaison);
-        assert_eq!(app.goes_to("site", Some(liaison)).unwrap(), Who::Employee("liaison".into()));
-        for other in [Who::Employee("ada".into()), Who::Agent("codex-1".into()), Who::Preset("p".into())] {
-            let why = app.goes_to("site", Some(other)).unwrap_err().to_string();
-            assert!(why.contains("只交给接口人"), "{why}");
+        assert_eq!(app.goes_to("site", Some(liaison.clone())).unwrap(), liaison);
+        // Named by the person, an Agent gets it itself, there and in no project; a digital employee does not.
+        let agent = Who::Agent("codex-1".into());
+        assert_eq!(app.goes_to("site", Some(agent.clone())).unwrap(), agent);
+        assert_eq!(app.goes_to("", Some(agent.clone())).unwrap(), agent);
+        for (project, who) in [("site", Who::Employee("ada".into())), ("", liaison)] {
+            let why = app.goes_to(project, Some(who)).unwrap_err().to_string();
+            assert!(why.contains("只能交给 Agent 或团队"), "{why}");
         }
+        let why = app.goes_to("", Some(Who::Preset("p".into()))).unwrap_err().to_string();
+        assert_eq!(why, "团队要在项目里做，请写项目");
         let mut desk = app.k.db.get_config(ConfigKind::Employee, "liaison").unwrap().unwrap();
         desk["archivedAt"] = json!(5);
         app.k.db.put_config(ConfigKind::Employee, "liaison", &desk, 3).unwrap();

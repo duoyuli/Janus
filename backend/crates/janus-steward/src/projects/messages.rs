@@ -7,7 +7,7 @@
 //! steward's conversation from the events, in words of its own, without the model; a run asked
 //! for from WeChat, and the other runs while WeChat is connected, have them sent there too
 //! (`wechat::brief`). Each event is noted once, and numbered, so the person can answer a
-//! question, an approval or a form by its number, in their own words (`answer_run`). What went by
+//! question, an approval or a form by its number, in their own words (`send`). What went by
 //! unseen (Janus was down, or the listener fell behind) is found again in the logs and written in
 //! one message (「期间有 N 件事」).
 
@@ -432,11 +432,12 @@ impl Steward {
                         "It opens a link to fill in: this is done in Janus on the Mac."
                     ),
                     // The reply names the number: a run's words in the conversation cannot
-                    // answer for the person (`answer_run`).
-                    _ if kind == TeamMessageKind::Input => tr!(
+                    // answer for the person (`send`).
+                    _ if kind == TeamMessageKind::Input => here!(
                         l,
-                        "回复时带上 #{n} 和要填的内容；不想填就回「#{n} 不填」。",
-                        "Reply with #{n} and what to fill in, or \"#{n} skip\" if you won't."
+                        "在 Mac 上的 Janus 里填写；不想填就回「#{} 不填」。",
+                        "Fill it in in Janus on the Mac, or reply \"#{} skip\" if you won't.",
+                        n
                     ),
                     _ if choices(o, l).is_empty() => {
                         tr!(l, "回复时带上 #{n}，如「#{n} 你的回答」。", "Reply with #{n}, as in \"#{n} your answer\".")
@@ -506,7 +507,7 @@ impl Steward {
         let (to, via) = match &noted {
             Noted::Dispatched(d) | Noted::Below(d) => (self.passed(d, l), d.asked.via()),
             Noted::Other { project, .. } => {
-                (PassedTo::Team { project: project.clone() }, if connected { Via::Wechat } else { Via::App })
+                (self.team_of(&row, project.clone()), if connected { Via::Wechat } else { Via::App })
             }
         };
         let head = format!("{} · {} · {}", to.words(l), kind_words(kind, n, l), row_title(&row, l));
@@ -615,7 +616,7 @@ impl Steward {
                 None => {
                     let named = janus_session::project_of(&row).map(|id| self.library.find_project(&id)).transpose()?;
                     let project = named.flatten().map_or_else(|| text(&row.snapshot["project"]["name"]), |p| p.name);
-                    PassedTo::Team { project }
+                    self.team_of(&row, project)
                 }
             };
             about_of(&row, to, &row);
