@@ -21,9 +21,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 fn git_project(h: &Harness, id: &str) {
     let repo = h.dir.join(id);
     std::fs::create_dir_all(&repo).unwrap();
-    sh(&repo, &["init", "-q"]);
-    sh(&repo, &["config", "user.name", "t"]);
-    sh(&repo, &["config", "user.email", "t@t"]);
+    init_repo(&repo);
     std::fs::write(repo.join("README.md"), id).unwrap();
     sh(&repo, &["add", "-A"]);
     sh(&repo, &["commit", "-q", "-m", "init"]);

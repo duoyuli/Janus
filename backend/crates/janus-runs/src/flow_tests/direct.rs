@@ -405,7 +405,7 @@ async fn a_folder_without_a_commit_gets_no_worktree() {
     assert!(!h.repo.join(".git").exists() && read(&h, "a.md") == "T1\n");
     assert!(!h.runs.k.cfg.layout.home().join("work/goals").join(&run).exists());
 
-    sh(&h.repo, &["init", "-q"]);
+    init_repo(&h.repo);
     let run = one(&h, "T2").await;
     assert_eq!(place(&h, &run), json!({ "why": "no_commit" }));
     subtask_done(&h, &run, "T2").await;

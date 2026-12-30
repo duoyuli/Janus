@@ -330,9 +330,7 @@ async fn first_consolidations_start_one_at_a_time() {
     set_project(&h, true, None);
     let repo2 = h.dir.join("repo2");
     std::fs::create_dir_all(&repo2).unwrap();
-    sh(&repo2, &["init", "-q"]);
-    sh(&repo2, &["config", "user.name", "t"]);
-    sh(&repo2, &["config", "user.email", "t@t"]);
+    init_repo(&repo2);
     std::fs::write(repo2.join("README.md"), "two\n").unwrap();
     sh(&repo2, &["add", "-A"]);
     sh(&repo2, &["commit", "-q", "-m", "init two"]);

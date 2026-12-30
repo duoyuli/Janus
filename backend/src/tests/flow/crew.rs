@@ -15,9 +15,7 @@ fn ledger(h: &Harness) -> (String, PathBuf) {
     let dir = h.dir.join("chats").join("ledger");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("total.ts"), "export {}\n").unwrap();
-    sh(&dir, &["init", "-q"]);
-    sh(&dir, &["config", "user.name", "t"]);
-    sh(&dir, &["config", "user.email", "t@t"]);
+    init_repo(&dir);
     sh(&dir, &["add", "total.ts"]);
     sh(&dir, &["commit", "-qm", "init"]);
     let made = ProjectInput {

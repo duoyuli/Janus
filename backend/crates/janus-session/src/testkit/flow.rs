@@ -79,6 +79,17 @@ pub fn show_if_failed(dir: &Path) {
 /// A file of the person's in `scene`'s repository that they have not committed.
 pub const LEFT_OPEN: &str = "left-open.txt";
 
+/// Make `dir` a git repository that is the same on every computer. Its settings are its own, since the scripted
+/// agents' git does not read the person's: accepting a run commits as this identity, the branch is `main`, and
+/// files are checked out as they were committed (Git for Windows writes `\r\n` otherwise).
+pub fn init_repo(dir: &Path) {
+    sh(dir, &["init", "-q", "-b", "main"]);
+    let line_ends = janus_base::git::AS_STORED.iter().filter_map(|s| s.split_once('='));
+    for (name, value) in [("user.name", "t"), ("user.email", "t@t")].into_iter().chain(line_ends) {
+        sh(dir, &["config", name, value]);
+    }
+}
+
 /// A scratch folder for test `name`: the scripted agents' folder with `script`, and a git
 /// repository with one commit, the project's folder. Returns both. The person has a file there they
 /// have not committed (`LEFT_OPEN`), so a team works in a copy; without it, in the folder itself.
@@ -88,10 +99,7 @@ pub fn scene(name: &str, script: Value) -> (PathBuf, PathBuf) {
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::create_dir_all(&fake).unwrap();
     std::fs::write(fake.join("script.json"), script.to_string()).unwrap();
-    sh(&repo, &["init", "-q"]);
-    // Accepting a run commits as the repository's own identity.
-    sh(&repo, &["config", "user.name", "t"]);
-    sh(&repo, &["config", "user.email", "t@t"]);
+    init_repo(&repo);
     std::fs::write(repo.join("README.md"), "test\n").unwrap();
     sh(&repo, &["add", "-A"]);
     sh(&repo, &["commit", "-q", "-m", "init"]);
