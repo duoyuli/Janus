@@ -3,7 +3,9 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
+use janus_model::run::origin::Origin;
 use janus_ports::GoalRuns;
+use janus_session::action::RecordAction;
 use janus_session::messages::HandedBy;
 
 async fn lead(h: &Harness, run: &str, name: &str, args: Value) -> (String, bool) {
@@ -187,6 +189,28 @@ async fn one_orchestration_starts_new_work_and_redoes_old() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A new subtask on one that the same call has done again waits for the new result: none starts on what was sent back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_subtask_never_starts_on_what_the_same_call_sends_back() {
+    let h = harness("redo-then-new", &[("lead", false), ("m1", true), ("m2", true)], json!({}));
+    let first = ["T1", "T2", "T3", "T4"].map(|id| subtask(id, "m1", json!({})));
+    let run = start(&h, json!(first)).await;
+    wait_until(&h.runs, &run, "the first ones", |e| ["T1", "T2", "T3", "T4"].iter().all(|t| done(e, t) == 1)).await;
+    let redo = ["T2", "T3", "T4", "T1"].map(|id| json!({ "id": id, "session": "new", "note": "重做" }));
+    let args = json!({ "redo": redo, "subtasks": [subtask("T5", "m2", json!({ "deps": ["T1"] }))] });
+    let (text, err) = lead(&h, &run, "orchestrate", args).await;
+    assert!(!err, "{text}");
+    wait_until(&h.runs, &run, "T5", |e| done(e, "T5") == 1).await;
+    let evs = events(&h.runs, &run);
+    let at = |kind: &str, t: &str| evs.iter().rposition(|e| e.kind == kind && e.subtask.as_deref() == Some(t)).unwrap();
+    let (began, again) = (at("attempt.started", "T5"), at("subtask.succeeded", "T1"));
+    assert!(done(&evs, "T1") == 2 && began > again, "T5 began at {began}, T1 was done again at {again}");
+    assert!(at("subtask.reopened", "T1") < evs.iter().rposition(|e| e.kind == "orchestration.accepted").unwrap());
+    finish_lead(&h);
+    wait_delivered(&h.runs, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// What another agent wrote reaches the lead marked line by line, also when it says the user said so; what the user
 /// says comes as it is.
 #[tokio::test(flavor = "multi_thread")]
@@ -217,6 +241,12 @@ async fn what_others_wrote_is_marked_as_theirs() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The lead of `run` is at work, with its tools at hand.
+async fn lead_ready(h: &Harness, run: &str) {
+    wait_live(&h.runs, run).await;
+    eventually("the lead's tools", || !h.runs.run(run).unwrap().hub.st.lock().unwrap().mcp_token.is_empty()).await;
+}
+
 /// A run that could not start is told something by whoever dispatched it: it starts after all, and its lead reads that. One
 /// that was delivered goes on, and stopping it then stops that round alone, whoever it was started by.
 #[tokio::test(flavor = "multi_thread")]
@@ -239,12 +269,7 @@ async fn a_run_goes_on_from_outside_and_stops_a_round_at_a_time() {
         })
     })
     .await;
-    for _ in 0..100 {
-        if !h.runs.run(&run).unwrap().hub.st.lock().unwrap().mcp_token.is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    lead_ready(&h, &run).await;
     let (text, err) = lead(&h, &run, "orchestrate", json!({ "subtasks": [subtask("T1", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
@@ -260,4 +285,34 @@ async fn a_run_goes_on_from_outside_and_stops_a_round_at_a_time() {
     assert_eq!(h.runs.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered);
     assert!(ports.stop(&run).await.is_err(), "nothing is at work any more");
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Stopped on its page while it works again after a delivery, a run something dispatched stops that round alone, whoever
+/// dispatched it; one the person started themselves is not stopped any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_on_the_page_stops_the_round_of_whatever_was_dispatched() {
+    let of = [
+        ("chat", Origin::Chat { id: "c1".into() }, true),
+        ("loop", Origin::Loop { id: "l1".into() }, true),
+        ("steward", Origin::Steward { key: "k1".into() }, true),
+        ("person", Origin::User, false),
+    ];
+    for (name, origin, stops) in of {
+        let h = harness(&format!("stop-round-{name}"), &[("lead", false), ("m1", true)], json!({}));
+        let run = h.runs.enqueue(NewGoal { origin, ..ws_goal("测试") }).await.unwrap();
+        lead_ready(&h, &run).await;
+        let (text, err) = lead(&h, &run, "orchestrate", json!({ "subtasks": [subtask("T1", "m1", json!({}))] })).await;
+        assert!(!err, "{text}");
+        wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+        finish_lead(&h);
+        wait_delivered(&h.runs, &run).await;
+        lead_idle(&h.runs, &run).await;
+        act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再看看 [stay]" }));
+        wait_logged(&h, "stays").await;
+        let stopped = h.runs.act_on_run(&run, &RecordAction::Cancel).await;
+        assert_eq!(stopped.is_ok(), stops, "{name}: {:?}", stopped.err());
+        assert_eq!(has(&events(&h.runs, &run), "run.round_stopped"), stops, "{name}");
+        assert_eq!(h.runs.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Delivered, "{name}");
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
 }

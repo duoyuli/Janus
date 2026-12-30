@@ -173,15 +173,9 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
 async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
     let run = h.runs.enqueue(ws_goal("测试")).await.unwrap();
-    h.runs
-        .k
-        .db
-        .conn()
-        .execute_batch(
-            "CREATE TRIGGER fail_orchestration BEFORE INSERT ON events WHEN NEW.type = 'orchestration.accepted'
-             BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
-        )
-        .unwrap();
+    let trigger = "CREATE TRIGGER fail_orchestration BEFORE INSERT ON events WHEN NEW.type = 'orchestration.accepted'
+        BEGIN SELECT RAISE(ABORT, 'disk full'); END;";
+    h.runs.k.db.conn().execute_batch(trigger).unwrap();
     let subtasks = json!([subtask("T1", "m1", json!({}))]);
     let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", json!({ "subtasks": subtasks.clone() })).await;
     assert!(err && text.contains("没有生效"), "{text}");
@@ -197,6 +191,13 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
         .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
         .count();
     assert_eq!(started, 1, "the subtask runs once");
+
+    // Beside one that is done again, which is on record by then, only the new ones are said not to have started.
+    h.runs.k.db.conn().execute_batch(trigger).unwrap();
+    let redo = json!([{ "id": "T1", "session": "new", "note": "重做" }]);
+    let both = json!({ "redo": redo, "subtasks": [subtask("T2", "m1", json!({ "deps": ["T1"] }))] });
+    let (text, err) = tool(&h.runs, &run, "lead", "orchestrate", both).await;
+    assert!(!err && text.contains("T1 重新开工") && text.contains("新的子任务") && text.contains("没有生效"), "{text}");
     let r = h.runs.run(&run).unwrap();
     h.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);

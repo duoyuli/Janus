@@ -57,14 +57,18 @@ impl Runs {
                 "The orchestration failed its check and nothing started:\n- {errors}"
             )
         })?;
-        let mut said = vec![];
         // What one call set going is one thing to the person.
         let call = janus_base::util::new_id("c-");
+        // Before the new ones: one that depends on a subtask sent back is not to start on its old result. Each is
+        // checked again as it is done: an attempt may have begun or ended since.
+        let mut said: Vec<String> =
+            redo.iter().map(|r| self.redo(run, r, Some(&call)).unwrap_or_else(|refused| refused)).collect();
         if !defs.is_empty() {
-            said.push(self.put_on_board(run, &defs, &call)?);
+            match self.put_on_board(run, &defs, &call) {
+                Err(failed) if said.is_empty() => return Err(failed),
+                Ok(new) | Err(new) => said.push(new),
+            }
         }
-        // Each is checked again as it is done: an attempt may have begun or ended since.
-        said.extend(redo.iter().map(|r| self.redo(run, r, Some(&call)).unwrap_or_else(|refused| refused)));
         Ok(said.join("\n"))
     }
 
@@ -137,8 +141,8 @@ impl Runs {
         if kept.is_none() {
             return Err(tr!(
                 run.hub.lang,
-                "编排没有写进事件日志（Janus 的数据库写入失败），所以没有生效，没有子任务开始。稍后重试同一份编排。",
-                "The orchestration was not written to the event log (Janus's database write failed), so it did not take effect and no subtask started. Try the same orchestration again shortly."
+                "新的子任务没有写进事件日志（Janus 的数据库写入失败），所以没有生效，一个都没有开始。稍后把 subtasks 原样再交一次。",
+                "The new subtasks were not written to the event log (Janus's database write failed), so they did not take effect and none of them started. Hand in the same subtasks again shortly."
             ));
         }
         {

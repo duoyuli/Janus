@@ -3,7 +3,7 @@
 use super::*;
 use crate::lead;
 use janus_base::tr;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
 use janus_session::SendTo;
@@ -78,11 +78,11 @@ impl Runs {
         if let RecordAction::Crew { team } = action {
             return self.change_crew(run_id, team).await;
         }
-        // What a chat dispatched is stopped at any time: once it was delivered, that is what it does since.
+        // What a chat, a Loop or the steward dispatched is stopped at any time: once it was delivered, that is what it
+        // does since.
         if let RecordAction::Cancel = action
-            && self.run(run_id).is_some()
-            && self.k.db.record(run_id)?.is_some_and(|row| row.origin.chat_id().is_some())
-            && self.last_delivery_seq(run_id) > 0
+            && self.k.db.record(run_id)?.is_some_and(|row| row.origin != RecordOrigin::User)
+            && self.goes_on_delivered(run_id)
         {
             return Ok(self.stop_round(run_id).await?);
         }
@@ -155,10 +155,15 @@ impl Runs {
     /// Stop what run `run_id` does for the Agent that dispatched it or keeps an eye on it: the whole run, or, once it
     /// was delivered, the round it is in, whose earlier result stands.
     pub(crate) async fn stop_for_agent(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
-        match self.run(run_id).is_some() && self.last_delivery_seq(run_id) > 0 {
+        match self.goes_on_delivered(run_id) {
             true => Ok(self.stop_round(run_id).await?),
             false => self.act_on_run(run_id, &RecordAction::Cancel).await,
         }
+    }
+
+    /// Run `run_id` is live after a delivery: stopping it stops the round since.
+    fn goes_on_delivered(&self, run_id: &str) -> bool {
+        self.run(run_id).is_some() && self.last_delivery_seq(run_id) > 0
     }
 
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RecordAction) -> Result<()> {
