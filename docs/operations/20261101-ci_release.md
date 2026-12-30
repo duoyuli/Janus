@@ -100,8 +100,11 @@ Dependabot 每周给每类依赖开一个合并的 Pull Request，安全更新�
 
 3. 审查上次发布之后的全部改动：`/code-review medium`，照 [`REVIEW.md`](../../REVIEW.md)。修掉确认的问题，只复看修的那几处，不整轮重审。
 4. 写更新记录，单独一个提交：`Write the change log for <版本>`。
-5. 验证：`just e2e --packaged --real` 和 `just e2e-windows run`，测同一个提交，中间不改工作区。跑哪些场景[由脚本定](20261229-release_scope.md)，先 `git fetch --tags`；改动大时两条都加 `--all`。先把它推到 `ci/<名字>`，CI 和它们同时跑。两个参数都不能省，少一个就打不了标记。偶发失败先对照 `LESSONS.md` 的未解决项。
-6. 推提交，[打测过的标记](20261228-release_flow.md#tested)，再打标签。推之前再 `git fetch`，main 动过就 rebase，换了提交要重新测。
+5. 推提交，核对它的 CI 和两份[验收](20261229-release_scope.md#which)都过了。推之前再 `git fetch`，main 动过就 rebase；换了提交要重新测，[只差文档的除外](#carried)，所以更新记录可以最后写。
+   - Windows 的在 GitHub 上，推到 `main` 自动跑；别的分支[手动启动](20261227-windows.md#acceptance)。
+   - Mac 的还没跑，就先 `git fetch --tags`，再跑 `just e2e --packaged --real`，两个参数都不能省，中间不改工作区。
+   - 偶发失败先对照 `LESSONS.md` 的未解决项。
+6. [打测过的标记](20261228-release_flow.md#tested)，再打标签。
 7. 等 Release 结束，用 `gh release view <标签>` 确认 Mac 的 5 个附件和随后补上的 [Windows 文件](20261228-release_flow.md#windows_release)都在。GitHub 一直排不到或用不了时，[在本机发](20261229-release_local.md)。
 
 ### 稳定版
