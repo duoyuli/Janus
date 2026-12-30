@@ -3,6 +3,7 @@
 
 use crate::json::{list, text, truthy};
 use janus_base::lang::Lang;
+use janus_base::text::show_hidden;
 use janus_base::tr;
 use serde_json::{Value, json};
 
@@ -62,6 +63,7 @@ pub struct PermissionOption {
     pub name: String,
     /// None for a kind ACP does not name.
     pub kind: Option<PermissionKind>,
+    /// What it is listed as: no two of a request's are the same (`tell_apart`).
     pub label: String,
     pub help: String,
 }
@@ -77,8 +79,8 @@ impl PermissionOption {
         hidden && self.kind == Some(PermissionKind::AllowAlways)
     }
 
-    /// What it goes by in words: its label in either language, the agent's own, and the plain words
-    /// for allowing or refusing this once.
+    /// What it goes by in words, first as it is listed (`begun_with`): its label in either language, the
+    /// agent's own, and the plain words for allowing or refusing this once.
     pub fn words(&self) -> Vec<String> {
         let mut words = vec![self.label.clone(), self.name.clone()];
         words.extend(self.kind.iter().flat_map(|k| [Lang::Zh, Lang::En].map(|l| k.word(l).to_string())));
@@ -94,12 +96,13 @@ impl PermissionOption {
 }
 
 /// An approval's `options` in the same words whatever the agent wrote: allow once, always allow,
-/// deny, always deny; the agent's own words and what "always" does are kept as the help. An agent that
-/// gave none is allowed or denied once.
+/// deny, always deny; the agent's own words and what "always" does are kept as the help. Two that would
+/// read the same have the agent's words beside Janus's. An agent that gave none is allowed or denied once.
 pub fn offered(options: &Value, l: Lang) -> Vec<PermissionOption> {
     let fallback = json!([{ "optionId": "", "name": "", "kind": "allow_once" }, { "optionId": "", "name": "", "kind": "reject_once" }]);
     let list = if list(options).is_empty() { list(&fallback) } else { list(options) };
-    list.iter()
+    let mut options: Vec<PermissionOption> = list
+        .iter()
         .map(|o| {
             let kind = PermissionKind::of(o);
             let name = if truthy(&o["name"]) { text(&o["name"]) } else { text(&o["optionId"]) };
@@ -116,28 +119,72 @@ pub fn offered(options: &Value, l: Lang) -> Vec<PermissionOption> {
                 help,
             }
         })
-        .collect()
+        .collect();
+    tell_apart(&mut options, l);
+    options
 }
 
-/// The option of `options` that `said` begins with, and what it says beyond that. The longest words
-/// win (不允许 before 允许), and they must stand by themselves: 「允许它写」 picks nothing, as what is
-/// allowed there is not what was asked.
-pub fn picked<'a, 'b>(options: &'a [PermissionOption], said: &'b str) -> Option<(&'a PermissionOption, &'b str)> {
-    let said = said.trim();
-    let begins = |word: &str| {
-        let mut rest = said.char_indices();
-        for w in word.chars() {
-            let (_, c) = rest.next()?;
-            if !c.to_lowercase().eq(w.to_lowercase()) {
-                return None;
+/// Two options of one kind may do quite different things (Claude Code offers two that allow for good):
+/// those labelled the same get the agent's own name for each, and its id where the names are the same too.
+fn tell_apart(options: &mut [PermissionOption], l: Lang) {
+    for own in [|o: &PermissionOption| o.name.clone(), |o: &PermissionOption| o.id.clone()] {
+        let labels: Vec<String> = options.iter().map(|o| o.label.to_lowercase()).collect();
+        for (o, label) in options.iter_mut().zip(&labels) {
+            let own = show_hidden(&own(o)).split_whitespace().collect::<Vec<_>>().join(" ");
+            let alike = labels.iter().filter(|other| *other == label).count() > 1;
+            if alike && !own.is_empty() && own != o.label {
+                o.label = tr!(l, "{}（{own}）", "{} ({own})", o.label);
             }
         }
-        let rest = rest.as_str();
-        rest.chars().next().is_none_or(|c| !c.is_alphanumeric()).then_some(rest)
-    };
-    let found = options.iter().flat_map(|o| o.words().into_iter().filter_map(move |w| Some((o, begins(w.trim())?))));
-    let (option, rest) = found.min_by_key(|(_, rest)| rest.len())?;
-    Some((option, rest.trim_matches(|c: char| c.is_whitespace() || "，,。.；;：:、".contains(c))))
+    }
+}
+
+/// What words say of the options they are held against.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Begun<'a> {
+    /// They begin with the option of this place, and this follows, punctuation and all.
+    With(usize, &'a str),
+    /// They fit more than one, so none is picked: one may do more than was meant.
+    Several,
+    Nothing,
+}
+
+/// Which of the options `named` `said` begins with, each given by the words it goes by, the first of them
+/// as it is listed. The longest words win (不允许 before 允许); as long, those listed do.
+pub fn begun_with<'a>(named: &[Vec<String>], said: &'a str) -> Begun<'a> {
+    let words = named.iter().enumerate().flat_map(|(i, ws)| ws.iter().enumerate().map(move |(at, w)| (i, at, w)));
+    let fits = words.filter_map(|(i, at, w)| {
+        let w = w.trim();
+        let rest = after(said, w).filter(|_| !w.is_empty())?;
+        Some(((rest.len(), at > 0), i, rest))
+    });
+    let fits: Vec<_> = fits.collect();
+    let Some((best, i, rest)) = fits.iter().min_by_key(|(rank, ..)| *rank) else { return Begun::Nothing };
+    match fits.iter().any(|(rank, other, _)| rank == best && other != i) {
+        true => Begun::Several,
+        false => Begun::With(*i, rest),
+    }
+}
+
+/// What follows `word` in `text`, which begins with it standing by itself: 「允许它写」 does not begin with
+/// 「允许」, as what is allowed there is not what was asked.
+pub fn after<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+    let mut rest = text.chars();
+    for w in word.chars() {
+        if !rest.next()?.to_lowercase().eq(w.to_lowercase()) {
+            return None;
+        }
+    }
+    let rest = rest.as_str();
+    rest.chars().next().is_none_or(|c| !c.is_alphanumeric()).then_some(rest)
+}
+
+/// The option of `options` that `said` begins with, and what it says beyond that; none when it fits no
+/// option or more than one (`begun_with`).
+pub fn picked<'a, 'b>(options: &'a [PermissionOption], said: &'b str) -> Option<(&'a PermissionOption, &'b str)> {
+    let named: Vec<Vec<String>> = options.iter().map(PermissionOption::words).collect();
+    let Begun::With(i, rest) = begun_with(&named, said.trim()) else { return None };
+    Some((&options[i], rest.trim_matches(|c: char| c.is_whitespace() || "，,。.；;：:、".contains(c))))
 }
 
 #[cfg(test)]
@@ -183,5 +230,43 @@ mod tests {
     fn an_option_that_is_not_offered_is_not_picked() {
         let only_always = json!([{ "optionId": "b", "name": "Always", "kind": "allow_always" }]);
         assert_eq!(picked(&offered(&only_always, Lang::Zh), "允许"), None);
+    }
+
+    /// Two options of one kind are listed with the agent's words for each, and what fits both picks
+    /// neither: the wider may not be what was meant.
+    #[test]
+    fn options_that_would_read_the_same_are_told_apart() {
+        let always = |id: &str, name: &str| json!({ "optionId": id, "name": name, "kind": "allow_always" });
+        let once = json!({ "optionId": "a", "name": "Yes", "kind": "allow_once" });
+        let two = json!([once, always("b", "use auto mode"), always("c", "auto-accept edits")]);
+        let labels = |options: &Value, l| offered(options, l).into_iter().map(|o| o.label).collect::<Vec<_>>();
+        assert_eq!(labels(&two, Lang::Zh), ["允许一次", "始终允许（use auto mode）", "始终允许（auto-accept edits）"]);
+        assert_eq!(labels(&two, Lang::En)[1..], ["Always Allow (use auto mode)", "Always Allow (auto-accept edits)"]);
+        for l in [Lang::Zh, Lang::En] {
+            let offered = offered(&two, l);
+            for o in &offered {
+                for said in [o.label.clone(), o.name.clone(), format!("{}，别删旧的", o.label)] {
+                    assert_eq!(picked(&offered, &said).map(|(p, _)| &p.id), Some(&o.id), "{said}");
+                }
+            }
+            for both in ["始终允许", "Always allow, go on", "始终允许（别的）"] {
+                assert_eq!(picked(&offered, both), None, "{both}");
+            }
+            assert_eq!(picked(&offered, "允许").map(|(o, _)| o.id.as_str()), Some("a"), "one goes by it");
+        }
+
+        // The agent's words are the same too, or missing: its ids tell them apart.
+        let same = offered(&json!([always("b", "Always"), always("c", "Always"), always("d", "")]), Lang::Zh);
+        let shown: Vec<&str> = same.iter().map(|o| o.label.as_str()).collect();
+        assert_eq!(shown, ["始终允许（Always）（b）", "始终允许（Always）（c）", "始终允许（d）"]);
+        assert!(same.iter().all(|o| picked(&same, &o.label).unwrap().0.id == o.id));
+        assert_eq!(picked(&same, "always"), None);
+
+        // What fits both never falls back to a shorter word of a third.
+        let long = json!([once, always("b", "Allow always"), always("c", "Allow always")]);
+        assert_eq!(picked(&offered(&long, Lang::Zh), "Allow always"), None);
+        // What one is listed as is its own, though the agent calls another that.
+        let borrowed = json!([once, always("b", "Allow Once")]);
+        assert_eq!(picked(&offered(&borrowed, Lang::En), "Allow Once").map(|(o, _)| o.id.as_str()), Some("a"));
     }
 }

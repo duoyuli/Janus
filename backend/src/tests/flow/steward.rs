@@ -237,6 +237,39 @@ async fn the_person_approves_and_fills_in_by_replying() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An approval with two options that allow for good: the person reads which is which, and what fits both
+/// decides nothing, whether the steward passes it on or picks one for them.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_picks_between_two_options_of_a_kind() {
+    let script = json!({ "T1": ["permission-two-always"] });
+    let h = harness("steward-alike", &[("lead", false), ("m1", false)], script);
+    with_steward(&h);
+    let run = handed_to_team(&h.app, "清理构建目录").await;
+    lead_ready(&h.app, &run).await;
+    let subtasks = json!({ "subtasks": [subtask("T1", "m1", json!({}))] });
+    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", subtasks).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 asks", |e| has(e, "approval.requested")).await;
+    let key = data_of(&events(&h.app, &run), "approval.requested")[0]["key"].as_str().unwrap().to_string();
+    assert!(h.app.runs.question_returned(&run, &key, Returned::Unanswered).unwrap());
+    let asked = wait_note(&h.app, TeamMessageKind::Approval).await;
+    let n = h.app.k.db.team_message(&asked.id).unwrap().unwrap().n;
+    let both = ["B. 始终允许（use auto mode）", "C. 始终允许（auto-accept edits）"];
+    assert!(both.iter().all(|o| asked.text.contains(o)), "{}", asked.text);
+
+    let send = |text: &str| format!("call send {}", json!({ "to": format!("#{n}"), "text": text }));
+    for (said, passed) in [("帮我处理一下", "始终允许"), ("始终允许", "始终允许"), ("始终允许", "选 B")]
+    {
+        let unclear = say(&h.app, &format!("#{n} {said}\n{}", send(passed))).await;
+        assert!(both.iter().all(|o| unclear.contains(o)), "{said} / {passed}: {unclear}");
+    }
+    assert!(!has(&events(&h.app, &run), "approval.granted"));
+    say(&h.app, &format!("#{n} auto-accept edits\n{}", send("始终允许（auto-accept edits）"))).await;
+    wait_until(&h.app, &run, "approved", |e| has(e, "approval.granted")).await;
+    assert_eq!(data_of(&events(&h.app, &run), "approval.granted")[0]["option"], "a3");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// One message goes to the same one in a project once: drafted twice, the steward is told of the first
 /// draft; to someone else there it goes too.
 #[tokio::test(flavor = "multi_thread")]

@@ -8,7 +8,7 @@ of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file wit
 thing it did not get done), "no-basis" (hands in one without a basis, which is refused), "interface" (writes api.rs and
 hands in what the next subtask needs to know of it, with one thing not tested), "permission" (announces a pending tool call,
 then asks session/request_permission about it with three options and AIR's title and description),
-"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-janus" (the same about a call to the board's
+"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "permission-two-always" (the same with two options that allow for good), "permission-janus" (the same about a call to the board's
 `submit`, named as Antigravity names an MCP call), "opencode-asks" (runs scripts as OpenCode does where the project has it ask before every tool, `opencode_script`, and hands in how often each asked), "elicit" (asks elicitation/create with a form), "elicit-choices" (the same with choices, a number and a yes or no), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
@@ -1408,9 +1408,12 @@ def prompt(msg):
         for i in range(int(outcome.split(":", 1)[1])):
             with open(f"gen/f{i:05}.txt", "w") as f:
                 f.write("".join(f"{i}-{k}\n" for k in range(10)))
-    if outcome in ("permission", "permission-allow-only", "permission-edit", "permission-janus"):
+    if outcome in ("permission", "permission-allow-only", "permission-two-always", "permission-edit", "permission-janus"):
         options = [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
                    {"optionId": "a2", "name": "Always allow", "kind": "allow_always"}]
+        if outcome == "permission-two-always":
+            options[1:] = [{"optionId": "a2", "name": "use auto mode", "kind": "allow_always"},
+                           {"optionId": "a3", "name": "auto-accept edits", "kind": "allow_always"}]
         if outcome != "permission-allow-only":
             options.append({"optionId": "r1", "name": "Reject", "kind": "reject_once"})
         # As claude-agent-acp does: the call is announced first, then asked about by its id, with
@@ -1433,7 +1436,7 @@ def prompt(msg):
         picked = r["outcome"].get("optionId") or r["outcome"]["outcome"]
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
             "sessionUpdate": "tool_call_update", "toolCallId": "t1",
-            "status": "completed" if picked in ("a1", "a2") else "failed"}}})
+            "status": "completed" if picked in ("a1", "a2", "a3") else "failed"}}})
         hand_in(sid, result(summary=f"picked {picked}"))
         return {"stopReason": "end_turn"}
     if outcome == "opencode-asks":
