@@ -8,6 +8,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_kernel::records::RecordRow;
 use janus_model::inbox::{Alert, InboxEntry};
+use janus_model::pending::QuickAction;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::testkit::{Log, ev};
@@ -402,4 +403,25 @@ fn an_approval_the_lead_has_first_waits_for_nobody_here() {
         ev("approval.granted").subtask("T1").actor("lead").data(json!({ "key": "a1", "option": "y", "by": "lead" })),
     );
     assert!(entries(&log, RecordStatus::Running).is_empty() && log.view().cards.is_empty());
+}
+
+/// Two options that allow for good are told apart by the agent's words, on the card and in the inbox, and
+/// so is the one picked once it is.
+#[test]
+fn two_options_of_one_kind_are_told_apart() {
+    let mut log = start();
+    log.add(ev("approval.requested").actor("m1").subtask("T1").data(json!({
+        "key": "a1", "title": "Edit", "options": [
+            { "optionId": "y", "name": "Yes", "kind": "allow_once" },
+            { "optionId": "auto", "name": "use auto mode", "kind": "allow_always" },
+            { "optionId": "edits", "name": "auto-accept edits", "kind": "allow_always" },
+        ],
+    })));
+    let named = ["允许一次", "始终允许（use auto mode）", "始终允许（auto-accept edits）"];
+    let labels = |actions: &[QuickAction]| actions.iter().map(|a| a.label.clone()).collect::<Vec<_>>();
+    let c = log.view().cards.into_iter().next().unwrap();
+    assert_eq!(labels(&c.actions), named);
+    assert_eq!(labels(&entries(&log, RecordStatus::Running)[0].actions), named);
+    let explained: Vec<&str> = c.always.lines().collect();
+    assert!(explained.len() == 2 && explained[0].contains(named[1]) && explained[1].contains(named[2]), "{}", c.always);
 }

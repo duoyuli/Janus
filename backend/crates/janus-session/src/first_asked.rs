@@ -230,3 +230,31 @@ fn heard_first(events: &[Event], key: &str) -> Option<HeardFirst> {
         stands,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use janus_model::testkit::{Log, ev};
+    use serde_json::json;
+
+    /// Two options of a kind are told apart in what may be answered; words that fit both decide nothing,
+    /// and what is said back lists them.
+    #[test]
+    fn an_answer_that_fits_two_options_picks_neither() {
+        let first = FirstAsked { chat: Some("c1".into()), name: "接口人".into() };
+        let always = |id: &str, name: &str| json!({ "optionId": id, "name": name, "kind": "allow_always" });
+        let options = json!([always("auto", "use auto mode"), always("edits", "auto-accept edits")]);
+        let mut log = Log::default();
+        log.add(ev("approval.requested").data(json!({ "key": "a1", "options": options, "firstAsked": first })));
+        let q = heard_first(&log.events, "a1").unwrap();
+        let both = ["始终允许（use auto mode）", "始终允许（auto-accept edits）"];
+        assert_eq!(q.choices(Lang::Zh), both);
+        let refused = q.answered_with("始终允许，去做吧", By::Chat, Lang::Zh).unwrap_err().to_string();
+        assert!(both.iter().all(|o| refused.contains(o)), "{refused}");
+        for said in [both[1], "auto-accept edits，去做吧"] {
+            let picked = q.answered_with(said, By::Chat, Lang::Zh).unwrap();
+            let RecordAction::Session(SessionAction::Approve { option, .. }) = picked else { panic!("{picked:?}") };
+            assert_eq!(option.as_deref(), Some("edits"), "{said}");
+        }
+    }
+}

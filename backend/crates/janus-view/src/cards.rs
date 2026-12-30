@@ -416,10 +416,9 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
                     "The Agent waits for your choice; the options are its own and work as it means them.",
                 )
                 .into();
-            if let Some(a) = c.actions.iter().find(|a| a.kind == Some(PermissionKind::AllowAlways) && !a.disabled) {
-                let (label, help) = (&a.label, &a.help);
-                c.always = tr!(l, "「{label}」：{help}", "“{label}”: {help}");
-            }
+            let always = c.actions.iter().filter(|a| a.kind == Some(PermissionKind::AllowAlways) && !a.disabled);
+            let always = always.map(|a| tr!(l, "「{}」：{}", "“{}”: {}", a.label, a.help));
+            c.always = always.collect::<Vec<_>>().join("\n");
         }
         RequestKind::Input => {
             c.member = r.member.clone().unwrap_or_default();

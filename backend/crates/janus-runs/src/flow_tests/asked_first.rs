@@ -334,3 +334,23 @@ async fn a_critiques_approval_is_the_persons() {
     assert!(err && !has(&events(&h.runs, &run), "approval.granted"), "{text}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Two options that allow for good are listed apart, on the board and in what a refusal says, and only the
+/// one named is given: words that fit both decide nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_approval_with_two_options_of_a_kind_takes_the_one_named() {
+    let script = json!({ "T1": ["permission-two-always"] });
+    let h = harness("asked-first-alike", &[("lead", false), ("m1", true)], script);
+    let (run, _, named) = approval(&h).await;
+    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    let both = ["始终允许（use auto mode）", "始终允许（auto-accept edits）"];
+    assert!(both.iter().all(|o| board.contains(o)), "{board}");
+    let (text, err) = reply(&h, &run, &named, "始终允许，去做吧").await;
+    assert!(err && both.iter().all(|o| text.contains(o)), "{text}");
+    assert!(!has(&events(&h.runs, &run), "approval.granted"));
+    let (text, err) = reply(&h, &run, &named, both[1]).await;
+    assert!(!err, "{text}");
+    let granted = data_of(&events(&h.runs, &run), "approval.granted").pop().unwrap();
+    assert_eq!(granted["option"], "a3", "{granted}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

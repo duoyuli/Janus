@@ -10,7 +10,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::loops::LoopGlance;
 use janus_model::record::facts::OpFacts;
 use janus_model::run::ops::GoalFacts;
-use janus_model::session::permission;
+use janus_model::session::permission::{self, Begun};
 
 /// A refusal of a run's action, as the steward reads it.
 pub(super) fn refused(r: Refused) -> anyhow::Error {
@@ -28,6 +28,8 @@ pub(super) enum Reply<'a> {
     Picked(usize, &'a str),
     /// They pick one that is not there.
     NoSuch,
+    /// They fit more than one option.
+    Several,
     /// None of the options: an answer in words.
     Words(&'a str),
 }
@@ -36,6 +38,14 @@ pub(super) enum Reply<'a> {
 const BETWEEN: &str = "，,。.；;：:、）)！!";
 
 impl<'a> Reply<'a> {
+    /// The place of the option picked, and what else is said.
+    fn picked(self) -> Option<(usize, &'a str)> {
+        match self {
+            Reply::Picked(i, more) => Some((i, more)),
+            _ => None,
+        }
+    }
+
     /// `text`, with what is asked having the options `named`, each by the words it goes by: an option by
     /// its letter or its words, first of all, with or without 「选」; more may follow.
     pub(super) fn read(text: &'a str, named: &[Vec<String>]) -> Reply<'a> {
@@ -47,11 +57,10 @@ impl<'a> Reply<'a> {
         let asks = ["我选择", "我选", "选择", "选项", "选", "pick ", "choose ", "option "];
         let picks = asks.iter().find(|w| lower.starts_with(**w)).and_then(|w| text.get(w.len()..));
         let rest = picks.unwrap_or(text).trim_start();
-        // The longest words win, and they stand by themselves (「允许它写」 picks nothing).
-        let words = named.iter().enumerate().flat_map(|(i, ws)| ws.iter().map(move |w| (i, w.trim())));
-        let begun = words.filter(|(_, w)| !w.is_empty()).filter_map(|(i, w)| Some((i, w, after(rest, w)?)));
-        if let Some((i, _, more)) = begun.max_by_key(|(_, w, _)| w.chars().count()) {
-            return Reply::Picked(i, more);
+        match permission::begun_with(named, rest) {
+            Begun::With(i, more) => return Reply::Picked(i, further(more)),
+            Begun::Several => return Reply::Several,
+            Begun::Nothing => {}
         }
         match lettered_first(rest) {
             Some((i, more)) if i < named.len() => Reply::Picked(i, more),
@@ -60,18 +69,6 @@ impl<'a> Reply<'a> {
             _ => Reply::Words(text),
         }
     }
-}
-
-/// What follows `word` in `text`, which begins with it standing by itself; none when it does not.
-fn after<'a>(text: &'a str, word: &str) -> Option<&'a str> {
-    let mut rest = text.chars();
-    for w in word.chars() {
-        if !rest.next()?.to_lowercase().eq(w.to_lowercase()) {
-            return None;
-        }
-    }
-    let rest = rest.as_str();
-    rest.chars().next().is_none_or(|c| !c.is_alphanumeric()).then(|| further(rest))
 }
 
 /// The option letter `text` begins with, by its place, and what follows: 「B」, 「B，先别删」, 「B 先别删」,
@@ -95,7 +92,7 @@ fn further(rest: &str) -> &str {
 pub(super) fn declines(text: &str) -> Option<&str> {
     let text = text.trim();
     let words = ["不填写", "不填了", "不想填", "不填", "skip", "decline"];
-    words.iter().find_map(|w| after(text, w))
+    words.iter().find_map(|w| permission::after(text, w)).map(further)
 }
 
 /// How long a reply may be, in characters, and still answer the one request left open without
@@ -122,6 +119,20 @@ pub(super) fn names_number(text: &str, n: i64) -> bool {
         i = j + digits.len().max(1);
     }
     false
+}
+
+/// `text` without the #`n` it begins with, which says what it answers.
+fn unnumbered(text: &str, n: i64) -> &str {
+    let text = text.trim();
+    let rest = text.strip_prefix(['#', '＃']).and_then(|t| t.trim_start().strip_prefix(&n.to_string()));
+    rest.filter(|t| !t.starts_with(|c: char| c.is_ascii_digit())).map_or(text, further)
+}
+
+/// The words of option `i` that none of the others goes by: those that say which one is meant.
+fn own_words(named: &[Vec<String>], i: usize) -> Vec<String> {
+    let others: Vec<String> =
+        named.iter().enumerate().filter(|(j, _)| *j != i).flat_map(|(_, ws)| ws).map(|w| w.to_lowercase()).collect();
+    named[i].iter().filter(|w| !others.contains(&w.to_lowercase())).cloned().collect()
 }
 
 /// Whether a short reply `text` holds what is passed on as the person's answer, though it names
@@ -415,6 +426,7 @@ impl Steward {
                         answer.to_string()
                     }
                     Reply::NoSuch => bail!("#{n} 没有这个选项。选项：\n{}", listed()),
+                    Reply::Several => bail!("#{n} 对上了不止一个选项，写选哪一项的字母。选项：\n{}", listed()),
                 };
                 let note = tr!(
                     l,
@@ -426,13 +438,16 @@ impl Steward {
             TeamMessageKind::Approval => {
                 // By the words of either language, whichever the person used (`PermissionOption::words`).
                 let by: Vec<Vec<String>> = permission::offered(&o.options, l).iter().map(|o| o.words()).collect();
-                let Reply::Picked(i, more) = Reply::read(text, &by) else {
+                // What the person said is held to it too: words of theirs that fit two are not settled by
+                // which of them the steward passes on.
+                let unclear = Reply::read(unnumbered(&said.text, n), &by) == Reply::Several;
+                let Some((i, more)) = Reply::read(text, &by).picked().filter(|_| !unclear) else {
                     bail!(
                         "#{n} 要用户选一项，text 先写这一项的字母或原文。选项：\n{}\n用户没说清选哪项就先问",
                         listed()
                     )
                 };
-                named(Some((i, &by[i])), more)?;
+                named(Some((i, &own_words(&by, i))), more)?;
                 let option = o.actions.get(i).context("没有这个选项")?;
                 if option.disabled {
                     bail!("这一项现在不能选：{}。请用户换一项", option.help);
@@ -619,7 +634,7 @@ impl Steward {
 
 #[cfg(test)]
 mod tests {
-    use super::{Reply, declines, names_number, reply_holds};
+    use super::{Reply, declines, names_number, own_words, reply_holds, unnumbered};
 
     /// The number is named whole, in either kind of #; a run's text is never looked at here.
     #[test]
@@ -671,6 +686,17 @@ mod tests {
         ] {
             assert_eq!(Reply::read(said, &named), is, "{said}");
         }
+        let alike =
+            [vec!["始终允许（a）".to_string(), "始终允许".into()], vec!["始终允许（b）".into(), "始终允许".into()]];
+        assert_eq!(Reply::read("选始终允许，先这样", &alike), Reply::Several);
+        assert_eq!(Reply::read("始终允许（b），先这样", &alike), Reply::Picked(1, "先这样"));
+        assert_eq!(Reply::read("A", &alike), Reply::Picked(0, ""));
+        for said in ["#3 始终允许", "＃3：选始终允许", "始终允许 #3"] {
+            assert_eq!(Reply::read(unnumbered(said, 3), &alike), Reply::Several, "{said}");
+        }
+        assert_eq!(unnumbered("#31 A", 3), "#31 A");
+        let holds = |said: &str| reply_holds(said, Some((1, &own_words(&alike, 1))), "");
+        assert!(holds("B") && holds("就始终允许（b）吧") && !holds("就始终允许吧"));
         assert_eq!(Reply::read("B 方案", &[]), Reply::Words("B 方案"), "nothing to pick");
     }
 
