@@ -35,6 +35,7 @@ use janus_model::pending::PendingKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
+use janus_model::record::quota::{self, RanOut};
 use janus_model::record::status::RecordFailure;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
@@ -133,6 +134,35 @@ fn holdup(kind: TeamMessageKind) -> Option<PendingKind> {
     }
 }
 
+/// Whether open item `o` is what holdup `kind` told of: the wait `key` for quota, however many turns ran into it, or
+/// what event `seq` began.
+fn holds_up(o: &PendingFact, kind: TeamMessageKind, seq: i64, key: Option<&str>) -> bool {
+    let same = match kind {
+        TeamMessageKind::OutOfQuota => Some(o.decision.as_str()) == key,
+        _ => o.seq == Some(seq),
+    };
+    same && Some(o.kind) == holdup(kind)
+}
+
+/// The wait that event `e` in the `log` of a team, a turn of its lead's out of quota (`lead.failed`), ran into
+/// again after the delivery. None for the turn that began it, which the wait itself tells of, and before a
+/// delivery, when the goal waits and nobody asked for a turn.
+fn ran_out_again(log: &[Event], e: &Event) -> Option<String> {
+    let before = &log[..log.partition_point(|b| b.seq < e.seq)];
+    if !before.iter().any(|b| b.kind() == EventKind::RunDelivered) {
+        return None;
+    }
+    let of_lead = |w: &RanOut| w.members.iter().any(|m| m == "lead");
+    let wait = quota::open(before).into_iter().rfind(of_lead)?;
+    let turn = |b: &&Event| match b.kind() {
+        EventKind::SessionPrompt => b.in_lead_session(),
+        EventKind::LeadFailed | EventKind::QuotaRanOut => true,
+        _ => false,
+    };
+    let began = before.iter().rfind(turn).is_some_and(|b| b.kind() == EventKind::QuotaRanOut);
+    (!began).then_some(wait.key)
+}
+
 fn message_kind(e: &Event) -> Option<TeamMessageKind> {
     Some(match e.kind() {
         // One that whoever handed out the work has first is told once it comes to the person.
@@ -150,6 +180,10 @@ fn message_kind(e: &Event) -> Option<TeamMessageKind> {
         // A turn after the delivery; before it, the lead goes back to its goal or the run fails.
         EventKind::LeadFailed if e.data.as_ref().and_then(LeadNext::of) == Some(LeadNext::Person) => {
             TeamMessageKind::Failed
+        }
+        // So does this, and only then is it told (`ran_out_again`).
+        EventKind::LeadFailed if e.data.as_ref().and_then(LeadNext::of) == Some(LeadNext::Quota) => {
+            TeamMessageKind::OutOfQuota
         }
         // Of a chat alone (`team_message_of_event`), and only in the middle of a turn (`waits_on`).
         EventKind::RunInterrupted => TeamMessageKind::Failed,
@@ -437,7 +471,15 @@ impl Steward {
         }
         let l = self.k.language();
         let data = e.data.clone().unwrap_or(Value::Null);
-        let key = data["key"].as_str().map(str::to_string);
+        let key = match e.kind() {
+            EventKind::LeadFailed if kind == TeamMessageKind::OutOfQuota => {
+                match ran_out_again(&self.k.db.events(&e.record_id, 0)?, e) {
+                    None => return Ok(None),
+                    wait => wait,
+                }
+            }
+            _ => data["key"].as_str().map(str::to_string),
+        };
         let body = match kind {
             TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input => {
                 // Only what waits on the person: the lead's own requests and what is settled stay out.
@@ -528,7 +570,7 @@ impl Steward {
                 // started, a seat that came, a run continued or moved to another Agent meanwhile is not
                 // told.
                 let asks = self.ports.records.asks(&row, l)?;
-                let current = asks.pending.iter().find(|o| o.seq == Some(e.seq) && Some(o.kind) == holdup(kind));
+                let current = asks.pending.iter().find(|o| holds_up(o, kind, e.seq, key.as_deref()));
                 let Some(o) = current else { return Ok(None) };
                 let mut lines = vec![o.title.clone()];
                 if !o.text.is_empty() {
@@ -649,12 +691,10 @@ impl Steward {
         }
         let Some(row) = self.k.db.record(&t.run)? else { return Ok(false) };
         let pending = self.ports.records.asks(&row, self.k.language())?.pending;
+        let key = t.key.as_deref();
         Ok(match holdup(t.kind) {
-            Some(kind) => pending.iter().any(|o| o.seq == Some(t.seq) && o.kind == kind),
-            None => {
-                let key = t.key.unwrap_or_default();
-                pending.iter().any(|o| o.decision == key)
-            }
+            Some(_) => pending.iter().any(|o| holds_up(o, t.kind, t.seq, key)),
+            None => pending.iter().any(|o| o.decision == key.unwrap_or_default()),
         })
     }
 
@@ -1013,6 +1053,60 @@ mod tests {
             let log = log(&format!("{words} fail"));
             assert_eq!(waits_on(&log, log.last().unwrap()), told, "{words}");
         }
+    }
+
+    /// A team's lead out of quota: the wait is told once, and after a delivery so is each later turn that runs into
+    /// it. Before one the goal waits, and nobody asked for a turn.
+    #[test]
+    fn a_turn_that_runs_into_the_wait_for_quota_again_is_told() {
+        use janus_model::record::log::ev;
+        let wait = |members: &[&str]| RanOut {
+            key: "q".into(),
+            agent: "a".into(),
+            agent_name: "A".into(),
+            members: members.iter().map(|m| m.to_string()).collect(),
+            names: vec!["负责人".into(); members.len()],
+            error: "usage limit".into(),
+            at: 1,
+        };
+        let settled =
+            || ev(EventKind::QuotaSettled, Actor::Janus, "").data(json!({ "key": "q", "to": "b", "automatic": true }));
+        let of = |word: &str| match word {
+            "delivered" => ev(EventKind::RunDelivered, Actor::Lead, ""),
+            "prompt" => {
+                ev(EventKind::SessionPrompt, Actor::Janus, "").to(Actor::Lead).data(json!({ "channel": "followup" }))
+            }
+            "wait" => wait(&["lead", "dev"]).event(),
+            "theirs" => wait(&["dev"]).event(),
+            "out" => {
+                ev(EventKind::LeadFailed, Actor::Janus, "").data(json!({ "error": "usage limit", "next": "quota" }))
+            }
+            "settled" => settled(),
+            other => panic!("{other}"),
+        };
+        for (words, told) in [
+            ("delivered prompt wait", false),
+            ("delivered prompt wait out prompt", true),
+            ("delivered prompt wait out prompt out prompt", true),
+            // Its session did not open for the second.
+            ("delivered prompt wait out", true),
+            // As older logs have it: the first turn left only the wait.
+            ("delivered prompt wait prompt", true),
+            ("prompt wait", false),
+            ("prompt wait out prompt", false),
+            // On the stand-in since.
+            ("delivered prompt wait out settled prompt", false),
+            ("delivered theirs prompt", false),
+        ] {
+            let events = words.split(' ').chain(["out"]).map(of).enumerate();
+            let log: Vec<Event> = events
+                .map(|(i, e)| Event { seq: i as i64 + 1, ..e.into_event("r1", janus_model::record::LogOwner::Run) })
+                .collect();
+            assert_eq!(ran_out_again(&log, log.last().unwrap()).is_some(), told, "{words}");
+        }
+        let lead_failed = |next: &str| message_kind(&event(EventKind::LeadFailed, json!({ "next": next })));
+        assert_eq!(lead_failed("quota"), Some(TeamMessageKind::OutOfQuota));
+        assert_eq!((lead_failed("person"), lead_failed("reopen")), (Some(TeamMessageKind::Failed), None));
     }
 
     /// A question or an approval someone else has first is not the person's yet; once it comes back to
