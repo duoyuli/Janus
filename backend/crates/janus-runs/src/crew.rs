@@ -85,10 +85,11 @@ impl Runs {
     pub fn take_chat(&self, row: &RecordRow, team: &Team) -> Result<()> {
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
         let project = self.library.project(snapshot.project_id().context("临时对话不能拉人")?)?;
-        let team = self.library.checked_team(team)?;
+        let with = snapshot.members().first().context("no member")?;
+        let team = self.library.checked_team(team, |one| with.is(one))?;
         let folder = self.project_dir(&project)?;
         let members = self.sessions.startable_members(&team, snapshot.language)?;
-        let (lead, with) = (members.first().context("no lead")?, snapshot.members().first().context("no member")?);
+        let lead = members.first().context("no lead")?;
         let from = FromChat {
             was: with.name.clone(),
             kept: (&lead.employee, &lead.agent) == (&with.employee, &with.agent),

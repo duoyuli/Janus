@@ -160,6 +160,9 @@ fn a_wrong_suggestion_is_refused_with_why() {
     app.save_employee(&unbound).unwrap();
     app.save_employee(&EmployeeInput { id: "gone".into(), name: "gone".into(), ..Default::default() }).unwrap();
     app.archive_employee("gone").unwrap();
+    let alone =
+        EmployeeInput { id: "alone".into(), name: "alone".into(), group: "对话".into(), ..Default::default() };
+    app.save_employee(&alone).unwrap();
     suggest(&app, json!([{ "archive": { "who": "web" }, "why": "没用过" }])).unwrap();
     let merge = |from: Value, into: &str| json!({ "merge": { "from": from, "into": into }, "why": "x" });
     let archive = |who: &str| json!({ "archive": { "who": who }, "why": "x" });
@@ -181,6 +184,7 @@ fn a_wrong_suggestion_is_refused_with_why() {
         (json!([merge(json!(["web"]), "qa"), archive("qa")]), "不能同时让它走"),
         (json!([archive("dev")]), "团队预设「二人组」里还有它"),
         (json!([merge(json!(["dev"]), "pm")]), "只剩「pm」一个人"),
+        (json!([merge(json!(["dev"]), "alone")]), "「alone」在「对话」分组里，不能加进队伍"),
         (json!([merge(json!(["dev"]), "new")]), "还没有绑定 Agent"),
     ] {
         let err = suggest(&app, bad.clone()).unwrap_err();

@@ -9,6 +9,7 @@ use janus_model::record::quota::open;
 use janus_model::session::status::Parked;
 use janus_model::solo::ops::SoloWhy;
 use janus_model::who::Team;
+use janus_session::RecordSnapshot;
 use janus_session::action::Refused;
 use tokio::task::block_in_place;
 
@@ -23,7 +24,8 @@ impl Solos {
         if !open(&self.k.db.events(&row.id, 0)?).is_empty() {
             return Err(Why::from(SoloWhy::OutOfQuota).into());
         }
-        let team = self.library.checked_team(team)?;
+        let snapshot = RecordSnapshot::of(&row.snapshot)?;
+        let team = self.library.checked_team(team, |one| snapshot.members().iter().any(|m| m.is(one)))?;
         self.sessions.startable_members(&team, Lang::of_snapshot(&row.snapshot))?;
         // Nothing opens it while it changes hands: a message sent meanwhile waits for this.
         let _handing_over = self.registry.revival(&row.id).await;
