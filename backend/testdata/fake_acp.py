@@ -876,12 +876,13 @@ def merge_with_git(how):
     """What a lead does once the person asks for the merge: the copy it works in catches up with the branch checked out in
     the person's folder and goes there `how`: "ff-only", "no-ff", "squash", or on the new branch it names. What git says, and
     whether it refused."""
+    # Git writes UTF-8 whatever the machine's language: a Windows in Chinese would read a commit's title as GBK, and fail.
     import subprocess
     home = os.path.dirname(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True,
-                                          text=True, check=True).stdout.strip())
+                                          encoding="utf-8", check=True).stdout.strip())
 
     def git(*args, at=None):
-        r = subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", *args], cwd=at, capture_output=True, text=True)
+        r = subprocess.run(["git", "-c", "user.name=fake", "-c", "user.email=fake@fake", *args], cwd=at, capture_output=True, encoding="utf-8")
         return (r.stdout + r.stderr).strip(), r.returncode != 0
 
     if git("status", "--porcelain")[0]:
