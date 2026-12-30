@@ -37,7 +37,7 @@ pub struct ActionRequest {
 janus_base::wire_enum! {
     /// Who a message or an answer to a session is from, as Janus knows it; a request never says. The
     /// person's own are recorded without it, the others by name (`data.by`): only what the person
-    /// said in the conversation themselves can ask for a merge (`Runs::board_merge`).
+    /// said in the conversation themselves is their word.
     #[derive(Default)]
     pub enum By {
         /// The person, in the conversation.
@@ -106,7 +106,7 @@ impl By {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RecordAction {
-    /// Answer a question a subtask's agent, or the lead (`ask_user`, no subtask), is waiting on.
+    /// Answer a question a subtask's agent, or the lead (`ask`, no subtask), is waiting on.
     Answer {
         key: String,
         #[serde(default)]

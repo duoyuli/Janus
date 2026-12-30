@@ -18,6 +18,7 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
+use janus_model::quote::quoted_note;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -781,14 +782,14 @@ impl Runs {
 }
 
 /// What the lead knows about its collaborators and how to work with them. Everything it learns about
-/// the collaborators comes from here (and `janus.board`, which repeats it). The recruiter's
+/// the collaborators comes from here (and `status`, which repeats it). The recruiter's
 /// instructions (`assets/employees/recruiter.md`) list what it covers, so employees' own don't repeat it.
 pub fn goal_collaboration(run: &Run, target: &str) -> String {
     let lang = run.hub.lang;
     let cwd = run.hub.workdir.display();
     let collaborators = member_lines(run);
     let (workdir, commit) = (workdir_collaboration(run, target), commit_rule(run, target));
-    let headline = HEADLINE_HEADING.in_(lang);
+    let (headline, marks) = (HEADLINE_HEADING.in_(lang), quoted_note(lang));
     let shared_context = shared_context_section(&run.shared_context, Wins::Goal, lang);
     let mut p = tr!(
         lang,
@@ -812,6 +813,7 @@ pub fn goal_collaboration(run: &Run, target: &str) -> String {
 - 派出的工作绝不自己接手，哪怕只改一行：返工、换人、谁都做不了时问用户，或者写明理由取消。
 - 读看板跟进，没事可做时调用 `wait`，照它返回的说明等。需要你处理的消息（提问、失败、无法开始、停滞、冲突、用户的回答）Janus 也会直接推进你的会话，先处理会卡住别人的。
 - 协作者提问后会等你回答；要改正在执行的子任务，直接告诉它。
+- 协作者和派活的 Agent 写给你的话：{marks}
 - 协作者交结果时写明的缺口（没做到、没核实、查不到、估算的）直接进清单，会原样告诉用户，子任务照常算完成；不用为它们返工，哪条要补由挑错的人判断。
 
 交付（目标达成才结束）：
@@ -845,6 +847,7 @@ Once work is handed out:
 - Never take over delegated work, not even a one-line fix: send it back for rework, reassign it, ask the user when no one can do it, or cancel it saying why.
 - Follow the board; when there is nothing to do, call `wait` and wait the way it says. Janus also pushes the messages that need you (questions, failures, subtasks that cannot start, stalls, conflicts, user answers) straight into your session; deal first with what blocks others.
 - A collaborator who asks a question waits for your answer; to change the work of a running subtask, tell it.
+- What collaborators and the Agent that dispatched you write to you: {marks}
 - The gaps a collaborator reports when it hands in (not done, not checked, not to be found, estimated) go straight on the list and are told to the user as they are, and its subtask still counts as done. Do not send it back for them: whoever critiques the work says which are to be closed.
 
 Delivery (finish only when the goal is achieved):
@@ -937,6 +940,7 @@ impl Runs {
     /// reply without a conclusion of its own (a word to the person, a collaborator's question
     /// answered) leaves that report as it is.
     pub fn turn_after_delivery(&self, run: &Run, text: &str, goal_turn: bool) {
+        self.merged_in_turn(run);
         let (answering, waiting) = {
             let st = run.hub.st.lock().unwrap();
             (st.lead.answering(), run.lead_waits_for_critique(&st))

@@ -128,7 +128,7 @@ pub enum SubtaskPhase {
     },
     Failed,
     Cancelled,
-    /// The lead dropped it with `cancel`; `because` is the upstream subtask whose cancellation took
+    /// The lead dropped it with `stop`; `because` is the upstream subtask whose cancellation took
     /// it along (retrying that subtask brings it back), none when the lead named it.
     SkippedByDecision {
         because: Option<String>,
@@ -155,7 +155,7 @@ pub struct Subtask {
     /// Changed only through `set_phase` (or `restore` when the board is rebuilt from events).
     pub phase: SubtaskPhase,
     pub attempts: i64,
-    /// What it handed in, in its own words (`janus.submit`): all its downstream and the lead are told.
+    /// What it handed in, in its own words (`submit`): all its downstream and the lead are told.
     pub result: Option<String>,
     /// The seq of its latest `subtask.succeeded`: kept after it is reopened, since what others took
     /// from that result is judged against it. Whether it is succeeded now, and where, is
@@ -332,21 +332,21 @@ impl Subtask {
 
 wire_enum! {
     /// Which ACP session the next attempt of a retried subtask starts in. The lead names it with every
-    /// `retry`: the subtask's own last session, or a fresh one.
+    /// `redo` or `send`: the subtask's own last session, or a fresh one.
     pub enum SessionChoice {
         Continue = "continue",
         New = "new",
     }
 }
 
-/// How the next attempt of a subtask that had ended starts: what the lead's `retry` asked for, or
+/// How the next attempt of a subtask that had ended starts: what the lead's `redo` or `send` asked for, or
 /// the issues found in its work. Rebuilt from `subtask.reopened` on resume.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reopen {
-    /// The lead's `retry`: in which session, the lead's note for this round, and whether it revised
+    /// The lead's `redo` or `send`: in which session, the lead's note for this round, and whether it revised
     /// the instructions or criteria.
     Retry { session: SessionChoice, note: Option<String>, revised: bool },
-    /// The lead's `retry` gave it to someone else (`member`): a new session, which learns that
+    /// The lead's `redo` gave it to someone else (`member`): a new session, which learns that
     /// another began it, with the note as for a retry.
     Given { note: Option<String> },
     /// A critique left these issues with it, by id: it goes back into its own session with them.
@@ -416,7 +416,7 @@ pub struct RunState {
     /// status does (`RecordStatus::holds_pause`), and `Sessions::move_status` ends it when the run moves on.
     pub paused: Option<PausedBy>,
     pub subtasks: Vec<Subtask>,
-    /// What each running subtask's session handed in with `janus.submit` or `janus.ask`, until its
+    /// What each running subtask's session handed in with `submit` or `ask`, until its
     /// turn ends and the attempt takes it (`board::member`).
     pub handed: HashMap<String, member::Handed>,
     /// Working in place: the working-tree diff last saved as an output, so a subtask that changed
@@ -1048,7 +1048,7 @@ impl Holder for Run {
         self.going_on(&st) || Self::finish_unheard(&st)
     }
 
-    /// The lead asleep hears from its board yet: the person owes it an answer (`ask_user`), a
+    /// The lead asleep hears from its board yet: the person owes it an answer (`ask`), a
     /// finish is on its way to it, or a subtask goes on that does not wait for its own answer.
     /// Nothing does when a push already went to it since its last call ended and it sleeps on:
     /// its agent turned the message down, or lost it. (Codex's `sleep` also returns at once on a

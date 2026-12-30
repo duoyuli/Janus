@@ -1,7 +1,7 @@
 //! Bringing a run's result back (`janus_model::worktrees::bring_back`): each time the run is
 //! delivered, so what the run did is on the person's branch when they look at it, the way it would
-//! be without a worktree; and when the person asks for a result a delivery did not bring
-//! (`merge_asked`). Each records the commit it left (`data.result` of `run.merged`, with the
+//! be without a worktree. A result a delivery did not bring, the lead or the person brings with git
+//! (`merged_with_git`). Each records the commit it left (`data.result` of `run.merged`, with the
 //! branch), where the next one to that branch starts from. Where it goes is the run's merge target:
 //! the branch the person was on when the run started, or a new branch, by default the run's own
 //! (`janus/<run>`). A run that changed the person's folder itself has all that is there committed
@@ -41,7 +41,7 @@ pub enum DeliveryMerge {
     /// failing): the delivery says why.
     Failed(String),
     /// Not tried: the work since the last merge-back left something unfinished (what, in the
-    /// person's words), so the result waits in the worktree until the person asks for it.
+    /// person's words), so the result waits in the worktree until the person has it merged.
     Held(String),
 }
 
@@ -87,6 +87,7 @@ use crate::store::merge_backs::MergeBacksDb;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
+use janus_model::dispatch::{Merged, MergedBy};
 use janus_model::run::status::MergeState;
 use janus_model::run::unfinished::Unfinished;
 use janus_model::worktrees::{
@@ -205,54 +206,6 @@ impl Runs {
         self.tell_lead(&run, &merge_target_note(w, branch, run.hub.lang));
     }
 
-    /// Put what the worktree has on `branch`, not the one the run started on, as a delivery would
-    /// put it there: a branch made for it, or one the run made before. Nothing of the person's
-    /// moves, their checkout included, and what stands in the way is an error with nothing done.
-    pub(super) fn put_there(
-        &self,
-        run_id: &str,
-        w: &WorktreeOf,
-        base_ref: &str,
-        goal: &str,
-        branch: &str,
-    ) -> Result<MergedBack> {
-        let l = self.k.language();
-        let _writing = self.worktree_writes.take();
-        self.may_go_on(run_id, w, branch)?;
-        if let Some(dir) = checked_out_at(&w.repo, branch) {
-            let dir = dir.display();
-            bail!(tr!(
-                l,
-                "分支 {branch} 现在检出在 {dir}，放上去会改那里的文件：换一个分支名",
-                "Branch {branch} is checked out in {dir}, and putting the result there would change its files: choose another name"
-            ));
-        }
-        if !self.moved_on_since_merge(run_id, base_ref) {
-            bail!(match self.k.db.merge_backs_of(run_id)?.pop() {
-                Some(last) => {
-                    let at = last.branch;
-                    tr!(
-                        l,
-                        "结果已经在分支 {at} 上，没有新的改动可放",
-                        "The result is on branch {at} already; there is nothing new to put on another"
-                    )
-                }
-                None => l
-                    .pick(
-                        "这个任务没有改动，没有结果可放",
-                        "This run changed nothing; there is no result to put on a branch"
-                    )
-                    .into(),
-            });
-        }
-        let since = self.last_merged_to(run_id, branch)?.unwrap_or_else(|| base_ref.to_string());
-        let message = janus_model::run::merge::commit_message(goal, run_id);
-        // What stops it here is said to the person as a refusal: no `Stop` for the lead to take up.
-        let back = janus_model::worktrees::bring_back(&w.repo, &self.worktree_root(run_id), branch, &since, &message)
-            .map_err(|err| anyhow!("{err:#}"))?;
-        Ok(MergedBack { since, branch: branch.to_string(), back })
-    }
-
     /// `merge_target` of a live run, the branch it commits to for one that changes the person's folder
     /// itself; empty where Janus commits nothing.
     pub fn run_merge_target(&self, run: &Run) -> Result<String> {
@@ -268,19 +221,17 @@ impl Runs {
     /// person's that is gone is not made again: the result goes to the run's own new branch from
     /// then on, on record (`run.merge_target`).
     pub(super) fn merge_back(&self, run_id: &str, w: &WorktreeOf, base_ref: &str, message: &str) -> Result<MergedBack> {
-        self.merge_back_to(self.merge_target(run_id, w)?, run_id, w, base_ref, message)
-    }
-
-    /// `merge_back`, to `branch`: the run's merge target, or the one it becomes once this is done.
-    pub(super) fn merge_back_to(
-        &self,
-        mut branch: String,
-        run_id: &str,
-        w: &WorktreeOf,
-        base_ref: &str,
-        message: &str,
-    ) -> Result<MergedBack> {
+        let mut branch = self.merge_target(run_id, w)?;
         let _writing = self.worktree_writes.take();
+        // Brought there with git meanwhile, in a way a replay may stop on (a squash).
+        if self.moved_on_since_merge(run_id, base_ref)
+            && let Some(there) = self.there_already(run_id, w, base_ref, std::slice::from_ref(&branch))?
+        {
+            janus_model::worktrees::go_on_from(&self.worktree_root(run_id), &there.result)?;
+            let since = self.last_merged_to(run_id, &branch)?.unwrap_or_else(|| base_ref.to_string());
+            let back = BroughtBack { result: there.result, onto: there.onto, brought: false, set_aside: None };
+            return Ok(MergedBack { since, branch, back });
+        }
         let own = own_branch(run_id);
         let there = has_branch(&w.repo, &branch);
         // One still to be made that somebody made meanwhile is not the run's to move.
@@ -379,10 +330,7 @@ impl Runs {
         // What was committed meanwhile, by the lead or the person, is on the branch too.
         done.back.onto = from;
         let told = Told { files: done.files, left_out: done.left_out };
-        let (text, mut data) = committed_event(&direct.repo, &direct.branch, &done.back);
-        if let Some(asked) = self.asked_unmerged(run_id) {
-            data["asked"] = json!(asked);
-        }
+        let (text, data) = committed_event(&direct.repo, &direct.branch, &done.back);
         Ok(DeliveryMerge::Committed { text, data, told })
     }
 
@@ -455,7 +403,7 @@ impl Runs {
 
     /// The seq the work not on the run's branch yet starts after: its last merge-back to where its
     /// result goes now (`run.merged`), or the last time the person asked for it there
-    /// (`run.merge_asked`): what was left unfinished by then holds nothing back,
+    /// (`run.merge_asked`, which older runs have): what was left unfinished by then holds nothing back,
     /// what comes after does. 0 before any. A result put on another branch is not on this one.
     pub(super) fn last_brought_seq(&self, run: &Run) -> i64 {
         let run_id = run.hub.id.as_str();
@@ -482,17 +430,13 @@ impl Runs {
                 } else {
                     format!("{place} 已经包含这个任务的结果（提交 {}）", short_sha(&a.result))
                 };
-                let mut data = merged_data(&w.repo, &m.branch, a);
-                // They asked for it since the last merge-back, and it goes with this delivery.
-                if let Some(asked) = self.asked_unmerged(run_id) {
-                    data["asked"] = json!(asked);
-                }
+                let data = merged_data(&w.repo, &m.branch, a);
                 DeliveryMerge::Merged { text, data, set_aside }
             }
             Err(err) if err.is::<WaitsFor>() => {
                 DeliveryMerge::Waiting(err.downcast::<WaitsFor>().map(|w| w.0).unwrap_or_default())
             }
-            Err(err) => match merge_handback(&err, MergeAt::Delivery, self.k.run_lang(run_id)) {
+            Err(err) => match merge_handback(&err, self.k.run_lang(run_id)) {
                 Some(hand) => DeliveryMerge::HandBack(hand),
                 None => DeliveryMerge::Failed(format!("{err:#}")),
             },
@@ -635,7 +579,8 @@ impl Runs {
 
     /// Bring each result that waits for a run or a chat to leave the person's folder, the one waiting longest
     /// first; one that still has to goes on waiting. And see which results left uncommitted in the
-    /// person's folder were committed since (`committed_later`). Also called every minute: a run stopped after a
+    /// person's folder were committed since (`committed_later`), and which held back in a copy were merged
+    /// (`merged_with_git`). Also called every minute: a run stopped after a
     /// restart, a turn that ended with nothing to deliver, and a chat's tell nobody.
     // @project-doc docs/decisions/20261228-where_work_happens.md#other_branch
     pub async fn merge_waiting(self: &Arc<Self>) {
@@ -646,10 +591,11 @@ impl Runs {
         }
         let (runs, mut last) = (self.clone(), std::mem::take(&mut *looked));
         let found = tokio::task::spawn_blocking(move || {
-            runs.find_committed(&mut last);
+            runs.find_committed(&mut last.in_folders);
+            runs.find_merged_held(&mut last.tips);
             last
         });
-        let found = janus_base::config::logged(found.await.map_err(Into::into), "looking at the runs left uncommitted");
+        let found = janus_base::config::logged(found.await.map_err(Into::into), "looking at the results left behind");
         *looked = found.unwrap_or_default();
     }
 
@@ -721,7 +667,7 @@ impl Runs {
         moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
     }
 
-    /// Whether a delivery, or a merge the person asked for, put run `run_id`'s result on their branch or
+    /// Whether a delivery, or somebody with git, put run `run_id`'s result on their branch or
     /// in their folder: where Janus commits it (`commits`, see `Run::commits`), a merge-back on record;
     /// elsewhere, any delivery, the run working in the folder itself. A delivery held off the branch, or one that
     /// could not merge, put nothing there. Unreadable, it counts as brought.
@@ -794,9 +740,34 @@ pub(super) fn after(set_aside: &Option<SetAside>) -> String {
     set_aside.as_ref().map(|s| format!("。{}", s.words(Lang::Zh))).unwrap_or_default()
 }
 
-/// What a merge-back records: where it went, what it brought (`commit`, `null` when the source had
+/// What a merge-back at a delivery records: where it went, what it brought (`commit`, `null` when the source had
 /// it already), the commit holding the result (`result`) and where the run's commits on the branch
-/// start (`onto`, see `janus_model::worktrees::BroughtBack`).
+/// start (`onto`, see `janus_model::worktrees::BroughtBack`), and how much that is.
 pub(super) fn merged_data(repo: &Path, branch: &str, a: &BroughtBack) -> Value {
-    json!({ "repo": repo, "branch": branch, "commit": a.brought.then_some(&a.result), "result": a.result, "onto": a.onto })
+    let (files, commits) = janus_model::worktrees::came(repo, &a.onto, &a.result);
+    let merged = Merged {
+        branch: branch.to_string(),
+        result: a.result.clone(),
+        onto: Some(a.onto.clone()),
+        files: Some(files),
+        commits,
+        by: a.brought.then_some(MergedBy::Janus),
+        ..Merged::default()
+    };
+    came_data(repo, &merged, a.brought)
+}
+
+/// `merged` as `run.merged` records it, in repository `repo`; `moved` when Janus moved the branch to it.
+pub(super) fn came_data(repo: &Path, merged: &Merged, moved: bool) -> Value {
+    let mut data = json!(merged);
+    data["repo"] = json!(repo);
+    data["commit"] = json!(moved.then_some(&merged.result));
+    data
+}
+
+/// The issues a result brought to its branch with git leaves as they are: those open in the run's `events`
+/// that hold a delivery back.
+pub(super) fn accepted(events: &[Event]) -> Vec<String> {
+    let critiques = janus_model::run::critique::Critiques::of(events);
+    critiques.issues.open().filter(|i| i.wrong()).map(|i| i.id.clone()).collect()
 }

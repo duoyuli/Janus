@@ -1,4 +1,4 @@
-//! The board a goal's lead and collaborators share: its tools (`tools`), the lead's (`lead`) and a
+//! The board a goal's lead and collaborators share: its tools (`tools`), the lead's (`lead`, and `rework` for the subtasks already there) and a
 //! collaborator's (`member`), of whoever critiques the work (`critic`), what it tells the lead (`entries`), what a session reads of it
 //! (`views`) and how a subtask is being done (`activity`). The `janus` server a session reaches serves them (`definitions`, `lines`,
 //! `Runs::board_tool`) beside the tools its holder adds.
@@ -8,6 +8,7 @@ pub mod critic;
 pub mod entries;
 pub mod lead;
 pub mod member;
+pub mod rework;
 pub mod tools;
 pub mod views;
 
@@ -56,25 +57,21 @@ impl Runs {
     ) -> Option<Result<String, String>> {
         Some(match set {
             Toolset::Lead => match LeadTool::parse(name)? {
-                LeadTool::Board => self.board_subtask(run, args).unwrap_or_else(|| Ok(self.board_members(run))),
                 LeadTool::Orchestrate => self.board_orchestrate(run, args),
+                LeadTool::Send => self.board_send(run, args),
+                LeadTool::Status => self.board_status(run, None, args),
+                LeadTool::Stop => self.board_stop(run, args),
+                LeadTool::Ask => self.board_ask_dispatcher(run, args),
                 LeadTool::Wait => self.board_wait(run, args).await,
-                LeadTool::Reply => self.board_reply(run, args),
-                LeadTool::Retry => self.board_retry(run, args),
                 LeadTool::Amend => self.board_amend(run, args),
-                LeadTool::Cancel => self.board_cancel(run, args),
                 LeadTool::Issues => self.board_issues(run, args),
-                LeadTool::Merge => self.board_merge(run, args),
-                LeadTool::AskUser => self.board_ask_user(run, args),
                 LeadTool::SettleQuestions => self.sessions.settle_questions(&**run, args),
             },
             Toolset::Member => {
                 let SessionKey::Subtask(subtask) = seat else { return None };
                 match MemberTool::parse(name)? {
                     MemberTool::BoardPost => self.board_post(run, subtask, args),
-                    MemberTool::Board => {
-                        self.board_subtask(run, args).unwrap_or_else(|| self.board_peers(run, subtask))
-                    }
+                    MemberTool::Status => self.board_status(run, Some(subtask), args),
                     MemberTool::Submit => self.board_submit(run, subtask, args),
                     MemberTool::Ask => self.board_ask(run, subtask, args),
                 }

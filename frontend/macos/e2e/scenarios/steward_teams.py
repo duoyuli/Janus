@@ -116,8 +116,8 @@ def run(ctx, c):
     # 接口人 has the team do it. What its lead asks comes to the person's conversation, numbered.
     r = handed_out(ctx, t, chat, goal="首页改成深色", title="深色首页", to=t.preset["id"])
     had = len(notes(server()))
-    text, err = r.lead().call("ask_user", {"question": "深色用纯黑还是深灰？", "why": "要看用户的品牌", "options": ["纯黑", "深灰"]})
-    c(not err, "负责人用 ask_user 提问")
+    text, err = r.lead().call("ask", {"question": "深色用纯黑还是深灰？", "options": ["纯黑", "深灰"]})
+    c(not err, "负责人用 ask 提问")
     st = same_view(ctx, "应用的对话里有团队的提问", since(had, "提问 #"), *page(""), want=bool)
     text, parts = since(had, "提问 #")(st["steward"])[0]
     n = int(parts["src"].rsplit("#", 1)[1])

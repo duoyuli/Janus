@@ -134,7 +134,7 @@ def run(ctx, c, ilink):
     t = ctx.team("wxdesk")
     for goal, q in [("把登录页的报错改清楚", "报错写中文还是英文？"), ("首页改成深色", "深色用纯黑还是深灰？")]:
         r = t.run(goal)
-        text, err = r.lead().call("ask_user", {"question": q, "why": "你定", "options": ["A", "B"]})
+        text, err = r.lead().call("ask", {"question": q, "options": ["A", "B"]})
         c(not err, f"负责人提问：{q}")
     teams = lambda a: [m for m in a["messages"] if m["kind"] == "team"]
     wait(lambda: len(teams(ctx.api("GET", "/api/steward?lang=zh"))) == 2, "两条提问写进对话", 60)

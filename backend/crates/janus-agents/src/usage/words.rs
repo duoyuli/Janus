@@ -1,7 +1,7 @@
 //! The ledger as the run page reads it, in the person's language: the run card's line of numbers,
 //! the reminders, the rows of the expanded usage and each subtask's and member's detail. Written once
 //! here for every client; a missing number is a word, never 0. The `agent` part is the same ledger as
-//! an agent reads it on `janus.board`.
+//! an agent reads it on `status`.
 
 use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit, Tokens};
 use janus_base::lang::Lang;
@@ -390,7 +390,7 @@ fn percent(ratio: f64) -> String {
     format!("{}%", (ratio * 100.0).round() as i64)
 }
 
-/// The ledger as an agent reads it on `janus.board`: one subtask's usage, its makeup and context,
+/// The ledger as an agent reads it on `status`: one subtask's usage, its makeup and context,
 /// each attempt and the members that spent it, in the run's language.
 pub(super) mod agent {
     use super::super::{Completeness, Context, Cost, Ledger, Names, Tokens};
@@ -401,7 +401,7 @@ pub(super) mod agent {
     use janus_model::record::Actor;
 
     impl Ledger {
-        /// The usage part of `janus.board` on one subtask: the subtask, its makeup and context, each attempt and the
+        /// The usage part of `status` on one subtask: the subtask, its makeup and context, each attempt and the
         /// members that spent it.
         pub fn subtask_lines(&self, subtask: &str, names: &Names, lang: Lang) -> Vec<String> {
             let Some(scope) = self.subtask(subtask).filter(|s| s.sessions > 0) else {

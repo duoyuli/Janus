@@ -124,8 +124,7 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
     let (asked, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
     assert!(began.elapsed() < Duration::from_secs(10), "took {:?}", began.elapsed());
     assert!(asked.contains("[提问] T2"), "{asked}");
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T2", "text": "alpha" })).await;
-    assert!(!err, "{text}");
+    answer_question(&h.runs, &run, "T2", "alpha").await;
 
     wait_until(&h.runs, &run, "T2 finished", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     finish_lead(&h);
@@ -194,50 +193,32 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_collaborators_split_request_wakes_the_lead() {
-    let h = harness("collab-split", &[("lead", false), ("m1", true), ("m2", false)], json!({ "T1": ["ask", "ok"] }));
+async fn a_collaborator_asks_for_a_split_in_its_question() {
+    let h = harness(
+        "collab-split",
+        &[("lead", false), ("m1", true), ("m2", false)],
+        json!({ "T1": ["ask", "mute", "ok"] }),
+    );
     let run = start(&h, json!([subtask("T1", "m1", json!({ "owns": ["src"] }))])).await;
     wait_until(&h.runs, &run, "T1 asks", |e| subtask_event(e, "question.asked", "T1")).await;
 
-    let (t1_token, _) = client_mcp_cred(&h, "T1").await;
-    // Negative path check on a split proposal (`ask` with `split`).
-    let (bad_path, is_err) = call_with_cred(
-        &h.runs,
-        &run,
-        &t1_token,
-        &SessionKey::Subtask("T1".into()),
-        "ask",
-        json!({ "text": "要拆吗", "split": { "reason": "太大", "subtasks": [{ "title": "越界", "owns": ["../outside"] }] } }),
-    )
-    .await
-    .unwrap();
-    assert!(is_err && bad_path.contains("不在工作目录内"), "{bad_path}");
-
-    // Valid split proposal from `T1` emits `subtask.split_requested` and appears in `janus.wait`.
-    let (ok_split, is_err) = call_with_cred(
-        &h.runs,
-        &run,
-        &t1_token,
-        &SessionKey::Subtask("T1".into()),
-        "ask",
-        json!({ "text": "按这样拆可以吗", "split": {
-            "reason": "涉及解析器与代码生成两个独立子系统",
-            "completed": "已完成 AST 定义",
-            "subtasks": [
-                { "title": "实现解析器", "owns": ["src/parser.rs"], "accept": ["单测通过"] },
-                { "title": "实现代码生成", "owns": ["src/codegen.rs"], "accept": ["单测通过"] }
-            ]
-        } }),
-    )
-    .await
-    .unwrap();
-    assert!(!is_err, "{ok_split}");
-
+    // That it is better split goes in the question.
+    let split = "要拆成「实现解析器」和「实现代码生成」吗？\n已完成 AST 定义";
+    let (text, err) = tool(&h.runs, &run, "T1", "ask", json!({ "question": split })).await;
+    assert!(!err && text.contains("负责人"), "{text}");
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
-    assert!(board.contains("[请求拆分] T1") && board.contains("实现解析器"), "{board}");
+    assert!(board.contains("[提问] T1") && board.contains("  > 用哪个名字？"), "{board}");
 
-    let (_, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "先完成基础部分" })).await;
-    assert!(!err);
+    // Told something that is no answer, its next turn hands in the other question: that one takes the first one's place.
+    let (text, err) = tool(&h.runs, &run, "lead", "send", json!({ "to": "T1", "text": "先说说进展" })).await;
+    assert!(!err && text.contains("不算回答"), "{text}");
+    wait_until(&h.runs, &run, "asked again", |e| {
+        data_of(e, "question.asked").len() == 2 && has(e, "decision.withdrawn")
+    })
+    .await;
+    let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("  > 要拆成「实现解析器」和「实现代码生成」吗？\n  > 已完成 AST 定义"), "{board}");
+    answer_question(&h.runs, &run, "T1", "先完成基础部分").await;
     wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
@@ -445,8 +426,7 @@ async fn switching_an_option_leaves_the_question_open() {
     let evs = events(&h.runs, &run);
     assert!(!subtask_event(&evs, "session.taken_over", "T1"), "not a takeover");
     assert!(!subtask_event(&evs, "question.answered", "T1"), "the question stays open");
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "用方案A" })).await;
-    assert!(!err, "{text}");
+    answer_question(&h.runs, &run, "T1", "用方案A").await;
     wait_until(&h.runs, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;

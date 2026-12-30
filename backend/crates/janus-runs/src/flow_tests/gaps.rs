@@ -232,7 +232,7 @@ async fn those_that_share_a_file_go_back_one_after_the_other() {
     let sent = &data_of(&evs, "issue.sent_back")[0]["subtasks"];
     let want = json!([{ "subtask": "T1", "issues": ["I1"] }, { "subtask": "T2", "issues": ["I2"], "after": ["T1"] }]);
     assert_eq!(sent, &want);
-    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "不用改" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": "T1", "reason": "不用改" })).await;
     assert!(!err && text.contains("T1") && !text.contains("T2"), "{text}");
     wait_until(&h.runs, &run, "T2 at its own", |e| finished(e, "T2") == 2).await;
     over(&h, &h.runs, &run);
@@ -245,7 +245,7 @@ async fn a_follower_keeps_its_result_when_the_fix_is_cancelled() {
     let script = json!({ "T1": ["edit:a.md", "hold:never"], "T2": ["edit:b.md"], "C1": ["find:T1>T2"] });
     let (h, run) = done("gaps-nofix", THREE, &[("T1", &[]), ("T2", &["T1"])], script).await;
     wait_until(&h.runs, &run, "T1 at it", |e| started(e, "T1", 2).is_some()).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "不改了" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": "T1", "reason": "不改了" })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T2 kept", |e| finished(e, "T2") == 2).await;
     let evs = events(&h.runs, &run);
@@ -288,8 +288,8 @@ async fn a_fix_made_at_the_second_try_is_still_followed() {
     std::fs::write(h.dir.join("fake/check-hold"), "").unwrap();
     wait_until(&h.runs, &run, "told of the failure", |e| count(e, "run.delivery_held") == 1).await;
     assert_eq!(data_of(&events(&h.runs, &run), "run.delivery_held")[0], json!({ "subtasks": ["T1"] }));
-    let retry = json!({ "subtask": "T1", "session": "continue", "note": "再改一次" });
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", retry).await;
+    let again = json!({ "to": "T1", "text": "再改一次" });
+    let (text, err) = tool(&h.runs, &run, "lead", "send", again).await;
     assert!(!err, "{text}");
     release(&h, "check-go", "## 结论\n改好了。");
     wait_delivered(&h.runs, &run).await;
@@ -308,7 +308,7 @@ async fn nobody_is_told_to_follow_a_fix_that_failed() {
     });
     let (h, run) = done("gaps-failed-fix", THREE, &[("T1", &[]), ("T2", &["T1"])], script).await;
     wait_until(&h.runs, &run, "T1 at it", |e| started(e, "T1", 2).is_some()).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "不改了" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": "T1", "reason": "不改了" })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T2 at its own", |e| started(e, "T2", 2).is_some()).await;
     let p = started(&events(&h.runs, &run), "T2", 2).unwrap()["prompt"].as_str().unwrap().to_string();
@@ -398,7 +398,7 @@ async fn rework_for_gaps_alone_is_called_off_after_an_upgrade() {
     let evs = events(&runs, &run);
     assert!(started(&evs, "T2", 2).is_none(), "nothing is asked of it");
     let p = started(&evs, "T1", 2).unwrap()["prompt"].as_str().unwrap().to_string();
-    assert!(p.contains("- I5：写错了") && !p.contains("- I1："), "{p}");
+    assert!(p.contains("- I5：\n  > 写错了") && !p.contains("- I1："), "{p}");
     let kept: Vec<Value> = data_of(&evs, "subtask.succeeded").into_iter().filter(|d| d["kept"] == true).collect();
     assert_eq!(kept.len(), 1, "{kept:?}");
     let standing = |id: &str| delivered(&evs)["issues"].as_array().unwrap().iter().any(|i| i["id"] == id);

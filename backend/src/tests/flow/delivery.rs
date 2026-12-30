@@ -59,8 +59,7 @@ async fn a_lead_that_exited_after_delivery_is_reopened_by_the_next_message() {
 async fn questions_left_at_delivery_wait_for_the_person() {
     let h = harness("deliver-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    let (text, err) =
-        tool(&h.app, &run, "lead", "ask_user", json!({ "question": "「1」指什么？", "why": "只有你知道" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "ask", json!({ "question": "「1」指什么？" })).await;
     assert!(!err, "{text}");
     let key = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
     let asked = events(&h.app, &run).iter().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
@@ -96,7 +95,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
 
     // Cards the log still has open when the service stops: the lead's question waits on, a
     // collaborator's has nobody waiting for it any more.
-    let (text, err) = tool(&h.app, &run, "lead", "ask_user", json!({ "question": "发布吗？", "why": "不可逆" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "ask", json!({ "question": "发布吗？" })).await;
     assert!(!err, "{text}");
     let left =
         events(&h.app, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
@@ -220,8 +219,8 @@ async fn each_answered_decision_leaves_the_inbox() {
     let h = harness("deliver-four-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     for i in 1..=4 {
-        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "why": "只有你能定", "options": ["A", "B"], "recommend": "A" });
-        let (text, err) = tool(&h.app, &run, "lead", "ask_user", q).await;
+        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "options": ["A", "B"], "recommend": "A" });
+        let (text, err) = tool(&h.app, &run, "lead", "ask", q).await;
         assert!(!err, "{text}");
     }
     let keys: Vec<String> = events(&h.app, &run)
@@ -260,8 +259,8 @@ async fn each_answered_decision_leaves_the_inbox() {
     }
     // Asked again in the conversation after delivery, and answered there.
     for i in 1..=2 {
-        let q = json!({ "question": format!("再问 {i}：选哪个？"), "why": "只有你能定", "options": ["A", "B"], "recommend": "A" });
-        let (text, err) = tool(&h.app, &run, "lead", "ask_user", q).await;
+        let q = json!({ "question": format!("再问 {i}：选哪个？"), "options": ["A", "B"], "recommend": "A" });
+        let (text, err) = tool(&h.app, &run, "lead", "ask", q).await;
         assert!(!err, "{text}");
     }
     let later: Vec<String> = events(&h.app, &run)
@@ -285,8 +284,8 @@ async fn decisions_answered_after_a_restart_leave_the_inbox() {
     let h = harness("deliver-questions-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     for i in 1..=4 {
-        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "why": "只有你能定", "options": ["A", "B"], "recommend": "A" });
-        let (text, err) = tool(&h.app, &run, "lead", "ask_user", q).await;
+        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "options": ["A", "B"], "recommend": "A" });
+        let (text, err) = tool(&h.app, &run, "lead", "ask", q).await;
         assert!(!err, "{text}");
     }
     let keys: Vec<String> = events(&h.app, &run)
@@ -336,11 +335,11 @@ fn lead_asks(app: &App, run: &str) -> (usize, u64, u64) {
     )
 }
 
-/// The lead hands the person questions with `ask_user`.
+/// The lead hands the person questions with `ask`.
 async fn hand_questions(app: &Arc<App>, run: &str, n: usize) {
     for i in 1..=n {
-        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "why": "只有你能定", "options": ["A", "B"], "recommend": "A" });
-        let (text, err) = tool(app, run, "lead", "ask_user", q).await;
+        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "options": ["A", "B"], "recommend": "A" });
+        let (text, err) = tool(app, run, "lead", "ask", q).await;
         assert!(!err, "{text}");
     }
 }

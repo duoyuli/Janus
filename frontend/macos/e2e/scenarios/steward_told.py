@@ -175,7 +175,7 @@ def run(ctx, c, ilink, base):
         """One of each kind that may wait for WeChat, all while it takes nothing."""
         long_ago()
         before = len(sent())
-        text, err = t.run(goal).lead().call("ask_user", {"question": goal + "？", "why": "你定", "options": ["A", "B"]})
+        text, err = t.run(goal).lead().call("ask", {"question": goal + "？", "options": ["A", "B"]})
         c.must(not err, f"负责人提问（{text[:40]}）")
         line = expires(goal, count)
         drafts = lambda: [m for m in server()["messages"] if m["kind"] == "routine"]  # noqa: E731

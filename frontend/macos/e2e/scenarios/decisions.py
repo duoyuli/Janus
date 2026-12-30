@@ -10,13 +10,13 @@ from scenarios import listed, scenario
 
 @scenario("decisions", budget=45)
 def decisions(ctx, c):
-    """审批、表单、负责人 ask_user 和负责人留下的提问都到用户，在应用收件箱里就地处理"""
+    """审批、表单、负责人的提问和负责人留下的提问都到用户，在应用收件箱里就地处理"""
     t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "ok"]})
     run = t.run("需要用户决定的目标")
     lead = run.lead()
     run.orchestrate(subtask("T1", t.member("m1")), subtask("T2", t.member("m2")))
-    text, err = lead.call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
-    c(not err, "负责人用 ask_user 把决定交给用户")
+    text, err = lead.call("ask", {"question": "部署到哪个环境？", "options": ["测试", "生产"], "recommend": "测试"})
+    c(not err, "负责人用 ask 把决定交给用户")
     approval = run.wait_event("approval.requested", subtask="T1")
     form = run.wait_event("input.requested", subtask="T2")
     asked = run.wait_event("question.escalated", actor="lead")
@@ -107,14 +107,14 @@ def decisions(ctx, c):
     if not ctx.app:
         run.act("answer", key=ak, subtask="", answer="测试")
     board = run.read_board(lambda b: "[用户决定]" in b)
-    c("测试" in board.split("[用户决定]", 1)[1], "用户对 ask_user 的回答以「用户决定」回到负责人")
+    c("测试" in board.split("[用户决定]", 1)[1], "用户对 ask 的回答以「用户决定」回到负责人")
 
     # A question the lead leaves behind goes to the person, and the run still finishes.
     run.orchestrate(subtask("T3", t.member("m3")))
     run.wait_event("question.asked", subtask="T3")
     waiting_on(ctx, c, run, "等负责人回答", "协作者的提问在负责人那里")
     # A question the lead hands over and then delivers without: it stays with the delivery.
-    text, err = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "发版要用户的账号"})
+    text, err = lead.call("ask", {"question": "要不要顺便发版？"})
     c(not err, "负责人又交出一个问题，没等回答就交付")
     unanswered = run.wait_event("question.escalated", actor="lead", data__question="要不要顺便发版？")["data"]["key"]
     t.fake.finish_lead("先交付，T3 的问题请用户回答")
@@ -159,7 +159,7 @@ def replied_in_conversation(ctx, c, t, run, lead):
     counts and its post says why; the other stays on its card, not asked again."""
     asked = ["先上哪个渠道？", "要不要发公告？"]
     for q in asked:
-        text, err = lead.call("ask_user", {"question": q, "why": "只有你能定", "options": ["A", "B"], "recommend": "A"})
+        text, err = lead.call("ask", {"question": q, "options": ["A", "B"], "recommend": "A"})
         c(not err, f"交付后负责人又交出一个问题：{q}（{text}）")
     keys = [run.wait_event("question.escalated", actor="lead", data__question=q)["data"]["key"] for q in asked]
     reply, why = "渠道先上 A", "你在对话里回复了负责人，这个问题不再等你回答"

@@ -304,7 +304,7 @@ pub struct Goal {
 /// How a kind's lead waits for its board between subtasks: no turn of its own until something
 /// happens. Only a lead's process gets what this needs; its collaborators and chats start as before.
 pub struct BoardWait {
-    /// The longest one `janus.wait` call holds, within what the agent lets an MCP call last.
+    /// The longest one `wait` call holds, within what the agent lets an MCP call last.
     pub limit_secs: u64,
     /// Variables only a lead's process starts with: what lets an MCP call last `limit_secs`.
     pub env: &'static [(&'static str, &'static str)],

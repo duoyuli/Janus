@@ -44,7 +44,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
     for q in ["用 A 还是 B？", "要不要发版？"] {
-        let (text, err) = tool(&h.app, &run, "lead", "ask_user", json!({ "question": q, "why": "只有你能定" })).await;
+        let (text, err) = tool(&h.app, &run, "lead", "ask", json!({ "question": q })).await;
         assert!(!err, "{text}");
     }
     wait_until(&h.app, &run, "asked twice", |e| {
@@ -104,8 +104,7 @@ async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let run = h.app.runs.enqueue(ws_goal("落后时补上")).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
-    let (text, err) =
-        tool(&h.app, &run, "lead", "ask_user", json!({ "question": "用 A 还是 B？", "why": "只有你能定" })).await;
+    let (text, err) = tool(&h.app, &run, "lead", "ask", json!({ "question": "用 A 还是 B？" })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "asked", |e| e.iter().any(|e| e.kind.as_str() == "question.escalated")).await;
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap().ts;

@@ -116,9 +116,7 @@ async fn what_a_team_it_handed_to_asks_and_delivers_comes_back() {
     let run = handed_to_team(&h.app, "修好 Safari 白屏").await;
     // The lead asks the person: written into the conversation, numbered, by Janus.
     lead_ready(&h.app, &run).await;
-    let (text, err) =
-        tool(&h.app, &run, "lead", "ask_user", json!({ "question": "换正则还是加 polyfill？", "why": "只有你能定" }))
-            .await;
+    let (text, err) = tool(&h.app, &run, "lead", "ask", json!({ "question": "换正则还是加 polyfill？" })).await;
     assert!(!err, "{text}");
     let asked = wait_note(&h.app, TeamMessageKind::Question).await;
     assert!(asked.text.starts_with("「ws」项目 · 提问 #1"), "{}", asked.text);

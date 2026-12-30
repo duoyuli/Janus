@@ -191,7 +191,7 @@ async fn edits_beside_the_projects_folder_are_part_of_the_work() {
     let runs = restarted(&h.dir, &h.runs).await;
     runs.continue_after_restart();
     wait_live(&runs, &run).await;
-    let board = runs.board_subtask(&runs.run(&run).unwrap(), &json!({ "subtask": "T1" })).unwrap().unwrap();
+    let board = runs.board_status(&runs.run(&run).unwrap(), None, &json!({ "id": "T1" })).unwrap();
     assert!(!board.contains("不会随交付合并"), "{board}");
     assert!(board.contains("改过的文件：../../lib/tool.py"), "{board}");
 
@@ -232,7 +232,7 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     assert_eq!(merges[1]["state"], "conflict", "the lead's turn left it as it was: {merges:?}");
     let told: Vec<&Event> = evs.iter().filter(|e| e.kind.as_str() == "user.message" && e.actor == "janus").collect();
     let text = told[0].data.as_ref().unwrap()["text"].as_str().unwrap();
-    assert!(told.len() == 1 && text.contains("notes.md") && text.contains("ask_user"), "{text}");
+    assert!(told.len() == 1 && text.contains("notes.md") && text.contains("ask"), "{text}");
     assert!(!has(&evs, "run.merged"));
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "mine\n", "theirs stays");
 

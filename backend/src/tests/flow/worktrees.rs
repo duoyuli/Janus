@@ -58,20 +58,23 @@ async fn a_conflict_at_delivery_goes_to_the_lead() {
     assert_eq!(merge(1).0, "conflict");
     assert!(merge(1).1.contains("负责人这一轮之后仍是这样"), "{}", merge(1).1);
     assert_eq!(told(&events(&h.app, &run)).len(), 1, "not handed over again by its own delivery");
-    // The person has it tried again: the lead asks for the merge, reads what is in the way and
-    // delivers again once its turn ends.
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再合并一次" }));
-    let asked = said(&h, &run);
-    lead_idle(&h.app, &run).await;
-    let (text, err) = tool(&h.app, &run, "lead", "merge", json!({ "message": asked })).await;
-    assert!(!err && text.contains("notes.md"), "{text}");
+    // The person has it tried again: git refuses the same way, and nothing is on record for it.
+    ask_lead(&h, &run, "再合并一次 [merge]").await;
     assert!(!has(&events(&h.app, &run), "run.merged"));
-    assert_eq!(told(&events(&h.app, &run)).len(), 1, "the lead reads it from the tool");
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "处理一下" }));
+    assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), tip);
     wait_until(&h.app, &run, "delivered a third time", |evs| {
         evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 3
     })
     .await;
+    // Resolved in the copy, it goes in, and the delivery that could not is as good as merged.
+    let copy = cwd_of(&h, &run);
+    sh(&copy, &["reset", "-q", "--soft", &tip]);
+    std::fs::write(copy.join("notes.md"), "mine\nT1\n").unwrap();
+    sh(&copy, &["commit", "-q", "-am", "both"]);
+    ask_lead(&h, &run, "都留着，合并吧 [merge]").await;
+    let merged = data_of(&events(&h.app, &run), "run.merged").pop().unwrap();
+    assert_eq!((&merged["by"], &merged["onto"]), (&json!("lead"), &json!(tip)), "{merged}");
+    assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "mine\nT1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

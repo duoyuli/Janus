@@ -38,18 +38,18 @@ def failures(ctx, c):
       f"T8 交了结果之后这一轮报 429：结果照样交上、照常完成，不算失败也不重试，会话里记一条提醒（{t8_notes}）")
 
     # The lead's choices.
-    text, err = lead.call("retry", {"subtask": "T1", "session": "new"})
-    c(not err, "负责人重试 T1")
+    text, err = lead.call("orchestrate", {"redo": [{"id": "T1", "session": "new", "note": "从头再做一次"}]})
+    c(not err, "负责人让 T1 新开会话重做")
     run.wait_event("subtask.succeeded", subtask="T2", timeout=60)
-    c(True, "T1 重试成功后，被它阻塞的 T2 自动继续并完成")
-    text, err = lead.call("cancel", {"subtasks": ["T4"], "reason": "这部分不做了"})
+    c(True, "T1 重做成功后，被它阻塞的 T2 自动继续并完成")
+    text, err = lead.call("stop", {"id": "T4", "reason": "这部分不做了"})
     skipped = {e["subtask"] for e in run.has("subtask.skipped_by_decision")}
     c(not err and {"T4", "T5"} <= skipped, f"取消 T4，依赖它的 T5 一并取消（{sorted(skipped)}）")
     # The lead sends T6 back into its own session while D6 works on its first result.
     run.wait_event("attempt.started", subtask="D6")
-    text, err = lead.call("retry", {"subtask": "T6"})
-    c(err and "session" in text, f"返工时负责人必须选择会话（{text[:40]}）")
-    text, err = lead.call("retry", {"subtask": "T6", "session": "continue", "note": "空输入按 ParseError 处理"})
+    text, err = lead.call("orchestrate", {"redo": [{"id": "T6", "note": "空输入按 ParseError 处理"}]})
+    c(err and "session" in text, f"重做时负责人必须选择会话（{text[:40]}）")
+    text, err = lead.call("send", {"to": "T6", "text": "空输入按 ParseError 处理"})
     c(not err, f"负责人让 T6 在原会话返工（{text[:60]}）")
     c("D6 正在基于 T6 的旧结果执行" in text, "返工时告诉负责人：D6 正在基于 T6 的旧结果执行")
     run.wait_event("subtask.succeeded", subtask="D6", timeout=60)

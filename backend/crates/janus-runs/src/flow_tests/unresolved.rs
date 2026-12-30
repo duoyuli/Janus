@@ -34,7 +34,7 @@ async fn failures_left_alone_are_told_to_the_lead_once() {
         .and_then(|e| e.data.as_ref()?["text"].as_str().map(str::to_owned))
         .unwrap_or_default();
     assert!(word.contains("T1「T1」：失败了"), "{word}");
-    assert!(word.contains("它们会原样列给用户") && !word.contains("janus.retry"), "{word}");
+    assert!(word.contains("它们会原样列给用户") && !word.contains("redo"), "{word}");
     assert_eq!(h.calls().lines().filter(|l| *l == "delivery check").count(), 1, "{}", h.calls());
 
     // The reply to it is the report; what was not done is listed.
@@ -59,7 +59,14 @@ async fn a_lead_told_before_delivery_can_send_the_work_back() {
     tokio::time::sleep(Duration::from_secs(3)).await;
     assert!(!has(&events(&h.runs, &run), "run.delivered"), "the delivery waits for the lead");
 
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1 reworked", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     release(&h, "check-go", "## 结论\nT1 返工后完成。");
@@ -139,7 +146,14 @@ async fn work_redone_after_a_held_delivery_is_merged_on_the_next() {
         })
     })
     .await;
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T2", "session": "new" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T2", "session": "new", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T2 redone", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
@@ -231,7 +245,14 @@ async fn a_failed_subtask_retried_after_delivery_runs_what_waited_on_it() {
     let first = events(&h.runs, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     assert_eq!(merge_of(&first).0, "held", "{first}");
 
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T2 after the retry", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     wait_until(&h.runs, &run, "delivered again", |e| {
@@ -245,26 +266,30 @@ async fn a_failed_subtask_retried_after_delivery_runs_what_waited_on_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A subtask the lead cancels, saying why, is no longer unfinished work: the lead is not told of it
+/// A subtask the lead stops is no longer unfinished work: the lead is not told of it
 /// before delivery and the delivery brings the result back, but it lists the subtask with the
-/// reason. Without a reason it is not cancelled.
+/// reason, or that none was given.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_subtask_cancelled_with_a_reason_is_listed_and_holds_nothing() {
+async fn a_subtask_the_lead_stopped_is_listed_and_holds_nothing() {
     let h = harness(
         "unresolved-cancelled",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["write:notes.md"], "T2": ["hold:t2-go"] }),
     );
-    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    let all = json!([
+        subtask("T1", "m1", json!({})),
+        subtask("T2", "m2", json!({})),
+        subtask("T3", "m2", json!({ "deps": ["T2"] }))
+    ]);
+    let run = start(&h, all).await;
     wait_until(&h.runs, &run, "T1 done, T2 at work", |e| {
         subtask_event(e, "subtask.succeeded", "T1") && subtask_event(e, "attempt.started", "T2")
     })
     .await;
-    let (text, err) = tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T2"] })).await;
-    assert!(err && text.contains("reason"), "{text}");
-    let (text, err) =
-        tool(&h.runs, &run, "lead", "cancel", json!({ "subtasks": ["T2"], "reason": "用户不要这一页了" })).await;
-    assert!(!err && text.contains("已取消：T2"), "{text}");
+    let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": "T3" })).await;
+    assert!(!err && text.contains("没有写原因"), "{text}");
+    let (text, err) = tool(&h.runs, &run, "lead", "stop", json!({ "id": "T2", "reason": "用户不要这一页了" })).await;
+    assert!(!err && text.contains("已取消 T2"), "{text}");
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
     let evs = events(&h.runs, &run);
@@ -274,5 +299,7 @@ async fn a_subtask_cancelled_with_a_reason_is_listed_and_holds_nothing() {
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     let listed = &d["notDone"][0];
     assert_eq!((&listed["subtask"], &listed["reason"]), (&json!("T2"), &json!("用户不要这一页了")), "{d}");
+    let listed = &d["notDone"][1];
+    assert_eq!((&listed["subtask"], &listed["reason"]), (&json!("T3"), &json!("没有写原因")), "{d}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -1,5 +1,5 @@
 //! A holder's questions for the person, the lead's and a Loop's alike: handing one over
-//! (`ask_user`) and withdrawing the ones the person answered in the conversation
+//! (`ask`) and withdrawing the ones the person answered in the conversation
 //! (`settle_questions`).
 
 use crate::{Ask, Holder, Owner, Sessions};
@@ -30,7 +30,7 @@ impl Sessions {
         asked.filter(|r| r.record_id == id).map_or(said, |r| r.key)
     }
 
-    /// The lead's (or a Loop's) question for the person (`ask_user`): checked, put on record and
+    /// The lead's (or a Loop's) question for the person (`ask`): checked, put on record and
     /// left pending for the person's answer, which nobody awaits here. The question of a run a chat
     /// dispatched goes to that chat first (`first`): the record says so from the start, so it never
     /// shows in the person's inbox before. Its key.
@@ -42,8 +42,8 @@ impl Sessions {
     ) -> std::result::Result<String, String> {
         let question = args["question"].as_str().unwrap_or("").trim();
         let why = args["why"].as_str().unwrap_or("").trim();
-        if question.is_empty() || why.is_empty() {
-            return Err(tr!(run.hub().lang, "question 和 why 都不能为空", "question and why cannot be empty"));
+        if question.is_empty() {
+            return Err(tr!(run.hub().lang, "question 不能为空", "question cannot be empty"));
         }
         let options: Vec<String> = args["options"]
             .as_array()
@@ -55,8 +55,11 @@ impl Sessions {
         self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
             .map_err(|e| format!("{e:#}"))?;
         let mut data = json!({
-            "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": Actor::Lead
+            "key": key, "question": question, "options": options, "recommend": recommend, "from": Actor::Lead
         });
+        if !why.is_empty() {
+            data["reason"] = json!(why);
+        }
         let asks = clip(question, 60);
         let said = match first {
             Some(first) => format!("负责人先问 {}：{asks}", first.name),

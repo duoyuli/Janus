@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 impl Runs {
-    /// `janus.report_issues`: take what critique `critique` came to. A new issue without a basis,
+    /// `report_issues`: take what critique `critique` came to. A new issue without a basis,
     /// an earlier one left unanswered or gaps nobody looked at send it back with everything that is
     /// missing; the
     /// attempt puts it on record when the turn ends.
@@ -129,7 +129,7 @@ impl Runs {
             .collect()
     }
 
-    /// `janus.issues`: the list, with what the lead adds to it (`raise`) and the issues it leaves
+    /// `issues`: the list, with what the lead adds to it (`raise`) and the issues it leaves
     /// as they are (`decline`), all of them or none.
     pub fn board_issues(&self, run: &Run, args: &Value) -> Result<String, String> {
         let lang = run.hub.lang;
@@ -271,7 +271,7 @@ fn for_lead(i: &Issue, run: &Run) -> String {
         Some(s) => tr!(lang, "{s}，{by}", "{s}, {by}"),
         None => by,
     };
-    let mut line = tr!(lang, "{}（{}，{about}）", "{} ({}, {about})", i.line(lang), stands(i, lang));
+    let mut line = tr!(lang, "{}（{}，{about}）", "{} ({}, {about})", i.told(lang), stands(i, lang));
     if let Some(reason) = &i.declined {
         line.push_str(&tr!(lang, "\n  你写的理由：{reason}", "\n  Your reason: {reason}"));
     }

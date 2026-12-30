@@ -1,13 +1,13 @@
-//! Flow tests of `board` showing how a subtask is being done: to the lead and to the other
+//! Flow tests of `status` showing how a subtask is being done: to the lead and to the other
 //! collaborators while it is at work, never to whoever critiques it.
 
 use super::*;
 
 /// The number of the first entry in `list` whose line has `text`.
 fn number(list: &str, text: &str) -> i64 {
-    let line =
-        list.lines().find(|l| l.starts_with('#') && l.contains(text)).unwrap_or_else(|| panic!("no {text} in {list}"));
-    line[1..].split(' ').next().unwrap().parse().unwrap()
+    let numbered = |l: &str| l.split_once(' ').and_then(|(n, _)| n.parse().ok());
+    let line = list.lines().filter(|l| l.contains(text)).find_map(numbered);
+    line.unwrap_or_else(|| panic!("no {text} in {list}"))
 }
 
 /// Until the scripted `midway` step of `id` runs its last command, for the `n`th time.
@@ -22,7 +22,7 @@ async fn midway(h: &Harness, run: &str, id: &str, n: usize) {
 }
 
 /// The lead and another collaborator, each with the credential its session was given, see what T1
-/// says and calls while it is at work, one entry in full, then only what is new, across attempts.
+/// says and calls while it is at work, and one entry in full with what is around it, across attempts.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_team_sees_a_subtask_at_work() {
     let h = harness(
@@ -33,49 +33,47 @@ async fn the_team_sees_a_subtask_at_work() {
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
     midway(&h, &run, "T1", 1).await;
     let (peer, seat) = client_mcp_cred(&h, "T2").await;
-    let asked = json!({ "subtask": "T1", "activity": true });
-    let (seen, err) = call_with_cred(&h.runs, &run, &peer, &seat, "board", asked.clone()).await.unwrap();
+    let asked = json!({ "id": "T1" });
+    let (seen, err) = call_with_cred(&h.runs, &run, &peer, &seat, "status", asked.clone()).await.unwrap();
     assert!(!err, "{seen}");
-    let (list, err) = tool(&h.runs, &run, "lead", "board", asked.clone()).await;
+    let (list, err) = tool(&h.runs, &run, "lead", "status", asked.clone()).await;
     assert!(!err, "{list}");
     assert_eq!(seen.lines().count(), list.lines().count(), "a collaborator sees what the lead sees");
-    assert!(list.starts_with("T1「") && list.contains("— 第 1 次尝试 · "), "{list}");
+    assert!(list.contains("验收标准") && list.contains("— 第 1 次尝试 · "), "{list}");
     assert!(
         list.contains("先想一想") && list.contains("T1 的测试都通过了。") && list.contains("发现说完了。"),
         "{list}"
     );
     assert!(list.contains("工具 [失败，退出码 101]") && list.contains("工具 [还在运行]"), "{list}");
-    assert!(!list.contains("mcp.janus.board"), "Janus has its own record of those: {list}");
+    assert!(!list.contains("mcp.janus.status"), "Janus has its own record of those: {list}");
 
     let failed = number(&list, "失败");
-    let (one, err) = tool(&h.runs, &run, "T2", "board", json!({ "subtask": "T1", "entry": failed })).await;
-    assert!(!err && one.contains("参数：\ncargo test -p pay") && one.contains("pay::refund ... FAILED"), "{one}");
+    let (one, err) = tool(&h.runs, &run, "T2", "status", json!({ "id": "T1", "entry": failed })).await;
+    assert!(!err && one.contains("参数：\n> cargo test -p pay") && one.contains("pay::refund ... FAILED"), "{one}");
     assert!(one.contains("这里是最后 8000 字") && one.contains("工作目录里的文件"), "{one}");
 
-    // Its number does not open it as another subtask's, and the default view is as it was.
-    let (refused, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T2", "entry": failed })).await;
-    assert!(err && refused.contains(&format!("没有 #{failed}")), "{refused}");
-    let (overview, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T1" })).await;
-    assert!(!err && overview.contains("验收标准") && !overview.contains("发现说完了"), "{overview}");
+    // Its number does not open it as another subtask's.
+    let (refused, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": "T2", "entry": failed })).await;
+    assert!(err && refused.contains(&format!("没有第 {failed} 条")), "{refused}");
     // What a model that fills in every argument sends, for the whole board and for one subtask.
-    for (subtask, has) in [("", "协作者："), ("T1", "验收标准")] {
-        let filled = json!({ "subtask": subtask, "activity": false, "after": 0, "entry": 0 });
-        let (text, err) = tool(&h.runs, &run, "lead", "board", filled).await;
+    for (id, has) in [("", "协作者："), ("T1", "验收标准")] {
+        let (text, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": id, "entry": 0 })).await;
         assert!(!err && text.contains(has), "{text}");
     }
-    let (wrong, err) = tool(&h.runs, &run, "lead", "board", json!({ "activity": true })).await;
-    assert!(err && wrong.contains("subtask"), "{wrong}");
+    let (wrong, err) = tool(&h.runs, &run, "lead", "status", json!({ "entry": failed })).await;
+    assert!(err && wrong.contains("和 id 一起写"), "{wrong}");
+    let (wrong, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": "T9" })).await;
+    assert!(err && wrong.contains("T9"), "{wrong}");
 
-    // The attempt fails and the next one goes on: only that is new.
+    // The attempt fails and the next one goes on: both are there, told apart.
     let build = number(&list, "还在运行");
     release(&h, "one", "");
     midway(&h, &run, "T1", 2).await;
-    let (new, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T1", "after": build })).await;
-    assert!(!err && new.contains("— 第 1 次尝试 · ") && new.contains("— 第 2 次尝试 · "), "{new}");
-    assert_eq!(new.matches("cargo build").count(), 2, "the one that came back and the one running: {new}");
-    assert_eq!(new.matches("失败，退出码 101").count(), 1, "the first attempt's was seen: {new}");
-    let (back, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T1", "entry": build })).await;
+    let (back, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": "T1", "entry": build })).await;
     assert!(!err && back.contains("Finished"), "seen running, it opens with what came of it: {back}");
+    let (before, after) = back.split_once("在它之后").expect("what is around it");
+    assert!(before.contains("在它之前") && before.contains("发现说完了。"), "{back}");
+    assert!(after.contains("— 第 2 次尝试 · "), "{back}");
     act(&h, &run, json!({ "type": "cancel" }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -97,12 +95,12 @@ async fn a_critique_sees_nobodys_activity_and_nobody_sees_its() {
     wait_until(&h.runs, &run, "C1", |e| subtask_event(e, "attempt.started", "C1")).await;
 
     let (token, seat) = client_mcp_cred(&h, "C1").await;
-    for args in [json!({ "subtask": "T1", "activity": true }), json!({ "subtask": "T1", "entry": 1 }), json!({})] {
-        let (text, err) = call_with_cred(&h.runs, &run, &token, &seat, "board", args).await.unwrap();
+    for args in [json!({ "id": "T1" }), json!({ "id": "T1", "entry": 1 }), json!({})] {
+        let (text, err) = call_with_cred(&h.runs, &run, &token, &seat, "status", args).await.unwrap();
         assert!(err && !text.contains("T1 的"), "{text}");
     }
     assert!(
-        call_with_cred(&h.runs, &run, &token, &SessionKey::Lead, "board", json!({})).await.is_err(),
+        call_with_cred(&h.runs, &run, &token, &SessionKey::Lead, "status", json!({})).await.is_err(),
         "nor as the lead"
     );
     let evs = events(&h.runs, &run);
@@ -112,13 +110,11 @@ async fn a_critique_sees_nobodys_activity_and_nobody_sees_its() {
     assert!(!prompt.contains("自己说做得很好") && !prompt.contains("测试都通过了"), "{prompt}");
 
     let of_critique = evs.iter().rfind(|e| e.subtask.as_deref() == Some("C1")).unwrap().seq;
-    for args in [json!({ "activity": true }), json!({ "after": 0 }), json!({ "entry": of_critique })] {
-        let mut args = args;
-        args["subtask"] = json!("C1");
-        let (text, err) = tool(&h.runs, &run, "lead", "board", args).await;
-        assert!(err && text.contains("C1 是挑错"), "{text}");
-    }
-    let (text, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T1", "entry": of_critique })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": "C1", "entry": of_critique })).await;
+    assert!(err && text.contains("C1 是挑错"), "{text}");
+    let (text, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": "C1" })).await;
+    assert!(!err && !text.contains("次尝试 · "), "how it stands, not what it does: {text}");
+    let (text, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": "T1", "entry": of_critique })).await;
     assert!(err, "{text}");
     act(&h, &run, json!({ "type": "cancel" }));
     let _ = std::fs::remove_dir_all(&h.dir);

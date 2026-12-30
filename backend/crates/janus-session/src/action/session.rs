@@ -144,7 +144,7 @@ impl Sessions {
         recipient: &str,
         goal: impl FnOnce(&str) -> Result<bool>,
     ) -> Result<()> {
-        let Said { text, images, by, unmerged } = m;
+        let Said { text, images, by } = m;
         let said = janus_base::text::message(text);
         let said = said.as_str();
         if said.is_empty() && images.is_empty() {
@@ -162,8 +162,7 @@ impl Sessions {
         let main = to.subtask.is_empty() && Actor::of(recipient) == Actor::Lead;
         let questions = if by != By::Page && main && !command { self.open_questions(h) } else { vec![] };
         let taken = taken.as_ref().map(|(id, said)| (id.as_str(), said.as_str()));
-        let with =
-            ReadWith { taken, questions: &questions, by, unmerged: unmerged && by == By::Person && main && !command };
+        let with = ReadWith { taken, questions: &questions, by };
         let m = self.post_from_person(h, recipient, &to.subtask, &text, &images, with);
         self.send_steer(h, to.send_to(), if goal { Steer::Goal(m) } else { Steer::Message(m) })
     }
@@ -268,9 +267,6 @@ pub struct Said<'a> {
     pub text: &'a str,
     pub images: &'a [Value],
     pub by: By,
-    /// The run delivered a result that is on no branch: the person's words may ask for the merge, so the
-    /// lead reads which message they are (`merge`).
-    pub unmerged: bool,
 }
 
 /// An answer to a question as its holder hands it to `Sessions::answered`.

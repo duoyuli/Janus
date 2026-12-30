@@ -146,7 +146,7 @@ AREAS = (
     Area("挑错", r"critique|critic\.rs", ("critique",), ("team-task",)),
     Area("收件箱", r"inbox", ("decisions",), ("inbox",)),
     Area("审批和提问", r"/(ask|ask_user|asked_first|first_asked|requests?|permission|questions|pending|asks|stops)\.|requestcard", ("decisions", "settled_asks"), ("requests", "answering")),
-    Area("副本和直接改", r"worktrees/|/(copy|in_folder|in_project|committed_later|merge|merge_asked|merge_backs)\.rs|base/src/git/", ("chat-copies", "worktrees", "in-folder"),
+    Area("副本和直接改", r"worktrees/|/(copy|in_folder|in_project|committed_later|merge|merged_with_git|merge_backs)\.rs|base/src/git/", ("chat-copies", "worktrees", "in-folder"),
          service=("chat-copies", "worktrees", "in-folder")),
     Area("进程、路径和系统", r"base/src/(sys/|process|paths|files|layout)|janushome", ("processes", "repo-subfolder", "app-server"), ("service",), ("processes", "repo-subfolder")),
     Area("审阅和交付", r"diff|review|issues|/(changes|report|delivery|unfinished|edits)\.rs|deliver(y|ies)|changespane|docsource|document|/(docs|links|files|preview)\.rs", ("review", "doc-links", "unfinished"),

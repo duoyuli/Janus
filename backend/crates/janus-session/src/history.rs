@@ -142,13 +142,7 @@ pub fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], named: &dyn Fn(&
                 }
                 None => text_of(&d),
             };
-            let text = crate::messages::as_read(
-                &said,
-                taken.as_deref(),
-                &questions,
-                (d["unmerged"] == true).then_some(id),
-                lang,
-            );
+            let text = crate::messages::as_read(&said, taken.as_deref(), &questions, lang);
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus if d["handed"].is_object() => Sender::Dispatched,
@@ -172,7 +166,7 @@ fn text_of(d: &Value) -> String {
     d["text"].as_str().unwrap_or_default().to_string()
 }
 
-/// A question the lead handed the person (`ask_user`): the escalation says it is from the lead.
+/// A question the lead handed the person (`ask`): the escalation says it is from the lead.
 /// A collaborator's question that went to the person is escalated by Janus for its subtask.
 pub fn is_lead_question(e: &Event) -> bool {
     e.kind() == EventKind::QuestionEscalated

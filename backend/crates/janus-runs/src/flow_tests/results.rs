@@ -52,8 +52,8 @@ async fn what_is_not_resolved_goes_on_the_list_and_the_subtask_is_done() {
     runs.recover().unwrap();
     runs.sessions.recover().unwrap();
     runs.resume_run(&run).await.unwrap();
-    let (detail, _) = tool(&runs, &run, "lead", "board", json!({ "subtask": "T1" })).await;
-    assert!(detail.contains("结果：T1 没有全部做到"), "{detail}");
+    let (detail, _) = tool(&runs, &run, "lead", "status", json!({ "id": "T1" })).await;
+    assert!(detail.contains("结果：\n  > T1 没有全部做到"), "{detail}");
 
     // The lead leaves it, saying why: it is delivered as it was put, with the reason.
     let args = json!({ "decline": [{ "issue": "I1", "reason": "表头以后再加" }] });

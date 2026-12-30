@@ -61,8 +61,8 @@ fn started_by<'a>(evs: &'a [Event], subtask: &str) -> Vec<&'a str> {
     all.filter_map(|e| e.to.as_deref()).collect()
 }
 
-async fn retry(h: &Harness, run: &str, args: Value) -> (String, bool) {
-    tool(&h.runs, run, "lead", "retry", args).await
+async fn redo(h: &Harness, run: &str, one: Value) -> (String, bool) {
+    tool(&h.runs, run, "lead", "orchestrate", json!({ "redo": [one] })).await
 }
 
 /// Someone joins while others work: the lead hears who they are and hands them work. Someone at
@@ -114,10 +114,10 @@ async fn people_join_and_leave_a_run_at_work() {
     assert_eq!(back, ["T1", "T3", "T4"]);
     assert!(!has(&evs, "attempt.failed") && !has(&evs, "subtask.failed"));
     let note = told(&evs).pop().unwrap();
-    assert!(note.contains("离开的：m1（m1）") && note.contains("- T1「T1」") && note.contains("janus.retry"), "{note}");
+    assert!(note.contains("离开的：m1（m1）") && note.contains("- T1「T1」") && note.contains("redo"), "{note}");
     let live = h.runs.run(&run).unwrap();
     assert!(!live.going_on(&live.hub.st.lock().unwrap()), "nothing goes on by itself");
-    let (text, _) = tool(&h.runs, &run, "lead", "board", json!({})).await;
+    let (text, _) = tool(&h.runs, &run, "lead", "status", json!({})).await;
     assert!(text.contains("没有人做") && !text.contains("- m1："), "{text}");
     let said = json!({ "type": "message", "text": "在吗", "member": "m1" });
     let refused = h.runs.act_on_run(&run, &action_of(said)).await;
@@ -125,19 +125,19 @@ async fn people_join_and_leave_a_run_at_work() {
 
     // Nobody has it: the lead has to say who gets it, someone in the team and in a session of their own.
     for (args, why) in [
-        (json!({ "subtask": "T1", "session": "new" }), "用 member 写明交给谁"),
-        (json!({ "subtask": "T1", "session": "new", "member": "m1" }), "不是协作者"),
-        (json!({ "subtask": "T1", "session": "new", "member": "lead" }), "不是协作者"),
-        (json!({ "subtask": "T1", "session": "continue", "member": "m2" }), "session 填 new"),
-        (json!({ "subtask": "T2", "session": "new", "member": "m3" }), "不是协作者"),
+        (json!({ "id": "T1", "session": "new", "note": "接着做" }), "写明 member"),
+        (json!({ "id": "T1", "session": "new", "member": "m1", "note": "接着做" }), "不是协作者"),
+        (json!({ "id": "T1", "session": "new", "member": "lead", "note": "接着做" }), "不是协作者"),
+        (json!({ "id": "T1", "session": "continue", "member": "m2", "note": "接着做" }), "session 写 new"),
+        (json!({ "id": "T2", "session": "new", "member": "m3", "note": "接着做" }), "不是协作者"),
     ] {
-        let (text, err) = retry(&h, &run, args).await;
+        let (text, err) = redo(&h, &run, args).await;
         assert!(err && text.contains(why), "{why}: {text}");
     }
-    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "T1", "text": "快点" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "send", json!({ "to": "T1", "text": "快点" })).await;
     assert!(err && text.contains("离开队伍"), "{text}");
     let (text, err) =
-        retry(&h, &run, json!({ "subtask": "T1", "session": "new", "member": "m2", "note": "先看 README" })).await;
+        redo(&h, &run, json!({ "id": "T1", "session": "new", "member": "m2", "note": "先看 README" })).await;
     assert!(!err && text.contains("m2"), "{text}");
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.runs, &run);
@@ -176,8 +176,8 @@ async fn a_team_that_cannot_be_is_refused() {
         assert!(refused.contains(why) && refused.starts_with("Invalid"), "{why}: {refused}");
     }
     assert_eq!(members(&h.runs, &run), ["lead", "m1", "m2"]);
-    let (text, err) = retry(&h, &run, json!({ "subtask": "T1", "session": "new", "member": "m2" })).await;
-    assert!(err && text.contains("先用 janus.cancel"), "{text}");
+    let (text, err) = redo(&h, &run, json!({ "id": "T1", "session": "new", "member": "m2", "note": "接着做" })).await;
+    assert!(err && text.contains("先用 stop"), "{text}");
     let evs = events(&h.runs, &run);
     assert!(!has(&evs, "run.crew_changed") && !has(&evs, "subtask.reopened") && told(&evs).is_empty());
 
@@ -339,7 +339,7 @@ async fn a_changed_team_outlives_a_restart() {
     let ids: Vec<String> = here.hub.members().iter().map(|m| m.id.clone()).collect();
     assert_eq!(ids, ["lead", "m2", "m3"]);
     wait_until(&h.runs, &run, "the lead told", |e| sent_to_lead(e, "离开的：m1")).await;
-    let (text, err) = retry(&h, &run, json!({ "subtask": "T1", "session": "new", "member": "m3" })).await;
+    let (text, err) = redo(&h, &run, json!({ "id": "T1", "session": "new", "member": "m3", "note": "接着做" })).await;
     assert!(!err, "{text}");
     // Given to someone, it is theirs after another restart too.
     let h = restart(h).await;
@@ -367,7 +367,7 @@ async fn who_leaves_no_longer_waits_for_quota() {
     assert_eq!((&settled["members"], &settled["to"]), (&json!([]), &Value::Null));
     assert!(janus_model::record::quota::open(&evs).is_empty());
     assert!(h.runs.run(&run).unwrap().hub.st.lock().unwrap().quota.is_empty());
-    let (text, err) = retry(&h, &run, json!({ "subtask": "T1", "session": "new", "member": "m2" })).await;
+    let (text, err) = redo(&h, &run, json!({ "id": "T1", "session": "new", "member": "m2", "note": "接着做" })).await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     finish_lead(&h);

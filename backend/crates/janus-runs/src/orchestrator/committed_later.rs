@@ -4,14 +4,23 @@
 //! branch may still bring it: each run's last look is remembered, and while nothing moved a minute costs
 //! one question to git for each branch, however many runs left something there.
 
-use super::merge::{committed_event, there_already};
+use super::merged_with_git::Brought;
 use super::*;
 use crate::store::{LeftThere, RunsDb};
 use janus_kernel::records::RecordsDb;
-use janus_model::record::log::ev;
-use janus_model::worktrees::{BroughtBack, changed_between, rev};
+use janus_model::dispatch::{Merged, MergedBy};
+use janus_model::worktrees::{came, changed_between, rev};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
+
+/// What the last pass found of the results that are on no branch.
+#[derive(Default)]
+pub struct LastLook {
+    /// Of those left uncommitted in the person's folder.
+    pub in_folders: HashMap<String, Looked>,
+    /// Where the branches of those held back in a copy were (`merged_with_git`).
+    pub tips: HashMap<String, String>,
+}
 
 /// What was found of a run at the last look at its branch.
 pub struct Looked {
@@ -80,17 +89,32 @@ impl Runs {
         looked.retain(|id, _| ids.contains(id.as_str()));
         let mut asked = Asked::default();
         for run in &left {
+            if self.run(&run.id).is_some_and(|r| r.in_hand()) {
+                continue;
+            }
             let doing = format!("looking if run {} was committed", run.id);
-            janus_base::config::logged(self.committed_since(run, looked, &mut asked), &doing);
+            janus_base::config::logged(self.committed_since(run, looked, &mut asked, None), &doing);
         }
     }
 
-    /// Told by the branch having moved on with the run's files, none of which is left changed.
-    fn committed_since(&self, run: &LeftThere, looked: &mut HashMap<String, Looked>, asked: &mut Asked) -> Result<()> {
-        let (repo, branch) = (&run.direct.repo, &run.direct.branch);
-        if self.run(&run.id).is_some_and(|r| r.in_hand()) {
+    /// `find_committed` for run `run_id` alone, as a turn of its lead's ends that may have committed it.
+    pub(super) fn committed_in_turn(&self, run_id: &str) -> Result<()> {
+        let Some(left) = self.k.db.uncommitted_runs()?.into_iter().find(|run| run.id == run_id) else {
             return Ok(());
-        }
+        };
+        self.committed_since(&left, &mut HashMap::new(), &mut Asked::default(), Some(MergedBy::Lead))
+    }
+
+    /// Told by the branch having moved on with the run's files, none of which is left changed; `by` is who did it, when
+    /// that is known.
+    fn committed_since(
+        &self,
+        run: &LeftThere,
+        looked: &mut HashMap<String, Looked>,
+        asked: &mut Asked,
+        by: Option<MergedBy>,
+    ) -> Result<()> {
+        let (repo, branch) = (&run.direct.repo, &run.direct.branch);
         let Some(tip) = asked.tip(repo, branch) else { return Ok(()) };
         let mut look = match looked.remove(&run.id).filter(|l| l.upto == run.last) {
             Some(l) if l.holds(repo, &tip) => {
@@ -116,10 +140,19 @@ impl Runs {
             looked.insert(run.id.clone(), look);
             return Ok(());
         }
-        let back = BroughtBack { result: look.tip, onto: look.since, brought: false, set_aside: None };
-        let (text, mut data) = committed_event(repo, branch, &back);
-        data["note"] = json!(there_already(branch, &back.result, self.k.run_lang(&run.id)));
-        self.sessions.note(&self.registry, &run.id, ev(EventKind::RunMerged, Actor::Janus, text).data(data))?;
+        let (files, commits) = came(repo, &look.since, &look.tip);
+        let merged = Merged {
+            branch: branch.clone(),
+            result: look.tip,
+            onto: Some(look.since),
+            files: Some(files),
+            commits,
+            // Others may have committed there too.
+            mixed: commits != Some(1),
+            by,
+            ..Merged::default()
+        };
+        self.record_merged(&run.id, repo, &merged, Brought::Committed)?;
         let (live, stored) = (self.run(&run.id), Direct::new(run.direct.clone()));
         self.folder_is_theirs(&run.id, live.as_ref().and_then(|r| r.direct.as_ref()).unwrap_or(&stored));
         Ok(())

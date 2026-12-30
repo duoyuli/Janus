@@ -63,7 +63,7 @@ def hub_asks(ctx, c):
         lead = run.lead()
 
         def lead_asks(question):
-            text, err = lead.call("ask_user", {"question": question, "why": "只有你能定", "options": ["按月", "按周"]})
+            text, err = lead.call("ask", {"question": question, "options": ["按月", "按周"]})
             c(not err, f"负责人提问：{question}（{text[:30]}）")
             key = run.wait_event("question.escalated", data__question=question)["data"]["key"]
             return key, number_in(chat, question)
@@ -150,7 +150,7 @@ def hub_asks(ctx, c):
         chat.act("cancel")
         t.fake.wait_call("lead resumed ")
         lead = run.lead()
-        text, err = lead.call("ask_user", {"question": "要不要归档？", "why": "只有你能定"})
+        text, err = lead.call("ask", {"question": "要不要归档？"})
         c(not err, "接口人停了以后，负责人再提问")
         asked = wait(lambda: [e for e in pending(ctx, run) if "要不要归档" in json.dumps(e, ensure_ascii=False)], "直接问用户", 30)[0]
         c(not asked.get("at"), "接口人停了：问题直接问用户，点开是任务自己的页")

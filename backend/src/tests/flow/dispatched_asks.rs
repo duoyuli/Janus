@@ -86,8 +86,8 @@ async fn team(h: &Harness, desk: &str) -> String {
 
 /// The lead asks the person `question`: its key.
 async fn ask(h: &Harness, run: &str, question: &str) -> String {
-    let args = json!({ "question": question, "why": "要定", "options": ["A", "B"] });
-    let (text, err) = tool(&h.app, run, "lead", "ask_user", args).await;
+    let args = json!({ "question": question, "options": ["A", "B"] });
+    let (text, err) = tool(&h.app, run, "lead", "ask", args).await;
     assert!(!err, "{text}");
     let asked = data_of(&events(&h.app, run), "question.escalated").pop().unwrap();
     asked["key"].as_str().unwrap().to_string()

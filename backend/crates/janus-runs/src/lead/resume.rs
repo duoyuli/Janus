@@ -96,7 +96,8 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
             match t.status() {
                 SubtaskStatus::Succeeded => {
                     let summary = t.result.as_ref().map(|r| clip(r, 200)).unwrap_or_default();
-                    parts.push(tr!(lang, "已完成：{summary}", "done: {summary}"));
+                    let summary = janus_model::quote::quoted_under(&summary, lang);
+                    parts.push(tr!(lang, "已完成{summary}", "done{summary}"));
                 }
                 SubtaskStatus::Pending => {
                     // Why it runs again: the lead's retry or issues to fix, unless it already
@@ -112,8 +113,8 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                             let session = session.as_str();
                             let mut why = tr!(
                                 lang,
-                                "你用 janus.retry 把它发回返工（session={session}）",
-                                "you sent it back with janus.retry (session={session})"
+                                "你把它发回返工（session={session}）",
+                                "you sent it back (session={session})"
                             );
                             if let Some(n) = note {
                                 why.push_str(&your_note(&n, lang));
@@ -122,7 +123,7 @@ pub fn board_on_resume(run: &Run, events: &[Event]) -> String {
                         }
                         Some(Reopen::Given { note }) => {
                             let mut why =
-                                tr!(lang, "你用 janus.retry 把它交给了 {}", "you gave it to {} with janus.retry", t.member);
+                                tr!(lang, "你把它交给了 {}", "you gave it to {}", t.member);
                             if let Some(n) = note {
                                 why.push_str(&your_note(&n, lang));
                             }

@@ -39,8 +39,8 @@ def run(ctx, c):
     # The person's own run asks: written into the conversation, answered there.
     r = t.run("把登录页的报错改清楚")
     lead = r.lead()
-    text, err = lead.call("ask_user", {"question": "报错写中文还是英文？", "why": "看用户的习惯", "options": ["中文", "英文"]})
-    c(not err, "用户自己提的任务，负责人用 ask_user 提问")
+    text, err = lead.call("ask", {"question": "报错写中文还是英文？", "options": ["中文", "英文"]})
+    c(not err, "用户自己提的任务，负责人用 ask 提问")
     notes = lambda a: [(m["text"], m["parts"]) for m in a["messages"] if m["kind"] == "team"]
     st = same_view(ctx, "应用的对话里有这个任务的提问", notes, *talk, want=bool)
     text, parts = notes(st["steward"])[0]

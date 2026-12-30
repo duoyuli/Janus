@@ -45,7 +45,7 @@ async fn amended_conclusions_reach_downstream_subtasks() {
         started.data.as_ref().unwrap()["prompt"]
             .as_str()
             .unwrap()
-            .contains("负责人修订了这个结论，以修订为准：改用经典 8 邻域规则")
+            .contains("负责人修订了这个结论，以修订为准：\n  > 改用经典 8 邻域规则")
     );
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
@@ -88,7 +88,14 @@ async fn a_freed_subtask_stays_freed_across_a_restart() {
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("D1", "m1", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.runs, &run, "D1 blocked", |e| subtask_event(e, "subtask.blocked", "D1")).await;
-    let (text, err) = tool(&h.runs, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
+    let (text, err) = tool(
+        &h.runs,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "redo": [{ "id": "T1", "session": "new", "note": "再做一次" }] }),
+    )
+    .await;
     assert!(!err, "{text}");
     wait_until(&h.runs, &run, "D1 at work", |e| subtask_event(e, "attempt.started", "D1")).await;
     let evs = events(&h.runs, &run);
@@ -134,11 +141,11 @@ async fn conflicting_edits_reach_the_lead_and_both_sides() {
         "one report per file and pair"
     );
 
-    let (detail, err) = tool(&h.runs, &run, "lead", "board", json!({ "subtask": "T1" })).await;
+    let (detail, err) = tool(&h.runs, &run, "lead", "status", json!({ "id": "T1" })).await;
     assert!(!err && detail.contains("改过的文件：shared.txt") && detail.contains("[冲突] 和 T2"), "{detail}");
-    let (peers, err) = tool(&h.runs, &run, "T2", "board", json!({})).await;
+    let (peers, err) = tool(&h.runs, &run, "T2", "status", json!({})).await;
     assert!(!err && peers.contains("T1") && peers.contains("和你都改了 shared.txt"), "{peers}");
-    let (full, _) = tool(&h.runs, &run, "T2", "board", json!({ "subtask": "T1" })).await;
+    let (full, _) = tool(&h.runs, &run, "T2", "status", json!({ "id": "T1" })).await;
     assert!(full.contains("验收标准"), "{full}");
     finish_lead(&h);
     wait_delivered(&h.runs, &run).await;
@@ -223,7 +230,7 @@ async fn traces_check_results_and_mark_stale_conclusions() {
     while r.hub.st.lock().unwrap().mcp_token.is_empty() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let (detail, _) = tool(&runs2, &run, "lead", "board", json!({ "subtask": "T1" })).await;
+    let (detail, _) = tool(&runs2, &run, "lead", "status", json!({ "id": "T1" })).await;
     assert!(
         detail.contains("负责的文件：a.txt")
             && detail.contains("改过的文件：a.txt")
@@ -231,9 +238,9 @@ async fn traces_check_results_and_mark_stale_conclusions() {
             && detail.contains("[越界] T2"),
         "{detail}"
     );
-    let (detail, _) = tool(&runs2, &run, "lead", "board", json!({ "subtask": "T2" })).await;
+    let (detail, _) = tool(&runs2, &run, "lead", "status", json!({ "id": "T2" })).await;
     assert!(detail.contains("痕迹核对"), "{detail}");
-    let (peers, _) = tool(&runs2, &run, "T4", "board", json!({})).await;
+    let (peers, _) = tool(&runs2, &run, "T4", "status", json!({})).await;
     assert!(peers.contains("完成后 a.txt 又被改过"), "{peers}");
     finish_lead(&h);
     wait_delivered(&runs2, &run).await;

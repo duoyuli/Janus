@@ -43,12 +43,11 @@ def sessions(ctx, c):
 
     # A collaborator at work: the board, a question with a split proposal.
     t4 = t.fake.board(run.id, "T4")
-    text, err = t4.call("board", {})
-    c(not err and "T5" in text, "janus.board 列出其他任务")
-    text, err = t4.call("ask", {"text": "按这样拆可以吗", "split": {"reason": "太大", "completed": "读完了代码", "subtasks": [
-        {"title": "写文档", "owns": ["docs"], "accept": ["文档写完"]}, {"title": "写示例", "owns": ["NOTES.md"], "accept": ["示例能跑"]}]}})
-    c(not err and run.has("subtask.split_requested", subtask="T4"), "协作者提问时附上拆分提议，负责人立即收到")
-    board = run.read_board(lambda b: "[请求拆分] T4" in b and "[冲突]" in b and "[完成] T5" in b)
+    text, err = t4.call("status", {})
+    c(not err and "T5" in text, "janus.status 列出其他任务")
+    text, err = t4.call("ask", {"question": "太大，代码读完了。拆成「写文档」（docs）和「写示例」（NOTES.md）可以吗？", "options": ["拆", "不拆"], "recommend": "拆"})
+    c(not err and not run.has("question.asked", subtask="T4"), f"协作者把拆分提议写进提问：收下了，它结束这一轮时交给负责人（{text}）")
+    board = run.read_board(lambda b: "[冲突]" in b and "[完成] T5" in b)
     c("痕迹核对" in board.split("[完成] T5", 1)[1][:2000], "T5 改了负责范围以外的文件，完成消息带着痕迹核对")
     gaps = run.has("subtask.succeeded", subtask="T5")[-1]["data"].get("traceGaps")
     c(gaps, f"subtask.succeeded 记下 traceGaps：{gaps}")
@@ -74,7 +73,7 @@ def sessions(ctx, c):
       f"T4 这一轮还在跑：服务端写好从什么时候算没有新输出、多久之后说（{quiet}）")
     ctx.ui(c, run.id, lambda r, s: (r["conversations"].get("subtask:T4", {}).get("quiet") or "").startswith("没有新输出 · "),
            "T4 的会话标题旁照服务端写着多久没有新输出", on=("page subtask:T4",))
-    lead.call("cancel", {"subtasks": ["T4"], "reason": "按拆分重新安排"})
+    lead.call("stop", {"id": "T4", "reason": "按拆分重新安排"})
     run.wait_event("subtask.skipped_by_decision", subtask="T4")
 
     run.finish("会话都看过了")

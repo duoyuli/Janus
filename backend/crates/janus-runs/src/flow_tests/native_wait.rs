@@ -87,7 +87,7 @@ async fn a_codex_lead_asleep_again_without_wait_is_woken() {
     lead_woke(&h, &run, "steered", 1).await;
     assert!(pushes(&h.runs, &run).iter().any(|p| p.contains("[完成] T1")));
 
-    for (name, args) in [("board", json!({})), ("reply", json!({ "subtask": "T2", "text": "做完就交结果" }))] {
+    for (name, args) in [("status", json!({})), ("send", json!({ "to": "T2", "text": "做完就交结果" }))] {
         let (text, err) = tool(&h.runs, &run, "lead", name, args).await;
         assert!(!err, "{name}: {text}");
     }
@@ -233,8 +233,8 @@ async fn a_codex_lead_asleep_until_the_person_answers_is_left_alone() {
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.runs, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
-    let asks = json!({ "question": "部署到哪个环境？", "why": "只有用户能定" });
-    let (text, err) = tool(&h.runs, &run, "lead", "ask_user", asks).await;
+    let asks = json!({ "question": "部署到哪个环境？" });
+    let (text, err) = tool(&h.runs, &run, "lead", "ask", asks).await;
     assert!(!err, "{text}");
     let (board, _) = tool(&h.runs, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
     assert!(board.contains("[完成] T1"), "{board}");

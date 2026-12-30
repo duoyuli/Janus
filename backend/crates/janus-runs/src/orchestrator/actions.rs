@@ -99,10 +99,16 @@ impl Runs {
                     RecordAction::Start => return self.start_now(run_id),
                     RecordAction::Cancel => return self.cancel_queued(run_id),
                     // One that could not start has no snapshot to continue from: it queues again.
-                    RecordAction::ResumeRun if facts.never_started => {
-                        self.requeue(run_id, "重新排队：上次没能开始")?;
-                        self.pump();
-                        return Ok(());
+                    RecordAction::ResumeRun if facts.never_started => return Ok(self.start_again(run_id)?),
+                    // So does one an Agent tells something for the person, which its lead reads as it starts.
+                    RecordAction::Message { text, images, by, .. }
+                        if facts.never_started
+                            && facts.status == RecordStatus::Failed
+                            && !matches!(by, By::Person | By::Page) =>
+                    {
+                        let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, run_id);
+                        self.sessions.record_from_person(run_id, &dirs, Said { text, images, by: *by })?;
+                        return Ok(self.start_again(run_id)?);
                     }
                     RecordAction::ResumeRun => return Ok(self.resume_run(run_id).await.map(|_| ())?),
                     _ => {
@@ -139,6 +145,22 @@ impl Runs {
         Ok(self.action(&run, action)?)
     }
 
+    /// Queue run `run_id` again, which could not start.
+    pub(crate) fn start_again(&self, run_id: &str) -> Result<()> {
+        self.requeue(run_id, "重新排队：上次没能开始")?;
+        self.pump();
+        Ok(())
+    }
+
+    /// Stop what run `run_id` does for the Agent that dispatched it or keeps an eye on it: the whole run, or, once it
+    /// was delivered, the round it is in, whose earlier result stands.
+    pub(crate) async fn stop_for_agent(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
+        match self.run(run_id).is_some() && self.last_delivery_seq(run_id) > 0 {
+            true => Ok(self.stop_round(run_id).await?),
+            false => self.act_on_run(run_id, &RecordAction::Cancel).await,
+        }
+    }
+
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RecordAction) -> Result<()> {
         // Cancelling asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {
@@ -164,7 +186,7 @@ impl Runs {
                         "{name} left this run's team and gets no messages; tell the lead instead"
                     ));
                 }
-                let said = Said { text, images, by: *by, unmerged: self.unmerged(run) };
+                let said = Said { text, images, by: *by };
                 self.sessions.message(run, said, to, &recipient, |text| Ok(goal_for_lead(to, text)))
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
@@ -221,7 +243,7 @@ impl Runs {
             .unwrap_or_default()
     }
 
-    /// The person answers a question: a subtask's agent's, or the lead's (`ask_user`, no subtask). A
+    /// The person answers a question: a subtask's agent's, or the lead's (`ask`, no subtask). A
     /// goal's lead reads the answer on the board while it works on its goal or a message; off
     /// duty, nobody reads the board, so the answer goes to it as a message, which opens a turn of
     /// its conversation, and the board leaves it out (`asMessage`).
@@ -236,10 +258,7 @@ impl Runs {
         if subtask.is_empty() {
             if as_message {
                 let question = self.asked_question(&run.hub.id, key);
-                let mut told = answer_for_lead(run.hub.lang, &question, &data);
-                if reply.by == By::Person && self.unmerged(run) {
-                    told.push_str(&janus_session::messages::goes_by(key, run.hub.lang));
-                }
+                let told = answer_for_lead(run.hub.lang, &question, &data);
                 let m = self.sessions.post_message(run, Sender::Janus, "lead", "", &told, &[]);
                 self.sessions.send_steer(run, SendTo::LEAD, Steer::Message(m))?;
             }

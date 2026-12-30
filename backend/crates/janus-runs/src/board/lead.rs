@@ -1,13 +1,11 @@
-//! The lead's tools on the shared board: putting subtasks on it, waiting for it, answering,
-//! sending work back, correcting results, cancelling, and handing decisions to the
-//! person. Each tool's usage is in its description (`LeadTool::definition`).
+//! The lead's tools on the shared board: putting subtasks on it, waiting for it, correcting results
+//! and asking whoever gave the run its work. What it says to a subtask already there, stopping one and
+//! having one redone are in `rework`. Each tool's usage is in its description (`LeadTool::definition`).
 
 use crate::Runs;
-use crate::attempts::session::*;
 use crate::board::entries::*;
-use crate::board::tools::no_subtask;
+use crate::board::rework::*;
 use crate::board::tools::*;
-use crate::lead::*;
 use crate::orchestrator::*;
 use janus_agents::kinds::NativeWait;
 use janus_base::lang::Lang;
@@ -16,45 +14,20 @@ use janus_base::text::span;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
+use janus_model::quote::quoted;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
-use janus_model::run::event_data::ReopenReason;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
-use janus_model::session::delivery::Delivery;
-use janus_model::session::number;
 use janus_model::session::status::MemberStatus;
-use janus_session::Ask;
-use janus_session::Note;
-use janus_session::Sender;
-use janus_session::Steer;
-use janus_session::acp::client::AcpConn;
+use janus_model::tools::common::{AskArgs, read};
 use serde_json::Value;
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
-
-/// A message the lead sends a collaborator, with a prefix so the session and the record both show
-/// who wrote it.
-pub fn lead_reply(lang: Lang, text: &str) -> String {
-    tr!(lang, "负责人：{text}", "The lead: {text}")
-}
-
-/// The subtasks that took a finished subtask's result (they depend on it): the ones running now, with
-/// their session channel, the ones between two attempts, and the ones already finished on it.
-/// Changing that result, by `amend` or by sending the subtask back with `retry`, leaves them on the
-/// old one.
-pub struct Takers {
-    running: Vec<(String, String, mpsc::UnboundedSender<Steer>)>,
-    /// Started on it, with no session open now (waiting to be tried again): the next attempt goes
-    /// back into the old session, which has only the old result, so it is told with its notes.
-    between: Vec<(String, String)>,
-    done: Vec<String>,
-}
 
 /// How long one `wait` call may hold: what it asks for, at most `max` seconds, the longest its
 /// lead's agent lets an MCP call last (`BoardWait::limit_secs`).
@@ -62,97 +35,79 @@ pub fn wait_limit(args: &Value, max: u64) -> Duration {
     Duration::from_secs(args["timeout_sec"].as_u64().unwrap_or(max).clamp(1, max))
 }
 
-impl Takers {
-    fn of(st: &RunSt, subtask: &str) -> Takers {
-        let downstream: Vec<&Subtask> =
-            st.subtasks.iter().filter(|x| x.def.deps.iter().any(|d| d == subtask)).collect();
-        Takers {
-            running: downstream
-                .iter()
-                .filter_map(|x| {
-                    st.sessions
-                        .get(&SessionKey::subtask(&x.def.id))
-                        .map(|s| (x.def.id.clone(), x.member.clone(), s.steer.clone()))
-                })
-                .collect(),
-            between: downstream
-                .iter()
-                .filter(|x| {
-                    x.attempts > 0
-                        && matches!(x.status(), SubtaskStatus::Pending | SubtaskStatus::Running)
-                        && !st.sessions.contains_key(&SessionKey::subtask(&x.def.id))
-                })
-                .map(|x| (x.def.id.clone(), x.member.clone()))
-                .collect(),
-            done: downstream
-                .iter()
-                .filter(|x| x.status() == SubtaskStatus::Succeeded)
-                .map(|x| x.def.id.clone())
-                .collect(),
-        }
-    }
-
-    fn ids(running: &[(String, String, mpsc::UnboundedSender<Steer>)], lang: Lang) -> String {
-        running.iter().map(|r| r.0.as_str()).collect::<Vec<_>>().join(lang.list_sep())
-    }
-}
-
 impl Runs {
-    pub fn board_members(&self, run: &Run) -> String {
-        let lang = run.hub.lang;
-        let st = run.hub.st.lock().unwrap();
-        let subtasks: Vec<String> = st
-            .subtasks
-            .iter()
-            .map(|t| {
-                let (it, member, status) = (titled(lang, &t.def.id, &t.def.title), &t.member, run.stands(t));
-                tr!(lang, "- {it}· {member} · {status}", "- {it} · {member} · {status}")
-            })
-            .collect();
-        drop(st);
-        let collaborators = member_lines(run);
-        let subtasks =
-            if subtasks.is_empty() { lang.pick("（还没有）", "(none yet)").into() } else { subtasks.join("\n") };
-        tr!(
-            lang,
-            "协作者：\n{collaborators}\n\n看板上的子任务：\n{subtasks}",
-            "Collaborators:\n{collaborators}\n\nSubtasks on the board:\n{subtasks}"
-        )
-    }
-
-    /// Validate an orchestration and, if it holds, put its subtasks on the board for the scheduler.
+    /// Validate an orchestration and, if it holds, put its new subtasks on the board for the scheduler and
+    /// have the ones in `redo` done again. All of it is checked before any of it is done.
     pub fn board_orchestrate(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let _one_at_a_time = run.orchestrating.lock().unwrap();
+        let (defs, redo) = self.orchestration(run, args).map_err(|errors| {
+            self.sessions.emit(
+                run,
+                ev(
+                    EventKind::OrchestrationRejected,
+                    Actor::Lead,
+                    format!("编排没有通过校验：{}", clip(&errors.join("；"), 120)),
+                )
+                .data(json!({ "errors": errors, "submitted": args })),
+            );
+            let errors = errors.join("\n- ");
+            tr!(
+                run.hub.lang,
+                "编排没有通过校验，什么都没有开始：\n- {errors}",
+                "The orchestration failed its check and nothing started:\n- {errors}"
+            )
+        })?;
+        let mut said = vec![];
+        // What one call set going is one thing to the person.
+        let call = janus_base::util::new_id("c-");
+        if !defs.is_empty() {
+            said.push(self.put_on_board(run, &defs, &call)?);
+        }
+        // Each is checked again as it is done: an attempt may have begun or ended since.
+        said.extend(redo.iter().map(|r| self.redo(run, r, Some(&call)).unwrap_or_else(|refused| refused)));
+        Ok(said.join("\n"))
+    }
+
+    /// The new subtasks and those to be redone that `args` hold, or everything wrong with either.
+    fn orchestration(&self, run: &Run, args: &Value) -> std::result::Result<(Vec<SubtaskDef>, Vec<Redo>), Vec<String>> {
+        let lang = run.hub.lang;
+        let (redo, mut errors) = Redo::read(args, lang);
+        let full: Vec<Option<f64>> = redo.iter().map(|r| self.redo_too_full(run, r)).collect();
         let defs = {
             let st = run.hub.st.lock().unwrap();
-            let board: Vec<(SubtaskDef, SubtaskStatus)> =
-                st.subtasks.iter().map(|t| (t.def.clone(), t.status())).collect();
-            validate_orchestration(run, &board, args)
-        }
-        .and_then(|defs| match self.continues_too_full(run, &defs) {
-            errors if errors.is_empty() => Ok(defs),
-            errors => Err(errors),
-        });
-        let defs = match defs {
-            Ok(defs) => defs,
-            Err(errors) => {
-                self.sessions.emit(
-                    run,
-                    ev(
-                        EventKind::OrchestrationRejected,
-                        Actor::Lead,
-                        format!("编排没有通过校验：{}", clip(&errors.join("；"), 120)),
-                    )
-                    .data(json!({ "errors": errors, "submitted": args })),
-                );
-                let errors = errors.join("\n- ");
-                return Err(tr!(
-                    run.hub.lang,
-                    "编排没有通过校验，没有子任务开始：\n- {errors}",
-                    "The orchestration failed its check and no subtask started:\n- {errors}"
-                ));
-            }
+            errors.extend(redo.iter().zip(full).filter_map(|(r, full)| r.refused(run, &st, full)));
+            let back = returning(&st, redo.iter().map(|r| r.id.as_str()));
+            errors.extend(back_clash(&st, &back, lang));
+            // As the board is once those are open again.
+            let board: Vec<(SubtaskDef, SubtaskStatus)> = st
+                .subtasks
+                .iter()
+                .map(|t| {
+                    let status = if back.contains(t.def.id.as_str()) { SubtaskStatus::Pending } else { t.status() };
+                    let member = redo.iter().find(|r| r.id == t.def.id).and_then(|r| r.member.clone());
+                    let member = member.unwrap_or_else(|| t.def.member.clone());
+                    (SubtaskDef { member, ..t.def.clone() }, status)
+                })
+                .collect();
+            validate_orchestration(run, &board, args).unwrap_or_else(|wrong| {
+                errors.extend(wrong);
+                vec![]
+            })
         };
+        errors.extend(self.continues_too_full(run, &defs));
+        if errors.is_empty() && defs.is_empty() && redo.is_empty() {
+            errors.push(tr!(lang, "subtasks 和 redo 至少写一个", "give subtasks, redo, or both"));
+        }
+        if errors.is_empty() { Ok((defs, redo)) } else { Err(errors) }
+    }
+
+    /// Put `defs`, checked, on the board for the scheduler.
+    fn put_on_board(
+        self: &Arc<Self>,
+        run: &Arc<Run>,
+        defs: &[SubtaskDef],
+        call: &str,
+    ) -> std::result::Result<String, String> {
         let subtasks: Vec<Value> = defs
             .iter()
             .map(|d| {
@@ -177,7 +132,7 @@ impl Runs {
                 Actor::Lead,
                 format!("编排通过校验：{} 个子任务写入看板，开始执行", defs.len()),
             )
-            .data(json!({ "subtasks": subtasks, "total": n })),
+            .data(json!({ "subtasks": subtasks, "total": n, "call": call })),
         );
         if kept.is_none() {
             return Err(tr!(
@@ -188,7 +143,7 @@ impl Runs {
         }
         {
             let mut st = run.hub.st.lock().unwrap();
-            for d in &defs {
+            for d in defs {
                 st.subtasks.push(Subtask::new(d.clone(), d.member.clone()));
             }
         }
@@ -201,7 +156,7 @@ impl Runs {
     }
 
     /// Each subtask in `defs` whose `continues` names a session already too full to go back into:
-    /// refused when it is submitted, as `retry` refuses one, so the lead writes the context it
+    /// refused when it is submitted, as one to be redone is, so the lead writes the context it
     /// needs into its description instead of finding out once it starts in a new session. A
     /// subtask that has not opened a session yet is checked when it starts.
     fn continues_too_full(&self, run: &Run, defs: &[SubtaskDef]) -> Vec<String> {
@@ -378,8 +333,8 @@ impl Runs {
                     let ids = waits.join(lang.list_sep());
                     text.push_str(&tr!(
                         lang,
-                        "{ids} 没有人做：用 janus.retry 带上 member 另派，或者取消。",
-                        " Nobody does {ids}: give each to someone with janus.retry and member, or cancel it."
+                        "{ids} 没有人做：用 orchestrate 的 redo 写明 member 另派，或者用 stop 取消。",
+                        " Nobody does {ids}: give each to someone with redo of orchestrate, naming member, or cancel it with stop."
                     ));
                 }
                 return Ok(text);
@@ -457,356 +412,6 @@ impl Runs {
         }
     }
 
-    /// The lead answers a collaborator's question or approval, by its number (`#4`), or adds
-    /// instructions to its subtask, which answers the question open in it.
-    pub fn board_reply(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.hub.lang;
-        let subtask = args["subtask"].as_str().unwrap_or("").trim();
-        let text = args["text"].as_str().unwrap_or("").trim();
-        if text.is_empty() {
-            return Err(tr!(lang, "text 不能为空", "text cannot be empty"));
-        }
-        if let Some(n) = number::of(subtask) {
-            return self.lead_answers(run, n, text);
-        }
-        let (member, question, live) = {
-            let st = run.hub.st.lock().unwrap();
-            let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
-                return Err(no_subtask(lang, subtask));
-            };
-            if t.def.critique.is_some() {
-                return Err(not_the_leads(lang, subtask));
-            }
-            if run.unassigned(t) {
-                return Err(tr!(
-                    lang,
-                    "做 {subtask} 的人已经离开队伍，消息没有人收。用 janus.retry 带上 member 交给别人，要说的写进 note。",
-                    "Whoever did {subtask} left the team, so nobody gets the message. Give it to someone with janus.retry and member, with what you want to say in note."
-                ));
-            }
-            let session = SessionKey::subtask(subtask);
-            let question = st
-                .pending
-                .iter()
-                .find(|(_, p)| p.ask == Ask::Question && p.owner.session == session)
-                .map(|(k, _)| k.clone());
-            (t.member.clone(), question, st.sessions.get(&session).map(|s| s.steer.clone()))
-        };
-        if let Some(key) = question {
-            self.lead_answers_question(run, &key, subtask, &member, text).map_err(|e| format!("{e:#}"))?;
-            return Ok(tr!(
-                lang,
-                "已回答 {subtask} 的提问，{member} 会接着做。",
-                "Answered {subtask}'s question; {member} carries on."
-            ));
-        }
-        let status = run
-            .hub
-            .st
-            .lock()
-            .unwrap()
-            .subtasks
-            .iter()
-            .find(|t| t.def.id == subtask)
-            .map(|t| t.status())
-            .unwrap_or(SubtaskStatus::Pending);
-        if live.is_none() && status.terminal() {
-            // A reply to a finished subtask would otherwise wait for whatever this agent does next.
-            let status = status.label_in(lang);
-            return Err(tr!(
-                lang,
-                "{subtask} 已经结束（{status}），消息不会送达。要它接着做，用 janus.retry。",
-                "{subtask} has ended ({status}), so the message would not arrive. To have it go on, use janus.retry."
-            ));
-        }
-        let msg = self.sessions.post_message(run, Sender::Lead, &member, subtask, &lead_reply(lang, text), &[]);
-        match live {
-            Some(tx) => {
-                tx.send(Steer::Redirect(msg))
-                    .map_err(|_| tr!(lang, "{subtask} 的会话刚刚结束", "{subtask}'s session has just ended"))?;
-                Ok(tr!(lang, "已发给正在执行 {subtask} 的 {member}。", "Sent to {member}, working on {subtask}."))
-            }
-            None => {
-                self.sessions.route_message(run, &member, subtask, 0, &msg.id, Delivery::Next);
-                run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, subtask));
-                Ok(tr!(
-                    lang,
-                    "{subtask} 现在没有在执行，{member} 下一次开始工作时收到。",
-                    "{subtask} is not running now; {member} gets it the next time it starts work."
-                ))
-            }
-        }
-    }
-
-    /// The lead runs an ended subtask again: a failed or cancelled one, or a finished one it sends
-    /// back for rework; or gives it to someone else (`member`), also one that has not started. It
-    /// names the session the next attempt starts in, and may add a note for this round; the issues
-    /// open in the subtask's work go with it. Subtasks blocked on it start once it succeeds.
-    pub fn board_retry(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        let lang = run.hub.lang;
-        let subtask = args["subtask"].as_str().unwrap_or("").trim();
-        let text = |k: &str| args[k].as_str().map(str::trim).filter(|s| !s.is_empty());
-        let description = text("description");
-        let note = text("note");
-        let to = text("member");
-        let label = tr!(lang, "子任务 {subtask}", "Subtask {subtask}");
-        let team = collaborators(run);
-        if let Some(m) = to.filter(|m| !team.iter().any(|c| c == m)) {
-            return Err(not_collaborator(&label, m, &team, lang));
-        }
-        let accept = args["accept"].is_array().then(|| strings(&args["accept"]));
-        if accept.as_ref().is_some_and(|a| a.is_empty()) {
-            return Err(tr!(
-                lang,
-                "accept 不能是空数组；不传则沿用原来的",
-                "accept cannot be an empty array; leave it out to keep the current criteria"
-            ));
-        }
-        let Some(session) = text("session").and_then(SessionChoice::parse) else {
-            return Err(tr!(lang, "session 必填：continue 或 new", "session is required: continue or new"));
-        };
-        // Its own session too full to go back into: refused here, so the lead knows the next attempt
-        // starts without that context and writes what it needs into the note.
-        let too_full = match session {
-            SessionChoice::Continue => self
-                .last_subtask_session(&run.hub.id, subtask, &self.assignee(run, subtask))
-                .and_then(|sid| self.session_too_full(run, &sid)),
-            SessionChoice::New => None,
-        };
-        let given: Option<&str> = {
-            let mut st = run.hub.st.lock().unwrap();
-            let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
-                return Err(no_subtask(lang, subtask));
-            };
-            if t.def.critique.is_some() {
-                return Err(not_the_leads(lang, subtask));
-            }
-            let given = to.filter(|m| *m != t.member);
-            match given {
-                None if run.hub.member(&t.member).is_none() => {
-                    let choices = team.join(lang.list_sep());
-                    return Err(tr!(
-                        lang,
-                        "做 {subtask} 的人已经离开队伍：用 member 写明交给谁，可选：{choices}",
-                        "Whoever did {subtask} left the team: say in member who gets it; choose from: {choices}"
-                    ));
-                }
-                None if !t.status().terminal() => {
-                    let status = t.status().label_in(lang);
-                    return Err(tr!(
-                        lang,
-                        "{subtask} 现在是「{status}」，还没有结束；要补充指示请用 janus.reply",
-                        "{subtask} is {status} and has not ended; to add instructions, use janus.reply"
-                    ));
-                }
-                Some(_) if t.status() == SubtaskStatus::Running => {
-                    return Err(tr!(
-                        lang,
-                        "{subtask} 正在执行，不能直接换人：先用 janus.cancel 停下它，再用 janus.retry 带上 member",
-                        "{subtask} is running and cannot change hands: stop it with janus.cancel first, then use janus.retry with member"
-                    ));
-                }
-                Some(_) if session == SessionChoice::Continue => {
-                    return Err(tr!(
-                        lang,
-                        "{subtask} 换人做，回不到原来的会话：session 填 new，要他知道的写进 note",
-                        "{subtask} goes to someone else, who cannot go back into the earlier session: use session new, with what they need to know in note"
-                    ));
-                }
-                None | Some(_) => {}
-            }
-            if let Some(ratio) = too_full {
-                let (used, limit) = context_over(ratio);
-                return Err(tr!(
-                    lang,
-                    "{subtask} 原来的会话上下文已用了 {used}（超过 {limit}），不能续接，改用 session=\"new\"。",
-                    "{subtask}'s own session has used {used} of its context (over {limit}) and cannot be continued; use session=\"new\"."
-                ));
-            }
-            // What comes back to work (the subtask, and what the lead's `cancel` dropped only because
-            // of it) must not own files with an open subtask it may run alongside: the check
-            // `orchestrate` makes, which a subtask handed out while this one was finished passed.
-            let returning: HashSet<&str> = {
-                let mut ids = HashSet::from([subtask]);
-                let mut queue = vec![subtask];
-                while let Some(up) = queue.pop() {
-                    for t in st.subtasks.iter().filter(|t| t.skipped_because() == Some(up)) {
-                        if ids.insert(t.def.id.as_str()) {
-                            queue.push(t.def.id.as_str());
-                        }
-                    }
-                }
-                ids
-            };
-            let open: Vec<&SubtaskDef> = st
-                .subtasks
-                .iter()
-                .filter(|t| !t.status().terminal() || returning.contains(t.def.id.as_str()))
-                .map(|t| &t.def)
-                .collect();
-            let deps: HashMap<&str, &[String]> =
-                st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
-            if let Some((x, y, shared)) =
-                janus_model::run::subtasks::owns_clashes(&open, &returning, &deps).into_iter().next()
-            {
-                let (back, other) = if returning.contains(x) { (x, y) } else { (y, x) };
-                let files = shared.join(lang.pick("、", ", "));
-                return Err(tr!(
-                    lang,
-                    "{back} 重新执行后会和还没结束的 {other} 同时改 {files}（都在两者的 owns 里）：等 {other} 结束后再返工，或者先取消它",
-                    "Run again, {back} would change {files} at the same time as {other}, which has not ended (both own them): rework it once {other} ends, or cancel {other} first"
-                ));
-            }
-            let t = Run::subtask_mut(&mut st, subtask).expect("found above");
-            // A new run of the subtask brings a new conclusion; earlier corrections were about the old one.
-            let note = note.map(str::to_owned);
-            match given {
-                Some(m) => t.give_to(m, note),
-                None => {
-                    let revised = description.is_some() || accept.is_some();
-                    t.reopen(Reopen::Retry { session, note, revised });
-                }
-            }
-            if let Some(i) = description {
-                t.def.description = i.to_string();
-            }
-            if let Some(a) = &accept {
-                t.def.accept = a.clone();
-            }
-            given
-        };
-        // Subtasks the lead's `cancel` dropped only because of this one come back with it (and theirs
-        // with them); a subtask the lead cancelled by name stays cancelled.
-        let mut revived: Vec<(String, String)> = vec![];
-        {
-            let mut st = run.hub.st.lock().unwrap();
-            let mut queue = vec![subtask.to_string()];
-            while let Some(up) = queue.pop() {
-                for t in st.subtasks.iter_mut().filter(|t| t.skipped_because() == Some(up.as_str())) {
-                    t.set_phase(SubtaskPhase::Pending);
-                    t.retry_base = t.attempts;
-                    revived.push((t.def.id.clone(), up.clone()));
-                    queue.push(t.def.id.clone());
-                }
-            }
-        }
-        let reason = if given.is_some() { ReopenReason::Reassigned } else { ReopenReason::LeadRetry };
-        let mut data = json!({ "reason": reason.as_str(), "session": session.as_str() });
-        if let Some(m) = given {
-            data["member"] = json!(m);
-        }
-        if let Some(i) = description {
-            data["description"] = json!(i);
-        }
-        if let Some(a) = &accept {
-            data["accept"] = json!(a);
-        }
-        if let Some(n) = note {
-            data["note"] = json!(n);
-        }
-        let how = match session {
-            SessionChoice::Continue => "在原会话中",
-            SessionChoice::New => "在新会话中",
-        };
-        let given = given.map(|m| run.hub.member_name(m));
-        let title = match &given {
-            Some(name) => format!("负责人把 {subtask} 交给 {name}"),
-            None => format!("负责人要求 {subtask} {how}重新执行"),
-        };
-        self.sessions.emit(run, ev(EventKind::SubtaskReopened, Actor::Lead, title).subtask(subtask).data(data));
-        for (id, up) in &revived {
-            self.sessions.emit(
-                run,
-                ev(EventKind::SubtaskReopened, Actor::Janus, format!("{up} 重新执行，因它取消的 {id} 恢复等待"))
-                    .subtask(id)
-                    .data(json!({ "reason": ReopenReason::UpstreamRetry.as_str(), "upstream": up })),
-            );
-        }
-        self.ensure_driver(run);
-        run.wake.notify_one();
-        let sep = lang.list_sep();
-        let never_opened = session == SessionChoice::Continue
-            && self.last_subtask_session(&run.hub.id, subtask, &self.assignee(run, subtask)).is_none();
-        let mut reply = match (&given, session) {
-            (Some(name), _) => tr!(
-                lang,
-                "{subtask} 交给了 {name}，会在新会话中开始。",
-                "{subtask} is {name}'s now and starts in a new session."
-            ),
-            (None, SessionChoice::Continue) if never_opened => tr!(
-                lang,
-                "{subtask} 之前没有开过会话，会在新会话中重新执行。",
-                "{subtask} never opened a session, so it runs again in a new one."
-            ),
-            (None, SessionChoice::Continue) => {
-                tr!(lang, "{subtask} 会在原会话中重新执行。", "{subtask} runs again in its own session.")
-            }
-            (None, SessionChoice::New) => {
-                tr!(lang, "{subtask} 会在新会话中重新执行。", "{subtask} runs again in a new session.")
-            }
-        };
-        if !revived.is_empty() {
-            let ids = revived.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(sep);
-            reply.push_str(&tr!(lang, "因它被取消的 {ids} 也恢复了。", " {ids}, cancelled because of it, are back."));
-        }
-        // What already took the old result: a running one is told the work under it is changing
-        // (it may share files with the rework), a finished one is the lead's to redo or keep.
-        let takers = Takers::of(&run.hub.st.lock().unwrap(), subtask);
-        let heard = self.tell_takers(
-            run,
-            &takers,
-            &tr!(
-                lang,
-                "上游子任务 {subtask} 正在返工，它的结果和改过的文件可能会变，用到时先读最新内容。必须等它返工完才能继续时，用 janus.ask 问负责人。",
-                "The upstream subtask {subtask} is being reworked; its result and the files it changed may change, so read the latest content where you use them. If you cannot go on until the rework is done, ask the lead with janus.ask."
-            ),
-        );
-        let Takers { running, done, .. } = takers;
-        if !running.is_empty() {
-            let ids = Takers::ids(&running, lang);
-            reply.push_str(&tr!(
-                lang,
-                "{ids} 正在基于 {subtask} 的旧结果执行，已告诉它们上游在返工，它们可能和返工改同一批文件。",
-                " {ids} are running on {subtask}'s old result and were told of the rework; they may change the same files as the rework."
-            ));
-        }
-        reply.push_str(&heard);
-        if !done.is_empty() {
-            let ids = done.join(sep);
-            reply.push_str(&tr!(
-                lang,
-                "{ids} 已经基于 {subtask} 的旧结果完成。",
-                " {ids} already finished on {subtask}'s old result."
-            ));
-        }
-        Ok(reply)
-    }
-
-    /// Tell the takers of a changed result: a running one in its turn, one between attempts with
-    /// a note its next attempt reads. Returns what the lead is told about who heard.
-    fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, text: &str) -> String {
-        let lang = run.hub.lang;
-        let text = format!("[Janus] {text}");
-        for (id, member, tx) in &takers.running {
-            let msg = self.sessions.post_message(run, Sender::Janus, member, id, &text, &[]);
-            let _ = tx.send(Steer::Redirect(msg));
-        }
-        for (id, member) in &takers.between {
-            let msg = self.sessions.post_message(run, Sender::Janus, member, id, &text, &[]);
-            self.sessions.route_message(run, member, id, 0, &msg.id, Delivery::Next);
-            run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, id));
-        }
-        if takers.between.is_empty() {
-            return String::new();
-        }
-        let ids = takers.between.iter().map(|b| b.0.as_str()).collect::<Vec<_>>().join(lang.list_sep());
-        tr!(
-            lang,
-            "{ids} 在两次尝试之间，下次尝试开始时收到。",
-            " {ids}, between attempts, get it when the next one starts."
-        )
-    }
-
     /// The lead corrects the conclusion of a finished subtask. Subtasks that build on it hear about it:
     /// running ones right away, ones that have not started with their handoff. Finished ones are
     /// named in the reply so the lead can decide whether they need redoing.
@@ -829,8 +434,8 @@ impl Runs {
                 let status = t.status().label_in(lang);
                 return Err(tr!(
                     lang,
-                    "{subtask} 现在是「{status}」，没有可修订的结论：失败的用 janus.retry 返工或 janus.cancel 取消，还在执行的用 janus.reply",
-                    "{subtask} is {status}, so it has no conclusion to revise: rework a failed one with janus.retry or cancel it with janus.cancel; for one still running, use janus.reply"
+                    "{subtask} 现在是「{status}」，没有可修订的结论：要它接着做或返工，用 send；不需要了，用 stop",
+                    "{subtask} is {status}, so it has no conclusion to revise: to have it go on or redo it, use send; if it is not needed, use stop"
                 ));
             }
             t.amendments.push(text.to_string());
@@ -847,8 +452,9 @@ impl Runs {
             &takers,
             &tr!(
                 lang,
-                "负责人修订了上游子任务 {subtask} 的结论，以修订为准：{text}",
-                "The lead revised the conclusion of the upstream subtask {subtask}, and the revision stands: {text}"
+                "负责人修订了上游子任务 {subtask} 的结论，以修订为准：\n{}",
+                "The lead revised the conclusion of the upstream subtask {subtask}, and the revision stands:\n{}",
+                quoted(text)
             ),
         );
         let Takers { running, done, .. } = takers;
@@ -865,105 +471,30 @@ impl Runs {
         Ok(out)
     }
 
-    /// The lead drops subtasks it no longer needs; subtasks that depend on them are dropped too.
-    /// A running one is stopped.
-    pub fn board_cancel(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
+    /// The lead asks whoever gave the run its work: what dispatched it, or the person. It does not wait
+    /// here: the answer comes back through `wait`, and the lead keeps working on what does not depend on
+    /// it. What comes back says where the question went.
+    pub fn board_ask_dispatcher(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let reason = args["reason"].as_str().unwrap_or("").trim().to_string();
-        let wanted = strings(&args["subtasks"]);
-        if wanted.is_empty() {
-            return Err(tr!(lang, "subtasks 不能为空", "subtasks cannot be empty"));
-        }
-        if reason.is_empty() {
-            return Err(tr!(
-                lang,
-                "reason 不能为空：写为什么不做了，用户在交付里看到它",
-                "reason cannot be empty: say why it is not done; the user sees it in the delivery"
-            ));
-        }
-        let (dropped, conns) = {
-            let mut st = run.hub.st.lock().unwrap();
-            if let Some(missing) = wanted.iter().find(|id| !st.subtasks.iter().any(|t| &t.def.id == *id)) {
-                return Err(no_subtask(lang, missing));
-            }
-            if let Some(t) = st.subtasks.iter().find(|t| t.def.critique.is_some() && wanted.contains(&t.def.id)) {
-                return Err(not_the_leads(lang, &t.def.id));
-            }
-            let critiques = run.critiques.lock().unwrap();
-            let mut dropped: Vec<(String, Option<String>)> = vec![];
-            let mut queue: Vec<(String, Option<String>)> = wanted.iter().map(|id| (id.clone(), None)).collect();
-            while let Some((id, because)) = queue.pop() {
-                let t = Run::subtask_mut(&mut st, &id).unwrap();
-                if matches!(t.status(), SubtaskStatus::Succeeded | SubtaskStatus::SkippedByDecision)
-                    || dropped.iter().any(|(d, _)| d == &id)
-                {
-                    continue;
-                }
-                t.set_phase(SubtaskPhase::SkippedByDecision { because: because.clone() });
-                dropped.push((id.clone(), because));
-                for d in st.subtasks.iter().filter(|x| critiques.builds_on(&x.def).contains(&id)) {
-                    queue.push((d.def.id.clone(), Some(id.clone())));
-                }
-            }
-            let conns: Vec<Arc<AcpConn>> = dropped
-                .iter()
-                .filter_map(|(id, _)| st.sessions.remove(&SessionKey::subtask(id)).map(|s| s.conn))
-                .collect();
-            drop(critiques);
-            (dropped, conns)
-        };
-        for conn in conns {
-            tokio::spawn(async move { conn.kill().await });
-        }
-        for (id, because) in &dropped {
-            let text = match because {
-                Some(dep) => format!("{id} 依赖的 {dep} 被负责人取消，一并取消"),
-                None => format!("负责人取消 {id}：{reason}"),
-            };
-            self.sessions.emit(
-                run,
-                ev(EventKind::SubtaskSkippedByDecision, Actor::Lead, text)
-                    .subtask(id)
-                    .data(json!({ "reason": reason, "dependency": because })),
-            );
-        }
-        run.wake.notify_one();
-        if dropped.is_empty() {
-            return Ok(tr!(
-                lang,
-                "这些子任务都已经结束，没有需要取消的。",
-                "These subtasks have all ended; nothing to cancel."
-            ));
-        }
-        let ids = dropped.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(lang.list_sep());
-        Ok(tr!(lang, "已取消：{ids}。", "Cancelled: {ids}."))
-    }
-
-    /// The lead hands the person a decision only they can make. It does not wait here: the answer
-    /// comes back through `wait`, and the lead keeps working on what does not depend on it.
-    pub fn board_ask_user(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
+        read::<AskArgs>(args, lang)?;
         let first = self.first_asked(&run.hub.id);
         let key = self.sessions.escalate(&**run, args, first.as_ref())?;
+        let n = self.sessions.named(&run.hub.id, &key);
         let Some(first) = first else {
-            return Ok(tr!(run.hub.lang, "已交给用户。", "Handed to the user."));
+            return Ok(tr!(
+                lang,
+                "{n} 送到了用户的收件箱。用户回答之前，接着做不受影响的部分。",
+                "{n} is in the user's inbox. Until they answer, go on with what does not depend on it."
+            ));
         };
         self.ask_first(&run.hub.id, &key);
         let name = first.name;
         Ok(tr!(
-            run.hub.lang,
-            "已交给派出这个任务的 {name}。它定不了的，会转给用户。",
-            "Handed to {name}, who dispatched this run. What it cannot decide goes to the user."
+            lang,
+            "{n} 送给了派出这个任务的 {name}，它定不下来时转给用户。回答到之前，接着做不受影响的部分。",
+            "{n} went to {name}, who dispatched this run; what it cannot settle goes to the user. Until the answer comes, go on with what does not depend on it."
         ))
     }
-}
-
-/// Critique `id` is Janus's: the lead reads what it finds, and does not direct it.
-fn not_the_leads(lang: Lang, id: &str) -> String {
-    tr!(
-        lang,
-        "{id} 是 Janus 安排的挑错，你不能指挥、重做、修订或取消它。对它发现的问题，用 janus.retry 让人改，或者用 janus.issues 写明为什么不改。",
-        "{id} is a critique Janus arranged; you cannot direct, redo, revise or cancel it. For what it found, have it fixed with janus.retry, or say with janus.issues why it stays."
-    )
 }
 
 /// A subtask just put on the board, as `orchestrate` answers: who has it and what it waits for.
@@ -979,11 +510,6 @@ fn started(d: &SubtaskDef, lang: Lang) -> String {
     tr!(lang, "{}→{}（{deps}）", "{}→{} ({deps})", d.id, d.member)
 }
 
-/// A session's context share `ratio` and the limit for continuing in it, as percentages.
-fn context_over(ratio: f64) -> (String, String) {
-    (format!("{:.0}%", ratio * 100.0), format!("{:.0}%", CONTINUE_CONTEXT_LIMIT * 100.0))
-}
-
 /// What a held `wait` that comes back with subtasks still open adds where the end of the lead's
 /// turn is its report (`Run::lead_turn_reports`): during its goal it was told to end its turn, and
 /// that the goal goes on.
@@ -997,7 +523,7 @@ fn wait_again(run: &Run) -> &'static str {
     )
 }
 
-/// One-line live heartbeat per running subtask when `janus.wait` times out, and how many wait to
+/// One-line live heartbeat per running subtask when `wait` times out, and how many wait to
 /// start and on what; `cap` is how many subtasks the run works on at once.
 fn running_pulse(run: &Run, cap: usize) -> String {
     let now = now_ms();

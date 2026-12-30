@@ -130,17 +130,25 @@ def worktrees(ctx, c):
       "负责人这一轮没解决时再次交付说明仍是这样，同一个冲突不再自动交给负责人")
     lost.wait_status("delivered")
     lost.act("message", member="lead", text="帮我合并进去 [merge]")
-    asked = lost.wait_event("run.merge_asked", actor="lead")
-    said = wait(lambda: [e["data"]["text"] for e in lost.has("member.message", actor="lead") if "没能合并" in e["data"]["text"]], "负责人读到为什么没能合并")[0]
+    wait(lambda: len(lost.has("run.delivered")) == 3, "负责人试过之后再次交付", 60)
     lost.wait_status("delivered")
-    c(asked["data"]["asked"]["text"] == "帮我合并进去 [merge]" and "a.txt" in said and "git rebase" in said
-      and not lost.has("run.merged") and _git(t.repo, "rev-parse", "HEAD").strip() == head,
-      f"用户要求合并时仍然冲突：告诉负责人怎么解决，下一次交付时再合并，用户的分支不动（{said.splitlines()[0]}）")
+    c("merge refused" in t.fake.calls() and not lost.has("run.merged") and _git(t.repo, "rev-parse", "HEAD").strip() == head,
+      "用户要求合并时仍然冲突：git 拒绝，用户的分支不动，也不记成合并了")
+    # The lead settles the conflict in the copy and merges it with git.
+    copy = b if won is first else a
+    _git(copy, "reset", "-q", "--soft", head)
+    with open(f"{copy}/a.txt", "w") as f:
+        f.write("T1\nT2\n")
+    _git(copy, "commit", "-q", "-am", "both")
+    lost.say("两边都留着，合并进去 [merge]")
+    merged = lost.has("run.merged")[-1]["data"]
+    c(merged["by"] == "lead" and merged["result"] == _git(t.repo, "rev-parse", "HEAD").strip() and read_file(f"{t.repo}/a.txt") == "T1\nT2\n",
+      f"解决冲突后负责人用 git 合进 {branch}：Janus 认出来，记下是谁合的、哪个提交（{merged}）")
+    c(kept(), "负责人用 git 合并时，用户改了没提交的 README.md 原样保留")
 
-    text, err = won.lead().call("merge", {"message": won.say("合并了吗？没有就合并")})
-    c(not err and "没有新的改动要合并" in text and len(won.has("run.merged")) == 1
-      and _git(t.repo, "rev-parse", "HEAD").strip() == head,
-      f"结果已经在分支里时要求合并：不再提交，照实说（{text}）")
+    before = _git(t.repo, "rev-parse", "HEAD").strip()
+    won.say("合并了吗？")
+    c(len(won.has("run.merged")) == 1 and _git(t.repo, "rev-parse", "HEAD").strip() == before, "结果已经在分支里时再问一次，不再记一次合并")
     # After the delivery the person asks the lead for more and for a commit: committed in the
     # worktree, it is delivered again, and that delivery brings the lead's commit to the branch.
     # The person already has the same more.md, not committed: it is no reason to stop.

@@ -181,8 +181,8 @@ pub fn settle_questions_definition(lang: Lang) -> Value {
     let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
     json!({
         "description": t(
-            "用户在对话里答了你用 ask_user 交出的问题时，按编号撤回这几个问题：它们离开用户的收件箱，卡片写明用户在对话里回复了。用户发给你的消息后面列着还在等回答的问题和它们的编号。只撤回这条消息答到的；没答到的不用撤回，也不用再问，照常等用户回答。",
-            "When the user answered questions you handed them with ask_user in the conversation instead, withdraw those questions by number: they leave the user's inbox, and the card says the user replied in the conversation. The user's messages to you are followed by the questions still waiting for an answer, with their numbers. Withdraw only those the message answers; leave the rest, without asking again: they still wait for the user."
+            "用户在对话里答了你交给用户的问题时，按编号撤回这几个问题：它们离开用户的收件箱，卡片写明用户在对话里回复了。用户发给你的消息后面列着还在等回答的问题和它们的编号。只撤回这条消息答到的；没答到的不用撤回，也不用再问，照常等用户回答。",
+            "When the user answered questions you handed them in the conversation instead, withdraw those questions by number: they leave the user's inbox, and the card says the user replied in the conversation. The user's messages to you are followed by the questions still waiting for an answer, with their numbers. Withdraw only those the message answers; leave the rest, without asking again: they still wait for the user."
         ),
         "inputSchema": {
             "type": "object",

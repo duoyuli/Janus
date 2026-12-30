@@ -42,7 +42,7 @@ impl OutputKind {
 wire_enum! {
     /// Why a subtask starts again, as `subtask.reopened` records it (`data.reason`).
     pub enum ReopenReason {
-        /// The lead's `retry`.
+        /// The lead's `redo` or `send`.
         LeadRetry = "lead.retry",
         /// Dropped only because an upstream subtask was cancelled; it comes back with that subtask's retry.
         UpstreamRetry = "upstream.retry",
