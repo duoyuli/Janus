@@ -14,9 +14,9 @@ from scenarios.steward import ask, call, press, same_view, shot
 from stand_in_steward import stand_in_sidecar
 
 
-@scenario("steward_chats", own=True, budget=60)
+@scenario("steward_chats", own=True, budget=75)
 def steward_chats(ctx, c):
-    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；应用显示的每一块都和服务端的视图一致"""
+    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；对话做到一半时 Janus 重启，管家的对话里写明没做完，再重启一次不重复，再说一句它就接着做；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -178,3 +178,23 @@ def run(ctx, c):
     members = wait(lambda: ctx.api("GET", ctx.at(sent))["run"]["snapshot"].get("members"), "对话的成员准备好", 30)
     c(said == f["goal"] and "先给计划再动手" in said and [m["employee"] for m in members] == ["recruiter"],
       "和招聘顾问的对话第一条就是这个目标，里面有这条记忆")
+
+    # Janus restarts while a chat is at work, twice: the conversation says so once, of that chat alone. More goes on.
+    before = [r["id"] for r in chats()]
+    ask(ctx, "再查一下首屏", call("dispatch", {"goal": "[slow] 查首屏为什么慢", "to": agent}))
+    ctx.api("POST", f"/api/steward/dispatches/{drafts(server())[0]['id']}/send", {"project": "", "who": {"agent": agent}})
+    cut = wait(lambda: next((r["id"] for r in chats() if r["id"] not in before), None), "开了一个对话", 30)
+    wait(lambda: ctx.run(cut).has("session.prompt"), "它在做", 60)
+    restarted = lambda a: [m for m in a["messages"] if m["kind"] == "team" and "Janus 重启了" in m["text"]]
+    for _ in range(2):
+        ctx.server.stop()
+        ctx.server.start()
+        wait(lambda: restarted(server()), "管家的对话写明被重启打断", 30)
+    time.sleep(1)
+    told = restarted(server())
+    c(len(told) == 1 and told[0]["parts"]["solo"] == cut and "再说一句，它就接着做" in told[0]["text"],
+      f"做到一半时重启两次，管家的对话只写一次，能打开那个对话；空闲的几个对话不写（{told[0]['text']}）")
+    ask(ctx, "接着查", call("send", {"to": cut, "text": "接着查首屏"}))
+    back = wait(lambda: [m for m in server()["messages"] if m["kind"] == "team" and m["parts"]["solo"] == cut and m not in told], "回复写回来", 60)
+    c(len(back) == 1 and "回复：" in back[0]["text"] and "接着查首屏" in back[0]["text"], "跟管家再说一句，那个对话就接着做，回复写回管家的对话")
+    same_view(ctx, "应用的对话里也写着被重启打断", restarted, *page(""), want=bool)

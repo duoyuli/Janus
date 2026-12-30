@@ -15,7 +15,8 @@ use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use janus_model::session::delivery::Delivery;
+use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::status::MemberStatus;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -227,6 +228,45 @@ pub fn held_when_stopped(events: &[Event], whose: impl Fn(&Event) -> bool) -> bo
             EventKind::SessionInterrupted => e.data.as_ref().is_none_or(|d| d["finish"] != true),
             _ => false,
         })
+}
+
+/// The events `left_in_a_turn` reads.
+pub const TURNS: [EventKind; 11] = [
+    EventKind::UserMessage,
+    EventKind::SessionPrompt,
+    EventKind::SessionInterrupted,
+    EventKind::MemberStatus,
+    EventKind::RunDelivered,
+    EventKind::RunRoundStopped,
+    EventKind::RunCancelled,
+    EventKind::RunFailed,
+    EventKind::RunInterrupted,
+    EventKind::LeadFailed,
+    EventKind::QuotaRanOut,
+];
+
+/// Whether `events` (`TURNS`) of a run or a chat end in a turn of its lead's, or with something said to it that has
+/// yet to begin one. A note of Janus's own waits for the next turn and begins none.
+pub fn left_in_a_turn(events: &[Event]) -> bool {
+    events.iter().fold(false, |going, e| {
+        let d = e.data.as_ref().unwrap_or(&Value::Null);
+        match e.kind() {
+            EventKind::RunDelivered
+            | EventKind::RunRoundStopped
+            | EventKind::RunCancelled
+            | EventKind::RunFailed
+            | EventKind::RunInterrupted
+            | EventKind::LeadFailed
+            | EventKind::QuotaRanOut => false,
+            _ if !e.in_lead_session() => going,
+            EventKind::UserMessage => going || e.actor() == Actor::User || HandedBy::of(d).is_some(),
+            EventKind::SessionPrompt => going || PromptChannel::of(d).is_some_and(PromptChannel::opens_turn),
+            // Stopped by the person, who has it now.
+            EventKind::SessionInterrupted => false,
+            EventKind::MemberStatus => going && d["status"] != MemberStatus::WaitingForInput.as_str(),
+            _ => going,
+        }
+    })
 }
 
 #[cfg(test)]

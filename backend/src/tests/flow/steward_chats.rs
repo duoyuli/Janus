@@ -452,3 +452,64 @@ async fn an_approval_of_its_chat_is_decided_by_number() {
     assert_eq!(approvals, 1, "told once");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Janus restarts, as every update does, in the middle of what the steward handed to Agents, one in a project and one
+/// in no project: the conversation says so of each, once however often it restarts, also after the chat was opened to
+/// look at it. What is said next goes on; with its turn over, a restart says nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_in_the_middle_of_a_chats_turn_is_written_back() {
+    let mut h = super::steward_named::notes("steward-chat-restart");
+    say(&h.app, &format!("call dispatch {}", json!({ "project": "笔记", "to": "Fake", "goal": "理一理 [slow]" })))
+        .await;
+    say(&h.app, &format!("call dispatch {}", json!({ "to": "Fake", "goal": "查白屏 [slow]" }))).await;
+    say(&h.app, "派1").await;
+    let ids: Vec<String> = chats(&h.app).into_iter().map(|r| r.id).collect();
+    assert_eq!(ids.len(), 2);
+    for id in &ids {
+        wait_until(&h.app, id, "at work", |e| has(e, "session.prompt")).await;
+    }
+    let told = |app: &App| -> Vec<(String, String)> {
+        let all = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team);
+        let of = |m: &janus_steward::store::Message| app.k.db.team_messages_of(&[m.id.as_str()]).unwrap();
+        all.flat_map(|m| of(&m).into_iter().map(move |t| (t, m.text.clone())))
+            .filter(|(t, _)| t.kind == TeamMessageKind::Failed)
+            .map(|(t, text)| (t.run, text))
+            .collect()
+    };
+    for n in 0..3 {
+        restarted(&mut h).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let told = told(&h.app);
+        assert_eq!(told.len(), 2, "restart {n}: {told:?}");
+        for id in &ids {
+            let (_, text) = told.iter().find(|(run, _)| run == id).unwrap();
+            assert!(text.contains("Janus 重启了，这一轮没做完。再说一句，它就接着做。"), "{text}");
+        }
+        if n == 1 {
+            // Looked at, its session is open, with nothing going on in it.
+            h.app.holding.request_action(&ids[0], &req(json!({ "type": "open" }))).await.unwrap();
+            wait_until(&h.app, &ids[0], "open", |e| {
+                data_of(e, "member.status").iter().any(|d| d["note"] == "session_open")
+            })
+            .await;
+        }
+    }
+    for (n, id) in ids.iter().enumerate() {
+        say(&h.app, &format!("接着做\ncall send {}", json!({ "to": id, "text": "接着做" }))).await;
+        let back = wait_replies(&h.app, n + 1).await;
+        assert!(back[n].text.contains("接着做"), "{}", back[n].text);
+    }
+    restarted(&mut h).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(told(&h.app).len(), 2, "their turns were over");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Janus stops at once and starts again, the steward's conversation listening.
+async fn restarted(h: &mut Harness) {
+    stop(&h.app).await;
+    h.app = served_app(&h.dir, |_| {});
+    h.app.recover().unwrap();
+    janus_steward::testkit::stand_in_sidecar(&h.app.steward);
+    h.app.steward.watch_team_messages();
+}
