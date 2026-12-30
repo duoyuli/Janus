@@ -620,6 +620,8 @@ def renamed_since(wrote, old_version):
             project["who"] = {"agent": "claude"}
     if old_version < LIAISON_WATCHES:
         for loop in now["值班"].values():
+            # The packed home was written down with who watched and whom it handed to.
+            loop.pop("by", None), loop.pop("to", None)
             if loop["name"] == ONLY_TELLS:
                 loop["prompt"] += "\n\n只告诉我，不派活。"
     return now
