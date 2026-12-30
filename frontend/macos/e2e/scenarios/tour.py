@@ -38,7 +38,7 @@ def tour(ctx, c):
             c(st["tour"]["at"] == i and st["tour"]["target"] == target and (target is None or st["tour"]["spot"]) and not st["tour"]["problems"],
               f"{step}：指着 {target or '（无，卡片居中）'}，它在屏幕上，回放没有报错")
             if step == "send":
-                c("「交给…」" in st["tour"]["text"], f"卡片说要点的按钮：{st['tour']['text']}")
+                c("「交给…」" in st["tour"]["text"] and "接口人" in st["tour"]["text"], f"卡片说要点的按钮，和平时默认交给接口人：{st['tour']['text']}")
             # The layers redraw a moment after the page moves (they follow the screen five times a second).
             time.sleep(0.5)
             print("   tour state:", ctx.app.do(f"shot tour-{i:02d}-{step}")["tour"])

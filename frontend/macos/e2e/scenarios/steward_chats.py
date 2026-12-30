@@ -16,7 +16,7 @@ from stand_in_steward import stand_in_sidecar
 
 @scenario("steward_chats", own=True, budget=60)
 def steward_chats(ctx, c):
-    """管家把事转交给对话：交给一个人的 dispatch 起草成一个对话，草稿写着和谁、在哪里做，没写项目的是临时对话；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；写了项目的草稿在这个项目里做，不写谁来做就是项目默认的那个人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；应用显示的每一块都和服务端的视图一致"""
+    """管家把不属于任何项目的事交给临时对话：草稿写着和哪个 Agent，数字员工和团队都被拒；在应用里从草稿的卡片派出后，管家开的对话以目标和用户原话开头，侧栏标着来自管家；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；「今天」的「交出去的」列出它；用户在对话里自己说了话就算接手，之后不再写回；写了项目的草稿交给接口人，写文件夹的路径被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；项目记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「项目记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -38,26 +38,32 @@ def run(ctx, c):
     chats = lambda: [r for r in ctx.api("GET", "/api/records?limit=500")["records"] if r["kind"] == "chat" and r.get("origin") == "steward"]
     drafts = lambda a: a["projects"]["drafts"]
 
+    # Work in no project is for an Agent alone, whoever the model names.
+    for who in (m1, t.preset["name"]):
+        ask(ctx, "调研一下 Safari 白屏", call("dispatch", {"goal": "调研 Safari 白屏的成因", "who": who}))
+        refused = server()["messages"][-1]["text"]
+        c("临时对话" in refused and "Agent" in refused and drafts(server()) == [], f"临时对话交给「{who}」被拒，没有草稿（{refused[:60]}）")
+
     # A draft for a chat: who it is with, in no project; nothing starts yet.
-    ask(ctx, "调研一下 Safari 白屏", call("dispatch", {"goal": "调研 Safari 白屏的成因", "who": m1}))
+    ask(ctx, "调研一下 Safari 白屏", call("dispatch", {"goal": "调研 Safari 白屏的成因", "who": agent}))
     st = same_view(ctx, "应用的对话上方列出对话的草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])[0]
-    with_m1 = d["to"]
-    c(d["target"] == "chat" and d["to"].startswith("和 ") and d["to"].endswith("的对话") and d["who"] == {"employee": m1}
-      and (d["project"], d["projectName"]) == ("", "临时对话") and d["sheetTitle"] == "开始对话" and chats() == [],
-      f"交给一个人时起草成一个对话：和谁（{d['to']}）、没写项目就是临时对话，还没开始")
-    code, text = ctx.api_error("POST", f"/api/steward/dispatches/{d['id']}/send", {"who": {"preset": t.preset["id"]}})
-    c(code == 400 and "临时对话只能和一个人" in text and [x["id"] for x in drafts(server())] == [d["id"]],
-      f"临时对话不能交给团队，草稿原样等着（{text[:40]}）")
+    c(d["to"].startswith("和 ") and d["to"].endswith("的对话") and d["who"] == {"agent": agent}
+      and (d["project"], d["projectName"]) == ("", "临时对话") and chats() == [],
+      f"没写项目就起草一个临时对话：和谁（{d['to']}），还没开始")
+    for who in ({"preset": t.preset["id"]}, {"employee": m1}):
+        code, text = ctx.api_error("POST", f"/api/steward/dispatches/{d['id']}/send", {"who": who})
+        c(code == 400 and "临时对话只能交给一个 Agent" in text and [x["id"] for x in drafts(server())] == [d["id"]],
+          f"派出时换成{'团队' if 'preset' in who else '数字员工'}也被拒，草稿原样等着（{text[:40]}）")
     if app:
         st = app.do("open steward", "steward-tab", f"steward-draft-show {d['id']}", "shot steward-chats-draft")
         mine = next(x for x in st["stewardDrafts"] if x["id"] == d["id"])
-        c((mine["project"], mine["who"]) == (None, {"employee": m1}) and drawn(app.picture("steward-chats-draft")),
-          "应用：对话里草稿的卡片画出来了，能改在哪里做和和谁（steward-chats-draft.png）")
+        c((mine["project"], mine["who"]) == (None, {"agent": agent}) and drawn(app.picture("steward-chats-draft")),
+          "应用：对话里草稿的卡片画出来了，能改在哪里做和和哪个 Agent（steward-chats-draft.png）")
 
     # Sent from its card: a chat the steward started, opening with the goal and the person's words.
     press(ctx, f"steward-dispatch-draft {d['id']}",
-          "POST", f"/api/steward/dispatches/{d['id']}/send", {"project": "", "who": {"employee": m1}})
+          "POST", f"/api/steward/dispatches/{d['id']}/send", {"project": "", "who": {"agent": agent}})
     chat = wait(lambda: next((r["id"] for r in chats()), None), "从卡片派出后开了一个管家的对话", 30)
     first = next(e for e in ctx.api("GET", ctx.at(chat))["events"] if e["type"] == "user.message")
     said = first["data"].get("text", first["text"])
@@ -89,17 +95,17 @@ def run(ctx, c):
     time.sleep(2)
     c(len(notes(server())) == 1, "用户在对话里自己说了话，就算接手，这一轮不再写回管家的对话")
 
-    # A project may be named, a folder's path is refused; nobody named, the project's own default
-    # does it, an Agent. A draft declined in the app opens no chat.
-    folder, agent = ctx.path("steward-chats", "chats", "notes"), t.agent()
+    # A project may be named, a folder's path is refused; its work is 接口人's, not its default
+    # Agent's. A draft declined in the app opens no chat.
+    folder, desk = ctx.path("steward-chats", "chats", "notes"), t.liaison()
     ctx.api("POST", "/api/setup/projects", {"id": "steward-chats-notes", "name": "笔记", "path": folder, "who": {"agent": agent}})
     ask(ctx, "整理笔记里的待办", call("dispatch", {"goal": "整理待办", "project": ctx.path("steward-chats", "elsewhere")}),
         call("dispatch", {"goal": "整理笔记里的待办", "project": "笔记"}))
     said = server()["messages"][-1]["text"]
     st = same_view(ctx, "应用的对话上方列出在项目里做的草稿", drafts, *page(""), want=bool)
     d = drafts(st["steward"])
-    c("的项目：用 list_projects 看有哪些" in said and [(x["project"], x["target"], x["who"]) for x in d] == [("steward-chats-notes", "chat", {"agent": agent})],
-      f"管家只能写项目的名字，写文件夹的路径被拒；没写谁来做，就和这个项目默认的 Agent 开对话（{d[0]['projectName']} · {d[0]['to']}）")
+    c("的项目：用 list_projects 看有哪些" in said and [(x["project"], x["who"]) for x in d] == [("steward-chats-notes", {"employee": desk})],
+      f"管家只能写项目的名字，写文件夹的路径被拒；项目里的事交给接口人（{d[0]['projectName']} · {d[0]['to']}）")
     press(ctx, f"steward-decline-draft {d[0]['id']}", "POST", f"/api/steward/dispatches/{d[0]['id']}/decline")
     same_view(ctx, "应用里不派这份草稿", drafts, want=lambda x: x == [])
     c([r["id"] for r in chats()] == [chat], "在应用里不派：草稿在应用和服务端都没了，没有开新的对话")
@@ -126,7 +132,7 @@ def run(ctx, c):
     c(first["data"].get("text", first["text"]) == f["goal"], "对话的第一条就是用户看过的目标")
     st = same_view(ctx, "应用的跟进写着交给的对话", open_ups, *page("followUps"), want=lambda fs: fs[0]["sent"])
     went = open_ups(st["steward"])[0]["sent"]
-    c(went["solo"] == sent and went["to"] == with_m1 and went["open"] == "看对话" and went["line"],
+    c(went["solo"] == sent and went["to"].startswith("和 ") and went["to"].endswith("的对话") and went["open"] == "看对话" and went["line"],
       f"交出后跟进写着{went['to']}，现在{went['line']}，能打开对话")
     c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"who": {"employee": m1}, "goal": f["goal"]})[0] == 400
       and len(chats()) == len(before) + 1, "一条跟进只交一次")

@@ -142,19 +142,15 @@ def hub_asks(ctx, c):
 
 @scenario("hub-steward", own=True, budget=90)
 def hub_steward(ctx, c):
-    """管家把事交给接口人：它看得到谁可以派活，照项目的开关先写草稿，派出后是和接口人的对话；接口人派出的活要审批时，管家的对话里写着编号，用户没点到编号时管家替他批准被拒，点到以后批准发到那件活；要管家直接给那件活带话被拒，让它转给接口人；用户在接口人的对话里说了话以后，管家不再写"""
+    """管家把事交给接口人：照项目的开关先写草稿，派出后是和接口人的对话；接口人派出的活要审批时，管家的对话里写着编号，用户没点到编号时管家替他批准被拒，点到以后批准发到那件活；要管家直接给那件活带话被拒，让它转给接口人；用户在接口人的对话里说了话以后，管家不再写"""
     with ctx.private("hub-steward") as ctx:
         stand_in_sidecar(ctx.home, ctx.python)
         server = lambda: ctx.api("GET", "/api/steward?lang=zh")
         said = lambda answer: next(m["text"] for m in server()["messages"] if m["id"] == answer["id"])
         ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": "sk-e2e-hub-steward-0123"})
         ctx.api("POST", "/api/steward/consent", {"agree": True})
-        t, desk, pid = desk_team(ctx, "hub-steward")
-        people = said(ask(ctx, "谁能做", call("list_people", {})))
-        # A default employee's other name may stand between its id and what it does.
-        line = lambda id_: next((x for x in people.splitlines() if f"（{id_}，" in x or f"（{id_}）" in x), "")  # noqa: E731
-        c("可以派活）" in line(desk) and line(t.member("worker")) and people.count("可以派活") == 1, f"管家看得到谁可以派活，只有接口人（{people}）")
-        ask(ctx, "对账太乱了，理一理", call("dispatch", {"project": pid, "who": desk, "goal": "理一理对账"}))
+        t, _, pid = desk_team(ctx, "hub-steward")
+        ask(ctx, "对账太乱了，理一理", call("dispatch", {"project": pid, "goal": "理一理对账"}))
         draft = wait(lambda: server()["projects"]["drafts"], "先写草稿", 30)[0]
         ask(ctx, f"派{draft['code']}")
         chat = ctx.run(wait(lambda: [r["id"] for p in ctx.api("GET", "/api/sidebar?lang=zh")["projects"] if p["id"] == pid for r in p["records"]], "开了和接口人的对话", 30)[0])

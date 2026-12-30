@@ -54,6 +54,11 @@ class Ctx(lib.Ctx):
         self.api("POST", "/api/agents/claude-e2e/check")
         wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
 
+    def liaison(self):
+        """接口人 on the scripted agent, so that it can take the projects' work."""
+        now = next(e for e in self.api("GET", "/api/setup")["employees"] if e["id"] == "liaison")
+        self.api("POST", "/api/setup/employees", {k: v for k, v in now.items() if k != "seedUpdates"} | {"agent": "claude-e2e"})
+
     def project(self, id_, folder, name=None):
         return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"agent": "claude-e2e"}})
 

@@ -228,10 +228,11 @@ def project(ctx, c):
 
 @scenario("steward-direct", beside=True)
 def steward_direct(ctx, c):
-    """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家派活不留草稿，关掉后又先起草"""
+    """项目页的「让管家直接开工」：管家设好才有；打开先问，取消就拨回去，答应了才存；打开后管家直接交给接口人，不留草稿，关掉后又先起草"""
     server = begin(ctx)
     ctx.hire()
     ctx.checked()
+    ctx.liaison()
     ctx.project("ledger", "账本")
     name = "让管家直接开工"
     direct = lambda: next(r for r in server.view()["projects"]["rows"] if r["id"] == "ledger")["autoDispatch"]
@@ -253,14 +254,15 @@ def steward_direct(ctx, c):
     fits(app, c, "有管家开关的项目页")
 
     app.until(lambda s: s["screen"] == "steward", "去管家页", "open steward")
-    tell(app, call("dispatch", {"goal": "整理旧账", "project": "账本", "who": ctx.employee}))
+    tell(app, call("dispatch", {"goal": "整理旧账", "project": "账本"}))
     wait(lambda: len(chats()) == 1, "管家直接开了工", 60)
-    c(not server.view()["projects"]["drafts"], "打开后直接派出，不留草稿")
+    with_ = [m["employee"] for m in ctx.api("GET", f"/api/solos/{chats()[0]['id']}")["run"]["snapshot"]["members"]]
+    c(not server.view()["projects"]["drafts"] and with_ == ["liaison"], f"打开后直接交给接口人，不留草稿（{with_}）")
     app.until(lambda s: name in s["on"] and not s["stewardWorking"], "回到项目页", "open project:ledger")
     app.do("answer no", f"click {name}")
     app.until(lambda s: name not in s["on"] and direct() is False, "关掉不问，马上生效")
     app.do("open steward")
-    tell(app, call("dispatch", {"goal": "核对月账", "project": "账本", "who": ctx.employee}))
+    tell(app, call("dispatch", {"goal": "核对月账", "project": "账本"}))
     wait(lambda: server.view()["projects"]["drafts"], "又先起草", 60)
     c(len(chats()) == 1, "关掉后先写成草稿，没有开始")
     st = app.do()
