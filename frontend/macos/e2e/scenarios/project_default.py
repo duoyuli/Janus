@@ -11,8 +11,21 @@ DEFAULT = "默认交给谁"
 def project_default_agent(ctx, c):
     """项目默认只能交给一个 Agent：存成团队或数字员工被拒绝；新建项目和项目设置的「默认交给谁」只列 Agent，没有团队、数字员工和找招聘顾问，新项目先选好服务端给的那个；在设置里换一个，存下后开始页跟着换，也能为这一次换成团队；整理项目记忆的人空着时写「跟着项目默认的 Agent」，仍能选数字员工"""
     with ctx.private("project-default-agent") as ctx:
+        # Opened before any Agent can work, the form takes the default once there is one.
+        chosen = lambda name: f"{DEFAULT}：{name}"  # noqa: E731
+        if ctx.app:
+            ctx.app.until(lambda s: chosen("") in s["clickable"], "没有能用的 Agent 时，新建项目的「默认交给谁」空着", "new-project", "shot project-default-late-empty")
         t = ctx.team("project-default-agent", members=("m1",))
         agent, pid = t.agent(), t.project["id"]
+        if ctx.app:
+            st = ctx.app.until(lambda s: chosen(t.member_agent["name"]) in s["clickable"], "Agent 检查通过后，开着的表单自动补上它", "shot project-default-late", timeout=30,
+                               show=lambda s: (s["sheet"], s["clickable"]))
+            # The same form: whoever is there stays when one more can work.
+            c(chosen("") not in st["clickable"] and drawn(ctx.app.picture("project-default-late")), "应用：没有重开表单（project-default-late.png）")
+            ctx.api("POST", f"/api/agents/{t.lead_agent['id']}/check")
+            ctx.app.until(lambda s: next((a["phase"] for a in s["agents"] if a["id"] == t.lead_agent["id"]), None) == "ok", "又一个 Agent 检查通过", timeout=90)
+            c(chosen(t.member_agent["name"]) in ctx.app.do()["clickable"], "又有 Agent 能用，已经补上的不动")
+            ctx.app.do("close-sheet")
         project = lambda: next(p for p in ctx.api("GET", "/api/setup")["projects"] if p["id"] == pid)  # noqa: E731
         ctx.api("POST", "/api/setup/projects", {"id": pid, "who": {"agent": agent}})
         for who in ({"preset": t.preset["id"]}, {"employee": t.member("m1")}, {"team": {"lead": t.preset["lead"], "seats": t.preset["seats"]}}):

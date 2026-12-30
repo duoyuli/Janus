@@ -98,6 +98,7 @@ package struct AgentField: View {
     let label: String
     @Local private var open = false
     @Local private var probe = UUID()
+    @Local private var chosen = UUID()
     package init(store: AppStore, agent: Binding<String?>, label: String) {
         self.store = store
         _agent = agent
@@ -116,6 +117,8 @@ package struct AgentField: View {
         .accessibilityLabel(label)
         .accessibilityValue(person?.name ?? "")
         .probedButton(label, id: probe) { open.toggle() }
+        // Who is chosen, for a scenario to read: nothing else says what a form holds before it is saved.
+        .probedButton("\(label)：\(person?.name ?? "")", id: chosen) { open.toggle() }
         .picker(isPresented: $open, width: 330) {
             ForEach(store.everyAgent, id: \.self) { one in
                 OneRow(store: store, one: one, on: one.id == agent) {
