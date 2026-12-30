@@ -16,7 +16,7 @@ wire_enum! {
 }
 
 /// A status in a word or two, and its colour.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Pill {
     pub text: String,
     pub tone: Tone,

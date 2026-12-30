@@ -3,6 +3,7 @@
 //! inspector's lists of changes, files and deliverables, each subtask page's trace and setting,
 //! and the project page's notes on where the run works.
 
+use super::acts::Purpose;
 use super::aside::SectionNote;
 use super::dispatched::{Dispatched, DispatchedFrom};
 use super::docs::{Doc, Source, tilde};
@@ -214,6 +215,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         EventKind::SubtaskSucceeded
         | EventKind::ApprovalGranted
         | EventKind::RunMerged
+        | EventKind::WorkMerged
         | EventKind::IssueResolved
         | EventKind::ToolCompleted => "done",
         EventKind::WorkDispatched => "assign",
@@ -258,7 +260,8 @@ pub(super) fn event_tone(kind: EventKind) -> Option<Tone> {
         | EventKind::ApprovalGranted
         | EventKind::InputAnswered
         | EventKind::RunDelivered
-        | EventKind::RunMerged => Some(Tone::Green),
+        | EventKind::RunMerged
+        | EventKind::WorkMerged => Some(Tone::Green),
         EventKind::QuestionAsked
         | EventKind::QuestionEscalated
         | EventKind::QuestionReturned
@@ -838,6 +841,9 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
     });
     let plain = |kind: &'static str, text: String, tone: Tone| Some(Detail { kind, text, tone });
     let detail = match kind {
+        EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted if Purpose::of_call(e).is_some() => {
+            None
+        }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => {
             let after = if kind == EventKind::ToolStarted {
                 l.pick("等待返回…", "Waiting for the result…").to_string()
@@ -873,7 +879,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             Tone::Gray,
         ),
         EventKind::ResultSubmitted => {
-            let unresolved = super::lines::unresolved_lines(d, l);
+            let unresolved = super::outcome::gaps(d, l);
             (!unresolved.is_empty()).then(|| Detail { kind: "note", text: unresolved.join("\n"), tone: Tone::Gray })
         }
         EventKind::ApprovalRequested => {
@@ -887,7 +893,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         attempt,
         mark: if quiet(e) { EventMark { icon: "dot", tone: None } } else { event_mark(kind) },
         who: w.name(&e.actor),
-        text: janus_model::record::said::said(e, l),
+        text: super::acts::in_a_word(e, l),
         detail,
     }
 }

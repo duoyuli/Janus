@@ -26,6 +26,9 @@ pub trait NumbersDb {
 
     /// The request that is number `n` in `place`; `None` when there is no such number there.
     fn numbered(&self, place: &str, n: i64) -> Result<Option<NumberedRequest>>;
+
+    /// Every number given in `place`, with the request it stands for.
+    fn numbers_in(&self, place: &str) -> Result<Vec<(i64, NumberedRequest)>>;
 }
 
 impl NumbersDb for Db {
@@ -38,6 +41,13 @@ impl NumbersDb for Db {
         let sql = "SELECT record_id, key FROM request_numbers WHERE place = ?1 AND n = ?2";
         let read = |r: &rusqlite::Row<'_>| Ok(NumberedRequest { record_id: r.get(0)?, key: r.get(1)? });
         Ok(self.conn().query_row(sql, params![place, n], read).optional()?)
+    }
+
+    fn numbers_in(&self, place: &str) -> Result<Vec<(i64, NumberedRequest)>> {
+        let conn = self.conn();
+        let mut st = conn.prepare("SELECT n, record_id, key FROM request_numbers WHERE place = ?1 ORDER BY n")?;
+        let read = |r: &rusqlite::Row<'_>| Ok((r.get(0)?, NumberedRequest { record_id: r.get(1)?, key: r.get(2)? }));
+        Ok(st.query_map(params![place], read)?.collect::<rusqlite::Result<_>>()?)
     }
 }
 
@@ -111,6 +121,8 @@ mod tests {
         assert_eq!(db.numbered("c1", 1).unwrap(), request("r2", "req-1"));
         assert_eq!(db.numbered("c1", 2).unwrap(), request("r1", "T1#1"));
         assert_eq!(db.number_of("c1", "r1", "T1#1").unwrap(), Some(2));
+        let all: Vec<_> = db.numbers_in("c1").unwrap().into_iter().map(|(n, r)| (n, r.record_id)).collect();
+        assert_eq!(all, [(1, "r2".to_string()), (2, "r1".to_string())]);
         // A number nobody has there, and a request that was never put there.
         assert_eq!(db.numbered("r1", 3).unwrap(), None);
         assert_eq!(db.numbered("elsewhere", 1).unwrap(), None);

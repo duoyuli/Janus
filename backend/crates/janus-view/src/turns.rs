@@ -9,15 +9,17 @@
 //! turn starts folded to its line, a running one too, which then names the step the agent is on;
 //! the detail opens every turn and every group of calls.
 
+use super::acts::{self, Purpose, Said};
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
 use janus_base::tr;
+use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::session::delivery::{Delivery, PromptChannel};
-use janus_model::tools::{CalledTool, JanusTool};
+use janus_model::tools::CalledTool;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -99,6 +101,12 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
     let msg = |id: &str| st.msgs.iter().find(|m| m.id == id);
     match e.kind() {
         EventKind::UserMessage => !present(&d["id"]),
+        // The card of what was asked says who settled it and with what.
+        EventKind::QuestionAnswered
+        | EventKind::ApprovalGranted
+        | EventKind::ApprovalDenied
+        | EventKind::InputAnswered => false,
+        EventKind::QuestionEscalated => st.run.kind != RecordKind::Goal && e.subtask.is_none(),
         // A Loop has no goal to open its session with; each wake is marked where it starts.
         EventKind::RunCreated => d["kind"] != "loop",
         // Shown beside the conversation (plan, controls, commands, usage, a retry), not in it.
@@ -205,14 +213,14 @@ pub(super) struct Stats {
     pub searches: usize,
     pub edited: usize,
     pub other: usize,
-    /// Janus's own tools: the board, or a Loop's duty tools.
-    pub board: usize,
-    /// Pages it published (`janus.publish_artifact`), which a chat without a board does too.
+    /// Pages it published (`janus.publish_artifact`).
     pub published: usize,
-    /// Work it handed to others, looked at and stopped (`janus.dispatch`, `dispatched`, `stop`).
-    pub dispatched: usize,
+    /// How things stand looked at, and the list of issues.
     pub looked: usize,
-    pub stopped: usize,
+    pub issues: usize,
+    pub waited: usize,
+    /// Calls of Janus's own that were refused.
+    pub refused: usize,
 }
 
 impl Stats {
@@ -237,14 +245,16 @@ impl Stats {
                 continue;
             }
             let tool = text(&d["tool"]);
-            match CalledTool::of(&tool) {
-                CalledTool::Janus(Some(JanusTool::PublishArtifact)) => s.published += 1,
-                CalledTool::Janus(Some(JanusTool::ReadArtifact)) => s.other += 1,
-                CalledTool::Janus(Some(JanusTool::Dispatch)) => s.dispatched += 1,
-                CalledTool::Janus(Some(JanusTool::Dispatched | JanusTool::Status)) => s.looked += 1,
-                CalledTool::Janus(Some(JanusTool::Stop)) => s.stopped += 1,
-                CalledTool::Janus(_) => s.board += 1,
-                CalledTool::Agent => match tool.as_str() {
+            match Purpose::of_call(e) {
+                Some(_) if acts::refused(e) => s.refused += 1,
+                Some(Purpose::Look) => s.looked += 1,
+                Some(Purpose::LookIssues) => s.issues += 1,
+                Some(Purpose::Wait) => s.waited += 1,
+                Some(Purpose::Publish) => s.published += 1,
+                Some(Purpose::Other) => s.other += 1,
+                // What it did is said in its own place.
+                Some(_) => {}
+                None => match tool.as_str() {
                     "execute" => s.commands += 1,
                     "read" => s.reads += 1,
                     "search" | "fetch" => s.searches += 1,
@@ -277,12 +287,12 @@ impl Stats {
         add(self.reads, ["读", "个文件"], ["Read ", "file"]);
         add(self.searches, ["搜索", "次"], ["Searched ", "time"]);
         add(self.edited, ["改", "个文件"], ["Edited ", "file"]);
-        add(self.board, ["用看板", "次"], ["Used the board ", "time"]);
-        add(self.dispatched, ["派活", "次"], ["Dispatched work ", "time"]);
+        add(self.waited, ["等协作者进展", "次"], ["Waited for the collaborators ", "time"]);
         add(self.looked, ["看进展", "次"], ["Checked progress ", "time"]);
-        add(self.stopped, ["停止派出的活", "次"], ["Stopped work ", "time"]);
+        add(self.issues, ["看问题", "次"], ["Looked at the issues ", "time"]);
         add(self.published, ["发布 Artifact", "次"], ["Published ", "artifact"]);
         add(self.other, ["其他操作", "次"], ["", "other action"]);
+        add(self.refused, ["退回", "次"], ["Turned back ", "time"]);
         parts.join(" · ")
     }
 }
@@ -475,16 +485,46 @@ struct Turn<'a> {
     items: Vec<&'a Event>,
     start: i64,
     end: i64,
+    /// The seq of its last event.
+    last: i64,
+    /// Which of its Janus calls are said elsewhere (`settle`); those with an event of their own are out
+    /// of `items` then.
+    said: Said,
+    /// Whose work it is, once `settle` took calls out.
+    by: String,
 }
 
 impl<'a> Turn<'a> {
     fn new(e: &'a Event, opener: bool) -> Turn<'a> {
-        Turn { id: e.seq, opener: opener.then_some(e), items: vec![], start: e.ts, end: e.ts }
+        Turn {
+            id: e.seq,
+            opener: opener.then_some(e),
+            items: vec![],
+            start: e.ts,
+            end: e.ts,
+            last: e.seq,
+            said: Said::default(),
+            by: String::new(),
+        }
+    }
+
+    /// Tell what its calls did from what they looked at (`acts`); `over` once it goes on no more.
+    fn settle(&mut self, over: bool, st: &RunState) {
+        self.by = self.member();
+        self.said = Said::of(&self.items, over, st);
+        let away = &self.said.away;
+        self.items.retain(|e| !away.contains(&e.seq));
+    }
+
+    /// What `e` is to this turn: a call with a line of its own stays in view.
+    fn role(&self, e: &Event) -> Role {
+        if self.said.here.contains(&e.seq) { Role::Pinned } else { role(e) }
     }
 
     fn push(&mut self, e: &'a Event) {
         self.items.push(e);
         self.end = e.ts;
+        self.last = e.seq;
     }
 
     /// Whose work the turn is: the first agent that did something in it.
@@ -505,7 +545,7 @@ impl<'a> Turn<'a> {
     fn reply(&self, running: bool) -> Option<(usize, usize)> {
         let last = self.items.iter().rposition(|e| e.kind() == EventKind::MemberMessage)?;
         let mut i = last;
-        while i > 0 && matches!(role(self.items[i - 1]), Role::Message | Role::Pinned) {
+        while i > 0 && matches!(self.role(self.items[i - 1]), Role::Message | Role::Pinned) {
             i -= 1;
         }
         // The first message of the reply: pinned items before it are not part of it.
@@ -515,7 +555,7 @@ impl<'a> Turn<'a> {
         let n = self.items.len();
         let end = self.items[last..]
             .iter()
-            .position(|e| !matches!(role(e), Role::Message | Role::Pinned))
+            .position(|e| !matches!(self.role(e), Role::Message | Role::Pinned))
             .map_or(n, |k| last + k);
         (!running || end == n).then_some((i, end))
     }
@@ -579,6 +619,23 @@ pub(super) struct Options<'a> {
     pub lang: Lang,
     /// Each changed file's lines by event and change, `(seq, index) → (added, removed)`.
     pub counts: &'a dyn Fn(i64, usize) -> (usize, usize),
+    pub st: &'a RunState,
+    /// The seqs of what a waiting lead heard, oldest first (`Post::is_news`).
+    pub news: &'a [i64],
+}
+
+impl Options<'_> {
+    /// `stats` of the turns from seq `from` to `to` in one line: with what came while they waited.
+    fn stats_line(&self, stats: &Stats, from: i64, to: i64) -> String {
+        let l = self.lang;
+        let n = self.news.iter().filter(|s| (from..=to).contains(*s)).count();
+        let news = match (n, l) {
+            _ if stats.waited == 0 || n == 0 => String::new(),
+            (1, Lang::En) => "1 new message".into(),
+            _ => tr!(l, "收到 {n} 条新消息", "{n} new messages"),
+        };
+        [news, stats.text(l)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
+    }
 }
 
 /// The rows to show for a conversation's shown events.
@@ -597,6 +654,7 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
             if !running && !(o.replaying && Some(k) == last_turn) {
                 t.items.retain(|e| e.kind() != EventKind::ToolStarted);
             }
+            t.settle(!running && !(o.replaying && Some(k) == last_turn), o.st);
             if !running && waits_only(&t) {
                 waits.push(t);
                 continue;
@@ -649,13 +707,15 @@ fn waits_only(t: &Turn<'_>) -> bool {
     if t.opener.is_some_and(|o| o.kind() != EventKind::SessionPrompt) {
         return false;
     }
+    if !t.said.away.is_empty() || !t.said.here.is_empty() {
+        return false;
+    }
     let mut waited = false;
     for e in &t.items {
         let quiet = match role(e) {
             Role::Tool => {
                 waited = true;
-                let called = CalledTool::of(&text(&data(e)["tool"]));
-                called.is(JanusTool::Wait) || called.janus().is_some_and(JanusTool::looks)
+                Purpose::of_call(e).is_some_and(Purpose::quiet)
             }
             Role::Injected => true,
             Role::Opener => e.kind() == EventKind::SessionPrompt,
@@ -676,7 +736,7 @@ fn waits_only(t: &Turn<'_>) -> bool {
 }
 
 /// Turns that only waited (`waits_only`): two or more in a row are one folded line,
-/// 「等组员进展 · 14 轮 · 用看板 20 次」, under the first one's id so the place stays put; one alone
+/// 「等协作者进展 · 14 轮 · 收到 5 条新消息」, under the first one's id so the place stays put; one alone
 /// is shown as it is. Opened, the line shows every call.
 fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) {
     if waits.len() < 2 {
@@ -686,11 +746,16 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
         return;
     }
     let turns: Vec<Turn<'_>> = std::mem::take(waits);
-    let (id, start, end, member) = (turns[0].id, turns[0].start, turns[turns.len() - 1].end, turns[0].member());
+    let (id, start, end, member) = (turns[0].id, turns[0].start, turns[turns.len() - 1].end, turns[0].by.clone());
+    let to = turns[turns.len() - 1].last;
     let all: Vec<&Event> = turns.iter().flat_map(|t| t.items.iter().copied()).collect();
-    let stats = Stats::of(&all, o.workdir).text(o.lang);
+    let stats = Stats::of(&all, o.workdir);
     let n = turns.len();
-    let head = tr!(o.lang, "等组员进展 · {n} 轮", "Waited for the team · {n} rounds");
+    let head = tr!(o.lang, "等协作者进展 · {n} 轮", "Waited for the collaborators · {n} rounds");
+    // The rounds are said already.
+    let news = o.stats_line(&stats, id, to);
+    let times = Stats { waited: stats.waited, ..Stats::default() }.text(o.lang);
+    let stats = news.split(" · ").filter(|s| *s != times).collect::<Vec<_>>().join(" · ");
     rows.push(Row::Head {
         id: head_id(id),
         turn: id,
@@ -708,7 +773,7 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
         if let Some(opener) = t.opener {
             rows.push(item(opener, Some(id), true));
         }
-        rows.extend(work_rows(&t.items, id, false, o));
+        rows.extend(work_rows(&t.items, id, false, &t.said, o));
     }
 }
 
@@ -735,9 +800,10 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
     let reply = if running && o.detail { None } else { t.reply(running) };
     let work: Vec<&Event> = t.items[..reply.map_or(t.items.len(), |r| r.0)].to_vec();
     let after: Vec<&Event> = reply.map_or(vec![], |r| t.items[r.1..].to_vec());
-    let has_work = !after.is_empty() || work.iter().any(|e| !matches!(role(e), Role::Pinned | Role::Opener));
+    let has_work = !after.is_empty() || work.iter().any(|e| !matches!(t.role(e), Role::Pinned | Role::Opener));
     if has_work || reply.is_some() || running {
-        let stats = Stats::of(&t.items, o.workdir).text(o.lang);
+        let calls: Vec<&Event> = t.items.iter().copied().filter(|e| t.role(e) == Role::Tool).collect();
+        let stats = o.stats_line(&Stats::of(&calls, o.workdir), t.id, t.last);
         let summary = if running {
             String::new()
         } else {
@@ -751,12 +817,12 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
             parts.join(" · ")
         };
         let step = (running && !o.detail)
-            .then(|| t.items.iter().rev().find(|e| role(e) == Role::Tool).map(|e| e.seq))
+            .then(|| t.items.iter().rev().find(|e| t.role(e) == Role::Tool).map(|e| e.seq))
             .flatten();
         rows.push(Row::Head {
             id: head_id(t.id),
             turn: t.id,
-            member: t.member(),
+            member: t.by.clone(),
             running,
             // The detail level opens every turn; the summary folds each to its line, its work a
             // click away.
@@ -769,7 +835,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
             gap: Gap::None,
         });
     }
-    rows.extend(work_rows(&work, t.id, running, o));
+    rows.extend(work_rows(&work, t.id, running, &t.said, o));
     if let Some((reply, end)) = reply {
         let mut texts: Vec<&Event> = vec![];
         let flush = |texts: &mut Vec<&Event>, rows: &mut Vec<Row>| {
@@ -802,7 +868,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
         }
         flush(&mut texts, rows);
         // Calls after its last words: work, folded with the turn.
-        rows.extend(work_rows(&after, t.id, running, o));
+        rows.extend(work_rows(&after, t.id, running, &t.said, o));
     }
     let files = edited(&t.items, o.counts);
     if !files.is_empty() {
@@ -852,7 +918,7 @@ fn ended_it(e: &Event) -> bool {
 
 /// The work of a turn, open: groups of calls, the agent's text between them, notes. Everything
 /// but what is pinned folds with the turn.
-fn work_rows(work: &[&Event], turn: i64, running: bool, o: &Options<'_>) -> Vec<Row> {
+fn work_rows(work: &[&Event], turn: i64, running: bool, said: &Said, o: &Options<'_>) -> Vec<Row> {
     let mut rows: Vec<Row> = vec![];
     let mut group: Vec<&Event> = vec![];
     let mut text: Vec<&Event> = vec![];
@@ -878,7 +944,7 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, o: &Options<'_>) -> Vec<
         }
     };
     for &e in work {
-        let r = role(e);
+        let r = if said.here.contains(&e.seq) { Role::Pinned } else { role(e) };
         // A skill read sits among the calls it came from.
         if r == Role::Tool || matches!(e.kind(), EventKind::MemberThought | EventKind::SkillUsed) {
             flush_text(&mut text, &mut rows);

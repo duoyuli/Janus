@@ -42,6 +42,9 @@ pub struct RequestCard {
     pub kind: CardKind,
     /// The decision it answers; empty for a session's turn.
     pub key: String,
+    /// What it is called on this page: `#4`; empty for one from before requests had numbers.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub code: String,
     pub seq: i64,
     pub ts: i64,
     pub pill: Pill,
@@ -275,6 +278,7 @@ fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestC
     let mut c = RequestCard {
         kind: CardKind::Session,
         key: r.key.clone(),
+        code: w.number(&r.key),
         seq: r.seq,
         ts: r.ts,
         pill: Pill { text: String::new(), tone: Tone::Amber },
