@@ -73,7 +73,7 @@ screenshots *args:
 video *args:
     python3 -I frontend/macos/e2e/video.py {{args}}
 
-# 重录应用里「观看演示」回放的录像（frontend/macos/Sources/JanusState/Tour）：同一套演示数据，脚本化的 Agent 干活，不连模型（--lang en|zh、--out <目录>、--keep）
+# 重录应用里「观看演示」回放的录像（frontend/macos/Sources/JanusState/Tour）：同一套演示数据，脚本化的 Agent 干活，不连模型（--lang en|zh、--out <目录>、--keep；--vm 在虚拟机里录，本机锁着屏也行）
 tour *args:
     python3 -I frontend/macos/e2e/tour.py {{args}}
 
