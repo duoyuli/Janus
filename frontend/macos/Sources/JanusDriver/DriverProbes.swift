@@ -92,8 +92,12 @@ package final class DriverProbes: Probes {
                 "composer": rect(main.convertToScreen(page.convert(composer, to: nil))), "window": rect(main.frame), "screen": rect(screen.visibleFrame)]
     }
 
-    /// The window of the popover open over the main window.
-    static var popover: NSWindow? { NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).contains("Popover") } }
+    /// The window of the popover open over the main window; of one opened from another, the one on top.
+    static var popover: NSWindow? {
+        func isPopover(_ w: NSWindow) -> Bool { w.isVisible && String(describing: type(of: w)).contains("Popover") }
+        let open = NSApp.windows.filter(isPopover)
+        return open.first { !($0.childWindows ?? []).contains(where: isPopover) } ?? open.first
+    }
 
     // MARK: Buttons
 

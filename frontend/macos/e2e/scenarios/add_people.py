@@ -78,16 +78,34 @@ def add_people(ctx, c):
         st = app.until(rest, "选一个人的列表先列 6 位", "click 谁来整理项目记忆")
         app.until(lambda s: three <= set(s["clickable"]) and not rest(s), "点开「其余 N 位」，「对话」分组的三位都在", f"click {rest(st)}", "shot add-people-one",
                   show=lambda s: sorted(three - set(s["clickable"])))
-        app.do("close-sheet")
+        # The list is put away before its form, as a click beside it does: closed under it, the form and the list
+        # stay on the driver's record of what is on screen, and the next list seems to have these people.
+        app.do("click 谁来整理项目记忆")  # Once: a second click while it closes opens it again.
+        app.until(lambda s: not three & set(s["clickable"]), "收起列表，名单里不再有这三位", show=lambda s: s["clickable"])
+        app.until(lambda s: "保存" not in s["clickable"], "表单关掉了", "close-sheet", show=lambda s: s["clickable"])
 
         # A task under way: its lead stays, whatever is taken out.
         r = t.run("慢慢做")
         r.lead()
         app.until(lambda s: (s.get("run") or {}).get("id") == r.id and s["run"]["loaded"], "打开任务", f"open run:{r.id}")
-        st = app.until(lambda s: every in s["clickable"] or none in s["clickable"], "任务的「加人或换人」打开列表", "crew", "click 加人", "shot add-people-task")
-        c(not {names[x] for x in fixed} & set(st["clickable"]), "应用：任务里加人也没有「对话」分组的人（add-people-task.png）")
-        app.until(lambda s: every in s["clickable"], "取消全选", f"click {none}", "shot add-people-task-none")
-        c(drawn(app.picture("add-people-task-none")), "应用：这一组的人移掉了，负责人还在队伍的行里（add-people-task-none.png）")
+        app.until(lambda s: "加人" in s["clickable"], "打开「加人或换人」", "crew", "shot add-people-task-crew")
+        st = app.until(lambda s: none in s["clickable"], "「加人」打开列表", "click 加人", "shot add-people-task")
+        c(not three & set(st["clickable"]) and three.isdisjoint(names[x] for x in (lead, m1, m2)), "应用：任务里加人也没有「对话」分组的人（add-people-task.png）")
+        c(drawn(app.picture("add-people-task-crew")) and drawn(app.picture("add-people-task")), "应用：「加人或换人」和它的加人列表都画出来了（add-people-task-crew.png、add-people-task.png）")
+        app.until(lambda s: every in s["clickable"], "取消全选", f"click {none}")
+        # Someone new comes in: sent, the server has them, without the group taken out and under the same lead.
+        new = next(e["id"] for e in setup["employees"] if e["group"] not in ("", GROUP) and e["id"] not in fixed and not e["archived"])
+        app.do(f"click {names[new]}", "shot add-people-task-new", "click 加人", "shot add-people-task-changed")
+        c(drawn(app.picture("add-people-task-changed")), "应用：移掉一组、加进一位以后的队伍画出来了（add-people-task-changed.png）")
+        app.do("click 就这样改")
+        changed = r.wait_event("run.crew_changed", timeout=30)["data"]
+        joined, left = ([m["name"] for m in changed[k]] for k in ("joined", "left"))
+        c(joined == [names[new]] and set(left) == {names[m1], names[m2]}, f"点「就这样改」，服务端记下{names[new]}加进来、移掉的一组离开，负责人没走（{joined}，{left}）")
+        members = r.detail()["run"]["snapshot"]["members"]
+        c([m["employee"] for m in members if m["lead"]] == [lead] and [m["employee"] for m in members].count(new) == 1, "服务端的队伍里多了他，负责人不变")
+        app.until(lambda s: "就这样改" not in s["clickable"], "改好后弹层收起")
+        app.do("crew", "shot add-people-task-after", "crew")
+        c(drawn(app.picture("add-people-task-after")), "应用：再打开，队伍就是改过的（add-people-task-after.png）")
         app.do("open inbox")
 
         app.do("guide-language en", f"open start:{pid}", start, "click Bring People In", "shot add-people-en")

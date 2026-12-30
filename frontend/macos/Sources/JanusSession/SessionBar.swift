@@ -218,6 +218,7 @@ struct CrewPopover: View {
     @Local private var crew: Crew
     @Local private var adding = false
     @Local private var sending = false
+    @Local private var probe = UUID()
     /// Who is on it now.
     private let now: Crew
 
@@ -249,13 +250,16 @@ struct CrewPopover: View {
             HStack(spacing: 8) {
                 Spacer()
                 Button(L.text("取消")) { run.crewOpen = false }.buttonStyle(.line).keyboardShortcut(.cancelAction)
-                Button(run.isChat ? L.text("开始一起做") : L.text("就这样改")) {
-                    $sending.run { if await run.act(.crew(crew)) { run.crewOpen = false } }
-                }
-                .buttonStyle(.primary)
-                .disabled(sending || crew.sessions < 2 || crew.lead == nil || crew.same(now))
+                let label = run.isChat ? L.text("开始一起做") : L.text("就这样改")
+                let off = sending || crew.sessions < 2 || crew.lead == nil || crew.same(now)
+                Button(label, action: send).buttonStyle(.primary).disabled(off)
+                    .probedButton(label, id: probe, enabled: !off, action: send)
             }
         }
+    }
+
+    private func send() {
+        $sending.run { if await run.act(.crew(crew)) { run.crewOpen = false } }
     }
 
     private var line: String {
