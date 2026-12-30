@@ -308,7 +308,7 @@ impl Steward {
                 tr!(
                     l,
                     "{what}（草稿 {code}），用户确认才派出。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
-                    "{what} (draft {code}); it goes once the person says so. Tell the person: press Send in the app, or reply \"send {code}\"; do not say it went. Ask nothing in this answer (not even whether to send it): when the answer has a question mark, a bare \"ok\" does not send it, \"send {code}\" does."
+                    "{what} (draft {code}); it goes once the person says so. Tell the person: press Dispatch in the app, or reply \"dispatch {code}\"; do not say it went. Ask nothing in this answer (not even whether to dispatch it): when the answer has a question mark, a bare \"ok\" does not dispatch it, \"dispatch {code}\" does."
                 )
             }
             _ => tr!(l, "用户说过这件事不交给{to}。", "The person said this does not go to {to}."),
@@ -348,7 +348,7 @@ impl Steward {
             _ => tr!(
                 l,
                 "草稿 {code} 等了 24 小时没有派，已经过期；还要做的话再说一次。",
-                "Draft {code} waited 24 hours unsent and lapsed; say it again to have it done."
+                "Draft {code} waited 24 hours undispatched and lapsed; say it again to have it done."
             ),
         })
     }
@@ -416,7 +416,7 @@ impl Steward {
             text: tr!(
                 l,
                 "草稿 {code} 已在应用里派出：{}",
-                "Draft {code} was sent from the app: {}",
+                "Draft {code} was dispatched from the app: {}",
                 self.went_to(&d, &run, l)?
             ),
             at: now_ms(),
@@ -495,7 +495,9 @@ impl Steward {
             (Some(d), true) => {
                 let code = d.code.unwrap_or_default();
                 match self.send_draft(&d, &DraftSend::default(), Some(id.clone())) {
-                    Ok(run) => tr!(l, "已派出草稿 {code}：{}", "Draft {code} sent: {}", self.went_to(&d, &run, l)?),
+                    Ok(run) => {
+                        tr!(l, "已派出草稿 {code}：{}", "Draft {code} dispatched: {}", self.went_to(&d, &run, l)?)
+                    }
                     Err(e) => tr!(l, "草稿 {code} 没派出：{e:#}", "Draft {code} was not dispatched: {e:#}"),
                 }
             }
