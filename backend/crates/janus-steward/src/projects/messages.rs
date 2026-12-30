@@ -645,8 +645,8 @@ impl Steward {
 
     /// What team message `m` shows besides its text: the project or the chat, what it is, the run,
     /// the chat or the Loop to open. One that tells of several caught up at once names their
-    /// projects and how many, and opens none.
-    pub(crate) fn team_message_parts(&self, m: &Message, parts: &TeamMessageParts, l: Lang) -> Value {
+    /// projects and how many, and opens none. `carded`: what it asks is shown as a card, which says all of it.
+    pub(crate) fn team_message_parts(&self, m: &Message, parts: &TeamMessageParts, carded: bool, l: Lang) -> Value {
         let Some(ts) = parts.messages.get(&m.id) else { return Value::Null };
         // Its words: the text without its first line, which names the project and the run, or says
         // how many things came up.
@@ -659,7 +659,7 @@ impl Steward {
                 "head": format!("◆ {to}"),
                 "src": kind_words(t.kind, t.n, l),
                 "title": goal_title(&title),
-                "words": words,
+                "words": if carded { "" } else { words },
                 // The page it opens: a run's, or a chat's or a Loop's.
                 "run": (!solo).then_some(&page),
                 "solo": solo.then_some(&page),
@@ -702,6 +702,13 @@ pub(crate) fn open_words(kind: RecordKind, l: Lang) -> String {
 pub(crate) struct TeamMessageParts {
     messages: HashMap<String, Vec<TeamMessage>>,
     about: HashMap<String, About>,
+}
+
+impl TeamMessageParts {
+    /// Every note the messages tell of.
+    pub(crate) fn notes(&self) -> impl Iterator<Item = &TeamMessage> {
+        self.messages.values().flatten()
+    }
 }
 
 /// What a team message's run, chat or Loop session shows: whom it went to, its title, what it opens.

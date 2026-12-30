@@ -3,6 +3,7 @@
 //! and the activity. The app only lays it out.
 
 mod activity;
+mod handed;
 mod wechat;
 
 pub(crate) use wechat::brief_delivery;
@@ -25,7 +26,6 @@ use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::text::Clock;
 use janus_base::tr;
-use janus_kernel::records::RecordsDb;
 use serde_json::{Value, json};
 use wechat::{delivery, unanswered_because};
 
@@ -147,7 +147,8 @@ impl Steward {
         let parts = self.team_message_parts_of(&rows, l)?;
         let drafts: Vec<&str> = rows.iter().filter(|m| m.kind == MessageKind::Routine).map(|m| m.id.as_str()).collect();
         let routines = self.k.db.routine_names(&drafts)?;
-        let kind_of = |run: &str| self.k.db.record(run).ok().flatten().map(|r| r.kind);
+        let handed = self.handed_view(&week, l)?;
+        let asks = self.asks_view(&parts, l)?;
         let mut messages: Vec<Value> = rows
             .iter()
             .map(|m| {
@@ -166,7 +167,12 @@ impl Steward {
                     },
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
-                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), kind_of, l),
+                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
+                    // The work it handed out, as it stands now, and the lines of what else it did to work.
+                    "dispatched": handed.dispatched.get(&m.id),
+                    "acts": handed.acts.get(&m.id),
+                    // What a run's note asks, as its card; what answers it is in `cards`.
+                    "asked": asks.of.get(&m.id),
                     "via": m.via,
                     // The person's messages from WeChat are marked so.
                     "viaLabel": (m.kind == MessageKind::User && m.via == Via::Wechat).then(|| tr!(l, "微信", "WeChat")),
@@ -181,7 +187,7 @@ impl Steward {
                     // A run's note's parts, the brief a brief's line opens, or the routine a draft is
                     // of; null for the others.
                     "parts": match m.kind {
-                        MessageKind::Team => self.team_message_parts(m, &parts, l),
+                        MessageKind::Team => self.team_message_parts(m, &parts, asks.of.contains_key(&m.id), l),
                         MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
                         MessageKind::Routine => routines.get(&m.id).map_or(Value::Null, |(n, name)| {
                             json!({ "routine": n, "title": tr!(l, "例行「{name}」的草稿", "Draft from the routine \"{name}\"") })
@@ -407,6 +413,8 @@ impl Steward {
             "noBrief": no_brief,
             "briefs": crate::briefs::brief_list(&briefs, &c, l),
             "messages": messages,
+            // What the person answers those of the messages' `asked` that wait for them with.
+            "cards": asks.cards,
             "sources": source_rows,
             "sessions": crate::sources::sessions_words(&self.k.cfg.host_home, l),
             "wiki": wiki,
@@ -683,7 +691,7 @@ mod tests {
                     to: team(),
                     goal: s("ship"),
                 }),
-                "To Crew in Site: ship",
+                "To the team “Crew”, in Site: ship",
             ),
             (
                 ActivityData::Dispatched(DispatchedLog {
@@ -692,11 +700,11 @@ mod tests {
                     to: chat(),
                     goal: s("ship"),
                 }),
-                "Temporary chat with Codex: ship",
+                "A temporary chat with Codex: ship",
             ),
             (
                 ActivityData::Drafted(DraftedLog { dispatch: s("d"), to: team(), goal: s("ship"), code: 3 }),
-                "Wrote draft 3 (To Crew in Site): ship, for your go",
+                "Wrote draft 3 (To the team “Crew”, in Site): ship, for your go",
             ),
             (
                 ActivityData::Relayed(RelayedLog { run: s("r"), to: team(), text: s("hurry") }),
@@ -788,7 +796,7 @@ mod tests {
         assert_eq!(clipped, format!("Ran echo {} …: exit code 1 (0s)", "x".repeat(55)));
         assert_eq!(activity_line(&rows[3], Lang::En), "Ran ls (0s)");
 
-        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, |_| None, Lang::Zh);
+        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, Lang::Zh);
         let said: Vec<(&str, &str)> =
             chips.iter().map(|c| (c["label"].as_str().unwrap(), c["text"].as_str().unwrap())).collect();
         assert_eq!(said, [("Shell", "运行了 3 条命令，1 条没正常结束（共 2 秒）"), ("跟进", "call Bob")]);
@@ -797,7 +805,7 @@ mod tests {
         assert!(detail.lines().nth(1).unwrap().contains("退出码 1"), "{detail}");
 
         // One command is its own line, the whole of it in detail when the line shows part of it.
-        let one = |r: &Activity| kept(&[r], |_| false, |_| None, Lang::Zh).remove(0);
+        let one = |r: &Activity| kept(&[r], |_| false, Lang::Zh).remove(0);
         assert_eq!(one(&rows[0])["text"], "运行了 ego-browser nodejs <<'EOF' …（1 秒）");
         assert_eq!(one(&rows[0])["detail"], script);
         assert_eq!(one(&rows[3])["detail"], serde_json::Value::Null);

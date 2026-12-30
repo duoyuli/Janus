@@ -3,7 +3,31 @@
 //! drafts waiting for that go.
 
 use super::*;
+use crate::store::activity::PassedTo;
 use janus_base::here;
+
+/// What going to `to` means for the person, under a draft.
+fn how(to: &PassedTo, l: Lang) -> String {
+    match to {
+        PassedTo::Liaison { .. } => tr!(
+            l,
+            "它先弄清背景，再决定派给谁，做完由它核对。",
+            "It finds out the background, decides who does it, and checks the result."
+        ),
+        PassedTo::Team { .. } | PassedTo::Chat { project: Some(_), .. } => tr!(
+            l,
+            "你点了名，所以不经过接口人，结果由你自己看。",
+            "You named who does it, so it skips the liaison, and the result is yours to judge."
+        ),
+        PassedTo::Chat { project: None, .. } => {
+            tr!(
+                l,
+                "不属于任何项目，在一个新的空文件夹里做。",
+                "It belongs to no project, and works in a new empty folder."
+            )
+        }
+    }
+}
 
 impl Steward {
     /// The steward's handoffs page: how handing off goes (and what it sends where), each project
@@ -23,10 +47,12 @@ impl Steward {
             .iter()
             .map(|d| {
                 let code = d.code.unwrap_or_default();
+                let to = self.passed(d, l);
                 json!({
                     "id": d.id,
                     "code": code,
-                    "to": self.passed(d, l).goes(l),
+                    "to": to.goes(l),
+                    "how": how(&to, l),
                     // Empty for a temporary chat, whose name says so.
                     "project": d.to.project,
                     "projectName": self.project_name(&d.to.project, l),

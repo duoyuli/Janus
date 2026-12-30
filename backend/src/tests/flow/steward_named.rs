@@ -16,7 +16,7 @@ use janus_steward::testkit::typed;
 
 /// The project 笔记, whose folder is no Git repository and where the scripted agent chats, with a 接口人
 /// and the steward; what is dispatched there goes at once.
-fn notes(name: &str) -> Harness {
+pub(super) fn notes(name: &str) -> Harness {
     let h = harness_with(name, &[("lead", false)], json!({}), |c| c.runs.max_running_runs = 1);
     with_liaison(&h);
     let folder = h.dir.join("chats").join("notes");
@@ -30,12 +30,12 @@ fn notes(name: &str) -> Harness {
 }
 
 /// `words`, and the call the stand-in makes of them.
-async fn ask(h: &Harness, words: &str, name: &str, args: Value) -> String {
+pub(super) async fn ask(h: &Harness, words: &str, name: &str, args: Value) -> String {
     say(&h.app, &format!("{words}\ncall {name} {args}")).await
 }
 
 /// What the steward dispatched last, as a run or a chat.
-fn last(h: &Harness) -> String {
+pub(super) fn last(h: &Harness) -> String {
     h.app.k.db.dispatches(0).unwrap().pop().unwrap().run.unwrap()
 }
 
@@ -75,7 +75,7 @@ async fn an_agent_named_works_in_the_project_and_reports_to_the_steward() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-fn turn_over(e: &[Event]) -> bool {
+pub(super) fn turn_over(e: &[Event]) -> bool {
     data_of(e, "member.status").iter().any(|d| d["note"] == "turn_over")
 }
 

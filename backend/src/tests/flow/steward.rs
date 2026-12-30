@@ -343,10 +343,11 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     let note = h.app.k.db.messages(0).unwrap().pop().unwrap();
     assert_eq!(note.kind, MessageKind::Reply);
     assert!(note.text.starts_with("草稿 1 已在应用里派出：交给 ws 的接口人，"), "{}", note.text);
-    // The line carries what was done, to be undone from there.
+    // The line carries what went, as it stands now.
     let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == note.id.as_str()).unwrap();
-    assert_eq!(row["kept"].as_array().unwrap().len(), 1, "{row}");
+    assert_eq!(row["dispatched"][0]["to"], "交给 ws 的接口人", "{row}");
+    assert_eq!(row["kept"], json!([]), "told once: {row}");
 
     say(&h.app, "那件事怎样了").await;
     let s = start();
@@ -395,7 +396,7 @@ async fn it_sees_every_project_and_moves_its_runs_on() {
     assert!(kinds.contains(&ActivityKind::Relayed) && kinds.contains(&ActivityKind::Stopped), "{kinds:?}");
 
     let log = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["messages"].to_string();
-    assert!(log.contains("的任务：先不做了"), "why it was stopped is on record: {log}");
+    assert!(log.contains("\"said\":\"先不做了\""), "why it was stopped is on record: {log}");
     assert!(say(&h.app, "call send {\"to\": \"#9\", \"text\": \"A\"}").await.contains("对话里没有 #9"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

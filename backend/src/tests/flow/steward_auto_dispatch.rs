@@ -70,10 +70,12 @@ async fn turned_on_what_the_person_asks_goes_at_once_and_once() {
     // Under the answer: what went, to open.
     let view = h.app.steward.steward_view(Lang::Zh, None).unwrap();
     let said = view["messages"].as_array().unwrap().iter().rfind(|m| m["kind"] == "reply").unwrap();
-    assert_eq!(said["kept"].as_array().unwrap().len(), 1, "{said}");
-    let sent = &said["kept"][0];
-    assert_eq!((&sent["solo"], &sent["open"]), (&json!(chat.id), &json!("打开对话")), "{sent}");
-    assert_eq!(sent["canUndo"], false, "a chat is stopped in the chat");
+    assert_eq!(said["dispatched"].as_array().unwrap().len(), 1, "{said}");
+    let sent = &said["dispatched"][0];
+    assert_eq!(
+        (&sent["id"], &sent["owner"], &sent["to"]),
+        (&json!(chat.id), &json!("solo"), &json!("交给 ws 的接口人"))
+    );
     let kinds: Vec<ActivityKind> = h.app.k.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
     assert_eq!(kinds.iter().filter(|k| **k == ActivityKind::Dispatched).count(), 1, "{kinds:?}");
     assert!(!kinds.contains(&ActivityKind::Drafted), "{kinds:?}");

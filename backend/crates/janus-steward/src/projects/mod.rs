@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(view["liaison"], json!({ "who": { "employee": "liaison" }, "name": "Desk", "problem": null }));
         let row = &view["drafts"][0];
         assert_eq!((&row["project"], &row["projectName"]), (&json!(""), &json!("Temporary chat")));
-        assert_eq!(row["to"], "Temporary chat with cc");
+        assert_eq!(row["to"], "A temporary chat with cc");
         assert_eq!((&row["who"], &row["whoName"]), (&json!({ "agent": "cc" }), &json!("cc")));
         for (edit, refused) in [
             (json!({ "who": team }), "团队要在项目里做"),

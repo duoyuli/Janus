@@ -28,6 +28,7 @@ pub mod docs;
 pub mod feed;
 mod files;
 mod folds;
+mod handed;
 pub use folds::Views;
 pub mod inbox;
 mod issues;

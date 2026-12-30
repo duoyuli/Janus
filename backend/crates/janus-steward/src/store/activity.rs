@@ -6,6 +6,7 @@
 use crate::wiki::store::Author;
 use janus_base::lang::Lang;
 use janus_base::{tr, wire_enum};
+use janus_model::shown::Destination;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -223,15 +224,13 @@ impl PassedTo {
     /// Where it goes, told apart at a glance: to the liaison, straight to whom the person named, or to
     /// a temporary chat.
     pub fn goes(&self, l: Lang) -> String {
-        match self {
-            PassedTo::Liaison { project } => tr!(l, "交给 {project} 的接口人", "To the liaison of {project}"),
-            PassedTo::Team { project, team: who } | PassedTo::Chat { with: who, project: Some(project) } => {
-                tr!(l, "在 {project} 里交给 {who}", "To {who} in {project}")
-            }
-            PassedTo::Chat { with, project: None } => {
-                tr!(l, "和 {with} 的临时对话", "Temporary chat with {with}")
-            }
-        }
+        let to = match self {
+            PassedTo::Liaison { project } => Destination::Liaison { project },
+            PassedTo::Team { project, team } => Destination::Named { project, who: team, team: true },
+            PassedTo::Chat { with, project: Some(project) } => Destination::Named { project, who: with, team: false },
+            PassedTo::Chat { with, project: None } => Destination::Temporary { who: with },
+        };
+        to.text(l)
     }
 
     /// The same for the model, after the id: where it is done, then who does it and what they are.
