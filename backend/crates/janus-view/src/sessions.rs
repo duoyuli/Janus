@@ -332,6 +332,8 @@ pub(super) struct Drawn<'a> {
     pub reports: bool,
     /// What a chat's or a Loop's composer calls the one it talks to: the employee, the Loop.
     pub name: &'a str,
+    /// `Words::loop_stopped`.
+    pub stopped: Option<&'a str>,
     /// The one session laid out in full (`Layout::session`); the others keep their state only.
     pub only: Option<&'a str>,
 }
@@ -419,7 +421,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             news: drawn.news,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
-        let mut mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
+        let mut mode = mode(&f, composer, live, st.run.kind, drawn);
         if drawn.reports && mode.enabled {
             let name = drawn.name;
             mode.placeholder = match l {
@@ -629,9 +631,9 @@ pub struct Mode {
     pub enabled: bool,
 }
 
-/// The composer of a session with facts `f`, whose composer is `c`; `name` is who a chat or a
-/// Loop talks to.
-fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lang) -> Mode {
+/// The composer of a session with facts `f`, whose composer is `c`.
+fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, drawn: &Drawn<'_>) -> Mode {
+    let (name, l) = (drawn.name, drawn.lang);
     let b = |act, zh: &str, en: &str, primary: bool, danger: bool| Button {
         act,
         label: l.pick(zh, en).into(),
@@ -736,6 +738,7 @@ fn mode(f: &Facts, c: Composer, live: bool, kind: RecordKind, name: &str, l: Lan
         // A chat waits for the next message; one whose session is gone reopens with it.
         Composer::Converse if f.chat => {
             let state = match (kind == RecordKind::Solo(SoloKind::Loop), here) {
+                (true, _) if let Some(why) = drawn.stopped => why,
                 (true, true) => l.pick("摸鱼中，等下次开工或你的消息", "Waiting for its next wake, or your message"),
                 (true, false) => l.pick("会话已结束，下次开工时再接上", "Session ended · picks up at the next wake"),
                 (false, true) => l.pick("等你回话", "Waiting for You"),

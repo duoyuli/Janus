@@ -110,6 +110,37 @@ public sealed class LoopTests
         Assert.Equal("值班都停了", loops.Stopped!.Title);
     });
 
+    [Theory]
+    [InlineData("loop", true)]
+    [InlineData("chat", false)]
+    public void A_loops_session_on_screen_is_read_again_when_the_liaison_may_have_changed(string kind, bool again) => Run(async () =>
+    {
+        const string Session = "/api/solos/s1";
+        var service = new FakeService();
+        void Says(string state) => service.Says(Session + "/view", $$"""{ "run": { "kind": "{{kind}}" }, "seq": 1, "live": true, "sessions": { "member:lead": { "mode": { "state": "{{state}}" } } } }""");
+        service.Says(Session, $$"""{"run":{"kind":"{{kind}}"},"seq":1,"live":true}""");
+        service.Says(Session + "/actions", "{}");
+        Says("摸鱼中");
+        var root = service.Store();
+        root.Open(new Screen.Record("s1", Owner.Solo));
+        var records = new RecordStore(root);
+        var shown = records.Shown!;
+        await Until(() => shown.Loaded, "the session");
+        await Task.Delay(100);
+        // No event of the session comes with either.
+        foreach (var (notice, state) in new (StreamNotice, string)[] { (new StreamNotice.Thing(StreamNotice.Things.Employees), "值班停了"), (new StreamNotice.Agent("claude"), "接着来") })
+        {
+            var read = service.Count($"GET {Session}/view");
+            Says(state);
+            await ((IStreamListener)records).Heard(notice);
+            if (again) await Until(() => shown.Lead.Session.Mode.State == state, state);
+            else await Task.Delay(500);
+            Assert.Equal(again, service.Count($"GET {Session}/view") > read);
+        }
+        root.Close();
+        records.Close();
+    });
+
     [Fact]
     public void It_is_made_changed_paused_and_deleted_on_the_server() => Run(async () =>
     {

@@ -20,6 +20,7 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
             detail: false,
             reports: false,
             name: "研究员",
+            stopped: None,
             only: None,
         },
     )
@@ -209,6 +210,24 @@ fn a_failed_session_says_that_it_ended() {
     assert_eq!(said("chat").as_deref(), Some("会话已结束"));
     assert_eq!(said("loop").as_deref(), Some("会话已结束，下次开工时再接上"));
     assert_eq!(said("goal"), None);
+}
+
+/// A Loop that has stopped does not say when it goes on, wherever its session's page would: under the
+/// composer, open or not, stands why, and over a failure only that the session ended.
+#[test]
+fn a_stopped_loops_session_says_so_and_not_when_it_goes_on() {
+    let mut log = Log::default();
+    log.add(ev("run.created").data(json!({ "kind": "loop", "workdir": "/w", "git": false })));
+    log.add(ev("run.failed").data(json!({ "error": "claude 退出了" })));
+    let said = |stopped: Option<&str>| {
+        let mut words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
+        words.loop_stopped = stopped.map(str::to_string);
+        let view = fold(&log.events).view(false, false, &words, Layout::default());
+        (view.sessions["member:lead"].mode.state.clone(), view.state.run.problem.unwrap().context.unwrap())
+    };
+    let ended = "会话已结束，下次开工时再接上".to_string();
+    assert_eq!(said(None), (ended.clone(), ended));
+    assert_eq!(said(Some("值班停了：没有接口人")), ("值班停了：没有接口人".into(), "会话已结束".into()));
 }
 
 /// Why a chat's last turn failed stays over its composer when the chat is only opened again, and goes once a

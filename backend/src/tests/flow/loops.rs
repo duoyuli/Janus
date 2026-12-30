@@ -393,6 +393,56 @@ async fn a_loop_hears_that_its_chat_waits_for_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// While the liaison cannot work, a Loop's own page says under its composer what the Loops' page says: that
+/// they stopped, and why, whether its session is open or not. One the person paused stays as it was, and once
+/// the liaison works again so does the other.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_loops_own_page_says_why() {
+    let h = watching("loops-stopped-page", &[("lead", false)]);
+    let (_, solo) = new_loop(&h.app.solos, "看看 CI", cron("0 9 * * *"), true).await;
+    let (paused, theirs) = new_loop(&h.app.solos, "看看 issue", cron("0 9 * * *"), true).await;
+    for id in [&solo, &theirs] {
+        let over = |e: &Event| e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input");
+        wait_until(&h.app, id, "the first wake is over", |e| e.last().is_some_and(over)).await;
+    }
+    h.app.solos.pause_loop(&paused, true).await.unwrap();
+    let read = async |path: String| {
+        let (status, body) = get(&h.app, &path).await;
+        assert_eq!(status, 200, "{path}: {body}");
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let said = async |id: &str, lang: &str| {
+        let shown = read(format!("/api/solos/{id}/view?lang={lang}")).await;
+        shown["sessions"]["member:lead"]["mode"]["state"].as_str().unwrap().to_string()
+    };
+    let agent = |id: &str| {
+        let mut lead = h.app.k.db.get_config(ConfigKind::Employee, "lead").unwrap().unwrap();
+        lead["agent"] = json!(id);
+        h.app.k.db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
+    };
+    let waits = said(&solo, "zh").await;
+    assert_eq!(waits, "摸鱼中，等下次开工或你的消息");
+    let still = said(&theirs, "zh").await;
+
+    agent("");
+    for (lang, sep) in [("zh", "："), ("en", ". ")] {
+        let stopped = read(format!("/api/loops?lang={lang}")).await["stopped"].clone();
+        let why = format!("{}{sep}{}", stopped["title"].as_str().unwrap(), stopped["fix"].as_str().unwrap());
+        assert_eq!(said(&solo, lang).await, why);
+    }
+    assert_eq!(said(&theirs, "zh").await, still, "paused by the person");
+    agent("fake");
+    assert_eq!(said(&solo, "zh").await, waits);
+
+    // Its session closed, it says the same.
+    act(&h, &solo, json!({ "type": "finish", "member": "lead" }));
+    assert!(settle(&h.app, Duration::from_secs(30), || h.app.solos.solo(&solo).is_none()).await, "it closes");
+    assert_eq!(said(&solo, "zh").await, "会话已结束，下次开工时再接上");
+    agent("");
+    assert!(said(&solo, "zh").await.starts_with("值班停了："));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A Loop made while the app is in English is told everything in English: its system layer, its
 /// tools and what they return.
 #[tokio::test(flavor = "multi_thread")]

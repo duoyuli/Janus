@@ -8,6 +8,7 @@ use crate::memory::store::MemoryDb;
 use crate::solo::Solo;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::lang::Lang;
+use janus_base::problem::Problem;
 use janus_kernel::records::{RecordOrigin, RecordRow};
 use janus_library::loops::{LoopDef, LoopState};
 use janus_model::chat::NewChat;
@@ -73,6 +74,10 @@ impl SoloStarts for Solos {
 
     fn loop_of(&self, solo: &str) -> Option<LoopGlance> {
         Solos::loop_of(self, solo).map(|d| self.glance(d, self.loops_stopped(Lang::Zh).is_some()))
+    }
+
+    fn loops_stopped(&self, l: Lang) -> Option<Problem> {
+        Solos::loops_stopped(self, l)
     }
 }
 

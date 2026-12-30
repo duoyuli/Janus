@@ -61,9 +61,13 @@ extension AppStore {
         // Read again if it has shown.
         case .library: libraryChanges += 1
         // Its check may be the first step of 「开始使用 Janus」 done.
-        case .agent(let id): note { $0.agents.insert(id); $0.sidebar = true }
+        case .agent(let id):
+            note { $0.agents.insert(id); $0.sidebar = true }
+            liaisonMayHaveChanged()
         // Whether Loops work, said in the sidebar, hangs on 接口人.
-        case .employees: note { ($0.setup, $0.sidebar) = (true, true) }
+        case .employees:
+            note { ($0.setup, $0.sidebar) = (true, true) }
+            liaisonMayHaveChanged()
         case .presets: note { $0.setup = true }
         case .projects: note { ($0.setup, $0.lists) = (true, true) }
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
@@ -84,6 +88,12 @@ extension AppStore {
         case .loop, .memory: break
         case .steward: services.updater.lookAgain()
         }
+    }
+
+    /// Whether Loops work hangs on 接口人 and its Agent, which is no event of theirs: a Loop's session on
+    /// screen, which says so under its composer, is read again.
+    private func liaisonMayHaveChanged() {
+        if let run, run.isLoop { run.relisted() }
     }
 
     /// Tell the service the language the app is used in (`PUT /api/language`): what it tells agents

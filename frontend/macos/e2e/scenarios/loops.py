@@ -203,6 +203,8 @@ def watch(ctx, c):
     whole = lambda: {k: v for k, v in next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk).items() if k != "seedUpdates"}
     ctx.api("POST", "/api/setup/employees", dict(whole(), agent=""))
     stuck = wait(lambda: view().get("stopped"), "接口人没有 Agent 时值班停下", 30)
+    under = lambda: ctx.api("GET", f"{ctx.at(run)}/view")["sessions"]["member:lead"]["mode"]["state"]
+    c(under() == f"{stuck['title']}：{stuck['fix']}", f"值班的会话页，输入框下面写的也是这条原因（{under()}）")
     code, why = ctx.api_error("POST", f"/api/loops/{loop_id}/wake", {})
     c(stuck["title"] and view()["wakesAt"] is None and not view()["canWake"] and code == 400 and str(stuck["fix"]) in str(why), f"接口人用不了：值班停了，写明原因，也叫不醒（{stuck['title']}；{code}）")
     if ctx.app:
@@ -212,7 +214,7 @@ def watch(ctx, c):
         c(drawn(ctx.app.picture("loop-stopped")), "应用：接口人用不了时的值班页画出来了（loop-stopped.png）")
     ctx.api("POST", "/api/setup/employees", dict(whole(), agent=t.member_agent["id"]))
     wait(lambda: not view().get("stopped") and view()["wakesAt"], "接口人又能用时，值班照时间表接着来", 30)
-    c(True, "接口人又有 Agent 以后，值班照时间表接着来")
+    c(stuck["title"] not in under() and "下次开工" in under(), f"接口人又有 Agent 以后，值班照时间表接着来，会话页也这样写（{under()}）")
     if ctx.app:
         ctx.app.until(lambda s: not s["loopsStopped"] and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["line"] != "停了", "应用：不刷新就知道值班恢复了")
 

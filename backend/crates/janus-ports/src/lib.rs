@@ -11,6 +11,7 @@ use anyhow::Result;
 use janus_agents::usage::Ledger;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
+use janus_base::problem::Problem;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::NewChat;
 use janus_model::dispatch::{HandedBack, HandedTo};
@@ -209,6 +210,9 @@ pub trait SoloStarts: Send + Sync {
 
     /// The Loop whose session Solo `solo` is; `None` for any other record.
     fn loop_of(&self, solo: &str) -> Option<LoopGlance>;
+
+    /// Why no Loop can work now and what the person can do about it, in `l`; `None` while they can.
+    fn loops_stopped(&self, l: Lang) -> Option<Problem>;
 }
 
 /// What holding asks of a kind of record whose sessions are held in memory: goal runs and the
