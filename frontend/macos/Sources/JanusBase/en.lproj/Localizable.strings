@@ -1912,7 +1912,6 @@
 "看建议" = "See Suggestions";
 "一组配好的人，哪个项目都能用。文件夹、记忆和值班跟着项目走，不在这里。" = "A group set up once and used in any project. Folders, memory and Loops belong to the project, not here.";
 "还没有团队预设。常用的一组人存下来，以后一点就能用。" = "No team presets yet. Save a group you use often, and it's one click away.";
-"%@ 默认用它" = "Default for %@";
 "用它开始" = "Start with It";
 "可以不填。Agent 靠它判断要不要用这个服务器。" = "Optional. Agents decide by it whether to use this server.";
 "字母、数字、- 和 _。Agent 用这个名字称呼它。" = "Letters, digits, - and _. Agents call it by this name.";

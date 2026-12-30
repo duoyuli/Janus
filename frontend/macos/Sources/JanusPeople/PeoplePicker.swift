@@ -13,6 +13,7 @@ package struct PeopleList: View {
     let pick: (One) -> Void
     @Local private var query = ""
     @Local private var all = false
+    @Local private var probe = UUID()
     package init(store: AppStore, picked: @escaping (One) -> Bool, pick: @escaping (One) -> Void) {
         self.store = store
         self.picked = picked
@@ -38,10 +39,10 @@ package struct PeopleList: View {
                 let shown = all || !query.isEmpty ? employees : Array(employees.prefix(Self.first))
                 ForEach(shown, id: \.self, content: row)
                 if shown.count < employees.count {
-                    Button { all = true } label: {
-                        Text(L.text("其余 \(employees.count - shown.count) 位")).foregroundStyle(Color.dim).pickRow()
-                    }
-                    .buttonStyle(.plain).hoverable(Radius.control)
+                    let rest = L.text("其余 \(employees.count - shown.count) 位")
+                    Button { all = true } label: { Text(rest).foregroundStyle(Color.dim).pickRow() }
+                        .buttonStyle(.plain).hoverable(Radius.control)
+                        .probedButton(rest, id: probe) { all = true }
                 }
             }
             if agents.isEmpty && employees.isEmpty {

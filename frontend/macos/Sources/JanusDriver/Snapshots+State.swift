@@ -104,7 +104,7 @@ extension Snapshots {
                  "aboutYou": JSON(p.aboutYou), "readCommits": JSON(p.readCommits), "problems": JSON.array(p.problems.map { JSON($0.text) })]
             }),
             "presets": JSON.array(store.presets.map { p in
-                ["id": JSON(p.id), "name": JSON(p.name), "line": JSON(p.line), "crew": p.crew.json, "usedBy": JSON.array(p.usedBy.map { JSON($0) })]
+                ["id": JSON(p.id), "name": JSON(p.name), "line": JSON(p.line), "crew": p.crew.json]
             }),
             // The sidebar: how the person keeps it, and what it lists.
             "sidebar": ["open": JSON(side.open), "grouping": JSON(side.grouping.rawValue), "folded": JSON.array(side.folded.sorted().map { JSON($0) }), "unfolded": JSON.array(side.unfolded.sorted().map { JSON($0) }),
