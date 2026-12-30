@@ -3,6 +3,7 @@
 import json
 
 from app import drawn
+from lib import wait
 from scenarios import scenario
 
 GROUP = "产品小组"
@@ -15,19 +16,30 @@ def add_people(ctx, c):
         t = ctx.team("add-people", members=("m1", "m2", "loose"), script={"T1": ["ok"]})
         pid, agent = t.project["id"], t.agent()
         lead, m1, m2 = "add-people-lead", t.member("m1"), t.member("m2")
-        everyone = {e["id"]: e for e in ctx.api("GET", "/api/setup")["employees"]}
-        for id_ in (lead, m1, m2):
-            ctx.api("POST", "/api/setup/employees", {**{k: v for k, v in everyone[id_].items() if k != "seedUpdates"}, "group": GROUP})
+        # The lead's Agent is another than the members': unchecked, the lead could not work and would be passed over.
+        ctx.api("POST", f"/api/agents/{t.lead_agent['id']}/check")
+        wait(lambda: next(x["phase"] for x in ctx.api("GET", "/api/setup")["agents"] if x["id"] == t.lead_agent["id"]) == "ok", "负责人的 Agent 检查通过", 90)
+        # Everyone can work, those of the built-in group too: nothing but their group keeps them out of a team.
+        for id_, e in {e["id"]: e for e in ctx.api("GET", "/api/setup")["employees"]}.items():
+            ctx.api("POST", "/api/setup/employees", {**{k: v for k, v in e.items() if k != "seedUpdates"}, "agent": e["agent"] or agent,
+                                                     "group": GROUP if id_ in (lead, m1, m2) else e["group"]})
         off = ctx.api("POST", "/api/setup/employees", {"id": "add-people-off", "name": "add-people off", "duty": "还没绑定", "agent": "", "group": GROUP})["id"]
         setup = ctx.api("GET", "/api/setup?lang=zh")
         names = {e["id"]: e["name"] for e in setup["employees"]}
         fixed = [e for g in setup["employeeGroups"] if g["fixed"] for e in g["employees"]]
         rest = [g for g in setup["employeeGroups"] if not g["fixed"]]
-        c(fixed and rest[-1]["group"] == "" and GROUP in [g["group"] for g in rest], f"有内置分组、自己的分组和未分组（{[g['title'] for g in setup['employeeGroups']]}）")
+        c(len(fixed) == 3 and not [e["name"] for e in setup["employees"] if e["unavailable"] and e["id"] != off], "除了没绑定的那位，都能用，包括内置的三位")
+        c(rest[-1]["group"] == "" and GROUP in [g["group"] for g in rest], f"有内置分组、自己的分组和未分组（{[g['title'] for g in setup['employeeGroups']]}）")
         a = {"agent": agent}
+        together = lambda who: {"project": pid, "text": "一起做", "who": {"team": {"lead": a, "seats": [a, {"employee": who}]}}}  # noqa: E731
         for who in fixed:
-            code, _ = ctx.api_error("POST", "/api/start", {"project": pid, "text": "x", "who": {"team": {"lead": a, "seats": [a, {"employee": who}]}}})
-            c(code == 400, f"{names[who]} 不能进队伍（{code}）")
+            code, why = ctx.api_error("POST", "/api/start?lang=zh", together(who))
+            c(code == 400 and f"「{names[who]}」在「对话」分组里" in why and "不能加进队伍" in why, f"{names[who]} 不能进队伍，原因是它的分组（{code}：{why[:80]}）")
+        other = ctx.run(ctx.api("POST", "/api/start", together(m1))["id"])
+        c([m["employee"] for m in other.detail()["run"]["snapshot"]["members"]].count(m1) == 1, "同样的请求换成别的数字员工就能开始")
+        # One still being set up answers 409 for a moment.
+        wait(lambda: other.act_error("cancel")[0] == 200, "停下这个任务", 60)
+        other.wait_status("cancelled")
         if not ctx.app:
             return
 
@@ -40,7 +52,7 @@ def add_people(ctx, c):
         listed = set(st["clickable"])
         c(not {names[x] for x in fixed} & listed, f"应用：列表里没有「对话」分组的人（{[names[x] for x in fixed]}）")
         can = {e["name"] for e in setup["employees"] if e["id"] not in fixed and not e["archived"] and not e["unavailable"]}
-        c(can <= listed and not [x for x in listed if x.startswith("其余")], "应用：其余的人都直接列出，没有「其余 N 位」")
+        c(len(can) > 6 and can <= listed, f"应用：别的人超过 6 位也都直接列出，没有收起来（{len(can)} 位，没列出的：{sorted(can - listed)}）")
         c("全选 未分组" not in listed and "全选 Agent" not in listed, "应用：未分组和 Agent 没有「全选」")
         for look in ("light", "dark"):
             app.do(f"appearance {look}", f"shot add-people-{look}")
@@ -59,12 +71,6 @@ def add_people(ctx, c):
         app.do("open inbox", f"open start:{pid}", only, "click 加人")
         app.until(lambda s: s["start"]["who"] == {"employee": lead}, "队伍全是这一组的人时，取消全选留下负责人", f"click {none}", show=lambda s: s["start"])
 
-        # Picking the one person still offers everyone.
-        app.do("open inbox", f"project {pid}", "click 谁来整理项目记忆")
-        st = app.do("shot add-people-one")
-        c({names[x] for x in fixed} & set(st["clickable"]), "应用：选一个人的列表里仍有「对话」分组的人（add-people-one.png）")
-        app.do("close-sheet")
-
         # A task under way: its lead stays, whatever is taken out.
         r = t.run("慢慢做")
         r.lead()
@@ -77,4 +83,16 @@ def add_people(ctx, c):
 
         app.do("guide-language en", f"open start:{pid}", start, "click Bring People In", "shot add-people-en")
         c(drawn(app.picture("add-people-en")), "应用：英文的列表画出来了（add-people-en.png）")
-        app.do("guide-language zh-Hans")
+        app.do("guide-language zh-Hans", "open inbox")
+
+        # The list that picks one person still has those of the built-in group. It folds after six, behind a
+        # button the driver cannot click, so everyone else is archived first.
+        ctx.api("DELETE", f"/api/setup/presets/{t.preset['id']}")
+        for id_ in names:
+            if id_ not in fixed:
+                ctx.api("POST", f"/api/employees/{id_}/archive")
+        three = {names[x] for x in fixed}
+        app.do("reload", f"project {pid}")
+        app.until(lambda s: three <= set(s["clickable"]), "选一个人的列表里「对话」分组的三位都在", "click 谁来整理项目记忆", "shot add-people-one",
+                  show=lambda s: sorted(three - set(s["clickable"])))
+        app.do("close-sheet")
