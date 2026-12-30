@@ -22,7 +22,7 @@ use janus_model::dispatch::{HandedBack, HandedTo};
 use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
-use janus_model::pending::{LoggedPause, RecordAsks};
+use janus_model::pending::{LoggedPause, PendingFact, PendingKind, RecordAsks};
 use janus_model::record::facts::OpFacts;
 use janus_model::record::glance::RecordGlance;
 use janus_model::record::status::RunOrigin;
@@ -316,8 +316,12 @@ impl janus_ports::Records for Nothing {
         panic!("no action rule for {} in this test", row.id)
     }
 
-    fn asks(&self, _: &RecordRow, _: Lang) -> Result<RecordAsks> {
-        Ok(Default::default())
+    /// What a test's record waits for and delivered, as its snapshot has them (`waits`, `delivered`).
+    fn asks(&self, row: &RecordRow, _: Lang) -> Result<RecordAsks> {
+        let waits = row.snapshot["waits"].as_str();
+        let pending = waits.map(|w| PendingFact::new("q1".into(), PendingKind::Question, None, true).says(w));
+        let delivered = Some(row.snapshot["delivered"].clone()).filter(|d| d.is_object());
+        Ok(RecordAsks { pending: pending.into_iter().collect(), delivered })
     }
 
     fn row_label(&self, row: &RecordRow, _: Lang) -> Pill {

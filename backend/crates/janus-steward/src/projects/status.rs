@@ -73,7 +73,7 @@ impl Steward {
 
     /// Where run or chat `h` stands: its state; of a goal run its goal and board; what it dispatched;
     /// what waits on the person and the latest delivery; and what was said in it, the part `args` asks
-    /// for (the last words alone in a background wake).
+    /// for. A background wake gets the last words, and of a chat the person started nothing else.
     pub(super) fn run_status(&self, wake: &Wake, h: &Held, args: &Value, l: Lang) -> Result<String> {
         let row = &h.row;
         let whole = self.may_read_chats(wake)?;
@@ -96,7 +96,10 @@ impl Steward {
         if whole {
             out.extend(self.dispatched_lines(row, l)?);
         }
-        let asks = self.ports.records.asks(row, l)?;
+        let asks = match whole || !matches!(h.whose, Whose::PersonChat) {
+            true => self.ports.records.asks(row, l)?,
+            false => Default::default(),
+        };
         for o in &asks.pending {
             out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
             out.extend(messages::lettered(&messages::choices(o, l)).into_iter().map(|c| format!("  {c}")));

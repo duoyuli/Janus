@@ -98,8 +98,8 @@ impl Steward {
             "rows": rows,
             "note": tr!(
                 l,
-                "管家看得到每个项目的名字、文件夹名、共享资料的开头、值班和任务（目标、看板、等你处理的事和交付），以及各 Agent 的名字；你问起时，它还能读这些任务和对话里的内容，不管是谁开的，包括 Agent 的回答和工具记录，密钥不遮。它查看时这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给做事的 Agent 的模型。",
-                "The steward sees each project's name, folder name, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), and your Agents' names; when you ask, it can also read what is in those runs and chats, whoever started them, agents' answers and tool records included, keys not masked. These go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the agents that do it.",
+                "管家看得到每个项目的名字、文件夹名、共享资料的开头、值班和任务（目标、看板、等你处理的事和交付），以及各 Agent 的名字；你问起时和每天写简报时，它还能读这些任务和对话里的内容，不管是谁开的，包括 Agent 的回答和工具记录，密钥不遮。它查看时这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给做事的 Agent 的模型。",
+                "The steward sees each project's name, folder name, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), and your Agents' names; when you ask, and when it writes the daily brief, it can also read what is in those runs and chats, whoever started them, agents' answers and tool records included, keys not masked. These go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the agents that do it.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
             "drafts": drafts,

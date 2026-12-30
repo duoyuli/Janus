@@ -155,10 +155,11 @@ async fn a_number_means_the_same_after_a_message_is_taken_back() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A routine is told where a chat stands and its last words, and is refused what is in it, one entry
-/// of it or a project's chats together; its tools do not offer them.
+/// The brief reads what is in a chat, as an answer does. A routine is told where it stands and its last
+/// words, and is refused what is in it, one entry of it or a project's chats together; its tools do
+/// not offer them.
 #[tokio::test]
-async fn a_background_wake_does_not_read_what_is_in_one() {
+async fn the_brief_reads_what_is_in_one_and_a_background_wake_does_not() {
     use crate::agent::tools::definitions;
     use crate::agent::work::Job;
     let (dir, app) = peopled("steward-reads-back");
@@ -167,6 +168,16 @@ async fn a_background_wake_does_not_read_what_is_in_one() {
     let mut log = Log::default();
     turn(&mut log, "密码是多少", "", "改好了");
     record(&app, "r-one", CHAT, &site, agent("Codex"), log);
+    let mut wake = asking();
+    let brief = wake.with(Job::Brief);
+    for (tool, args, has) in [
+        (Tool::RunStatus, json!({ "run": "r-one", "every": true, "after": 0 }), "密码是多少"),
+        (Tool::RunStatus, json!({ "run": "r-one", "entry": 1 }), "密码是多少"),
+        (Tool::Overview, json!({ "project": "Site" }), "改好了"),
+    ] {
+        let (seen, error) = call(&app, brief, tool, args).await;
+        assert!(!error && seen.contains(has), "{seen}");
+    }
     let mut wake = asking();
     let wake = wake.with(Job::Routine);
     let (seen, error) = call(&app, wake, Tool::RunStatus, json!({ "run": "r-one" })).await;
@@ -189,6 +200,33 @@ async fn a_background_wake_does_not_read_what_is_in_one() {
     assert!(
         takes(Job::Routine, "run_status")["entry"].is_null() && takes(Job::Routine, "overview")["project"].is_null()
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Of a chat the person started, a routine sees the state and the last words, not what waits on the
+/// person or was delivered; an answer and the brief get all of it.
+#[tokio::test]
+async fn a_background_wake_does_not_see_what_waits_in_a_persons_chat() {
+    use crate::agent::work::Job;
+    let (dir, app) = peopled("steward-reads-asks");
+    crate::testkit::set_up(&app, json!({}));
+    let snapshot = json!({
+        "members": [agent("Codex")], "waits": "rm -rf build 能运行吗", "delivered": { "headline": "报价改成八折" },
+    });
+    app.k.db.insert_record("r-one", CHAT, "改导出", "/tmp", &snapshot, 1_000).unwrap();
+    let mut log = Log::default();
+    turn(&mut log, "改报价", "", "改好了");
+    for e in &log.events {
+        app.k.db.insert_event(&Event { record_id: "r-one".into(), ..e.clone() }).unwrap();
+    }
+    for job in [Job::Brief, Job::Routine, Job::Reply] {
+        let mut wake = asking();
+        let (seen, error) = call(&app, wake.with(job), Tool::RunStatus, json!({ "run": "r-one" })).await;
+        assert!(!error && seen.contains("改好了"), "{seen}");
+        for what in ["rm -rf build", "报价改成八折"] {
+            assert_eq!(seen.contains(what), job != Job::Routine, "{job:?} {what}: {seen}");
+        }
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

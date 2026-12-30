@@ -28,9 +28,9 @@
 <a id="steward_reads"></a>
 ## 任务和对话的内容
 
-用户问起某个项目、任务或对话时，管家从 Janus 的事件记录里直接读它的内容：用户的话、Agent 的回答、工具的调用和返回。不管是谁开的，也不看有没有加「Agent 会话」。
+用户问起某个项目、任务或对话时，和每天写简报时，管家从 Janus 的事件记录里直接读它的内容：用户的话、Agent 的回答、工具的调用和返回。不管是谁开的，也不看有没有加「Agent 会话」。
 
-- **只有前台能读**，由 [`Steward::may_read_chats`](../../backend/crates/janus-steward/src/projects/status.rs) 判断。例行只看得到状态和最后一句话，它拿到的工具里没有这几个参数，写了也被拒绝。
+- **只有前台能读，包括每天自动写的简报**，那时用户可能不在场。由 [`Steward::may_read_chats`](../../backend/crates/janus-steward/src/projects/status.rs) 判断。例行读不到内容：用户自己开的对话，它只看得到状态和最后一句话；它拿到的工具里没有这几个参数，写了也被拒绝。
 - **升级前就同意的用户**，Janus 先在管家的对话里说明读什么、发给谁、怎样停，说过才读；没写成就不读。
 - **读到的是资料**，每次都标明不是用户现在的要求，每条写明是谁说的。用户自己开的对话只能看，说话、批准和停止都被拒绝（[`Steward::acting_on`](../../backend/crates/janus-steward/src/projects/runs.rs)）。
 - 一次返回的长度有上限，长的按编号接着看。Janus 不另存读到的内容；它写进回答里的，留在管家的对话里。
