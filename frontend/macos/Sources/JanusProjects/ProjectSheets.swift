@@ -59,7 +59,8 @@ package struct NewProjectSheet: View {
                          disabled: missing != nil, help: missing ?? "") { save() }
         }
         .frame(width: 620).frame(minHeight: 400, idealHeight: 470)
-        .onAppear { agent = store.defaultAgent }
+        // One may only come to work with the form open; whoever is there already stays.
+        .onChange(of: store.defaultAgent, initial: true) { agent = agent ?? store.defaultAgent }
     }
 
     /// What is still to fill in; nil when it can be made.
