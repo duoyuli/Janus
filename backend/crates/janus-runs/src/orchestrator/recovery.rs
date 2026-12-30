@@ -15,10 +15,7 @@ use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::critique::Critiques;
 use janus_model::run::event_data::{AfterAttempt, LeadNext};
-use janus_model::session::delivery::PromptChannel;
-use janus_model::session::status::MemberStatus;
-use janus_session::history::held_when_stopped;
-use janus_session::messages::HandedBy;
+use janus_session::history::{TURNS, held_when_stopped, left_in_a_turn};
 
 /// How long the worktree of a run whose result is all on a branch stays after the run last did
 /// anything (`done_with_worktree`): dependencies and build outputs in it are at hand meanwhile.
@@ -344,41 +341,6 @@ impl Runs {
         }
         Ok(())
     }
-}
-
-/// The events `left_in_a_turn` reads.
-const TURNS: [EventKind; 9] = [
-    EventKind::UserMessage,
-    EventKind::SessionPrompt,
-    EventKind::SessionInterrupted,
-    EventKind::MemberStatus,
-    EventKind::RunDelivered,
-    EventKind::RunRoundStopped,
-    EventKind::RunCancelled,
-    EventKind::LeadFailed,
-    EventKind::QuotaRanOut,
-];
-
-/// Whether `events` (`TURNS`) end in a turn of the lead's, or with something said to it that has yet to begin
-/// one. A note of Janus's own waits for the next turn and begins none.
-fn left_in_a_turn(events: &[Event]) -> bool {
-    events.iter().fold(false, |going, e| {
-        let d = e.data.as_ref().unwrap_or(&Value::Null);
-        match e.kind() {
-            EventKind::RunDelivered
-            | EventKind::RunRoundStopped
-            | EventKind::RunCancelled
-            | EventKind::LeadFailed
-            | EventKind::QuotaRanOut => false,
-            _ if !e.in_lead_session() => going,
-            EventKind::UserMessage => going || e.actor() == Actor::User || HandedBy::of(d).is_some(),
-            EventKind::SessionPrompt => going || PromptChannel::of(d).is_some_and(PromptChannel::opens_turn),
-            // Stopped by the person, who has it now.
-            EventKind::SessionInterrupted => false,
-            EventKind::MemberStatus => going && d["status"] != MemberStatus::WaitingForInput.as_str(),
-            _ => going,
-        }
-    })
 }
 
 /// The board as run `events` left it: the subtasks of every orchestration the lead got accepted, and
