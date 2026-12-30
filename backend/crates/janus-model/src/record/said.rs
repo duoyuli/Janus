@@ -98,11 +98,19 @@ pub fn said(e: &Event, l: Lang) -> String {
             .map_or_else(|| e.text.clone(), |n| n.text(l, d["seats"].as_u64().unwrap_or(0))),
         EventKind::ToolStarted if d["live"] != true => match d["tool"].as_str() {
             Some(tool) if CalledTool::janus_call(tool).is_some() => {
-                tr!(l, "调用 {tool}，等待返回", "Called {tool}, waiting for the result")
+                l.pick("用 Janus 的一项功能，等待返回", "Uses a feature of Janus, waiting for the result").into()
             }
             _ => e.text.clone(),
         },
         EventKind::ToolCompleted => match d["tool"].as_str() {
+            Some(tool) if CalledTool::janus_call(tool).is_some() => {
+                let failed = d["status"].as_str().and_then(CallEnd::parse) == Some(CallEnd::Failed);
+                match failed {
+                    true => l.pick("Janus 的一项功能没用成", "A feature of Janus did not go through"),
+                    false => l.pick("用了 Janus 的一项功能", "Used a feature of Janus"),
+                }
+                .into()
+            }
             Some(tool) if d["status"].as_str().and_then(CallEnd::parse) == Some(CallEnd::Failed) => {
                 tr!(l, "{tool} 失败", "{tool} failed")
             }

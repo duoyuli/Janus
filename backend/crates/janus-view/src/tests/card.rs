@@ -90,8 +90,8 @@ fn the_leads_line_reads_janus_notes_in_the_readers_language() {
     assert_eq!(lead(&log, Lang::En), "Working on the goal");
     let call = json!({ "callId": "c1", "tool": "janus.remember", "status": "pending" });
     log.add(ev("tool.started").actor("lead").text("调用 janus.remember，等待返回").data(call));
-    assert_eq!(lead(&log, Lang::Zh), "调用 janus.remember，等待返回");
-    assert_eq!(lead(&log, Lang::En), "Called janus.remember, waiting for the result");
+    assert_eq!(lead(&log, Lang::Zh), "正在用 Janus 的一项功能");
+    assert_eq!(lead(&log, Lang::En), "Now using a feature of Janus");
     log.add(ev("goal.status").actor("lead").text("目标已暂停（paused）").data(json!({ "status": "paused" })));
     assert_eq!(lead(&log, Lang::En), "Goal paused (paused)");
     let parked = json!({ "reason": "idle", "n": 30 });

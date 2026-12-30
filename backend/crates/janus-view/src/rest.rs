@@ -106,7 +106,6 @@ impl RunState {
                 member: Some(Actor::Lead.as_str().into()),
                 d: json!({}),
                 first: None,
-                heard: None,
                 session: Some(member_key(Actor::Lead.as_str())),
             });
         }

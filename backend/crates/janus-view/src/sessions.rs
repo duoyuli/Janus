@@ -45,6 +45,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::SkillUsed,
     EventKind::QuestionAsked,
     EventKind::QuestionAnswered,
+    // A Loop's own question to the person; a goal run's are posts (`feed`).
+    EventKind::QuestionEscalated,
     EventKind::ApprovalRequested,
     EventKind::ApprovalGranted,
     EventKind::ApprovalDenied,
@@ -72,7 +74,8 @@ const SHOWN: &[EventKind] = &[
 ];
 
 /// Janus's own events that belong in the lead's conversation: the run it works on, where a chat
-/// went on (in a project, with others brought in), its team changed, what it did after a delivery was stopped, a Loop's wakes and who or what its
+/// went on (in a project, with others brought in), its team changed, what it did after a delivery was stopped,
+/// what it dispatched found on its branch, a Loop's wakes and who or what its
 /// session goes on with, an Agent of the record out of quota until its members go on, and why it failed: a
 /// chat is opened again just by looking at it, and then nothing else says why a turn has no reply.
 const LEAD_MARKS: &[EventKind] = &[
@@ -82,6 +85,7 @@ const LEAD_MARKS: &[EventKind] = &[
     EventKind::RunInProject,
     EventKind::RunCrew,
     EventKind::RunCrewChanged,
+    EventKind::WorkMerged,
     EventKind::LoopWoke,
     EventKind::LoopSlept,
     EventKind::LoopFailed,
@@ -320,6 +324,8 @@ pub struct SessionView {
 pub(super) struct Drawn<'a> {
     pub events: &'a HashMap<i64, Event>,
     pub counts: &'a dyn Fn(i64, usize) -> (usize, usize),
+    /// The seqs of the posts that bring the lead news (`Post::is_news`), oldest first.
+    pub news: &'a [i64],
     pub lang: Lang,
     pub detail: bool,
     /// `Words::reports`.
@@ -409,6 +415,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
             workdir: &st.run.workdir,
             lang: l,
             counts: drawn.counts,
+            st,
+            news: drawn.news,
         };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mut mode = mode(&f, composer, live, st.run.kind, drawn.name, l);

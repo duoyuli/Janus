@@ -3,6 +3,7 @@
 //! the view's test kit (`testkit`), which the inbox's tests use too.
 
 use janus_kernel::testkit::TestRecords;
+mod acts;
 mod aside;
 mod audit;
 mod board;
@@ -312,6 +313,32 @@ fn a_subtask_named_lead_keeps_its_own_inbox_entry() {
 
 /// A chat is known from its creation; its session's idle turn is its normal state, so it waits
 /// on nobody.
+/// The card of what a post asks.
+fn asked_of(p: &crate::feed::Post) -> &janus_model::shown::Asked {
+    p.asked.as_ref().expect("its card")
+}
+
+/// A line with what was said and what came of it.
+fn line_of(act: &janus_model::shown::Act) -> String {
+    let parts = [janus_model::shown::said(&act.spans) + &act.said, act.tail.clone()];
+    parts.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
+}
+
+/// A post's line.
+fn act_of(p: &crate::feed::Post) -> String {
+    line_of(p.act.as_ref().expect("a line"))
+}
+
+/// What a post says it is: the title of its card, or its line.
+fn heading(p: &crate::feed::Post) -> String {
+    match (&p.act, &p.found, &p.submitted) {
+        (Some(act), ..) => line_of(act),
+        (_, Some(found), _) => found.title.clone(),
+        (.., Some(submitted)) => submitted.title.clone(),
+        _ => p.title.clone(),
+    }
+}
+
 pub(super) fn chat_opened() -> Log {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({

@@ -55,7 +55,12 @@ fn counts(log: &Log) -> impl Fn(i64, usize) -> (usize, usize) + '_ {
 fn rows_of(log: &Log, detail: bool, busy: bool, workdir: &str) -> Vec<Row> {
     let evs: Vec<&Event> = log.events.iter().collect();
     let c = counts(log);
-    turns::rows(&evs, &Options { detail, busy, replaying: false, workdir, lang: Lang::Zh, counts: &c })
+    let st = RunState::default();
+    let news: Vec<i64> = vec![];
+    turns::rows(
+        &evs,
+        &Options { detail, busy, replaying: false, workdir, lang: Lang::Zh, counts: &c, st: &st, news: &news },
+    )
 }
 
 /// What a client shows: the rows with the person's clicks (`open`, by row id) applied.
@@ -341,29 +346,34 @@ fn a_file_counts_once_whatever_its_path() {
     assert_eq!(Stats::of(&evs, "/w").edited, 1);
 }
 
-/// Publishing a page is counted as that, not as using a board a chat does not have.
+/// A turn's line counts what its Janus calls looked at, waited for and published, and those refused.
 #[test]
-fn a_published_page_is_not_counted_as_the_board() {
+fn looks_waits_and_refusals_are_counted_as_what_they_are() {
     let mut log = Log::default();
-    for (id, tool) in [("c1", "janus.publish_artifact"), ("c2", "janus.read_artifact"), ("c3", "janus.board")] {
+    for (id, tool) in [("c1", "janus.publish_artifact"), ("c2", "janus.read_artifact"), ("c3", "janus.status")] {
         add(&mut log, "tool.completed", json!({ "callId": id, "tool": tool, "status": "completed" }));
     }
+    let mut add = |tool: &str, args: Value, status: &str| {
+        log.add(
+            ev("tool.completed")
+                .actor("lead")
+                .data(json!({ "callId": tool, "tool": tool, "args": args, "status": status })),
+        );
+    };
+    add("janus.wait", json!({}), "completed");
+    add("janus.issues", json!({}), "completed");
+    add("janus.orchestrate", json!({ "subtasks": [] }), "failed");
+    // What it did stands on its own line.
+    add("janus.send", json!({ "to": "T1", "text": "x" }), "completed");
     let evs: Vec<&Event> = log.events.iter().collect();
-    assert_eq!(Stats::of(&evs, "/w").text(Lang::Zh), "用看板 1 次 · 发布 Artifact 1 次 · 其他操作 1 次");
-}
-
-/// Handing work out, looking at it and stopping it is counted as what it is, in both languages.
-#[test]
-fn dispatched_work_is_not_counted_as_the_board() {
-    let mut log = Log::default();
-    let calls = ["janus.dispatch", "janus.dispatched", "janus.dispatched", "janus.stop"];
-    for (i, tool) in calls.iter().enumerate() {
-        add(&mut log, "tool.completed", json!({ "callId": format!("c{i}"), "tool": tool, "status": "completed" }));
-    }
-    let evs: Vec<&Event> = log.events.iter().collect();
-    let stats = Stats::of(&evs, "/w");
-    assert_eq!(stats.text(Lang::Zh), "派活 1 次 · 看进展 2 次 · 停止派出的活 1 次");
-    assert_eq!(stats.text(Lang::En), "Dispatched work 1 time · Checked progress 2 times · Stopped work 1 time");
+    assert_eq!(
+        Stats::of(&evs, "/w").text(Lang::Zh),
+        "等协作者进展 1 次 · 看进展 1 次 · 看问题 1 次 · 发布 Artifact 1 次 · 其他操作 1 次 · 退回 1 次"
+    );
+    assert_eq!(
+        Stats::of(&evs, "/w").text(Lang::En),
+        "Waited for the collaborators 1 time · Checked progress 1 time · Looked at the issues 1 time · Published 1 artifact · 1 other action · Turned back 1 time"
+    );
 }
 
 /// Janus's prompt that carries the person's message is part of the turn the message opened.
@@ -464,7 +474,16 @@ fn cut_off_calls_show_only_what_they_gave_back() {
     let c = counts(&log);
     let replay = turns::rows(
         &evs,
-        &Options { detail: true, busy: false, replaying: true, workdir: "", lang: Lang::Zh, counts: &c },
+        &Options {
+            detail: true,
+            busy: false,
+            replaying: true,
+            workdir: "",
+            lang: Lang::Zh,
+            counts: &c,
+            st: &RunState::default(),
+            news: &[],
+        },
     );
     assert_eq!(kinds(&log, &replay), ["head:open", "activity:2:-"], "a replay shows it as it was then");
 }
@@ -544,12 +563,12 @@ fn rounds_that_only_wait_on_the_project_are_one_line() {
                 _ => None,
             })
             .collect();
-        let waited = heads.iter().find(|h| h.1.starts_with("等组员进展")).expect("one line for the waits");
+        let waited = heads.iter().find(|h| h.1.starts_with("等协作者进展")).expect("one line for the waits");
         assert_eq!(waited.0, 3, "under the first waiting round's id");
-        assert_eq!(waited.1, "等组员进展 · 3 轮 · 用看板 6 次");
+        assert_eq!(waited.1, "等协作者进展 · 3 轮 · 看进展 3 次");
         assert_eq!(waited.2, Some(false), "folded in both levels");
         assert_eq!(
-            heads.iter().filter(|h| h.1.starts_with("等组员进展")).count(),
+            heads.iter().filter(|h| h.1.starts_with("等协作者进展")).count(),
             1,
             "a lone wait and the running round are not folded"
         );
@@ -629,7 +648,7 @@ fn only_what_is_in_view_is_drawn_until_it_is_opened() {
 
 #[test]
 fn a_turn_counts_what_its_tools_did_as_each_language_writes_it() {
-    let s = crate::turns::Stats { commands: 1, reads: 2, board: 1, ..Default::default() };
-    assert_eq!(s.text(Lang::Zh), "运行 1 条命令 · 读 2 个文件 · 用看板 1 次");
-    assert_eq!(s.text(Lang::En), "Ran 1 command · Read 2 files · Used the board 1 time");
+    let s = crate::turns::Stats { commands: 1, reads: 2, looked: 1, ..Default::default() };
+    assert_eq!(s.text(Lang::Zh), "运行 1 条命令 · 读 2 个文件 · 看进展 1 次");
+    assert_eq!(s.text(Lang::En), "Ran 1 command · Read 2 files · Checked progress 1 time");
 }

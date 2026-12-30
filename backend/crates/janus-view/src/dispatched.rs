@@ -4,7 +4,7 @@
 
 use super::lines::{SentBy, label};
 use super::pages::Pages;
-use super::{RunState, text};
+use super::{Fold, RunState, Words, text};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
@@ -16,8 +16,11 @@ use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::status::MergeState;
+use janus_model::shown::Destination;
+use janus_model::tools::CalledTool;
+use janus_model::worktrees::{PlaceWhy, Placed};
 use janus_session::{RecordSnapshot, row_title};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// All a chat dispatched (`Page::dispatched`).
 #[derive(Clone, Debug, Default, Serialize)]
@@ -42,6 +45,11 @@ pub struct Item {
     pub title: String,
     /// The one person's name, or the team's.
     pub who: String,
+    /// 「派给 Codex」, 「派给团队「产品研发队」」.
+    pub to: String,
+    /// That it changes the person's own folder, when it works in no copy; empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
     pub people: Vec<Face>,
     pub state: Pill,
     /// What it is at, what it changed or why it stopped; empty when there is nothing to say.
@@ -106,11 +114,14 @@ impl Pages {
         let mut items = vec![];
         for row in rows {
             let s = self.standing(row, by, lang)?;
+            let who = self.library.who_does(row, lang)?;
             items.push(Item {
                 id: row.id.clone(),
                 owner: row.kind.owner(),
                 title: row_title(row, lang),
-                who: self.library.who_does(row, lang)?,
+                to: Destination::Here { who: &who, team: row.kind.owner() == LogOwner::Run }.text(lang),
+                place: self.views.current(&row.id, |f| in_folder(f, lang))?,
+                who,
                 people: self.library.people_of(&row.snapshot, &looks),
                 state: s.state,
                 detail: s.detail,
@@ -169,6 +180,12 @@ impl Pages {
                     .filter(|e| matches!(e.kind(), EventKind::ToolStarted | EventKind::ToolCall))
                     .max_by_key(|e| e.seq)?;
                 let d = last.data.as_ref()?;
+                if CalledTool::janus_call(&text(&d["tool"])).is_some() {
+                    return Some(
+                        super::acts::label(last, true, &f.state, &Words::of(l, &row.snapshot, jiff::tz::TimeZone::UTC))
+                            .0,
+                    );
+                }
                 let input = f.state.run.relative(&text(&d["input"]));
                 let (verb, what, _) = label(&text(&d["tool"]), &input, &last.text, true, &f.state.run.workdir, l);
                 Some([verb, what].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
@@ -179,6 +196,13 @@ impl Pages {
             }
         })
     }
+}
+
+/// 「直接改这个文件夹」, for one that does (`Placed::in_copy`).
+fn in_folder(f: &Fold, l: Lang) -> String {
+    let created = f.shown.values().find(|e| e.kind() == EventKind::RunCreated);
+    let placed = created.and_then(|e| Placed::deserialize(&e.data.as_ref()?["place"]).ok());
+    placed.filter(|p| !p.in_copy() && p.why != PlaceWhy::Dispatcher).map(|p| p.words(l)).unwrap_or_default()
 }
 
 /// 「改了 3 个文件」.
