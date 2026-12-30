@@ -73,22 +73,25 @@ def loops(ctx, c):
     st = app.do(f"click {next(w['summary'] for w in ctx.api('GET', log) if w['dispatched'])}")
     c(st["screen"] == f"{sent['owner']}:{sent['id']}", "点那一次打开派出的活")
 
+    def beside(s):
+        return next(p["loops"]["line"] for p in s["sidebar"]["projects"] if p["id"] == "ledger")
+
     app.do("open loops:ledger", "click 暂停")
     st = app.until(lambda s: "继续" in s["clickable"] and "已暂停" in texts(s), "暂停后写着已暂停")
     c(served()[0]["state"] == "paused" and "现在看一次" in st["clickable"], "暂停记在服务端，仍能叫它看一次")
     app.do("shot loops-paused", "click 继续")
-    app.until(lambda s: "暂停" in s["clickable"], "继续后按时间来")
+    planned = beside(app.until(lambda s: "暂停" in s["clickable"] and beside(s) not in ("已暂停", "进行中"), "继续后按时间来", show=beside))
     c(served()[0]["state"] == "active", "继续也记在服务端")
 
     # 接口人 on no Agent: no Loop of any project works, and the page says so and why.
     put(ctx, agent="")
-    st = app.until(lambda s: s["loopsStopped"], "接口人用不了，值班都停了", show=lambda s: s["loopsStopped"])
+    st = app.until(lambda s: s["loopsStopped"] and beside(s) == "停了", "接口人用不了，值班都停了，侧栏也写着", show=lambda s: (s["loopsStopped"], beside(s)))
     stopped = served()[0]["stopped"]
     c(stopped["title"] in st["texts"] and "现在看一次" not in st["clickable"] and not served()[0]["canWake"], f"写明值班都停了、为什么，叫不醒（{stopped['title']}：{stopped['fix']}）")
     app.do("shot loops-stopped")
     fits(app, c, "值班都停了的页面")
     t.liaison()
-    st = app.until(lambda s: not s["loopsStopped"] and "现在看一次" in s["clickable"], "接口人又能用了，值班照常")
+    st = app.until(lambda s: not s["loopsStopped"] and "现在看一次" in s["clickable"] and beside(s) == planned, f"接口人又能用了，值班照常，侧栏又写着下次开工（{planned}）")
     c(drawn(app.picture("loops-stopped")), "接口人用不了时的值班页（loops-stopped.png）")
 
     app.do("answer no", "click 删除…")
