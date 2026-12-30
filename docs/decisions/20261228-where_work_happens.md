@@ -56,8 +56,8 @@
 | --- | --- | --- |
 | 团队任务 | 交付时 Janus 提交 | 交付时 Janus 合并 |
 | 用户开的对话 | 用户说提交，Agent 提交 | 用户说合并，Agent 用 Git 合并 |
-| 接口人派出的单人活 | — | 接口人核对通过后，Agent 合并 |
-| 值班派出的单人活 | — | 值班核对后[自己判断](20261229-dispatching_chats.md#loop_merges)，由 Agent 合并 |
+| 接口人派出的单人活 | — | 接口人核对通过后用 Git 合并 |
+| 值班派出的单人活 | — | 值班核对后[自己判断](20261229-dispatching_chats.md#loop_merges)，用 Git 合并 |
 
 不加 `merge` 工具和按钮：Agent 会用 Git，合没合进去从 Git 看得出。推送和发版要用户开口，值班的提示里写了也算。
 
