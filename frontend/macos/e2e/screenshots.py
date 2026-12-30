@@ -151,6 +151,7 @@ FILES = {
     "T1": {"ledger/export.py": EXPORT_PY, "tests/test_export.py": TEST_EXPORT_PY},
     "T2": {"ledger/api.py": API_NEW, "tests/test_api.py": TEST_API_NEW},
     "T3": {"docs/api.md": DOCS_NEW, "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n- `GET /invoices/export` streams invoices as CSV.\n"},
+    "guide": {"docs/on-call.md": "# On call\n\nPages go out through [the pager](https://pager.example.com).\n"},
     "H1": {"docs/onboarding.md": "# Onboarding\n\nStart with the [handbook](https://example.com/handbook).\n"},
     "S1": {"config/flags.yaml": "checkout_v2:\n  rollout: 5\n"},
     "M1": {"ledger/rates.py": '"""Exchange rates by day."""\n'},
@@ -298,8 +299,14 @@ TEXTS = {
                  "Noted."),
                 ("Have someone fix the stale links in the on-call guide too",
                  [("dispatch", {"goal": "Fix the stale links in the on-call guide; the link check passes", "project": "handbook"})],
-                 "Drafted for handbook. It starts when you say go."),
+                 "Drafted for the liaison in handbook. It starts when you say go."),
             ],
+            # What the liaison in handbook does with it once sent (the demonstration video).
+            "guide": {"title": "Fix the links in docs/on-call.md",
+                      "goal": "Two links in docs/on-call.md lead nowhere. Point them at the pages that took their place. Done when the link check passes.",
+                      "said": "One file, so it goes to Claude Code. I'll run the link check myself before telling you.",
+                      "say": "Both links lead to the right pages again. The link check passes.",
+                      "report": "**The on-call guide's links work again, and the fix is merged.** Two were stale. I ran the link check myself: nothing is broken."},
         },
     },
     "zh": {
@@ -426,8 +433,13 @@ TEXTS = {
                  "记下了。"),
                 ("值班手册里的旧链接也找人修一下",
                  [("dispatch", {"goal": "修好值班手册里的失效链接，链接检查不再报错", "project": "handbook"})],
-                 "写好了草稿，放在 handbook。你点头它就开工。"),
+                 "写好了草稿，交给 handbook 的接口人。你点头它就开工。"),
             ],
+            "guide": {"title": "修好 docs/on-call.md 的链接",
+                      "goal": "docs/on-call.md 里有两个链接打不开，改成现在的地址。做完的标准：链接检查通过。",
+                      "said": "只动一个文件，交给 Claude Code。做完我自己跑一遍链接检查，再告诉你。",
+                      "say": "两个链接都改成了现在的地址，链接检查通过。",
+                      "report": "**值班手册的链接修好了，已经合并。** 失效的有两个。我自己跑了一遍链接检查，没有报错。"},
         },
     },
 }
@@ -459,16 +471,26 @@ def content(t):
 
     def out(work, to):
         return ["dispatch", {"to": to, "title": a[work]["title"], "goal": a[work]["goal"]}]
+
+    def quoted(title):
+        return f"“{title}”" if t["language"] == "en" else f"「{title}」"
     ran = [{"title": c, "output": o} for c, o in check["commands"]]
+    guide, links = t["steward"]["guide"], {"title": "lychee docs", "output": "0 errors"}
+    asked = next(args["goal"] for _, calls, _ in t["steward"]["talk"] for name, args in calls if name == "dispatch")
     chats = [
         # What came back names the work by its title, and the report on it follows once the stage has merged it.
-        {"when": f"“{paging['title']}”" if t["language"] == "en" else f"「{paging['title']}」", "thought": check["thought"], "commands": ran, "hold": "merged", "say": a["report"], "context": 31000, "seconds": 8},
+        {"when": quoted(paging["title"]), "thought": check["thought"], "commands": ran, "hold": "merged-paging", "say": a["report"], "context": 31000, "seconds": 8},
         {"when": a["ask"], "thought": a["thought"], "commands": [{"title": a["look"][0], "output": a["look"][1]}],
          "calls": [out("paging", "claude"), out("search", "codex"), out("currency", "dev")], "say": a["said"], "context": 24000, "seconds": 6},
         {"when": paging["goal"], "thought": paging["thought"], "files": {"ledger/paging.py": PAGING_NEW, "tests/test_paging.py": TEST_PAGING_PY},
          "commands": [{"title": "uv run pytest -q", "output": "43 passed in 3.4s"}], "commit": paging["title"], "say": paging["say"], "context": 19000, "hold": "go-paging", "seconds": 16},
         {"when": search["goal"], "thought": search["thought"], "files": {"ledger/customers.py": '"""Finding customers by name."""\n'},
          "commands": [{"title": "uv run pytest -q tests/test_customers.py"}], "hold": "hold-search", "say": search["title"], "context": 17000},
+        {"when": quoted(guide["title"]), "commands": [links, ran[1]], "hold": "merged-guide", "say": guide["report"], "context": 21000, "seconds": 4},
+        {"when": asked, "commands": [links], "calls": [["dispatch", {"to": "claude", "title": guide["title"], "goal": guide["goal"]}]],
+         "say": guide["said"], "context": 18000, "seconds": 4},
+        {"when": guide["goal"], "files": FILES["guide"], "commands": [links], "commit": guide["title"], "say": guide["say"], "context": 15000,
+         "hold": "go-guide", "seconds": 6},
     ]
     return {
         "chats": chats,
@@ -574,12 +596,14 @@ class Stage:
             r = dict(employees[rid], agent=agent, lead=rid == "zhang-yiming")
             r["duty"] = t["duties"].get(rid, r["duty"])
             self.api("POST", "/api/setup/employees", r)
+        # Who takes the work of a project, from the person and from the steward.
+        self.api("POST", "/api/setup/employees", dict(employees["liaison"], agent="claude", duty=t["liaison"]["duty"] or employees["liaison"]["duty"]))
         lead = {"employee": "zhang-yiming"}
         self.api("POST", "/api/setup/presets", {"id": "dev", "name": t["preset"], "lead": lead,
                                                 "seats": [lead, {"employee": "qiu-bojun", "clones": 2}, {"employee": "lei-jun"}]})
         for name, files, shared_context, who in (("ledger", LEDGER_FILES, t["shared_context"], {"agent": "codex"}),
                                                  ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, "", {"agent": "codex"}),
-                                                 ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "", {"agent": "claude"})):
+                                                 ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n", "docs/on-call.md": "# On call\n"}, "", {"agent": "claude"})):
             # The pictures show the memories the demo keeps, not a first consolidation from the commits.
             self.api("POST", "/api/setup/projects", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
                                                      "who": who, "sharedContext": shared_context, "readCommits": False})
@@ -639,34 +663,38 @@ class Stage:
         """A chat with the liaison in the ledger: three pieces of work handed out, one checked and
         merged, two under way. Its id, and the merged piece's."""
         a = self.t["liaison"]
-        who = next(e for e in self.api("GET", "/api/setup")["employees"] if e["id"] == "liaison")
-        self.api("POST", "/api/setup/employees", dict(who, agent="claude", duty=a["duty"] or who["duty"]))
         chat = self.api("POST", "/api/start", {"text": a["ask"], "project": "ledger", "who": {"employee": "liaison"}})["id"]
 
-        def work(title):
-            page = self.api("GET", f"/api/solos/{chat}/view?lang={self.lang}")["page"]
-            return next((i for i in (page["dispatched"] or {"items": []})["items"] if i["title"] == title), None)
-
-        def said(text):
-            return any(e["type"] == "member.message" and text in e["data"].get("text", "") for e in self.api("GET", f"/api/solos/{chat}")["events"])
-        wait(lambda: work(a["currency"]["title"]), "三件活都派出去", 90)
-        team = work(a["currency"]["title"])["id"]
+        wait(lambda: self.handed(chat, a["currency"]["title"]), "三件活都派出去", 90)
+        team = self.handed(chat, a["currency"]["title"])["id"]
         self.fake.wait_call("goal " + a["currency"]["goal"], 90)
         self.lead(team, "orchestrate", {"subtasks": a["currency"]["subtasks"]})
         wait(lambda: self.working(team, "M2"), "团队在做第二个子任务", 120)
-        wait(lambda: said(a["said"]), "接口人说派出去了", 60)
-        done = work(a["paging"]["title"])["id"]
-        self.fake.touch("go-paging")
-        # As the liaison does once it has looked: forward to the copy's commit.
+        wait(lambda: self.said(chat, a["said"]), "接口人说派出去了", 60)
+        return chat, self.taken_back(chat, "ledger", "paging", a["paging"]["title"], a["report"])
+
+    def handed(self, chat, title):
+        """The work called `title` that `chat` has handed out, as its page lists it."""
+        page = self.api("GET", f"/api/solos/{chat}/view?lang={self.lang}")["page"]
+        return next((i for i in (page["dispatched"] or {"items": []})["items"] if i["title"] == title), None)
+
+    def said(self, chat, text):
+        return any(e["type"] == "member.message" and text in e["data"].get("text", "") for e in self.api("GET", f"/api/solos/{chat}")["events"])
+
+    def taken_back(self, chat, project, key, title, report):
+        """The work called `title`, held at `go-<key>`, done, merged into `project` as the liaison in
+        `chat` does, forward to the copy's commit once it has looked, and reported on. Its id."""
+        done = self.handed(chat, title)["id"]
+        self.fake.touch("go-" + key)
         board = self.fake.board(chat, "lead")
 
         def committed():
             now = json.loads(board.call("dispatched", {"id": done})[0])
             return now["copy"]["commit"] if now["state"] == "done" and now["copy"]["onTopOfBranch"] and not now["copy"]["notCommitted"] else None
-        run(["git", "-C", os.path.join(BASE, "ledger"), "merge", "-q", "--ff-only", wait(committed, "第一件做完并提交", 60)])
-        self.fake.touch("merged")
-        wait(lambda: said(a["report"]), "接口人汇报第一件", 60)
-        return chat, done
+        run(["git", "-C", os.path.join(BASE, project), "merge", "-q", "--ff-only", wait(committed, "派出的活做完并提交", 60)])
+        self.fake.touch("merged-" + key)
+        wait(lambda: self.said(chat, report), "接口人汇报做完的活", 60)
+        return done
 
     def open_app(self):
         """The app on this home, as the person sees it: an ordinary window, with the translucent
@@ -785,18 +813,19 @@ def each_language(langs, keep, do):
             shutil.rmtree(BASE, ignore_errors=True)
 
 
-def in_machine(langs, out):
-    """The pictures taken in the virtual machine, by this script on what is built here, and converted here."""
+def in_machine(script, langs, finish):
+    """`script` (this one, or video.py) run in the virtual machine on what is built here, for each of `langs`,
+    then `finish(raw, lang)` here with the pictures as the app drew them."""
     with vm.machine() as machine, tempfile.TemporaryDirectory(prefix="janus-shots-") as tmp:
         server_bin, app_bin, _ = build(False)
         machine.push("screenshots", {**server_files(server_bin), **app_files(app_bin)})
         env = {SERVER_BUILT: vm.guest_dir("screenshots", "bin", "janus"), APP_BUILT: vm.guest_dir("screenshots", "app", "Janus")}
         chosen = [x for lang in langs for x in ("--lang", lang)]
-        code = machine.run_test("screenshots", [f"{vm.CLT}/usr/bin/python3", "-I", "frontend/macos/e2e/screenshots.py", *chosen], env, tmp)
+        code = machine.run_test("screenshots", [f"{vm.CLT}/usr/bin/python3", "-I", os.path.relpath(script, ROOT), *chosen], env, tmp)
         if code:
             raise Failure(f"虚拟机里没有拍完（{code}）")
         for lang in langs:
-            publish(os.path.join(tmp, lang), out, lang)
+            finish(os.path.join(tmp, lang), lang)
 
 
 def main():
@@ -822,7 +851,7 @@ def main():
         publish(raw, out, lang)
     if a.vm:
         try:
-            in_machine(a.lang or sorted(TEXTS), out)
+            in_machine(os.path.abspath(__file__), a.lang or sorted(TEXTS), lambda raw, lang: publish(raw, out, lang))
         except Failure as e:
             sys.exit(f"\n✗ {e}")
     else:
