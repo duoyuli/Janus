@@ -114,12 +114,13 @@ def watch(ctx, c):
     text, err = janus.call("send", {"to": run, "text": "你好"})
     c(err and "没有派出过" in text, f"不是它派出的，不能带话（{text[:40]}）")
     if ctx.app:
-        def said(s):
+        # The lead is in the middle of its turn, which what a dispatcher adds waits for.
+        def told(s):
             r = s.get("run") or {}
-            return r.get("id") == dispatched and [b for x in r["conversations"].values() for b in x["bubbles"] if b["text"] == "文件名里可能有全角空格"]
-        s = ctx.app.until(said, "应用：派出的任务里有值班补充的话", f"open run:{dispatched}", "shot loops-told")
-        c({b["by"] for b in said(s)} == {f"来自值班「{v['title']}」"} and drawn(ctx.app.picture("loops-told")),
-          f"应用：这句话上面写着来自哪个值班，正文只有它说的（{said(s)}；loops-told.png）")
+            return r.get("id") == dispatched and r["conversations"]["member:lead"]["pending"]
+        s = ctx.app.until(told, "应用：派出的任务里有值班补充的话", f"open run:{dispatched}", "shot loops-told")
+        c([(m["text"], m["label"]) for m in told(s)] == [("文件名里可能有全角空格", "排队 · 这一轮结束后发送")] and drawn(ctx.app.picture("loops-told")),
+          f"应用：值班补充的话排在输入框上方，等负责人这一轮结束，只有它说的原话（{told(s)}；loops-told.png）")
         ctx.app.until(lambda s: listed(s, ws)[dispatched]["origin"] == "loop", "侧栏里派出的任务标出来自值班", f"open project:{ws}")
         ctx.app.until(lambda s: any(l["id"] == loop_id and l["wakes"] == view()["status"]["wakes"] and "每小时" in l["when"] for l in s["loops"])
                       and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["count"] == 1,
@@ -205,11 +206,15 @@ def watch(ctx, c):
     code, why = ctx.api_error("POST", f"/api/loops/{loop_id}/wake", {})
     c(stuck["title"] and view()["wakesAt"] is None and not view()["canWake"] and code == 400 and str(stuck["fix"]) in str(why), f"接口人用不了：值班停了，写明原因，也叫不醒（{stuck['title']}；{code}）")
     if ctx.app:
+        ctx.app.until(lambda s: (s["loopsStopped"] or {}).get("title") == stuck["title"]
+                      and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["line"] == "停了", "应用：不刷新就知道值班停了，侧栏也写着")
         ctx.app.do(f"loop {loop_id}", "shot loop-stopped")
         c(drawn(ctx.app.picture("loop-stopped")), "应用：接口人用不了时的值班页画出来了（loop-stopped.png）")
     ctx.api("POST", "/api/setup/employees", dict(whole(), agent=t.member_agent["id"]))
     wait(lambda: not view().get("stopped") and view()["wakesAt"], "接口人又能用时，值班照时间表接着来", 30)
     c(True, "接口人又有 Agent 以后，值班照时间表接着来")
+    if ctx.app:
+        ctx.app.until(lambda s: not s["loopsStopped"] and next(g for g in s["sidebar"]["projects"] if g["id"] == ws)["loops"]["line"] != "停了", "应用：不刷新就知道值班恢复了")
 
     # The liaison is set to another model: the next wake has it, in the session it was in.
     t.fake.touch("models")

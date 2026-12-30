@@ -26,6 +26,16 @@ struct LoadingTests {
         #expect(s.raised[p.id]?.retry != nil)
     }
 
+    /// Whether Loops work hangs on 接口人 and its Agent, so a change of either reads them again.
+    @Test(arguments: [StreamNotice.employees, .agent("codex")])
+    func loopsAreReadAgainWithTheLiaison(notice: StreamNotice) async throws {
+        let stores = self.stores()
+        await stores.loops.heard(.presets)
+        #expect(stores.root.problems.isEmpty)
+        await stores.loops.heard(notice)
+        #expect(try #require(stores.root.problems.last).context == L.text("读取值班失败"))
+    }
+
     /// The lists' reads that fail together show as one card, not one per list.
     @Test func theListsFailAsOne() async {
         let stores = self.stores()
