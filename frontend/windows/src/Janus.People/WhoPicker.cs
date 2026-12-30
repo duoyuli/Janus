@@ -114,15 +114,13 @@ public sealed partial class AgentField : View
     private readonly AppStore store;
     private readonly string label;
     private readonly DropDownButton button = new() { Padding = new(10, 5, 10, 6), MinHeight = 34, CornerRadius = Radius.Field };
-    private One? agent;
 
     public AgentField(AppStore store, string label, One? agent, Action<One> picked)
     {
-        (this.store, this.label, this.agent) = (store, label, agent);
-        button.Click += (_, _) => Popover.Open(button, 340, close => List(one =>
+        (this.store, this.label, Agent) = (store, label, agent);
+        button.Click += (_, _) => Popover.Open(button, 340, close => new Agents(store, new(store, one => one == Agent), one =>
         {
-            this.agent = one;
-            Draw();
+            Agent = one;
             picked(one);
             close();
         }));
@@ -130,17 +128,37 @@ public sealed partial class AgentField : View
         Watch(store, Draw, nameof(AppStore.Setup));
     }
 
-    private StackPanel List(Action<One> pick)
+    /// <summary>The Agent picked now.</summary>
+    public One? Agent
     {
-        var column = Parts.Column(0);
-        foreach (var row in new PeopleSearch(store, one => one == agent).Now.Agents) column.Children.Add(PeopleList.Row(store, row, pick));
-        if (column.Children.Count == 0) column.Children.Add(new Border { Child = Parts.Text(PeopleSearch.NoAgent, color: Theme.Faint, wrap: true), Padding = new(9) });
-        return column;
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (IsLoaded) Draw();
+        }
     }
 
     private void Draw()
     {
-        var person = agent is { } one ? store.Person(one) : null;
+        var person = Agent is { } one ? store.Person(one) : null;
         WhoField.Say(button, label, person is null ? null : new Avatar(store, person, 20), person?.Name ?? L.Text("选一个"));
+    }
+
+    /// <summary>The list, which follows what becomes of them while it is open: one just checked can be picked at once.</summary>
+    private sealed partial class Agents : View
+    {
+        public Agents(AppStore store, PeopleSearch search, Action<One> pick)
+        {
+            var list = new KeyedPanel();
+            Content = list;
+            Watch(store, () =>
+            {
+                var rows = search.Now.Agents;
+                list.Show(rows.Count > 0 ? rows.Select(row => new Keyed(row.Who.Id, row, () => PeopleList.Row(store, row, pick)))
+                    : [new Keyed("nobody", null, () => new Border { Child = Parts.Text(PeopleSearch.NoAgent, color: Theme.Faint, wrap: true), Padding = new(9) })]);
+            }, nameof(AppStore.Setup));
+        }
     }
 }

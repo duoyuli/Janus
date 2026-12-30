@@ -184,6 +184,37 @@ public sealed class StartTests
     });
 
     [Fact]
+    public void A_new_project_takes_the_default_once_there_is_one_and_keeps_who_was_picked() => OneThread.Run(async () =>
+    {
+        var (service, root) = await Service();
+        var (codex, pi) = (new One(One.Kind.Agent, "codex"), new One(One.Kind.Agent, "pi"));
+        async Task Say(string who)
+        {
+            service.Says("/api/setup", $$"""{"agents":[{"id":"codex"},{"id":"pi"}],"defaultWho":{{who}}}""");
+            await root.LoadSetup();
+        }
+        await Say("null");
+        root.Show(new NewProjectSheet());
+        var (left, picked) = (new NewProject(root), new NewProject(root));
+        Assert.Null(left.Who);
+        picked.Who = pi;
+        service.Says("/api/setup/projects", """{"message":"选一下默认交给哪个 Agent"}""", HttpStatusCode.BadRequest);
+        left.Path = "~/code";
+        await left.Save();
+        left.Default();
+        Assert.Equal((null, 1), (left.Who, root.Problems.Count));
+
+        await Say("""{"agent":"codex"}""");
+        left.Default();
+        picked.Default();
+        // Why it could not be made was that nobody was picked.
+        Assert.Equal((codex, pi, 0), (left.Who, picked.Who, root.Problems.Count));
+        await Say("""{"agent":"pi"}""");
+        left.Default();
+        Assert.Equal(codex, left.Who);
+    });
+
+    [Fact]
     public void Other_pages_start_a_chat_or_the_start_page_with_someone() => OneThread.Run(async () =>
     {
         var (service, root) = await Service();
