@@ -3,6 +3,7 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
+use janus_model::run::origin::Origin;
 use janus_model::who::Who;
 
 fn people(lead: &str, others: &[&str]) -> Value {
@@ -209,6 +210,44 @@ async fn a_delivery_names_what_nobody_took_on() {
     assert_eq!(status(&h.runs, &run), "delivered");
     let note = told(&events(&h.runs, &run)).pop().unwrap();
     assert!(note.contains("- m3：") && note.contains("- T1「T1」"), "{note}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// List `who` in 「对话」, or in another group.
+fn in_group(runs: &Runs, who: &str, group: &str) {
+    let mut e = runs.k.db.get_config(ConfigKind::Employee, who).unwrap().unwrap();
+    e["group"] = json!(group);
+    runs.k.db.put_config(ConfigKind::Employee, who, &e, now_ms()).unwrap();
+}
+
+/// Someone listed in 「对话」 is not brought into a run at work, one that waits, or a new one; one who
+/// was in before stays while others come and go, and a preset or a Loop that has them still works.
+#[tokio::test(flavor = "multi_thread")]
+async fn those_who_chat_alone_are_not_brought_into_a_run() {
+    let h = crew("crew-chats-alone", &["m1"], json!({}));
+    let runs = served_runs(&h.dir, |c| c.runs.max_running_runs = 1);
+    let working = new_run(&runs, "占着位置").await;
+    wait_live(&runs, &working).await;
+    let waiting = new_run(&runs, "排着队").await;
+    assert_eq!(status(&runs, &waiting), "queued");
+    in_group(&runs, "m1", "对话");
+    in_group(&runs, "m2", "对话");
+    for run in [&working, &waiting] {
+        let refused = change(&runs, run, people("lead", &["m1", "m2"])).await.unwrap_err();
+        assert!(refused.contains("「m2」在「对话」分组里") && !refused.contains("「m1」"), "{refused}");
+        change(&runs, run, people("lead", &["m1", "m3"])).await.expect("m1 was there");
+    }
+    let order = |origin: Origin| {
+        let team = serde_json::from_value(people("lead", &["m2"])).unwrap();
+        NewGoal { who: Who::Team(team), origin, ..ws_goal("新的") }
+    };
+    let refused = runs.enqueue(order(Origin::User)).await.unwrap_err().to_string();
+    assert!(refused.contains("「m2」在「对话」分组里"), "{refused}");
+    let from = Origin::Loop { id: "l".into(), key: "k".into(), source: None };
+    runs.enqueue(order(from)).await.expect("whom the Loop hands to was set before");
+    runs.enqueue(ws_goal("用以前的预设")).await.expect("the preset has m1 from before");
+    in_group(&runs, "m2", "研发");
+    change(&runs, &working, people("lead", &["m1", "m2", "m3"])).await.expect("moved to another group");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

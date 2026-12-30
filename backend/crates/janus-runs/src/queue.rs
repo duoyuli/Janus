@@ -124,7 +124,11 @@ impl Runs {
     /// (`DispatchQueue::hold`) until the caller takes its own turn at the slots.
     fn queue_goal(&self, id: &str, new: NewGoal, hold: bool) -> Result<()> {
         let project = self.library.project(&new.project)?;
-        let who = self.library.checked_who(&new.who)?;
+        // Who a Loop hands its finds to was checked when it was set, and stays whoever that was.
+        let who = match (&new.who, &new.origin) {
+            (Who::Team(team), Origin::Loop { .. }) => Who::Team(self.library.checked_team(team, |_| true)?),
+            (who, _) => self.library.checked_who(who)?,
+        };
         let workdir = self.project_dir(&project)?;
         let lang = self.k.language();
         let mut members = self.sessions.startable_members(&self.team_of(&who)?, lang)?;

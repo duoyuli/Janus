@@ -54,6 +54,37 @@ async fn bring_in(h: &Harness, id: &str, team: Value) -> (u16, Value) {
     post(&h.app, &format!("/api/solos/{id}/actions"), json!({ "type": "crew", "team": team })).await
 }
 
+/// Whoever is listed in 「对话」 is not brought into a chat, nor put in a team to start with; the one
+/// the chat is with, listed there too, stays and leads those who come.
+#[tokio::test(flavor = "multi_thread")]
+async fn those_who_chat_alone_bring_others_in_and_are_not_brought() {
+    let h = harness("crew-chats-alone", &[("lead", false), ("m1", true)], json!({}));
+    let (project, _) = ledger(&h);
+    let list = |who: &str, group: &str| {
+        let mut e = h.app.k.db.get_config(ConfigKind::Employee, who).unwrap().unwrap();
+        e["group"] = json!(group);
+        h.app.k.db.put_config(ConfigKind::Employee, who, &e, 0).unwrap();
+    };
+    list("lead", "对话");
+    list("m1", "对话");
+    let id = talked(&h, "lead", &project).await;
+    let (code, said) = bring_in(&h, &id, pair("lead")).await;
+    let said = said.to_string();
+    assert!(code == 400 && said.contains("「m1」在「对话」分组里") && !said.contains("「lead」"), "{code} {said}");
+    assert!(h.app.k.db.record(&id).unwrap().unwrap().kind == RecordKind::Solo(SoloKind::Chat), "still a chat");
+    let mut body = json!({ "project": project, "who": { "team": pair("lead") } });
+    let (code, said) = post(&h.app, "/api/start/draft", body.clone()).await;
+    assert!(code == 200 && said["problems"].to_string().contains("「对话」分组里"), "{said}");
+    body["text"] = json!("做");
+    let (code, said) = post(&h.app, "/api/start", body).await;
+    assert!(code == 400 && said.to_string().contains("「对话」分组里"), "{code} {said}");
+    list("m1", "研发");
+    let (code, said) = bring_in(&h, &id, pair("lead")).await;
+    assert_eq!(code, 200, "{said}");
+    assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().kind, RecordKind::Goal);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The prompts that went into the lead's session, without its system layer: channel and text.
 fn prompts(evs: &[Event]) -> Vec<(String, String)> {
     evs.iter()

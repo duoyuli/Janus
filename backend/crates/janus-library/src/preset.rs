@@ -4,6 +4,7 @@
 //! makes of one (`members_for`, at the session layer).
 
 use crate::Library;
+use crate::employee::fixed::not_in_a_team;
 use crate::loops::{LoopDef, kept_by_a_loop};
 use crate::project::Project;
 use anyhow::{Result, anyhow, bail};
@@ -97,7 +98,8 @@ impl Library {
             }
         };
         let _one_at_a_time = self.placing();
-        let team = self.checked_team(&Team { lead: input.lead.clone(), seats: input.seats.clone(), preset: None })?;
+        let team =
+            self.checked_team(&Team { lead: input.lead.clone(), seats: input.seats.clone(), preset: None }, |_| false)?;
         let preset = Preset { id, name: name.to_string(), lead: team.lead, seats: team.seats };
         self.k.db.put(&preset, now_ms())?;
         let _ = self.k.changes.send(janus_kernel::Change::Projects);
@@ -164,28 +166,40 @@ impl Library {
     }
 
     /// `who` as it can be started or kept: everyone in it is there, and a team is a team
-    /// (`checked_team`).
+    /// (`checked_team`). A preset kept from before is used as it is, whoever is in it.
     pub fn checked_who(&self, who: &Who) -> Result<Who> {
         match who {
             Who::Employee(id) => drop(self.person(&One::Employee(id.clone()))?),
             Who::Agent(id) => drop(self.person(&One::Agent(id.clone()))?),
             Who::Preset(id) => drop(self.preset(id)?),
-            Who::Team(team) => return Ok(Who::Team(self.checked_team(team)?)),
+            Who::Team(team) => {
+                let preset = team.preset.as_deref().map(|id| self.find_preset(id)).transpose()?.flatten();
+                let unchanged = preset.is_some_and(|p| p.team().same_people(team));
+                return Ok(Who::Team(self.checked_team(team, |_| unchanged)?));
+            }
         }
         Ok(who.clone())
     }
 
     /// `team` with everyone in it looked up, each once, the lead with one session; an error when it
-    /// has no lead who can lead, or no one but the lead.
-    pub fn checked_team(&self, team: &Team) -> Result<Team> {
+    /// has no lead who can lead, or no one but the lead, or when it brings in someone who chats alone
+    /// (`Employee::chats_alone`): anyone but those who are `there` already.
+    pub fn checked_team(&self, team: &Team, there: impl Fn(&One) -> bool) -> Result<Team> {
         let mut seats: Vec<Seat> = vec![];
+        let mut alone = vec![];
         for seat in &team.seats {
-            self.person(&seat.who)?;
+            let person = self.person(&seat.who)?;
+            if person.chats_alone() && !there(&seat.who) {
+                alone.push(person);
+            }
             if seats.iter().any(|s| s.who == seat.who) {
                 bail!("同一个人只要放一次，想同时开几个就加分身");
             }
             let clones = if seat.who == team.lead { 1 } else { seat.clones.clamp(1, MAX_CLONES) };
             seats.push(Seat { who: seat.who.clone(), clones, job: seat.job.trim().to_string() });
+        }
+        if let Some(why) = not_in_a_team(&alone.iter().collect::<Vec<_>>(), self.k.language()) {
+            bail!(why);
         }
         if !seats.iter().any(|s| s.who == team.lead) {
             bail!("请从成员中选择一个负责人");
@@ -309,6 +323,52 @@ mod tests {
         assert_eq!(app.default_agent().unwrap(), cx);
     }
 
+    /// Whoever is listed in 「对话」, shipped or the person's own, is not brought into a team, kept or
+    /// put together; moved to another group, one's own can be. A preset that has them from before is
+    /// used as it is, and says whom to remove once it is saved again.
+    #[test]
+    fn those_who_chat_alone_are_not_in_a_team() {
+        let dir = janus_base::testkit::scratch::dir("team-chats-alone");
+        let app = library(&dir);
+        people(&app, &[("pm", true), ("dev", false), ("own", true), ("old", false)]);
+        let set = |id: &str, more: Value| {
+            let mut e = app.k.db.get_config(ConfigKind::Employee, id).unwrap().unwrap();
+            e.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            app.k.db.put_config(ConfigKind::Employee, id, &e, now_ms()).unwrap();
+        };
+        // Told by the default it came from, whatever group its record says.
+        set("old", json!({ "group": "别处", "seed": { "id": "friend", "duty": "", "prompt": "" } }));
+        let with = |ids: &[&str]| {
+            let seats: Vec<Value> = ids.iter().map(|id| json!({ "employee": id })).collect();
+            json!({ "id": "p", "name": "队", "lead": { "employee": ids[0] }, "seats": seats })
+        };
+        let save = |ids: &[&str]| app.save_preset(&janus_base::testkit::input(with(ids)));
+        let start = |ids: &[&str]| app.checked_who(&Who::Team(team(with(ids))));
+        for group in ["对话", "Chats"] {
+            set("own", json!({ "group": group }));
+            for ids in [["pm", "own"], ["own", "pm"]] {
+                for err in [save(&ids).map(drop).unwrap_err(), start(&ids).map(drop).unwrap_err()] {
+                    let err = err.to_string();
+                    assert!(err.contains("「own」在「对话」分组里") && err.contains("换个分组"), "{err}");
+                }
+            }
+        }
+        let err = save(&["pm", "dev", "old"]).map(drop).unwrap_err().to_string();
+        assert!(err.contains("「old」在「对话」分组里") && !err.contains("换个分组"), "{err}");
+        assert!(app.presets().unwrap().is_empty(), "nothing was kept");
+        set("own", json!({ "group": "研发" }));
+        let kept = save(&["pm", "own"]).unwrap();
+        start(&["pm", "own"]).unwrap();
+
+        set("own", json!({ "group": "对话" }));
+        app.checked_who(&Who::Preset(kept.id.clone())).unwrap();
+        app.checked_who(&Who::Team(kept.team())).expect("as the preset has it");
+        let more = Team { preset: Some(kept.id.clone()), ..team(with(&["pm", "own", "dev"])) };
+        assert!(app.checked_who(&Who::Team(more)).is_err(), "put together anew");
+        assert!(save(&["pm", "own"]).map(drop).unwrap_err().to_string().contains("请先移掉"));
+        app.checked_who(&Who::Employee("own".into())).expect("alone as before");
+    }
+
     /// A team has a lead who can lead, someone else, and each person once; the lead has one session
     /// and the others at most `MAX_CLONES`. An Agent itself may be in it, and lead when its kind can;
     /// one that cannot is told what it is and which kinds can.
@@ -324,12 +384,12 @@ mod tests {
         let ok = team(json!({ "lead": { "employee": "pm" }, "seats": [
             { "employee": "pm", "clones": 4 }, { "employee": "dev", "clones": 99 }, { "agent": "oc-1", "job": " 查资料 " },
         ] }));
-        let checked = app.checked_team(&ok).unwrap();
+        let checked = app.checked_team(&ok, |_| false).unwrap();
         assert_eq!(checked.seats.iter().map(|s| s.clones).collect::<Vec<_>>(), [1, MAX_CLONES, 1]);
         assert_eq!(checked.seats[2].job, "查资料");
         let by_agent =
             team(json!({ "lead": { "agent": "codex-1" }, "seats": [{ "agent": "codex-1" }, { "employee": "dev" }] }));
-        assert!(app.checked_team(&by_agent).is_ok(), "an Agent of a kind that can leads");
+        assert!(app.checked_team(&by_agent, |_| false).is_ok(), "an Agent of a kind that can leads");
         for (bad, why) in [
             (
                 json!({ "lead": { "employee": "dev" }, "seats": [{ "employee": "pm" }, { "employee": "dev" }] }),
@@ -351,7 +411,7 @@ mod tests {
             ),
             (json!({ "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }, { "employee": "gone" }] }), "gone"),
         ] {
-            let err = app.checked_team(&team(bad)).unwrap_err().to_string();
+            let err = app.checked_team(&team(bad), |_| false).unwrap_err().to_string();
             assert!(err.contains(why), "{why}: {err}");
         }
     }

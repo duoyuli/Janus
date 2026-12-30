@@ -41,6 +41,12 @@ impl Employee {
         if self.fixed().is_some() { fixed_group(lang) } else { group_in(&self.group, lang) }
     }
 
+    /// Whether it is listed in that group, by the person or for good: they are for talking to alone,
+    /// and are not brought into a team (`Library::checked_team`).
+    pub(crate) fn chats_alone(&self) -> bool {
+        self.fixed().is_some() || is_fixed_group(&self.group)
+    }
+
     /// Why it cannot go, when it is one that always stays.
     pub(crate) fn stays(&self, lang: Lang) -> Option<String> {
         self.fixed().map(|_| {
@@ -52,6 +58,33 @@ impl Employee {
             )
         })
     }
+}
+
+/// Why `people`, all of whom chat alone (`Employee::chats_alone`), cannot be in a team, and what the
+/// person can do about each: one of their own can be moved to another group. `None` for nobody.
+pub(crate) fn not_in_a_team(people: &[&Employee], lang: Lang) -> Option<String> {
+    let names = |fixed: bool| {
+        let of = people.iter().filter(|e| e.fixed().is_some() == fixed);
+        of.map(|e| tr!(lang, "「{}」", "“{}”", e.name)).collect::<Vec<_>>().join(lang.pick("", ", "))
+    };
+    let (shipped, own) = (names(true), names(false));
+    let group = fixed_group(lang);
+    let mut said = vec![];
+    if !shipped.is_empty() {
+        said.push(tr!(
+            lang,
+            "{shipped}在「{group}」分组里，只用来单独对话，不能加进队伍，请先移掉",
+            "{shipped}: in the “{group}” group, for talking to one on one, so not in a team. Remove them first"
+        ));
+    }
+    if !own.is_empty() {
+        said.push(tr!(
+            lang,
+            "{own}在「{group}」分组里，不能加进队伍，请先移掉，或者到数字员工页换个分组再加",
+            "{own}: in the “{group}” group, so not in a team. Remove them first, or move them to another group on the digital employees page"
+        ));
+    }
+    (!said.is_empty()).then(|| said.join(lang.pick("；", ". ")))
 }
 
 impl Library {

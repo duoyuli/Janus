@@ -199,18 +199,18 @@ impl Runs {
 
     /// Run `id` has no members yet: it is set up with `team`, whoever leads it.
     fn change_waiting_crew(&self, id: &str, team: &Team) -> Result<(), Refused> {
-        let team = self.library.checked_team(team)?;
         // The run does not leave the queue meanwhile, and one that just did is refused.
         let _turn = self.queue.turn();
         let row = self.k.db.record(id)?.context("run not found")?;
         self.stored_goal_facts(&row).allowed(RecordOp::Crew)?;
         let lang = Lang::of_snapshot(&row.snapshot);
-        self.sessions.startable_members(&team, lang)?;
         // A preset deleted since names nobody: everyone in the new team is new.
         let before = match RecordSnapshot::of(&row.snapshot)?.who.map(|who| self.library.crew(&who)) {
             Some(Ok(Crew::Team(team))) => team,
             _ => Team::default(),
         };
+        let team = self.library.checked_team(team, |one| before.has(one))?;
+        self.sessions.startable_members(&team, lang)?;
         if before == team {
             return Err(janus_session::crew::same_team(self.k.language()).into());
         }
@@ -275,7 +275,7 @@ impl Runs {
                 "This run has started, so “{name}” stays its lead: the plan and the board are in their session. You can add or remove people, or change how many of them work at once"
             ))));
         }
-        let team = self.library.checked_team(team)?;
+        let team = self.library.checked_team(team, |one| everyone.iter().any(|m| !m.left && m.is(one)))?;
         let mut stored = match live {
             Some(_) => vec![],
             None => restored_board(&self.k.db.events(id, 0)?)?,

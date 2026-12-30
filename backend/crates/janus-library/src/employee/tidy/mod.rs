@@ -2,6 +2,7 @@
 //! who do the same or archiving someone unused, kept until the person decides on each. Accepting
 //! one changes the presets, the projects, the Loops and the people together, or nothing.
 
+use super::fixed::not_in_a_team;
 use super::history::store::keep_version;
 use super::history::{Edit, Editor};
 use super::{Employee, Face};
@@ -220,7 +221,7 @@ impl Library {
                 m.duty = m.duty.take().map(|d| d.trim().to_string()).filter(|d| !d.is_empty() && *d != into.duty);
                 let places = self.places().map_err(|e| e.to_string())?;
                 let cannot_lead = self.cannot_lead(&One::Employee(m.into.clone())).map_err(|e| e.to_string())?;
-                merged(m, employees, places, cannot_lead).map(drop).map_err(|e| e.to_string())
+                merged(m, employees, places, cannot_lead, lang).map(drop).map_err(|e| e.to_string())
             }
         }
     }
@@ -347,7 +348,7 @@ impl Library {
         let clones = going_in(tx)?;
         let mut places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)?, loops: Db::list_in(tx)? };
         places.projects.extend(clones.iter().map(|c| c.project.clone()));
-        let Places { presets, projects, loops } = merged(&m, &employees, places, cannot_lead)?;
+        let Places { presets, projects, loops } = merged(&m, &employees, places, cannot_lead, lang)?;
         let put = |kind, id: &str, data: serde_json::Value| self.k.db.put_config_in(tx, kind, id, &data, now);
         for p in &presets {
             put(Preset::KIND, &p.id, serde_json::to_value(p)?)?;
@@ -420,7 +421,13 @@ struct Done {
 /// The presets, projects and Loops that change when `m` puts its `into` where each `from` is, as
 /// they are then; an error when one of them could no longer work: `into` would lead a team and cannot
 /// (`cannot_lead`), would be alone in it, or has no Agent to do what someone with one did.
-fn merged(m: &Merge, employees: &[Employee], places: Places, cannot_lead: Option<String>) -> Result<Places> {
+fn merged(
+    m: &Merge,
+    employees: &[Employee],
+    places: Places,
+    cannot_lead: Option<String>,
+    lang: Lang,
+) -> Result<Places> {
     let find = |id: &String| employees.iter().find(|e| e.id == *id).ok_or_else(|| anyhow!("数字员工 {id} 不存在"));
     let into = find(&m.into)?;
     let from: Vec<&Employee> = m.from.iter().map(find).collect::<Result<_>>()?;
@@ -432,6 +439,12 @@ fn merged(m: &Merge, employees: &[Employee], places: Places, cannot_lead: Option
             && let Some(why) = &cannot_lead
         {
             bail!("{place}由「{}」带队，换不成「{}」：{why}", name_of(employees, team.lead.id()), into.name);
+        }
+        if into.chats_alone()
+            && !team.has(&one)
+            && let Some(why) = not_in_a_team(&[into], lang)
+        {
+            bail!("{place}里的人换不成「{}」：{why}", into.name);
         }
         if after.seats.len() < 2 {
             bail!("{place}合并后只剩「{}」一个人，先给它换一个成员", into.name);
