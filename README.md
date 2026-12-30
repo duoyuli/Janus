@@ -27,7 +27,7 @@ Janus is a native app for macOS and Windows. It runs on your own computer, with 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo/demo-en-dark.gif">
-    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into subtasks with acceptance criteria, digital employees get to work and another one critiques the result; the lead asks you a single question; the delivery card opens with the conclusion; the inbox gathers what every project needs from you; the Steward remembers what you promised">
+    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus: a goal is written in a project and handed to a team; the lead splits it into subtasks with acceptance criteria, digital employees get to work and another one critiques the result; the lead asks you a single question; the delivery card opens with the conclusion; the inbox gathers what every project needs from you; the Steward remembers what you promised; asked to get some links fixed, it drafts the work for the project's Liaison, who gives it to Claude Code, merges it and reports back">
   </picture>
 </p>
 

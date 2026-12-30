@@ -27,7 +27,7 @@ Janus 是原生的 macOS 和 Windows 应用，用你已有的 Agent 账号，在
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo/demo-zh-dark.gif">
-    <img src="docs/assets/demo/demo-zh-light.gif" width="880" alt="Janus 的演示动图：在项目里写下目标，交给一支团队；负责人拆成几个带验收标准的子任务，数字员工各自动手，另一名来挑错；负责人只问你一个问题；交付卡片先写结论；收件箱汇总各个项目等你处理的事；管家记得你答应过什么">
+    <img src="docs/assets/demo/demo-zh-light.gif" width="880" alt="Janus 的演示动图：在项目里写下目标，交给一支团队；负责人拆成几个带验收标准的子任务，数字员工各自动手，另一名来挑错；负责人只问你一个问题；交付卡片先写结论；收件箱汇总各个项目等你处理的事；管家记得你答应过什么；你让它找人修链接，它写好草稿交给项目的接口人，接口人派给 Claude Code，合并后告诉你">
   </picture>
 </p>
 
