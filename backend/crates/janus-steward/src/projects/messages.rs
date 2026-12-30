@@ -35,6 +35,7 @@ use janus_model::pending::PendingKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::goal_title;
 use janus_model::record::log::Event;
+use janus_model::record::quota::{self, RanOut};
 use janus_model::record::status::RecordFailure;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::run::event_data::LeadNext;
@@ -133,6 +134,35 @@ fn holdup(kind: TeamMessageKind) -> Option<PendingKind> {
     }
 }
 
+/// Whether open item `o` is what holdup `kind` told of: the wait `key` for quota, however many turns ran into it, or
+/// what event `seq` began.
+fn holds_up(o: &PendingFact, kind: TeamMessageKind, seq: i64, key: Option<&str>) -> bool {
+    let same = match kind {
+        TeamMessageKind::OutOfQuota => Some(o.decision.as_str()) == key,
+        _ => o.seq == Some(seq),
+    };
+    same && Some(o.kind) == holdup(kind)
+}
+
+/// The wait that event `e` in the `log` of a team, a turn of its lead's out of quota (`lead.failed`), ran into
+/// again after the delivery. None for the turn that began it, which the wait itself tells of, and before a
+/// delivery, when the goal waits and nobody asked for a turn.
+fn ran_out_again(log: &[Event], e: &Event) -> Option<String> {
+    let before = &log[..log.partition_point(|b| b.seq < e.seq)];
+    if !before.iter().any(|b| b.kind() == EventKind::RunDelivered) {
+        return None;
+    }
+    let of_lead = |w: &RanOut| w.members.iter().any(|m| m == "lead");
+    let wait = quota::open(before).into_iter().rfind(of_lead)?;
+    let turn = |b: &&Event| match b.kind() {
+        EventKind::SessionPrompt => b.in_lead_session(),
+        EventKind::LeadFailed | EventKind::QuotaRanOut => true,
+        _ => false,
+    };
+    let began = before.iter().rfind(turn).is_some_and(|b| b.kind() == EventKind::QuotaRanOut);
+    (!began).then_some(wait.key)
+}
+
 fn message_kind(e: &Event) -> Option<TeamMessageKind> {
     Some(match e.kind() {
         // One that whoever handed out the work has first is told once it comes to the person.
@@ -150,6 +180,10 @@ fn message_kind(e: &Event) -> Option<TeamMessageKind> {
         // A turn after the delivery; before it, the lead goes back to its goal or the run fails.
         EventKind::LeadFailed if e.data.as_ref().and_then(LeadNext::of) == Some(LeadNext::Person) => {
             TeamMessageKind::Failed
+        }
+        // So does this, and only then is it told (`ran_out_again`).
+        EventKind::LeadFailed if e.data.as_ref().and_then(LeadNext::of) == Some(LeadNext::Quota) => {
+            TeamMessageKind::OutOfQuota
         }
         // Of a chat alone (`team_message_of_event`), and only in the middle of a turn (`waits_on`).
         EventKind::RunInterrupted => TeamMessageKind::Failed,
@@ -175,6 +209,28 @@ fn resolved(e: &Event) -> bool {
 fn turn_ended(e: &Event) -> bool {
     e.subtask.is_none()
         && e.data.as_ref().and_then(|d| d["note"].as_str()).and_then(StatusNote::parse) == Some(StatusNote::TurnOver)
+}
+
+/// Whether event `e` in the `log` of a chat, which broke off, leaves something undone until somebody says more: a
+/// session that closed with nothing going on keeps nobody waiting, and what came back to it, it goes on with by
+/// itself after a restart, unless that fails too. Out of quota, the failure and what it waits for are one, told
+/// by the latter; without a failure before it, it went on on the stand-in Agent.
+fn waits_on(log: &[Event], e: &Event) -> bool {
+    let before = &log[..log.partition_point(|b| b.seq < e.seq)];
+    let turns: Vec<Event> = before.iter().filter(|b| TURNS.contains(&b.kind())).cloned().collect();
+    match e.kind() {
+        EventKind::QuotaRanOut => turns.last().is_some_and(|b| b.kind() == EventKind::RunFailed),
+        EventKind::RunFailed if e.data.as_ref().is_some_and(|d| out_of_quota(&text(&d["error"]))) => false,
+        EventKind::RunInterrupted => goes_on_with(before).map_or_else(|| left_in_a_turn(&turns), |on| on.leaves),
+        _ => left_in_a_turn(&turns) || went_on(before),
+    }
+}
+
+/// Whether a chat with `log` goes on by itself since the last restart, and has not come to an end since.
+fn went_on(log: &[Event]) -> bool {
+    let Some(i) = log.iter().rposition(|e| e.kind() == EventKind::RunInterrupted) else { return false };
+    let over = |e: &Event| turn_ended(e) || matches!(e.kind(), EventKind::RunFailed | EventKind::SessionInterrupted);
+    goes_on_with(&log[..i]).is_some() && !log[i..].iter().any(over)
 }
 
 /// The letter a choice goes by, as the person answers with it: A, B, …
@@ -408,13 +464,22 @@ impl Steward {
         }
         if let Noted::Dispatched(d) = &noted
             && chat
-            && (self.chat_taken_over(d, &e.record_id)? || (broke_off && !self.waits_on(e)?))
+            && (self.chat_taken_over(d, &e.record_id)?
+                || (broke_off && !waits_on(&self.k.db.events(&e.record_id, 0)?, e)))
         {
             return Ok(None);
         }
         let l = self.k.language();
         let data = e.data.clone().unwrap_or(Value::Null);
-        let key = data["key"].as_str().map(str::to_string);
+        let key = match e.kind() {
+            EventKind::LeadFailed if kind == TeamMessageKind::OutOfQuota => {
+                match ran_out_again(&self.k.db.events(&e.record_id, 0)?, e) {
+                    None => return Ok(None),
+                    wait => wait,
+                }
+            }
+            _ => data["key"].as_str().map(str::to_string),
+        };
         let body = match kind {
             TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input => {
                 // Only what waits on the person: the lead's own requests and what is settled stay out.
@@ -505,7 +570,7 @@ impl Steward {
                 // started, a seat that came, a run continued or moved to another Agent meanwhile is not
                 // told.
                 let asks = self.ports.records.asks(&row, l)?;
-                let current = asks.pending.iter().find(|o| o.seq == Some(e.seq) && Some(o.kind) == holdup(kind));
+                let current = asks.pending.iter().find(|o| holds_up(o, kind, e.seq, key.as_deref()));
                 let Some(o) = current else { return Ok(None) };
                 let mut lines = vec![o.title.clone()];
                 if !o.text.is_empty() {
@@ -545,29 +610,6 @@ impl Steward {
         let head = format!("{} · {} · {}", to.words(l), kind_words(kind, n, l), row_title(&row, l));
         let team = TeamMessage { message: String::new(), run: row.id.clone(), seq: e.seq, kind, n, key, wechat: None };
         Ok(Some(Note { head, body, team, via }))
-    }
-
-    /// Whether event `e` of a chat, which broke off, leaves its turn undone until somebody says more: a
-    /// session that closed with nothing going on keeps nobody waiting, and one cut off going over what came
-    /// back to it goes on by itself. Out of quota, the failure and what it waits for are one, told by the
-    /// latter; without a failure before it, it went on on the stand-in Agent.
-    fn waits_on(&self, e: &Event) -> Result<bool> {
-        let mut log = self.k.db.events(&e.record_id, 0)?;
-        log.retain(|b| b.seq < e.seq);
-        let goes_on = |upto: usize| goes_on_with(&log[..upto]).is_some();
-        Ok(match e.kind() {
-            EventKind::QuotaRanOut => {
-                log.iter().rfind(|b| TURNS.contains(&b.kind())).is_some_and(|b| b.kind() == EventKind::RunFailed)
-            }
-            EventKind::RunFailed if e.data.as_ref().is_some_and(|d| out_of_quota(&text(&d["error"]))) => false,
-            EventKind::RunInterrupted if goes_on(log.len()) => false,
-            _ => {
-                // A restart it goes on after ended no turn: should it break off before it is through, that is told.
-                let ended = |i: usize, b: &Event| b.kind() != EventKind::RunInterrupted || !goes_on(i);
-                let turns = log.iter().enumerate().filter(|(i, b)| TURNS.contains(&b.kind()) && ended(*i, b));
-                left_in_a_turn(&turns.map(|(_, b)| b.clone()).collect::<Vec<_>>())
-            }
-        })
     }
 
     /// Why chat `row`'s turn broke off (`run.failed`'s data `d`) and what to do: what the person has
@@ -649,12 +691,10 @@ impl Steward {
         }
         let Some(row) = self.k.db.record(&t.run)? else { return Ok(false) };
         let pending = self.ports.records.asks(&row, self.k.language())?.pending;
+        let key = t.key.as_deref();
         Ok(match holdup(t.kind) {
-            Some(kind) => pending.iter().any(|o| o.seq == Some(t.seq) && o.kind == kind),
-            None => {
-                let key = t.key.unwrap_or_default();
-                pending.iter().any(|o| o.decision == key)
-            }
+            Some(_) => pending.iter().any(|o| holds_up(o, t.kind, t.seq, key)),
+            None => pending.iter().any(|o| o.decision == key.unwrap_or_default()),
         })
     }
 
@@ -797,6 +837,7 @@ struct About {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_session::messages::GoesOn;
 
     fn event(kind: EventKind, data: Value) -> Event {
         let mut e = janus_model::record::log::ev(kind, janus_model::record::Actor::Janus, "")
@@ -847,6 +888,225 @@ mod tests {
         assert!(!other_writes(looped, TeamMessageKind::Failed) && !other_writes(looped, TeamMessageKind::Question));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Consolidation), TeamMessageKind::SeatWait));
         assert!(!other_writes(RecordKind::Solo(SoloKind::Chat), TeamMessageKind::SeatWait));
+    }
+
+    /// A chat's log, a word an event: `user:a` what the person or the steward says, `back:a` what came back,
+    /// `janus:a` Janus's word to go on, `note:a` a note of its own, `read:a` a turn that begins with it, `steer:a` it
+    /// joins the turn.
+    fn log(words: &str) -> Vec<Event> {
+        use janus_model::record::log::ev;
+        let routed = |id: &str, how: &str| {
+            ev(EventKind::MessageRouted, Actor::Janus, "").to(Actor::Lead).data(json!({ "id": id, "delivery": how }))
+        };
+        let said = |by: Actor, id: &str, more: &str, data: Value| {
+            let mut d = json!({ "id": id, "text": id });
+            d[more] = data;
+            ev(EventKind::UserMessage, by, "").to(Actor::Lead).data(d)
+        };
+        let of = |word: &str| {
+            let (what, id) = word.split_once(':').unwrap_or((word, ""));
+            match what {
+                "user" => vec![said(Actor::User, id, "by", json!("steward")), routed(id, "queued")],
+                "back" => vec![said(Actor::Janus, id, "handed", json!({ "id": "r2" })), routed(id, "queued")],
+                "janus" => vec![said(Actor::Janus, id, "goOn", json!(true)), routed(id, "queued")],
+                "note" => vec![said(Actor::Janus, id, "delivery", json!("pending"))],
+                "read" => vec![
+                    routed(id, "prompt"),
+                    ev(EventKind::SessionPrompt, Actor::Janus, "")
+                        .to(Actor::Lead)
+                        .data(json!({ "channel": "followup" })),
+                ],
+                "steer" => vec![
+                    routed(id, "steer"),
+                    ev(EventKind::MessageDelivered, Actor::Janus, "")
+                        .to(Actor::Lead)
+                        .data(json!({ "ids": [id], "applied": true })),
+                ],
+                "taken" => vec![
+                    ev(EventKind::MessageRetracted, Actor::User, "")
+                        .to(Actor::Lead)
+                        .data(json!({ "id": id, "read": false })),
+                ],
+                "over" => vec![
+                    ev(EventKind::MemberStatus, Actor::Lead, "")
+                        .data(json!({ "status": "waiting_for_input", "note": StatusNote::TurnOver })),
+                ],
+                "stop" => vec![ev(EventKind::SessionInterrupted, Actor::User, "").to(Actor::Lead)],
+                "fail" => vec![RecordFailure::SessionEnded.event("process exited")],
+                "restart" => vec![ev(EventKind::RunInterrupted, Actor::Janus, "").data(json!({ "after": "person" }))],
+                other => panic!("{other}"),
+            }
+        };
+        let all = words.split_whitespace().flat_map(of).enumerate();
+        all.map(|(i, e)| Event { seq: i as i64 + 1, ..e.into_event("r1", janus_model::record::LogOwner::Solo) })
+            .collect()
+    }
+
+    /// Where a restart finds a chat the steward started, whether it goes on by itself (`+`: and is told to go on
+    /// with what it was going over), and whether the conversation says that it waits for a word. Nothing not
+    /// through is left out: it goes on, it is read with what does, or it is said. What the person says in the
+    /// chat themselves reads as the steward's words here, and is never told: they took it over
+    /// (`Steward::chat_taken_over`).
+    #[test]
+    fn a_restart_leaves_nothing_undone_unsaid() {
+        for (words, goes_on, told) in [
+            // The last turn is of the steward's words, with nothing behind it: not read, under way, over.
+            ("user:a", "", true),
+            ("user:a read:a", "", true),
+            ("user:a read:a over", "", false),
+            // What came back waits behind it. Not read, the two go in together.
+            ("user:a back:b", "on", false),
+            ("user:a read:a back:b", "on", true),
+            ("user:a read:a over back:b", "on", false),
+            // More words wait behind it.
+            ("user:a user:b", "", true),
+            ("user:a read:a user:b", "", true),
+            ("user:a read:a over user:b", "", true),
+            // The last turn is of what came back.
+            ("back:a", "on", false),
+            ("back:a read:a", "on+", false),
+            ("back:a read:a over", "", false),
+            ("back:a back:b", "on", false),
+            ("back:a read:a back:b", "on+", false),
+            ("back:a read:a over back:b", "on", false),
+            ("back:a user:b", "", true),
+            ("back:a read:a user:b", "", true),
+            ("back:a read:a over user:b", "", true),
+            // One turn right after the other, with no rest between, is another turn.
+            ("user:a read:a back:b read:b", "on+", false),
+            ("back:a read:a user:b read:b", "", true),
+            // Both in one turn: the results go on, the words wait.
+            ("user:a read:a back:b steer:b", "on+", true),
+            ("back:a read:a user:b steer:b", "", true),
+            ("user:a read:a user:b steer:b back:c read:c", "on+", false),
+            // A note of Janus's own, such as what the person decided themselves, asks for nothing.
+            ("back:a note:n", "on", false),
+            ("back:a read:a note:n", "on+", false),
+            ("note:n back:a read:a steer:n", "on+", false),
+            ("user:a read:a note:n steer:n back:b", "on", true),
+            ("note:n read:n", "", true),
+            ("note:n read:n back:b", "on", true),
+            // Taken back, stopped or failed before, it is not under way.
+            ("back:a read:a user:b taken:b", "on+", false),
+            ("user:a taken:a back:b", "on", false),
+            ("back:a read:a stop", "", false),
+            ("back:a read:a fail", "", false),
+            // Cut off again as it goes on: what was said is not said again, and Janus's word to go on is given once.
+            ("user:a read:a back:b restart", "on", false),
+            ("user:a read:a back:b restart read:b", "on+", false),
+            ("user:a read:a back:b restart read:b over", "", false),
+            ("back:a restart", "on", false),
+            ("back:a restart read:a", "on+", false),
+            ("back:a read:a restart", "on+", false),
+            ("back:a read:a back:b restart read:b", "on+", false),
+            ("back:a read:a restart janus:g", "", true),
+            ("back:a read:a restart janus:g read:g", "", true),
+            ("back:a read:a restart janus:g read:g over", "", false),
+            ("back:a read:a restart janus:g read:g back:b", "on", true),
+            ("back:a read:a restart janus:g back:b", "on", false),
+            ("user:a read:a restart", "", false),
+        ] {
+            let log = log(&format!("{words} restart"));
+            let (restart, before) = log.split_last().unwrap();
+            let on = goes_on_with(before);
+            let shown = on.map_or("", |on| if on.halfway { "on+" } else { "on" });
+            assert_eq!((shown, waits_on(&log, restart)), (goes_on, told), "{words}");
+        }
+    }
+
+    /// A chat kept for long was cut off hundreds of times: what each restart left is worked out from where the one
+    /// before stood, not from the start of its log again, or this would not end.
+    #[test]
+    fn hundreds_of_restarts_are_read_in_one_pass() {
+        let often = |words: &dyn Fn(usize) -> String| (0..500).map(words).collect::<Vec<_>>().join(" ");
+        let answered = often(&|i| format!("user:u{i} read:u{i} over restart"));
+        let unread = format!("back:a {}", often(&|_| "restart".into()));
+        let halfway = format!("back:a {}", often(&|_| "restart read:a".into()));
+        for (words, goes_on) in [
+            (answered.clone(), None),
+            (format!("{answered} user:a read:a back:b"), Some(GoesOn { halfway: false, leaves: true })),
+            (format!("{answered} back:a read:a"), Some(GoesOn { halfway: true, leaves: false })),
+            (unread, Some(GoesOn { halfway: false, leaves: false })),
+            (halfway, Some(GoesOn { halfway: true, leaves: false })),
+        ] {
+            let log = log(&format!("{words} restart"));
+            let (restart, before) = log.split_last().unwrap();
+            assert_eq!(goes_on_with(before), goes_on);
+            assert_eq!(waits_on(&log, restart), goes_on.is_some_and(|on| on.leaves));
+        }
+    }
+
+    /// Going on by itself after a restart, it fails: that is told, whether it had begun or its session did not
+    /// open. With nothing going on, it is not.
+    #[test]
+    fn a_failure_while_it_goes_on_is_told() {
+        for (words, told) in [
+            ("back:a restart", true),
+            ("back:a restart read:a", true),
+            ("back:a read:a restart", true),
+            ("back:a read:a restart janus:g read:g", true),
+            ("user:a read:a back:b restart", true),
+            ("back:a restart read:a over", false),
+            ("back:a read:a over restart", false),
+            ("user:a read:a restart", false),
+        ] {
+            let log = log(&format!("{words} fail"));
+            assert_eq!(waits_on(&log, log.last().unwrap()), told, "{words}");
+        }
+    }
+
+    /// A team's lead out of quota: the wait is told once, and after a delivery so is each later turn that runs into
+    /// it. Before one the goal waits, and nobody asked for a turn.
+    #[test]
+    fn a_turn_that_runs_into_the_wait_for_quota_again_is_told() {
+        use janus_model::record::log::ev;
+        let wait = |members: &[&str]| RanOut {
+            key: "q".into(),
+            agent: "a".into(),
+            agent_name: "A".into(),
+            members: members.iter().map(|m| m.to_string()).collect(),
+            names: vec!["负责人".into(); members.len()],
+            error: "usage limit".into(),
+            at: 1,
+        };
+        let settled =
+            || ev(EventKind::QuotaSettled, Actor::Janus, "").data(json!({ "key": "q", "to": "b", "automatic": true }));
+        let of = |word: &str| match word {
+            "delivered" => ev(EventKind::RunDelivered, Actor::Lead, ""),
+            "prompt" => {
+                ev(EventKind::SessionPrompt, Actor::Janus, "").to(Actor::Lead).data(json!({ "channel": "followup" }))
+            }
+            "wait" => wait(&["lead", "dev"]).event(),
+            "theirs" => wait(&["dev"]).event(),
+            "out" => {
+                ev(EventKind::LeadFailed, Actor::Janus, "").data(json!({ "error": "usage limit", "next": "quota" }))
+            }
+            "settled" => settled(),
+            other => panic!("{other}"),
+        };
+        for (words, told) in [
+            ("delivered prompt wait", false),
+            ("delivered prompt wait out prompt", true),
+            ("delivered prompt wait out prompt out prompt", true),
+            // Its session did not open for the second.
+            ("delivered prompt wait out", true),
+            // As older logs have it: the first turn left only the wait.
+            ("delivered prompt wait prompt", true),
+            ("prompt wait", false),
+            ("prompt wait out prompt", false),
+            // On the stand-in since.
+            ("delivered prompt wait out settled prompt", false),
+            ("delivered theirs prompt", false),
+        ] {
+            let events = words.split(' ').chain(["out"]).map(of).enumerate();
+            let log: Vec<Event> = events
+                .map(|(i, e)| Event { seq: i as i64 + 1, ..e.into_event("r1", janus_model::record::LogOwner::Run) })
+                .collect();
+            assert_eq!(ran_out_again(&log, log.last().unwrap()).is_some(), told, "{words}");
+        }
+        let lead_failed = |next: &str| message_kind(&event(EventKind::LeadFailed, json!({ "next": next })));
+        assert_eq!(lead_failed("quota"), Some(TeamMessageKind::OutOfQuota));
+        assert_eq!((lead_failed("person"), lead_failed("reopen")), (Some(TeamMessageKind::Failed), None));
     }
 
     /// A question or an approval someone else has first is not the person's yet; once it comes back to

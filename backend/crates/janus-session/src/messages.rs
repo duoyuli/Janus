@@ -3,7 +3,6 @@
 
 use crate::Sessions;
 use crate::action::{By, Said};
-use crate::history::reached_at;
 use crate::*;
 use anyhow::{Result, bail};
 use janus_base::lang::Lang;
@@ -14,10 +13,12 @@ use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, Event, ev};
+use janus_model::record::quota::{self, RanOut};
 use janus_model::session::SessionKey;
-use janus_model::session::delivery::Delivery;
+use janus_model::session::delivery::{Delivery, PromptChannel};
 use janus_model::session::status::*;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 impl Sessions {
     /// Record a message the moment it is sent, before any session has picked it up.
@@ -624,34 +625,162 @@ impl<'a> HandedBy<'a> {
     }
 }
 
-/// Where a restart cut a chat off with what came back of the work it dispatched.
+/// How a chat that a restart cut off goes on by itself with what came back of the work it dispatched. What it
+/// had yet to read goes in as its session opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CameBack {
-    /// It had yet to read of it.
-    Unread,
-    /// It was going over it.
-    Halfway,
+pub struct GoesOn {
+    /// It was going over some of it: it is told to go on with that (`Sessions::post_go_on`).
+    pub halfway: bool,
+    /// It was also doing something else, for the person or at Janus's word to go on: that waits for them.
+    pub leaves: bool,
 }
 
-/// Whether a chat cut off by a restart after `events`, its whole log until then, goes on by itself, and from
-/// where: only with what came back of work it dispatched. What it was doing for the person waits for them.
-pub fn goes_on_with(events: &[Event]) -> Option<CameBack> {
-    let i = events.iter().rposition(|e| e.kind() == EventKind::UserMessage)?;
-    let d = events[i].data.as_ref().filter(|d| d["handed"].is_object())?;
-    if !janus_model::record::quota::open(events).is_empty() {
-        return None;
+/// Whether a chat cut off by a restart after `events`, its whole log until then, goes on by itself: only when
+/// what came back was the last it was told, and is not through. What it was doing for the person waits for them.
+pub fn goes_on_with(events: &[Event]) -> Option<GoesOn> {
+    let mut heard = Heard::default();
+    events.iter().for_each(|e| heard.follow(e));
+    heard.goes_on()
+}
+
+/// What a message to a chat is, to `Heard`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Told {
+    /// What came back of work it dispatched.
+    Back,
+    /// A note of Janus's own, read with whatever comes next.
+    Note,
+    /// What the person or whoever dispatched it says, or Janus's word to go on in its place.
+    Words,
+}
+
+/// A message to a chat, and whether it reached its agent (`history::reached_agent`).
+struct Message {
+    of: Told,
+    joined: bool,
+    delivered: bool,
+}
+
+/// What a chat was told and has yet to get through, as its log leaves it (`goes_on_with`).
+#[derive(Default)]
+struct Heard<'a> {
+    /// Every message not taken back, by its id.
+    told: HashMap<&'a str, Message>,
+    /// Those of `told` that are no notes, the last one last.
+    asked: Vec<&'a str>,
+    /// Those of `told` that the turn under way read.
+    turn: Vec<&'a str>,
+    /// Its prompt went in: the next one begins another turn.
+    prompted: bool,
+    quota: Vec<RanOut>,
+}
+
+impl<'a> Heard<'a> {
+    fn follow(&mut self, e: &'a Event) {
+        quota::follow(&mut self.quota, e);
+        let d = e.data.as_ref().unwrap_or(&Value::Null);
+        let id = d["id"].as_str().unwrap_or_default();
+        match e.kind() {
+            EventKind::UserMessage => {
+                let go_on = d["goOn"] == true;
+                // It stands for what broke off, and is given once.
+                if go_on {
+                    self.turn.clear();
+                }
+                let of = if d["handed"].is_object() {
+                    Told::Back
+                } else if go_on || e.actor() == Actor::User || HandedBy::of(d).is_some() {
+                    Told::Words
+                } else {
+                    Told::Note
+                };
+                self.told.insert(id, Message { of, joined: false, delivered: false });
+                if of != Told::Note {
+                    self.asked.push(id);
+                }
+            }
+            EventKind::MessageRetracted => {
+                self.told.remove(id);
+                self.turn.retain(|m| *m != id);
+                while self.asked.last().is_some_and(|m| !self.told.contains_key(m)) {
+                    self.asked.pop();
+                }
+            }
+            EventKind::MessageRouted => {
+                let delivery = d["delivery"].as_str().and_then(Delivery::parse);
+                if let Some(m) = self.told.get_mut(id) {
+                    m.joined = delivery.is_some_and(Delivery::reached_turn);
+                }
+                match delivery {
+                    Some(Delivery::Steer) => self.read(id),
+                    Some(Delivery::Prompt) => {
+                        self.next_turn();
+                        self.read(id);
+                    }
+                    _ => {}
+                }
+            }
+            EventKind::MessageDelivered => {
+                // One steered in was routed so already.
+                let begins = d["applied"] != true;
+                if begins {
+                    self.next_turn();
+                }
+                for id in d["ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    if let Some(m) = self.told.get_mut(id) {
+                        m.delivered = true;
+                    }
+                    if begins {
+                        self.read(id);
+                    }
+                }
+            }
+            EventKind::SessionPrompt if PromptChannel::of(d).is_some_and(PromptChannel::opens_turn) => {
+                self.next_turn();
+                self.prompted = true;
+            }
+            EventKind::MemberStatus if d["status"] == MemberStatus::WaitingForInput.as_str() => self.over(),
+            EventKind::SessionInterrupted | EventKind::RunFailed | EventKind::RunCancelled => self.over(),
+            // What it goes on with is still not through.
+            EventKind::RunInterrupted => {
+                let goes_on = self.goes_on().is_some();
+                self.turn.retain(|m| goes_on && self.told[m].of == Told::Back);
+                self.prompted = false;
+            }
+            _ => {}
+        }
     }
-    let later = &events[i + 1..];
-    let over = |e: &Event| {
-        e.kind() == EventKind::MemberStatus
-            && e.data.as_ref().is_some_and(|d| {
-                d["status"] == MemberStatus::WaitingForInput.as_str() && d["note"] == StatusNote::TurnOver.as_str()
-            })
-    };
-    match reached_at(d["id"].as_str().unwrap_or_default(), later) {
-        None => Some(CameBack::Unread),
-        Some(at) if later[at..].iter().any(over) => None,
-        Some(_) => Some(CameBack::Halfway),
+
+    fn read(&mut self, id: &'a str) {
+        if self.told.contains_key(id) {
+            self.turn.push(id);
+        }
+    }
+
+    /// Something that begins a turn: the one whose prompt went in is over.
+    fn next_turn(&mut self) {
+        if self.prompted {
+            self.over();
+        }
+    }
+
+    fn over(&mut self) {
+        self.turn.clear();
+        self.prompted = false;
+    }
+
+    /// How it goes on by itself, should a restart cut it off here.
+    fn goes_on(&self) -> Option<GoesOn> {
+        let last = self.asked.last()?;
+        let m = self.told.get(last).filter(|m| m.of == Told::Back)?;
+        let through = (m.joined || m.delivered) && !self.turn.contains(last);
+        if through || !self.quota.is_empty() {
+            return None;
+        }
+        let reads = |what: Told| self.turn.iter().any(|m| self.told[m].of == what);
+        let halfway = reads(Told::Back);
+        // A note on its own began a turn that nothing else goes on with.
+        Some(GoesOn { halfway, leaves: reads(Told::Words) || (!halfway && reads(Told::Note)) })
     }
 }
 

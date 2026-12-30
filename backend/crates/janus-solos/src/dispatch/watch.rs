@@ -22,7 +22,7 @@ use janus_model::record::log::{Event, ev};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::seats::Asker;
-use janus_session::messages::{CameBack, goes_on_with};
+use janus_session::messages::goes_on_with;
 use janus_session::{SendTo, Steer, row_title};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -188,16 +188,14 @@ impl Solos {
         if row.status != RecordStatus::Interrupted {
             return Ok(());
         }
-        match goes_on_with(&self.k.db.events(&row.id, 0)?) {
-            None => Ok(()),
-            // The next session takes it from the record.
-            Some(CameBack::Unread) => solos.resume_solo_by(&row.id, Asker::Schedule).await.map(drop),
-            Some(CameBack::Halfway) => {
-                let solo = solos.resume_solo_by(&row.id, Asker::Schedule).await?;
-                let m = self.sessions.post_go_on(&*solo, restarted_words(solo.hub.lang));
-                self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Message(m))
-            }
+        let Some(on) = goes_on_with(&self.k.db.events(&row.id, 0)?) else { return Ok(()) };
+        // What it had yet to read, the next session takes from the record.
+        let solo = solos.resume_solo_by(&row.id, Asker::Schedule).await?;
+        if on.halfway {
+            let m = self.sessions.post_go_on(&*solo, restarted_words(solo.hub.lang));
+            self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Message(m))?;
         }
+        Ok(())
     }
 }
 

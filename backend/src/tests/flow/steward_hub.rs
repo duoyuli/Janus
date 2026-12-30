@@ -74,6 +74,54 @@ async fn a_turn_that_breaks_off_after_a_delivery_is_written() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// So is one that ran out of quota, each time the person says more before it is back: once a turn, also when the
+/// logs are looked over again, and with what the first said. While the goal is pursued it is told once.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_turn_out_of_quota_after_a_delivery_is_written_once() {
+    use janus_session::testkit::flow::quota_out;
+    use janus_steward::store::Message;
+    use janus_steward::testkit::TestStewardDb;
+    let h = harness("steward-quota-again", &[("lead", false)], json!({}));
+    with_steward(&h);
+    janus_steward::testkit::link_wechat(&h.app.steward);
+    let told = |run: &str| {
+        let of = |m: &Message| h.app.k.db.team_message(&m.id).unwrap();
+        let out = |m: &Message| of(m).is_some_and(|t| t.run == run && t.kind == TeamMessageKind::OutOfQuota);
+        h.app.k.db.messages(0).unwrap().into_iter().filter(out).map(|m| m.text).collect::<Vec<_>>()
+    };
+    let run = handed_to_team(&h.app, "修好 Safari 白屏").await;
+    lead_ready(&h.app, &run).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    lead_idle(&h.app, &run).await;
+    quota_out(&h, "fake", true);
+    for n in 1..=3 {
+        let more = json!({ "type": "message", "member": "lead", "text": "合并吧" });
+        h.app.holding.request_action(&run, &req(more)).await.unwrap();
+        wait_until(&h.app, &run, "it runs out", |e| data_of(e, "lead.failed").len() == n).await;
+        assert!(settle(&h.app, Duration::from_secs(20), || told(&run).len() == n).await, "{:?}", told(&run));
+        assert!(settle(&h.app, Duration::from_secs(20), || h.app.runs.run(&run).is_none()).await);
+    }
+    h.app.steward.catch_up_team_messages(0).unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let all = told(&run);
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(all[0].contains(" · 额度用完了 · ") && all[0].contains("Fake 的额度用完了"), "{}", all[0]);
+    let body = |text: &str| text.split_once('\n').unwrap().1.to_string();
+    assert!(all.iter().all(|text| body(text) == body(&all[0])), "{all:?}");
+    // Each stands for the one wait, as long as that is open (`one_team_message_current`).
+    let wait = data_of(&events(&h.app, &run), "quota.ran_out");
+    let of_run = h.app.k.db.messages(0).unwrap().into_iter().filter_map(|m| h.app.k.db.team_message(&m.id).unwrap());
+    let keys: Vec<_> = of_run.filter(|t| t.kind == TeamMessageKind::OutOfQuota).map(|t| t.key.unwrap()).collect();
+    assert_eq!((wait.len(), keys), (1, vec![wait[0]["key"].as_str().unwrap().to_string(); 3]));
+
+    let other = handed_to_team(&h.app, "补上测试").await;
+    wait_until(&h.app, &other, "it runs out", |e| has(e, "lead.failed")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(told(&other).len(), 1);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// So is one that a restart cut off, once Janus is up again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_in_a_turn_after_a_delivery_is_written() {

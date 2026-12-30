@@ -52,7 +52,7 @@ flowchart LR
 - **回复请求（#N）要用户点到它**：这一句话之前用户已经看得到，话里写着 #N；只剩一项开着时，含着答案的短回复也算。否则任务写进对话的一句「用户已同意」就能借用户随口的话批准自己（[`reply_holds`](../../backend/crates/janus-steward/src/projects/runs.rs)）。
 - **送出去的是选项全文，不是字母**。审批必须选一项；表单不替用户填，只能转达「不填」。
 - 没有工具的：改设置和凭据、删除、合并团队没合并的交付。
-- **动静由 Janus 按模板写，不唤醒模型**，每件只写一次并编号（[`projects/messages.rs`](../../backend/crates/janus-steward/src/projects/messages.rs)）。管家派出的任务全部写；用户自己提的任务只写等用户的、失败的和卡住的。停机时错过的从事件日志补，几件合成一条。
+- **动静由 Janus 按模板写，不唤醒模型**，每件只写一次并编号（[`projects/messages.rs`](../../backend/crates/janus-steward/src/projects/messages.rs)）。管家派出的任务全部写；用户自己提的任务只写等用户的、失败的和卡住的。团队交付后，每一轮用完额度都写；交付前只在开始等额度时写一次。停机时错过的从事件日志补，几件合成一条。
 - 这些消息在管家的上下文里标明是 Janus 转述的，不是用户说的。凡是对方自己写的，每一行带 `>`，里面转述的「用户说」不算（[`quoted`](../../backend/crates/janus-model/src/quote.rs)）。
 - 从微信派的活，动静也发到微信；其他任务的，连着微信时也发。在应用里派的只写在应用里。
 
@@ -61,7 +61,7 @@ flowchart LR
 
 - 在项目里直接在项目的文件夹做，不写项目就在自己的新目录里做。管家只能指项目，不能写文件夹的路径。
 - 临时对话没点名时，用用户上次对话的 Agent 和设置。
-- 每答完一轮，把 Agent 最后说的话写回管家的对话，不判断做没做完。它等审批、等输入时也写回，带 #N；做到一半被 Janus 重启打断、Agent 出错或额度用完时也写回，写明原因和怎么接着做，同一次只写一条；重启后会自己接着做的不写（[`goes_on_with`](../../backend/crates/janus-session/src/messages.rs)）。
+- 每答完一轮，把 Agent 最后说的话写回管家的对话，不判断做没做完。它等审批、等输入时也写回，带 #N；做到一半被 Janus 重启打断、Agent 出错或额度用完时也写回，写明原因和怎么接着做，同一次只写一条；重启后接口人会自己接着处理送回的结果，这部分不写，同时丢下的为用户做的事照写（[`goes_on_with`](../../backend/crates/janus-session/src/messages.rs)）。
 - **接口人**派出的活里的表单，和它没决定、转给用户的提问和审批，也写回管家的对话，回复发到提出请求的那条记录；要补充要求时，话转给接口人，不越过它。进展和失败由接口人自己说（[`Steward::heard_for`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
 - **用户自己在里面说了话就算接手**，之后不再写回（[`Steward::chat_taken_over`](../../backend/crates/janus-steward/src/projects/chats.rs)）。
 - 开对话不能撤销，Agent 在用户文件夹里做的事收不回来。

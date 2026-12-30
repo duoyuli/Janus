@@ -518,7 +518,7 @@ async fn wait_broke(app: &App, n: usize) -> String {
     tokio::time::sleep(Duration::from_millis(500)).await;
     let all = broke();
     assert_eq!(all.len(), n, "{all:?}");
-    all[n - 1].clone()
+    all.last().cloned().unwrap_or_default()
 }
 
 /// A turn that breaks off in what the steward handed to an Agent is told once, with why and what to do: say more,
@@ -664,6 +664,67 @@ async fn a_restart_the_liaison_goes_on_after_is_no_failure() {
     let told = broke(&h.app);
     assert!(told.len() == 2 && told[1].contains("没有登录，或凭据失效了"), "{told:?}");
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The liaison is in the middle of a turn, what came of a piece of work waiting behind it, when Janus restarts. It
+/// goes on with the results, the one it was going over too. What it was doing for the person waits for them, and
+/// the steward's conversation says so, once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_drops_nothing_the_liaison_was_doing() {
+    for (name, waits) in [("steward-chat-cut-asked", true), ("steward-chat-cut-back", false)] {
+        let mut h = super::steward_named::notes(name);
+        h.app.solos.follow_dispatched();
+        let content = json!({ "chats": [
+            { "when": "[Janus] 你上一轮没做完就停了", "say": "回复：都核对完了" },
+            { "when": "接着改", "say": "回复：页脚改好了" },
+            { "when": "「写甲」", "hold": "never", "say": "回复：甲核对过了" },
+            { "when": "改页脚", "hold": "never", "say": "回复：页脚改好了" },
+            { "when": "「写乙」", "say": "回复：乙核对过了" },
+        ] });
+        std::fs::write(h.dir.join("fake/content.json"), content.to_string()).unwrap();
+        say(&h.app, &format!("理一理\ncall dispatch {}", json!({ "project": "笔记", "goal": "理一理" }))).await;
+        let desk = super::steward_named::last(&h);
+        wait_replies(&h.app, 1).await;
+        let hand_out = async |goal: &str| {
+            let (told, err) = tool(&h.app, &desk, "lead", "dispatch", json!({ "goal": goal, "to": "fake" })).await;
+            assert!(!err, "{told}");
+        };
+        let prompted = |app: &App, words: &str| {
+            data_of(&events(app, &desk), "session.prompt").iter().any(|d| d["prompt"].as_str().unwrap().contains(words))
+        };
+        if waits {
+            say(&h.app, &format!("改页脚\ncall send {}", json!({ "to": desk, "text": "改页脚" }))).await;
+            wait_until(&h.app, &desk, "at the footer", |_| prompted(&h.app, "改页脚")).await;
+        } else {
+            hand_out("写甲").await;
+            wait_until(&h.app, &desk, "it goes over the first", |_| prompted(&h.app, "「写甲」")).await;
+        }
+        hand_out("写乙").await;
+        wait_until(&h.app, &desk, "the second waits behind it", |e| {
+            data_of(e, "message.routed").iter().any(|d| d["delivery"] == "queued")
+        })
+        .await;
+
+        restarted(&mut h).await;
+        h.app.solos.follow_dispatched();
+        wait_until(&h.app, &desk, "it reads of the second", |_| prompted(&h.app, "「写乙」")).await;
+        if waits {
+            assert!(wait_broke(&h.app, 1).await.contains("Janus 重启了，这一轮没做完。再说一句，它就接着做。"));
+            say(&h.app, &format!("接着改\ncall send {}", json!({ "to": desk, "text": "接着改" }))).await;
+            wait_until(&h.app, &desk, "the footer", |e| replied(e, "页脚改好了")).await;
+        } else {
+            wait_until(&h.app, &desk, "it goes on with the first", |_| prompted(&h.app, "因为 Janus 重启了")).await;
+            wait_until(&h.app, &desk, "both", |e| replied(e, "都核对完了")).await;
+        }
+        settle(&h.app, Duration::from_secs(10), || {
+            h.app.solos.solo(&desk).is_some_and(|s| s.hub.st.lock().unwrap().main.idle_since().is_some())
+        })
+        .await;
+        restarted(&mut h).await;
+        h.app.solos.follow_dispatched();
+        wait_broke(&h.app, usize::from(waits)).await;
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
 }
 
 /// Janus stops at once and starts again, the steward's conversation listening.
