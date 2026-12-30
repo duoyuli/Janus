@@ -108,11 +108,14 @@ async fn wait_returned(app: &App, run: &str, why: &str) {
     assert_eq!(returned(app, run), [why]);
 }
 
-/// The chat's page as the app reads it.
-async fn page(h: &Harness, desk: &str) -> Value {
-    let (status, body) = get(&h.app, &format!("/api/solos/{desk}/view?session=member:lead&events=1&lang=zh")).await;
-    assert_eq!(status, 200, "{body}");
-    serde_json::from_str(&body).unwrap()
+/// What Janus told the chat of an answer the person gave goes in with their next message, and only
+/// theirs shows as said by them.
+async fn told_out_of_sight(h: &Harness, desk: &str) {
+    act(h, desk, json!({ "type": "message", "member": "lead", "text": "那就这样" }));
+    wait_until(&h.app, desk, "the reply", |e| replied(e, "那就这样")).await;
+    let said = bubbles(h, desk).await;
+    assert!(said.iter().any(|t| t == "先聊聊") && said.iter().any(|t| t == "那就这样"), "{said:?}");
+    assert!(!said.iter().any(|t| t.contains("用户已经直接")), "{said:?}");
 }
 
 /// The chat reads the question and answers it: the person never has it, in the inbox or as a notice.
@@ -187,6 +190,7 @@ async fn a_question_the_chat_leaves_waits_for_the_person_once() {
     let told =
         |e: &[Event]| e.iter().any(|e| e.kind.as_str() == "user.message" && e.text.contains("用户已经直接回答了：B"));
     wait_until(&h.app, &desk, "the chat told", told).await;
+    told_out_of_sight(&h, &desk).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -286,6 +290,7 @@ async fn an_approval_the_chat_leaves_is_the_persons_wherever_they_answer_it() {
     let told =
         |e: &[Event]| data_of(e, "user.message").iter().any(|d| d["text"].to_string().contains("用户已经直接决定了"));
     wait_until(&h.app, &desk, "the chat told", told).await;
+    told_out_of_sight(&h, &desk).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

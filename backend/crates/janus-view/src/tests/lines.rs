@@ -4,6 +4,7 @@
 use super::super::cards::{CardKind, FieldKind};
 use super::super::lines::{self, Line};
 use super::super::sessions::Act;
+use super::super::turns::Row;
 use super::*;
 
 fn note_of(v: &RecordView, seq: i64) -> String {
@@ -275,6 +276,66 @@ fn a_loops_message_is_under_its_name() {
             other => panic!("{other:?}"),
         }
     }
+}
+
+/// What Janus tells the agent of a chat or a Loop is not the person's word: no bubble, not waiting to
+/// go in either, while the person's own messages stay, one delivered together with it too.
+#[test]
+fn what_janus_tells_a_chat_is_no_bubble_of_the_persons() {
+    let said = |log: &mut Log, by: &str, id: &str, text: &str| {
+        let d = json!({ "id": id, "text": text, "delivery": "pending" });
+        log.add(ev("user.message").actor(by).to("lead").text(text).data(d));
+    };
+    let routed = |log: &mut Log, id: &str, how: &str| {
+        log.add(ev("message.routed").to("lead").data(json!({ "id": id, "delivery": how })));
+    };
+    let bubbles = |v: &RecordView| -> Vec<(i64, String)> {
+        let of = |(seq, line): (&i64, &Line)| match line {
+            Line::Bubbles { items } => items.iter().map(|b| (*seq, b.text.clone())).collect(),
+            _ => vec![],
+        };
+        v.lines.iter().flat_map(of).collect()
+    };
+    let conv = |v: &RecordView| v.sessions["member:lead"].clone();
+    let waiting = |v: &RecordView| conv(v).pending.into_iter().map(|p| p.text).collect::<Vec<_>>();
+
+    let mut log = chat_opened();
+    let (before, on_its_way) = (bubbles(&log.view()), waiting(&log.view()));
+    said(&mut log, "janus", "j1", "用户已经直接决定了");
+    assert_eq!(waiting(&log.view()), on_its_way, "said while no session was open");
+    routed(&mut log, "j1", "next");
+    let v = log.view();
+    assert_eq!((waiting(&v), bubbles(&v)), (on_its_way.clone(), before.clone()));
+    // It goes in with the person's next word.
+    said(&mut log, "user", "m9", "再看看");
+    routed(&mut log, "m9", "next");
+    assert_eq!(waiting(&log.view()), [on_its_way, vec!["再看看".into()]].concat());
+    log.add(ev("message.delivered").to("lead").data(json!({ "ids": ["j1", "m9"] })));
+    let together = log.events.len() as i64;
+    let now = bubbles(&log.view());
+    assert_eq!(now.last(), Some(&(together, "再看看".to_string())));
+    assert!(now.iter().all(|(_, text)| text == "你好" || text == "再看看"), "{now:?}");
+    // Alone it opens a turn, which shows as the agent at work and nothing over it.
+    log.add(ev("member.message").actor("lead").data(json!({ "text": "看过了" })));
+    said(&mut log, "janus", "j2", "接着做");
+    routed(&mut log, "j2", "prompt");
+    let opened = log.events.len() as i64;
+    let v = log.view();
+    assert_eq!(bubbles(&v), now);
+    let rows = conv(&v).rows;
+    assert!(!rows.iter().any(|r| matches!(r, Row::Item { seq, .. } if *seq == opened)), "{rows:?}");
+    assert!(rows.iter().any(|r| matches!(r, Row::Head { turn, running: true, .. } if *turn == opened)), "{rows:?}");
+}
+
+/// In a team's task Janus's messages stay as they were.
+#[test]
+fn what_janus_tells_a_lead_stays_in_view() {
+    let mut log = goal_run();
+    let d = json!({ "id": "j1", "text": "收尾时看一眼", "delivery": "pending" });
+    log.add(ev("user.message").actor("janus").to("lead").text("收尾时看一眼").data(d));
+    log.add(ev("message.routed").to("lead").data(json!({ "id": "j1", "delivery": "prompt" })));
+    let seq = log.events.len() as i64;
+    assert!(matches!(&log.view().lines[&seq], Line::Bubbles { items } if items[0].text == "收尾时看一眼"));
 }
 
 /// A message steered in that the agent never confirmed says it may have gone in, and to send it

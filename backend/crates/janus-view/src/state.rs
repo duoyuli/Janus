@@ -644,6 +644,17 @@ impl Default for SessionTurn {
 }
 
 impl RunState {
+    /// Whether message `m` is Janus's own word to the agent of a chat, a Loop or a consolidation: the
+    /// conversation leaves it out, as what it is about has a place of its own there (the request's card,
+    /// the wake). What came back or was handed over by another shows as theirs.
+    pub(super) fn left_out(&self, m: &MsgView) -> bool {
+        matches!(self.run.kind, RecordKind::Solo(_))
+            && m.by == Actor::Janus
+            && m.handed.is_none()
+            && !m.of_chat
+            && m.of_loop.is_none()
+    }
+
     /// Every failure's problem reported with run `id`'s logs (`problem::Logs::Run`).
     pub fn report_problems_with_logs(&mut self, id: &str) {
         let logs = janus_base::problem::Logs::Run { id: id.to_string() };
