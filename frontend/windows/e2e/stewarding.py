@@ -332,9 +332,10 @@ def steward_handoffs(ctx, c):
     d = drafts(st)[0]
     c(d["title"] in st["texts"] and said(st, f"草稿 #{d['code']}") and said(st, "调研一下 Safari 白屏") and not chats(), "草稿写着目标和你的原话，还没有开始")
     c({"在哪里：临时对话", "谁来做：Claude Code", f"看看：{d['title']}", f"派出：{d['title']}"} <= set(st["clickable"]), "能改在哪里、哪个 Agent 来做")
-    st = app.until(lambda s: ctx.employee not in s["clickable"] and "谁来做：Claude Code" in s["clickable"], "打开人的列表", "click 谁来做：Claude Code", "shot steward-draft-agents")
+    st = app.until(lambda s: "Claude Code" in s["clickable"], "打开人的列表", "click 谁来做：Claude Code", "shot steward-draft-agents")
     c("小周" not in st["clickable"] and drawn(app.picture("steward-draft-agents")), "临时对话只列 Agent，没有数字员工（steward-draft-agents.png）")
-    app.do("key escape")
+    # Picked again to close the list: a scenario that runs beside others has no keys.
+    app.until(lambda s: "Claude Code" not in s["clickable"] and "谁来做：Claude Code" in s["clickable"], "选好后列表关上", "click Claude Code")
     app.do("appearance light", "shot steward-draft", "appearance dark", "shot steward-draft-dark", "appearance light")
     c(drawn(app.picture("steward-draft")) and drawn(app.picture("steward-draft-dark")), "对话里的草稿和「今天」，浅色和深色（steward-draft.png、steward-draft-dark.png）")
     app.do("click 改目标", "fill 要做的事 ")
