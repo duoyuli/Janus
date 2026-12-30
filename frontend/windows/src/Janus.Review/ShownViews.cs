@@ -226,7 +226,7 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
         var title = Read(brought.Title, Theme.Ink, Face.Strong);
         var mark = Marks.Of("arrow.triangle.merge", Theme.Dim, 16);
         mark.VerticalAlignment = VerticalAlignment.Top;
-        var from = brought.Work.Count == 0 && changes is null ? null : new Flow { Across = 14 };
+        var from = brought.Work.Count == 0 && changes is null ? null : new Flow { Across = 14, Margin = new(brought.Work.Count == 0 ? -4 : 0, 0, 0, 0) };
         if (brought.Work.Count > 0) from!.Children.Add(Line(brought.Work, Theme.Dim));
         if (changes is not null) from!.Children.Add(Parts.Link(L.Text("看改动"), changes));
         StackPanel? undo = null;

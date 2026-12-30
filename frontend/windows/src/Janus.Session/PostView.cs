@@ -86,7 +86,10 @@ public static class PostView
             var said = L.Text($"{who.Name}：{(all || brief.Length == 0 ? title : brief)}");
             var line = Parts.Row(6, 2, within || post.Subtask is null ? null : Parts.Text(post.Subtask, Face.MonoText, Theme.Faint), new Avatar(run.Root, who, 16), Parts.Text(said, Face.Note, loud ? Theme.You : Theme.Faint));
             FrameworkElement head = within ? line : Parts.FoldLine(line, said, all, turn ?? Open);
-            return Parts.Column(6, When(head, post), !all ? null : Indented(Parts.Column(8, inside(), Lines(), within || post.Subtask is null ? null : Parts.Link(L.Text($"打开 {post.Subtask}"), Open))));
+            var there = within || post.Subtask is null ? null : Parts.Link(L.Text($"打开 {post.Subtask}"), Open);
+            // Its words start where those over it do.
+            if (there is not null) there.Margin = new(-4, 0, 0, 0);
+            return Parts.Column(6, When(head, post), !all ? null : Indented(Parts.Column(8, inside(), Lines(), there)));
         }
 
         FrameworkElement Head(string? title)
