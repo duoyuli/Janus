@@ -18,7 +18,7 @@ internal static class AskedView
     /// <param name="who">Who asks.</param>
     public static FrameworkElement Of(RecordModel run, Conversation? talk, Shown.Asked asked, Person who, ShownViews views) => At(run, talk, asked) switch
     {
-        (Place.Docked, { } card) => ShownViews.Docked(asked, card),
+        (Place.Docked, _) => ShownViews.Docked(asked),
         (Place.Here, { } card) => new RequestCard(run.Asks, card, diffs: run.View.Diffs(card)),
         _ => views.Asked(asked, who),
     };

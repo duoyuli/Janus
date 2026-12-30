@@ -182,12 +182,14 @@ public sealed class ShownViews(IDoors doors, Beside? beside = null)
     }
 
     /// <summary>In the conversation, of one that is answered over the box.</summary>
-    public static Grid Docked(Shown.Asked asked, AskCard card)
+    public static Grid Docked(Shown.Asked asked)
     {
         var words = L.Text("在输入框上方回答");
-        var line = Parts.Row(6, 1, Parts.Symbol(Icon.ArrowDown, 11, Theme.You), Parts.Text($"{asked.Line}：{card.Title}", Face.Note, Theme.You), Parts.Text($"· {words}", Face.Note, Theme.You));
+        // Not the card's title, which says who waits for whom a second time.
+        var what = asked.Text.Length > 0 ? asked.Text : asked.Command;
+        var line = Parts.Row(6, 1, Parts.Symbol(Icon.ArrowDown, 11, Theme.You), Parts.Text($"{asked.Line}：{what.Split('\n')[0]}", Face.Note, Theme.You), Parts.Text($"· {words}", Face.Note, Theme.You));
         line.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTipService.SetToolTip(line, card.Title);
+        ToolTipService.SetToolTip(line, what);
         return line;
     }
 
