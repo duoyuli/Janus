@@ -293,6 +293,10 @@ impl janus_ports::SoloStarts for Nothing {
         Ok(None)
     }
 
+    fn still_out(&self, _: &str) -> Result<Vec<String>> {
+        Ok(vec![])
+    }
+
     fn loops(&self) -> Result<Vec<LoopGlance>> {
         Ok(vec![])
     }

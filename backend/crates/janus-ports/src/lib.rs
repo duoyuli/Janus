@@ -174,6 +174,10 @@ pub trait SoloStarts: Send + Sync {
     /// `None` when there is none, or in a repository, where each has a copy.
     fn folder_taken(&self, project: &str, but: &str) -> Result<Option<String>>;
 
+    /// What chat or Loop's session `place` handed out that goes on when that itself is stopped, each as its
+    /// title and id; what the person took over is theirs and not listed.
+    fn still_out(&self, place: &str) -> Result<Vec<String>>;
+
     /// Every project's Loops, each with whether it is awake now.
     fn loops(&self) -> Result<Vec<LoopGlance>>;
 

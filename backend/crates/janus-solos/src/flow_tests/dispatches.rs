@@ -401,9 +401,12 @@ async fn stopped_and_broken_off_work_is_told_as_such() {
     let id = handed(&h, &hub, "[slow] 甲").await;
     wait_until(&h.solos, &id, "at work", |e| has(e, "session.prompt")).await;
     assert_eq!(call(&h, &hub, "dispatched", json!({})).await.unwrap()["work"][0]["state"], "working");
+    let ports: &dyn SoloStarts = &*h.solos;
+    assert_eq!(ports.still_out(&hub).unwrap(), [format!("「[slow] 甲」（{id}）")], "it goes on without the chat");
     act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
     heard_is(&h, &hub, &id, &["stopped"]).await;
     assert!(heard(&h, &hub, &id)[0]["text"].as_str().unwrap().contains("被用户停掉了"));
+    assert!(ports.still_out(&hub).unwrap().is_empty(), "nothing of it goes on");
 
     let own = handed(&h, &hub, "[slow] 乙").await;
     wait_until(&h.solos, &own, "at work", |e| has(e, "session.prompt")).await;
