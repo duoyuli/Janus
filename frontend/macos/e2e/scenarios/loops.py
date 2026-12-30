@@ -1,15 +1,15 @@
-"""A project's Loops: waking on a schedule, dispatching runs once per key, asking the person, pausing, deleting, and going with their project."""
+"""A project's Loops, which are the liaison waking on a schedule: what they hand out and hear of, what they ask the person, pausing, the liaison that cannot work, deleting, and going with their project."""
 
 import json
 
 from app import drawn
-from lib import Failure, Mcp, wait
+from lib import Failure, Mcp, handed_out, wait
 from scenarios import listed, scenario
 
 
 @scenario("loops", own=True)
 def loops(ctx, c):
-    """项目的值班：谁来值班、发现要改的交给谁都要选；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒；给值班的人换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；资源库里加了 Skill 也一样；删除；删除项目时它的值班和派出的任务一起删除；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
+    """项目的值班就是按时间表醒来的接口人：谁来值班、交给谁不用选，接口也不认；时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，开工的消息只有值班的提示；会话的工具和接口人的一样，外加 ask 和 settle_questions，凭据不能冒充别的会话；派给数字员工、派到别的项目被拒；派出的任务带来源，每次醒来的提示附着项目里派出的活；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它；暂停、手动唤醒；接口人用不了时值班都停，写明原因，恢复后接着来；接口人换了模型，下一次开工接着原来的会话用新的，会话里写一行说明；资源库里加了 Skill 也一样；删除；删除项目时它的值班和派出的任务一起删除；应用的侧栏（派出的任务、等你的数字、值班一行）和值班页（每次开工做了什么、会话里每次开工和收工的时刻）都与服务端一致"""
     # A server of its own: a session opens again when the library changes, which the scenarios on the
     # shared one do to theirs.
     with ctx.private("loops") as ctx:
@@ -25,16 +25,16 @@ def watch(ctx, c):
     c(len(preview["upcoming"]) == 3, f"每一次单独写成一段，客户端只在段之间换行（{preview['upcoming']}）")
     code, why = ctx.api_error("GET", "/api/loops/schedule?cron=0+9+*+*")
     c(code == 400 and "5 段" in str(why), f"不是 5 段的 cron 被拒绝，说明原因（{code}）")
-    # Anyone can watch, also someone who cannot lead; what is found goes to the team.
-    by, to = {"employee": t.member("m1")}, {"preset": t.preset["id"]}
-    for body, why in (({"to": to}, "谁来值班"), ({"by": by}, "交给谁"), ({"by": to, "to": to}, "团队不能值班")):
-        code, _ = ctx.api_error("POST", f"/api/projects/{ws}/loops", dict({"prompt": "看看", "schedule": None}, **body))
-        c(code == 400, f"新建值班要写清楚：{why}（{code}）")
+    # The liaison does it: there is nobody to pick, and who would be is refused rather than ignored.
+    desk = t.liaison()
+    for old in ({"by": {"employee": t.member("m1")}}, {"to": {"preset": t.preset["id"]}}):
+        code, why = ctx.api_error("POST", f"/api/projects/{ws}/loops", dict({"prompt": "看看", "schedule": None}, **old))
+        c(code in (400, 422), f"谁来值班、交给谁不再是值班的设置，写了被拒绝（{code}：{str(why)[:60]}）")
     made = ctx.api("POST", f"/api/projects/{ws}/loops",
-                   {"prompt": "看看有什么新 issue", "schedule": {"cron": "0 * * * *"}, "wakeNow": True, "by": by, "to": to})
+                   {"prompt": "看看有什么新 issue", "schedule": {"cron": "0 * * * *"}, "wakeNow": True})
     loop_id, run = made["id"], made["solo"]
     c(made["name"] == "" and made["title"] == "看看有什么新 issue", "新建时不填名字：醒来之前用指令的第一行")
-    c(made["byName"] == "loops m1" and made["toName"] == "loops", f"值班写着谁来做、发现要改的交给谁（{made['byName']} → {made['toName']}）")
+    c(not {"by", "to", "byName", "toName"} & set(made) and not made.get("stopped"), f"值班里没有谁来做、交给谁（{sorted(made)}）")
 
     h = ctx.run(run)
     events, kinds = h.events, h.has
@@ -82,41 +82,41 @@ def watch(ctx, c):
 
     janus = t.fake.board(run, "lead")
     names = sorted(janus.tools())
-    c(names == ["ask_user", "dispatch", "next_wake", "publish_artifact", "read_artifact", "recall", "remember", "settle_questions"],
-      f"值班的会话只有值班的工具、项目记忆的读写和 Artifacts 的工具（{names}）")
+    c(names == ["ask", "dispatch", "publish_artifact", "read_artifact", "recall", "remember", "send", "settle_questions", "status", "stop"],
+      f"值班的会话有接口人的四个工具、ask 和 settle_questions，加上项目记忆和 Artifacts 的（{names}）")
     status, body = janus.post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     say = (body or {}).get("result", {}).get("instructions") or ""
-    c(status == 200 and all(f"- {t}：" in say for t in ["dispatch", "ask_user", "settle_questions", "next_wake"]) and "orchestrate" not in say,
+    c(status == 200 and all(f"- {t}：" in say for t in ["dispatch", "send", "status", "stop", "ask", "settle_questions"]) and "orchestrate" not in say,
       f"看板服务器的 instructions 一行一个列出值班的工具：{say[:80]}")
-    v = ctx.api("PUT", f"/api/loops/{loop_id}", {"name": "issue 分拣", "prompt": v["prompt"], "schedule": v["schedule"], "by": by, "to": to})
+    v = ctx.api("PUT", f"/api/loops/{loop_id}", {"name": "issue 分拣", "prompt": v["prompt"], "schedule": v["schedule"]})
     c(v["name"] == v["title"] == "issue 分拣", f"用户给值班起名（{v['name']}）")
     # With the URL its session was given: the board's tools are refused, and so is another session's name.
     text, err = janus.call("orchestrate", {"subtasks": []})
     c(err and "没有这个工具" in text, f"值班的会话调用看板工具被拒绝（{text[:40]}）")
     status, _ = Mcp(janus.url.rsplit("/", 1)[0] + "/subtask/m1").post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     c(status == 403, f"用值班会话的凭据冒充别的会话被拒绝（HTTP {status}）")
-    text, err = janus.call("next_wake", {"after_seconds": 120, "reason": "试试"})
-    c(err and "不是一次醒来" in text, f"醒来之外不能约下次醒来（{text[:40]}）")
-    text, err = janus.call("dispatch", {"goal": "修复导出时文件名乱码", "key": "github:o/r#7", "source_url": "https://example.com/7"})
-    c(not err, f"派发一个任务：{text[:60]}")
+    for args, why in (({"goal": "修导出", "to": t.member("m1")}, "数字员工"), ({"goal": "修导出"}, "没写 to"),
+                      ({"goal": "修导出", "to": t.preset["id"], "project": "别的项目"}, "只在项目「")):
+        text, err = janus.call("dispatch", args)
+        c(err and why in text, f"派不出去，说明原因（{text[:60]}）")
+    dispatched = handed_out(janus, goal="修复导出时文件名乱码\n\n来源 https://example.com/7", to=t.preset["id"])
     sent_runs = ctx.api("GET", f"/api/records?loop={loop_id}")["records"]
-    c(len(sent_runs) == 1 and sent_runs[0]["origin"] == "loop" and sent_runs[0]["dispatchKey"] == "github:o/r#7"
-      and sent_runs[0]["sourceUrl"] == "https://example.com/7", "派出的任务记下来自哪个值班、key 和来源链接")
-    dispatched = sent_runs[0]["id"]
-    text, err = janus.call("dispatch", {"goal": "再修一次", "key": "github:o/r#7"})
-    c(not err and dispatched in text and len(ctx.api("GET", f"/api/records?loop={loop_id}")["records"]) == 1, "同一个 key 不再派发，告诉值班已有的任务")
+    c([r["id"] for r in sent_runs] == [dispatched] and sent_runs[0]["origin"] == "loop" and kinds("work.dispatched")[-1]["data"]["id"] == dispatched,
+      "派出的任务记下来自哪个值班，值班的会话里也记着派了它")
+    seen, err = janus.call("status", {"id": dispatched})
+    c(not err and dispatched in seen and "对话：" in seen, f"用 status 看派出的那件（{seen[:60]}）")
     # While the run works, what the Loop knows goes to its lead; only to its own runs.
     wait(lambda: ctx.api("GET", ctx.at(dispatched))["run"]["status"] == "running", "派出的任务开始干活", 60)
-    text, err = janus.call("dispatch", {"goal": "文件名里可能有全角空格", "key": "github:o/r#7"})
+    text, err = janus.call("send", {"to": dispatched, "text": "文件名里可能有全角空格"})
     told = [e for e in ctx.api("GET", ctx.at(dispatched))["events"] if e["type"] == "user.message" and e["actor"] == "janus"]
     c(not err and told and told[-1]["data"]["byName"] == v["title"] and told[-1]["data"]["text"] == "文件名里可能有全角空格",
-      f"同一个 key 再派时，值班的补充转给进行中的派出任务的负责人，写明来自值班（{text[:40]}）")
+      f"值班的补充转给进行中的派出任务的负责人，写明来自值班（{text[:40]}）")
+    text, err = janus.call("send", {"to": run, "text": "你好"})
+    c(err and "没有派出过" in text, f"不是它派出的，不能带话（{text[:40]}）")
     if ctx.app:
         def said(s):
             r = s.get("run") or {}
-            # Of the two it was told, one may still wait for the turn to end.
-            told = ("再修一次", "文件名里可能有全角空格")
-            return r.get("id") == dispatched and [b for x in r["conversations"].values() for b in x["bubbles"] if b["text"] in told]
+            return r.get("id") == dispatched and [b for x in r["conversations"].values() for b in x["bubbles"] if b["text"] == "文件名里可能有全角空格"]
         s = ctx.app.until(said, "应用：派出的任务里有值班补充的话", f"open run:{dispatched}", "shot loops-told")
         c({b["by"] for b in said(s)} == {f"来自值班「{v['title']}」"} and drawn(ctx.app.picture("loops-told")),
           f"应用：这句话上面写着来自哪个值班，正文只有它说的（{said(s)}；loops-told.png）")
@@ -156,8 +156,8 @@ def watch(ctx, c):
         c(drawn(ctx.app.picture("loop-session")), "应用：值班的会话画出来了（loop-session.png）")
 
     # A question goes to the inbox; the answer wakes the Loop.
-    text, err = janus.call("ask_user", {"question": "先修哪个？", "why": "只有你知道优先级", "options": ["导出", "设置"]})
-    c(not err, "值班用 ask_user 问用户，不等回答")
+    text, err = janus.call("ask", {"question": "先修哪个？", "options": ["导出", "设置"]})
+    c(not err, "值班用 ask 问用户，不等回答")
     asked = wait(lambda: kinds("question.escalated"), "问题记在值班的会话里", 30)[0]
     if ctx.app:
         s = ctx.app.until(lambda s: any(e["run"] == run and e["kind"] == "question" for e in s["pending"]), "问题进了收件箱", "open inbox")
@@ -198,20 +198,33 @@ def watch(ctx, c):
     resumed = ctx.api("POST", f"/api/loops/{loop_id}/resume", {})
     c(resumed["state"] == "active" and resumed["status"]["nextWakeAt"] is not None, "继续后按时间表排下次醒来")
 
-    # Whoever watches is set to another model: the next wake has it, in the session it was in.
+    # The liaison cannot work: every Loop of the project stops, says why, and goes on once it can again.
+    whole = lambda: {k: v for k, v in next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == desk).items() if k != "seedUpdates"}
+    ctx.api("POST", "/api/setup/employees", dict(whole(), agent=""))
+    stuck = wait(lambda: view().get("stopped"), "接口人没有 Agent 时值班停下", 30)
+    code, why = ctx.api_error("POST", f"/api/loops/{loop_id}/wake", {})
+    c(stuck["title"] and view()["wakesAt"] is None and not view()["canWake"] and code == 400 and str(stuck["fix"]) in str(why), f"接口人用不了：值班停了，写明原因，也叫不醒（{stuck['title']}；{code}）")
+    if ctx.app:
+        ctx.app.do(f"loop {loop_id}", "shot loop-stopped")
+        c(drawn(ctx.app.picture("loop-stopped")), "应用：接口人用不了时的值班页画出来了（loop-stopped.png）")
+    ctx.api("POST", "/api/setup/employees", dict(whole(), agent=t.member_agent["id"]))
+    wait(lambda: not view().get("stopped") and view()["wakesAt"], "接口人又能用时，值班照时间表接着来", 30)
+    c(True, "接口人又有 Agent 以后，值班照时间表接着来")
+
+    # The liaison is set to another model: the next wake has it, in the session it was in.
     t.fake.touch("models")
-    watcher = next(e for e in ctx.api("GET", "/api/setup")["employees"] if e["id"] == t.member("m1"))
-    ctx.api("POST", "/api/setup/employees", dict(watcher, model="deep"))
+    name = whole()["name"]
+    ctx.api("POST", "/api/setup/employees", dict(whole(), model="deep"))
     mark = last_seq()
     opened = [e["data"]["session"] for e in kinds("member.status") if e["data"].get("session")]
     ctx.api("POST", f"/api/loops/{loop_id}/wake", {})
     wake_for("manual", mark, "换了模型之后开工")
     now = [e["data"] for e in kinds("member.status") if e["seq"] > mark and e["data"].get("session")]
     c(len(now) == 1 and now[0]["session"] == opened[-1] and now[0]["config"]["model"] == "deep"
-      and 'set model "deep"' in t.fake.calls(), "给值班的人换了模型，下一次开工接着原来的会话用新的模型")
+      and 'set model "deep"' in t.fake.calls(), "接口人换了模型，下一次开工接着原来的会话用新的模型")
     said = kinds("loop.retuned")
     line = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["lines"][str(said[-1]["seq"])]["text"]
-    c(len(said) == 1 and not kinds("loop.handed_over") and line == "↪ Janus：loops m1 的设置改过（模型），接着原来的会话用新的",
+    c(len(said) == 1 and not kinds("loop.handed_over") and line == f"↪ Janus：{name} 的设置改过（模型），接着原来的会话用新的",
       f"会话里写一行说明为什么换了（{line}）")
     ctx.ui(c, run, lambda r, s: any(row["id"] == said[-1]["seq"] for row in r["conversation"]["rows"]), "值班的会话里画出这一行说明")
 
@@ -225,7 +238,7 @@ def watch(ctx, c):
       "资源库里加了 Skill，下一次开工接着原来的会话用上它")
     said = kinds("loop.retuned")
     line = ctx.api("GET", f"{ctx.at(run)}/view?lang=zh")["lines"][str(said[-1]["seq"])]["text"]
-    c(len(said) == 2 and not kinds("loop.handed_over") and line == "↪ Janus：资源库里给 loops m1 用的变了（Skill），接着原来的会话用新的",
+    c(len(said) == 2 and not kinds("loop.handed_over") and line == f"↪ Janus：资源库里给 {name} 用的变了（Skill），接着原来的会话用新的",
       f"会话里写明是资源库变了（{line}）")
 
     # The run it dispatched ends: the Loop wakes to judge it, told how it ended.
@@ -233,9 +246,13 @@ def watch(ctx, c):
     ctx.api("POST", f"{ctx.at(dispatched)}/actions", {"type": "cancel"})
     wake_for("dispatch", mark, "派出的任务结束唤醒值班")
     ended = kinds("loop.dispatch_ended")
-    c(ended and ended[-1]["data"]["run"] == dispatched and ended[-1]["data"]["status"] == "cancelled",
+    c(ended and ended[-1]["data"]["id"] == dispatched and ended[-1]["data"]["why"] == "stopped",
       "派出的任务被取消后，值班以 dispatch 醒来，记下是哪个任务、怎么结束的")
-    c(any(f"- {dispatched}（key github:o/r#7）：被用户取消" in p for p in prompts()), "醒来的提示写着结束的任务和它是被你取消的")
+    back = next(p for p in prompts() if "上次醒来后交回来的结果" in p)
+    c(f"（{dispatched}，" in back and "被用户停掉了" in back and "这个项目里派出的活" in back, "醒来的提示写着交回来的那件、是被用户停掉的，也附着项目里派出的活")
+    # Its session opened anew since, with an address of its own.
+    text, err = t.fake.board(run, "lead").call("send", {"to": dispatched, "text": "接着做"})
+    c(err and "已经停止" in text, f"用户停掉的，值班不能让它接着做（{text[:40]}）")
 
     # Deleting it removes its session; the run it dispatched stays.
     ctx.api("DELETE", f"/api/loops/{loop_id}")
@@ -245,8 +262,7 @@ def watch(ctx, c):
     c(ctx.api("GET", ctx.at(dispatched))["run"]["origin"] == "loop", "它派出的任务保留")
 
     # Deleting the project takes its Loops along, and the runs they dispatched.
-    other = ctx.api("POST", f"/api/projects/{ws}/loops", {"prompt": "每天早上看一眼", "schedule": {"cron": "0 9 * * *"}, "by": by, "to": None})
-    c(other["toName"] == "只告诉我", f"发现了只告诉用户的值班也写明（{other['toName']}）")
+    other = ctx.api("POST", f"/api/projects/{ws}/loops", {"prompt": "每天早上看一眼", "schedule": {"cron": "0 9 * * *"}})
     if ctx.app:
         ctx.app.until(lambda s: any(l["id"] == other["id"] for l in s["loops"]) and ws in [p["id"] for p in s["projects"]],
                       "应用列出项目和它的第二个值班", "open inbox")

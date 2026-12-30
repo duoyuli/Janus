@@ -167,20 +167,7 @@ def setup(ctx, c):
     for who, what in ({"preset": preset["id"]}, "团队"), ({"employee": "zhang-yiming"}, "数字员工"):
         code, _ = ctx.api_error("POST", "/api/setup/projects", {"id": "setup", "who": who})
         c(code == 400, f"项目默认交给{what}被拒绝，只能是一个 Agent（{code}）")
-    # A preset a Loop uses goes; the Loop keeps its people, and the goal below starts with them.
-    squad = ctx.api("POST", "/api/setup/presets", {"name": "研发小队", "lead": preset["lead"], "seats": preset["seats"]})
-    watch = ctx.api("POST", "/api/projects/setup/loops", {"name": "看 CI", "by": {"agent": "setup-codex"}, "prompt": "看看 CI",
-                                                          "schedule": None, "to": {"preset": squad["id"]}})
-    note = next(p for p in ctx.api("GET", "/api/setup?lang=zh")["presets"] if p["id"] == squad["id"])["deleteNote"]
-    c("「看 CI」" in note and "还是交给这几个人" in note, f"删除预设的确认写明谁在用它、删了以后交给谁：{note}")
-    ctx.api("DELETE", f"/api/setup/presets/{squad['id']}")
-    after = ctx.api("GET", "/api/setup?lang=zh")
     people = {"team": {"lead": preset["lead"], "seats": preset["seats"]}}
-    c(all(p["id"] != squad["id"] for p in after["presets"]), "正在用的预设能删")
-    watching = next(x for x in ctx.api("GET", "/api/loops?project=setup")["loops"] if x["id"] == watch["id"])
-    c(watching["to"] == people, f"值班把发现交给同样的几个人（{watching['to']}）")
-    ctx.api("DELETE", f"/api/loops/{watch['id']}")
-
     team = Team(ctx, "setup", fake, repo, project, preset, {"qiu-bojun": "qiu-bojun", "lei-jun": "lei-jun"}, cs["setup-codex"], cs["setup-claude"])
     fake.script({"T1": ["write:hello.py"], "T2": ["ok"]})
     run = team.run("写一个 hello.py", who=people)

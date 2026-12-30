@@ -584,6 +584,14 @@ class Fake:
         self.touch("lead-go", text)
 
 
+def handed_out(board, **args):
+    """What an agent hands out with its own `dispatch` on `board`: the id of the record the work became."""
+    said, refused = board.call("dispatch", args)
+    if refused:
+        raise Failure(f"没派出去：{said}")
+    return re.search(r"(?:派出去了：|Handed out: )([^，,\s]+)", said)[1]
+
+
 # What the person has not committed in a scenario team's repository.
 LEFT_OPEN = "left-open"
 

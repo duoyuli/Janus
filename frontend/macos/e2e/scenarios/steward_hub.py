@@ -56,9 +56,10 @@ def run(ctx, c):
     c("中文" in str(answered.get("data")), "用户的回答经管家转给负责人")
 
     # A Loop's session is seen only: the steward does not move Loops' sessions on. The overview says so.
-    made = ctx.api("POST", f"/api/projects/{ws}/loops", {"prompt": "巡检", "schedule": None, "by": {"employee": "desk-lead"}, "to": None, "wakeNow": True})
-    text, err = t.fake.board(made["solo"], "lead").call("ask_user", {"question": "要不要关掉旧的 issue？", "why": "你定"})
-    c(not err, f"值班用 ask_user 提问（{text[:40]}）")
+    t.liaison()
+    made = ctx.api("POST", f"/api/projects/{ws}/loops", {"prompt": "巡检", "schedule": None, "wakeNow": True})
+    text, err = t.fake.board(made["solo"], "lead").call("ask", {"question": "要不要关掉旧的 issue？"})
+    c(not err, f"值班用 ask 提问（{text[:40]}）")
     line = lambda seen, id: next((l for l in seen.splitlines() if f"- {id} · " in l), "")
     looped = line(said(ask(ctx, "现在怎样", call("overview", {}))), made["solo"])
     c("（值班的会话：管家只看，不推进）" in looped,

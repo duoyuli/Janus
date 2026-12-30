@@ -18,7 +18,8 @@ def time_zone(ctx, c):
           f"默认跟随系统（{tz['using']}），可选的时区由服务端列出（{len(tz['zones'])} 个）")
 
         t = ctx.team("time-zone", members=("m1",))
-        made = ctx.api("POST", f"/api/projects/{t.project['id']}/loops", {"prompt": "早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False, "by": {"employee": t.member("m1")}, "to": None})
+        t.liaison()
+        made = ctx.api("POST", f"/api/projects/{t.project['id']}/loops", {"prompt": "早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False})
         loop_id = made["id"]
 
         def wakes_at(zone):
