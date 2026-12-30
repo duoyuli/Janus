@@ -38,7 +38,7 @@ internal sealed partial class StewardToday : View
             yield return new("waiting", view.Waiting, () => Lines.Title(L.Text("等你确认"), view.Waiting));
             foreach (var d in work.Drafts)
             {
-                var line = L.Text($"{store.Place(store.Choice(d).Project, d.ProjectName)}，{store.Doer(d) ?? L.Text("还没选交给谁")}");
+                var line = store.Goes(d);
                 var ready = store.Doer(d) is not null;
                 yield return new("draft " + d.Id, (d, line, ready), () => Draft(d, line, ready));
             }

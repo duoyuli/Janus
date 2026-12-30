@@ -331,6 +331,7 @@ def steward_handoffs(ctx, c):
     st = app.until(lambda s: drafts(s) and "等你确认" in s["texts"] and "改目标" in s["clickable"], "对话末尾和「今天」列出草稿")
     d = drafts(st)[0]
     c(d["title"] in st["texts"] and said(st, f"草稿 {d['code']}") and said(st, "调研一下 Safari 白屏") and not chats(), "草稿写着目标和你的原话，还没有开始")
+    c(st["texts"].count(d["to"]) == 1, f"「今天」那一行是服务端写的去向（{d['to']}）")
     c({"在哪里：临时对话", "谁来做：Claude Code", f"看看：{d['title']}", f"派出：{d['title']}"} <= set(st["clickable"]), "能改在哪里、哪个 Agent 来做")
     st = app.until(lambda s: "Claude Code" in s["clickable"], "打开人的列表", "click 谁来做：Claude Code", "shot steward-draft-agents")
     c("小周" not in st["clickable"] and drawn(app.picture("steward-draft-agents")), "临时对话只列 Agent，没有数字员工（steward-draft-agents.png）")

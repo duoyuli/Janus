@@ -72,8 +72,7 @@ internal sealed partial class DraftCard : View
         var (where, person) = (WorkSentence.Where, WorkSentence.Person);
         // 接口人 comes with the project; whom the person names, they pick.
         var liaison = store.ToLiaison(to);
-        var line = to.Project is null ? L.Text($"和 {person} 的 {where}") : liaison ? L.Text($"交给 {where} 的 {person}") : L.Text($"在 {where} 里交给 {person}");
-        return WorkSentence.Of(line, Face.Section, () => WorkSentence.Place(place, Face.Section, Places(draft, to)),
+        return WorkSentence.Of(store.Goes(to, where, person), Face.Section, () => WorkSentence.Place(place, Face.Section, Places(draft, to)),
             () => liaison && who is not null ? WorkSentence.Settled(who, Face.Section)
                 : WorkSentence.Named(store.Root, who ?? L.Text("选一个"), Face.Section, to.Who, teams: to.Project is not null, w => store.Choose(draft, store.Choice(draft) with { Who = w })));
     }

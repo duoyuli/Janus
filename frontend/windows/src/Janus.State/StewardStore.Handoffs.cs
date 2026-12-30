@@ -70,6 +70,18 @@ public sealed partial class StewardStore
         return to.Who is { } who ? Root.Name(who) : to.Project == draft.Written.Project && draft.WhoName.Length > 0 ? draft.WhoName : null;
     }
 
+    /// <summary>That work goes to <paramref name="who"/> in <paramref name="place"/>, as <paramref name="to"/> says.</summary>
+    public string Goes(Handoff to, string place, string who) => to.Project is null ? L.Text($"和 {who} 的 {place}") : ToLiaison(to) ? L.Text($"交给 {place} 的 {who}") : L.Text($"在 {place} 里交给 {who}");
+
+    /// <summary>Where <paramref name="draft"/> goes and to whom as it stands: in the server's words, but for what the person changed.</summary>
+    public string Goes(StewardDraft draft)
+    {
+        var (to, was) = (Choice(draft), draft.Written);
+        if ((to.Project, to.Who) == (was.Project, was.Who)) return draft.To;
+        var place = Place(to.Project, draft.ProjectName);
+        return Doer(draft) is { } who ? Goes(to, place, who) : L.Text($"{place}，{L.Text("还没选交给谁")}");
+    }
+
     /// <summary>What to say under where <paramref name="draft"/> goes: what the person has to put right first (<c>Waits</c>), or what happens there, which the server says of it as
     /// written. Null for nothing.</summary>
     public (string Text, bool Waits)? Note(StewardDraft draft)
