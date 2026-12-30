@@ -136,6 +136,10 @@ pub struct WorktreeSnap {
     /// What the person had not committed, which a chat's was made with. A run made of the chat keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carried: Option<Carried>,
+    /// The same for work dispatched, which was made without it: whoever does it brings it in when what they
+    /// were asked goes on from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered: Option<Carried>,
 }
 
 impl WorktreeSnap {
@@ -147,6 +151,11 @@ impl WorktreeSnap {
     /// The commit of what the person had not committed.
     pub fn carried_commit(&self) -> Option<&str> {
         self.carried.as_ref().map(|c| c.commit.as_str()).filter(|c| !c.is_empty())
+    }
+
+    /// What is there to bring in, when there is a commit of it.
+    pub fn on_offer(&self) -> Option<&Carried> {
+        self.offered.as_ref().filter(|c| !c.commit.is_empty())
     }
 }
 

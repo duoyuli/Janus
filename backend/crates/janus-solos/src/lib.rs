@@ -1,6 +1,6 @@
 //! `janus-solos`: the Solos, records of a single session with no board. A chat (`chat`) is the
-//! person talking with one digital employee or agent; a project Loop (`loops`) wakes on its schedule,
-//! and its session looks around and dispatches runs; a consolidation (`memory::consolidation`) is
+//! person talking with one digital employee or agent; a project Loop (`loops`) is the liaison
+//! waking on a schedule; a consolidation (`memory::consolidation`) is
 //! the project's keeper tidying the project memory (`memory`), which goal runs and the steward ask through
 //! their port. `solo` is what every Solo shares: its record, its conversation, what it does on an
 //! action. Beside goal runs on the session layer, and knowing nothing of them.
@@ -32,7 +32,7 @@ use janus_kernel::Kernel;
 use janus_kernel::told::{Happened, Listener};
 use janus_library::Library;
 use janus_model::worktrees::WorktreeWrites;
-use janus_ports::{GoalRuns, RecordViews};
+use janus_ports::{Conversations, GoalRuns, RecordViews};
 use janus_session::Sessions;
 use janus_session::registry::Registry;
 use std::sync::{Arc, Weak};
@@ -63,7 +63,7 @@ pub struct Solos {
     pub consolidation_starts: ConsolidationStarts,
     /// One chat proposal acted on at a time (`propose`).
     pub settling: Settling,
-    /// The work chats dispatched (`dispatch`).
+    /// The work chats and Loops dispatched (`dispatch`).
     pub(crate) dispatching: crate::dispatch::Dispatching,
     /// One write to worktrees and their repositories at a time, shared with goal runs
     /// (`worktrees`).
@@ -74,19 +74,22 @@ pub struct Solos {
     runs: Arc<dyn GoalRuns>,
     /// What a record's log comes to: who has a record paused, what a run used.
     views: Arc<dyn RecordViews>,
+    /// What was said in the work handed out (`status`).
+    conversations: Arc<dyn Conversations>,
     /// The `Arc` it lives in, for work a status change starts in the background (a Loop's wake,
     /// a consolidation).
     pub me: Weak<Solos>,
 }
 
 impl Solos {
-    /// The Solos over the session layer, none in memory yet: `runs` and `views` answer for the
-    /// parts beside them, `worktree_writes` is shared with goal runs.
+    /// The Solos over the session layer, none in memory yet: `runs`, `views` and `conversations` answer for
+    /// the parts beside them, `worktree_writes` is shared with goal runs.
     pub fn new(
         memories: Arc<Memories>,
         agents: Arc<Agents>,
         runs: Arc<dyn GoalRuns>,
         views: Arc<dyn RecordViews>,
+        conversations: Arc<dyn Conversations>,
         worktree_writes: Arc<WorktreeWrites>,
     ) -> Arc<Solos> {
         Arc::new_cyclic(|me| Solos {
@@ -109,6 +112,7 @@ impl Solos {
             copies: Default::default(),
             runs,
             views,
+            conversations,
             me: me.clone(),
         })
     }

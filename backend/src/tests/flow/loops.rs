@@ -1,21 +1,45 @@
-//! Project Loops: a wake is one turn of its session; what changes things is dispatched as
-//! goal runs (once per key) through the queue; a question's answer wakes the Loop; wakes that
-//! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
+//! Project Loops with everything behind them: a wake is one turn of the liaison's session; what it hands to a
+//! team is a goal run, through the queue, whose end wakes it; what its work asks, it may answer before the
+//! person. What needs no goal run is in `janus_solos::flow_tests`.
 
 use super::*;
 use janus_base::sys::RealPath;
-use janus_kernel::records::RecordsDb;
 use janus_kernel::records::numbers::NumbersDb;
+use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::loops::WakeReason;
-use janus_model::record::SoloKind;
-use janus_model::record::status::RunOrigin;
-use janus_model::tools::{ChatMay, Dispatches};
-use janus_solos::loops::LoopTool;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_model::tools::ChatMay;
 use janus_solos::testkit::{cron, loop_input, new_loop, wake_prompts};
 
+/// `harness` with what ends of the work handed out followed.
+fn watching(name: &str, members: &[(&str, bool)]) -> Harness {
+    let h = harness(name, members, json!({}));
+    h.app.solos.follow_dispatched();
+    h
+}
+
+/// `name` of the Loop whose session is `solo`.
+async fn call(h: &Harness, solo: &str, name: &str, args: Value) -> Result<String, String> {
+    let (text, err) = tool(&h.app, solo, "lead", name, args).await;
+    if err { Err(text) } else { Ok(text) }
+}
+
+/// The Loop whose session is `solo` hands `goal` to `to`: the id of the work.
+async fn hand_out(h: &Harness, solo: &str, to: &str, goal: &str) -> String {
+    let told = call(h, solo, "dispatch", json!({ "goal": goal, "to": to })).await.unwrap();
+    told.strip_prefix("派出去了：").and_then(|t| t.split_once('，')).unwrap_or_else(|| panic!("{told}")).0.to_string()
+}
+
+async fn lead_works(h: &Harness, run: &str) {
+    wait_until(&h.app, run, "its lead works", |e| {
+        e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
+    })
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
-    let h = harness("loops", &[("lead", false), ("m1", false)], json!({}));
+async fn a_loop_wakes_hands_out_a_run_and_sleeps() {
+    let h = watching("loops", &[("lead", false), ("m1", false)]);
     let (id, run) = new_loop(&h.app.solos, "看看有什么新 issue", cron("0 * * * *"), true).await;
     assert_eq!(serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["kind"], "loop");
     assert_eq!(h.app.solos.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()), "found from the Loop");
@@ -52,15 +76,12 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(layer.starts_with("你是项目「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
-    let say = janus_solos::Solos::tool_instructions(
-        SoloKind::Loop.tools(ChatMay::default(), Dispatches::Runs),
-        janus_base::lang::Lang::Zh,
-    );
-    for tool in ["- dispatch：", "- ask_user：", "- next_wake："] {
+    let say =
+        janus_solos::Solos::tool_instructions(SoloKind::Loop.tools(ChatMay::default()), janus_base::lang::Lang::Zh);
+    for tool in ["- dispatch：", "- send：", "- status：", "- stop：", "- ask："] {
         assert_eq!(say.matches(tool).count(), 1, "{tool}: {say}");
         assert!(!layer.contains(&format!("janus.{}", &tool[2..])), "{tool}: {layer}");
     }
-    assert!(!layer.contains("github:owner/repo"), "the key's example is in the tool's description: {layer}");
 
     // The person names it; until then the first line of its prompt stands in, and a session title
     // (the fake agent gives one) does not name it.
@@ -78,40 +99,17 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [] })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
 
-    // A dispatch is a goal run of the project, from this Loop, through the queue.
-    let (text, err) = tool(
-        &h.app,
-        &run,
-        "lead",
-        "dispatch",
-        json!({ "goal": "修复导出乱码", "key": "github:o/r#1", "source_url": "https://example.com/1" }),
-    )
-    .await;
-    assert!(!err, "{text}");
+    // What it hands to a team is a goal run of the project, from this Loop, through the queue.
+    let goal_run = hand_out(&h, &run, WS_TEAM, "修复导出乱码\n见 https://example.com/1").await;
     let made = h.app.k.db.dispatched_by(&id, 0, 10).unwrap();
-    assert_eq!(made.len(), 1);
-    let goal_run = made[0].id.clone();
-    assert_eq!(
-        made[0].origin,
-        janus_kernel::records::RecordOrigin::Loop {
-            loop_id: id.clone(),
-            dispatch_key: "github:o/r#1".into(),
-            source_url: Some("https://example.com/1".into())
-        }
-    );
+    assert_eq!((made.len(), &made[0].id, made[0].kind), (1, &goal_run, RecordKind::Goal));
+    assert_eq!(made[0].origin, RecordOrigin::Loop { loop_id: id.clone(), dispatch_key: None, source_url: None });
     let queued = events(&h.app, &goal_run).into_iter().find(|e| e.kind.as_str() == "run.queued").unwrap();
     assert_eq!(queued.data.unwrap()["origin"]["loop"], id.as_str());
-    // The same key again: nothing new, and the Loop is told which run has it.
-    let (text, err) =
-        tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "再修一次", "key": "github:o/r#1" })).await;
-    assert!(!err && text.contains(&goal_run), "{text}");
-    assert_eq!(h.app.k.db.dispatched_by(&id, 0, 10).unwrap().len(), 1, "one run per key");
-    let (_, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "", "key": "k" })).await;
-    assert!(err, "a dispatch needs a goal");
+    assert_eq!(data_of(&events(&h.app, &run), "work.dispatched"), [json!({ "id": goal_run, "owner": "run" })]);
     // A question to the person does not hold the Loop; the answer wakes it.
-    let (text, err) =
-        tool(&h.app, &run, "lead", "ask_user", json!({ "question": "先修哪个？", "why": "只有你知道优先级" })).await;
-    assert!(!err, "{text}");
+    let asks = json!({ "question": "先修哪个？只有你知道优先级", "options": ["导出", "导入"] });
+    call(&h, &run, "ask", asks).await.unwrap();
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
     let key = asked.data.unwrap()["key"].as_str().unwrap().to_string();
     // The project's page lists it under 待处理 as the Loop's row, a Solo's.
@@ -123,14 +121,15 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     wait_until(&h.app, &run, "the answer wakes it", |e| count(e, "loop.slept") == 2).await;
     let second = events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "loop.woke").nth(1).unwrap();
     assert_eq!(second.data.unwrap()["reason"], "answer");
-    // Each wake names the runs it dispatched, still at work or ended since.
+    // Each wake has the project's work with it, and what the person answered.
     let prompt = events(&h.app, &run)
         .into_iter()
         .filter(|e| e.kind.as_str() == "user.message" && e.actor == "janus")
         .nth(1)
         .and_then(|e| e.data?["text"].as_str().map(str::to_owned))
         .unwrap();
-    assert!(prompt.contains(&format!("- {goal_run}（key github:o/r#1）")), "{prompt}");
+    assert!(prompt.contains(&format!("- 「修复导出乱码」（{goal_run}，团队「")), "{prompt}");
+    assert!(prompt.contains("答：先修导出"), "{prompt}");
 
     // The person talking to it is a turn of its own, not a wake: the clock does not move.
     let before = h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone();
@@ -159,35 +158,19 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A run a Loop dispatched owns its goal until it ends: the Loop can pass it what it knows while
-/// it works (`dispatch` with the same key, only to its own runs), and its end wakes the Loop with
-/// what it came to. A paused Loop is not woken, and hears of it in its next wake.
+/// A run a Loop handed out owns its goal until it ends: more goes to its lead with `send`, said to be from the
+/// Loop, and its end wakes the Loop with what it came to. A paused Loop is not woken, and hears of it in its
+/// next wake.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
-    let h = harness("loops-ended", &[("lead", false), ("m1", false)], json!({}));
+    let h = watching("loops-ended", &[("lead", false), ("m1", false)]);
     let (id, run) = new_loop(&h.app.solos, "盯着导出", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
-    let dispatch = |key: &str| {
-        let (app, run, key) = (h.app.clone(), run.clone(), key.to_string());
-        async move {
-            let (text, err) =
-                tool(&app, &run, "lead", "dispatch", json!({ "goal": format!("处理 {key}"), "key": key })).await;
-            assert!(!err, "{text}");
-            let project = app.solos.loop_def(&app.solos.loop_of(&run).unwrap().id).unwrap().project;
-            app.k.db.dispatched(&project, RunOrigin::Loop, &key).unwrap().unwrap().id
-        }
-    };
-    let (a, b) = (dispatch("a").await, dispatch("b").await);
-    wait_until(&h.app, &a, "a's lead works", |e| {
-        e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
-    })
-    .await;
+    let (a, b) = (hand_out(&h, &run, WS_TEAM, "处理甲").await, hand_out(&h, &run, WS_TEAM, "处理乙").await);
+    lead_works(&h, &a).await;
 
-    // While it works, the same key passes what the Loop knows to its lead, said to come from the
-    // Loop; nothing new is dispatched.
-    let (text, err) =
-        tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "导出要支持 UTF-8 BOM", "key": "a" })).await;
-    assert!(!err && text.contains("转告给它的负责人"), "{text}");
+    let told = call(&h, &run, "send", json!({ "to": a, "text": "导出要支持 UTF-8 BOM" })).await.unwrap();
+    assert!(told.contains(&a), "{told}");
     let note = events(&h.app, &a).into_iter().rfind(|e| e.kind.as_str() == "user.message").unwrap();
     assert_eq!((note.actor.as_str(), note.to.as_deref()), ("janus", Some("lead")));
     let said = note.data.unwrap();
@@ -196,84 +179,83 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
         (&json!("导出要支持 UTF-8 BOM"), &json!("loop"), &json!("盯着导出")),
         "says who it is from beside the words"
     );
-    assert_eq!(h.app.k.db.dispatched_by(&id, 0, 10).unwrap().len(), 2, "a and b");
-    // Only to its own runs: another Loop of the project with the same key passes nothing on.
-    let (_, other) = new_loop(&h.app.solos, "盯着别的", Value::Null, true).await;
-    wait_until(&h.app, &other, "the other wake", |e| has(e, "loop.slept")).await;
-    let (text, err) = tool(&h.app, &other, "lead", "dispatch", json!({ "goal": "冒充", "key": "a" })).await;
-    assert!(!err && text.contains("不是你派出的"), "{text}");
-    assert!(!events(&h.app, &a).iter().any(|e| e.kind.as_str() == "user.message" && e.text.contains("冒充")));
+    assert_eq!(h.app.k.db.dispatched_by(&id, 0, 10).unwrap().len(), 2, "nothing new");
+    let seen = call(&h, &run, "status", json!({ "id": a })).await.unwrap();
+    assert!(seen.contains(&format!("「处理甲」（{a}）：在做")) && seen.contains("\n\n对话：\n"), "{seen}");
 
-    // Cancelled by the person: the Loop wakes, told it was their decision.
+    // Cancelled by the person: the Loop wakes, told it was their decision, and it takes no more.
     h.app.holding.request_action(&b, &req(json!({ "type": "cancel" }))).await.unwrap();
     wait_until(&h.app, &run, "the cancel's wake", |e| count(e, "loop.slept") == 2).await;
     let woke = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "loop.woke").unwrap();
     assert_eq!(woke.data.unwrap()["reason"], "dispatch");
     let prompt = wake_prompts(&h.dir).pop().unwrap();
-    let at_work =
-        format!("盯着导出\n\n你派出、还在进行的任务：\n- {a}（key a）：进行中\n\n上次醒来后结束的、你派出的任务");
-    assert!(prompt.starts_with(&at_work), "{prompt}");
-    assert!(prompt.contains(&format!("- {b}（key b）：被用户取消")), "{prompt}");
+    let team = "团队「";
+    assert!(prompt.starts_with("盯着导出\n\n上次醒来后交回来的结果") && prompt.contains("被用户停掉了"), "{prompt}");
+    let line = |of: &str| prompt.lines().find(|l| l.contains(&format!("（{of}，{team}"))).map(str::to_string);
+    assert!(line(&a).unwrap().contains("在做") && line(&b).unwrap().contains("用户停掉的"), "{prompt}");
+    let refused = call(&h, &run, "send", json!({ "to": b, "text": "接着" })).await.unwrap_err();
+    assert!(refused.contains("已经停止"), "{refused}");
 
-    // Delivered: woken with the delivery's summary; a run that ended takes no more notes.
+    // Delivered: woken with the delivery's summary.
     finish_lead(&h);
     wait_until(&h.app, &run, "the delivery's wake", |e| count(e, "loop.slept") == 3).await;
     let prompt = wake_prompts(&h.dir).pop().unwrap();
     let delivered = events(&h.app, &a).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
-    let summary = delivered.data.unwrap()["summary"].as_str().unwrap().to_string();
-    assert!(prompt.contains(&format!("- {a}（key a）：已交付\n  {}", clip(summary.trim(), 600))), "{prompt}");
-    let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "还有", "key": "a" })).await;
-    assert!(!err && text.contains("没有再派") && text.contains(summary.trim()), "{text}");
+    let summary = delivered.data.unwrap()["summary"].as_str().unwrap().trim().to_string();
+    assert!(prompt.contains(summary.lines().next().unwrap()), "{summary}: {prompt}");
+
+    // Its page is a chat's: the work as it stands, and where the result went, which the run says.
+    let there = json!({ "branch": "main", "result": "a1b2c3d4", "by": "janus", "files": 2, "commits": 1 });
+    let there = ev(EventKind::RunMerged, Actor::Janus, "").data(there);
+    h.app.sessions.note(&h.app.runs.registry, &a, there).unwrap();
+    wait_until(&h.app, &run, "told of the merge", |e| has(e, "work.merged")).await;
+    let (status, body) = get(&h.app, &format!("/api/solos/{run}/view?lang=zh")).await;
+    assert_eq!(status, 200, "{body}");
+    let page: Value = serde_json::from_str(&body).unwrap();
+    let items = page["page"]["dispatched"]["items"].as_array().unwrap();
+    assert!([&a, &b].iter().all(|id| items.iter().any(|i| i["id"] == id.as_str())), "{items:?}");
+    let lines: Vec<&Value> = page["lines"].as_object().unwrap().values().collect();
+    let of = |kind: &str| lines.iter().filter(|l| l["kind"] == kind).copied().collect::<Vec<_>>();
+    assert_eq!(of("dispatched").len(), 2, "{lines:?}");
+    let merged = of("merged");
+    assert_eq!((merged.len(), &merged[0]["title"]), (1, &json!("Janus 合并到了 main")), "{merged:?}");
+    assert_eq!((&merged[0]["work"][0]["text"], &merged[0]["work"][0]["open"]["id"]), (&json!("处理甲"), &json!(a)));
 
     // Paused: the end is noted but does not wake it; the next wake tells it.
     h.app.solos.pause_loop(&id, true).await.unwrap();
-    let c = dispatch("c").await;
-    wait_until(&h.app, &run, "c's end is noted", |e| count(e, "loop.dispatch_ended") == 3).await;
+    let c = hand_out(&h, &run, WS_TEAM, "处理丙").await;
+    wait_until(&h.app, &run, "its end is noted", |e| count(e, "loop.dispatch_ended") == 3).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 3, "a paused Loop sleeps on");
     h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &run, "the wake by hand", |e| count(e, "loop.slept") == 4).await;
     let prompt = wake_prompts(&h.dir).pop().unwrap();
-    assert!(prompt.contains(&format!("- {c}（key c）：已交付")) && !prompt.contains(&b), "{prompt}");
-
-    // Its system layer says the run owns its goal; dispatch's description, said once there, says
-    // how to pass on what it knows and that the run's end wakes the Loop.
-    let layer = h.app.solos.loop_collaboration(&h.app.solos.solo(&run).unwrap());
-    assert!(layer.contains("在结束前对自己的目标负责") && !layer.contains("唤醒你"), "{layer}");
-    let dispatch = LoopTool::Dispatch.definition(Dispatches::Runs, janus_base::lang::Lang::Zh);
-    let dispatch = dispatch["description"].as_str().unwrap();
-    assert!(dispatch.contains("转告给它的负责人") && dispatch.contains("任务结束时会唤醒你"), "{dispatch}");
+    let (back, list) = prompt.split_once("这个项目里派出的活").unwrap();
+    assert!(back.contains(&c) && !back.contains(&b) && list.contains(&b), "{prompt}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A dispatched run that is paused is not "at work" to its Loop (D2): the wake says who paused
-/// it, and dispatching the same key says it waits rather than that it is still going.
+/// A run that is paused is not "at work" to the Loop that handed it out: the wake says who paused it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_hears_its_dispatched_run_is_paused() {
-    let h = harness("loops-paused-run", &[("lead", false), ("m1", false)], json!({}));
+    let h = watching("loops-paused-run", &[("lead", false), ("m1", false)]);
     let (id, run) = new_loop(&h.app.solos, "盯着导出", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
-    let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "处理 a", "key": "a" })).await;
-    assert!(!err, "{text}");
-    let project = h.app.solos.loop_def(&id).unwrap().project;
-    let a = h.app.k.db.dispatched(&project, RunOrigin::Loop, "a").unwrap().unwrap().id;
-    wait_until(&h.app, &a, "a's lead works", |e| {
-        e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
-    })
-    .await;
+    let a = hand_out(&h, &run, WS_TEAM, "处理甲").await;
+    lead_works(&h, &a).await;
     h.app.holding.request_action(&a, &req(json!({ "type": "pause" }))).await.unwrap();
     h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &run, "the wake by hand", |e| count(e, "loop.slept") == 2).await;
     let prompt = wake_prompts(&h.dir).pop().unwrap();
-    assert!(prompt.contains(&format!("- {a}（key a）：用户暂停了它，等用户继续")), "{prompt}");
-    let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "还有", "key": "a" })).await;
-    assert!(!err && text.contains("没有再派") && text.contains("用户暂停了它"), "{text}");
+    let line = prompt.lines().find(|l| l.contains(&a)).unwrap();
+    assert!(line.contains("用户暂停了它，等用户继续"), "{prompt}");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A Loop that wakes now and hands its work to one person, who works in a chat: its id and its session's.
-async fn hands_to_one(h: &Harness, prompt: &str) -> (String, String) {
+/// A Loop that wakes now, in a project whose folder the scripted agent works in as in a chat: its id and its
+/// session's.
+async fn awake(h: &Harness, prompt: &str) -> (String, String) {
     // The scripted agent answers as in a chat in a folder under a `chats` one.
     let at = h.dir.join("chats").join("repo");
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
@@ -281,18 +263,14 @@ async fn hands_to_one(h: &Harness, prompt: &str) -> (String, String) {
     let mut project = h.app.k.db.get_config(ConfigKind::Project, "ws").unwrap().unwrap();
     project["path"] = json!(at.real_path().unwrap());
     h.app.k.db.put_config(ConfigKind::Project, "ws", &project, now_ms()).unwrap();
-    let fields = json!({ "name": "盯 CI", "prompt": prompt, "to": { "employee": "m1" }, "wakeNow": true });
+    let fields = json!({ "name": "盯 CI", "prompt": prompt, "wakeNow": true });
     let view = h.app.solos.create_loop("ws", loop_input(&h.app.solos, fields)).await.unwrap();
     (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string())
 }
 
-/// The Loop `id` hands out an edit that needs an approval, under `key`: the chat that asks for it.
-async fn asks_to_edit(h: &Harness, id: &str, solo: &str, key: &str) -> String {
-    let args = json!({ "goal": "[ask-diff] 写一份说明", "key": key });
-    let (text, err) = tool(&h.app, solo, "lead", "dispatch", args).await;
-    assert!(!err, "{text}");
-    let chat = h.app.k.db.dispatched_by(id, 0, 10).unwrap().into_iter().find(|r| r.origin.dispatch_key() == Some(key));
-    let chat = chat.unwrap().id;
+/// The Loop hands out an edit that needs an approval: the chat that asks for it.
+async fn asks_to_edit(h: &Harness, solo: &str) -> String {
+    let chat = hand_out(h, solo, "fake", "[ask-diff] 写一份说明").await;
     wait_until(&h.app, &chat, "it asks", |e| has(e, "approval.requested")).await;
     chat
 }
@@ -314,46 +292,37 @@ fn waits(h: &Harness, record: &str) -> usize {
 /// team's question: the person never has it, and the record says the Loop did.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_answers_what_its_work_asks_before_the_person() {
-    let h = harness("loops-answers", &[("lead", false), ("m1", true)], json!({}));
+    let h = watching("loops-answers", &[("lead", false), ("m1", true)]);
     // Its first wake goes on until `loop-go`, so nothing put to it is read and left meanwhile.
-    let (id, solo) = hands_to_one(&h, "[hold] 看看 CI").await;
+    let (id, solo) = awake(&h, "[hold] 看看 CI").await;
     wait_until(&h.app, &solo, "the wake", |e| has(e, "loop.woke")).await;
-    let chat = asks_to_edit(&h, &id, &solo, "k").await;
+    let chat = asks_to_edit(&h, &solo).await;
     let named = numbered(&h, &solo, &chat, "approval.requested");
     assert_eq!(waits(&h, &chat), 0, "the Loop has it");
-    let answer = |to: &str, words: &str| {
-        let (app, solo, args) = (h.app.clone(), solo.clone(), json!({ "question": to, "goal": words }));
-        async move { tool(&app, &solo, "lead", "dispatch", args).await }
-    };
+    let answer = async |to: &str, words: &str| call(&h, &solo, "send", json!({ "to": to, "text": words })).await;
     for (to, words, why) in
-        [("#99", "允许一次", "没有 #99"), (named.as_str(), "行吧", "可选"), ("k", "允许一次", "编号")]
+        [("#99", "允许一次", "没有 #99"), (named.as_str(), "行吧", "可选"), ("k", "允许一次", "你没有派出过「k」")]
     {
-        let (text, err) = answer(to, words).await;
-        assert!(err && text.contains(why), "{text}");
+        let refused = answer(to, words).await.unwrap_err();
+        assert!(refused.contains(why), "{refused}");
     }
     assert!(!has(&events(&h.app, &chat), "approval.granted"));
-    let (text, err) = answer(&named, "允许一次").await;
-    assert!(!err && text.contains("已经答给对方"), "{text}");
+    let told = answer(&named, "允许一次").await.unwrap();
+    assert!(told.contains("已经答给对方"), "{told}");
     let granted = data_of(&events(&h.app, &chat), "approval.granted").pop().unwrap();
     assert_eq!((&granted["by"], &granted["option"]), (&json!("loop"), &json!("a1")), "{granted}");
     assert_eq!(h.app.k.db.dispatched_by(&id, 0, 10).unwrap().len(), 1, "an answer hands nothing out");
 
     // A team's question.
-    let mut def = h.app.solos.loop_def(&id).unwrap();
-    def.to = Some(ws_team());
-    h.app.k.db.put(&def, now_ms()).unwrap();
-    let (text, err) = tool(&h.app, &solo, "lead", "dispatch", json!({ "goal": "修好导出", "key": "t" })).await;
-    assert!(!err, "{text}");
-    let project = h.app.solos.loop_def(&id).unwrap().project;
-    let run = h.app.k.db.dispatched(&project, RunOrigin::Loop, "t").unwrap().unwrap().id;
+    let run = hand_out(&h, &solo, WS_TEAM, "修好导出").await;
     super::steward::lead_ready(&h.app, &run).await;
     let asks = json!({ "question": "先修哪个？", "options": ["A", "B"] });
     let (text, err) = tool(&h.app, &run, "lead", "ask", asks).await;
     assert!(!err, "{text}");
     let question = numbered(&h, &solo, &run, "question.escalated");
     assert!(question != named && waits(&h, &run) == 0, "each has its own number");
-    let (text, err) = answer(&question, "先修 A").await;
-    assert!(!err && text.contains("已经答给对方"), "{text}");
+    let told = answer(&question, "先修 A").await.unwrap();
+    assert!(told.contains("已经答给对方"), "{told}");
     let answered = data_of(&events(&h.app, &run), "question.answered").pop().unwrap();
     assert_eq!((&answered["by"], &answered["answer"]), (&json!("loop"), &json!("先修 A")), "{answered}");
     release(&h, "loop-go", "");
@@ -367,66 +336,57 @@ async fn a_loop_answers_what_its_work_asks_before_the_person() {
 /// it is no wake of the Loop's.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_a_loop_does_not_answer_is_the_persons() {
-    let h = harness("loops-leaves", &[("lead", false), ("m1", true)], json!({}));
-    let (id, solo) = hands_to_one(&h, "看看 CI").await;
+    let h = watching("loops-leaves", &[("lead", false), ("m1", true)]);
+    let (id, solo) = awake(&h, "看看 CI").await;
     wait_until(&h.app, &solo, "the first wake", |e| has(e, "loop.slept")).await;
     let why = |chat: &str| data_of(&events(&h.app, chat), "question.returned").pop().unwrap()["why"].clone();
-    let left = asks_to_edit(&h, &id, &solo, "a").await;
+    let left = asks_to_edit(&h, &solo).await;
     wait_until(&h.app, &left, "come to the person", |e| has(e, "question.returned")).await;
     assert_eq!((why(&left), waits(&h, &left)), (json!("unanswered"), 1));
     let read = wake_prompts(&h.dir).pop().unwrap();
-    assert!(read.contains(&format!("question 写 {}", numbered(&h, &solo, &left, "approval.requested"))), "{read}");
+    assert!(read.contains(&format!("to 写 {}", numbered(&h, &solo, &left, "approval.requested"))), "{read}");
     assert_eq!(count(&events(&h.app, &solo), "loop.woke"), 1, "a request put to it is no wake");
 
     // Paused while it has one, and after.
-    let fields = json!({ "name": "盯 CI", "prompt": "[hold] 看看 CI", "to": { "employee": "m1" } });
+    let fields = json!({ "name": "盯 CI", "prompt": "[hold] 看看 CI" });
     h.app.solos.update_loop(&id, loop_input(&h.app.solos, fields)).await.unwrap();
     h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &solo, "the wake", |e| count(e, "loop.woke") == 2).await;
-    let has_it = asks_to_edit(&h, &id, &solo, "b").await;
+    let has_it = asks_to_edit(&h, &solo).await;
     assert_eq!(waits(&h, &has_it), 0);
     h.app.solos.pause_loop(&id, true).await.unwrap();
     wait_until(&h.app, &has_it, "come to the person", |e| has(e, "question.returned")).await;
     assert_eq!((why(&has_it), waits(&h, &has_it)), (json!("paused"), 1));
-    let later = asks_to_edit(&h, &id, &solo, "c").await;
+    let later = asks_to_edit(&h, &solo).await;
     let asked = data_of(&events(&h.app, &later), "approval.requested").pop().unwrap();
     assert!(asked["firstAsked"].is_null() && waits(&h, &later) == 1, "{asked}");
     release(&h, "loop-go", "");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A chat a Loop opened that waits for the person is told as such: a wake names what it asks, and so
-/// does a dispatch of the same key. Once the person dealt with it, its reply wakes the Loop.
+/// A chat a Loop opened that waits for the person is told as such: a wake names what it asks. Once the person dealt with it, its reply wakes the Loop.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_hears_that_its_chat_waits_for_the_person() {
-    let h = harness("loops-chat-waits", &[("lead", false), ("m1", true)], json!({}));
-    let (id, solo) = hands_to_one(&h, "看看 CI").await;
+    let h = watching("loops-chat-waits", &[("lead", false), ("m1", true)]);
+    let (id, solo) = awake(&h, "看看 CI").await;
     let (id, solo) = (id.as_str(), solo.as_str());
     wait_until(&h.app, solo, "the first wake", |e| has(e, "loop.slept")).await;
-    let dispatch = |goal: &str| {
-        let (app, solo, args) = (h.app.clone(), solo.to_string(), json!({ "goal": goal, "key": "k" }));
-        async move { tool(&app, &solo, "lead", "dispatch", args).await }
-    };
-    let (text, err) = dispatch("[ask-diff] 写一份说明").await;
-    assert!(!err && text.contains("已开对话"), "{text}");
-    let chat = h.app.k.db.dispatched_by(id, 0, 10).unwrap()[0].id.clone();
+    let chat = asks_to_edit(&h, solo).await;
     // The Loop reads it first and leaves it.
     wait_until(&h.app, &chat, "it asks the person", |e| has(e, "question.returned")).await;
 
     h.app.solos.wake_loop(id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, solo, "a wake by hand", |e| count(e, "loop.slept") == 2).await;
     let prompt = wake_prompts(&h.dir).pop().unwrap();
-    let line = prompt.lines().find(|l| l.starts_with(&format!("- {chat}（key k）"))).unwrap();
+    let line = prompt.lines().find(|l| l.contains(&format!("（{chat}，"))).unwrap();
     assert!(line.contains("在等用户处理") && line.contains("Write team.md"), "{prompt}");
-    let (text, err) = dispatch("顺便写上日期").await;
-    assert!(!err && text.contains("它在等用户处理"), "{text}");
 
     let asked = events(&h.app, &chat).into_iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
     let allow = json!({ "type": "approve", "key": asked.data.unwrap()["key"], "allow": true, "option": "a1" });
     h.app.solos.solo_action(&h.app.solos.solo(&chat).unwrap(), &action_of(allow)).unwrap();
     wait_until(&h.app, solo, "its reply's wake", |e| count(e, "loop.slept") >= 3).await;
     let prompt = wake_prompts(&h.dir).pop().unwrap();
-    assert!(prompt.contains(&format!("- {chat}（key k）：回复了")), "{prompt}");
+    assert!(prompt.contains(&format!("「[ask-diff] 写一份说明」（{chat}，Fake）停下来了")), "{prompt}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -434,7 +394,7 @@ async fn a_loop_hears_that_its_chat_waits_for_the_person() {
 /// tools and what they return.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_in_english_is_told_everything_in_english() {
-    let h = harness("loops-english", &[("lead", false)], json!({}));
+    let h = watching("loops-english", &[("lead", false)]);
     h.app.k.save_language(&json!({ "language": "en" })).unwrap();
     let (_, run) = new_loop(&h.app.solos, "Watch the queue", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake ends", |e| has(e, "loop.slept")).await;
@@ -443,21 +403,18 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     let layer = h.app.solos.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the project"), "{layer}");
     assert!(
-        janus_solos::Solos::tool_instructions(
-            SoloKind::Loop.tools(ChatMay::default(), Dispatches::Runs),
-            live.hub.lang
-        )
-        .contains("- next_wake: ")
+        janus_solos::Solos::tool_instructions(SoloKind::Loop.tools(ChatMay::default()), live.hub.lang)
+            .contains("- send: ")
     );
     assert!(!layer.contains("值班"), "{layer}");
-    let tools =
-        janus_solos::Solos::tool_list(SoloKind::Loop.tools(ChatMay::default(), Dispatches::Runs), live.hub.lang);
+    let tools = janus_solos::Solos::tool_list(SoloKind::Loop.tools(ChatMay::default()), live.hub.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
-    assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the project"));
-    let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "", "key": "k" })).await;
-    assert!(err && text == "goal and key must both be given", "{text}");
-    let (text, err) = tool(&h.app, &run, "lead", "next_wake", json!({ "after_seconds": 120, "reason": "x" })).await;
-    assert!(err && text == "This is not a wake: only a wake's turn can set when to wake next", "{text}");
+    assert!(
+        about("dispatch").starts_with("Hand out a new piece of work")
+            && about("recall").starts_with("Search the project")
+    );
+    let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "", "to": "fake" })).await;
+    assert!(err && text == "goal must be given", "{text}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

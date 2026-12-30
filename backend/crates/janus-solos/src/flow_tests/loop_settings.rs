@@ -1,4 +1,4 @@
-//! A Loop follows how the one who watches it is set up (`Solos::follow_watcher`): what the person
+//! A Loop follows how the liaison is set up (`Solos::follow_watcher`): what the person
 //! changes of how they work is in the next wake, in the same session when the Agent can switch it
 //! and in a new one otherwise; what changes only their looks is not, and the Agent that stands in
 //! for one out of quota stays. So it is with what they have from the library.
@@ -28,22 +28,12 @@ impl Scene {
 
     /// The same, watched on Agent `agent`.
     async fn on(name: &str, agent: &str) -> Scene {
-        let h = Scene::set(name, agent);
+        Scene::over(Scene::set(name, agent)).await
+    }
+
+    async fn over(h: Harness) -> Scene {
         let (id, solo) = new_loop(&h.solos, "看看 CI", Value::Null, true).await;
         Scene::woke(h, id, solo).await
-    }
-
-    /// The same, `lead` on `agent` watching for themself: for a kind that leads no team.
-    async fn alone(name: &str, agent: &str) -> Scene {
-        Scene::watched_alone(Scene::set(name, agent)).await
-    }
-
-    async fn watched_alone(h: Harness) -> Scene {
-        let who = json!({ "employee": "lead" });
-        let input = json!({ "prompt": "看看 CI", "by": who, "to": who, "schedule": null, "wakeNow": true });
-        let view = h.solos.create_loop("ws", janus_base::testkit::input(input)).await.unwrap();
-        let id = |key: &str| view[key].as_str().unwrap().to_string();
-        Scene::woke(h, id("id"), id("solo")).await
     }
 
     /// `lead` on Agent `agent`, with the others to go to.
@@ -174,7 +164,7 @@ fn save(h: &Harness, change: impl FnOnce(&mut Employee)) {
 
 /// Another model or effort goes on in the same session, switched to it; other instructions and
 /// another Agent, or going back to the Agent's own model, open a new one that has what was said. What
-/// only changes how they look or are listed, or archiving them, changes nothing.
+/// only changes how they look or are listed changes nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
     let s = Scene::new("loop-settings").await;
@@ -182,7 +172,6 @@ async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
     save(&s.h, |e| {
         (e.name, e.duty, e.group) = ("新名字".into(), "看 CI".into(), "运维".into());
         e.avatar = "hash".into();
-        e.archived_at = Some(1);
     });
     s.wake().await;
     assert_eq!((s.opened().len(), s.followed()), (1, (vec![], vec![])), "the same open session");
@@ -233,7 +222,7 @@ async fn a_wake_is_with_the_watcher_as_they_are_set_up_now() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loaded_session_goes_on_with_another_model() {
     for kind in ["opencode", "antigravity", "grok"] {
-        let s = Scene::alone(&format!("loop-settings-load-{kind}"), kind).await;
+        let s = Scene::on(&format!("loop-settings-load-{kind}"), kind).await;
         let first = s.opened()[0].0.clone();
         s.lose_session().await;
         save(&s.h, |e| (e.model, e.effort) = ("deep".into(), "low".into()));
@@ -253,25 +242,18 @@ async fn a_loaded_session_goes_on_with_another_model() {
     }
 }
 
-/// An Agent that watches itself has its custom prompt; so does a digital employee on it.
+/// The custom prompt of the liaison's Agent is in the next wake as it is now.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wake_has_the_agents_own_prompt_as_it_is_now() {
     let s = Scene::new("loop-settings-agent").await;
-    let by_agent = loop_input(&s.h.solos, json!({ "prompt": "看看 CI", "by": { "agent": "fake" } }));
-    s.h.solos.update_loop(&s.id, by_agent).await.unwrap();
-    s.wake().await;
     for prompt in ["说得短些", "说得更短"] {
         let mut agent = stored_agent(&s.h, "fake");
         agent["prompt"] = json!(prompt);
         s.h.solos.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
         s.wake().await;
         assert!(s.told().contains(prompt), "{}", s.told());
-        let by_lead = loop_input(&s.h.solos, json!({ "prompt": "看看 CI" }));
-        s.h.solos.update_loop(&s.id, by_lead).await.unwrap();
-        s.wake().await;
     }
-    let anew = s.followed().0;
-    assert_eq!(anew.iter().filter(|w| **w == json!(["agentPrompt"])).count(), 2, "{anew:?}");
+    assert_eq!(s.followed().0, [json!(["agentPrompt"]), json!(["agentPrompt"])]);
     s.done();
 }
 
@@ -599,7 +581,7 @@ async fn a_skill_that_cannot_be_given_fails_the_wake() {
     let library = &s.h.solos.library;
     let lost = library.items().unwrap().into_iter().find(|i| i.name == "lost").unwrap();
     std::fs::remove_dir_all(library.store_dir().join(&lost.revision)).unwrap();
-    let input = loop_input(&s.h.solos, json!({ "prompt": "看看", "by": { "employee": "lead" } }));
+    let input = loop_input(&s.h.solos, json!({ "prompt": "看看" }));
     let refused = s.h.solos.create_loop("ws", input).await.unwrap_err().to_string();
     let _ = s.h.solos.wake_loop(&s.id, WakeReason::Manual).await;
     wait_until(&s.h.solos, &s.solo, "it fails", |e| has(e, "loop.failed")).await;
@@ -667,7 +649,7 @@ async fn an_antigravity_watcher_asks_from_when_they_chose_a_mode() {
     let h = Scene::set("loop-settings-agy-mode", "antigravity");
     checked_antigravity(&h);
     save(&h, |e| e.session = json!({}));
-    let s = Scene::watched_alone(h).await;
+    let s = Scene::over(h).await;
     s.lose_session().await;
     s.wake().await;
     assert_eq!(asks(&s.h), [false, false], "opened and loaded");

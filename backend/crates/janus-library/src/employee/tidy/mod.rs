@@ -1,6 +1,6 @@
 //! Tidying the digital employees up: what the recruiter suggests (`propose_tidy`), merging people
 //! who do the same or archiving someone unused, kept until the person decides on each. Accepting
-//! one changes the presets, the projects, the Loops and the people together, or nothing.
+//! one changes the presets, the projects and the people together, or nothing.
 
 use super::fixed::not_in_a_team;
 use super::history::store::keep_version;
@@ -8,7 +8,6 @@ use super::history::{Edit, Editor};
 use super::{Employee, Face};
 use crate::Library;
 use crate::clone::{ProjectClone, going_in};
-use crate::loops::LoopDef;
 use crate::preset::{Preset, used_in};
 use crate::project::Project;
 use anyhow::{Context, Result, anyhow, bail};
@@ -17,7 +16,7 @@ use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_kernel::Change;
 use janus_kernel::told::Happened;
-use janus_model::who::{MAX_CLONES, One, Seat, Team, Who};
+use janus_model::who::{MAX_CLONES, One, Seat, Team};
 use janus_store::{Db, Setting};
 use rusqlite::{Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -207,7 +206,7 @@ impl Library {
         match change {
             TidyChange::Archive(a) => {
                 let p = self.places().map_err(|e| e.to_string())?;
-                used_in(&One::Employee(a.who.clone()), &p.presets, &p.projects, &p.loops).map_or(Ok(()), Err)
+                used_in(&One::Employee(a.who.clone()), &p.presets, &p.projects).map_or(Ok(()), Err)
             }
             TidyChange::Merge(m) => {
                 if m.from.is_empty() {
@@ -227,7 +226,7 @@ impl Library {
     }
 
     fn places(&self) -> Result<Places> {
-        Ok(Places { presets: self.presets()?, projects: self.projects()?, loops: self.loop_defs()? })
+        Ok(Places { presets: self.presets()?, projects: self.projects()? })
     }
 
     fn keep_suggestions(&self, chat: &str, suggested: &[(TidyChange, String)]) -> Result<()> {
@@ -291,7 +290,7 @@ impl Library {
     }
 
     /// The person accepts suggestion `n`, or turns it down. Accepting does all of it or none: the
-    /// presets, the projects, the Loops and the people are checked and written in one transaction. What was
+    /// presets, the projects and the people are checked and written in one transaction. What was
     /// done, in words; `None` for one turned down.
     pub fn decide_tidy(&self, n: i64, accept: bool, lang: Lang) -> Result<Option<String>> {
         let found = open(&self.k.db.conn())?.into_iter().find(|o| o.n == n);
@@ -320,9 +319,6 @@ impl Library {
         if done.places_changed {
             let _ = self.k.changes.send(Change::Projects);
         }
-        for id in done.loops {
-            let _ = self.k.changes.send(Change::Loop(id));
-        }
         for project in &done.projects {
             self.k.tell(Happened::ProjectSaved(project));
         }
@@ -346,9 +342,9 @@ impl Library {
             bail!("「{}」已归档，先恢复再把别人并进去", into.name);
         }
         let clones = going_in(tx)?;
-        let mut places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)?, loops: Db::list_in(tx)? };
+        let mut places = Places { presets: Db::list_in(tx)?, projects: Db::list_in(tx)? };
         places.projects.extend(clones.iter().map(|c| c.project.clone()));
-        let Places { presets, projects, loops } = merged(&m, &employees, places, cannot_lead, lang)?;
+        let Places { presets, projects } = merged(&m, &employees, places, cannot_lead, lang)?;
         let put = |kind, id: &str, data: serde_json::Value| self.k.db.put_config_in(tx, kind, id, &data, now);
         for p in &presets {
             put(Preset::KIND, &p.id, serde_json::to_value(p)?)?;
@@ -363,9 +359,6 @@ impl Library {
                 )?,
                 None => put(Project::KIND, &p.id, serde_json::to_value(p)?)?,
             }
-        }
-        for l in &loops {
-            put(LoopDef::KIND, &l.id, serde_json::to_value(l)?)?;
         }
         if let Some(duty) = m.duty {
             into.duty = duty;
@@ -394,7 +387,6 @@ impl Library {
                 .map(|p| p.id)
                 .filter(|id| !clones.iter().any(|c| c.project.id == *id))
                 .collect(),
-            loops: loops.into_iter().map(|l| l.id).collect(),
         })
     }
 }
@@ -403,7 +395,6 @@ impl Library {
 struct Places {
     presets: Vec<Preset>,
     projects: Vec<Project>,
-    loops: Vec<LoopDef>,
 }
 
 /// What accepting a suggestion did.
@@ -412,13 +403,11 @@ struct Done {
     text: String,
     /// The projects whose people changed, but those still being cloned.
     projects: Vec<String>,
-    /// The Loops someone else watches in, or that hand what they find to someone else.
-    loops: Vec<String>,
     /// Whether a project or a preset changed.
     places_changed: bool,
 }
 
-/// The presets, projects and Loops that change when `m` puts its `into` where each `from` is, as
+/// The presets and projects that change when `m` puts its `into` where each `from` is, as
 /// they are then; an error when one of them could no longer work: `into` would lead a team and cannot
 /// (`cannot_lead`), would be alone in it, or has no Agent to do what someone with one did.
 fn merged(
@@ -467,31 +456,11 @@ fn merged(
             changed_projects.push(p);
         }
     }
-    let mut changed_loops = vec![];
-    for mut l in places.loops {
-        let mut changed = false;
-        if leaves(&l.by) {
-            (l.by, changed) = (one.clone(), true);
-        }
-        let to = match &l.to {
-            Some(Who::Team(team)) if team.seats.iter().any(|s| leaves(&s.who)) => {
-                Some(Who::Team(team_of(team, format!("值班「{}」交给的队伍", l.title()))?))
-            }
-            Some(to) if to.one().is_some_and(|w| leaves(&w)) => Some(one.clone().into()),
-            _ => None,
-        };
-        if to.is_some() {
-            (l.to, changed) = (to, true);
-        }
-        if changed {
-            changed_loops.push(l);
-        }
-    }
-    let used = !(changed_presets.is_empty() && changed_projects.is_empty() && changed_loops.is_empty());
+    let used = !(changed_presets.is_empty() && changed_projects.is_empty());
     if used && into.agent.is_empty() && from.iter().any(|e| !e.agent.is_empty()) {
         bail!("「{}」还没有绑定 Agent，接不了别人的活，先给它选一个", into.name);
     }
-    Ok(Places { presets: changed_presets, projects: changed_projects, loops: changed_loops })
+    Ok(Places { presets: changed_presets, projects: changed_projects })
 }
 
 /// `team` with `one` in the place of everyone who `leaves`: one seat, where the first of them was,

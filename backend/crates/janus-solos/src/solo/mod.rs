@@ -14,6 +14,7 @@ mod quota;
 
 use self::copy::ChatCopy;
 use crate::Solos;
+use crate::dispatch::Look;
 use janus_model::record::SoloKind;
 
 use janus_base::lang::Lang;
@@ -195,8 +196,17 @@ impl Holder for Solo {
         }
     }
 
-    /// The person of a chat that works in their folder itself is told what else does.
+    /// The person of a chat that works in their folder itself is told what else does. For one that hands work
+    /// out, what of it is on its branch already is told now: that was not this turn's doing.
     fn before_prompt(&self, _ctx: &Ctx<'_>) -> Before {
+        if let Some(solos) = self.solos().filter(|_| self.hands_out()) {
+            let place = self.hub.id.clone();
+            return Box::pin(async move {
+                let look = move || solos.look_at_work_of(&place, Look::BeforeTurn);
+                let looked = tokio::task::spawn_blocking(look).await;
+                janus_base::config::logged(looked.map_err(Into::into), "looking whether dispatched work was merged");
+            });
+        }
         let solos = self.solos().filter(|_| self.in_persons_folder());
         let Some((solos, me)) = solos.and_then(|s| Some((s.clone(), s.solo(&self.hub.id)?))) else {
             return Box::pin(std::future::ready(()));

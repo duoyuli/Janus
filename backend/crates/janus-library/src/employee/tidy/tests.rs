@@ -37,7 +37,7 @@ fn everything(app: &Library) -> Value {
 }
 
 /// Accepting a merge puts one person in place of the other wherever they were: presets, who keeps
-/// a project's memory, a Loop's watcher and who gets what it finds; two places in one team become
+/// a project's memory; two places in one team become
 /// one with their clones together. The one merged away is archived with their history, the other's new duty
 /// is a version of theirs.
 #[test]
@@ -55,16 +55,6 @@ fn an_accepted_merge_takes_over_every_place() {
     let one = save(
         json!({ "name": "官网", "path": folder("a"), "who": { "agent": "codex-1" }, "keeper": { "employee": "web" } }),
     );
-    let team =
-        json!({ "team": { "lead": { "employee": "pm" }, "seats": [{ "employee": "pm" }, { "employee": "web" }] } });
-
-    let def: LoopDef = serde_json::from_value(json!({
-        "id": "l", "project": one.id, "name": "看 CI", "by": { "employee": "web" }, "prompt": "看 CI", "schedule": null,
-        "to": team, "state": "active", "solo": "r",
-    }))
-    .unwrap();
-    app.k.db.put(&def, now_ms()).unwrap();
-
     let made = suggest(
         &app,
         json!([{ "merge": { "from": ["web"], "into": "dev", "duty": " 写前后端代码 " }, "why": "都在写代码" }]),
@@ -88,18 +78,8 @@ fn an_accepted_merge_takes_over_every_place() {
     );
     assert_eq!(app.preset(&other.id).unwrap().seats, other.seats, "a preset without them is as it was");
     assert_eq!(app.project(&one.id).unwrap().keeper, Some(One::Employee("dev".into())));
-    let l = app.loop_defs().unwrap().remove(0);
-    assert_eq!(l.by, One::Employee("dev".into()));
-    assert!(matches!(&l.to, Some(Who::Team(t)) if t.has(&One::Employee("dev".into())) && t.seats.len() == 2));
     assert!(app.employee("web").unwrap().archived());
     assert_eq!(app.employee("dev").unwrap().duty, "写前后端代码");
-    // Someone who had the Loop open from before does not put web back.
-    let stale = LoopDef { name: "改名".into(), ..def.clone() };
-    assert!(app.save_loop(Some(&def), &stale, || panic!("nothing is done first")).is_err());
-    assert_eq!(app.loop_defs().unwrap(), std::slice::from_ref(&l));
-    let back = LoopDef { by: One::Employee("web".into()), ..l.clone() };
-    assert!(app.save_loop(Some(&l), &back, || Ok(())).is_err(), "nor name one who is archived");
-    app.save_loop(Some(&l), &LoopDef { name: "改名".into(), ..l.clone() }, || Ok(())).unwrap();
     let kept = app.k.db.employee_revisions("dev").unwrap().pop().unwrap();
     assert_eq!((kept.by, kept.reason.as_str()), (Editor::Proposal { chat: "c1".into() }, "都在写代码"));
     assert!(app.tidy(Lang::Zh).unwrap().suggestions.is_empty(), "decided");

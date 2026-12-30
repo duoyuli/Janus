@@ -6,6 +6,7 @@
 
 use super::Solo;
 use crate::Solos;
+use crate::dispatch::Look;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::paths::Written;
@@ -47,6 +48,11 @@ impl ChatCopy {
 
     fn made_from(&self) -> &str {
         self.snap.made_from(&self.base)
+    }
+
+    /// Whether what the person had not committed when it was dispatched is in the copy at `root` by now.
+    pub(crate) fn brought_in(&self, root: &Path) -> bool {
+        self.snap.on_offer().is_some_and(|c| worktrees::brought_in(root, &c.commit))
     }
 
     /// The commit the person's branch is at.
@@ -156,18 +162,12 @@ impl Solos {
         RecordKind::Solo(SoloKind::Chat).copy_dir(&self.k.cfg.layout, id)
     }
 
-    /// Judge where chat `id` works in the project folder `folder`, and make its copy when it gets one, with
-    /// what the person has not committed: always for them, for work dispatched when it is to `carry` it. The
-    /// caller holds `worktree_writes` until the chat is on record there.
+    /// Judge where chat `id` works in the project folder `folder`, and make its copy when it gets one. What
+    /// the person has not committed is in it from the start when it is theirs; for work dispatched it is
+    /// committed beside it, for whoever does it to bring in (`WorktreeSnap::offered`). The caller holds
+    /// `worktree_writes` until the chat is on record there.
     // @project-doc docs/domains/20261120-chats.md#chat_copy
-    pub(crate) fn place_chat(
-        &self,
-        id: &str,
-        folder: PathBuf,
-        by: StartedBy,
-        carry: bool,
-        l: Lang,
-    ) -> Result<ChatPlace> {
+    pub(crate) fn place_chat(&self, id: &str, folder: PathBuf, by: StartedBy, l: Lang) -> Result<ChatPlace> {
         let checkout = Checkout::of(&folder)?;
         let other =
             checkout.as_ref().and_then(|c| self.runs.run_in_folder(&c.top).or_else(|| self.chat_there(&c.top, id)));
@@ -175,11 +175,16 @@ impl Solos {
         let Some(checkout) = checkout.filter(|_| placed.in_copy()) else {
             return Ok(ChatPlace { workdir: folder, placed, copy: None });
         };
-        let carried = match by {
-            StartedBy::Dispatch | StartedBy::Dispatcher if !carry => None,
-            _ => worktrees::commit_uncommitted(&checkout.top, &checkout.head, l)?,
+        let uncommitted = || worktrees::commit_uncommitted(&checkout.top, &checkout.head, l);
+        let (carried, offered) = match by {
+            StartedBy::Dispatcher => (None, None),
+            // The work goes out all the same: it may well not need them.
+            StartedBy::Dispatch => {
+                (None, janus_base::config::logged(uncommitted(), "committing what the person has not").flatten())
+            }
+            StartedBy::Person | StartedBy::Chat => (uncommitted()?, None),
         };
-        let snap = WorktreeSnap { repo: checkout.top.clone(), branch: checkout.branch.clone(), carried };
+        let snap = WorktreeSnap { repo: checkout.top.clone(), branch: checkout.branch.clone(), carried, offered };
         let copy = ChatCopy { snap, base: checkout.head.clone() };
         let root = self.copy_root(id);
         worktrees::create(&copy.snap.repo, &root, copy.made_from(), id)?;
@@ -230,7 +235,9 @@ impl Solos {
     }
 
     pub(crate) fn left_in(&self, id: &str, copy: &ChatCopy, tip: &str) -> Result<Left> {
-        worktrees::left(&self.copy_root(id), tip, copy.snap.carried_commit())
+        let root = self.copy_root(id);
+        let brought = copy.snap.on_offer().filter(|_| copy.brought_in(&root)).map(|c| c.commit.as_str());
+        worktrees::left(&root, tip, copy.snap.carried_commit().or(brought))
     }
 
     /// Whether chat `row` has changes the person's branch does not.
@@ -251,6 +258,10 @@ impl Solos {
 
     /// `look_at_copy`, here and now.
     pub(crate) fn tell_left(&self, id: &str) -> Result<()> {
+        self.tell_left_at(id, Look::AnyTime)
+    }
+
+    fn tell_left_at(&self, id: &str, look: Look) -> Result<()> {
         let mut told_at = self.copies.hold();
         // It may have been deleted, or become a goal run, since this was asked.
         let Some(row) = self.k.db.record(id)?.filter(|r| r.kind == RecordKind::Solo(SoloKind::Chat)) else {
@@ -287,7 +298,10 @@ impl Solos {
         let text = now.words(Lang::Zh).unwrap_or_else(|| "副本里的改动都合进去了".into());
         self.sessions.note(&self.registry, id, ev(EventKind::ChatChanges, Actor::Janus, text).data(json!(now)))?;
         self.k.tell(Happened::Relisted(id));
-        Ok(())
+        match now.files {
+            0 => self.chat_merged(&row, &copy, look),
+            _ => Ok(()),
+        }
     }
 
     /// The lists are read: whether a branch moved since a chat's copy was last compared with it (the person
@@ -302,19 +316,32 @@ impl Solos {
             *looked = Some(Instant::now());
         }
         let Some(solos) = self.me.upgrade() else { return };
-        tokio::task::spawn_blocking(move || {
-            let told_at = solos.copies.hold().clone();
-            let mut tips: HashMap<(PathBuf, Option<String>), String> = HashMap::new();
-            for (id, (copy, at)) in told_at {
-                let branch = (copy.snap.repo.clone(), copy.snap.branch.clone());
-                let tip = tips.entry(branch).or_insert_with(|| copy.tip());
-                // The end of a turn looks for itself.
-                let in_turn = solos.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.in_turn());
-                if *tip != at && !in_turn {
-                    janus_base::config::logged(solos.tell_left(&id), "looking at what a chat's copy has");
-                }
+        tokio::task::spawn_blocking(move || solos.look_at_moved(Look::AnyTime, |_| true));
+    }
+
+    /// Look again at the copies of the work handed out in session `place`, those whose branch moved, as a turn
+    /// there begins or is over.
+    pub(super) fn look_at_work_of(&self, place: &str, look: Look) {
+        let of_place = |id: &str| {
+            let row = self.k.db.record(id).ok().flatten();
+            row.and_then(|r| self.place_of(&r).ok().flatten()).is_some_and(|p| p == place)
+        };
+        self.look_at_moved(look, of_place);
+    }
+
+    /// Look again at the copies that had something left, of the chats `which` takes, whose branch moved since.
+    fn look_at_moved(&self, look: Look, which: impl Fn(&str) -> bool) {
+        let told_at = self.copies.hold().clone();
+        let mut tips: HashMap<(PathBuf, Option<String>), String> = HashMap::new();
+        for (id, (copy, at)) in told_at.into_iter().filter(|(id, _)| which(id)) {
+            let branch = (copy.snap.repo.clone(), copy.snap.branch.clone());
+            let tip = tips.entry(branch).or_insert_with(|| copy.tip());
+            // The end of a turn looks for itself.
+            let in_turn = self.solo(&id).is_some_and(|s| s.hub.st.lock().unwrap().main.in_turn());
+            if *tip != at && !in_turn {
+                janus_base::config::logged(self.tell_left_at(&id, look), "looking at what a chat's copy has");
             }
-        });
+        }
     }
 
     /// After a restart: every copy of a chat's that git cannot read is repaired, and one whose chat is not
@@ -399,6 +426,11 @@ impl Solo {
     pub(crate) fn works_in(&self, top: &Path) -> bool {
         let dir = &self.hub.workdir;
         self.in_persons_folder() && (dir.starts_with(top) || dir.real_path().is_ok_and(|d| d.starts_with(top)))
+    }
+
+    /// Whether it hands work out: a chat with the liaison, or a Loop.
+    pub(super) fn hands_out(&self) -> bool {
+        self.dispatches || self.kind == SoloKind::Loop
     }
 
     pub(super) fn in_persons_folder(&self) -> bool {

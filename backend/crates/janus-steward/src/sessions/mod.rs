@@ -20,6 +20,7 @@ mod entries;
 mod files;
 mod janus;
 mod lookup;
+mod port;
 mod said;
 #[cfg(test)]
 mod tests;
@@ -48,6 +49,7 @@ pub(crate) use files::lines;
 pub(crate) use janus::with_whom;
 pub(crate) use lookup::Asked;
 pub(crate) use lookup::arguments;
+pub use port::Said;
 pub(crate) use said::said;
 
 /// How many of Janus's events one part reads.

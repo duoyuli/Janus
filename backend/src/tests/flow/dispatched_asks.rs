@@ -13,6 +13,7 @@ use janus_model::chat::NewChat;
 use janus_model::run::origin::Origin;
 use janus_model::who::One;
 use janus_session::first_asked::Stands;
+use janus_session::messages::HandedBy;
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
 use janus_steward::store::wechat::WechatDb;
 use janus_steward::store::{StewardDb, Via};
@@ -61,7 +62,7 @@ fn number(h: &Harness, desk: &str, run: &str, key: &str) -> String {
 
 /// The chat answers what is called `named` there.
 async fn answer(h: &Harness, desk: &str, named: &str, words: &str) -> (String, bool) {
-    tool(&h.app, desk, "lead", "dispatch", json!({ "question": named, "goal": words })).await
+    tool(&h.app, desk, "lead", "send", json!({ "to": named, "text": words })).await
 }
 
 /// A chat with an Agent the chat `desk` dispatched, waiting for the approval of an edit.
@@ -69,7 +70,7 @@ async fn work(h: &Harness, desk: &str) -> String {
     let work = NewChat { who: One::Agent("fake".into()), project: "notes".into(), ..Default::default() };
     let work = h.app.solos.start_chat(work, RecordOrigin::Chat { chat_id: desk.to_string() }).unwrap();
     let solo = h.app.solos.solo(&work).unwrap();
-    let said = h.app.sessions.post_from_chat(&*solo, "接口人", "写说明 [ask-diff]");
+    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("接口人"), "写说明 [ask-diff]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     wait_until(&h.app, &work, "the approval", |e| has(e, "approval.requested")).await;
     work
@@ -126,15 +127,15 @@ async fn a_question_the_chat_answers_never_reaches_the_person() {
         data_of(e, "user.message")
             .iter()
             .filter_map(|d| d["text"].as_str())
-            .any(|t| t.contains("先做哪个？") && t.contains(&format!("question 写 {named}")) && !t.contains(&key))
+            .any(|t| t.contains("先做哪个？") && t.contains(&format!("to 写 {named}")) && !t.contains(&key))
     })
     .await;
     assert!(inbox(&h).pending.is_empty(), "the chat has it: {:?}", inbox(&h).pending);
     // Words alone answer nothing, and say so; nor does an answer to nothing of its own.
-    let (sent, err) = tool(&h.app, &desk, "lead", "dispatch", json!({ "id": run, "goal": "先做 A" })).await;
+    let (sent, err) = tool(&h.app, &desk, "lead", "send", json!({ "to": run, "text": "先做 A" })).await;
     assert!(!err && sent.contains(&named), "{sent}");
     let (refused, err) = answer(&h, &desk, &key, "先做 A").await;
-    assert!(err && refused.contains("id 也要写"), "{refused}");
+    assert!(err && refused.contains("你没有派出过"), "{refused}");
     let (refused, err) = answer(&h, &desk, "#99", "先做 A").await;
     assert!(err && refused.contains("没有 #99"), "{refused}");
     assert!(!has(&events(&h.app, &run), "question.answered"));
@@ -197,7 +198,7 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
     let desk = desk(&h).await;
     busy(&h, &desk).await;
     let work = work(&h, &desk).await;
-    let (key, named) = approval(&h, &desk, &work);
+    let (_, named) = approval(&h, &desk, &work);
     assert!(inbox(&h).pending.is_empty(), "the chat has it: {:?}", inbox(&h).pending);
 
     // No such number, nothing the agent offers, and a chat that did not hand it out.
@@ -210,8 +211,8 @@ async fn an_approval_the_chat_gives_never_reaches_the_person() {
     wait_until(&h.app, &other, "the reply", |e| replied(e, "别的事")).await;
     let (refused, err) = answer(&h, &other, &named, "允许一次").await;
     assert!(err, "the number is the other chat's: {refused}");
-    let theirs = json!({ "id": work, "question": key, "goal": "允许一次" });
-    let (refused, err) = tool(&h.app, &other, "lead", "dispatch", theirs).await;
+    let theirs = json!({ "to": work, "text": "允许一次" });
+    let (refused, err) = tool(&h.app, &other, "lead", "send", theirs).await;
     assert!(err, "not work it handed out: {refused}");
     assert!(!has(&events(&h.app, &work), "approval.granted"));
 

@@ -19,7 +19,7 @@ pub mod status;
 pub mod title;
 
 use crate::session::status::StatusNote;
-use crate::tools::{ChatMay, Dispatches, MemoryAccess, Tools, Toolset};
+use crate::tools::{ChatMay, MemoryAccess, Tools, Toolset};
 pub use actor::Actor;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_base::wire_enum;
@@ -198,9 +198,8 @@ impl SoloKind {
         }
     }
 
-    /// Its session's `janus` tools, given what a chat's digital employee `may` do and what a Loop
-    /// dispatches.
-    pub fn tools(self, may: ChatMay, dispatches: Dispatches) -> Tools {
+    /// Its session's `janus` tools, given what a chat's digital employee `may` do.
+    pub fn tools(self, may: ChatMay) -> Tools {
         match self {
             // The artifacts, and what its employee may do besides. A chat
             // in a project also has its memory (`janus_solos::tools`).
@@ -208,9 +207,7 @@ impl SoloKind {
                 let own = (may != ChatMay::default()).then_some(Toolset::Chat(may));
                 Tools { own, memory: None, artifacts: true }
             }
-            SoloKind::Loop => {
-                Tools { own: Some(Toolset::Loop(dispatches)), memory: Some(MemoryAccess::Write), artifacts: true }
-            }
+            SoloKind::Loop => Tools { own: Some(Toolset::Loop), memory: Some(MemoryAccess::Write), artifacts: true },
             // The memory tools alone.
             SoloKind::Consolidation => Tools { own: None, memory: Some(MemoryAccess::Consolidate), artifacts: false },
         }

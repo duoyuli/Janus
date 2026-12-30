@@ -85,7 +85,7 @@ fn an_acceptance_that_merged_is_a_merge_the_person_asked_for() {
     assert_eq!(event(&conn, 5).2, json!({ "why": "有冲突" }));
     assert_eq!(event(&conn, 7).2, json!({ "key": "q1" }));
     let ended = event(&conn, 9);
-    assert_eq!((ended.1.as_str(), &ended.2["status"]), ("派出的任务 b（k）delivered", &json!("delivered")));
+    assert_eq!((ended.1.as_str(), &ended.2["why"]), ("派出的任务 b（k）delivered", &json!("done")));
 
     let marks: Vec<(String, String, String)> = conn
         .prepare("SELECT key, run, state FROM inbox_marks")

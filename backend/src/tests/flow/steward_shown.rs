@@ -8,6 +8,7 @@ use super::*;
 use janus_kernel::records::RecordOrigin;
 use janus_model::chat::NewChat;
 use janus_model::who::One;
+use janus_session::messages::HandedBy;
 use janus_steward::store::projects::{StewardProjectsDb, TeamMessageKind};
 use janus_steward::testkit::typed;
 
@@ -48,7 +49,7 @@ async fn work_handed_out_stands_under_the_answer_as_it_is_now() {
     let out = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let out = h.app.solos.start_chat(out, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     let solo = h.app.solos.solo(&out).unwrap();
-    let said = h.app.sessions.post_from_chat(&*solo, "接口人", "改说明 [slow]");
+    let said = h.app.sessions.post_from_dispatcher(&*solo, HandedBy::Chat("接口人"), "改说明 [slow]");
     h.app.sessions.send_steer(&*solo, janus_session::SendTo::LEAD, janus_session::Steer::Message(said)).unwrap();
     wait_until(&h.app, &out, "at work", |e| has(e, "session.prompt") && !turn_over(e)).await;
     ask(&h, "接口人先停", "stop", json!({ "id": desk, "reason": "先想想" })).await;

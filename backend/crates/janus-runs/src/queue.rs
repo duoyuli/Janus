@@ -124,11 +124,7 @@ impl Runs {
     /// (`DispatchQueue::hold`) until the caller takes its own turn at the slots.
     fn queue_goal(&self, id: &str, new: NewGoal, hold: bool) -> Result<()> {
         let project = self.library.project(&new.project)?;
-        // Who a Loop hands its finds to was checked when it was set, and stays whoever that was.
-        let who = match (&new.who, &new.origin) {
-            (Who::Team(team), Origin::Loop { .. }) => Who::Team(self.library.checked_team(team, |_| true)?),
-            (who, _) => self.library.checked_who(who)?,
-        };
+        let who = self.library.checked_who(&new.who)?;
         let workdir = self.project_dir(&project)?;
         let lang = self.k.language();
         let mut members = self.sessions.startable_members(&self.team_of(&who)?, lang)?;
@@ -509,9 +505,7 @@ fn origin_row(origin: &Origin) -> crate::store::OriginRow<'_> {
     let row = crate::store::OriginRow { origin: origin.kind(), loop_id: None, key: None, source: None, chat_id: None };
     match origin {
         Origin::User => row,
-        Origin::Loop { id, key, source } => {
-            crate::store::OriginRow { loop_id: Some(id), key: Some(key), source: source.as_deref(), ..row }
-        }
+        Origin::Loop { id } => crate::store::OriginRow { loop_id: Some(id), ..row },
         Origin::Steward { key } => crate::store::OriginRow { key: Some(key), ..row },
         Origin::Chat { id } => crate::store::OriginRow { chat_id: Some(id), ..row },
     }

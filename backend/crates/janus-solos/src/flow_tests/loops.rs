@@ -1,4 +1,4 @@
-//! Project Loops that dispatch nothing: a wake is one turn of its session; a question's
+//! Project Loops that hand nothing out: a wake is one turn of its session; a question's
 //! answer wakes the Loop; wakes that arrive while it is awake wait for the turn and merge; its
 //! clock follows `loop.scheduled`.
 
@@ -16,10 +16,6 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     let go = h.dir.join("fake/loop-go");
     let (id, run) = new_loop(&h.solos, "[hold] 慢慢看 [write loop-notes.md]", Value::Null, true).await;
     wait_until(&h.solos, &run, "the wake holds", |e| has(e, "loop.woke")).await;
-    // Without a schedule it asks to look again in ten minutes; the wakes before then keep it.
-    let (text, err) =
-        tool(&h.solos, &run, "lead", "next_wake", json!({ "after_seconds": 600, "reason": "等 CI 跑完" })).await;
-    assert!(!err, "{text}");
     // Two more wakes while it is awake: they wait for this turn and become one.
     h.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     h.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
@@ -48,13 +44,6 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     for args in [&["add", "new.md"][..], &["commit", "-q", "-m", "new"]] {
         sh(&h.repo, args);
     }
-    // The time it asked for outlived the merged wake; the person sees when and why.
-    let slept = events(&h.solos, &run).into_iter().rfind(|e| e.kind.as_str() == "loop.slept").unwrap().data.unwrap();
-    assert_eq!(slept["reason"], "self");
-    assert!((slept["until"].as_i64().unwrap() - now_ms() - 600_000).abs() < 60_000, "{slept}");
-    let status = h.solos.loop_view(&h.solos.loop_def(&id).unwrap()).unwrap()["status"].clone();
-    assert_eq!((status["nextWakeReason"].as_str(), status["nextWakeWhy"].as_str()), (Some("self"), Some("等 CI 跑完")));
-
     // Paused: its clock does not wake it, the person still can.
     h.solos.pause_loop(&id, true).await.unwrap();
     h.solos.wake_loop(&id, WakeReason::Timer).await.unwrap();
@@ -111,8 +100,7 @@ async fn an_answer_whose_wake_failed_comes_in_the_next_wake() {
     let h = harness("loops-answer-failed", &[("lead", false), ("m1", false)], json!({}));
     let (id, run) = new_loop(&h.solos, "看看队列", Value::Null, true).await;
     wait_until(&h.solos, &run, "the first wake", |e| has(e, "loop.slept")).await;
-    let (text, err) =
-        tool(&h.solos, &run, "lead", "ask_user", json!({ "question": "先修哪个？", "why": "只有你能定" })).await;
+    let (text, err) = tool(&h.solos, &run, "lead", "ask", json!({ "question": "先修哪个？" })).await;
     assert!(!err, "{text}");
     let key = events(&h.solos, &run)
         .into_iter()
@@ -139,7 +127,7 @@ async fn a_loop_settles_the_questions_answered_in_its_conversation() {
     let (_, run) = new_loop(&h.solos, "看看队列", Value::Null, true).await;
     wait_until(&h.solos, &run, "the first wake", |e| has(e, "loop.slept")).await;
     for q in ["先修哪个？", "要不要发版？"] {
-        let (text, err) = tool(&h.solos, &run, "lead", "ask_user", json!({ "question": q, "why": "只有你能定" })).await;
+        let (text, err) = tool(&h.solos, &run, "lead", "ask", json!({ "question": q })).await;
         assert!(!err, "{text}");
     }
     let keys: Vec<String> = events(&h.solos, &run)
@@ -182,9 +170,9 @@ async fn a_loop_settles_the_questions_answered_in_its_conversation() {
 }
 
 /// A wake whose agent exits in the middle fails on record and frees the clock: the next wake
-/// works. `next_wake` belongs to a wake's turn.
+/// works.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_failed_wake_frees_the_clock_and_next_wake_counts_from_the_turns_end() {
+async fn a_failed_wake_frees_the_clock() {
     let h = harness("loops-failed", &[("lead", false), ("m1", false)], json!({}));
     std::fs::write(h.dir.join("fake/loop-exit"), "").unwrap();
     let (id, run) = new_loop(&h.solos, "巡检", cron("*/30 * * * *"), true).await;
@@ -196,9 +184,6 @@ async fn a_failed_wake_frees_the_clock_and_next_wake_counts_from_the_turns_end()
     wait_until(&h.solos, &run, "the next wake works", |e| has(e, "loop.slept")).await;
     assert_eq!(h.solos.loop_view(&h.solos.loop_def(&id).unwrap()).unwrap()["status"]["phase"], "sleeping");
 
-    // Outside a wake there is nothing to ask for.
-    let (text, err) = tool(&h.solos, &run, "lead", "next_wake", json!({ "after_seconds": 600, "reason": "r" })).await;
-    assert!(err && text.contains("不是一次醒来"), "{text}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -361,7 +346,8 @@ async fn a_result_no_wake_heard_of_wakes_the_loop_after_a_restart() {
     let h = harness("loops-heard", &[("lead", false), ("m1", false)], json!({}));
     let (_, run) = new_loop(&h.solos, "巡检", Value::Null, true).await;
     wait_until(&h.solos, &run, "the first wake", |e| has(e, "loop.slept")).await;
-    let ended = json!({ "run": "r-gone", "key": "k", "status": "delivered" });
+    let ended =
+        json!({ "id": "r-gone", "title": "修好 lint", "who": "Fake", "why": "done", "until": 9, "said": "修好了" });
     h.solos.sessions.record(&run, ev(EventKind::LoopDispatchEnded, Actor::Janus, "派出的任务").data(ended)).unwrap();
     for _ in 0..2 {
         stop(&h.solos).await;
@@ -389,7 +375,7 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
     let ask = |q: &str| {
         let (app, run, q) = (h.solos.clone(), run.clone(), q.to_string());
         async move {
-            let (text, err) = tool(&app, &run, "lead", "ask_user", json!({ "question": q, "why": "只有你能定" })).await;
+            let (text, err) = tool(&app, &run, "lead", "ask", json!({ "question": q })).await;
             assert!(!err, "{text}");
             events(&app, &run)
                 .into_iter()

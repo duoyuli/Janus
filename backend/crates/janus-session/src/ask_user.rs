@@ -13,6 +13,7 @@ use janus_model::session::SessionKey;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::number;
 use janus_model::session::withdrawal::Withdrawal;
+use janus_model::tools::common::AskArgs;
 use serde_json::{Value, json};
 
 impl Sessions {
@@ -22,34 +23,30 @@ impl Sessions {
         n.map_or_else(|| key.to_string(), number::named)
     }
 
-    /// The key of the request `said` names in record `id`: by its number, or by the key itself.
-    fn key_named(&self, id: &str, said: String) -> String {
-        let asked = number::of(&said).and_then(|n| {
+    /// The key of record `id`'s own request that `said` names by its number.
+    fn key_named(&self, id: &str, said: &str) -> Option<String> {
+        let asked = number::of(said).and_then(|n| {
             janus_base::config::logged(self.k.db.numbered(id, n), "reading which question a number is").flatten()
         });
-        asked.filter(|r| r.record_id == id).map_or(said, |r| r.key)
+        asked.filter(|r| r.record_id == id).map(|r| r.key)
     }
 
     /// The lead's (or a Loop's) question for the person (`ask`): checked, put on record and
     /// left pending for the person's answer, which nobody awaits here. The question of a run a chat
     /// dispatched goes to that chat first (`first`): the record says so from the start, so it never
     /// shows in the person's inbox before. Its key.
-    pub fn escalate<H: Holder + ?Sized>(
+    pub fn ask<H: Holder + ?Sized>(
         &self,
         run: &H,
-        args: &Value,
+        ask: &AskArgs,
         first: Option<&FirstAsked>,
     ) -> std::result::Result<String, String> {
-        let question = args["question"].as_str().unwrap_or("").trim();
-        let why = args["why"].as_str().unwrap_or("").trim();
+        let question = ask.question.trim();
         if question.is_empty() {
-            return Err(tr!(run.hub().lang, "question 不能为空", "question cannot be empty"));
+            return Err(tr!(run.hub().lang, "question 不能为空", "question must be given"));
         }
-        let options: Vec<String> = args["options"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
-            .unwrap_or_default();
-        let recommend = args["recommend"].as_str().unwrap_or("");
+        let options = &ask.options;
+        let recommend = ask.recommend.as_deref().unwrap_or("").trim();
         let key = janus_base::util::new_id("q-lead-");
         // Nobody awaits the answer here: it reaches the lead through `wait`.
         self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
@@ -57,9 +54,6 @@ impl Sessions {
         let mut data = json!({
             "key": key, "question": question, "options": options, "recommend": recommend, "from": Actor::Lead
         });
-        if !why.is_empty() {
-            data["reason"] = json!(why);
-        }
         let asks = clip(question, 60);
         let said = match first {
             Some(first) => format!("负责人先问 {}：{asks}", first.name),
@@ -74,16 +68,16 @@ impl Sessions {
 
     /// The lead's (or a Loop's) `settle_questions`: the person answered these questions it handed
     /// them (`keys`, each the number it was told, `#4`) in its conversation, so they leave the inbox (`Withdrawal::Replied`). Only its
-    /// own questions still open are withdrawn (`Pending::outlives_session`); a key that names none
+    /// own questions still open are withdrawn (`Pending::outlives_session`); a number that names none
     /// (answered meanwhile, already withdrawn, or someone else's request) is left as it is and said
     /// so.
     pub fn settle_questions<H: Holder + ?Sized>(&self, run: &H, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub().lang;
         let id = run.hub().id.as_str();
-        let mut keys: Vec<(String, String)> =
-            strings(&args["keys"]).into_iter().map(|said| (self.key_named(id, said.clone()), said)).collect();
+        let mut keys: Vec<(Option<String>, String)> =
+            strings(&args["keys"]).into_iter().map(|said| (self.key_named(id, &said), said)).collect();
         let mut seen = std::collections::HashSet::new();
-        keys.retain(|(k, _)| seen.insert(k.clone()));
+        keys.retain(|(k, said)| seen.insert(k.clone().unwrap_or_else(|| said.clone())));
         if keys.is_empty() {
             return Err(tr!(
                 lang,
@@ -93,16 +87,18 @@ impl Sessions {
         }
         let (settled, not_open): (Vec<_>, Vec<_>) = {
             let mut st = run.hub().st.lock().unwrap();
-            let open = |(k, _): &(String, String)| st.pending.get(k).is_some_and(|p| p.outlives_session());
+            let open = |(k, _): &(Option<String>, String)| {
+                k.as_ref().and_then(|k| st.pending.get(k)).is_some_and(|p| p.outlives_session())
+            };
             let (settled, not_open): (Vec<_>, Vec<_>) = keys.into_iter().partition(open);
-            st.pending.retain(|k, _| !settled.iter().any(|(s, _)| s == k));
+            st.pending.retain(|k, _| !settled.iter().any(|(s, _)| s.as_ref() == Some(k)));
             (settled, not_open)
         };
-        for (key, _) in &settled {
+        for key in settled.iter().filter_map(|(key, _)| key.as_ref()) {
             self.emit(run, Withdrawal::Replied.event(key));
         }
         // Told as they were given.
-        let said = |keys: Vec<(String, String)>| keys.into_iter().map(|(_, said)| said).collect::<Vec<_>>();
+        let said = |keys: Vec<(Option<String>, String)>| keys.into_iter().map(|(_, said)| said).collect::<Vec<_>>();
         let (settled, not_open) = (said(settled), said(not_open));
         let sep = lang.list_sep();
         let not_open = (!not_open.is_empty()).then(|| {

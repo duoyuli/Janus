@@ -1,19 +1,20 @@
 //! The `janus` tools a Solo's session has of its own, by its kind: a chat's that proposes digital
-//! employees (`chat::ChatTool`) or hands work out (`dispatch::WorkTool`), a Loop's (`loops::LoopTool`). The project memory's are beside them
-//! (`memory::tools`), then the artifacts' (`janus_session::artifact_tool`); the Solos serve them
+//! employees (`chat::ChatTool`) or hands work out (`dispatch::tools`), a Loop's (`loops::tools`). The
+//! project memory's are beside them (`memory::tools`), then the artifacts' (`janus_session::artifact_tool`); the Solos serve them
 //! all, and the library's router, to their sessions (`janus_session::serve::SessionServers`).
 
 use crate::Solos;
 use crate::chat::ChatTool;
-use crate::dispatch::WorkTool;
-use crate::loops::LoopTool;
+use crate::dispatch::tools as work;
+use crate::loops::tools as loops;
 use crate::solo::Solo;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_model::employee::fixed::Fixed;
 use janus_model::record::SoloKind;
 use janus_model::session::SessionKey;
-use janus_model::tools::{ChatMay, Dispatches, MemoryAccess, Tools, Toolset};
+use janus_model::tools::common::CommonTool;
+use janus_model::tools::{ChatMay, MemoryAccess, Tools, Toolset};
 use janus_session::mcp::{JanusTools, let_in, no_such_tool};
 use janus_session::serve::{Calling, SessionServers, tool_instructions, tool_list};
 use serde_json::Value;
@@ -23,10 +24,10 @@ use tokio::sync::mpsc::UnboundedReceiver;
 /// The tools of `set`, described in `lang`; what a goal's sessions have is not a Solo's.
 pub fn definitions(set: Toolset, lang: Lang) -> Vec<Value> {
     match set {
-        Toolset::Loop(to) => LoopTool::of(to).map(|t| t.definition(to, lang)).collect(),
+        Toolset::Loop => loops::definitions(lang),
         Toolset::Chat(may) => {
             let propose = ChatTool::ALL.iter().filter(|_| may.propose).map(|t| t.definition(lang));
-            propose.chain(WorkTool::ALL.iter().filter(|_| may.dispatch).map(|t| t.definition(lang))).collect()
+            propose.chain(work::definitions(lang).filter(|_| may.dispatch)).collect()
         }
         Toolset::Lead | Toolset::Member | Toolset::Critic => vec![],
     }
@@ -35,22 +36,21 @@ pub fn definitions(set: Toolset, lang: Lang) -> Vec<Value> {
 /// What `initialize` says of the tools of `set`, one line each.
 pub fn lines(set: Toolset) -> Vec<(&'static str, &'static str)> {
     match set {
-        Toolset::Loop(to) => LoopTool::lines(to).to_vec(),
+        Toolset::Loop => loops::lines(),
         Toolset::Chat(may) => {
-            let (propose, dispatch) = (may.propose.then_some(ChatTool::LINES), may.dispatch.then_some(WorkTool::LINES));
-            propose.into_iter().chain(dispatch).flatten().copied().collect()
+            let propose = ChatTool::LINES.iter().copied().filter(|_| may.propose);
+            propose.chain(work::lines().filter(|_| may.dispatch)).collect()
         }
         Toolset::Lead | Toolset::Member | Toolset::Critic => vec![],
     }
 }
 
 impl Solos {
-    /// The `janus` tools of `solo`'s one session: what its kind gives it, a Loop's by what it
-    /// dispatches, and for a chat in a project, the project memory.
+    /// The `janus` tools of `solo`'s one session: what its kind gives it, and for a chat in a
+    /// project, the project memory.
     pub fn session_tools(&self, solo: &Solo) -> Tools {
-        let dispatches = self.loop_of(&solo.hub.id).map_or(Dispatches::Nothing, |def| def.dispatches());
         let propose = solo.hub.lead().is_ok_and(|m| m.fixed.is_some_and(Fixed::proposes));
-        let mut tools = solo.kind.tools(ChatMay { propose, dispatch: solo.dispatches }, dispatches);
+        let mut tools = solo.kind.tools(ChatMay { propose, dispatch: solo.dispatches });
         if solo.kind == SoloKind::Chat && self.sessions.run_project(&solo.hub.id).is_some() {
             tools.memory = Some(MemoryAccess::Write);
         }
@@ -66,16 +66,18 @@ impl Solos {
         args: &Value,
     ) -> Option<std::result::Result<String, String>> {
         match set {
-            Toolset::Chat(may) => match (ChatTool::parse(name), WorkTool::parse(name)) {
+            Toolset::Chat(may) => match (ChatTool::parse(name), CommonTool::parse(name)) {
                 (Some(tool), _) if may.propose => Some(match tool {
                     ChatTool::ListEmployees => self.list_employees(solo, args),
                     ChatTool::ProposeEmployees => self.propose_employees(solo, args),
                     ChatTool::ProposeTidy => self.propose_tidy(solo, args),
                 }),
-                (_, Some(tool)) if may.dispatch => Some(self.work_tool(solo, tool, args).await),
+                (_, Some(tool)) if may.dispatch && work::TOOLS.contains(&tool) => {
+                    Some(self.work_tool(solo, tool, args).await)
+                }
                 _ => None,
             },
-            Toolset::Loop(to) => Some(self.loop_tool(solo, LoopTool::named(name, to)?, args).await),
+            Toolset::Loop => self.loop_tool(solo, name, args).await,
             Toolset::Lead | Toolset::Member | Toolset::Critic => None,
         }
     }

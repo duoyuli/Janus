@@ -3,7 +3,6 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
-use janus_model::run::origin::Origin;
 use janus_model::who::Who;
 
 fn people(lead: &str, others: &[&str]) -> Value {
@@ -237,14 +236,10 @@ async fn those_who_chat_alone_are_not_brought_into_a_run() {
         assert!(refused.contains("「m2」在「对话」分组里") && !refused.contains("「m1」"), "{refused}");
         change(&runs, run, people("lead", &["m1", "m3"])).await.expect("m1 was there");
     }
-    let order = |origin: Origin| {
-        let team = serde_json::from_value(people("lead", &["m2"])).unwrap();
-        NewGoal { who: Who::Team(team), origin, ..ws_goal("新的") }
-    };
-    let refused = runs.enqueue(order(Origin::User)).await.unwrap_err().to_string();
+    let team = serde_json::from_value(people("lead", &["m2"])).unwrap();
+    let order = NewGoal { who: Who::Team(team), ..ws_goal("新的") };
+    let refused = runs.enqueue(order).await.unwrap_err().to_string();
     assert!(refused.contains("「m2」在「对话」分组里"), "{refused}");
-    let from = Origin::Loop { id: "l".into(), key: "k".into(), source: None };
-    runs.enqueue(order(from)).await.expect("whom the Loop hands to was set before");
     runs.enqueue(ws_goal("用以前的预设")).await.expect("the preset has m1 from before");
     in_group(&runs, "m2", "研发");
     change(&runs, &working, people("lead", &["m1", "m2", "m3"])).await.expect("moved to another group");

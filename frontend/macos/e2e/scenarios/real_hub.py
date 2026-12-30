@@ -147,7 +147,7 @@ def hand_out(ctx, api, c, employees, kind, agent):
     # What it waits for comes after its turn: it ends the turn that handed the work out.
     out = max(e["ts"] for e in said if e["type"] == "work.dispatched")
     rested = [e["ts"] for e in said if e["type"] == "member.status" and e["data"].get("note") == "turn_over" and e["ts"] > out]
-    looked = [e for e in said if e["type"] == "tool.started" and "dispatched" in e["data"].get("tool", "") and out < e["ts"] < first_back]
+    looked = [e for e in said if e["type"] == "tool.started" and "status" in e["data"].get("tool", "") and out < e["ts"] < first_back]
     c(rested and rested[0] < first_back and len(looked) <= 1, f"{name}：派完就结束这一轮，没有在一轮里等结果（派完 {(rested[0] - out) // 1000} 秒后结束，期间查看 {len(looked)} 次）")
     c([e["actor"] for e in said if e["type"] == "user.message"].count("user") == 1, f"{name}：用户只说了一句话")
     c(git("log", "--merges", "--oneline", f"{start}..HEAD") == "" and "notes.md" in git("status", "--porcelain"),

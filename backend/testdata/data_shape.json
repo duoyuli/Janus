@@ -251,8 +251,6 @@
       "version"
     ],
     "loop": [
-      "by",
-      "by.employee",
       "id",
       "name",
       "project",
@@ -260,9 +258,7 @@
       "schedule",
       "schedule.cron",
       "solo",
-      "state",
-      "to",
-      "to.preset"
+      "state"
     ],
     "project": [
       "aboutYou",

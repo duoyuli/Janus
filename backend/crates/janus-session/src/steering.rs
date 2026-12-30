@@ -135,7 +135,7 @@ impl Sessions {
         } else if h.takes_over() && !c.held_by_person() {
             c.set_hold(h, Hold::Person);
         }
-        // What the chat that dispatched this one said is stopped with it, and waits for its next word.
+        // What whoever dispatched this one said is stopped with it, and waits for their next word.
         let mut unread = false;
         if !finish && !h.takes_over() {
             let (left, rest) = std::mem::take(&mut c.queued).into_iter().partition(|m| m.from == Sender::Dispatcher);

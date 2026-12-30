@@ -112,9 +112,7 @@ fn teams_of_one_folder_are_one_project_and_a_preset_each() {
     assert_eq!((key("rb").as_str(), key("ra").as_str()), ("k", "k (ra)"));
     let l = config(&conn, "loop", "l");
     assert_eq!(l["project"], "b");
-    // Its own team goes on with what it finds, not the one used last in the folder.
-    // Its session is gone, so whoever is in charge of the project watches (data version 134).
-    assert_eq!((&l["by"], &l["to"]), (&json!({ "employee": "pm" }), &json!({ "preset": "p-a" })));
+    assert_eq!(l["prompt"], "p", "it had a team to hand work to (data version 134), and still hands it out");
     let memories: i64 = conn.query_row("SELECT count(*) FROM memories WHERE project = 'b'", [], |r| r.get(0)).unwrap();
     assert_eq!(memories, 2);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());

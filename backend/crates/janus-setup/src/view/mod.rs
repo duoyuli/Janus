@@ -520,7 +520,6 @@ pub fn setup(
     use_of: impl Fn(&Employee) -> (Usage, Option<Problem>),
     projects: Vec<ProjectWho>,
     presets: Vec<Preset>,
-    preset_delete_note: impl Fn(&str) -> String,
     lang: Lang,
 ) -> Value {
     // Who is put in charge does not change with who worked most.
@@ -577,7 +576,7 @@ pub fn setup(
             SetupPreset {
                 line: readiness::team_line(&team, &employees, &agents, lang),
                 problems: readiness::problems(&people, &employees, &agents, lang),
-                delete_note: preset_delete_note(&preset.id),
+                delete_note: lang.pick("做过的事不受影响。", "Work already done is not affected.").into(),
                 preset,
             }
         })

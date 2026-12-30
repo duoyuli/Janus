@@ -36,7 +36,6 @@ async fn setup(State(library): State<Arc<Library>>, Wording(lang): Wording) -> A
         |e| (usages.of(&e.id), in_use(&e.id, &e.name)),
         projects,
         library.presets()?,
-        library.preset_delete_notes(lang)?,
         lang,
     );
     view["defaultWho"] = json!(library.default_agent()?);
