@@ -32,10 +32,16 @@ async fn hub_chat(h: &mut Harness) -> String {
     id
 }
 
-async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> Value {
+async fn call(h: &Harness, chat: &str, name: &str, args: Value) -> String {
     let (text, err) = tool(&h.app, chat, "lead", name, args).await;
     assert!(!err, "{text}");
-    serde_json::from_str(&text).unwrap()
+    text
+}
+
+/// The chat hands `goal` to `to`: the id of the work.
+async fn hand_out(h: &Harness, chat: &str, to: &str, goal: &str) -> String {
+    let told = call(h, chat, "dispatch", json!({ "goal": goal, "to": to })).await;
+    told.strip_prefix("派出去了：").and_then(|t| t.split_once('，')).unwrap_or_else(|| panic!("{told}")).0.to_string()
 }
 
 /// Nobody is brought into a chat with 接口人, idle and with nothing handed out: it stays the chat it was, its
@@ -74,7 +80,7 @@ async fn nobody_is_brought_into_a_chat_with_the_liaison() {
     assert!(h.app.solos.solo(&hub).is_some(), "still open");
     let row = h.app.k.db.record(&hub).unwrap().unwrap();
     assert_eq!(row.kind, RecordKind::Solo(janus_model::record::SoloKind::Chat));
-    assert!(call(&h, &hub, "dispatched", json!({})).await["work"].is_array(), "it still hands work out");
+    assert!(call(&h, &hub, "status", json!({})).await.contains("可以派给"), "it still hands work out");
 
     // Nor is it brought into someone else's chat, which others can join.
     let (status, said) = bring_in(&other, "lead").await;
@@ -94,7 +100,7 @@ async fn nobody_is_brought_into_a_chat_with_the_liaison() {
 async fn nobody_is_given_what_the_liaison_does() {
     let mut h = harness("dispatch-given", &[("lead", false), ("m1", true)], json!({}));
     let hub = hub_chat(&mut h).await;
-    assert!(call(&h, &hub, "dispatched", json!({})).await["work"].is_array());
+    assert!(call(&h, &hub, "status", json!({})).await.contains("可以派给"));
 
     let mut m1 = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
     m1["duty"] = json!("改过");
@@ -113,7 +119,7 @@ async fn nobody_is_given_what_the_liaison_does() {
     let c = NewChat { who, project: "ws".into(), text: "你好".into(), ..NewChat::default() };
     let id = h.app.solos.create_chat(c).await.unwrap();
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    for name in ["dispatch", "dispatched", "stop", "propose_employees", "propose_tidy", "list_employees"] {
+    for name in ["dispatch", "send", "status", "stop", "ask", "propose_employees", "propose_tidy", "list_employees"] {
         let (text, err) = tool(&h.app, &id, "lead", name, json!({ "goal": "x", "to": "fake" })).await;
         assert!(err && text.contains("没有这个工具"), "{name}: {text}");
     }
@@ -132,8 +138,7 @@ async fn a_team_delivers_to_the_chat_that_dispatched_it_and_goes_on_when_told_mo
     let mut h = harness("dispatch-team", &[("lead", false), ("m1", false)], json!({}));
     let hub = hub_chat(&mut h).await;
     let mut notices = Notices::new(&h.app);
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出", "to": "crew" })).await;
-    let run = made["id"].as_str().unwrap().to_string();
+    let run = hand_out(&h, &hub, "crew", "导出\n把导出做完").await;
     let row = h.app.k.db.record(&run).unwrap().unwrap();
     assert_eq!((row.kind, &row.origin), (RecordKind::Goal, &RecordOrigin::Chat { chat_id: hub.clone() }));
     wait_until(&h.app, &run, "its lead works", |e| {
@@ -141,9 +146,8 @@ async fn a_team_delivers_to_the_chat_that_dispatched_it_and_goes_on_when_told_mo
     })
     .await;
     told(&h.app, &mut notices, &hub, 1, "its work goes on").await;
-    let seen = call(&h, &hub, "dispatched", json!({})).await;
-    let work = &seen["work"][0];
-    assert_eq!((&work["title"], &work["state"], &work["team"]), (&json!("导出"), &json!("working"), &json!(true)));
+    let seen = call(&h, &hub, "status", json!({})).await;
+    assert!(seen.starts_with(&format!("- 「导出」（{run}，团队「小队」）：在做")), "{seen}");
 
     finish_lead(&h);
     wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
@@ -151,7 +155,7 @@ async fn a_team_delivers_to_the_chat_that_dispatched_it_and_goes_on_when_told_mo
     assert_eq!(told_it["handed"]["why"], "done");
     assert!(told_it["text"].as_str().unwrap().contains("目标已完成"), "{told_it}");
 
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "再补一个测试" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "再补一个测试" })).await;
     let said = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "user.message").unwrap();
     assert_eq!((said.actor.as_str(), &said.data.unwrap()["by"]), ("janus", &json!("chat")));
     finish_lead(&h);
@@ -170,8 +174,7 @@ async fn a_run_that_was_stopped_takes_no_more() {
     let hub = hub_chat(&mut h).await;
     let mut runs = vec![];
     for goal in ["甲", "乙"] {
-        let made = call(&h, &hub, "dispatch", json!({ "goal": goal, "to": "crew" })).await;
-        runs.push(made["id"].as_str().unwrap().to_string());
+        runs.push(hand_out(&h, &hub, "crew", goal).await);
     }
     call(&h, &hub, "stop", json!({ "id": runs[0] })).await;
     h.app.holding.request_action(&runs[1], &req(json!({ "type": "cancel" }))).await.unwrap();
@@ -179,7 +182,7 @@ async fn a_run_that_was_stopped_takes_no_more() {
     assert_eq!(heard(&h, &hub, &runs[1])[0]["handed"]["why"], "stopped");
     assert!(heard(&h, &hub, &runs[0]).is_empty());
     for run in &runs {
-        let (text, err) = tool(&h.app, &hub, "lead", "dispatch", json!({ "id": run, "goal": "接着" })).await;
+        let (text, err) = tool(&h.app, &hub, "lead", "send", json!({ "to": run, "text": "接着" })).await;
         assert!(err && text.contains("已经停止"), "{text}");
     }
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -192,8 +195,7 @@ async fn a_run_that_was_stopped_takes_no_more() {
 async fn a_team_sent_back_after_its_delivery_is_stopped_for_that_round_alone() {
     let mut h = harness("dispatch-rework", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "T2": ["slow"] }));
     let hub = hub_chat(&mut h).await;
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "title": "导出", "to": "crew" })).await;
-    let run = made["id"].as_str().unwrap().to_string();
+    let run = hand_out(&h, &hub, "crew", "导出\n把导出做完").await;
     let shown = async || {
         let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
         assert_eq!(status, 200, "{body}");
@@ -215,24 +217,24 @@ async fn a_team_sent_back_after_its_delivery_is_stopped_for_that_round_alone() {
 
     // Its lead is in a turn: the chat stops it, and hears nothing of what it did itself.
     let before = prompts();
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "再补一个测试" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "再补一个测试" })).await;
     wait_until(&h.app, &run, "its lead goes on", |_| prompts() > before).await;
     assert_eq!(shown().await, ("干活中".into(), true));
     call(&h, &hub, "stop", json!({ "id": run })).await;
     assert_eq!((shown().await, status()), (("已停止".into(), false), RecordStatus::Delivered));
     gone().await;
-    let seen = call(&h, &hub, "dispatched", json!({ "id": run })).await;
-    assert_eq!(seen["state"], "stopped", "{seen}");
+    let seen = call(&h, &hub, "status", json!({ "id": run })).await;
+    assert!(seen.starts_with(&format!("「导出」（{run}）：派它的一方停掉的")), "{seen}");
 
     // So it is before its session opened: what it was told waits for the next word.
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "还没读到" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "还没读到" })).await;
     call(&h, &hub, "stop", json!({ "id": run })).await;
     assert_eq!(shown().await, ("已停止".into(), false));
     gone().await;
 
     // Told more, it goes on; a member is at work when the person stops it on the chat's page.
     let before = prompts();
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "接着补" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "接着补" })).await;
     wait_until(&h.app, &run, "its lead goes on again", |_| prompts() > before).await;
     let subtasks = json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))]);
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
@@ -253,7 +255,7 @@ async fn a_team_sent_back_after_its_delivery_is_stopped_for_that_round_alone() {
 
     // What was stopped does not start again by itself.
     let before = prompts();
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "只回答：测试在哪里" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "只回答：测试在哪里" })).await;
     wait_until(&h.app, &run, "its lead answers", |_| prompts() > before).await;
     finish_lead(&h);
     wait_until(&h.app, &hub, "what came of it", |_| heard(&h, &hub, &run).len() == 3).await;
@@ -272,15 +274,14 @@ async fn a_word_while_the_work_is_critiqued_is_not_its_result() {
     let members = &[("lead", false), ("m1", true), ("m2", true)];
     let mut h = harness("dispatch-word", members, json!({ "T1": ["write:a.txt"], "C1": ["hold:C1-go"] }));
     let hub = hub_chat(&mut h).await;
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "to": "crew" })).await;
-    let run = made["id"].as_str().unwrap().to_string();
+    let run = hand_out(&h, &hub, "crew", "导出\n把导出做完").await;
     let prompts = || count(&events(&h.app, &run), "session.prompt");
     wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
     finish_lead(&h);
     wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
 
     let before = prompts();
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "补上 a.txt" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "补上 a.txt" })).await;
     wait_until(&h.app, &run, "its lead goes on", |_| prompts() > before).await;
     let subtasks = json!([subtask("T1", "m1", json!({}))]);
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
@@ -291,12 +292,12 @@ async fn a_word_while_the_work_is_critiqued_is_not_its_result() {
 
     let overs = || data_of(&events(&h.app, &run), "member.status").iter().filter(|d| d["note"] == "turn_over").count();
     let before = overs();
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "到哪一步了" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "到哪一步了" })).await;
     wait_until(&h.app, &run, "its word", |_| overs() > before).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(heard(&h, &hub, &run).len(), 1, "{:?}", heard(&h, &hub, &run));
-    let seen = call(&h, &hub, "dispatched", json!({ "id": run })).await;
-    assert_eq!(seen["state"], "working", "{seen}");
+    let seen = call(&h, &hub, "status", json!({ "id": run })).await;
+    assert!(seen.starts_with(&format!("「导出」（{run}）：在做")), "{seen}");
 
     release(&h, "C1-go", "");
     wait_until(&h.app, &run, "its delivery", |e| count(e, "run.delivered") == 2).await;
@@ -311,15 +312,14 @@ async fn a_critique_that_was_stopped_holds_no_later_round() {
     let members = &[("lead", false), ("m1", true), ("m2", true)];
     let mut h = harness("dispatch-critique", members, json!({ "T1": ["write:a.txt"], "C1": ["slow"], "C2": ["ok"] }));
     let hub = hub_chat(&mut h).await;
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "把导出做完", "to": "crew" })).await;
-    let run = made["id"].as_str().unwrap().to_string();
+    let run = hand_out(&h, &hub, "crew", "导出\n把导出做完").await;
     let prompts = || count(&events(&h.app, &run), "session.prompt");
     wait_until(&h.app, &run, "its lead works", |e| has(e, "session.prompt")).await;
     finish_lead(&h);
     wait_until(&h.app, &hub, "the delivery", |_| heard(&h, &hub, &run).len() == 1).await;
 
     let before = prompts();
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "补上 a.txt" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "补上 a.txt" })).await;
     wait_until(&h.app, &run, "its lead goes on", |_| prompts() > before).await;
     let subtasks = json!([subtask("T1", "m1", json!({}))]);
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
@@ -331,7 +331,7 @@ async fn a_critique_that_was_stopped_holds_no_later_round() {
     eventually("its sessions closed", || h.app.runs.run(&run).is_none()).await;
 
     let before = prompts();
-    call(&h, &hub, "dispatch", json!({ "id": run, "goal": "可以了，交付吧" })).await;
+    call(&h, &hub, "send", json!({ "to": run, "text": "可以了，交付吧" })).await;
     wait_until(&h.app, &run, "its lead goes on again", |_| prompts() > before).await;
     finish_lead(&h);
     wait_until(&h.app, &hub, "the second delivery", |_| heard(&h, &hub, &run).len() == 2).await;
@@ -347,8 +347,7 @@ async fn the_page_offers_to_stop_work_just_when_it_can_be_stopped() {
     let mut h = harness("dispatch-page", &[("lead", false), ("m1", true)], json!({}));
     let hub = hub_chat(&mut h).await;
     release(&h, "open-hold", "");
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "甲", "to": "fake" })).await;
-    let id = made["id"].as_str().unwrap().to_string();
+    let id = hand_out(&h, &hub, "fake", "甲").await;
     let shown = async || {
         let (status, body) = get(&h.app, &format!("/api/solos/{hub}/view?lang=zh")).await;
         assert_eq!(status, 200, "{body}");
@@ -369,16 +368,16 @@ async fn the_page_offers_to_stop_work_just_when_it_can_be_stopped() {
     rested("open, and waiting").await;
     assert_eq!(shown().await, ("已停止".into(), false));
 
-    call(&h, &hub, "dispatch", json!({ "id": id, "goal": "[slow] 接着做" })).await;
+    call(&h, &hub, "send", json!({ "to": id, "text": "[slow] 接着做" })).await;
     let begun = |e: &[Event]| data_of(e, "session.prompt").iter().any(|d| d["via"] != "system");
     wait_until(&h.app, &id, "at work", begun).await;
     assert_eq!(shown().await, ("干活中".into(), true));
-    call(&h, &hub, "dispatch", json!({ "id": id, "goal": "还有一处" })).await;
+    call(&h, &hub, "send", json!({ "to": id, "text": "还有一处" })).await;
     h.app.holding.request_action(&id, &interrupt).await.unwrap();
     rested("stopped").await;
     assert_eq!(shown().await, ("已停止".into(), false));
 
-    call(&h, &hub, "dispatch", json!({ "id": id, "goal": "做完它" })).await;
+    call(&h, &hub, "send", json!({ "to": id, "text": "做完它" })).await;
     wait_until(&h.app, &id, "its reply to both", |e| {
         let replies = data_of(e, "member.message");
         let both = |t: &str| t.contains("做完它") && t.contains("还有一处");
@@ -396,8 +395,8 @@ async fn the_page_offers_to_stop_work_just_when_it_can_be_stopped() {
 async fn work_that_failed_reads_as_broken_off_once_looked_at() {
     let mut h = harness("dispatch-failed-seen", &[("lead", false), ("m1", false)], json!({}));
     let hub = hub_chat(&mut h).await;
-    let made = call(&h, &hub, "dispatch", json!({ "goal": "[fail] 改一下", "to": "fake" })).await;
-    let id = made["id"].as_str().unwrap();
+    let id = hand_out(&h, &hub, "fake", "[fail] 改一下").await;
+    let id = id.as_str();
     wait_until(&h.app, id, "it fails", |e| has(e, "run.failed")).await;
     let row = h.app.k.db.record(id).unwrap().unwrap();
     h.app.solos.act_on_solo(&row, &action_of(json!({ "type": "open" }))).await.unwrap();

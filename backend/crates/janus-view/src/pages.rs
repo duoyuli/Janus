@@ -29,6 +29,9 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+/// How many of the latest pieces a Loop handed out its page shows.
+const LOOP_SHOWS: usize = 100;
+
 /// A record's pages, put together from its fold (`Views`) and what the parts beside it answer.
 /// The service holds it (`app.pages`) and serves its routes (`api::record_pages`).
 pub struct Pages {
@@ -62,9 +65,8 @@ impl Pages {
             janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
                 .and_then(|s| s.token_reference);
         words.title = row_title(&row, lang);
-        if row.kind == RecordKind::Solo(SoloKind::Loop) {
-            words.loop_title = self.loops.loop_of(id).map(|l| l.title);
-        }
+        let of_loop = (row.kind == RecordKind::Solo(SoloKind::Loop)).then(|| self.loops.loop_of(id)).flatten();
+        words.loop_title = of_loop.as_ref().map(|l| l.title.clone());
         words.look(&row.snapshot, self.looks(&row.snapshot)?);
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.records.live(id);
@@ -74,7 +76,11 @@ impl Pages {
         words.dispatches = row.dispatches();
         words.reports = from.is_some() && !self.k.db.taken_over(id)?;
         // Who the rows of the work it dispatched show, before they are written.
-        let given = if row.dispatches() { self.k.db.dispatched_by_chat(id)? } else { vec![] };
+        let given = match &of_loop {
+            Some(l) => self.k.db.dispatched_by(&l.id, 0, LOOP_SHOWS)?,
+            None if row.dispatches() => self.k.db.dispatched_by_chat(id)?,
+            None => vec![],
+        };
         if !given.is_empty() {
             let looks = self.library.looks()?;
             let people = |r: &RecordRow| (r.id.clone(), self.library.people_of(&r.snapshot, &looks));

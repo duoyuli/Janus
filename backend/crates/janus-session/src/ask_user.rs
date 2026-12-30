@@ -1,5 +1,5 @@
 //! A holder's questions for the person, the lead's and a Loop's alike: handing one over
-//! (`ask_user`) and withdrawing the ones the person answered in the conversation
+//! (`ask_user`, `ask`) and withdrawing the ones the person answered in the conversation
 //! (`settle_questions`).
 
 use crate::{Ask, Holder, Owner, Sessions};
@@ -13,6 +13,7 @@ use janus_model::session::SessionKey;
 use janus_model::session::first_asked::FirstAsked;
 use janus_model::session::number;
 use janus_model::session::withdrawal::Withdrawal;
+use janus_model::tools::common::AskArgs;
 use serde_json::{Value, json};
 
 impl Sessions {
@@ -30,7 +31,7 @@ impl Sessions {
         asked.filter(|r| r.record_id == id).map_or(said, |r| r.key)
     }
 
-    /// The lead's (or a Loop's) question for the person (`ask_user`): checked, put on record and
+    /// The lead's question for the person (`ask_user`): checked, put on record and
     /// left pending for the person's answer, which nobody awaits here. The question of a run a chat
     /// dispatched goes to that chat first (`first`): the record says so from the start, so it never
     /// shows in the person's inbox before. Its key.
@@ -40,16 +41,31 @@ impl Sessions {
         args: &Value,
         first: Option<&FirstAsked>,
     ) -> std::result::Result<String, String> {
-        let question = args["question"].as_str().unwrap_or("").trim();
-        let why = args["why"].as_str().unwrap_or("").trim();
+        let text = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
+        let (question, why) = (text("question"), text("why"));
         if question.is_empty() || why.is_empty() {
             return Err(tr!(run.hub().lang, "question 和 why 都不能为空", "question and why cannot be empty"));
         }
-        let options: Vec<String> = args["options"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
-            .unwrap_or_default();
-        let recommend = args["recommend"].as_str().unwrap_or("");
+        let options = args["options"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned));
+        let ask = AskArgs { question, options: options.collect(), recommend: Some(text("recommend")) };
+        self.ask(run, &ask, &why, first)
+    }
+
+    /// `run`'s question for the person as it goes on record, `why` they must decide beside it when that was
+    /// said apart; `first` as in `escalate`. Its key.
+    pub fn ask<H: Holder + ?Sized>(
+        &self,
+        run: &H,
+        ask: &AskArgs,
+        why: &str,
+        first: Option<&FirstAsked>,
+    ) -> std::result::Result<String, String> {
+        let question = ask.question.trim();
+        if question.is_empty() {
+            return Err(tr!(run.hub().lang, "question 不能为空", "question must be given"));
+        }
+        let options = &ask.options;
+        let recommend = ask.recommend.as_deref().unwrap_or("").trim();
         let key = janus_base::util::new_id("q-lead-");
         // Nobody awaits the answer here: it reaches the lead through `wait`.
         self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)

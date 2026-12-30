@@ -49,6 +49,16 @@ pub fn commit_uncommitted(top: &Path, head: &str, l: Lang) -> Result<Option<Carr
     Ok(Some(Carried { commit, files, left_out }))
 }
 
+/// Whether `commit` (`commit_uncommitted`) was brought into the copy at `copy`: it is there itself, or its
+/// change is, as when it was put on other commits.
+pub fn brought_in(copy: &Path, commit: &str) -> bool {
+    let picked = || {
+        let said = janus_base::git::query_here(copy, &["cherry", "HEAD", commit, &format!("{commit}^")]);
+        said.is_ok_and(|s| s.starts_with('-'))
+    };
+    super::is_ancestor(copy, commit, "HEAD") || picked()
+}
+
 /// What a copy has that the person's branch does not.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Left {
@@ -202,6 +212,32 @@ mod tests {
 
     fn left_of(repo: &Path, copy: &Path, base: &str, carried: &Option<Carried>) -> Left {
         left(copy, &tip_of(repo, Some("main"), base), carried.as_ref().map(|c| c.commit.as_str())).unwrap()
+    }
+
+    /// What the person had not committed is in a copy made without it once it was fast-forwarded to or picked
+    /// onto other commits there, and not before, nor when only some of it was typed again.
+    #[test]
+    fn what_was_offered_is_in_the_copy_once_it_was_brought_in() {
+        let (repo, copy) = repo("offered");
+        write(&repo.join("b.txt"), "theirs\n");
+        write(&repo.join("new.txt"), "new\n");
+        let head = Checkout::of(&repo).unwrap().unwrap().head;
+        let offered = commit_uncommitted(&repo, &head, Lang::Zh).unwrap().unwrap().commit;
+        create(&repo, &copy, &head, "r1").unwrap();
+        assert!(!brought_in(&copy, &offered));
+        write(&copy.join("b.txt"), "theirs\n");
+        git(&copy, &["commit", "-qam", "typed again"]);
+        assert!(!brought_in(&copy, &offered));
+        git(&copy, &["reset", "-q", "--hard", &head]);
+        git(&copy, &["cherry-pick", "--ff", &offered]);
+        assert_eq!(git(&copy, &["rev-parse", "HEAD"]).trim(), offered, "the commit itself");
+        assert!(brought_in(&copy, &offered));
+        git(&copy, &["reset", "-q", "--hard", &head]);
+        write(&copy.join("a.txt"), &ten("mine"));
+        git(&copy, &["commit", "-qam", "work"]);
+        git(&copy, &["cherry-pick", &offered]);
+        assert_ne!(git(&copy, &["rev-parse", "HEAD"]).trim(), offered);
+        assert!(brought_in(&copy, &offered), "as another commit");
     }
 
     /// Staged, not staged, new, deleted, a link, an odd name: all of it is in the copy as one commit by the

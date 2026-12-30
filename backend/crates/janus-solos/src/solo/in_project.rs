@@ -87,7 +87,7 @@ impl Solos {
             // in a turn keeps nobody out of the folder.
             let _writing = self.worktree_writes.take();
             let by = if row.origin.dispatches(&with_project) { StartedBy::Dispatcher } else { StartedBy::Person };
-            self.place_chat(&row.id, folder, by, false, Lang::of_snapshot(&row.snapshot))?
+            self.place_chat(&row.id, folder, by, Lang::of_snapshot(&row.snapshot))?
         };
         let take_back = || {
             let _writing = self.worktree_writes.take();

@@ -25,7 +25,7 @@ use std::sync::MutexGuard;
 mod copy;
 mod direct;
 mod place;
-pub use copy::{CARRIED, Carried, Left, commit_uncommitted, left, tip_of};
+pub use copy::{CARRIED, Carried, Left, brought_in, commit_uncommitted, left, tip_of};
 pub use direct::{Committed, NotCommitted, commit_all, named};
 pub use place::{PlaceWhy, Placed, StartedBy, judge};
 

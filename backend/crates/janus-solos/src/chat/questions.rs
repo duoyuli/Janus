@@ -1,5 +1,5 @@
 //! The questions and approvals a chat or a Loop hears before the person: those of the work it handed
-//! out. Each is put to its agent as a message, which answers it with `dispatch` or leaves it; and
+//! out. Each is put to its agent as a message, which answers it with `send` or leaves it; and
 //! whatever keeps it from answering sends the request on to the person with why, so none is left with
 //! nobody (`Sessions::return_first`).
 
@@ -13,6 +13,7 @@ use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::Happened;
 use janus_library::loops::{LoopDef, LoopState};
 use janus_model::dispatch::{HandedBack, HandedTo, HandedWhy};
+use janus_model::quote::{quoted, quoted_note};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, LogOwner, RecordKind, SoloKind};
@@ -74,13 +75,13 @@ impl Solos {
         Ok(if self.waits_for_quota_of(chat)? { None } else { first })
     }
 
-    /// Loop `id`, which handed `row` out: one the person paused does not wake by itself, and one that hands
-    /// work to nobody any more has no `dispatch` to answer with.
+    /// Loop `id`, which handed `row` out: one the person paused does not wake by itself, nor does any
+    /// while the liaison cannot work (`loops_stopped`).
     fn loop_hears(&self, row: &RecordRow, id: &str) -> Result<Option<FirstAsked>> {
         let Some(def) = self.k.db.get::<LoopDef>(id)? else { return Ok(None) };
         let Some(solo) = self.k.db.record(&def.solo)? else { return Ok(None) };
         let hears = def.state != LoopState::Paused
-            && def.to.is_some()
+            && self.loops_stopped(self.k.language()).is_none()
             && resumes_after(SoloKind::Loop, solo.status).is_ok()
             && !self.k.db.taken_over(&row.id)?;
         Ok(hears.then(|| FirstAsked { name: def.title(), chat: Some(def.solo) }))
@@ -213,17 +214,17 @@ impl Solos {
         let Some(to) = self.k.db.record(place)? else { return Ok(()) };
         let l = RecordSnapshot::of(&to.snapshot)?.language;
         let named = self.k.db.number_of(place, record, key)?.map(number::named).unwrap_or_default();
-        let (title, asks) = (row_title(&row, l), one_line(&q.asks(l), 200));
+        let (title, asks) = (row_title(&row, l), quoted(&one_line(&q.asks(l), 200)));
         let words = match q.approval.is_some() {
             true => tr!(
                 l,
-                "「{title}」要批准的 {named}（{asks}），用户已经直接决定了：{answer}\n不用再答，也不用再问用户。",
-                "The person decided {named}, the approval “{title}” asked for ({asks}), themselves: {answer}\nNo need to answer it or ask them again."
+                "「{title}」要批准的 {named}，用户已经直接决定了：{answer}\n不用再答，也不用再问用户。它要批准的是：\n{asks}",
+                "The user decided {named}, the approval “{title}” asked for, themselves: {answer}\nNo need to answer it or ask them again. What it asked for:\n{asks}"
             ),
             false => tr!(
                 l,
-                "「{title}」问的 {named}「{asks}」，用户已经直接回答了：{answer}\n不用再答，也不用再问用户。",
-                "The person has answered {named}, “{asks}”, which “{title}” asked, themselves: {answer}\nNo need to answer it or ask them again."
+                "「{title}」问的 {named}，用户已经直接回答了：{answer}\n不用再答，也不用再问用户。它问的是：\n{asks}",
+                "The user has answered {named}, which “{title}” asked, themselves: {answer}\nNo need to answer it or ask them again. What it asked:\n{asks}"
             ),
         };
         match self.solo(place) {
@@ -317,53 +318,54 @@ fn lead_name(row: &RecordRow) -> Result<String> {
 /// it.
 fn question_words(q: &HeardFirst, of: &HandedBack, n: i64, of_loop: bool, l: Lang) -> String {
     let named = number::named(n);
-    let (title, id, who, asks) = (&of.title, &of.id, &of.who, &of.said);
+    let (title, id, who, note) = (&of.title, &of.id, &of.who, quoted_note(l));
     let mut words = match q.approval.is_some() {
         true => tr!(
             l,
-            "你派出的「{title}」（{id}，{who}）要批准才能往下做，先问你（{named}）：\n{asks}",
-            "“{title}” ({id}, {who}), which you dispatched, needs an approval to go on and asks you first ({named}):\n{asks}"
+            "你派出的「{title}」（{id}，{who}）要批准才能往下做，先问你（{named}）。{note}",
+            "“{title}” ({id}, {who}), which you dispatched, needs an approval to go on and asks you first ({named}). {note}"
         ),
         false => tr!(
             l,
-            "你派出的「{title}」（{id}，{who}）有问题，先问你（{named}）：\n{asks}",
-            "“{title}” ({id}, {who}), which you dispatched, has a question and asks you first ({named}):\n{asks}"
+            "你派出的「{title}」（{id}，{who}）有问题，先问你（{named}）。{note}",
+            "“{title}” ({id}, {who}), which you dispatched, has a question and asks you first ({named}). {note}"
         ),
     };
+    let mut asks = of.said.clone();
     let options = q.choices(l);
     if !options.is_empty() {
         let options: Vec<String> = options.iter().map(|o| format!("- {o}")).collect();
-        words.push_str(&tr!(l, "\n选项：\n{}", "\nOptions:\n{}", options.join("\n")));
+        asks.push_str(&tr!(l, "\n选项：\n{}", "\nOptions:\n{}", options.join("\n")));
     }
     if !q.recommend.is_empty() {
-        words.push_str(&tr!(l, "\n对方的建议：{}", "\nThey suggest: {}", q.recommend));
+        asks.push_str(&tr!(l, "\n对方的建议：{}", "\nThey suggest: {}", q.recommend));
     }
     if !q.reason.is_empty() {
-        words.push_str(&tr!(l, "\n为什么问：{}", "\nWhy they ask: {}", q.reason));
+        asks.push_str(&tr!(l, "\n为什么问：{}", "\nWhy they ask: {}", q.reason));
     }
-    words.push_str("\n\n");
+    words.push_str(&format!("\n\n{}\n\n", quoted(&asks)));
     words.push_str(&how_to_answer(&named, q.approval.is_some(), of_loop, l));
     words
 }
 
 /// How a chat or a Loop answers the request called `named`: the one place that names the tool.
 fn how_to_answer(named: &str, approval: bool, of_loop: bool, l: Lang) -> String {
-    let goal = match approval {
+    let text = match approval {
         true => l.pick(
-            "goal 开头写选哪一项，要补充的用逗号隔开接着写",
-            "`goal` begins with the option you pick, with anything more after a comma",
+            "text 开头写选哪一项，要补充的用逗号隔开接着写",
+            "`text` begins with the option you pick, with anything more after a comma",
         ),
-        false => l.pick("goal 写回答", "the answer as `goal`"),
+        false => l.pick("text 写回答", "the answer as `text`"),
     };
     let how = tr!(
         l,
-        "你定得下来，就用 dispatch 回答：question 写 {named}，{goal}。",
-        "If you can settle it, answer with dispatch: `question` {named}, {goal}."
+        "你定得下来，就用 send 回答：to 写 {named}，{text}。",
+        "If you can settle it, answer with send: `to` {named}, {text}."
     );
     let rest = match of_loop {
         true => l.pick(
-            "定不下来就不答，它会转给用户，不用再用 ask_user 问一遍。用户直接答了的，以用户的为准。",
-            " If not, leave it: it goes to the user, so do not ask them again with ask_user. If they answer it themselves, theirs stands.",
+            "定不下来就不答，它会转给用户，不用再用 ask 问一遍。用户直接答了的，以用户的为准。",
+            " If not, leave it: it goes to the user, so do not ask them again with ask. If they answer it themselves, theirs stands.",
         ),
         false => l.pick(
             "定不下来就在这里问用户，不要替他猜；你这一轮没答，它也会到用户那里。用户直接答了的，以用户的为准。",

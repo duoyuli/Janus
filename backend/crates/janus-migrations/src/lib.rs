@@ -1039,6 +1039,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "提问、审批和表单在收到它的对话里各有一个编号 #N：新表 request_numbers 记下在哪个对话（place）、第几号（n）、是哪条记录（record_id）的哪一个（key）；以前的按提出的先后补上编号，管家自己的编号不变",
         steps: &[Step::Custom(steps::runs::requests_take_numbers)],
     },
+    Migration {
+        version: 168,
+        name: "值班都由接口人来做：不再记谁来值班（by）和发现之后交给谁（to），原来只告诉你的在提示末尾写明「只告诉我，不派活」，时间表、历史和下次开工的时间不变；以前派出的结果（loop.dispatch_ended）改成和对话里交回来的一样的写法",
+        steps: &[Step::Custom(steps::loops::the_liaison_does_them)],
+    },
 ];
 
 /// The version that takes the last credentials out of the database, after which it is written anew

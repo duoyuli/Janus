@@ -33,8 +33,8 @@ pub enum Origin {
     /// The person, on a project's home.
     #[default]
     User,
-    /// A Loop's `dispatch`: which Loop, its key for what the run is about, where that came from.
-    Loop { id: String, key: String, source: Option<String> },
+    /// A Loop's `dispatch`: which Loop.
+    Loop { id: String },
     /// The steward, dispatching what the person asked of it: its key names the person's message,
     /// so one message is one run a project.
     Steward { key: String },
@@ -66,9 +66,7 @@ impl Origin {
     pub fn view(&self) -> Value {
         match self {
             Origin::User => json!({ "kind": RunOrigin::User }),
-            Origin::Loop { id, key, source } => {
-                json!({ "kind": RunOrigin::Loop, "loop": id, "key": key, "sourceUrl": source })
-            }
+            Origin::Loop { id } => json!({ "kind": RunOrigin::Loop, "loop": id }),
             Origin::Steward { key } => json!({ "kind": RunOrigin::Steward, "key": key }),
             Origin::Chat { id } => json!({ "kind": RunOrigin::Chat, "chat": id }),
         }

@@ -8,6 +8,7 @@ use janus_kernel::records::{RecordOrigin, RecordsDb};
 use janus_model::chat::NewChat;
 use janus_model::dispatch::{HandedBack, HandedWhy, WorkDispatched};
 use janus_model::who::One;
+use janus_session::messages::HandedBy;
 use janus_session::{SendTo, Steer};
 use std::collections::BTreeSet;
 
@@ -131,7 +132,7 @@ async fn dispatching(h: &Harness) -> Dispatching {
     h.app.k.db.set_title(&work, LogOwner::Solo, "改 CSV 导出").unwrap();
     let solo = |id: &str| h.app.solos.solo(id).unwrap();
     let sessions = &h.app.sessions;
-    let said = sessions.post_from_chat(&*solo(&work), "接口人", "改 CSV 导出 [write export.md]");
+    let said = sessions.post_from_dispatcher(&*solo(&work), HandedBy::Chat("接口人"), "改 CSV 导出 [write export.md]");
     sessions.send_steer(&*solo(&work), SendTo::LEAD, Steer::Message(said)).unwrap();
     let dispatched = json!(WorkDispatched { id: work.clone(), owner: LogOwner::Solo });
     sessions.emit(&*solo(&desk), ev(EventKind::WorkDispatched, Actor::Lead, "").data(dispatched));
@@ -152,7 +153,7 @@ async fn dispatching(h: &Harness) -> Dispatching {
     let asks = NewChat { who: One::Agent("fake".into()), project: "ws".into(), ..Default::default() };
     let asks = h.app.solos.start_chat(asks, RecordOrigin::Chat { chat_id: desk.clone() }).unwrap();
     h.app.k.db.set_title(&asks, LogOwner::Solo, "写说明").unwrap();
-    let said = sessions.post_from_chat(&*solo(&asks), "接口人", "写说明 [ask-diff]");
+    let said = sessions.post_from_dispatcher(&*solo(&asks), HandedBy::Chat("接口人"), "写说明 [ask-diff]");
     sessions.send_steer(&*solo(&asks), SendTo::LEAD, Steer::Message(said)).unwrap();
     // The chat reads it first and leaves it.
     wait_until(&h.app, &asks, "the approval come to the person", |e| has(e, "question.returned")).await;

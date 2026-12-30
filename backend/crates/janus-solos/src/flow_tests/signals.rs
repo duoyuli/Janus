@@ -94,9 +94,8 @@ async fn an_opencode_script_of_janus_tools_is_no_loop() {
     for (play, stalls) in [("opencode-recall", 0), ("opencode-mixed", 1)] {
         let h = harness(&format!("signals-{play}"), &[("lead", false), ("m1", true)], json!({}));
         account(&h, "opencode", "opencode");
-        on_agent(&h, "m1", "opencode");
-        let input =
-            json!({ "prompt": format!("[play:{play}] 看看"), "by": { "employee": "m1" }, "to": null, "wakeNow": true });
+        on_agent(&h, "lead", "opencode");
+        let input = json!({ "prompt": format!("[play:{play}] 看看"), "wakeNow": true });
         let made = h.solos.create_loop("ws", loop_input(&h.solos, input)).await.unwrap();
         let id = made["solo"].as_str().unwrap();
         wait_until(&h.solos, id, "the wake ends", |e| has(e, "loop.slept")).await;

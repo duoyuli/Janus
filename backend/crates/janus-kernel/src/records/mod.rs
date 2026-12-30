@@ -223,8 +223,8 @@ pub enum RecordOrigin {
     /// The person.
     User,
     /// A Loop's dispatch: the Loop (a Loop's own session is found from the Loop, `LoopDef.solo`,
-    /// not from here), its key for what the run is about, and where that came from.
-    Loop { loop_id: String, dispatch_key: String, source_url: Option<String> },
+    /// not from here). A key for what it is about and where that came from are of an earlier Janus.
+    Loop { loop_id: String, dispatch_key: Option<String>, source_url: Option<String> },
     /// The steward: a goal it dispatched, with its key, or a chat it started (none).
     Steward { dispatch_key: Option<String> },
     /// A chat's dispatch: the chat whose digital employee handed it out and hears what comes of it.
@@ -264,11 +264,10 @@ impl RecordOrigin {
         }
     }
 
-    /// The key it was dispatched under, by a Loop or the steward.
+    /// The key it was dispatched under, by the steward or by a Loop of an earlier Janus.
     pub fn dispatch_key(&self) -> Option<&str> {
         match self {
-            RecordOrigin::Loop { dispatch_key, .. } => Some(dispatch_key),
-            RecordOrigin::Steward { dispatch_key } => dispatch_key.as_deref(),
+            RecordOrigin::Loop { dispatch_key, .. } | RecordOrigin::Steward { dispatch_key } => dispatch_key.as_deref(),
             RecordOrigin::User | RecordOrigin::Chat { .. } => None,
         }
     }
@@ -292,11 +291,9 @@ impl RecordOrigin {
         Ok(match wire(r, at, RunOrigin::parse)? {
             RunOrigin::User => RecordOrigin::User,
             RunOrigin::Steward => RecordOrigin::Steward { dispatch_key: key },
-            RunOrigin::Loop => match (r.get(at + 1)?, key) {
-                (Some(loop_id), Some(dispatch_key)) => {
-                    RecordOrigin::Loop { loop_id, dispatch_key, source_url: r.get(at + 3)? }
-                }
-                _ => return lacks("值班派出的任务缺少值班或派发的 key"),
+            RunOrigin::Loop => match r.get(at + 1)? {
+                Some(loop_id) => RecordOrigin::Loop { loop_id, dispatch_key: key, source_url: r.get(at + 3)? },
+                None => return lacks("值班派出的记录缺少那个值班"),
             },
             RunOrigin::Chat => match r.get(at + 4)? {
                 Some(chat_id) => RecordOrigin::Chat { chat_id },
@@ -921,7 +918,7 @@ impl RecordsDb for Db {
     }
 
     fn taken_over(&self, id: &str) -> Result<bool> {
-        // What the chat says there is Janus's to send, and marked (`Sessions::post_from_chat`).
+        // What the chat says there is Janus's to send, and marked (`Sessions::post_from_dispatcher`).
         Ok(self.conn().query_row(
             "SELECT EXISTS (SELECT 1 FROM events WHERE record_id = ?1 AND type = ?2 AND actor = ?3
                AND data ->> '$.by' IS NULL
@@ -1293,7 +1290,7 @@ mod tests {
         }
         let insert = |id: &str, project: &str, loop_id: &str, key: &str, now: i64| {
             let origin =
-                RecordOrigin::Loop { loop_id: loop_id.into(), dispatch_key: key.into(), source_url: Some("u".into()) };
+                RecordOrigin::Loop { loop_id: loop_id.into(), dispatch_key: Some(key.into()), source_url: None };
             db.insert_solo(id, (SoloKind::Chat, &origin), "t", "/tmp", &json!({ "project": { "id": project } }), now)
         };
         insert("c1", "w", "l", "k", 1).unwrap();

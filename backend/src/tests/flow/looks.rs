@@ -46,7 +46,7 @@ async fn the_shipped_pictures_give_the_colors() {
 }
 
 /// Three to seven people in one task have as many colors, the same in the sidebar, on the timeline
-/// and among the members; one of them on a Loop alone has their own, on its card and in its session.
+/// and among the members; the liaison, alone in a Loop's session, has its own there.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_records_people_have_the_same_colors_on_every_page() {
     let h = harness("looks-pages", &[("lead", false), ("m1", true)], json!({}));
@@ -85,16 +85,15 @@ async fn a_records_people_have_the_same_colors_on_every_page() {
         }
     }
 
+    let liaison = library.liaison(janus_base::lang::Lang::Zh).unwrap().unwrap().id;
     let bound = serde_json::from_value(json!({ "agent": "fake" })).unwrap();
-    library.bind_employee("li-yanhong", &bound).unwrap();
-    let watch = json!({ "by": { "employee": "li-yanhong" }, "prompt": "看", "schedule": cron("0 9 * * *") });
+    library.bind_employee(&liaison, &bound).unwrap();
+    let watch = json!({ "prompt": "看", "schedule": cron("0 9 * * *") });
     let made = h.app.solos.create_loop("ws", loop_input(&h.app.solos, watch)).await.unwrap();
-    let shown = read(&h.app, "/api/loops").await;
-    let card = shown["loops"].as_array().or(shown.as_array()).unwrap().iter().find(|l| l["id"] == made["id"]).unwrap();
-    assert_eq!(card["byPerson"]["hue"], "violet");
     let looks: Looks = library.looks().unwrap();
     let session = h.app.k.db.record(made["solo"].as_str().unwrap()).unwrap().unwrap();
     assert_eq!(session.kind, RecordKind::Solo(SoloKind::Loop));
-    assert_eq!(looks.of_members(&session.snapshot["members"]).get("li-yanhong"), Some(&Hue::Violet));
+    let own = library.face(&janus_model::who::One::Employee(liaison.clone()), janus_base::lang::Lang::Zh).hue;
+    assert_eq!(looks.of_members(&session.snapshot["members"]).get(&liaison), Some(&own));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -820,7 +820,7 @@ fn a_loops_changed_watcher_reads_in_the_readers_language() {
     let (by, name) = (One::Employee("li".into()), "李雷".to_string());
     // As the orchestrator records it.
     let said = |e: Ev| ev(e.kind.as_str()).actor(e.actor.as_str()).text(&e.text).data(e.data.unwrap());
-    let handed = |why| said(HandedOver { by: by.clone(), name: name.clone(), to: None, why }.event());
+    let handed = |why| said(HandedOver { by: by.clone(), name: name.clone(), why }.event());
     let changed = vec![WatcherSetting::Model, WatcherSetting::Effort];
     let mut log = chat_opened();
     let first = log.events.len() as i64 + 1;
@@ -843,7 +843,7 @@ fn a_loops_changed_watcher_reads_in_the_readers_language() {
             "↪ Janus：资源库里给 李雷 用的变了（Skill），接着原来的会话用新的",
             "↪ Janus：李雷 的设置改过（模型），资源库里给这位用的也变了（Skill、MCP 服务器），用新的会话，带上之前的对话",
             "↪ 你：改由 李雷 值班，用新的会话，带上之前的对话",
-            "↪ 你：改了发现之后交给谁，用新的会话，带上之前的对话",
+            "↪ 你：改了怎么派活，用新的会话，带上之前的对话",
             "↪ 你：改由 李雷 值班",
         ]
     );
@@ -855,7 +855,7 @@ fn a_loops_changed_watcher_reads_in_the_readers_language() {
             "↪ Janus: The library changed for 李雷 (skills): the same session goes on with them",
             "↪ Janus: 李雷's settings changed (model), and so did the library (skills, MCP servers): a new session, told what was said before",
             "↪ You: 李雷 watches from now on, in a new session told what was said before",
-            "↪ You: Who gets what it finds changed: a new session, told what was said before",
+            "↪ You: How it hands work out changed: a new session, told what was said before",
             "↪ You: 改由 李雷 值班",
         ]
     );

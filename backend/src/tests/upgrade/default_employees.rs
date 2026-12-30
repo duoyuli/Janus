@@ -108,13 +108,19 @@ fn write(conn: &Connection, rows: &[(&str, Value)]) {
     }
 }
 
-/// What was written, as this version keeps it: a project's work goes to an Agent, the one of the person's last chat.
+/// What was written, as this version keeps it: a project's work goes to an Agent, the one of the person's last chat,
+/// and the liaison does what each Loop is for.
 fn upgraded(rows: Vec<(&str, Value)>) -> Vec<Value> {
     let agent = json!({ "agent": "claude" });
     let kept = |(at, mut v): (&str, Value)| {
         match at {
             "project" => v["who"] = agent.clone(),
             "project_clone" => v["project"]["who"] = agent.clone(),
+            "loop" => {
+                let def = v.as_object_mut().unwrap();
+                def.remove("by");
+                def.remove("to");
+            }
             _ => {}
         }
         v

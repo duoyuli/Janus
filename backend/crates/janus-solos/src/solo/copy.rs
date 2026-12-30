@@ -49,6 +49,11 @@ impl ChatCopy {
         self.snap.made_from(&self.base)
     }
 
+    /// Whether what the person had not committed when it was dispatched is in the copy at `root` by now.
+    pub(crate) fn brought_in(&self, root: &Path) -> bool {
+        self.snap.on_offer().is_some_and(|c| worktrees::brought_in(root, &c.commit))
+    }
+
     /// The commit the person's branch is at.
     pub(crate) fn tip(&self) -> String {
         worktrees::tip_of(&self.snap.repo, self.snap.branch.as_deref(), &self.base)
@@ -156,18 +161,12 @@ impl Solos {
         RecordKind::Solo(SoloKind::Chat).copy_dir(&self.k.cfg.layout, id)
     }
 
-    /// Judge where chat `id` works in the project folder `folder`, and make its copy when it gets one, with
-    /// what the person has not committed: always for them, for work dispatched when it is to `carry` it. The
-    /// caller holds `worktree_writes` until the chat is on record there.
+    /// Judge where chat `id` works in the project folder `folder`, and make its copy when it gets one. What
+    /// the person has not committed is in it from the start when it is theirs; for work dispatched it is
+    /// committed beside it, for whoever does it to bring in (`WorktreeSnap::offered`). The caller holds
+    /// `worktree_writes` until the chat is on record there.
     // @project-doc docs/domains/20261120-chats.md#chat_copy
-    pub(crate) fn place_chat(
-        &self,
-        id: &str,
-        folder: PathBuf,
-        by: StartedBy,
-        carry: bool,
-        l: Lang,
-    ) -> Result<ChatPlace> {
+    pub(crate) fn place_chat(&self, id: &str, folder: PathBuf, by: StartedBy, l: Lang) -> Result<ChatPlace> {
         let checkout = Checkout::of(&folder)?;
         let other =
             checkout.as_ref().and_then(|c| self.runs.run_in_folder(&c.top).or_else(|| self.chat_there(&c.top, id)));
@@ -175,11 +174,16 @@ impl Solos {
         let Some(checkout) = checkout.filter(|_| placed.in_copy()) else {
             return Ok(ChatPlace { workdir: folder, placed, copy: None });
         };
-        let carried = match by {
-            StartedBy::Dispatch | StartedBy::Dispatcher if !carry => None,
-            _ => worktrees::commit_uncommitted(&checkout.top, &checkout.head, l)?,
+        let uncommitted = || worktrees::commit_uncommitted(&checkout.top, &checkout.head, l);
+        let (carried, offered) = match by {
+            StartedBy::Dispatcher => (None, None),
+            // The work goes out all the same: it may well not need them.
+            StartedBy::Dispatch => {
+                (None, janus_base::config::logged(uncommitted(), "committing what the person has not").flatten())
+            }
+            StartedBy::Person | StartedBy::Chat => (uncommitted()?, None),
         };
-        let snap = WorktreeSnap { repo: checkout.top.clone(), branch: checkout.branch.clone(), carried };
+        let snap = WorktreeSnap { repo: checkout.top.clone(), branch: checkout.branch.clone(), carried, offered };
         let copy = ChatCopy { snap, base: checkout.head.clone() };
         let root = self.copy_root(id);
         worktrees::create(&copy.snap.repo, &root, copy.made_from(), id)?;
@@ -230,7 +234,9 @@ impl Solos {
     }
 
     pub(crate) fn left_in(&self, id: &str, copy: &ChatCopy, tip: &str) -> Result<Left> {
-        worktrees::left(&self.copy_root(id), tip, copy.snap.carried_commit())
+        let root = self.copy_root(id);
+        let brought = copy.snap.on_offer().filter(|_| copy.brought_in(&root)).map(|c| c.commit.as_str());
+        worktrees::left(&root, tip, copy.snap.carried_commit().or(brought))
     }
 
     /// Whether chat `row` has changes the person's branch does not.
