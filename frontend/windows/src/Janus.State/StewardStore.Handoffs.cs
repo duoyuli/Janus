@@ -46,10 +46,10 @@ public sealed partial class StewardStore
     /// <summary>Where a piece of work is done, in words; <paramref name="known"/> is what the server called the project, for one that is not there.</summary>
     public string Place(string? project, string known = "") => project is null ? View?.Handoffs.Temporary ?? "" : Root.Project(project)?.Name ?? known;
 
-    /// <summary>Who does a piece of work once it moves to <paramref name="project"/>: whom the project's work goes to; in a temporary chat, which one person alone can have, whoever it was when that is
+    /// <summary>Who does a piece of work once it moves to <paramref name="project"/>: the project's Agent; in a temporary chat, which one person alone can have, whoever it was when that is
     /// one, else the one the server names.</summary>
     public Who? WhoIn(string? project, Who? was) =>
-        project is not null ? Root.Project(project)?.Who ?? was : was is Who.Single ? was : View?.FollowUps.TemporaryWho;
+        project is not null ? Who.Alone(Root.Project(project)?.Who) ?? was : was is Who.Single ? was : View?.FollowUps.TemporaryWho;
 
     /// <summary>Send a draft as it stands, with only what the person changed.</summary>
     public async Task Dispatch(StewardDraft draft)

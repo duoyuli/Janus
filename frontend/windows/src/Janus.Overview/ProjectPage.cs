@@ -55,7 +55,7 @@ public sealed partial class ProjectPage : View
         head.Show([
             new("name", project.Name, () => Parts.Heading(Parts.Text(project.Name, Face.Display))),
             new("folder", (project.Path, folder), () => Where(project.Path)),
-            new("quick", (project.Name, project.Who, project.WhoName, project.Who is { } who ? Store.People(who) : null, Store.Liaison, Liaison), () => Starts(project)),
+            new("quick", (project.Name, project.Who, project.WhoName, project.Who is { } who ? Store.Person(who) : null, Store.Liaison, Liaison), () => Starts(project)),
         ]);
         DrawAside();
     }
@@ -123,7 +123,7 @@ public sealed partial class ProjectPage : View
     private Button Quick(Project project)
     {
         var words = project.Who is null ? L.Text($"在 {project.Name} 里做点什么") : L.Text($"在 {project.Name} 里做点什么，默认交给 {project.WhoName}");
-        var line = Parts.Row(10, 1, project.Who is { } who ? new Avatars(Store, Store.People(who), 22, 5) : null, Parts.Text(words, color: Theme.Faint), Parts.Symbol(Icon.Send, 14, Theme.Faint));
+        var line = Parts.Row(10, 1, project.Who is { } who ? new Avatar(Store, Store.Person(who), 22) : null, Parts.Text(words, color: Theme.Faint), Parts.Symbol(Icon.Send, 14, Theme.Faint));
         (line.Padding, line.MinHeight, line.Background, line.CornerRadius, line.BorderBrush, line.BorderThickness) = (new(14, 0, 14, 0), 48, Theme.Up, Radius.Pane, Theme.Line2, new(1));
         var quick = Parts.Bare(line, words, () => Store.Open(new Screen.Start(new(project.Id))));
         (quick.HorizontalAlignment, quick.CornerRadius) = (HorizontalAlignment.Stretch, Radius.Pane);

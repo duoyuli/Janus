@@ -22,7 +22,7 @@ def liaison_entry(ctx, c):
     ctx.checked()
     # The stand-in agent answers as in a chat in a folder whose path has `/chats/` in it.
     folder = git_repo(ctx.path("work", "chats", "账本"), {"README.md": "ledger\n"})
-    pid = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"employee": ctx.employee}})["id"]
+    pid = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": folder, "who": {"agent": "claude-e2e"}})["id"]
     records = lambda: ctx.api("GET", f"/api/records?project={pid}")["records"]  # noqa: E731
     put(ctx, name="小林")
     line = ctx.api("GET", "/api/setup?lang=zh")["liaison"]["line"]

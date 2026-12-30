@@ -3,6 +3,7 @@ using Janus.Design;
 using Janus.State;
 using Janus.Wire;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Janus.People;
@@ -95,8 +96,51 @@ public sealed partial class WhoField : View
     private void Draw()
     {
         var name = Who is { } who ? store.Name(who) : none?.Title ?? L.Text("选一个");
-        button.Content = Parts.Line(8, Who is { } to ? new Avatars(store, store.People(to), 20, 4) : null, Parts.Text(name));
+        Say(button, label, Who is { } to ? new Avatars(store, store.People(to), 20, 4) : null, name);
+    }
+
+    /// <summary>What such a field's button shows, and says to assistive technology.</summary>
+    internal static void Say(Button button, string label, UIElement? face, string name)
+    {
+        button.Content = Parts.Line(8, face, Parts.Text(name));
         Parts.Named(button, label);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(button, name);
+        AutomationProperties.SetHelpText(button, name);
+    }
+}
+
+/// <summary>The Agent a project's work goes to, as a form's field, and the Agents alone in the list under it.</summary>
+public sealed partial class AgentField : View
+{
+    private readonly AppStore store;
+    private readonly string label;
+    private readonly DropDownButton button = new() { Padding = new(10, 5, 10, 6), MinHeight = 34, CornerRadius = Radius.Field };
+    private One? agent;
+
+    public AgentField(AppStore store, string label, One? agent, Action<One> picked)
+    {
+        (this.store, this.label, this.agent) = (store, label, agent);
+        button.Click += (_, _) => Popover.Open(button, 340, close => List(one =>
+        {
+            this.agent = one;
+            Draw();
+            picked(one);
+            close();
+        }));
+        Content = button;
+        Watch(store, Draw, nameof(AppStore.Setup));
+    }
+
+    private StackPanel List(Action<One> pick)
+    {
+        var column = Parts.Column(0);
+        foreach (var row in new PeopleSearch(store, one => one == agent).Now.Agents) column.Children.Add(PeopleList.Row(store, row, pick));
+        if (column.Children.Count == 0) column.Children.Add(new Border { Child = Parts.Text(PeopleSearch.NoAgent, color: Theme.Faint, wrap: true), Padding = new(9) });
+        return column;
+    }
+
+    private void Draw()
+    {
+        var person = agent is { } one ? store.Person(one) : null;
+        WhoField.Say(button, label, person is null ? null : new Avatar(store, person, 20), person?.Name ?? L.Text("选一个"));
     }
 }

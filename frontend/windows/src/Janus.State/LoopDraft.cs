@@ -19,18 +19,13 @@ public sealed record LoopDraft
     /// <summary>When it looks.</summary>
     public ScheduleDraft When { get; init; } = new();
 
-    /// <summary>A new one: whoever is in charge of the project's work watches, and hands what they find to whom it goes to.</summary>
-    /// <param name="lead">Who leads the team that work goes to, if it goes to one.</param>
-    public static LoopDraft New(Project? project, One? lead)
-    {
-        var by = project?.Who is Who.Single(var one) ? one : lead;
-        return new() { By = by, Other = project?.Who, To = project?.Who is not { } who ? Finds.Told : by is { } b && who == new Who.Single(b) ? Finds.Own : Finds.Other };
-    }
+    /// <summary>A new one: the project's Agent watches, and does what it finds.</summary>
+    public static LoopDraft New(Project? project) => new() { By = project?.Who, Other = Who.Alone(project?.Who), To = project?.Who is null ? Finds.Told : Finds.Own };
 
     public static LoopDraft Of(Loop loop, Project? project)
     {
         var to = loop.To is not { } who ? Finds.Told : loop.By is { } by && who == new Who.Single(by) ? Finds.Own : Finds.Other;
-        return new() { Name = loop.Name, Prompt = loop.Prompt, By = loop.By, To = to, Other = to == Finds.Other ? loop.To : project?.Who, When = ScheduleDraft.Of(loop.Cron, loop.Shape) };
+        return new() { Name = loop.Name, Prompt = loop.Prompt, By = loop.By, To = to, Other = to == Finds.Other ? loop.To : Who.Alone(project?.Who), When = ScheduleDraft.Of(loop.Cron, loop.Shape) };
     }
 
     /// <summary>What saving it sends (`LoopInput`): `to` always, null for only the person.</summary>

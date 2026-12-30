@@ -19,12 +19,13 @@ public sealed class RepliesTests
         var setup = new Setup(Replies["setup"]);
         Assert.Equal(["lead", "m1", "接口人"], setup.Employees.Select(e => e.Name).Order(StringComparer.Ordinal));
         Assert.Equal("liaison", setup.Employees.Single(e => e.Fixed).Id);
-        Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "临时队伍")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
+        Assert.Equal([("notes", "笔记", "Fake"), ("ws", "ws", "Fake")], setup.Projects.Select(p => (p.Id, p.Name, p.WhoName)).Order());
         Assert.All(setup.Employees, e => Assert.Equal(e.Json["fixed"], (Json)e.Fixed));
         Assert.Equal([true, false], setup.Groups.Select(g => g.Fixed));
         Assert.Equal(new Liaison("liaison", "说要什么，它派人做并核对", "和接口人聊"), setup.Liaison);
-        Assert.IsType<Who.Team>(setup.Projects.Single(p => p.Id == "ws").Who);
-        Assert.Equal((new One(One.Kind.Agent, "fake"), new Who.Single(new(One.Kind.Agent, "fake"))), (setup.TemporaryWho, setup.NewProjectWho));
+        var fake = new One(One.Kind.Agent, "fake");
+        Assert.All(setup.Projects, p => Assert.Equal(fake, p.Who));
+        Assert.Equal(fake, setup.DefaultWho);
 
         var sidebar = new SidebarView(Replies["sidebar"]);
         Assert.Equal(["笔记", "ws"], sidebar.Projects.Select(p => p.Name));

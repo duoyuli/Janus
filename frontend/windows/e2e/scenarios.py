@@ -43,7 +43,7 @@ class Ctx(lib.Ctx):
         stand_in(self.home)
 
     def hire(self):
-        """小周, a digital employee on the scripted agent (`fake`): someone the projects' work goes to."""
+        """小周, a digital employee on the scripted agent (`fake`): someone to give work to. The projects' work goes to that agent itself."""
         self.fake = Fake(self.path("fake"))
         agent = self.api("POST", "/api/setup/agents", {"id": "claude-e2e", "name": "Claude Code", "kind": "claude", "auth": "apikey",
                                                        "envText": f"FAKE_DIR={self.fake.dir}\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"})
@@ -55,7 +55,7 @@ class Ctx(lib.Ctx):
         wait(lambda: self.api("GET", "/api/setup")["agents"][0]["phase"] == "ok", "Agent 检查通过", 90)
 
     def project(self, id_, folder, name=None):
-        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"employee": self.employee}})
+        return self.api("POST", "/api/setup/projects", {"id": id_, "name": name or folder, "path": git_repo(self.path(folder)), "who": {"agent": "claude-e2e"}})
 
     def serve(self, **env):
         """The service, started by the test: the app finds it running. `env` is for the first start and those after it."""
@@ -341,7 +341,7 @@ def staff(ctx):
 
 @scenario("presets")
 def presets(ctx, c):
-    """团队预设：打开选人列表，搜索，用键盘选中，加进队伍、换负责人、开分身，存下来和服务端一致；删除前先问"""
+    """团队预设：打开选人列表，按分组列出、没有「对话」那组，整组加进来再去掉，搜索，用键盘选中，加进队伍、换负责人、开分身，存下来和服务端一致；删除前先问"""
     staff(ctx)
     app = ctx.open()
     app.ready()
@@ -352,15 +352,25 @@ def presets(ctx, c):
 
     st = app.do("fill 名字 发布小队", "click 选人", "shot-frame people-list")
     people = served(ctx, "employees")
-    offered = [e["name"] for e in people.values() if not e.get("archived")]
-    unbound = [e["name"] for e in people.values() if not e.get("agent")]
+    groups = ctx.api("GET", "/api/setup?lang=zh")["employeeGroups"]
+    fixed = {people[e]["name"] for g in groups if g["fixed"] for e in g["employees"]}
+    offered = [e["name"] for e in people.values() if not e.get("archived") and e["name"] not in fixed]
+    unbound = [e["name"] for e in people.values() if not e.get("agent") and e["name"] not in fixed]
     c("Claude Code" in st["clickable"] and set(unbound) & set(st["texts"]) and "还没有绑定 Agent" in st["texts"] and not set(unbound) & set(st["clickable"]), f"选人列表里有 Agent 和数字员工，没绑 Agent 的写明原因、不能选（people-list.png，共 {len(offered)} 位）")
     c(st["focused"] == "找人", f"列表打开后焦点在搜索框（{st['focused']}）")
-    more = next(b for b in st["clickable"] if b.startswith("其余 "))
-    st = app.do(f"click {more}")
-    c(more == f"其余 {len(offered) - 6} 位" and {"小周", "林舟", "韩松"} <= set(st["clickable"]) and set(offered) <= set(st["texts"]), f"先列 6 位，点「{more}」列出全部 {len(offered)} 位，绑了 Agent 的都能选")
+    c({"小周", "林舟", "韩松"} <= set(st["clickable"]) and set(offered) <= set(st["texts"]) and not any(b.startswith("其余 ") for b in st["clickable"]), f"直接列出全部 {len(offered)} 位，绑了 Agent 的都能选")
+    c(fixed and not fixed & set(st["texts"] + st["clickable"]), f"没有「对话」分组的人（{sorted(fixed)}）")
+    titles = [g["title"] for g in groups if g["employees"] and not g["fixed"]]
+    # The panel and the page behind it have words of their own: the headings are the last that say so.
+    at = [len(st["texts"]) - st["texts"][::-1].index(t) for t in ["Agent", *sorted(titles, key=lambda t: t == "未分组")] if t in st["texts"]]
+    c(len(at) == len(titles) + 1 and at == sorted(at), f"Agent 在最前，然后一组一节，未分组在最后（{titles}）")
+    c("全选 研发" in st["clickable"] and not {"全选 未分组", "全选 Agent"} & set(st["clickable"]), "分组能整组选，未分组和 Agent 不能")
+    st = app.do("fill 找人 研发", "click 全选 研发", "shot-frame people-group")
+    c({"移除林舟", "移除韩松", "取消全选 研发"} <= set(st["clickable"]) and "移除小周" not in st["clickable"], "搜组名列出整组，「全选」把整组加进来，按钮变成「取消全选」（people-group.png）")
+    st = app.do("click 取消全选 研发")
+    c("全选 研发" in st["clickable"] and not {"移除林舟", "移除韩松"} & set(st["clickable"]), "「取消全选」把整组去掉")
     st = app.do("fill 找人 ", "letters 审查", "shot-frame people-search")
-    c("韩松" in st["clickable"] and "小周" not in st["clickable"], "输入「审查」，按职责只剩韩松（people-search.png）")
+    c("韩松" in st["clickable"] and "小周" not in st["clickable"] and "全选 研发" not in st["clickable"], "输入「审查」，按职责只剩韩松，不是整组所以没有「全选」（people-search.png）")
     st = app.do("key down")
     c(st["focused"] == "韩松", f"按 ↓ 从搜索框到第一个能选的人（{st['focused']}）")
     st = app.do("key up")

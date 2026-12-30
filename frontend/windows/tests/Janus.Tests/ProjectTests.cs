@@ -10,7 +10,7 @@ public sealed class ProjectTests
 {
     private const string None = """{"projects":[]}""";
     private const string One = """
-        {"projects":[{"id":"p1","name":"账本","path":"C:\\账本","who":{"employee":"zhou"},"whoName":"小周","sharedContext":"一行一笔","aboutYou":true,"readCommits":false,"keeper":{"agent":"codex"}}],"limits":{"sharedContext":5}}
+        {"projects":[{"id":"p1","name":"账本","path":"C:\\账本","who":{"agent":"pi"},"whoName":"Pi","sharedContext":"一行一笔","aboutYou":true,"readCommits":false,"keeper":{"agent":"codex"}}],"limits":{"sharedContext":5}}
         """;
     private const string Sidebar = """{"projects":[{"id":"p1","name":"账本","records":[{"id":"c1","owner":"solo","title":"记一笔","project":"p1","projectName":"账本"}]}]}""";
 
@@ -29,7 +29,7 @@ public sealed class ProjectTests
         var (service, store, _) = Made();
         await store.LoadSetup();
         Assert.True(await store.ChangeProject("p1", "sharedContext", "新的"));
-        Assert.Equal(Json.Parse("""{"id":"p1","name":"账本","path":"C:\\账本","who":{"employee":"zhou"},"sharedContext":"新的","aboutYou":true,"readCommits":false,"keeper":{"agent":"codex"}}"""),
+        Assert.Equal(Json.Parse("""{"id":"p1","name":"账本","path":"C:\\账本","who":{"agent":"pi"},"sharedContext":"新的","aboutYou":true,"readCommits":false,"keeper":{"agent":"codex"}}"""),
             service.Sent.Single().Body);
         Assert.False(await store.ChangeProject("gone", "name", "x"));
         Assert.Equal("这个项目已经不在了", Assert.Single(store.Problems).Problem.Title);

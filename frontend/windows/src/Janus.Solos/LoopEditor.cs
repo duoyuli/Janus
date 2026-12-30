@@ -31,7 +31,7 @@ public sealed partial class LoopEditor : SheetFrame
     private static LoopDraft Start(AppStore store, LoopSheet sheet)
     {
         var project = store.Project(sheet.Project);
-        return sheet.Loop is { } loop ? LoopDraft.Of(loop, project) : LoopDraft.New(project, project?.Who is { } who ? store.CrewOf(who)?.Lead : null);
+        return sheet.Loop is { } loop ? LoopDraft.Of(loop, project) : LoopDraft.New(project);
     }
 
     private LoopEditor(AppStores stores, LoopSheet sheet, Held form) : base(stores.Root, sheet.Loop is null ? L.Text("新建值班") : L.Text("修改值班"),

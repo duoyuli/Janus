@@ -80,8 +80,8 @@ public sealed partial class MemoryPage : View
     private IEnumerable<Keyed> Tidying(Project project, ProjectMemory memory)
     {
         yield return new("line", null, () => new Border { Height = 1, Background = Theme.Line });
-        yield return new("keeper", project.Keeper, () => Parts.Setting(L.Text("由谁整理"), L.Text("隔一阵把重复的合并、过时的改掉"), new WhoField(Store, L.Text("由谁整理"), project.Keeper is { } one ? new Who.Single(one) : null,
-            who => _ = Store.ChangeProject(id, "keeper", (who as Who.Single)?.One.Json ?? Json.Null), teams: false, none: new(L.Text("跟着默认交给的人"), L.Text("团队时是负责人")))));
+        yield return new("keeper", project.Keeper, () => Parts.Setting(L.Text("由谁整理"), L.Text("隔一阵把重复的合并、过时的改掉"), new WhoField(Store, L.Text("由谁整理"), Who.Alone(project.Keeper),
+            who => _ = Store.ChangeProject(id, "keeper", (who as Who.Single)?.One.Json ?? Json.Null), teams: false, none: new(L.Text("跟着项目默认的 Agent"), ""))));
         if (memory.Repository)
             yield return new("commits", project.ReadCommits, () => Parts.Setting(L.Text("从提交记录里学"), L.Text("整理时也读这个仓库新的提交"),
                 new Switch(L.Text("从提交记录里学"), project.ReadCommits, on => Store.ChangeProject(id, "readCommits", on))));

@@ -21,7 +21,7 @@ public sealed class NewProject : Observable
     public NewProject(AppStore root)
     {
         this.root = root;
-        Who = root.Setup?.NewProjectWho;
+        Who = root.Setup?.DefaultWho;
         _ = Look();
     }
 
@@ -32,8 +32,8 @@ public sealed class NewProject : Observable
     public string Into { get; set { if (Fill(ref field, value)) _ = Look(); } } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public string Url { get; set => Fill(ref field, value); } = "";
     public string Name { get; set => Fill(ref field, value); } = "";
-    /// <summary>Who its work goes to by default.</summary>
-    public Who? Who { get; set => Fill(ref field, value); }
+    /// <summary>The Agent its work goes to by default.</summary>
+    public One? Who { get; set => Fill(ref field, value); }
     /// <summary>What is at the folder named; null while that is not known.</summary>
     public FolderFacts? Found { get; private set => Set(ref field, value); }
 

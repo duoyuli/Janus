@@ -52,24 +52,26 @@ public sealed class RosterTests
         Assert.Equal(("两人组（改过）", "临时队伍"), (store.Name(new Who.Team(Crew.Empty with { Preset = "duo" })), store.Name(new Who.Team(Crew.Empty))));
     });
 
+    private static List<PeopleSearch.Row> People(PeopleSearch.Found found) => [.. found.Parts.SelectMany(p => p.People)];
+
     [Fact]
     public void People_are_searched_by_name_in_either_language_and_by_duty() => With(store =>
     {
         var search = new PeopleSearch(store, one => one == Han);
         var all = search.Now;
         Assert.Equal(["Claude Code", "Pi"], all.Agents.Select(r => r.Person.Name));
-        Assert.Equal(["林舟", "韩松", "招聘顾问"], all.Employees.Select(r => r.Person.Name));
+        Assert.Equal(["林舟", "韩松", "招聘顾问"], People(all).Select(r => r.Person.Name));
         // One that cannot work says why and cannot be picked; one already picked can still be let go.
         Assert.Equal(("还没检查过", false), (all.Agents[1].Detail, all.Agents[1].Enabled));
-        Assert.Equal(("没有绑定 Agent", true, true), (all.Employees[1].Detail, all.Employees[1].On, all.Employees[1].Enabled));
+        Assert.Equal(("没有绑定 Agent", true, true), (People(all)[1].Detail, People(all)[1].On, People(all)[1].Enabled));
         Assert.False(search.Searchable);
         search.Query = " zhou ";
-        Assert.Equal(["林舟"], search.Now.Employees.Select(r => r.Person.Name));
+        Assert.Equal(["林舟"], People(search.Now).Select(r => r.Person.Name));
         search.Query = "审";
-        Assert.Equal(["韩松"], search.Now.Employees.Select(r => r.Person.Name));
+        Assert.Equal(["韩松"], People(search.Now).Select(r => r.Person.Name));
         search.Query = "没有";
         Assert.Equal("没有这样的人。", search.Now.Nobody);
-        Assert.Equal(["林舟"], new PeopleSearch(store, _ => false, leads: true).Now.Employees.Select(r => r.Person.Name));
+        Assert.Equal(["林舟"], People(new PeopleSearch(store, _ => false, leads: true).Now).Select(r => r.Person.Name));
     });
 
     [Fact]
@@ -77,14 +79,99 @@ public sealed class RosterTests
     {
         var search = new PeopleSearch(store, _ => false);
         Assert.True(search.Searchable);
-        Assert.Equal((6, 3, "常用的数字员工"), (search.Now.Employees.Count, search.Now.Rest, search.Now.EmployeesTitle));
+        Assert.Equal((6, 3, "常用的数字员工"), (People(search.Now).Count, search.Now.Rest, search.Now.Parts.Single().Title));
         search.Query = "同事";
-        Assert.Equal((9, 0, "数字员工"), (search.Now.Employees.Count, search.Now.Rest, search.Now.EmployeesTitle));
+        Assert.Equal((9, 0, "数字员工"), (People(search.Now).Count, search.Now.Rest, search.Now.Parts.Single().Title));
         search.Query = "";
         search.All = true;
-        Assert.Equal((9, 0), (search.Now.Employees.Count, search.Now.Rest));
+        Assert.Equal((9, 0), (People(search.Now).Count, search.Now.Rest));
         return Task.CompletedTask;
     }, $$"""{"employees":[{{string.Join(',', Enumerable.Range(1, 9).Select(n => $$"""{"id":"e{{n}}","name":"同事 {{n}}"}"""))}}]}""");
+
+    /// <summary>「对话」 is the fixed group; 研发 has 林舟, 韩松, who cannot work now, 苏禾 and one archived; 陈默 is in no group.</summary>
+    private const string Grouped = """
+        {"agents":[{"id":"claude","name":"Claude Code","kind":"claude"}],
+         "employees":[{"id":"friend","name":"老友","duty":"聊天"},{"id":"lin","name":"林舟","duty":"写代码"},{"id":"han","name":"韩松","duty":"审代码","unavailable":"没有绑定 Agent"},{"id":"su","name":"苏禾","duty":"写界面"},
+                      {"id":"old","name":"旧人","archived":true},{"id":"chen","name":"陈默","duty":"写文档"},{"id":"qin","name":"秦越","duty":"写文案"}],
+         "employeeGroups":[{"group":"对话","title":"Chats","fixed":true,"employees":["friend"]},{"group":"","title":"未分组","employees":["chen"]},{"group":"研发","title":"研发","employees":["lin","han","su","old"]},
+                           {"group":"空的","title":"空的","employees":[]},{"group":"市场","title":"市场","employees":["qin"]}],
+         "leads":[{"employee":"lin"},{"agent":"claude"},{"employee":"qin"}],"limits":{"clones":3}}
+        """;
+
+    private static readonly One Friend = new(One.Kind.Employee, "friend"), Su = new(One.Kind.Employee, "su"), Qin = new(One.Kind.Employee, "qin");
+
+    private static IEnumerable<One> In(CrewDraft draft) => draft.Crew.Seats.Select(s => s.Who);
+
+    [Fact]
+    public void Who_may_join_a_team_is_listed_by_group_without_the_fixed_one() => With((store, _) =>
+    {
+        var search = new CrewSearch(store, new(store, new(Friend, [new(Friend)])));
+        Assert.Equal(["Claude Code"], search.Now.Agents.Select(r => r.Person.Name));
+        Assert.Equal([("研发", "研发", 3), ("市场", "市场", 1), ("未分组", null, 1)], search.Now.Parts.Select(p => (p.Title, p.Group, p.People.Count)));
+        Assert.Equal(0, search.Now.Rest);
+        foreach (var words in "老友 Chats 对话 聊天".Split(' '))
+        {
+            search.Query = words;
+            Assert.Equal((0, "没有这样的人。"), (search.Now.Everyone.Count(), search.Now.Nobody));
+        }
+        // Picking one person still offers everyone.
+        Assert.Contains("老友", People(new PeopleSearch(store, _ => false).Now).Select(r => r.Person.Name));
+        // A group's name finds all of it; some of a group are not taken as the group.
+        search.Query = " 研发 ";
+        Assert.Equal(("研发", 3), (search.Now.Parts.Single().Group, People(search.Now).Count));
+        search.Query = "林舟";
+        Assert.Equal((null, 1), (search.Now.Parts.Single().Group, People(search.Now).Count));
+        return Task.CompletedTask;
+    }, Grouped);
+
+    [Fact]
+    public void A_group_joins_as_one_and_leaves_as_one() => With((store, _) =>
+    {
+        var draft = new CrewDraft(store, new(Claude, [new(Claude), new(Su, 2, "写首页")]));
+        var search = new CrewSearch(store, draft);
+        bool Whole() => search.Now.Parts.Single(p => p.Group == "研发").Whole;
+        Assert.False(Whole());
+        search.Turn("研发");
+        // Who cannot work is passed over, and those there stay as they were.
+        Assert.Equal((true, Claude), (Whole(), draft.Crew.Lead));
+        Assert.Equal([new(Claude), new(Su, 2, "写首页"), new Seat(Lin)], draft.Crew.Seats);
+        search.Turn("市场");
+        // One who cannot work, there from before, goes with the group.
+        draft.Toggle(Han);
+        Assert.True(Whole());
+        search.Turn("研发");
+        Assert.Equal([Claude, Qin], In(draft));
+        Assert.False(Whole());
+        search.Turn("没有的组");
+        search.Turn("对话");
+        Assert.Equal([Claude, Qin], In(draft));
+        return Task.CompletedTask;
+    }, Grouped);
+
+    [Fact]
+    public void Somebody_stays_when_a_group_leaves() => With((store, _) =>
+    {
+        Crew all = new(Lin, [new(Su), new(Lin)]);
+        CrewDraft Left(bool emptiable = false)
+        {
+            var draft = new CrewDraft(store, all, emptiable);
+            new CrewSearch(store, draft).Turn("研发");
+            return draft;
+        }
+        Assert.Equal([Lin], In(Left()));
+        Assert.Empty(In(Left(emptiable: true)));
+        var underWay = new CrewDraft(store, new(Lin, [new(Lin), new(Su), new(Qin)]), leadStays: true);
+        new CrewSearch(store, underWay).Turn("研发");
+        Assert.Equal([Lin, Qin], In(underWay));
+        Assert.Equal(Lin, underWay.Crew.Lead);
+        // One of the fixed group who is there already shows in the team, and can go.
+        var old = new CrewDraft(store, new(Lin, [new(Lin), new(Friend)]));
+        Assert.Equal(["林舟", "老友"], old.Rows.Select(r => r.Person.Name));
+        Assert.True(old.Rows.Last().Removable);
+        old.Toggle(Friend);
+        Assert.Equal([Lin], In(old));
+        return Task.CompletedTask;
+    }, Grouped);
 
     [Fact]
     public void With_nobody_at_all_it_says_where_to_begin() => With((store, _) =>

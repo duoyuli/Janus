@@ -11,9 +11,8 @@ public sealed class StartTests
     {
         var service = new FakeService();
         service.Says("/api/setup", """
-            {"agents":[{"id":"codex"}],"employees":[{"id":"zhou","name":"小周"},{"id":"gone","name":"旧人","archived":true}],"presets":[],
-             "projects":[{"id":"ledger","name":"账本","who":{"employee":"zhou"}},{"id":"site","name":"官网","who":{"agent":"codex"}}],
-             "defaultWho":{"temporary":{"agent":"codex"},"project":{"employee":"zhou"}}}
+            {"agents":[{"id":"codex"},{"id":"pi"}],"employees":[{"id":"zhou","name":"小周"},{"id":"gone","name":"旧人","archived":true}],"presets":[],
+             "projects":[{"id":"ledger","name":"账本","who":{"agent":"pi"}},{"id":"site","name":"官网","who":{"agent":"codex"}}],"defaultWho":{"agent":"codex"}}
             """);
         service.Says("/api/start/draft", """{"problems":[],"controls":[]}""");
         service.Says("/api/start", """{"id":"s1","owner":"solo"}""");
@@ -23,16 +22,16 @@ public sealed class StartTests
     }
 
     private static Who Employee(string id) => new Who.Single(new(One.Kind.Employee, id));
-    private static readonly Who Codex = new Who.Single(new(One.Kind.Agent, "codex"));
+    private static readonly Who Codex = new Who.Single(new(One.Kind.Agent, "codex")), Pi = new Who.Single(new(One.Kind.Agent, "pi"));
 
     [Fact]
     public void Who_does_it_follows_the_project_until_someone_is_picked() => OneThread.Run(async () =>
     {
         var (_, root) = await Service();
         var start = new StartStore(root, new(root));
-        Assert.Equal(("ledger", Employee("zhou")), (start.Project?.Id, start.Who));
-        start.PickWho(Codex);
-        Assert.Equal(Codex, start.Who);
+        Assert.Equal(("ledger", Pi), (start.Project?.Id, start.Who));
+        start.PickWho(Employee("zhou"));
+        Assert.Equal(Employee("zhou"), start.Who);
         start.PickProject("site");
         Assert.Equal(("site", Codex), (start.Project?.Id, start.Who));
         start.PickProject(null);
@@ -63,7 +62,7 @@ public sealed class StartTests
         Assert.Equal(new Screen.Record("s1", Owner.Solo), root.Screen);
         Assert.Equal("", start.Text);
         var sent = service.Sent.Single(s => s.Path == "/api/start").Body;
-        Assert.Equal(Json.Parse("""{"who":{"employee":"zhou"},"project":"ledger","controls":{"model":"big"},"text":"理一理账"}"""), sent);
+        Assert.Equal(Json.Parse("""{"who":{"agent":"pi"},"project":"ledger","controls":{"model":"big"},"text":"理一理账"}"""), sent);
     });
 
     /// <summary>The service as it answers while Codex is out of quota and Claude could take over: it suggests that until it is told otherwise.</summary>
@@ -146,7 +145,7 @@ public sealed class StartTests
         service.Says("/api/projects/inspect", """{"exists":false,"text":"没有这个文件夹"}""");
         service.Says("/api/setup/projects", """{"id":"new"}""");
         var made = new NewProject(root) { Pause = TimeSpan.FromMilliseconds(5) };
-        Assert.Equal((Employee("zhou"), "先选一个文件夹"), (made.Who, made.Missing));
+        Assert.Equal((new One(One.Kind.Agent, "codex"), "先选一个文件夹"), (made.Who, made.Missing));
         made.Path = "~/nowhere";
         await OneThread.Until(() => made.Found is not null, "what is there");
         Assert.Equal("这个文件夹不存在", made.Missing);
@@ -168,7 +167,7 @@ public sealed class StartTests
         made.Name = "笔记";
         await made.Save();
         var bodies = service.Sent.Where(s => s.Path == "/api/setup/projects").Select(s => s.Body).ToList();
-        Assert.Equal("~/code", bodies[0]["path"].Str);
+        Assert.Equal(("~/code", Codex.Json), (bodies[0]["path"].Str, bodies[0]["who"]));
         // Where they go is written whole, as Windows has it.
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.Equal(Json.Of(("git", Json.Of(("url", "https://example.com/a.git"), ("into", home)))), bodies[1]["from"]);
@@ -244,7 +243,7 @@ public sealed class StartTests
 
         service.Says("/api/setup", """
             {"agents":[{"id":"codex"}],"employees":[{"id":"zhou","name":"小周"},{"id":"new","name":"文案"}],"presets":[],"leads":[{"agent":"codex"}],
-             "projects":[{"id":"ledger","name":"账本","who":{"employee":"zhou"}},{"id":"site","name":"官网","who":{"agent":"codex"}}]}
+             "projects":[{"id":"ledger","name":"账本","who":{"agent":"codex"}},{"id":"site","name":"官网","who":{"agent":"codex"}}]}
             """);
         await root.LoadSetup();
         start.PickProject("ledger");
@@ -257,7 +256,7 @@ public sealed class StartTests
 
     private static readonly One Zhou = new(One.Kind.Employee, "zhou"), Han = new(One.Kind.Employee, "han"), Lin = new(One.Kind.Employee, "lin"), Agent = new(One.Kind.Agent, "codex");
 
-    /// <summary>小周 and 韩松 cannot lead; 林舟 and Codex can. 两人组 is 林舟 and Codex, and 官网 goes to it.</summary>
+    /// <summary>小周 and 韩松 cannot lead; 林舟 and Codex can. 两人组 is 林舟 and Codex.</summary>
     private static async Task<(FakeService, AppStore, StartStore)> Several()
     {
         var (service, root) = await Service();
@@ -269,7 +268,7 @@ public sealed class StartTests
     private static string Saved(string job) => $$$"""
         {"agents":[{"id":"codex","name":"Codex"}],"employees":[{"id":"zhou","name":"小周"},{"id":"han","name":"韩松"},{"id":"lin","name":"林舟"}],"leads":[{"employee":"lin"},{"agent":"codex"}],"limits":{"clones":3},
          "presets":[{"id":"duo","name":"两人组","lead":{"employee":"lin"},"seats":[{"employee":"lin"},{"agent":"codex","job":"{{{job}}}"}]}],
-         "projects":[{"id":"ledger","name":"账本","who":{"employee":"zhou"}},{"id":"site","name":"官网","who":{"preset":"duo"}}]}
+         "projects":[{"id":"ledger","name":"账本","who":{"agent":"codex"}},{"id":"site","name":"官网","who":{"agent":"codex"}}]}
         """;
 
     private static Crew Crew(StartStore start) => Assert.IsType<Who.Team>(start.Who).Crew;
@@ -279,6 +278,7 @@ public sealed class StartTests
     {
         var (_, _, start) = await Several();
         start.Enter(new("ledger"));
+        start.PickWho(Employee("zhou"));
         // Closing the list with nobody picked leaves the one there was.
         start.Gather();
         start.Team.Toggle(Zhou);
@@ -310,7 +310,7 @@ public sealed class StartTests
         start.Team.Toggle(Lin);
         Assert.IsType<Who.Team>(start.Who);
         start.PickProject("site");
-        Assert.Equal((new Who.Preset("duo"), "做个网店", 1), (start.Who, start.Text, start.Images.Count));
+        Assert.Equal((Codex, "做个网店", 1), (start.Who, start.Text, start.Images.Count));
         start.PickProject(null);
         Assert.False(start.Who is Who.Team or Who.Preset);
     });
@@ -321,11 +321,12 @@ public sealed class StartTests
         var (service, _, start) = await Several();
         service.Says("/api/start", """{"id":"r1","owner":"run"}""");
         start.Enter(new("ledger"));
+        start.PickWho(Employee("zhou"));
         start.Team.Toggle(Lin);
         start.Team.Clones(Zhou, 2);
         await start.Start();
         Assert.Equal(Json.Parse("""{"team":{"lead":{"employee":"lin"},"seats":[{"employee":"zhou","clones":2},{"employee":"lin"}]}}"""), service.Sent.Last(s => s.Path == "/api/start").Body["who"]);
-        Assert.Equal(("", Employee("zhou")), (start.Text, start.Who));
+        Assert.Equal(("", Codex), (start.Text, start.Who));
     });
 
     /// <summary>Another at work in the folder means a copy: the page asks again, and not for what changes nothing of that.</summary>
@@ -354,6 +355,7 @@ public sealed class StartTests
     {
         var (service, _, start) = await Several();
         start.Enter(new("site"));
+        start.PickWho(new Who.Preset("duo"));
         await OneThread.Until(() => start.Draft is not null, "what the server says");
         var before = service.Count("POST /api/start/draft");
         start.Team.Job(Agent, "对");
@@ -369,6 +371,7 @@ public sealed class StartTests
         var (service, _, start) = await Several();
         service.Says("/api/start/draft", """{"quota":[{"agent":{"id":"codex","name":"Codex"},"instead":{"agent":"claude","name":"Claude"}}],"swap":{"codex":"claude"}}""");
         start.Enter(new("site"));
+        start.PickWho(new Who.Preset("duo"));
         await start.ReadDraft();
         start.TurnSwap(start.Draft!.Quota.Single());
         start.Team.Job(Agent, "对账");
@@ -384,6 +387,7 @@ public sealed class StartTests
     {
         var (service, root, start) = await Several();
         start.Enter(new("site"));
+        start.PickWho(new Who.Preset("duo"));
         Assert.Equal(("两人组", false), (start.From?.Name, start.Altered));
         start.Team.Job(Agent, "对账");
         Assert.Equal(("duo", true), (Crew(start).Preset, start.Altered));
