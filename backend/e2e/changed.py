@@ -139,16 +139,16 @@ def choose(base, repo=r.ROOT):
         elif not r.OUTSIDE.search(f):
             chosen.unknown.append(f)
     for at, of in by_area.values():
-        why = f"{at.name}（{few(of)}）"
         ours, theirs = [f for f in of if f.startswith("frontend/macos/")], [f for f in of if f.startswith("frontend/windows/")]
-        service = len(of) > len(ours) + len(theirs)
+        service = [f for f in of if f not in ours + theirs]
         if ours or service:
-            chosen.add("mac", why, set(at.mac))
+            chosen.add("mac", f"{at.name}（{few(service + ours)}）", set(at.mac))
         if service:
             for command in at.also:
                 chosen.commands.append(command)
-                chosen.said["mac"].append(f"{why}：{command}")
-        chosen.add("windows", why, {f"scenarios:{n}" for n in at.service if service} | {f"window:{n}" for n in at.window if theirs})
+                chosen.said["mac"].append(f"{at.name}（{few(service)}）：{command}")
+        if windows := {f"scenarios:{n}" for n in at.service if service} | {f"window:{n}" for n in at.window if theirs}:
+            chosen.add("windows", f"{at.name}（{few(service + theirs)}）", windows)
     for system, paths, what in OTHERS:
         if of := [f for f in files if re.search(paths, f)]:
             if system == "windows":

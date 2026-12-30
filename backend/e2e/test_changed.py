@@ -113,6 +113,11 @@ class Choosing(unittest.TestCase):
         chosen = self.choose("frontend/macos/Sources/JanusSolos/MemoryView.swift")
         self.assertEqual((chosen.mac, chosen.windows, chosen.commands), ({"memory"}, set(), [c.BUILD]))
 
+    def test_each_system_is_told_of_its_own_files(self):
+        chosen = self.choose("frontend/macos/Sources/JanusPeople/WhoPicker.swift", "frontend/windows/src/Janus.People/WhoPicker.cs")
+        self.assertIn("WhoPicker.swift）", chosen.said["mac"][-1])
+        self.assertIn("（frontend/windows/src/Janus.People/WhoPicker.cs）", chosen.said["windows"][-1])
+
     def test_what_meets_the_system_runs_on_both(self):
         chosen = self.choose("backend/crates/janus-base/src/process.rs")
         self.assertIn("processes", chosen.mac)
