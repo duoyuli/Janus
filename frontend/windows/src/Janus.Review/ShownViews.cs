@@ -15,7 +15,6 @@ namespace Janus.Review;
 /// done to work that is there already. The server says all of it; here is only how it is laid out.
 /// </summary>
 /// <param name="beside">Where the links in what was written lead.</param>
-// @project-doc docs/architecture/20261227-windows_app.md#windows_ui
 public sealed class ShownViews(IDoors doors, Beside? beside = null)
 {
     /// <summary>A line is as wide as its words, a name in it no wider than this.</summary>
