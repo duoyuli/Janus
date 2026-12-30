@@ -54,7 +54,7 @@ def run(ctx, c):
     ctx.api("POST", "/api/steward/collect", timeout=60)
 
     trouble = lambda view: [m["text"] for m in view["messages"] if m["kind"] == "trouble"]  # noqa: E731
-    overview = lambda: said(ask(ctx, "Janus 现在正常吗", call("overview", {})))  # noqa: E731
+    overview = lambda: said(ask(ctx, "Janus 现在正常吗", call("status", {})))  # noqa: E731
     said = lambda answer: next(m["text"] for m in server()["messages"] if m["id"] == answer["id"])  # noqa: E731
 
     def told(n, what):

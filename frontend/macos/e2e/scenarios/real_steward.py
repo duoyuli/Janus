@@ -27,8 +27,7 @@ from scenarios.steward import PNG, same_view, shot
 FRONT = sorted(["search_items", "read_item", "search_conversation", "wiki_pages", "read_page", "wiki_search", "edit_page",
                 "add_follow_up", "update_follow_up", "close_follow_up", "propose_routine", "set_routine", "shell",
                 # Handing work off: to a temporary chat when no project is on; every project and run seen.
-                "overview", "list_projects", "run_status", "dispatch", "tell_run", "answer_run", "stop_run",
-                "retry_run", "wake_loop"])
+                "dispatch", "send", "status", "stop"])
 
 
 def _text(message):

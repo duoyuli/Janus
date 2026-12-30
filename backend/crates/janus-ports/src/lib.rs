@@ -26,6 +26,7 @@ use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::NewGoal;
 use janus_model::session::SessionKey;
 use janus_model::session::first_asked::{FirstAsked, Returned};
+use janus_model::shown::{Asked, LeftWork};
 use janus_model::tools::Tools;
 use janus_model::who::Team;
 use janus_session::Deleted;
@@ -33,7 +34,7 @@ use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use janus_session::first_asked::Stands;
 use janus_session::serve::Caller;
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
@@ -169,6 +170,15 @@ pub trait SoloStarts: Send + Sync {
     /// picked for it.
     fn start_chat(&self, c: NewChat, origin: RunOrigin) -> Result<String>;
 
+    /// Outside a Git repository work is done in the folder itself, so one piece at a time: what someone
+    /// else handed out in `project`, but `but`, that may still change its folder, as its title and id.
+    /// `None` when there is none, or in a repository, where each has a copy.
+    fn folder_taken(&self, project: &str, but: &str) -> Result<Option<String>>;
+
+    /// What chat or Loop's session `place` handed out that goes on when that itself is stopped, each as its
+    /// title and id; what the person took over is theirs and not listed.
+    fn still_out(&self, place: &str) -> Result<Vec<String>>;
+
     /// Every project's Loops, each with whether it is awake now.
     fn loops(&self) -> Result<Vec<LoopGlance>>;
 
@@ -268,6 +278,39 @@ pub trait Records: Send + Sync {
         id: &'a str,
         req: &'a ActionRequest,
     ) -> Boxed<'a, std::result::Result<ActionReply, Refused>>;
+}
+
+/// What the steward's conversation shows of the records it tells of, drawn as a chat's page draws those it
+/// handed out. The pages answer it.
+pub trait WorkShown: Send + Sync {
+    /// Each of `work` as its card in `l`, in their order, the words with it saying where it went.
+    fn work(&self, work: &[(RecordRow, String)], l: Lang) -> Result<Vec<Value>>;
+
+    /// What chat `row` had handed out by `until` (ms) that goes on now, for the person to
+    /// stop one by one; none they took over.
+    fn left_going(&self, row: &RecordRow, until: i64, l: Lang) -> Result<Vec<LeftWork>>;
+
+    /// The requests `asks` as cards in `l`, those still on record.
+    fn asked(&self, asks: &[AskNumber], l: Lang) -> Result<AsksShown>;
+}
+
+/// A request by the number it has where it is shown.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct AskNumber {
+    /// The record that asks, and the request's key there.
+    pub record: String,
+    pub key: String,
+    pub n: i64,
+}
+
+/// Requests as cards (`WorkShown::asked`).
+#[derive(Default)]
+pub struct AsksShown {
+    /// Each request's, by its number.
+    pub asked: HashMap<i64, Asked>,
+    /// What the person answers those that wait for them with, as a chat's page has them for the work it
+    /// handed out (`cards`).
+    pub cards: Vec<Value>,
 }
 
 /// What the other parts read off a record's view: where a goal run is (the steward), who has a

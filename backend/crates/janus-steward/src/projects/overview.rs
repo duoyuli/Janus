@@ -1,15 +1,16 @@
-//! The steward's overview (`overview`): what is at work across every project and chat, what waits on
-//! the person and which runs failed or stopped, each with its id, and how Janus itself is
-//! (`crate::health`); in plain lines, as WeChat shows them. Each part is what the app's own lists
-//! and inbox have (`Records::listed`, `Records::inbox`, the Loops' clocks through
-//! `SoloStarts::loops`), not worked out again here. One coarse tool, not one for each part: a small
-//! model picks the right one of a few more often. With a project it is that one's (`one_project`).
+//! How everything stands (`status` with no id): what is at work across every project and chat, what waits
+//! on the person and which runs failed or stopped, each with its id; which projects and Loops there
+//! are and who work can go to; and how Janus itself is (`crate::health`); in plain lines, as WeChat shows
+//! them. Each part is what the app's own lists and inbox have (`Records::listed`, `Records::inbox`,
+//! the Loops' clocks through `SoloStarts::loops`), not worked out again here.
 
+use super::status::under;
 use super::*;
 use crate::store::projects::StewardProjectsDb;
 use janus_kernel::records::RecordsDb;
 use janus_model::inbox::InboxEntry;
 use janus_model::inbox::InboxKind;
+use janus_model::loops::LoopGlance;
 use janus_model::record::SoloKind;
 use std::collections::HashSet;
 
@@ -42,7 +43,8 @@ impl Part {
 }
 
 impl Steward {
-    /// What is at work and what waits on the person, across every project and chat.
+    /// What is at work and what waits on the person, across every project and chat, and what there is to
+    /// hand work to.
     pub(super) fn overview(&self, l: Lang) -> Result<String> {
         use RecordStatus::*;
         let projects = self.library.projects()?;
@@ -87,7 +89,8 @@ impl Steward {
             })
             .collect();
         let mut runs_total = goals_total;
-        for def in self.ports.solos.loops()? {
+        let loops = self.ports.solos.loops()?;
+        for def in &loops {
             if !def.awake {
                 continue;
             }
@@ -122,8 +125,7 @@ impl Steward {
                 }
             };
             let n = self.entry_number(e)?.map(|n| format!(" #{n}")).unwrap_or_default();
-            let text = janus_base::text::one_line(&e.text, 200);
-            let text = if text.is_empty() { String::new() } else { format!("：{text}") };
+            let text = under(&janus_base::text::one_line(&e.text, 200), "    ");
             Ok(format!("- {} · {place}{off} · {} · {}{n} · {}{text}", e.run, e.run_title, e.label, e.title))
         };
         // Only the lines shown are written out: an entry's line reads its #N.
@@ -134,6 +136,7 @@ impl Steward {
         };
         let part = |title: String, p: Part| p.text(&title, l);
         let mut out = vec![
+            quote::quoted_note(l).to_string(),
             part(
                 tr!(l, "在做的任务和值班", "Runs and Loops at work"),
                 Part { lines: runs, total: runs_total, more: more_goals },
@@ -145,6 +148,33 @@ impl Steward {
         if !inbox.later.is_empty() {
             out.push(tr!(l, "用户推迟了 {} 件。", "The person put {} off for later.", inbox.later.len()));
         }
+        let s = self.steward_settings()?;
+        let mut there_are = vec![];
+        for p in &projects {
+            let folder = std::path::Path::new(&p.path).file_name().map(|f| f.to_string_lossy().to_string());
+            let goes = match s.auto_dispatches(&p.id) {
+                true => tr!(l, "派活直接派出", "work goes at once"),
+                false => tr!(l, "派活先起草，等用户确认", "work is drafted for the person's go"),
+            };
+            let mut lines = vec![tr!(
+                l,
+                "- {}（{}）· 文件夹 {} · {goes}",
+                "- {} ({}) · folder {} · {goes}",
+                p.name,
+                p.id,
+                folder.unwrap_or_default()
+            )];
+            lines.extend(loops.iter().filter(|d| d.project == p.id).map(|d| format!("  {}", loop_line(d, l))));
+            there_are.push(lines.join("\n"));
+        }
+        let total = there_are.len();
+        out.push(part(tr!(l, "项目", "Projects"), Part { lines: there_are, total, more: false }));
+        let roster = self.library.roster(l);
+        out.push(tr!(
+            l,
+            "能派给谁（不写 to 就交给项目的接口人）：\n{roster}",
+            "Who work can go to (left out: the project's liaison):\n{roster}"
+        ));
         out.push(tr!(l, "Janus 自身：\n{}", "Janus itself:\n{}", self.janus_lines(l)?.join("\n")));
         Ok(out.join("\n\n"))
     }
@@ -210,9 +240,15 @@ impl SeenOnly {
     }
 }
 
-/// A project as the overview names it, the way the conversation does: 「name」项目, the name project.
+/// A project as the overview names it: 「name」项目, the name project.
 fn project_words(name: String, l: Lang) -> String {
-    PassedTo::Team { project: name }.words(l)
+    tr!(l, "「{name}」项目", "the {name} project")
+}
+
+/// A Loop in a line, by its id and what it is called.
+pub(super) fn loop_line(d: &LoopGlance, l: Lang) -> String {
+    let paused = if d.paused { tr!(l, "（暂停了）", " (paused)") } else { String::new() };
+    tr!(l, "- 值班 {} · {}{paused}", "- Loop {} · {}{paused}", d.id, d.title)
 }
 
 #[cfg(test)]

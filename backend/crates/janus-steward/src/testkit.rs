@@ -124,7 +124,8 @@ pub fn steward_with(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Steward> {
         solos: nothing.clone(),
         records: nothing.clone(),
         views: nothing.clone(),
-        memory: nothing,
+        memory: nothing.clone(),
+        shown: nothing,
     };
     let steward = Steward::new(sessions, agents, library.clone(), steward, ports);
     k.listen(vec![janus_kernel::told::weakly(&library), janus_kernel::told::weakly(&steward)]);
@@ -289,6 +290,14 @@ impl janus_ports::SoloStarts for Nothing {
         bail!("no chats in this test")
     }
 
+    fn folder_taken(&self, _: &str, _: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
+
+    fn still_out(&self, _: &str) -> Result<Vec<String>> {
+        Ok(vec![])
+    }
+
     fn loops(&self) -> Result<Vec<LoopGlance>> {
         Ok(vec![])
     }
@@ -348,6 +357,20 @@ impl janus_ports::Records for Nothing {
         _: &'a ActionRequest,
     ) -> Boxed<'a, std::result::Result<ActionReply, Refused>> {
         Box::pin(async { Err(Refused::NotFound) })
+    }
+}
+
+impl janus_ports::WorkShown for Nothing {
+    fn work(&self, _: &[(RecordRow, String)], _: Lang) -> Result<Vec<Value>> {
+        Ok(vec![])
+    }
+
+    fn left_going(&self, _: &RecordRow, _: i64, _: Lang) -> Result<Vec<janus_model::shown::LeftWork>> {
+        Ok(vec![])
+    }
+
+    fn asked(&self, _: &[janus_ports::AskNumber], _: Lang) -> Result<janus_ports::AsksShown> {
+        Ok(Default::default())
     }
 }
 

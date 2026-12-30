@@ -1381,7 +1381,6 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
             }),
             to: to_team("ws"),
             goal: "修好白屏".into(),
-            context: String::new(),
             state: DispatchState::Dispatched,
             code: None,
             run: Some(run.into()),
@@ -1494,7 +1493,6 @@ async fn a_note_waits_out_a_paused_token() {
         }),
         to: to_team("ws"),
         goal: "修好白屏".into(),
-        context: String::new(),
         state: DispatchState::Dispatched,
         code: None,
         run: Some("r-p".into()),
@@ -1567,7 +1565,6 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
             }),
             to: to_team("ws"),
             goal: format!("修 {run}"),
-            context: String::new(),
             state: DispatchState::Dispatched,
             code: None,
             run: Some(run.into()),
@@ -1597,7 +1594,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     let m = Message {
         id: "n-q".into(),
         kind: MessageKind::Team,
-        text: format!("「ws」项目 · 提问 #{n} · 问\n用 A 还是 B？"),
+        text: format!("「ws」项目的团队「临时队伍」 · 提问 #{n} · 问\n用 A 还是 B？"),
         at: janus_base::util::now_ms(),
         via: Via::Wechat,
         images: vec![],
@@ -1625,7 +1622,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     let (context, digest) = texts_sent(&s)[1].clone();
     assert_eq!(context, "ctx-2");
     assert!(
-        digest.starts_with("期间有 2 件事：\n- 「ws」项目 · 失败 · 修 r-a\n- 「ws」项目 · 失败 · 修 r-b\n"),
+        digest.starts_with("期间有 2 件事：\n- 「ws」项目的团队「临时队伍」 · 失败 · 修 r-a\n- 「ws」项目的团队「临时队伍」 · 失败 · 修 r-b\n"),
         "{digest}"
     );
     assert!(!digest.contains("用 A 还是 B"), "{digest}");
@@ -1682,7 +1679,6 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
             asked: Asked::Message(Said { id: "u1".into(), via, at: 1, words: "修".into() }),
             to: to_team("ws"),
             goal: format!("修 {run}"),
-            context: String::new(),
             state: DispatchState::Dispatched,
             code: None,
             run: Some(run.into()),
@@ -1709,7 +1705,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     );
     assert_eq!(both.via, Via::Wechat);
     let alone = notes.iter().find(|m| m.text.contains("修 r-c")).unwrap();
-    assert!(alone.text.starts_with("「ws」项目 · 失败 · 修 r-c"), "{}", alone.text);
+    assert!(alone.text.starts_with("「ws」项目的团队「临时队伍」 · 失败 · 修 r-c"), "{}", alone.text);
     assert_eq!((alone.via, app.k.db.outbox(&alone.id).unwrap()), (Via::App, None), "the app's alone, not to WeChat");
 
     s.lock()
@@ -1720,7 +1716,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     let (_, digest) = texts_sent(&s)[1].clone();
     assert!(
         digest.starts_with(
-            "期间有 3 件事：\n- 「ws」项目 · 失败 · 修 r-d\n- 「ws」项目 · 失败 · 修 r-a\n- 「ws」项目 · 失败 · 修 r-b\n"
+            "期间有 3 件事：\n- 「ws」项目的团队「临时队伍」 · 失败 · 修 r-d\n- 「ws」项目的团队「临时队伍」 · 失败 · 修 r-a\n- 「ws」项目的团队「临时队伍」 · 失败 · 修 r-b\n"
         ),
         "{digest}"
     );

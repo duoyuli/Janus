@@ -614,15 +614,10 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "update_follow_up",
             "close_follow_up",
             "search_conversation",
-            "overview",
-            "list_projects",
-            "run_status",
             "dispatch",
-            "tell_run",
-            "answer_run",
-            "stop_run",
-            "retry_run",
-            "wake_loop",
+            "send",
+            "status",
+            "stop",
             "propose_routine",
             "set_routine",
             "shell"
@@ -1266,8 +1261,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let front: Vec<String> = read
         .iter()
         .chain(&["edit_page", "add_follow_up", "update_follow_up", "close_follow_up", "search_conversation"])
-        .chain(&["overview", "list_projects", "run_status", "dispatch", "tell_run", "answer_run"])
-        .chain(&["stop_run", "retry_run", "wake_loop", "propose_routine", "set_routine"])
+        .chain(&["dispatch", "send", "status", "stop", "propose_routine", "set_routine"])
         .map(|s| s.to_string())
         .collect();
     assert_eq!(names(Job::Reply, false, false), front);
@@ -1327,11 +1321,9 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     }
     for (tool, args) in [
         ("dispatch", handoff),
-        ("tell_run", json!({ "run": "r-x", "text": "停下" })),
-        ("answer_run", json!({ "n": 1, "choice": "A" })),
-        ("stop_run", json!({ "run": "r-x" })),
-        ("retry_run", json!({ "run": "r-x" })),
-        ("wake_loop", json!({ "loop": "l-x" })),
+        ("send", json!({ "to": "r-x", "text": "停下" })),
+        ("send", json!({ "to": "#1", "text": "选 A" })),
+        ("stop", json!({ "id": "r-x" })),
         ("set_routine", json!({ "routine": 1, "do": "delete" })),
     ] {
         let (text, error) = app.steward_tool(w.with(Job::Brief), tool, &args, Lang::Zh).await;

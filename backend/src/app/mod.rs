@@ -168,6 +168,7 @@ impl App {
                 records: holding.clone(),
                 views: views.clone(),
                 memory: memories,
+                shown: pages.clone(),
             },
         );
         let access = janus_access::Access::new(k.clone());

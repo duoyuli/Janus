@@ -1602,11 +1602,14 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("/allow\"", "/collect-kind\"", false),
     ("allow_skipped", "collect_kind", false),
     ("AllowAsk", "CollectKindAsk", false),
-    // The steward's tools for a run it dispatched.
-    ("team_status", "run_status", false),
-    ("tell_team", "tell_run", false),
-    ("stop_team", "stop_run", false),
-    ("answer_team", "answer_run", false),
+    // The steward's tools for the projects, the ones several roles hold (`CommonTool`).
+    ("team_status", "status", false),
+    ("tell_team", "send", false),
+    ("stop_team", "stop", false),
+    ("answer_team", "send", false),
+    ("tell_run", "send", true),
+    ("answer_run", "send", true),
+    ("list_projects", "status", true),
     ("sinceDays", "since_days", false),
     // The teams' messages in the conversation (团队消息).
     ("steward_team_notes", "steward_team_messages", false),

@@ -3,6 +3,7 @@
 //! and the activity. The app only lays it out.
 
 mod activity;
+mod handed;
 mod wechat;
 
 pub(crate) use wechat::brief_delivery;
@@ -25,7 +26,6 @@ use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::text::Clock;
 use janus_base::tr;
-use janus_kernel::records::RecordsDb;
 use serde_json::{Value, json};
 use wechat::{delivery, unanswered_because};
 
@@ -147,7 +147,8 @@ impl Steward {
         let parts = self.team_message_parts_of(&rows, l)?;
         let drafts: Vec<&str> = rows.iter().filter(|m| m.kind == MessageKind::Routine).map(|m| m.id.as_str()).collect();
         let routines = self.k.db.routine_names(&drafts)?;
-        let kind_of = |run: &str| self.k.db.record(run).ok().flatten().map(|r| r.kind);
+        let handed = self.handed_view(&week, l)?;
+        let asks = self.asks_view(&parts, l)?;
         let mut messages: Vec<Value> = rows
             .iter()
             .map(|m| {
@@ -166,7 +167,12 @@ impl Steward {
                     },
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
-                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), kind_of, l),
+                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
+                    // The work it handed out, as it stands now, and the lines of what else it did to work.
+                    "dispatched": handed.dispatched.get(&m.id),
+                    "acts": handed.acts.get(&m.id),
+                    // What a run's note asks, as its card; what answers it is in `cards`.
+                    "asked": asks.of.get(&m.id),
                     "via": m.via,
                     // The person's messages from WeChat are marked so.
                     "viaLabel": (m.kind == MessageKind::User && m.via == Via::Wechat).then(|| tr!(l, "微信", "WeChat")),
@@ -181,7 +187,7 @@ impl Steward {
                     // A run's note's parts, the brief a brief's line opens, or the routine a draft is
                     // of; null for the others.
                     "parts": match m.kind {
-                        MessageKind::Team => self.team_message_parts(m, &parts, l),
+                        MessageKind::Team => self.team_message_parts(m, &parts, asks.of.contains_key(&m.id), l),
                         MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
                         MessageKind::Routine => routines.get(&m.id).map_or(Value::Null, |(n, name)| {
                             json!({ "routine": n, "title": tr!(l, "例行「{name}」的草稿", "Draft from the routine \"{name}\"") })
@@ -363,8 +369,8 @@ impl Steward {
                 // new that widens what it may do is said here, rather than put behind a switch.
                 "actsNote": here!(
                     l,
-                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话把事交给里面的接口人，由它派出去，也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你问起某个项目、任务或对话时，和每天写简报时，它能读里面的内容，包括 Agent 的回答和工具记录，不管是谁开的，里面的密钥也不遮，读到的发给你选的模型；你自己开的对话它只能看，不能在里面说话。你同意的例行，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。它没有专门改这些的工具，但你让它做时，它能用命令改 Janus 的设置。",
-                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it passes work to the liaison there, who has it done, and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. When you ask about a project, a run or a chat, and when it writes the daily brief, it can read what is in it, agents' answers and tool records included, whoever started it, keys in it not masked, and what it reads goes to your model; the chats you started it only looks at and cannot speak in. A routine you agreed to it does on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It has no tool made for changing these, but when you ask it to, it can change Janus's settings with commands."
+                    "它能以你的账号在这台 Mac 上运行命令，也能调用资源库里的工具。这些直接执行，不先问你，也不能撤销；每次都记进操作记录。命令读得到你能读的所有文件，「不带给 Agent 的路径」对它不起作用。它看得到你的所有项目，能照你的话把事交给里面的接口人，由它派出去；你点名 Agent 或团队时直接交给它，它做的改动没有接口人核对；它也能停止、继续里面的任务；你让它做的事先给你看草稿，你点「派出」才开始；在项目页上打开「让管家直接开工」的项目，马上开始。你问起某个项目、任务或对话时，和每天写简报时，它能读里面的内容，包括 Agent 的回答和工具记录，不管是谁开的，里面的密钥也不遮，读到的发给你选的模型；你自己开的对话它只能看，不能在里面说话。你同意的例行，它到时候自己读信息源和连接的账号来写草稿，读到的内容会发给模型；这时它不能运行命令、派活或发送。你加上「Agent 会话」后，它把选中的整个会话存在这台 Mac 上，包括 Agent 的回答和工具记录，里面的密钥也不遮；你问起以前的事时它从里面查，查到的内容发给你选的模型。它也看得到 Janus 自己的状况：各 Agent 的登录、检查和额度，运行组件，信息源，Wiki 同步和微信；你问到时会发给模型。出了要你处理的事，或额度快用完时，Janus 会写进对话。它没有专门改这些的工具，但你让它做时，它能用命令改 Janus 的设置。",
+                    "It can run commands on this Mac as you, and call the tools in your library. These run at once, without asking you first, and cannot be undone; each goes in the activity. Its commands can read every file you can: Paths Not Shared with Agents does not apply to it. It sees all your projects, and as you say it passes work to the liaison there, who has it done, or straight to the Agent or the team you name, whose changes no liaison checks, and stops or continues their runs; you see a draft first, and it starts when you click Dispatch; in a project whose page has \"Let the steward start work directly\" on, it starts right away. When you ask about a project, a run or a chat, and when it writes the daily brief, it can read what is in it, agents' answers and tool records included, whoever started it, keys in it not masked, and what it reads goes to your model; the chats you started it only looks at and cannot speak in. A routine you agreed to it does on its own when the time comes: it reads the sources and connected accounts to write a draft, and what it reads goes to the model; it cannot run commands, dispatch or send then. Once you add Agent sessions, it keeps the whole of each session you pick on this Mac, agents' answers and tool records included, keys in them not masked; when you ask about earlier work it looks there, and what it finds goes to your model. It also sees how Janus itself is: each Agent's sign-in, check and quota, the runtimes, sources, wiki sync and WeChat; this goes to the model when you ask. When something needs you, or a quota is almost used up, Janus writes it in the conversation. It has no tool made for changing these, but when you ask it to, it can change Janus's settings with commands."
                 ),
                 // Whether chats and runs get 「关于你」, and what they get now.
                 "aboutYou": {
@@ -407,6 +413,8 @@ impl Steward {
             "noBrief": no_brief,
             "briefs": crate::briefs::brief_list(&briefs, &c, l),
             "messages": messages,
+            // What the person answers those of the messages' `asked` that wait for them with.
+            "cards": asks.cards,
             "sources": source_rows,
             "sessions": crate::sources::sessions_words(&self.k.cfg.host_home, l),
             "wiki": wiki,
@@ -610,8 +618,8 @@ mod tests {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };
         let s = |x: &str| x.to_string();
-        let team = || PassedTo::Team { project: s("Site") };
-        let chat = || PassedTo::Chat { with: s("Codex") };
+        let team = || PassedTo::Team { project: s("Site"), team: s("Crew") };
+        let chat = || PassedTo::Chat { with: s("Codex"), project: None };
         let wiki = |author| {
             ActivityData::Wiki(WikiLog { page: s("people/ada.md"), commit: s("c"), author, line: s("added her role") })
         };
@@ -683,7 +691,7 @@ mod tests {
                     to: team(),
                     goal: s("ship"),
                 }),
-                "Dispatched to the Site project: ship",
+                "To the team “Crew”, in Site: ship",
             ),
             (
                 ActivityData::Dispatched(DispatchedLog {
@@ -692,22 +700,28 @@ mod tests {
                     to: chat(),
                     goal: s("ship"),
                 }),
-                "Dispatched to the chat with Codex: ship",
+                "A temporary chat with Codex: ship",
             ),
             (
                 ActivityData::Drafted(DraftedLog { dispatch: s("d"), to: team(), goal: s("ship"), code: 3 }),
-                "Drafted draft 3 for the Site project: ship, for your go",
+                "Wrote draft 3 (To the team “Crew”, in Site): ship, for your go",
             ),
             (
                 ActivityData::Relayed(RelayedLog { run: s("r"), to: team(), text: s("hurry") }),
-                "Passed on to the Site project: hurry",
+                "Passed on to the team Crew in the Site project: hurry",
             ),
             (
                 ActivityData::Answered(AnsweredLog { run: s("r"), to: team(), n: 2, answer: s("yes") }),
-                "Replied to the Site project #2 for you: yes",
+                "Replied to the team Crew in the Site project #2 for you: yes",
             ),
-            (ActivityData::Stopped(StoppedLog { run: s("r"), to: team() }), "Stopped the run of the Site project"),
-            (ActivityData::Stopped(StoppedLog { run: s("r"), to: chat() }), "Stopped the turn of the chat with Codex"),
+            (
+                ActivityData::Stopped(StoppedLog { run: s("r"), to: team(), reason: None }),
+                "Stopped the run of the team Crew in the Site project",
+            ),
+            (
+                ActivityData::Stopped(StoppedLog { run: s("r"), to: chat(), reason: Some(s("not now")) }),
+                "Stopped the turn of the temporary chat with Codex: not now",
+            ),
             (
                 ActivityData::TidyLooked(TidyLookedLog {
                     source: s("s"),
@@ -782,7 +796,7 @@ mod tests {
         assert_eq!(clipped, format!("Ran echo {} …: exit code 1 (0s)", "x".repeat(55)));
         assert_eq!(activity_line(&rows[3], Lang::En), "Ran ls (0s)");
 
-        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, |_| None, Lang::Zh);
+        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, Lang::Zh);
         let said: Vec<(&str, &str)> =
             chips.iter().map(|c| (c["label"].as_str().unwrap(), c["text"].as_str().unwrap())).collect();
         assert_eq!(said, [("Shell", "运行了 3 条命令，1 条没正常结束（共 2 秒）"), ("跟进", "call Bob")]);
@@ -791,7 +805,7 @@ mod tests {
         assert!(detail.lines().nth(1).unwrap().contains("退出码 1"), "{detail}");
 
         // One command is its own line, the whole of it in detail when the line shows part of it.
-        let one = |r: &Activity| kept(&[r], |_| false, |_| None, Lang::Zh).remove(0);
+        let one = |r: &Activity| kept(&[r], |_| false, Lang::Zh).remove(0);
         assert_eq!(one(&rows[0])["text"], "运行了 ego-browser nodejs <<'EOF' …（1 秒）");
         assert_eq!(one(&rows[0])["detail"], script);
         assert_eq!(one(&rows[3])["detail"], serde_json::Value::Null);

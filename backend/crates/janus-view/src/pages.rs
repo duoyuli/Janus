@@ -137,7 +137,7 @@ impl Pages {
 
     /// Every request of the work a chat dispatched, `rows`, that has a number on the chat's page `words`
     /// is of, as its card there.
-    fn asked_of(&self, rows: &[RecordRow], words: &Words) -> Result<HashMap<(String, String), Asked>> {
+    pub(crate) fn asked_of(&self, rows: &[RecordRow], words: &Words) -> Result<HashMap<(String, String), Asked>> {
         let mut out = HashMap::new();
         for row in rows {
             let numbered: Vec<&(String, String)> = words.numbers.keys().filter(|(id, _)| *id == row.id).collect();
@@ -162,7 +162,7 @@ impl Pages {
 
     /// What the work a chat dispatched, `rows`, waits on the person for, as cards of the chat's own page.
     /// Work the person took over still asks here: taking it over answers nothing.
-    fn cards_of(&self, rows: &[RecordRow], page: &Words) -> Result<Vec<RequestCard>> {
+    pub(crate) fn cards_of(&self, rows: &[RecordRow], page: &Words) -> Result<Vec<RequestCard>> {
         let lang = page.lang;
         let looks = self.library.looks()?;
         let mut out = vec![];

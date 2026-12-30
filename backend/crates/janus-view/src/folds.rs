@@ -3,6 +3,7 @@
 //! what the record pages, a retracted message, a run's usage and the other parts' questions
 //! through `janus_ports::RecordViews` are read from, for a goal run and a Solo alike.
 
+use super::handed::Seen;
 use super::{Fold, Folds, QuotaNow, RunState, Words, fold, last_from_person, retractable};
 use anyhow::Result;
 use janus_agents::quota::view::resets_line;
@@ -19,8 +20,8 @@ use janus_model::run::glance::{GoalGlance, SubtaskGlance};
 use janus_model::session::message::LastSaid;
 use janus_session::quota::needs;
 use janus_session::{Member, RecordSnapshot};
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 /// What a record's log comes to for the person, kept for the records someone asked about. The
 /// service holds it (`app.views`) and hands it to the parts that ask through the ports
@@ -29,17 +30,24 @@ use std::sync::Arc;
 pub struct Views {
     pub(crate) k: Arc<Kernel>,
     pub(crate) folds: Folds,
+    /// What the steward's conversation shows of the records no longer in memory.
+    pub(crate) seen: Mutex<HashMap<String, Seen>>,
 }
 
 impl Views {
     pub fn new(k: Arc<Kernel>) -> Arc<Views> {
-        Arc::new(Views { k, folds: Folds::default() })
+        Arc::new(Views { k, folds: Folds::default(), seen: Mutex::default() })
     }
 
     /// `with` over record `id`'s fold, brought up to its newest stored event first. The fold is
     /// not copied.
     pub fn current<R>(&self, id: &str, with: impl FnOnce(&Fold) -> R) -> Result<R> {
         self.folds.current(id, |after| self.k.db.events(id, after), with)
+    }
+
+    fn forget(&self, id: &str) {
+        self.folds.forget(id);
+        self.seen.lock().unwrap().remove(id);
     }
 
     /// Forget the records `keep` does not name, but for the few last asked about (`Folds::RECENT`):
@@ -193,8 +201,8 @@ impl janus_session::SaidSource for Views {
 impl Listener for Views {
     fn heard(&self, what: Happened<'_>) {
         match what {
-            Happened::Gone(row) => self.folds.forget(&row.id),
-            Happened::BecameGoal(id) => self.folds.forget(id),
+            Happened::Gone(row) => self.forget(&row.id),
+            Happened::BecameGoal(id) => self.forget(id),
             _ => {}
         }
     }

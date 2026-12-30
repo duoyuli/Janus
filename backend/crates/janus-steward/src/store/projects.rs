@@ -143,9 +143,8 @@ pub struct Dispatch {
     pub id: String,
     pub asked: Asked,
     pub to: DispatchTo,
-    /// What the steward wrote: the goal, and the background it added.
+    /// What the steward wrote: the goal, its title first, with the background it guesses at.
     pub goal: String,
-    pub context: String,
     pub state: DispatchState,
     /// The draft's number, what the person says to send it (「派3」), kept once it is decided;
     /// none for those decided before the numbers were kept, and those sent without a draft (one
@@ -185,31 +184,30 @@ impl TeamMessageKind {
     }
 }
 
-const DISPATCH: &str = "SELECT id, said, via, said_at, words, project, who, goal, context, state, code, run_id,
+const DISPATCH: &str = "SELECT id, said, via, said_at, words, project, who, goal, state, code, run_id,
     created_at, decided_at, chat_sends, source, follow_up FROM steward_dispatches";
 
 fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
     let who: String = r.get(6)?;
     let who = serde_json::from_str(&who)
         .map_err(|e| rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, e.into()))?;
-    let asked = match wire(r, 15, DispatchSource::parse)? {
+    let asked = match wire(r, 14, DispatchSource::parse)? {
         DispatchSource::Message => {
             Asked::Message(Said { id: r.get(1)?, via: wire(r, 2, Via::parse)?, at: r.get(3)?, words: r.get(4)? })
         }
-        DispatchSource::FollowUp => Asked::FollowUp(r.get(16)?),
+        DispatchSource::FollowUp => Asked::FollowUp(r.get(15)?),
     };
     Ok(Dispatch {
         id: r.get(0)?,
         asked,
         to: DispatchTo { project: r.get(5)?, who },
         goal: r.get(7)?,
-        context: r.get(8)?,
-        state: wire(r, 9, DispatchState::parse)?,
-        code: r.get(10)?,
-        run: r.get(11)?,
-        created_at: r.get(12)?,
-        decided_at: r.get(13)?,
-        chat_sends: r.get(14)?,
+        state: wire(r, 8, DispatchState::parse)?,
+        code: r.get(9)?,
+        run: r.get(10)?,
+        created_at: r.get(11)?,
+        decided_at: r.get(12)?,
+        chat_sends: r.get(13)?,
     })
 }
 
@@ -247,9 +245,9 @@ pub trait StewardProjectsDb {
     /// The goal that became run `run`, when the steward passed it on.
     fn dispatch_of_run(&self, run: &str) -> Result<Option<Dispatch>>;
 
-    /// What the steward wrote from message `said` for `project` (empty for a temporary chat),
-    /// drafted or sent: a message is handed off once in each.
-    fn dispatch_for(&self, said: &str, project: &str) -> Result<Option<Dispatch>>;
+    /// What the steward wrote from message `said` for `to`, drafted or sent: a message is handed off once
+    /// to each it goes to, in each place.
+    fn dispatch_for(&self, said: &str, to: &DispatchTo) -> Result<Option<Dispatch>>;
 
     /// Every goal written since `since`, oldest first.
     fn dispatches(&self, since: i64) -> Result<Vec<Dispatch>>;
@@ -279,6 +277,9 @@ pub trait StewardProjectsDb {
 
     /// Draft `d` does not go: whether it was still waiting.
     fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool>;
+
+    /// Draft `id`, which was not to go, waits again: whether it was.
+    fn undecline_draft(&self, id: &str) -> Result<bool>;
 
     /// The steward puts one more message into the chat dispatch `id` became (`-1`: one it meant
     /// to that did not go).
@@ -329,9 +330,9 @@ impl StewardProjectsDb for Db {
             ),
         };
         self.conn().execute(
-            "INSERT INTO steward_dispatches (id, said, via, said_at, words, project, who, goal, context, state,
+            "INSERT INTO steward_dispatches (id, said, via, said_at, words, project, who, goal, state,
                  code, run_id, created_at, decided_at, chat_sends, source, follow_up)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 d.id,
                 said.id,
@@ -341,7 +342,6 @@ impl StewardProjectsDb for Db {
                 d.to.project,
                 serde_json::to_string(&d.to.who)?,
                 d.goal,
-                d.context,
                 d.state.as_str(),
                 d.code,
                 d.run,
@@ -370,15 +370,15 @@ impl StewardProjectsDb for Db {
         Ok(conn.query_row(&format!("{DISPATCH} WHERE run_id = ?1"), params![run], dispatch_of).optional()?)
     }
 
-    fn dispatch_for(&self, said: &str, project: &str) -> Result<Option<Dispatch>> {
+    fn dispatch_for(&self, said: &str, to: &DispatchTo) -> Result<Option<Dispatch>> {
         let there: Vec<Dispatch> = self.rows(
             &format!(
                 "{DISPATCH} WHERE said = ?1 AND project = ?2 AND state != ?3 AND source = ?4 ORDER BY created_at, id"
             ),
-            params![said, project, DispatchState::Declined.as_str(), DispatchSource::Message.as_str()],
+            params![said, to.project, DispatchState::Declined.as_str(), DispatchSource::Message.as_str()],
             dispatch_of,
         )?;
-        Ok(there.into_iter().next())
+        Ok(there.into_iter().find(|d| d.to == *to))
     }
 
     fn dispatches(&self, since: i64) -> Result<Vec<Dispatch>> {
@@ -456,6 +456,14 @@ impl StewardProjectsDb for Db {
         let n = self.conn().execute(
             "UPDATE steward_dispatches SET state = ?3, decided_at = ?2 WHERE id = ?1 AND state = ?4",
             params![d.id, at, DispatchState::Declined.as_str(), DispatchState::Draft.as_str()],
+        )?;
+        Ok(n > 0)
+    }
+
+    fn undecline_draft(&self, id: &str) -> Result<bool> {
+        let n = self.conn().execute(
+            "UPDATE steward_dispatches SET state = ?2, decided_at = NULL WHERE id = ?1 AND state = ?3",
+            params![id, DispatchState::Draft.as_str(), DispatchState::Declined.as_str()],
         )?;
         Ok(n > 0)
     }

@@ -530,7 +530,8 @@ impl Steward {
         if !self.k.db.follow_up_sent(&f.id, (Some(&to.project), Some(&sent)), was)? {
             bail!("这条跟进已经交出去了");
         }
-        let project = self.project_name(&to.project, self.k.language());
+        let l = self.k.language();
+        let passed = PassedTo::Team { project: self.project_name(&to.project, l), team: self.who_name(&to.who, l) };
         let goal = NewGoal {
             project: to.project,
             who: to.who,
@@ -542,7 +543,7 @@ impl Steward {
             self.put_follow_up_back(f, &sent.run);
             return Err(e);
         }
-        Ok((sent.run, PassedTo::Team { project }))
+        Ok((sent.run, passed))
     }
 
     /// Follow-up `f` was not sent after all as run or chat `run`: it is as it was before.
@@ -565,7 +566,6 @@ impl Steward {
             asked: Asked::FollowUp(f.id.clone()),
             to,
             goal: goal.to_string(),
-            context: String::new(),
             state: DispatchState::Dispatched,
             code: None,
             run: Some(sent.run.clone()),
@@ -708,10 +708,10 @@ impl Steward {
         let to = match self.k.db.dispatch_of_run(&sent.run)? {
             _ if !chat => {
                 let name = janus_model::json::text(&row.snapshot["project"]["name"]);
-                PassedTo::Team { project: project.map_or(name, |p| p.name.clone()) }
+                self.team_of(row, project.map_or(name, |p| p.name.clone()))
             }
             Some(d) => self.passed(&d, l),
-            None => PassedTo::Chat { with: janus_session::row_title(row, l) },
+            None => PassedTo::Chat { with: janus_session::row_title(row, l), project: project.map(|p| p.name.clone()) },
         };
         Ok(json!({
             "to": to.words(l),

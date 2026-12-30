@@ -520,6 +520,11 @@ pub trait RecordsDb {
     /// Every goal run and chat that chat `chat_id` dispatched, the oldest first.
     fn dispatched_by_chat(&self, chat_id: &str) -> Result<Vec<RecordRow>>;
 
+    /// The newest `limit` goal runs and chats someone handed out in `project` for the person (the
+    /// steward, a liaison, a Loop), newest first; not the steward's own chats with a liaison, which
+    /// hands out in turn.
+    fn handed_out_in(&self, project: &str, limit: usize) -> Result<Vec<RecordRow>>;
+
     /// Whether the person has taken record `id` over from the chat that dispatched it: they wrote in
     /// it since that chat last did, the steward passing on their words not counting. From then on what
     /// comes of it is theirs, and the chat is not told.
@@ -886,7 +891,7 @@ impl RecordsDb for Db {
 
     fn dispatched_by(&self, loop_id: &str, since: i64, limit: usize) -> Result<Vec<RecordRow>> {
         let rest = "WHERE loop_id = ?1 AND created_at >= ?2 ORDER BY created_at DESC, id DESC LIMIT ?3";
-        let of = params![loop_id, since, limit as i64];
+        let of = params![loop_id, since, most(limit)];
         let mut rows: Vec<RecordRow> = self.rows(&select_runs(rest), of, run_row)?;
         rows.extend(self.rows::<_, Vec<_>>(&select_solos(rest), of, solo_row)?);
         rows.sort_by(|a, b| (b.created_at, &b.id).cmp(&(a.created_at, &a.id)));
@@ -898,6 +903,20 @@ impl RecordsDb for Db {
         let mut rows: Vec<RecordRow> = self.rows(&select_runs("WHERE chat_id = ?1"), [chat_id], run_row)?;
         rows.extend(self.rows::<_, Vec<_>>(&select_solos("WHERE chat_id = ?1"), [chat_id], solo_row)?);
         rows.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        Ok(rows)
+    }
+
+    fn handed_out_in(&self, project: &str, limit: usize) -> Result<Vec<RecordRow>> {
+        let rest = |kind: &str| {
+            format!("WHERE {kind} AND {PROJECT_OF} = ?1 AND origin != ?2 ORDER BY created_at DESC, id DESC LIMIT ?3")
+        };
+        let of = params![project, RunOrigin::User.as_str(), most(limit), SoloKind::Chat.as_str()];
+        // A run's kind is always a goal (?4 named there only so both take the same parameters).
+        let mut rows: Vec<RecordRow> = self.rows(&select_runs(&rest("?4 IS NOT NULL")), of, run_row)?;
+        let chats: Vec<RecordRow> = self.rows(&select_solos(&rest("kind = ?4")), of, solo_row)?;
+        rows.extend(chats.into_iter().filter(|row| !row.dispatches()));
+        rows.sort_by(|a, b| (b.created_at, &b.id).cmp(&(a.created_at, &a.id)));
+        rows.truncate(limit);
         Ok(rows)
     }
 
@@ -1011,6 +1030,11 @@ fn heads_sql() -> String {
          SELECT id, ?2, {PROJECT_OF}, status, chat_id, created_at FROM solos INDEXED BY solos_heads WHERE kind = ?3
          ORDER BY created_at DESC, id DESC"
     )
+}
+
+/// `limit` as SQL counts, every row for more than it can.
+fn most(limit: usize) -> i64 {
+    i64::try_from(limit).unwrap_or(i64::MAX)
 }
 
 /// The table a record of `owner` is a row of.

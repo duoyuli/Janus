@@ -639,7 +639,7 @@ fn what_was_handed_off_went_to_teams() {
     let mut conn = Connection::open(&path).unwrap();
     let sent: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a1'", [], |r| r.get(0)).unwrap();
     let log: janus_steward::store::activity::DispatchedLog = serde_json::from_str(&sent).unwrap();
-    assert_eq!(log.to, janus_steward::store::activity::PassedTo::Team { project: "ws".into() });
+    assert_eq!(log.to, janus_steward::store::activity::PassedTo::Team { project: "ws".into(), team: String::new() });
     let brief: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a2'", [], |r| r.get(0)).unwrap();
     assert_eq!(brief, r#"{"id":"m1"}"#, "other rows are left as they were");
     let origin: i64 = conn

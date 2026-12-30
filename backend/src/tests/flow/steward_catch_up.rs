@@ -63,14 +63,14 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let text = &got[0].text;
     let (head, rest) = text.split_once('\n').unwrap();
     assert_eq!(head, "期间有 2 件事：", "{text}");
-    assert!(rest.starts_with("「ws」项目 · 提问 #1 · 人自己提的\n用 A 还是 B？"), "{text}");
-    assert!(rest.contains("\n\n「ws」项目 · 提问 #2 · 人自己提的\n要不要发版？"), "{text}");
+    assert!(rest.starts_with("「ws」项目的团队「ws」 · 提问 #1 · 人自己提的\n用 A 还是 B？"), "{text}");
+    assert!(rest.contains("\n\n「ws」项目的团队「ws」 · 提问 #2 · 人自己提的\n要不要发版？"), "{text}");
     let numbered: Vec<i64> = app2.k.db.team_messages_of(&[got[0].id.as_str()]).unwrap().iter().map(|t| t.n).collect();
     assert_eq!(numbered, [1, 2]);
-    // The conversation shows it as one card naming the project, with no one run to open.
+    // The conversation shows it as one card naming who asks, with no one run to open.
     let view = app2.steward.steward_view(Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == got[0].id.as_str()).unwrap();
-    assert_eq!(card["parts"]["head"], "◆ 「ws」项目", "{card}");
+    assert_eq!(card["parts"]["head"], "◆ 「ws」项目的团队「ws」", "{card}");
     assert_eq!(card["parts"]["src"], "期间有 2 件事", "{card}");
     assert!(card["parts"]["open"].is_null() && card["parts"]["run"].is_null(), "{card}");
     // Each keeps its own number to answer by, in that one message.

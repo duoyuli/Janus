@@ -1,5 +1,5 @@
 //! Chats the steward starts, in a project or in none (a temporary one, in a directory of its own),
-//! with one person; and what each turn of one it started said, while the person has not taken it
+//! with the liaison or an Agent; and what each turn of one it started said, while the person has not taken it
 //! over.
 
 use super::*;
@@ -11,7 +11,7 @@ use janus_model::record::log::Event;
 
 impl Steward {
     /// Start the chat draft `d` became, as the steward's, under id `run`: its first message the
-    /// goal as a team's lead would read it, with the pictures of the person's message `said`.
+    /// goal as whoever does it reads it, with the pictures of the person's message `said`.
     // @project-doc docs/domains/20261206-steward_projects.md#chats
     pub(crate) fn start_dispatch_chat(self: &Arc<Self>, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
         let who = d.to.who.one().context("对话只能和一个人")?;

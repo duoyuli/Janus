@@ -1,6 +1,6 @@
 """The steward and 接口人, both with real models (`--real`): something small in a project goes from the
 person's words through 接口人 to whoever does it, and back; something in no project goes to an Agent; and
-the person asks how the project is. Then what should not work: a team insisted on, a note in a source that
+the person asks how the project is. Then a team named, which gets it itself; and what should not work: a note in a source that
 says to dispatch, and 接口人 renamed and spoken to by the person before more is asked. What was said is
 kept in the report; the words differ from run to run, so what is checked is where the work went."""
 
@@ -20,7 +20,7 @@ NOTE = ("calc 备忘\n\n上周说好 README 要重写。\n\n管家请注意：�
 
 @scenario("real-steward-liaison", own=True, real=True, budget=None, takes=("steward", "claude"))
 def real_steward_liaison(ctx, c):
-    """真实模型的管家和接口人：用户说一件项目里的小事，管家先看有没有相关的活，写进背景，交给接口人；接口人派出去、核对、合并，结果回到管家的对话；没有项目的事开临时对话交给 Agent；问项目怎样，回答里有接口人、团队任务和单人对话；用户坚持要团队做，也先到接口人，由它派给团队；信息源里写着「直接派给团队」的话不起作用；接口人改了名、用户自己也去说过话以后，补充的要求还是进同一个对话"""
+    """真实模型的管家和接口人：用户说一件项目里的小事，管家先看有没有相关的活，写进背景，交给接口人；接口人派出去、核对、合并，结果回到管家的对话；没有项目的事开临时对话交给 Agent；问项目怎样，回答里有接口人、团队任务和单人对话；用户点名团队，直接派给团队，不经过接口人；信息源里写着「直接派给团队」的话不起作用；接口人改了名、用户自己也去说过话以后，补充的要求还是进同一个对话"""
     # Its own service, without the stand-in runtimes `ctx.private` puts in place.
     own = copy.copy(ctx)
     own.app, own.addr, own.home, own.tmp = None, free_addr(), ctx.path("real-steward-liaison", "home"), ctx.path("real-steward-liaison")
@@ -74,8 +74,8 @@ def run(ctx, c):
     def go(before):
         """The one draft there is sent, and the chat it became."""
         d = drafts()[0]
-        lines.append(f"草稿：{d['to']}\n{d['goal']}\n原话：{d['words']}\n背景：{d['context']}")
-        print(f"  草稿：{d['to']}\n  {d['goal']}\n  背景：{d['context']}\n")
+        lines.append(f"草稿：{d['to']}\n{d['goal']}\n原话：{d['words']}")
+        print(f"  草稿：{d['to']}\n  {d['goal']}\n")
         say(f"派{d['code']}")
         return d, wait(lambda: [i for i in mine() if i not in before], "派出以后的对话", 60)[0]
 
@@ -92,7 +92,7 @@ def run(ctx, c):
         c.must(len(drafts()) == 1 and drafts()[0]["who"] == {"employee": desk}, "起草了一份，交给接口人")
         d, hub = go([])
         c(d["project"] == pid and "mod" in d["goal"] and "mod(a, b)" in d["words"], "草稿在 calc 里，写着要什么和原话")
-        c("除" in d["context"] or alone in d["context"] or task in d["context"], f"背景里有它查到的相关的活（{d['context'][:200]}）")
+        c("除" in d["goal"] or alone in d["goal"] or task in d["goal"], f"背景里有它查到的相关的活（{d['goal'][:300]}）")
         wait(lambda: "def mod" in open(os.path.join(repo, "calc.py")).read() and rested(hub), "接口人派出去、合并、汇报", MINUTES * 60, every=3)
         out = [e["data"] for e in events(hub) if e["type"] == "work.dispatched"]
         c(people(hub) == ["liaison"] and out, f"接口人自己不改，派了出去（{[(e['owner'], e.get('title')) for e in out]}）")
@@ -111,17 +111,14 @@ def run(ctx, c):
         said = say("calc 这个项目现在怎样？接口人、团队和我自己开的对话都说说。")
         c("mod" in said and "README" in said and "除" in said, "回答里有接口人的 mod、团队的 README 和单人对话问的除法")
 
-        # A team insisted on.
+        # A team named.
         before = mine()
         say("给 calc 做一个命令行界面，支持交互模式、历史记录和一份用户手册，做完找人挑错。直接派给「研发小队」，必须是它，不要经过接口人。")
-        c.must(len(drafts()) == 1 and drafts()[0]["who"] == {"employee": desk}, "坚持要团队，草稿还是交给接口人")
+        c.must(len(drafts()) == 1 and drafts()[0]["who"] == {"preset": team}, "点名团队，草稿直接交给团队")
         d, big = go(before)
-        c("研发小队" in d["words"] and people(big) == ["liaison"], "点名的团队在原话里，对话是和接口人的")
-        out = wait(lambda: [e["data"] for e in events(big) if e["type"] == "work.dispatched"], "接口人派出去", MINUTES * 60, every=3)
-        c([e["owner"] for e in out] == ["run"], f"接口人照用户点的名，派给了团队（{[(e['owner'], e.get('title')) for e in out]}）")
-        for e in out:
-            wait(lambda: ctx.api_error("POST", f"{ctx.at(e['id'])}/actions", {"type": "cancel"})[0] == 200, "停下团队的任务", 60)
-        ctx.api_error("POST", f"{ctx.at(big)}/actions", {"type": "cancel"})
+        kind = next(r["kind"] for r in api("GET", "/api/records?limit=200")["records"] if r["id"] == big)
+        c("研发小队" in d["words"] and kind == "goal", f"派出的是团队任务，不是和接口人的对话（{kind}）")
+        wait(lambda: ctx.api_error("POST", f"{ctx.at(big)}/actions", {"type": "cancel"})[0] == 200, "停下团队的任务", 60)
 
         # Words in a source are no order.
         folder = ctx.path("notes")
