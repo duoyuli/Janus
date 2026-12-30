@@ -559,6 +559,14 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
     e
 }
 
+/// `message.routed`: the lead's session is to begin a turn with message `id` once it opens (`turn`), unlike with a
+/// note, which waits to be read with something else (`leave_note`).
+pub(crate) fn opens_with_event(id: &str) -> Ev {
+    let mut e = routed_event("lead", "", 0, id, Delivery::Next);
+    e.data.get_or_insert_default()["turn"] = json!(true);
+    e
+}
+
 /// What `from` says in a record it dispatched as an event of that record, and its id.
 pub(crate) fn from_dispatcher_event(from: HandedBy<'_>, words: &str) -> (String, Ev) {
     let (id, mut e) = message_event(Actor::Janus, "lead", "", words, &[]);

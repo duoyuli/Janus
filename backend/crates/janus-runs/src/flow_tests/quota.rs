@@ -214,7 +214,9 @@ async fn a_restart_leaves_a_lead_out_of_quota_after_the_delivery_as_it_is() {
     }
     restarted(&mut h).await;
     let evs = events(&h.runs, &run);
-    assert_eq!((count(&evs, "quota.ran_out"), count(&evs, "lead.failed")), (1, 0));
+    let person =
+        |h: &Harness| data_of(&events(&h.runs, &run), "lead.failed").iter().filter(|d| d["next"] == "person").count();
+    assert_eq!((count(&evs, "quota.ran_out"), person(&h)), (1, 0));
 
     answer(&h, &run, json!({ "to": "third" })).await.unwrap();
     wait_until(&h.runs, &run, "the lead back", |e| {
@@ -226,7 +228,43 @@ async fn a_restart_leaves_a_lead_out_of_quota_after_the_delivery_as_it_is() {
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再补一段 [stay]" }));
     wait_logged(&h, "stays").await;
     restarted(&mut h).await;
-    assert_eq!(count(&events(&h.runs, &run), "lead.failed"), 1);
+    assert_eq!(person(&h), 1);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// With its quota back, saying more is all it takes to go on (as the person is told), and the wait stays open until
+/// that turn is through. A restart in that turn is told as in any other; out of quota again, the log says so each
+/// time, and a restart adds nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_once_the_quota_is_back_tells_of_the_turn_it_cut_off() {
+    let mut h = team("quota-back-restart", json!({}));
+    let run = delivered_run(&h).await;
+    lead_idle(&h.runs, &run).await;
+    let broke = |h: &Harness, next: &str| {
+        data_of(&events(&h.runs, &run), "lead.failed").iter().filter(|d| d["next"] == next).count()
+    };
+    let say = async |h: &Harness, text: &str| {
+        let more = req(json!({ "type": "message", "member": "lead", "text": text }));
+        request_action(&h.runs, &run, &more).await.ok().unwrap();
+    };
+    quota_out(&h, "fake", true);
+    for n in 1..=2 {
+        say(&h, "合并吧").await;
+        wait_until(&h.runs, &run, "it runs out", |_| broke(&h, "quota") == n).await;
+        assert!(settle(&h.runs, Duration::from_secs(20), || h.runs.run(&run).is_none()).await);
+        restarted(&mut h).await;
+        assert_eq!((broke(&h, "quota"), broke(&h, "person")), (n, 0), "it waits for the quota");
+    }
+
+    quota_out(&h, "fake", false);
+    say(&h, "额度有了，接着合并 [stay]").await;
+    wait_logged(&h, "stays").await;
+    for _ in 0..2 {
+        restarted(&mut h).await;
+        assert_eq!(broke(&h, "person"), 1);
+    }
+    let evs = events(&h.runs, &run);
+    assert_eq!((count(&evs, "quota.ran_out"), count(&evs, "quota.settled")), (1, 0), "the wait was open all along");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
