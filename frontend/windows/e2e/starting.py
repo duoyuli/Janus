@@ -60,7 +60,7 @@ def start_team(ctx, c):
     c(st["screen"] == "start:ledger" and st["start"]["text"] == GOAL, "硬要开始也不会发出去，写的话还在")
     app.do("shot start-no-lead")
 
-    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "fill 找人 林舟", "click 林舟", "shot-screen start-gather", "key escape")
+    st = app.do("click 加人", "fill 找人 秦越", "click 秦越", "fill 找人 林舟", "click 林舟", "fill 找人 ", "shot-screen start-gather", "appearance dark", "shot-screen start-gather-dark", "appearance light", "key escape")
     c(crew(st)[0] == QIN and "负责人" in st["texts"] and st["start"]["hindrance"] is None, f"先来的能带队的秦越当负责人（{crew(st)[0]}）")
     st = app.do("click 设为负责人")
     c(crew(st)[0] == LIN and len(crew(st)[1]) == 4, "换成林舟当负责人，四个人都在")
@@ -79,7 +79,7 @@ def start_team(ctx, c):
     st = app.until(lambda s: "移除苏禾" in s["clickable"], "回到开始页")
     c(st["start"]["text"] == GOAL and st["start"]["who"] == before and "对账" in [f.get("text") for f in st["fields"]], "写的话、队伍和分工都还在")
     app.do("shot start-team", "appearance dark", "shot start-team-dark", "appearance light")
-    c(all(drawn(app.picture(p)) for p in ("start-no-lead", "start-gather", "start-team", "start-team-dark")), "没有负责人、选人的列表、拼好的队伍，浅色和深色（start-no-lead.png、start-gather.png、start-team.png、start-team-dark.png）")
+    c(all(drawn(app.picture(p)) for p in ("start-no-lead", "start-gather", "start-gather-dark", "start-team", "start-team-dark")), "没有负责人、选人的列表、拼好的队伍，浅色和深色（start-no-lead.png、start-gather.png、start-gather-dark.png、start-team.png、start-team-dark.png）")
     fits(app, c, "有队伍的开始页")
 
     app.do("click 开始")
@@ -126,6 +126,10 @@ def start_team(ctx, c):
     st = app.until(lambda s: s["start"]["project"] is None and any(b.startswith("谁来做：") for b in s["clickable"]), "临时对话")
     st = app.do(f"click {next(b for b in st['clickable'] if b.startswith('谁来做：'))}")
     c("找人" in [f["name"] for f in st["fields"]] and not {GATHER, "账本小组", "加人", "拉人一起做"} & set(st["clickable"]), "临时对话只能选一个人，没有团队")
+    setup = ctx.api("GET", "/api/setup?lang=zh")
+    fixed = next(e["name"] for g in setup["employeeGroups"] if g["fixed"] for e in setup["employees"] if e["id"] in g["employees"])
+    st = app.do(f"fill 找人 {fixed}")
+    c(fixed in st["texts"] and not any(b.startswith("全选") for b in st["clickable"]), f"选一个人时照旧有「对话」分组的 {fixed}，没有「全选」")
     app.do("key escape")
     c(not app.do()["unknown"], f"没有不认的命令，执行中没有出错（{app.do()['unknown']}）")
     leave(app)

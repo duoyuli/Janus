@@ -129,8 +129,9 @@ public sealed class Preset(Json j) : Served(j)
 }
 
 /// <summary>A group digital employees are listed under, with who is in it, those most at work lately first; "" for those in none.</summary>
-/// <param name="Fixed">It comes first and keeps its name.</param>
-public sealed record EmployeeGroup(string Name, Many<string> Employees, bool Fixed);
+/// <param name="Title">What it is called in the person's language.</param>
+/// <param name="Fixed">It comes first and keeps its name, and nobody of it joins a team.</param>
+public sealed record EmployeeGroup(string Name, string Title, Many<string> Employees, bool Fixed);
 
 /// <summary>The way straight into a new chat with 接口人 in a project, in the server's words: what it does, and what a menu calls it.</summary>
 public sealed record Liaison(string Employee, string Line, string Talk)
@@ -149,7 +150,7 @@ public sealed class Setup(Json j) : Served(j)
     public Many<Json> Agents { get; } = [.. j["agents"].Array];
     public Many<Employee> Employees { get; } = [.. j["employees"].Array.Select(e => new Employee(e))];
     /// <summary>The groups they are listed under, in the server's order.</summary>
-    public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, [.. g["employees"].Strings], g["fixed"].Truthy))];
+    public Many<EmployeeGroup> Groups { get; } = [.. j["employeeGroups"].Array.Select(g => new EmployeeGroup(g["group"].Str, g["title"].Str, [.. g["employees"].Strings], g["fixed"].Truthy))];
     /// <summary>接口人, for the ways straight into a chat with it; null once it is archived or gone.</summary>
     public Liaison? Liaison { get; } = Liaison.Of(j["liaison"]);
     public Many<Project> Projects { get; } = [.. j["projects"].Array.Select(p => new Project(p))];

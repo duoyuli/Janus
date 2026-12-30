@@ -379,14 +379,14 @@ def session_bar(ctx, c):
 
 @scenario("bring-in")
 def bring_in(ctx, c):
-    """拉人：临时对话不能拉人；项目里的对话从标题栏拉一个人进来，变成同一个编号的任务，聊过的和没发的字都在；原来那位当负责人；任务里再加人时负责人不能换"""
+    """拉人：临时对话不能拉人；项目里的对话从标题栏拉一个人进来，变成同一个编号的任务，聊过的和没发的字都在；原来那位当负责人；加人的列表按分组，没有「对话」那组，能整组加进来和去掉；任务里再加人时负责人不能换"""
     ctx.serve()
     ctx.hire()
     ctx.checked()
     # Both can lead: without anyone who can, there is no team to start.
-    ctx.api("POST", "/api/setup/employees", {"id": ctx.employee, "name": "小周", "duty": "记账", "agent": "claude-e2e", "lead": True})
-    ctx.api("POST", "/api/setup/employees", {"id": "li", "name": "小李", "duty": "核对", "agent": "claude-e2e", "lead": True})
-    ctx.api("POST", "/api/setup/employees", {"id": "wang", "name": "小王", "duty": "归档", "agent": "claude-e2e"})
+    ctx.api("POST", "/api/setup/employees", {"id": ctx.employee, "name": "小周", "duty": "记账", "group": "对账", "agent": "claude-e2e", "lead": True})
+    ctx.api("POST", "/api/setup/employees", {"id": "li", "name": "小李", "duty": "核对", "group": "对账", "agent": "claude-e2e", "lead": True})
+    ctx.api("POST", "/api/setup/employees", {"id": "wang", "name": "小王", "duty": "归档", "group": "对账", "agent": "claude-e2e"})
     # In a folder called `chats`, where the scripted agent answers as in a chat.
     project = ctx.api("POST", "/api/setup/projects", {"name": "账本", "path": git_repo(os.path.join(ctx.path("chats"), "账本")), "who": {"agent": "claude-e2e"}})["id"]
     loose = ctx.api("POST", "/api/start", {"who": {"employee": ctx.employee}, "text": "随便聊聊"})["id"]
@@ -401,7 +401,18 @@ def bring_in(ctx, c):
     app.do("draft member:lead 还没发的", "click 拉人一起做")
     st = app.until(lambda s: "加人" in s["clickable"], "拉人的弹层打开了")
     c("开始一起做" not in st["clickable"] and any("小周 已经了解情况，默认由它当负责人" in t for t in st["texts"]), "只有一个人时不能开始，写着默认谁当负责人")
-    app.do("click 加人", "fill 找人 小李", "click 小李", "key escape")
+    setup = ctx.api("GET", "/api/setup?lang=zh")
+    fixed = {e["name"] for g in setup["employeeGroups"] if g["fixed"] for e in setup["employees"] if e["id"] in g["employees"]}
+    st = app.do("click 加人", "shot-frame crew-people", "appearance dark", "shot-frame crew-people-dark", "appearance light")
+    c("全选 对账" in st["clickable"] and fixed and not fixed & set(st["texts"] + st["clickable"]), f"加人的列表按分组，没有「对话」分组的人（{sorted(fixed)}）")
+    c(drawn(app.picture("crew-people")) and drawn(app.picture("crew-people-dark")), "加人的列表，浅色和深色（crew-people.png、crew-people-dark.png）")
+    st = app.do(f"fill 找人 {sorted(fixed)[0]}")
+    c("没有这样的人。" in st["texts"], "搜也搜不到")
+    st = app.do("fill 找人 对账", "click 全选 对账")
+    c({"移除小李", "移除小王", "取消全选 对账"} <= set(st["clickable"]), "「全选」把小李和小王加进来")
+    st = app.do("click 取消全选 对账")
+    c("全选 对账" in st["clickable"] and not {"移除小李", "移除小王"} & set(st["clickable"]) and any("小周" in t for t in st["texts"]), "「取消全选」留下当负责人的小周")
+    app.do("fill 找人 小李", "click 小李", "key escape")
     st = app.until(lambda s: "开始一起做" in s["clickable"] and "移除小李" in s["clickable"], "加了小李，可以开始")
     c("设为负责人" in st["clickable"] and "负责人" in st["texts"], "小周是负责人，也可以改由小李当")
     app.do("shot-screen crew", "appearance dark", "shot-screen crew-dark", "appearance light")
@@ -429,6 +440,9 @@ def bring_in(ctx, c):
     app.do("click 加人或换人")
     st = app.until(lambda s: "移除小王" in s["clickable"], "再打开，里面有小王", show=lambda s: s["clickable"])
     act(type="resume")
+    st = app.do("click 加人", "click 取消全选 对账", "shot-screen bring-in-group")
+    c("全选 对账" in st["clickable"] and not {"移除小李", "移除小王"} & set(st["clickable"]) and "小周" in st["texts"] and "设为负责人" not in st["clickable"], "任务里取消全选，负责人小周还在（bring-in-group.png）")
+    app.do("key escape")
     c(drawn(app.picture("bring-in-task")), "变成任务以后（bring-in-task.png）")
     app.do("key escape")
     st = app.do()

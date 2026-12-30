@@ -24,6 +24,17 @@ public class CrewDraft(AppStore root, Crew crew, bool emptiable = false, bool le
         if (!Crew.Has(one) || Removable(one)) Crew = root.Toggled(one, Crew);
     }
 
+    /// <summary>Add all of <paramref name="people"/> who are not in it. Those who are stay as they are.</summary>
+    public void Add(IEnumerable<One> people) => Take(Crew with { Seats = [.. Crew.Seats, .. people.Where(one => !Crew.Has(one)).Select(one => new Seat(one))] });
+
+    /// <summary>Take all of <paramref name="people"/> out, but for who has to stay: a lead who cannot change, and one where the team may not be empty.</summary>
+    public void Remove(IEnumerable<One> people)
+    {
+        var leaving = people.Where(one => !(leadStays && one == Crew.Lead)).ToHashSet();
+        Many<Seat> staying = [.. Crew.Seats.Where(s => !leaving.Contains(s.Who))];
+        Take(Crew with { Seats = staying.Count > 0 || emptiable ? staying : [.. Crew.People.Take(1)] });
+    }
+
     public void Lead(One one)
     {
         if (!leadStays && root.CanLead(one)) Take(Crew with { Lead = one });
