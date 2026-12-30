@@ -24,6 +24,10 @@ public sealed class StoreTests
         service.Says("/api/setup", OneProject);
         await service.Streams[0].Say("projects", "{}");
         await Until(() => store.Project("p1") is not null, "the project");
+        // 接口人 is on another Agent: whether Loops work is on their row in the sidebar.
+        var read = service.Count("GET /api/sidebar");
+        await service.Streams[0].Say("employees", "{}");
+        await Until(() => service.Count("GET /api/sidebar") > read, "the sidebar");
         store.Close();
     });
 
