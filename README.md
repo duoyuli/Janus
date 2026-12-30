@@ -193,26 +193,26 @@ The invoice export could just as well have started as small talk. Tell the Stewa
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-en-dark.png">
-    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Steward in Janus: the conversation is in the middle, and under each reply are the follow-ups it noted or closed and its changes to the wiki, all of which can be undone; at the end is a draft waiting for your go; the panel on the right has Today, Follow-ups, Routines, Briefs, Wiki, Sources and Activity">
+    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Steward in Janus: the conversation is in the middle, and under each reply are the follow-ups it noted or closed and its changes to the wiki, all of which can be undone; at the end is a draft for the Liaison in the handbook project, waiting for your go; the panel on the right has Today, Follow-ups, Routines, Briefs, Wiki, Sources and Activity">
   </picture>
 </p>
 
 - **It knows you.** What you're working on and the people you deal with become pages of Markdown, each entry with its source, for you to edit or undo. Your preferences and ways of working also go to every agent as it starts, so you don't have to ask for the same thing twice.
 - **It keeps track of your promises.** It reminds you when something is due. When it sees that a thing is done, it closes the follow-up itself and says how it knows. Every morning, you get a brief.
 - **Ask once, and it keeps doing it.** Say "every Friday, draft my weekly report" or "when an issue mentions signing in, draft a reply", and once you agree, that holds from then on. When the time comes it puts a draft into the conversation, and sends nothing.
-- **It watches over every project.** Ask "how are things?" and it tells you where each project stands. Say the word and it passes on a message, stops a task or retries one. Work in a project always goes to the [Liaison](#the-liaison): it comes to you as a draft and starts when you click Dispatch; in a project you trust, turn on "Let the steward start work directly" and it starts as soon as you ask. Anything that belongs to no project goes to an agent in a Temporary Chat. Chats you opened yourself, it only watches. It also tells you when an agent's sign-in expired or its quota is almost used up, and where to deal with it.
-- **It's on WeChat too.** Scan a code to connect your own WeChat ClawBot. Questions and deliveries come to your phone, and you reply in your own words.
+- **It watches over every project.** Ask "how are things?" and it tells you where each project stands. Ask about one project, and it looks at the Liaison's work, the team tasks and the one-on-one chats together before it answers. Say the word and it passes on a message, stops a task or retries one. Work it hands out in a project goes to the [Liaison](#the-liaison): it comes to you as a draft and starts when you click Dispatch; in a project you trust, turn on "Let the steward start work directly" and it starts as soon as you ask. Anything that belongs to no project goes to an agent in a Temporary Chat. It can read the chats you opened yourself, but it only looks and never steps in. It also tells you when an agent's sign-in expired or its quota is almost used up, and where to deal with it.
+- **It's on WeChat too.** Scan a code to connect your own WeChat ClawBot. Questions and results come to your phone, and you reply in your own words.
 - **It can do things itself.** It follows Skills and runs terminal commands, with every step on record. When it tidies your Downloads folder, it shows you a plan, moves nothing until you confirm, and can undo it afterwards.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wechat/wechat-en-dark.png">
-    <img src="docs/assets/wechat/wechat-en-light.png" width="280" alt="A WeChat conversation with the Steward, Janus: you ask it to fix the login page error, it drafts a goal for storefront and sends it out after you reply 派1; you answer the team's question with #1 A; then the delivery arrives: the callback URL is fixed, two tests added, 3 files changed">
+    <img src="docs/assets/wechat/wechat-en-light.png" width="280" alt="A WeChat conversation with the Steward, Janus: you ask it to fix the login page error, it writes a draft for the Liaison in storefront and sends it out after you reply dispatch 1; you answer a question from the Liaison's side with #2 A; then the Liaison reports back: fixed and merged, two tests added, 3 files changed">
   </picture>
 </p>
-<p align="center"><sub>Handing out work, making the call and getting the delivery, all in WeChat (illustration; "派1" means "send draft 1").</sub></p>
+<p align="center"><sub>Handing out work, making the call and getting the result, all in WeChat (illustration).</sub></p>
 
-Before you use it, give it a model API of your own. You choose what it reads: folders, your sessions with agents, system notifications, Calendar, Reminders, Notes, GitHub, Gmail, Notion, or your own MCP servers (system notifications, Calendar, Reminders and Notes on a Mac only). Apps and accounts are read-only to it, and it never reads your contacts, text messages or photos. It starts only after you agree, and you can withdraw at any time or delete all of its data. [Where all this is sent](#is-it-safe-where-does-my-data-go).
+Before you use it, give it a model API of your own. You choose what it reads: folders, your sessions with agents, system notifications, Calendar, Reminders, Notes, GitHub, Gmail, Notion, or your own MCP servers (system notifications, Calendar, Reminders and Notes on a Mac only). Apps and accounts are read-only to it, and it never reads your contacts, text messages or photos. Tasks and chats in Janus need no choosing: it can read them when you ask about them. It starts only after you agree, and you can withdraw at any time or delete all of its data. [Where all this is sent](#is-it-safe-where-does-my-data-go).
 
 ## FAQ
 
@@ -263,7 +263,7 @@ Janus is a tool for one person on one machine. Its service answers only the app 
 - **Codex can operate your apps.** It can see windows, click and type, on a Mac once you allow it in macOS, and what is on the screen is sent to the model. In the default Full access mode, it doesn't ask before each action.
 - **Artifact pages run scripts.** They run in the browser's sandbox and can't reach Janus's credentials, but they can use the network.
 - **Anyone with its link can view an Artifact (Mac version only).** Devices on your local network or Tailscale can open the link without signing in; they can only look, not comment. On a local network the traffic is unencrypted, so others on it may be able to see the page. Turn this off in Settings › General.
-- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this computer, any keys in agent sessions included. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
+- **The Steward sends data out.** What it reads goes to the model API you set up, and is stored unencrypted on this computer, any keys in agent sessions included. When you ask about a project, a task or a chat, what it reads there is sent too, agents' answers and tool records included, with any keys in it unmasked, whether or not you added Agent sessions as a source. Your preferences and the goals it dispatches go to the models of the agents doing the work. Once WeChat is connected, what the two of you say passes through WeChat's servers.
 - **The Steward's commands run directly.** It runs terminal commands and calls MCP tools as you, without asking first, and they can't be undone.
 
 The full lists are in [security boundaries](docs/operations/20261031-security.md) and [the Steward's security boundaries](docs/operations/20261206-security_steward.md) (both in Chinese).
