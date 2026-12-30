@@ -207,8 +207,8 @@ private struct LeftRow: View {
     private func stop() { doors.stop(item.ref) }
 }
 
-/// A question, an approval or a form that waits on nobody here, or on someone other than the person: who asks whom,
-/// what, and who settled it with what. One that waits on the person is answered on its `RequestCard`.
+/// A question, an approval or a form to read: who asks whom, what, and who settled it with what. One that waits
+/// on the person is answered on its `RequestCard`, here or on the delivery's card.
 package struct AskedCard: View {
     let asked: Shown.Asked
     /// Whoever asks; none where the page does not know them.
@@ -252,7 +252,7 @@ package struct AskedCard: View {
 }
 
 /// A question or an approval where it was asked, in a record's conversation: answered right there while it
-/// waits on the person, or over the composer when that is where its card is.
+/// waits on the person, or over the composer or on the delivery's card when that is where its card is.
 struct AskedRow: View {
     let run: RecordModel
     let st: Served.Record
@@ -262,24 +262,31 @@ struct AskedRow: View {
     /// The requests answered over the composer, by key.
     let docked: [String]
 
+    enum Place {
+        /// Only read here: it waits on nobody or on someone else, or the delivery's card has it to answer.
+        case read
+        case here(ServedCard), docked(ServedCard)
+    }
+
+    static func place(_ asked: Shown.Asked, in st: Served.Record, docked: [String]) -> Place {
+        guard asked.you, let card = st.cards.first(where: asked.asks), !st.deliveryAsks(card) else { return .read }
+        return docked.contains(card.key) ? .docked(card) : .here(card)
+    }
+
     var body: some View {
-        if asked.you, let card = st.cards.first(where: asked.asks) {
-            if st.deliveryAsks(card) {
-                // It is on the delivery's card, right with what it is about.
-                EmptyView()
-            } else if docked.contains(card.key) {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Image(systemName: "hand.point.down").font(.icon(.small)).accessibilityHidden(true)
-                    Text(verbatim: L.text("\(asked.line)：\(asked.what.isEmpty ? card.title : asked.what)")).lineLimit(1)
-                    Text(verbatim: "· \(L.text("在输入框上方回答"))").fixedSize()
-                }
-                .font(.note).foregroundStyle(Color.you)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(card.title)
-            } else {
-                RequestCard(run: run, st: st, card: card)
+        switch Self.place(asked, in: st, docked: docked) {
+        case .docked(let card):
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: "hand.point.down").font(.icon(.small)).accessibilityHidden(true)
+                Text(verbatim: L.text("\(asked.line)：\(asked.what.isEmpty ? card.title : asked.what)")).lineLimit(1)
+                Text(verbatim: "· \(L.text("在输入框上方回答"))").fixedSize()
             }
-        } else {
+            .font(.note).foregroundStyle(Color.you)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(card.title)
+        case .here(let card):
+            RequestCard(run: run, st: st, card: card)
+        case .read:
             AskedCard(asked: asked, person: person ?? run.who(asked.by).person, doors: run.doors)
         }
     }

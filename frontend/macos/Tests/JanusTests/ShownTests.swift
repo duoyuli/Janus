@@ -38,6 +38,22 @@ struct ShownTests {
         #expect(!Shown.Asked(["code": "#4"]).asks(ServedCard(["key": "", "kind": "question"])), "one without a key has no card")
     }
 
+    /// Where it was asked, a question that waits on the person is its card, or a line when that is over the
+    /// composer; one left with the delivery is answered there and is still read where it was asked.
+    @MainActor @Test func aQuestionIsAlwaysSeenWhereItWasAsked() {
+        func place(delivered: Bool, docked: [String] = [], you: Bool = true) -> String {
+            let st = Served.Record(["review": ["stage": "delivered", "full": .bool(delivered)], "cards": [["key": "q1", "kind": "decision", "title": "要不要发公告？"]]])
+            return switch AskedRow.place(Shown.Asked(["key": "q1", "by": "lead", "you": .bool(you)]), in: st, docked: docked) {
+            case .read: "read"
+            case .here(let card): "here \(card.key)"
+            case .docked(let card): "docked \(card.key)"
+            }
+        }
+        #expect(place(delivered: false) == "here q1")
+        #expect(place(delivered: false, docked: ["q1"]) == "docked q1")
+        #expect(place(delivered: true) == "read" && place(delivered: false, you: false) == "read")
+    }
+
     /// In a line, a question is its words and an approval without any the command.
     @Test func aLineSaysWhatIsAsked() {
         #expect(Shown.Asked(["text": "推到远端", "command": "git push"]).what == "推到远端")
