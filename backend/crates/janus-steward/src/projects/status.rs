@@ -135,7 +135,7 @@ impl Steward {
                 tr!(l, "（只能看，不能在里面说话）", " (seen only; not yours to speak in)"),
             ),
         };
-        let mut head = format!("{to} · {} · {}{only_seen}", row_title(row, l), self.state_line(row, l));
+        let mut head = format!("{to} · {} · {}{only_seen}", title(row, l), self.state_line(row, l));
         if let Whose::StewardChat(d) = &h.whose
             && self.chat_taken_over(d, &row.id)?
         {
@@ -204,7 +204,7 @@ impl Steward {
             RecordKind::Solo(_) => tr!(l, "对话", "a chat"),
         };
         let with = if with.is_empty() { kind } else { format!("{kind}（{with}）") };
-        format!("{} · {with} · {} · {}", row.id, row_title(row, l), self.state_line(row, l))
+        format!("{} · {with} · {} · {}", row.id, title(row, l), self.state_line(row, l))
     }
 
     /// What was said in run or chat `row`: the part `asked` asks for.

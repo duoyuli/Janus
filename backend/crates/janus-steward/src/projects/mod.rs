@@ -78,6 +78,14 @@ const DISPATCHED_DAYS: i64 = 7;
 /// How long a chat it started, and a run once its delivery is on the branch, stay listed in its
 /// prompt: neither has an end to wait for, and the person may still have more to say to it.
 const STAYS_LISTED: i64 = DAY;
+/// How much of a run's or a chat's title the model reads: a chat is called by its first message,
+/// which can be as long as anything the person pastes.
+const TITLE_SHOWN: usize = 120;
+
+/// What `row` is called in what the model reads.
+fn title(row: &RecordRow, l: Lang) -> String {
+    clip(&row_title(row, l), TITLE_SHOWN)
+}
 
 /// The tools for the projects, as the model reads them; what reads into the chats and runs only when
 /// the wake may (`whole`, `Steward::may_read_chats`).
@@ -323,7 +331,7 @@ impl Steward {
                 .iter()
                 .map(|r| {
                     let day = c.format(r.created_at, "%Y-%m-%d");
-                    format!("  - {} · {day} · {} · {}", r.id, row_title(r, l), self.state_line(r, l))
+                    format!("  - {} · {day} · {} · {}", r.id, title(r, l), self.state_line(r, l))
                 })
                 .collect();
             let shared_context = clip(p.shared_context.trim(), SHARED_CONTEXT_MAX);
@@ -439,7 +447,7 @@ impl Steward {
                     lines.push(format!(
                         "- {} · {to} · {} · {}{from}",
                         row.id,
-                        row_title(&row, l),
+                        title(&row, l),
                         self.state_line(&row, l)
                     ));
                 }
@@ -454,7 +462,7 @@ impl Steward {
                     lines.push(format!(
                         "- {} · {to} · {} · {}{theirs}{from}",
                         row.id,
-                        row_title(&row, l),
+                        title(&row, l),
                         self.state_line(&row, l)
                     ));
                 }

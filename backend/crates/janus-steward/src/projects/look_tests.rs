@@ -120,6 +120,25 @@ async fn every_chat_is_read_from_its_outline_to_an_entry_whoever_started_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A chat is called by its first message, however long: the outline and its project's overview show the start of it.
+#[tokio::test]
+async fn a_long_first_message_is_cut_where_a_chat_is_named() {
+    let (dir, app) = peopled("steward-reads-long-title");
+    crate::testkit::set_up(&app, json!({}));
+    let site = project(&app, &dir, "Site", "").id;
+    let asked = "长".repeat(4000);
+    let mut log = Log::default();
+    turn(&mut log, &asked, "", "好");
+    record(&app, "r-one", CHAT, &site, agent("Codex"), log);
+    app.k.db.conn().execute("UPDATE solos SET title = ?1 WHERE id = 'r-one'", [&asked]).unwrap();
+    for (tool, args) in [(Tool::RunStatus, json!({ "run": "r-one" })), (Tool::Overview, json!({ "project": site }))] {
+        let (seen, error) = call(&app, &mut asking(), tool, args).await;
+        assert!(!error && !seen.contains(&"长".repeat(1000)), "{}", seen.chars().count());
+        assert!(seen.contains(&format!("{}…", "长".repeat(super::TITLE_SHOWN))), "{seen}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A message taken back is not shown, and the numbers after it stay what they were.
 #[tokio::test]
 async fn a_number_means_the_same_after_a_message_is_taken_back() {
