@@ -186,6 +186,21 @@ pub(super) async fn post_ok(h: &Harness, path: &str, body: Value) -> Value {
     said
 }
 
+/// The page of chat or Loop session `solo` as the app reads it.
+pub(super) async fn page(h: &Harness, solo: &str) -> Value {
+    let (status, body) = get(&h.app, &format!("/api/solos/{solo}/view?session=member:lead&events=1&lang=zh")).await;
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+/// What the conversation of `solo` draws as said by the person.
+pub(super) async fn bubbles(h: &Harness, solo: &str) -> Vec<String> {
+    let shown = page(h, solo).await;
+    let lines = shown["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "bubbles");
+    let items = lines.flat_map(|l| l["items"].as_array().unwrap().iter());
+    items.filter(|b| b["by"].is_null()).map(|b| b["text"].as_str().unwrap().to_string()).collect()
+}
+
 /// The person says `text` to the lead, whose turn does as it says in brackets and is over.
 pub(super) async fn ask_lead(h: &Harness, run: &str, text: &str) {
     let turns = || events(&h.app, run).iter().filter(|e| e.kind.as_str() == "session.prompt").count();
