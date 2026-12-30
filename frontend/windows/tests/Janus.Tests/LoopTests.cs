@@ -98,9 +98,16 @@ public sealed class LoopTests
         var loops = new LoopsStore(service.Store());
         await loops.Load();
         Assert.Equal((2, "值班都停了", "去设置"), (loops.All.Count, loops.Stopped!.Title, loops.Stopped.Actions.Single().Label));
+        var stopped = service.Count("GET /api/loops");
+        await loops.Heard(new StreamNotice.Thing(StreamNotice.Things.Library));
+        Assert.Equal(stopped, service.Count("GET /api/loops"));
+        // 接口人 is on another Agent, and then that Agent is of use no more: both are heard of as what they are, not as a Loop.
         service.Says("/api/loops", Two);
-        await loops.Load();
+        await loops.Heard(new StreamNotice.Thing(StreamNotice.Things.Employees));
         Assert.Null(loops.Stopped);
+        service.Says("/api/loops", Two.TrimEnd()[..^1] + ""","stopped":{"title":"值班都停了"}}""");
+        await loops.Heard(new StreamNotice.Agent("claude"));
+        Assert.Equal("值班都停了", loops.Stopped!.Title);
     });
 
     [Fact]

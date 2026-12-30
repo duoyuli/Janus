@@ -91,9 +91,9 @@ public sealed class LoopsStore(AppStore root) : Observable, IStreamListener
             root.Leave(new Screen.Record(loop.Solo, Owner.Solo));
     }
 
-    /// <summary>A Loop changed, or something one dispatched did: its counts, its place in the list and its log did too.</summary>
+    /// <summary>A Loop changed, or something one dispatched did: its counts, its place in the list and its log did too. With 接口人 or their Agent changes whether any of them works.</summary>
     public Task Heard(StreamNotice notice) =>
-        notice is StreamNotice.Thing { What: StreamNotice.Things.Loop } or StreamNotice.Run { Loop: not null } ? Task.WhenAll(Load(), Follow()) : Task.CompletedTask;
+        notice is StreamNotice.Thing(StreamNotice.Things.Loop or StreamNotice.Things.Employees) or StreamNotice.Agent or StreamNotice.Run { Loop: not null } ? Task.WhenAll(Load(), Follow()) : Task.CompletedTask;
 
     public Task ReadAll() => Task.WhenAll(Load(), Follow(), root.Read("time zone", "/api/time-zone", null, j => Zone = j["using"].Str));
 
